@@ -554,7 +554,7 @@ export interface Commands {
   show_document: { args: { title: string; edited: boolean; path?: string | null | undefined }; gives: undefined }
   show_window: { args: {  }; gives: undefined }
   snapshot_note: { args: { path: string; content: string }; gives: undefined }
-  space_from: { args: { path: string; name: string; from: string }; gives: SpacesSpace }
+  space_from: { args: { name: string; held: readonly string[]; from: string }; gives: SpacesSpace }
   space_scan: { args: { root: string; listing: Channel<SpaceWatchListing> }; gives: undefined }
   space_watch: { args: { roots: readonly string[]; news: Channel<News> }; gives: undefined }
   spaces_root: { args: {  }; gives: string }

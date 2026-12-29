@@ -177,7 +177,8 @@ describe('reading the spaces folder', () => {
   })
 })
 describe('a space whose folder is not there (lxorb/orden-issues#2218)', () => {
-  const chosen = { path: '/spaces/Work', name: 'Work 2', from: '/elsewhere/Work' }
+  const KEPT = { ...WORK, root: '/spaces/.orden/Work/Work' }
+  const chosen = { name: 'Work', held: ['Home'], from: '/elsewhere/Work' }
   const FOUND = { id: 'w', name: 'Work', root: '/spaces/Found' }
   beforeEach(() => {
     who.desktop = true
@@ -195,17 +196,17 @@ describe('a space whose folder is not there (lxorb/orden-issues#2218)', () => {
     expect(ws.spaces.map((one) => one.root)).toEqual(['/spaces/Work', '/spaces/Home', '/spaces/Work 2'])
   })
   test('goes on in the folder that is chosen, though the list is read before that is written', async () => {
-    const { ws, told } = store([WORK])
+    const { ws, told } = store([KEPT, HOME])
     who.picks = null
-    await chooseFolder(ws, WORK)
+    await chooseFolder(ws, KEPT)
     expect([sent, heard]).toEqual([[], []])
     who.picks = chosen.from
     copied = () => loadSpaces(ws)
-    await chooseFolder(ws, WORK)
+    await chooseFolder(ws, KEPT)
     expect(sent.filter((one) => one.command === 'space_from').map((one) => one.args)).toEqual([chosen])
     await loadSpaces(ws)
-    expect(ws.heldSpaces).toEqual([FOUND])
-    expect([heard, told]).toEqual([['chosen /spaces/Found'], ['moved space /spaces/Work -> /spaces/Found']])
+    expect(ws.heldSpaces).toEqual([FOUND, HOME])
+    expect([heard, told]).toEqual([['chosen /spaces/Found'], [`moved space ${KEPT.root} -> /spaces/Found`]])
   })
   test('is off this device once removed, whatever stands in its place, and is had back with a folder', async () => {
     const { homeOf } = await import('../../left-spaces/src/api')

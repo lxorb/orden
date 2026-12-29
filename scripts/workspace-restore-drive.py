@@ -193,6 +193,53 @@ def of_a_folder(app: Driven) -> None:
     compare("the folder is back, and Retry was pressed", told(True))
     again()
     compare("the app was killed after the folder came back", told(True))
+    chosen(app, trip, again)
+def chosen(app: Driven, trip: pathlib.Path, again: Callable[..., None]) -> None:
+    spaces = pathlib.Path(app.env["ORDEN_SPACES_DIR"])
+    empty, mine = spaces / ".picked" / "Empty", spaces / ".picked" / "Mine"
+    words = {"Plain.md": "chosen plain\n", "Kept.md": "chosen kept\n", "In/Deep.md": "chosen deep\n"}
+    empty.mkdir(parents=True)
+    for name, said in words.items():
+        (mine / name).parent.mkdir(parents=True, exist_ok=True)
+        (mine / name).write_text(said, encoding="utf-8", newline="")
+    held = "const ws = orden.workspace, space = ws.activeSpace;"
+    was = app.eval(f"{held} return [space.id, space.name, ws.spaces.length]")
+    gone = "document.querySelector('[data-folder-gone]')"
+    def choose(folder: pathlib.Path, done: str) -> None:
+        app.eval(
+            f"const own = (window.ownFetch ??= window.fetch.bind(window)), said = JSON.stringify({json.dumps(str(folder))});"
+            " const headers = { 'content-type': 'application/json', 'Tauri-Response': 'ok' };"
+            " window.fetch = (at, ...rest) => decodeURIComponent(String(at)).endsWith('plugin:dialog|open')"
+            " ? Promise.resolve(new Response(said, { headers })) : own(at, ...rest); return true"
+        )
+        if app.until(f"return !!{gone} || null", 20) is not True:
+            raise SystemExit(f"the folder went and the sidebar does not say so, before {folder.name} is chosen")
+        press(app, "[data-folder-gone] button", done, 20)
+    def compare(how: str, kept: bool, want: list[str | None]) -> None:
+        look = (
+            f"{held} const words = []; for (const name of {json.dumps(list(words))})"
+            " words.push(await orden.invoke('read_note', { path: `${space.root}/${name}` }).catch(() => null));"
+            " return JSON.stringify([[space.id, space.name, ws.spaces.length], ws.tree?.path === space.root, space.root.includes('.orden'), words])"
+        )
+        wanted = json.dumps([was, True, kept, want], separators=(",", ":"))
+        now = app.until(f"const said = await (async () => {{ {look} }})(); return said === {json.dumps(wanted)} ? said : null", 30)
+        print(f"{how}: {app.eval(look)}", flush=True)
+        if now != wanted:
+            app.wrong.append(f"{how}: the space is {app.eval(look)}, not {wanted}")
+    again(lambda: shutil.rmtree(trip))
+    choose(spaces / ".orden" / "Home", "return document.body.textContent.includes('own files, so it cannot be chosen') || null")
+    if app.eval(f"return !!{gone}") is not True:
+        app.wrong.append("a folder of Orden itself was taken for a space")
+    choose(empty, f"return !{gone} || null")
+    compare("an empty folder was chosen, and the notes come back into it", False, ["# Plain\nplain words\n", "# Kept\nkept words\n", None])
+    again(lambda: shutil.rmtree(spaces / "Trip"))
+    choose(mine, f"return !{gone} || null")
+    compare("a folder with notes was chosen", False, list(words.values()))
+    again()
+    compare("the app was started again after a folder was chosen", True, list(words.values()))
+    there = {one.relative_to(mine).as_posix(): one.read_text(encoding="utf-8") for one in mine.rglob("*") if one.is_file()}
+    if there != words:
+        app.wrong.append(f"the chosen folder itself was changed: {there}")
 def walk(app: Driven, args: argparse.Namespace) -> None:
     url, debug = app.site(PAGE).url, free_port()
     app.env["ORDEN_CEF_DEBUG_PORT"] = str(debug)

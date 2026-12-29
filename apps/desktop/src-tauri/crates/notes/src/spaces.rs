@@ -87,26 +87,39 @@ pub(crate) fn created(dir: &Path, name: &str) -> Result<Space, String> {
 #[tauri::command]
 pub async fn space_from(
     app: AppHandle,
-    path: String,
     name: String,
+    held: Vec<String>,
     from: String,
 ) -> Result<Space, String> {
-    let (place, source) = (paths::a_space(&app, &path)?, paths::chosen(&app, &from)?);
-    trees_of(&app, &[&path]).held_off(move || brought(&source, &place, &name)).await
+    let (dir, source) = (paths::spaces_dir(&app)?, paths::chosen(&app, &from)?);
+    let place = trees_of(&app, &[dir.join(&name)]);
+    place.held_off(move || brought(&source, &dir, &name, &held)).await
 }
-pub(crate) fn brought(source: &Path, place: &Path, name: &str) -> Result<Space, String> {
+fn brought(source: &Path, dir: &Path, name: &str, held: &[String]) -> Result<Space, String> {
     if !source.is_dir() {
         return Err(format!("{} is not a folder", source.display()));
     }
-    if paths::same_path(source, place) {
-        return Ok(space_at(place));
+    let own = dir.join(KEPT);
+    if paths::lies_in(&own, source) || paths::lies_in(source, &own) {
+        return Err(format!(
+            "{} holds Orden's own files, so it cannot be chosen",
+            source.display()
+        ));
     }
-    let other = folder_name(name).ok_or("that name cannot be used for a folder")?;
-    let is_free =
-        orden_base::carry::remove_empty(place).is_ok() || orden_base::gone::is_gone(place);
-    let wanted = if is_free { place.to_owned() } else { place.with_file_name(other) };
-    let target = paths::free_spot(&wanted, false);
-    orden_base::carry::copy_whole(source, &target)?;
+    let wanted = dir.join(folder_name(name).ok_or("that name cannot be used for a folder")?);
+    let is_held = |one: &Path| {
+        let name = space_at(one).name.to_lowercase();
+        held.iter().any(|held| held.to_lowercase() == name)
+    };
+    let target = paths::first_spot(&wanted, false, |one| {
+        !is_held(one)
+            && (paths::same_path(source, one)
+                || !paths::taken(one, false)
+                || orden_base::carry::remove_empty(one).is_ok())
+    });
+    if !paths::same_path(source, &target) {
+        orden_base::carry::copy_whole(source, &target)?;
+    }
     Ok(space_at(&target))
 }
 #[tauri::command]
@@ -170,10 +183,15 @@ mod tests {
     fn a_folder_chosen_for_a_space_is_copied_beside_what_is_there_or_is_the_space_s_own() {
         let dir = tempfile::tempdir().expect("a folder");
         let (place, chosen) = (dir.path().join("Work"), dir.path().join("else/Mine"));
+        let own = dir.path().join(".orden/Plans");
+        fs::create_dir_all(&own).expect("a space kept there");
         fs::create_dir_all(chosen.join("In")).expect("the chosen folder");
         put(chosen.join("In/a.md"), b"one").expect("a note in it");
-        let into = |from: &Path| brought(from, &place, "Work 3").map(|space| space.name);
-        assert!(into(&dir.path().join("none")).is_err());
+        let held = ["work 2".to_owned()];
+        let into = |from: &Path| brought(from, dir.path(), "Work", &held).map(|space| space.name);
+        for refused in [&dir.path().join("none"), &own, dir.path()] {
+            assert!(into(refused).is_err());
+        }
         fs::create_dir(&place).expect("an empty folder in its place");
         assert_eq!(into(&chosen), Ok("Work".to_owned()));
         assert_eq!(into(&chosen), Ok("Work 3".to_owned()));
