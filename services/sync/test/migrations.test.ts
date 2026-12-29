@@ -578,6 +578,34 @@ describe('0111, no second factor', () => {
   })
 })
 
+describe('0116, what removed features left', () => {
+  test('goes, and every row, index, trigger and key of the tables it is cut out of stays', () => {
+    const database = upTo('0115_shared_folder.sql')
+    seed(database)
+    database.exec(`
+      insert into devices (id, user_id, name, platform, created_at) values ('d', 'u', 'L', 'mac', 1);
+      insert into web_keys (user_id, device_id, wrapped, generation) values ('u', 'd', 'w', 1);
+      insert into space_entries (space_id, map, key, seq, at) values ('sp', 'm', 'k', 1, 1);
+    `)
+    const all = (query: string) => database.prepare(query).all() as Record<string, unknown>[]
+    const gone = new Set(['web_sync', 'public_key', 'web_store'])
+    const held = () => [
+      ...['users', 'devices', 'spaces'].flatMap((table) => [
+        ...all(`select * from ${table}`).map((row) => Object.entries(row).filter(([name]) => !gone.has(name))),
+        ...all(`pragma foreign_key_list(${table})`),
+      ]),
+      ...all(`select name, sql from sqlite_master where type in ('index', 'trigger') and sql is not null
+                and tbl_name not in ('space_entries', 'push_reminders') order by name`),
+      ...all('pragma foreign_key_check'),
+    ]
+    const before = held()
+    database.exec(sql('0116_removed_features.sql'))
+    expect(held()).toEqual(before)
+    database.exec("delete from users where id = 'u'")
+    expect([...all('select id from devices'), ...all('select id from spaces')]).toEqual([])
+    database.close()
+  })
+})
 describe('0114, whose a web note from before makers were kept is', () => {
   const EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
   function migrated(notes: Record<string, Record<string, string | number | null>>, members = true) {

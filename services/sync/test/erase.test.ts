@@ -22,7 +22,6 @@ const KEPT: Record<string, string> = {
   'user_addresses.email': 'goes by whose address it is',
   'users.email': 'goes by its id',
 }
-const UNUSED = ['push_reminders', 'space_entries', 'web_chunks', 'web_keys', 'web_states']
 function tables(database: DatabaseSync): string[] {
   const rows = database.prepare("select name, sql from sqlite_master where type = 'table'").all() as {
     name: string
@@ -31,7 +30,7 @@ function tables(database: DatabaseSync): string[] {
   const virtual = rows.filter((one) => /^create virtual table/i.test(one.sql)).map((one) => one.name)
   return rows
     .map((one) => one.name)
-    .filter((name) => !name.startsWith('sqlite_') && !UNUSED.includes(name))
+    .filter((name) => !name.startsWith('sqlite_'))
     .filter((name) => !virtual.some((one) => name.startsWith(`${one}_`)))
     .sort()
 }

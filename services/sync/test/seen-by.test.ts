@@ -3,7 +3,7 @@ import { claimGuest, type User } from '../src/sync-server/src/api'
 import { call, eraseNow, joined, signIn, type TestEnv, testEnv } from './harness'
 import { live } from './sync2'
 
-const NO_PATHS_OF_NOTES = ['id', 'user_id', 'name', 'icon', 'tint', 'vault', 'web_store']
+const NO_PATHS_OF_NOTES = ['id', 'user_id', 'name', 'icon', 'tint', 'vault']
 const [MINE, THEIRS, NOTE] = ['Docs/mine.url', 'Docs/theirs.webloc', 'Docs/plan.md']
 let env: TestEnv
 let owner: string
