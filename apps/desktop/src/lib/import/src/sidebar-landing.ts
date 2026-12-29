@@ -1,6 +1,7 @@
 import { joinPath } from '../../platform/src/api'
+import { message } from '../../ui-kit/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
-import { arrived, UNWRITABLE, writeable, written } from './apply'
+import { importSpace, type Named, UNWRITABLE } from './apply'
 import type { Arriving } from './run.svelte'
 import type { SpacePlan } from './sidebar-plan'
 
@@ -13,32 +14,28 @@ export async function landSpaces(
   if (!spaces.length) throw new Error(none)
   const made: Space[] = []
   for (const plan of spaces) {
-    const space = await workspace.addSpace(plan.name)
-    if (space) {
-      made.push(space)
-      await fill(space, plan, told)
-    } else told.failed.push({ path: plan.name, why: UNWRITABLE })
+    const placed = (named: Named) => plan.files.map((file) => ({ ...file, path: named(file.path) }))
+    try {
+      const came = await importSpace(placed, plan.name, { onFailed: (trouble) => void told.failed.push(trouble) })
+      if (!came) continue
+      made.push(came.space)
+      const here = new Set(came.landed.map((one) => one.path))
+      told.landed.push(...here)
+      dress(came.space, plan, came.named, here)
+    } catch (error) {
+      told.failed.push({ path: plan.name, why: message(error, UNWRITABLE) })
+    }
   }
   const [first] = made
   if (!first) throw new Error(UNWRITABLE)
   told.lost.push(...lost)
   return first
 }
-async function fill(space: Space, plan: SpacePlan, told: Arriving) {
-  const { root } = space
-  const named = writeable(root)
-  const files = plan.files.map((file) => ({ ...file, path: named(file.path) }))
-  const landed = await written(files, root, { onFailed: (trouble) => void told.failed.push(trouble) })
-  const here = new Set(landed.map((one) => one.path))
-  told.landed.push(...here)
-  await arrived(
-    landed.map((one) => joinPath(root, one.path)),
-    'file',
-  )
+function dress({ id, root }: Space, plan: SpacePlan, named: Named, here: ReadonlySet<string>) {
   const at = (folder: string) => (folder ? joinPath(root, named(folder)) : root)
   for (const [folder, names] of Object.entries(plan.order)) workspace.arranged.set(at(folder), names.map(named))
   workspace.sorting.settle(root)
-  if (plan.icon) workspace.setIcon(space.id, plan.icon, plan.tint)
+  if (plan.icon) workspace.setIcon(id, plan.icon, plan.tint)
   for (const [folder, icon] of Object.entries(plan.folderIcons)) workspace.setFolderIcon(at(folder), icon)
   const marks = plan.bookmarks.map(named).filter((path) => here.has(path))
   if (marks.length) workspace.bookmarks.toggleAll(marks.map((path) => ({ kind: 'note' as const, path, text: '' })))

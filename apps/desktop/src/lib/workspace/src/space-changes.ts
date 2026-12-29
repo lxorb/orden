@@ -98,10 +98,12 @@ async function keptFolder(
   const listed = await invoke('list_spaces')
   return listed.find((one) => one.name === name && fits(one.path)) ?? null
 }
-export async function addSpace(ws: HoldsSpaces, name: string) {
+export async function addSpace(ws: HoldsSpaces, name: string, from?: string) {
   if (!name.trim()) return
   const created = await freeName(ws, name)
-    .then((free) => invoke('create_space', { name: free }))
+    .then((free) =>
+      from === undefined ? invoke('create_space', { name: free }) : invoke('rename_space', { from, name: free }),
+    )
     .catch(refused)
   if (!created) return
   forgetHome(created.path)

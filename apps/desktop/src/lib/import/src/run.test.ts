@@ -8,7 +8,7 @@ vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => disk.invoke(command, args),
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   isNative: false,
-  isDesktop: true,
+  isDesktop: false,
   platform: () => 'linux',
 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -42,12 +42,12 @@ beforeEach(async () => {
   busy.troubles.only()
   desk.spaces = [MINE]
   desk.activeSpaceId = 'mine'
-  desk.recorded.length = desk.came.length = desk.opened.length = desk.closed.length = 0
+  desk.recorded.length = desk.came.length = desk.opened.length = desk.closed.length = desk.tabIn.length = 0
   await put('/Mine/Old.md', 'old')
 })
 describe('an import', () => {
   test('is done in one step, in a folder of its own, which opens on its first note', async () => {
-    const run = await brought([...VAULT, file('Deep/Spec.md'), file('Map.canvas', '{}'), file('README.md', 'Read')])
+    const run = await brought([file('Deep/Spec.md'), file('Map.canvas', '{}'), file('README.md', 'Read')])
     expect(run.phase).toBe('done')
     expect(run.tally).toEqual({ notes: 2, files: 1, skipped: 0, failed: 0 })
     expect(run.fraction).toBe(1)
@@ -60,6 +60,27 @@ describe('an import', () => {
     expect(desk.opened).toEqual([])
     await run.show()
     expect([desk.closed, desk.opened]).toEqual([['tab-import'], ['/Mine/Brain/README.md']])
+  })
+  test('of a vault is a space of its own, under a free name, which knows it was one and keeps the words of its notes', async () => {
+    const plan = 'See [[Deep/Spec]].\n\n- [ ] Ship it 📅 2026-10-06\n'
+    const templates = file('.obsidian/templates.json', '{"folder":"Extras"}')
+    const run = await brought([...VAULT, templates, file('Plan.md', plan), file('Deep/Spec.md')])
+    expect([run.phase, run.name, desk.activeSpaceId, desk.tabIn]).toEqual(['done', 'Brain', 'Brain', ['Brain']])
+    expect(run.tally).toEqual({ notes: 2, files: 0, skipped: 0, failed: 0 })
+    expect(await under('/Brain')).toEqual(['/Brain/.vault.json', '/Brain/Deep/Spec.md', '/Brain/Plan.md'])
+    expect([await words('/Brain/.vault.json'), await words('/Brain/Plan.md')]).toEqual(['{"folder":"Extras"}', plan])
+    await run.show()
+    expect(desk.opened).toEqual(['/Brain/Plan.md'])
+    await brought([...VAULT, file('Plan.md', 'again')])
+    expect(await words('/Brain 2/Plan.md')).toBe('again\n')
+    expect(await under('/Mine')).toEqual(['/Mine/Old.md'])
+    expect(await disk.invoke('list_spaces', {})).toHaveLength(3)
+  })
+  test('takes away the half another one left when the app was killed, in the space and beside the spaces', async () => {
+    for (const at of ['', '/Mine']) await put(`${at}/.import.orden.tmp/Left.md`, 'half')
+    expect(await disk.invoke('list_spaces', {})).toHaveLength(1)
+    await brought([file('A.md')])
+    expect(await under('/')).toEqual(['/Mine/Brain/A.md', '/Mine/Old.md'])
   })
   test('lands in a space that takes it where the open one is shared to be read, and in a new one where none does', async () => {
     readOnly.add('/Theirs')
@@ -88,9 +109,9 @@ describe('an import', () => {
       [...VAULT, file('.Plan.md.icloud'), file('.Budget.md.icloud')],
       'Nothing in there can be read as notes. 2 files are in iCloud rather than on this Mac',
     ],
-  ])('holding nothing but %s makes no folder and says why', async (_, sources, why) => {
+  ])('holding nothing but %s makes no folder and no space, and says why', async (_, sources, why) => {
     const run = await brought(sources)
-    expect([run.phase, run.error]).toEqual(['failed', why])
+    expect([run.phase, run.error, desk.spaces]).toEqual(['failed', why, [MINE]])
     expect(await under('/Mine')).toEqual(['/Mine/Old.md'])
   })
   test('names every file it failed or left behind and brings the rest, one file after another', async () => {
@@ -155,7 +176,7 @@ describe('an import', () => {
     const cancelling = run.cancel()
     release()
     await Promise.all([running, cancelling])
-    expect(await under('/Mine')).toEqual(['/Mine/Old.md'])
+    expect(await under('/')).toEqual(['/Mine/Old.md'])
     expect([runs.size, desk.closed, desk.recorded]).toEqual([0, ['tab-import'], []])
   })
   test('started while another runs waits for it, and each has a folder of its own', async () => {

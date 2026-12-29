@@ -1,7 +1,7 @@
 import type { PickedFile } from '@orden/contracts'
 import JSZip from 'jszip'
 import { describe, expect, test, vi } from 'vitest'
-import { linksFromAppJson, obsidianLinks } from './obsidian'
+import { linksFromAppJson, obsidianLinks, vaultMark } from './obsidian'
 import { detect, readAs } from './read'
 import { insideFolder, sourceOf, sourcesFrom, type Source } from './sources'
 
@@ -57,10 +57,11 @@ describe('an Obsidian vault', () => {
     )
     expect(plan.files.map((one) => one.path).sort()).toEqual(['Home.md', 'Old vault/Note.md'])
   })
-  test('keeps a due date the deadline it was there, in any space, and changes no other word', async () => {
-    const rest = 'Due 📅 2026-10-06\r\n\n```\n- [ ] Code 📅 2026-10-06\n```\n- [ ] Trip 🛫 2026-10-01 📅 2026-10-06\n'
-    const text = await noteFrom('Home.md', file('Home.md', `${rest}- [ ] Water 🔁 every day 📅 2026-10-06\r\n`))
-    expect(text).toBe(`${rest}- [ ] Water [deadline:: 2026-10-06] 🔁 every day\r\n`)
+  test('leaves Orden a mark that it was a vault, and where its templates are', async () => {
+    const templates = file('Brain/.obsidian/templates.json', '{"folder":"Extras/Templates","dateFormat":"L"}')
+    await expect(vaultMark([templates, file('Brain/A.md')])).resolves.toBe('{"folder":"Extras/Templates"}')
+    await expect(vaultMark([file('.obsidian/app.json', '{}'), file('A.md')])).resolves.toBe('{}')
+    await expect(vaultMark([file('One/.obsidian/app.json', '{}'), file('Two/A.md')])).resolves.toBeNull()
   })
   test('says how many of its files are in iCloud rather than on this Mac', async () => {
     const plan = await vault(

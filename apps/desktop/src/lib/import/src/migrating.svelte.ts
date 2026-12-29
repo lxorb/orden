@@ -15,6 +15,7 @@ import { folderNameFor } from './folder-name'
 import { readers } from './read'
 import { type Brought, startImport } from './run.svelte'
 import { insideFolder, pickedFolder, type Source, sourcesFrom } from './sources'
+import type { Rows } from './table'
 import { type Vault, vaults, vaultSources } from './vaults'
 import { landZen } from './zen-landing'
 import { type ZenProfile, zenProfiles } from './zen-profiles'
@@ -100,7 +101,7 @@ class Migrating {
   async files(): Promise<NotesBrought> {
     return this.picked(await pickFiles())
   }
-  async picked(picked: readonly PickedFile[], sources?: Source[]): Promise<NotesBrought> {
+  async picked(picked: readonly PickedFile[], sources?: Source[], rows?: Rows): Promise<NotesBrought> {
     const [first, ...rest] = picked
     if (!first) return NOT_PICKED
     const folder = pickedFolder(picked)
@@ -110,6 +111,7 @@ class Migrating {
       label: folder ? `the folder “${folder}”` : rest.length ? title : `“${title}”`,
       title,
       read: async () => ({ sources: sources ?? (await sourcesFrom(insideFolder(picked))) }),
+      rows,
     })
   }
   todoist(token: string, completed: boolean): Promise<NotesBrought> {

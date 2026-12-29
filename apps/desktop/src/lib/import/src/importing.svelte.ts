@@ -6,21 +6,23 @@ import { importDocument } from './document'
 import { keepPictures } from './pandoc-pictures'
 import { detect } from './read'
 import { insideFolder, sourcesFrom } from './sources'
+import type { Rows } from './table'
 
 const bringing = onceLoaded(() => import('./migrating.svelte'))
 const running = onceLoaded(() => import('./run.svelte'))
 class Importing {
   open = $state(false)
   reading = $state(false)
-  pandoc = $state(false)
+  asks = $state<'pandoc' | 'table' | null>(null)
   error = $state<string | null>(null)
+  bring: (rows?: Rows) => void = () => undefined
   show() {
     void askSheet('import')
     this.open = true
   }
   close() {
     this.open = false
-    this.pandoc = false
+    this.asks = null
     this.error = null
   }
   async take(picked: readonly PickedFile[]) {
@@ -31,11 +33,13 @@ class Importing {
       const sources = await sourcesFrom(insideFolder(picked))
       const format = await detect(sources)
       if (!this.open) return
-      this.pandoc = format === 'pandoc'
-      if (this.pandoc) return
       const { migrating } = await pressLoaded(bringing)
-      this.close()
-      unawaited(migrating.picked(picked, sources))
+      this.bring = (rows) => {
+        this.close()
+        unawaited(migrating.picked(picked, sources, rows))
+      }
+      if (format === 'pandoc' || format === 'table') this.asks = format
+      else this.bring()
     } catch (error) {
       if (this.open) this.error = message(error, 'That export could not be read.')
     } finally {

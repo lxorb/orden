@@ -55,7 +55,7 @@ function withMeta(note: string, meta: Meta): { props: string; to: number } | nul
   const props = `${note.slice(0, close)}${added.map((line) => `${indent}${line}${nl}`).join('')}${fence}`
   return frontMatterBlock(props)?.to === props.length ? { props, to } : null
 }
-function titleHeading(title: string): string {
+export function titleHeading(title: string): string {
   const words = plainWords(title.replace(/\s+/g, ' ').trim()).replace(/(^|[\s(])#(?=[^\s#])/g, '$1\\#')
   return `# ${words.replace(/(^|\s)(#+)$/, '$1\\$2')}`
 }

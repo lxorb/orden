@@ -218,6 +218,7 @@ export function inASpace(path: string): string {
   if (at === spaceOf(at)) throw new Error(`${path} is not in a space`)
   return at
 }
+const isHalfSpace = (path: string) => /^\/\.[^/]+\.orden\.tmp$/.test(normalise(path))
 function aSpace(path: string): string {
   const at = normalise(path)
   if (at === '/' || at !== spaceOf(at) || basename(at).startsWith('.')) throw new Error(`${path} is not a space`)
@@ -254,7 +255,7 @@ async function trashItem(
   throw new Error('nothing is there')
 }
 async function dropHalf(path: string): Promise<void> {
-  const at = inASpace(path)
+  const at = isHalfSpace(path) ? normalise(path) : inASpace(path)
   if (!basename(at).endsWith('.orden.tmp')) throw new Error(`${path} is not a half copy`)
   const rows = rowsAt(at)
   const listing: Record<string, number> = {}
@@ -505,7 +506,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   async rename_space(args) {
     const name = spaceNamed(args.name)
     const path = `/${name}`
-    const from = aSpace(args.from)
+    const from = isHalfSpace(args.from) ? normalise(args.from) : aSpace(args.from)
     if (!(await held(from))) throw new Error(`${args.from} is not a space`)
     if (from === path) return { name, path }
     if (await spaceTaken(path, from)) throw new Error(TAKEN)

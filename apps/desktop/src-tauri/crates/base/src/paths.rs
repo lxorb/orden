@@ -699,6 +699,16 @@ fn judged_below(root: &Path, path: &str) -> Result<PathBuf, String> {
 pub fn own_path(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     judged_own(&spaces_dir(app)?, path)
 }
+pub fn judged_half_space(root: &Path, path: &str) -> Result<PathBuf, String> {
+    let target = judged_own(root, path)?;
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    let directly_inside = target.parent().is_some_and(|parent| same_path(root, parent));
+    let real = std::fs::symlink_metadata(&target).is_ok_and(|there| there.is_dir());
+    if directly_inside && real && name.starts_with('.') && name.ends_with(".orden.tmp") {
+        return Ok(target);
+    }
+    Err(format!("{path} is not a space"))
+}
 fn judged_own(root: &Path, path: &str) -> Result<PathBuf, String> {
     let target = judged_below(root, path)?;
     let name = target.file_name().unwrap_or_default().to_string_lossy();
