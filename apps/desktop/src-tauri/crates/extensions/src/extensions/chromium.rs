@@ -19,7 +19,7 @@ const CONTROL: &str = "extensions-control";
 const LEAVING: &str = "extension-leaving";
 const PATIENCE: Duration = Duration::from_secs(20);
 static USING: orden_base::Slow<()> = orden_base::Slow::new(());
-const VIEWS_ARE_ALLOY: bool = cfg!(target_os = "macos");
+pub const VIEWS_ARE_ALLOY: bool = cfg!(target_os = "macos");
 enum Shown {
     View(Webview),
     Window(ChromePage),
@@ -101,7 +101,7 @@ fn entries(all: Vec<Held>, profile: &Path) -> Vec<(Kept, PathBuf)> {
         let store = if edge { Store::Edge } else { Store::Chrome };
         Some((Kept { id, store, version, enabled, pinned: true, addon: None }, folder))
     };
-    all.into_iter().filter_map(entry).collect()
+    all.into_iter().filter(|one| !super::own::is(&one.id)).filter_map(entry).collect()
 }
 const LIST: &str = "Promise.all([chrome.management.getAll(), chrome.developerPrivate ? chrome.developerPrivate.getExtensionsInfo({ includeDisabled: true, includeTerminated: true }).catch(() => []) : []]).then(([all, info]) => all.filter(one => one.type === 'extension').map(one => ({ id: one.id, version: one.version, enabled: one.enabled, edge: (one.updateUrl || '').includes('edge.microsoft.com'), path: (info.find(said => said.id === one.id) || {}).path || null })))";
 fn unpacked(home: &Path, version: &str) -> Option<PathBuf> {
@@ -411,6 +411,17 @@ mod tests {
         assert_eq!(found[0].1, loaded.path());
         assert!(!found[0].0.enabled);
         assert_eq!(found[0].0.store, Store::Edge);
+    }
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn the_one_orden_brings_is_never_listed() {
+        let root = tempfile::tempdir().expect("a folder");
+        super::super::own::written(root.path()).expect("written");
+        let own = super::super::own::wanted(root.path()).expect("brought");
+        let said =
+            |id: &str| json!([{ "id": id, "version": "1.0", "enabled": true, "path": own.folder }]);
+        assert_eq!(entries(listed(said(&"a".repeat(32))), root.path()).len(), 1);
+        assert!(entries(listed(said(&own.id)), root.path()).is_empty());
     }
     #[test]
     fn one_whose_files_are_nowhere_is_left_out() {

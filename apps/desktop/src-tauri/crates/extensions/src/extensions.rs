@@ -17,6 +17,7 @@ mod firefox;
 pub mod library;
 pub mod link;
 mod manifest;
+mod own;
 pub mod popup;
 pub mod press;
 mod unzip;
@@ -37,7 +38,11 @@ const PREINSTALLED: &str = "ublock-origin-lite";
 static DECIDED: Word = Word::new(".preinstalled");
 const FOLDER: &str = "extensions";
 pub fn before_the_engine(engine: &Path) {
-    library::settle(&engine.with_file_name(FOLDER));
+    let root = engine.with_file_name(FOLDER);
+    library::settle(&root);
+    if let Err(why) = own::written(&root) {
+        orden_base::logs::note("warn", &format!("extensions: {why}"));
+    }
 }
 pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = orden_base::paths::config_dir(app)?.join(FOLDER);
@@ -138,7 +143,7 @@ fn wanted(root: &Path) -> Result<Vec<chromium::Wanted>, String> {
         let runs = folder.as_deref().is_none_or(|at| manifest::runs(at).is_ok());
         chromium::Wanted { on: one.enabled && runs, id: one.id, folder }
     };
-    Ok(library::read(root)?.into_iter().map(wanted).collect())
+    Ok(library::read(root)?.into_iter().map(wanted).chain(own::wanted(root)).collect())
 }
 fn align(app: &AppHandle, data: &WebData) -> Result<(), String> {
     let root = root(app)?;
