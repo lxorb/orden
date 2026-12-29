@@ -39,8 +39,11 @@ export function csvLooksLike(header: readonly string[]): boolean {
 }
 function extraOf(name: string, cell: string): Extra[] {
   const said = normalized(name) === 'custom fields' ? jsonIn(cell) : null
-  if (!Array.isArray(said)) return [{ name, value: cell, kind: undefined }]
-  return recordsOf(said).map(({ label, value, type }) => ({
+  const fields = recordsOf(said)
+  if (!Array.isArray(said) || fields.some((one) => typeof one.label !== 'string' || typeof one.value !== 'string')) {
+    return [{ name, value: cell, kind: undefined }]
+  }
+  return fields.map(({ label, value, type }) => ({
     name: label,
     value,
     kind: type === 'date' ? 'text' : type,

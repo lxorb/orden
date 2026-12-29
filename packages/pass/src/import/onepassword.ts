@@ -178,7 +178,7 @@ function parseAccounts(text: string): Imported {
   return into.result()
 }
 function foundIn(raw: Fields, into: Collector): Found {
-  const uuid = stringOf(raw.categoryUuid)
+  const uuid = string(raw.categoryUuid)
   const overview = recordOf(raw.overview)
   const details = recordOf(raw.details)
   let attachment = recordOf(details.documentAttributes).fileName !== undefined

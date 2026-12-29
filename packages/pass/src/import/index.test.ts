@@ -127,6 +127,13 @@ describe('a field of an import', () => {
     const kinds = [...(content?.fields ?? []), ...sections].map((one) => one.kind)
     expect(new Set(kinds)).toEqual(new Set(['hidden']))
   })
+  it.each(['["first"]', '[{"name":"Pin","content":"1"}]', '[{"label":"b","type":"new","value":{"x":1}}]'])(
+    'keeps a cell of NordPass whole that has another shape: %s',
+    (cell) => {
+      const [item] = importFile('csv', 'x.csv', utf8(nordpass(cell))).vaults[0]?.items ?? []
+      expect(item?.content.fields).toMatchObject([{ name: 'custom_fields', kind: 'hidden', value: cell }])
+    },
+  )
   it('keeps the kind NordPass says', () => {
     const [item] = importFile('csv', 'x.csv', utf8(nordpass(JSON.stringify([plain, hidden])))).vaults[0]?.items ?? []
     expect(item?.content.fields).toMatchObject([
@@ -138,12 +145,14 @@ describe('a field of an import', () => {
 describe('an item that cannot be read', () => {
   const whole = { v: 1, content: { kind: 'note', title: 'Whole', note: 'n', fields: [] }, created: 1, modified: 1 }
   const vaults = [{ meta: { v: 1, name: 'a' }, items: [{ content: { title: 'Broken' } }, null, whole] }]
+  const inPux = [{ overview: { title: 'Broken' } }, null, { categoryUuid: '003', overview: { title: 'Whole' } }]
   const named = (name: string, type?: string) => ({ data: { type, metadata: { name } } })
   it.each<[SourceId, string]>([
     ['bitwarden', bitwarden({ name: 'Broken' }, null, { type: 2, name: 'Whole' })],
     ['proton', proton(named('Broken'), null, named('Whole', 'note'))],
     ['onepassword', '{"title":"Broken"}\n{"cut\n{"typeName":"securenotes.SecureNote","title":"Whole"}'],
     ['orden', JSON.stringify({ format: 'orden-pass', version: 1, vaults })],
+    ['onepassword', JSON.stringify({ accounts: [{ vaults: [{ items: inPux }] }] })],
   ])('of %s is named and left out, and the rest comes in', (id, text) => {
     const { vaults, skipped } = importFile(id, 'x', utf8(text))
     expect(vaults.flatMap((vault) => vault.items).map((one) => one.content.title)).toEqual(['Whole'])

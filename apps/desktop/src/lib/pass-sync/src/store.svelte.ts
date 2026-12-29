@@ -450,9 +450,8 @@ export class PassStore {
     })
   }
   async members(vault: string): Promise<Member[]> {
-    const { api } = await signed()
     await this.onAccount(() => vaultBaseOf(deviceRows, vault))
-    return await api.members(vault)
+    return await (await signed()).api.members(vault)
   }
   async person(email: string): Promise<Person> {
     return await personFor(await this.sharing(), email)
