@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>page</title>
+<style>
+  html, body { margin: 0; background: #00ff00; height: 100%; }
+  body { height: 4000px; }
+  i { position: fixed; top: 0; bottom: 0; width: 10px; }
+  #l { left: 40px; background: #0000ff; }
+  #r { right: 40px; background: #ff0000; }
+  button, input, video { position: fixed; left: 80px; }
+  button { top: 20px; width: 120px; height: 40px; }
+  input { top: 80px; width: 120px; }
+  video { top: 260px; width: 160px; }
+</style>
+<i id="l"></i><i id="r"></i>
+<button>Click</button><input /><video muted loop autoplay src="/samples/clip-h264-aac.mp4"></video>
+<script>
+  const born = Math.random().toString(36).slice(2)
+  const video = document.querySelector('video')
+  let clicks = 0, moves = 0, loads = 0, touches = 0, last = ''
+  document.querySelector('button').onclick = () => clicks++
+  addEventListener('mousemove', () => moves++)
+  addEventListener('touchstart', () => touches++, { passive: true })
+  setInterval(() => {
+    const now = JSON.stringify({ born, clicks, moves, touches, typed: document.querySelector('input').value, scroll: Math.round(scrollY), playing: video.currentTime > 0, size: innerWidth + 'x' + innerHeight, dpr: devicePixelRatio, focus: document.hasFocus() })
+    if (now !== last) document.title = last = now
+  }, 60)
+</script>

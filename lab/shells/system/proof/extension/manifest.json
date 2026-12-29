@@ -1,0 +1,1 @@
+{ "manifest_version": 3, "name": "Lab extension", "version": "1", "permissions": ["declarativeNetRequest", "storage"], "background": { "service_worker": "work.js" }, "action": { "default_popup": "popup.html" }, "content_scripts": [{ "matches": ["<all_urls>"], "js": ["mark.js"], "run_at": "document_start" }] }
