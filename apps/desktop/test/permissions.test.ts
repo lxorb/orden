@@ -27,8 +27,9 @@ const NEEDS: Record<string, string> = {
   outerSize: 'core:window:allow-outer-size',
   scaleFactor: 'core:window:allow-scale-factor',
   close: 'core:window:allow-close',
+  destroy: 'core:window:allow-destroy',
 }
-const CRATE = new Set(['onCloseRequested', 'onResized', 'setFullscreen', 'isFullscreen', 'destroy'])
+const CRATE = new Set(['onCloseRequested', 'onResized', 'setFullscreen', 'isFullscreen'])
 const FULL_SCREEN = ['core:window:allow-set-fullscreen', 'core:window:allow-is-fullscreen']
 const TAKING = ['core:window:allow-set-focus', 'core:webview:allow-set-webview-focus']
 function sources(): [string, string][] {

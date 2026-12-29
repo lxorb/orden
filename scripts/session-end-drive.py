@@ -186,7 +186,7 @@ def pressed(app: Driven, folder: pathlib.Path) -> list[str]:
         kept = app.eval(f"const ws = orden.workspace; await ws.open({json.dumps(notes[1])}); ws.persist(); return await ws.persisted", 30)
         if kept is not True:
             raise SystemExit(f"the open tabs were not written down before the window went: {kept}")
-        app.eval("await orden.invoke('tray_keep', { on: true }); await orden.invoke('quick_add_hide', { raise: false }); requestAnimationFrame(() => orden.invoke('window_end')); return true", 30)
+        app.eval("await orden.invoke('tray_keep', { on: true }); await orden.invoke('quick_add_hide', { raise: false }); requestAnimationFrame(() => orden.invoke('plugin:window|destroy', { label: 'main' })); return true", 30)
         if waited(lambda: not documents_of(pid), 20) is not True or app.process.poll() is not None:
             raise SystemExit(f"the app is not in the tray without a window: windows {documents_of(pid)}, ended {app.process.poll()}")
         press()

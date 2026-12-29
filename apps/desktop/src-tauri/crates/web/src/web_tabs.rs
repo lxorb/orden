@@ -141,9 +141,8 @@ fn steps_of(engine: Option<crate::engine::Entries>, kept: Option<&Kept>) -> Step
     }
 }
 pub fn managed(builder: tauri::Builder<orden_base::Engine>) -> tauri::Builder<orden_base::Engine> {
-    crate::pinch::managed(builder)
-        .on_window_event(crate::web_follow::heard)
-        .manage(WebTabs::default())
+    let builder = crate::pinch::managed(builder.on_window_event(crate::web_cookies::leaving));
+    builder.on_window_event(crate::web_follow::heard).manage(WebTabs::default())
 }
 #[derive(Default)]
 pub enum Onward<T> {
@@ -921,7 +920,7 @@ async fn photographed(view: Webview, quick: bool) -> Result<Option<String>, Stri
 async fn ended(app: &AppHandle, label: &str) {
     let (sending, mut waiting) = tauri::async_runtime::channel::<()>(1);
     crate::open_page::of(label, |page| {
-        if page.closing || app.get_webview(label).is_none() {
+        if app.get_webview(label).is_none() {
             page.waiting.push(sending);
         }
     });
@@ -931,16 +930,12 @@ pub fn close_page(app: &AppHandle, label: &str) {
     let Some(view) = app.get_webview(label) else {
         return;
     };
-    let _ = view.hide();
     if crate::downloads::linger(app, label) {
+        let _ = view.hide();
         left(app, label);
         return;
     }
-    crate::keyboard::closed(app, label);
-    crate::open_page::of(label, |page| page.closing = true);
-    crate::web_cookies::kept(vec![view.clone()], move || {
-        let _ = view.close();
-    });
+    let _ = view.close();
 }
 fn left(app: &AppHandle, label: &str) {
     if let Some(tab) = tab_of(label) {

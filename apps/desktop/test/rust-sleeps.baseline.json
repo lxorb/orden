@@ -43,6 +43,7 @@
   "apps/desktop/src-tauri/crates/store/src/sync_store/store.rs": 1,
   "apps/desktop/src-tauri/crates/system/src/default_browser.rs": 1,
   "apps/desktop/src-tauri/crates/web/src/host/x11.rs": 1,
+  "apps/desktop/src-tauri/crates/web/src/web_cookies.rs": 1,
   "apps/desktop/src-tauri/crates/web/src/web_drawing.rs": 1,
   "apps/desktop/src-tauri/crates/web/src/web_orphans.rs": 1,
   "apps/desktop/src-tauri/crates/web/src/web_steady.rs": 1,

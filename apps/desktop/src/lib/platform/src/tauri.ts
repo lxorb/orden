@@ -103,7 +103,6 @@ export async function currentWindow(): Promise<WindowLike> {
   return Object.assign(Object.create(getCurrentWindow()) as WindowLike, {
     setFullscreen: (on: boolean) => invoke('window_fullscreen', { on }),
     isFullscreen: () => invoke('window_is_fullscreen'),
-    destroy: () => invoke('window_end'),
   })
 }
 function numbered(label: string | undefined): number | null {

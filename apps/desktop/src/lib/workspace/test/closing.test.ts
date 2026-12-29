@@ -2,14 +2,14 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const heard = new Map<string, () => void>()
 const did: string[] = []
+let closeAsked: (event: { preventDefault(): void }) => void
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
-  invoke: async (name: string) => {
-    if (name !== 'window_guarded') throw new Error(name)
-    did.push(name)
-  },
   currentWindow: () =>
     Promise.resolve({
+      onCloseRequested: async (handler: typeof closeAsked) => {
+        closeAsked = handler
+      },
       destroy: async () => void did.push('destroyed'),
     }),
 }))
@@ -31,8 +31,7 @@ for (const turn of ['words', 'work', 'last', 'end', 'gone'] as const) {
   })
   owes(turn, () => did.push(turn))
 }
-const guarded = [...did]
-const close = () => heard.get('orden://close')?.()
+const close = () => closeAsked({ preventDefault: () => did.push('held') })
 const quit = () => heard.get('orden://quit')?.()
 const WRITTEN = ['words failed', 'words', 'work failed', 'work', 'last failed', 'last']
 const ENDED = [...WRITTEN, 'end failed', 'end']
@@ -42,10 +41,9 @@ beforeEach(() => {
   leave(false)
   keptInTray(null)
 })
-test('a window guards itself once it hears a close and a quit, and a write that throws stops no other and not the window', async () => {
-  expect(guarded).toEqual(['window_guarded'])
+test('a close is held before anything runs, and a write that throws stops no other and not the window', async () => {
   close()
-  await vi.waitFor(() => expect(did).toEqual([...WRITTEN, ...ENDED, ...WRITTEN, ...GONE, 'destroyed']))
+  await vi.waitFor(() => expect(did).toEqual(['held', ...WRITTEN, ...ENDED, ...WRITTEN, ...GONE, 'destroyed']))
 })
 test('a quit gives up on a file that never lands, and ends the window only once the session has said where the words are', async () => {
   vi.useFakeTimers()
@@ -78,5 +76,5 @@ test('a close into the tray writes what is owed and leaves the window', async ()
     return true
   })
   close()
-  await vi.waitFor(() => expect(did).toEqual([...WRITTEN, 'hidden']))
+  await vi.waitFor(() => expect(did).toEqual(['held', ...WRITTEN, 'hidden']))
 })

@@ -627,10 +627,8 @@ export interface Commands {
   web_unfill: { args: { tab: string }; gives: undefined }
   web_watch_drawing: { args: { tab: string; on: boolean; width?: number | null | undefined }; gives: undefined }
   web_zoom: { args: { tab: string; factor: number }; gives: undefined }
-  window_end: { args: {  }; gives: undefined }
   window_frame: { args: {  }; gives: undefined }
   window_fullscreen: { args: { on: boolean }; gives: undefined }
-  window_guarded: { args: {  }; gives: undefined }
   window_in_front: { args: {  }; gives: boolean }
   window_is_fullscreen: { args: {  }; gives: boolean }
   window_move_resize: { args: { edge?: string | null | undefined; at?: WindowDragPressedIn | null | undefined }; gives: undefined }
@@ -652,7 +650,6 @@ export interface Wires {
   'orden://agent': VerbsEvent
   'orden://ai-accounts': null
   'orden://automation': EndpointAsking
-  'orden://close': null
   'orden://crash-report': null
   'orden://extension-key': ExtensionPressed
   'orden://extension-popup': PopupSaid

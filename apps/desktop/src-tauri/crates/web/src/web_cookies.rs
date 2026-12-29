@@ -10,45 +10,80 @@ pub fn keep(view: &tauri::Webview, done: impl FnOnce() + Send + 'static) {
     orden_base::lane::aside(move || {
         if let Ok(said) = call(&view, None, "Network.getAllCookies", &json!({}), PATIENCE) {
             let until = Some(now() + KEPT_FOR);
-            let began = std::time::Instant::now();
             for one in listed(said).iter().filter(|one| ends(one).is_none()) {
-                let Some(left) = PATIENCE.checked_sub(began.elapsed()) else {
-                    break;
-                };
-                let _ = call(&view, None, "Network.setCookie", &settable(one, until), left);
+                let params = settable(one, until);
+                let _ = call(&view, None, "Network.setCookie", &params, PATIENCE);
             }
         }
         done();
     });
 }
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(2);
-type Then = Box<dyn FnOnce() + Send>;
-struct Last(std::sync::Mutex<Option<Then>>);
-impl Drop for Last {
-    fn drop(&mut self) {
-        let then = self.0.held().take();
-        if let Some(then) = then {
+static LEAVING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+pub fn leaving(window: &tauri::Window, event: &tauri::WindowEvent) {
+    let tauri::WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    if pages(window).is_empty() {
+        return;
+    }
+    let label = window.label().to_string();
+    {
+        let mut leaving = LEAVING.held();
+        if let Some(at) = leaving.iter().position(|one| *one == label) {
+            leaving.remove(at);
+            return;
+        }
+        leaving.push(label);
+    }
+    api.prevent_close();
+    let closing = window.clone();
+    kept(window, move || {
+        let _ = closing.close();
+    });
+}
+fn pages(window: &tauri::Window) -> Vec<tauri::Webview> {
+    window
+        .webviews()
+        .into_iter()
+        .filter(|one| crate::web_tabs::is_page(one.label()))
+        .filter(|one| !crate::web_tabs::is_private(one.label()))
+        .collect()
+}
+pub fn kept(window: &tauri::Window, then: impl FnOnce() + Send + 'static) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    type Then = Mutex<Option<Box<dyn FnOnce() + Send>>>;
+    let pages = pages(window);
+    if pages.is_empty() {
+        then();
+        return;
+    }
+    let then: Arc<Then> = Arc::new(Mutex::new(Some(Box::new(then))));
+    let go = move |then: &Then| {
+        let taken = then.held().take();
+        if let Some(then) = taken {
             then();
         }
-    }
-}
-fn keeps(view: &tauri::Webview) -> bool {
-    crate::web_tabs::is_page(view.label()) && !crate::web_tabs::is_private(view.label())
-}
-pub fn kept(views: Vec<tauri::Webview>, then: impl FnOnce() + Send + 'static) {
-    let last = std::sync::Arc::new(Last(std::sync::Mutex::new(Some(Box::new(then)))));
-    for page in views.into_iter().filter(keeps) {
-        let last = last.clone();
-        keep(&page.clone(), move || {
+    };
+    let left = Arc::new(AtomicUsize::new(pages.len()));
+    for page in pages {
+        let (waiting, going) = (left.clone(), then.clone());
+        let answered = move || {
+            if waiting.fetch_sub(1, Ordering::SeqCst) == 1 {
+                go(&going);
+            }
+        };
+        let kept = page.clone();
+        keep(&page, move || {
             if let Ok(engine) = crate::engine::engine() {
-                (engine.save_cookies)(&page, Box::new(move || drop(last)));
+                (engine.save_cookies)(&kept, Box::new(answered));
             }
         });
     }
-}
-pub fn end(window: &tauri::Window) {
-    let ending = window.clone();
-    kept(window.webviews(), move || {
-        let _ = ending.destroy();
+    orden_base::lane::aside(move || {
+        std::thread::sleep(PATIENCE);
+        go(&then);
     });
 }
