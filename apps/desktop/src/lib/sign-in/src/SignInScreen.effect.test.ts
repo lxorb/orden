@@ -35,6 +35,12 @@ describe('the first screen of a phone app (#2286)', () => {
     flushSync()
     expect(button(target, 'Continue')?.disabled).toBe(false)
   })
+  test('opens the privacy page before anything is typed', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    button(opened({ alone: false, onsignedin: () => undefined }), 'Privacy')?.click()
+    expect(open).toHaveBeenCalledWith('https://orden.so/privacy', '_blank', 'noopener')
+    open.mockRestore()
+  })
   test('offers going on without an account only to the app that says it works alone', () => {
     let alone = 0
     const notes = opened({ alone: true, onsignedin: () => undefined, onalone: () => (alone += 1) })

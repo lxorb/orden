@@ -1,12 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { CodeEntry, Ground, loadSignIn, LogoTile, Mark, Screen, SignIn } from '../src/api'
+import { CodeEntry, Ground, loadSignIn, LogoTile, Mark, PrivacyLink, Screen, SignIn } from '../src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
   test('offers the screen, its ground and the log in as components, and the whole first screen through a door', () => {
-    for (const one of [CodeEntry, Ground, LogoTile, Mark, Screen, SignIn, loadSignIn])
+    for (const one of [CodeEntry, Ground, LogoTile, Mark, PrivacyLink, Screen, SignIn, loadSignIn])
       expect(typeof one).toBe('function')
   })
   test('draws every shared class it uses itself, so the screen looks the same outside the setup', () => {

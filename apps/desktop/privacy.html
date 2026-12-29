@@ -30,8 +30,9 @@
       <h2>Your account</h2>
       <p>You can use Orden without an account. Its server then does not store your notes and files.</p>
       <p>
-        An account holds your email address, your name and picture, and your settings. You sign in with a code sent by
-        email. For each signed-in device, Orden stores its name and when it was last used. A sign-in ends after 90 days.
+        An account holds your email address, your settings and your profile: name, picture, time zone and, if you write
+        them, a bio and a status. You sign in with a code sent by email. For each signed-in device, Orden stores its
+        name and when it was last used. A sign-in ends after 90 days.
       </p>
 
       <h2>Notes and files</h2>
@@ -47,14 +48,15 @@
 
       <h2>Shared spaces</h2>
       <p>
-        People in a shared space see each other’s name, picture and email address. Whoever manages the space also sees
-        when each member was last there, and the city and country of their connection.
+        People in a shared space see each other’s profile and email address, and who is online. You can appear offline.
+        Whoever manages the space also sees when each member was last there, and the city and country of their
+        connection.
       </p>
 
       <h2>Chats</h2>
       <p>
-        Messages are stored on the server and erased 30 days after a chat ends. If you report a message, a copy of up to
-        1,000 characters is kept for 365 days.
+        Messages are stored on the server and erased 30 days after a chat ends. If you report a message, the server
+        keeps up to 1,000 characters of it for 365 days.
       </p>
       <p>
         Notifications on your phone go through Google or Apple. They contain the sender’s name and the start of the
@@ -81,12 +83,13 @@
         account, encrypted with a key that the server holds.
       </p>
       <p>
-        If you connect an AI app to your account, it can read your notes, and change them if you allow it, until you
-        remove it.
+        If you connect an AI app to your account, it can read your notes and chats until you remove it. If you allow it,
+        it can also change notes and send messages.
       </p>
       <p>
         Dictation through your Orden account sends the recording to Cloudflare, and to OpenAI as a second try if you
-        added an OpenAI key. Orden does not keep the recording.
+        added an OpenAI key. Up to 300 characters of text go with it, so that names are spelled right: the words before
+        your cursor and names of notes and tags. Orden does not keep the recording.
       </p>
 
       <h2>Online terminal</h2>
@@ -111,7 +114,8 @@
       <p>
         After a crash or freeze, the desktop app can send a report with its version, your system, what Orden was doing
         and the last lines of its log. Paths, email addresses and anything that looks like a password are taken out
-        first. Reports are not linked to your account and are deleted after 90 days.
+        first. Reports are not linked to your account and are deleted after 90 days. Only a one-line title of the fault
+        and how often it happened are kept longer.
       </p>
       <p>
         Orden asks before it sends the first one. You can change your answer in Settings, General, “Send crash and
@@ -121,7 +125,9 @@
       <h2>Feedback</h2>
       <p>
         Feedback is stored with your pictures, the version, your system, the last lines of the log and, if you are
-        signed in, your email address. It is filed in a private issue tracker on GitHub.
+        signed in, your email address. It is filed in a private issue tracker on GitHub. Anyone who has the secret link
+        to a picture can open it. Feedback has no end date. If you were signed in, it is withdrawn when you delete your
+        account.
       </p>
 
       <h2>IP addresses</h2>

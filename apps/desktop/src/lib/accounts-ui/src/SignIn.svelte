@@ -6,7 +6,7 @@
   import { settling } from '../../sync-left/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { trap } from '../../ui-controls/src/api'
-  import { CodeEntry } from '../../sign-in/src/api'
+  import { CodeEntry, PrivacyLink } from '../../sign-in/src/api'
   import Leaving from './Leaving.svelte'
 
   const { form } = account
@@ -80,6 +80,7 @@
         </button>
       </form>
       <Leaving />
+      <div class="privacy"><PrivacyLink /></div>
     {:else}
       <div class="code" in:fly={{ x: 14, duration: dur(200), easing: cubicOut }}>
         <p class="sent">Code sent to <strong>{form.email}</strong></p>
@@ -137,6 +138,11 @@
   .panel {
     z-index: var(--z-screen);
     padding: var(--space-5);
+  }
+  .privacy {
+    display: grid;
+    justify-items: center;
+    margin-block: var(--space-3) calc(-1 * var(--space-3));
   }
   .sent {
     margin: 0 0 var(--space-4);

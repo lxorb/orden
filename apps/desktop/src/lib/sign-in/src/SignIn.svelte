@@ -3,6 +3,7 @@
   import CodeEntry from './CodeEntry.svelte'
   import LogoTile from './LogoTile.svelte'
   import Screen from './Screen.svelte'
+  import PrivacyLink from './PrivacyLink.svelte'
   import { BackLayer } from '../../ui-kit/src/api'
 
   const {
@@ -100,6 +101,7 @@
         aria-label="Email address"
         spellcheck="false"
       />
+      <PrivacyLink />
     </form>
   {/if}
   {#if form.error && !signed}
