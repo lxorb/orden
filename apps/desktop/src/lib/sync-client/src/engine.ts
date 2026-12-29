@@ -335,7 +335,7 @@ export class Engine implements AskedEngine {
     if (!left.length) return true
     if (!(await this.bring(was.space, left))) return false
     for (const one of left) {
-      const to = `${now.path}${one.local_path.slice(was.path.length)}`
+      const to = rerooted(one.local_path, was.path, now.path)
       await now.space.changes(`:${to}`, { t: 'make', to }, (disk) =>
         disk.move(was.space.full(one.local_path), now.space.full(to), 'file'),
       )
@@ -466,8 +466,8 @@ export class Engine implements AskedEngine {
         return
       }
       const inside = atOrUnder(was.space, was.path)
-        .map((entry) => ({ kind: entry.kind, rest: entry.local_path.slice(was.path.length) }))
-        .sort((a, b) => a.rest.split('/').length - b.rest.split('/').length)
+        .map(({ kind, local_path }) => ({ kind, at: rerooted(local_path, was.path, now.path) }))
+        .sort((a, b) => a.at.split('/').length - b.at.split('/').length)
       this.core.went.push({ from, to })
       await this.remove(this.entryAt(from)?.id, 'person')
       if (!inside.length && !this.leavesOut(to)) {
@@ -486,7 +486,7 @@ export class Engine implements AskedEngine {
         }
       }
       for (const one of inside) {
-        const path = this.core.world.join(now.space.row.root, `${now.path}${one.rest}`)
+        const path = this.core.world.join(now.space.row.root, one.at)
         if (one.kind === 'folder') await this.make(path, true)
         else if (!holdsDocument(one.kind)) await this.make(path, false)
         else {
