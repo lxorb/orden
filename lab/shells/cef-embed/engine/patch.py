@@ -86,6 +86,20 @@ EDITS = [
         "    return;\n",
     ),
     (
+        HOST,
+        "  if (focus_type == blink::mojom::FocusType::kForward) {\n",
+        "  // The element has the focus already, so the child must not ask for it.\n"
+        "  base::AutoReset<bool> asked(&pending_request_focus_on_embed_element_, true);\n"
+        "  if (focus_type == blink::mojom::FocusType::kForward) {\n",
+    ),
+    (
+        HOST,
+        '#include "components/surface_embed/browser/surface_embed_host.h"\n',
+        '#include "components/surface_embed/browser/surface_embed_host.h"\n'
+        "\n"
+        '#include "base/auto_reset.h"\n',
+    ),
+    (
         "cef/cef_paths2.gypi",
         "      'include/cef_id_mappers.h',\n",
         "      'include/cef_id_mappers.h',\n      'include/cef_surface_embed.h',\n",
