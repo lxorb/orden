@@ -22,6 +22,7 @@ export function same(one: Rect, other: Rect): boolean {
 }
 interface Hollow extends Rect {
   radius: number
+  through?: boolean | undefined
 }
 export interface Cut {
   all: boolean

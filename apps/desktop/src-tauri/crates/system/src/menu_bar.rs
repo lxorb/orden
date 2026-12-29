@@ -1,16 +1,30 @@
 #[cfg(target_os = "macos")]
 const FULL_SCREEN_ROW: &str = "NSFullScreenMenuItemEverywhere";
 #[cfg(target_os = "macos")]
+const SWIPE_OF_THE_ENGINE: &str = "AppleEnableSwipeNavigateWithScrolls";
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
-pub fn leave_out_system_rows() {
+pub fn leave_out_what_the_system_adds() {
     use objc2::runtime::AnyObject;
-    use objc2_foundation::{NSDictionary, NSNumber, NSString, NSUserDefaults};
+    use objc2_foundation::{
+        NSArgumentDomain, NSDictionary, NSMutableDictionary, NSNumber, NSString, NSUserDefaults,
+    };
 
-    let key = NSString::from_str(FULL_SCREEN_ROW);
     let no = NSNumber::new_bool(false);
-    let defaults: objc2::rc::Retained<NSDictionary<NSString, AnyObject>> =
-        NSDictionary::from_slices(&[&*key], &[no.as_ref() as &AnyObject]);
-    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
+    let row: objc2::rc::Retained<NSDictionary<NSString, AnyObject>> = NSDictionary::from_slices(
+        &[&*NSString::from_str(FULL_SCREEN_ROW)],
+        &[no.as_ref() as &AnyObject],
+    );
+    let defaults = NSUserDefaults::standardUserDefaults();
+    unsafe {
+        defaults.registerDefaults(&row);
+        let for_this_run = NSMutableDictionary::<NSString, AnyObject>::dictionaryWithDictionary(
+            &defaults.volatileDomainForName(NSArgumentDomain),
+        );
+        for_this_run.insert(&*NSString::from_str(SWIPE_OF_THE_ENGINE), &no);
+        defaults.removeVolatileDomainForName(NSArgumentDomain);
+        defaults.setVolatileDomain_forName(&for_this_run, NSArgumentDomain);
+    }
 }
 #[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -59,10 +73,11 @@ mod tests {
     }
     #[cfg(target_os = "macos")]
     #[test]
-    fn the_full_screen_row_is_asked_to_stay_out() {
+    fn the_full_screen_row_and_the_engine_s_swipe_are_asked_to_stay_out() {
         use objc2_foundation::{NSNumber, NSString, NSUserDefaults};
 
-        super::leave_out_system_rows();
+        super::leave_out_what_the_system_adds();
+        assert!(!objc2_app_kit::NSEvent::isSwipeTrackingFromScrollEventsEnabled());
         let said = NSUserDefaults::standardUserDefaults()
             .objectForKey(&NSString::from_str(super::FULL_SCREEN_ROW))
             .and_then(|value| value.downcast::<NSNumber>().ok())

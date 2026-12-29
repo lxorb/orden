@@ -56,7 +56,7 @@ describe('what of a page the app is over', () => {
     boxed('.sheet', { x: 400, y: 150, width: 500, height: 400 })
     expect(cutOf(PAGE, layersOver(hole))).toEqual({
       all: false,
-      hollows: [{ x: 100, y: 50, width: 500, height: 400, radius: 0 }],
+      hollows: [{ x: 100, y: 50, width: 500, height: 400, radius: 0, through: false }],
     })
   })
   test('something unmarked over the page cuts nothing: it is named, from its outermost part beside the page inwards, as what should have been a layer (lxorb/orden-issues#2193)', () => {
@@ -79,7 +79,7 @@ describe('what of a page the app is over', () => {
     boxed('.zone', { x: 700, y: 350, width: 100, height: 100 })
     expect(cutOf(PAGE, layersOver(hole))).toEqual({
       all: false,
-      hollows: [{ x: 400, y: 250, width: 100, height: 100, radius: 0 }],
+      hollows: [{ x: 400, y: 250, width: 100, height: 100, radius: 0, through: false }],
     })
   })
   test('a layer hidden by a layer that holds it hides itself, which is no broken rule; only a plain holder hiding it by its style is one (lxorb/orden-issues#2193)', () => {
@@ -96,7 +96,7 @@ describe('what of a page the app is over', () => {
     boxed('.cm-tooltip', { x: 700, y: 350, width: 100, height: 100 })
     expect(cutOf(PAGE, layersOver(hole))).toEqual({
       all: false,
-      hollows: [{ x: 400, y: 250, width: 100, height: 100, radius: 0 }],
+      hollows: [{ x: 400, y: 250, width: 100, height: 100, radius: 0, through: false }],
     })
   })
   test('a layer with no size yet is not over anything', () => {
@@ -191,6 +191,29 @@ describe('a layer that keeps itself out while the pointer rests at the window’
     expect(found.find((one) => one.node === other)?.box).toEqual(at)
   })
 })
+describe('the pointer over a cut', () => {
+  test.each([
+    [
+      'a tooltip lets it through to the page',
+      '<div class="orden-bubble" style="pointer-events: none"><b></b></div>',
+      true,
+    ],
+    ['a menu keeps it', '<div class="orden-layer"></div>', false],
+    [
+      'a button deep in a row that lets it through keeps it',
+      '<div data-covers style="pointer-events: none"><p><button style="pointer-events: auto"></button></p></div>',
+      false,
+    ],
+  ])('%s', (_, markup, through) => {
+    document.body.innerHTML = `<div class="hole"></div>${markup}`
+    for (const one of document.querySelectorAll<HTMLElement>('b, p')) one.style.pointerEvents = 'none'
+    const hole = boxed('.hole', PAGE)
+    document.body.lastElementChild!.getBoundingClientRect = () => DOMRect.fromRect({ ...PAGE, width: 50 })
+    for (const whole of [false, true]) {
+      expect(cutOf(PAGE, layersOver(hole), whole)?.hollows.map((one) => one.through)).toEqual([through])
+    }
+  })
+})
 describe("a swipe's arrow over a page", () => {
   function swipe(stage: 'tracking' | 'went'): HTMLElement {
     document.body.innerHTML = `
@@ -279,8 +302,8 @@ describe('a layer arriving by itself', () => {
     const cut = cutOf(PAGE, layersOver(document.createElement('div')))
     expect(cut?.all).toBe(false)
     expect(cut?.hollows).toEqual([
-      { x: 100, y: 20, width: 100, height: 50, radius: 0 },
-      { x: -300, y: -100, width: 1200, height: 800, radius: 0 },
+      { x: 100, y: 20, width: 100, height: 50, radius: 0, through: false },
+      { x: -300, y: -100, width: 1200, height: 800, radius: 0, through: false },
     ])
   })
   test('and as one is shown, hidden or moved in place, or what holds one is', () => {

@@ -4,6 +4,7 @@ export interface Layer {
   box: Rect
   radius: number
   reach?: number
+  through?: boolean
   node?: Element
 }
 const NOTICES = '[data-notices]'
@@ -23,7 +24,8 @@ function painted(one: Layer): Layer {
   const by = one.reach ?? 0
   if (by <= 0) return one
   const { x, y, width, height } = one.box
-  return { box: { x: x - by, y: y - by, width: width + 2 * by, height: height + 2 * by }, radius: one.radius + by }
+  const box = { x: x - by, y: y - by, width: width + 2 * by, height: height + 2 * by }
+  return { ...one, box, radius: one.radius + by }
 }
 export function cutOf(hole: Rect, layers: readonly Layer[], whole = false): Cut | null {
   const over = layers
@@ -39,6 +41,7 @@ export function cutOf(hole: Rect, layers: readonly Layer[], whole = false): Cut 
       width: one.box.width,
       height: one.box.height,
       radius: one.radius,
+      through: one.through,
     })),
   }
 }
@@ -160,10 +163,14 @@ export function coverOver(hole: HTMLElement): { layers: Layer[]; held: Element |
       box: node.matches(EDGE) && box.x > 0 ? { ...box, x: 0, width: box.x + box.width } : box,
       radius: radiusOf(node),
       reach: reachOf(getComputedStyle(node).boxShadow),
+      through: !takesPointer(node),
       node,
     })
   }
   return { layers, held }
+}
+function takesPointer(node: Element): boolean {
+  return getComputedStyle(node).pointerEvents !== 'none' || [...node.children].some(takesPointer)
 }
 function radiusOf(node: Element): number {
   return parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0

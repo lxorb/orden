@@ -9,6 +9,8 @@ pub struct Hollow {
     pub height: f64,
     #[serde(default)]
     pub radius: f64,
+    #[serde(default)]
+    pub through: bool,
 }
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Cut {
@@ -63,7 +65,7 @@ pub fn shape_of(cut: Option<&Cut>, wide: u32, tall: u32, scale: f64, corner: Foo
                 pixels(one.x + one.width, scale),
                 pixels(one.y + one.height, scale),
                 pixels(one.radius * 2.0, scale).max(0),
-                pixels(one.radius * 2.0, scale).max(0),
+                i32::from(one.through),
             )
         })
         .filter(|&(left, top, right, bottom, _, _)| {
@@ -388,8 +390,12 @@ mod engine {
         );
         fn CGPathRelease(path: *mut CGPath);
     }
-    type Hollows = Vec<(NSRect, f64)>;
-    static HELD: LazyLock<Mutex<HashMap<usize, Hollows>>> = LazyLock::new(Mutex::default);
+    struct Hole {
+        at: NSRect,
+        corner: f64,
+        through: bool,
+    }
+    static HELD: LazyLock<Mutex<HashMap<usize, Vec<Hole>>>> = LazyLock::new(Mutex::default);
     static DEAF: LazyLock<Mutex<HashSet<usize>>> = LazyLock::new(Mutex::default);
     #[allow(unsafe_code)]
     fn on_page(view: &Webview, then: impl FnOnce(&NSView) + Send + 'static) {
@@ -420,7 +426,7 @@ mod engine {
         let bounds = page.bounds();
         let (whole, hollows) = match shape {
             None => (None, None),
-            Some([]) => (None, Some(vec![(bounds, 0.0)])),
+            Some([]) => (None, Some(vec![Hole { at: bounds, corner: 0.0, through: false }])),
             Some([(left, top, right, bottom, on_left, on_right), hollows @ ..]) => {
                 let by = if *right > 0 { bounds.size.width / f64::from(*right) } else { 1.0 };
                 let at = |one: i32| f64::from(one) * by;
@@ -437,15 +443,15 @@ mod engine {
                         .into_iter()
                         .map(|(x, y, width, height)| rect(x, y, x + width, y + height))
                         .collect();
-                let hollows: Hollows = hollows
+                let hollows: Vec<Hole> = hollows
                     .iter()
-                    .map(|&(left, top, right, bottom, round, _)| {
+                    .map(|&(left, top, right, bottom, round, through)| {
                         let one = rect(left, top, right, bottom);
                         let corner = (at(round) / 2.0)
                             .min(one.size.width / 2.0)
                             .min(one.size.height / 2.0)
                             .max(0.0);
-                        (one, corner)
+                        Hole { at: one, corner, through: through != 0 }
                     })
                     .collect();
                 (Some(whole), (!hollows.is_empty()).then_some(hollows))
@@ -464,11 +470,11 @@ mod engine {
         }
     }
     #[allow(unsafe_code)]
-    fn mask(page: &NSView, whole: Option<&[NSRect]>, hollows: Option<&[(NSRect, f64)]>) {
+    fn mask(page: &NSView, whole: Option<&[NSRect]>, hollows: Option<&[Hole]>) {
         crate::web_cut::at_once(|| mask_now(page, whole, hollows));
     }
     #[allow(unsafe_code)]
-    fn mask_now(page: &NSView, whole: Option<&[NSRect]>, hollows: Option<&[(NSRect, f64)]>) {
+    fn mask_now(page: &NSView, whole: Option<&[NSRect]>, hollows: Option<&[Hole]>) {
         unsafe {
             if whole.is_none() && hollows.is_none() {
                 let layer: *mut AnyObject = msg_send![page, layer];
@@ -503,7 +509,7 @@ mod engine {
             for &row in whole.unwrap_or(std::slice::from_ref(&bounds)) {
                 CGPathAddRect(path, std::ptr::null(), row);
             }
-            for &(hollow, corner) in hollows.unwrap_or_default() {
+            for &Hole { at: hollow, corner, .. } in hollows.unwrap_or_default() {
                 if corner > 0.0 {
                     CGPathAddRoundedRect(path, std::ptr::null(), hollow, corner, corner);
                 } else {
@@ -521,7 +527,7 @@ mod engine {
     fn within(page: &NSView, point: NSPoint) -> bool {
         let key = std::ptr::from_ref(page).addr();
         let hollow = HELD.held().get(&key).is_some_and(|hollows| {
-            hollows.iter().any(|(one, _)| {
+            hollows.iter().filter(|hole| !hole.through).any(|Hole { at: one, .. }| {
                 point.x >= one.origin.x
                     && point.x < one.origin.x + one.size.width
                     && point.y >= one.origin.y
@@ -552,7 +558,14 @@ mod tests {
     fn cut(all: bool, hollows: &[(f64, f64, f64, f64, f64)]) -> Cut {
         let hollows = hollows
             .iter()
-            .map(|&(x, y, width, height, radius)| Hollow { x, y, width, height, radius })
+            .map(|&(x, y, width, height, radius)| Hollow {
+                x,
+                y,
+                width,
+                height,
+                radius,
+                through: false,
+            })
             .collect();
         Cut { all, hollows }
     }
@@ -579,7 +592,7 @@ mod tests {
                 (1200, 900),
                 1.5,
                 0.0,
-                Some(vec![(0, 0, 1200, 900, 0, 0), (15, 30, 315, 180, 24, 24)]),
+                Some(vec![(0, 0, 1200, 900, 0, 0), (15, 30, 315, 180, 24, 0)]),
             ),
             (
                 Some(cut(false, &[(-40.0, -10.0, 100.0, 50.0, 0.0)])),
@@ -593,7 +606,7 @@ mod tests {
                 (1000, 700),
                 1.0,
                 0.0,
-                Some(vec![(0, 0, 1000, 700, 0, 0), (-248, 85, 80, 325, 24, 24)]),
+                Some(vec![(0, 0, 1000, 700, 0, 0), (-248, 85, 80, 325, 24, 0)]),
             ),
             (Some(cut(false, &[(900.0, 10.0, 100.0, 50.0, 0.0)])), (800, 600), 1.0, 0.0, None),
             (Some(cut(false, &[(-140.0, 10.0, 100.0, 50.0, 0.0)])), (800, 600), 1.0, 0.0, None),

@@ -743,7 +743,7 @@ fn ready(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(desktop)]
     orden_notes::ahead::start(handle);
     #[cfg(target_os = "macos")]
-    orden_system::menu_bar::leave_out_system_rows();
+    orden_system::menu_bar::leave_out_what_the_system_adds();
     if let Ok(root) = paths::spaces_dir(handle) {
         let _ = handle.asset_protocol_scope().allow_directory(&root, true);
     }
