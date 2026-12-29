@@ -1,0 +1,25 @@
+name: web-lab-e build CEF, system decoders on Linux
+
+# As web-lab-e-build-system.yml; on Linux the FFmpeg of the system decodes (systemdec.c).
+on:
+  push:
+    branches: [web-lab-e]
+    paths:
+      - ".github/workflows/web-lab-e-build-system-linux.yml"
+
+permissions:
+  contents: read
+  actions: write # deleting the build trees that the next job unpacked
+
+concurrency:
+  group: web-lab-e-build-system-linux
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: linux64
+    uses: ./.github/workflows/web-lab-e-build-platform.yml
+    with:
+      platform: linux64
+      runner: ubuntu-24.04
+      variables: CEF_DECODERS=system

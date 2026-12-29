@@ -5,8 +5,7 @@ on:
   push:
     branches: [web-lab-e]
     paths:
-      - "lab/shells/cef-codecs/build/system-decoders.py"
-      - ".github/workflows/web-lab-e-build-system.yml"
+      - "lab/shells/cef-codecs/build/CEF_VERSION"
 
 permissions:
   contents: read

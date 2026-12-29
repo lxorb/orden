@@ -216,12 +216,13 @@ CALLS_SYSTEM static void flush(AVCodecContext *avctx) {
   sys.avcodec_flush_buffers(d->context);
 }
 
-#define DECODER(codec, codec_id, media, more)                                                      \
+// Without AV_CODEC_CAP_DR1, which promises that the frames come from ff_get_buffer.
+#define DECODER(codec, codec_id, media, can)                                                       \
   {                                                                                                \
     .p = {.name = codec, .long_name = codec " by the system", .type = media, .id = codec_id,       \
-          .capabilities = AV_CODEC_CAP_DR1 | more},                                                \
+          .capabilities = can},                                                                    \
     .priv_data_size = sizeof(Decoder), .init = open_decoder, .close = close_decoder,               \
-    .flush = flush, .cb_type = FF_CODEC_CB_TYPE_DECODE, .cb.decode = decode,                       \
+    .flush = flush, FF_CODEC_DECODE_CB(decode),                                                    \
   }
 
 const FFCodec ff_aac_system_decoder = DECODER("aac", AV_CODEC_ID_AAC, AVMEDIA_TYPE_AUDIO, 0);

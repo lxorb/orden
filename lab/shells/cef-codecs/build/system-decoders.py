@@ -4,9 +4,10 @@
 Chromium can demux both without FFmpeg's decoders for them, and it has a decoder that asks
 Windows (Media Foundation) or macOS (AudioToolbox) for AAC; it only keeps that one to xHE-AAC,
 as it carries FFmpeg's for the rest. Run it before CEF's tools/gclient_hook.py, which runs gn.
-Linux has no decoder of AAC in the system that Chromium knows.
+For Linux it adds two decoders to FFmpeg that call the FFmpeg of the system (systemdec.c).
 """
 import pathlib
+import shutil
 import sys
 
 EDITS = {
@@ -54,6 +55,22 @@ EDITS = {
     )],
 }
 
+SYSTEMDEC = pathlib.Path(__file__).parents[2] / "electron-system-codecs/linux/systemdec.c"
+LIST = "    &ff_libopus_decoder,\n"
+for cpu in ("x64", "arm64"):
+    EDITS[f"third_party/ffmpeg/chromium/config/Chromium/linux/{cpu}/libavcodec/codec_list.c"] = [
+        (LIST, "    &ff_aac_system_decoder,\n    &ff_h264_system_decoder,\n" + LIST),
+    ]
+EDITS["third_party/ffmpeg/libavcodec/allcodecs.c"] = [(
+    "extern const FFCodec ff_h264_decoder;\n",
+    "extern const FFCodec ff_h264_decoder;\nextern const FFCodec ff_h264_system_decoder;\n"
+    "extern const FFCodec ff_aac_system_decoder;\n",
+)]
+EDITS["third_party/ffmpeg/ffmpeg_generated.gni"] = [(
+    '    "libavcodec/flacdec.c",\n', '    "libavcodec/flacdec.c",\n    "libavcodec/systemdec.c",\n',
+)]
+
+shutil.copy(SYSTEMDEC, pathlib.Path(sys.argv[1]) / "third_party/ffmpeg/libavcodec/systemdec.c")
 for name, edits in EDITS.items():
     file = pathlib.Path(sys.argv[1]) / name
     text = file.read_text()

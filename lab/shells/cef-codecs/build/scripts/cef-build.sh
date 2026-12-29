@@ -36,7 +36,7 @@
 #   CEF_BRANCH, CEF_COMMIT read from CEF_VERSION when empty
 #   GN_DEFINES_EXTRA       GN args added after the others, which they override
 #   CEF_DECODERS           "own" (FFmpeg's, in the engine) or "system" (Windows' and
-#                          macOS's, see system-decoders.py)
+#                          macOS's, or Linux' FFmpeg, see system-decoders.py)
 #   CEF_PGO                "false" to build without Chromium's PGO profiles
 #   JOB_START              when the job started (seconds since the epoch), for build
 #   BUILD_UNTIL_MINUTE     how many minutes after JOB_START the build stops (300)
@@ -171,7 +171,9 @@ gn_defines() {
   local defines platform_defines
   defines="is_official_build=true proprietary_codecs=true"
   if [[ "$CEF_DECODERS" == system ]]; then
-    defines="$defines ffmpeg_branding=Chromium enable_ffmpeg_video_decoders=false media_use_openh264=false"
+    defines="$defines ffmpeg_branding=Chromium media_use_openh264=false"
+    # On Linux FFmpeg hands H.264 on.
+    if [[ "$PLATFORM" != linux* ]]; then defines="$defines enable_ffmpeg_video_decoders=false"; fi
   else
     defines="$defines ffmpeg_branding=Chrome"
   fi
@@ -273,6 +275,7 @@ fetch() {
 try_system_decoders() {
   local files="media/ffmpeg/ffmpeg_common.cc" file targets=()
   case "$PLATFORM" in
+    linux*) files="$files third_party/ffmpeg/libavcodec/systemdec.c" ;;
     windows*) files="$files media/filters/win/media_foundation_audio_decoder.cc" ;;
     macos*) files="$files media/filters/mac/audio_toolbox_audio_decoder.cc media/gpu/mac/video_toolbox_h264_accelerator.cc" ;;
   esac
