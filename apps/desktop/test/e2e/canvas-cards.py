@@ -233,7 +233,7 @@ def text_on_canvas(page) -> None:
     page.keyboard.press("w")
     page.mouse.click(*ck.middle(page, 200, 0))
     page.locator(WRITING).wait_for()
-    page.keyboard.type("top" + "\n" * 60 + "end")
+    page.keyboard.type("top" + "\n" * 200 + "end")
     ck.keeps(DRIVE, page, "plane.nodes.some((one) => /^top\\s+end$/.test(one.text))", "the words after many blank lines")
 @DRIVE.part(**kit.DESK)
 def text_in_notebook(page) -> None:
