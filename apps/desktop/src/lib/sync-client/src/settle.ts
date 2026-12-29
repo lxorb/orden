@@ -57,7 +57,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   const adopts = (entry: EntryRow, path: string) => {
     if (entry.local_path) {
       const left = `?${key(entry.local_path)}`
-      space.emptied.add(entry.local_path)
+      space.emptied.set(entry.local_path, true)
       layout.becomes(entry.id, left)
       layout.wants(left, 'bin')
     }
@@ -117,12 +117,12 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       if (id === row?.id) return id
       if (!on.has(id)) layout.lies(id, { in: folderAt(folderOf(path)), name: nameOf(path), folder: true })
       layout.wants(id, 'bin')
-      space.emptied.add(path)
+      space.emptied.set(path, true)
       return id
     }
     for (const { id, kind, local_path: path } of entries.values())
       if (path) layout.lies(id, { in: folderAt(folderOf(path)), name: nameOf(path), folder: kind === 'folder' })
-    for (const path of [...space.emptied]) {
+    for (const path of [...space.emptied.keys()]) {
       if (space.heldAt(path)) space.emptied.delete(path)
       else folderAt(path)
     }
@@ -149,7 +149,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   }
   const holdsOthers = async (folder: string) => {
     const slashed = (path: string) => key(path.replace(/\\/g, '/'))
-    const near = [...space.inside(folder).map((one) => one.local_path), ...space.emptied].map(
+    const near = [...space.inside(folder).map((one) => one.local_path), ...space.emptied.keys()].map(
       (path) => `${slashed(space.full(path))}/`,
     )
     const there = await disk.holds(space.full(folder))

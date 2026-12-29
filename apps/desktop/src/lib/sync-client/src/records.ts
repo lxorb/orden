@@ -238,6 +238,35 @@ export class TrackedSet extends Set<string> {
     super.clear()
   }
 }
+export class TrackedPaths<V> extends Tracked<V> {
+  private readonly names = new Map<string, string>()
+  constructor(
+    private readonly key: (path: string) => string,
+    told: (path: string) => void,
+  ) {
+    super(told)
+  }
+  private spelled(path: string): string {
+    return this.names.get(this.key(path)) ?? path
+  }
+  override get(path: string): V | undefined {
+    return super.get(this.spelled(path))
+  }
+  override has(path: string): boolean {
+    return super.has(this.spelled(path))
+  }
+  override set(path: string, one: V): this {
+    if (this.get(path) === one) return this
+    const name = this.spelled(path)
+    this.names.set(this.key(path), name)
+    return super.set(name, one)
+  }
+  override delete(path: string): boolean {
+    const name = this.spelled(path)
+    this.names.delete(this.key(path))
+    return super.delete(name)
+  }
+}
 export type Wants = Tracked<Wanted>
 export type Doing =
   | { t: 'write'; to: string; hash: string }
@@ -393,8 +422,8 @@ export function emptiedOf(row: MetaRow): { space: string; paths: string[] } | nu
   return read && { space: read.space, paths: read.list }
 }
 export const emptiedKey = (space: string) => `${EMPTIED}${space}`
-export function emptiedRow(space: string, emptied: ReadonlySet<string>): MetaRow {
-  return { key: emptiedKey(space), value: JSON.stringify([...emptied]) }
+export function emptiedRow(space: string, emptied: ReadonlyMap<string, true>): MetaRow {
+  return { key: emptiedKey(space), value: JSON.stringify([...emptied.keys()]) }
 }
 export const unsureKey = (space: string) => `${UNSURE}${space}`
 export const rootKey = wantKey

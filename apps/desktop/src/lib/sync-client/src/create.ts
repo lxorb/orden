@@ -356,11 +356,11 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
       queue(core, space, { t: 'restore', id: entry.id })
       if (!ready || space.heldAt(at)) continue
       const hash = ready.bytes?.written_hash ?? ready.digest
-      if (entry.kind === 'folder') space.emptied.add(at)
+      if (entry.kind === 'folder') space.emptied.set(at, true)
       else if (stands.has(entry) && hash === hashes.get(entry.id)) space.keeping.going.set(at, hash)
       else makes(core, space, ready)
     }
-    for (let up = folderOf(path); up && !space.heldAt(up); up = folderOf(up)) space.emptied.add(up)
+    for (let up = folderOf(path); up && !space.heldAt(up); up = folderOf(up)) space.emptied.set(up, true)
     if (space.gone.delete(key)) space.goneChanged()
     untied(core, space, was.keys())
     return taken

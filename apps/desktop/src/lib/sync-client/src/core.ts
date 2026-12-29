@@ -243,7 +243,7 @@ export class Core {
       }
       const state = core.spaced(space, mine, waiting, orderings.get(space.space_id))
       for (const [key, went] of gones.get(space.space_id) ?? []) state.gone.set(key, went)
-      for (const path of emptieds.get(space.space_id) ?? []) state.emptied.add(path)
+      for (const path of emptieds.get(space.space_id) ?? []) state.emptied.set(path, true)
       for (const id of unsures.get(space.space_id) ?? []) state.unsure.add(id)
       Object.assign(state, roots.get(space.space_id))
       const { going = new Map<string, string>(), used: old, ...keeping } = keepings.get(space.space_id) ?? {}

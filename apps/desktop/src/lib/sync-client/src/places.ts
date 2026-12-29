@@ -41,6 +41,7 @@ import {
   type Outgoing,
   outgoingBytes,
   Tracked,
+  TrackedPaths,
   TrackedSet,
   unsureKey,
   unsureRow,
@@ -171,7 +172,7 @@ export class SpaceState {
   readonly gone: Gone = new Map()
   readonly keeping: Keeping = {
     on: false,
-    going: new Tracked<string>(() => this.keeps({})),
+    going: this.tracked<string>(() => this.keeps({})),
     used: new Tracked((id) =>
       this.owe('meta', usedOneKey(this.id, id), () => usedOneRow(this.id, id, this.keeping.used.get(id))),
     ),
@@ -183,7 +184,7 @@ export class SpaceState {
   reorders = 0
   moves = 0
   lostCheckedAt = -Infinity
-  readonly emptied: Set<string> = new TrackedSet(() =>
+  readonly emptied = this.tracked<true>(() =>
     this.owe('meta', emptiedKey(this.id), () => emptiedRow(this.id, this.emptied)),
   )
   readonly unsure: Set<string> = new TrackedSet(() =>
@@ -225,6 +226,9 @@ export class SpaceState {
     this.positions = new Map(order.positions)
     this.meta = new Map(order.meta)
     this.order = { ...order, positions: this.positions, meta: this.meta }
+  }
+  private tracked<V>(told: () => void): TrackedPaths<V> {
+    return new TrackedPaths((path) => this.key(path), told)
   }
   get ordering(): Ordering {
     return this.order
@@ -375,8 +379,8 @@ export class SpaceState {
     const { going } = this.keeping
     const under = (path: string) => this.key(`${path}/`).startsWith(this.key(`${from}/`))
     const now = (path: string) => `${to}${path.slice(from.length)}`
-    for (const path of [...this.emptied].filter(under))
-      if (this.emptied.delete(path) && to !== undefined) this.emptied.add(now(path))
+    for (const path of [...this.emptied.keys()].filter(under))
+      if (this.emptied.delete(path) && to !== undefined) this.emptied.set(now(path), true)
     for (const [path, hash] of [...going].filter(([path]) => under(path)))
       if (going.delete(path) && to !== undefined) going.set(now(path), hash)
   }

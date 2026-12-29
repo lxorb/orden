@@ -362,10 +362,10 @@ test.each([
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
     } as never)
-    for (const one of thought) space.emptied.add(one)
+    for (const one of thought) space.emptied.set(one, true)
     space.keeping.going.set(`${thought.at(-1)}/n.md`, 'hash')
     await settle(space, { keeps: () => false, judged: looks(disk), forget: () => undefined })
-    expect([folder.local_path, [...disk.folders], [...space.emptied]]).toEqual(['A', ['/r', '/r/A'], []])
+    expect([folder.local_path, [...disk.folders], [...space.emptied.keys()]]).toEqual(['A', ['/r', '/r/A'], []])
     expect(space.keeping.going.size).toBe(0)
   },
 )
