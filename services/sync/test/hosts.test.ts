@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import worker from '../src'
-import { blogRootOf, blogRoots, isOwnOrigin, originAt, origins } from '../src/sync-server/src/hosts'
+import { isOwnOrigin, originAt, origins } from '../src/sync-server/src/hosts'
 import { isMachineHost, machineDomain } from '../src/sync-server-machines/src/machines/hetzner-host'
 import { call, type RpcView, signIn, testEnv, type TestEnv } from './harness'
 
@@ -31,15 +31,6 @@ describe('the names', () => {
     expect(originAt(env, 'https://orden.so/.well-known/x')).toBe(NEW)
     expect(originAt(env, 'https://nibeditor.com/oauth/token')).toBe(OLD)
     expect(originAt(env, 'https://notes.example.com/')).toBe('https://app.orden.so')
-  })
-  test('every name is a blog root, and the longest one a host is under wins', () => {
-    expect(blogRoots(env)).toEqual(['orden.so', 'nibeditor.com'])
-    expect(blogRootOf(env, 'field.orden.so')).toBe('orden.so')
-    expect(blogRootOf(env, 'orden.so')).toBe('orden.so')
-    expect(blogRootOf(env, 'field.nibeditor.com.orden.so')).toBe('orden.so')
-    expect(blogRootOf(env, 'notorden.so')).toBeNull()
-    const nested = testEnv({ OTHER_BLOG_ROOTS: 'blogs.nibeditor.com' })
-    expect(blogRootOf(nested, 'a.blogs.nibeditor.com')).toBe('blogs.nibeditor.com')
   })
 })
 describe('the web app under the new name', () => {
@@ -75,34 +66,31 @@ describe('Pass under its own name', () => {
     expect(originAt(env, `${PASS}/.well-known/x`)).toBe('https://app.orden.so')
   })
 })
-describe('a site a space published before', () => {
-  let token: string
-  let space: string
-  beforeEach(async () => {
-    token = await signIn(env, 'a@b.dev')
-    space = (await call(env, '/v1/spaces', { token, body: { name: 'Field notes' } })).json.space.id
-    await call(env, `/v1/spaces/${space}/notes`, {
-      token,
-      body: { path: 'Hello world.md', content: '# Hello world\n\nFirst **post**.\n' },
-    })
-  })
-  test('answers nothing any more, under either name', async () => {
-    env.db.prepare("update spaces set blog_enabled = 1, blog_subdomain = 'field' where id = ?").run(space)
-    for (const host of ['field.nibeditor.com', 'field.orden.so', 'Field.Orden.so.']) {
-      const response = await call(env, '/hello-world', { host })
-      expect(response.status, host).toBe(404)
-      expect(response.text).not.toContain('First')
+describe('a host that is none of ours', () => {
+  const THEIRS = ['field.orden.so', 'www.orden.so', 'app.nibeditor.com', 'notes.example.com', 'orden.so.evil.example']
+  test.each([
+    ['GET', '/'],
+    ['GET', '/hello-world'],
+    ['GET', '/p/trip-a1'],
+    ['GET', '/v1/me'],
+    ['POST', '/v1/auth/code'],
+    ['GET', '/v2/pass/vaults'],
+    ['GET', '/oauth/authorize?client_id=x'],
+    ['GET', '/.well-known/oauth-authorization-server'],
+    ['POST', '/mcp'],
+    ['GET', '/%761/me'],
+    ['POST', '/%761/auth/code'],
+    ['GET', '/%762/pass/changes'],
+    ['GET', '/%6fauth/authorize?client_id=x'],
+    ['POST', '/%6dcp'],
+    ['GET', '/i/..%2fv1/me'],
+  ])('is sent to the site and told nothing at %s %s', async (method, path) => {
+    const token = await signIn(env, 'a@b.dev')
+    for (const host of THEIRS) {
+      const asked = await call(env, path, { host, method, token, ...(method === 'POST' && { body: {} }) })
+      if (path.startsWith('/i/')) expect(asked.status, host).toBe(404)
+      else expect([asked.status, asked.headers.get('location'), asked.text], host).toEqual([302, NEW, ''])
     }
-  })
-  test('a name nobody publishes under sends the visitor to the app', async () => {
-    const response = await call(env, '/some/note', { host: 'unused.orden.so' })
-    expect(response.status).toBe(302)
-    expect(response.headers.get('location')).toBe(NEW)
-  })
-  test('the new name itself is the app, not a site', async () => {
-    const response = await call(env, '/', { host: 'orden.so' })
-    expect(response.status).not.toBe(302)
-    expect(response.text).not.toContain('Field notes')
   })
 })
 async function pkce() {
@@ -226,8 +214,6 @@ describe('a machine', () => {
     const moved = testEnv({
       APP_ORIGIN: NEW,
       OTHER_ORIGINS: OLD,
-      BLOG_ROOT: 'orden.so',
-      OTHER_BLOG_ROOTS: 'nibeditor.com',
     })
     expect(machineDomain(moved)).toBe('nibeditor.com')
     expect(isMachineHost(`m-${HEX}.nibeditor.com`, machineDomain(moved))).toBe(true)

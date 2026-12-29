@@ -95,7 +95,7 @@ async function tokenLeadsTo(env: Env, token: string): Promise<Leads | null> {
   return { kind: 'invite', space: invite, role, email, hash, item, path }
 }
 async function landedOn(env: Env, { space, item, path, role: offered }: Leads, role: Given | 'owner') {
-  if (!item || path === null) return { space: presentSpace(space, env, role, true) }
+  if (!item || path === null) return { space: presentSpace(space, role, true) }
   const owner = await ownerOf(env, space)
   const width = env.DB.prepare('select shares_folder = folder_id as folder from notes where id = ?').bind(item)
   return {

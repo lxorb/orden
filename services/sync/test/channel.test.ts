@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { serveApp, switchChannel } from '../src/sync-server/src/channel'
-import { call, signIn, testEnv, type TestEnv } from './harness'
+import { call, testEnv, type TestEnv } from './harness'
 
 function assets(files: Record<string, string>): { fetch(request: Request): Promise<Response> } {
   const binding = {
@@ -185,13 +185,6 @@ describe('Pass under its own name', () => {
     env = testEnv({ ASSETS: assets(PASS) })
     const page = await onApp('/', { host })
     expect(page.headers.get('x-frame-options')).toBe('DENY')
-  })
-  test('is not a site somebody published under the same name', async () => {
-    env = testEnv({ ASSETS: assets(PASS) })
-    const token = await signIn(env, 'a@b.dev')
-    const space = (await onApp('/v1/spaces', { token, body: { name: 'Taken' } })).json.space.id
-    env.db.prepare('update spaces set blog_subdomain = ?, blog_enabled = 1 where id = ?').run('pass', space)
-    expect((await onApp('/', { host })).text).toBe('stable pass')
   })
   test('answers the API it calls', async () => {
     env = testEnv({ ASSETS: assets(PASS) })

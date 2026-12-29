@@ -302,9 +302,6 @@ describe('the contract of who manages a space', () => {
   const OWNER_ONLY: (Asked & { what: string })[] = [
     { what: 'deleting the space', method: 'DELETE', path: () => `/v1/spaces/${space}` },
     { what: 'vouching for it', method: 'POST', path: at('/share/trust') },
-    { what: 'reading what its forms were answered', method: 'GET', path: at('/answers') },
-    { what: 'reading those answers as a sheet', method: 'GET', path: at('/answers.csv') },
-    { what: 'deleting an answer', method: 'DELETE', path: at('/answers/nothing') },
   ]
   for (const one of MANAGING) {
     test(`lets an admin through ${one.what}`, async () => {

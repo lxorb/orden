@@ -1676,7 +1676,7 @@
   "services/sync/test/share.test.ts": 2,
   "services/sync/test/signins.test.ts": 2,
   "services/sync/test/site-icons.test.ts": 1,
-  "services/sync/test/site-parts.test.ts": 2,
+  "services/sync/test/site-parts.test.ts": 1,
   "services/sync/test/socket-lock.test.ts": 1,
   "services/sync/test/space-chats.test.ts": 1,
   "services/sync/test/steady-objects.test.ts": 2,

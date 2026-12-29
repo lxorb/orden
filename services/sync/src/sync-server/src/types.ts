@@ -21,16 +21,12 @@ export interface Env {
   MACHINE_ACCESS_SECRET?: string
   MACHINE_ACCESS_TEAM?: string
   MACHINE_ACCESS_AUD?: string
-  BLOG_ROOT: string
-  OTHER_BLOG_ROOTS?: string
-  BLOG_CNAME_TARGET: string
   APP_ORIGIN: string
   OTHER_ORIGINS?: string
   SITE_ORIGIN?: string
   PASS_ORIGIN?: string
   MACHINE_DOMAIN?: string
   CF_ZONE_ID?: string
-  CF_API_TOKEN?: string
   ASSETS?: { fetch(request: Request): Promise<Response> }
   EMAIL?: EmailSender
   MAIL_FROM?: string
@@ -84,13 +80,6 @@ export interface Space {
   deleted: number
   created_at: number
   updated_at: number
-  blog_enabled: number
-  blog_subdomain: string | null
-  blog_domain: string | null
-  blog_domain_token: string | null
-  blog_domain_verified_at: number | null
-  blog_title: string | null
-  blog_note: string | null
   bookmarks: string
   files: string
   icons: string
@@ -99,7 +88,6 @@ export interface Space {
   excluded: string
   arranged: string
   archived: string
-  site: string
   sort: string
   vault?: string | null
   chats?: number

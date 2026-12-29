@@ -17,7 +17,6 @@ import {
   note as noted,
   now,
   picturesOf,
-  readSite,
   RESTAMP,
   seatsGone,
   type Space,
@@ -279,13 +278,15 @@ async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null
     ])
   }
   if (results.length < take) {
-    const marker = await env.DB.prepare('select files, site from spaces where id = ?')
+    const marker = await env.DB.prepare(
+      `select files, case when json_valid(site) then json_extract(site, '$.theme.hash') end as theme
+         from spaces where id = ?`,
+    )
       .bind(space.id)
-      .first<{ files: string; site: string | null }>()
+      .first<{ files: string; theme: string | null }>()
     const listed = readSpaceFiles(marker?.files ?? '[]').map((one) => one.hash)
-    const theme = readSite(marker?.site ?? null).theme?.hash
     await env.DB.batch([
-      ...noteUnused(env, space.id, theme ? [...listed, theme] : listed, at),
+      ...noteUnused(env, space.id, marker?.theme ? [...listed, marker.theme] : listed, at),
       noteChatFiles(env, 'c.space_id = ?2', at, space.id),
       ...['folders', 'tree_ops', 'space_entries', ...SHARING, ...TOLD].map((table) =>
         env.DB.prepare(`delete from ${table} where space_id = ?`).bind(space.id),
@@ -389,7 +390,6 @@ trash.post('/spaces/:id/restore', async (context) => {
   return context.json({
     space: presentSpace(
       back,
-      env,
       'owner',
       false,
       0,

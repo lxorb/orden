@@ -269,9 +269,6 @@ export function testEnv(overrides: Partial<Env> = {}): TestEnv {
   return {
     DB: d1(database, loses, bound, justBefore, beforeBatch) as unknown as D1Database,
     NOTES: notes as unknown as R2Bucket,
-    BLOG_ROOT: 'orden.so',
-    OTHER_BLOG_ROOTS: 'nibeditor.com',
-    BLOG_CNAME_TARGET: 'cname.orden.so',
     APP_ORIGIN: 'https://app.orden.so',
     OTHER_ORIGINS: 'https://orden.so,https://nibeditor.com',
     SITE_ORIGIN: 'https://orden.so',

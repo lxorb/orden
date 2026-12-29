@@ -9,7 +9,6 @@ import {
   OUT_OF_SPACE,
   said,
   sha256,
-  SVG_POLICY,
   type Variables,
   type Whoever,
 } from '../../sync-server/src/api'
@@ -29,6 +28,7 @@ import {
   WRONG_BYTES,
 } from '../../sync-server-engine/src/api'
 
+const SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 const LIMITS: Record<string, number> = {
   'image/png': 16 * 1024 * 1024,
   'image/jpeg': 16 * 1024 * 1024,

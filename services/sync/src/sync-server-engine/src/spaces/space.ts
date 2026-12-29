@@ -8,9 +8,7 @@ import {
   NO_SUCH_SPACE,
   type Note,
   now,
-  presentSite,
   type Reached,
-  readSite,
   type Role,
   type Space,
   type Whoever,
@@ -19,7 +17,6 @@ import {
   under,
 } from '../../../sync-server/src/api'
 import { spaceSeen } from './seen'
-import { dnsRecords } from './addresses'
 import type { Bookmark } from './bookmarks'
 import { readArchived, readArranged, readExcluded, readGraph, readIcons, readSort, readTints } from './columns'
 
@@ -33,23 +30,18 @@ export const LISTED = [
   'chats',
   'created_at',
   'updated_at',
-  'blog_enabled',
-  'blog_subdomain',
-  'blog_domain',
-  'blog_domain_token',
-  'blog_title',
-  'blog_note',
-  'site',
 ] as const
 export const SETUP = ['icons', 'tints', 'graph', 'excluded', 'arranged', 'archived', 'sort', 'vault'] as const
 export type Listed = Pick<Space, (typeof LISTED)[number]>
 export type Setup = Pick<Space, (typeof SETUP)[number]>
-export function withoutSetup<T extends ReturnType<typeof presentListed>>(view: T): T {
-  return { ...view, blog: { ...view.blog, dns: [], site: EMPTY_SITE } }
-}
-const EMPTY_SITE = {
-  rules: { include: [], exclude: [], otherwise: 'all' as const },
-  password: false,
+const NO_BLOG = {
+  enabled: false,
+  subdomain: null,
+  domain: null,
+  title: null,
+  note: null,
+  dns: [],
+  site: { rules: { include: [], exclude: [], otherwise: 'all' }, password: false },
 }
 export type Given = 'write' | 'read'
 export function isGiven(value: unknown): value is Given {
@@ -285,7 +277,6 @@ export const presentSpace = (space: Listed & Setup, ...said: Said) => ({
 type Said = Parameters<typeof presentListed> extends [Listed, ...infer Rest] ? Rest : never
 export function presentListed(
   space: Listed,
-  env: Env,
   role: Role = 'owner',
   shared = false,
   notes = 0,
@@ -308,14 +299,6 @@ export function presentListed(
     bookmarks: [...bookmarks],
     createdAt: space.created_at,
     updatedAt: space.updated_at,
-    blog: {
-      enabled: !!space.blog_enabled,
-      subdomain: space.blog_subdomain,
-      domain: space.blog_domain,
-      title: space.blog_title,
-      note: space.blog_note,
-      dns: role === 'owner' ? dnsRecords(env, space) : [],
-      site: role === 'owner' ? presentSite(readSite(space.site)) : EMPTY_SITE,
-    },
+    blog: NO_BLOG,
   }
 }

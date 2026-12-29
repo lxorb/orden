@@ -43,8 +43,6 @@ const configured = {
   durable_objects: { bindings: Object.entries(objects).map(([name, class_name]) => ({ name, class_name })) },
   migrations: [{ tag: 'v1', new_sqlite_classes: Object.values(objects) }],
   vars: {
-    BLOG_ROOT: 'orden.test',
-    BLOG_CNAME_TARGET: 'cname.orden.test',
     APP_ORIGIN: 'https://app.orden.test',
     SITE_ORIGIN: 'https://orden.test',
     MAIL_FROM: 'Orden <orden@orden.test>',

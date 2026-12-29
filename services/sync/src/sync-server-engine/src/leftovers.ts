@@ -1,15 +1,4 @@
-import {
-  among,
-  chunks,
-  DOMAIN,
-  type Env,
-  eraseHubs,
-  forgetBodies,
-  hooks,
-  note,
-  now,
-  releaseLeftDomains,
-} from '../../sync-server/src/api'
+import { among, chunks, type Env, eraseHubs, forgetBodies, hooks, note, now } from '../../sync-server/src/api'
 import { eraseRooms } from './rooms'
 
 const PER_DELETE = 1000
@@ -29,7 +18,6 @@ const farErasers = (): Record<string, Eraser> => ({
   'machines/': (env, ids) => hooks().machines.eraseMachines(env, ids),
   'chats/': (env, ids) => hooks().chats.eraseChats(env, ids),
   [ISSUES]: async (env, ids) => (await hooks().feedback.withdrawIssues(env, ids.map(Number))).map(String),
-  [DOMAIN]: releaseLeftDomains,
 })
 async function eraseHomes(env: Env, keys: string[]): Promise<string[]> {
   if (!env.HOMES) return []

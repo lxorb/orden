@@ -8,7 +8,6 @@ import {
   note,
   now,
   pokeFor,
-  releaseDomain,
   seatsEnded,
   sendLetter,
   type User,
@@ -228,11 +227,6 @@ export async function finishErasing(env: Env, at = now()): Promise<void> {
 export async function eraseAccount(env: Env, user: User, due = now()): Promise<void> {
   const at = now()
   const values = [user.id, user.email, at]
-  const { results: domains } = await env.DB.prepare(
-    'select blog_domain as domain from spaces where user_id = ? and blog_domain is not null',
-  )
-    .bind(user.id)
-    .all<{ domain: string }>()
   const { results: open } = await env.DB.prepare(
     `select note_id, who from room_sockets
       where space_id in (${OWNED}) or who = ?1`,
@@ -267,7 +261,6 @@ export async function eraseAccount(env: Env, user: User, due = now()): Promise<v
     ...erased().map(([, sql]) => bound(env, sql, values)),
     ...withLetter(env, bound(env, `delete from leftovers where what = '${ERASING}' || ?1`, values), receipt),
   ])
-  for (const { domain } of domains) await releaseDomain(env, domain)
   try {
     await Promise.all(pokes.map((tell) => tell()))
     await closeRooms(env, open)

@@ -5,9 +5,8 @@ import {
   SIGN_IN_TO_DO_THAT,
   readBody,
   hostnameOf,
-  spaceForHost,
-  blogRootOf,
   isAppHost,
+  isOwnHost,
   isOwnOrigin,
   isSiteHost,
   passHost,
@@ -47,7 +46,6 @@ import {
   fillPublished,
   sweepLeftovers,
   finishErasing,
-  sweepAnswers,
   notes,
   activity,
   rooms,
@@ -118,14 +116,9 @@ import {
 import { openLink, pass, sweepPassLinks, servePassLink } from './sync-server-pass/src/api'
 export const app = new Hono<App>()
 app.onError(failed)
-const ACCOUNT_ONLY = /^\/(?:v1|v2|oauth|\.well-known|mcp|rooms)(?:\/|$)/
 app.use('*', async (context, next) => {
-  if (
-    ACCOUNT_ONLY.test(context.req.path) &&
-    !isAppHost(context.env, context.req.url) &&
-    (await spaceForHost(context.env, new URL(context.req.url).host))
-  ) {
-    return context.text('Not found', 404)
+  if (!isOwnHost(context.env, context.req.url) && !context.req.path.startsWith('/i/')) {
+    return context.redirect(siteOrigin(context.env), 302)
   }
   await next()
   return undefined
@@ -302,15 +295,13 @@ app.get('/pass-link/:id', async (context, next) => {
 app.all('/assets/*', ({ env, req }) => serveBuilt(env.ASSETS, req.raw))
 app.all('*', async (context) => {
   const url = new URL(context.req.url)
-  if (hostnameOf(url.host) === passHost(context.env)) {
+  if (hostnameOf(context.req.url) === passHost(context.env)) {
     const switched = switchChannel(context.req.raw)
     if (switched) return switched
     const assets = context.env.ASSETS
     if (assets) return unframed(await servePass(assets, context.req.raw), url, null)
     return context.text('Not found', 404)
   }
-  const space = await spaceForHost(context.env, url.host)
-  if (space) return context.text('Not found', 404)
   const site = isSiteHost(context.env, context.req.url)
   if (site) {
     if (url.pathname === '/sw.js') return leftBehind()
@@ -319,18 +310,14 @@ app.all('*', async (context) => {
       return context.redirect(`${context.env.APP_ORIGIN.replace(/\/+$/, '')}${url.pathname}${url.search}`, moved)
     }
   }
-  const hostname = hostnameOf(url.host)
-  const root = blogRootOf(context.env, hostname)
-  if (!site && !isAppHost(context.env, context.req.url) && root && hostname !== root) {
-    return context.redirect(siteOrigin(context.env), 302)
-  }
   const switched = site ? null : switchChannel(context.req.raw)
   if (switched) return switched
   const assets = context.env.ASSETS
-  const framer = !site && isAppHost(context.env, context.req.url) ? siteOrigin(context.env) : null
+  const framer = site ? null : siteOrigin(context.env)
   if (assets) return unframed(await serveApp(assets, context.req.raw), url, framer)
   return context.text('Not found', 404)
 })
+const ACCOUNT_ONLY = /^\/(?:v1|v2|oauth|\.well-known|mcp|rooms)(?:\/|$)/
 const STAYS_ON_THE_SITE = /^\/(?:handoff(?:\.html)?$|health$|assets\/|i\/|themes(?:\/|$)|[^/]+\.(?!html$)[a-z0-9]+$)/i
 function leftBehind(): Response {
   return new Response(
@@ -371,7 +358,6 @@ const SELDOM: readonly Job[] = [
   sweepVersions,
   sweepPassLinks,
   sweepTreeOps,
-  sweepAnswers,
   sweepChats,
   sweepReports,
   sweepAudit,

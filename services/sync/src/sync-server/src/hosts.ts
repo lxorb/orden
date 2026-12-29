@@ -40,18 +40,16 @@ export function isSiteHost(env: Env, url: string): boolean {
   const site = originOf(env.SITE_ORIGIN ?? '')
   return asked !== null && site !== null && new URL(asked).host === new URL(site).host
 }
+export function hostnameOf(url: string): string {
+  return new URL(url).hostname.replace(/\.$/, '')
+}
+export function isOwnHost(env: Env, url: string): boolean {
+  const asked = hostnameOf(url)
+  return [...origins(env), siteOrigin(env), passOrigin(env)].some((one) => !!one && hostnameOf(one) === asked)
+}
 export function originAt(env: Env, url: string): string {
   const asked = originOf(url)
   return asked !== null && origins(env).includes(asked) ? asked : (originOf(env.APP_ORIGIN) ?? '')
-}
-export function blogRoots(env: Env): string[] {
-  return [...new Set([env.BLOG_ROOT, ...listed(env.OTHER_BLOG_ROOTS)].map((one) => one.toLowerCase()))]
-}
-export function blogRootOf(env: Env, hostname: string): string | null {
-  const roots = blogRoots(env)
-    .filter((root) => hostname === root || hostname.endsWith(`.${root}`))
-    .sort((a, b) => b.length - a.length)
-  return roots[0] ?? null
 }
 export function sameOriginPath(pathname: string): string {
   return pathname.replace(/^\/+/, '/')

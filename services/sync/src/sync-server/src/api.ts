@@ -70,8 +70,17 @@ export {
 } from './guests'
 export { type Camera, cameraIn, cameraOf } from './camera'
 export { type Ended, hooks, type Session, wire } from './hooks'
-export { DOMAIN, releaseDomain, releaseLeftDomains } from './hostnames'
-export { blogRootOf, isAppHost, isOwnOrigin, isSiteHost, originAt, origins, passHost, siteOrigin } from './hosts'
+export {
+  hostnameOf,
+  isAppHost,
+  isOwnHost,
+  isOwnOrigin,
+  isSiteHost,
+  originAt,
+  origins,
+  passHost,
+  siteOrigin,
+} from './hosts'
 export { laterOf, pokeFor, pokeNow, pokeSpace } from './hub/poke'
 export { askHub, eraseHubs, HUB_AWAY, tellHubs } from './hub/reach'
 export { machineOf, mailCeilings, once, within } from './limits'
@@ -151,8 +160,6 @@ export { DEVICE, deviceAtDoor, offeredOf, openDoor, shutDoor } from './shut-door
 export { ASK_SIGNINS_EVERY, SIGNED_IN_ME, SIGNED_OUT, stillSignedIn } from './signins'
 export { FRONT_REV, NAMES_REV, readFront, writeFront } from './site/front'
 export { escape, headOf } from './site/head'
-export { hostnameOf, spaceForHost } from './site/host'
-export { presentSite, readSite, SVG_POLICY } from './site/site'
 export { forgetWords } from './site/words'
 export { type Basis, basis, whileStands } from './stands'
 export { steadyEnv, wait } from './steady'

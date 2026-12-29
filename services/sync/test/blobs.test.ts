@@ -223,7 +223,6 @@ describe('serving an image', () => {
   test('is no longer done for what an old site was dressed in, since no published note embeds it', async () => {
     const space = await makeSpace(token, 'Field notes')
     await make(space, 'Hello.md', '# Hello\n')
-    env.db.prepare("update spaces set blog_enabled = 1, blog_subdomain = 'field' where id = ?").run(space)
     await upload(picture, { type: JS })
     await ask(token, 'PUT', `/v1/spaces/${space}/files`, { files: [{ path: 'publish.js', hash: picture.hash }] })
     for (const host of ['field.orden.so', 'orden.so']) {

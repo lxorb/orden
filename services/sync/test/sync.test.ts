@@ -19,11 +19,19 @@ async function addNote(path: string, content: string) {
   return response
 }
 describe('spaces', () => {
-  test('creating one returns it', async () => {
+  test('creating one returns it, with the empty blog that released apps read', async () => {
     const response = await call(env, '/v1/spaces', { token, body: { name: 'Ideas' } })
     expect(response.status).toBe(201)
     expect(response.json.space.name).toBe('Ideas')
-    expect(response.json.space.blog.enabled).toBe(false)
+    expect(response.json.space.blog).toEqual({
+      enabled: false,
+      subdomain: null,
+      domain: null,
+      title: null,
+      note: null,
+      dns: [],
+      site: { rules: { include: [], exclude: [], otherwise: 'all' }, password: false },
+    })
   })
   test('one asked for twice by the same id is one space, also in a full account (lxorb/orden-issues#3224)', async () => {
     const asked = { token, body: { name: 'Ideas', id: crypto.randomUUID() } }

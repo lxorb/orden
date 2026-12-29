@@ -19,7 +19,7 @@ export function onlyMine({ root }: Space): boolean {
   const id = accountIdOf(root)
   if (id === null) return account.noAccountForSure && leftBy(root) === null
   const listed = account.listed ? account.space(id) : undefined
-  return listed?.role === 'owner' && !listed.blog.enabled && !reachedByOthersIn(root)
+  return listed?.role === 'owner' && !reachedByOthersIn(root)
 }
 export function homeFor(piece: Piece, name: string, now: { stopped: boolean; noteThere: boolean }): Home | null {
   const { into, space } = piece

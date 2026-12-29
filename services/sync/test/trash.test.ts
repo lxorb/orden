@@ -179,13 +179,6 @@ describe('restoring a space', () => {
     const restored = await call(env, `/v1/trash/spaces/${space}/restore`, { method: 'POST', token })
     expect(restored.json.space.name).toBe('Work 2')
   })
-  test('comes back unpublished', async () => {
-    env.db.prepare('update spaces set blog_enabled = 1, blog_subdomain = ? where id = ?').run('mine', space)
-    await call(env, `/v1/spaces/${space}`, { method: 'DELETE', token })
-    const restored = await call(env, `/v1/trash/spaces/${space}/restore`, { method: 'POST', token })
-    expect(restored.json.space.blog.enabled).toBe(false)
-    expect(restored.json.space.blog.subdomain).toBeNull()
-  })
 })
 describe('how many spaces one account keeps', () => {
   function fill(upTo: number) {

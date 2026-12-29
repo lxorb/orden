@@ -7,7 +7,6 @@ import {
   newId,
   now,
   readBody,
-  releaseDomain,
   type Role,
   type Space,
   type Whoever,
@@ -17,7 +16,6 @@ import { facesIn } from '../people/seen'
 import { bookmarks, ownBookmarks } from './bookmarks'
 import { isTint, stamped } from './columns'
 import { spaceFiles } from './files'
-import { answers } from './answers'
 import { published } from './published'
 import { setup } from './setup'
 import { share } from './share'
@@ -40,7 +38,6 @@ import {
   sharedAmong,
   spaceMade,
   spaceOf,
-  withoutSetup,
 } from './space'
 
 const SPACE_NAME_LIMIT = 80
@@ -110,15 +107,13 @@ spaces.get('/', async (context) => {
   const faces = mine ? await facesIn(context.env, mine, together) : new Map<string, string[]>()
   const gone = await reachable<{ id: string }>(context.env, who, 1, 'sp.id')
   const held = await notesAmong(context.env, every)
-  const asking = who.program === true
   const marks = await ownBookmarks(context.env, who, every)
   return context.json({
     spaces: results.map((one) => {
-      const view = {
+      return {
         ...(whole ? presentSetup(one as Setup) : {}),
         ...presentListed(
           one,
-          context.env,
           one.role,
           shared.has(one.id),
           held.get(one.id) ?? 0,
@@ -132,7 +127,6 @@ spaces.get('/', async (context) => {
         onceSharedItems: once.items.get(one.id) ?? [],
         linkedItems: linked.get(one.id) ?? [],
       }
-      return asking ? withoutSetup(view) : view
     }),
     deleted: gone.map((one) => one.id),
     ...(who.kind === 'guest' ? { locked: await lockedFor(context.env, who) } : {}),
@@ -148,11 +142,11 @@ spaces.post('/', async (context) => {
   if (!label) return context.json({ error: 'give the space a name' }, 400)
   if (!SPACE_ID.test(id)) return context.json({ error: NOT_A_NEW_ID }, 400)
   const made = await spaceMade(context.env, id, user.id, label).first<Space>()
-  if (made) return context.json({ space: presentSpace(made, context.env) }, 201)
+  if (made) return context.json({ space: presentSpace(made) }, 201)
   const held = await context.env.DB.prepare('select * from spaces where id = ?').bind(id).first<Space>()
   if (!held) return context.json({ error: TOO_MANY_SPACES }, 409)
   if (held.user_id !== user.id || held.deleted) return context.json({ error: NOT_A_NEW_ID }, 400)
-  return context.json({ space: presentSpace(held, context.env) })
+  return context.json({ space: presentSpace(held) })
 })
 spaces.put('/order', async (context) => {
   const user = context.get('user')
@@ -205,7 +199,6 @@ spaces.patch('/:id', atLeast('write'), async (context) => {
   return context.json({
     space: presentSpace(
       { ...space, ...held },
-      context.env,
       space.role,
       false,
       0,
@@ -220,19 +213,15 @@ spaces.delete('/:id', atLeast('owner'), async (context) => {
   const at = now()
   await context.env.DB.prepare(
     `update spaces
-        set deleted = 1, deleted_at = ?, blog_enabled = 0, blog_subdomain = null, blog_domain = null,
-            blog_domain_token = null, blog_domain_verified_at = null,
-            blog_note = null, ${stamped('?')}
+        set deleted = 1, deleted_at = ?, ${stamped('?')}
       where id = ?`,
   )
     .bind(at, at, space.id)
     .run()
-  if (space.blog_domain) await releaseDomain(context.env, space.blog_domain)
   await roomsRevoked(context.env, space.id, 'everyone', 'none')
   return context.json({ ok: true })
 })
 spaces.route('/', published)
-spaces.route('/', answers)
 spaces.route('/', bookmarks)
 spaces.route('/', setup)
 spaces.route('/', spaceFiles)

@@ -373,7 +373,7 @@ describe('thirty days to change its mind', () => {
     const day = held()?.delete_after ?? 0
     const taken = await verifyCode(env, ME, await codeFor(ME))
     if ('error' in taken) throw new Error(taken.error)
-    env.justBefore(/select blog_domain as domain from spaces/, () => {
+    env.justBefore(/select note_id, who from room_sockets/, () => {
       env.db.exec('update users set delete_after = null')
     })
     await sweepLeaving(env, day)

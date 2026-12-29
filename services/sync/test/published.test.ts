@@ -426,19 +426,13 @@ describe('the preview of a note', () => {
   })
 })
 describe('the Worker', () => {
-  test('answers a published note at /p on the site, and no longer serves an old space site', async () => {
+  test('answers a published note at /p on the site', async () => {
     const note = await addNote('Trip.md', '# Trip\n')
     publish(note, 'trip-a1')
     const page = await call(env, '/p/trip-a1')
     expect(page.status).toBe(200)
     expect(page.text).toContain('<h1 id="trip">Trip</h1>')
     expect(page.text).toContain('<link rel="canonical" href="https://orden.so/p/trip-a1">')
-    env.db.prepare("update spaces set blog_enabled = 1, blog_subdomain = 'field' where id = ?").run(space)
-    for (const path of ['/', '/trip', '/p/trip-a1']) {
-      const old = await call(env, path, { host: 'field.orden.so' })
-      expect(old.status, path).toBe(404)
-      expect(old.text).toBe('Not found')
-    }
   })
 })
 describe('protected notes stay out of what is published (lxorb/orden-issues#1033)', () => {
