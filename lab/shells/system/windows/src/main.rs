@@ -148,6 +148,7 @@ thread_local! {
     static QUEUE: RefCell<VecDeque<Ev>> = const { RefCell::new(VecDeque::new()) };
     static BELL: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
     static CURSORS: RefCell<HashMap<isize, HCURSOR>> = RefCell::new(HashMap::new());
+    static NAMES: RefCell<HashMap<isize, String>> = RefCell::new(HashMap::new());
     static BASE: Cell<u32> = const { Cell::new(0x00f7f7f7) };
     pub static CLAIMS: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
 }
@@ -307,11 +308,10 @@ impl App {
         self.next += 1;
         let id = format!("w{}", self.next);
         unsafe {
-            let name = HSTRING::from(id.as_str());
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("weblab"),
-                &name,
+                w!("Web Lab"),
                 WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
@@ -322,6 +322,7 @@ impl App {
                 Some(GetModuleHandleW(None)?.into()),
                 None,
             )?;
+            NAMES.with(|n| n.borrow_mut().insert(hwnd.0 as isize, id.clone()));
             let dpi = GetDpiForWindow(hwnd) as i32;
             let first = self.wins.is_empty();
             let (x, y) = if first { (40, 40) } else { (140, 100) };
@@ -431,6 +432,18 @@ impl App {
                 })),
                 &mut token,
             )?;
+            let from = win.clone();
+            view.web.add_DocumentTitleChanged(
+                &DocumentTitleChangedEventHandler::create(Box::new(move |web, _| {
+                    if let Some(web) = web {
+                        let mut text = windows::core::PWSTR::null();
+                        web.DocumentTitle(&mut text)?;
+                        push(Ev::Ui(from.clone(), json!({ "t": "title", "title": take_pwstr(text) })));
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
             if let Some(w) = self.wins.get_mut(&win) {
                 w.top.AddVisual(&view.outer, true, None)?;
                 w.ui = Some(view);
@@ -523,6 +536,12 @@ impl App {
                     self.event(win, event);
                 }
             }
+            "title" => {
+                if let Some(w) = self.wins.get_mut(win) {
+                    w.title = m["title"].as_str().unwrap_or("").into();
+                    unsafe { SetWindowTextW(w.hwnd, &HSTRING::from(w.title.as_str()))? };
+                }
+            }
             "create" => {
                 let profile = m["profile"].as_str().unwrap_or("default").to_string();
                 PENDING.with(|p| p.borrow_mut().insert(id.clone(), (win.into(), m["url"].as_str().unwrap_or("about:blank").into())));
@@ -567,7 +586,7 @@ impl App {
             }
             "fullWindow" => self.full(win, m["full"] == true)?,
             "windows" => {
-                let list: Vec<Value> = self.wins.iter().map(|(id, w)| json!({ "id": id, "title": w.title })).collect();
+                let list: Vec<Value> = self.wins.iter().filter(|(id, _)| *id != win).map(|(id, w)| json!({ "id": id, "title": w.title })).collect();
                 self.reply(win, &m, json!(list));
             }
             "stats" => {
@@ -973,9 +992,7 @@ fn client_origin(hwnd: HWND) -> POINT {
 }
 
 fn name_of(hwnd: HWND) -> String {
-    let mut text = [0u16; 32];
-    let n = unsafe { GetWindowTextW(hwnd, &mut text) };
-    String::from_utf16_lossy(&text[..n as usize])
+    NAMES.with(|n| n.borrow().get(&(hwnd.0 as isize)).cloned().unwrap_or_default())
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {

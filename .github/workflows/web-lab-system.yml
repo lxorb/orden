@@ -47,6 +47,8 @@ jobs:
           LAB_ARGS: --autoplay-policy=no-user-gesture-required
         run: |
           export LAB_DATA="$(cygpath -w "$PWD/proof")"
+          taskkill //F //IM WWAHost.exe //IM CloudExperienceHost.exe //IM UserOOBEBroker.exe || true
+          sleep 3
           out/web-lab-system/web-lab-system.exe &
           for i in $(seq 1 150); do [ -f proof/result.json ] && break; sleep 1; done
           cat proof/result.json || { cat proof/log.txt; exit 1; }
@@ -63,3 +65,49 @@ jobs:
             proof/*.json
             proof/*.png
             proof/log.txt
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Interface
+        working-directory: lab
+        run: npm ci && node ui/build.mjs system && node shells/system/proof/build.mjs
+      - name: Shell
+        run: |
+          sw_vers; xcodebuild -version
+          app="out/Web Lab.app/Contents"
+          mkdir -p "$app/MacOS" "$app/Resources"
+          cp lab/shells/system/macos/Info.plist "$app/"
+          cp -r lab/shells/system/dist/ui "$app/Resources/ui"
+          for arch in arm64 x86_64; do swiftc -O -swift-version 5 -target $arch-apple-macos14.0 -o "lab-$arch" lab/shells/system/macos/*.swift; done
+          lipo -create -output "$app/MacOS/web-lab-system" lab-arm64 lab-x86_64
+          codesign --force --sign - "out/Web Lab.app"
+          du -sh "out/Web Lab.app"
+          mkdir -p zip && ditto -c -k --keepParent "out/Web Lab.app" zip/web-lab-system-macos.zip
+      - name: Proof
+        timeout-minutes: 6
+        env:
+          LAB_START: proof/index.html
+        run: |
+          for sync in on off; do
+            mkdir -p proof/$sync
+            LAB_SYNC=$sync LAB_DATA="$PWD/proof/$sync" "out/Web Lab.app/Contents/MacOS/web-lab-system" > proof/$sync/log.txt 2>&1 &
+            for i in $(seq 1 140); do [ -f proof/$sync/result.json ] && break; sleep 1; done
+            screencapture -x proof/$sync/screen.png || true
+            pkill web-lab-system || true
+            cat proof/$sync/result.json || cat proof/$sync/log.txt
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-lab-system-macos
+          path: zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-macos
+          path: proof

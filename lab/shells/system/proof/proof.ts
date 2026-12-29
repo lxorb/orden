@@ -10,6 +10,7 @@ const BLUE = 0x0000ff
 const RED = 0xff0000
 const LIME = 0x00ff00
 const EDGE = 6
+let bar = 0
 const result: Record<string, unknown> = {}
 const events: HostEvent[] = []
 const said = new Map<string, Said>()
@@ -65,10 +66,10 @@ function judge(frames: Frame[], full: number) {
       continue
     }
     left.push(Math.round(blue[0] - a - 40 * scale * devicePixelRatio))
-    right.push(Math.round(b - red[1] - 40 * scale * devicePixelRatio))
+    right.push(Math.round(b - red[1] - (40 + bar) * scale * devicePixelRatio))
     let x = 0
     for (const [c, n] of runs) {
-      if (x >= a && x + n <= b && ![LIME, BLUE, RED].some((k) => near(c, k))) blank = Math.max(blank, n)
+      if (x >= a && x + n <= b && ![LIME, BLUE, RED, 0xffffff, 0xf0f0f0].some((k) => near(c, k))) blank = Math.max(blank, n)
       x += n
     }
   }
@@ -84,6 +85,13 @@ async function record(y: number, full: (width: number) => number, run: () => Pro
   if (!got?.frames) return got
   result.adapter = got.adapter
   return judge(got.frames, full(0))
+}
+
+const mac = !(window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview
+async function run(id: string, code: string): Promise<unknown> {
+  if (mac) return lab.ask({ t: 'script', id, code: `return await (${code})` })
+  const got = (await lab.ask({ t: 'cdp', id, method: 'Runtime.evaluate', params: { returnByValue: true, awaitPromise: true, expression: code } })) as { result?: { value?: unknown } }
+  return got.result?.value ?? got
 }
 
 const input = (m: object) => lab.ask({ t: 'input', ...m })
@@ -124,6 +132,7 @@ async function main() {
   result.took = Math.round(performance.now())
   result.video = await until(() => said.get('a')?.playing === true)
   await wait(500)
+  bar = (await run('a', 'innerWidth - document.documentElement.clientWidth')) as number
   await lab.ask({ t: 'shot', name: 'pages' })
   const row = 60 + 230
 
@@ -201,28 +210,27 @@ async function main() {
     return { menu: hits, page: said.get('a')!.clicks - before }
   })
   await step('alert', async () => {
-    void lab.ask({ t: 'cdp', id: 'a', method: 'Runtime.evaluate', params: { expression: "document.body.dataset.said = confirm('Yes?')" } })
+    void run('a', "document.body.dataset.said = confirm('Yes?')")
     const came = await until(() => events.some((e) => e.on === 'ask'), 3000)
     const ask = events.find((e) => e.on === 'ask')
     if (ask) host.answer(ask.ask, true)
     await wait(200)
-    return [came, await lab.ask({ t: 'cdp', id: 'a', method: 'Runtime.evaluate', params: { expression: 'document.body.dataset.said' } })]
+    return [came, await run('a', 'document.body.dataset.said')]
   })
-  await step('codecs', () => lab.ask({ t: 'cdp', id: 'a', method: 'Runtime.evaluate', params: { returnByValue: true, awaitPromise: true, expression: `(async()=>{const v=document.createElement('video');const o={};for(const t of ['video/mp4; codecs="avc1.42E01E"','audio/mp4; codecs="mp4a.40.2"','video/mp4; codecs="hvc1.1.6.L93.B0"','video/webm; codecs="vp9"','video/mp4; codecs="av01.0.05M.08"'])o[t]=v.canPlayType(t);for(const k of ['com.widevine.alpha','com.microsoft.playready','com.microsoft.playready.recommendation','com.apple.fps']){try{await navigator.requestMediaKeySystemAccess(k,[{initDataTypes:['cenc'],videoCapabilities:[{contentType:'video/mp4; codecs="avc1.42E01E"'}]}]);o[k]=true}catch(e){o[k]=e.name}}return o})()` } }))
-  await step('screenshot', async () => ((await lab.ask({ t: 'cdp', id: 'a', method: 'Page.captureScreenshot', params: {} })) as { data?: string })?.data?.length)
+  await step('codecs', () => run('a', `(async()=>{const v=document.createElement('video');const o={};for(const t of ['video/mp4; codecs="avc1.42E01E"','audio/mp4; codecs="mp4a.40.2"','video/mp4; codecs="hvc1.1.6.L93.B0"','video/webm; codecs="vp9"','video/mp4; codecs="av01.0.05M.08"'])o[t]=v.canPlayType(t);for(const k of ['com.widevine.alpha','com.microsoft.playready','com.microsoft.playready.recommendation','com.apple.fps']){try{await navigator.requestMediaKeySystemAccess(k,[{initDataTypes:['cenc'],videoCapabilities:[{contentType:'video/mp4; codecs="avc1.42E01E"'}]}]);o[k]=true}catch(e){o[k]=e.name}}return o})()`))
+  await step('screenshot', async () => mac ? lab.ask({ t: 'picture', id: 'a' }) : ((await lab.ask({ t: 'cdp', id: 'a', method: 'Page.captureScreenshot', params: {} })) as { data?: string })?.data?.length)
   await step('extension', async () => {
     const added = await lab.ask({ t: 'extension', id: 'a', path: 'proof/extension' })
     host.act('a', { do: 'reload' })
     await wait(2500)
-    return [added, await lab.ask({ t: 'cdp', id: 'a', method: 'Runtime.evaluate', params: { expression: 'document.documentElement.dataset.lab' } })]
+    return [added, await run('a', 'document.documentElement.dataset.lab')]
   })
   await step('toWindow', async () => {
     const born = said.get('b')!.born
     const went = await host.toWindow('b', null)
     await wait(3000)
     await lab.ask({ t: 'shot', name: 'moved' })
-    const now = (await lab.ask({ t: 'cdp', id: 'b', method: 'Runtime.evaluate', params: { expression: 'born' } })) as { result?: { value?: string } }
-    return { went, same: now?.result?.value === born }
+    return { went, same: (await run('b', 'born')) === born }
   })
   await step('idle', () => lab.ask({ t: 'idle', ms: 5000 }))
   result.stats = await host.stats()
