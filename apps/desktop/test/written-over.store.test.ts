@@ -38,7 +38,7 @@ test.each<[string, string, () => Promise<unknown>, string | null, string?]>([
     '/home/Plan.md',
     () => {
       workspace.openBlank()
-      workspace.active!.note.live.replace('# Plan\nthe draft\n', true)
+      workspace.active!.note.live!.replace('# Plan\nthe draft\n', true)
       return saved()
     },
     '/home/Plan 2.md',
@@ -165,7 +165,7 @@ test('a block named from a link in a note open in another tab keeps its name thr
   await workspace.open('/home/A.md')
   const id = await links.nameBlock('B.md', 2, '/home')
   workspace.activate(tab.id)
-  tab.note.live.replace(`${tab.note.text}\nmore\n`, true)
+  tab.note.live!.replace(`${tab.note.text}\nmore\n`, true)
   await workspace.save(tab)
   await workspace.writesSettled()
   expect(files.get('/home/B.md')).toBe(`# B\n\nfirst para ^${id!}\n\nsecond\n\nmore\n`)

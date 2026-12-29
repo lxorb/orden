@@ -115,7 +115,7 @@ describe('a note shared alone', () => {
     follow(note)
     return note
   }
-  const typed = (note: Doc, insert: string) => note.live.edit([{ from: 0, to: 0, insert }])
+  const typed = (note: Doc, insert: string) => note.live!.edit([{ from: 0, to: 0, insert }])
   const stored = (server: Server, socket: Socket) => socket.wire.heard(ackFrame(1, Y.encodeStateVector(server.doc)))
   function restarted(note: Doc): Doc {
     const [kept, unsent] = [words(note), JSON.parse(JSON.stringify(note.unsent())) as Unsent]
@@ -169,7 +169,7 @@ describe('a note shared alone', () => {
     }
     ack()
     expect(note.dirty).toBe(false)
-    note.live.edit([{ from: 11, to: 13, insert }])
+    note.live!.edit([{ from: 11, to: 13, insert }])
     ack()
     expect(note.dirty).toBe(true)
     const anew = new Server('Meeting at 10\n')

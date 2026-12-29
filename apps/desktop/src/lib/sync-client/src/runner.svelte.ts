@@ -38,6 +38,7 @@ import { followRoots } from './roots'
 import { isDesktop, isNative, joinPath, spacePairing, waited, workspace, type LiveNote } from './ports'
 import { appWorld, lettingGo, readingFor, type Telling } from './app-world'
 import type { PlaneSurface } from '@orden/markdown/plane'
+import { inWords, type InWords } from '@orden/editor'
 import type { Watched } from './watching'
 import { rooms, whoHere } from '../../collab/src/api'
 import { theme } from '../../theme/src/api'
@@ -1801,7 +1802,8 @@ class Runner {
       const entry = engine.entryAt(one.path)
       const joins = entry && joinsAs(note.kind, entry.kind)
       if (entry && engine.core.hasDoc(entry.id) && joins === null) this.mismatched(one.key, one.path)
-      const on: On | null = joins === 'views' ? { note } : joins === 'surface' && surface ? { note, surface } : null
+      const drawn = joins === 'surface' && surface ? { note, surface } : null
+      const on: On | null = joins === 'views' && inWords(note) ? { note } : drawn
       if (on && entry && engine.joins(entry.id)) wanted.set(one.key, { id: entry.id, on })
       else
         this.outside(
@@ -1975,7 +1977,7 @@ function withoutKey(op: SyncFileOp): SyncFileOp {
 function signedIn(): boolean {
   return account.user !== null
 }
-type On = { note: LiveNote; surface?: PlaneSurface } | { relay: true }
+type On = { note: InWords<LiveNote>; surface?: never } | { note: LiveNote; surface: PlaneSurface } | { relay: true }
 const RELAY = 'relay:'
 function wordsIn(args: unknown): Words | null {
   const { mine, base, asked } = (args ?? {}) as Record<string, unknown>

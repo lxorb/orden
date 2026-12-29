@@ -193,39 +193,77 @@ export function mergedExtras(ours: Extras = none(), theirs: Extras = none()): Ex
   }
   return out
 }
-export function withExtras(text: string, extras: Extras | undefined): string {
-  if (!holdsExtras(extras)) return text
-  const file = JSON.parse(text) as Fields
-  const nodes = Array.isArray(file.nodes) ? (file.nodes as Fields[]) : []
-  const edges = Array.isArray(file.edges) ? (file.edges as Fields[]) : []
+const TABS = ['', '\t', '\t\t', '\t\t\t']
+class Thing {
+  constructor(
+    readonly id: string,
+    readonly text: (more?: Fields) => string,
+  ) {}
+}
+export function things<T extends { readonly id?: unknown }>(depth: number, fields: (one: T) => Fields) {
+  const texts = new WeakMap<T, string>()
+  return (one: T) =>
+    new Thing(String(one.id), (more) => {
+      if (more) return printed({ ...fields(one), ...more }, depth)
+      let text = texts.get(one)
+      if (text === undefined) texts.set(one, (text = printed(fields(one), depth)))
+      return text
+    })
+}
+const unread = things<Fields>(2, (one) => one)
+const unreadOwn = things<Fields>(3, (one) => one)
+const areThings = (value: unknown): value is Thing[] => Array.isArray(value) && value[0] instanceof Thing
+const lineAt = (depth: number): string => `\n${TABS[depth] ?? ''}`
+const printed = (value: unknown, depth: number): string =>
+  JSON.stringify(value, null, '\t').split('\n').join(lineAt(depth))
+function piecesOf(value: unknown, depth: number): string[] {
+  if (!areThings(value)) return [printed(value, depth)]
+  const line = `${lineAt(depth)}\t`
+  return [...value.flatMap((one, at) => [at ? ',' : '[', line, one.text()]), lineAt(depth), ']']
+}
+function section(fields: Fields, depth: number): string[] {
+  const lines = Object.entries(fields).flatMap(([key, held], at) => [
+    `${at ? ',' : '{'}${lineAt(depth)}${JSON.stringify(key)}: `,
+    ...(depth === 1 && key === 'orden' ? section(held as Fields, 2) : piecesOf(held, depth)),
+  ])
+  return [...lines, lineAt(depth - 1), '}']
+}
+export const printedFile = (file: Written): string => [...section(file, 1), '\n'].join('')
+export interface Written extends Fields {
+  nodes: Thing[]
+  edges: Thing[]
+}
+export function withExtras(file: Written, extras: Extras | undefined): Written {
+  if (!holdsExtras(extras)) return file
+  const { nodes, edges } = file
   const written: Extras = { ...extras, nodes: new Map(), edges: new Map(), fields: new Map() }
-  const placed = new Set(nodes.map((node) => idOf(node)))
-  for (const node of nodes) Object.assign(node, extras.fields.get(idOf(node) ?? '') ?? {})
+  const grown = (one: Thing) => {
+    const more = extras.fields.get(one.id)
+    return more ? new Thing(one.id, () => one.text(more)) : one
+  }
+  const placed = new Set(nodes.map((node) => node.id))
+  file.nodes = nodes.map(grown)
   for (const [id, node] of extras.nodes) {
     if (placed.has(id)) continue
-    nodes.push(node)
+    file.nodes.push(unread(node))
     placed.add(id)
     written.nodes.set(id, node)
   }
-  const joined = new Set(edges.map((edge) => idOf(edge)))
-  for (const edge of edges) Object.assign(edge, extras.fields.get(idOf(edge) ?? '') ?? {})
+  const joined = new Set(edges.map((edge) => edge.id))
+  file.edges = edges.map(grown)
   for (const [id, edge] of extras.edges) {
     if (joined.has(id)) continue
     if (!placed.has(edge.fromNode as string) || !placed.has(edge.toNode as string)) continue
-    edges.push(edge)
+    file.edges.push(unread(edge))
     joined.add(id)
     written.edges.set(id, edge)
   }
-  file.nodes = nodes
-  file.edges = edges
   const own = ownOf(file) ?? {}
-  const kept = { ink: extras.ink, shapes: extras.shapes }
-  for (const [key, unread] of Object.entries(kept)) {
-    if (!unread.size) continue
-    const list = Array.isArray(own[key]) ? (own[key] as Fields[]) : []
-    const there = new Set(list.map((one) => idOf(one)))
-    for (const [id, entry] of unread) if (!there.has(id)) list.push(entry)
-    own[key] = list
+  for (const key of ['ink', 'shapes'] as const) {
+    if (!extras[key].size) continue
+    const list = areThings(own[key]) ? own[key] : []
+    const there = new Set(list.map((one) => one.id))
+    own[key] = [...list, ...[...extras[key].values()].map(unreadOwn).filter((one) => !there.has(one.id))]
   }
   if (Object.keys(own).length) keptOwn(file, own)
   written.top = beyond(extras.top, TOP_FIELDS) ?? {}
@@ -238,13 +276,13 @@ export function withExtras(text: string, extras: Extras | undefined): string {
   for (const [name, generation] of extras.buried) {
     if (!(name in record)) record[name] = `~${String(generation)}`
   }
-  const section = {
+  const orden = {
     ...ownOf(file),
     ...extras.orden,
     ...(Object.keys(record).length ? { [RECORD]: record } : {}),
   }
-  keptOwn(file, Object.keys(section).length ? section : null)
-  return `${JSON.stringify(file, null, '\t')}\n`
+  keptOwn(file, Object.keys(orden).length ? orden : null)
+  return file
 }
 export function extrasText(extras: Extras): string {
   const sorted = (map: Map<string, unknown>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))

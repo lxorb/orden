@@ -54,7 +54,7 @@ async function settled(act?: Promise<unknown>) {
 const rename = (path: string, name: string) => settled(workspace.rename(at(path), name))
 const move = (path: string, folder: string) => settled(workspace.move(at(path), at(folder)))
 const undo = () => settled(workspace.undoFileAction())
-const type = (text: string) => workspace.active!.note.live.replace(text, true)
+const type = (text: string) => workspace.active!.note.live!.replace(text, true)
 async function holdBack(command: string) {
   let land: () => void = () => undefined
   let ask: () => void = () => undefined

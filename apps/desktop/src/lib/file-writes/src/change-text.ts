@@ -55,7 +55,7 @@ async function textChanged(
   for (let tries = 1; ; tries += 1) {
     const open = opened()
     if (open) {
-      const { edits, ...made } = madeOf(open.text, make, (before) => open.live.since(before))
+      const { edits, ...made } = madeOf(open.text, make, (before) => open.live?.since(before) ?? null)
       if (how.keep && edits.length && kept !== made.before) {
         await keepVersion(path, made.before)
         kept = made.before
@@ -110,7 +110,7 @@ function madeOf(now: string | null, make: Make, since?: (before: string) => Sinc
   const kind: Changed['kind'] = said === null ? 'left' : 'written'
   return { kind, edits, before, after: applied(before, edits), back: reverse(before, edits), why: '' }
 }
-type Since = NonNullable<ReturnType<NoteDoc['live']['since']>>
+type Since = NonNullable<ReturnType<NonNullable<NoteDoc['live']>['since']>>
 function carriedPast(
   now: string,
   before: string,

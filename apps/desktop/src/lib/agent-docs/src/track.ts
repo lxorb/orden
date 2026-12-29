@@ -1,4 +1,4 @@
-import { ChangeSet, type Heard, type Text } from '@orden/editor'
+import { ChangeSet, type Heard, type InWords, type Text } from '@orden/editor'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Replacement } from './edits'
 import { carried, difference, type Edits, finer, next, NONE, ropeOf, type Span, together, withdrawn } from './steps'
@@ -19,7 +19,7 @@ export interface Turn {
 }
 export class Track {
   private edits = NONE
-  private at: { readonly words: Text } | { readonly note: NoteDoc; readonly stop: () => void } | null = null
+  private at: { readonly words: Text } | { readonly note: InWords<NoteDoc>; readonly stop: () => void } | null = null
   private readonly made = new Map<string, Made>()
   constructor(
     private readonly prefix: string,
@@ -57,7 +57,7 @@ export class Track {
   get says(): string | null {
     return this.words?.toString() ?? null
   }
-  catchUp(at: NoteDoc | string) {
+  catchUp(at: InWords<NoteDoc> | string) {
     if (this.at && 'note' in this.at && this.at.note === at) return
     const says = this.says
     const [open, words] = typeof at === 'string' ? [null, ropeOf(at)] : [at, at.live.text]
@@ -84,7 +84,7 @@ export class Track {
     if (!gone) return null
     return { ...this.turn, changes: together(gone, this.before.length), ids: gone.map((one) => one.id), undone: false }
   }
-  land(turn: Turn, open: NoteDoc | null): ChangeSet {
+  land(turn: Turn, open: InWords<NoteDoc> | null): ChangeSet {
     for (const id of turn.ids) {
       if (!this.made.has(id)) this.made.set(id, { at: Date.now(), thread: turn.thread ?? null })
     }

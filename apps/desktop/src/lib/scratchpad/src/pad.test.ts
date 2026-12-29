@@ -67,7 +67,7 @@ test('undo in the open card takes back what was typed there, never the words tha
   disk.files.set(PAD, 'base\n')
   const card = await workspace.glance(PAD)
   const live = card?.note.live
-  live?.edit([{ from: 0, to: 0, insert: 'mine ' }], { userEvent: 'input.type' })
+  live!.edit([{ from: 0, to: 0, insert: 'mine ' }], { userEvent: 'input.type' })
   expect(await scratchpad.arrived('mine base\n', [{ from: 9, to: 9, insert: ' theirs' }])).toBe('mine base theirs\n')
   live?.undo({} as never)
   expect(card?.note.text).toBe('base theirs\n')

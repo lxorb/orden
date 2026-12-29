@@ -58,7 +58,7 @@ const RENAME_NEWS = 500
 const READS = 3
 const TRIES = 3
 const asText = (note: NoteDoc) => note.kind === 'note' && (note.path === null || !isPlaneTarget(note.path))
-const holdingBack = (note: NoteDoc) => note.live.holdingBack
+const holdingBack = (note: NoteDoc) => note.holdingBack
 export class Across {
   private hearing: Promise<unknown> = Promise.resolve()
   private listing = false
@@ -276,7 +276,7 @@ export class Across {
   private async fromDisk(note: NoteDoc, path: string) {
     await oneWriteAt(path, async (turn) => {
       if (!samePath(note.path, path)) return
-      if (note.live.holdingBack) {
+      if (note.holdingBack) {
         note.unlanded()
         this.desk.owed(note)
         return

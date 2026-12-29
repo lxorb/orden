@@ -45,10 +45,10 @@ function reading() {
   parent.style.height = '200px'
   document.body.append(parent)
   view = new EditorView({
-    state: EditorState.create({ doc: tab.note.live.text }),
+    state: EditorState.create({ doc: tab.note.live!.text }),
     parent,
   })
-  tab.note.live.join(view)
+  tab.note.live!.join(view)
   const at = words.indexOf('beta')
   view.dispatch({ selection: { anchor: at, head: at + 4 } })
   view.focus()
@@ -95,7 +95,7 @@ test('nothing an agent does moves the reader’s tab, keyboard, selection or scr
 test('an edit that waits for the reader never begins once they stopped the agent', async () => {
   vi.useFakeTimers()
   const tab = reading()
-  const { live } = tab.note
+  const live = tab.note.live!
   const at = live.text.toString().indexOf('beta') + 4
   live.local(
     ChangeSet.of({ from: at, insert: '!' }, live.text.length),

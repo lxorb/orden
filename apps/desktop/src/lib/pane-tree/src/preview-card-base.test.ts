@@ -206,7 +206,7 @@ describe('words typed in the card', () => {
     const { release, type, view } = await card()
     await workspace.open(LINKED)
     const note = workspace.active!.note
-    note.live.edit([{ from: 4, to: 4, insert: 'pane ' }])
+    note.live!.edit([{ from: 4, to: 4, insert: 'pane ' }])
     expect(view.state.doc.toString()).toBe('# b\npane ')
     type('card')
     expect(note.text).toBe('# b\npane card')

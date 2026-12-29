@@ -99,10 +99,10 @@ class Device {
   }
 }
 function type(note: NoteDoc, at: number, words: string) {
-  note.live.edit([{ from: at, to: at, insert: words }])
+  note.live!.edit([{ from: at, to: at, insert: words }])
 }
 function caretAt(note: NoteDoc, at: number) {
-  const view = HeldState.waiting(note.live, editorState({ shared: note.live }))
+  const view = HeldState.waiting(note.live!, editorState({ shared: note.live! }))
   view.dispatch({ selection: { anchor: at } })
   rooms.moved(view)
 }

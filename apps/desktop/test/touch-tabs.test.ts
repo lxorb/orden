@@ -17,7 +17,7 @@ const open = async (...names: string[]) => {
   for (const name of names) await workspace.open(`/space/${name}.md`)
 }
 const tap = (name: string) => workspace.openEntry(`/space/${name}`, { preview: true })
-const typed = (words: string) => workspace.active!.note.live.edit([{ from: 0, to: 0, insert: words }])
+const typed = (words: string) => workspace.active!.note.live!.edit([{ from: 0, to: 0, insert: words }])
 beforeEach(() => {
   disk.reset()
   for (const name of ['One', 'Two', 'Three']) notes.set(`/space/${name}.md`, `# ${name}`)

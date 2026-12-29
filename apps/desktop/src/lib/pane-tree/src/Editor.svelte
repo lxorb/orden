@@ -42,7 +42,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { pastesMarkup, placeOf, sharedWithYou, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
-  import type { Tab } from '../../documents/src/api'
+  import type { WordsTab } from '../../documents/src/api'
   import {
     fileInto,
     followHref,
@@ -64,10 +64,10 @@
     onfind,
     onfindslow,
   }: {
-    tab: Tab
+    tab: WordsTab
     shown: boolean
     focused: boolean
-    parked: Parked<Tab>
+    parked: Parked<WordsTab>
     handoff: Handoff
     onview: (view: EditorView | undefined) => void
     onselection: (view: EditorView) => void
@@ -132,7 +132,7 @@
     const { note } = tab
     return untrack(() => built(note))
   })
-  function built(note: Tab['note']) {
+  function built(note: WordsTab['note']) {
     const made = parked.resume(tab, host) ?? createEditor({ parent: host, ...options() })
     tabRoom(made.dom, () => shown)
     mark('editor built')

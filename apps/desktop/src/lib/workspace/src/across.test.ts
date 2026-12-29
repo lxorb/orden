@@ -123,8 +123,10 @@ function aWindow(line: Line, disk: Map<string, string>) {
     if (written !== null) note.landedAt(written.revision)
     return written
   }
-  const type = (note: NoteDoc, insert: string, at = note.live.text.length) =>
-    note.live.edit([{ from: at, to: at, insert }])
+  const type = (note: NoteDoc, insert: string, at = note.text.length) =>
+    note.live
+      ? note.live.edit([{ from: at, to: at, insert }])
+      : note.replace(note.text.slice(0, at) + insert + note.text.slice(at))
   const whileReading = (run: () => void) => (reading = run)
   const holdRead = () => {
     let release: () => void = () => undefined
@@ -482,7 +484,7 @@ describe('a merge that throws does not stop the saving', () => {
   test('what is typed after a change the rope refused is still heard', () => {
     const { a } = twoWindows()
     const note = a.open(BASE)
-    const refusing = [vi.spyOn(note.live, 'replace'), vi.spyOn(note.live, 'arrived')]
+    const refusing = [vi.spyOn(note.live!, 'replace'), vi.spyOn(note.live!, 'arrived')]
     for (const one of refusing) one.mockImplementation(no)
     expect(() => note.edited([{ from: 0, to: 0, insert: 'x' }], `x${BASE}`)).toThrow()
     expect(() => note.took({ from: 0, to: 0, insert: 'x' })).toThrow()
@@ -495,7 +497,7 @@ describe('a merge that throws does not stop the saving', () => {
     const note = a.open(BASE)
     a.type(note, 'TOP ', 0)
     disk.set(PATH, `${BASE}FROM-B `)
-    const refusing = vi.spyOn(note.live, 'arrived').mockImplementation(no)
+    const refusing = vi.spyOn(note.live!, 'arrived').mockImplementation(no)
     await a.save(note)
     refusing.mockRestore()
     expect([disk.get(PATH), note.dirty, note.firstVersion]).toEqual([`TOP ${BASE}FROM-B `, false, BASE])
@@ -506,7 +508,7 @@ describe('a merge that throws does not stop the saving', () => {
     await a.across.heardSoFar()
     a.type(note, 'TOP ', 0)
     disk.set(PATH, `${BASE}FROM-B `)
-    const refusing = [vi.spyOn(note.live, 'arrived'), vi.spyOn(note.live, 'replace')]
+    const refusing = [vi.spyOn(note.live!, 'arrived'), vi.spyOn(note.live!, 'replace')]
     for (const one of refusing) one.mockImplementation(no)
     await expect(a.save(note)).rejects.toThrow()
     await a.across.wroteHere(PATH)
@@ -519,13 +521,13 @@ describe('a merge that throws does not stop the saving', () => {
     const { disk, a } = twoWindows()
     const note = a.open(BASE)
     await a.across.heardSoFar()
-    const arrived = note.live.arrived.bind(note.live)
-    const halfway = vi.spyOn(note.live, 'arrived').mockImplementation((changes) => {
+    const arrived = note.live!.arrived.bind(note.live)
+    const halfway = vi.spyOn(note.live!, 'arrived').mockImplementation((changes) => {
       const [one] = changes as { from: number; to: number; insert: string }[]
       if (one) arrived([{ ...one, insert: one.insert.slice(0, 3) }])
       throw new RangeError('Invalid change range')
     })
-    const replacing = vi.spyOn(note.live, 'replace').mockImplementation(() => {
+    const replacing = vi.spyOn(note.live!, 'replace').mockImplementation(() => {
       throw new RangeError('no')
     })
     disk.set(PATH, `${BASE}FROM-B `)
@@ -540,11 +542,11 @@ describe('a merge that throws does not stop the saving', () => {
 describe('while an input method is composing', () => {
   const composing = (note: NoteDoc) => {
     const view = {
-      state: EditorState.create({ doc: note.live.text }),
+      state: EditorState.create({ doc: note.live!.text }),
       dispatch: () => undefined,
       composing: true,
     }
-    note.live.join(view)
+    note.live!.join(view)
     return view
   }
   test('two writes heard are taken in once it ends, with none lost and none twice', async () => {
@@ -559,7 +561,7 @@ describe('while an input method is composing', () => {
     await b.save(inB)
     await deliver()
     view.composing = false
-    inA.live.settle()
+    inA.live!.settle()
     await deliver()
     await a.save(inA)
     await deliver()

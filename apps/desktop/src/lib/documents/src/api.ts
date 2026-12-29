@@ -2,6 +2,7 @@ export {
   type DocumentStart,
   holdsWords,
   inEditorCount,
+  isWordsTab,
   type Lent,
   NoteDoc,
   opening,
@@ -9,6 +10,7 @@ export {
   type TabKind,
   type Unsent,
   UNTITLED,
+  type WordsTab,
 } from './documents.svelte'
 export { unixLines } from '@orden/contracts'
 export { draftFile, fileNamed, hasWords, isDraft, isUnsaved, offeredName } from './drafts'

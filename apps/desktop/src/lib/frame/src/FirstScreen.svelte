@@ -94,7 +94,7 @@
     const tab = [workspace.active, ...workspace.tabs].find(
       (one) => one?.kind === 'note' && sameNote(one.path, typed.path),
     )
-    if (!tab) return
+    if (!tab?.note.live) return
     firstScreen.typed = null
     if (!pageLock.editable(tab.note)) return
     const view = views.of(workspace.panes.focusedId)

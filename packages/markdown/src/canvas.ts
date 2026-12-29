@@ -1,4 +1,14 @@
-import { type Extras, extrasFrom, holdsExtras, keptOwn, ownOf, withExtras } from './canvas-extras'
+import {
+  type Extras,
+  extrasFrom,
+  holdsExtras,
+  keptOwn,
+  ownOf,
+  printedFile,
+  things,
+  withExtras,
+  type Written,
+} from './canvas-extras'
 import { oneEdit, type TextEdit } from './edits'
 import { isPaper, type Paper, PAPERS } from './papers'
 
@@ -557,135 +567,52 @@ const writtenEdge = (edge: CanvasEdge): Record<string, unknown> => {
   return { id, fromNode, fromSide, fromEnd, toNode, toSide, toEnd, color, label }
 }
 const ORDEN_VERSION = 1
-const TABS = ['', '\t', '\t\t', '\t\t\t']
-const printed = (value: unknown, depth: number): string =>
-  JSON.stringify(value, null, '\t')
-    .split('\n')
-    .join(`\n${TABS[depth] ?? ''}`)
-function kept<T extends object>(depth: number, fields: (thing: T) => unknown) {
-  const texts = new WeakMap<T, string>()
-  return (thing: T): string => {
-    let text = texts.get(thing)
-    if (text === undefined) {
-      text = printed(fields(thing), depth)
-      texts.set(thing, text)
-    }
-    return text
-  }
-}
-const cardText = kept<CanvasNode>(2, writtenNode)
-const edgeText = kept<CanvasEdge>(2, writtenEdge)
-const pageText = kept<PageNode>(3, writtenPage)
-const strokeText = kept<InkStroke>(3, writtenStroke)
-const shapeText = kept<ShapeNode>(3, writtenShape)
+const cardThing = things<CanvasNode>(2, writtenNode)
+const edgeThing = things<CanvasEdge>(2, writtenEdge)
+const pageThing = things<PageNode>(3, writtenPage)
+const strokeThing = things<InkStroke>(3, writtenStroke)
+const shapeThing = things<ShapeNode>(3, writtenShape)
 export function printStrokes(strokes: readonly InkStroke[]): void {
-  for (const stroke of strokes) strokeText(stroke)
+  for (const stroke of strokes) strokeThing(stroke).text()
 }
-function listed(texts: readonly string[], depth: number): string[] {
-  const between = `,\n${TABS[depth + 1] ?? ''}`
-  const out: string[] = []
-  for (const text of texts) {
-    if (out.length) out.push(between)
-    out.push(text)
-  }
-  return out
-}
-const isIndex = (key: string): boolean => /^(?:0|[1-9]\d{0,9})$/.test(key) && Number(key) < 2 ** 32 - 1
-function timeLines(times: Record<string, number> = {}): string[] | null {
-  const keys = Object.keys(times)
-    .filter((id) => times[id])
-    .sort()
-  if (!keys.length) return null
-  const first = keys.filter(isIndex)
-  const ordered = first.length
-    ? [...first.sort((one, other) => Number(one) - Number(other)), ...keys.filter((key) => !isIndex(key))]
-    : keys
-  const out = ['{\n']
-  const last = ordered.length - 1
-  ordered.forEach((key, at) => {
-    const line = `\t\t\t${JSON.stringify(key)}: ${JSON.stringify(times[key])}`
-    out.push(at < last ? `${line},\n` : `${line}\n`)
-  })
-  out.push('\t\t}')
-  return out
-}
-export const CANVAS_RUNS = 15
-export function canvasRuns(canvas: Canvas): string[][] {
-  const runs = ownRuns(canvas)
-  if (!holdsExtras(canvas.extras)) return runs
-  const text = withExtras(runs.map((run) => run.join('')).join(''), canvas.extras)
-  return [[text], ...Array.from({ length: CANVAS_RUNS - 1 }, () => [])]
-}
-function ownRuns(canvas: Canvas): string[][] {
-  const shapes = canvas.nodes.filter((node): node is ShapeNode => node.type === 'shape')
-  const pages = canvas.nodes.filter(isPage)
+export const writeCanvas = (canvas: Canvas): string => printedFile(withExtras(written(canvas), canvas.extras))
+const idsOf = (nodes: readonly CanvasNode[]): string[] => nodes.map((node) => node.id)
+const byId = (entries: [string, unknown][]) => Object.fromEntries(entries.filter(([, held]) => held))
+const timesOf = (times: Record<string, number> = {}) =>
+  byId(
+    Object.keys(times)
+      .sort()
+      .map((id) => [id, times[id]]),
+  )
+const isEmpty = (held: unknown): boolean => !held || (typeof held === 'object' && !Object.keys(held).length)
+function written({ nodes, edges, ink, at, gone, moved, icon, iconColor }: Canvas): Written {
+  const shapes = nodes.filter((node): node is ShapeNode => node.type === 'shape')
+  const texts = nodes.filter((node) => node.type === 'text')
   let numbered = -1
-  const cards = canvas.nodes
-    .filter((node) => node.type !== 'shape')
-    .map((node) => (isPage(node) ? printed(writtenNode(asSpecNode(node, ++numbered)), 2) : cardText(node)))
-  const edges = canvas.edges.map(edgeText)
-  const texts = canvas.nodes.filter((node) => node.type === 'text')
-  const field = (key: string, value: unknown) => `,\n\t\t"${key}": ${printed(value, 2)}`
-  const named = (key: string, nodes: readonly CanvasNode[]) =>
-    nodes.length
-      ? field(
-          key,
-          nodes.map((node) => node.id),
-        )
-      : ''
-  const valued = (key: 'size' | 'align', as: string) => {
-    const said = texts.filter((node) => node[key])
-    return said.length ? field(as, Object.fromEntries(said.map((node) => [node.id, node[key]]))) : ''
+  const own = Object.entries({
+    icon,
+    iconColor: icon && iconColor,
+    pages: nodes.filter(isPage).map(pageThing),
+    ink: ink.map(strokeThing),
+    shapes: shapes.map(shapeThing),
+    order: shapes.length ? idsOf(nodes) : [],
+    words: idsOf(texts.filter((node) => node.bare)),
+    sizes: byId(texts.map((node) => [node.id, node.size])),
+    align: byId(texts.map((node) => [node.id, node.align])),
+    fit: idsOf(texts.filter((node) => node.fit)),
+    locked: idsOf(nodes.filter((node) => node.locked)),
+    at: timesOf(at),
+    gone: timesOf(gone),
+    moved: timesOf(moved),
+  }).filter(([, held]) => !isEmpty(held))
+  return {
+    nodes: nodes
+      .filter((node) => node.type !== 'shape')
+      .map((node) => cardThing(isPage(node) ? asSpecNode(node, ++numbered) : node)),
+    edges: edges.map(edgeThing),
+    ...(own.length ? { orden: { version: ORDEN_VERSION, ...Object.fromEntries(own) } } : {}),
   }
-  const about =
-    named('order', shapes.length ? canvas.nodes : []) +
-    named(
-      'words',
-      texts.filter((node) => node.bare),
-    ) +
-    valued('size', 'sizes') +
-    valued('align', 'align') +
-    named(
-      'fit',
-      texts.filter((node) => node.fit),
-    ) +
-    named(
-      'locked',
-      canvas.nodes.filter((node) => node.locked),
-    )
-  const [at, gone, moved] = [canvas.at, canvas.gone, canvas.moved].map(timeLines)
-  const icon = canvas.icon ? field('icon', canvas.icon) : ''
-  const tint = canvas.icon && canvas.iconColor ? field('iconColor', canvas.iconColor) : ''
-  const owned = [icon, about, pages.length, canvas.ink.length, at, gone, moved].some(Boolean)
-  const opens = (key: string, depth: number, count: number, always = false) =>
-    count ? `,\n${TABS[depth]}"${key}": [\n${TABS[depth + 1]}` : always ? `,\n\t"${key}": []` : ''
-  const closes = (depth: number, count: number) => (count ? `\n${TABS[depth]}]` : '')
-  return [
-    [cards.length ? '{\n\t"nodes": [\n\t\t' : '{\n\t"nodes": []'],
-    listed(cards, 1),
-    [closes(1, cards.length) + opens('edges', 1, edges.length, true)],
-    listed(edges, 1),
-    [
-      closes(1, edges.length) +
-        (owned ? `,\n\t"orden": {\n\t\t"version": ${ORDEN_VERSION}${icon}${tint}` : '') +
-        opens('pages', 2, pages.length),
-    ],
-    listed(pages.map(pageText), 2),
-    [closes(2, pages.length) + opens('ink', 2, canvas.ink.length)],
-    listed(canvas.ink.map(strokeText), 2),
-    [closes(2, canvas.ink.length) + opens('shapes', 2, shapes.length)],
-    listed(shapes.map(shapeText), 2),
-    [closes(2, shapes.length) + about + (at ? ',\n\t\t"at": ' : '')],
-    at ?? [],
-    [gone ? ',\n\t\t"gone": ' : ''],
-    [...(gone ?? []), ...(moved ? [',\n\t\t"moved": ', ...moved] : [])],
-    [owned ? '\n\t}\n}\n' : '\n}\n'],
-  ]
 }
-export const writeCanvas = (canvas: Canvas): string =>
-  canvasRuns(canvas)
-    .map((run) => run.join(''))
-    .join('')
 export const blankCanvas = (): string => writeCanvas(emptyCanvas())
 export function canvasIconEdit(text: string, name: string | null, tint: string | null = null): TextEdit | null {
   const file = recordIn(text)

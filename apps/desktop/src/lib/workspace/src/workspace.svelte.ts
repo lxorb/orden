@@ -25,7 +25,7 @@ import {
   pathOf,
   type Was,
 } from '@orden/contracts'
-import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
+import { type FoldLines, inWords, type InWords, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
 import { forgetAccount, leaveSpaces, leftBy } from '../../left-spaces/src/api'
 import { diskPathOf, openKept, seed } from '../../web-backend/src/api'
@@ -358,8 +358,8 @@ const here = ({ of, lent }: Owned) =>
   lent
     ? account.ownerNow(lent.to) === account.who
     : !of || account.accountId === null || account.isGone(of) || of === account.accountId
-const lentDraft = ({ dirty, live, unsent }: NoteDoc, lent: Lent) => ({
-  doc: live.roomWords.toString(),
+const lentDraft = ({ dirty, live, text, unsent }: NoteDoc, lent: Lent) => ({
+  doc: live?.roomWords.toString() ?? text,
   lent,
   ...(dirty ? { unsent: unsent() } : {}),
 })
@@ -777,7 +777,7 @@ class Workspace {
   isShown(note: NoteDoc): boolean {
     return this.opened.shown.includes(note)
   }
-  async glance(asked: string): Promise<{ note: NoteDoc; release: () => void } | null> {
+  async glance(asked: string): Promise<{ note: InWords<NoteDoc>; release: () => void } | null> {
     const path = this.spelled(asked)
     if (!opensAsWords(path)) return null
     const held = await this.opened.glance(path, async (path) => {
@@ -791,7 +791,7 @@ class Workspace {
       letGo()
       this.leftBehind(note)
     }
-    if (note.kind === 'note') return { note, release }
+    if (note.kind === 'note' && inWords(note)) return { note, release }
     release()
     return null
   }
@@ -1141,7 +1141,7 @@ class Workspace {
     if (open.text === words) return open
     const holds = open.text
     const merged = wordsOnto(draft, open.kind, holds)
-    if (merged === null || open.live.holdingBack) return this.wordsAlone(draft)
+    if (merged === null || open.holdingBack) return this.wordsAlone(draft)
     if (merged !== holds) {
       if (path !== null) unawaited(invoke('snapshot_note', { path, content: holds }).catch(() => undefined))
       open.replace(merged)

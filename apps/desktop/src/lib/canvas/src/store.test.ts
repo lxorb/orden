@@ -243,46 +243,6 @@ describe('a plane that is in a room (#2173)', () => {
     expect(shared.hows).toEqual(['step', 'more', 'more', 'step'])
   })
 })
-describe('a plane written after it opens', () => {
-  function drawnPlane(count: number): string {
-    const line = (index: number) => Array.from({ length: 10 }, (_, step) => at(index * 10 + step, step, step * 12))
-    const ink = Array.from({ length: count }, (_, index) => stroke(`s${String(index).padStart(4, '0')}`, line(index)))
-    return writeCanvas({ ...blank(), ink, at: Object.fromEntries(ink.map((one) => [one.id, 1])) })
-  }
-  async function watched(text: string) {
-    const { store, note } = opened(text)
-    for (let turn = 0; turn < 20; turn++) await new Promise((go) => setTimeout(go, 0))
-    const handed: { inserted: number; known: boolean }[] = []
-    const replace = note.live.replace.bind(note.live)
-    note.live.replace = (text, recorded, changes) => {
-      const inserted = changes ? changes.reduce((sum, one) => sum + one.insert.length, 0) : text.length
-      handed.push({ inserted, known: changes !== undefined })
-      return replace(text, recorded, changes)
-    }
-    const drawn = (ink: InkStroke[]) => {
-      draw(store, { ink })
-      store.part()
-      expect(note.text).toBe(writeCanvas(store.canvas))
-      expect(note.live.text.toString()).toBe(note.text)
-    }
-    return { store, note, handed, drawn }
-  }
-  const more = (ink: InkStroke[], id = 'new') => [...ink, { ...ink[0]!, id }]
-  test.each([
-    ['the stroke drawn', (ink: InkStroke[]) => more(ink)],
-    ['the stroke rubbed out of the middle', (ink: InkStroke[]) => ink.filter((_, index) => index !== 150)],
-  ])('hands the document %s, not the plane', async (_what, change) => {
-    const { store, note, handed, drawn } = await watched(drawnPlane(300))
-    drawn(change(store.canvas.ink))
-    expect(handed).toMatchObject([{ known: true }])
-    expect(handed[0]?.inserted).toBeLessThan(note.text.length / 50)
-  })
-  test('by some other program is compared once, and then the same way', async () => {
-    const { store, handed, drawn } = await watched(JSON.stringify(JSON.parse(drawnPlane(50))))
-    for (const id of ['one', 'two']) drawn(more(store.canvas.ink, id))
-    expect(handed.map((one) => one.known)).toEqual([false, true])
-  })
-})
 test('a card taken back by undo stays away when another program writes before the undo is written', () => {
   const { store, note } = opened()
   lay(store, 'a')

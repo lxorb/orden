@@ -44,7 +44,7 @@ async function lookAt(path: string): Promise<void> {
     if (read === null) return
     const disk = unixLines(read)
     if (disk === note.onDisk) return
-    if (note.dirty || note.live.holdingBack) {
+    if (note.dirty || note.holdingBack) {
       workspace.owedWords(note)
       return
     }

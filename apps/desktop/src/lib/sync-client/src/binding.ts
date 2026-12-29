@@ -99,7 +99,7 @@ export interface Hand {
   words(doc: Doc): Words | null
   taken?(mine: string): void
 }
-export const handOf = (note: Held, engine: Engine, id: string): Hand => ({
+export const handOf = (note: Omit<Held, 'live'>, engine: Engine, id: string): Hand => ({
   words: (doc) => (joinedTo.get(note) === doc ? null : { mine: note.text, base: baseOf(note, engine, id) }),
   taken: (words) => void givenLast.set(note, { to: engine, id, words }),
 })

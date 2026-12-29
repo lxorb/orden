@@ -249,21 +249,21 @@ function typedIn(path: string, words: string) {
   const { ws } = space({ [path]: words })
   const note = openNote(path, words)
   const view = {
-    state: EditorState.create({ doc: note.live.text }),
+    state: EditorState.create({ doc: note.live!.text }),
     dispatch(spec: Parameters<EditorState['update']>[0]) {
       view.state = view.state.update(spec).state
     },
   }
-  note.live.join(view)
+  note.live!.join(view)
   const held = ws as unknown as { documents: unknown[]; documentAt: (at: string) => unknown }
   held.documents = [note]
   held.documentAt = (at: string) => (at === path ? note : null)
   const type = (at: number, insert: string) => {
     const made = view.state.update({ changes: { from: at, insert } })
     view.state = made.state
-    note.live.local(made.changes, made.state.selection, view)
+    note.live!.local(made.changes, made.state.selection, view)
   }
-  const live = () => note.live.text.toString()
+  const live = () => note.live?.text.toString()
   return { ws, note, type, live }
 }
 function hold(command: string): () => void {
@@ -358,7 +358,7 @@ describe('an open file with Windows line endings', () => {
     const note = openNote(URL_FILE, SHORTCUT)
     const at = SHORTCUT.indexOf('Title=')
     note.edited([{ from: at, to: at + 6, insert: 'Name=' }], SHORTCUT.replace('Title=', 'Name='))
-    expect(note.live.text.toString()).toBe(SHORTCUT.replace('Title=', 'Name=').replace(/\r\n/g, '\n'))
+    expect(note.live?.text.toString()).toBe(SHORTCUT.replace('Title=', 'Name=').replace(/\r\n/g, '\n'))
   })
 })
 describe('a replacement taken back while the reader types', () => {

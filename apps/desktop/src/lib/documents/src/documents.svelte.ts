@@ -1,5 +1,5 @@
 import { type Cause, unixLines } from '@orden/contracts'
-import { type FoldLines, SharedDoc } from '@orden/editor'
+import { type FoldLines, inWords, type InWords, SharedDoc } from '@orden/editor'
 import type { Camera } from '../../camera/src/api'
 import { identifier, draftName, newShare, type RootId, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
 import { oneEdit } from '@orden/markdown/edits'
@@ -16,18 +16,6 @@ export function inEditorCount(before: string, edits: readonly Edit[]): { words: 
   }
   const one = oneEdit(before, unixLines(applied(before, edits)))
   return { words: before, edits: one ? [one] : [] }
-}
-function leadsTo(from: string, changes: readonly Edit[], text: string): boolean {
-  let at = 0
-  let to = 0
-  for (const one of changes) {
-    const kept = one.from - at
-    if (kept < 0 || from.slice(at, one.from) !== text.slice(to, to + kept)) return false
-    if (!text.startsWith(one.insert, to + kept)) return false
-    at = one.to
-    to += kept + one.insert.length
-  }
-  return from.slice(at) === text.slice(to)
 }
 export type Unsent = { read: string } | { update: string; kept: string }
 export interface Lent {
@@ -87,9 +75,10 @@ export class NoteDoc {
     return this.lent?.id ?? null
   }
   unsent: () => Unsent
-  readonly live: SharedDoc
+  readonly live: SharedDoc | null
+  onWords: (() => void) | null = null
   private words = $state('')
-  private said: { readonly at: number; readonly of: SharedDoc['text']; readonly words: string }
+  private said: { readonly at: number; readonly of: SharedDoc['text'] | null; readonly words: string }
   revision = $state(0)
   private landed = $state<number | null>(null)
   private own = false
@@ -132,20 +121,34 @@ export class NoteDoc {
     this.name = start.name
     this.landed = start.dirty ? null : 0
     this.own = start.dirty
-    this.live = new SharedDoc(start.text)
-    this.said = { at: 0, of: this.live.text, words: unixLines(start.text) }
+    this.live = TAB_KINDS[this.kind].plane ? null : new SharedDoc(start.text)
+    this.said = { at: 0, of: this.live?.text ?? null, words: unixLines(start.text) }
     this.show()
     const unsent = start.unsent ?? { read: this.text }
     this.unsent = () => unsent
     this.before = start.path !== null && !start.dirty && this.waits === null ? start.text : null
     this.onDisk = this.before === null ? null : this.text
     this.retitle()
-    this.live.onChange = (_doc, arrived) => {
-      this.revision++
-      this.retitle()
-      this.heard(arrived === true)
-      if (!this.quiet) changed(this)
+    if (this.live) this.live.onChange = (_doc, arrived) => this.turned(arrived === true)
+  }
+  private turned(arrived: boolean) {
+    this.revision++
+    this.retitle()
+    this.heard(arrived)
+    if (!this.quiet) this.changed(this)
+    this.onWords?.()
+  }
+  private put(words: string, recorded: boolean, edits?: readonly Edit[]) {
+    if (this.live) {
+      if (!this.live.replace(words, recorded, edits) || edits) return
+      this.said = { at: this.revision, of: this.live.text, words }
+    } else if (words !== this.said.words) {
+      this.said = { ...this.said, words }
+      this.turned(false)
     }
+  }
+  get holdingBack(): boolean {
+    return this.live?.holdingBack ?? false
   }
   get dirty(): boolean {
     return this.waits === null && (this.ahead !== null || this.revision !== this.landed)
@@ -176,8 +179,8 @@ export class NoteDoc {
     return !this.holdsOwn && content === this.text
   }
   get text(): string {
-    const [at, of] = [this.revision, this.live.text]
-    if (this.said.at !== at || this.said.of !== of) this.said = { at, of, words: of.toString() }
+    const [at, of] = [this.revision, this.live?.text]
+    if (of && (this.said.at !== at || this.said.of !== of)) this.said = { at, of, words: of.toString() }
     return this.said.words
   }
   pasted = $state(false)
@@ -189,17 +192,19 @@ export class NoteDoc {
     return this.kind === 'note' ? this.firstWords : null
   }
   readonly shown = $derived(this.unnamed ? (this.titleWords ?? 'Untitled') : shownName(this.name))
+  get head(): string {
+    return this.live?.text.sliceString(0, TITLE_CHARS) ?? this.said.words.slice(0, TITLE_CHARS)
+  }
   get blank(): boolean {
-    const text = this.live.text
-    if (text.length > TITLE_CHARS) return false
-    return text.sliceString(0, TITLE_CHARS).trim().length === 0
+    const { length } = this.live?.text ?? this.said.words
+    return length <= TITLE_CHARS && !this.head.trim()
   }
   get firstVersion(): string | null {
     return this.before
   }
   private retitle() {
     if (!this.unnamed) return
-    this.firstWords = draftName(this.live.text.sliceString(0, TITLE_CHARS).split('\n'))
+    this.firstWords = draftName(this.head.split('\n'))
   }
   get drawn(): string {
     return this.words
@@ -225,19 +230,10 @@ export class NoteDoc {
       this.quiet = false
     }
   }
-  replace(
-    written: string,
-    edit = true,
-    changed?: { from: string; changes: readonly { from: number; to: number; insert: string }[] },
-  ) {
+  replace(written: string, edit = true) {
     const text = unixLines(written)
-    const known = this.text === changed?.from && leadsTo(changed.from, changed.changes, text)
-    const put = () => {
-      if (!this.live.replace(text, edit, known ? changed.changes : undefined)) return
-      this.said = { at: this.revision, of: this.live.text, words: text }
-    }
-    if (edit) put()
-    else this.quietly(put)
+    if (edit) this.put(text, true)
+    else this.quietly(() => this.put(text, false))
     this.show()
     if (edit) return
     this.onDisk = text
@@ -260,7 +256,7 @@ export class NoteDoc {
     return this.before?.includes('\r') && unixLines(this.before) === this.text ? this.before : this.text
   }
   private applyLive(changes: readonly Edit[], text: string, wrote: string | undefined, undoable: boolean) {
-    this.quietly(() => this.live.replace(text, undoable, changes))
+    this.quietly(() => this.put(unixLines(text), undoable, changes))
     this.show()
     if (this.before !== null) this.before = text
     if (wrote === undefined) return
@@ -268,10 +264,11 @@ export class NoteDoc {
     if (this.text === this.onDisk) this.landedAt(this.revision)
   }
   took(change: { from: number; to: number; insert: string } | null) {
-    if (change) this.takeIn(() => this.live.arrived([change]))
+    if (change)
+      this.takeIn(() => (this.live ? this.live.arrived([change]) : this.put(applied(this.text, [change]), false)))
   }
   tookWhole(to: string) {
-    this.takeIn(() => this.live.replace(to, false))
+    this.takeIn(() => this.put(unixLines(to), false))
   }
   private takeIn(change: () => void) {
     this.takingIn = true
@@ -369,3 +366,5 @@ export class Tab {
     return this.note.waits !== null
   }
 }
+export type WordsTab = Tab & { readonly note: InWords<NoteDoc> }
+export const isWordsTab = (tab: Tab): tab is WordsTab => tab.kind === 'note' && inWords(tab.note)

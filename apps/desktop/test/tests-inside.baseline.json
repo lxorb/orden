@@ -248,7 +248,6 @@
   "apps/desktop/src/lib/canvas/src/tiles.test.ts": 1,
   "apps/desktop/src/lib/canvas/src/tools.test.ts": 1,
   "apps/desktop/src/lib/canvas/src/unsaved-drop.test.ts": 4,
-  "apps/desktop/src/lib/canvas/src/written.test.ts": 1,
   "apps/desktop/src/lib/canvas/test/contract.test.ts": 1,
   "apps/desktop/src/lib/chat-app/src/nav-groups.test.ts": 1,
   "apps/desktop/src/lib/chat-app/src/phone.effect.test.ts": 2,

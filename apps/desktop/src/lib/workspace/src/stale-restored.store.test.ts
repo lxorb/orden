@@ -113,8 +113,8 @@ describe('the closed stack and its base', () => {
   const close = async () => {
     await workspace.open(PATH)
     const tab = workspace.tabs.at(-1)!
-    const end = tab.note.live.text.length
-    tab.note.live.edit([{ from: end, to: end, insert: 'TYPED\n' }], { userEvent: 'input' })
+    const end = tab.note.text.length
+    tab.note.live!.edit([{ from: end, to: end, insert: 'TYPED\n' }], { userEvent: 'input' })
     workspace.close(tab.id)
     await workspace.writesSettled()
     return workspace.closed.stack.at(-1)?.draft

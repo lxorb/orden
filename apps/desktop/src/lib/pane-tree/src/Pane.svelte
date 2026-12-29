@@ -35,7 +35,7 @@
     Unloaded,
   } from '../../ui-kit/src/api'
   import { alone, landingOver, tabOverview, workspace, pull } from '../../workspace/src/api'
-  import type { Tab } from '../../documents/src/api'
+  import { isWordsTab, type Tab, type WordsTab } from '../../documents/src/api'
   import {
     type Pane,
     panesIn,
@@ -103,18 +103,21 @@
   const writing = $derived(!!tab && TAB_KINDS[tab.kind].editor && !tab.reading && !locked)
   const columns = $derived(
     pane.stacked && !viewport.touch
-      ? workspace.tabsIn(pane.id).filter((one) => one.kind === 'note' && !one.reading && !protection.locked(one.path))
+      ? workspace
+          .tabsIn(pane.id)
+          .filter(isWordsTab)
+          .filter((one) => !one.reading && !protection.locked(one.path))
       : [],
   )
   const stacking = $derived(columns.length > 1 && columns.some((one) => one.id === tab?.id))
   const KEPT = 6
   const emptyFolder = (one: Tab) =>
     !!one.note.shared && !one.note.drawn.trim() && (sharedWithYou.trees[one.note.shared]?.notes.length ?? 0) > 1
-  const inEditor = (one: Tab) =>
-    one.kind === 'note' && !one.reading && !protection.locked(noteBehind(one)) && !emptyFolder(one)
+  const inEditor = (one: Tab): one is WordsTab =>
+    isWordsTab(one) && !one.reading && !protection.locked(noteBehind(one)) && !emptyFolder(one)
   const keepsAlive = (one: Tab) => !one.coming && !protection.locked(noteBehind(one))
   const handoff = new Handoff()
-  const parked = new Parked<Tab>((one) => untrack(() => one.paneId === pane.id && workspace.tabs.includes(one)))
+  const parked = new Parked<WordsTab>((one) => untrack(() => one.paneId === pane.id && workspace.tabs.includes(one)))
   const shownKept = $derived(tab && !stacking && keepsAlive(tab) ? tab.id : null)
   const coming = $derived(tab?.kind === 'web' && webPages().of(tab.id).coming)
   let turn = { now: null as string | null, before: null as string | null }
@@ -131,7 +134,7 @@
     return recent.slice(0, KEPT).sort((one, other) => (one.id < other.id ? -1 : 1))
   })
   $effect(() => {
-    parked.keepOnly(held)
+    parked.keepOnly(held.filter(isWordsTab))
   })
   $effect(() => () => parked.shut())
   const keptNotes = $derived(kept.filter(inEditor))
@@ -457,7 +460,7 @@
   {/if}
 {/snippet}
 
-{#snippet editor(one: Tab, into: SvelteMap<string, EditorView>, shown: boolean, front: boolean)}
+{#snippet editor(one: WordsTab, into: SvelteMap<string, EditorView>, shown: boolean, front: boolean)}
   <Editor
     tab={one}
     {shown}

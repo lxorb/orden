@@ -1,4 +1,4 @@
-import { setPeers } from '@orden/editor'
+import { inWords, type InWords, setPeers } from '@orden/editor'
 import { take, TEXT } from '@orden/rooms'
 import { fold } from '@orden/rooms/fold'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
@@ -62,7 +62,8 @@ export interface Apart {
   readonly free: Promise<void>
   hands(): Promise<Handed>
 }
-type Shown = { note: LiveNote; surface?: never; of?: never } | { surface: PlaneSurface; of: LiveNote; note?: never }
+type Shown =
+  { note: InWords<LiveNote>; surface?: never; of?: never } | { surface: PlaneSurface; of: LiveNote; note?: never }
 const lanes = new WeakMap<LiveNote, Promise<unknown>>()
 function inTurn<T>(note: LiveNote, run: () => Promise<T>): Promise<T> {
   const mine = (lanes.get(note) ?? Promise.resolve()).then(run)
@@ -73,7 +74,7 @@ function inTurn<T>(note: LiveNote, run: () => Promise<T>): Promise<T> {
 export class Mirror {
   readonly doc = new Y.Doc()
   readonly awareness = new Awareness(this.doc)
-  readonly note: LiveNote | null
+  readonly note: InWords<LiveNote> | null
   readonly surface: PlaneSurface | null
   private unbind: (() => void) | null = null
   private gen: number | null = null
@@ -384,6 +385,6 @@ export class Mirrors {
 }
 function shownOf(note: LiveNote, surface: PlaneSurface | undefined): Shown | null {
   const kind = roomKindOf(note)
-  if (kind === 'words') return { note }
+  if (kind === 'words') return inWords(note) ? { note } : null
   return kind === 'plane' && surface ? { surface, of: note } : null
 }

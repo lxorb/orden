@@ -56,14 +56,15 @@ export const views = new Views()
 export interface ShownTab {
   readonly id: string
   readonly paneId: string
-  readonly note: { readonly live: SharedDoc }
+  readonly note: { readonly live: SharedDoc | null }
 }
 export function viewShowing<V extends DocView>(
   tab: ShownTab,
   viewOf: (paneId: string) => V | null | undefined,
 ): V | null {
+  const { live } = tab.note
   const view = viewOf(tab.paneId)
-  return view && documentOf(view) === tab.note.live ? view : null
+  return view && live && documentOf(view) === live ? view : null
 }
 export class WhenShown<V extends DocView> {
   private waiting: { tab: string; act: (view: V) => void } | null = null

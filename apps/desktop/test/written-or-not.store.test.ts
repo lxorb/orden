@@ -65,7 +65,7 @@ test('a change whose write meets a full disk is kept, can be undone, and lands w
   expect(disk.files.get(PLAN)).toBe(AFTER)
 })
 const ARRIVED = ' and theirs'
-const arrive = () => note()?.live.arrived([{ from: WORDS.length - 1, to: WORDS.length - 1, insert: ARRIVED }])
+const arrive = () => note()?.live!.arrived([{ from: WORDS.length - 1, to: WORDS.length - 1, insert: ARRIVED }])
 test('a change the gate refuses stays in the note as the person’s unsaved change, and can be undone there', async () => {
   await workspace.open(PLAN)
   refusing.gate = true

@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import * as Y from 'yjs'
 import { providePort } from '@orden/contracts'
-import { SharedDoc } from '@orden/editor'
+import { inWords, SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import {
   hash32,
@@ -67,6 +67,11 @@ interface Device {
   there: boolean
   engine: Engine
   launch(): Promise<Engine>
+}
+function noted(path: string, text: string) {
+  const note = new NoteDoc({ kind: 'note', path, name: 'Plan.md', text, dirty: false }, () => undefined)
+  if (!inWords(note)) throw new Error('a note holds words')
+  return note
 }
 async function device(
   account = new ReferenceAccount(new Clock(), SEEDED),
@@ -310,7 +315,7 @@ describe('an open note', () => {
     const one = await device()
     const path = `${ROOT}/Plan.md`
     const before = one.disk.files.get(path) ?? ''
-    const note = new NoteDoc({ kind: 'note', path, name: 'Plan.md', text: before, dirty: false }, () => undefined)
+    const note = noted(path, before)
     const part = await attach(one.engine, PLAN, note, () => true)
     const theirs = `${before}\nFROM THE OTHER WINDOW\n`
     one.disk.files.set(path, theirs)
@@ -323,13 +328,13 @@ describe('an open note', () => {
     const one = await device()
     const path = `${ROOT}/Plan.md`
     const before = one.disk.files.get(path) ?? ''
-    const note = new NoteDoc({ kind: 'note', path, name: 'Plan.md', text: before, dirty: false }, () => undefined)
+    const note = noted(path, before)
     const part = await attach(one.engine, PLAN, note, () => true)
     const appended = `${before}\nAPPENDED BY GIT\n`
     one.disk.files.set(path, appended)
     await one.engine.foreign(path)
     expect(note.text).toBe(appended)
-    const end = note.live.text.length
+    const end = note.text.length
     note.live.edit([{ from: end, to: end, insert: 'typed on\n' }], { userEvent: 'input' })
     const across = new Across(
       {
@@ -382,9 +387,9 @@ describe('an open note', () => {
     const one = await device()
     const path = `${ROOT}/Plan.md`
     const before = one.disk.files.get(path) ?? ''
-    const note = new NoteDoc({ kind: 'note', path, name: 'Plan.md', text: before, dirty: false }, () => undefined)
+    const note = noted(path, before)
     const type = (insert: string) => {
-      const end = note.live.text.length
+      const end = note.text.length
       note.live.edit([{ from: end, to: end, insert }], { userEvent: 'input.type' })
     }
     type('abc')
@@ -425,7 +430,7 @@ describe('an open note', () => {
     there.disk.files.set(path, theirs)
     await there.engine.foreign(path)
     await there.engine.pass(SPACE)
-    const note = new NoteDoc({ kind: 'note', path, name: 'Plan.md', text: read, dirty: false }, () => undefined)
+    const note = noted(path, read)
     await here.engine.pass(SPACE)
     expect(here.disk.files.get(path)).toBe(theirs)
     const part = await attach(here.engine, PLAN, note, () => true)
@@ -455,7 +460,7 @@ describe('an open note', () => {
     const one = await device()
     const read = SEEDED[0]?.text ?? ''
     const path = `${ROOT}/Plan.md`
-    const note = new NoteDoc({ kind: 'note', path, name: 'Plan.md', text: read, dirty: false }, () => undefined)
+    const note = noted(path, read)
     const part = await attach(one.engine, PLAN, note, () => true)
     const type = (at: number, insert: string) => note.live.edit([{ from: at, to: at, insert }], { userEvent: 'input' })
     type(0, 'Typed. ')
@@ -492,11 +497,11 @@ describe('an open note', () => {
       there.disk.files.set(path, `${seeded}ELSEWHERE\n`)
       await there.engine.foreign(path)
       await there.engine.pass(SPACE)
-      let note: NoteDoc | null = null
+      let note: ReturnType<typeof noted> | null = null
       const steps: Record<string, () => unknown> = {
         read: () => {
           const text = here.disk.files.get(path) ?? ''
-          note = new NoteDoc({ kind: 'note', path, name: 'Plan.md', text, dirty: false }, () => undefined)
+          note = noted(path, text)
         },
         type: () => note?.live.edit([{ from: 0, to: 0, insert: 'TYPED\n' }], { userEvent: 'input' }),
         join: () => note && attach(here.engine, PLAN, note, () => true),

@@ -7,6 +7,8 @@ export {
   type DocView,
   documentOf,
   type Heard,
+  type InWords,
+  inWords,
   letGo,
   type Mark,
   redoEdit,

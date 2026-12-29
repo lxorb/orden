@@ -4,10 +4,8 @@ import { appliedEdits } from './edits'
 import {
   blankCanvas,
   type Canvas,
-  CANVAS_RUNS,
   canvasIconEdit,
   type CanvasNode,
-  canvasRuns,
   clampOpacity,
   DEFAULT_INK,
   emptyCanvas,
@@ -121,7 +119,6 @@ describe('a canvas file', () => {
     expect(readCanvas(written)).toEqual(canvas)
     expect(writeCanvas(readCanvas(written))).toBe(written)
     expect(written).toBe(`${JSON.stringify(JSON.parse(written), null, '\t')}\n`)
-    expect(canvasRuns(canvas)).toHaveLength(CANVAS_RUNS)
   })
   test('says only what the spec defines, and all of ours under one key', () => {
     const file = parse(writeCanvas(DRAWN))
@@ -141,8 +138,9 @@ describe('a canvas file', () => {
     file.nodes.push(card('new'))
     expect(read(file).nodes.map((node) => node.id)).toEqual([...DRAWN.nodes.map((node) => node.id), 'new'])
   })
-  test('prints a stroke once, however often the plane is written', () => {
-    const before = plane({ ink: Array.from({ length: 200 }, (_, one) => stroke(`s${one}`)) })
+  test.each([{}, { metadata: { by: 'another' } }])('prints a stroke once, however often written, beside %j', (more) => {
+    const ink = Array.from({ length: 200 }, (_, one) => stroke(`s${one}`))
+    const before = read({ ...parse(writeCanvas(plane({ ink }))), ...more })
     writeCanvas(before)
     const printing = vi.spyOn(JSON, 'stringify')
     const written = writeCanvas({ ...before, ink: [...before.ink, stroke('new')] })
@@ -258,7 +256,6 @@ describe('a canvas somebody else wrote', () => {
     expect(again.nodes).toEqual(expect.arrayContaining(file.nodes))
     expect(again.orden?.shapes).toEqual(file.orden.shapes)
     expect(again.orden?.ink).toEqual([expect.objectContaining({ id: 'mine' }), file.orden.ink[0]])
-    expect(canvasRuns(canvas).flat().join('')).toBe(writeCanvas(canvas))
   })
   test('has every thing under an id of its own, the first of two keeping theirs, and loses none', () => {
     const file = {

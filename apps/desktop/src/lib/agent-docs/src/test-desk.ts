@@ -1,4 +1,14 @@
-import { agentsOf, documentOf, EditorState, type EditorView, remoteCarets, sharing, undoEdit } from '@orden/editor'
+import {
+  agentsOf,
+  documentOf,
+  EditorState,
+  type EditorView,
+  inWords,
+  type InWords,
+  remoteCarets,
+  sharing,
+  undoEdit,
+} from '@orden/editor'
 import type { Change } from '@orden/scan/search/replace'
 import { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
@@ -14,10 +24,15 @@ export const undoSome = (desk: Desk, agent: Agent, at: NoteAt, ids: ReadonlySet<
 export const putBack = (desk: Desk, agent: Agent, at: NoteAt, token: string) =>
   putBackAt(desk, agent, located(desk, at), token)
 const SPACE: Space = { id: 's1', name: 'Space', root: '/space' }
+function noted(path: string | null, name: string, text: string): InWords<NoteDoc> {
+  const note = new NoteDoc({ kind: 'note', path, name, text, dirty: false }, () => undefined)
+  if (!inWords(note)) throw new Error('a note holds words')
+  return note
+}
 export class Pane {
   state: EditorState
   constructor(
-    readonly note: NoteDoc,
+    readonly note: InWords<NoteDoc>,
     caret = 0,
   ) {
     this.state = EditorState.create({
@@ -68,10 +83,7 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
   const shut = new Set<string>()
   const opened = (path: string, caret = 0): Pane => {
     const at = `${SPACE.root}/${path}`
-    const note = new NoteDoc(
-      { kind: 'note', path: at, name: path, text: disk.get(at) ?? '', dirty: false },
-      () => undefined,
-    )
+    const note = noted(at, path, disk.get(at) ?? '')
     documents.set(at, note)
     return new Pane(note, caret)
   }
@@ -117,14 +129,14 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
     shut: (path: string) => shut.add(`${SPACE.root}/${path}`),
     open: opened,
     draft: (tab: string, text: string): Pane => {
-      const note = new NoteDoc({ kind: 'note', path: null, name: 'Untitled', text, dirty: false }, () => undefined)
+      const note = noted(null, 'Untitled', text)
       drafts.set(tab, note)
       return new Pane(note, 0)
     },
     close: (path: string) => {
       const at = `${SPACE.root}/${path}`
       const note = documents.get(at)
-      if (note) disk.set(at, note.live.text.toString())
+      if (note) disk.set(at, note.text)
       documents.delete(at)
     },
     inFront: (pane: Pane | null) => {

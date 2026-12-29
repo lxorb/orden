@@ -95,9 +95,9 @@ test('a canvas that cannot be printed keeps no other note from having its links 
   await workspace.loadTree()
   links.noteSaved(`${ROOT}/After.md`, 'see [[Idea]]')
   vi.stubGlobal('reportError', () => undefined)
-  const { runs } = CANVAS
-  const printing = vi.spyOn(CANVAS, 'runs').mockImplementation((canvas) => {
-    if (canvas.nodes.some((one) => 'text' in one && one.text === 'Beta')) return runs(canvas)
+  const { print } = CANVAS
+  const printing = vi.spyOn(CANVAS, 'print').mockImplementation((canvas) => {
+    if (canvas.nodes.some((one) => 'text' in one && one.text === 'Beta')) return print(canvas)
     throw new Error('not printed')
   })
   await workspace.rename(`${ROOT}/Idea.md`, 'Thought.md')

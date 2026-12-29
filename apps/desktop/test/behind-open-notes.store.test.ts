@@ -39,7 +39,7 @@ const TYPED = 'typed meanwhile '
 const FIRST = 'first\n\nsecond\n'
 const SPLIT = 'first\n\n'.length
 const type = (path: string, words = TYPED) =>
-  workspace.documentAt(path)!.live.edit([{ from: 0, to: 0, insert: words }], { userEvent: 'input' })
+  workspace.documentAt(path)!.live!.edit([{ from: 0, to: 0, insert: words }], { userEvent: 'input' })
 const text = (path: string) => workspace.documentAt(path)?.text
 const merge = () => workspace.mergeInto(IDEA, PLAN)
 const split = () => workspace.splitAtCaret(SPLIT)
@@ -256,7 +256,7 @@ describe('an undo', () => {
     await undo()
     expect([text(NOTE), steps()]).toEqual(['no picture now\n', ['replace']])
     const live = workspace.documentAt(NOTE)!.live
-    live.edit([{ from: 0, to: text(NOTE)!.length, insert: '![p](pics/p.png)\n' }], { userEvent: 'input' })
+    live!.edit([{ from: 0, to: text(NOTE)!.length, insert: '![p](pics/p.png)\n' }], { userEvent: 'input' })
     await undo()
     expect([files.get(NOTE), steps()]).toEqual(['![p](../pics/p.png)\n', []])
   })

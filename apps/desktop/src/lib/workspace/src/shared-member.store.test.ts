@@ -23,7 +23,7 @@ beforeEach(async () => {
 })
 test('a note opened from its link as a guest, then by its path as a member, is one tab on the path', async () => {
   workspace.openShared(ITEM, '# Plan\n\nwords\n')
-  plans()[0]?.note.live.replace('# Plan\n\nwords\n\nmore from the guest\n')
+  plans()[0]?.note.live!.replace('# Plan\n\nwords\n\nmore from the guest\n')
   await workspace.openEntry(PATH)
   expect(plans()).toHaveLength(1)
   expect(plans()[0]?.path).toBe(PATH)
@@ -42,7 +42,7 @@ test('words a member has not saved stay when what the guest typed can be merged 
   const line = 'The quick brown fox jumps over the lazy dog today'
   const base = `# Plan\n\n${line}\n`
   workspace.openShared(trip, base)
-  workspace.active?.note.live.replace(base.replace(line, 'Seven red hens cross a road at noon'))
+  workspace.active?.note.live!.replace(base.replace(line, 'Seven red hens cross a road at noon'))
   disk.files.set(path, base.replace(line, 'Nobody has seen any animals here since March'))
   await workspace.openEntry(path)
   expect(workspace.tabs.map((one) => one.path)).toEqual([null, path])

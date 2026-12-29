@@ -67,7 +67,7 @@ async function launch() {
   workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   void account.restore()
   const showing = () => workspace.tabs.filter((one) => one.note.shared === ITEM.id).map((one) => one.note)
-  const type = (words: string) => showing()[0]?.live.replace(words)
+  const type = (words: string) => showing()[0]?.live!.replace(words)
   const follow = () => rooms.follow(inRooms(workspace.openNotes))
   const window = { workspace, account, showing, type, follow, rooms }
   alive = window

@@ -1,4 +1,4 @@
-import type { EditorView } from '@orden/editor'
+import { type EditorView, inWords, type InWords } from '@orden/editor'
 import { insideOnly, insideSpace, nameOf, notePath, shortNamedIn } from '../../platform/src/api'
 import type { Change } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
@@ -82,10 +82,9 @@ export function reachable(desk: Desk, at: NoteAt): Located {
     `${note.relative} is protected: the reader has to unlock it and choose Let agents read in its menu`,
   )
 }
-export function openNote(desk: Desk, note: Located): NoteDoc | null {
-  if (note.draft) return note.draft
-  const open = desk.documentAt(note.path)
-  return open?.kind === 'note' ? open : null
+export function openNote(desk: Desk, note: Located): InWords<NoteDoc> | null {
+  const open = note.draft ?? desk.documentAt(note.path)
+  return open?.kind === 'note' && inWords(open) ? open : null
 }
 export async function wordsOf(desk: Desk, note: Located): Promise<string> {
   const text = note.draft ? note.draft.text : await desk.noteText(note.path)

@@ -1,5 +1,5 @@
 import { overWhy, STOPPED, unreadWords } from '@orden/contracts'
-import type { ChangeSet } from '@orden/editor'
+import type { ChangeSet, InWords } from '@orden/editor'
 import { changeOf } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
@@ -109,7 +109,12 @@ function selectedIn(desk: Desk, open: NoteDoc): Selected | null {
   const { from, to } = desk.frontView(open)?.state.selection.main ?? {}
   return from === undefined || to === undefined ? null : { from, to }
 }
-function changeOpen(asked: Asked, open: NoteDoc, again: boolean, kept: string | null): NoteEdited | 'keep' | null {
+function changeOpen(
+  asked: Asked,
+  open: InWords<NoteDoc>,
+  again: boolean,
+  kept: string | null,
+): NoteEdited | 'keep' | null {
   const { desk, agent, note } = asked
   const text = open.live.text.toString()
   refuseStale(text, asked)

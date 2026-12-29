@@ -45,7 +45,7 @@ class Page {
   ) {
     const owes = () => (this.owes = true)
     this.note = new NoteDoc({ kind: 'note', path: PATH, name: 'a.md', text: onDisk, dirty: false }, owes)
-    if (text !== onDisk) this.note.live.replace(text)
+    if (text !== onDisk) this.note.live?.replace(text)
     this.shown = [this.note]
     pages.push(this)
     this.lands = (words, was) => disk.write(PATH, words, was === 'none' ? { kind: 'gone' } : was)
@@ -59,7 +59,7 @@ class Page {
     return this.note.text
   }
   put(insert: string, from = this.text.length, to = from) {
-    this.note.live.edit([{ from, to, insert }])
+    this.note.live?.edit([{ from, to, insert }])
     return this.text
   }
   async saves(write = this.lands) {

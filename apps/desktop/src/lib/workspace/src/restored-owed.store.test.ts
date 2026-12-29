@@ -119,8 +119,8 @@ test('a key typed in a restored tab lands, with the words it came back with', as
   await workspace.applyLayout(single(tab({})) as never, false)
   const note = workspace.tabs[0]?.note
   if (!note) throw new Error('no note')
-  const end = note.live.text.length
-  note.live.edit([{ from: end, to: end, insert: 'key\n' }], { userEvent: 'input' })
+  const end = note.text.length
+  note.live!.edit([{ from: end, to: end, insert: 'key\n' }], { userEvent: 'input' })
   await workspace.writesSettled()
   expect(disk.files.get(PATH)).toBe('base\ntyped\nkey\n')
 })
@@ -212,4 +212,15 @@ test('words whose write waits for an answer are in the session once another note
     touch.mockRestore()
     if (was) meetAcross(was)
   }
+})
+test.each(['canvas', 'pages'])('what is drawn on a %s somebody shared is in the session', async (kind) => {
+  const { account } = await import('../../accounts/src/api')
+  account.user = { id: 'guest', email: 'guest@example.com', name: null }
+  const lent = { id: 'board', to: account.who }
+  await workspace.applyLayout(single(tab({ kind, path: null, name: 'Board', doc: '{}', lent })) as never, false)
+  workspace.tabs[0]!.note.replace('{"nodes":[]}')
+  workspace.persist()
+  const kept = JSON.parse(localStorage.getItem('orden:workspace') ?? 'null') as Session
+  account.user = null
+  expect(panesOf(kept.layout!.frame)[0]?.tabs).toMatchObject([{ kind, lent, doc: '{"nodes":[]}' }])
 })

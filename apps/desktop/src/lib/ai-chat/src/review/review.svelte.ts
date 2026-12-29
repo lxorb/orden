@@ -1,6 +1,6 @@
 import { unawaited } from '@orden/contracts'
 import { SvelteSet } from 'svelte/reactivity'
-import { carryIntoEditors, type SharedDoc, StateEffect } from '@orden/editor'
+import { carryIntoEditors, inWords, type InWords, type SharedDoc, StateEffect } from '@orden/editor'
 import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setReviewSource } from '@orden/editor/review'
 import { onTracks, putBackIn, trackedAgents, tracksAside, tracksOf, undoSomeIn } from '../../../agent-docs/src/late'
 import { busy } from '../../../ui-kit/src/api'
@@ -55,8 +55,8 @@ const FADE = 170
 function keyOf(note: NoteDoc): string {
   return note.path ?? `unsaved:${note.key}`
 }
-function documentOf(path: string): NoteDoc | null {
-  return workspace.documents.find((one) => keyOf(one) === path) ?? null
+function documentOf(path: string): InWords<NoteDoc> | null {
+  return workspace.documents.filter(inWords).find((one) => keyOf(one) === path) ?? null
 }
 function wordsOf(turn: Turn): string {
   return turn.draft?.text ?? ''
@@ -89,7 +89,7 @@ class Review {
     onSent(() => this.version++)
     setReviewSource((doc) => this.marksOfDoc(doc))
     carryIntoEditors(reviewMarks())
-    for (const note of workspace.documents) note.live.announce([StateEffect.appendConfig.of(reviewMarks())])
+    for (const note of workspace.documents) note.live?.announce([StateEffect.appendConfig.of(reviewMarks())])
     setReviewActions((id, keep) => {
       const change = this.edits().find((one) => one.id === id)
       if (!change) return
@@ -261,7 +261,7 @@ class Review {
     for (const note of workspace.documents) {
       const marks = this.marksOf(keyOf(note))
       if (!marks.length && !this.marked.has(note)) continue
-      note.live.announce([setReviewMarks.of(marks)])
+      note.live?.announce([setReviewMarks.of(marks)])
       if (marks.length) this.marked.add(note)
       else this.marked.delete(note)
     }

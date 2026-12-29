@@ -169,6 +169,9 @@ export function typedOver(place: { from: number; to?: number }, words: string, u
   const { changes, range: selection } = putIn(place, words, after)
   return { changes, selection, scrollIntoView: true, userEvent }
 }
+export type InWords<Note> = Note & { readonly live: SharedDoc }
+export const inWords = <Note extends { readonly live: SharedDoc | null }>(note: Note): note is InWords<Note> =>
+  note.live !== null
 export class SharedDoc {
   private state: EditorState
   private readonly views = new Set<DocView>()

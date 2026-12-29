@@ -105,7 +105,7 @@ async function opened(path: string) {
 }
 type Note = Awaited<ReturnType<typeof opened>>
 const arrives = (note: Note, words: string) =>
-  note.live.arrived([{ from: note.text.length, to: note.text.length, insert: words }])
+  note.live!.arrived([{ from: note.text.length, to: note.text.length, insert: words }])
 const late = async (note: Note, path: string, caught: string) => {
   const now = files.get(path) ?? ''
   await downFor(note, path)(caught, { kind: 'text', text: now, token: tokenOf(now) }).catch(() => null)

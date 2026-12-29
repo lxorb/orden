@@ -8,11 +8,10 @@ import {
   webPages,
   type SettingsSectionId,
 } from '@orden/contracts'
-import { documentOf } from '@orden/editor'
 import { noteBehind, protection } from '../../protect/src/api'
 import { folderOf, nameOf, relativeTo, within } from '../../platform/src/api'
 import { isOnlineTab } from '../../online-terms/src/api'
-import { paneToward, type Toward, views } from '../../panes/src/api'
+import { paneToward, type Toward, views, viewShowing } from '../../panes/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
 import { hostOf } from '@orden/scan/visits'
 import { siteNamed, siteRule } from '../../automation/src/api'
@@ -89,8 +88,8 @@ function tabOf(tab: Tab) {
   }
 }
 function inNote(tab: Tab) {
-  const view = views.of(tab.paneId)
-  return view && documentOf(view) === tab.note.live ? whereIn(view, LONGEST_SELECTION) : null
+  const view = viewShowing(tab, (id) => views.of(id))
+  return view && whereIn(view, LONGEST_SELECTION)
 }
 async function selectionIn(tab: Tab): Promise<unknown> {
   if (tab.path !== null && !seen(tab.path)) return null
@@ -125,7 +124,7 @@ export async function getContext(call: Call) {
   const away = place.space.id !== front.space.id
   const rowOf = (one: Tab) => (away ? { ...tabOf(one), space: front.space.name } : tabOf(one))
   const tab = await frontInReach(call)
-  const last = tab?.note.live.readerAt ?? null
+  const last = tab?.note.live?.readerAt ?? null
   const named = namedOutside(call)
   const context = {
     space: place.space.name,

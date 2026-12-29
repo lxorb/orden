@@ -79,7 +79,7 @@ export interface SyncNote {
   readonly shared: string | null
   readonly text: string
   onDisk: string | null
-  readonly live: object
+  readonly live: object | null
   reads: boolean
 }
 interface SyncOpenNote<Note extends SyncNote = SyncNote> {

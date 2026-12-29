@@ -40,7 +40,9 @@ describe('a protected tab', () => {
     expect(SOURCE).toContain('const locked = $derived(protection.locked(behind))')
   })
   test('is never a column beside an open one, and has no find bar', () => {
-    expect(SOURCE).toMatch(/one\.kind === 'note' && !one\.reading && !protection\.locked\(one\.path\)/)
+    expect(SOURCE).toMatch(
+      /filter\(isWordsTab\)\s*\.filter\(\(one\) => !one\.reading && !protection\.locked\(one\.path\)\)/,
+    )
     expect(SOURCE).toMatch(/const writing = \$derived\([^)]*&& !locked\)/)
   })
 })

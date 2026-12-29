@@ -142,7 +142,7 @@ test.each([
   ],
 ])('a note holding only words others wrote closes, not a draft, when %s', async (_, went) => {
   const note = await opened()
-  note.live.arrived([{ from: 0, to: 0, insert: 'theirs ' }])
+  note.live!.arrived([{ from: 0, to: 0, insert: 'theirs ' }])
   expect(note.dirty).toBe(true)
   d.files.delete(PATH)
   await went()

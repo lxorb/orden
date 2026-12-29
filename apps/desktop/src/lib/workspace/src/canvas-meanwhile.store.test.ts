@@ -108,11 +108,11 @@ test('what is written in a card without a rest is in its file as soon as what is
   await workspace.writesSettled()
 })
 function unprinted(times: number) {
-  const { runs } = CANVAS
+  const { print } = CANVAS
   let refused = 0
   vi.stubGlobal('reportError', () => undefined)
-  const printing = vi.spyOn(CANVAS, 'runs').mockImplementation((canvas) => {
-    if (refused === times || !canvas.nodes.some((one) => 'text' in one && one.text === 'Kept')) return runs(canvas)
+  const printing = vi.spyOn(CANVAS, 'print').mockImplementation((canvas) => {
+    if (refused === times || !canvas.nodes.some((one) => 'text' in one && one.text === 'Kept')) return print(canvas)
     refused++
     throw new Error('not printed')
   })

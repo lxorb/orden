@@ -17,7 +17,7 @@ export const PEEK = 88
 const SNAP_REACH = 40
 const NOTEBOOK: PlaneKind = {
   parse: (text) => settled(CANVAS.parse(text)),
-  runs: (canvas) => CANVAS.runs(settled(canvas)),
+  print: (canvas) => CANVAS.print(settled(canvas)),
   fitting: (canvas) => grown(settled(canvas), lowestOf(canvas, strokeBox)),
 }
 export class PagesStore extends CanvasStore {

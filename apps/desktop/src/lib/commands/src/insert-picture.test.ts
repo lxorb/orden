@@ -15,7 +15,7 @@ test('a picture put in a new note saves the note first, then shows in it, though
   workspace.activeSpaceId = 'local'
   workspace.openBlank()
   const tab = workspace.active!
-  const view = HeldState.waiting(tab.note.live, editorState({ shared: tab.note.live }))
+  const view = HeldState.waiting(tab.note.live!, editorState({ shared: tab.note.live! }))
   const putting = insertPicture(Object.assign(view, { focus: () => undefined }) as never)
   workspace.openBlank()
   const other = workspace.active!
@@ -24,6 +24,6 @@ test('a picture put in a new note saves the note first, then shows in it, though
   expect(tab.path).toBe('/space/Untitled.md')
   expect(disk.files.has('/space/Untitled.md')).toBe(true)
   expect(other.id).not.toBe(tab.id)
-  expect(tab.note.live.text.toString()).toMatch(/^!\[shot\]\(assets\/[0-9a-f]{16}\.png\)$/)
-  expect(other.note.live.text.toString()).toBe('')
+  expect(tab.note.live?.text.toString()).toMatch(/^!\[shot\]\(assets\/[0-9a-f]{16}\.png\)$/)
+  expect(other.note.live?.text.toString()).toBe('')
 })

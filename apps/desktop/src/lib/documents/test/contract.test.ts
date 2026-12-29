@@ -64,12 +64,30 @@ describe('an open document', () => {
   test('its text is the words as they stand at every moment, and only what is drawn waits', () => {
     const doc = note('words\r\n')
     const heard: string[] = []
-    doc.live.onLocal = () => void heard.push(doc.text)
-    doc.live.edit([{ from: 0, to: 0, insert: 'typed ' }], { userEvent: 'input' })
-    doc.live.arrived([{ from: 0, to: 0, insert: 'then ' }])
+    doc.live!.onLocal = () => void heard.push(doc.text)
+    doc.live!.edit([{ from: 0, to: 0, insert: 'typed ' }], { userEvent: 'input' })
+    doc.live!.arrived([{ from: 0, to: 0, insert: 'then ' }])
     expect([heard, doc.text, doc.drawn]).toEqual([['typed words\n'], 'then typed words\n', 'words\n'])
     doc.draw()
     expect(doc.drawn).toBe('then typed words\n')
+  })
+  test.each(['canvas', 'pages'] as const)('a %s is one string, never lines, however its text changes', (kind) => {
+    const told: string[] = []
+    const start = { kind, path: '/s/a', name: 'a', text: 'one\r\ntwo', dirty: false }
+    const doc = new NoteDoc(start, (one) => void told.push(one.text))
+    const seen = () => [doc.live, doc.text, doc.dirty, doc.holdsOwn, doc.revision]
+    expect(seen()).toEqual([null, 'one\ntwo', false, false, 0])
+    doc.took({ from: 3, to: 7, insert: ' more' })
+    expect(seen()).toEqual([null, 'one more', true, false, 1])
+    doc.tookWhole('theirs')
+    expect(seen()).toEqual([null, 'theirs', true, false, 2])
+    doc.replace('mine')
+    doc.replace('mine')
+    expect(seen()).toEqual([null, 'mine', true, true, 3])
+    doc.edited([{ from: 4, to: 4, insert: '\r\nedited' }], 'mine\r\nedited', 'mine\nedited')
+    expect(seen()).toEqual([null, 'mine\nedited', false, false, 4])
+    doc.readFromDisk('disk')
+    expect([...seen(), doc.drawn, told]).toEqual([null, 'disk', false, false, 5, 'disk', ['mine']])
   })
   test('a change taken in by a tool is not taken for written until it is', () => {
     const doc = note('words', '/s/Plan.md')
@@ -95,9 +113,9 @@ describe('an open document', () => {
       for (let step = 0; step < 25; step++) {
         const move = pick(6)
         if (move === 0) {
-          doc.live.edit([{ from: 0, to: 0, insert: 'x' }])
+          doc.live!.edit([{ from: 0, to: 0, insert: 'x' }])
           own = true
-        } else if (move === 1) doc.live.arrived([{ from: 0, to: 0, insert: 'y' }])
+        } else if (move === 1) doc.live!.arrived([{ from: 0, to: 0, insert: 'y' }])
         else if (move === 2 || move === 3) {
           landed = move === 2 ? doc.revision : pick(doc.revision + 1)
           doc.landedAt(landed)
@@ -120,7 +138,7 @@ describe('an open document', () => {
     const doc = note('words', '/s/Plan.md')
     const cause = { act: {}, ran: [] }
     const led = () => {
-      doc.live.edit([{ from: 0, to: 0, insert: 'x' }])
+      doc.live!.edit([{ from: 0, to: 0, insert: 'x' }])
       doc.ledBy(cause)
     }
     const says = () => doc.written('/s/Plan.md', 'Plan.md', doc.revision)

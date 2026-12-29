@@ -1,17 +1,8 @@
 import { eachAlone, owes } from '../../parting/src/api'
-import {
-  type Canvas,
-  canvasRuns,
-  emptyCanvas,
-  printStrokes,
-  readCanvas,
-  takeParsed,
-  writeCanvas,
-} from '@orden/markdown/canvas'
+import { type Canvas, emptyCanvas, printStrokes, readCanvas, takeParsed, writeCanvas } from '@orden/markdown/canvas'
 import { mergedOver, weighs } from '@orden/markdown/canvas-merge'
 import { begunFrom, stamped, type Texts } from '@orden/markdown/canvas-stamp'
 import { mergedOn } from '@orden/sync-core'
-import { changesBetween, type Written, written } from './written'
 import { grownWithWords } from '../../plane/src/api'
 import { idle } from '../../platform/src/api'
 import { carried, KEPT, NO_WAYS, recorded, walked } from './history'
@@ -22,12 +13,12 @@ import type { NoteDoc } from '../../documents/src/api'
 const PRINTED_AT_ONCE = 10_000
 export interface PlaneKind {
   parse: (text: string) => Canvas
-  runs: (canvas: Canvas) => string[][]
+  print: (canvas: Canvas) => string
   fitting: (canvas: Canvas) => Canvas
 }
 export const CANVAS: PlaneKind = {
   parse: (text) => takeParsed(text) ?? readCanvas(text),
-  runs: canvasRuns,
+  print: writeCanvas,
   fitting: (canvas) => canvas,
 }
 export class NotePlane implements PlaneSurface {
@@ -42,7 +33,6 @@ export class NotePlane implements PlaneSurface {
   private during: string | null = null
   private at: number
   private held: Texts
-  private said: Written | null = null
   constructor(
     readonly note: NoteDoc,
     private readonly kind: PlaneKind,
@@ -78,9 +68,7 @@ export class NotePlane implements PlaneSurface {
   }
   went(view: CanvasStore) {
     views = views.filter((one) => one !== view)
-    if (this.views.length) return
-    this.said = null
-    if (!this.canUndo && !this.canRedo) planes.delete(this.note)
+    if (!this.views.length && !this.canUndo && !this.canRedo) planes.delete(this.note)
   }
   #shared = $state.raw<SharedPlane | null>(null)
   get shared(): SharedPlane | null {
@@ -96,12 +84,8 @@ export class NotePlane implements PlaneSurface {
   }
   private readonly commit = () => {
     if (this.follow()) return
-    const [last, next] = [this.based(), written(this.kind.runs(this.canvas))]
-    const changes = last.text === this.note.text ? changesBetween(last, next.runs) : null
-    if (changes?.length) this.note.replace(next.text, true, { from: last.text, changes })
-    else if (next.text !== this.note.text) this.note.replace(next.text)
+    this.note.replace(this.kind.print(this.canvas))
     this.held = [this.canvas, ...this.held.slice(0, KEPT), ...this.held.slice(KEPT).slice(-1)]
-    this.said = next
     this.at = this.note.revision
   }
   get canUndo(): boolean {
@@ -205,7 +189,6 @@ export class NotePlane implements PlaneSurface {
       return true
     }
     this.held = [arrived, ...this.held.slice(-1)]
-    this.said = null
     if (restored) this.edit(() => arrived)
     else {
       this.ways = carried(this.ways, ours, arrived)
@@ -215,19 +198,15 @@ export class NotePlane implements PlaneSurface {
     return true
   }
   private with(arrived: Canvas): Canvas {
-    const was = this.kind.parse(written(this.kind.runs(begunFrom(this.held, arrived))).text)
+    const was = this.kind.parse(this.kind.print(begunFrom(this.held, arrived)))
     const { icon = null, iconColor = null, extras } = arrived
     const together: Canvas = { ...mergedOver(was, this.canvas, arrived, mergedOn), icon, iconColor }
     if (extras) together.extras = extras
     else delete together.extras
     return together
   }
-  private based(): Written {
-    return (this.said ??= written(this.kind.runs(this.held[0])))
-  }
   private async warm() {
-    const [last] = this.held
-    const { ink } = last
+    const { ink } = this.held[0]
     let from = 0
     while (from < ink.length) {
       await idle()
@@ -240,8 +219,6 @@ export class NotePlane implements PlaneSurface {
       printStrokes(ink.slice(from, to))
       from = to
     }
-    await idle()
-    if (this.held[0] === last) this.based()
   }
 }
 const planes = new WeakMap<NoteDoc, NotePlane>()

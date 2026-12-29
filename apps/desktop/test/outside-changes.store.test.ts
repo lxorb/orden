@@ -44,7 +44,7 @@ async function opened(words: string, path = N) {
   return tab
 }
 function typed(words: string) {
-  const { live } = workspace.active!.note
+  const live = workspace.active!.note.live!
   live.edit([{ from: live.text.length, to: live.text.length, insert: words }], { userEvent: 'input' })
 }
 const stat = { size: 1, mtime: 1, id: null, dir: false }
@@ -74,7 +74,7 @@ describe('a file another program wrote', () => {
   test('keeps both where both wrote one line', async () => {
     const { note } = await opened('one\n')
     files.set(N, 'one from outside\n')
-    note.live.edit([{ from: 0, to: 3, insert: 'one from me' }], { userEvent: 'input' })
+    note.live!.edit([{ from: 0, to: 3, insert: 'one from me' }], { userEvent: 'input' })
     await workspace.writeNow()
     expect(files.get(N)).toContain('outside')
     expect(files.get(N)).toContain('from me')
@@ -135,7 +135,7 @@ describe('a file that went', () => {
   test('closes a note that holds only others’ words besides', async () => {
     const { note } = await opened('mine\n')
     files.delete(N)
-    note.live.arrived([{ from: 0, to: 0, insert: 'theirs ' }])
+    note.live!.arrived([{ from: 0, to: 0, insert: 'theirs ' }])
     await workspace.writesSettled()
     expect([workspace.tabs, note.dirty, files.has(N)]).toEqual([[], false, false])
     expect(last()).toMatchObject({ path: N, doc: '', dirty: false })
@@ -273,7 +273,7 @@ test('a save tells what was typed here apart from what arrived in the same note 
   const words = (by: Saved) => (typeof by === 'string' ? by : { ...by, before: by.before?.toString() })
   onTestFinished(links.hearSaves((_path, content, by) => heard.push([content, words(by)])))
   typed('typed\n')
-  note.live.arrived([{ from: 0, to: 3, insert: 'ONE' }])
+  note.live!.arrived([{ from: 0, to: 3, insert: 'ONE' }])
   await workspace.writeNow()
   await workspace.writesSettled()
   expect(heard).toEqual([['ONE\ntyped\n', { before: 'ONE\n', after: 'ONE\ntyped\n' }]])

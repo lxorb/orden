@@ -18,7 +18,7 @@ BUDGETS = {
     "pan": {"script": 15, "cleared": 300_000, "pasted": 50_000},
     "pinch": {"script": 10, "cleared": 1_000_000, "pasted": 50_000},
 }
-SAVE = 300
+SAVE = 200
 TYPED = "kestrels"
 COUNTING = """() => {
   const drawn = (window.__drawn = { curves: 0, cleared: 0, pasted: 0, longest: 0 })
@@ -125,26 +125,29 @@ def ink(page) -> None:
             ck.surface(page).focus()
         ck.still(DRIVE, page)
         page.keyboard.press("d")
+        saved(page, kind, "first", curl(page, 120))
         for down in (-120, 0):
             line = curl(page, down)
             within(page, kind, "write", lambda line=line: ck.pen(page, *line), len(line))
-        ck.keeps(DRIVE, page, f"plane.orden.ink.length >= {len(dense) + 2}", f"[{kind}] every stroke, the new ones with them")
+        ck.keeps(DRIVE, page, f"plane.orden.ink.length >= {len(dense) + 3}", f"[{kind}] every stroke, the new ones with them")
         page.keyboard.press("e")
         row = [ck.middle(page, x, -200) for x in range(-240, 240, 8)]
         within(page, kind, "rub", lambda row=row: ck.pen(page, *row), len(row))
-        saved(page, kind)
+        saved(page, kind, "next", row)
         page.keyboard.press("v")
         up, low = ck.middle(page, 0, 200), ck.middle(page, 0, -200)
         within(page, kind, "pan", lambda up=up, low=low: ck.fingers(page, (up, low), steps=STEPS), STEPS)
         near, far = (ck.middle(page, -60), ck.middle(page, -260)), (ck.middle(page, 60), ck.middle(page, 260))
         within(page, kind, "pinch", lambda near=near, far=far: ck.fingers(page, near, far, steps=STEPS), STEPS)
-def saved(page, kind: str) -> None:
+def saved(page, kind: str, which: str, line: list[ck.Spot]) -> None:
     ck.wire(page).send("Emulation.setCPUThrottlingRate", {"rate": SLOWED})
     page.evaluate(TAKEN)
+    ck.pen(page, *line)
     DRIVE.wait_for(page, "!window.ordenApp.workspace.active.dirty", f"[{kind}] the notebook saved by itself", 30)
     longest = page.evaluate(TAKEN)["longest"]
     ck.wire(page).send("Emulation.setCPUThrottlingRate", {"rate": 1})
-    DRIVE.check(longest <= SAVE, f"[{kind}] saving held the pen up for {longest:.0f} ms")
+    print(f"  [{kind}] the {which} save held the pen up for {longest:.0f} ms")
+    DRIVE.check(longest <= SAVE, f"[{kind}] the {which} save held the pen up for {longest:.0f} ms")
 @DRIVE.part(**kit.DESK)
 def panned(page) -> None:
     pick = random.Random(7)

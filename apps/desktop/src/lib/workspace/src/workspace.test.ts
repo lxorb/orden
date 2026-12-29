@@ -841,7 +841,7 @@ function hold(readPath?: string) {
 function blank(words?: string) {
   workspace.openBlank()
   const tab = workspace.active!
-  if (words !== undefined) tab.note.live.replace(words)
+  if (words !== undefined) tab.note.live!.replace(words)
   return tab
 }
 function website() {
@@ -975,7 +975,7 @@ describe('a note in two panes', () => {
     const [left, right] = workspace.tabs
     if (!left || !right) throw new Error('the split did not happen')
     sent.length = 0
-    left.note.live.replace('# a, typed in one pane')
+    left.note.live!.replace('# a, typed in one pane')
     expect(right.dirty).toBe(true)
     await workspace.writesSettled()
     expect(right.doc).toBe(left.doc)
@@ -1184,7 +1184,7 @@ describe('an arrangement kept under a name', () => {
     workspace.saveLayout('one up')
     onePane()
     await workspace.open('/space/b.md')
-    workspace.active?.note.live.replace('# unwritten words')
+    workspace.active?.note.live!.replace('# unwritten words')
     await workspace.useLayout('one up')
     expect(workspace.tabs.some((tab) => tab.doc === '# unwritten words')).toBe(true)
   })
@@ -1282,7 +1282,7 @@ describe('closing, which never asks anything', () => {
   async function dirty(path: string) {
     await workspace.open(path)
     const tab = workspace.tabs.find((one) => one.path === path)!
-    tab.note.live.replace(`${notes[path] ?? ''}, typed`)
+    tab.note.live!.replace(`${notes[path] ?? ''}, typed`)
     return tab
   }
   const written = () => sent.filter((one) => one.command === 'write_note').map((one) => [one.path, one.content])
@@ -1428,7 +1428,7 @@ describe('a new tab', () => {
   })
   test('a note stays a tab with no file however much is written, and asks nothing', async () => {
     const tab = blank()
-    tab.note.live.replace('# Weekly review\n\nwords')
+    tab.note.live!.replace('# Weekly review\n\nwords')
     await vi.advanceTimersByTimeAsync(2500)
     await workspace.writesSettled()
     expect(tab.path).toBeNull()
@@ -1703,7 +1703,7 @@ describe('a note writes itself, wherever it is', () => {
   async function typedIn(path: string) {
     await workspace.open(path)
     const tab = workspace.tabs.find((one) => one.path === path)!
-    tab.note.live.replace(`${notes[path] ?? ''}, typed`)
+    tab.note.live!.replace(`${notes[path] ?? ''}, typed`)
     return tab
   }
   const written = () => sent.filter((one) => one.command === 'write_note').map((one) => one.path)
@@ -1727,7 +1727,7 @@ describe('a note writes itself, wherever it is', () => {
     expect(wroteFirst()).toBe(true)
     sent.length = 0
     tree()
-    tab.note.live.replace('# a, typed again')
+    tab.note.live!.replace('# a, typed again')
     await workspace.copyMany(['/space/a.md'], '/space/f')
     expect(wroteFirst()).toBe(true)
   })
@@ -1765,7 +1765,7 @@ describe('a note writes itself, wherever it is', () => {
     const release = hold()
     const writing = workspace.writeNow()
     await vi.advanceTimersByTimeAsync(0)
-    tab.note.live.edit([{ from: 0, to: 0, insert: 'typed during the write\n' }])
+    tab.note.live!.edit([{ from: 0, to: 0, insert: 'typed during the write\n' }])
     release()
     await writing
     holding.write = null
@@ -1774,7 +1774,7 @@ describe('a note writes itself, wherever it is', () => {
   })
   test('Ctrl+S stays harmless: it writes at once and keeps the preview tab', async () => {
     const tab = await preview('/space/a.md')
-    tab.note.live.replace('# a, typed')
+    tab.note.live!.replace('# a, typed')
     await workspace.writeNow()
     expect(written()).toEqual(['/space/a.md'])
     expect(workspace.previewTabId).toBeNull()
@@ -1817,7 +1817,7 @@ describe('reopening the tab that was closed last', () => {
   })
   test('brings back what was typed a moment before it closed', async () => {
     const tab = await openTab('/space/a.md')
-    tab.note.live.replace('# a, typed just now')
+    tab.note.live!.replace('# a, typed just now')
     workspace.close(tab.id)
     await workspace.reopenClosed()
     expect(workspace.active?.doc).toBe('# a, typed just now')
@@ -1944,7 +1944,7 @@ describe('a note opened while the session is still arriving', () => {
 describe('the note a window comes back on', () => {
   test('is the first in the strip only where the pane was left showing nothing', async () => {
     await workspace.open('/space/c.md')
-    workspace.active?.note.live.replace('# unwritten words')
+    workspace.active?.note.live!.replace('# unwritten words')
     await workspace.applyLayout(laidOut([]))
     expect(workspace.active?.doc).toBe('# unwritten words')
   })

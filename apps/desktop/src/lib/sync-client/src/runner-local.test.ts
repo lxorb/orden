@@ -214,8 +214,8 @@ describe('the engine kept signed out', () => {
     const note = new NoteDoc({ kind: 'note', path, name: 'New.md', text: 'Line', dirty: true }, () => undefined)
     const open = vi.spyOn(workspace, 'openNotes', 'get').mockReturnValue([{ key: note.key, path, note }])
     const type = (insert: string) => {
-      const end = note.live.text.length
-      note.live.edit([{ from: end, to: end, insert }], { userEvent: 'input.type' })
+      const end = note.text.length
+      note.live!.edit([{ from: end, to: end, insert }], { userEvent: 'input.type' })
     }
     try {
       await runner.startLocal()

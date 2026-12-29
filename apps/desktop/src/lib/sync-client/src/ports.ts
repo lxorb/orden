@@ -4,7 +4,7 @@ import * as host from '../../platform/src/api'
 
 export { invokeArriving as invoke, joinPath, platform, waited } from '../../platform/src/api'
 export interface LiveNote extends SyncNote {
-  readonly live: SharedDoc
+  readonly live: SharedDoc | null
 }
 export const spacePairing = () => needPort('sync.pairing')
 export const workspace = () => needPort('sync.workspace') as SyncWorkspacePort<LiveNote>

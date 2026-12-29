@@ -12,7 +12,7 @@ test('a search of the space finds the words of a note with no file, by its tab',
   workspace.openBlank()
   const tab = workspace.active
   if (!tab) throw new Error('nothing opened')
-  tab.note.live.replace('# Plan\n\nbuy milk')
+  tab.note.live!.replace('# Plan\n\nbuy milk')
   const milk = new Matcher(parseQuery('milk'))
   expect(unsavedHits(milk, 's', 10)).toEqual([expect.objectContaining({ tab: tab.id, line: 2, text: 'buy milk' })])
   expect(unsavedHits(milk, 'another', 10)).toEqual([])

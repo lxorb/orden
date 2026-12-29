@@ -40,9 +40,9 @@ async function opened(path: string) {
   return tab.note
 }
 type Note = Awaited<ReturnType<typeof opened>>
-const at = (note: Note, head: number, typed = false, focused = true) => note.live.moved({ head, focused, typed })
+const at = (note: Note, head: number, typed = false, focused = true) => note.live!.moved({ head, focused, typed })
 function typed(note: Note, text: string, head = 3) {
-  note.live.replace(text)
+  note.live!.replace(text)
   at(note, head, true)
 }
 const files = () => [...disk.files.keys()].sort()

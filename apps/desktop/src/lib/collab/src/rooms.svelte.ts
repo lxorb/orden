@@ -1,7 +1,7 @@
 import { workspaceView } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { untrack } from 'svelte'
-import { documentOf, type EditorView } from '@orden/editor'
+import { documentOf, type EditorView, type SharedDoc } from '@orden/editor'
 import { account, type SignIn } from '../../accounts/src/api'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { busy } from '../../ui-kit/src/api'
@@ -139,7 +139,7 @@ class Rooms {
     })
   }
   private ready(open: Open): boolean {
-    return roomKindOf(open.note) !== 'plane' || this.planes.has(open.key)
+    return roomKindOf(open.note) === 'plane' ? this.planes.has(open.key) : open.note.live !== null
   }
   private stays({ opened, joined }: Place, still: Open | undefined): boolean {
     if (!opened) return true
@@ -217,10 +217,10 @@ class Rooms {
       keeps: () => note.shared !== null && workspaceView().keepOwn(note.shared, 'can only be read by you now'),
     }
   }
-  private lentWords({ key, note }: Open, engine: Engine): LentWords {
+  private lentWords({ key, note }: Open, live: SharedDoc, engine: Engine): LentWords {
     const held = this.lent.get(note)
     if (held) return held
-    const lent = new engine.LentWords(note.live, note.unsent(), this.lentTo(key, note))
+    const lent = new engine.LentWords(live, note.unsent(), this.lentTo(key, note))
     note.unsent = () => lent.unsent()
     this.lent.set(note, lent)
     return lent
@@ -230,11 +230,7 @@ class Rooms {
     if (held) return held
     const lent = new engine.LentPlane(note.unsent(), this.lentTo(key, note))
     note.unsent = () => lent.unsent()
-    const { onChange } = note.live
-    note.live.onChange = (doc, arrived) => {
-      onChange?.(doc, arrived)
-      lent.settle()
-    }
+    note.onWords = () => lent.settle()
     this.lentPlanes.set(note, lent)
     return lent
   }
@@ -283,7 +279,7 @@ class Rooms {
       },
     }
   }
-  private enter(key: string, place: Place, open: Open, signIn: SignIn, engine: Engine): Joined {
+  private enter(key: string, place: Place, open: Open, signIn: SignIn, engine: Engine): Joined | null {
     const { note, noteId } = open
     const shape = {
       ...this.entering(key, place, { noteId, signIn }, note, () => this.follow(this.open)),
@@ -297,8 +293,10 @@ class Rooms {
       carrying.on(surface)
       return { kind: 'plane', room }
     }
-    const carrying = this.lentWords(open, engine)
-    const room = new engine.CarriedRoom({ ...shape, holds: () => carrying.joined, note: note.live, carrying })
+    const { live } = note
+    if (!live) return null
+    const carrying = this.lentWords(open, live, engine)
+    const room = new engine.CarriedRoom({ ...shape, holds: () => carrying.joined, note: live, carrying })
     return { kind: 'words', room }
   }
 }

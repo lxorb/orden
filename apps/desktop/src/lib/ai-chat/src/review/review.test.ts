@@ -138,8 +138,8 @@ const { ai } = await import('../../../ai-providers/src/api')
 class Viewer {
   state: EditorState
   constructor(note: NoteDoc) {
-    this.state = EditorState.create({ doc: note.live.text, extensions: [reviewMarks()] })
-    note.live.join(this)
+    this.state = EditorState.create({ doc: note.live!.text, extensions: [reviewMarks()] })
+    note.live!.join(this)
   }
   dispatch(spec: TransactionSpec) {
     this.state = this.state.update(spec).state

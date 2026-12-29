@@ -1,11 +1,4 @@
-import {
-  endingOf,
-  nameFromContent,
-  nameFromTitle,
-  shownName,
-  TITLE_CHARS,
-  isMarkdownPath,
-} from '../../platform/src/api'
+import { endingOf, nameFromContent, nameFromTitle, shownName, isMarkdownPath } from '../../platform/src/api'
 import { isOnlineTab } from '../../online-terms/src/api'
 import { holdsWords, type NoteDoc, type TabKind, UNTITLED } from './documents.svelte'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
@@ -28,6 +21,6 @@ const namedByWords = (note: NoteDoc): boolean => note.kind === 'note' && note.na
 export function offeredName(note: NoteDoc, title?: string): string {
   if (note.kind === 'web') return nameFromTitle(title?.trim() ? title : note.name) ?? UNTITLED
   if (!namedByWords(note)) return shownName(note.name)
-  return nameFromContent(note.live.text.sliceString(0, TITLE_CHARS)) ?? UNTITLED
+  return nameFromContent(note.head) ?? UNTITLED
 }
 export const draftFile = (note: NoteDoc): string => fileNamed(offeredName(note), note.kind)
