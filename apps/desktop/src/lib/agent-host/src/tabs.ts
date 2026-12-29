@@ -9,7 +9,7 @@ import {
   type SettingsSectionId,
 } from '@orden/contracts'
 import { noteBehind, protection } from '../../protect/src/api'
-import { folderOf, nameOf, relativeTo, within } from '../../platform/src/api'
+import { folderOf, nameOf, relativeTo, samePath, within } from '../../platform/src/api'
 import { isOnlineTab } from '../../online-terms/src/api'
 import { paneToward, type Toward, views, viewShowing } from '../../panes/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
@@ -274,8 +274,11 @@ async function saveTab(call: Call) {
   const file = fileNamed(nameOf(relative), tab.kind)
   writableAt(place, onDisk(place, relative))
   await permitted(call, null, `Save ${tab.note.shown} as ${shownPath(relative)}`)
-  const saved = await workspace.save(tab, folder ? onDisk(place, folder) : place.space.root, file)
+  const into = folder ? onDisk(place, folder) : place.space.root
+  const saved = await workspace.save(tab, into, file)
   if (saved === null) throw new Refused('failed', `tab ${tab.id} could not be saved`)
+  if (!samePath(folderOf(saved), into))
+    throw new Refused('exists', `tab ${tab.id} was already being saved, and its file is in another folder`)
   return done({ ...tabOf(tab), path: relativeTo(place.space.root, saved) })
 }
 export async function workspaceTabs(call: Call) {

@@ -104,3 +104,20 @@ test('the copy is not saved by an agent, and saved by the reader it is as locked
     { root: '/space', key: 'Open/Bank copy.url', way: 'password' },
   ])
 })
+test('a tab that was just being saved elsewhere is not said to be saved where an agent asked (lxorb/orden-issues#2499)', async () => {
+  await splitCopy()
+  const tab = workspace.openUnsaved('note', 'Egrets', 'Egrets')
+  const save = vi.spyOn(workspace, 'save')
+  const asked = () =>
+    workspaceTabs({
+      verb: 'workspace_tabs',
+      caller: reader(),
+      args: { op: 'save', tab: tab.id, path: 'Open/Egrets.md' },
+      over: NEVER_OVER,
+    })
+  save.mockResolvedValueOnce('/other/Egrets.md')
+  await expect(asked()).rejects.toMatchObject({ code: 'exists', message: expect.stringContaining('in another folder') })
+  save.mockResolvedValueOnce('/space/Open/Egrets 2.md')
+  expect(JSON.stringify(await asked())).toContain('Open/Egrets 2.md')
+  save.mockRestore()
+})
