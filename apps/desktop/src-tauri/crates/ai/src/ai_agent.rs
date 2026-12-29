@@ -157,7 +157,7 @@ pub fn lent(app: &AppHandle, token: &str) -> Option<Grant> {
     grant.lease = Some(lease);
     Some(grant)
 }
-fn window_verbs(app: &AppHandle) -> Option<BTreeSet<String>> {
+pub(crate) fn window_verbs(app: &AppHandle) -> Option<BTreeSet<String>> {
     let said = orden_agents::endpoint::ask(app, "verbs", json!({}), Duration::from_secs(2)).ok()?;
     serde_json::from_value(said.get("verbs")?.clone()).ok()
 }

@@ -528,8 +528,20 @@ pub async fn ai_cli_open(
         let output = place.output(app, output);
         let on = match tool {
             Tool::ClaudeCode => {
-                let command = claude_command(&place, &program, &folder, &opening, model, token)?;
-                let claude = Claude::start(command, IDLE, move |message| output(message));
+                let shape = Shape {
+                    mode: opening.mode,
+                    model,
+                    effort: opening.effort,
+                    without: &opening.without,
+                };
+                let args = args::claude_session(shape, &caps_of(&program, &folder))?;
+                let mut command = place.command(&program, &args, &folder);
+                command.envs(args::CLAUDE_SESSION_ENV);
+                let kept = || args::left_of(&opening.without).into_iter().collect();
+                let serving =
+                    lent.as_ref().map(|loan| crate::mcp::chat::serving(app, loan, kept()));
+                let serving = serving.transpose()?;
+                let claude = Claude::start(command, IDLE, serving, move |message| output(message));
                 On::Claude(claude.map_err(|error| not_started(tool, &error))?)
             }
             Tool::Codex => {
@@ -568,33 +580,6 @@ pub async fn ai_cli_open(
         Ok(())
     })
     .await
-}
-fn claude_command(
-    place: &Place<'_>,
-    program: &Program,
-    folder: &Path,
-    opening: &Opening,
-    model: Option<&str>,
-    token: Option<&str>,
-) -> Result<Command, String> {
-    let caps = caps_of(program, folder);
-    let config = folder.join("orden-mcp.json");
-    if opening.mode.is_some() {
-        let orden = crate::mcp::program::program()?;
-        orden_base::paths::write_atomically(
-            &config,
-            args::mcp_config(&orden).to_string().as_bytes(),
-        )?;
-    }
-    let shape =
-        Shape { mode: opening.mode, model, effort: opening.effort, without: &opening.without };
-    let mut command = place.command(program, &args::claude_session(shape, &caps, &config)?, folder);
-    command.envs(args::CLAUDE_SESSION_ENV);
-    if let Some(token) = token {
-        command.env(args::TOKEN_VAR, token);
-        command.env(args::KEPT_OUT_VAR, args::left_out(&opening.without));
-    }
-    Ok(command)
 }
 #[tauri::command(async)]
 pub fn ai_cli_say(webview: Webview, id: String, say: Value) -> Result<(), String> {
@@ -657,7 +642,7 @@ async fn ask_program(
                 let caps = caps_of(&program, &folder);
                 let command = place.command(&program, &args::claude_listing(&caps), &folder);
                 let (sent, over) = mpsc::channel();
-                let claude = Claude::start(command, TELLING, move |message| {
+                let claude = Claude::start(command, TELLING, None, move |message| {
                     if let Message::End(_) = message {
                         let _ = sent.send(());
                     }
@@ -688,6 +673,7 @@ async fn ask_program(
 mod tests {
     use super::run::{run_to_end, start, Ended, Heard};
     use super::*;
+    use crate::mcp::server::{Reach, Session};
     use serde_json::json;
     use std::sync::mpsc::Receiver;
     use std::time::Instant;
@@ -1003,18 +989,33 @@ mod tests {
     fn turn(text: &str) -> Say {
         Say::Turn { text: text.to_owned(), images: Vec::new() }
     }
-    fn claude_session(mode: &str, shape: Shape, folder: &Path) -> (Claude, Receiver<Message>) {
-        let config = folder.join("orden-mcp.json");
-        orden_base::paths::put(&config, args::mcp_config(Path::new("orden.exe")).to_string())
-            .expect("config");
-        let args = args::claude_session(shape, &full_caps(), &config).expect("args");
+    #[derive(Default)]
+    struct Notes {
+        kept_out: std::collections::BTreeSet<String>,
+        listed: Mutex<Vec<&'static str>>,
+    }
+    impl Reach for Notes {
+        fn tools(&self) -> Vec<Value> {
+            self.listed.held().iter().map(|name| json!({ "name": name })).collect()
+        }
+        fn kept_out(&self) -> &std::collections::BTreeSet<String> {
+            &self.kept_out
+        }
+        fn call(&self, name: &str, args: &Value, step: Option<&str>) -> Value {
+            json!({ "content": [{ "type": "text", "text": format!("{name} {args} {step:?}") }] })
+        }
+    }
+    fn claude_session(
+        mode: &str,
+        shape: Shape,
+        notes: Option<Arc<Notes>>,
+    ) -> (Claude, Receiver<Message>) {
+        let args = args::claude_session(shape, &full_caps()).expect("args");
         let mut command = fake(Tool::ClaudeCode, mode, &args);
         command.envs(args::CLAUDE_SESSION_ENV);
-        if shape.mode.is_some() {
-            command.env(args::TOKEN_VAR, "abc123");
-        }
         let (sent, heard) = mpsc::channel();
-        let claude = Claude::start(command, IDLE, move |message| {
+        let serving = notes.map(|notes| Arc::new(Session::new(notes)));
+        let claude = Claude::start(command, IDLE, serving, move |message| {
             let _ = sent.send(message);
         })
         .expect("started");
@@ -1022,22 +1023,23 @@ mod tests {
     }
     #[test]
     fn a_claude_code_session_answers_turn_after_turn_and_is_told_what_to_use() {
-        let dir = tempfile::tempdir().expect("a folder");
         let shape = Shape {
             mode: Some(Mode::Approve),
             model: Some("opus"),
             effort: Some(Effort::High),
             without: &["edit_note".to_owned()],
         };
-        let (claude, heard) = claude_session("answer", shape, dir.path());
+        let notes = Arc::new(Notes::default());
+        *notes.listed.held() = vec!["read_note"];
+        let (claude, heard) = claude_session("answer", shape, Some(Arc::clone(&notes)));
         claude.say(&turn("what is a heron")).expect("said");
         let first = until(&heard, TELLING, |one| line_has(one, "\"type\":\"result\""));
         let init = first.iter().find(|one| line_has(one, "\"subtype\":\"init\"")).expect("init");
         for told in [
             "\"mcp_servers\":[{\"name\":\"orden\",\"status\":\"connected\"}]",
-            "\"token\":true",
+            "\"tools\":[\"read_note\"]",
+            "\"token\":false",
             "\"allowed\":[\"mcp__orden\"]",
-            "\"left\":\"mcp__orden__edit_note\"",
             "\"model\":\"opus\"",
             "\"effort\":\"high\"",
         ] {
@@ -1047,19 +1049,25 @@ mod tests {
         claude.say(&Say::Model { model: "sonnet".into() }).expect("said");
         until(&heard, TELLING, |one| reply_to(one, "model"));
         claude.say(&Say::Effort { effort: Some(Effort::Max) }).expect("said");
+        notes.listed.held().push("read_terminal");
         claude.say(&turn("/clear and then a second one")).expect("said");
         let second = until(&heard, TELLING, |one| line_has(one, "\"type\":\"result\""));
+        let listed = "\"tools\":[\"read_note\",\"read_terminal\"]";
+        assert!(second.iter().any(|one| line_has(one, listed)), "{second:#?}");
         assert!(second.iter().any(|one| line_has(one, "\"effort\":\"max\"")));
         assert!(second.iter().any(|one| line_has(one, "You asked: /clear and then a second one")));
         assert!(second.iter().any(|one| line_has(one, "\"model\":\"sonnet\"")));
+        claude.say(&turn("use a tool")).expect("said");
+        let called = until(&heard, TELLING, |one| line_has(one, "\"type\":\"tool_result\""));
+        let said = r#"read_note {\"path\":\"Herons.md\"} Some(\"toolu_1\")"#;
+        assert!(called.iter().any(|one| line_has(one, said)), "{called:#?}");
         claude.stop();
         let end = until(&heard, TELLING, |one| matches!(one, Message::End(_)));
         assert!(matches!(end.last(), Some(Message::End(ended)) if ended.stopped));
     }
     #[test]
     fn a_session_stopped_mid_turn_is_interrupted_and_keeps_its_words() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let (claude, heard) = claude_session("slow", Shape::default(), dir.path());
+        let (claude, heard) = claude_session("slow", Shape::default(), None);
         claude.say(&turn("a long answer please")).expect("said");
         until(&heard, TELLING, |one| line_has(one, "text_delta"));
         claude.say(&Say::Interrupt).expect("said");
@@ -1073,12 +1081,11 @@ mod tests {
     fn a_session_nobody_talks_to_is_ended_with_its_family() {
         let dir = tempfile::tempdir().expect("a folder");
         let pids = dir.path().join("pids");
-        let config = dir.path().join("orden-mcp.json");
-        let args = args::claude_session(Shape::default(), &full_caps(), &config).expect("args");
+        let args = args::claude_session(Shape::default(), &full_caps()).expect("args");
         let mut command = fake(Tool::ClaudeCode, "hang", &args);
         command.env("FAKE_AI_CLI_PIDS", &pids);
         let (sent, heard) = mpsc::channel();
-        let claude = Claude::start(command, Duration::from_secs(2), move |message| {
+        let claude = Claude::start(command, Duration::from_secs(2), None, move |message| {
             let _ = sent.send(message);
         })
         .expect("started");
@@ -1295,7 +1302,6 @@ mod tests {
             "--input-format --effort --restricted --permission-mode --permission-prompts \
              --no-session-persistence --safe-mode",
         );
-        let config = PathBuf::from("ai").join("orden-mcp.json");
         let one = Shape {
             mode: Some(Mode::Full),
             model: Some("opus"),
@@ -1303,8 +1309,8 @@ mod tests {
             without: &[],
         };
         let two = Shape { model: Some("sonnet[1m]"), effort: Some(Effort::Max), ..one };
-        let first = args::claude_session(one, &caps, &config).expect("one");
-        let second = args::claude_session(two, &caps, &config).expect("two");
+        let first = args::claude_session(one, &caps).expect("one");
+        let second = args::claude_session(two, &caps).expect("two");
         assert_eq!(first.len(), second.len());
         let differ: Vec<(&str, &str)> = first
             .iter()
@@ -1369,12 +1375,11 @@ mod tests {
         assert!(init.contains("\"tools\":[]"), "{init}");
         assert!(init.contains("\"mcp_servers\":[]"), "{init}");
         let shape = Shape { model: Some("haiku"), effort: Some(Effort::Low), ..Shape::default() };
-        let config = dir.path().join("orden-mcp.json");
-        let args = args::claude_session(shape, &caps, &config).expect("args");
+        let args = args::claude_session(shape, &caps).expect("args");
         let mut session = command(&program, &args, dir.path(), None);
         session.envs(args::CLAUDE_SESSION_ENV);
         let (sent, heard) = mpsc::channel();
-        let claude = Claude::start(session, IDLE, move |message| {
+        let claude = Claude::start(session, IDLE, None, move |message| {
             let _ = sent.send(message);
         })
         .expect("started");

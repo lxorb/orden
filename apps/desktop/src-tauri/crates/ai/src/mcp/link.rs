@@ -8,7 +8,8 @@ use serde_json::{json, Value};
 
 use super::app::{self, Endpoint};
 use super::pairing::{self, Client, Kept};
-use super::results::{self, Outcome};
+use super::results::Outcome;
+use super::waiting;
 use orden_agents::grants::Grant;
 use orden_agents::tools::{is_outside, OUTSIDE_LIST};
 use orden_base::mark::{look, FileMark};
@@ -17,9 +18,6 @@ use orden_base::paths::MCP_OFFERED;
 const PAIRING_WAIT: Duration = Duration::from_secs(20);
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 const PATIENCE: Duration = Duration::from_secs(150);
-const APPROVAL_WAIT: Duration = Duration::from_secs(7 * 60);
-const APPROVAL_LOOK: Duration = Duration::from_millis(400);
-const HELPER_WAIT: Duration = Duration::from_secs(9 * 60);
 const WINDOW_WAIT: Duration = Duration::from_secs(5);
 const OUTSIDE_WAIT: Duration = Duration::from_secs(30);
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -290,53 +288,9 @@ impl Link {
         });
     }
     pub fn call(&self, verb: &str, args: &Value, step: Option<&str>) -> Outcome {
-        let started = Instant::now();
-        let outcome = self.call_once(verb, args, step);
-        if verb == "ask_reader" && handed().is_some() {
-            return self.waited(verb, outcome, started + APPROVAL_WAIT, step);
-        }
-        if verb == "run_agent" || verb == "agent_result" {
-            return self.waited("agent_result", outcome, Instant::now() + HELPER_WAIT, step);
-        }
-        let Outcome::Asked { approval, .. } = &outcome else {
-            return outcome;
-        };
-        if handed().is_none() {
-            return outcome;
-        }
-        match self.answered(approval, step) {
-            Some(true) => self.call_once(verb, args, step),
-            Some(false) => Outcome::failed("denied", "the reader said no"),
-            None => outcome,
-        }
-    }
-    fn waited(
-        &self,
-        verb: &str,
-        mut outcome: Outcome,
-        until: Instant,
-        step: Option<&str>,
-    ) -> Outcome {
-        while let Some(args) = results::again(&outcome).filter(|_| Instant::now() < until) {
-            outcome = self.call_once(verb, &args, step);
-        }
-        outcome
-    }
-    fn answered(&self, approval: &str, step: Option<&str>) -> Option<bool> {
-        let started = Instant::now();
-        while started.elapsed() < APPROVAL_WAIT {
-            let asked = self.call_once("approval_status", &json!({ "id": approval }), step);
-            let Outcome::Done { result, .. } = asked else {
-                return None;
-            };
-            match result["approval"]["answer"].as_str() {
-                Some("allowed" | "done") => return Some(true),
-                Some("denied") => return Some(false),
-                Some("pending") => std::thread::sleep(APPROVAL_LOOK),
-                _ => return None,
-            }
-        }
-        None
+        waiting::settled(verb, args, handed().is_some(), &|verb, args| {
+            self.call_once(verb, args, step)
+        })
     }
     fn call_once(&self, verb: &str, args: &Value, step: Option<&str>) -> Outcome {
         let Some((endpoint, kept)) = self.paired() else {

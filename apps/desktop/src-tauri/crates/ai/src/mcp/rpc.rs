@@ -14,9 +14,12 @@ pub enum Message {
     Notification { method: String, params: Value },
     Answer,
 }
-pub fn read(line: &str) -> Result<Message, (Value, i64, &'static str)> {
-    let value: Value =
-        serde_json::from_str(line).map_err(|_| (Value::Null, NOT_JSON, "not JSON"))?;
+pub type Read = Result<Message, (Value, i64, &'static str)>;
+pub fn read(line: &str) -> Read {
+    let value = serde_json::from_str(line).map_err(|_| (Value::Null, NOT_JSON, "not JSON"))?;
+    read_value(&value)
+}
+pub fn read_value(value: &Value) -> Read {
     if value.is_array() {
         return Err((Value::Null, NOT_A_REQUEST, "batches are not answered"));
     }

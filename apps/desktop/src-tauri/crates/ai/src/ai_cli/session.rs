@@ -8,9 +8,11 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use super::args::{Effort, Tool};
+use super::args::{Effort, Tool, SERVER};
 use super::run::{self, Heard, Running};
 use super::say::{Image, Message, Say};
+use crate::mcp::rpc;
+use crate::mcp::server::Session;
 
 enum Asked {
     Window(&'static str),
@@ -21,21 +23,27 @@ pub struct Claude {
     running: Running,
     next: AtomicU64,
     waiting: Waiting,
+    serving: Option<Arc<Session>>,
 }
 impl Claude {
     pub fn start(
         command: Command,
         idle: Duration,
+        serving: Option<Arc<Session>>,
         output: impl Fn(Message) + Send + 'static,
     ) -> io::Result<Self> {
         let waiting = Waiting::default();
         let held = Arc::clone(&waiting);
+        let tools = serving.clone();
         let running = run::open(command, idle, move |running, heard| match heard {
             Heard::Line(line) => {
-                let answer = |line: &str| {
-                    let _ = running.write_line(line);
+                let asked = |id: &str, request: &Value| {
+                    let (running, id) = (running.clone(), id.to_owned());
+                    answered(tools.as_ref(), request, move |answer| {
+                        let _ = running.write_line(&response_line(&id, answer));
+                    });
                 };
-                if let Some(message) = read(&line, &held, answer) {
+                if let Some(message) = read(&line, &held, asked) {
                     output(message);
                 }
             }
@@ -48,12 +56,29 @@ impl Claude {
                 output(Message::End(ended));
             }
         })?;
-        Ok(Self { running, next: AtomicU64::new(1), waiting })
+        let claude = Self { running, next: AtomicU64::new(1), waiting, serving };
+        if claude.serving.is_some() {
+            let hello = json!({ "subtype": "initialize", "sdkMcpServers": [SERVER] });
+            claude.running.write_line(&claude.control(hello, None))?;
+        }
+        Ok(claude)
+    }
+    fn relisted(&self) {
+        if let Some(serving) = &self.serving {
+            serving.refreshed(|message| {
+                let rung =
+                    json!({ "subtype": "mcp_message", "server_name": SERVER, "message": message });
+                let _ = self.running.write_line(&self.control(rung, None));
+            });
+        }
     }
     pub fn stop(&self) {
         self.running.stop();
     }
     pub fn say(&self, say: &Say) -> Result<(), String> {
+        if matches!(say, Say::Turn { .. }) {
+            self.relisted();
+        }
         let line = match say {
             Say::Turn { text, images } => user(text, images),
             Say::Steer { text } => user(text, &[]),
@@ -120,7 +145,7 @@ fn message(content: Value) -> String {
     })
     .to_string()
 }
-fn read(line: &str, held: &Waiting, answer: impl Fn(&str)) -> Option<Message> {
+fn read(line: &str, held: &Waiting, asked: impl Fn(&str, &Value)) -> Option<Message> {
     let event: Value = match serde_json::from_str(line) {
         Ok(event) => event,
         Err(_) => return Some(Message::Line { line: line.to_owned() }),
@@ -129,11 +154,11 @@ fn read(line: &str, held: &Waiting, answer: impl Fn(&str)) -> Option<Message> {
         Some("control_response") => {
             let response = &event["response"];
             let id = response["request_id"].as_str().unwrap_or_default();
-            let asked = held.held().remove(id)?;
+            let waiting = held.held().remove(id)?;
             let error = (response["subtype"] == "error")
                 .then(|| response["error"].as_str().unwrap_or("Claude Code refused").to_owned());
             let result = response.get("response").cloned().unwrap_or(Value::Null);
-            match asked {
+            match waiting {
                 Asked::Window(to) => Some(Message::Reply { to: to.to_owned(), result, error }),
                 Asked::Crate(sent) => {
                     let _ = sent.send(error.map_or(Ok(result), Err));
@@ -143,22 +168,40 @@ fn read(line: &str, held: &Waiting, answer: impl Fn(&str)) -> Option<Message> {
         }
         Some("control_request") => {
             if let Some(id) = event["request_id"].as_str() {
-                answer(&refusal(id, &event["request"]));
+                asked(id, &event["request"]);
             }
             None
         }
         _ => Some(Message::Line { line: line.to_owned() }),
     }
 }
-fn refusal(id: &str, request: &Value) -> String {
-    let response = if request["subtype"] == "can_use_tool" {
-        json!({
-            "subtype": "success",
-            "request_id": id,
-            "response": { "behavior": "deny", "message": "Orden asks at its own tools" },
-        })
-    } else {
-        json!({ "subtype": "error", "request_id": id, "error": "not answered by Orden" })
+fn answered(
+    serving: Option<&Arc<Session>>,
+    request: &Value,
+    answer: impl FnOnce(Result<Value, &'static str>) + Send + 'static,
+) {
+    let ours = serving.filter(|_| request["server_name"] == SERVER);
+    match (request["subtype"].as_str(), ours) {
+        (Some("mcp_message"), Some(serving)) => {
+            let message = &request["message"];
+            let said = |message| Ok(json!({ "mcp_response": message }));
+            if message.get("id").is_some() {
+                serving.hear(rpc::read_value(message), move |reply| answer(said(reply)));
+            } else {
+                serving.hear(rpc::read_value(message), drop);
+                answer(said(rpc::answer(&json!(0), json!({}))));
+            }
+        }
+        (Some("can_use_tool"), _) => {
+            answer(Ok(json!({ "behavior": "deny", "message": "Orden asks at its own tools" })));
+        }
+        _ => answer(Err("not answered by Orden")),
+    }
+}
+fn response_line(id: &str, answer: Result<Value, &str>) -> String {
+    let response = match answer {
+        Ok(response) => json!({ "subtype": "success", "request_id": id, "response": response }),
+        Err(error) => json!({ "subtype": "error", "request_id": id, "error": error }),
     };
     json!({ "type": "control_response", "response": response }).to_string()
 }
@@ -203,8 +246,15 @@ mod tests {
     fn a_reply_goes_to_who_asked_and_a_request_of_its_own_is_refused() {
         let held = Waiting::default();
         held.held().insert("orden-1".into(), Asked::Window("context"));
-        let answers = Mutex::new(Vec::new());
-        let said = |line: &str| read(line, &held, |said| answers.held().push(parsed(said)));
+        let (sent, answers) = mpsc::channel();
+        let said = |line: &str| {
+            read(line, &held, |id, request| {
+                let (sent, id) = (sent.clone(), id.to_owned());
+                answered(None, request, move |one| {
+                    sent.send(parsed(&response_line(&id, one))).expect("the test");
+                });
+            })
+        };
         let reply = r#"{"type":"control_response","response":{"subtype":"success","request_id":"orden-1","response":{"totalTokens":5}}}"#;
         let result = json!({ "totalTokens": 5 });
         assert_eq!(said(reply), Some(Message::Reply { to: "context".into(), result, error: None }));
@@ -212,7 +262,10 @@ mod tests {
         let asked =
             r#"{"type":"control_request","request_id":"x","request":{"subtype":"can_use_tool"}}"#;
         assert_eq!(said(asked), None);
-        assert_eq!(answers.held()[0]["response"]["response"]["behavior"], "deny");
+        assert_eq!(
+            answers.try_recv().expect("answered")["response"]["response"]["behavior"],
+            "deny"
+        );
         let line = r#"{"type":"assistant","message":{"content":[]}}"#;
         assert_eq!(said(line), Some(Message::Line { line: line.into() }));
     }

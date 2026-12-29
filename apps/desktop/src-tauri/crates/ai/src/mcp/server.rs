@@ -1,6 +1,5 @@
-use orden_base::Held as _;
+use orden_base::{Held as _, Slow};
 use std::collections::{BTreeSet, HashMap};
-use std::io::Stdout;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
@@ -14,6 +13,7 @@ use super::pairing::Client;
 use super::results;
 use super::rpc::{self, Message, Out};
 use super::tools;
+use orden_agents::grants::Grant;
 use orden_agents::tools::is_outside;
 
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -34,35 +34,35 @@ The rest of this computer is in reach: files reads any file and shows pictures. 
 needs_approval means Orden asked the reader and the call has not happened: carry on with other work, ask approval_status later, and make the same call again once it is allowed. stopped means the reader pressed stop: stop and tell the user.
 
 While Orden runs, use these tools rather than Orden's account connector: they see the notes as they are on screen, unsaved words included, and the tools the two share take the same arguments.";
-struct Session {
-    out: Out<Stdout>,
-    link: OnceLock<Arc<Link>>,
-    initialized: AtomicBool,
-    listed: Mutex<Option<Vec<Value>>>,
-    calls: Calls,
-    me: Weak<Session>,
+pub(crate) trait Reach: Send + Sync {
+    fn met(&self, _client: &Value) {}
+    fn ready(&self) {}
+    fn tools(&self) -> Vec<Value>;
+    fn kept_out(&self) -> &BTreeSet<String>;
+    fn call(&self, name: &str, args: &Value, step: Option<&str>) -> Value;
 }
-pub fn run() -> i32 {
-    let session = Arc::new_cyclic(|me| Session {
-        out: Out::new(std::io::stdout()),
-        link: OnceLock::new(),
-        initialized: AtomicBool::new(false),
-        listed: Mutex::new(None),
-        calls: Calls::default(),
-        me: me.clone(),
-    });
-    for line in rpc::lines(std::io::stdin().lock()) {
-        session.hear(&line);
-    }
-    if let Some(link) = session.link.get() {
-        link.bye();
-    }
-    0
+pub(crate) struct Session {
+    reach: Arc<dyn Reach>,
+    initialized: AtomicBool,
+    listed: Slow<Option<Vec<Value>>>,
+    calls: Calls,
 }
 impl Session {
-    fn hear(&self, line: &str) {
-        match rpc::read(line) {
-            Err((id, code, why)) => self.out.send(&rpc::failure(&id, code, why)),
+    pub(crate) fn new(reach: Arc<dyn Reach>) -> Self {
+        Session {
+            reach,
+            initialized: AtomicBool::new(false),
+            listed: Slow::new(None),
+            calls: Calls::default(),
+        }
+    }
+    pub(crate) fn hear(
+        self: &Arc<Self>,
+        said: rpc::Read,
+        reply: impl FnOnce(Value) + Send + 'static,
+    ) {
+        match said {
+            Err((id, code, why)) => reply(rpc::failure(&id, code, why)),
             Ok(Message::Answer) => {}
             Ok(Message::Notification { method, params }) => match method.as_str() {
                 "notifications/initialized" => self.initialized.store(true, Ordering::SeqCst),
@@ -74,10 +74,10 @@ impl Session {
                 _ => {}
             },
             Ok(Message::Request { id, method, params }) => match method.as_str() {
-                "initialize" => self.initialize(&id, &params),
-                "ping" => self.out.send(&rpc::answer(&id, json!({}))),
-                "tools/list" | "tools/call" => self.start(id, method, params),
-                _ => self.out.send(&rpc::failure(
+                "initialize" => reply(self.initialize(&id, &params)),
+                "ping" => reply(rpc::answer(&id, json!({}))),
+                "tools/list" | "tools/call" => self.start(id, method, params, reply),
+                _ => reply(rpc::failure(
                     &id,
                     rpc::NO_SUCH_METHOD,
                     &format!("Orden does not answer {method}"),
@@ -85,30 +85,31 @@ impl Session {
             },
         }
     }
-    fn start(&self, id: Value, method: String, params: Value) {
+    fn start(
+        self: &Arc<Self>,
+        id: Value,
+        method: String,
+        params: Value,
+        reply: impl FnOnce(Value) + Send + 'static,
+    ) {
         let key = id.to_string();
         if let Err((code, why)) = self.calls.begin(&key) {
-            self.out.send(&rpc::failure(&id, code, why));
-            return;
+            return reply(rpc::failure(&id, code, why));
         }
-        let Some(me) = self.me.upgrade() else {
-            self.calls.end(&key);
-            return;
-        };
-        let working = key.clone();
+        let me = Arc::clone(self);
         orden_base::lane::aside(move || {
-            let answer =
-                if method == "tools/list" { me.list(&id, &params) } else { me.call(&id, &params) };
-            if me.calls.end(&working) {
-                me.out.send(&answer);
+            me.reach.met(&params["_meta"]["io.modelcontextprotocol/clientInfo"]);
+            let answer = if method == "tools/list" { me.list(&id) } else { me.call(&id, &params) };
+            if me.calls.end(&key) {
+                reply(answer);
             }
         });
     }
-    fn initialize(&self, id: &Value, params: &Value) {
+    fn initialize(&self, id: &Value, params: &Value) -> Value {
         let asked = params.get("protocolVersion").and_then(Value::as_str);
         let version = asked.filter(|one| VERSIONS.contains(one)).unwrap_or(VERSIONS[0]);
-        self.link(&params["clientInfo"]);
-        self.out.send(&rpc::answer(
+        self.reach.met(&params["clientInfo"]);
+        rpc::answer(
             id,
             json!({
                 "protocolVersion": version,
@@ -116,65 +117,101 @@ impl Session {
                 "serverInfo": { "name": "orden", "version": home::version() },
                 "instructions": INSTRUCTIONS,
             }),
-        ));
+        )
     }
-    fn link(&self, info: &Value) -> Arc<Link> {
-        Arc::clone(self.link.get_or_init(|| {
-            let me = self.me.clone();
-            Link::open(Client::from_info(info), move || {
-                if let Some(session) = me.upgrade() {
-                    session.heard();
-                }
-            })
-        }))
-    }
-    fn link_for(&self, params: &Value) -> Arc<Link> {
-        self.link(&params["_meta"]["io.modelcontextprotocol/clientInfo"])
-    }
-    fn heard(&self) {
+    pub(crate) fn refreshed(&self, tell: impl FnOnce(Value)) {
         if !self.initialized.load(Ordering::SeqCst) {
             return;
         }
-        let Some(link) = self.link.get() else { return };
-        let mut listed = self.listed.held();
-        let now = shown(&link.seen(Duration::ZERO, false));
-        if listed.as_ref().is_some_and(|before| *before != now) {
-            *listed = Some(now);
+        let mut listed = self.listed.slowly();
+        if listed.is_none() {
+            return;
+        }
+        let now = Some(self.reach.tools());
+        if *listed != now {
+            *listed = now;
             drop(listed);
-            self.out.send(&rpc::notification("notifications/tools/list_changed", json!({})));
+            tell(rpc::notification("notifications/tools/list_changed", json!({})));
         }
     }
-    fn list(&self, id: &Value, params: &Value) -> Value {
-        let link = self.link_for(params);
-        link.seen(LIST_WAIT, true);
-        link.seen_whole(OUTSIDE_WAIT);
-        let mut listed = self.listed.held();
-        let tools = shown(&link.seen(Duration::ZERO, false));
+    fn list(&self, id: &Value) -> Value {
+        self.reach.ready();
+        let mut listed = self.listed.slowly();
+        let tools = self.reach.tools();
         *listed = Some(tools.clone());
         drop(listed);
         rpc::answer(id, json!({ "tools": tools }))
     }
     fn call(&self, id: &Value, params: &Value) -> Value {
         let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
-        if !known(name, kept_out()) {
+        if !known(name, self.reach.kept_out()) {
             return rpc::failure(id, rpc::BAD_PARAMS, &format!("Unknown tool: {name}"));
         }
-        let link = self.link_for(params);
-        let seen = link.seen(CALL_WAIT, name != "agent_status");
-        if !matches!(seen.standing, Standing::Paired(..)) {
-            return rpc::answer(id, results::said(&link.sentence(), name != "agent_status"));
-        }
-        let args = defaults(
-            name,
-            params
-                .get("arguments")
-                .filter(|one| one.is_object())
-                .cloned()
-                .unwrap_or_else(|| json!({})),
-        );
-        let outcome = link.call(name, &args, step_of(params));
-        rpc::answer(id, results::rendered(name, &args, &outcome))
+        let args = params.get("arguments").filter(|one| one.is_object()).cloned();
+        let args = defaults(name, args.unwrap_or_else(|| json!({})));
+        rpc::answer(id, self.reach.call(name, &args, step_of(params)))
     }
+}
+struct Bridge {
+    link: OnceLock<Arc<Link>>,
+    kept_out: BTreeSet<String>,
+    ring: Arc<dyn Fn() + Send + Sync>,
+}
+impl Bridge {
+    fn link(&self, client: &Value) -> &Arc<Link> {
+        self.link.get_or_init(|| {
+            let ring = Arc::clone(&self.ring);
+            Link::open(Client::from_info(client), move || ring())
+        })
+    }
+}
+impl Reach for Bridge {
+    fn met(&self, client: &Value) {
+        self.link(client);
+    }
+    fn ready(&self) {
+        let link = self.link(&Value::Null);
+        link.seen(LIST_WAIT, true);
+        link.seen_whole(OUTSIDE_WAIT);
+    }
+    fn tools(&self) -> Vec<Value> {
+        shown(&self.link(&Value::Null).seen(Duration::ZERO, false), &self.kept_out)
+    }
+    fn kept_out(&self) -> &BTreeSet<String> {
+        &self.kept_out
+    }
+    fn call(&self, name: &str, args: &Value, step: Option<&str>) -> Value {
+        let link = self.link(&Value::Null);
+        let asks = name != "agent_status";
+        if !matches!(link.seen(CALL_WAIT, asks).standing, Standing::Paired(..)) {
+            return results::said(&link.sentence(), asks);
+        }
+        results::rendered(name, args, &link.call(name, args, step))
+    }
+}
+pub fn run() -> i32 {
+    let out = Arc::new(Out::new(std::io::stdout()));
+    let session = Arc::new(OnceLock::<Weak<Session>>::new());
+    let (rung, told) = (Arc::clone(&session), Arc::clone(&out));
+    let bridge = Arc::new(Bridge {
+        link: OnceLock::new(),
+        kept_out: host::kept_out_of(&std::env::var(host::KEPT_OUT_VAR).unwrap_or_default()),
+        ring: Arc::new(move || {
+            if let Some(session) = rung.get().and_then(Weak::upgrade) {
+                session.refreshed(|rung| told.send(&rung));
+            }
+        }),
+    });
+    let serving = Arc::new(Session::new(bridge.clone()));
+    let _ = session.set(Arc::downgrade(&serving));
+    for line in rpc::lines(std::io::stdin().lock()) {
+        let out = Arc::clone(&out);
+        serving.hear(rpc::read(&line), move |answer| out.send(&answer));
+    }
+    if let Some(link) = bridge.link.get() {
+        link.bye();
+    }
+    0
 }
 fn step_of(params: &Value) -> Option<&str> {
     let meta = &params["_meta"];
@@ -207,16 +244,20 @@ impl Calls {
         self.0.held().remove(id) == Some(false)
     }
 }
-fn kept_out() -> &'static BTreeSet<String> {
-    static KEPT: OnceLock<BTreeSet<String>> = OnceLock::new();
-    KEPT.get_or_init(|| host::kept_out_of(&std::env::var(host::KEPT_OUT_VAR).unwrap_or_default()))
-}
-fn shown(seen: &Seen) -> Vec<Value> {
+fn shown(seen: &Seen, kept: &BTreeSet<String>) -> Vec<Value> {
     let Standing::Paired(_, grant) = &seen.standing else {
         return tools::unpaired().into_iter().map(|tool| json!(tool)).collect();
     };
-    let own = offered(tools::listed(grant, seen.window.as_ref()), kept_out());
     let outside = seen.outside.iter().flat_map(|one| one.tools.iter().cloned());
+    every(grant, seen.window.as_ref(), kept, outside)
+}
+pub(super) fn every(
+    grant: &Grant,
+    window: Option<&BTreeSet<String>>,
+    kept: &BTreeSet<String>,
+    outside: impl IntoIterator<Item = Value>,
+) -> Vec<Value> {
+    let own = offered(tools::listed(grant, window), kept);
     own.into_iter().map(|tool| json!(tool)).chain(outside).collect()
 }
 fn offered(
@@ -320,7 +361,8 @@ mod tests {
     #[test]
     fn before_the_pairing_only_the_status_is_shown() {
         let seen = Seen { standing: Standing::Asked, ..Seen::default() };
-        let names: Vec<Value> = shown(&seen).iter().map(|tool| tool["name"].clone()).collect();
+        let names: Vec<Value> =
+            shown(&seen, &BTreeSet::new()).iter().map(|tool| tool["name"].clone()).collect();
         assert_eq!(names, ["agent_status"]);
     }
 }

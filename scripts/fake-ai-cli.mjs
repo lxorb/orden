@@ -114,7 +114,8 @@ async function claude() {
     return
   }
   if (!has('-p')) return refuse('only -p is faked')
-  const own = has('--mcp-config') ? ['', 'WebSearch'] : ['']
+  if (has('--mcp-config')) return refuse('asked with a file of servers')
+  const own = after('--input-format') === 'stream-json' ? ['', 'WebSearch'] : ['']
   if (!own.includes(after('--tools'))) return refuse('asked with tools')
   if (!has('--strict-mcp-config')) return refuse('asked with the MCP servers of whoever runs it')
   if (!after('--system-prompt')) return refuse('asked without a system prompt')
@@ -184,23 +185,7 @@ async function claude() {
     session_id: session,
   })
 }
-function claudeServers() {
-  const file = after('--mcp-config')
-  if (!file) return []
-  const config = JSON.parse(readFileSync(file, 'utf8'))
-  const names = Object.keys(config.mcpServers ?? {})
-  if (names.length !== 1 || names[0] !== 'orden') throw new Error(`servers ${names.join(', ')}`)
-  const own = config.mcpServers.orden
-  if (own.args?.join(' ') !== 'mcp' || own.env) throw new Error('the orden server is not run as orden mcp')
-  return has('--safe-mode') ? [] : [{ name: 'orden', status: 'connected' }]
-}
 function claudeSession() {
-  let servers
-  try {
-    servers = claudeServers()
-  } catch (error) {
-    return refuse(`asked with ${error.message}`)
-  }
   const allowed = (after('--allowedTools') ?? '').split(',').filter(Boolean)
   if (allowed.some((one) => !one.startsWith('mcp__orden') && one !== after('--tools')))
     return refuse('asked with tools')
@@ -217,10 +202,39 @@ function claudeSession() {
   let draining = Promise.resolve()
   const answer = (id, response) =>
     say({ type: 'control_response', response: { subtype: 'success', request_id: id, response } })
+  const asked = new Map()
+  let tools = null
+  let connected = Promise.resolve()
+  async function orden(method, params) {
+    const id = `cli-${asked.size + 1}`
+    const numbered = method.startsWith('notifications/') ? {} : { id: asked.size + 1 }
+    const message = { jsonrpc: '2.0', method, params, ...numbered }
+    const answered = new Promise((resolve) => asked.set(id, resolve))
+    say({
+      type: 'control_request',
+      request_id: id,
+      request: { subtype: 'mcp_message', server_name: 'orden', message },
+    })
+    return (await answered).response.mcp_response.result
+  }
+  async function list() {
+    tools = (await orden('tools/list', {})).tools.map((one) => one.name)
+  }
+  async function connect() {
+    await orden('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'claude-code' } })
+    await orden('notifications/initialized')
+    await list()
+  }
   function control(message) {
     const id = message.request_id
     const request = message.request ?? {}
     switch (request.subtype) {
+      case 'initialize':
+        if (request.sdkMcpServers?.join() === 'orden') connected = connect()
+        return answer(id, { commands: [] })
+      case 'mcp_message':
+        if (request.message.method === 'notifications/tools/list_changed') connected = connected.then(list)
+        return answer(id, {})
       case 'interrupt':
         if (state.running) state.interrupted = true
         return answer(id, {})
@@ -268,14 +282,14 @@ function claudeSession() {
       ...extra,
     })
   async function turn(text) {
+    await connected
     say({
       type: 'system',
       subtype: 'init',
       model: state.model,
-      tools: [],
-      mcp_servers: servers,
+      tools: tools ?? [],
+      mcp_servers: tools ? [{ name: 'orden', status: 'connected' }] : [],
       allowed,
-      left: after('--disallowedTools'),
       token: !!process.env.ORDEN_MCP_TOKEN,
       effort: state.effort,
       session_id: session,
@@ -321,21 +335,24 @@ function claudeSession() {
         delta: { type: 'thinking_delta', thinking: 'Thinking about it.' },
       },
     })
-    if (/use a tool/.test(text) && allowed.length) {
+    if (/use a tool/.test(text) && tools) {
       const id = 'toolu_1'
+      const input = { path: 'Herons.md' }
       say({
         type: 'assistant',
         message: {
           model: state.model,
-          content: [{ type: 'tool_use', id, name: 'mcp__orden__read_note', input: { path: 'Herons.md' } }],
+          content: [{ type: 'tool_use', id, name: 'mcp__orden__read_note', input }],
         },
+      })
+      const { content } = await orden('tools/call', {
+        name: 'read_note',
+        arguments: input,
+        _meta: { 'claudecode/toolUseId': id },
       })
       say({
         type: 'user',
-        message: {
-          role: 'user',
-          content: [{ type: 'tool_result', tool_use_id: id, content: 'Herons wade.' }],
-        },
+        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] },
       })
     }
     const words = `You asked: ${text}`.split(/(?<= )/)
@@ -382,6 +399,7 @@ function claudeSession() {
   linesIn(
     (message) => {
       if (message.type === 'control_request') return control(message)
+      if (message.type === 'control_response') return asked.get(message.response.request_id)?.(message.response)
       if (message.type !== 'user') return
       const content = message.message?.content
       const text = Array.isArray(content)

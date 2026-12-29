@@ -91,6 +91,10 @@ fn refusal(body: &Value) -> String {
         .or_else(|| body.as_str().map(str::to_owned))
         .unwrap_or_else(|| "Orden did not say why".to_owned())
 }
+pub fn read(status: u16, body: &str) -> Outcome {
+    let said = serde_json::from_str(body).unwrap_or_else(|_| Value::String(body.to_owned()));
+    Outcome::from_endpoint(status, &said)
+}
 pub fn rendered(tool: &str, args: &Value, outcome: &Outcome) -> Value {
     if let (true, Outcome::Done { result, .. }) = (is_outside(tool), outcome) {
         return result.clone();

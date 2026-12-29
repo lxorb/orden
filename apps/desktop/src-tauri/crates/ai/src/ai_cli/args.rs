@@ -106,9 +106,6 @@ pub fn kept_out(without: &[String], only: Option<&[String]>) -> Vec<String> {
     }
     out
 }
-pub fn left_out(without: &[String]) -> String {
-    left_of(without).join(",")
-}
 pub fn left_of(without: &[String]) -> Vec<String> {
     table()
         .iter()
@@ -127,13 +124,6 @@ const CLAUDE_SEARCH: &str = "WebSearch";
 const GEMINI_SEARCH: &str = "google_web_search";
 pub const CLAUDE_SESSION_ENV: [(&str, &str); 2] =
     [("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1"), ("MCP_TOOL_TIMEOUT", "600000")];
-pub fn mcp_config(orden: &Path) -> Value {
-    json!({
-        "mcpServers": {
-            SERVER: { "type": "stdio", "command": orden, "args": ["mcp"] }
-        }
-    })
-}
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Shape<'a> {
     pub mode: Option<Mode>,
@@ -198,7 +188,7 @@ pub fn ask(model: Option<&str>, caps: &Caps) -> Result<Vec<String>, String> {
     with(&mut args, "--model", model);
     Ok(args)
 }
-pub fn claude_session(shape: Shape, caps: &Caps, config: &Path) -> Result<Vec<String>, String> {
+pub fn claude_session(shape: Shape, caps: &Caps) -> Result<Vec<String>, String> {
     if !caps.has("--input-format") {
         return Err("out of date".to_owned());
     }
@@ -207,22 +197,9 @@ pub fn claude_session(shape: Shape, caps: &Caps, config: &Path) -> Result<Vec<St
     let own = if searches(shape.mode, shape.without) { CLAUDE_SEARCH } else { "" };
     let mut args = claude_base(true, true, own);
     if shape.mode.is_some() {
-        let left = left_of(shape.without);
-        let named = |name: &String| format!("mcp__{SERVER}__{name}");
-        args.extend([
-            "--mcp-config".to_owned(),
-            config.to_string_lossy().into_owned(),
-            "--allowedTools".to_owned(),
-            if left.is_empty() {
-                format!("mcp__{SERVER},{CLAUDE_SEARCH}")
-            } else {
-                format!("mcp__{SERVER}")
-            },
-        ]);
-        if !left.is_empty() {
-            let left: Vec<String> = left.iter().map(named).collect();
-            args.extend(["--disallowedTools".to_owned(), left.join(",")]);
-        }
+        let allowed =
+            if own.is_empty() { format!("mcp__{SERVER}") } else { format!("mcp__{SERVER},{own}") };
+        with(&mut args, "--allowedTools", Some(&allowed));
     }
     let mode = caps.has("--permission-mode").then_some("dontAsk");
     with(&mut args, "--permission-mode", mode);
@@ -393,9 +370,6 @@ mod tests {
         --no-session-persistence  Disable session persistence\n  \
         --permission-prompts <target>  Who answers\n  --input-format <format>\n  \
         --effort <level>\n  --restricted\n  --permission-mode <mode>";
-    fn config() -> PathBuf {
-        PathBuf::from("ai").join("orden-mcp.json")
-    }
     fn value_of<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
         let at = args.iter().position(|one| one == flag)?;
         args.get(at + 1).map(String::as_str)
@@ -436,7 +410,7 @@ mod tests {
         for mode in [None, Some(Mode::Approve), Some(Mode::Auto), Some(Mode::Full)] {
             let shape =
                 Shape { mode, model: Some("opus[1m]"), effort: Some(Effort::Xhigh), without: &[] };
-            all.extend(claude_session(shape, &caps, &config()).expect("session"));
+            all.extend(claude_session(shape, &caps).expect("session"));
         }
         for arg in all {
             assert!(!arg.contains(['"', '%', '\n', '\r', '^', '&', '|', '<', '>']), "{arg}");
@@ -457,21 +431,18 @@ mod tests {
         let caps = Caps::from_help(CLAUDE_HELP);
         let shape = |mode| Shape { mode: Some(mode), ..Shape::default() };
         for mode in [Mode::Approve, Mode::Auto, Mode::Full] {
-            let all = claude_session(shape(mode), &caps, &config()).expect("all");
-            assert_eq!(value_of(&all, "--mcp-config"), Some(config().to_string_lossy().as_ref()));
+            let all = claude_session(shape(mode), &caps).expect("all");
             assert!(!all.contains(&"--safe-mode".to_owned()));
             assert!(all.contains(&"--restricted".to_owned()));
             assert_eq!(value_of(&all, "--input-format"), Some("stream-json"));
             assert_eq!(value_of(&all, "--allowedTools"), Some("mcp__orden,WebSearch"));
-            assert!(!all.contains(&"--disallowedTools".to_owned()));
             assert_eq!(value_of(&all, "--permission-mode"), Some("dontAsk"));
             assert_eq!(value_of(&all, "--tools"), Some("WebSearch"));
             assert!(all.contains(&"--strict-mcp-config".to_owned()));
             assert!(!all.iter().any(|one| one.contains("skip-permissions")));
             assert!(!all.iter().any(|one| one == "bypassPermissions"));
         }
-        let words = claude_session(Shape::default(), &caps, &config()).expect("words");
-        assert!(!words.contains(&"--mcp-config".to_owned()));
+        let words = claude_session(Shape::default(), &caps).expect("words");
         assert!(!words.contains(&"--allowedTools".to_owned()));
     }
     #[test]
@@ -480,7 +451,7 @@ mod tests {
         let orden = Path::new("orden");
         let searched = |mode, without: &[String]| {
             let shape = Shape { mode, without, ..Shape::default() };
-            let claude = claude_session(shape, &caps, &config()).expect("args");
+            let claude = claude_session(shape, &caps).expect("args");
             let codex = codex_thread(mode, None, without, orden, Path::new("ai"));
             let gemini = gemini_settings(mode, without, orden)["tools"]["exclude"].clone();
             [
@@ -498,11 +469,8 @@ mod tests {
         let caps = Caps::from_help(CLAUDE_HELP);
         let without = ["browser_navigate".to_owned(), "write_note".to_owned()];
         let auto = Shape { mode: Some(Mode::Auto), without: &without, ..Shape::default() };
-        let args = claude_session(auto, &caps, &config()).expect("auto");
+        let args = claude_session(auto, &caps).expect("auto");
         assert_eq!(value_of(&args, "--allowedTools"), Some("mcp__orden"));
-        let denied = value_of(&args, "--disallowedTools").expect("denied");
-        assert!(denied.contains("mcp__orden__browser_navigate"));
-        assert!(denied.contains("mcp__orden__write_note"));
         let orden = PathBuf::from("orden");
         let folder = PathBuf::from("ai");
         let thread = codex_thread(Some(Mode::Auto), None, &without, &orden, &folder);
@@ -519,15 +487,15 @@ mod tests {
             effort: Some(Effort::Max),
             without: &[],
         };
-        let args = claude_session(shape, &caps, &config()).expect("args");
+        let args = claude_session(shape, &caps).expect("args");
         assert_eq!(value_of(&args, "--model"), Some("sonnet[1m]"));
         assert_eq!(value_of(&args, "--effort"), Some("max"));
         let off = Shape { effort: Some(Effort::Off), ..shape };
-        assert!(claude_session(off, &caps, &config()).is_err());
+        assert!(claude_session(off, &caps).is_err());
         let older = Caps::from_help("--input-format");
-        let args = claude_session(shape, &older, &config()).expect("args");
+        let args = claude_session(shape, &older).expect("args");
         assert!(!args.contains(&"--effort".to_owned()));
-        assert!(claude_session(shape, &Caps::default(), &config()).is_err());
+        assert!(claude_session(shape, &Caps::default()).is_err());
     }
     #[test]
     fn codex_serves_read_only_asking_nobody_with_its_tools_off() {
@@ -598,14 +566,6 @@ mod tests {
         assert_eq!(helped["config"]["mcp_servers.orden.env"], json!({ TOKEN_VAR: "tok1" }));
     }
     #[test]
-    fn the_mcp_config_names_orden_alone_and_no_token() {
-        let config = mcp_config(Path::new("orden.exe"));
-        let servers = config["mcpServers"].as_object().expect("servers");
-        assert_eq!(servers.len(), 1);
-        assert_eq!(servers["orden"]["args"], json!(["mcp"]));
-        assert!(servers["orden"].get("env").is_none());
-    }
-    #[test]
     fn a_model_is_a_value_and_never_a_flag() {
         for good in ["opus", "claude-opus-4-5", "sonnet[1m]", "gpt-5.1-codex", "o3:high"] {
             assert!(model_ok(good), "{good} was refused");
@@ -622,7 +582,7 @@ mod tests {
             assert!(!model_ok(bad), "{bad:?} was taken");
             assert!(ask(Some(bad), &Caps::default()).is_err());
             let shape = Shape { model: Some(bad), ..Shape::default() };
-            assert!(claude_session(shape, &Caps::from_help(CLAUDE_HELP), &config()).is_err());
+            assert!(claude_session(shape, &Caps::from_help(CLAUDE_HELP)).is_err());
         }
     }
     #[test]
@@ -703,7 +663,6 @@ mod tests {
         }
         assert_eq!(left_of(&kept_out(&[], Some(&[]))).len(), table().len());
         assert_eq!(kept_out(&without, None), without);
-        assert_eq!(left_out(&[]), "");
         let orden = PathBuf::from("orden");
         let folder = PathBuf::from("ai");
         let narrowed = kept_out(&[], Some(&only));
@@ -711,8 +670,9 @@ mod tests {
         with_token(&mut thread, "tok1");
         let env = &thread["config"]["mcp_servers.orden.env"];
         assert_eq!(env[TOKEN_VAR], "tok1");
-        assert_eq!(env[KEPT_OUT_VAR], left_out(&narrowed));
+        assert_eq!(env[KEPT_OUT_VAR], left_of(&narrowed).join(","));
         let gemini = gemini_settings(Some(Mode::Auto), &narrowed, &orden);
-        assert_eq!(gemini["mcpServers"]["orden"]["env"][KEPT_OUT_VAR], left_out(&narrowed));
+        let env = &gemini["mcpServers"]["orden"]["env"];
+        assert_eq!(env[KEPT_OUT_VAR], left_of(&narrowed).join(","));
     }
 }
