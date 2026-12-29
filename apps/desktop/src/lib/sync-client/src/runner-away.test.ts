@@ -126,17 +126,10 @@ test('of several moves held as one act sync makes one pass, when the act is over
     expect(runner.passing).toBe(false)
   }
   const [a = '', b = ''] = paths
-  await runner.holder(
-    () => a,
-    () =>
-      runner.holder(
-        () => b,
-        async () => {
-          await moves(a)
-          await moves(b)
-        },
-      ),
-  )
+  await runner.holder([() => a, () => b], async () => {
+    await moves(a)
+    await moves(b)
+  })
   expect(runner.passing).toBe(true)
   await vi.waitFor(() => expect(runner.passing).toBe(false))
   expect(passes).toHaveBeenCalledOnce()

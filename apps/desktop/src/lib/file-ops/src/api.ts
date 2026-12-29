@@ -5,26 +5,31 @@ export type Kind = SyncFileKind
 export type FileOp = SyncFileOp
 export type Follower = (op: FileOp, cause?: Cause | null) => unknown
 export type Doer = (op: FileOp, run: () => Promise<unknown>) => Promise<void>
+type HoldsOne = (where: () => string | null, run: (at: string) => Promise<void>) => Promise<void>
+export async function heldEach(one: HoldsOne, ...[wheres, run]: Parameters<SyncFileHolder>): Promise<void> {
+  const held: (string | null)[] = []
+  const goesOn = async (at: string | null): Promise<void> => {
+    held.push(at)
+    await Promise.resolve()
+    await next()
+  }
+  const next = async (): Promise<void> => {
+    const turn = held.length
+    const where = wheres[turn]
+    if (!where) return run(held)
+    await one(where, goesOn)
+    if (held.length === turn) await goesOn(null)
+  }
+  await next()
+}
 export class FileOps {
   private readonly followers = new Set<Follower>()
   private doer: Doer | null = null
-  holding: SyncFileHolder = async (where, run) => {
-    const at = where()
-    if (at !== null) await run(at)
-  }
-  async holdingAll(
-    wheres: readonly (() => string | null)[],
-    run: (ats: readonly (string | null)[]) => Promise<void>,
-    held: readonly (string | null)[] = [],
-  ): Promise<void> {
-    const where = wheres[held.length]
-    if (!where) return run(held)
-    const goesOn = { from: held }
-    await this.holding(where, (at) => {
-      goesOn.from = [...held, at]
-      return this.holdingAll(wheres, run, goesOn.from)
+  holdingAll: SyncFileHolder = (wheres, run) => run(wheres.map((where) => where()))
+  holding(where: () => string | null, run: (at: string) => Promise<void>): Promise<void> {
+    return this.holdingAll([where], async ([at = null]) => {
+      if (at !== null) await run(at)
     })
-    if (goesOn.from === held) await this.holdingAll(wheres, run, [...held, null])
   }
   doneBy(doer: Doer): () => void {
     this.doer = doer
