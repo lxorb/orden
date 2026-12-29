@@ -1,7 +1,7 @@
 import { guestPrefs, heldBy, hold, run } from '../electron/core.ts'
 
 run({
-  name: 'Electron, as it comes',
+  name: 'C. Electron',
   patches: ['Alert, confirm and prompt of a page are replaced by a script that asks the interface'],
   prefs: { webviewTag: true },
   clear: false,

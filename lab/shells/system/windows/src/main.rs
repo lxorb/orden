@@ -536,7 +536,7 @@ impl App {
                 unsafe { self.env.as_ref().expect("an environment").BrowserVersionString(&mut version)? };
                 let first = self.wins.len() == 1 && !self.wins[win].started;
                 let info = json!({
-                    "name": "System web view",
+                    "name": "D. System web view",
                     "engine": format!("WebView2 {}", take_pwstr(version)),
                     "patches": PATCHES,
                     "samples": format!("http://127.0.0.1:{}/samples/", self.port),
