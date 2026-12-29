@@ -1,0 +1,52 @@
+name: web-lab-cef-embed
+
+on:
+  push:
+    branches: [web-lab-b]
+    paths:
+      - lab/ui/**
+      - lab/check/**
+      - lab/shells/cef-embed/**
+      - .github/workflows/web-lab-cef-embed.yml
+
+concurrency:
+  group: web-lab-cef-embed
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, target: linux64, name: linux, program: web-lab }
+          - { runner: ubuntu-24.04, target: linux64, name: wayland, program: web-lab, wayland: 'true', words: --ozone-platform=wayland }
+          - { runner: windows-latest, target: windows64, name: windows, program: web-lab.exe }
+          - { runner: windows-11-arm, target: windowsarm64, name: windows-arm, program: web-lab.exe }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq ninja-build libx11-dev libcups2t64 libnss3 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2t64
+      - working-directory: lab
+        run: npm install --no-audit --no-fund
+      - shell: bash
+        run: bash lab/shells/cef-embed/probe/build.sh ${{ matrix.target }}
+      - uses: ./lab/check
+        with:
+          name: cef-embed-probe-${{ matrix.name }}
+          command: shells/cef-embed/build/Release/${{ matrix.program }} --disable-features=LocalNetworkAccessChecks ${{ matrix.words }}
+          wayland: ${{ matrix.wayland || 'false' }}
+      - if: always() && matrix.name != 'wayland'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cef-embed-probe-${{ matrix.name }}
+          path: lab/shells/cef-embed/build/Release
+          retention-days: 3
