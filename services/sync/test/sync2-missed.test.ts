@@ -2,7 +2,6 @@ import { expect, test, vi } from 'vitest'
 import { TEXT } from '@orden/rooms'
 import { frame, type PullResponse, type PushResponse } from '@orden/sync-core'
 import * as Y from 'yjs'
-import worker from '../src'
 import { sha256 } from '../src/sync-server/src/crypto'
 import { askRoom } from '../src/sync-server-engine/src/rooms'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
@@ -41,14 +40,6 @@ async function done(id: string, ops: object[]) {
     expect(json).toMatchObject({ results: [{ ok: true }] })
   }
 }
-const daily = async () => {
-  const jobs: Promise<unknown>[] = []
-  worker.scheduled({ cron: '0 3 * * *' } as ScheduledEvent, at.env, {
-    waitUntil: (job: Promise<unknown>) => jobs.push(job),
-  } as unknown as ExecutionContext)
-  await Promise.all(jobs)
-  await at.rooms.settle()
-}
 const renamed = [
   { t: 'rename', name: 'Other.md' },
   { t: 'rename', name: 'Plan.md' },
@@ -85,8 +76,8 @@ test.each<[string, string, string, object[]]>([
   ['nobody wrote in', '', FILE, []],
   ['somebody wrote in just now', 'typed\n', `${FILE}\ntyped\n`, []],
   ['it was renamed since', '', FILE, renamed],
-  ['it was deleted and came back', '', FILE, [{ t: 'delete' }, { t: 'restore' }]],
-])('a note that began empty before its file was stored gets the file, when %s', async (_when, typed, whole, ops) => {
+  ['it came back from Recently deleted', '', FILE, [{ t: 'delete' }, { t: 'restore' }]],
+])('a note that began empty gets its whole file once it is opened, when %s', async (_when, typed, whole, ops) => {
   const { doc, hurt } = await begunEmpty()
   const there = await device('there')
   await passed(there)
@@ -95,13 +86,11 @@ test.each<[string, string, string, object[]]>([
   await done(hurt.id, ops)
   const { version } = row()
   restarted(hurt.id)
-  await daily()
+  await pulled(new Y.Doc(), row())
+  await at.rooms.settle()
   expect(row().version).toBeGreaterThan(version)
   const { version: healed } = row()
   restarted(hurt.id)
-  const asked = vi.spyOn(at.rooms.of(hurt.id).room, 'fetch')
-  await daily()
-  expect(asked).not.toHaveBeenCalled()
   const fresh = await device('new')
   await passed(there, fresh)
   expect([shown(there), shown(fresh)]).toEqual([whole, whole])

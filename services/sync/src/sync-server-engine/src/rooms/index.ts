@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import {
   askObject,
-  cacheRow,
   type Env,
   erasedOf,
   hooks,
@@ -28,9 +27,8 @@ import {
 } from '../../../sync-server/src/api'
 import { isChatTarget } from '@orden/markdown/links'
 import { subprotocol, tokenOf, tokenProtocolOf } from '@orden/rooms'
-import { deviceOffered, frame, NOT_THERE, ROOM_V2, SIGNED_OUT } from '@orden/sync-core'
+import { deviceOffered, NOT_THERE, ROOM_V2, SIGNED_OUT } from '@orden/sync-core'
 import { memberSeen } from '../spaces/seen'
-import { EMPTY_HASH } from '../sync2/tree'
 import { knockOf } from './access'
 import { noteKind } from './kind'
 import type { Ingested } from './room'
@@ -112,22 +110,6 @@ export async function askRoom(
   const request = () => new Request(`https://rooms.invalid/${target.id}`, { method: 'POST', headers, body })
   const answer = askObject(env.ROOMS, target.id, request, undefined, Date.now() + ROOM_PATIENCE)
   return await inTime(answer, ROOM_PATIENCE)
-}
-const WOKEN = 'room-woken'
-const WOKEN_AT_MOST = 100
-const WOKEN_FOR = 365 * 24 * 60 * 60 * 1000
-export async function wakeMissed(env: Env): Promise<void> {
-  const { results } = await env.DB.prepare(
-    `select * from notes where epoch > 1 and epoch_base = ?1 and hash <> ?1 and deleted = 0
-        and kind not in ('canvas', 'pages')
-        and not exists (select 1 from cached where scope = ?2 and key = notes.id) limit ?3`,
-  )
-    .bind(EMPTY_HASH, WOKEN, WOKEN_AT_MOST)
-    .all<Note>()
-  await inRounds(results, async (one) => {
-    const answer = await askRoom(env, one, 'pull', frame({}))
-    if (answer instanceof Response && answer.ok) await cacheRow(env, WOKEN, one.id, '', WOKEN_FOR).run()
-  })
 }
 export async function ingestInto(
   env: Env,
