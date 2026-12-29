@@ -27,8 +27,18 @@
     transition: opacity var(--dur-fast) var(--ease-out);
   }
   :global(:is(.said, .queued):hover) > .held > :global(.tools),
-  .held > :global(.tools:focus-within),
+  .held > :global(.tools:focus-within) {
+    opacity: 1;
+  }
+  :global([data-touch]) .held {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
   :global([data-touch]) .held > :global(.tools) {
+    position: static;
+    padding: 0;
+    translate: none;
     opacity: 1;
   }
 </style>
