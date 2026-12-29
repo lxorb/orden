@@ -121,7 +121,12 @@
         {/each}
       </ul>
     {:else if place}
-      <button type="button" class="orden-field where" aria-label="Save to" onclick={() => (choosing = true)}>
+      <button
+        type="button"
+        class="orden-press orden-field where"
+        aria-label="Save to"
+        onclick={() => (choosing = true)}
+      >
         {#if place.space}
           <span class="space orden-initial"><SpaceMark {...place.space} /></span>
         {:else if place.mark}

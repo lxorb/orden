@@ -101,7 +101,7 @@
 {/snippet}
 
 {#snippet drop(title: string, label: string, run: () => void)}
-  <button class="orden-glyph drop" {title} aria-label={label} onclick={run}><Cross small /></button>
+  <button class="orden-glyph orden-reach drop" {title} aria-label={label} onclick={run}><Cross small /></button>
 {/snippet}
 
 {#snippet chip(name: string, kind: ContextKind, remove: () => void, quoted = kind === 'selection')}

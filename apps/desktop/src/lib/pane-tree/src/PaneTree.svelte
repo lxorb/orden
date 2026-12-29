@@ -99,7 +99,7 @@
       {#if at > 0 && kept < 0}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
         <div
-          class="divider"
+          class="orden-edge divider"
           class:held={sliding?.at === at - 1}
           role="separator"
           aria-orientation={split.along === 'row' ? 'vertical' : 'horizontal'}
@@ -155,16 +155,25 @@
   }
   .divider {
     cursor: col-resize;
-    background: var(--chrome-seam) center / 2px 100% no-repeat;
-    background-image: linear-gradient(var(--divider-lit, transparent), var(--divider-lit, transparent));
-    transition: background-color var(--dur-fast) var(--ease-out);
+    display: grid;
+    place-items: center;
+    background: var(--chrome-seam);
+  }
+  .divider::after {
+    content: '';
+    width: 2px;
+    height: 100%;
+    transition: background var(--dur-fast) var(--ease-out);
   }
   .split.down > .divider {
-    background-size: 100% 2px;
     cursor: row-resize;
   }
-  .divider:focus-visible,
-  .divider.held {
-    --divider-lit: var(--accent);
+  .split.down > .divider::after {
+    width: 100%;
+    height: 2px;
+  }
+  .divider:focus-visible::after,
+  .divider.held::after {
+    background: var(--accent);
   }
 </style>

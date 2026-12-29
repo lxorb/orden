@@ -38,7 +38,7 @@ export function withCodeBars(html: string, copy: string, sized = false): string 
     const size = sized ? ` style="--lines: ${String(linesIn(code))}"` : ''
     return (
       `<div class="code"${size}><div class="code-bar"><span>${language ?? ''}</span>` +
-      `<button type="button" class="orden-copy code-copy" title="${escapeAll(copy)}">${copyFace(copy)}</button></div>` +
+      `<button type="button" class="orden-press orden-copy code-copy" title="${escapeAll(copy)}">${copyFace(copy)}</button></div>` +
       `<pre><code${named}>${code}</code></pre></div>`
     )
   })
@@ -56,7 +56,7 @@ function pictures(html: string, from: Into, shown: ReadonlySet<string>): string 
     if (shown.has(src)) return whole
     const alt = /\balt="([^"]*)"/.exec(attributes)?.[1] ?? ''
     return (
-      `<button type="button" class="picture-held" data-picture="${written}" title="${written}">` +
+      `<button type="button" class="orden-press picture-held" data-picture="${written}" title="${written}">` +
       `<svg class="orden-stroked" viewBox="0 0 13 13"><path d="${PICTURE_PATH}"/></svg><span class="orden-one-line">${alt || escapeAll(host || src)}</span></button>`
     )
   })

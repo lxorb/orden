@@ -408,7 +408,7 @@
 </script>
 
 {#snippet remove(run: () => void)}
-  <button class="orden-press drop" aria-label="Remove" title="Remove" onclick={run}><Cross small /></button>
+  <button class="orden-press orden-reach drop" aria-label="Remove" title="Remove" onclick={run}><Cross small /></button>
 {/snippet}
 
 {#snippet picks(kind: string, word: string, icon: IconNode, tip: Tip, open: (event: MouseEvent) => unknown)}

@@ -13,6 +13,8 @@ export const RULES = {
   fallback: 'a var() fallback hides a missing token',
   keyframes: 'an own animation: take one from packages/themes or lib/motion',
   'hand-made': 'a control or widget drawn by hand: use the kit part or wear its kit class',
+  state:
+    'a hover or press drawn outside packages/themes: wear orden-press, orden-text, orden-dot, orden-shade or another class that answers',
   'kit-restyle': 'a selector restyles a kit class outside the kit',
   'kit-name': 'a local class named after a kit part draws its own look',
   'kit-copy': 'a rule writes out what a class of base.css says: wear the class',
@@ -87,11 +89,7 @@ const COPIES = /<(?!CopyButton\b)([A-Za-z][\w-]*)(?=\s)/g
 const COPY_NAME = /\s(?:title|aria-label|label)=["'{`]*Copy\b/
 const GIVES_THE_COPY = /\borden-row\b|\bcopier\?\.press\(\)/
 const ROLE = /\brole=["'{]?(dialog|alertdialog|menu|listbox|radio|tablist|switch)\b/
-const BUTTON =
-  /orden-(button|glyph|row|action|setting|pill|tile|chip|task-chip|switch|checkbox|segmented|badge|keytip|edit-row|text|picture)\b/
 const CONTROL_KIT: Record<string, RegExp> = {
-  button: BUTTON,
-  radio: BUTTON,
   input: /orden-(field|ask-field|title-field|checkbox|switch|slider|edit-row|setting)\b/,
   textarea: /orden-(field|title-field|edit-row)\b/,
   dialog: /orden-(layer|screen)\b/,
@@ -197,9 +195,41 @@ function rules(css: string): { selector: string; body: string; at: number; bodyA
   })
 }
 const said = (body: string): string[] => declarations(body, 0).map((one) => `${one.property}: ${one.value}`)
-const WORN = rules(masked(readFileSync(join(ROOT, 'packages/themes/src/base.css'), 'utf8'), /\/\*[\s\S]*?\*\//g))
-  .filter((one) => /^\.orden-(one-line|quiet|stroked|title|wrong|acts|plain-list)$/.test(one.selector))
-  .map((one) => ({ name: one.selector, all: said(one.body) }))
+const BASE = ['base', 'press'].flatMap((one) =>
+  rules(masked(readFileSync(join(ROOT, `packages/themes/src/${one}.css`), 'utf8'), /\/\*[\s\S]*?\*\//g)),
+)
+const WORN = BASE.filter((one) =>
+  /^\.orden-(one-line|quiet|stroked|title|wrong|acts|plain-list)$/.test(one.selector),
+).map((one) => ({ name: one.selector, all: said(one.body) }))
+const STATE_LOOK =
+  /^(background|color|border|box-shadow|outline-color|transform|scale|translate|rotate|filter|text-decoration|text-shadow|fill|stroke|--)/
+function split(selector: string, at: RegExp): string[] {
+  const out = ['']
+  let depth = 0
+  for (const char of selector) {
+    if (char === '(' || char === '[') depth++
+    if (char === ')' || char === ']') depth--
+    if (depth === 0 && at.test(char)) out.push('')
+    else out[out.length - 1] += char
+  }
+  return out.filter(Boolean)
+}
+const looksOfState = (body: string) =>
+  declarations(body, 0).some(
+    (one) => STATE_LOOK.test(one.property) || (one.property === 'opacity' && /^(0?\.\d|\d\d?%)/.test(one.value.trim())),
+  )
+function inState(selector: string, state = /:(hover|active)\b/): string[] {
+  return split(selector, /,/)
+    .map((one) => (split(one.trim(), /[\s>+~]/).at(-1) ?? '').replace(/:not\((?:[^()]|\([^()]*\))*\)/g, ''))
+    .filter((one) => state.test(one))
+}
+const answering = (state: RegExp) =>
+  new Set(BASE.flatMap((one) => inState(one.selector, state)).flatMap((one) => one.match(/orden-[\w-]+/g) ?? []))
+const PRESSED = answering(/:active\b/)
+export const PRESSABLE = [...answering(/:hover\b/)].filter((one) => PRESSED.has(one))
+const BUTTON = new RegExp(`(?<![\\w-])(?:${PRESSABLE.join('|')})(?![\\w-])`)
+const wears = (kind: string, attrs: string) =>
+  (kind === 'button' || kind === 'radio' ? BUTTON : CONTROL_KIT[kind])?.test(attrs) ?? false
 function templates(text: string): { at: number; body: string }[] {
   const source = ts.createSourceFile('scanned.ts', text, ts.ScriptTarget.Latest)
   const out: { at: number; body: string }[] = []
@@ -342,6 +372,8 @@ export function scanText(path: string, text: string): Hit[] {
       if (!region.inline && !kit) {
         if (/\.orden-[a-z]/.test(rule.selector)) add('kit-restyle', at, rule.selector)
       }
+      if (!region.inline && !server && looksOfState(rule.body))
+        for (const one of inState(rule.selector)) add('state', at, one)
       const drawn = declarations(rule.body, region.at + rule.bodyAt)
       if (!region.inline && !kit && KIT_KIND.test(rule.selector) && drawn.some((one) => DRAWING.test(one.property))) {
         add('kit-name', at, rule.selector)
@@ -359,25 +391,24 @@ export function scanText(path: string, text: string): Hit[] {
         add('keyframes', region.at + (one.index ?? 0), one[0])
     }
   }
+  let field = { shut: '', from: 0 }
+  onEachTag(markup, (name, attrs, at, end) => {
+    if (name !== 'input' && !attrs.endsWith('/') && /\borden-field(?![\w-])/.test(attrs))
+      field = { shut: `</${name}>`, from: end }
+    const role = ROLE.exec(attrs)?.[1]
+    const kind = role ?? (['button', 'input', 'textarea', 'dialog'].includes(name) ? name : null)
+    if (!kind || (kit && name !== 'button')) return
+    const inside = /^(input|textarea)$/.test(kind) && !markup.slice(field.from, at).includes(field.shut)
+    const written = name === 'input' && path === NOTE_TASK.path && attrs === NOTE_TASK.attrs
+    const looks = /\bclass=\{(\w+)\[\w+\]\}/.exec(attrs)?.[1]
+    const said = looks ? (new RegExp(`const ${looks} = \\{([^}]*)\\}`).exec(code)?.[1] ?? '') : attrs
+    if (!inside && !written && !wears(name === 'button' ? 'button' : kind, said))
+      add('hand-made', at, `<${name}${role ? ` role="${role}"` : ''}>`)
+  })
   if (!kit) {
-    let field = { shut: '', from: 0 }
-    onEachTag(markup, (name, attrs, at, end) => {
-      if (name !== 'input' && !attrs.endsWith('/') && /\borden-field(?![\w-])/.test(attrs))
-        field = { shut: `</${name}>`, from: end }
-      const role = ROLE.exec(attrs)?.[1]
-      const kind = role ?? (['button', 'input', 'textarea', 'dialog'].includes(name) ? name : null)
-      if (kind) {
-        const wears = CONTROL_KIT[kind]
-        const inside = /^(input|textarea)$/.test(kind) && !markup.slice(field.from, at).includes(field.shut)
-        const written = name === 'input' && path === NOTE_TASK.path && attrs === NOTE_TASK.attrs
-        if (!inside && !written && !wears?.test(attrs))
-          add('hand-made', at, `<${name}${role ? ` role="${role}"` : ''}>`)
-      }
-    })
     for (const one of code.matchAll(/createElement\(\s*['"`](button|input|textarea|dialog)['"`]\s*\)/g)) {
       const after = code.slice(one.index ?? 0, (one.index ?? 0) + 300)
-      const wears = CONTROL_KIT[one[1] ?? '']
-      if (!wears?.test(after)) add('hand-made', one.index ?? 0, one[0])
+      if (!wears(one[1] ?? '', after)) add('hand-made', one.index ?? 0, one[0])
     }
     for (const one of markup.matchAll(COPIES)) {
       const at = one.index ?? 0

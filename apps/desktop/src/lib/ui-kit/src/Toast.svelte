@@ -79,8 +79,7 @@
   {#if actions.length}
     <div class="actions">
       {#each actions as action (action.label)}
-        {@const look = action.look ?? 'strong'}
-        <button class="orden-text undo {look}" class:is-link={look === 'strong' || look === 'link'} onclick={action.run}
+        <button class="orden-text orden-reach undo {action.look ?? 'strong'}" onclick={action.run}
           >{action.label}</button
         >
       {/each}
@@ -134,10 +133,6 @@
     background: none;
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    transition: opacity var(--dur-fast) var(--ease-out);
-  }
-  button:active {
-    opacity: 0.6;
   }
   .strong {
     color: var(--accent);

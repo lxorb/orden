@@ -95,7 +95,7 @@
 <div class="select" class:plain class:open bind:this={host}>
   <button
     type="button"
-    class="trigger orden-field is-value"
+    class="orden-press trigger orden-field is-value"
     {disabled}
     role="combobox"
     aria-haspopup="listbox"
@@ -125,6 +125,7 @@
       {#each options as option, index (option.value)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li
+          class="orden-press is-bare"
           id="{id}-{index}"
           role="option"
           aria-selected={option.value === value}

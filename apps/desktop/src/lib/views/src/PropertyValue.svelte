@@ -53,7 +53,7 @@
       </span>
     {/each}
     <input
-      class="field add"
+      class="orden-title-field field add"
       placeholder="Add"
       aria-label="Add"
       list={offered.length ? `${uid}-offered` : undefined}
@@ -97,7 +97,7 @@
     </span>
   {:else}
     <input
-      class="field"
+      class="orden-title-field field"
       type={kind === 'number' ? 'number' : 'text'}
       value={words}
       aria-label={label}

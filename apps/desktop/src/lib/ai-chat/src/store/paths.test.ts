@@ -21,14 +21,14 @@ describe('a path in an answer', () => {
   test('is marked whole when it is the whole of an inline code, with the code kept inside', () => {
     const html = withPaths('<p>Saved to <code>/Users/me/Notes/plan.md</code>.</p>', here())
     expect(html).toBe(
-      '<p>Saved to <span class="chat-path is-link" data-path="/Users/me/Notes/plan.md"><code>/Users/me/Notes/plan.md</code></span>.</p>',
+      '<p>Saved to <span class="orden-text chat-path" data-path="/Users/me/Notes/plan.md"><code>/Users/me/Notes/plan.md</code></span>.</p>',
     )
   })
   test('is found in plain words, without the punctuation around it', () => {
     const html = withPaths('<p>See (~/Documents/report.pdf), then /tmp/out.txt.</p>', here())
     expect(html).toBe(
-      '<p>See (<span class="chat-path is-link" data-path="~/Documents/report.pdf">~/Documents/report.pdf</span>), then ' +
-        '<span class="chat-path is-link" data-path="/tmp/out.txt">/tmp/out.txt</span>.</p>',
+      '<p>See (<span class="orden-text chat-path" data-path="~/Documents/report.pdf">~/Documents/report.pdf</span>), then ' +
+        '<span class="orden-text chat-path" data-path="/tmp/out.txt">/tmp/out.txt</span>.</p>',
     )
   })
   test('relative to the space is marked only where the space holds that file', () => {

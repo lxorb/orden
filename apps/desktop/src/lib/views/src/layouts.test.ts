@@ -166,7 +166,7 @@ describe('the form', () => {
 })
 test('the cards are a card per row with its other properties under it', () => {
   const html = render(CardsLayout, { props: { kit: kitOf(BUGS, NOTES) } }).body
-  expect(html.match(/class="card /g)).toHaveLength(2)
+  expect(html.match(/class="orden-press orden-raise card /g)).toHaveLength(2)
   expect(html).toContain('Glass')
 })
 test('the board keeps a column for every option, in the options’ order, empty ones too', () => {

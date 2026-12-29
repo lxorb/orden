@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { count, PALETTES, RULES, scanText, seen, type Rule } from '../../../scripts/ratchets/kit-ratchet'
+import { count, PALETTES, PRESSABLE, RULES, scanText, seen, type Rule } from '../../../scripts/ratchets/kit-ratchet'
 import { ROOT } from './files'
 
 const COMPONENT = 'apps/desktop/src/lib/somewhere/src/Part.svelte'
@@ -37,6 +37,10 @@ const DRAWN: [Rule, string, string][] = [
   ['hand-made', '<label class="orden-field"></label><input />', '<label class="orden-field"><svg /><input /></label>'],
   ['hand-made', '<input class="orden-field" /><input />', '<input class="orden-field" />'],
   ['hand-made', '<div role="radio"></div>', '<div role="radiogroup"></div>'],
+  ['state', styled('p:hover { color: var(--text-strong); }'), styled('p:hover b { color: var(--text-strong); }')],
+  ['state', styled('p:is(:focus, :active)::after { scale: 1.1; }'), styled('p:not(:active) { scale: 1.1; }')],
+  ['state', styled('p:active { opacity: 0.6; }'), styled('p:active { opacity: var(--near, 0); }')],
+  ['state', styled('p:hover { --lit: 1; }'), styled('p:hover { opacity: 1; }')],
   ['kit-restyle', styled('.list :global(.orden-row) { height: 40px; }'), styled('.list { height: 40px; }')],
   ['kit-name', styled('.card { background: var(--surface); }'), styled('.card { flex: 1; }')],
   [
@@ -83,8 +87,10 @@ describe('the ratchet', () => {
     expect(scanText(COMPONENT, styled('p { color: #fff; }'))[0]).toEqual({ rule: 'colour', line: 3, what: '#fff' })
   })
   test('lets the kit draw its own parts and palettes keep their colours', () => {
-    const own = styled('.card { color: var(--text); }', '<button class="go">Go</button>')
+    const own = styled('.card { color: var(--text); }', '<input />')
     expect(scanText(KIT_COMPONENT, own)).toEqual([])
+    const pressed = styled('.go:hover { color: var(--text); }', '<button class="go">Go</button>')
+    expect([...rulesOf(KIT_COMPONENT, pressed)]).toEqual(['state', 'hand-made'])
     for (const path of [PALETTES[0]!, 'apps/desktop/src/lib/somewhere/src/brands.palette.ts'])
       expect(scanText(path, "export const ONE = '#4285f4'\n")).toEqual([])
     expect(PALETTES.filter((path) => !existsSync(join(ROOT, path)))).toEqual([])
@@ -97,6 +103,11 @@ describe('the ratchet', () => {
     expect(drawnIn(page, `${box}const go = \`<button>Go</button>\``)).toEqual(['hand-made'])
     expect(drawnIn(page, `${box}const name = \`<input type="text">\``)).toEqual(['hand-made'])
     expect(drawnIn('packages/markdown/src/tasks.ts', box)).toEqual(['hand-made'])
+  })
+  test('takes for a pressable only what answers both a hover and a press in the kit', () => {
+    expect(PRESSABLE).toContain('orden-press')
+    expect(PRESSABLE).not.toContain('orden-raise')
+    expect(Object.keys(count()).filter((one) => one.endsWith(' state'))).toEqual([])
   })
   test('scans the files, and says where a counted one draws its own and what to take instead', () => {
     const counted = Object.entries(count())

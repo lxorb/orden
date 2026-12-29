@@ -56,7 +56,7 @@
 {#if viewport.touch}
   <button
     type="button"
-    class="orden-field is-value clock"
+    class="orden-press orden-field is-value clock"
     class:empty={!shown}
     aria-label="{label}{shown ? `, ${shown}` : ''}"
     aria-haspopup="dialog"

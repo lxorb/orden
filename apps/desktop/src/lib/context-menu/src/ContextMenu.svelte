@@ -343,7 +343,7 @@
       <button
         class="orden-row"
         role="menuitem"
-        class:danger={item.danger}
+        class:is-warning={item.danger}
         class:red={item.red}
         class:is-lit={(level === 0 && index === menu.lit) || opened}
         disabled={item.disabled}
@@ -511,7 +511,7 @@
   .touch {
     z-index: var(--z-menu);
   }
-  .touch button.danger:not(:disabled) {
+  .touch button:global(.is-warning):not(:disabled) {
     color: var(--danger);
   }
   .touch hr {

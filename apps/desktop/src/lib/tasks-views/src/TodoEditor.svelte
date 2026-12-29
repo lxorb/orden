@@ -261,7 +261,7 @@
           <span class="word">{label}</span>
           <button
             type="button"
-            class="orden-press is-danger off"
+            class="orden-press orden-reach is-danger off"
             aria-label="Remove label {label}"
             title="Remove"
             onclick={() => dropLabel(label)}
@@ -322,7 +322,7 @@
             <span class="words">{one.title}</span>
             <button
               type="button"
-              class="orden-press is-danger off"
+              class="orden-press orden-reach is-danger off"
               aria-label="Remove subtask"
               title="Remove"
               onclick={() => dropSubtask(one.id)}

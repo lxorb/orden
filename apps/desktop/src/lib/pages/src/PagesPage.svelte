@@ -187,7 +187,7 @@
   {/if}
   {#each links as link, index (index)}
     <span
-      class="link"
+      class="orden-press link"
       class:live={following}
       class:is-link={following}
       data-url={link.url}
