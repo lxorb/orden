@@ -1,7 +1,7 @@
 import { type DialogAnswer, EVERYWHERE, type Into, type Reach } from '@orden/contracts'
 import { hostsReadFor, shownHost } from '@orden/scan/web-address'
 import { escapeAll } from '@orden/markdown/html'
-import { bareOf, isNumbered, leadOf } from '@orden/markdown/lead'
+import { bareOf, isHeading, isNumbered, leadOf } from '@orden/markdown/lead'
 import { decoded, quietly } from '../../platform/src/api'
 import {
   assetWithin,
@@ -126,19 +126,37 @@ interface Look {
   halo?: string
 }
 const SMALLEST_FIT = 4
+const WORDS_LINE = 1.55
+function asOnPlane(text: string): string {
+  const lines = text.split('\n')
+  const parts = (line = '') => !!line.trim() && !isHeading(line)
+  const shown = lines.filter(
+    (line, at) =>
+      line.trim() ||
+      (parts(lines[at + 1]) &&
+        !leadOf(lines[at + 1] ?? '').marker &&
+        parts(lines.slice(0, at).findLast((one) => one.trim()))),
+  )
+  return shown.join('\n')
+}
 function plainCard(text: string, box: Box, palette: Palette, look: Look = {}): string {
   let size = look.size ?? CARD_FONT
-  const step = (at: number) => (LINE / CARD_FONT) * at
-  const rows = (at: number) => Math.floor((box.height - 12) / step(at))
-  while (look.fit && size > SMALLEST_FIT && fitted(text, box.width, size).length > rows(size)) size -= 0.5
-  const lines = fitted(text, box.width, size).slice(0, look.whole ? undefined : rows(size))
-  if (!lines.length) return ''
   const edge = look.halo ? 6 : 12
+  const said = look.whole ? asOnPlane(text) : text
+  const wide = box.width + 24 - 2 * edge
+  const rows = (at: number) => Math.floor((box.height - 12) / ((LINE / CARD_FONT) * at))
+  while (look.fit && size > SMALLEST_FIT && fitted(said, wide, size).length > rows(size)) size -= 0.5
+  const lines = fitted(said, wide, size).slice(0, look.whole ? undefined : rows(size))
+  if (!lines.length) return ''
+  const own = WORDS_LINE * size
+  const step = look.whole
+    ? Math.min(own, (box.height - 10 - own) / Math.max(1, lines.length - 1))
+    : (LINE / CARD_FONT) * size
   const x =
     look.align === 'center' ? box.x + box.width / 2 : look.align === 'right' ? box.x + box.width - edge : box.x + edge
   const anchor = look.align === 'center' ? ' text-anchor="middle"' : look.align === 'right' ? ' text-anchor="end"' : ''
   const spans = lines
-    .map((line, index) => `<tspan x="${x}" y="${box.y + 7 + size + index * step(size)}">${escapeAll(line)}</tspan>`)
+    .map((line, index) => `<tspan x="${x}" y="${box.y + 7 + size + index * step}">${escapeAll(line)}</tspan>`)
     .join('')
   const halo = look.halo ? ` paint-order="stroke" stroke="${look.halo}" stroke-width="3" stroke-linejoin="round"` : ''
   return `<text font-size="${size}"${anchor} fill="${look.colour ?? palette.text ?? '#111'}"${halo} class="words">${spans}</text>`
