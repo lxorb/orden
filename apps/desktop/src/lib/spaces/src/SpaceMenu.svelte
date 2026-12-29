@@ -52,7 +52,9 @@
 <div class="catch orden-scrim is-clear" onclick={close} onpointerdown={spendClick} out:letGo></div>
 
 <div
-  class="orden-layer spaces"
+  class="spaces"
+  class:orden-screen={phone}
+  class:orden-layer={!phone}
   data-spaces-open
   role="menu"
   aria-label="Spaces"
@@ -128,11 +130,6 @@
     z-index: var(--z-sheet);
     max-height: 80%;
     padding: var(--space-2) var(--space-2) var(--space-4);
-    border: none;
-    border-top: 1px solid var(--line-strong);
-    border-bottom: var(--edge-bottom) solid var(--surface);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    background: var(--surface);
     box-shadow: none;
   }
   :global([data-device='phone']) .catch {
@@ -148,8 +145,6 @@
     background: var(--line-strong);
   }
   .catch {
-    position: fixed;
-    inset: 0;
     z-index: calc(var(--z-popover) - 1);
   }
   .held {

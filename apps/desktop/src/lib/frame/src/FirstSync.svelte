@@ -9,7 +9,13 @@
 </script>
 
 {#if holding}
-  <div class="arriving" data-covers="all" transition:fade={{ duration: dur(190) }} role="status" aria-live="polite">
+  <div
+    class="orden-full arriving"
+    data-covers="all"
+    transition:fade={{ duration: dur(190) }}
+    role="status"
+    aria-live="polite"
+  >
     <div class="mark">{initial}</div>
 
     <div class="line">
@@ -28,8 +34,6 @@
 
 <style>
   .arriving {
-    position: fixed;
-    inset: 0;
     z-index: var(--z-cover);
     display: flex;
     flex-direction: column;

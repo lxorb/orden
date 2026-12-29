@@ -68,8 +68,7 @@
   }
   .sheet {
     position: fixed;
-    inset-inline: 0;
-    bottom: var(--keyboard);
+    inset: auto var(--inset-right) var(--keyboard) var(--inset-left);
     z-index: var(--z-sheet);
     max-width: 640px;
     max-height: min(80%, calc(100% - var(--keyboard) - var(--inset-top) - var(--space-2)));

@@ -53,7 +53,7 @@
   }
   .sheet {
     --screen-width: var(--screen-list);
-    --screen-bottom: var(--touch-bottom);
+    --screen-bottom: var(--space-4);
     z-index: var(--z-screen);
   }
   :global(:root:not([data-touch])) .sheet {

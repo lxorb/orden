@@ -90,7 +90,7 @@
   .reload {
     position: fixed;
     inset-block-end: calc(var(--space-4) + var(--inset-bottom));
-    inset-inline: 0;
+    inset-inline: var(--inset-left) var(--inset-right);
     z-index: var(--z-notice);
     display: flex;
     justify-content: center;

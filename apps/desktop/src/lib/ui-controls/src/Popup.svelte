@@ -33,7 +33,7 @@
   ></div>
   <div
     {...rest}
-    class="sheet"
+    class="orden-screen sheet"
     class:rows
     data-covers
     bind:this={node}
@@ -70,17 +70,10 @@
     --scrim-blur: 2px;
   }
   .sheet {
-    position: fixed;
-    inset-inline: 0;
-    bottom: var(--keyboard);
+    --screen-bottom: var(--space-4);
     z-index: var(--z-menu);
     display: flex;
     flex-direction: column;
-    padding-bottom: var(--touch-bottom);
-    background: var(--surface);
-    border-top: 1px solid var(--line-strong);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    box-shadow: var(--shadow-lg);
   }
   .sheet.rows {
     max-height: min(70dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));

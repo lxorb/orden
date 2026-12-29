@@ -306,6 +306,7 @@ def a_note_leaves_as_markdown_pdf_and_print() -> None:
     page.leaves("[data-share-tab]", "the Share sheet once the export started")
     shares("[data-export-out=pdf]")
     PHONE.stands("pdf sheet", "[data-pdf-go]")
+    PHONE.in_shapes("pdf sheet", {"phone-across": phone_kit.SHAPES["phone-across"]}, lambda shape: PHONE.look("pdf sheet", shape))
     page.press("[data-pdf-go]")
     if prints("print-pdf"):
         pressed = PHONE.pressed_on_screen
@@ -330,6 +331,33 @@ def a_tablet_opens_its_sides() -> None:
                 page.press(f"[data-side-toggle={side}]")
                 page.wait_for(f"({opened}) === {json.dumps(turn)}", f"{shape}: a press on the {side} sidebar's button", 15)
     PHONE.in_shapes("sides", {"tablet-across": phone_kit.SHAPES["tablet-across"]}, each)
+ENDS = """((shown) => {
+  const strip = innerHeight - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inset-bottom'))
+  return [...document.querySelector(shown).querySelectorAll('*')].filter((one) => {
+    const { overflowY, paddingBottom } = getComputedStyle(one)
+    return /auto|scroll/.test(overflowY) && one.getBoundingClientRect().bottom - parseFloat(paddingBottom) > strip + 1
+  }).map((one) => String(one.classList[0]))
+})"""
+def pages_end_beside_and_above_the_bar() -> None:
+    heron()
+    def each(shape: str) -> None:
+        page = PHONE.page
+        for name, opened, shut, shown in (
+            ("history", "window.ordenApp.settings.historyOpen = true", "window.ordenApp.settings.historyOpen = false", "[aria-label='Version history']"),
+            ("links", f"{WS}.showRight('links')", f"{WS}.closeRight()", ".panels.right.open"),
+            ("menu", "document.querySelector('[data-phone-more]').click()", "document.querySelector('[role=menu]').previousElementSibling.click()", "[role=menu]"),
+        ):
+            page.evaluate(f"void ({opened})")
+            page.shows(shown, name)
+            page.wait_for(f"!document.querySelector({json.dumps(shown)}).getAnimations().length", f"{name} standing still", 20)
+            PHONE.look(name, shape)
+            low = page.evaluate(f"{ENDS}({json.dumps(shown)})")
+            check(not low, f"{name} {shape} ends under the bar below: {low}")
+            PHONE.shot(f"{name}-{shape}")
+            page.evaluate(f"void ({shut})")
+            page.leaves(shown, name)
+    each("upright")
+    PHONE.in_shapes("pages", {"phone-across": phone_kit.SHAPES["phone-across"]}, each)
 INKED = """(() => {
   const sheet = document.querySelector('.pages .sheet canvas.there')
   if (!sheet) return false
@@ -491,6 +519,7 @@ def steps(worker: harness.Worker) -> None:
     ):
         PHONE.step(step)
     PHONE.step(PHONE.shaped, "note", kept, heron)
+    PHONE.step(pages_end_beside_and_above_the_bar)
     PHONE.step(a_tablet_opens_its_sides)
     PHONE.step(an_old_engine_opens_a_pdf)
     if phone_kit.NIGHT:

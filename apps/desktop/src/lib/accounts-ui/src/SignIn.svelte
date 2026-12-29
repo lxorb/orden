@@ -175,7 +175,4 @@
     color: var(--danger);
     text-align: center;
   }
-  :global([data-touch]) .panel {
-    padding-bottom: max(var(--space-5), calc(var(--space-5) + var(--inset-bottom) - var(--keyboard)));
-  }
 </style>

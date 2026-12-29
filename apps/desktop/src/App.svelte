@@ -964,6 +964,8 @@
     min-width: 0;
     min-height: 0;
     display: flex;
+    border: solid var(--bg);
+    border-width: 0 var(--inset-right) 0 var(--inset-left);
   }
   .panes {
     position: relative;
@@ -1031,10 +1033,10 @@
   }
   main.fabbed .notices:has(> :global(*)),
   main.added .notices:has(> :global(*)) {
-    padding-inline-end: calc(max(var(--space-4), var(--inset-right)) + var(--touch-row) + var(--space-2));
+    padding-inline-end: calc(var(--space-4) + var(--inset-right) + var(--touch-row) + var(--space-2));
   }
   main.full .panes {
-    padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
+    padding: var(--inset-top) 0 var(--inset-bottom);
   }
   main.flush,
   :global([data-touch]) main {
@@ -1053,7 +1055,7 @@
   }
   .fab {
     position: absolute;
-    inset-inline-end: max(var(--space-4), var(--inset-right));
+    inset-inline-end: var(--space-4);
     bottom: calc(var(--space-4) + max(var(--inset-bottom), var(--tools-bottom, 0px)));
     z-index: var(--z-float);
     width: var(--touch-row);
@@ -1081,6 +1083,9 @@
   }
   :global([data-touch]) .panels {
     padding-inline-start: var(--inset-left);
+  }
+  :global([data-touch]) .panels.right {
+    padding: 0 0 var(--inset-bottom);
   }
   :global([data-drawer]) .panels {
     position: fixed;
@@ -1130,6 +1135,7 @@
   :global([data-drawer]) .panels.right {
     inset-block: 0;
     inset-inline: auto 0;
+    padding-inline-end: var(--inset-right);
     transform: translateX(100%);
   }
   :global([data-drawer]) .panels.right.open {

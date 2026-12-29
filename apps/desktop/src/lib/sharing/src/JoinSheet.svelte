@@ -124,7 +124,4 @@
     grid-template-columns: 1fr 1fr;
     gap: var(--space-2);
   }
-  :global([data-touch]) .panel {
-    padding-bottom: max(var(--space-5), calc(var(--space-5) + var(--inset-bottom) - var(--keyboard)));
-  }
 </style>

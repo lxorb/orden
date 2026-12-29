@@ -159,7 +159,7 @@
   <div
     class="picker orden-host"
     class:orden-layer={place !== null}
-    class:orden-screen={place === null && !viewport.touch}
+    class:orden-screen={place === null}
     class:sheet={viewport.touch}
     class:above={place?.above}
     data-seeing={seeing}
@@ -475,17 +475,9 @@
     opacity: 0.4;
   }
   .sheet {
-    top: auto;
-    left: 0;
-    right: 0;
-    bottom: var(--keyboard);
+    --screen-bottom: var(--space-4);
     width: 100%;
     max-height: min(80dvh, calc(100dvh - var(--keyboard) - var(--space-5)));
-    padding-bottom: var(--touch-bottom);
-    border-top: 1px solid var(--line-strong);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    background: var(--surface);
-    box-shadow: var(--shadow-lg);
   }
   .grip {
     flex: none;

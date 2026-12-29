@@ -431,8 +431,8 @@
   }
   .picked {
     position: fixed;
-    left: var(--space-4);
-    right: var(--space-4);
+    left: calc(var(--space-4) + var(--inset-left));
+    right: calc(var(--space-4) + var(--inset-right));
     bottom: calc(var(--inset-bottom) + var(--touch-row) + var(--space-5));
     z-index: var(--z-raised);
     display: flex;

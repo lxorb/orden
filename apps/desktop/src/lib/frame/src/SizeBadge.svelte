@@ -37,7 +37,7 @@
 <style>
   .size {
     position: fixed;
-    top: calc(var(--titlebar-height) + var(--space-4));
+    top: calc(var(--inset-top) + var(--titlebar-height) + var(--space-4));
     left: 50%;
     translate: -50% 0;
     z-index: var(--z-notice);

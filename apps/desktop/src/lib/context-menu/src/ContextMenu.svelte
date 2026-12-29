@@ -293,6 +293,7 @@
     class="orden-layer orden-host menu"
     class:touch={viewport.touch}
     class:sheet
+    class:orden-screen={sheet}
     class:above
     style:left={sheet ? undefined : `${position.x}px`}
     style:top={sheet ? undefined : `${position.y}px`}
@@ -532,18 +533,9 @@
     transform-origin: bottom center;
   }
   .sheet {
-    top: auto;
-    left: 0;
-    right: 0;
-    bottom: var(--keyboard);
     min-width: 0;
-    display: flex;
-    flex-direction: column;
     max-height: min(72dvh, calc(100dvh - var(--keyboard) - var(--space-5)));
-    padding: 0 0 var(--touch-bottom);
-    border: none;
-    border-top: 1px solid var(--line-strong);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding: 0 0 var(--space-4);
     box-shadow: none;
   }
   .grip {
@@ -562,8 +554,7 @@
   .sheet .rows {
     flex: 1;
     min-height: 0;
-    padding: var(--space-1) max(var(--space-2), var(--inset-right)) var(--space-2)
-      max(var(--space-2), var(--inset-left));
+    padding: var(--space-1) var(--space-2) var(--space-2);
     overflow-y: auto;
     overscroll-behavior: contain;
   }

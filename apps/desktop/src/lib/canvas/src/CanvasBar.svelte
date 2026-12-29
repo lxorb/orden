@@ -367,14 +367,14 @@
     animation: none;
   }
   .cluster.left {
-    --pads: var(--space-1) var(--space-1) var(--space-1) calc(var(--space-1) + var(--inset-left, 0px));
+    --pads: var(--space-1);
     --edges: 1px 1px 1px 0;
     --corners: 0 var(--radius-md) var(--radius-md) 0;
     left: 0;
     flex-direction: row-reverse;
   }
   .cluster.right {
-    --pads: var(--space-1) calc(var(--space-1) + var(--inset-right, 0px)) var(--space-1) var(--space-1);
+    --pads: var(--space-1);
     --edges: 1px 0 1px 1px;
     --corners: var(--radius-md) 0 0 var(--radius-md);
     right: 0;

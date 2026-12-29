@@ -39,7 +39,7 @@
   }
   .over {
     position: fixed;
-    inset: calc(var(--inset-top) + var(--touch-row)) 0 auto;
+    inset: calc(var(--inset-top) + var(--touch-row)) var(--inset-right) auto var(--inset-left);
     z-index: var(--z-notice);
   }
   .failed .line {

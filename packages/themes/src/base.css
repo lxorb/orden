@@ -281,13 +281,9 @@ select option {
   color: var(--text);
 }
 #write {
-  --page-start: max(var(--space-5), var(--inset-left));
-  --page-end: max(var(--space-5), var(--inset-right));
   max-width: var(--measure);
   margin: 0 auto;
   padding: var(--space-7) var(--space-5) 45vh;
-  padding-inline-start: var(--page-start);
-  padding-inline-end: var(--page-end);
   font-family: var(--font-content);
   font-size: var(--text-content);
   line-height: var(--leading-content);
@@ -512,6 +508,12 @@ select option {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+.orden-full {
+  position: fixed;
+  inset: 0;
+  border: solid transparent;
+  border-width: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
+}
 .orden-layer {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -538,6 +540,8 @@ select option {
   width: 100%;
   max-height: min(88dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));
   padding-bottom: var(--screen-bottom, 0px);
+  border-width: 1px var(--inset-right) max(0px, calc(var(--inset-bottom) - var(--keyboard))) var(--inset-left);
+  border-color: var(--line-strong) var(--surface) var(--surface);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 .orden-ask {
@@ -626,9 +630,6 @@ select option {
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
-}
-[data-touch] .orden-screen.orden-asking {
-  padding-bottom: var(--touch-bottom);
 }
 [data-touch] .orden-asking :where(.title, input:not([type='checkbox']), textarea) {
   font-size: var(--touch-text);
@@ -2346,7 +2347,7 @@ select:focus-visible,
     max-width: calc(100% + max(0px, (100cqi - 100%) / 2 - var(--space-5)));
   }
   #write > .reading-table {
-    --column: calc(min(var(--measure), 100cqi) - var(--page-start) - var(--page-end));
+    --column: calc(min(var(--measure), 100cqi) - 2 * var(--space-5));
     --past: calc(var(--column) + max(0px, (100cqi - var(--column)) / 2 - var(--space-5)) - 100%);
     position: relative;
     max-width: calc(100% + 2 * max(0px, (100cqi - 100%) / 2 - var(--space-5)));

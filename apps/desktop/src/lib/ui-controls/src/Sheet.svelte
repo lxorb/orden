@@ -202,9 +202,6 @@
   .sheet :global(input.field:focus) {
     border-color: var(--accent);
   }
-  :global([data-touch]) .body {
-    padding-bottom: var(--touch-bottom);
-  }
   :global([data-touch]) .shut {
     margin-inline-end: calc(-1 * var(--space-2));
   }

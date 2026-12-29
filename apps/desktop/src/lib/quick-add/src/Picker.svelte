@@ -92,8 +92,6 @@
 
 <style>
   .catch {
-    position: fixed;
-    inset: 0;
     z-index: calc(var(--z-menu) - 1);
   }
   .picker {

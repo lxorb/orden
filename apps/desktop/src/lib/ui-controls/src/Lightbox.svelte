@@ -79,7 +79,7 @@
 
 {#if picture}
   <div
-    class="lightbox"
+    class="orden-full lightbox"
     class:actual
     data-covers="all"
     data-lands
@@ -146,8 +146,6 @@
 
 <style>
   .lightbox {
-    position: fixed;
-    inset: 0;
     z-index: var(--z-lightbox);
     background: color-mix(in srgb, var(--bg) 88%, transparent);
     -webkit-backdrop-filter: blur(6px);
@@ -226,7 +224,7 @@
   }
   .bar {
     position: absolute;
-    top: calc(var(--space-3) + var(--inset-top));
+    top: var(--space-3);
     right: var(--space-3);
     display: flex;
     align-items: center;

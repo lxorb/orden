@@ -3,7 +3,7 @@
   import { cubicOut } from 'svelte/easing'
   import { FileMark, SpaceMark } from '../../marks/src/api'
   import { rank } from '../../matching/src/api'
-  import { layer, selectAll } from '../../ui-kit/src/api'
+  import { layer, popupRoom, selectAll } from '../../ui-kit/src/api'
   import { LAYER, scale } from '../../platform/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import { trap } from '../../ui-controls/src/api'
@@ -21,7 +21,6 @@
   const MOST_SHOWN = 8
   const WIDTH = 288
   const GAP = 6
-  const EDGE = 8
   // svelte-ignore state_referenced_locally
   const title = tab.kind === 'web' ? webPages().of(tab.id).title : undefined
   // svelte-ignore state_referenced_locally
@@ -36,9 +35,10 @@
   const matches = $derived(choosing ? rank(query.trim(), places, (one) => one.label).slice(0, MOST_SHOWN) : [])
   const at = $derived.by(() => {
     const left = anchor ? anchor.left : (innerWidth - WIDTH) / 2
+    const room = popupRoom()
     return {
       top: anchor ? anchor.bottom + GAP : 64,
-      left: Math.max(EDGE, Math.min(left, innerWidth - WIDTH - EDGE)),
+      left: Math.max(room.left, Math.min(left, room.right - WIDTH)),
     }
   })
   let bubble = $state<HTMLElement>()

@@ -462,7 +462,4 @@
     background: var(--surface-2);
     color: var(--text-strong);
   }
-  :global([data-touch]) .sheet {
-    padding-bottom: var(--touch-bottom);
-  }
 </style>

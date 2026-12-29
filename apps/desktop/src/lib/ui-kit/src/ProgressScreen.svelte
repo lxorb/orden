@@ -4,7 +4,7 @@
   const { label, share, said, top }: { label: string; share: number; said: string; top: Snippet } = $props()
 </script>
 
-<div class="screen" data-covers="all">
+<div class="orden-full screen" data-covers="all">
   <header>
     <div class="drag" data-tauri-drag-region></div>
     {@render top()}
@@ -27,8 +27,6 @@
 
 <style>
   .screen {
-    position: fixed;
-    inset: 0;
     z-index: var(--z-cover);
     display: flex;
     flex-direction: column;

@@ -173,6 +173,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          pre-emulator-launch-script: sed -i 's/^hw.mainKeys.*/hw.mainKeys=no/' ~/.android/avd/test.avd/config.ini
           script: ORDEN_PHONE_NIGHT=${{ inputs.night }} python3 apps/desktop/test/e2e/${{ matrix.app }}-phone.py
 
       - name: What was measured is within the app's budgets
@@ -189,7 +190,7 @@ jobs:
           path: apps/desktop/test/e2e/shots/${{ matrix.app }}-phone/
 
       - name: Back on Android 16, which handles it in a new way
-        if: ${{ !cancelled() && matrix.app == 'notes' }}
+        if: matrix.app == 'notes'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 36

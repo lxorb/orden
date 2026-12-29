@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { relative } from 'node:path'
+import { relative, resolve } from 'node:path'
 import { type AST, parse } from 'svelte/compiler'
 import { expect, test } from 'vitest'
 import { SOURCE, svelte, walk } from './files'
@@ -161,6 +161,68 @@ test('every layer of the window is in the registry of what covers a native web p
       .map(({ element }) => `${name} .${classes(element).join('.')}`)
   })
   expect(uncovered).toEqual([])
+})
+const SIDES = ['top', 'right', 'bottom', 'left'] as const
+const CLEAR_WITHIN: Record<string, string> = {
+  'App.svelte .panels': 'the sidebar in it pads itself above and below',
+  'lib/onboarding/src/Guide.svelte .guide': 'never on touch, where setup shows one step without a tour',
+  'lib/onboarding/src/Setup.svelte .setup': 'its ground is a picture, Screen.svelte pads what stands on it',
+  'lib/overview/src/Overview.svelte .top': 'centred on the row of the tabs, which is measured',
+  'lib/phone/src/TabGrid.svelte .grid-sheet': 'its cards scroll under the bars, they and its bar pad themselves',
+  'lib/sign-in/src/SignInScreen.svelte .first': 'its ground is a picture, Screen.svelte pads what stands on it',
+}
+const NESTED = '(?:[^()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))'
+const LEGS = new RegExp(`(?:[^\\s()]|\\(${NESTED}*\\))+`, 'g')
+const rulesIn = (style: string) =>
+  [...style.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selector = '', body = '']) =>
+    selector
+      .replace(new RegExp(`:(?:has|not|is|where)\\(${NESTED}*\\)`, 'g'), '')
+      .split(',')
+      .map((one) => one.replace(/^.*[\s>+~](?=\S+\s*$)/s, '').trim())
+      .map((last) => ({
+        tag: /^[a-z][\w-]*/.exec(last)?.[0],
+        named: [...last.matchAll(/\.([\w-]+)/g)].map(([, one = '']) => one),
+        said: body.split(';').map((line) => line.split(/:([^]*)/).map((part) => part.trim())),
+      }))
+      .filter(({ tag, named }) => tag ?? named.length),
+  )
+function edgesIn([property = '', value = '']: string[]): [string, string][] {
+  const ends = { inline: ['left', 'right'], block: ['top', 'bottom'] }
+  const axis = /^inset-(inline|block)$/.exec(property)?.[1] as keyof typeof ends | undefined
+  const sides = property === 'inset' ? SIDES : axis ? ends[axis] : []
+  const legs = value.match(LEGS) ?? []
+  if (sides.length) return sides.map((side, at) => [side, legs[at] ?? legs[at - 2] ?? legs[0] ?? ''])
+  const [, along, end] = /^inset-(inline|block)-(start|end)$/.exec(property) ?? []
+  const side = along ? ends[along as 'inline' | 'block'][end === 'start' ? 0 : 1] : property
+  return SIDES.filter((one) => one === side).map((one) => [one, value])
+}
+const shared = rulesIn(readFileSync(resolve(SOURCE, '../../../packages/themes/src/base.css'), 'utf8'))
+function underBars({ name, style, elements }: ReturnType<typeof component>): string[] {
+  const rules = [...shared, ...rulesIn(style)]
+  return elements.flatMap(({ element }) => {
+    const own = classes(element).filter(Boolean)
+    const said = rules
+      .filter(({ tag, named }) => (!tag || tag === element.name) && named.every((one) => own.includes(one)))
+      .flatMap((one) => one.said)
+    const fixed = said.some(([property, value]) => property === 'position' && value === 'fixed')
+    const nodes = 'fragment' in element ? element.fragment.nodes : []
+    const empty = !control(element) && nodes.every((one) => one.type === 'Text' && !one.data.trim())
+    if (!fixed || empty || has(element, 'aria-hidden')) return []
+    const at = said.flatMap(edgesIn).filter(([, value]) => !/^auto$|%/.test(value))
+    if (at.every(([side, value]) => (side === 'top' || side === 'left') && value === '0')) return []
+    const bare = SIDES.filter(
+      (side) =>
+        at.some(([one]) => one === side) &&
+        !said.some(([, value = '']) => new RegExp(`--(?:inset|edge)-${side}`).test(value)),
+    )
+    return bare.length ? [`${name} .${own[0]} ${bare.join(' ')}`] : []
+  })
+}
+test('a layer fixed to an edge of the screen stands clear of the bars of the system there', () => {
+  const wrong = '<div class="one"><b>Close</b></div><style>.one { position: fixed; inset: auto 0 0 }</style>'
+  expect(underBars(component('one', wrong))).toEqual(['one .one right bottom left'])
+  const found = files.flatMap(underBars).map((one) => one.split(' ').slice(0, 2).join(' '))
+  expect([...new Set(found)].sort()).toEqual(Object.keys(CLEAR_WITHIN))
 })
 const UNREGISTERED: Record<string, string> = {
   'ai-sidebar/src/Conversation': 'the conversation itself, the words of a chat',

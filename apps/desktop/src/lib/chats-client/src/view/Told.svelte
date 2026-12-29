@@ -25,7 +25,7 @@
 <style>
   .told {
     position: fixed;
-    inset-inline: var(--space-4);
+    inset-inline: calc(var(--space-4) + var(--inset-left)) calc(var(--space-4) + var(--inset-right));
     bottom: calc(var(--keyboard, 0px) + var(--inset-bottom, 0px) + 88px);
     z-index: var(--z-bubble);
     display: grid;

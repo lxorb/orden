@@ -47,6 +47,6 @@
     outline: none;
   }
   :global([data-touch]) .picker {
-    padding-bottom: var(--touch-bottom);
+    padding-bottom: var(--space-4);
   }
 </style>

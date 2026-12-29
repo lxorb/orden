@@ -530,6 +530,6 @@
   }
   :global([data-touch]) ul {
     max-height: 60dvh;
-    padding-bottom: var(--touch-bottom);
+    padding-bottom: var(--space-4);
   }
 </style>

@@ -45,8 +45,9 @@ HIDDEN = """((selector, edge, whole) => {
   const said = `${selector} stands from ${Math.round(box.top)} to ${Math.round(box.bottom)}`
   if (box.bottom > edge + 2) return `${said}, under the keyboard that starts at ${Math.round(edge)}`
   if (!whole) return ''
-  const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inset-top')) || 0
+  const [top, right, left] = ['top', 'right', 'left'].map((side) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--inset-${side}`)) || 0)
   if (box.top < top - 1) return `${said}, over the top of the screen at ${Math.round(top)}`
+  if (box.left < left - 1 || box.right > innerWidth - right + 1) return `${selector} stands from ${Math.round(box.left)} to ${Math.round(box.right)} across, under a bar at the side`
   for (const down of [box.top + 4, box.bottom - 4]) {
     const hit = document.elementFromPoint(box.left + box.width / 2, down)
     if (!hit || !(one.contains(hit) || (hit.contains(one) && hit.closest('label, .digits, form')))) return `${said}, and at ${Math.round(down)} something else is drawn`
@@ -133,7 +134,10 @@ PROBE = """(() => {
     }
     return box.right > innerWidth + 1 || box.left < -1
   }).map(([el]) => named(el))
-  const strip = innerHeight - (parseFloat(style(document.documentElement).getPropertyValue('--inset-bottom')) || 0)
+  const inset = (side) => parseFloat(style(document.documentElement).getPropertyValue(`--inset-${side}`)) || 0
+  const strip = innerHeight - inset('bottom')
+  const beside = ({ left, right }) =>
+    (right > innerWidth - inset('right') + 1 && left > innerWidth / 2) || (left < inset('left') - 1 && right < innerWidth / 2)
   const probe = document.body.appendChild(document.createElement('span'))
   probe.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;font:16px/1 sans-serif'
   probe.textContent = 'Orden'
@@ -147,8 +151,8 @@ PROBE = """(() => {
       meet(first, second, 1) && !passes(one, other) && !passes(other, one)),
     overlapping: pairs(texts, (one, first, other, second) =>
       meet(first, second, 2) && lines.get(one).some((line) => lines.get(other).some((next) => meet(line, next, 2)))),
-    low: taps.map((el) => [el, whole(el)])
-      .filter(([, box]) => box.bottom <= innerHeight + 0.5 && (box.top + box.bottom) / 2 >= strip).map(([el]) => named(el)),
+    low: taps.map((el) => [el, cropped(el)])
+      .filter(([, box]) => beside(box) || (box.bottom <= innerHeight + 0.5 && (box.top + box.bottom) / 2 >= strip)).map(([el]) => named(el)),
     unnamed: taps.filter((el) => el.matches(NAMED) && !words(el) && !el.placeholder && !el.title && !el.labels?.length &&
       !el.getAttribute('aria-labelledby') && !el.querySelector('[aria-label], [alt], title')).map((el) => el.outerHTML.slice(0, 120)),
     clipped,
@@ -160,7 +164,7 @@ PROBE = """(() => {
 FAULTS = {
     "small": "small target",
     "crowded": "touch targets on each other",
-    "low": "target in the gesture strip",
+    "low": "target under the navigation bar",
     "unnamed": "unnamed control",
     "overlapping": "overlapping text",
     "clipped": "clipped text",
@@ -195,6 +199,7 @@ MIDDLE = """((selector) => {
 })"""
 WORN = "JSON.stringify([document.documentElement.dataset.theme, document.documentElement.style.getPropertyValue('--accent').trim()])"
 KEYBOARD = "(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard')) || 0)"
+BAR = "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--inset-bottom'))"
 say = harness.say
 def until(patience: float, ask: Callable[[], Any], gap: float = 0.5) -> Any:
     end = time.monotonic() + patience
@@ -414,7 +419,7 @@ class Phone:
     def look(self, name: str, shape: str = "") -> dict[str, Any]:
         self.page.evaluate(CALM)
         said = json.loads(self.page.evaluate(PROBE))
-        kinds = [kind for kind in FAULTS if not shape or kind in ("overlapping", "clipped", "wide")]
+        kinds = [kind for kind in FAULTS if not shape or kind in ("low", "overlapping", "clipped", "wide")]
         found = [(FAULTS[kind], one) for kind in kinds for one in said[kind]]
         found += [("header off the screen", one) for one in self.page.evaluate(f"({HEADS})()")]
         for kind, one in found:
@@ -615,19 +620,20 @@ class Phone:
     def above_keys(self, name: str, field: str, others: list[str], whole: bool = False) -> float:
         page = self.page
         page.evaluate(f"document.querySelector({json.dumps(field)})?.focus()")
-        top = keys_come(8)
-        if top is None:
+        if keys_come(8) is None:
             page.press(field)
-            top = keys_come(15)
-        if top is None:
-            raise SystemExit(f"{name}: the keyboard never came up")
+            if keys_come(15) is None:
+                raise SystemExit(f"{name}: the keyboard never came up")
+        def met() -> tuple[bool, float, float]:
+            hears, starts = page.evaluate(f"[innerHeight - {KEYBOARD}, {keys_top() or 0} / devicePixelRatio]")
+            return abs(hears - starts) <= 2, hears, starts
+        until(5, lambda: met()[0])
+        same, hears, edge = met()
+        self.check(same, f"{name}: the page takes the keyboard to start at {hears:.0f}, and it starts at {edge:.0f}")
         self.shot(name)
-        edge = top / page.evaluate("devicePixelRatio")
         for selector in [field, *others]:
             told = page.evaluate(f"{HIDDEN}({json.dumps(selector)}, {edge}, {json.dumps(whole)})")
             self.check(not told, f"{name}: {told}")
-        tall, heard = page.evaluate(f"[innerHeight, {KEYBOARD}]")
-        self.check(abs(heard - (tall - edge)) <= 2, f"{name}: the page hears {heard}px of keyboard, and {tall - edge:.0f}px are covered")
         return edge
     def in_every_shape(self, name: str, field: str, others: list[str], every: bool = False, tight: bool = False) -> None:
         def each(shape: str) -> None:
@@ -830,6 +836,8 @@ class Phone:
         adb("shell", "pm", "grant", self.package, "android.permission.POST_NOTIFICATIONS", check=False)
         self.front()
         self.reconnect()
+        adb("shell", "cmd", "overlay", "enable-exclusive", "--category", "com.android.internal.systemui.navbar.threebutton")
+        self.page.wait_for(f"{BAR} === 48", "the page hearing the navigation bar", 20)
     def run(self, steps: Callable[[harness.Worker], None], seed: Callable[[harness.Worker], None], passed: str) -> int:
         if why := self.missing():
             say(f"SKIPPED: {why}")

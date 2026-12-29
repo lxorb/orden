@@ -423,7 +423,7 @@
     margin: 0 0 var(--space-2);
   }
   :global([data-touch]) .quick {
-    padding-bottom: var(--touch-bottom);
+    padding-bottom: var(--space-4);
   }
   :global([data-touch]) textarea,
   :global([data-touch]) .said,

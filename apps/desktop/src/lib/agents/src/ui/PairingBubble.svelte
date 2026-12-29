@@ -42,8 +42,8 @@
 <style>
   .pairing {
     position: fixed;
-    top: calc(var(--titlebar-height) + var(--space-2));
-    inset-inline-end: var(--space-3);
+    top: calc(var(--inset-top) + var(--titlebar-height) + var(--space-2));
+    inset-inline-end: calc(var(--space-3) + var(--inset-right));
     z-index: var(--z-notice);
     width: min(20rem, calc(100vw - var(--space-6)));
     max-width: none;
