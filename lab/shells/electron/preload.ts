@@ -7,5 +7,8 @@ const bridge: Bridge = {
   hear: (listen) => {
     ipcRenderer.on('event', (_from, event) => listen(event))
   },
+  cursor: (listen) => {
+    ipcRenderer.on('cursor', (_from, id, cursor) => listen(id, cursor))
+  },
 }
 contextBridge.exposeInMainWorld('lab', bridge)

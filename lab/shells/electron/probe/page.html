@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Probe</title>
+<body style="margin: 0; background: #0a7a3c; color: #fff; font: 16px sans-serif">
+  <video id="film" src="../../../ui/samples/clip-h264-aac.mp4" autoplay loop muted width="320"></video>
+  <form><input id="field" /><textarea id="words"></textarea></form>
+  <div id="count"></div>
+  <div style="height: 3000px"></div>
+  <script>
+    const born = Math.random().toString(36).slice(2)
+    let count = 0
+    let seen = []
+    setInterval(() => (document.querySelector('#count').textContent = ++count), 50)
+    addEventListener('visibilitychange', () => seen.push(document.visibilityState), true)
+    for (const name of ['pause', 'emptied', 'playing']) film.addEventListener(name, () => seen.push(`film ${name}`))
+    const look = () => ({ born, origin: performance.timeOrigin, count, film: +film.currentTime.toFixed(2), paused: film.paused, field: field.value, top: scrollY, seen: seen.splice(0) })
+  </script>
+</body>

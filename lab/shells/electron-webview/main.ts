@@ -1,14 +1,14 @@
 import { guestPrefs, heldBy, hold, run } from '../electron/core.ts'
 
 run({
-  name: 'electron-webview',
-  patches: ['alert, confirm and prompt of a page are replaced by a preload that asks the interface'],
+  name: 'Electron, page as an element',
+  patches: ['Alert, confirm and prompt of a page are replaced by a script that asks the interface'],
   prefs: { webviewTag: true },
   clear: false,
   created: () => {},
   closed: () => {},
   place: () => {},
-  cover: () => {},
+  input: () => {},
   move: async () => false,
   opened: (shown) => {
     let next = ''

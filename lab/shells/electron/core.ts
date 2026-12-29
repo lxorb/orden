@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Act, Ask, HostEvent, Key, Page, PageId, WindowId } from '../../ui/host.ts'
 import { serve } from './serve.ts'
-import type { Calls, Place, Words } from './wire.ts'
+import type { Calls, Input, Place, Words } from './wire.ts'
 
 export interface Shown {
   id: WindowId
@@ -33,7 +33,7 @@ export interface Kind {
   move(held: Held, to: Shown): Promise<boolean>
   opened(shown: Shown): void
   place(shown: Shown, places: Place[]): void
-  cover(shown: Shown, covered: boolean): void
+  input(held: Held, input: Input): void
 }
 
 const own = import.meta.dirname
@@ -377,7 +377,11 @@ export function run(kind: Kind): void {
       if (!id) from.ui.webContents.focus()
     },
     place: (from, places) => kind.place(from, places),
-    cover: (from, covered) => kind.cover(from, covered),
+    input: (_from, id, said) => {
+      const held = pages.get(id)
+      if (held) kind.input(held, said)
+    },
+    ground: (from, colour) => from.window.setBackgroundColor(colour),
   }
   const by = (contents: WebContents) => [...shown.values()].find((one) => one.ui.webContents === contents)
   ipcMain.handle('call', (event, name: keyof Calls, ...said: unknown[]) => {
