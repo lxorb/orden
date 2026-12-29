@@ -32,7 +32,8 @@ vi.mock('../../modes/src/api', () => ({
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
-    embedNote: (name: string) => Promise.resolve({ path: `/s/Work/${name}.md`, content: name }),
+    embedNote: (name: string) =>
+      Promise.resolve({ path: `/s/Work/${name}.md`, text: `${name} \`[@Mira](orden://person/ab-12)\`` }),
     relativeTarget: () => '../Q1: costs/Why?.md',
     spaceRead: () => Promise.resolve(),
   },
@@ -95,14 +96,14 @@ describe('the render options for the open note', () => {
       '/space/Notes/R&D.png',
     )
   })
-  test('leave out a note embedded for a reach when its file really lies outside that reach', async () => {
+  test('leave out a note embedded for a reach when its file really lies outside that reach, and write no id of another', async () => {
     world.active = open('/s/Work/Plan.md')
     lands.set('/s/Work/Linked.md', '/s/Home/Secret.md')
     try {
       const { readNote } = await renderOptions(openTarget(), (path) => path.startsWith('/s/Work/'))
       expect([await readNote?.('Linked'), await readNote?.('Own')]).toEqual([
         null,
-        expect.objectContaining({ path: '/s/Work/Own.md' }),
+        { path: '/s/Work/Own.md', text: 'Own `@Mira`' },
       ])
     } finally {
       lands.clear()

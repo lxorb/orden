@@ -62,7 +62,8 @@ export async function renderOptions(
     picturesWritten: (source: string) => picturesWrittenOut(source, from),
     readNote: async (name: string) => {
       const found = await links.embedNote(name, from)
-      return found?.path !== undefined && (await reachedAt(reach, found.path)) !== null ? found : null
+      if (found?.path === undefined || (await reachedAt(reach, found.path)) === null) return null
+      return { ...found, text: namesOnly(found.text) }
     },
     link: (link) => {
       const found = links.relativeTarget(link, from)
