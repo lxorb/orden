@@ -4,7 +4,6 @@ import { canWriteAt } from '../../sharing/src/api'
 import { busy, message, prompt } from '../../ui-kit/src/api'
 import { moveTargets } from '../../tree/src/api'
 import { storeBeside, workspace } from '../../workspace/src/api'
-import { macNotes, todoistAccount } from './api'
 import { importDocument } from './document'
 import { folderNameFor } from './folder-name'
 import { keepPictures } from './pandoc-pictures'
@@ -14,6 +13,7 @@ import { insideFolder, sourcesFrom, type Source } from './sources'
 import { safeName } from './names'
 import type { Rows } from './table'
 
+const macNotes = onceLoaded(() => import('./apple'))
 const running = onceLoaded(() => import('./run.svelte'))
 export type Stage = 'waiting' | 'reading' | 'ready'
 interface Read {
@@ -40,7 +40,7 @@ class Importing {
   noAccess = $state(false)
   private sources: Source[] = []
   private turn: object | null = null
-  readonly counts = $derived<Counts>(this.plan ? counts(this.plan) : { notes: 0, files: 0, folders: 0 })
+  readonly counts = $derived<Counts>(this.plan ? counts(this.plan) : { notes: 0, files: 0 })
   readonly spaceName = $derived(rootedAt(workspace.spaces, this.root)?.name ?? '')
   show() {
     void askSheet('import')
@@ -102,7 +102,7 @@ class Importing {
     if (!said) return
     await this.reading(
       async () => {
-        const todoist = await todoistAccount()
+        const todoist = await import('./todoist')
         return named(todoist.planOf(await todoist.readTodoistAccount(fetch, said, { completed })))
       },
       (error) => ({ said: message(error, 'Todoist could not be reached.') }),

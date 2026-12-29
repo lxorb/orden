@@ -506,7 +506,9 @@ test('an import has every reader before its turn', () => {
   const [read = '', sources] = ['read', 'sources'].map(
     (one) => files.find(({ name }) => name === `lib/import/src/${one}.ts`)?.text,
   )
-  const [before, ahead = ''] = read.split('export const readers = ')
-  const [first = '', after] = ahead.split('\nexport ')
-  expect(new Set([before, after, sources].flatMap(fetchedIn))).toEqual(new Set(fetchedIn(first)))
+  const [before, table = ''] = read.split('interface Importer ')
+  const [first = '', after] = table.split('\nexport async ')
+  expect(first).toContain('Object.values(IMPORTERS).map(({ load }) => load())')
+  const ahead = fetchedIn(first)
+  expect([before, after, sources].flatMap(fetchedIn).filter((part) => !ahead.includes(part))).toEqual([])
 })

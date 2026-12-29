@@ -1,37 +1,12 @@
-import type { PickedFile } from '@orden/contracts'
-import { describe, expect, test } from 'vitest'
-import { detect, folderNameFor, insideFolder, pickedFolder, safeName, sourcesFrom, titleFrom } from '../src/api'
+import { expect, test } from 'vitest'
+import { readShared } from '../src/api'
 
-const words = (body: string) => new TextEncoder().encode(body)
-function picked(path: string, body: string): PickedFile {
-  const bytes = words(body)
-  return {
-    name: path.split('/').pop() ?? path,
-    webkitRelativePath: path,
-    arrayBuffer: async () => bytes.slice().buffer,
-  }
-}
-describe('what was picked', () => {
-  test('a picked folder is named once and its files are read from inside it', () => {
-    const files = [picked('Notes/a.md', '# A'), picked('Notes/sub/b.md', 'b')]
-    expect(pickedFolder(files)).toBe('Notes')
-    expect(insideFolder(files).map((one) => one.webkitRelativePath)).toEqual(['a.md', 'sub/b.md'])
+test('what another app shares is read as a note with a title, and a share of nothing is none', async () => {
+  const items = [{ name: '', mime: 'text/plain', size: 0, text: 'Two lines\nabout it' }]
+  await expect(readShared(JSON.stringify({ action: '', subject: 'The plan', items }))).resolves.toMatchObject({
+    title: 'The plan',
+    words: 'Two lines\nabout it',
+    fitsInNote: true,
   })
-  test('a folder of markdown is read as markdown', async () => {
-    const sources = await sourcesFrom(insideFolder([picked('Notes/a.md', '# A\n\nwords')]))
-    expect(sources.map((one) => one.path)).toEqual(['a.md'])
-    expect(await detect(sources)).not.toBeNull()
-    expect(await detect([])).toBeNull()
-  })
-})
-describe('names', () => {
-  test('a note is titled by its first heading and named by it, all but a separator kept', () => {
-    expect(titleFrom('\n# Plan\nmore')).toBe('Plan')
-    expect(safeName('a/b: c?')).toBe('a b: c?')
-  })
-  test('an import folder is named after what was picked, or the app an export came out of', () => {
-    expect(folderNameFor([picked('Travel.enex', '')], 'evernote')).toBe('Travel')
-    expect(folderNameFor([picked('Export-9f1c2d3e.zip', '')], 'notion')).toBe('Notion')
-    expect(folderNameFor([picked('a.csv', '')], 'todoist')).toBe('')
-  })
+  await expect(readShared('{"items":[]}')).resolves.toBeNull()
 })

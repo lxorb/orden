@@ -48,21 +48,8 @@ export interface ImportPlan {
 export interface Counts {
   notes: number
   files: number
-  folders: number
 }
-export function counts(plan: ImportPlan): Counts {
-  const folders = new Set<string>()
-  let notes = 0
-  let files = 0
-  for (const one of plan.files) {
-    const at = one.path.lastIndexOf('/')
-    if (at > 0) for (const folder of everyFolder(one.path.slice(0, at))) folders.add(folder)
-    if (one.kind === 'note') notes += 1
-    else files += 1
-  }
-  return { notes, files, folders: folders.size }
-}
-function everyFolder(folder: string): string[] {
-  const parts = folder.split('/')
-  return parts.map((_part, index) => parts.slice(0, index + 1).join('/'))
+export function counts({ files }: ImportPlan): Counts {
+  const notes = files.filter((one) => one.kind === 'note').length
+  return { notes, files: files.length - notes }
 }

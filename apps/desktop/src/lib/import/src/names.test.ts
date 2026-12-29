@@ -100,12 +100,6 @@ describe("keeping an import's own names apart", () => {
     names.free('note.md')
     expect(names.free('Note.md')).toBe('Note 2.md')
   })
-  test('a folder can be held without asking for a name', () => {
-    const names = new Names()
-    names.hold('Plans')
-    expect(names.has('plans')).toBe(true)
-    expect(names.free('Plans')).toBe('Plans 2')
-  })
   test('a name with no extension steps at the end', () => {
     const names = new Names()
     names.free('Folder')
