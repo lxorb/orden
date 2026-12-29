@@ -134,6 +134,7 @@
       <div class="counts">
         {#each COUNTS as one (one.kind)}
           <button
+            class="orden-press"
             type="button"
             class:on={shown === one.kind}
             class:bad={one.kind === 'failed' && tally.failed > 0}
@@ -159,7 +160,7 @@
     {/if}
 
     {#if phase === 'done' && troubled}
-      <button type="button" class="ask" aria-expanded={asking} onclick={() => (asking = !asking)}>
+      <button type="button" class="orden-press ask" aria-expanded={asking} onclick={() => (asking = !asking)}>
         <span class="spark"><Icon icon={null} fallback={Sparkle} /></span>No worries, daddy AI can fix this
       </button>
       {#if asking && run}
@@ -320,11 +321,6 @@
     font: inherit;
     font-size: var(--text-sm);
     cursor: default;
-  }
-  @media (hover: hover) {
-    .counts button:hover {
-      background: var(--surface-2);
-    }
   }
   .counts button.on {
     background: var(--surface-3);

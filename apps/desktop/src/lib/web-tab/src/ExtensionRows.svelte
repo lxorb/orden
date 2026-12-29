@@ -20,7 +20,11 @@
 
 {#each extensions.list as one (one.id)}
   <div class="orden-setting extension">
-    <button class="name" aria-expanded={opened === one.id} onclick={() => (opened = opened === one.id ? null : one.id)}>
+    <button
+      class="orden-press name"
+      aria-expanded={opened === one.id}
+      onclick={() => (opened = opened === one.id ? null : one.id)}
+    >
       {#if one.picture}
         <img src={one.picture} alt="" draggable="false" />
       {:else}

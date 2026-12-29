@@ -116,7 +116,7 @@
       {#if parted && !typed}<hr class="orden-menu-line" />{/if}
       {#if head && !typed}
         <p class="head" role="none" oncontextmenu={(event) => aboutGroup(event, head)}>
-          <span>{head}</span><button class="all" tabindex="-1" onclick={() => hostPicker.chooseGroup(head)}
+          <span>{head}</span><button class="orden-press all" tabindex="-1" onclick={() => hostPicker.chooseGroup(head)}
             >Open all</button
           >
         </p>
@@ -203,10 +203,6 @@
   .head:hover .all,
   .all:focus-visible {
     opacity: 1;
-  }
-  .all:hover {
-    background: var(--surface-hover);
-    color: var(--text-strong);
   }
   button:focus-visible {
     outline-offset: -1px;

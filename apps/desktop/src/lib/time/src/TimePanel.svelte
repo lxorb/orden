@@ -50,7 +50,7 @@
       <div class="what">
         <button
           type="button"
-          class="name orden-one-line"
+          class="orden-text is-quiet name orden-one-line"
           aria-haspopup="listbox"
           aria-expanded={switching !== null}
           title="Change activity"
@@ -171,11 +171,6 @@
     text-align: start;
     cursor: default;
   }
-  @media (hover: hover) {
-    .name:hover {
-      color: color-mix(in srgb, var(--tint) 60%, var(--text-strong));
-    }
-  }
   .since {
     color: var(--muted);
     font-size: var(--text-xs);
@@ -191,11 +186,6 @@
   .stop {
     flex: none;
     border-radius: 50%;
-  }
-  @media (hover: hover) {
-    .stop:hover {
-      color: var(--danger);
-    }
   }
   .stop svg {
     width: 12px;

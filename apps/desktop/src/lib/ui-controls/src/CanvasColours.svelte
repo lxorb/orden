@@ -26,7 +26,7 @@
 {#snippet dot(value: string | null, name: string, css: string | undefined)}
   <button
     type="button"
-    class="dot"
+    class="orden-dot dot"
     class:bare={!css}
     class:on={colour === value}
     title={name}
@@ -43,7 +43,7 @@
   {#if wheel}
     <button
       type="button"
-      class="dot wheel"
+      class="orden-dot dot wheel"
       class:on={picking}
       title="Another colour"
       aria-label="Another colour"
@@ -93,14 +93,6 @@
     transition:
       scale var(--dur-fast) var(--ease-spring),
       box-shadow var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .dot:hover::after {
-      scale: 1.12;
-    }
-  }
-  .dot:active::after {
-    scale: 1.04;
   }
   .dot.on::after {
     box-shadow:

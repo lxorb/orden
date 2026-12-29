@@ -17,6 +17,7 @@
   <div class="orden-segmented">
     {#each WAYS as one (one.area)}
       <button
+        class="orden-press"
         type="button"
         class:on={area === one.area}
         title={one.title}

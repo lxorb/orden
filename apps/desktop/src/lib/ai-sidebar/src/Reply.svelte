@@ -177,7 +177,7 @@
     <div class="sources">
       {#each cited as one (one.path)}
         <button
-          class="source is-link orden-one-line"
+          class="orden-press source is-link orden-one-line"
           title={shownPath(one.path)}
           onclick={(event) => void openAt(one, event)}>{one.name}</button
         >
@@ -267,12 +267,6 @@
     transition:
       border-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .source:hover {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
   }
   .acts {
     gap: 0;

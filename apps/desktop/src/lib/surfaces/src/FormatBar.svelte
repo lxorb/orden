@@ -98,6 +98,7 @@
   key: string | null = null,
 )}
   <button
+    class="orden-press"
     {@attach shortcuts.tip(title, key)}
     aria-label={title}
     onpointerdown={keepFocus}
@@ -116,7 +117,7 @@
 
 {#snippet dot(colour: HighlightColour, on: boolean, act: () => void)}
   <button
-    class="swatch"
+    class="orden-dot swatch"
     class:on
     class:bare={colour.tone === null}
     title={colour.name}
@@ -227,12 +228,6 @@
     box-shadow: var(--ring-dot);
     transition: scale var(--dur-fast) var(--ease-spring);
   }
-  .swatch:hover::after {
-    scale: 1.14;
-  }
-  .swatch:active::after {
-    scale: 1.04;
-  }
   .swatch.on::after {
     box-shadow:
       var(--ring-dot),
@@ -248,10 +243,6 @@
       var(--ring-none),
       0 0 0 2px var(--surface-3),
       0 0 0 3px var(--accent);
-  }
-  .swatch:hover,
-  .swatch:active {
-    background: none;
   }
   :global([data-touch]) .swatch::after {
     width: 20px;

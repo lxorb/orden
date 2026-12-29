@@ -328,7 +328,7 @@
                 onfocusin={() => takeColumn(one.id)}
               >
                 <button
-                  class="spine"
+                  class="orden-press spine"
                   title={one.shown}
                   aria-label={one.shown}
                   aria-pressed={one.id === pane.activeTabId}
@@ -636,11 +636,6 @@
     max-height: 100%;
     writing-mode: vertical-rl;
     text-orientation: mixed;
-  }
-  @media (hover: hover) {
-    .spine:hover {
-      color: var(--text);
-    }
   }
   .column.is-active .spine {
     background: var(--content-ground, var(--bg));

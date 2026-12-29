@@ -41,7 +41,7 @@
 
 <div class="guest-corner" data-covers bind:this={corner}>
   <button
-    class="who"
+    class="orden-shade who"
     data-float
     title={name}
     aria-label={name}

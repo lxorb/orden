@@ -163,7 +163,7 @@
           style:width={away ? `${shelves.cell}px` : undefined}
         >
           <button
-            class="page"
+            class="orden-press orden-raise page"
             class:is-on={at + 1 === on}
             data-reorder={page.id}
             data-drop={over === at ? (above ? 'before' : 'after') : undefined}
@@ -187,7 +187,7 @@
     </ul>
 
     {#if store.canAdd}
-      <button class="add" onclick={() => add(null)}>
+      <button class="orden-press add" onclick={() => add(null)}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
         Add a page
       </button>
@@ -246,11 +246,6 @@
   .page.is-on {
     border-color: var(--accent);
     box-shadow: 0 0 0 1px var(--accent);
-  }
-  @media (hover: hover) {
-    .page:hover {
-      border-color: var(--line-strong);
-    }
   }
   .add {
     display: flex;

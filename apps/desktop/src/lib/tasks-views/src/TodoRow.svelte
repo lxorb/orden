@@ -73,7 +73,12 @@
         ><path pathLength="1" d="M3.8 8.3l2.7 2.7 5.6-6" /></svg
       >
     </label>
-    <button type="button" class="body" aria-expanded={open} onclick={(event) => rows.press(event, todo.id)}>
+    <button
+      type="button"
+      class="orden-press is-bare body"
+      aria-expanded={open}
+      onclick={(event) => rows.press(event, todo.id)}
+    >
       <span class="title">{todo.title}</span>
       {#if picked}<span class="orden-said">Selected</span>{/if}
       {#if todo.priority > 0 || todo.deadline !== null || todo.repeat !== null || todo.subtasks.length || (showLabels && todo.labels.length)}
@@ -324,12 +329,6 @@
       rotate: 6deg;
     }
   }
-  @media (hover: hover) {
-    .todo:hover {
-      border-color: var(--line-strong);
-      box-shadow: var(--shadow-sm);
-    }
-  }
   .todo.is-on {
     border-color: var(--line-strong);
   }
@@ -514,11 +513,5 @@
 
   .act .name {
     max-width: 8rem;
-  }
-  @media (hover: hover) {
-    .act:hover {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
   }
 </style>

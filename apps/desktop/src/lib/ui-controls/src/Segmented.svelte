@@ -35,6 +35,7 @@
   {#each options as one (one.value)}
     {@const on = value === one.value}
     <button
+      class="orden-press"
       type="button"
       role={tabs ? 'tab' : 'radio'}
       class:on

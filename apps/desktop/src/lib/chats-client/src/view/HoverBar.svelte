@@ -84,18 +84,6 @@
       background var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-spring);
   }
-  @media (hover: hover) {
-    .one:hover {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-    .emoji:hover {
-      transform: scale(1.15);
-    }
-  }
-  .one:active {
-    transform: scale(0.92);
-  }
   .emoji {
     font-size: 16px;
     line-height: 1;

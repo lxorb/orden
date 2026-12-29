@@ -54,7 +54,7 @@
           <span class="name" dir="auto">{nameOf(running.activity, 'Not set')}</span>
           <span class="since">Since {clock(running.start)}</span>
         </div>
-        <button type="button" class="stop" aria-label="Stop" data-track-stop onclick={() => time.stop()}>
+        <button type="button" class="orden-shade stop" aria-label="Stop" data-track-stop onclick={() => time.stop()}>
           <svg viewBox="0 0 13 13" aria-hidden="true"><path d={STOP_MARK} /></svg>
         </button>
         <span class="tick" role="timer" aria-label="Running for">{tickingText(now - running.start)}</span>
@@ -74,7 +74,7 @@
   {#each tiles as one (one.id)}
     <button
       type="button"
-      class="tile"
+      class="orden-press tile"
       class:on={running?.activity === one.id}
       style:--tint={tintOf(one.id)}
       aria-pressed={running?.activity === one.id}
@@ -87,14 +87,20 @@
       <span class="label" dir="auto">{one.name}</span>
     </button>
   {/each}
-  <button type="button" class="tile add" aria-label="Another activity" data-track-add onclick={() => (adding = true)}>
+  <button
+    type="button"
+    class="orden-press tile add"
+    aria-label="Another activity"
+    data-track-add
+    onclick={() => (adding = true)}
+  >
     <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
   </button>
 </div>
 
 <button
   type="button"
-  class="strip"
+  class="orden-press strip"
   aria-label="Today, {length(tracked)} tracked"
   data-track-today
   onclick={() => onday()}
@@ -241,9 +247,6 @@
     -webkit-tap-highlight-color: transparent;
     transition: transform var(--dur-fast) var(--ease-spring);
   }
-  .stop:active {
-    transform: scale(0.92);
-  }
   .stop svg {
     width: var(--touch-icon);
     height: var(--touch-icon);
@@ -293,9 +296,6 @@
     overflow-wrap: break-word;
     hyphens: auto;
     text-align: center;
-  }
-  .tile:active {
-    transform: scale(0.92);
   }
   .tile.on {
     background: color-mix(in srgb, var(--tint) 34%, var(--surface));
@@ -356,9 +356,6 @@
     font: inherit;
     font-size: var(--text-base);
     -webkit-tap-highlight-color: transparent;
-  }
-  .strip:active {
-    background: var(--surface-press);
   }
   .words {
     display: flex;

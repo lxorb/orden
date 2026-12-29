@@ -20,7 +20,7 @@
 {#if !viewport.typing}
   <div class="foot" data-phone-bar>
     {#if add && onadd}
-      <button type="button" class="add" aria-label={add} data-phone-add data-float onclick={onadd}>
+      <button type="button" class="orden-shade add" aria-label={add} data-phone-add data-float onclick={onadd}>
         <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
       </button>
     {/if}
@@ -29,7 +29,7 @@
         {#each tabs as tab (tab.id)}
           <button
             type="button"
-            class="tab"
+            class="orden-press tab"
             class:on={on === tab.id}
             aria-current={on === tab.id ? 'page' : undefined}
             data-tab={tab.id}
@@ -133,9 +133,6 @@
     box-shadow: var(--shadow-md);
     -webkit-tap-highlight-color: transparent;
     transition: transform var(--dur-fast) var(--ease-spring);
-  }
-  .add:active {
-    transform: scale(0.92);
   }
   .add svg {
     width: var(--touch-icon);

@@ -50,7 +50,7 @@
       <div class="line">
         {#if node.children.length}
           <button
-            class="twist"
+            class="orden-press twist"
             aria-expanded={open}
             aria-label={node.name}
             onclick={() => workspace.device.toggleTag(node.path)}

@@ -154,14 +154,6 @@
     color: var(--text-strong);
     font-weight: var(--weight-strong);
   }
-  @media (hover: hover) {
-    .answer:not(.is-mine):has(:enabled):hover {
-      border-color: var(--line-strong);
-    }
-  }
-  .answer:has(:enabled):active {
-    background: var(--surface-press);
-  }
   .answer:has(:enabled):active .fill {
     opacity: 0.5;
   }

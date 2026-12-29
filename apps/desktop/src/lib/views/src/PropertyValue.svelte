@@ -47,7 +47,8 @@
     {#each items as item, at (`${at}:${item}`)}
       <span class="chip">
         {item}
-        <button class="chip-off" title="Remove" aria-label="Remove" onclick={() => onremove(at)}><Cross small /></button
+        <button class="orden-press chip-off" title="Remove" aria-label="Remove" onclick={() => onremove(at)}
+          ><Cross small /></button
         >
       </span>
     {/each}
@@ -138,11 +139,6 @@
     gap: var(--space-1);
     width: 100%;
     min-width: 0;
-  }
-  @media (hover: hover) {
-    .field:hover {
-      border-color: var(--line);
-    }
   }
   .field.add {
     flex: 1 1 5em;

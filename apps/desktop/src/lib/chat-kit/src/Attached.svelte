@@ -21,7 +21,13 @@
   {#if pictures.length}
     <div class="went" class:several={pictures.length > 1} style:--across={across}>
       {#each pictures as { label, src }, at (at)}
-        <button type="button" class="shot" title={label} aria-label={label} onclick={() => onopen(src, label)}>
+        <button
+          type="button"
+          class="orden-shade shot"
+          title={label}
+          aria-label={label}
+          onclick={() => onopen(src, label)}
+        >
           <img alt="" draggable="false" {src} onerror={() => lost.add(src)} />
         </button>
       {/each}

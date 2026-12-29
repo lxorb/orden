@@ -75,7 +75,7 @@
         {#if shown.group !== null}
           <button
             type="button"
-            class="head"
+            class="orden-press head"
             aria-expanded={!folded}
             data-todos-group-head
             onclick={() => shown.fold(group.key)}

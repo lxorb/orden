@@ -103,7 +103,13 @@
           {#if picture.film}
             <video src={picture.url} controls autoplay><track kind="captions" /></video>
           {:else}
-            <button type="button" class="picture" class:zooms aria-label={picture.name || 'Picture'} onclick={pressed}>
+            <button
+              type="button"
+              class="orden-shade picture"
+              class:zooms
+              aria-label={picture.name || 'Picture'}
+              onclick={pressed}
+            >
               <img
                 src={picture.url}
                 alt={picture.name}

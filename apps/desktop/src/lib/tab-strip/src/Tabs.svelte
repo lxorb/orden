@@ -695,7 +695,7 @@
           <span class="fill" aria-hidden="true"></span>
           <span class="edge" aria-hidden="true"></span>
           <button
-            class="pick"
+            class="orden-press is-bare pick"
             class:centred={parts.centred}
             data-tab={tab.id}
             aria-label={tab.shown}
@@ -791,7 +791,7 @@
           </Door>
           {#if !icon}
             <button
-              class="shut"
+              class="orden-press is-danger shut"
               class:hidden={!parts.close}
               class:orden-late={icons}
               {@attach shortcuts.tip('Close', 'app.close')}
@@ -1214,14 +1214,6 @@
   .shut.hidden {
     display: none;
   }
-  .shut:hover {
-    color: var(--danger);
-    background: var(--surface-hover);
-  }
-  .shut:active {
-    color: color-mix(in srgb, var(--danger) 78%, var(--text-strong));
-    background: var(--surface-press);
-  }
   .shut :global(svg) {
     width: 8px;
     height: 8px;
@@ -1229,17 +1221,6 @@
     stroke: currentColor;
     stroke-width: 1.4;
     stroke-linecap: round;
-  }
-  .new:hover,
-  .link:hover,
-  .step:hover:not(:disabled) {
-    background: var(--tab-hover);
-    color: var(--text-strong);
-  }
-  .new:active,
-  .link:active,
-  .step:active:not(:disabled) {
-    background: var(--surface-press);
   }
   :is(.new, .step, .link) svg {
     width: var(--icon-md);

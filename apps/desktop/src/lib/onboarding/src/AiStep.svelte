@@ -111,7 +111,7 @@
       {@render row(one, signInKind(one.id) ? 'Sign in' : 'Connect', () => signIn(one.id))}
     {/each}
     {#if !more.others}
-      <button class="o-row open" type="button" onclick={() => more.turn(true)}>
+      <button class="orden-press o-row open" type="button" onclick={() => more.turn(true)}>
         <span class="o-ico"
           ><svg class="dots" viewBox="0 0 24 24" aria-hidden="true"
             ><circle cx="6" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="18" cy="12" r="1.8" /></svg
@@ -171,9 +171,6 @@
 <style>
   .open {
     background: none;
-  }
-  .open:hover {
-    background: var(--surface-2);
   }
   .dots {
     width: 17px;

@@ -12,6 +12,7 @@
   <div class="orden-segmented">
     {#each WAYS as one (one.box)}
       <button
+        class="orden-press"
         type="button"
         class:on={pens.held.box === one.box}
         title={one.word}

@@ -25,7 +25,12 @@
     <p class="said orden-quiet">Syncing</p>
 
     {#if arriving.stuck}
-      <button type="button" transition:fade={{ duration: dur(130) }} onclick={() => arriving.settled()}>
+      <button
+        class="orden-press"
+        type="button"
+        transition:fade={{ duration: dur(130) }}
+        onclick={() => arriving.settled()}
+      >
         Continue
       </button>
     {/if}
@@ -76,14 +81,6 @@
     transition:
       background var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-spring);
-  }
-  button:hover {
-    background: var(--surface-2);
-    transform: translateY(-1px);
-  }
-  button:active {
-    background: var(--surface-3);
-    transform: translateY(0);
   }
   @keyframes settle {
     from {

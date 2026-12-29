@@ -517,7 +517,7 @@
         <button
           type="button"
           role="tab"
-          class="switch"
+          class="orden-press switch"
           class:on={group === phoneColumn}
           class:toned={tone !== null}
           style:--pill={tone}
@@ -560,7 +560,7 @@
         <NameField label="New group" placeholder="New group" ondone={addGroup} />
       </div>
     {:else}
-      <button type="button" class="add-column" onclick={() => (naming = true)}
+      <button type="button" class="orden-press add-column" onclick={() => (naming = true)}
         ><svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>New group</button
       >
     {/if}
@@ -742,12 +742,6 @@
     stroke-width: 1.4;
     stroke-linecap: round;
   }
-  @media (hover: hover) {
-    .add-column:hover {
-      background: var(--surface-2);
-      color: var(--text);
-    }
-  }
   .column:global(.is-taking) {
     box-shadow: inset 0 0 0 1px var(--accent);
   }
@@ -777,12 +771,6 @@
   .hidden-row {
     gap: var(--space-2);
     color: inherit;
-  }
-  @media (hover: hover) {
-    .hidden-row:hover {
-      background: var(--surface-hover);
-      color: inherit;
-    }
   }
   .hidden-row:global(.is-taking) {
     background: var(--surface-selected);

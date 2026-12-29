@@ -123,11 +123,6 @@
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
   }
-  @media (hover: hover) {
-    .via-head:hover {
-      color: var(--accent);
-    }
-  }
   .via-person {
     display: flex;
     align-items: center;

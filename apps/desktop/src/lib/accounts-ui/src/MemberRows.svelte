@@ -136,7 +136,7 @@
         {@const open = opened === whoIs(person)}
         <button
           type="button"
-          class="name more"
+          class="orden-press name more"
           aria-expanded={open}
           onclick={() => (opened = open ? null : whoIs(person))}
         >

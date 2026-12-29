@@ -329,7 +329,7 @@
             >
               <button
                 type="button"
-                class="fold"
+                class="orden-text is-quiet fold"
                 aria-expanded={!folded}
                 onclick={() => folding.toggle(category.id)}
                 oncontextmenu={(event) => {
@@ -458,9 +458,6 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
     cursor: default;
-  }
-  .fold:hover {
-    color: var(--text-strong);
   }
   .chevron {
     --glyph-size: 12px;

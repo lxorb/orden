@@ -118,9 +118,4 @@
     padding: var(--space-1) var(--space-2);
     height: auto;
   }
-  @media (hover: hover) {
-    .always:hover:not(:disabled) {
-      color: var(--muted-strong);
-    }
-  }
 </style>

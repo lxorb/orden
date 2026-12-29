@@ -82,7 +82,7 @@
               <li {...row}>
                 <button
                   type="button"
-                  class="found-row"
+                  class="orden-press found-row"
                   class:at={index === cursor}
                   onmousemove={() => (cursor = index)}
                   onclick={() => prompt.pick(option.id)}

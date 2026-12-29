@@ -80,7 +80,7 @@
     <div class="actions">
       {#each actions as action (action.label)}
         {@const look = action.look ?? 'strong'}
-        <button class="undo {look}" class:is-link={look === 'strong' || look === 'link'} onclick={action.run}
+        <button class="orden-text undo {look}" class:is-link={look === 'strong' || look === 'link'} onclick={action.run}
           >{action.label}</button
         >
       {/each}
@@ -148,9 +148,6 @@
   }
   .quiet {
     color: var(--muted-strong);
-  }
-  .quiet:hover {
-    color: var(--text-strong);
   }
   .quieter {
     color: var(--muted);

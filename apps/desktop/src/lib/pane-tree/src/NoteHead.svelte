@@ -92,7 +92,7 @@
           <span class="crumb orden-one-line" class:is-here={index === crumbs.length - 1}>{crumb.name}</span>
         {:else}
           {@const id = crumb.id}
-          <button type="button" class="crumb orden-one-line" onclick={() => void sharedWithYou.openIn(id)}
+          <button type="button" class="orden-press crumb orden-one-line" onclick={() => void sharedWithYou.openIn(id)}
             >{crumb.name}</button
           >
         {/if}
@@ -111,7 +111,7 @@
       </button>
     </div>
     {#if icon !== null}
-      <button type="button" class="icon" onclick={() => iconChoice.file(path)} aria-label="Change icon">
+      <button type="button" class="orden-press icon" onclick={() => iconChoice.file(path)} aria-label="Change icon">
         <span class="worn"><Icon {icon} {tint} /></span>
       </button>
     {/if}
@@ -168,15 +168,6 @@
     font-size: var(--text-sm);
     unicode-bidi: isolate;
   }
-  @media (hover: hover) {
-    button.crumb:hover {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-  }
-  button.crumb:active {
-    background: var(--surface-press);
-  }
   .crumb.is-here {
     color: var(--text-strong);
     font-weight: var(--weight-strong);
@@ -209,12 +200,6 @@
     white-space: nowrap;
     cursor: pointer;
     height: auto;
-  }
-  @media (hover: hover) {
-    .add:hover {
-      background: var(--surface-hover);
-      color: var(--text);
-    }
   }
   .glyph {
     display: block;

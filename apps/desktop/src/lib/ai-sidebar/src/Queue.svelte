@@ -93,7 +93,7 @@
             />
           {:else if one.text}
             <Held>
-              <button class="bubble" dir="auto" title="Edit" onclick={() => chat.holdQueued(one.id)}>
+              <button class="orden-press bubble" dir="auto" title="Edit" onclick={() => chat.holdQueued(one.id)}>
                 <span class="words">{one.text}</span>
               </button>
               {@render tools(one)}
@@ -169,12 +169,6 @@
     transition:
       border-color var(--dur-fast) var(--ease-out),
       background var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .bubble:hover {
-      border-color: color-mix(in srgb, var(--text) 50%, transparent);
-      background: var(--ink-wash);
-    }
   }
   .words {
     display: -webkit-box;

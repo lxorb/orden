@@ -118,7 +118,7 @@
             {#each store.shown as one (one.id)}
               {@const mood = moodOf(one)}
               <button
-                class="card"
+                class="orden-press orden-raise card"
                 onclick={() => {
                   store.opened = one.id
                   previewing = null
@@ -180,7 +180,7 @@
       {#if one.variants.length > 1}
         <div class="sides">
           {#each one.variants as variant (variant)}
-            <button class="side" class:at={variant === scheme} onclick={() => (previewing = variant)}>
+            <button class="orden-press side" class:at={variant === scheme} onclick={() => (previewing = variant)}>
               {variant === 'light' ? 'Light' : 'Dark'}
             </button>
           {/each}
@@ -298,16 +298,6 @@
       translate var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .card:hover {
-      translate: 0 -2px;
-      border-color: var(--line-strong);
-      box-shadow: var(--shadow-md);
-    }
-  }
-  .card:active {
-    translate: 0 0;
   }
   .card:focus-visible {
     outline-offset: 2px;

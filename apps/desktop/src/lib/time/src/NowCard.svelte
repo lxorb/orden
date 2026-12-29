@@ -73,12 +73,6 @@
     align-items: center;
     gap: var(--space-1);
   }
-  @media (hover: hover) {
-    .stop:hover {
-      border-color: var(--danger);
-      color: var(--danger);
-    }
-  }
   .stop svg {
     width: 12px;
     height: 12px;

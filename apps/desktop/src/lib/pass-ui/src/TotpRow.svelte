@@ -25,7 +25,7 @@
 
 <div class="field totp" data-field={label}>
   {#if totp}
-    <button class="pass-tap" type="button" title="Copy {label}" onclick={() => copier?.press()}>
+    <button class="orden-press pass-tap" type="button" title="Copy {label}" onclick={() => copier?.press()}>
       <span class="pass-label">{label}</span>
       <span class="value" dir="ltr">{shown || '••• •••'}</span>
     </button>

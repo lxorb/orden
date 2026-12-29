@@ -216,7 +216,7 @@
 {#snippet choice(icon: string, label: string, here = false)}
   <button
     type="button"
-    class="cell"
+    class="orden-press cell"
     title={label}
     aria-label={label}
     class:active={sameIcon(icon, worn)}
@@ -300,7 +300,7 @@
         {#each [{ id: null, name: 'Plain', dark: null }, ...ACCENTS] as { id, name, dark } (id)}
           <button
             type="button"
-            class="tint"
+            class="orden-dot tint"
             class:plain={id === null}
             aria-label={name}
             aria-pressed={tint === id}
@@ -315,12 +315,12 @@
     {#if offered || removable}
       <div class="ends">
         {#if offered}
-          <button class="clear" onclick={() => chose(null)}>
+          <button class="orden-press clear" onclick={() => chose(null)}>
             {target.kind === 'space' ? 'Use the first letter instead' : 'Use the plain mark instead'}
           </button>
         {/if}
         {#if removable}
-          <button class="clear" onclick={() => chose(null)}>Remove icon</button>
+          <button class="orden-press clear" onclick={() => chose(null)}>Remove icon</button>
         {/if}
       </div>
     {/if}
@@ -395,12 +395,6 @@
     box-shadow: inset 0 0 0 2px var(--accent);
     color: var(--text-strong);
   }
-  @media (hover: hover) {
-    .cell:hover {
-      background: var(--accent-soft);
-      color: var(--text-strong);
-    }
-  }
   .cell.active {
     background: var(--accent);
     color: var(--accent-ink);
@@ -450,9 +444,5 @@
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-  }
-  .clear:hover {
-    background: var(--surface-2);
-    color: var(--text-strong);
   }
 </style>

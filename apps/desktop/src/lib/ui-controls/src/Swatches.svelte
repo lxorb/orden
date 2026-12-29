@@ -43,7 +43,7 @@
   {#each options as one (one.value)}
     <button
       type="button"
-      class="swatch"
+      class="orden-dot swatch"
       class:active={chosen === one.value}
       title={one.label}
       aria-label={one.label}
@@ -57,7 +57,7 @@
   {#each wheels as { colour, on }, which (which)}
     <button
       type="button"
-      class="swatch picked"
+      class="orden-dot swatch picked"
       class:active={on}
       class:wheel={!on}
       class:open={picking === which}
@@ -104,11 +104,6 @@
     background: var(--swatch);
     box-shadow: var(--ring-soft);
     transition: transform var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .swatch:hover {
-      transform: scale(1.12);
-    }
   }
   .swatch.active {
     background: none;

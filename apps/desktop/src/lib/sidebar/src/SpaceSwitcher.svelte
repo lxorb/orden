@@ -45,7 +45,7 @@
   </div>
 {:else}
   <button
-    class="name"
+    class="orden-press name"
     class:open
     data-space-drop="switcher"
     {@attach shortcuts.tip(() => name, 'space.switcher')}
@@ -88,12 +88,6 @@
     cursor: default;
     transition: background var(--dur-fast) var(--ease-out);
   }
-  @media (hover: hover) {
-    .name:hover {
-      background: var(--surface-hover);
-    }
-  }
-  .name:active,
   .name.open {
     background: var(--surface-press);
   }

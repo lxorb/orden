@@ -130,7 +130,7 @@
             {:else if row.update}
               {@const update = row.update}
               <li>
-                <button class:active={update === picked} onclick={() => (choice = keyOf(update))}>
+                <button class="orden-press" class:active={update === picked} onclick={() => (choice = keyOf(update))}>
                   {@render person(update)}
                   <span class="what">
                     <span class="said"><b>{update.who || 'Someone'}</b> {doing(update)}</span>
@@ -254,12 +254,6 @@
     text-align: start;
     cursor: default;
     transition: background var(--dur-fast) var(--ease-out);
-  }
-  .updates button:hover {
-    background: var(--item-hover-bg-color);
-  }
-  .updates button:active {
-    background: var(--press);
   }
   .updates button.active {
     background: var(--accent-soft);

@@ -9,7 +9,7 @@
 
 {#if joining.aside}
   <div class="orden-bar pending">
-    <button type="button" class="open" onclick={() => joining.reopen()}>
+    <button type="button" class="orden-text open" onclick={() => joining.reopen()}>
       {#if joining.step === 'waiting'}<span class="orden-pulse"></span>{/if}
       {said}
     </button>

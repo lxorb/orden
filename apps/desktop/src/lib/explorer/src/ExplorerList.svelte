@@ -240,7 +240,7 @@
   {#if !grid}
     <div class="head">
       {#each headings as [at, key, label] (at)}
-        <button class="column {at}" onclick={() => explorerPrefs.sortBy(key)}>
+        <button class="orden-text is-quiet column {at}" onclick={() => explorerPrefs.sortBy(key)}>
           {label}
           {#if view.sort.key === key}
             <span class="turn" aria-hidden="true">{view.sort.down ? '↓' : '↑'}</span>
@@ -403,11 +403,6 @@
     font: inherit;
     font-size: var(--text-xs);
     text-align: start;
-  }
-  @media (hover: hover) {
-    .column:hover {
-      color: var(--text-strong);
-    }
   }
   .column.size {
     justify-content: flex-end;

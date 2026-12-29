@@ -77,7 +77,7 @@
 {/snippet}
 
 <div
-  class="card"
+  class="orden-raise card"
   class:pending
   class:done
   class:tinted={tone !== null}
@@ -153,12 +153,6 @@
     cursor: default;
     -webkit-user-select: none;
     user-select: none;
-  }
-  @media (hover: hover) {
-    .card:hover {
-      border-color: var(--line-strong);
-      box-shadow: var(--shadow-sm);
-    }
   }
   .card:has(:global(.is-carried)) {
     opacity: 0.35;

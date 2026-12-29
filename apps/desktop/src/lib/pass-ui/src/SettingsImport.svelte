@@ -93,7 +93,7 @@
     {@const mark = markOf(one.id)}
     <button
       type="button"
-      class="source"
+      class="orden-press source"
       class:on={asked && step.source === one.id}
       aria-pressed={asked && step.source === one.id}
       data-source={one.id}
@@ -213,9 +213,6 @@
     color: var(--text-strong);
     font-family: var(--font-ui);
     text-align: start;
-  }
-  .source:hover {
-    background: var(--surface-hover);
   }
   .source.on {
     border-color: var(--accent);

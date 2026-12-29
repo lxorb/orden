@@ -132,7 +132,7 @@
   {#if !viewport.touch && !docked}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
-      class="edge"
+      class="orden-edge edge"
       role="separator"
       aria-orientation="vertical"
       aria-label="Panel width"
@@ -225,7 +225,6 @@
     background: transparent;
     transition: background var(--dur-fast) var(--ease-out);
   }
-  .edge:hover::after,
   .resizing .edge::after {
     background: var(--accent);
   }

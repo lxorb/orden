@@ -63,7 +63,7 @@
       <button
         type="button"
         role="option"
-        class="word"
+        class="orden-text is-quiet word"
         class:on={index === (lit ?? at)}
         aria-selected={index === at}
         tabindex={index === at ? 0 : -1}

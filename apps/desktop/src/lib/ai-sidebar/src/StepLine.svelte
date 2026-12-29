@@ -25,7 +25,7 @@
   } = $props()
 </script>
 
-<button class="line" class:going class:failed aria-expanded={open} onclick={onpress}>
+<button class="orden-text is-quiet line" class:going class:failed aria-expanded={open} onclick={onpress}>
   <Mark path="M4.8 3.2l3.3 3.3-3.3 3.3" />
   <span class="verb">{verb}</span>
   {#if server}<span class="server orden-one-line" dir="auto">{server}</span>{/if}
@@ -49,11 +49,6 @@
     font-size: var(--text-sm);
     text-align: start;
     transition: color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .line:hover {
-      color: var(--text);
-    }
   }
   .line > :global(svg) {
     transition: transform var(--dur-fast) var(--ease-out);

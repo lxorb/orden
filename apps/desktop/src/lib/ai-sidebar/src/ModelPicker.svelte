@@ -138,7 +138,7 @@
           >
             {#each levels as level (level)}
               <button
-                class="orden-one-line"
+                class="orden-press orden-one-line"
                 type="button"
                 role="radio"
                 class:on={level === head.effort}
@@ -150,7 +150,7 @@
         </div>
       {/if}
       {#if model?.fast}
-        <button class="line fast" onclick={() => chat.setFast()}>
+        <button class="orden-press line fast" onclick={() => chat.setFast()}>
           <span class="what">Fast</span>
           <span class="orden-switch" class:on={head.fast}></span>
         </button>
@@ -171,12 +171,6 @@
     padding: 0 4px 0 var(--space-2);
     border-radius: var(--radius-sm);
     color: var(--muted-strong);
-  }
-  @media (hover: hover) {
-    .chip:hover:not(:disabled) {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
   }
   .chip.on {
     background: var(--surface-hover);

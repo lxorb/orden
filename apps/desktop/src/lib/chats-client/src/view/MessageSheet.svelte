@@ -59,20 +59,26 @@
         {#each quick as emoji (emoji)}
           <button
             type="button"
-            class="emoji"
+            class="orden-press emoji"
             class:on={reacted(emoji)}
             aria-label={emoji}
             aria-pressed={reacted(emoji)}
             onclick={() => react(emoji)}>{emoji}</button
           >
         {/each}
-        <button type="button" class="emoji more" aria-label="More reactions" data-message-more onclick={more}>+</button>
+        <button
+          type="button"
+          class="orden-press emoji more"
+          aria-label="More reactions"
+          data-message-more
+          onclick={more}>+</button
+        >
       </div>
     {/if}
     <div data-message-sheet>
       <div class="tiles" role="menu" aria-label="Message actions">
         {#each tiles as tile (tile.label)}
-          <button type="button" class="tile" role="menuitem" onclick={() => picked(tile)}>
+          <button type="button" class="orden-press tile" role="menuitem" onclick={() => picked(tile)}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               {#each 'icon' in tile ? tile.icon : [] as [tag, attrs], index (index)}
                 <svelte:element this={tag} {...attrs} />
@@ -149,9 +155,6 @@
     text-align: center;
     overflow-wrap: anywhere;
     -webkit-tap-highlight-color: transparent;
-  }
-  .tile:active {
-    background: var(--surface-press);
   }
   .tile svg {
     width: var(--touch-mark);

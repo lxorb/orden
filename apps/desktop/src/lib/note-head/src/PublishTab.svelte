@@ -132,12 +132,6 @@
     height: 26px;
     color: var(--muted-strong);
   }
-  @media (hover: hover) {
-    .icon:hover {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-  }
   .preview {
     position: relative;
     display: grid;

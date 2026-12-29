@@ -210,7 +210,12 @@
   {#if pinned.length}
     <div class="pinned" role="group" aria-label="Pinned">
       {#each pinned as item (item.id)}
-        <button class="pin" class:is-on={view.item === item.id} type="button" onclick={() => void ui.openItem(item.id)}>
+        <button
+          class="orden-press pin"
+          class:is-on={view.item === item.id}
+          type="button"
+          onclick={() => void ui.openItem(item.id)}
+        >
           <ItemMark content={item.content} />
           <span class="orden-one-line">{item.content.title || 'Untitled'}</span>
         </button>
@@ -353,8 +358,7 @@
     width: var(--icon-sm);
     height: var(--icon-sm);
   }
-  .pin.is-on,
-  .pin:hover {
+  .pin.is-on {
     background: var(--surface-hover);
   }
   .rows {

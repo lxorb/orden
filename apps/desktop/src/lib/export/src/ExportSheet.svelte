@@ -32,7 +32,7 @@
         {#each shelf.tiles as tile (tile.id)}
           <button
             type="button"
-            class="tile"
+            class="orden-press tile"
             class:on={chosen?.id === tile.id}
             role="radio"
             aria-checked={chosen?.id === tile.id}
@@ -106,9 +106,6 @@
   }
   .tile .name {
     max-width: 100%;
-  }
-  .tile:hover:not(:disabled) {
-    background: var(--surface-hover);
   }
   .tile.on {
     border-color: var(--accent);

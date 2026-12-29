@@ -20,7 +20,7 @@
 <span class="tone" bind:this={host}>
   <button
     type="button"
-    class="dot"
+    class="orden-dot dot"
     class:none={colour === null}
     style:--dot={colour}
     title="Colour"
@@ -54,11 +54,6 @@
   .dot.none {
     background: none;
     box-shadow: inset 0 0 0 1.5px var(--muted);
-  }
-  @media (hover: hover) {
-    .dot:hover {
-      scale: 1.12;
-    }
   }
   .pick {
     position: absolute;

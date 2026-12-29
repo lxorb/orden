@@ -285,9 +285,6 @@
     font-size: var(--touch-text);
     white-space: normal;
   }
-  :global([data-touch]) li:active {
-    background: var(--surface-2);
-  }
   :global([data-touch]) li .text {
     min-width: 0;
     overflow: visible;

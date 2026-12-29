@@ -140,7 +140,7 @@
       {@const { avatar, person, who } = last}
       <div class="edited-at" role="none">
         <button
-          class="edited"
+          class="orden-press edited"
           class:on={opened.open === 'activity'}
           type="button"
           onclick={done(() => showUpdates())}

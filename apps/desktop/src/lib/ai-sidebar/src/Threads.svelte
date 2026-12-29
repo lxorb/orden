@@ -89,7 +89,7 @@
   <div class="top">
     {#if rail}
       <button
-        class="new"
+        class="orden-press new"
         aria-label="New chat"
         {@attach shortcuts.tip('New chat', 'ai.new')}
         onclick={() => {
@@ -183,11 +183,6 @@
     font-size: var(--text-row);
     text-align: start;
     transition: background var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .new:hover {
-      background: var(--surface-hover);
-    }
   }
   .find {
     margin-top: 2px;

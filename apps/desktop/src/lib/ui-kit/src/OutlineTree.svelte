@@ -197,9 +197,4 @@
   .heading[aria-expanded='false'] .twist {
     opacity: 1;
   }
-  @media (hover: hover) {
-    .heading:hover {
-      transform: translateX(2px);
-    }
-  }
 </style>

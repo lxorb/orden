@@ -64,6 +64,7 @@
     {@const kind = badge?.(value) ?? ''}
     <li role="none">
       <button
+        class="orden-press"
         id="{id}-{index}"
         role="option"
         tabindex="-1"
@@ -114,7 +115,6 @@
       background var(--dur-instant) var(--ease-out),
       color var(--dur-instant) var(--ease-out);
   }
-  button:hover,
   button.on {
     background: var(--accent-soft);
     color: var(--text-strong);

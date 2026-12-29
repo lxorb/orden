@@ -124,7 +124,7 @@
           {:else if line.kind === 'member'}
             <button
               type="button"
-              class="member"
+              class="orden-press member"
               data-row={at}
               data-who={line.member.who}
               style:top="{top}px"
@@ -162,7 +162,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
         bind:this={grip}
-        class="edge"
+        class="orden-edge edge"
         class:resizing={width.dragging}
         role="separator"
         aria-orientation="vertical"
@@ -221,7 +221,6 @@
     background: transparent;
     transition: background var(--dur-fast) var(--ease-out);
   }
-  .edge:hover::after,
   .resizing::after {
     background: var(--accent);
   }
@@ -278,11 +277,6 @@
     color: var(--text);
     font: inherit;
     text-align: start;
-  }
-  @media (hover: hover) {
-    .member:hover {
-      background: var(--surface-hover);
-    }
   }
   .words {
     display: flex;

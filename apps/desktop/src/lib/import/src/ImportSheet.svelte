@@ -38,7 +38,7 @@
     {/if}
   {:else}
     <button
-      class="drop"
+      class="orden-press drop"
       class:over
       class:busy={importing.reading}
       use:dropOver={(event) => {
@@ -138,11 +138,5 @@
   }
   .drop:disabled {
     opacity: 0.7;
-  }
-  @media (hover: hover) {
-    .drop:hover:not(:disabled) {
-      border-color: var(--line-strong);
-      background: var(--surface-3);
-    }
   }
 </style>

@@ -128,6 +128,7 @@
     <div class="orden-segmented switch" role="radiogroup" aria-label="Places" use:segmented>
       {#each groups as group (group.lane)}
         <button
+          class="orden-press"
           type="button"
           role="radio"
           aria-checked={lane === group.lane}

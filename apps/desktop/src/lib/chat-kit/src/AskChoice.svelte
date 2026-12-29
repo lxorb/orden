@@ -3,7 +3,7 @@
     $props()
 </script>
 
-<button type="button" class="choice" aria-pressed={on} {disabled} onclick={onpick}>
+<button type="button" class="orden-press choice" aria-pressed={on} {disabled} onclick={onpick}>
   <span dir="auto">{label}</span>
 </button>
 
@@ -26,14 +26,6 @@
     transition:
       background var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .choice:hover:not(:disabled, [aria-pressed='true']) {
-      background: var(--surface-hover);
-    }
-  }
-  .choice:active:not(:disabled) {
-    background: var(--surface-press);
   }
   .choice[aria-pressed='true'] {
     border-color: var(--accent);

@@ -131,7 +131,7 @@
       {#each crumbs as crumb, index (crumb.path)}
         {#if index > 0}<span class="step" aria-hidden="true">›</span>{/if}
         <button
-          class="crumb orden-one-line"
+          class="orden-press crumb orden-one-line"
           class:is-here={index === crumbs.length - 1}
           use:dropOver={(event) => over(event, view, crumb.path)}
           ondrop={(event) => dropInto(view, event, crumb.path)}
@@ -140,7 +140,7 @@
         >
       {/each}
       <button
-        class="past"
+        class="orden-press past"
         tabindex="-1"
         {@attach shortcuts.tip('Type a location', 'explorer.location')}
         aria-label="Type a location"
@@ -234,15 +234,6 @@
     font: inherit;
     font-size: var(--text-sm);
     unicode-bidi: isolate;
-  }
-  @media (hover: hover) {
-    .crumb:hover {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-  }
-  .crumb:active {
-    background: var(--surface-press);
   }
   .crumb.is-here {
     color: var(--text-strong);

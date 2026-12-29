@@ -1114,7 +1114,7 @@
       {@const live = tab.id in asWindows}
       {@const copy = strip.get(tab.id)?.copy}
       <button
-        class="window"
+        class="orden-shade is-still window"
         class:is-at={at === tab.id}
         class:unsaved={isDraft(tab.note)}
         style:width="{slot.w}px"
@@ -1152,7 +1152,7 @@
       </button>
       {#if index < extras}
         <button
-          class="closer"
+          class="orden-press is-danger closer"
           class:is-front={tab.id === workspace.activeTabId}
           class:is-held={heldIds.has(tab.id)}
           type="button"
@@ -1419,15 +1419,10 @@
   .closer.is-held {
     visibility: hidden;
   }
-  .closer:hover,
   .closer:focus-visible {
     color: color-mix(in srgb, var(--danger) 86%, var(--text-strong));
     background: linear-gradient(var(--surface-hover), var(--surface-hover)), var(--surface-2);
     transform: scale(1.18) translate(-50%, -50%);
-  }
-  .closer:active {
-    background: linear-gradient(var(--surface-press), var(--surface-press)), var(--surface-2);
-    transform: scale(0.94) translate(-50%, -50%);
   }
   .caption {
     display: flex;

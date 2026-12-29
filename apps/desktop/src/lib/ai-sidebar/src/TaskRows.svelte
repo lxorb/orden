@@ -55,14 +55,16 @@
     {#each listed.tasks as one, at (at)}
       <div class="task" class:done={isDone(one)}>
         <button
-          class={['box', one.priority && `p${one.priority}`]}
+          class={['orden-press', 'box', one.priority && `p${one.priority}`]}
           role="checkbox"
           aria-checked={isDone(one)}
           aria-label="Done"
           disabled={ticked(one) === null}
           onclick={() => tick(one)}
         ></button>
-        <button class="words orden-one-line" onclick={() => void runCommand('views.todos')}>{one.text}</button>
+        <button class="orden-press words orden-one-line" onclick={() => void runCommand('views.todos')}
+          >{one.text}</button
+        >
         {#if when(one)}
           <span class="when">{when(one)}</span>
         {/if}
@@ -122,9 +124,6 @@
   .box:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  .box:active:enabled {
-    transform: scale(0.9);
   }
   .words {
     flex: 1;

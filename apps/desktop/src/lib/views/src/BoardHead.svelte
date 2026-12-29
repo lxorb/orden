@@ -29,7 +29,7 @@
   <span class="tag" class:toned={tone !== null} class:muted style:--pill={tone}>
     <span class="name orden-one-line">{name}</span>
   </span>
-  <button type="button" class="count" aria-label="Calculate" title="Calculate" onclick={oncount}
+  <button type="button" class="orden-press count" aria-label="Calculate" title="Calculate" onclick={oncount}
     >{count}{#each sums as sum, at (at)}<span class="sum">{sum}</span>{/each}</button
   >
   <span class="spring"></span>
@@ -92,11 +92,6 @@
   .sum {
     margin-inline-start: var(--space-2);
     white-space: nowrap;
-  }
-  @media (hover: hover) {
-    .count:hover {
-      background: var(--surface-hover);
-    }
   }
   .spring {
     flex: 1;

@@ -8,7 +8,15 @@
 
 {#snippet ring()}<span class="ring" aria-hidden="true"></span>{/snippet}
 
-<button class="card" class:tight class:tile={!label} type="button" role="radio" aria-checked={checked} onclick={onpick}>
+<button
+  class="orden-press orden-raise card"
+  class:tight
+  class:tile={!label}
+  type="button"
+  role="radio"
+  aria-checked={checked}
+  onclick={onpick}
+>
   {#if label}
     {@render children()}
     <span class="label">{@render ring()}{label}</span>
@@ -44,9 +52,6 @@
   }
   .card {
     transition-property: border-color, transform;
-  }
-  .card:hover {
-    transform: translateY(-2px);
   }
   .card[aria-checked='true'] {
     border-color: var(--accent);

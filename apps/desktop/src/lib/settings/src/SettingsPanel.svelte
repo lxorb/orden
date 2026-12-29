@@ -459,6 +459,7 @@
     {#each field.options as one (one.value)}
       {@const on = one.value === field.get()}
       <button
+        class="orden-press"
         type="button"
         role="radio"
         aria-checked={on}
@@ -558,7 +559,7 @@
         <span class="picture" class:current={side.current}>
           <button
             type="button"
-            class="thumb"
+            class="orden-shade thumb"
             class:field={!held}
             style:background-image={held ? `url("${held}")` : undefined}
             style:background-position="{x * 100}% {y * 100}%"
@@ -893,7 +894,7 @@
                 <span class="key held">{shown(key) ?? '–'}</span>
               {:else}
                 <button
-                  class="key"
+                  class="orden-press key"
                   class:listening={rebind.listening === entry.id}
                   class:none={!key}
                   title={rebind.listening === entry.id
@@ -1307,12 +1308,6 @@
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
   }
-  @media (hover: hover) {
-    button.key:hover {
-      border-color: var(--line-strong);
-      color: var(--text-strong);
-    }
-  }
   button.key:focus-visible {
     outline-offset: 2px;
   }
@@ -1451,15 +1446,6 @@
       opacity: 1;
     }
   }
-  @media (hover: hover) {
-    .thumb:hover {
-      translate: 0 -1px;
-    }
-  }
-  .thumb:active {
-    translate: 0 0;
-    scale: 0.97;
-  }
   .sheet.phone {
     --row-reach: 0px;
     display: flex;
@@ -1583,9 +1569,6 @@
     height: 1px;
     background: var(--line);
   }
-  .sheet.phone :global(button.orden-setting:active) {
-    background: var(--surface-2);
-  }
   .sheet.phone :global(button.orden-setting:focus-visible) {
     border-radius: 0;
   }
@@ -1611,9 +1594,6 @@
   }
   .sheet.phone :global(.orden-action.is-danger) {
     color: var(--danger);
-  }
-  .sheet.phone :global(.orden-action:active:not(:disabled)) {
-    background: var(--surface-press);
   }
   .sheet.phone .key {
     min-width: 5.5rem;

@@ -78,7 +78,7 @@
       <div class="card">
         {#each kinds as kind (kind.label)}
           <div
-            class="row pressable"
+            class="orden-press row pressable"
             role="switch"
             tabindex="0"
             aria-checked={kind.on}
@@ -118,14 +118,6 @@
     border-radius: var(--radius-row);
     padding-inline: var(--space-1);
     transition: background var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .pressable:hover {
-      background: var(--surface-hover);
-    }
-  }
-  .pressable:active {
-    background: var(--surface-press);
   }
   .holder :global(.foot) {
     justify-content: flex-end;

@@ -193,7 +193,7 @@
           {@const kept = workspace.bookmarks.has(searchMark)}
           {@const label = kept ? 'Remove from Essentials' : 'Add to Essentials'}
           <button
-            class="star"
+            class="orden-press star"
             class:on={kept}
             title={label}
             aria-label={label}
@@ -218,7 +218,14 @@
     </div>
 
     {#snippet swap(label: string, on: boolean, d: string, press: () => void)}
-      <button class="swap" class:active={on} title={label} aria-label={label} aria-pressed={on} onclick={press}>
+      <button
+        class="orden-press swap"
+        class:active={on}
+        title={label}
+        aria-label={label}
+        aria-pressed={on}
+        onclick={press}
+      >
         <svg class="orden-stroked" viewBox="0 0 13 13"><path {d} /></svg>
       </button>
     {/snippet}
@@ -248,7 +255,7 @@
         autocorrect="off"
       />
 
-      <button class="apply" disabled={!search.chosen.length} onclick={() => void search.replace()}>
+      <button class="orden-shade apply" disabled={!search.chosen.length} onclick={() => void search.replace()}>
         Replace<span class="count">{search.chosen.length}</span>
       </button>
     </div>
@@ -285,7 +292,7 @@
           <div class="line">
             {#if search.replacing && hit.tab === undefined && !hit.bare}
               <button
-                class="tick"
+                class="orden-press tick"
                 class:on={search.keeps(hit)}
                 role="checkbox"
                 aria-checked={search.keeps(hit)}
@@ -387,11 +394,6 @@
       color var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-spring);
   }
-  .star:hover,
-  .swap:hover {
-    background: var(--surface-hover);
-    color: var(--text);
-  }
   .star:focus-visible,
   .swap:focus-visible {
     outline-offset: -1px;
@@ -402,9 +404,6 @@
     height: calc(var(--row-height) - 6px);
     border: none;
   }
-  .star:active {
-    transform: scale(0.88);
-  }
   .star.on {
     color: var(--accent);
   }
@@ -413,9 +412,6 @@
   }
   .swap {
     width: var(--row-height);
-  }
-  .swap:active {
-    background: var(--surface-press);
   }
   .swap.active {
     border-color: var(--accent-line);
@@ -439,12 +435,6 @@
     transition:
       background var(--dur-fast) var(--ease-out),
       opacity var(--dur-fast) var(--ease-out);
-  }
-  .apply:hover:not(:disabled) {
-    background: var(--accent-hover);
-  }
-  .apply:active:not(:disabled) {
-    background: var(--accent-press);
   }
   .apply .count {
     color: inherit;
@@ -503,12 +493,6 @@
     border-color: var(--line-strong);
     border-radius: 4px;
     color: transparent;
-  }
-  .tick:hover {
-    border-color: var(--accent-line);
-  }
-  .tick:active {
-    transform: scale(0.86);
   }
   .tick.on {
     border-color: var(--accent);

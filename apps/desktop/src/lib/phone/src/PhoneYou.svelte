@@ -13,7 +13,7 @@
   </span>
 {/if}
 <button
-  class="you"
+  class="orden-shade you"
   class:looking={account.restoring}
   data-phone-you
   aria-label={who ? `${who}, settings` : 'Settings'}
@@ -41,9 +41,6 @@
     color: var(--muted-strong);
     -webkit-tap-highlight-color: transparent;
     transition: transform var(--dur-fast) var(--ease-out);
-  }
-  .you:active:not(:disabled) {
-    transform: scale(0.92);
   }
   .looking {
     animation: looking 1.6s var(--ease-in-out) infinite;

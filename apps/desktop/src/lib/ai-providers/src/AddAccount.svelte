@@ -75,7 +75,7 @@
   {#if !maker}
     <div class="tiles" data-step="maker">
       {#each makersOf(offered) as one (one)}
-        <button type="button" class="tile" data-maker={one} onclick={() => choose(one)}>
+        <button type="button" class="orden-press tile" data-maker={one} onclick={() => choose(one)}>
           <ProviderMark account={{ kind: MAKERS[one].mark, name: '' }} />
           <span class="tile-name">{MAKERS[one].name}</span>
         </button>
@@ -84,7 +84,7 @@
   {:else if !road}
     <div class="roads" data-step="road">
       {#each roads as one (one)}
-        <button type="button" class="road" data-road={one} onclick={() => (road = one)}>
+        <button type="button" class="orden-press road" data-road={one} onclick={() => (road = one)}>
           <ProviderMark account={{ kind: one, name: '' }} />
           <span class="tile-name">{KINDS[one].road}</span>
         </button>
@@ -180,11 +180,6 @@
   .road {
     align-items: center;
     gap: var(--space-3);
-  }
-  .tile:hover,
-  .road:hover {
-    border-color: var(--accent-line);
-    background: var(--surface-hover);
   }
   .roads,
   .fields {

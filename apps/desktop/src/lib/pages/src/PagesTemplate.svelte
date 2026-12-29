@@ -21,7 +21,7 @@
     {#each PATTERNS as pattern (pattern)}
       <button
         type="button"
-        class="kind"
+        class="orden-press kind"
         class:on={page.pattern === pattern}
         title={PATTERN_WORDS[pattern]}
         aria-label={PATTERN_WORDS[pattern]}
@@ -73,11 +73,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     cursor: default;
-  }
-  @media (hover: hover) {
-    .kind:hover:not(.on) {
-      background: var(--surface-hover);
-    }
   }
   .sheet {
     box-sizing: border-box;

@@ -102,7 +102,7 @@
     {/if}
     <button
       type="button"
-      class="tile"
+      class="orden-press tile"
       aria-label="Icon"
       title="Icon"
       data-activity-icon
@@ -128,7 +128,7 @@
     {:else}
       <button
         type="button"
-        class="dot"
+        class="orden-dot dot"
         aria-label="Colour"
         title="Colour"
         aria-haspopup="dialog"
@@ -267,11 +267,6 @@
     cursor: default;
     transition: background var(--dur-fast) var(--ease-out);
   }
-  @media (hover: hover) {
-    .tile:hover {
-      background: color-mix(in srgb, var(--tint) 28%, transparent);
-    }
-  }
   .naming {
     flex: 1;
     min-width: 0;
@@ -300,11 +295,6 @@
     box-shadow: var(--ring-soft);
     cursor: default;
     transition: transform var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .dot:hover {
-      transform: scale(1.12);
-    }
   }
   .dot[aria-expanded='true'] {
     box-shadow:

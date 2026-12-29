@@ -408,12 +408,12 @@
 </script>
 
 {#snippet remove(run: () => void)}
-  <button class="drop" aria-label="Remove" title="Remove" onclick={run}><Cross small /></button>
+  <button class="orden-press drop" aria-label="Remove" title="Remove" onclick={run}><Cross small /></button>
 {/snippet}
 
 {#snippet picks(kind: string, word: string, icon: IconNode, tip: Tip, open: (event: MouseEvent) => unknown)}
   <button
-    class={kind}
+    class={['orden-press', kind]}
     {@attach shortcuts.tip(...tip)}
     aria-label={word}
     aria-haspopup="menu"
@@ -433,7 +433,12 @@
   {/if}
   {#if goal}
     <div class="goal" class:paused={goal.state === 'paused'} transition:fly={rise(6)}>
-      <button class="what" title={goal.condition} aria-expanded={reasoning} onclick={() => (reasoning = !reasoning)}>
+      <button
+        class="orden-press what"
+        title={goal.condition}
+        aria-expanded={reasoning}
+        onclick={() => (reasoning = !reasoning)}
+      >
         <span class="mark">◎</span>
         <span class="condition orden-one-line">{goal.condition}</span>
         <span class="meta"
@@ -497,7 +502,7 @@
                 {@const src = pictureSrc(chip.image)}
                 <button
                   type="button"
-                  class="thumb"
+                  class="orden-shade thumb"
                   aria-label={shownPath(chip.label)}
                   onclick={() => void showLarge('chat', src, shownPath(chip.label))}
                 >
@@ -696,12 +701,6 @@
     background: none;
     color: var(--muted);
   }
-  @media (hover: hover) {
-    .drop:hover {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-  }
   .composer textarea {
     flex: none;
     width: 100%;
@@ -739,12 +738,6 @@
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .mode:hover:not(:disabled) {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
   }
   @container (max-width: 17rem) {
     .mode span {

@@ -20,7 +20,7 @@
 
 <button
   type="button"
-  class="choose"
+  class="orden-press choose"
   class:start={value === null}
   aria-haspopup="listbox"
   aria-expanded={open}
@@ -54,11 +54,6 @@
     font-weight: var(--weight-strong);
     cursor: default;
     transition: border-color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .choose:hover {
-      border-color: var(--accent);
-    }
   }
   .start {
     border-color: var(--accent);

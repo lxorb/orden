@@ -74,7 +74,7 @@
           <button
             type="button"
             role="radio"
-            class="accent"
+            class="orden-dot accent"
             class:on={theme.accent === one.id}
             aria-checked={theme.accent === one.id}
             aria-label={one.name}

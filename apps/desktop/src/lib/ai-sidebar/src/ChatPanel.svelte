@@ -203,7 +203,7 @@
       {/if}
       {#if !shown}
         {#if !turning}
-          <button class="elsewhere" onclick={claim}>
+          <button class="orden-press elsewhere" onclick={claim}>
             <span>{tab?.name ?? 'Untitled'}</span>
             <span class="hint">Click to continue this chat here</span>
           </button>
@@ -315,10 +315,5 @@
   }
   .title > :global(svg) {
     color: var(--muted);
-  }
-  @media (hover: hover) {
-    .title:hover {
-      background: var(--surface-hover);
-    }
   }
 </style>

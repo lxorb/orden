@@ -507,7 +507,7 @@
     {#if parent}
       <button
         type="button"
-        class="also"
+        class="orden-press also"
         role="switch"
         aria-checked={alsoToChat}
         onclick={() => (alsoToChat = !alsoToChat)}

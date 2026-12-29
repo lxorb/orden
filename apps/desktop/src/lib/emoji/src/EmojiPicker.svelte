@@ -115,7 +115,7 @@
       {#each TONES as _, tone (tone)}
         <button
           type="button"
-          class="cell"
+          class="orden-press cell"
           role="radio"
           aria-checked={emojiRecent.tone === tone}
           aria-label={inTone('👋', tone as Tone, new Set(['👋']))}
@@ -149,7 +149,7 @@
               {#each item.cells as emoji (emoji)}
                 <button
                   type="button"
-                  class="cell"
+                  class="orden-press cell"
                   class:lit={cells[lit] === emoji}
                   title={words.get(emoji) ?? emoji}
                   aria-label={words.get(emoji) ?? emoji}
@@ -235,15 +235,6 @@
     transition:
       background var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-spring);
-  }
-  @media (hover: hover) {
-    .cell:hover {
-      background: var(--surface-hover);
-      transform: scale(1.12);
-    }
-  }
-  .cell:active {
-    transform: scale(0.94);
   }
   .cell.lit,
   .cell.on {

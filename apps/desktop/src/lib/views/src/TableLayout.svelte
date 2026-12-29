@@ -203,7 +203,12 @@
         use:reorderDrag={{ id: column, among: 'head', across: true, place: placeBeside }}
         oncontextmenu={(event) => headMenu(event, column)}
       >
-        <button type="button" class="name orden-one-line" disabled={!kit.writable} onclick={() => sortBy(column)}>
+        <button
+          type="button"
+          class="orden-text is-quiet name orden-one-line"
+          disabled={!kit.writable}
+          onclick={() => sortBy(column)}
+        >
           {propertyName(column, live.base)}
           {#if sort}<span class="arrow" aria-hidden="true">{sort.direction === 'ASC' ? '↑' : '↓'}</span>{/if}
         </button>
@@ -319,11 +324,6 @@
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
     text-align: start;
-  }
-  @media (hover: hover) {
-    .name:hover {
-      color: var(--text-strong);
-    }
   }
   .name:disabled {
     opacity: 1;

@@ -37,7 +37,7 @@
 
 <li {...place.row} class="item" role="presentation">
   <button
-    class="row"
+    class="orden-press row"
     class:lit
     class:open={head.id === chat.head?.id}
     class:archived

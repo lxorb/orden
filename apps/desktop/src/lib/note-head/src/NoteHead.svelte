@@ -177,14 +177,6 @@
     font-size: var(--text-row);
     pointer-events: auto;
   }
-  @media (hover: hover) {
-    .act:hover,
-    .chip:hover,
-    .more:hover {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-  }
   :global([data-touch]) .chip {
     height: var(--touch-target);
     min-width: var(--touch-target);

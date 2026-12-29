@@ -3,7 +3,7 @@
 </script>
 
 <button
-  class="leave"
+  class="orden-press leave"
   data-covers
   data-float
   class:idle={fullscreen.idle}
@@ -50,14 +50,10 @@
   @media (hover: hover) {
     .leave:hover {
       opacity: 1;
-      background: var(--surface-3);
-      color: var(--text-strong);
     }
   }
   .leave:active {
     opacity: 1;
-    background: var(--press);
-    color: var(--text-strong);
   }
   .leave:focus-visible {
     opacity: 1;

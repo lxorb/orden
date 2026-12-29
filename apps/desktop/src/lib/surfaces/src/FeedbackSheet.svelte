@@ -163,7 +163,7 @@
               <img src={picture.preview} alt="" draggable="false" />
               <button
                 type="button"
-                class="remove"
+                class="orden-press remove"
                 title="Remove image"
                 aria-label="Remove image"
                 disabled={sending}
@@ -261,11 +261,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     text-decoration: underline;
-  }
-  @media (hover: hover) {
-    .see:hover {
-      color: var(--text-strong);
-    }
   }
   .past {
     display: flex;

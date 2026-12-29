@@ -118,7 +118,7 @@
 
 {#if count}
   <button
-    class="orden-section archive-head"
+    class="orden-text is-quiet orden-section archive-head"
     class:dropping
     aria-expanded={archiveList.open}
     onclick={() => archiveList.toggle()}
@@ -167,7 +167,7 @@
             </button>
 
             <button
-              class="orden-row-act end back"
+              class="orden-press orden-row-act end back"
               title="Unarchive"
               aria-label="Unarchive"
               onclick={() => void unarchive(row.entry.path)}
@@ -177,7 +177,7 @@
 
             {#if row.holds}
               <button
-                class="end twist"
+                class="orden-press end twist"
                 aria-expanded={archiveList.isUnfolded(row.entry.path)}
                 aria-label={rowName(row.entry.name, row.entry.is_dir)}
                 onclick={() => archiveList.unfold(row.entry.path)}
@@ -199,9 +199,6 @@
     background: none;
     text-align: start;
     cursor: default;
-  }
-  .archive-head:hover {
-    color: var(--text);
   }
   .archive-head.dropping {
     box-shadow: inset 0 0 0 1px var(--accent);
@@ -241,12 +238,6 @@
     color: var(--muted);
     cursor: default;
     transition: color var(--dur-fast) var(--ease-out);
-  }
-  .end:hover {
-    color: var(--text);
-  }
-  .end:active {
-    transform: scale(0.94);
   }
   svg {
     width: var(--icon-sm);

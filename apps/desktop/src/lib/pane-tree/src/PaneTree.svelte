@@ -163,7 +163,6 @@
     background-size: 100% 2px;
     cursor: row-resize;
   }
-  .divider:hover,
   .divider:focus-visible,
   .divider.held {
     --divider-lit: var(--accent);

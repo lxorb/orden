@@ -7,7 +7,7 @@
     $props()
 </script>
 
-<button class="fold" aria-expanded={open} onclick={onpress}>
+<button class="orden-text is-quiet fold" aria-expanded={open} onclick={onpress}>
   <svg class="orden-stroked" class:open viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
   {label}
 </button>
@@ -29,11 +29,6 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     transition: color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .fold:hover {
-      color: var(--text-strong);
-    }
   }
   .fold:focus-visible {
     outline-offset: 2px;

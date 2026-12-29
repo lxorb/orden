@@ -17,7 +17,7 @@
 <div class="suggest orden-layer" role="listbox" tabindex="-1" transition:fly={rise(6, 130)}>
   {#each rows as row, index (row.key)}
     <button
-      class="row"
+      class="orden-press row"
       class:lit={index === active}
       class:dim={!!row.dim}
       role="option"

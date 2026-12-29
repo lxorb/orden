@@ -182,9 +182,6 @@
     color: var(--accent);
     text-decoration: none;
   }
-  .link:hover {
-    text-decoration: underline;
-  }
   .progress {
     display: flex;
     align-items: center;

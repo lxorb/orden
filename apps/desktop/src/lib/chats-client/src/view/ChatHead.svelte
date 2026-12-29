@@ -150,7 +150,7 @@
       {#each pinned ?? [] as one (one.id)}
         <button
           type="button"
-          class="pin"
+          class="orden-press pin"
           onclick={() => {
             showing = null
             void page.jump(one.id)
@@ -241,11 +241,6 @@
     gap: var(--space-1);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
-  }
-  @media (hover: hover) {
-    .pin:hover {
-      background: var(--surface-hover);
-    }
   }
   .faces {
     --avatar-ring: var(--bg);

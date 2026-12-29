@@ -63,7 +63,7 @@
             {@const tone = live.colourOf(row)}
             <div
               {...place}
-              class="card"
+              class="orden-press orden-raise card"
               class:toned={tone !== null}
               style:--row-tone={tone}
               role="button"
@@ -132,15 +132,6 @@
       border-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .card:hover {
-      border-color: var(--line-strong);
-      box-shadow: var(--shadow-sm);
-    }
-  }
-  .card:active {
-    transform: scale(0.99);
   }
   .card:global(.is-carried) {
     opacity: 0.35;

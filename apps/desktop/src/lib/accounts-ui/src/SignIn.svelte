@@ -163,9 +163,6 @@
     font-weight: var(--weight-row);
     transition: color var(--dur-fast) var(--ease-out);
   }
-  .resend:hover:not(:disabled) {
-    color: var(--accent);
-  }
   .error {
     margin: var(--space-3) 0 0;
     font-size: var(--text-sm);

@@ -785,7 +785,7 @@
   {/if}
 
   {#if fabShown && !bare}
-    <button class="fab" aria-label={fabLabel} data-float onclick={writeNew}>
+    <button class="orden-shade fab" aria-label={fabLabel} data-float onclick={writeNew}>
       <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
     </button>
   {/if}
@@ -1042,9 +1042,6 @@
     box-shadow: var(--shadow-lg);
     cursor: default;
     transition: transform var(--dur-fast) var(--ease-spring);
-  }
-  .fab:active {
-    transform: scale(0.92);
   }
   .fab svg {
     width: var(--touch-icon);

@@ -93,8 +93,12 @@
     <span class="time">{elapsed(started ? (now - started) / 1000 : 0)}</span>
     <span class="grow"></span>
     <button type="button" class="orden-glyph" aria-label="Delete" onclick={cancel}><Glyph name="close" /></button>
-    <button type="button" class="send" aria-label="Send" disabled={sending || !started} onclick={() => void send()}
-      ><Glyph name="send" /></button
+    <button
+      type="button"
+      class="orden-shade send"
+      aria-label="Send"
+      disabled={sending || !started}
+      onclick={() => void send()}><Glyph name="send" /></button
     >
   {/if}
 </div>
@@ -148,8 +152,5 @@
     background: var(--accent);
     color: var(--accent-ink);
     transition: transform var(--dur-fast) var(--ease-spring);
-  }
-  .send:active:not(:disabled) {
-    transform: scale(0.92);
   }
 </style>

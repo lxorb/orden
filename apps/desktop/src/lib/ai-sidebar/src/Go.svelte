@@ -14,12 +14,12 @@
 </script>
 
 {#if stops}
-  <button class="go" title="Stop" aria-label="Stop" onclick={onstop}>
+  <button class="orden-shade go" title="Stop" aria-label="Stop" onclick={onstop}>
     <svg viewBox="0 0 13 13" aria-hidden="true"><rect x="2.5" y="2.5" width="8" height="8" rx="1.4" /></svg>
   </button>
 {:else}
   <button
-    class="go"
+    class="orden-shade go"
     title={label}
     aria-label={label}
     {disabled}
@@ -55,9 +55,6 @@
   .go:disabled {
     background: var(--surface-hover);
     color: var(--muted);
-  }
-  .go:active:not(:disabled) {
-    scale: 0.92;
   }
   svg {
     width: 14px;

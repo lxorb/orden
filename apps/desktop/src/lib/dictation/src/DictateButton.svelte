@@ -87,8 +87,7 @@
     height: 14px;
     stroke-width: 1.4;
   }
-  .mic.listening,
-  .mic.listening:hover {
+  .mic.listening {
     background: var(--accent);
     color: var(--accent-ink);
     box-shadow: 0 0 0 calc(1px + var(--level) * 5px) var(--accent-line);

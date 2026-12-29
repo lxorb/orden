@@ -36,7 +36,7 @@
 {/each}
 {#if word}
   {#if state === 'conflict'}
-    <button class="sync is-pressable" type="button" data-sync={state} onclick={onadopt}>
+    <button class="orden-press sync is-pressable" type="button" data-sync={state} onclick={onadopt}>
       <Glyph {icon} />
       <span class="word">{word}</span>
     </button>
@@ -89,9 +89,6 @@
   .is-pressable {
     cursor: pointer;
     border-radius: var(--radius-md);
-  }
-  .is-pressable:hover {
-    background: var(--surface-hover);
   }
   @keyframes turn {
     to {

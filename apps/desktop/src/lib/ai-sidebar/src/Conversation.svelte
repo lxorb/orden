@@ -331,7 +331,7 @@
   </div>
   {#if !atEnd && turns.length}
     <button
-      class="down orden-layer"
+      class="orden-press down orden-layer"
       title="Scroll to the end"
       aria-label="Scroll to the end"
       onclick={down}
@@ -454,11 +454,6 @@
     border-radius: 50%;
     box-shadow: var(--shadow-md);
     color: var(--text);
-  }
-  @media (hover: hover) {
-    .down:hover {
-      color: var(--text-strong);
-    }
   }
   .empty-text,
   .wrong {

@@ -277,10 +277,6 @@
     width: var(--icon-md);
     height: var(--icon-md);
   }
-  .held:hover {
-    background: var(--surface-hover);
-    color: var(--text);
-  }
   .webbar {
     flex: none;
     display: flex;

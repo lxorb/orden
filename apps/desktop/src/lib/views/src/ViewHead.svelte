@@ -228,7 +228,7 @@
           <button
             type="button"
             role="tab"
-            class="tab"
+            class="orden-press tab"
             class:on={at === live.at}
             aria-selected={at === live.at}
             onclick={() => {
@@ -342,11 +342,6 @@
     box-shadow: inset 0 -2px 0 var(--text-strong);
     color: var(--text-strong);
     font-weight: var(--weight-strong);
-  }
-  @media (hover: hover) {
-    .tab:hover {
-      background: var(--surface-hover);
-    }
   }
   .head svg.lock {
     stroke-width: 2;

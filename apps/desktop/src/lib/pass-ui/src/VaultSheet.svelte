@@ -61,7 +61,7 @@
       {#each VAULT_COLORS as one (one)}
         <button
           type="button"
-          class="dot"
+          class="orden-dot dot"
           class:on={form.color === one}
           role="radio"
           aria-checked={form.color === one}

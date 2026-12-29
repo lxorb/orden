@@ -7,7 +7,7 @@
 
 <button
   type="button"
-  class="chip"
+  class="orden-press chip"
   class:none={activity === null}
   style:--tint={tintOf(activity)}
   aria-haspopup="listbox"
@@ -36,11 +36,6 @@
     font-weight: var(--weight-strong);
     cursor: default;
     transition: background var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .chip:hover {
-      background: color-mix(in srgb, var(--tint) 28%, transparent);
-    }
   }
   .none {
     border: 1px dashed var(--line-strong);

@@ -261,7 +261,7 @@
           <span class="word">{label}</span>
           <button
             type="button"
-            class="off"
+            class="orden-press is-danger off"
             aria-label="Remove label {label}"
             title="Remove"
             onclick={() => dropLabel(label)}
@@ -322,7 +322,7 @@
             <span class="words">{one.title}</span>
             <button
               type="button"
-              class="off"
+              class="orden-press is-danger off"
               aria-label="Remove subtask"
               title="Remove"
               onclick={() => dropSubtask(one.id)}
@@ -492,11 +492,6 @@
     width: 8px;
     height: 8px;
     stroke-width: 1.4;
-  }
-  @media (hover: hover) {
-    .off:hover {
-      color: var(--danger);
-    }
   }
   .new {
     flex: 1 1 6rem;

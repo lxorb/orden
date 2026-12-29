@@ -174,8 +174,8 @@
         />
       </div>
 
-      <button class="apply" disabled={!count} onclick={() => onreplace()}>Replace</button>
-      <button class="apply" disabled={!count} onclick={() => onreplaceall?.()}>Replace all</button>
+      <button class="orden-press apply" disabled={!count} onclick={() => onreplace()}>Replace</button>
+      <button class="orden-press apply" disabled={!count} onclick={() => onreplaceall?.()}>Replace all</button>
     </div>
   {/if}
 </div>
@@ -262,11 +262,6 @@
     width: calc(var(--row-height) - 6px);
     height: calc(var(--row-height) - 6px);
   }
-  @media (hover: hover) {
-    .flag:hover {
-      color: var(--text);
-    }
-  }
   .flag.on,
   .act.on {
     background: var(--accent-soft);
@@ -299,11 +294,6 @@
   .act.on .chevron {
     transform: rotate(180deg);
   }
-  @media (hover: hover) {
-    .shut:hover {
-      color: var(--danger);
-    }
-  }
   .apply {
     flex: none;
     min-height: var(--row-height);
@@ -316,18 +306,6 @@
     font-size: var(--text-row);
     white-space: nowrap;
     cursor: default;
-  }
-  @media (hover: hover) {
-    .apply:hover:not(:disabled) {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: var(--accent-ink);
-    }
-  }
-  .apply:active:not(:disabled) {
-    background: var(--accent-press);
-    border-color: var(--accent-press);
-    color: var(--accent-ink);
   }
   .apply:disabled {
     color: var(--muted);

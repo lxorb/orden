@@ -102,11 +102,6 @@
     width: calc(100% - 2 * var(--space-1));
     margin: 0 var(--space-1) var(--space-1);
   }
-  @media (hover: hover) {
-    .new:hover {
-      color: var(--text);
-    }
-  }
   .new svg {
     width: var(--icon-sm);
     height: var(--icon-sm);

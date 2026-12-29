@@ -402,7 +402,7 @@
   >
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
-      class="edge"
+      class="orden-edge edge"
       role="separator"
       aria-orientation="vertical"
       aria-label="Panel width"
@@ -497,6 +497,7 @@
         >
           {#each strip.drawn as item (item.id)}
             <button
+              class="orden-press"
               class:on={showing === item.id}
               data-tab={item.id}
               role="tab"
@@ -527,7 +528,7 @@
           {/each}
           {#if strip.behind.length}
             <button
-              class="behind"
+              class="orden-press behind"
               role="tab"
               aria-selected="false"
               aria-haspopup="menu"
@@ -599,7 +600,7 @@
                     <div class="bare"><Mascot mood="bored" size={40} /><span>No notes yet</span></div>
                   {/await}
                 {:else}
-                  <button class="empty" onclick={() => workspace.createNote(HERE)}>New note</button>
+                  <button class="orden-press empty" onclick={() => workspace.createNote(HERE)}>New note</button>
                 {/if}
               {/if}
 
@@ -624,7 +625,7 @@
                 ondrop={dropOnRoot}
               ></div>
             {:else}
-              <button class="empty" onclick={() => newSpace()}>Create a space</button>
+              <button class="orden-press empty" onclick={() => newSpace()}>Create a space</button>
             {/if}
           {:else if id === 'outline'}
             {#if outlined?.covers?.()}
@@ -761,7 +762,6 @@
     background: transparent;
     transition: background var(--dur-fast) var(--ease-out);
   }
-  .edge:hover::after,
   aside.resizing .edge::after {
     background: var(--accent);
   }
@@ -909,13 +909,6 @@
     transition:
       border-color var(--dur-base) var(--ease-out),
       color var(--dur-base) var(--ease-out);
-  }
-  .empty:is(:hover, :active) {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .empty:active {
-    background: var(--accent-soft);
   }
   svg {
     stroke-width: 1.35;

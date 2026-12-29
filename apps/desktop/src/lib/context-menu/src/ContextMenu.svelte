@@ -416,10 +416,6 @@
     color: var(--text);
     white-space: nowrap;
   }
-  button.danger:hover:not(:disabled) {
-    background: var(--danger-soft);
-    color: var(--danger);
-  }
   button:disabled {
     color: var(--muted);
   }
@@ -517,9 +513,6 @@
   }
   .touch button.danger:not(:disabled) {
     color: var(--danger);
-  }
-  .touch button.danger:active:not(:disabled) {
-    background: var(--danger-soft);
   }
   .touch hr {
     margin: var(--space-1) var(--space-3);

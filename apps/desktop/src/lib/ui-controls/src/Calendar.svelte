@@ -84,7 +84,7 @@
             <td role="gridcell" aria-selected={day.iso === value}>
               <button
                 type="button"
-                class="day"
+                class="orden-press day"
                 class:outside={!day.inMonth}
                 class:chosen={day.iso === value}
                 class:today={day.iso === today}
@@ -166,12 +166,6 @@
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .day:hover:not([aria-disabled='true']) {
-      background: var(--accent-soft);
-      color: var(--text-strong);
-    }
   }
   .day.outside {
     color: var(--muted);

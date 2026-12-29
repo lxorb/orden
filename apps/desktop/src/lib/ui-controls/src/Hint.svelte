@@ -19,6 +19,7 @@
 
 <span class="explain orden-mark orden-hint" bind:this={host} use:marked={'hint'}
   >&#8288;<button
+    class="orden-text is-quiet"
     type="button"
     class:snug
     aria-label={text}
@@ -72,9 +73,6 @@
     background: none;
     color: var(--muted);
     transition: color var(--dur-fast) var(--ease-out);
-  }
-  button:hover {
-    color: var(--text-strong);
   }
   button:focus-visible {
     outline-offset: 1px;

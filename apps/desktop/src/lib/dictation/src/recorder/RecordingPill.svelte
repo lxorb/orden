@@ -8,6 +8,7 @@
     <span class="dot"></span>
     <span class="clock">{elapsed(recorder.elapsed)}</span>
     <button
+      class="orden-press"
       title="Stop recording"
       aria-label="Stop recording"
       disabled={!recorder.on}

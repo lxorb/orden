@@ -300,11 +300,6 @@
   .link.live {
     pointer-events: auto;
   }
-  @media (hover: hover) {
-    .link.live:hover {
-      background: color-mix(in srgb, var(--accent) 12%, transparent);
-    }
-  }
   .missing {
     position: absolute;
     inset-inline: 0;

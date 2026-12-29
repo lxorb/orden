@@ -29,7 +29,7 @@
     <div class="row">
       <button
         type="button"
-        class="switch"
+        class="orden-press switch"
         role="switch"
         aria-checked={!automation.off}
         aria-label="On"

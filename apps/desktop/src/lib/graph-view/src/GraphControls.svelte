@@ -96,7 +96,7 @@
       {#each settings.groups as group, index (index)}
         <div class="group">
           <button
-            class="swatch"
+            class="orden-dot swatch"
             style:--swatch="var(--canvas-{group.colour})"
             title="Colour {String(group.colour)}"
             aria-label="Colour {String(group.colour)}"
@@ -198,7 +198,7 @@
   {/if}
 
   <button
-    class="tab"
+    class="orden-press tab"
     class:on={open}
     title="Graph controls"
     aria-label="Graph controls"
@@ -267,9 +267,6 @@
     cursor: default;
     transition: scale var(--dur-fast) var(--ease-spring);
   }
-  .swatch:active {
-    scale: 1.08;
-  }
   .tab,
   .drop,
   .press {
@@ -289,12 +286,6 @@
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .tab:hover {
-      color: var(--text-strong);
-      border-color: var(--muted);
-    }
   }
   .tab.on {
     color: var(--accent);

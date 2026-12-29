@@ -26,7 +26,7 @@
 </script>
 
 {#if path}
-  <button type="button" class="card is-link" onclick={() => path && host().openNote(path)}>
+  <button type="button" class="orden-press card is-link" onclick={() => path && host().openNote(path)}>
     {#if Mark}<Mark {path} />{/if}
     <span class="words">
       <span class="head">
@@ -56,9 +56,6 @@
     font: inherit;
     text-align: start;
     transition: background var(--dur-fast) var(--ease-out);
-  }
-  .card:hover {
-    background: var(--surface-3);
   }
   .words {
     flex: 1;

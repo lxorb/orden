@@ -266,7 +266,7 @@
             <div class="line">
               <span class="clock">{clock(row.from)}</span>
               <div
-                class="block"
+                class="orden-over block"
                 class:on={picking.has(id)}
                 class:running
                 data-time-block={id}
@@ -276,7 +276,7 @@
                 <Chip activity={row.span.activity} onclick={(event: MouseEvent) => changeOf(id, event.currentTarget)} />
                 <button
                   type="button"
-                  class="body orden-acts"
+                  class="orden-press is-bare body orden-acts"
                   aria-pressed={picking.has(id)}
                   aria-expanded={only === id && open}
                   onclick={(event) => clicked(event, id)}
@@ -299,7 +299,7 @@
           {:else if row.kind === 'unset'}
             <div class="line">
               <span class="clock">{clock(row.from)}</span>
-              <div class="block unset" data-time-unset>
+              <div class="orden-over block unset" data-time-unset>
                 <span class="word">Not set</span>
                 <button
                   type="button"
@@ -314,7 +314,7 @@
               <span class="clock">{clock(row.from)}</span>
               <button
                 type="button"
-                class="add-gap"
+                class="orden-press add-gap"
                 data-time-gap
                 onclick={(event) => fill(event.currentTarget, row.from, row.to)}><span>+ Add</span></button
               >
@@ -331,7 +331,7 @@
             {#if shownOnly === null && (last?.to ?? 0) < daysAfter(one.day, 1)}
               <button
                 type="button"
-                class="block add"
+                class="orden-press block add"
                 aria-label="Add block"
                 title="Add block"
                 aria-haspopup="listbox"
@@ -523,9 +523,6 @@
       background var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
-    .block:hover {
-      background: var(--surface-hover);
-    }
     .block:hover .more {
       opacity: 1;
     }
@@ -617,13 +614,6 @@
     box-shadow: none;
     color: var(--muted);
     font: inherit;
-  }
-  @media (hover: hover) {
-    .add-gap:hover,
-    .add:hover {
-      background: var(--surface-hover);
-      color: var(--muted-strong);
-    }
   }
   .add svg {
     width: var(--icon-sm);

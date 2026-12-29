@@ -123,7 +123,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class="message"
+  class="orden-over message"
   class:head
   class:lit={!inReplies && page.lit === message.id}
   class:flash={flashed}
@@ -233,7 +233,7 @@
       {#each files.other as file (file.hash)}
         <button
           type="button"
-          class="file orden-text"
+          class="file orden-press"
           onclick={(event) => saveFile(event, page.id, file)}
           use:tip={() => file.name}
         >
@@ -245,7 +245,7 @@
 
       {#if message.preview}
         <a
-          class="preview"
+          class="orden-press preview"
           href={message.preview.url}
           in:slide={{ duration: dur(200), easing: cubicOut }}
           onclick={(event) => {
@@ -315,11 +315,6 @@
   }
   :global([data-touch]) .message {
     --message-end: 36px;
-  }
-  @media (hover: hover) {
-    .message:hover {
-      background: var(--surface-hover);
-    }
   }
   .message.editing {
     background: var(--surface-selected);
@@ -492,13 +487,6 @@
   }
   .file :global(svg) {
     color: var(--accent);
-  }
-  @media (hover: hover) {
-    .file:hover,
-    .preview:hover {
-      border-color: var(--line-strong);
-      background: var(--surface-hover);
-    }
   }
   .file-name {
     flex: 1;

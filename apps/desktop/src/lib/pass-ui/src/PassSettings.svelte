@@ -22,6 +22,7 @@
     <div class="orden-segmented tabs" role="tablist" aria-label="Settings">
       {#each SETTINGS_TABS as one (one)}
         <button
+          class="orden-press"
           type="button"
           role="tab"
           aria-selected={tab === one}

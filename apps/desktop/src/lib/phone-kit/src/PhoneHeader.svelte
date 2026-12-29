@@ -33,7 +33,7 @@
   {#if onswitch}
     <button
       type="button"
-      class="title switch"
+      class="orden-press title switch"
       aria-haspopup="menu"
       data-phone-switch
       onclick={(event) => onswitch(event.currentTarget)}
@@ -64,7 +64,7 @@
     {#if onyou}
       <button
         type="button"
-        class="you"
+        class="orden-shade you"
         aria-label={account.name ? `${account.name}, settings` : 'Settings'}
         data-phone-you
         onclick={onyou}
@@ -121,9 +121,6 @@
     background: none;
     -webkit-tap-highlight-color: transparent;
   }
-  .switch:active {
-    background: var(--surface-press);
-  }
   .head.root .actions {
     margin-inline-start: auto;
   }
@@ -142,8 +139,5 @@
     background: none;
     -webkit-tap-highlight-color: transparent;
     transition: transform var(--dur-fast) var(--ease-spring);
-  }
-  .you:active {
-    transform: scale(0.92);
   }
 </style>

@@ -141,10 +141,11 @@
 {#snippet windowButtons(shape: WindowState)}
   {#if !bare()}
     <div class="controls" data-overview-keeps>
-      <button onclick={minimize} aria-label="Minimize">
+      <button class="orden-press" onclick={minimize} aria-label="Minimize">
         <svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg>
       </button>
       <button
+        class="orden-press"
         onclick={async () => shape.toggle(await currentWindow())}
         aria-label={shape.maximized ? 'Restore' : 'Maximize'}
       >
@@ -155,7 +156,7 @@
         {/if}
       </button>
       <button
-        class="close"
+        class="orden-press is-close close"
         onclick={closeWindow}
         {@attach shortcuts.tip('Close', 'app.close-window')}
         aria-label="Close"
@@ -206,7 +207,7 @@
       {#if renamable}
         <button
           type="button"
-          class="name renames orden-one-line"
+          class="orden-text is-quiet name renames orden-one-line"
           data-renames
           aria-label="Rename {title}"
           aria-haspopup="dialog"
@@ -353,24 +354,6 @@
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
   }
-  @media (hover: hover) {
-    .controls button:hover {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-    .controls button.close:hover {
-      background: var(--danger);
-      color: #fff;
-    }
-  }
-  .controls button:active {
-    background: var(--surface-press);
-    color: var(--text-strong);
-  }
-  .controls button.close:active {
-    background: color-mix(in srgb, var(--danger) 82%, black);
-    color: #fff;
-  }
   .controls svg {
     width: 10px;
     height: 10px;
@@ -399,9 +382,6 @@
     font: inherit;
     text-align: start;
     -webkit-tap-highlight-color: transparent;
-  }
-  .renames:active {
-    color: var(--accent);
   }
   :global([data-touch]) header {
     height: auto;

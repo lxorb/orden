@@ -229,7 +229,7 @@
 
     {#if content.kind === 'wifi' && !sealed}
       <section class="pass-card">
-        <button class="line pass-line" type="button" onclick={() => (showingQr = !showingQr)}>
+        <button class="orden-press line pass-line" type="button" onclick={() => (showingQr = !showingQr)}>
           <span>{showingQr ? 'Hide QR code' : 'Show QR code'}</span>
         </button>
         {#if wifiCode}
@@ -244,7 +244,7 @@
       <section class="pass-card">
         <h3 class="orden-section">Websites</h3>
         {#each content.websites as website, index (index)}
-          <button class="line pass-line site" type="button" onclick={() => openSite(website.url)}>
+          <button class="orden-press line pass-line site" type="button" onclick={() => openSite(website.url)}>
             <span class="address orden-one-line">{hostOf(website.url) ?? website.url}</span>
             <Glyph icon={ExternalLink} />
           </button>
@@ -371,9 +371,6 @@
   }
   .line + .line {
     border-top: 1px solid var(--line);
-  }
-  .line:hover {
-    background: var(--surface-hover);
   }
   .site {
     color: var(--accent);

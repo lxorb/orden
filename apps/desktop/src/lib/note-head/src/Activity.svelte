@@ -38,13 +38,13 @@
 <div class="orden-layer activity" role="menu" tabindex="-1" onpointermove={onstay}>
   <p class="title">Activity</p>
   {#each updates as update (`${update.at}:${update.kind}`)}
-    <button class="act" type="button" role="menuitem" onclick={() => onpick(update.at)}>
+    <button class="orden-press act" type="button" role="menuitem" onclick={() => onpick(update.at)}>
       <span class="mark"><Icon icon={ICONS[update.kind]} /></span>
       <span class="what orden-one-line">{saidOf(update)}</span>
       <span class="when">{agoShort(update.at, 'en')}</span>
     </button>
   {/each}
-  <button class="act all" type="button" role="menuitem" onclick={() => onpick()}>
+  <button class="orden-press act all" type="button" role="menuitem" onclick={() => onpick()}>
     <span class="mark plain"><Icon icon={RotateCcwClock} /></span>
     <span class="what orden-one-line">All updates</span>
     <Icon icon={ChevronRight} />
@@ -81,11 +81,6 @@
     font-size: var(--text-sm);
     text-align: start;
     cursor: default;
-  }
-  @media (hover: hover) {
-    .act:hover {
-      background: var(--surface-hover);
-    }
   }
   .all {
     margin-top: var(--space-1);

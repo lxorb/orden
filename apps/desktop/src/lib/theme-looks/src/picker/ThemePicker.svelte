@@ -208,6 +208,7 @@
       >
         {#each SCHEME_CHOICES as choice (choice)}
           <button
+            class="orden-press"
             type="button"
             role="radio"
             class:on={choice === keptScheme}
@@ -252,7 +253,7 @@
       {#each shown as one, index (one.id)}
         <button
           type="button"
-          class="card"
+          class="orden-press card"
           class:is-on={index === cursor}
           class:kept={one.id === picking.kept.id}
           id="orden-theme-{index}"
@@ -276,7 +277,7 @@
 
       <button
         type="button"
-        class="card browse"
+        class="orden-press card browse"
         class:is-on={browsing}
         id="orden-theme-{shown.length}"
         role="option"
@@ -437,9 +438,6 @@
       var(--ring-soft),
       0 0 0 2px var(--surface),
       0 0 0 4px var(--accent);
-  }
-  .card:active {
-    background: var(--surface-press);
   }
   .name {
     padding: 0 2px;

@@ -111,12 +111,6 @@
     text-underline-offset: 0.2em;
     transition: text-decoration-color var(--dur-fast) var(--ease-out);
   }
-  @media (hover: hover) {
-    .words :global(.chat-path:hover) {
-      color: var(--accent);
-      text-decoration-color: currentColor;
-    }
-  }
   .words:global(:is(#write, .orden-write)) :global(.task-list-item input[type='checkbox']) {
     margin-block: 0;
     margin-inline: -1.6em calc(1.6em - 15px);
@@ -194,12 +188,6 @@
     font-size: var(--text-sm);
     vertical-align: middle;
   }
-  @media (hover: hover) {
-    .words :global(:is(.code-copy, .picture-held):hover) {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-  }
   .waiting :global(:is(.math-inline, .math-block)) {
     visibility: hidden;
   }
@@ -242,12 +230,6 @@
     text-decoration: none;
     vertical-align: 0.35em;
     transition: background var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .words:global(:is(#write, .orden-write)) :global(a[href^='#cite-']:hover) {
-      text-decoration: none;
-      background: var(--surface-press);
-    }
   }
   :global([data-touch]) .words:global(:is(#write, .orden-write)) {
     font-size: var(--text-base);

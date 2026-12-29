@@ -88,9 +88,11 @@
         <div class="head">
           <span class="mark"><TabMark {tab} /></span>
           <span class="name orden-one-line" dir="auto">{tab.shown}</span>
-          <button class="shut" aria-label="Close {tab.shown}" onclick={() => shut(tab)}><Cross small /></button>
+          <button class="orden-press shut" aria-label="Close {tab.shown}" onclick={() => shut(tab)}
+            ><Cross small /></button
+          >
         </div>
-        <button class="page" aria-label="Open {tab.shown}" onclick={() => pick(tab)}>
+        <button class="orden-shade page" aria-label="Open {tab.shown}" onclick={() => pick(tab)}>
           {#if preview(tab) !== null}
             <span class="words" dir="auto">{preview(tab)}</span>
           {:else}
