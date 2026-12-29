@@ -202,7 +202,7 @@
 <style>
   .over {
     position: absolute;
-    z-index: var(--z-bars);
+    z-index: var(--z-tools);
     inset-inline: var(--space-2);
     container-type: inline-size;
     display: flex;

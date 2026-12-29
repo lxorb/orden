@@ -332,7 +332,7 @@
     left: var(--space-2);
     right: var(--space-2);
     bottom: 0;
-    z-index: var(--z-tools);
+    z-index: var(--z-bars);
     display: flex;
     flex-direction: column;
     align-items: center;
