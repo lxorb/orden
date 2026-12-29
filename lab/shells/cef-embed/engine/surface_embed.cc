@@ -7,9 +7,9 @@
 #include "base/supports_user_data.h"
 #include "cef/include/cef_surface_embed.h"
 #include "cef/libcef/browser/browser_host_base.h"
-#include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
 #include "cef/libcef/browser/chrome/views/chrome_browser_view.h"
 #include "cef/libcef/browser/thread_util.h"
+#include "cef/libcef/browser/views/browser_view_impl.h"
 #include "chrome/browser/ui/views/frame/contents_web_view.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view.h"
 #include "chrome/browser/ui/webui_browser/webui_browser_ui.h"
@@ -91,17 +91,19 @@ CEF_EXPORT int cef_surface_embed_id(int browser_id, char id[33]) {
   if (!contents) {
     return 0;
   }
-  // An embedded page answers with the native view of the page around it. The
-  // view that held it so far would take that one, so it lets go of the page.
-  auto browser = CefBrowserHostBase::GetBrowserForBrowserId(browser_id);
-  if (browser->IsChromeStyle()) {
-    if (auto* view = static_cast<ChromeBrowserHostImpl*>(browser.get())
-                         ->chrome_browser_view()) {
-      view->multi_contents_view()->GetActiveContentsView()->SetWebContents(
-          nullptr);
-    }
-  }
   surface_embed::SurfaceEmbedHandle::CreateForWebContents(contents);
+  // An embedded page answers with the native view of the page around it. The
+  // view that held it so far would take that one, so it lets go of the page, and
+  // ContentsWebView does not take a page that has a handle.
+  auto browser = CefBrowserHostBase::GetBrowserForBrowserId(browser_id);
+  auto browser_view = CefBrowserView::GetForBrowser(browser.get());
+  if (browser_view && browser->IsChromeStyle()) {
+    static_cast<CefBrowserViewImpl*>(browser_view.get())
+        ->chrome_browser_view()
+        ->multi_contents_view()
+        ->GetActiveContentsView()
+        ->SetWebContents(nullptr);
+  }
   const std::string text =
       surface_embed::SurfaceEmbedHandle::FromWebContents(contents)
           ->id()
