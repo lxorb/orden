@@ -81,7 +81,7 @@ function inStrip(id: string, inherited: Map<Element, string>): InStrip | null {
   const around = strip?.parentElement
   if (!tab || !lane || !strip || !around) return null
   const [box, whole] = [tab.getBoundingClientRect(), strip.getBoundingClientRect()]
-  if (box.width <= 0 || box.left < whole.left - 1 || box.right > whole.right + 1) return null
+  if (box.width <= 0 || box.right <= whole.left || box.left >= whole.right) return null
   if (!inherited.has(strip)) {
     const style = getComputedStyle(around)
     const names = [...[...style].filter((name) => name.startsWith('--')), ...INHERITED]

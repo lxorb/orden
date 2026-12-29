@@ -66,11 +66,12 @@ CLOCK = """
   }
 }
 """
+CALM = "document.getAnimations().every((one) => one.playState !== 'running' || one.effect.getTiming().iterations === Infinity)"
 def pictured(page: Page) -> Image.Image:
-    return Image.open(io.BytesIO(page.screenshot())).convert("RGB")
-def changed(one: Image.Image, other: Image.Image) -> int:
-    parts = ImageChops.difference(one, other).split()
-    return sum(ImageChops.lighter(ImageChops.lighter(parts[0], parts[1]), parts[2]).histogram()[7:])
+    return Image.open(io.BytesIO(page.screenshot(caret="hide"))).convert("RGB")
+def changed(one: Image.Image, other: Image.Image, *box: int) -> int:
+    parts = ImageChops.difference(one.crop(box), other.crop(box)).split()
+    return sum(ImageChops.lighter(ImageChops.lighter(parts[0], parts[1]), parts[2]).histogram()[31:])
 def window(name: str) -> str:
     return f'.canvas .window[aria-label="{name}"]'
 def shown(page: Page, on: bool = True) -> None:
@@ -143,23 +144,36 @@ def opens_over_every_tab(page: Page) -> None:
     page.locator(".canvas .blank", has_text="No tabs in this space").wait_for()
 @DRIVE.part(**DESK)
 def begins_and_ends_as_the_app_looks(page: Page) -> None:
-    opened(DRIVE, page, "Brief", "Ideas")
-    page.evaluate(f"(words) => {WS}.openBlank('Long', words)", "\n\n".join(["Words that fill the page. " * 12] * 12))
+    page.evaluate(
+        f"(words) => {{ for (let n = 0; n < 26; n++) {WS}.openBlank(`Sheet ${{n}}`, words) }}",
+        "\n\n".join(["Words that fill the page. " * 12] * 12),
+    )
     DRIVE.settled(page)
-    page.wait_for_timeout(1000)
-    strip = (90, 0, 1100, 37)
-    before = pictured(page).crop(strip)
+    DRIVE.wait_for(page, CALM, "the strip at rest")
+    left, right = page.evaluate(
+        "() => { const strip = document.querySelector('[data-strip]'); strip.scrollLeft = 20;"
+        " const { left, right } = strip.getBoundingClientRect(); return [Math.ceil(left), Math.floor(right)] }"
+    )
+    DRIVE.settled(page)
+    def alike(one: Image.Image, other: Image.Image, when: str) -> None:
+        for what, most, at, to in (
+            ("start", 75, left, left + 40),
+            ("end", 75, right - 40, right),
+            ("whole", 1500, left, right),
+        ):
+            off = changed(one, other, at, 0, to, 37)
+            DRIVE.check(off < most, f"the overview {when} with {off} points of the tab strip changed, {what}")
+    before = pictured(page)
     page.evaluate(CLOCK)
     for key in ("Alt", "Alt"):
         page.keyboard.press(key)
     page.locator(".canvas .window").first.wait_for(state="attached")
     page.evaluate("() => window.frames(1)")
-    begun = changed(before, pictured(page).crop(strip))
-    DRIVE.check(begun < 1000, f"the overview begins with {begun} points of the tab strip changed")
+    alike(before, pictured(page), "begins")
     page.evaluate("() => window.frames(80)")
     for key in ("Alt", "Alt"):
         page.keyboard.press(key)
-    page.wait_for_timeout(300)
+    DRIVE.wait_for(page, "document.querySelector('header .overview')?.getAttribute('aria-pressed') !== 'true'", "the way back")
     page.evaluate("() => window.frames(30)")
     last = pictured(page)
     for _ in range(60):
@@ -167,9 +181,8 @@ def begins_and_ends_as_the_app_looks(page: Page) -> None:
         if not page.evaluate(f"() => {OPEN}"):
             break
         last = pictured(page)
-    page.wait_for_timeout(300)
-    ended = changed(last, pictured(page))
-    DRIVE.check(ended < 12000, f"the overview ends with {ended} points of the picture still to change")
+    DRIVE.wait_for(page, CALM, "the app at rest")
+    alike(last, pictured(page), "ends")
 @DRIVE.part(**DESK)
 def lies_over_the_app(page: Page) -> None:
     of_every_space(page)
