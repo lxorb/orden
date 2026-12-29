@@ -2,7 +2,7 @@ import type { Opened } from '@orden/pass/keys'
 import type { Folder } from '@orden/pass/types'
 import type { KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import type { Change, Meta } from './local'
-import { envelopeOf, heldWith, nothingHeld, rowsOn, sealPuts, tombstoneOf, type Held } from './rows'
+import { envelopeOf, heldWith, nothingHeld, openedVersions, rowsOn, sealPuts, tombstoneOf, type Held } from './rows'
 import { accountKeyringMeta, cursorMeta, type DeviceRows } from './synced'
 import { newVaultRow } from './vault-made'
 
@@ -15,13 +15,17 @@ async function carried(rows: DeviceRows, held: Held, opened: Opened, name: strin
   if (!held.items.size) return {}
   const vault = await newVaultRow(opened, { name, color: 'purple', icon: 'home', folders: foldersOf(held) })
   const { vaults } = await heldWith(nothingHeld(opened), { vaults: [vault] })
-  const puts = [...held.items.values()].map(({ item }) => ({
-    vault: vault.id,
-    id: item.id,
-    envelope: envelopeOf(item),
-  }))
+  const ids = [...held.items.keys()]
+  const puts = await Promise.all(
+    [...held.items.values()].map(async ({ item }) => ({
+      vault: vault.id,
+      id: item.id,
+      envelope: envelopeOf(item),
+      history: (await openedVersions(rows, held, item.id)).reverse(),
+    })),
+  )
   const { change } = await sealPuts(rows, { ...held, vaults: new Map([...held.vaults, ...vaults]) }, puts)
-  return { ...change, vaults: [vault], items: change.items.filter((row) => !row.deleted) }
+  return { ...change, vaults: [vault], items: change.items.filter((row) => !row.deleted), dropVersions: ids }
 }
 export async function adoptedChange(
   rows: DeviceRows,

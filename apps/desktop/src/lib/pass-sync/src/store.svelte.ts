@@ -422,8 +422,8 @@ export class PassStore {
   async history(id: string): Promise<Item[]> {
     return await changes.historyOf(this.held(), id)
   }
-  restoreVersion(id: string, rev: number): Promise<Item> {
-    return this.serial((held) => changes.versionBack(held, id, rev))
+  restoreVersion(version: changes.VersionRef): Promise<Item> {
+    return this.serial((held) => changes.versionBack(held, version))
   }
   clearHistory(id: string): Promise<void> {
     return this.changing((held) => changes.historyCleared(held, id))

@@ -17,9 +17,8 @@ async function shownOn(at: Window): Promise<Shown> {
   const held = await at.held()
   if (!held) throw new Error(`${at.device.name} is ${at.pass.state}`)
   const history = new Set<string>()
-  for (const row of await local.readItems()) {
-    const box = held.vaults.get(row.vault)
-    for (const one of box ? await rows.openedVersions(deviceRows, box.key, row) : []) {
+  for (const id of new Set((await local.readItems()).map((one) => one.id))) {
+    for (const one of await rows.openedVersions(deviceRows, held, id)) {
       for (const token of tokensOf(one.envelope)) history.add(token)
     }
   }
@@ -115,6 +114,12 @@ export async function judged(run: Run): Promise<string[]> {
       .map((it) => `${String(it.n)}:${it.vault.slice(0, 4)}/${it.id.slice(0, 4)}`)
       .join(' ')
     faults.push(`lost ${token} of ${device.name}, written at ${String(n)}, landed ${where || 'nowhere'}`)
+  }
+  for (const { token, device, kept, item } of written.values()) {
+    const here = shown.find((one) => one.at.device === device)
+    if (!kept || !landed.has(token) || !here?.places.some((one) => one.id === item)) continue
+    if (here.history.has(token) || here.places.some((one) => one.tokens.includes(token))) continue
+    if (!ended.some((end) => end.tokens.has(token))) faults.push(`forgot ${token} of ${device.name}`)
   }
   for (const end of ended.filter((one) => one.sure && ['remove', 'emptyTrash'].includes(one.why))) {
     const isOthers = (id: string) =>

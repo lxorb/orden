@@ -5,7 +5,7 @@ import { refOf, type Change, type Done, type ItemRef, type ItemRow } from './loc
 import { mergedEnvelope, same } from './merge'
 import { keptAsOwn } from './own-vault'
 import type { Held, HeldItem, HeldVault } from './rows'
-import { envelopeOf, heldVault, historyUnder, holdsAll, nextRevOf, openedRow } from './rows'
+import { envelopeOf, heldVault, holdsAll, nextRevOf, openedRow } from './rows'
 import { pendingRow, replacedIn, tombstoneOf, versionsOf } from './rows'
 import { isOwn } from './share-rules'
 import type { Exchange } from './sync-world'
@@ -64,14 +64,12 @@ async function met(
   const { envelope, lost } = mergedEnvelope(was?.envelope ?? null, mine.envelope, here)
   const isWhole = same(envelope, mine.envelope)
   const ends = isWhole || unsent
-  const kept = ends ? await historyUnder(rows, old.key, from.row, into.key) : []
-  kept.push(...replacedIn(envelope, mine))
+  const kept = replacedIn(envelope, mine)
   if (lost === 'theirs' && ends) kept.push(theirs)
   const merged = isWhole ? [] : [await mergedRow(box, into.row.id, into.row.rev + 1, envelope, [mine, theirs])]
   return {
     items: [...merged, ...(ends ? [gone] : [])],
     versions: await versionsOf(rows, box.key, into.row, kept),
-    dropVersions: ends ? [from.row] : [],
   }
 }
 export async function onePlace(

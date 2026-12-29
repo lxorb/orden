@@ -117,7 +117,7 @@ const WORK = {
   versionBack: async (at, chance, run) => {
     const item = itemOf(at, chance)
     const version = chance.pick(await at.pass.history(item.id))
-    if (version) await run.ending(at, [item], 'versionBack', () => at.pass.restoreVersion(item.id, version.rev))
+    if (version) await run.ending(at, [item], 'versionBack', () => at.pass.restoreVersion(version))
   },
   clearHistory: async (at, chance, run) => {
     const item = itemOf(at, chance)

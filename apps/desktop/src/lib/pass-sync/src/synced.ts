@@ -3,7 +3,7 @@ import { sealedRevOf } from '@orden/pass/keys'
 import { count, eachIn, type Of, orNull, shaped, string } from '@orden/pass/shape'
 import type { Invite, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { inviteIn, itemRowIn, keyringRowIn } from '@orden/pass/wire'
-import { refOf, type Change, type ItemRef, type ItemRow, type KeyringRow, type Meta } from './local'
+import { type Change, type ItemRef, type ItemRow, type KeyringRow, type Meta } from './local'
 import type { VaultRow, VersionRow } from './local'
 
 export interface DeviceRows {
@@ -11,7 +11,7 @@ export interface DeviceRows {
   vaults(): Promise<VaultRow[]>
   items(): Promise<ItemRow[]>
   item(vault: string, id: string): Promise<ItemRow | null>
-  versions(vault: string, id: string): Promise<VersionRow[]>
+  versions(id: string): Promise<VersionRow[]>
   read(key: string): Promise<unknown>
   change(key: string, make: (now: unknown) => unknown): Promise<void>
 }
@@ -81,12 +81,12 @@ export function itemBaseMeta(vault: string, id: string, base: ItemBase | 'delete
   ]
 }
 export function metaOf({ vaults = [], items = [], dropVersions = [], meta = [] }: Change): Meta[] {
-  const dropped = new Set(dropVersions.map(refOf))
+  const dropped = new Set(dropVersions)
   return [
-    ...(dropped.size ? [replacedMeta((kept) => kept.filter((one) => !dropped.has(refOf(one))))] : []),
     ...vaults.flatMap((one) => (one.pending ? [] : [vaultBaseMeta(one.id, one.deleted ? null : one)])),
     ...items.flatMap((one) => (one.pending ? [] : itemBaseMeta(one.vault, one.id, one.deleted ? null : one))),
     ...meta,
+    ...(dropped.size ? [replacedMeta((kept) => kept.filter((one) => !dropped.has(one.id)))] : []),
   ]
 }
 export async function vaultBaseOf(rows: DeviceRows, id: string): Promise<VaultBase | null> {

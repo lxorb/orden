@@ -3,12 +3,12 @@ import type { KdfParams } from '@orden/pass/kdf'
 import { newKeyring, openWithPassword, withSigner } from '@orden/pass/keys'
 import { jsonIn } from '@orden/pass/shape'
 import type { Content, Envelope, Item, Vault } from '@orden/pass/types'
-import { refOf, valueAfter, type Change, type Done, type ItemRow } from './local'
+import { newestFirst, refOf, valueAfter, type Change, type Done, type ItemRow } from './local'
 import type { KeyringRow, VaultRow, VersionRow } from './local'
-import { removedVault } from './removed'
+import { removedItems, removedVault } from './removed'
 import type { Held, Put } from './rows'
-import { envelopeOf, heldItem, heldWith, newId, nothingHeld, sealPuts, tombstoneOf, unlockedAll } from './rows'
-import { replacedKept, rowsOn } from './rows'
+import { envelopeOf, heldItem, heldWith, newId, nothingHeld, sealPuts, unlockedAll } from './rows'
+import { openVersions, replacedKept, rowsOn } from './rows'
 import { errorOf, type PassApi, type PassCall, Refused } from './sync'
 import type { SyncWorld } from './sync-world'
 import { changedKeyring, metaOf, type DeviceRows } from './synced'
@@ -34,25 +34,16 @@ class MemoryRows implements DeviceRows {
     const row = this.itemRows.get(refOf({ vault, id }))
     return Promise.resolve(row ? { ...row } : null)
   }
-  versions(vault: string, id: string): Promise<VersionRow[]> {
-    return Promise.resolve(
-      this.versionRows
-        .filter((one) => one.vault === vault && one.id === id)
-        .map((one) => ({ ...one }))
-        .reverse(),
-    )
+  versions(id: string): Promise<VersionRow[]> {
+    return Promise.resolve(newestFirst(this.versionRows.filter((one) => one.id === id).map((one) => ({ ...one }))))
   }
   write(change: Change): void {
     if (change.keyring) this.keyringRow = structuredClone(change.keyring)
     for (const [key, value] of metaOf(change)) this.keep(key, valueAfter(this.meta.get(key), value))
     for (const row of change.vaults ?? []) this.vaultRows.set(row.id, { ...row })
     for (const row of change.items ?? []) this.itemRows.set(refOf(row), { ...row })
-    for (const ref of change.dropVersions ?? []) {
-      for (let index = this.versionRows.length - 1; index >= 0; index--) {
-        const one = this.versionRows[index]
-        if (one?.vault === ref.vault && one.id === ref.id) this.versionRows.splice(index, 1)
-      }
-    }
+    const left = this.versionRows.filter((one) => !change.dropVersions?.includes(one.id))
+    this.versionRows.splice(0, Infinity, ...left)
     for (const row of change.versions ?? []) {
       const same = this.versionRows.findIndex(
         (one) => one.vault === row.vault && one.id === row.id && one.rev === row.rev,
@@ -149,8 +140,8 @@ export class TestDevice {
   }
   async remove(id: string): Promise<void> {
     await this.caughtUp()
-    const { row } = heldItem(this.mustHold(), id)
-    await this.write({ items: [tombstoneOf(row, Date.now())], dropVersions: [row] })
+    const held = this.mustHold()
+    await this.write(await removedItems(this.rows, held, [heldItem(held, id).row]))
   }
   async removeVault(id: string): Promise<void> {
     await this.write(await removedVault(this.rows, this.mustHold(), id))
@@ -161,6 +152,9 @@ export class TestDevice {
   }
   item(id: string): Item {
     return heldItem(this.mustHold(), id).item
+  }
+  async history(id: string): Promise<Item[]> {
+    return await openVersions(this.rows, this.mustHold(), id)
   }
   vaultNamed(name: string): Vault {
     const vault = this.vaults.find((one) => one.name === name)

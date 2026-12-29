@@ -55,6 +55,7 @@ export interface Device {
   move(id: string, vault: string): Promise<void>
   removeVault(id: string): Promise<void>
   item(id: string): Item
+  history(id: string): Promise<Item[]>
   pending(): unknown[]
 }
 export interface Api {

@@ -12,7 +12,7 @@ import { accountHolds, mergedRow } from './one-place'
 import { keptAnew, keptUnsent } from './own-vault'
 import { mergedMeta } from './pull'
 import { itemsBack } from './removed'
-import { historyUnder, holdsAll, keptUnder, openedRow, openedVault, replacedIn, tombstoneOf, versionsOf } from './rows'
+import { holdsAll, type Kept, openedRow, openedVault, replacedIn, tombstoneOf, versionsOf } from './rows'
 import type { HeldVaults } from './rows'
 import type { Landed } from './sync'
 import { NO_SUCH_ITEM, NOT_YOUR_ROLE, OWNER_STAYS, ROTATED, saidOf, STALE, TAKEN } from './sync'
@@ -160,16 +160,14 @@ async function itemGivenBack(world: Exchange, sent: ItemRow, moved?: ItemRow): P
     }
     const theirs = { ...now, ...base, deleted: false, pending: false }
     const kept = await openedRow(box.key, theirs)
-    const versions = to && key && kept ? await historyUnder(rows, key, to, kept.itemKey) : []
+    const versions: Kept[] = []
     if (mine && !(kept && holdsAll(kept.envelope, mine.envelope))) {
-      const own = { ...mine, at: last.at, refused: true as const }
-      versions.push(await keptUnder(sent.id, own, kept?.itemKey ?? mine.itemKey))
+      versions.push({ ...mine, at: last.at, refused: true })
     }
     return {
       change: {
         items: [theirs, ...(to ? [{ ...tombstoneOf(to, Date.now()), rev: to.rev, pending: false }] : [])],
         versions: await versionsOf(rows, box.key, sent, versions),
-        dropVersions: to && kept ? [to] : [],
         meta: [readAgain(world)],
       },
       answer: 'again',

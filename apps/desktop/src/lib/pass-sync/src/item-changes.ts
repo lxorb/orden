@@ -5,7 +5,7 @@ import { type Picked, sealedAttachment } from './attachments'
 import { deviceRows } from './device-rows'
 import { forgottenAttachment, forgottenUploads, queuedUpload, unsentFiles } from './file-queue'
 import { isTooLong } from './limits'
-import { KEPT_AFTER_DELETE, readItems, refOf, type Change, type Done, type VaultRow } from './local'
+import { readItems, refOf, type Change, type Done, type VaultRow } from './local'
 import {
   editableItems,
   envelopeOf,
@@ -14,6 +14,7 @@ import {
   heldWith,
   importedPuts,
   keptUnder,
+  lastingIds,
   newId,
   openVersions,
   openedVersions,
@@ -78,13 +79,14 @@ export async function detached(held: Held, id: string, file: string): Promise<Do
   }))
   return { change: { ...change, ...(await forgottenAttachment(deviceRows, answer.vault, id, file)) }, answer }
 }
+export type VersionRef = Pick<Item, 'vault' | 'id' | 'rev'>
 export async function historyOf(held: Held, id: string): Promise<Item[]> {
-  return await openVersions(deviceRows, heldVault(held, heldItem(held, id).item.vault), id)
+  return await openVersions(deviceRows, held, id)
 }
-export async function versionBack(held: Held, id: string, rev: number): Promise<Done<Item>> {
-  const { key: itemKey, row } = heldItem(held, id)
-  const history = await openedVersions(deviceRows, heldVault(held, row.vault).key, row)
-  const found = history.find((one) => one.row.rev === rev)
+export async function versionBack(held: Held, { vault, id, rev }: VersionRef): Promise<Done<Item>> {
+  const { key: itemKey } = heldItem(held, id)
+  const history = await openedVersions(deviceRows, held, id)
+  const found = history.find((one) => one.row.vault === vault && one.row.rev === rev)
   if (!found) throw new Error('pass: no such version')
   const { envelope: version } = await keptUnder(id, found, itemKey)
   const unsent = await unsentFiles(deviceRows, id)
@@ -95,30 +97,21 @@ export async function versionBack(held: Held, id: string, rev: number): Promise<
   })
 }
 export async function historyCleared(held: Held, id: string): Promise<Change> {
-  const { row } = heldItem(held, id)
   const unsent = [...(await unsentFiles(deviceRows, id))]
   const places = [...held.places.values()].filter((one) => one.row.id === id)
   const listed = new Set(places.flatMap(({ item }) => item.attachments.map((one) => one.id)))
   const unlisted = unsent.filter((file) => !listed.has(file))
-  return { dropVersions: [row], ...(await forgottenUploads(deviceRows, id, unlisted)) }
+  return { dropVersions: [id], ...(await forgottenUploads(deviceRows, id, unlisted)) }
 }
 export async function deletedItems(held: Held): Promise<Item[]> {
-  const after = Date.now() - KEPT_AFTER_DELETE
-  const found: Item[] = []
-  const rows = await readItems()
-  const living = new Set(rows.flatMap((one) => (one.deleted ? [] : [one.id])))
-  for (const row of rows) {
-    const box = held.vaults.get(row.vault)
-    if (!box || !row.deleted || row.pending || row.at < after || living.has(row.id)) continue
-    const [last] = await openVersions(deviceRows, box, row.id)
-    if (last) found.push(last)
-  }
-  return found
+  const { back } = lastingIds(await readItems(), (vault) => !held.vaults.has(vault))
+  const found = await Promise.all([...back].map(async (id) => (await openVersions(deviceRows, held, id)).slice(0, 1)))
+  return found.flat()
 }
 export async function deletedBack(held: Held, item: Item, vault: string | null): Promise<Done<Item>> {
   const envelope = { ...envelopeOf(item), attachments: [], trashed: null, modified: Date.now() }
   const { change, answer } = await putNew(held, vault, { id: newId(), envelope, fresh: true })
-  return { change: { ...change, dropVersions: [{ vault: item.vault, id: item.id }] }, answer }
+  return { change: { ...change, dropVersions: [item.id] }, answer }
 }
 export interface Brought {
   added: number

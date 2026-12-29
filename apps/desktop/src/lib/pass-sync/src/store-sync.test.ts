@@ -93,8 +93,9 @@ describe('the store under sync', () => {
     const item = await store.create(store.vaults[0]?.id ?? '', {
       ...blank('login'),
       title: 'Mail',
-      password: 'local',
+      password: 'first',
     })
+    await store.update(item.id, (now) => ({ ...now, password: 'local' }))
     await store.setHibpKey('hibp-key')
     await store.useLock('device')
     const account = await newKeyring(ACCOUNT, FAST)
@@ -118,6 +119,7 @@ describe('the store under sync', () => {
     expect(await store.unlock({ password: MINE })).toBe(false)
     expect(await store.unlock({ password: ACCOUNT })).toBe(true)
     expect(store.items.map((one) => one.content.title)).toEqual(['Mail'])
+    expect((await store.history(item.id)).map((one) => one.content)).toMatchObject([{ password: 'first' }])
   })
   test('folds a locked device in when its password is the same', async () => {
     const store = await opened()
@@ -268,9 +270,7 @@ describe('the store under sync', () => {
     await store.update(id, (now) => ({ ...now, title: 'Bank anew' }))
     const items = await settled()
     const nowhere = items.map((one) => ({ ...one, key: '', body: '', deleted: true }))
-    await inPassTurn(() =>
-      Promise.resolve({ change: { items: [...nowhere, ...before], dropVersions: before.concat(items) } }),
-    )
+    await inPassTurn(() => Promise.resolve({ change: { items: [...nowhere, ...before], dropVersions: [id] } }))
     const world = { rows: deviceRows, account: 'ada', gone: new Set() } as unknown as Parameters<
       typeof appliedChanges
     >[0]

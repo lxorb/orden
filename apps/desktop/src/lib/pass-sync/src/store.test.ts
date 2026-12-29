@@ -398,7 +398,7 @@ describe('items', () => {
       [2, 'Two'],
       [1, 'One'],
     ])
-    const back = await store.restoreVersion(made.id, 1)
+    const back = await store.restoreVersion(versions[1]!)
     expect(back.content.title).toBe('One')
     expect(back.rev).toBe(4)
     expect((await store.history(made.id)).map((item) => item.content.title)).toEqual(['Three', 'Two', 'One'])

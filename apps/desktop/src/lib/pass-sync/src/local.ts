@@ -1,4 +1,12 @@
-import { asked, dropDatabase, heldDatabase, newVersion, versionOf } from '../../held-database/src/api'
+import {
+  asked,
+  askedAll,
+  dropDatabase,
+  heldDatabase,
+  newVersion,
+  type Steps,
+  versionOf,
+} from '../../held-database/src/api'
 import { inTurn, isRecord, windows } from '../../platform/src/api'
 import type { DeviceSeal } from '@orden/pass/device'
 import { kdfParamsIn } from '@orden/pass/kdf'
@@ -80,7 +88,7 @@ export interface Change {
   vaults?: VaultRow[]
   items?: ItemRow[]
   versions?: VersionRow[]
-  dropVersions?: ItemRef[]
+  dropVersions?: string[]
   files?: FilePartRow[]
   dropFiles?: { item: string; file?: string }[]
   meta?: Meta[]
@@ -99,6 +107,7 @@ const STORES = {
   files: ['item', 'file', 'part'],
 }
 type StoreName = keyof typeof STORES
+type VersionKey = [vault: string, id: string, rev: number]
 const ALL = Object.keys(STORES) as StoreName[]
 const database = heldDatabase(NAME, VERSION, ({ result: db }) => {
   for (const name of ALL) {
@@ -166,9 +175,15 @@ export async function readItem(vault: string, id: string): Promise<ItemRow | nul
   const row = (await read('items', (store) => store.get([vault, id]))) as ItemRow | undefined
   return row ?? null
 }
-export async function readVersions(vault: string, id: string): Promise<VersionRow[]> {
-  const rows = (await read('versions', (store) => store.getAll(versionsOf(vault, id)))) as VersionRow[]
-  return rows.reverse()
+export function newestFirst(rows: readonly VersionRow[]): VersionRow[] {
+  return [...rows].sort((a, b) => b.rev - a.rev || b.at - a.at)
+}
+export async function readVersions(id: string): Promise<VersionRow[]> {
+  const rows = await database.within(['vaults', 'versions'], 'readonly', function* (vaults, versions) {
+    const all = yield* asked(vaults.getAllKeys())
+    return yield* askedAll(all.map((vault) => versions.getAll(versionsOf(vault as string, id))))
+  })
+  return newestFirst(rows.flat() as VersionRow[])
 }
 export async function readMeta(key: string): Promise<unknown> {
   return await read('meta', (store) => store.get(key))
@@ -199,14 +214,19 @@ function write({ keyring, versions = [], ...change }: Change): Promise<void> {
     if (change.device === null) put(at.device, null, THIS)
     for (const row of change.vaults ?? []) at.vaults.put(row)
     for (const row of change.items ?? []) at.items.put(row)
-    for (const ref of change.dropVersions ?? []) at.versions.delete(versionsOf(ref.vault, ref.id))
+    const kept = function* (ids: ReadonlySet<string>): Steps<VersionKey[]> {
+      const keys = ids.size ? ((yield* asked(at.versions.getAllKeys())) as VersionKey[]) : []
+      return keys.filter(([, id]) => ids.has(id))
+    }
+    for (const key of yield* kept(new Set(change.dropVersions))) at.versions.delete(key)
     for (const row of versions) at.versions.put(row)
     for (const { item, file } of change.dropFiles ?? []) at.files.delete(partsOf(item, file))
     for (const row of change.files ?? []) at.files.put(row)
     for (const [key, value] of metaOf(change)) put(at.meta, valueAfter(yield* asked(at.meta.get(key)), value), key)
-    for (const { vault, id } of new Map(versions.map((row) => [refOf(row), row])).values()) {
-      const keys = yield* asked(at.versions.getAllKeys(versionsOf(vault, id)))
-      for (const key of keys.slice(0, Math.max(0, keys.length - KEPT_VERSIONS))) at.versions.delete(key)
+    const written = new Set(versions.map((row) => row.id))
+    const keys = (yield* kept(written)).sort((a, b) => b[2] - a[2])
+    for (const id of written) {
+      for (const key of keys.filter((one) => one[1] === id).slice(KEPT_VERSIONS)) at.versions.delete(key)
     }
   })
 }

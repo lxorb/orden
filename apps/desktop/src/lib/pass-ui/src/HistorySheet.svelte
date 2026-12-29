@@ -17,11 +17,12 @@
   )
   const found = $derived(read.now?.value)
   const when = (stamp: number) => localDate(stamp, { dateStyle: 'medium', timeStyle: 'short' })
-  async function restored(rev: number) {
+  const editable = $derived(pass.items.some((one) => one.id === asked?.item && mayEditItem(one, pass.vaults)))
+  async function restored(version: Item) {
     const [on, sheet, at] = [ui, asked, read.now]
     if (!sheet || !at) return
     try {
-      await pass.restoreVersion(sheet.item, rev)
+      await pass.restoreVersion(version)
       on.shut(sheet)
     } catch (error) {
       at.value = { versions: [], wrong: message(error, 'The item could not be restored.') }
@@ -54,14 +55,14 @@
     <p class="quiet orden-quiet">No older versions</p>
   {:else}
     <div class="pass-stack">
-      {#each found.versions as version (version.rev)}
+      {#each found.versions as version (`${version.vault} ${version.rev}`)}
         <div class="orden-setting pass-row is-roomy">
           <span class="name">
             <span class="title">{version.content.title || 'Untitled'}</span>
             <span class="when">{when(version.modified)}</span>
           </span>
-          {#if mayEditItem(version, pass.vaults)}
-            <button class="orden-chip" type="button" onclick={() => void restored(version.rev)}>Restore</button>
+          {#if editable}
+            <button class="orden-chip" type="button" onclick={() => void restored(version)}>Restore</button>
           {/if}
         </div>
       {/each}

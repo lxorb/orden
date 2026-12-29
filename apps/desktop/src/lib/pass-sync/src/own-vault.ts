@@ -5,7 +5,7 @@ import type { Attachment, Envelope } from '@orden/pass/types'
 import { copiedAttachment } from './attachments'
 import { forgottenItemFiles, unsentFiles, waitingFiles, type FileWaiting } from './file-queue'
 import type { Change, ItemRow, VaultRow } from './local'
-import { endedIds, heldVault, heldWith, holdsAll, keptUnder, newId, openedRow, openedVersions } from './rows'
+import { endedIds, heldWith, holdsAll, keptUnder, newId, openedRow, openedVersions } from './rows'
 import { sealPuts, tombstoneOf, type Held, type Kept, type Put } from './rows'
 import { isOwn, vaultForNew } from './share-rules'
 import type { SyncWorld } from './sync-world'
@@ -47,15 +47,14 @@ async function intoOwnVault(
 export async function unsentAmong(
   { rows }: World,
   inside: readonly ItemRow[],
-  moved: ReadonlySet<string> = new Set(),
+  lasting: ReadonlySet<string>,
 ): Promise<ItemRow[]> {
   const uploads = new Set((await waitingFiles(rows)).filter((one) => one.gone === null).map((one) => one.item))
   const unsent: ItemRow[] = []
   for (const one of inside) {
     if (one.deleted) continue
-    const isUploading = uploads.has(one.id) && !moved.has(one.id)
-    if (one.pending || isUploading || (await rows.versions(one.vault, one.id)).some((it) => it.refused))
-      unsent.push(one)
+    const isLeft = async () => uploads.has(one.id) || (await rows.versions(one.id)).some((it) => it.refused)
+    if (one.pending || (!lasting.has(one.id) && (await isLeft()))) unsent.push(one)
   }
   return unsent
 }
@@ -80,8 +79,8 @@ async function copyOf(
   copy.put.envelope = { ...envelope, folder: null, attachments }
   return copy
 }
-async function historyOf({ rows }: World, key: Uint8Array<ArrayBuffer>, row: ItemRow): Promise<Kept[]> {
-  return (await openedVersions(rows, key, row)).reverse()
+async function historyOf({ rows }: World, held: Held, id: string): Promise<Kept[]> {
+  return (await openedVersions(rows, held, id)).reverse()
 }
 async function copyUnsent(world: World, item: string, written: Written): Promise<Copy> {
   const uploads = await unsentFiles(world.rows, item)
@@ -90,23 +89,24 @@ async function copyUnsent(world: World, item: string, written: Written): Promise
   return await copyOf(world, item, { ...written, history }, files)
 }
 export async function keptAsOwn(world: World, held: Held, row: ItemRow, written: Written): Promise<Change> {
-  const history = await historyOf(world, heldVault(held, row.vault).key, row)
+  const history = await historyOf(world, held, row.id)
   const copy = await copyUnsent(world, row.id, { ...written, history })
   const change = await intoOwnVault(world, held, new Set(), [], [copy])
   return { ...change, ...(await forgottenItemFiles(world.rows, endedIds(held, [row]), copy.waiting)) }
 }
 export async function keptAnew(world: World, held: Held, row: ItemRow, written: Written): Promise<Change> {
   const { vault, id } = row
-  const history = await historyOf(world, heldVault(held, vault).key, row)
+  const history = await historyOf(world, held, id)
   const { put, files, waiting } = await copyOf(world, id, { ...written, history }, written.envelope.attachments)
   const envelope = { ...put.envelope, folder: written.envelope.folder }
   const { change } = await sealPuts(world.rows, held, [{ ...put, vault, envelope }])
+  const ended = endedIds(held, [row])
   return {
     items: [...change.items, { ...tombstoneOf(row, Date.now()), pending: false }],
     versions: change.versions,
-    dropVersions: [row],
+    dropVersions: ended,
     files,
-    ...(await forgottenItemFiles(world.rows, endedIds(held, [row]), waiting)),
+    ...(await forgottenItemFiles(world.rows, ended, waiting)),
   }
 }
 function filesOnly({ content, attachments }: Envelope): Envelope {
@@ -143,8 +143,8 @@ export async function keptUnsent(
       moved.push({ row, envelope: opened.envelope })
       continue
     }
-    const history = await historyOf(world, key, row)
-    const refused = history.filter((one) => one.refused)
+    const history = await historyOf(world, held, row.id)
+    const refused = lasting.has(row.id) ? [] : history.filter((one) => one.refused)
     const written = opened ? await writtenHere(world, key, row, { ...opened, history }, base) : []
     for (const one of [...refused, ...written]) copies.push(await copyUnsent(world, row.id, one))
   }

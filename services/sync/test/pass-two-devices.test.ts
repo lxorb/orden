@@ -36,6 +36,7 @@ interface Device {
   remove(id: string): Promise<void>
   move(id: string, vault: string): Promise<void>
   item(id: string): Item
+  history(id: string): Promise<Item[]>
   vaultNamed(name: string): Vault
   pending(): unknown[]
 }
@@ -531,6 +532,39 @@ describe('Pass on two devices of one account', () => {
     await synced(a)
     await synced(b)
     expect(b.rows.meta.get('replaced')).toEqual([])
+  })
+  test('an item takes its earlier words along to another vault, on every device (lxorb/orden-issues#3281)', async () => {
+    const { a, b, id } = await twoDevices()
+    const said = async (one: Device) => (await one.history(id)).map((it) => (it.content as Login).password)
+    const [first, second] = [await a.makeVault('First'), await a.makeVault('Second')]
+    await a.move(id, first)
+    await a.change(id, (one) => written(one, { password: 'two' }))
+    await synced(a)
+    await synced(b)
+    expect(await said(b)).toEqual(['one'])
+    await a.change(id, (one) => written(one, { password: 'three' }))
+    await a.move(id, second)
+    await a.removeVault(first)
+    await synced(a)
+    await synced(b)
+    for (const one of [a, b]) expect(await said(one)).toEqual(['two', 'one'])
+    b.lock()
+    await a.change(id, (one) => written(one, { password: 'four' }))
+    await a.move(id, a.vaultNamed('Personal').id)
+    await a.removeVault(second)
+    await synced(a)
+    await synced(b)
+    expect(await b.unlock(PASSWORD)).toBe(true)
+    await synced(b)
+    for (const one of [a, b]) expect(await said(one)).toEqual(['three', 'two', 'one'])
+    await a.remove(id)
+    await synced(a)
+    await synced(b)
+    expect(a.rows.versionRows.filter((one) => one.id === id)).toEqual([])
+    expect(b.rows.versionRows.filter((one) => one.id === id)).toHaveLength(4)
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31 * 24 * 3600e3 })
+    await synced(b)
+    expect(b.rows.versionRows.filter((one) => one.id === id)).toEqual([])
   })
   async function twoPlaces(): Promise<{ a: Device; b: Device; id: string }> {
     const { a, b, id } = await twoDevices()

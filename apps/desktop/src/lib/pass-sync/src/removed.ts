@@ -5,8 +5,9 @@ import { itemBaseOf, type DeviceRows } from './synced'
 
 export async function removedItems(rows: DeviceRows, held: Held, were: ItemRow[]): Promise<Change> {
   const at = Date.now()
-  const files = await forgottenItemFiles(rows, endedIds(held, were))
-  return { items: were.map((row) => tombstoneOf(row, at)), dropVersions: were, ...files }
+  const ended = endedIds(held, were)
+  const files = await forgottenItemFiles(rows, ended)
+  return { items: were.map((row) => tombstoneOf(row, at)), dropVersions: ended, ...files }
 }
 export async function removedVault(rows: DeviceRows, held: Held, id: string): Promise<Change> {
   const { row } = heldVault(held, id)
