@@ -3,7 +3,7 @@ from typing import Any
 import kit
 from harness import Drive, say
 from tree_kit import SHEET, SPACES, STILL, SWITCHER, choose, drag, files, go, holds, lift, menu, over, row, write
-from tabs_kit import WS, carry, middle, tab
+from tabs_kit import WS, carry, middle, spot, tab
 
 DRIVE = Drive(__file__)
 MANY = {"Alpha.md": "a\n", "Lark.md": "l\n", "Wren.md": "w\n", "Docs/Lore.md": "lore\n", "Docs/Orga.md": "orga\n"}
@@ -95,7 +95,7 @@ def before_the_code(browser) -> None:
     page.evaluate(f"() => {{ {WS}.openUnsaved('note', '# Draft\\n\\nwords') }}")
     page.locator(tab("Draft")).wait_for()
     carry(page, middle(page, tab("Draft")), middle(page, "aside .row[data-path$='/Docs']"))
-    lifted, let_go = middle(page, tab("Plan")), side(page)
+    lifted, let_go = spot(page, "Plan"), side(page)
     carry(page, lifted, let_go)
     drag(page, row(page, "Alpha.md"), kept)
     drag(page, row(page, "Lark.md"), row(page, "Docs"))
