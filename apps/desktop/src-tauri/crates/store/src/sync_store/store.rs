@@ -302,6 +302,7 @@ pub fn migrated(conn: &Connection) -> Result<usize, Refused> {
     if conn.prepare("select mark from entries").is_err() {
         conn.execute_batch(LATER)?;
     }
+    conn.execute_batch("drop table if exists web")?;
     Ok(schema)
 }
 pub fn device_of(path: &Path) -> Option<String> {
@@ -516,6 +517,7 @@ mod tests {
         conn.execute_batch(MIGRATIONS[0]).expect("the shape of an older Orden");
         conn.execute_batch(
             "insert into meta (key, value) values ('schema', 1);
+             create table web (key text primary key);
              insert into entries (id, space_id, kind, name, local_path, deleted)
              values ('a', 's', 'note', 'A.md', 'A.md', 0);",
         )
@@ -529,6 +531,7 @@ mod tests {
             Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
         });
         assert_eq!(kept.expect("the row"), ("A.md".to_owned(), None));
+        assert!(conn.prepare("select key from web").is_err(), "a table nothing uses is gone");
     }
     #[test]
     fn a_file_that_is_not_a_store_is_set_aside_and_a_new_one_made() {

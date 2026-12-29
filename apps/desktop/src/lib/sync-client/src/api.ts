@@ -38,7 +38,6 @@ export {
   type SpaceRow,
   type SyncStore,
   type TableName,
-  type WebRow,
   type WrittenRow,
 } from './store'
 export { deviceActivity, startHere } from './here'

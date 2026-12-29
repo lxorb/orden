@@ -23,7 +23,6 @@ const OF_ACCOUNT = {
     meta: 'settled',
     outbox: 'settled',
     spaces: 'settled',
-    web: 'settled',
     written: 'settled',
   },
   'orden-time': { rows: 'sent', meta: 'all', minutes: 'stays' },

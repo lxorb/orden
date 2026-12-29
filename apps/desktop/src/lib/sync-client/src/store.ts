@@ -59,12 +59,6 @@ export interface FileStateRow {
   hash: string
   state: string
 }
-export interface WebRow {
-  key: string
-  fence: number | null
-  version: number | null
-  applied: number | null
-}
 export interface Rows {
   meta: MetaRow
   spaces: SpaceRow
@@ -74,7 +68,6 @@ export interface Rows {
   outbox: OutboxRow
   held: HeldRow
   files: FileStateRow
-  web: WebRow
 }
 export type TableName = keyof Rows
 export type SpacedTable = 'entries' | 'outbox'
@@ -87,7 +80,6 @@ interface Keys {
   outbox: 'op_id'
   held: 'id'
   files: 'hash'
-  web: 'key'
 }
 type Kind = 'text' | 'integer' | 'bool' | 'blob' | 'packed' | 'any'
 interface Column {
@@ -171,16 +163,6 @@ export const TABLES: Readonly<Record<TableName, TableSpec>> = {
     ],
   },
   files: { key: 'hash', space: null, columns: [always('hash', 'text'), always('state', 'text')] },
-  web: {
-    key: 'key',
-    space: null,
-    columns: [
-      always('key', 'text'),
-      maybe('fence', 'integer'),
-      maybe('version', 'integer'),
-      maybe('applied', 'integer'),
-    ],
-  },
 }
 export interface Get<T extends TableName = TableName> {
   t: 'get'

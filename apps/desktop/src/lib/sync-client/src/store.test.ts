@@ -135,6 +135,6 @@ describe('a question and its answer', () => {
   })
 })
 test('every table name is one TABLES has', () => {
-  const names: TableName[] = ['meta', 'spaces', 'entries', 'written', 'docs', 'outbox', 'held', 'files', 'web']
+  const names: TableName[] = ['meta', 'spaces', 'entries', 'written', 'docs', 'outbox', 'held', 'files']
   expect(Object.keys(TABLES)).toEqual(names)
 })

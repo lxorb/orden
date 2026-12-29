@@ -28,7 +28,7 @@ const fn always(name: &'static str, kind: Kind) -> Column {
     Column { name, kind, required: true }
 }
 const BY_ID: Table = Table { name: "", key: "id", space: None, order: None, columns: &[] };
-pub const TABLES: [Table; 9] = [
+pub const TABLES: [Table; 8] = [
     Table {
         name: "meta",
         key: "key",
@@ -113,17 +113,6 @@ pub const TABLES: [Table; 9] = [
         name: "files",
         key: "hash",
         columns: &[always("hash", Kind::Text), always("state", Kind::Text)],
-        ..BY_ID
-    },
-    Table {
-        name: "web",
-        key: "key",
-        columns: &[
-            always("key", Kind::Text),
-            maybe("fence", Kind::Integer),
-            maybe("version", Kind::Integer),
-            maybe("applied", Kind::Integer),
-        ],
         ..BY_ID
     },
 ];

@@ -21,7 +21,6 @@ import {
   type OutboxRow,
   type SpaceRow,
   type SyncStore,
-  type WebRow,
   type WrittenRow,
 } from './store'
 import { leadSync } from './lead'
@@ -205,7 +204,6 @@ test('is what the engine opens in a browser, and every table takes its row', asy
   const op: OutboxRow = { op_id: 'o', space_id: 's', op: bytes, seen: 1, made_at: 2 }
   const held: HeldRow = { id: 'n', remote: bytes, remote_sv: bytes, device: 'Laptop', at: 3 }
   const blob: FileStateRow = { hash: 'h', state: 'wanted' }
-  const web: WebRow = { key: 'k', fence: 1, version: 2, applied: null }
   const counts = await store.write([
     put('meta', meta),
     put('spaces', space),
@@ -214,9 +212,8 @@ test('is what the engine opens in a browser, and every table takes its row', asy
     put('outbox', op),
     put('held', held),
     put('files', blob),
-    put('web', web),
   ])
-  expect(counts).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
+  expect(counts).toEqual([1, 1, 1, 1, 1, 1, 1])
   expect(
     await store.read([
       get('meta', 'note'),
@@ -226,9 +223,8 @@ test('is what the engine opens in a browser, and every table takes its row', asy
       get('outbox', 'o'),
       get('held', 'n'),
       get('files', 'h'),
-      get('web', 'k'),
     ]),
-  ).toEqual([meta, space, written, doc, op, held, blob, web])
+  ).toEqual([meta, space, written, doc, op, held, blob])
   await store.close()
   await forgetSyncStore(name)
   const fresh = await openSyncStore(name)

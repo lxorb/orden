@@ -22,8 +22,6 @@ create table held (id text primary key, remote blob not null, remote_sv blob not
 
 create table files (hash text primary key, state text not null);
 
-create table web (key text primary key, fence integer, version integer, applied integer);
-
 create table log (at integer not null, space text, pulled integer, pushed integer,
                   failed text);
 
