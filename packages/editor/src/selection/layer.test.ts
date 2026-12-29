@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
-import { EditorState, type Extension } from '@codemirror/state'
+import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { keptViews } from '../../test/views'
-import { modeExtensions, setModes } from '../modes'
-import { loadVim } from '../vim'
 import { ordenSelection, setCaretClock } from './layer'
 
 const open = keptViews()
@@ -20,9 +18,9 @@ beforeEach(() => {
   })
 })
 afterEach(() => setCaretClock(null))
-function written(more: Extension = []) {
-  const extensions = [more, ordenSelection()]
-  const view = new EditorView({ parent: document.body, state: EditorState.create({ doc: 'one two', extensions }) })
+function written() {
+  const state = EditorState.create({ doc: 'one two', extensions: ordenSelection() })
+  const view = new EditorView({ parent: document.body, state })
   open.push(view)
   const seen = () => view.scrollDOM.querySelector<HTMLElement>('.cm-cursorLayer')?.style.visibility !== 'hidden'
   const moved = (anchor: number) => view.dispatch({ selection: { anchor } })
@@ -51,17 +49,6 @@ test('typing and a moved caret show it at once and count anew', () => {
   expect(seen()).toBe(true)
   expect(clocks).toHaveLength(1)
   expect(clocks[0]).not.toBe(first)
-})
-test('the block caret of Vim blinks by the same clock', async () => {
-  await loadVim()
-  const { view } = written(modeExtensions())
-  setModes(view, { vim: true })
-  view.focus()
-  view.dispatch({ selection: { anchor: 1 } })
-  const block = view.scrollDOM.querySelector<HTMLElement>('.cm-vimCursorLayer')
-  expect(block?.style.visibility).toBe('')
-  clocks[0]?.turn()
-  expect(block?.style.visibility).toBe('hidden')
 })
 test('no clock runs without focus or once the editor is gone', () => {
   const { view, seen, moved } = written()

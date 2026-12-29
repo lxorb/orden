@@ -155,7 +155,6 @@ const ROWS: readonly Row[] = [
   row('config', ['settings'], 'Settings', settings('ai')),
   row('keybindings', ['keymap'], 'Shortcuts', settings('shortcuts')),
   row('theme', [], 'Switch theme', async () => (await import('../../../theme-looks/src/api')).pickTheme()),
-  row('vim', [], 'Vim keys', async () => (await import('../../../modes/src/api')).modes.toggle('vim')),
   row('voice [on|off]', [], 'Dictate', ({ args, panel }) => panel.voice(onOff(args))),
 ]
 const TAKEN = new Set(ROWS.flatMap((one) => [one.name, ...one.synonyms]))

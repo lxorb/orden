@@ -6,7 +6,6 @@ import { describe, expect, test, vi } from 'vitest'
 import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
 import { noteState, noteView, press, shown, typed } from '../test/notes'
 import {
-  foldAtCaret,
   foldHeadings,
   foldLess,
   type FoldLines,
@@ -195,7 +194,7 @@ describe('folds kept with a note', () => {
 describe('a folded block', () => {
   const foldedAt = (marked: string): EditorView => {
     const view = noteView(marked)
-    foldAtCaret(view)
+    toggleFold(view)
     return view
   }
   test.each([
@@ -237,7 +236,7 @@ describe('a folded block', () => {
     const view = noteView(marked)
     const { anchor, head } = view.state.selection.main
     view.dispatch({ selection: { anchor: marked.replace('«', '').indexOf('Plan') } })
-    foldAtCaret(view)
+    toggleFold(view)
     view.dispatch({ selection: { anchor, head } })
     view.dispatch(view.state.replaceSelection(words), { userEvent })
     expect(shown(view.state)).toBe(wanted)
@@ -257,7 +256,7 @@ describe('a folded block', () => {
   test('opens when undo puts the caret at its hidden end', () => {
     const view = noteView('# Plan\nhidden‸\n# Later')
     typed(view, ' words')
-    foldAtCaret(view)
+    toggleFold(view)
     undoEdit(view)
     expect(shown(view.state)).toBe('# Plan\nhidden‸\n# Later')
     expect(foldLines(view.state)).toEqual([])
@@ -267,7 +266,7 @@ describe('a folded block', () => {
     const moved = { finished: Promise.resolve(), cancel: () => undefined }
     view.contentDOM.style.setProperty('--dur-base', '150ms')
     for (const line of view.contentDOM.children) Object.assign(line, { animate: () => moved })
-    foldAtCaret(view)
+    toggleFold(view)
     expect(foldLines(view.state)).toEqual([])
     view.dispatch({ changes: { from: 0, insert: 'more\n' } })
     await expect.poll(() => foldLines(view.state)).toEqual([[4, 5]])
@@ -286,7 +285,7 @@ describe('a folded block', () => {
   test('two items that both hide lines change places', () => {
     const view = foldedAt('- one‸\n  - a\n- two\n  - b')
     view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('two') }, userEvent: 'select' })
-    foldAtCaret(view)
+    toggleFold(view)
     moveLineOver(-1)(view)
     expect(view.state.doc.toString()).toBe('- two\n  - b\n- one\n  - a')
     expect(foldLines(view.state)).toEqual([

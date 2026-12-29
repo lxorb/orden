@@ -3,14 +3,14 @@ import { renderMarkdown } from '@orden/markdown'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { noteView, press, shown, typed } from '../test/notes'
 import { parsed } from '../test/parsed'
-import { foldAtCaret } from './fold'
+import { toggleFold } from './fold'
 import { loadLineCommands } from './line-door'
 import { setModes } from './modes'
 
 beforeAll(loadLineCommands)
 function played(marked: string, script: string, folded = false): string {
   const view = noteView(marked)
-  if (folded) foldAtCaret(view)
+  if (folded) toggleFold(view)
   for (const step of script.split(/(⏎)/u).filter(Boolean)) {
     if (step !== '⏎') typed(view, step)
     else if (!press(view, 'Enter')) typed(view, '\n')

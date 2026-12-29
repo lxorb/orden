@@ -40,13 +40,9 @@ vi.mock('@orden/editor', () => ({
     told.calls.push({ mode: 'source', on })
     told.views.push({ view, mode: 'source', on })
   },
-  setModes: (_view: unknown, { vim }: { vim?: boolean }) => {
-    if (vim !== undefined) told.calls.push({ mode: 'vim', on: vim })
-  },
-  modeEffects: (settings: { readOnly: boolean; source: boolean; vim: boolean }) => {
+  modeEffects: (settings: { readOnly: boolean; source: boolean }) => {
     told.calls.push({ mode: 'read-only', on: settings.readOnly })
     told.calls.push({ mode: 'source', on: settings.source })
-    told.calls.push({ mode: 'vim', on: settings.vim })
     return []
   },
 }))
@@ -61,7 +57,7 @@ const api = vi.hoisted(() => {
 interface Held {
   conflicts?: string
   attachments?: string
-  vim?: boolean
+  tourSeen?: boolean
   mobileSeen?: boolean
   quietMarks?: boolean
   undatedInToday?: boolean
@@ -117,27 +113,30 @@ beforeEach(async () => {
 describe('what this version does not know', () => {
   const kept = () => JSON.parse(localStorage.getItem('orden:modes') ?? '{}') as Record<string, unknown>
   test('a setting another version wrote is no setting here, and is still there after a change', async () => {
-    const other = { glassesBreak: 3, ligatures: 'all', somethingNew: { deep: [1] } }
+    const other = { glassesBreak: 3, ligatures: 'all', vim: true, somethingNew: { deep: [1] } }
     localStorage.setItem('orden:modes', JSON.stringify({ ...other, numbers: true }))
     const back = await restarted()
     expect(back.numbers).toBe(true)
     for (const name of Object.keys(other)) expect(name in back, name).toBe(false)
-    back.set('vim', true)
-    expect(kept()).toMatchObject({ ...other, numbers: true, vim: true })
+    back.set('tourSeen', true)
+    expect(kept()).toMatchObject({ ...other, numbers: true, tourSeen: true })
   })
   test('a value another version wrote reads as the default, and only a change of that setting replaces it', async () => {
     localStorage.setItem('orden:modes', JSON.stringify({ keepVersions: 90, frame: 'system' }))
     const back = await restarted()
     expect(back.keepVersions).toBe(30)
-    back.set('vim', true)
+    back.set('tourSeen', true)
     expect(kept()).toMatchObject({ keepVersions: 90, frame: 'system' })
     back.set('keepVersions', 365)
     expect(kept()).toMatchObject({ keepVersions: 365, frame: 'system' })
   })
   test('is not taken from the account', async () => {
-    Object.assign(api, { settings: async () => ({ settings: { silent: true, glassesBreak: 5, vim: true } }) })
+    Object.assign(api, {
+      settings: async () => ({ settings: { silent: true, glassesBreak: 5, vim: true, tourSeen: true } }),
+    })
     await modes.adopt('token' as never)
-    expect(modes.vim).toBe(true)
+    expect(modes.tourSeen).toBe(true)
+    expect(kept()).not.toHaveProperty('vim')
     expect(kept()).not.toHaveProperty('silent')
     expect(kept()).not.toHaveProperty('glassesBreak')
   })
@@ -167,73 +166,6 @@ describe('smart punctuation', () => {
   test('and stays on for one who turned it on', async () => {
     localStorage.setItem('orden:modes', JSON.stringify({ punctuation: true }))
     expect((await restarted()).punctuation).toBe(true)
-  })
-})
-describe('modal editing', () => {
-  test('reaches every editor on the page, not only the one it was toggled at', () => {
-    modes.apply(surface())
-    told.calls = []
-    modes.toggle('vim', surface())
-    expect(told.calls.filter((one) => one.mode === 'vim')).toEqual([
-      { mode: 'vim', on: true },
-      { mode: 'vim', on: true },
-    ])
-  })
-  test('is put back on a view built later', () => {
-    modes.toggle('vim')
-    told.calls = []
-    modes.apply(surface())
-    expect(told.calls).toContainEqual({ mode: 'vim', on: true })
-  })
-  test('is said outright rather than flipped', () => {
-    modes.set('vim', true)
-    modes.set('vim', true)
-    expect(modes.vim).toBe(true)
-    told.calls = []
-    modes.set('vim', true)
-    expect(told.calls).toEqual([])
-  })
-  test('has no mode to show while it is off', () => {
-    expect(modes.vimModeOf(surface())).toBeNull()
-    expect(modes.vimModeOf(undefined)).toBeNull()
-  })
-  describe('only ever turns on by hand', () => {
-    test('on a machine with nothing written down', () => {
-      expect(modes.vim).toBe(false)
-    })
-    test('on a machine whose entry was written before there was such a setting', async () => {
-      localStorage.setItem('orden:modes', JSON.stringify({ zoom: 1.1, numbers: true }))
-      const store = await restarted()
-      expect(store.vim).toBe(false)
-    })
-    test('on a machine that wrote it down as off', async () => {
-      localStorage.setItem('orden:modes', JSON.stringify({ vim: false }))
-      const store = await restarted()
-      expect(store.vim).toBe(false)
-    })
-    test('with an entry that says null, which is not a choice either', async () => {
-      localStorage.setItem('orden:modes', JSON.stringify({ vim: null }))
-      const store = await restarted()
-      expect(store.vim).toBe(false)
-    })
-    test('through a restart after every other mode was turned on', async () => {
-      modes.toggle('punctuation')
-      modes.toggle('numbers')
-      modes.toggle('source')
-      modes.set('conflicts', 'newest')
-      const store = await restarted()
-      expect(store.vim).toBe(false)
-    })
-    test('when a pane builds a fresh editor', () => {
-      modes.apply(surface())
-      expect(modes.vim).toBe(false)
-      expect(told.calls).toContainEqual({ mode: 'vim', on: false })
-      expect(told.calls).not.toContainEqual({ mode: 'vim', on: true })
-    })
-  })
-  test('has a word for every mode it has', async () => {
-    const { VIM_WORDS } = await import('./modes.svelte')
-    expect(Object.values(VIM_WORDS)).toEqual(['NORMAL', 'INSERT', 'VISUAL', 'REPLACE'])
   })
 })
 describe('the pointing hand', () => {
@@ -293,7 +225,7 @@ describe('source mode, per tab', () => {
     modes.apply(view)
     expect(modes.settingsFor(raw).source).toBe(true)
     expect(modes.settingsFor(tab()).source).toBe(false)
-    expect(told.calls.at(-2)).toEqual({ mode: 'source', on: true })
+    expect(told.calls.at(-1)).toEqual({ mode: 'source', on: true })
   })
   test('starts a new tab where Settings says, and remembers that across a restart', async () => {
     const { Tab, opening } = await import('../../documents/src/api')
@@ -356,7 +288,7 @@ describe('taking over what the account holds', () => {
   })
   test('keeps what is owed to an account through a launch that does not know the account yet', async () => {
     const sent: Held[] = []
-    let server: Held = { vim: false, conflicts: 'newest' }
+    let server: Held = { tourSeen: false, conflicts: 'newest' }
     const signedIn = async (id: string | null) => {
       const { account } = await import('../../accounts/src/api')
       account.token = 'token'
@@ -366,7 +298,7 @@ describe('taking over what the account holds', () => {
     api.saveSettings = async () => {
       throw new Error('offline')
     }
-    modes.set('vim', true)
+    modes.set('tourSeen', true)
     await new Promise((resolve) => setTimeout(resolve, 0))
     const store = await restarted()
     await signedIn(null)
@@ -379,8 +311,8 @@ describe('taking over what the account holds', () => {
     }
     api.settings = async () => ({ settings: server })
     await store.adopt('token' as never)
-    expect(sent).toEqual([{ vim: true, conflicts: 'ask' }])
-    expect(store.vim).toBe(true)
+    expect(sent).toEqual([{ tourSeen: true, conflicts: 'ask' }])
+    expect(store.tourSeen).toBe(true)
     expect(store.conflicts).toBe('ask')
     const { account } = await import('../../accounts/src/api')
     account.token = null
@@ -403,7 +335,7 @@ describe('taking over what the account holds', () => {
   })
   test('lets go of a change the account turned down, and hears the account again', async () => {
     const { ApiError } = await import('../../accounts/src/client')
-    let server: Held = { vim: false }
+    let server: Held = { tourSeen: false }
     api.saveSettings = async (_token: string, patch: Held) => {
       if (patch.conflicts === 'ask') throw new ApiError(400, 'refused', { error: 'refused' })
       server = { ...server, ...patch }
@@ -415,10 +347,10 @@ describe('taking over what the account holds', () => {
     modes.set('conflicts', 'ask')
     await modes.adopt('token' as never)
     account.token = null
-    server = { ...server, vim: true }
+    server = { ...server, tourSeen: true }
     const store = await restarted()
     await store.adopt('token' as never)
-    expect(store.vim).toBe(true)
+    expect(store.tourSeen).toBe(true)
   })
   test.each([
     [{ quietMarks: true }, 'quietMarks', true],
@@ -441,28 +373,6 @@ describe('taking over what the account holds', () => {
     api.settings = async () => ({ settings: {}, key: { set: false, tail: '' } })
     await modes.adopt('token' as never)
     expect(removed).toEqual(['token'])
-  })
-  test('says nothing about modal editing unless the account does', async () => {
-    for (const settings of [{}, { quietMarks: true }, { conflicts: 'ask' }] as Held[]) {
-      const store = await restarted()
-      api.settings = async () => ({ settings })
-      await store.adopt('token' as never)
-      expect(store.vim, JSON.stringify(settings)).toBe(false)
-    }
-  })
-  test('leaves modal editing off for an account that wrote it down as off', async () => {
-    api.settings = async () => ({ settings: { vim: false } })
-    await modes.adopt('token' as never)
-    expect(modes.vim).toBe(false)
-    expect(told.calls).not.toContainEqual({ mode: 'vim', on: true })
-  })
-  test('brings modal editing another machine turned on', async () => {
-    api.settings = async () => ({ settings: { vim: true } })
-    modes.apply(surface())
-    told.calls = []
-    await modes.adopt('token' as never)
-    expect(modes.vim).toBe(true)
-    expect(told.calls).toContainEqual({ mode: 'vim', on: true })
   })
   test('leaves a folder chosen while the answer was in the air', async () => {
     const { release, settingsCall } = heldAnswer({ conflicts: 'newest' })
@@ -524,7 +434,7 @@ describe('taking over what the account holds', () => {
     expect(patches).toEqual([['first', { quietMarks: true }]])
   })
   test('takes nothing from an account whose answer comes after it signed out', async () => {
-    const { release, settingsCall } = heldAnswer({ vim: true, quietMarks: true })
+    const { release, settingsCall } = heldAnswer({ quietMarks: true })
     const { account, SignIn } = await import('../../accounts/src/api')
     account.token = 'first'
     const me = new SignIn('first', () => account.token)
@@ -533,7 +443,6 @@ describe('taking over what the account holds', () => {
     await account.signOut()
     release()
     expect(await adopted).toBeNull()
-    expect(modes.vim).toBe(false)
     expect(modes.quietMarks).toBe(false)
   })
   test('a setting the account refuses stays on the device, and holds back none of the rest (#1800)', async () => {
@@ -551,9 +460,9 @@ describe('taking over what the account holds', () => {
     expect(patches.at(-1)).toEqual({ quietMarks: modes.quietMarks })
     expect(modes.highlightTone).toBe(2)
     patches.length = 0
-    modes.set('vim', true)
+    modes.set('tourSeen', true)
     await modes.adopt('token' as never)
-    expect(patches).toEqual([{ vim: true }])
+    expect(patches).toEqual([{ tourSeen: true }])
   })
   describe('a phone or a tablet on the account (#2581)', () => {
     async function adoptedOn(device: 'desktop' | 'phone', account: Held) {
@@ -720,28 +629,25 @@ describe('another account in the same window (#2344)', () => {
     const server: Record<string, Record<string, unknown>> = { alice: {}, bob: { quietMarks: true } }
     const { line, signedIn, done } = await accounts(server)
     const saved = () => JSON.parse(localStorage.getItem('orden:modes') ?? '{}') as Record<string, unknown>
-    modes.apply(surface())
     await signedIn('alice')
-    modes.set('vim', true)
+    modes.set('tourSeen', true)
     modes.set('conflicts', 'newest')
     await modes.adopt('alice' as never)
-    expect(server.alice).toMatchObject({ vim: true, conflicts: 'newest' })
-    told.calls = []
+    expect(server.alice).toMatchObject({ tourSeen: true, conflicts: 'newest' })
     await signedIn('bob')
-    expect(modes.vim).toBe(false)
+    expect(modes.tourSeen).toBe(false)
     expect(modes.conflicts).toBe('both')
     expect(modes.quietMarks).toBe(true)
-    expect(told.calls).toContainEqual({ mode: 'vim', on: false })
-    expect(saved()).toMatchObject({ vim: false, conflicts: 'both', quietMarks: true })
-    modes.set('vim', true)
+    expect(saved()).toMatchObject({ tourSeen: false, conflicts: 'both', quietMarks: true })
+    modes.set('tourSeen', true)
     await modes.adopt('bob' as never)
     line.offline = true
     await signedIn('bob')
-    expect(modes.vim).toBe(true)
+    expect(modes.tourSeen).toBe(true)
     expect(modes.quietMarks).toBe(true)
     line.offline = false
     await signedIn('alice')
-    expect(modes.vim).toBe(true)
+    expect(modes.tourSeen).toBe(true)
     expect(modes.conflicts).toBe('newest')
     expect(modes.quietMarks).toBe(false)
     done()

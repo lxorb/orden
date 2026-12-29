@@ -221,7 +221,6 @@ export interface AccountSettings {
   shortcuts?: Record<string, string | null>
   preset?: string
   hiddenKinds?: string[] | null
-  vim?: boolean
   recoveryEvery?: number
   recoveryDays?: number
   keepVersions?: number

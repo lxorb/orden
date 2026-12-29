@@ -17,7 +17,6 @@ import { smartPunctuation } from './typography'
 import { once } from './once'
 import { lazyPart } from './lazy-part'
 import { wrapSelection } from './wrap'
-import { vimEffect, vimExtensions } from './vim'
 
 const preview = new Compartment()
 const marks = new Compartment()
@@ -83,7 +82,6 @@ export const modeExtensions = (length = 0, unwritable = false): Extension => [
   headingNumbers.of(headingNumbersFor(false)),
   codeLineNumbers.of(codeLineNumbersFor(false)),
   direction.of(directionFor(false)),
-  vimExtensions(),
 ]
 const readOnlyExtensions = (): Extension => [
   EditorView.editable.of(false),
@@ -159,7 +157,6 @@ export interface ModeSettings {
   spellcheck: boolean
   dictionary?: string | undefined
   closeBrackets: boolean
-  vim: boolean
 }
 type Shown = (on: boolean) => StateEffect<unknown>
 const given = (on: boolean | undefined, ...shown: Shown[]) => (on === undefined ? [] : shown.map((one) => one(on)))
@@ -177,7 +174,6 @@ export function modeEffects(settings: Partial<ModeSettings>): StateEffect<unknow
     ...given(settings.numbers, (on) => headingNumbers.reconfigure(headingNumbersFor(on))),
     ...given(settings.lineNumbers, (on) => codeLineNumbers.reconfigure(codeLineNumbersFor(on))),
     ...given(settings.rtl, (on) => direction.reconfigure(directionFor(on))),
-    ...given(settings.vim, vimEffect),
   ]
 }
 export const setModes = (view: EditorView, settings: Partial<ModeSettings>) =>

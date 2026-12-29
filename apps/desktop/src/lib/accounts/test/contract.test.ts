@@ -20,7 +20,7 @@ const HELD = [
   'preset',
   'hiddenKinds',
   'chatHours',
-  'vim',
+  'chatSound',
   'developer',
   'quietMarks',
 ] as const
@@ -246,14 +246,16 @@ describe('a list or a map kept on the account', () => {
       'another store takes its own',
       () =>
         Promise.resolve(
-          new AccountOwed(owedKey('orden:test-owed-other'), ['vim'], () => undefined).receive({ vim: true }),
+          new AccountOwed(owedKey('orden:test-owed-other'), ['chatSound'], () => undefined).receive({
+            chatSound: true,
+          }),
         ),
     ],
     [
       'another store sends its own',
       () => {
-        const other = new AccountOwed(owedKey('orden:test-owed-other'), ['vim'], () => undefined)
-        other.send({ vim: true })
+        const other = new AccountOwed(owedKey('orden:test-owed-other'), ['chatSound'], () => undefined)
+        other.send({ chatSound: true })
         return other.settle(account.me!)
       },
     ],
@@ -283,10 +285,10 @@ describe('a list or a map kept on the account', () => {
   test('changed and saved while the account was read is not put back by that reading', async () => {
     const owed = owing('orden:test-owed-read')
     const asked = owed.sends
-    owed.send({ vim: true })
+    owed.send({ chatSound: true })
     await owed.settle(account.me!)
     expect(owed.standing).toBe(false)
-    expect(owed.take({ vim: false }, asked)).toBe(false)
+    expect(owed.take({ chatSound: false }, asked)).toBe(false)
   })
   test('changed offline and sent after a reload read newer settings still keeps the other device’s change', async () => {
     const taken: unknown[] = []
@@ -419,7 +421,7 @@ describe('settings owed when the account signs out', () => {
     offline = true
     as('alice')
     await owed.settle(account.me!)
-    owed.send({ vim: true })
+    owed.send({ chatSound: true })
     await account.signOut()
     as('bob')
     await owed.settle(account.me!)
@@ -427,14 +429,14 @@ describe('settings owed when the account signs out', () => {
     offline = false
     as('alice')
     await owed.settle(account.me!)
-    expect(given).toEqual([{}, { vim: true }])
-    expect(accounts.alice).toEqual({ vim: true })
+    expect(given).toEqual([{}, { chatSound: true }])
+    expect(accounts.alice).toEqual({ chatSound: true })
   })
   test('a change one account still owes reaches it the next time it signs in, and what another then owes only that other', async () => {
     const owed = owing('orden:test-owed-two')
     offline = true
     as('alice')
-    owed.send({ vim: true })
+    owed.send({ chatSound: true })
     await account.signOut()
     as('bob')
     expect(owed.standing).toBe(false)
@@ -445,7 +447,7 @@ describe('settings owed when the account signs out', () => {
     await account.signOut()
     as('alice')
     await owed.settle(account.me!)
-    expect(accounts.alice).toEqual({ vim: true })
+    expect(accounts.alice).toEqual({ chatSound: true })
   })
 })
 describe('the account a sign-in leaves', () => {

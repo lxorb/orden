@@ -9,7 +9,6 @@ export {
   modes,
   type OpenCodeConfig,
   REMIND_BEFORE,
-  VIM_WORDS,
   WIDTHS,
 } from './modes.svelte'
 export { choices } from './choices.svelte'

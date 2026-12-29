@@ -14,4 +14,3 @@ export const keyboardHelp = EditorView.contentAttributes.of((view) => {
   given.set(view, help)
   return help
 })
-export const noKeyboardHelp = EditorView.contentAttributes.of(NONE)

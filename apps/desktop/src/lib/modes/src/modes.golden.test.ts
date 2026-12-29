@@ -129,7 +129,6 @@ describe('what an older build wrote', () => {
 describe('what the account holds', () => {
   const ANSWERS: Record<string, Record<string, unknown>> = {
     'every setting the account carries, away from its default': {
-      vim: true,
       attachments: 'named',
       conflicts: 'theirs',
       keepVersions: 365,
@@ -145,7 +144,6 @@ describe('what the account holds', () => {
       spellWords: ['Orden', 'not a word!', 'Tauri'],
     },
     'values no version wrote': {
-      vim: 'yes',
       attachments: 'desk',
       conflicts: 'coin',
       keepVersions: 7,

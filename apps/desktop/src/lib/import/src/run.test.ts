@@ -197,7 +197,6 @@ describe('an import', () => {
     const { modes } = await import('../../modes/src/api')
     const { shortcuts } = await import('../../shortcuts/src/api')
     const settings = () => ({
-      vim: modes.vim,
       quietMarks: modes.quietMarks,
       preset: shortcuts.preset,
     })

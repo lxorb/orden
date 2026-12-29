@@ -29,12 +29,11 @@ describe('the settings’ schema', () => {
         'themes.wallpaper.blur',
         'general.searchEngine',
         'kinds.terminal',
-        'shortcuts.vim',
+        'shortcuts.format-bold',
         'spelling.languages',
       ]),
     )
     expect(schema['spelling.languages']?.type).toBe('list')
-    expect(Object.keys(schema).some((key) => key.startsWith('shortcuts.') && key !== 'shortcuts.vim')).toBe(true)
   })
   test('describes every setting', () => {
     for (const [key, setting] of Object.entries(schema)) expect(setting.description, key).not.toBe('')

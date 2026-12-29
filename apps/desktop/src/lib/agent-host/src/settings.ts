@@ -15,7 +15,6 @@ const SHORT = new Map([
   ['spellcheck', 'spelling.check'],
   ['line_numbers', 'editor.codeLineNumbers'],
   ['close_brackets', 'editor.closeBrackets'],
-  ['vim', 'shortcuts.vim'],
   ['width', 'editor.lineWidth'],
   ['line_height', 'editor.lineSpacing'],
 ])

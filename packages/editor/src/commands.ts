@@ -270,14 +270,6 @@ export const toggleTask = inItsItem(caretIn, ({ state, dispatch }) => {
   dispatch(withCaretAfter(state, changes))
   return true
 })
-export const tickTaskAtCaret: StateCommand = (target) => {
-  const { state } = target
-  const { main } = state.selection
-  const line = state.doc.lineAt(main.head)
-  if (state.selection.ranges.length > 1 || main.from < line.from || main.to > line.to) return false
-  if (!taskAt(line.text) || !taskable(state, line)) return false
-  return toggleTask(target)
-}
 interface Quoted {
   start: number
   from: number

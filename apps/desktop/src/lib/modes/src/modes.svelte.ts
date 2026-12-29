@@ -8,8 +8,6 @@ import {
   remeasure,
   setSourceMode,
   setHighlightColour,
-  onVimMode,
-  type VimMode,
   type EditorView,
 } from '@orden/editor'
 import { unawaited } from '@orden/contracts'
@@ -55,12 +53,6 @@ type Frame = (typeof FRAMES)[number]
 const CONFLICT_RULES = ['both', 'newest', 'ask'] as const
 type ConflictRule = (typeof CONFLICT_RULES)[number]
 export const choosesFrame = (): boolean => isDesktop && platform() === 'linux'
-export const VIM_WORDS: Record<VimMode, string> = {
-  normal: 'NORMAL',
-  insert: 'INSERT',
-  visual: 'VISUAL',
-  replace: 'REPLACE',
-}
 export type FontPlace = 'ui' | 'content' | 'mono'
 type Fonts = Record<FontPlace, string>
 export function familyName(value: unknown): string {
@@ -145,7 +137,6 @@ const SETTINGS = {
     },
   }),
   closeBrackets: toggle(true, { editor: mode('closeBrackets') }),
-  vim: toggle(false, { account: true, editor: mode('vim') }),
   pagesPaper: setting<Paper>({ start: 'a4', read: (value) => (isPaper(value) ? value : undefined) }),
   frame: setting<Frame>({
     start: 'orden',
@@ -226,7 +217,6 @@ const values = new SvelteMap<string, unknown>(Object.entries(DEFAULTS))
 class Modes extends (Object as unknown as new () => Settings) {
   interfaceZoom = $state(1)
   worn = $state<Frame>(DEFAULTS.frame)
-  readonly vimModes = new SvelteMap<EditorView, VimMode>()
   private restarts = Promise.resolve(false)
   private readonly views = new Set<EditorView>()
   private readonly shown = new WeakMap<EditorView, Shown>()
@@ -240,10 +230,6 @@ class Modes extends (Object as unknown as new () => Settings) {
     super()
     setCaretClock(every)
     for (const name of NAMES) Object.defineProperty(this, name, { get: () => values.get(name) })
-    onVimMode((view, mode) => {
-      if (mode) this.vimModes.set(view, mode)
-      else this.vimModes.delete(view)
-    })
     heardElsewhere([STORAGE_KEY], () => this.restore())
   }
   restore() {
@@ -344,7 +330,6 @@ class Modes extends (Object as unknown as new () => Settings) {
       spellcheck: this.spellcheck,
       dictionary: this.dictionary,
       closeBrackets: this.closeBrackets,
-      vim: this.vim,
     }
   }
   settingsFor(tab: Shown['tab']): ModeSettings {
@@ -359,7 +344,6 @@ class Modes extends (Object as unknown as new () => Settings) {
   }
   forget(view: EditorView) {
     this.views.delete(view)
-    this.vimModes.delete(view)
   }
   sourceable(view: EditorView | undefined): boolean {
     return !!view && this.shown.has(view)
@@ -377,9 +361,6 @@ class Modes extends (Object as unknown as new () => Settings) {
   }
   get highlight(): HighlightColour {
     return highlightTone(this.highlightTone)
-  }
-  vimModeOf(view: EditorView | undefined): VimMode | null {
-    return (view && this.vimModes.get(view)) ?? null
   }
   async adopt(me: SignIn): Promise<AccountSettings | null> {
     const asked = this.owed.sends

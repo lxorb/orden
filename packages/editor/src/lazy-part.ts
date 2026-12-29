@@ -44,7 +44,7 @@ export function lazyPart<Module>(fetch: () => Promise<Module>, extend: (module: 
   }
   return {
     ...part,
-    extension: (start = now()): Extension => [place.of(start), enrolled],
+    extension: (): Extension => [place.of(now()), enrolled],
     again: (): StateEffect<unknown> => place.reconfigure(now()),
     isIn: (state: EditorState): boolean => place.get(state) !== undefined,
   }

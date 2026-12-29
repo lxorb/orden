@@ -28,7 +28,7 @@ describe('once the next person signed in', () => {
     const reading = api.settings(as('ada')).catch((error: unknown) => error)
     await asked(1)
     as('bo')
-    says({ settings: { preset: 'vim' } })
+    says({ settings: { preset: 'notion' } })
     expect(await reading).toBeInstanceOf(Left)
   })
   test('nothing more is asked as the last one', async () => {

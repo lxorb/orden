@@ -17,7 +17,7 @@ import { moveBlockDown } from './block/commands'
 import { upperCase } from './case'
 import { closeFence, continueInCode, continueLists, insertTable, toggleTask } from './commands'
 import { createEditor } from './editor'
-import { foldAtCaret, foldHeadings, foldLines } from './fold'
+import { foldHeadings, foldLines, toggleFold } from './fold'
 import { joinLines } from './lines'
 import { ordenMarkdownExtensions } from './markdown/extensions'
 import { deleteMarkup, libraryKeymap } from './nodes'
@@ -153,7 +153,7 @@ test.each<[string, string, StateCommand]>([
   ['a table put into a quote', '> a|>\n> b\n\nend', insertTable()],
   ['a quote mark in code', '```\na = |>\n```', quote],
   ['the words under a table brought to it', `${TABLE}\n|>\na |>b`, edit((state) => state.replaceSelection(''))],
-  ['a heading folded', '# A|>\n\none\n\ntwo\n\n# B', foldAtCaret],
+  ['a heading folded', '# A|>\n\none\n\ntwo\n\n# B', toggleFold],
   ['every heading folded', '# A|>\n\none\n\ntwo\n\n# B\n\nthree', foldHeadings],
 ])('%s comes out in a note not yet read as it does in one that is', (_name, written, run) => {
   const read = after(written, run, true)

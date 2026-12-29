@@ -24,7 +24,7 @@ test.each<[string, Parameters<typeof settingMerged>, unknown]>([
   ['no hidden kinds as an empty list', ['hiddenKinds', null, ['canvas'], ['pdf']], ['pdf', 'canvas']],
   ['the default this device went back to', ['archivedSpaces', ['a'], null, ['a', 'b']], null],
   ['a list never heard as an empty one', ['archivedSpaces', undefined, ['c'], ['b']], ['b', 'c']],
-  ['this device’s plain value', ['preset', 'orden', 'vscode', 'vim'], 'vscode'],
+  ['this device’s plain value', ['preset', 'orden', 'vscode', 'notion'], 'vscode'],
 ])('a merge keeps %s', (_what, given, merged) => {
   expect(settingMerged(...given)).toEqual(merged)
 })

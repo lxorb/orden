@@ -1030,7 +1030,7 @@
   },
   "read_setting": {
     "scope": null,
-    "description": "One of Orden's settings, by its key (editor.textSize), with its choices; a pane's name (appearance, editor) lists its settings. Also theme, scheme, accent, spellcheck, line_numbers, close_brackets, vim, width and line_height.",
+    "description": "One of Orden's settings, by its key (editor.textSize), with its choices; a pane's name (appearance, editor) lists its settings. Also theme, scheme, accent, spellcheck, line_numbers, close_brackets, width and line_height.",
     "inputSchema": { "type": "object", "properties": { "key": { "type": "string" } }, "required": ["key"] },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },

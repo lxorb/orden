@@ -201,7 +201,7 @@ describe('the keyboard the account carries', () => {
   })
   test('leaves the one this machine has when the account carries none', () => {
     shortcuts.choose(keyboard('obsidian'))
-    shortcuts.receive({ vim: true })
+    shortcuts.receive({ quietMarks: true })
     expect([shortcuts.preset, shortcuts.keyFor('app.note-1')]).toEqual(['obsidian', 'Mod-1'])
   })
 })

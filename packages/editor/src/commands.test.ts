@@ -17,7 +17,6 @@ import {
   setCalloutSign,
   setHeading,
   shiftHeading,
-  tickTaskAtCaret,
   toggleBulletList,
   toggleOrderedList,
   toggleQuote,
@@ -172,19 +171,6 @@ describe('ticking', () => {
     '| a |\n| - |\n| 1‸ |',
     '- a\n  ```\n  x‸\n  ```',
     '- a\n\n      co‸de',
-  ])
-  turns(tickTaskAtCaret, [
-    ['‸- [ ] wash up', '‸- [x] wash up'],
-    ['- [x] wash up‸', '- [ ] wash up‸'],
-    ['- [ ] one\n  - [ ] t‸wo', '- [ ] one\n  - [x] t‸wo'],
-  ])
-  refuses(tickTaskAtCaret, [
-    'just words‸',
-    '- a bullet‸',
-    '1. a number‸',
-    '‸',
-    '```\n- [ ] code‸\n```',
-    '«- [ ] one\n- [ ] two»',
   ])
 })
 describe('a quote', () => {

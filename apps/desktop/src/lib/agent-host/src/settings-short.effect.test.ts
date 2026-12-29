@@ -11,7 +11,6 @@ test.each([
   ['spellcheck', true],
   ['line_numbers', false],
   ['close_brackets', expect.any(Boolean)],
-  ['vim', false],
   ['width', expect.any(Number)],
   ['line_height', expect.any(Number)],
 ])('the short name %s is a setting that Settings declares', async (key, value) => {

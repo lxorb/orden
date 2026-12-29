@@ -225,7 +225,7 @@ describe('Escape', () => {
     expect(escapeLeaves(false, { tagName: 'DIV' })).toBe(true)
     expect(escapeLeaves(false, null)).toBe(true)
   })
-  test('spent by the editor, vim or a picture stepped off, does not', () => {
+  test('spent by the editor or a picture stepped off, does not', () => {
     expect(escapeLeaves(true, { tagName: 'DIV' })).toBe(false)
   })
   test('in a field or a shell, which read it themselves, does not', () => {

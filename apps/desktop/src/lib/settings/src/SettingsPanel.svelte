@@ -75,7 +75,7 @@
   import { type Field, type PictureSide, pressOf, type Segment } from './fields'
   import { preferences } from './preferences'
   import { type Default, defaultOf, resettable } from './defaults'
-  import { shortcutField, vimField } from './shortcut-fields'
+  import { shortcutField } from './shortcut-fields'
   import { workspace } from '../../workspace/src/api'
   import { dur, fly, rootedAt, slide, waited } from '../../platform/src/api'
 
@@ -829,7 +829,6 @@
 
   <div class="card">
     {@render row(presetField)}
-    {@render row(vimField())}
   </div>
 
   <SearchField

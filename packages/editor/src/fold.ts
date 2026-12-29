@@ -50,28 +50,20 @@ function caretFor(state: EditorState, ranges: readonly Span[]): TransactionSpec 
   }
   return holder ? { selection: { anchor: holder.from } } : {}
 }
-export const unfoldAtCaret: StateCommand = (target) => {
+export const toggleFold: StateCommand = (target) => {
   const { state } = target
-  const line = state.doc.lineAt(state.selection.main.head)
+  const { head } = state.selection.main
+  const line = state.doc.lineAt(head)
   if (target instanceof EditorView && shuttingAt(state, line.from, line.to)) {
     stopShutting(target)
     return true
   }
-  const open = foldedAtLine(state, line)
-  if (!open) return false
-  openFolds(target, [open])
-  return true
+  const shut = foldedAtLine(state, line)
+  const open = shut ? null : enclosingFold(state, head)
+  if (shut) openFolds(target, [shut])
+  else if (open) shutFolds(target, [open], caretFor(state, [open]))
+  return !!(shut ?? open)
 }
-export const foldAtCaret: StateCommand = (target) => {
-  const { state } = target
-  const line = state.doc.lineAt(state.selection.main.head)
-  if (foldedAtLine(state, line) || shuttingAt(state, line.from, line.to)) return false
-  const range = enclosingFold(state, state.selection.main.head)
-  if (!range) return false
-  shutFolds(target, [range], caretFor(state, [range]))
-  return true
-}
-export const toggleFold: StateCommand = (target) => unfoldAtCaret(target) || foldAtCaret(target)
 export const foldHeadings: StateCommand = (target) => {
   const { state } = target
   const ranges: Span[] = []
@@ -140,7 +132,6 @@ export const unfoldEverything: StateCommand = (target) => {
   openFolds(target, open, [shutThrough.of(Infinity)])
   return true
 }
-export const cycleAllFolds: StateCommand = (target) => unfoldEverything(target) || foldHeadings(target)
 export const foldLines = (state: EditorState): FoldLines[] =>
   foldsIn(state)
     .map(({ from, to }): FoldLines => [state.doc.lineAt(from).number, state.doc.lineAt(to).number])

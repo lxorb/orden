@@ -84,7 +84,7 @@ describe('choosing', () => {
   })
   test('a setting is pressed where it stands, or opens its pane on it', () => {
     const press = vi.fn()
-    expect(chose(rowOf({ settings: [setting('Vim keys', 'Editor', { press })] }))).toBe('stay')
+    expect(chose(rowOf({ settings: [setting('Check spelling', 'Editor', { press })] }))).toBe('stay')
     expect(press).toHaveBeenCalledTimes(1)
     expect(chose(rowOf({ settings: [setting('Text size', 'Editor')] }))).toBe('close')
     chose(rowOf({ settings: [setting('Editor', 'Settings', { row: false })] }))

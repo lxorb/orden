@@ -1,12 +1,6 @@
 // @vitest-environment jsdom
 import { ensureSyntaxTree, language, syntaxTree } from '@codemirror/language'
-import {
-  type EditorState,
-  type Extension,
-  type StateCommand,
-  StateEffect,
-  type TransactionSpec,
-} from '@codemirror/state'
+import type { EditorState, StateCommand, TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { describe, expect, test, vi } from 'vitest'
 import { noteState, noteView, shown } from '../test/notes'
@@ -20,7 +14,6 @@ import { buildDecorations } from './live-preview/decorate'
 import { clearFormatting } from './marks'
 import { modeEffects, type ModeSettings, setModes, setReadOnlyMode, setSourceMode } from './modes'
 import { reformatDocument } from './reformat'
-import { modalEditing } from './vim-mode'
 
 const between = (state: EditorState, drawn: { between: ReturnType<typeof buildDecorations>['atomic']['between'] }) => {
   const out: string[] = []
@@ -38,18 +31,13 @@ test.each([
   ['code in a line', 5, 'a `b‸`', 'off', 'off'],
   ['a formula', 5, '$$\na‸\n$$', 'off', 'off'],
   ['properties', 5, '---\na: b‸\n---', 'off', 'off'],
-  ['words with Vim keys', 5, 'a‸', 'off', 'off', modalEditing],
-])(
-  'the keyboard gives %s capitals and corrections',
-  (_, maxTouchPoints, marked, capitals, corrections, more: Extension = []) => {
-    vi.stubGlobal('navigator', { maxTouchPoints })
-    const view = noteView(marked)
-    view.dispatch({ effects: StateEffect.appendConfig.of(more) })
-    vi.unstubAllGlobals()
-    expect(view.contentDOM.getAttribute('autocapitalize')).toBe(capitals)
-    expect(view.contentDOM.getAttribute('autocorrect')).toBe(corrections)
-  },
-)
+])('the keyboard gives %s capitals and corrections', (_, maxTouchPoints, marked, capitals, corrections) => {
+  vi.stubGlobal('navigator', { maxTouchPoints })
+  const view = noteView(marked)
+  vi.unstubAllGlobals()
+  expect(view.contentDOM.getAttribute('autocapitalize')).toBe(capitals)
+  expect(view.contentDOM.getAttribute('autocorrect')).toBe(corrections)
+})
 describe('read-only mode', () => {
   test('takes the writing surface away, and gives it back', () => {
     const view = noteView('# Note')
@@ -166,7 +154,6 @@ const DEFAULTS: ModeSettings = {
   equationNumbers: false,
   spellcheck: false,
   closeBrackets: true,
-  vim: false,
 }
 const note = (parts: number): string =>
   Array.from({ length: parts }, (_, at) => `## Part ${at}\n\nSome **bold**, *italic* and a [[link]].\n`).join('\n')

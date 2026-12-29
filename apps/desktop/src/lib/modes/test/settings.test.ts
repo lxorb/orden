@@ -79,7 +79,6 @@ const EVERY: Record<keyof Settings, Tried> = {
   spellLanguages: { to: ['de-DE'], wears: ['engine de-DE'], views: ['spellcheck true dictionary de-DE'] },
   alwaysOnTop: { to: true, wears: ['on top true'] },
   closeBrackets: { to: false, views: ['closeBrackets false'] },
-  vim: { to: true, views: ['vim true'], account: true },
   pagesPaper: { to: 'letter' },
   frame: { to: 'system', wears: ['frame system', 'set_frame true'] },
   hand: { to: true, wears: ['pointer hand'] },
@@ -134,7 +133,7 @@ async function during(done: () => unknown): Promise<string[]> {
 }
 describe('every setting', () => {
   test('is tried here, and is in the entry under its own name', async () => {
-    ;(await started()).set('vim', true)
+    ;(await started()).set('hand', true)
     expect(Object.keys(stored())).toEqual(Object.keys(EVERY))
   })
   test.each(Object.entries(EVERY) as [keyof Settings, Tried][])(

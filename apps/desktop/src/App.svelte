@@ -39,7 +39,7 @@
     Progress,
     quietly,
   } from './lib/ui-kit/src/api'
-  import { caretInSight, type EditorView, landOnLine, setVimCommands, showLine, topLine } from '@orden/editor'
+  import { caretInSight, type EditorView, landOnLine, showLine, topLine } from '@orden/editor'
   import { OUTSIDE_FOLDER, onceLoaded, whenLoaded, pressLoaded } from '@orden/contracts'
   import { iconChoice } from './lib/icon-picker/src/api'
   import { PaneTree } from './lib/pane-tree/src/api'
@@ -125,7 +125,6 @@
   import { windowDocuments } from './lib/windows/src/api'
   import { type ShownTab, views, viewShowing, WhenShown } from './lib/panes/src/api'
   import { sidebarKey, used } from './lib/file-undo/src/api'
-  import { saveFront } from './lib/save-place/src/api'
   import { shown as pad } from './lib/scratchpad/src/api'
   import { type TabKind, TAB_KINDS } from './lib/tab-kinds/src/api'
   import { hearKeys, shortcuts } from './lib/shortcuts/src/api'
@@ -202,13 +201,6 @@
     if (prompt.open) void promptSheet.ask()
   })
   onDestroy(start())
-  setVimCommands({
-    write: saveFront,
-    quit: () => void workspace.closeActive(),
-    edit: () => {
-      palette = true
-    },
-  })
   const onMac = platform() === 'macos'
   $effect(() => {
     const active = workspace.active
@@ -802,7 +794,7 @@
 {#snippet corners()}
   {#if hasStatusBar(workspace.active?.kind) && !bare && !filled}
     <Region name="status bar">
-      <StatusBar doc={workspace.wordsShown(workspace.active)} reading={!canWriteHere} vimMode={modes.vimModeOf(view)} />
+      <StatusBar doc={workspace.wordsShown(workspace.active)} reading={!canWriteHere} />
     </Region>
   {/if}
 

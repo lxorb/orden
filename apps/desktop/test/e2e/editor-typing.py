@@ -85,8 +85,6 @@ COMPOSED = [
     "> [!note] Callout\n> §body here",
     "1. §numbered",
 ]
-MODE = "window.ordenApp.modes.vimModeOf(window.orden)"
-FOLDED = "document.querySelectorAll('.orden-folded').length"
 @DRIVE.part(**kit.DESK, **CLIPBOARD)
 def keys(page) -> None:
     note = Note(DRIVE, page)
@@ -143,28 +141,6 @@ def composed(page) -> None:
         note.case("words from elsewhere while one composes", "hello world§", arriving, after)
         shown = page.locator(".cm-content .cm-line").first.inner_text()
         check(shown == after, f"the page shows {shown!r} after words from elsewhere, not {after!r}")
-@DRIVE.part(**kit.DESK)
-def vim(page) -> None:
-    note = Note(DRIVE, page)
-    page.evaluate("() => window.ordenApp.modes.set('vim', true)")
-    page.wait_for_selector(".cm-editor.orden-vim")
-    tasks = "- [ ] §Wash up\n- [ ] Water\n- [ ] Post\n\nplain\nunder"
-    note.case("Enter ticks a task", tasks, "Escape Enter", tasks.replace("[ ] §", "[x] "))
-    note.case("Enter clears it again", tasks, "Escape Enter Enter", tasks.replace("§", ""))
-    note.case("Enter on a plain line goes down", "pl§ain\nunder", "Escape Enter", "plain\n§under")
-    note.case("a counted Enter goes down and ticks nothing", tasks, "Escape 2 Enter", tasks.replace("§", ""))
-    check(page.evaluate("() => window.orden.state.doc.lineAt(window.orden.state.selection.main.head).number") == 3, "2 Enter is not two lines down")
-    text = "# One\n\nwords\n\n- it§em\n  - child\n- last\n\n# Two\n\nmore"
-    note.write(text)
-    for keys, count in (("Escape Tab", 1), ("Tab", 0), ("Shift+Tab", 2), ("Shift+Tab", 0)):
-        note.keys(keys)
-        DRIVE.waited(page, f"{FOLDED} === {count}", f"{count} folds after {keys}", 10)
-    note.reads(text.replace("§", ""), "Tab in normal mode changed the note")
-    note.write("- item\n- la§st")
-    note.keys("Escape A")
-    wait_for(page, f"{MODE} === 'insert'", "insert mode")
-    note.keys("Tab")
-    note.reads("- item\n  - last§", "Tab in insert mode indents")
 @DRIVE.part(**kit.DESK)
 def size(page) -> None:
     note = Note(DRIVE, page, "one line§ of words")

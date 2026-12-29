@@ -75,8 +75,8 @@ const blinking = ViewPlugin.fromClass(
       let seen = false
       const turn = () => {
         seen = !seen
-        for (const carets of this.view.scrollDOM.querySelectorAll<HTMLElement>(':scope > .cm-cursorLayer'))
-          carets.style.visibility = seen ? '' : 'hidden'
+        const carets = this.view.scrollDOM.querySelector<HTMLElement>(':scope > .cm-cursorLayer')
+        if (carets) carets.style.visibility = seen ? '' : 'hidden'
       }
       turn()
       if (this.view.hasFocus && clock) this.stop = clock(turn, BLINK)

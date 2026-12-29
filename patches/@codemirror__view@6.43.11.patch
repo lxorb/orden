@@ -1,30 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b24878cea4af 100644
+index 1021312cb249ef4c52559c82500ce061e9d66b17..823d2d5e4c5f7283bc94be3b0cf2fa400b007408 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -1662,9 +1662,18 @@ class ViewUpdate {
-         */
-         this.flags = 0;
-         this.startState = view.state;
--        this.changes = ChangeSet.empty(this.startState.doc.length);
--        for (let tr of transactions)
--            this.changes = this.changes.compose(tr.changes);
-+        // Patched (pnpm patch): the changes of many
-+        // transactions are composed in pairs, then pairs of pairs, rather than
-+        // each onto the whole of those before it, which took time that grows
-+        // with the square of their number for a vim command over every line.
-+        let sets = transactions.map(tr => tr.changes);
-+        while (sets.length > 1) {
-+            let paired = [];
-+            for (let i = 0; i < sets.length; i += 2)
-+                paired.push(i + 1 < sets.length ? sets[i].compose(sets[i + 1]) : sets[i]);
-+            sets = paired;
-+        }
-+        this.changes = sets.length ? sets[0] : ChangeSet.empty(this.startState.doc.length);
-         let changedRanges = [];
-         this.changes.iterChangedRanges((fromA, toA, fromB, toB) => changedRanges.push(new ChangedRange(fromA, toA, fromB, toB)));
-         this.changedRanges = changedRanges;
-@@ -1731,6 +1740,8 @@ class ViewUpdate {
+@@ -1731,6 +1731,8 @@ class ViewUpdate {
  }
  
  const noChildren = [];
@@ -33,7 +11,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
  class Tile {
      constructor(dom, length, flags = 0) {
          this.dom = dom;
-@@ -1766,6 +1777,11 @@ class Tile {
+@@ -1766,6 +1768,11 @@ class Tile {
          dom.cmTile = this;
      }
      get posAtStart() {
@@ -45,7 +23,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          return this.parent ? this.parent.posBefore(this) : 0;
      }
      get posAtEnd() {
-@@ -1825,7 +1841,7 @@ class CompositeTile extends Tile {
+@@ -1825,7 +1832,7 @@ class CompositeTile extends Tile {
              return;
          super.sync(track);
          let parent = this.dom, prev = null, next;
@@ -54,7 +32,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          let length = 0;
          for (let child of this.children) {
              child.sync(track);
-@@ -1834,8 +1850,18 @@ class CompositeTile extends Tile {
+@@ -1834,8 +1841,18 @@ class CompositeTile extends Tile {
              if (tracking && next != child.dom)
                  tracking.written = true;
              if (child.dom.parentNode == parent) {
@@ -74,7 +52,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
              }
              else {
                  parent.insertBefore(child.dom, next);
-@@ -2061,7 +2087,7 @@ class TextTile extends Tile {
+@@ -2061,7 +2078,7 @@ class TextTile extends Tile {
              return;
          super.sync(track);
          if (this.dom.nodeValue != this.text) {
@@ -83,7 +61,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
                  track.written = true;
              this.dom.nodeValue = this.text;
          }
-@@ -2319,11 +2345,10 @@ class TileBuilder {
+@@ -2319,11 +2336,10 @@ class TileBuilder {
                  head = last;
              }
              else {
@@ -99,7 +77,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
                  let nw = MarkTile.of(mark.mark, mark.dom);
                  head.append(nw);
                  head = nw;
-@@ -2754,11 +2779,14 @@ class TileUpdate {
+@@ -2754,11 +2770,14 @@ class TileUpdate {
                              throw new RangeError("Decorations that replace line breaks may not be specified via plugins");
                      }
                      markCount = active.length;
@@ -116,7 +94,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
                          let flags = widgetFlags(deco);
                          let tile = this.cache.findWidget(widget, to - from, flags) || WidgetTile.of(widget, this.view, to - from, flags);
                          if (deco.block) {
-@@ -2768,7 +2796,7 @@ class TileUpdate {
+@@ -2768,7 +2787,7 @@ class TileUpdate {
                          }
                          else {
                              b.ensureLine(pendingLineAttrs);
@@ -125,7 +103,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
                          }
                      }
                      pendingLineAttrs = null;
-@@ -2812,6 +2840,9 @@ class TileUpdate {
+@@ -2812,6 +2831,9 @@ class TileUpdate {
              this.old.advance(to - from - 10, -1);
              this.old.advance(5, side, this.reuseWalker);
          }
@@ -135,7 +113,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
      }
      getCompositionContext(text) {
          let marks = [], line = null;
-@@ -2947,7 +2978,10 @@ class DocView {
+@@ -2947,7 +2969,10 @@ class DocView {
              else if (!touchesComposition(update.changes, this.hasComposition) && !update.selectionSet)
                  readCompositionAt = update.state.selection.main.head;
          }
@@ -147,7 +125,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          this.domChanged = null;
          if (this.hasComposition) {
              let { from, to } = this.hasComposition;
-@@ -3007,9 +3041,11 @@ class DocView {
+@@ -3007,9 +3032,11 @@ class DocView {
              // around the selection, get confused and report a different
              // selection from the one it displays (issue #218). This tries
              // to detect that situation.
@@ -161,7 +139,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
                  this.forceSelection = true;
              this.tile.dom.style.height = "";
          });
-@@ -3632,7 +3668,7 @@ function groupAt(state, pos, bias = 1) {
+@@ -3632,7 +3659,7 @@ function groupAt(state, pos, bias = 1) {
      return EditorSelection.undirectionalRange(from + line.from, to + line.from);
  }
  function posAtCoordsImprecise(view, contentRect, block, x, y) {
@@ -170,7 +148,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
      if (view.lineWrapping && block.height > view.defaultLineHeight * 1.5) {
          let textHeight = view.viewState.heightOracle.textHeight;
          let line = Math.floor((y - block.top - (view.defaultLineHeight - textHeight) * 0.5) / textHeight);
-@@ -3723,7 +3759,7 @@ function moveVertically(view, start, forward, distance) {
+@@ -3723,7 +3750,7 @@ function moveVertically(view, start, forward, distance) {
      else {
          let line = view.viewState.lineBlockAt(startPos);
          if (goal == null)
@@ -179,7 +157,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          startY = (dir < 0 ? line.top : line.bottom) + docTop;
      }
      let resolvedGoal = rect.left + goal;
-@@ -4024,7 +4060,29 @@ class DOMReader {
+@@ -4024,7 +4051,29 @@ class DOMReader {
      readRange(start, end) {
          if (!start)
              return this;
@@ -209,7 +187,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          for (let cur = start;;) {
              this.findPointBefore(parent, cur);
              let oldLen = this.text.length;
-@@ -4235,6 +4293,15 @@ function domBoundsAround(tile, from, to, offset) {
+@@ -4235,6 +4284,15 @@ function domBoundsAround(tile, from, to, offset) {
          return null;
      }
  }
@@ -225,7 +203,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
  function applyDOMChange(view, domChange) {
      let change;
      let { newSel } = domChange, { state } = view, sel = state.selection.main;
-@@ -4271,6 +4338,9 @@ function applyDOMChange(view, domChange) {
+@@ -4271,6 +4329,9 @@ function applyDOMChange(view, domChange) {
      }
      if (!change && !newSel)
          return false;
@@ -235,7 +213,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
      if ((browser.mac || browser.android) && change && change.from == change.to && change.from == sel.head - 1 &&
          /^\. ?$/.test(change.insert.toString()) && view.contentDOM.getAttribute("autocorrect") == "off") {
          // Detect insert-period-on-double-space Mac and Android behavior,
-@@ -4279,17 +4349,20 @@ function applyDOMChange(view, domChange) {
+@@ -4279,17 +4340,20 @@ function applyDOMChange(view, domChange) {
              newSel = EditorSelection.single(newSel.main.anchor - 1, newSel.main.head - 1);
          change = { from: change.from, to: change.to, insert: Text.of([change.insert.toString().replace(".", " ")]) };
      }
@@ -264,7 +242,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
      }
      else if (browser.chrome && change && change.from == change.to && change.from == sel.head &&
          change.insert.toString() == "\n " && view.lineWrapping) {
-@@ -4320,7 +4393,7 @@ function applyDOMChange(view, domChange) {
+@@ -4320,7 +4384,7 @@ function applyDOMChange(view, domChange) {
      }
  }
  function applyDOMChangeInner(view, change, newSel, lastKey = -1) {
@@ -273,7 +251,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          return true;
      let sel = view.state.selection.main;
      // Android browsers don't fire reasonable key events for enter,
-@@ -4367,7 +4440,7 @@ function applyDefaultInsert(view, change, newSel) {
+@@ -4367,7 +4431,7 @@ function applyDefaultInsert(view, change, newSel) {
      }
      else if (change.from >= sel.from && change.to <= sel.to && change.to - change.from >= (sel.to - sel.from) / 3 &&
          (!newSel || newSel.main.empty && newSel.main.from == change.from + change.insert.length) &&
@@ -282,7 +260,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          let before = sel.from < change.from ? startState.sliceDoc(sel.from, change.from) : "";
          let after = sel.to > change.to ? startState.sliceDoc(change.to, sel.to) : "";
          tr = startState.replaceSelection(view.state.toText(before + change.insert.sliceString(0, undefined, view.state.lineBreak) + after));
-@@ -4495,10 +4568,10 @@ class InputState {
+@@ -4495,10 +4559,10 @@ class InputState {
          this.lastScrollTop = 0;
          this.lastScrollLeft = 0;
          this.lastWheelEvent = 0;
@@ -297,7 +275,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          // Set to a time stap by scroll events when touch isn't active on
          // iOS, to work around an issue where Safari will abort the scroll
          // momentum if we set scrollTop
-@@ -4535,7 +4608,6 @@ class InputState {
+@@ -4535,7 +4599,6 @@ class InputState {
          this.compositionPendingChange = false;
          // Set by beforeinput, used in DOM change reader
          this.insertingText = "";
@@ -305,7 +283,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          this.mouseSelection = null;
          // When a drag from the editor is active, this points at the range
          // being dragged.
-@@ -4552,6 +4624,8 @@ class InputState {
+@@ -4552,6 +4615,8 @@ class InputState {
      handleEvent(event) {
          if (!eventBelongsToEditor(this.view, event) || this.ignoreDuringComposition(event))
              return;
@@ -314,7 +292,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          if (event.type == "keydown" && this.keydown(event))
              return;
          if (this.view.updateState != 0 /* UpdateState.Idle */)
-@@ -4607,7 +4681,7 @@ class InputState {
+@@ -4607,7 +4672,7 @@ class InputState {
          // dispatch it.
          if (browser.android && browser.chrome && !event.synthetic &&
              (event.keyCode == 13 || event.keyCode == 8)) {
@@ -323,7 +301,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
              return true;
          }
          // Preventing the default behavior of Enter on iOS makes the
-@@ -4624,22 +4698,75 @@ class InputState {
+@@ -4624,22 +4689,75 @@ class InputState {
              if (mods.shiftKey && browser.ios && !/^(off|none)$/.test(this.view.contentDOM.autocapitalize) &&
                  iosVirtualKeyboardOpen(this.view.win))
                  mods.shiftKey = false;
@@ -407,7 +385,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          return dispatchKey(this.view.contentDOM, key.key, key.keyCode, key.mods);
      }
      ignoreDuringComposition(event) {
-@@ -4764,6 +4891,17 @@ class MouseSelection {
+@@ -4764,6 +4882,17 @@ class MouseSelection {
              return this.destroy();
          if (this.dragging || this.dragging == null && dist(this.startEvent, event) < 10)
              return;
@@ -425,7 +403,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          this.select(this.lastEvent = event);
          let sx = 0, sy = 0;
          let left = 0, top = 0, right = this.view.win.innerWidth, bottom = this.view.win.innerHeight;
-@@ -5250,6 +5388,9 @@ observers.focus = view => {
+@@ -5250,6 +5379,9 @@ observers.focus = view => {
      updateForFocusChange(view);
  };
  observers.blur = view => {
@@ -435,7 +413,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
      view.observer.clearSelectionRange();
      updateForFocusChange(view);
  };
-@@ -5289,15 +5430,14 @@ observers.compositionend = view => {
+@@ -5289,15 +5421,14 @@ observers.compositionend = view => {
          }, 50);
      }
  };
@@ -454,7 +432,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
      // In EditContext mode, we must handle insertReplacementText events
      // directly, to make spell checking corrections work
      if (event.inputType == "insertReplacementText" && view.observer.editContext) {
-@@ -5318,7 +5458,11 @@ handlers.beforeinput = (view, event) => {
+@@ -5318,7 +5449,11 @@ handlers.beforeinput = (view, event) => {
      // seems to do nothing at all on Chrome).
      let pending;
      if (browser.chrome && browser.android && (pending = PendingKeys.find(key => key.inputType == event.inputType))) {
@@ -467,7 +445,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          if (pending.key == "Backspace" || pending.key == "Delete") {
              let startViewHeight = ((_b = window.visualViewport) === null || _b === void 0 ? void 0 : _b.height) || 0;
              setTimeout(() => {
-@@ -6201,7 +6345,10 @@ class ViewState {
+@@ -6201,7 +6336,10 @@ class ViewState {
          this.inView = true;
          this.paddingTop = 0; // Padding above the document, scaled
          this.paddingBottom = 0; // Padding below the document, scaled
@@ -479,7 +457,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          this.contentDOMHeight = 0; // contentDOM.getBoundingClientRect().height
          this.editorHeight = 0; // scrollDOM.clientHeight, unscaled
          this.editorWidth = 0; // scrollDOM.clientWidth, unscaled
-@@ -6345,6 +6492,13 @@ class ViewState {
+@@ -6345,6 +6483,13 @@ class ViewState {
              this.paddingBottom = paddingBottom;
              result |= 16 /* UpdateFlag.Geometry */ | 2 /* UpdateFlag.Height */;
          }
@@ -493,7 +471,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          if (this.editorWidth != view.scrollDOM.clientWidth) {
              if (oracle.lineWrapping)
                  measureContent = true;
-@@ -6375,9 +6529,9 @@ class ViewState {
+@@ -6375,9 +6520,9 @@ class ViewState {
          }
          if (!this.inView && !this.scrollTarget && !inWindow(view.dom))
              return 0;
@@ -505,7 +483,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
              this.editorHeight = view.scrollDOM.clientHeight;
              result |= 16 /* UpdateFlag.Geometry */;
          }
-@@ -7110,8 +7264,6 @@ class DOMObserver {
+@@ -7110,8 +7255,6 @@ class DOMObserver {
          this.delayedFlush = -1;
          this.resizeTimeout = -1;
          this.queue = [];
@@ -514,7 +492,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          this.lastChange = 0;
          this.scrollTargets = [];
          this.intersection = null;
-@@ -7163,11 +7315,9 @@ class DOMObserver {
+@@ -7163,11 +7306,9 @@ class DOMObserver {
          if (window.matchMedia)
              this.printQuery = window.matchMedia("print");
          if (typeof ResizeObserver == "function") {
@@ -529,7 +507,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
              this.resizeScroll.observe(view.scrollDOM);
          }
          this.addWindowListeners(this.win = view.win);
-@@ -7352,57 +7502,20 @@ class DOMObserver {
+@@ -7352,57 +7493,20 @@ class DOMObserver {
          this.queue.length = 0;
          this.selectionChanged = false;
      }
@@ -592,7 +570,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
      }
      pendingRecords() {
          for (let mut of this.observer.takeRecords())
-@@ -7444,11 +7557,11 @@ class DOMObserver {
+@@ -7444,11 +7548,11 @@ class DOMObserver {
          return change;
      }
      // Apply pending changes, if any
@@ -606,7 +584,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
              return false;
          if (readSelection)
              this.readSelectionRange();
-@@ -7535,7 +7648,7 @@ class DOMObserver {
+@@ -7535,7 +7639,7 @@ class DOMObserver {
          clearTimeout(this.parentCheck);
          clearTimeout(this.resizeTimeout);
          this.win.cancelAnimationFrame(this.delayedFlush);
@@ -615,7 +593,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          if (this.editContext) {
              this.view.contentDOM.editContext = null;
              this.editContext.destroy();
-@@ -7676,6 +7789,7 @@ class EditContextManager {
+@@ -7676,6 +7780,7 @@ class EditContextManager {
              view.dispatch({ effects: setEditContextFormatting.of(Decoration.set(deco)) });
          };
          this.handlers.compositionstart = () => {
@@ -623,7 +601,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
              if (view.inputState.composing < 0) {
                  view.inputState.composing = 0;
                  view.inputState.compositionFirstChange = true;
-@@ -7976,12 +8090,20 @@ class EditorView {
+@@ -7976,12 +8081,20 @@ class EditorView {
          // apply it after the given transactions.
          let pendingKey = this.observer.delayedAndroidKey, domChange = null;
          if (pendingKey) {
@@ -650,7 +628,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          }
          else {
              this.observer.clear();
-@@ -8042,8 +8164,15 @@ class EditorView {
+@@ -8042,8 +8155,15 @@ class EditorView {
                  if (dispatchFocus && this.state == dispatchFocus.startState)
                      this.dispatch(dispatchFocus);
                  if (domChange) {
@@ -668,7 +646,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
                  }
              });
      }
-@@ -8061,6 +8190,8 @@ class EditorView {
+@@ -8061,6 +8181,8 @@ class EditorView {
              this.viewState.state = newState;
              return;
          }
@@ -677,7 +655,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          this.updateState = 2 /* UpdateState.Updating */;
          let hadFocus = this.hasFocus;
          try {
-@@ -9163,7 +9294,9 @@ function buildKeymap(bindings, platform = currentPlatform) {
+@@ -9163,7 +9285,9 @@ function buildKeymap(bindings, platform = currentPlatform) {
  let currentKeyEvent = null;
  function runHandlers(map, event, view, scope) {
      currentKeyEvent = event;
@@ -688,7 +666,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
      let charCode = codePointAt(name, 0), isChar = codePointSize(charCode) == name.length && name != " ";
      let prefix = "", handled = false, prevented = false, stopPropagation = false;
      if (storedPrefix && storedPrefix.view == view && storedPrefix.scope == scope) {
-@@ -9326,9 +9459,9 @@ function rectanglesForRange(view, className, range) {
+@@ -9326,9 +9450,9 @@ function rectanglesForRange(view, className, range) {
      let ltr = view.textDirection == Direction.LTR;
      let content = view.contentDOM, contentRect = content.getBoundingClientRect(), base = getBase(view);
      let lineElt = content.querySelector(".cm-line"), lineStyle = lineElt && window.getComputedStyle(lineElt);
@@ -700,7 +678,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
      let startBlock = blockAt(view, from, 1), endBlock = blockAt(view, to, -1);
      let visualStart = startBlock.type == BlockType.Text ? startBlock : null;
      let visualEnd = endBlock.type == BlockType.Text ? endBlock : null;
-@@ -9552,9 +9685,13 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9552,9 +9676,13 @@ const cursorLayer = /*@__PURE__*/layer({
      above: true,
      markers(view) {
          let { state } = view, conf = state.facet(selectionConfig);
@@ -715,7 +693,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
              if (r.empty || conf.drawRangeCursor && !(prim && browser.ios && conf.iosSelectionHandles)) {
                  let className = prim ? "cm-cursor cm-cursor-primary" : "cm-cursor cm-cursor-secondary";
                  let cursor = r.empty ? r : EditorSelection.cursor(r.head, r.assoc);
-@@ -9570,7 +9707,8 @@ const cursorLayer = /*@__PURE__*/layer({
+@@ -9570,7 +9698,8 @@ const cursorLayer = /*@__PURE__*/layer({
          let confChange = configChanged(update);
          if (confChange)
              setBlinkRate(update.state, dom);
@@ -725,7 +703,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
      },
      mount(dom, view) {
          setBlinkRate(view.state, dom);
-@@ -9583,9 +9721,9 @@ function setBlinkRate(state, dom) {
+@@ -9583,9 +9712,9 @@ function setBlinkRate(state, dom) {
  const selectionLayer = /*@__PURE__*/layer({
      above: false,
      markers(view) {
@@ -737,7 +715,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
                  for (let marker of RectangleMarker.forRange(view, "cm-selectionBackground", r))
                      markers.push(marker);
              }
-@@ -10294,13 +10432,15 @@ const tooltipConfig = /*@__PURE__*/Facet.define({
+@@ -10294,13 +10423,15 @@ const tooltipConfig = /*@__PURE__*/Facet.define({
      combine: values => {
          var _a, _b, _c;
          return ({
@@ -755,7 +733,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
  const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
      constructor(view) {
          this.view = view;
-@@ -10425,8 +10565,10 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10425,8 +10556,10 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
                  // Safari always sets offsetParent to null, even if a fixed
                  // element is positioned relative to a transformed parent. So
                  // we use this kludge to try and detect this.
@@ -767,7 +745,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
              }
              else {
                  // More conforming browsers will set offsetParent to the
-@@ -10463,7 +10605,6 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10463,7 +10596,6 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
          };
      }
      writeMeasure(measured) {
@@ -775,7 +753,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
          if (measured.makeAbsolute) {
              this.madeAbsolute = true;
              this.position = "absolute";
-@@ -10485,7 +10626,7 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10485,7 +10617,7 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
              }
              let arrow = tooltip.arrow ? tView.dom.querySelector(".cm-tooltip-arrow") : null;
              let arrowHeight = arrow ? 7 /* Arrow.Size */ : 0;
@@ -784,7 +762,7 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..fa564a046b06da4d8cf8020bdac5b248
              let offset = tView.offset || noOffset, ltr = this.view.textDirection == Direction.LTR;
              let left = size.width > space.right - space.left
                  ? (ltr ? space.left : space.right - size.width)
-@@ -10498,16 +10639,22 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
+@@ -10498,16 +10630,22 @@ const tooltipPlugin = /*@__PURE__*/ViewPlugin.fromClass(class {
                  above == (space.bottom - pos.bottom > pos.top - space.top))
                  above = this.above[i] = !above;
              let spaceVert = (above ? pos.top - space.top : space.bottom - pos.bottom) - arrowHeight;

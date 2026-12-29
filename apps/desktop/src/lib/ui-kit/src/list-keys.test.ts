@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { opensAt, spelled, type Walk, walk } from './list-keys'
 
-const KEYBOARDS = ['Default', 'Notion', 'Obsidian', 'Vim']
+const KEYBOARDS = ['Default', 'Notion', 'Obsidian', 'VS Code']
 const at = (from: Walk, key: string, moment = 1000) => walk(key, moment, KEYBOARDS, from)
 describe('opening the list', () => {
   test('puts the keyboard on the row the value is, or on none where the list does not hold it', () => {

@@ -106,7 +106,7 @@ A `.deb` or an `.rpm` install, from a repository or from one file, also updates 
 - **WYSIWYG** markdown, rendered as you type
 - **Tables**, task lists, callouts, footnotes, math and **mermaid** diagrams
 - Split **panes**, saved layouts, **reading view** and **slides**
-- **Vim** mode, or Notion and Obsidian key maps
+- Notion and Obsidian **key maps**
 - **Export** to PDF, Word, ePub, HTML, RTF and images
 
 ### Linking and finding

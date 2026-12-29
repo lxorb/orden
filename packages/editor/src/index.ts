@@ -91,7 +91,6 @@ export {
   setReadOnlyMode,
   setSourceMode,
 } from './modes'
-export { onVimMode, setVimCommands, type VimMode } from './vim'
 export { flushTableEdits, tableLinkAt, tableMenuAt } from './table/widget'
 export type { TableIcon } from './table/menu'
 export { editorBindings, keylessCommands } from './keymap'
