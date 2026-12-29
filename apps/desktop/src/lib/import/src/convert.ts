@@ -1,5 +1,6 @@
 import { LIST_ITEM } from '@orden/markdown/lead'
 import { outsideCode, rowsOf } from '@orden/markdown/links'
+import { tagName } from './meta'
 import { pageLink } from './names'
 import { roamText } from './roam'
 
@@ -23,22 +24,13 @@ export function convertTags(text: string): Converted {
   let changes = 0
   const said = outsideCode(text, (words) =>
     words.replace(CLOSED_TAG, (whole, before: string, inside: string) => {
-      const name = tagFrom(inside)
+      const name = tagName(inside)
       if (!name) return whole
       changes += 1
       return `${before}#${name}`
     }),
   )
   return { text: said, changes }
-}
-function tagFrom(inside: string): string {
-  return inside
-    .trim()
-    .replace(/^#+/, '')
-    .replace(/[^\p{L}\p{N}/_-]+/gu, '-')
-    .replace(/-{2,}/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/\/{2,}/g, '/')
 }
 export function convertIdLinks(text: string, ids: ReadonlyMap<string, string>): Converted {
   if (!ids.size) return { text, changes: 0 }

@@ -7,6 +7,10 @@ describe("Bear's closed tags", () => {
     expect(said.text).toBe('#two-words and #work again')
     expect(said.changes).toBe(2)
   })
+  test('keep every letter, vowel sign and emoji a tag can hold', () => {
+    const said = convertTags('#काम# #u\u0308ben jetzt# #🎉 party#')
+    expect(said.text).toBe('#काम #u\u0308ben-jetzt #🎉-party')
+  })
   test('are left alone in what the note shows as code and in the middle of a word', () => {
     const text = 'a#b#c\n```\n#define Y#\n```\n- ```\n  #define Z#\n  ```\n\n``#one two#``\n'
     expect(convertTags(text)).toEqual({ text, changes: 0 })
