@@ -107,6 +107,15 @@ describe('the ratchet', () => {
   test('takes for a pressable only what answers both a hover and a press in the kit', () => {
     expect(PRESSABLE).toContain('orden-press')
     expect(PRESSABLE).not.toContain('orden-raise')
+    expect(PRESSABLE).not.toContain('orden-over')
+    const go = (css: string) =>
+      rulesOf(COMPONENT, styled(css, '<button class="orden-press go">Go</button><i class="spin"></i>'))
+    expect(go('.go { transition: opacity var(--dur-fast); }').has('state')).toBe(true)
+    expect(go('p { color: var(--danger); }').has('state')).toBe(true)
+    expect(go('.go { --moves: color var(--dur-fast); }').has('state')).toBe(true)
+    expect(
+      go('.go { --moves: translate var(--dur-fast); }.spin { transition: rotate var(--dur-fast); }').has('state'),
+    ).toBe(false)
     expect(Object.keys(count()).filter((one) => one.endsWith(' state'))).toEqual([])
   })
   test('scans the files, and says where a counted one draws its own and what to take instead', () => {

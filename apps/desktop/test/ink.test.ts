@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { ACCENTS, accentTokens, DEFAULT_ACCENT } from '../src/lib/theme/src/accents'
-import { ROOT } from './files'
+import { ACCENTS, accentSetting, accentTokens, over, type Rgb, ratio, rgbOf } from '../src/lib/theme/src/api'
+import { ROOT, SOURCE, svelte, walk } from './files'
 
 type Palette = Record<string, string>
 const FLOOR = 4.5
@@ -44,7 +44,9 @@ test.each(THEMES)('words can be read on every ground and fill of $sheet, $scheme
   expect(tooFaint(colours, ['--accent-ink'], colours, [...FILLS, '--danger'])).toEqual([])
 })
 test.each(['dark', 'light'] as const)('tokens.css starts with the default accent, %s', (scheme) => {
-  expect(palette('tokens.css', scheme)['--accent']).toBe(accentTokens(DEFAULT_ACCENT, scheme)['--accent'])
+  expect(palette('tokens.css', scheme)['--accent']).toBe(
+    accentTokens(String(accentSetting().initial), scheme)['--accent'],
+  )
 })
 test.each(THEMES)('every accent can be read as words and written on in $sheet, $scheme', (theme) => {
   const { sheet, scheme, colours } = theme
@@ -56,3 +58,114 @@ test.each(THEMES)('every accent can be read as words and written on in $sheet, $
     if (sheet === 'tokens.css') expect(tooFaint(colours, ['--accent-ink'], accent, FILLS), name).toEqual([])
   }
 })
+const sheet = (name: string) => readFileSync(join(ROOT, 'packages/themes/src', name), 'utf8')
+const rulesOf = (css: string) =>
+  [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, head = '', body = '']) => ({ head, body }))
+const saidIn = (body: string): Palette =>
+  Object.fromEntries(
+    [...body.matchAll(/(?:^|[;\n])\s*([\w-]+):\s*([^;]+)/g)].map(([, name = '', value = '']) => [name, value]),
+  )
+interface Paint {
+  rgb: Rgb
+  alpha: number
+}
+function painted(value: string, tokens: Palette): Paint | null {
+  const named = /^var\((--[\w-]+)\)$/.exec(value)?.[1]
+  if (named) return tokens[named] ? painted(tokens[named], tokens) : null
+  value = value.replace('var(--own)', tokens['--own'] ?? '')
+  const mix = /^color-mix\(\s*in srgb,\s*(var\([^)]*\)|#\w+) (\d+)%,\s*(.+?)\s*\)$/s.exec(value)
+  if (mix) {
+    const [, one = '', much = '', other = ''] = mix
+    const top = painted(one, tokens)
+    if (other === 'transparent') return top && { rgb: top.rgb, alpha: (top.alpha * Number(much)) / 100 }
+    const under = painted(other, tokens)
+    return top && under?.alpha === 1 ? { rgb: over(top.rgb, Number(much) / 100, under.rgb), alpha: 1 } : null
+  }
+  if (value === 'transparent') return { rgb: [0, 0, 0], alpha: 0 }
+  const rgb = rgbOf(value)
+  return rgb && { rgb, alpha: Number(/\/ ([\d.]+)\)$/.exec(value)?.[1] ?? 1) }
+}
+const PAIRS = [
+  ...['--text', '--muted-strong', '--muted', '--accent-word', '--danger-word', '--success-word'].map((ink) => ({
+    ground: 'transparent',
+    ink: `var(${ink})`,
+    where: 'an ink on no ground',
+  })),
+  ...[
+    ...walk(SOURCE, svelte),
+    ...['base.css', 'press.css', 'editor.css'].map((name) => join(ROOT, 'packages/themes/src', name)),
+  ].flatMap((path) => {
+    const text = readFileSync(path, 'utf8')
+    return rulesOf(svelte(path) ? text.slice(text.lastIndexOf('<style')) : text).flatMap(({ head, body }) => {
+      const { background: ground, color: ink } = saidIn(body)
+      return ground && ink ? [{ ground, ink, where: `${path.slice(ROOT.length)} ${head.trim()}` }] : []
+    })
+  }),
+]
+const answers = (state: string) => {
+  const said = ['base.css', 'press.css', 'editor.css'].flatMap((name) =>
+    rulesOf(sheet(name)).filter(({ head, body }) => head.includes(state) && body.includes('--muted-lit')),
+  )
+  expect(said).toHaveLength(2)
+  expect(saidIn(said[0]?.body ?? '')).toEqual(saidIn(said[1]?.body ?? ''))
+  return saidIn(said[0]?.body ?? '')
+}
+const STATES = [
+  { state: 'rest', inks: {}, veil: '' },
+  { state: 'hover', inks: answers(':hover'), veil: 'var(--surface-hover)' },
+  { state: 'press', inks: answers(':active'), veil: 'var(--surface-press)' },
+]
+const OWN = [...sheet('tokens.css').matchAll(/--own: (\d+%)/g)].map(([, much = '']) => much) as [string, string]
+test.each(THEMES)(
+  'a ground and its ink are read at rest, hovered and pressed in $sheet, $scheme',
+  ({ scheme, colours }) => {
+    const shared = Object.assign(
+      {},
+      ...rulesOf(sheet('tokens.css')).flatMap(({ body }) => (/--surface-press|-word/.test(body) ? [saidIn(body)] : [])),
+    ) as Palette
+    const faint = new Set<string>()
+    for (const { id } of ACCENTS) {
+      const rest: Palette = {
+        ...shared,
+        '--own': scheme === 'dark' ? OWN[0] : OWN[1],
+        ...colours,
+        ...accentTokens(id, scheme),
+      }
+      for (const { state, inks, veil } of STATES) {
+        const tokens = { ...rest }
+        for (const [name, value] of Object.entries(inks)) {
+          const now = painted(value, rest)
+          if (now) tokens[name] = `rgb(${now.rgb.join(' ')})`
+        }
+        const lit = painted(veil, rest)
+        const bare = state === 'rest' ? 'transparent' : ''
+        for (const { ground, ink, where } of PAIRS) {
+          const own = [':active', ':hover'].find((one) => where.replace(/:not\([^)]*\)/g, '').includes(one))
+          if (
+            own
+              ? !`:${state}`.startsWith(own.replace('active', 'press'))
+              : state !== 'rest' && where.includes(':disabled')
+          )
+            continue
+          if (ground === bare) continue
+          const fill = painted(ground, tokens)
+          const words = painted(ink, tokens)
+          if (!fill || !words) continue
+          for (const under of [
+            '--bg',
+            '--surface',
+            ...(ground === 'transparent' ? ['--surface-2', '--surface-3'] : []),
+          ]) {
+            const page = painted(`var(${under})`, rest)
+            if (!page) throw new Error(under)
+            const filled = over(fill.rgb, fill.alpha, page.rgb)
+            const seen = ratio(words.rgb, lit && !own ? over(lit.rgb, lit.alpha, filled) : filled)
+            if (seen < FLOOR)
+              faint.add(`${ink} on ${ground} over ${under}, ${state}, ${id} ${seen.toFixed(2)} ${where}`)
+          }
+        }
+      }
+    }
+    expect([...faint]).toEqual([])
+  },
+)

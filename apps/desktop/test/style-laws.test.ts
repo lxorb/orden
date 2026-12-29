@@ -143,7 +143,7 @@ const FORBIDDEN: { law: string; example: string; wrong: (rule: Rule) => boolean 
     wrong: ({ body, sheet }) =>
       svelte(sheet.name) &&
       /(?:^|[\s;])background:\s*(?:none|transparent)\s*;/.test(body) &&
-      /(?:^|[\s;])color:\s*var\(--accent\)/.test(body),
+      /(?:^|[\s;])color:\s*var\(--accent(?:-word|-strong)?\)/.test(body),
   },
 ]
 test.each(FORBIDDEN)('$law', ({ example, wrong }) => {

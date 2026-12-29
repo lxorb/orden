@@ -1,3 +1,7 @@
+@property --moves {
+  syntax: '*';
+  inherits: false;
+}
 @font-face {
   font-family: 'Orden Arabic';
   font-weight: 100 500;
@@ -128,6 +132,11 @@
   --push-shadow: -16px 0 40px rgb(0 0 0 / 0.3);
   --push-shadow-rtl: 16px 0 40px rgb(0 0 0 / 0.3);
   --push-shade: rgb(0 0 0 / 0.16);
+  --fades:
+    --veil var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out), filter var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out), scale var(--dur-fast) var(--ease-spring);
   --dur-instant: 70ms;
   --dur-fast: 130ms;
   --dur-base: 210ms;
@@ -194,6 +203,7 @@
   --accent-soft: rgb(132 116 246 / 0.15);
   --accent-line: rgb(132 116 246 / 0.42);
   --accent-ink: #0b0d10;
+  --own: 51%;
   --accent-inverse: color-mix(in srgb, var(--accent) 55%, var(--surface));
   --danger: #f5585d;
   --success: #3fcf8e;
@@ -247,6 +257,7 @@
   --accent-soft: rgb(91 75 224 / 0.1);
   --accent-line: rgb(91 75 224 / 0.38);
   --accent-ink: #ffffff;
+  --own: 65%;
   --accent-inverse: color-mix(in srgb, var(--accent) 55%, var(--surface));
   --danger: #c91b24;
   --success: #007640;
@@ -274,6 +285,16 @@
   --shadow-md: 0 8px 24px -6px rgb(16 24 40 / 0.12);
   --shadow-lg: 0 24px 64px -12px rgb(16 24 40 / 0.18);
 }
+:root,
+[data-theme] {
+  --accent-word: var(--accent);
+  --danger-word: var(--danger);
+  --success-word: var(--success);
+  --muted-lit: color-mix(in srgb, var(--muted-strong) 60%, var(--text));
+  --accent-strong: color-mix(in srgb, var(--accent) var(--own), var(--text-strong));
+  --danger-strong: color-mix(in srgb, var(--danger) var(--own), var(--text-strong));
+  --success-strong: color-mix(in srgb, var(--success) var(--own), var(--text-strong));
+}
 :root {
   --bg-color: var(--bg);
   --text-color: var(--text);
@@ -298,7 +319,7 @@
   --table-border-color: var(--line);
   --blockquote-border-color: var(--line-strong);
   --surface-hover: var(--item-hover-bg-color);
-  --surface-press: var(--press);
+  --surface-press: color-mix(in srgb, var(--text) 14%, transparent);
   --surface-selected: var(--active-file-bg-color);
   --surface-picked: var(--surface-3);
   --callout-note: #4a8df6;

@@ -14,7 +14,7 @@ export const RULES = {
   keyframes: 'an own animation: take one from packages/themes or lib/motion',
   'hand-made': 'a control or widget drawn by hand: use the kit part or wear its kit class',
   state:
-    'a hover or press drawn outside packages/themes: wear orden-press, orden-text, orden-dot, orden-shade or another class that answers',
+    'a hover, a press or their fade drawn outside packages/themes: wear orden-press, orden-text, orden-dot, orden-shade or another class that answers, write what else moves in --moves, and colour words with --accent-word, --danger-word or --success-word',
   'kit-restyle': 'a selector restyles a kit class outside the kit',
   'kit-name': 'a local class named after a kit part draws its own look',
   'kit-copy': 'a rule writes out what a class of base.css says: wear the class',
@@ -224,10 +224,33 @@ function inState(selector: string, state = /:(hover|active)\b/): string[] {
     .filter((one) => state.test(one))
 }
 const answering = (state: RegExp) =>
-  new Set(BASE.flatMap((one) => inState(one.selector, state)).flatMap((one) => one.match(/orden-[\w-]+/g) ?? []))
+  new Set(
+    BASE.flatMap((one) => inState(one.selector.replace(/:has\((?:[^()]|\([^()]*\))*\)/g, ''), state)).flatMap(
+      (one) => one.match(/orden-[\w-]+/g) ?? [],
+    ),
+  )
 const PRESSED = answering(/:active\b/)
 export const PRESSABLE = [...answering(/:hover\b/)].filter((one) => PRESSED.has(one))
 const BUTTON = new RegExp(`(?<![\\w-])(?:${PRESSABLE.join('|')})(?![\\w-])`)
+const FADED = new Set(
+  BASE.flatMap((one) => (one.body.includes('var(--fades)') ? (one.selector.match(/orden-[\w-]+/g) ?? []) : [])),
+)
+const OWN_FADE = /(?:^|,)\s*(?:all|background|color|border|box-shadow|filter|scale)/
+const subjects = (selector: string) =>
+  split(selector, /,/)
+    .map((one) => split(one.trim(), /[\s>+~]/).at(-1) ?? '')
+    .filter((one) => !one.includes('::'))
+    .flatMap((one) => one.match(/^[a-z]+|\.[\w-]+/g) ?? [])
+function faded(markup: string): Set<string> {
+  const out = new Set<string>()
+  onEachTag(markup, (name, attrs) => {
+    const worn = [...attrs.matchAll(/\sclass(?::([\w-]+)|=("[^"]*"|\{[^}]*\}))/g)].flatMap(
+      ([, one, all = '']) => (one ? [one] : all.match(/[\w-]+/g)) ?? [],
+    )
+    if (worn.some((one) => FADED.has(one))) for (const one of [name, ...worn.map((word) => `.${word}`)]) out.add(one)
+  })
+  return out
+}
 const wears = (kind: string, attrs: string) =>
   (kind === 'button' || kind === 'radio' ? BUTTON : CONTROL_KIT[kind])?.test(attrs) ?? false
 function templates(text: string): { at: number; body: string }[] {
@@ -365,6 +388,7 @@ export function scanText(path: string, text: string): Hit[] {
   }
   for (const one of scanned.matchAll(FALLBACK))
     add('fallback', one.index ?? 0, scanned.slice(one.index, (one.index ?? 0) + 60))
+  const fades = server ? new Set<string>() : faded(markup)
   for (const region of regions) {
     const pieces = region.inline ? [{ selector: '', body: region.body, bodyAt: 0, at: 0 }] : rules(region.body)
     for (const rule of pieces) {
@@ -375,6 +399,13 @@ export function scanText(path: string, text: string): Hit[] {
       if (!region.inline && !server && looksOfState(rule.body))
         for (const one of inState(rule.selector)) add('state', at, one)
       const drawn = declarations(rule.body, region.at + rule.bodyAt)
+      const ofPressed = !region.inline && subjects(rule.selector).some((one) => fades.has(one))
+      for (const one of drawn) {
+        if ((ofPressed && /^transition/.test(one.property)) || (one.property === '--moves' && OWN_FADE.test(one.value)))
+          add('state', one.at, `${rule.selector} ${one.property}`)
+        if (!server && one.property === 'color' && /^var\(--(accent|danger|success)\)$/.test(one.value))
+          add('state', one.at, `${one.property}: ${one.value}`)
+      }
       if (!region.inline && !kit && KIT_KIND.test(rule.selector) && drawn.some((one) => DRAWING.test(one.property))) {
         add('kit-name', at, rule.selector)
       }
