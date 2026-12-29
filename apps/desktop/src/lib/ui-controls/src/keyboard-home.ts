@@ -10,7 +10,15 @@ import {
   takesWords,
   viewport,
 } from '../../ui-kit/src/api'
-import { IN_A_PAGE, isDesktop, keyboardAgain, keyboardLayers, keyboardLent, lendKeyboard } from '../../platform/src/api'
+import {
+  hearPresses,
+  IN_A_PAGE,
+  isDesktop,
+  keyboardAgain,
+  keyboardLayers,
+  keyboardLent,
+  lendKeyboard,
+} from '../../platform/src/api'
 import { adrift, pressedThrough } from './adrift'
 import { POINTING } from './trap'
 
@@ -64,7 +72,9 @@ class KeyboardHome {
         .then(({ hearHere }) =>
           Promise.all([
             hearHere('orden://keyboard-lent', lendKeyboard),
-            hearHere('orden://web-chosen', () => document.hasFocus() && dispatchEvent(new FocusEvent('blur'))),
+            hearPresses((_, later) => {
+              if (!later && document.hasFocus()) dispatchEvent(new FocusEvent('blur'))
+            }),
           ]),
         )
         .catch(() => undefined)

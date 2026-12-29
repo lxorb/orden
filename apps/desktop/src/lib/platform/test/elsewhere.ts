@@ -234,6 +234,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'pass_stretch',
     'path_exists',
     'path_taken',
+    'pressed_since',
     'print_page',
     'pty_busy',
     'pty_detach',

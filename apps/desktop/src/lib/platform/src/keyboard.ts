@@ -1,4 +1,7 @@
+import type { PressTaken } from '../../windows/src/api'
+import { quietly } from './asked'
 import { invoke, isDesktop } from './tauri'
+import { waited } from './timing'
 
 export const IN_A_PAGE = 'data-keyboard-in-page'
 const now: { wants: string | null; layers: number } = { wants: null, layers: 0 }
@@ -14,8 +17,21 @@ export function keyboardLayers(layers: number): void {
   now.layers = layers
   say()
 }
-export function keyboardPressed(heard: number): void {
+const ANSWERS = 500
+async function pressedSince(heard: number): Promise<boolean> {
   press = heard
+  let here = 0
+  const count = () => {
+    here += 1
+  }
+  window.addEventListener('pointerdown', count, { capture: true })
+  const since = await Promise.race([invoke('pressed_since', { press: heard }).catch(quietly), waited(ANSWERS)])
+  window.removeEventListener('pointerdown', count, { capture: true })
+  return since === true || here > 0
+}
+export async function hearPresses(take: PressTaken): Promise<void> {
+  const windows = await import('../../windows/src/api')
+  await windows.hearPresses(pressedSince, take)
 }
 export function keyboardAgain(): void {
   say()

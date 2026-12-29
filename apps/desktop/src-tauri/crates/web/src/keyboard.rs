@@ -38,6 +38,9 @@ impl Keyboard {
         (self.wants, self.layers, self.press) = (Some(tab.clone()), 0, self.press + 1);
         Some(Chosen { tab, press: self.press })
     }
+    fn pressed_since(&self, press: u64) -> bool {
+        self.on_app || self.press > press
+    }
     fn home<'a>(&'a self, window: &'a str) -> &'a str {
         if let Some(over) = &self.over {
             return over;
@@ -225,6 +228,10 @@ pub fn keyboard_wants(
         keyboard(&window, |one| one.hear(tab, layers, said, press));
         settle(webview.app_handle(), &window);
     }
+}
+#[tauri::command(async)]
+pub fn pressed_since(webview: Webview, press: u64) -> bool {
+    own_window(&webview).is_some_and(|window| keyboard(&window, |one| one.pressed_since(press)))
 }
 mod native {
     use orden_base::Held as _;
@@ -498,6 +505,17 @@ mod tests {
             one.hear(Some("a".into()), 0, one.said + 1, press);
             assert_eq!(one.home("main"), A);
         }
+    }
+    #[test]
+    fn a_press_is_the_last_one_until_the_next_on_a_page_or_on_the_app() {
+        let mut one = Keyboard::default();
+        let first = one.pressed(A, Some("a".into())).map_or(0, |chosen| chosen.press);
+        assert!(!one.pressed_since(first));
+        one.on_app = true;
+        assert!(one.pressed_since(first));
+        let second = one.pressed(B, Some("b".into())).map_or(0, |chosen| chosen.press);
+        assert!(one.pressed_since(first));
+        assert!(!one.pressed_since(second));
     }
     #[test]
     fn a_press_the_app_is_not_told_of_leaves_its_word_heard() {

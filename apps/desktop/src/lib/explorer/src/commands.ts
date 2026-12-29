@@ -2,6 +2,7 @@ import { door } from '@orden/markdown/door'
 import { invoke, isDesktop, samePath, quietly } from '../../platform/src/api'
 import type { OutsideTicket } from '../../file-undo/src/api'
 import type { ListingPlace, Wires } from '../../crate/src/api'
+import type { Told } from '../../windows/src/api'
 import { leftOf, went } from './follow'
 
 export interface Entry {
@@ -24,7 +25,7 @@ export interface Listing {
 export const listFolder = (path: string): Promise<Listing> => invoke('explorer_list', { path })
 export const listPlaces = (): Promise<ListingPlace[]> => invoke('explorer_places')
 export const openWithSystem = (path: string): Promise<void> => invoke('explorer_open', { path })
-export function hearing<K extends keyof Wires>(wire: K, heard: (said: Wires[K]) => void) {
+export function hearing<K extends Told>(wire: K, heard: (said: Wires[K]) => void) {
   const listening = door(() => import('../../windows/src/api').then(({ hearHere }) => hearHere(wire, heard)))
   const quiet = () => undefined
   return (): Promise<void> => (isDesktop ? listening().then(quiet, quiet) : Promise.resolve())

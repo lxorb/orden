@@ -27,6 +27,7 @@ const heldLooks: (() => void)[] = []
 let refusing = false
 let photographing: Promise<void> | null = null
 let photo: string | null = null
+let pressing: Promise<boolean> | null = null
 let cuts: true | 'hollows' = 'hollows'
 let paints = true
 const lateBy = new Map<string, number>()
@@ -52,6 +53,7 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'web_pause' && pausing) await pausing
     if (command === 'web_shot' && photographing) await photographing
     if (command === 'web_shot') return photo
+    if (command === 'pressed_since') return pressing ?? false
     if (command === 'web_pause') return !(refusing && args?.paused === true)
     if (command === 'web_look' && holdingLooks) await new Promise<void>((go) => heldLooks.push(go))
     if (command === 'web_look') {
@@ -70,11 +72,13 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 const heard = new Map<string, (said: unknown) => void>()
-vi.mock('../../windows/src/api', () => ({
-  hearHere: (name: string, tell: (said: unknown) => void) => {
-    heard.set(name, tell)
-    return Promise.resolve(() => undefined)
-  },
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    listen: (name: string, tell: (event: { payload: unknown }) => void) => {
+      heard.set(name, (said) => tell({ payload: said }))
+      return Promise.resolve(() => undefined)
+    },
+  }),
 }))
 const { cardCorner, pages } = await import('./pages.svelte')
 const { ALL, awayFrom, inPane, meets, NOTHING, NOWHERE, OUT_OF_THE_WAY, placed, placementOf, watchOf } =
@@ -148,6 +152,7 @@ beforeEach(async () => {
   photographing = null
   refusing = false
   photo = null
+  pressing = null
   pages.keepOnly([])
   await vi.waitFor(() => expect(pages.each()).toEqual([]), PATIENCE)
   await settle()
@@ -1022,6 +1027,53 @@ describe('a page a person presses in or types into', () => {
     const chosen = await hearing('orden://web-chosen')
     chosen({ tab: 'b', press: 1 })
     await vi.waitFor(() => expect(did).toEqual(['activate b']))
+  })
+  test.each(['CAND', 'CNAD', 'CNDA', 'NCAD', 'NCDA', 'NDCA'])(
+    'never takes the keyboard back from a later press on the app, in the order %s (lxorb/orden-issues#3289)',
+    async (order) => {
+      await built('b')
+      const chosen = await hearing('orden://web-chosen')
+      let answer: () => void = () => undefined
+      const steps: Record<string, () => unknown> = {
+        N: () => (made = true),
+        C: () => {
+          const later = made
+          pressing = new Promise((go) => (answer = () => go(later)))
+          calls.length = 0
+          chosen({ tab: 'b', press: 1 })
+          return vi.waitFor(() => expect(commands()).toContain('pressed_since'))
+        },
+        A: () => answer(),
+        D: () => {
+          did.push('the app is pressed')
+          window.dispatchEvent(new Event('pointerdown'))
+        },
+      }
+      let made = false
+      for (const step of order) {
+        await steps[step]?.()
+        await settle()
+      }
+      expect(did.at(-1)).toBe('the app is pressed')
+      expect(did).toHaveLength(order === 'CAND' || order === 'CNAD' ? 2 : 1)
+    },
+  )
+  test('is chosen before a key typed in it next is, so that the key works on its tab', async () => {
+    await built('b')
+    const chosen = await hearing('orden://web-chosen')
+    const kept = await hearing('orden://web-key')
+    onTestFinished(() => void heard.set('orden://web-key', kept))
+    const { hearHere } = await import('../../windows/src/api')
+    await hearHere('orden://web-key', () => did.push(`key with ${inFront} in front`))
+    let answer: () => void = () => undefined
+    pressing = new Promise((go) => (answer = () => go(false)))
+    chosen({ tab: 'b', press: 1 })
+    heard.get('orden://web-key')?.({ key: 'w' })
+    await settle()
+    expect(did).toEqual([])
+    answer()
+    await settle()
+    expect(did).toEqual(['activate b', 'key with b in front'])
   })
   test('chooses no tab it does not hold', async () => {
     const chosen = await hearing('orden://web-chosen')

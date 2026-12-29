@@ -66,6 +66,7 @@ vi.mock('../../windows/src/api', () => ({
     heard.set(name, tell)
     return Promise.resolve(() => undefined)
   },
+  hearPresses: () => Promise.resolve(),
 }))
 const { pages } = await import('./pages.svelte')
 await Promise.all([

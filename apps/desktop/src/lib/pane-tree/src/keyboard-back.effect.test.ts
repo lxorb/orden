@@ -4,7 +4,10 @@ import { settle } from '../../../../test/effects/settle'
 import { disk, machine } from '../../../../test/machine'
 
 vi.mock('../../platform/src/tauri', () => machine())
-vi.mock('../../windows/src/api', () => ({ hearHere: () => Promise.resolve(() => undefined) }))
+vi.mock('../../windows/src/api', () => ({
+  hearHere: () => Promise.resolve(() => undefined),
+  hearPresses: () => Promise.resolve(),
+}))
 Element.prototype.scrollIntoView = () => undefined
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()

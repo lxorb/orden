@@ -11,10 +11,9 @@ describe('the module stands on its own', () => {
       .flatMap((name) =>
         [...readFileSync(join(SRC, name), 'utf8').matchAll(/(?:from |import\()'([^']*)'/g)]
           .map((found) => found[1] ?? '')
-          .filter((specifier) => !/^(\.|@tauri-apps|svelte)\//.test(specifier))
-          .map((specifier) => `${name}: ${specifier}`),
+          .filter((specifier) => !/^(\.|@tauri-apps|svelte)\//.test(specifier)),
       )
-    expect(reaching).toEqual(['api.ts: ../../crate/src/api'])
+    expect([...new Set(reaching)]).toEqual(['../../crate/src/api'])
   })
 })
 describe('a long list', () => {

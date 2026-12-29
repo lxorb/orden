@@ -35,12 +35,17 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
     return answer
   },
 }))
-vi.mock('../../src/lib/windows/src/api', () => ({
-  hearHere: (name: string, tell: (said: unknown) => void) => {
-    world.hears.set(name, tell)
-    return Promise.resolve(() => undefined)
+Object.assign(window, {
+  __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
+  __TAURI_INTERNALS__: {
+    metadata: { currentWindow: { label: 'main' } },
+    transformCallback: (tell: unknown) => tell,
+    invoke: (_: string, { event, handler }: { event: string; handler: (event: { payload: unknown }) => void }) => {
+      world.hears.set(event, (said) => handler({ payload: said }))
+      return Promise.resolve(0)
+    },
   },
-}))
+})
 const observers = new Set<() => void>()
 globalThis.ResizeObserver = class {
   constructor(heard: ResizeObserverCallback) {
@@ -197,6 +202,19 @@ test('a press on the page takes the keyboard from the address one was writing', 
   await frames()
   expect(asked.filter((one) => one.command === 'keyboard_wants').at(-1)?.args).toMatchObject({ tab: tab.id })
   expect(document.activeElement).not.toBe(field)
+})
+test('the address a key asked for right after a press on the page keeps the keyboard', async () => {
+  const { tab, field } = await opened()
+  const { hearHere } = await import('../../src/lib/windows/src/api')
+  const kept = world.hears.get('orden://web-passed')
+  onTestFinished(() => {
+    if (kept) world.hears.set('orden://web-passed', kept)
+  })
+  await hearHere('orden://web-passed', () => field.focus())
+  world.hears.get('orden://web-chosen')?.({ tab: tab.id, press: 1 })
+  world.hears.get('orden://web-passed')?.({ tab: tab.id, key: 'address' })
+  await frames()
+  expect(document.activeElement).toBe(field)
 })
 test('F6 steps through the bar of a tab whose page is not there', async () => {
   world.building = new Promise(() => undefined)

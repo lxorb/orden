@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
-import { settle } from '../../../../test/effects/settle'
+import { pass, settle } from '../../../../test/effects/settle'
 
 const crate = vi.hoisted(() => ({
-  heard: new Map<string, () => void>(),
+  heard: new Map<string, (said: unknown) => void>(),
+  later: Promise.resolve(false),
   said: [] as string[],
   told: [] as number[],
   turns: [] as number[],
@@ -11,16 +12,20 @@ const crate = vi.hoisted(() => ({
 vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: async (command: string, args?: { layers: number; said: number }) => {
-    if (command !== 'keyboard_wants' || !args) return
+    if (command === 'pressed_since') return crate.later
+    if (command !== 'keyboard_wants' || !args) return undefined
     crate.told.push(args.layers)
     crate.turns.push(args.said)
+    return undefined
   },
 }))
-vi.mock('../../windows/src/api', () => ({
-  hearHere: (name: string, then: () => void) => {
-    crate.heard.set(name, then)
-    return Promise.resolve(() => undefined)
-  },
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    listen: (name: string, tell: (event: { payload: unknown }) => void) => {
+      crate.heard.set(name, (said) => tell({ payload: said }))
+      return Promise.resolve(() => undefined)
+    },
+  }),
 }))
 await import('./keyboard-home')
 const { IN_A_PAGE } = await import('../../platform/src/api')
@@ -30,7 +35,8 @@ const { POINTING, trap } = await import('./trap')
 const pageWanted = () => document.documentElement.setAttribute(IN_A_PAGE, '')
 async function told(name: string) {
   await vi.waitFor(() => expect(crate.heard.has(name)).toBe(true))
-  crate.heard.get(name)?.()
+  crate.heard.get(name)?.({ tab: 'a', press: 1 })
+  await settle()
 }
 async function windowBlurred() {
   focused = false
@@ -115,6 +121,64 @@ describe('a page having the keyboard', () => {
     await told('orden://web-chosen')
     expect(closed).toHaveBeenCalledTimes(1)
     expect(overlays.depth).toBe(0)
+    off()
+  })
+  test('and pressed before the key that opened a menu leaves that menu open', async () => {
+    const menu = control('<div role="menu"><button>Reload</button></div>')
+    const closed = vi.fn()
+    const { hearHere } = await import('../../windows/src/api')
+    await hearHere('orden://web-key', () => onTestFinished(overlays.show(closed, () => [menu])))
+    let answer: () => void = () => undefined
+    crate.later = new Promise((go) => (answer = () => go(false)))
+    onTestFinished(() => {
+      crate.later = Promise.resolve(false)
+    })
+    await told('orden://web-chosen')
+    await told('orden://web-key')
+    expect(overlays.depth).toBe(0)
+    answer()
+    await settle()
+    expect(overlays.depth).toBe(1)
+    expect(closed).not.toHaveBeenCalled()
+  })
+  test('and pressed with no word from Rust counts after half a second, and the next press still arrives', async () => {
+    const { hearHere } = await import('../../windows/src/api')
+    const keyed = vi.fn()
+    await hearHere('orden://web-key', keyed)
+    const closed = vi.fn()
+    const open = () => overlays.show(closed, () => [])
+    onTestFinished(() => {
+      vi.useRealTimers()
+      crate.later = Promise.resolve(false)
+    })
+    vi.useFakeTimers()
+    crate.later = new Promise(() => undefined)
+    open()
+    const first = crate.heard.get('orden://web-chosen')
+    first?.({ tab: 'a', press: 1 })
+    crate.heard.get('orden://web-key')?.({})
+    await pass(499)
+    expect(closed).not.toHaveBeenCalled()
+    expect(keyed).not.toHaveBeenCalled()
+    await pass(1)
+    expect(closed).toHaveBeenCalledTimes(1)
+    expect(keyed).toHaveBeenCalledTimes(1)
+    crate.later = Promise.resolve(false)
+    open()
+    first?.({ tab: 'a', press: 2 })
+    await pass(0)
+    expect(closed).toHaveBeenCalledTimes(2)
+  })
+  test('and pressed before the press that opened a menu leaves that menu open', async () => {
+    const menu = control('<div role="menu"><button>Reload</button></div>')
+    const closed = vi.fn()
+    const off = overlays.show(closed, () => [menu])
+    crate.later = Promise.resolve(true)
+    onTestFinished(() => {
+      crate.later = Promise.resolve(false)
+    })
+    await told('orden://web-chosen')
+    expect(closed).not.toHaveBeenCalled()
     off()
   })
   test('lets what a key typed in it opens in the app have the keyboard, though the window is still to get it', async () => {

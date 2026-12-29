@@ -485,6 +485,7 @@ export interface Commands {
   page_scale_seen: { args: { ratio: number }; gives: undefined }
   pass_stretch: { args: { secret: string; salt: string; m: number; t: number; p: number }; gives: string }
   path_taken: { args: { path: string }; gives: boolean }
+  pressed_since: { args: { press: number }; gives: boolean }
   print_page: { args: unknown & { bytes: Uint8Array }; gives: undefined }
   print_pdf: { args: WritingIn & { bytes: Uint8Array }; gives: undefined }
   pty_busy: { args: { id: string }; gives: boolean }

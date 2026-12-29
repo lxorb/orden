@@ -347,6 +347,7 @@ macro_rules! desktop_commands {
             orden_extensions::extensions::popup::extension_popup_close,
             orden_web::web_tabs::web_place,
             orden_web::keyboard::keyboard_wants,
+            orden_web::keyboard::pressed_since,
             orden_web::web_keys::web_keys_take,
             orden_web::web_keys::web_keys_app,
             orden_web::keyboard::keyboard_into,

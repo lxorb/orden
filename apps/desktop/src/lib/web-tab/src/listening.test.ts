@@ -18,6 +18,7 @@ vi.mock('../../windows/src/api', () => ({
     order.push(name)
     return () => undefined
   },
+  hearPresses: () => Promise.resolve(),
 }))
 const { pages } = await import('./pages.svelte')
 test('the first page is asked for only once the window hears where pages get to', async () => {

@@ -2,6 +2,7 @@ import { providePort, unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import type { Chosen, Gives, Wires } from '../../crate/src/api'
 import { landed } from '../../theme/src/api'
+import type { Told } from '../../windows/src/api'
 import { asks, replay } from '../../ui-kit/src/api'
 import {
   after,
@@ -15,7 +16,7 @@ import {
   invoke,
   isDesktop,
   keyboardAgain,
-  keyboardPressed,
+  hearPresses,
 } from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
 import type { NotArrived } from './heard'
@@ -61,6 +62,7 @@ const listeners = door(() =>
     import('./pointed'),
     import('./downloads.svelte'),
     import('./heard'),
+    import('../../workspace/src/api'),
     import('@tauri-apps/api/window'),
   ]),
 )
@@ -77,11 +79,10 @@ function layered(said: Gives<'web_open'>): void {
 export type Step = 'back' | 'forward' | 'reload' | 'fresh' | 'stop'
 export type Framing = 'card' | 'frame'
 type Opening = Wires['orden://web-open']
-export async function chooseTab({ tab, press }: Chosen): Promise<void> {
-  const { workspace } = await import('../../workspace/src/api')
-  keyboardPressed(press)
+type Workspace = (typeof import('../../workspace/src/api'))['workspace']
+function chooseTab(workspace: Workspace, { tab }: Chosen, later: boolean): void {
   const one = workspace.tabs.find((each) => each.id === tab)
-  if (!one || workspace.showing(one.paneId)?.id !== tab) {
+  if (later || !one || workspace.showing(one.paneId)?.id !== tab) {
     keyboardAgain()
     return
   }
@@ -199,8 +200,8 @@ export class Page {
   find = $state({ asked: null as object | null, query: '', count: 0, at: -1 })
 }
 type PageWire = {
-  [K in keyof Wires]: Wires[K] extends { tab: string } ? K : never
-}[keyof Wires]
+  [K in Told]: Wires[K] extends { tab: string } ? K : never
+}[Told]
 const mayLose = (page: Page): boolean => page.edited !== false || page.loading
 class Pages {
   private readonly held = new Map<string, Page>()
@@ -689,7 +690,7 @@ class Pages {
   }
   private async listen(): Promise<void> {
     if (!isDesktop || typeof window === 'undefined') return
-    const [windows, stills, asks, pointed, loads, news] = await listeners()
+    const [windows, stills, asks, pointed, loads, news, { workspace }] = await listeners()
     this.listening ??= (async () => {
       unawaited(dropped().then((one) => one.sweep()))
       const { hearHere } = windows
@@ -701,7 +702,7 @@ class Pages {
       await hear('orden://web-open', (_, said) => {
         if (opens(said)) void this.openAsked(said)
       })
-      await hearHere('orden://web-chosen', (said) => void chooseTab(said))
+      await hearPresses((said, later) => chooseTab(workspace, said, later))
       await hear('orden://web-blocked', (page, said) => {
         if (opens(said)) page.blocked = said.url
       })
