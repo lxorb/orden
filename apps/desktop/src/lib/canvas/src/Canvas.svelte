@@ -260,7 +260,10 @@
       const { ids } = drag
       const { dx, dy } = dragSnap
       const left = copies
-      return (base) => movedBy(left ? joined(base, left) : base, ids, dx, dy)
+      return (base) => {
+        const moved = movedBy(base, ids, dx, dy)
+        return left ? joined(moved, left) : moved
+      }
     }
     if (sizing) {
       const { ids, handle, aspect } = sizing
