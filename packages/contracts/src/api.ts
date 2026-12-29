@@ -184,6 +184,7 @@ export type {
   SpaceDropped,
   SpaceLook,
   SyncFileDoer,
+  SyncFileHolder,
   SyncFileKind,
   SyncFileOp,
   SyncNote,

@@ -12,7 +12,7 @@ import {
   samePath,
   shownName,
 } from '../../platform/src/api'
-import { folderOfNote } from '../../tree/src/api'
+import { folderOfNote, rowIds } from '../../tree/src/api'
 import { notice } from '../../ui-kit/src/api'
 import { failed } from './notices.svelte'
 
@@ -39,24 +39,21 @@ export async function retitle(ws: Retitles, path: string, typed: string): Promis
   }
   const fault = (await refused(path, wanted, extension)) ?? (folder && (await refused(folder, title, '')))
   if (fault) return fault
+  const at = rowIds.followed(path)
   await ws.undone.batch(async () => {
-    if (folder && !(await renamed(ws, folder, title, () => void ws.retitle(path, typed)))) return
-    await renamed(ws, folder ? joinPath(joinPath(folderOf(folder), title), nameOf(path)) : path, name)
+    if (folder && !(await renamed(ws, folder, title, () => void ws.retitle(at.path, typed)))) return
+    await renamed(ws, at.path, name)
   })
   return null
 }
-async function renamed(
-  ws: Retitles,
-  path: string,
-  name: string,
-  again = () => void renamed(ws, path, name),
-): Promise<boolean> {
+async function renamed(ws: Retitles, path: string, name: string, again?: () => void): Promise<boolean> {
+  const at = rowIds.followed(path)
   try {
     await ws.rename(path, name)
     return true
   } catch (error) {
     log('warn', `rename: ${path} not renamed to ${name} - ${String(error)}`)
-    failed.tell('Not done', again)
+    failed.tell('Not done', again ?? (() => void renamed(ws, at.path, name)))
     return false
   }
 }

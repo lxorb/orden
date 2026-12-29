@@ -79,7 +79,7 @@ function treeOf(path: string): Entry {
 }
 const { chats } = await import('./store.svelte')
 const { account: signedIn } = await import('../../accounts/src/api')
-const { workspace } = await import('../../workspace/src/api')
+const { failed, workspace } = await import('../../workspace/src/api')
 const { chatsCarried } = await import('./leaving')
 const { prompt } = await import('../../ui-kit/src/prompt.svelte')
 const SPACES = [
@@ -267,6 +267,11 @@ test('a chat the listing had not heard of yet is carried by its pointer', async 
 test('the account not heard and no move of its own to go by, the move is refused', async () => {
   account.heard = false
   await expect(chatsCarried(POINTER, '/other')).rejects.toThrow()
+  const moved = vi.spyOn(workspace, 'move').mockResolvedValue()
+  await workspace.fileMoved(POINTER, '/space/Goals.chat', 'file')
+  failed.again()
+  expect(moved).toHaveBeenCalledWith('/space/Goals.chat', '/other')
+  moved.mockRestore()
   expect(moves).toEqual([])
 })
 const COPY = '/space/Plans copy.chat'

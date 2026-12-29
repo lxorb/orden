@@ -3,7 +3,7 @@ import * as Y from 'yjs'
 import { owed, oweTogether } from '../../held-database/src/api'
 import { log, pathKey } from '../../platform/src/api'
 import type { Core } from './core'
-import { deleted, intended, kindOfName } from './create'
+import { deleted, goalAt, intended, kindOfName } from './create'
 import { fileOfUpdates, holdsDocument, shapeOf, unixLines } from './kinds'
 import { folderOf, joined, rerooted, type SpaceState } from './places'
 import type { Looks } from './root-disk'
@@ -229,7 +229,8 @@ export function told(
     }
   }
   deletes(false)
-  for (const { entry, to } of moves.sort((a, b) => a.to.length - b.to.length)) intended(core, space, entry, to)
+  for (const { entry, to } of moves.sort((a, b) => a.to.length - b.to.length))
+    intended(core, space, entry, goalAt(core, space, entry, to))
   deletes(true)
 }
 export async function wordsThere(

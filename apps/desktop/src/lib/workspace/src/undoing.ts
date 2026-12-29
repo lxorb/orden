@@ -27,7 +27,7 @@ import type { Bookmark, Cause, Entry, Read } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
 import { unixLines } from '../../documents/src/api'
 import { type Changed, changeText, type HoldsOpen, type Make, turned, Unwritten } from '../../file-writes/src/api'
-import { inFlight, type Kind } from '../../file-ops/src/api'
+import { type FileOps, inFlight, type Kind } from '../../file-ops/src/api'
 import {
   type Binning,
   type Copied,
@@ -57,6 +57,7 @@ export async function taken(ws: Takes, action: FileAction): Promise<boolean> {
   return (await ws.takesWritesAt(...places)) && (await ws.takesWordsAt(...words))
 }
 export interface PutsBack extends HoldsOpen, Takes {
+  readonly fileOps: Pick<FileOps, 'holding'>
   readonly undone: FileActions
   readonly archive: Archive
   tabsBack(tabs: readonly LeftTab[]): Promise<void>
@@ -428,8 +429,20 @@ export function undoOf(changes: readonly Rewrote[]): Replaced {
   })
   return { kind: 'replace', notes: edits }
 }
-async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' | 'rename' }>) {
-  const { from: to, to: from } = action
+type Went = Extract<FileAction, { kind: 'move' | 'rename' }>
+async function putName(ws: PutsBack, action: Went) {
+  let left: Awaited<ReturnType<typeof putWordsBack>> | undefined
+  await ws.fileOps.holding(
+    () => action.to,
+    async (from) => {
+      left = await putNameOf(ws, action, from)
+    },
+  )
+  if (left === undefined) throw new Error(`${action.to} is gone`)
+  return left
+}
+async function putNameOf(ws: PutsBack, action: Went, from: string) {
+  const { from: to } = action
   const kind = action.folder ? 'folder' : 'file'
   const spaces = action.carries ? await import('./moving-space') : null
   spaces?.followsTo(to)

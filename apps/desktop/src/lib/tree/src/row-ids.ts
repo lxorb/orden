@@ -22,6 +22,16 @@ export class RowIds {
     this.turn.heard()
     return this.paths.get(id)
   }
+  followed(last: string): { readonly id: string; readonly path: string } {
+    const id = this.idOf(last)
+    const now = () => (last = this.pathOf(id) ?? last)
+    return {
+      id,
+      get path() {
+        return now()
+      },
+    }
+  }
   sameAt(path: string, id: string): void {
     if (this.ids.get(path) !== id) throw new ChangedSince(path)
   }

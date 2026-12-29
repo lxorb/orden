@@ -62,6 +62,7 @@ const redo = (ws: DoesAgain) => {
   return ws.undone.turn(() => redoing.redoLastFileAction(ws))
 }
 const { FileActions } = await import('../../file-undo/src/api')
+const { FileOps } = await import('../../file-ops/src/api')
 const { links } = await import('../../link-index/src/api')
 links.hearSaves((path) => told.push(`saved ${path}`))
 type PutsBack = import('./undoing').PutsBack
@@ -89,6 +90,7 @@ function store(action: FileAction): PutsBack & DoesAgain & { loaded: number } {
       await run()
     },
     holdingUnder: (_path: string, run: () => Promise<void>) => run(),
+    fileOps: new FileOps(),
     renameOnDisk: async (from: string, to: string) => {
       const { invoke } = await import('../../platform/src/tauri')
       await invoke('rename_note', { from, to })

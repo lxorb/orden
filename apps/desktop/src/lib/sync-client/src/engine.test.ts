@@ -40,6 +40,7 @@ import {
   wantedRow,
 } from './records'
 import { ChangedSince, type World } from './world'
+import { tableHeard } from '../../../../test/effects/settle'
 import { hearing, overOrHeldUp } from '../test/hearing'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
@@ -1615,6 +1616,14 @@ describe('a move to another space', () => {
       .map((entry) => `${entry.local_path} ${entry.kind}`)
       .sort()
   }
+  test('nothing goes to a place in another space where a change was cut short and is not judged yet', async () => {
+    const here = await twoSpaces()
+    here.engine.core.spaces.get(WORK)?.doing.set('cut', { t: 'make', to: 'Plan.md' })
+    const run = vi.fn(() => Promise.resolve())
+    const moving = here.engine.moving(`${ROOT}/Plan.md`, `${WORK_ROOT}/Plan.md`, run)
+    await expect(moving).rejects.toThrow(ChangedSince)
+    expect(run).not.toHaveBeenCalled()
+  })
   test('a file made in a folder on its way to another space is a note there, though a pass ends in between (lxorb/orden-issues#3068)', async () => {
     const here = await twoSpaces()
     here.engine.core.firsts.add(WORK)
@@ -1940,29 +1949,159 @@ describe('the folder watcher', () => {
     ])
     expect(here.engine.entryAt(`${ROOT}/Goals.md`)?.id).toBe(PLAN)
   })
-  test('refuses a rename of a file whose own rename by the engine is not recorded yet (lxorb/orden-issues#2783)', async () => {
+  test.each([
+    ['a rename', true],
+    ['a deletion', false],
+  ])(
+    '%s of a note that sync is just renaming is taken in for that note (lxorb/orden-issues#2783)',
+    async (_, stays) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const here = await device(account, 'd0')
+      const there = await device(account, 'd1')
+      const [plan, goals, mine] = ['Plan.md', 'Goals.md', 'Mine.md'].map((name) => `${ROOT}/${name}`) as [
+        string,
+        string,
+        string,
+      ]
+      await there.engine.moving(plan, goals, () => there.disk.move(plan, goals))
+      await there.engine.pass(SPACE)
+      const move = here.disk.move.bind(here.disk)
+      let named: Promise<void> | undefined
+      here.disk.move = async (from: string, to: string) => {
+        await move(from, to)
+        named ??= stays
+          ? here.engine.moving(goals, mine, () => move(goals, mine))
+          : here.engine.removing(goals, () => here.disk.remove(goals))
+      }
+      await here.engine.pass(SPACE)
+      await named
+      expect([here.engine.isLive(PLAN), here.engine.entryAt(mine)?.id]).toEqual(
+        stays ? [true, PLAN] : [false, undefined],
+      )
+    },
+  )
+  test.each([
+    { first: ['Plan.md', 'Goals.md'], then: ['Ideas.md', 'Plan.md'], last: ['Plan.md', 'Mine.md'] },
+    { first: ['Work', 'Old'], then: ['Other', 'Work'], last: ['Plan.md', 'Work/Plan.md'] },
+  ])(
+    'a move asked for while its place is given to something else is told as changed, and moves nothing: $last (lxorb/orden-issues#3327)',
+    async ({ first, then, last }) => {
+      const here = await device(new ReferenceAccount(new Clock(), SEEDED), 'd0')
+      for (const folder of ['Work', 'Other']) {
+        await here.disk.mkdir(`${ROOT}/${folder}`)
+        await here.engine.created(`${ROOT}/${folder}`, true)
+      }
+      const move = here.disk.move.bind(here.disk)
+      const moves = ([from, to]: string[], meanwhile = tableHeard) => {
+        const [was, now] = [`${ROOT}/${from ?? ''}`, `${ROOT}/${to ?? ''}`]
+        return here.engine.moving(was, now, async () => {
+          await meanwhile()
+          await move(was, now)
+        })
+      }
+      let others: Promise<PromiseSettledResult<void>[]> | undefined
+      await moves(first, async () => {
+        others = Promise.allSettled([moves(then), moves(last)])
+        await tableHeard()
+      })
+      const [two, three] = (await others) ?? []
+      expect(two).toEqual({ status: 'fulfilled' })
+      expect(three).toMatchObject({ status: 'rejected', reason: expect.any(ChangedSince) as unknown })
+      await here.engine.pass(SPACE)
+      const rows = [...(here.engine.core.spaces.get(SPACE)?.entries.values() ?? [])]
+      const files = rows.filter((row) => row.kind !== 'folder').map((row) => `${ROOT}/${row.local_path}`)
+      expect([...here.disk.files.keys()].sort()).toEqual(files.sort())
+      expect(here.engine.placeOf(PLAN)).toBe(`${ROOT}/${first[0] === 'Plan.md' ? 'Goals.md' : 'Plan.md'}`)
+    },
+  )
+  test.each([
+    { mine: 'Goals.md', theirs: 'Work/Plan.md' },
+    { mine: 'Work/Plan.md', theirs: 'Goals.md' },
+  ])(
+    'a move to $mine the disk would not make takes back only what it changed, not what another device did meanwhile: $theirs (lxorb/orden-issues#3327)',
+    async ({ mine, theirs }) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const [here, there] = [await device(account, 'd0'), await device(account, 'd1')]
+      await there.disk.mkdir(`${ROOT}/Work`)
+      await there.engine.created(`${ROOT}/Work`, true)
+      await there.engine.pass(SPACE)
+      await here.engine.pass(SPACE)
+      const [plan, moved] = [`${ROOT}/Plan.md`, `${ROOT}/${theirs}`]
+      await there.engine.moving(plan, moved, () => there.disk.move(plan, moved))
+      await there.engine.pass(SPACE)
+      let passing: Promise<unknown> | undefined
+      const acting = here.engine.moving(plan, `${ROOT}/${mine}`, async () => {
+        passing = here.engine.pass(SPACE)
+        await tableHeard()
+        throw new Error('in use')
+      })
+      await expect(acting).rejects.toThrow('in use')
+      await passing
+      await here.engine.pass(SPACE)
+      expect(here.engine.placeOf(PLAN)).toBe(moved)
+      expect(here.disk.files.has(moved)).toBe(true)
+    },
+  )
+  test('a deletion by a path that names another note once sync is done with the first deletes neither (lxorb/orden-issues#3327)', async () => {
+    const here = await device(new ReferenceAccount(new Clock(), SEEDED), 'd0')
+    const space = here.engine.core.spaces.get(SPACE)
+    const [plan, ideas] = ['Plan.md', 'Ideas.md'].map((name) => here.engine.entryAt(`${ROOT}/${name}`))
+    if (!space || !plan || !ideas) throw new Error('no entry')
+    let settled: () => void = () => undefined
+    space.settling.set(plan.id, new Promise<void>((resolve) => (settled = resolve)))
+    const run = vi.fn(() => Promise.resolve())
+    const removing = here.engine.removing(`${ROOT}/Plan.md`, run)
+    await tableHeard()
+    space.put(plan, { local_path: 'Goals.md' })
+    space.put(ideas, { local_path: 'Plan.md' })
+    settled()
+    await expect(removing).rejects.toThrow(ChangedSince)
+    expect(run).not.toHaveBeenCalled()
+  })
+  test('a file moved to be the paper of a notebook is no file of its own any more', async () => {
+    const here = await device(new ReferenceAccount(new Clock(), SEEDED), 'd0')
+    const [plan, paper] = [`${ROOT}/Plan.md`, `${ROOT}/Lecture.pages.pdf`]
+    await here.disk.typed(`${ROOT}/Lecture.pages`, '{}')
+    await here.engine.moving(plan, paper, () => here.disk.move(plan, paper))
+    await here.engine.moved(plan, paper)
+    expect([here.engine.isLive(PLAN), here.engine.entryAt(paper)]).toEqual([false, null])
+  })
+  test('a file sync hears of only while a person deletes it is deleted everywhere (lxorb/orden-issues#3327)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    const path = `${ROOT}/Late.md`
+    await here.disk.typed(path, 'mk9z')
+    await here.engine.removing(path, async () => {
+      await here.engine.created(path, false, 'mk9z')
+      expect(here.engine.entryAt(path)).not.toBeNull()
+      await here.disk.remove(path)
+    })
+    await here.engine.pass(SPACE)
+    expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan.md'])
+  })
+  test('sync leaves a folder where it is while a person holds a note in it, and moves it once they let go (lxorb/orden-issues#3327)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')
     const there = await device(account, 'd1')
-    const [plan, goals, mine] = ['Plan.md', 'Goals.md', 'Mine.md'].map((name) => `${ROOT}/${name}`) as [
-      string,
-      string,
-      string,
-    ]
-    await there.engine.moving(plan, goals, () => there.disk.move(plan, goals))
-    await there.engine.pass(SPACE)
-    const move = here.disk.move.bind(here.disk)
-    let refused: Promise<void> | undefined
-    here.disk.move = async (from: string, to: string) => {
-      await move(from, to)
-      refused ??= expect(here.engine.moving(goals, mine, () => move(goals, mine))).rejects.toThrow(ChangedSince)
-      await refused
-    }
+    const [plan, old, later] = ['Plan.md', 'Old', 'New'].map((name) => `${ROOT}/${name}`) as [string, string, string]
+    const at = `${old}/Plan.md`
+    await here.disk.mkdir(old)
+    await here.engine.created(old, true)
+    await here.engine.moving(plan, at, () => here.disk.move(plan, at))
     await here.engine.pass(SPACE)
-    expect(refused).toBeDefined()
-    expect(here.engine.entryAt(goals)?.id).toBe(PLAN)
-    await here.engine.moving(goals, mine, () => move(goals, mine))
-    expect(here.engine.entryAt(mine)?.id).toBe(PLAN)
+    await there.engine.pass(SPACE)
+    await there.engine.moving(old, later, () => there.disk.move(old, later))
+    await there.engine.pass(SPACE)
+    const lies = () => [...here.disk.files.keys()].filter((path) => path.endsWith('.md') && !path.endsWith('Ideas.md'))
+    await here.engine.holding(
+      () => at,
+      async () => {
+        await here.engine.pass(SPACE)
+        expect(lies()).toEqual([at])
+        await here.engine.moving(at, `${old}/Mine.md`, () => here.disk.move(at, `${old}/Mine.md`))
+      },
+    )
+    expect(lies()).toEqual([`${later}/Mine.md`])
   })
   test('takes in a note made where the engine has moved another away and not recorded it yet (lxorb/orden-issues#2865)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -2310,8 +2449,9 @@ describe('the folder watcher', () => {
     const names = (await account.view()).entries.map((one) => one.name)
     expect(names).toContain('Plan.md')
     expect(names).not.toContain('_Plan.md')
+    const now = here.engine.placeOf(entry.id) ?? ''
     await expect(
-      here.engine.moving(`${ROOT}/Work/_Plan.md`, `${ROOT}/Work/Goals.md`, () => Promise.reject(new Error('in use'))),
+      here.engine.moving(now, `${ROOT}/Work/Goals.md`, () => Promise.reject(new Error('in use'))),
     ).rejects.toThrow('in use')
     await here.engine.pass(SPACE)
     const after = (await account.view()).entries.map((one) => one.name)

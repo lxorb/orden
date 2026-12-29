@@ -1,9 +1,9 @@
 import { isPagesTarget, isPdfTarget } from '@orden/markdown/links'
 import { account } from '../../accounts/src/api'
 import { keptAway } from '../../away/src/api'
-import type { Binning, Kept } from '../../file-undo/src/api'
+import type { Binning, FileActions, Kept } from '../../file-undo/src/api'
 import type { FileOps } from '../../file-ops/src/api'
-import type { Entry, Read } from '@orden/contracts'
+import { chatsEnding, type Entry, type Read, unawaited } from '@orden/contracts'
 import {
   binTaking,
   folderOf,
@@ -14,7 +14,9 @@ import {
   versionKept,
   within,
 } from '../../platform/src/api'
+import type { LeftTab } from '../../session/src/api'
 import { rowIds } from '../../tree/src/api'
+import { each } from './left'
 import type { Listing } from './undoing'
 
 interface Bins {
@@ -101,4 +103,57 @@ export function widened(ws: Widens, paths: readonly string[]): string[] {
   }
   const all = [...going]
   return all.filter((one) => !all.some((other) => other !== one && within(other, one) !== null))
+}
+interface Takes extends Bins, Widens {
+  readonly undone: Pick<FileActions, 'record'>
+  readonly tabs: readonly { id: string; path: string | null }[]
+  takesWritesAt(...paths: string[]): Promise<boolean>
+  withRow(id: string, run: (at: string) => Promise<void>): Promise<void>
+  holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T>
+  hideEntry(path: string): void
+  unnest(folder: string): Promise<void>
+  closeEach(ids: readonly string[]): LeftTab[]
+  fileGone(path: string, kind: 'file' | 'folder', back?: string): Promise<void>
+}
+export async function binHeld(ws: Takes, path: string, isFolder: boolean, how: Binning): Promise<Kept | null> {
+  const { id = rowIds.idOf(path) } = how
+  let kept: Kept | null = null
+  await ws.withRow(id, async (at) => {
+    kept = await bin(ws, at, isFolder, { ...how, id })
+  })
+  return kept
+}
+async function binned(ws: Takes, path: string, id: string, isFolder: boolean) {
+  const ended = await chatsEnding([path])
+  const gone = async () => {
+    const kept = await bin(ws, path, isFolder, { settled: true, id })
+    unawaited(ended())
+    const open = ws.tabs.filter((tab) => tab.path !== null && within(path, tab.path) !== null)
+    const tabs = ws.closeEach(open.map((tab) => tab.id))
+    if (kept) ws.undone.record({ kind: 'delete', path, ...kept, ...(tabs.length ? { tabs } : {}) })
+    await ws.fileGone(path, isFolder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
+  }
+  await ws.holdingWrites(path, gone, gone)
+}
+export async function taking(
+  ws: Takes,
+  paths: readonly string[],
+  isFolder: (at: string, id: string) => boolean | Promise<boolean>,
+) {
+  const going = paths.map((path) => rowIds.followed(path))
+  for (const { path } of going) ws.hideEntry(path)
+  await ws.savedUnder(going.map(({ path }) => path))
+  const { left, why } = await each(going, ({ id }) =>
+    ws.withRow(id, async (at) => binned(ws, at, id, await isFolder(at, id))),
+  )
+  await ws.loadTree()
+  for (const folder of new Set(going.map(({ path }) => folderOf(path)))) await ws.unnest(folder)
+  return { left, why }
+}
+export async function removing(ws: Takes, id: string, folder: boolean) {
+  const asked = rowIds.pathOf(id)
+  if (asked === undefined || ws.keepsArchived(asked) || !(await ws.takesWritesAt(asked))) return
+  rowIds.sameAt(asked, id)
+  const { left, why } = await taking(ws, widened(ws, [asked]), (_, going) => folder || going !== id)
+  if (left.length) throw why
 }

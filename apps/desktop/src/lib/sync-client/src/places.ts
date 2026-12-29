@@ -286,10 +286,13 @@ export class SpaceState {
   unjudged(path: string): boolean {
     return this.leftOver().some(([, one]) => this.touches(one, path))
   }
-  landing(path: string): boolean {
-    return (
-      !this.heldAt(path) && [...this.doing.values()].some((one) => 'to' in one && this.key(one.to) === this.key(path))
-    )
+  landing(path: string): Promise<void> | undefined {
+    if (this.heldAt(path)) return undefined
+    for (const [id, one] of this.doing) {
+      const ends = this.ending.get(id)
+      if (ends && 'to' in one && `${this.key(path)}${SEP}`.startsWith(`${this.key(one.to)}${SEP}`)) return ends
+    }
+    return undefined
   }
   private touches(one: Doing, path: string): boolean {
     return touched(one).some((at) => this.meet(at, path))
@@ -621,6 +624,13 @@ export class SpaceState {
       this.keys.set(path, key)
     }
     return key
+  }
+  folderOver(path: string): EntryRow | null {
+    for (let at = folderOf(path); at; at = folderOf(at)) {
+      const folder = this.heldAt(at)
+      if (folder?.kind === 'folder') return folder
+    }
+    return null
   }
   allHeldAt(path: string): EntryRow[] {
     return [...(this.holding.get(this.key(path)) ?? [])].flatMap((id) => this.entries.get(id) ?? [])

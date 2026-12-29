@@ -170,13 +170,9 @@ export function atOrUnder(space: SpaceState, path: string): EntryRow[] {
 }
 export function moved(core: Core, space: SpaceState, from: string, to: string): void {
   const entry = space.knownAt(from)
-  if (!entry) {
-    carried(space, from, to)
-    return
-  }
-  const parent = folderFor(core, space, folderOf(to))
+  const goal = entry && goalAt(core, space, entry, to, keptName(space, entry, from, to))
   carried(space, from, to)
-  placing(core, space, entry, parent, keptName(space, entry, from, to))
+  if (goal) intended(core, space, entry, goal)
 }
 export function keptName(space: SpaceState, entry: EntryRow, from: string, to: string): string {
   const had = space.shown().entries.get(entry.id)?.name
@@ -192,20 +188,20 @@ function placedAs(space: SpaceState, id: string, name: string): boolean {
   const placed = space.paths().get(id)
   return placed !== undefined && nameOf(placed) === name
 }
-export function intended(
+export type Goal = Pick<EntryRow, 'parent' | 'name'>
+export function goalAt(
   core: Core,
   space: SpaceState,
   entry: EntryRow,
   to: string,
   name = keptName(space, entry, entry.local_path, to),
-): void {
-  placing(core, space, entry, folderFor(core, space, folderOf(to)), name)
+): Goal {
+  return { parent: folderFor(core, space, folderOf(to)), name }
 }
 export function carried(space: SpaceState, from: string, to: string): void {
   space.carries(atOrUnder(space, from), from, to)
 }
-function placing(core: Core, space: SpaceState, entry: EntryRow, parent: string | null, name: string): void {
-  const { id } = entry
+export function intended(core: Core, space: SpaceState, { id }: EntryRow, { parent, name }: Goal): void {
   const shown = space.shown().entries.get(id)
   const renames = shown?.name !== name
   if (shown?.parent !== parent) queue(core, space, { t: 'move', id, parent, ...(renames ? { name } : {}) })
@@ -250,10 +246,8 @@ function fileShows(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!known || listedOnly(core, space, entry)) return true
   return pulled !== undefined && known.docSeq <= pulled
 }
-export function removed(core: Core, space: SpaceState, path: string, by: 'person' | Absent, back?: string): void {
-  const entry = space.knownAt(path)
-  if (!entry) return
-  const gone = atOrUnder(space, path)
+export function removed(core: Core, space: SpaceState, entry: EntryRow, by: 'person' | Absent, back?: string): void {
+  const gone = atOrUnder(space, entry.local_path)
   let heard = space.row.cursor
   let read = heard
   const under = new Set([...gone, ...inside(space, entry.id)])

@@ -25,9 +25,10 @@ export async function chatsCarried(path: string, folder: string): Promise<() => 
     }
     for (const [chat, pointer] of owned) mine?.keep(chat, pointer)
   }
+  const [note, into] = [workspace.followed(path), workspace.followed(folder)]
   const refuse = async (error: Error): Promise<never> => {
     await back()
-    failed.tell('Not moved', () => void workspace.move(path, folder).catch(() => undefined))
+    failed.tell('Not moved', () => void workspace.move(note.path, into.path).catch(() => undefined))
     throw error
   }
   if ((await onDisk(joinPath(folder, nameOf(path)))) !== 'gone') {

@@ -257,7 +257,7 @@ beforeEach(async () => {
 describe('making a note', () => {
   test('puts a row in the list, in its sorted place, and writes nothing yet', async () => {
     await workspace.createNote(HERE)
-    expect(workspace.naming).toEqual({
+    expect(workspace.naming).toMatchObject({
       path: '/space/Untitled.md',
       appending: false,
       making: 'note',
@@ -416,7 +416,7 @@ describe('opening a notebook whose file is not JSON', () => {
 describe('renaming a row that exists', () => {
   test('moves the file and closes the field', async () => {
     workspace.startRenaming('/space/Beta.md')
-    expect(workspace.naming).toEqual({
+    expect(workspace.naming).toMatchObject({
       path: '/space/Beta.md',
       appending: false,
       making: null,
@@ -476,6 +476,18 @@ describe('a listing arriving while a name is being typed', () => {
     workspace.startRenaming('/space/Beta.md')
     await workspace.loadTree()
     expect(workspace.naming?.path).toBe('/space/Beta.md')
+  })
+  test('and gives the typed name to the note, wherever sync has moved it meanwhile (lxorb/orden-issues#3327)', async () => {
+    workspace.startRenaming('/space/Beta.md')
+    workspace.naming!.draft = 'Mine.md'
+    files.delete('/space/Beta.md')
+    files.set('/space/Work/Goals.md', '# Beta')
+    await workspace.fileMoved('/space/Beta.md', '/space/Work/Goals.md', 'file')
+    await workspace.loadTree()
+    expect(workspace.naming?.path).toBe('/space/Work/Goals.md')
+    leave()
+    await vi.waitFor(() => expect([...files.keys()].sort()).toEqual(['/space/Work/Mine.md', '/space/Work/Plan.md']))
+    expect(files.get('/space/Work/Mine.md')).toBe('# Beta')
   })
   test('but cancels a rename whose file has gone', async () => {
     workspace.startRenaming('/space/Beta.md')

@@ -1,4 +1,4 @@
-import type { Cause, SyncFileKind, SyncFileOp } from '@orden/contracts'
+import type { Cause, SyncFileHolder, SyncFileKind, SyncFileOp } from '@orden/contracts'
 import { log, relativeTo, samePath, within } from '../../platform/src/api'
 
 export { inFlight, landing, onLanded } from './landing'
@@ -9,6 +9,10 @@ export type Doer = (op: FileOp, run: () => Promise<unknown>) => Promise<void>
 export class FileOps {
   private readonly followers = new Set<Follower>()
   private doer: Doer | null = null
+  holding: SyncFileHolder = async (where, run) => {
+    const at = where()
+    if (at !== null) await run(at)
+  }
   doneBy(doer: Doer): () => void {
     this.doer = doer
     return () => {

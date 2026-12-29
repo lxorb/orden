@@ -657,7 +657,10 @@ describe('a browser that keeps only the words it uses', () => {
     for (const name of MOVED) {
       const from = `${ROOT}/${name}`
       const to = `${WORK_ROOT}/${name}`
-      await browser.engine.moving(from, to, () => browser.disk.move(from, to))
+      await browser.engine.holding(
+        () => from,
+        (at) => browser.engine.moving(at, to, () => browser.disk.move(at, to)),
+      )
       await browser.engine.moved(from, to)
     }
     await settledBoth(browser)

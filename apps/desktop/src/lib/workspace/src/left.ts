@@ -19,9 +19,12 @@ export async function each<T, Done>(
   }
   return { went, left, why }
 }
-export function tellLeft<T>(left: T[], words: 'Not moved' | 'Not done', retry: (left: T[]) => unknown) {
-  if (left.length) {
-    failed.tell(words, () => void retry(left))
-  }
-  return left
+export function tellLeft(
+  left: readonly { readonly path: string }[],
+  words: 'Not moved' | 'Not done',
+  retry: (paths: string[]) => unknown,
+): string[] {
+  const paths = () => left.map(({ path }) => path)
+  if (left.length) failed.tell(words, () => void retry(paths()))
+  return paths()
 }

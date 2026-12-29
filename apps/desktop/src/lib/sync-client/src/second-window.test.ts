@@ -4,7 +4,7 @@ import { needPort } from '@orden/contracts'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
 import { owed } from '../../held-database/src/api'
-import { ONE } from '../../platform/src/api'
+import { ONE, windows } from '../../platform/src/api'
 import { forgiven, settled } from '../test/owes'
 import { testWorld } from '../test/test-world'
 import { locksOf } from '../test/window-pair'
@@ -142,6 +142,15 @@ test('a folder another window renames while the space is looked at does not come
   await vi.waitFor(() => expect(runner.engine?.entryAt('/s/After.md')?.id).toBeDefined())
   expect(runner.engine?.entryAt('/s/Old')).toBeNull()
 })
+test('the app does everything it does to a note through the window that syncs (lxorb/orden-issues#3327)', async () => {
+  const { workspace } = await import('../../workspace/src/api')
+  const held = vi.spyOn(runner, 'holder')
+  const act = vi.fn(() => Promise.resolve())
+  await workspace.fileOps.holding(() => '/elsewhere/a.md', act)
+  expect(held).toHaveBeenCalledTimes(1)
+  expect(act).toHaveBeenCalledWith('/elsewhere/a.md')
+  held.mockRestore()
+})
 describe('what another window does at any moment', () => {
   type Runner = typeof runner
   type Engine = NonNullable<Runner['engine']>
@@ -150,17 +159,21 @@ describe('what another window does at any moment', () => {
   const removed = { op: 'removed', path: '/s/Plan.md', ...file } as const
   const moved = { op: 'moved', from: '/s/Plan.md', to: '/s/Goals.md', ...file } as const
   let other: Runner
+  let locks: ReturnType<typeof locksOf>
   const echo = new BroadcastChannel('orden:windows')
   beforeAll(async () => {
     echo.onmessage = ({ data }: MessageEvent<object>) => {
-      if (!('from' in data && data.from === 'echo')) echo.postMessage({ ...data, from: 'echo' })
+      if (!('from' in data) || data.from === 'echo') return
+      const to = 'to' in data && data.to === 'echo' ? { to: data.from } : {}
+      echo.postMessage({ ...data, ...to, from: 'echo' })
     }
     await second.stop()
     await runner.stop()
   })
   afterAll(() => echo.close())
   beforeEach(() => {
-    vi.stubGlobal('navigator', { locks: locksOf().manager })
+    locks = locksOf()
+    vi.stubGlobal('navigator', { locks: locks.manager })
     other = new (runner.constructor as new () => Runner)()
   })
   afterEach(async () => {
@@ -228,6 +241,15 @@ describe('what another window does at any moment', () => {
     const lies = () => space.entries.get(id)?.local_path
     return { engine, files, id, during, lies }
   }
+  async function seen(engine: Engine, id: string) {
+    const row = engine.core.spaces.get('s1')?.entries.get(id) ?? {}
+    Object.assign(row, { seq: 1 })
+    await vi.waitFor(() => {
+      windows.say('sync-hello', { account: 'a' })
+      expect(other.tracked('/s/Plan.md')?.id).toBe(id)
+    })
+    Object.assign(row, { seq: null })
+  }
   const acts = {
     removed: {
       op: removed,
@@ -282,12 +304,90 @@ describe('what another window does at any moment', () => {
       }
     },
   )
+  test.each(['a rename', 'a deletion'])(
+    '%s in another window, at any step of a rename from another device, is done to the note where it now is (lxorb/orden-issues#3327)',
+    async (what) => {
+      locks.busy('orden:window:echo')
+      const followed = vi.spyOn(needPort('sync.workspace'), 'fileMoved')
+      for (let at = 0, steps = 1; at <= steps; at += 1) {
+        const { files, id, during, engine, lies } = await leading([])
+        await seen(engine, id)
+        const act = () =>
+          other.holder(
+            () => '/s/Plan.md',
+            (from) => {
+              expect(other.tracked(from)?.id).toBe(id)
+              if (from !== '/s/Plan.md') expect(followed).toHaveBeenCalledWith('/s/Plan.md', from, 'file')
+              return what === 'a rename'
+                ? other.doer({ ...moved, from, to: '/s/Mine.md' }, () => files.move(from, '/s/Mine.md'))
+                : other.doer({ ...removed, path: from }, () => files.remove(from))
+            },
+          )
+        let acting: Promise<void> | undefined
+        steps = await during(works['rename from another device'], (now) => {
+          if (now === at) acting = act()
+          return Promise.resolve()
+        })
+        if (at >= steps) acting = act()
+        await expect(acting).resolves.toBeUndefined()
+        await settled('a')
+        await vi.waitFor(() =>
+          expect({ at, live: engine.isLive(id), lies: lies(), paths: [...files.files.keys()] }).toEqual(
+            what === 'a rename'
+              ? { at, live: true, lies: 'Mine.md', paths: ['/s/Mine.md'] }
+              : { at, live: false, lies: '', paths: [] },
+          ),
+        )
+        await other.stop()
+        await runner.stop()
+        other = new (runner.constructor as new () => Runner)()
+      }
+    },
+  )
+  test('sync leaves a note where it is for as long as another window acts on it, and no longer (lxorb/orden-issues#3327)', async () => {
+    locks.busy('orden:window:echo')
+    const { engine, files, id, lies } = await leading([])
+    await seen(engine, id)
+    await other.holder(
+      () => '/s/Plan.md',
+      async (at) => {
+        await engine.renamed('/s/Plan.md', '/s/Later.md')
+        expect([at, lies(), [...files.files.keys()]]).toEqual(['/s/Plan.md', 'Plan.md', ['/s/Plan.md']])
+      },
+    )
+    await vi.waitFor(() => expect([lies(), [...files.files.keys()]]).toEqual(['Later.md', ['/s/Later.md']]))
+  })
   test.each(['removed', 'moved'] as const)('a note not %s after all stays as it is', async (name) => {
     const { engine, id, lies } = await leading([])
     await expect(other.doer(acts[name].op, () => Promise.reject(new Error('refused')))).rejects.toThrow('refused')
     await vi.waitFor(async () => expect(await acting.of('a')).toEqual([]))
     await settled('a')
     expect([engine.isLive(id), lies()]).toEqual([true, 'Plan.md'])
+  })
+  test('an act whose holder does not answer asks again for the note where it is by then, and is told as not done when nobody answers (lxorb/orden-issues#3327)', async () => {
+    locks.busy('orden:window:echo')
+    const { engine, id } = await leading([])
+    await seen(engine, id)
+    let now = '/s/Plan.md'
+    const done: string[] = []
+    const act = () =>
+      other.holder(
+        () => now,
+        (at) => Promise.resolve(void done.push(at)),
+      )
+    const holds = vi.spyOn(engine, 'holding')
+    holds.mockImplementationOnce(() => {
+      now = '/s/Goals.md'
+      return Promise.reject(new Error('busy'))
+    })
+    await act()
+    expect(done).toEqual(['/s/Goals.md'])
+    holds.mockClear()
+    holds.mockRejectedValue(new Error('busy'))
+    await expect(act()).rejects.toThrow()
+    expect(holds).toHaveBeenCalledTimes(3)
+    expect(done).toEqual(['/s/Goals.md'])
+    holds.mockRestore()
   })
   test('an act still going on waits for its end, whatever else is told meanwhile', async () => {
     const { engine, files, id, during, lies } = await leading([])

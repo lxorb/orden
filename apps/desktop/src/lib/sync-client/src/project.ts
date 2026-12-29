@@ -71,7 +71,7 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
   if (core.pinned.has(entry.id)) return
   const path = space.belongsAt(entry)
   const full = space.full(path ?? '')
-  if (core.inHand.has(entry.id) || (path && core.handOn(norm(space.row.root, full)))) {
+  if ((entry.local_path && core.inHand.has(entry.id)) || (path && core.handOn(norm(space.row.root, full)))) {
     core.readsAgain(entry.id)
     return
   }

@@ -42,6 +42,7 @@ export interface Cause {
   readonly ran: readonly string[]
 }
 export type SyncFileDoer = (op: SyncFileOp, run: () => Promise<unknown>) => Promise<void>
+export type SyncFileHolder = (where: () => string | null, run: (at: string) => Promise<void>) => Promise<void>
 export interface SyncPositioned {
   namesIn(root: string, folder: string): readonly string[] | null
   folders(root: string): ReadonlyMap<string, readonly string[]>

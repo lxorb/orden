@@ -288,6 +288,21 @@ export class EngineDevice implements DeviceAdapter {
       if (next !== from) textops(text, from, next, HERE)
     })
   }
+  private withNote(engine: Engine, path: string, run: (at: string) => Promise<void>): Promise<void> {
+    const { root } = this
+    return engine.holding(
+      () => this.full(path),
+      (at) => run(at.slice(root.length + 1)),
+    )
+  }
+  private async moves(engine: Engine, from: string, to: string) {
+    const [was, now] = [this.full(from), this.full(to)]
+    await engine
+      .moving(was, now, () => this.disk.move(was, now))
+      .catch((error: unknown) => {
+        if (error instanceof ChangedSince) throw error
+      })
+  }
   private async perform(engine: Engine, action: Action) {
     switch (action.t) {
       case 'type':
@@ -317,13 +332,12 @@ export class EngineDevice implements DeviceAdapter {
         const target = this.chosen(engine, this.live(engine), action.target)
         const from = target ? this.pathOf(engine, target.id) : null
         if (!target || !from) return
-        const taken = this.taken(engine, target.id)
-        const wanted = joined(folderOf(from), action.name)
-        const to = nameKey(wanted) === nameKey(from) ? wanted : freeIn(taken, folderOf(from), action.name)
-        if (to === from) return
-        await engine
-          .moving(this.full(from), this.full(to), () => this.disk.move(this.full(from), this.full(to)))
-          .catch(() => undefined)
+        await this.withNote(engine, from, async (at) => {
+          const taken = this.taken(engine, target.id)
+          const wanted = joined(folderOf(at), action.name)
+          const to = nameKey(wanted) === nameKey(at) ? wanted : freeIn(taken, folderOf(at), action.name)
+          if (to !== at) await this.moves(engine, at, to)
+        })
         return
       }
       case 'move': {
@@ -332,30 +346,28 @@ export class EngineDevice implements DeviceAdapter {
         const folders = entries.filter((entry) => entry.kind === 'folder')
         const parent = action.folder === null ? null : (this.chosen(engine, folders, action.folder)?.id ?? null)
         const from = target ? this.pathOf(engine, target.id) : null
-        const into = this.pathOf(engine, parent)
-        if (!target || !from || into === null || parent === target.id) return
-        if (into === from || into.startsWith(`${from}/`)) return
-        if (folderOf(from) === into) return
-        const to = freeIn(this.taken(engine, target.id), into, nameOf(from))
-        await engine
-          .moving(this.full(from), this.full(to), () => this.disk.move(this.full(from), this.full(to)))
-          .catch(() => undefined)
+        const there = this.pathOf(engine, parent)
+        if (!target || !from || there === null || parent === target.id) return
+        const goes = (into: string) =>
+          this.withNote(engine, from, async (at) => {
+            if (into === at || into.startsWith(`${at}/`) || folderOf(at) === into) return
+            await this.moves(engine, at, freeIn(this.taken(engine, target.id), into, nameOf(at)))
+          })
+        await (there ? this.withNote(engine, there, goes) : goes(there))
         return
       }
       case 'delete': {
         const target = this.chosen(engine, this.live(engine), action.target)
         const path = target ? this.pathOf(engine, target.id) : null
         if (!target || !path) return
-        await engine
-          .removing(this.full(path), async () => {
+        await this.withNote(engine, path, (at) =>
+          engine.removing(this.full(at), async () => {
             await this.saved(engine)
-            const back = await this.trashed(engine, target.id, path)
-            await this.disk.remove(this.full(path))
+            const back = await this.trashed(engine, target.id, at)
+            await this.disk.remove(this.full(at))
             return back
-          })
-          .catch((error: unknown) => {
-            if (!(error instanceof ChangedSince)) throw error
-          })
+          }),
+        )
         return
       }
       case 'restore': {

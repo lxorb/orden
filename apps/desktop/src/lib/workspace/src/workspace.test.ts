@@ -508,9 +508,8 @@ describe('selecting several rows', () => {
   })
   test('deleting several knows which are folders', async () => {
     const removed: [string, boolean][] = []
-    const spy = vi.spyOn(workspace, 'bin').mockImplementation(async (path: string, isFolder: boolean) => {
-      removed.push([path, isFolder])
-      return null
+    const spy = vi.spyOn(workspace.fileOps, 'doing').mockImplementation(async (op) => {
+      if (op.op === 'removed') removed.push([op.path, op.kind === 'folder'])
     })
     await workspace.removeMany(['/space/f', '/space/f/c.md', '/space/d.md'], true)
     expect(removed).toEqual([
@@ -522,17 +521,15 @@ describe('selecting several rows', () => {
   test('and deleting several is one step to undo', async () => {
     onePane()
     await workspace.open('/space/a.md')
-    const spy = vi.spyOn(workspace, 'bin').mockResolvedValue({ content: '' })
     await workspace.removeMany(['/space/a.md', '/space/d.md'], true)
     expect(workspace.undone.last).toMatchObject({
       kind: 'many',
       steps: [
-        { kind: 'delete', path: '/space/a.md', content: '', tabs: [{ draft: { path: '/space/a.md' } }] },
-        { kind: 'delete', path: '/space/d.md', content: '' },
+        { kind: 'delete', path: '/space/a.md', tabs: [{ draft: { path: '/space/a.md' } }] },
+        { kind: 'delete', path: '/space/d.md' },
       ],
     })
     expect(workspace.undoLabel).toBe('Undo the deletion')
-    spy.mockRestore()
   })
   test('every picked row goes at once, waiting on saving once, even past one that will not go', async () => {
     const { failed } = await import('./notices.svelte')
@@ -542,13 +539,12 @@ describe('selecting several rows', () => {
     let letGo: () => void = () => undefined
     const held = new Promise<void>((go) => (letGo = go))
     const binned: string[] = []
-    const spy = vi.spyOn(workspace, 'bin').mockImplementation(async (path: string) => {
-      binned.push(path)
-      if (path === '/space/a.md') {
-        await held
-        throw new Error('locked')
-      }
-      return { content: '' }
+    const spy = vi.spyOn(workspace.fileOps, 'doing').mockImplementation(async (op) => {
+      if (op.op !== 'removed') return
+      binned.push(op.path)
+      if (op.path !== '/space/a.md') return
+      await held
+      throw new Error('locked')
     })
     workspace.select('/space/a.md')
     workspace.toggleSelect('/space/f')

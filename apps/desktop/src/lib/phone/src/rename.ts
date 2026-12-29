@@ -10,6 +10,7 @@ export async function renameShown(tab: Tab): Promise<void> {
   const draft = tab.note.name === UNTITLED ? '' : shownName(tab.note.name)
   let value = path === null ? draft : titleOf(path)
   let title = 'Rename'
+  const at = workspace.followed(path ?? '')
   for (;;) {
     const typed = await prompt.ask('names', { title, value, placeholder: UNTITLED, confirmLabel: 'Rename' })
     if (typed === null) return
@@ -17,7 +18,7 @@ export async function renameShown(tab: Tab): Promise<void> {
       tab.note.name = typed.trim() || UNTITLED
       return
     }
-    const refused = await workspace.retitle(path, typed)
+    const refused = await workspace.retitle(at.path, typed)
     if (refused === null) return
     title = refused
     value = typed

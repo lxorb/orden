@@ -1,7 +1,7 @@
 import type { Cause, PickedFile, Entry } from '@orden/contracts'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { foldName, isPdfTarget } from '@orden/markdown/links'
-import { copiesInto, namedNote } from '../../tree/src/api'
+import { copiesInto, namedNote, rowIds } from '../../tree/src/api'
 import { links } from '../../link-index/src/api'
 import {
   asked,
@@ -62,7 +62,8 @@ export async function copyRows(
   ws: Copies,
   paths: readonly string[],
   into: (from: string) => string,
-): Promise<{ landed: string[]; left: string[] }> {
+): Promise<{ landed: string[]; left: { readonly path: string }[] }> {
+  const rows = paths.map((path) => rowIds.followed(path))
   await ws.savingSettled()
   const copied = async (from: string, cause: Cause | null): Promise<string> => {
     const folder = into(from)
@@ -72,7 +73,7 @@ export async function copyRows(
     await copyEntry(ws, entry, { path, folder: entry.is_dir, from }, cause)
     return path
   }
-  const { went, left } = await ws.undone.step((cause) => each(paths, (from) => copied(from, cause)))
+  const { went, left } = await ws.undone.step((cause) => each(rows, ({ path }) => copied(path, cause)))
   return { landed: went, left }
 }
 export async function copyAgain(ws: Copies, { path, folder, from }: Copied): Promise<void> {

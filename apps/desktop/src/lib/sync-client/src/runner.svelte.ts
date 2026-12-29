@@ -20,6 +20,7 @@ import { calledAlso, landing, revived } from './revived'
 import {
   providePort,
   type SyncFileDoer,
+  type SyncFileHolder,
   type SyncFileOp,
   type SyncPairing,
   type SyncSignIn,
@@ -67,7 +68,7 @@ import { type Ended, isEnded, type Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
 import { type Leadership, leadSync } from './lead'
 import { forgetMadeDeviceId, hubDeviceOf, madeDeviceId } from './made-device'
-import { changesDone, changing } from './changing'
+import { changeOver, changesDone, changing } from './changing'
 import { actOf, doing, earlyOf, earlyOver } from './early'
 import { acting, leaves, leftBy, owedBy, owedSync, type Owing, takeOwed } from './owed'
 import { DeviceNames } from './device-names'
@@ -100,6 +101,8 @@ import {
 
 type Light = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
 const ASKS_AT_MOST = 30_000
+const HOLD_ASKS = 3
+const HOLD_WAITS = 2_000
 const ASK_ALIVE_EVERY = 10_000
 const ASK_LONGEST = 10 * 60_000
 const SIGN_OUT_WAITS = 10_000
@@ -1075,6 +1078,42 @@ class Runner {
     const space = spaceRooted(engine.core.spaces.values(), root)
     return space !== undefined && engine.core.firsts.has(space.id)
   }
+  readonly holder: SyncFileHolder = async (where, run) => {
+    if (this.current) return this.current.holding(where, (at) => run(at))
+    const key = crypto.randomUUID()
+    await changing(this.accountId, key, async () => {
+      for (let asked = 0; asked < HOLD_ASKS; asked += 1) {
+        if (this.current) return this.current.holding(where, (at) => run(at))
+        const path = where()
+        if (path === null) return
+        if (!this.accountId || !this.leaderId) return run(path)
+        const seen = this.seenAt.get(pathKey(path))
+        const said = await this.ask('hold', { key, path, id: seen?.id }, undefined, HOLD_WAITS)
+        if (!isHeldAt(said)) continue
+        const { at, kind } = said
+        if (at === null) return
+        if (at !== path && seen) this.seenAt = new Map([...this.seenAt, [pathKey(at), seen]])
+        if (at !== path && where() === path) await this.telling.moved(path, at, kind)
+        return run(at)
+      }
+      throw new Error('the window that syncs did not answer')
+    })
+  }
+  private holdsFor(key: string, path: string, id?: string): Promise<HeldAt | null> {
+    const { current: engine, accountId } = this
+    if (!engine) return Promise.resolve(null)
+    const where = () => (id !== undefined && engine.core.spaceOf(id) ? engine.placeOf(id) : path)
+    return new Promise((resolve) => {
+      const held = engine.holding(where, async (at) => {
+        resolve({ at, kind: engine.entryAt(at)?.kind === 'folder' ? 'folder' : 'file' })
+        await changeOver(accountId, key)
+      })
+      held.then(
+        () => resolve({ at: null, kind: 'file' }),
+        () => resolve(null),
+      )
+    })
+  }
   readonly doer: SyncFileDoer = (op, run) => this.does(op, () => this.recorded(op, run))
   private async recorded(op: SyncFileOp, run: () => Promise<unknown>): Promise<unknown> {
     const { root } = op
@@ -1383,7 +1422,12 @@ class Runner {
   private taking: Promise<unknown> = Promise.resolve()
   private readonly parts = new Map<string, (value: unknown) => void>()
   private readonly alive = new Map<string, () => void>()
-  private ask(what: string, args: Record<string, unknown>, part?: (value: unknown) => void): Promise<unknown> {
+  private ask(
+    what: string,
+    args: Record<string, unknown>,
+    part?: (value: unknown) => void,
+    most = ASK_LONGEST,
+  ): Promise<unknown> {
     if (!this.leaderId) return Promise.resolve(null)
     return new Promise((resolve) => {
       const id = crypto.randomUUID()
@@ -1401,7 +1445,7 @@ class Runner {
         timer = setTimeout(() => done(null), ASKS_AT_MOST)
       }
       wait()
-      const longest = setTimeout(() => done(null), ASK_LONGEST)
+      const longest = setTimeout(() => done(null), most)
       this.asked.set(id, done)
       this.alive.set(id, wait)
       if (part) {
@@ -1563,7 +1607,7 @@ class Runner {
         clearInterval(beat)
       }
     }
-    if (['search-away', 'fetch-many', 'live-file', 'live-hand'].includes(String(said.what))) void answer()
+    if (['search-away', 'fetch-many', 'live-file', 'live-hand', 'hold'].includes(String(said.what))) void answer()
     else this.inTurn(answer)
   }
   private inTurn(run: () => Promise<void>) {
@@ -1607,7 +1651,7 @@ class Runner {
     else this.push(one.value.kind === 'op' ? whereOf(one.value.op) : { paths: [one.value.path] })
   }
   private async answering(said: Said): Promise<unknown> {
-    const args = (said.args ?? {}) as { path?: string; paths?: string[]; root?: string }
+    const args = (said.args ?? {}) as { path?: string; paths?: string[]; root?: string; key?: string; id?: string }
     if (said.what === 'pass') {
       const moved = await this.passNow()
       this.sayRows()
@@ -1625,6 +1669,7 @@ class Runner {
       unawaited(this.leaves(accountId, null, account.ending()))
       return true
     }
+    if (said.what === 'hold') return await this.holdsFor(args.key ?? '', args.path ?? '', args.id)
     if (said.what === 'holds') return await this.holds(args.path ?? '')
     if (said.what === 'id-at') return await this.idAt(args.path ?? '')
     if (said.what === 'fetch-away') {
@@ -2027,6 +2072,14 @@ export function idIn(engine: Engine, path: string, paired: boolean): IdAt {
   const role = placed.space.row.role
   return { id: entry.id, own: role === null || role === 'owner' }
 }
+interface HeldAt {
+  at: string | null
+  kind: 'file' | 'folder'
+}
+const isHeldAt = (value: unknown): value is HeldAt =>
+  isRecord(value) &&
+  (value.at === null || typeof value.at === 'string') &&
+  (value.kind === 'file' || value.kind === 'folder')
 function isIdAt(value: unknown): value is IdAt {
   if (!isRecord(value)) return false
   if (typeof value.id === 'string') return typeof value.own === 'boolean'

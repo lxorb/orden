@@ -219,7 +219,7 @@ describe('a copy that fails', () => {
     disk.set('/s/Locked.md', '# Locked\n')
     const ws = rig([entry('/s/Locked.md')])
     const made = await copyRows(ws as never, ['/s/Locked.md'], () => '/s/Box')
-    expect(made).toEqual({ landed: [], left: ['/s/Locked.md'] })
+    expect([made.landed, made.left.map(({ path }) => path)]).toEqual([[], ['/s/Locked.md']])
     expect([...ws.shown]).toEqual([])
   })
 })

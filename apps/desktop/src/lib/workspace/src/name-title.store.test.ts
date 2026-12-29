@@ -5,7 +5,7 @@ const held = new Set<string>()
 vi.mock('../../platform/src/tauri', () =>
   machine({
     invoke: (command: string, args?: Record<string, unknown>) =>
-      command === 'rename_note' && held.has(String(args?.from))
+      ['rename_note', 'copy_path'].includes(command) && held.has(String(args?.from))
         ? Promise.reject(new Error('used by another program'))
         : disk.invoke(command, args),
   }),
@@ -191,4 +191,99 @@ describe('every new note starts without its name written into the text', () => {
     expect(path).toBe('/s/Groceries 2.md')
     expect(path && disk.files.get(path)).toBe('# Groceries\n\nMilk\n')
   })
+})
+test('a rename that was refused is tried again on the note where it is by then (lxorb/orden-issues#3327)', async () => {
+  await fresh({ '/s/Plan.md': 'Words\n' })
+  held.add('/s/Plan.md')
+  await workspace.renameRow('/s/Plan.md', 'Road.md')
+  expect(failed.now?.words).toBe('Not done')
+  held.clear()
+  await disk.invoke('rename_note', { from: '/s/Plan.md', to: '/s/Goals.md' })
+  await workspace.fileMoved('/s/Plan.md', '/s/Goals.md', 'file')
+  failed.again()
+  await vi.waitFor(() => expect(files()).toEqual(['/s/Road.md']))
+})
+test.each([
+  ['a move', () => workspace.moveMany(['/s/Plan.md'], '/s/Box', false, true), 'Not moved', '/s/Box/Goals.md'],
+  ['a duplicate', () => workspace.duplicateMany(['/s/Plan.md'], true), 'Not done', '/s/Goals copy.md'],
+] as const)(
+  '%s that was refused is tried again on the note where it is by then (lxorb/orden-issues#3327)',
+  async (_, act, words, lands) => {
+    await fresh({ '/s/Plan.md': 'Words\n', '/s/Box/In.md': 'In\n' })
+    held.add('/s/Plan.md')
+    await act()
+    expect(failed.now?.words).toBe(words)
+    held.clear()
+    await disk.invoke('rename_note', { from: '/s/Plan.md', to: '/s/Goals.md' })
+    await workspace.fileMoved('/s/Plan.md', '/s/Goals.md', 'file')
+    failed.again()
+    await vi.waitFor(() => expect(files()).toContain(lands))
+  },
+)
+test.each([
+  ['a rename', () => workspace.rename('/s/Plan.md', 'Road.md'), ['/s/Box/In.md', '/s/Road.md']],
+  ['a move', () => workspace.move('/s/Plan.md', '/s/Box', undefined, true), ['/s/Box/Goals.md', '/s/Box/In.md']],
+  ['a deletion', () => workspace.remove('/s/Plan.md', false), ['/s/Box/In.md']],
+  ['a deletion of many', () => workspace.removeMany(['/s/Plan.md'], true), ['/s/Box/In.md']],
+  ['a deletion by the app', () => workspace.bin('/s/Plan.md', false), ['/s/Box/In.md']],
+] as const)(
+  '%s is done to the note where sync says it is, once sync leaves it alone (lxorb/orden-issues#3327)',
+  async (_, act, left) => {
+    await fresh({ '/s/Plan.md': 'Words\n', '/s/Box/In.md': 'In\n' })
+    let moves = true
+    const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(async (where, run) => {
+      if (where() === '/s/Plan.md' && moves) {
+        moves = false
+        await disk.invoke('rename_note', { from: '/s/Plan.md', to: '/s/Goals.md' })
+        await workspace.fileMoved('/s/Plan.md', '/s/Goals.md', 'file')
+      }
+      const at = where()
+      if (at !== null) await run(at)
+    })
+    await act()
+    holding.mockRestore()
+    expect([moves, files()]).toEqual([false, left])
+  },
+)
+test('a note goes into the folder it was put in, though sync renames that folder first (lxorb/orden-issues#3327)', async () => {
+  await fresh({ '/s/Plan.md': 'Words\n', '/s/Box/In.md': 'In\n' })
+  let moves = true
+  const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(async (where, run) => {
+    if (where() === '/s/Box' && moves) {
+      moves = false
+      await disk.invoke('rename_note', { from: '/s/Box', to: '/s/Case' })
+      await workspace.fileMoved('/s/Box', '/s/Case', 'folder')
+    }
+    const at = where()
+    if (at !== null) await run(at)
+  })
+  await workspace.move('/s/Plan.md', '/s/Box', undefined, true)
+  holding.mockRestore()
+  expect(files()).toEqual(['/s/Case/In.md', '/s/Case/Plan.md'])
+})
+test('undo gives the former name to the note where sync says it is (lxorb/orden-issues#3327)', async () => {
+  await fresh({ '/s/Plan.md': 'Words\n' })
+  await workspace.rename('/s/Plan.md', 'Road.md')
+  let moves = true
+  const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(async (where, run) => {
+    if (moves) {
+      moves = false
+      await disk.invoke('rename_note', { from: '/s/Road.md', to: '/s/Goals.md' })
+      await workspace.fileMoved('/s/Road.md', '/s/Goals.md', 'file')
+      await workspace.undone.moved('/s/Road.md', '/s/Goals.md')
+    }
+    const at = where()
+    if (at !== null) await run(at)
+  })
+  await workspace.undoFileAction()
+  holding.mockRestore()
+  expect([moves, files()]).toEqual([false, ['/s/Plan.md']])
+})
+test('an undo whose note is gone by then is told as not done, and stays to be tried again (lxorb/orden-issues#3327)', async () => {
+  await fresh({ '/s/Plan.md': 'Words\n' })
+  await workspace.rename('/s/Plan.md', 'Road.md')
+  const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(() => Promise.resolve())
+  await workspace.undoFileAction()
+  holding.mockRestore()
+  expect([failed.now?.words, workspace.undone.last?.kind, files()]).toEqual(['Not undone', 'rename', ['/s/Road.md']])
 })

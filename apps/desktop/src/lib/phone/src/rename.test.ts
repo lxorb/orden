@@ -32,6 +32,17 @@ test('asks for the name the note has and gives it the one typed', async () => {
   expect(asked.mock.calls[0]?.[1]).toMatchObject({ value: 'Wren', confirmLabel: 'Rename' })
   expect(retitled).toHaveBeenCalledWith('/space/Wren.md', 'Heron')
 })
+test('names the note where sync has moved it while the name was typed (lxorb/orden-issues#3327)', async () => {
+  const tab = draft()
+  tab.note.path = '/space/Wren.md'
+  vi.spyOn(prompt, 'ask').mockImplementation(async () => {
+    await workspace.fileMoved('/space/Wren.md', '/space/Birds/Wren.md', 'file')
+    return 'Heron'
+  })
+  const retitled = vi.spyOn(workspace, 'retitle').mockResolvedValue(null)
+  await renameShown(tab)
+  expect(retitled).toHaveBeenCalledWith('/space/Birds/Wren.md', 'Heron')
+})
 test('asks again with what is wrong and the words typed, until the name is taken or left', async () => {
   const tab = draft()
   tab.note.path = '/space/Wren.md'

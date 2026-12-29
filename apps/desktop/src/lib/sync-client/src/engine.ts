@@ -2,11 +2,12 @@ import { absurd } from '@orden/contracts'
 import { foreignCopy, repositioned, type ItemMeta, type MetaPatch, type TreeEntry } from '@orden/sync-core'
 import { Alone } from './alone'
 import type { EngineEvents, Engine as AskedEngine } from './asking.svelte'
-import { type Answer, Core, type Stamp } from './core'
+import { type Answer, Core, failed, type Stamp } from './core'
 import {
   atOrUnder,
   carried,
   described,
+  goalAt,
   intended,
   kindOfName,
   keptName,
@@ -30,7 +31,7 @@ import { claimed, restNoLonger, waitsForBytes, waitsForRight } from './files'
 import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
 import { away, awayUnder, goes, type LettingGo, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
-import { hiddenPath, nameOf, norm, type Saved, type SpaceState } from './places'
+import { hiddenPath, nameOf, norm, rerooted, type Saved, type SpaceState } from './places'
 import { handing, pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
 import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
@@ -67,6 +68,11 @@ export interface AwayFile {
 export interface Placed {
   space: SpaceState
   path: string
+}
+interface Held {
+  readonly row: EntryRow | null
+  readonly named: () => string
+  readonly stands: () => boolean
 }
 export class Engine implements AskedEngine {
   readonly held: HeldList
@@ -167,15 +173,6 @@ export class Engine implements AskedEngine {
   }
   private of<T>(id: string, work: () => Promise<T>): Promise<T> {
     return this.core.use(work, this.core.spaceOf(id))
-  }
-  private async free(...paths: string[]): Promise<void> {
-    for (const path of paths) {
-      const placed = this.placed(path)
-      await this.core.ended(placed?.space)
-      if (!placed) continue
-      const { space, path: at } = placed
-      if (space.unjudged(at) || space.landing(at)) throw new ChangedSince(path)
-    }
   }
   entryAt(path: string) {
     const placed = this.placed(path)
@@ -459,7 +456,7 @@ export class Engine implements AskedEngine {
     if (!was || !now) return
     if (now.space.rootId === null) await this.takenUp(now.space)
     if (await this.heldPaper(to)) {
-      await this.remove(from, 'person')
+      await this.remove(this.entryAt(from)?.id, 'person')
       return
     }
     if (was.space !== now.space) {
@@ -472,7 +469,7 @@ export class Engine implements AskedEngine {
         .map((entry) => ({ kind: entry.kind, rest: entry.local_path.slice(was.path.length) }))
         .sort((a, b) => a.rest.split('/').length - b.rest.split('/').length)
       this.core.went.push({ from, to })
-      await this.remove(from, 'person')
+      await this.remove(this.entryAt(from)?.id, 'person')
       if (!inside.length && !this.leavesOut(to)) {
         const seen = await now.space.disk.look(to)
         switch (seen.kind) {
@@ -506,7 +503,7 @@ export class Engine implements AskedEngine {
     }
     const here = !entry || (await was.space.disk.here())
     if (here) moved(this.core, was.space, was.path, now.path)
-    else intended(this.core, was.space, entry, now.path)
+    else intended(this.core, was.space, entry, goalAt(this.core, was.space, entry, now.path))
     await this.settle(was.space)
   }
   follows(space: SpaceState, goers: readonly Goer[]): Promise<{ over: string[]; steps: Goer[] }> {
@@ -516,11 +513,12 @@ export class Engine implements AskedEngine {
       if (!still || !goers.every(({ from, to }) => free(from) && free(to))) throw new ChangedSince(space.row.root)
       const going = new Set(goers.map(({ entry }) => entry))
       const over = goers.map(({ to }) => to).filter((at) => space.allHeldAt(at).some((one) => !going.has(one)))
-      for (const path of over) removed(this.core, space, path, 'person')
+      for (const one of over.flatMap((at) => space.knownAt(at) ?? [])) removed(this.core, space, one, 'person')
       const names = new Map(goers.map(({ entry, from, to }) => [to, keptName(space, entry, from, to)]))
       const steps = inOrder(space, goers)
       for (const { entry, to } of goers) space.put(entry, { local_path: to })
-      for (const { entry, to } of steps) intended(this.core, space, entry, to, names.get(to) ?? nameOf(to))
+      for (const { entry, to } of steps)
+        intended(this.core, space, entry, goalAt(this.core, space, entry, to, names.get(to) ?? nameOf(to)))
       await this.settle(space)
       await this.held.refresh()
       return { over, steps }
@@ -531,103 +529,156 @@ export class Engine implements AskedEngine {
       const [was, now] = [this.placed(from), this.placed(to)]
       const entry = was?.space.knownAt(was.path)
       if (!was || !now || !entry) return false
-      intended(this.core, was.space, entry, now.path)
+      intended(this.core, was.space, entry, goalAt(this.core, was.space, entry, now.path))
       await this.settle(was.space)
       return entry.local_path === now.path
     })
   }
-  async moving(from: string, to: string, run: () => Promise<void>): Promise<void> {
-    const was = this.placed(from)
-    const now = this.placed(to)
-    const entry = was?.space.knownAt(was.path)
-    await this.free(from, to)
-    if (was && was.space !== now?.space) {
-      await this.leaving(was, entry?.id, async () => {
-        await run()
-        if (now) this.core.went.push({ from, to })
-      })
-      return
-    }
-    if (was && !this.core.firsts.has(was.space.id)) {
-      await this.inHand(was, entry?.id, [from, to], async () => {
-        await run()
-        await this.moved(from, to)
-      })
-      return
-    }
-    if (!was || !now || !entry || was.space !== now.space || (await this.heldPaper(to))) {
-      await run()
-      if (was && now && !entry) carried(was.space, was.path, now.path)
-      return
-    }
-    const { space } = was
-    const moves = () =>
-      space.noted(async (act) => {
-        const name = space.shown().entries.get(entry.id)?.name
-        intended(this.core, space, entry, now.path)
-        try {
-          await act(entry.id, { t: 'move', from: was.path, to: now.path }, run)
-        } catch (error) {
-          intended(this.core, space, entry, was.path, name)
-          throw error
-        }
-        if (await space.disk.here()) carried(space, was.path, now.path)
-      }, true)
-    await this.inHand(was, entry.id, [from, to], moves).finally(() => this.core.commit())
-    await this.core.use(() => this.settle(space), space)
-  }
-  private async leaving(was: Placed, id: string | undefined, run: () => Promise<void>): Promise<void> {
-    const { space } = was
-    const here = await this.core.use(() => this.bring(space, awayUnder(space, was.path)), space)
-    if (!here) throw new Error(`${was.path} is not all on this device, and the account could not be reached`)
-    await this.inHand(was, id, [], run)
-  }
-  async removing(path: string, run: () => Promise<unknown>): Promise<void> {
-    const placed = this.placed(path)
-    const id = placed?.space.knownAt(placed.path)?.id
-    await this.free(path)
-    await this.inHand(placed, id, [path], async () => {
-      const back = await run()
-      await this.at(path, () => this.remove(path, 'person', typeof back === 'string' ? back : undefined))
-    })
-  }
-  async making(path: string, run: () => Promise<unknown>): Promise<void> {
-    await this.free(path)
-    await this.inHand(null, undefined, [path], run)
-  }
-  private async inHand(
-    placed: Placed | null,
-    id: string | undefined,
-    paths: readonly string[],
-    run: () => Promise<unknown>,
+  async holding(
+    where: () => string | null,
+    run: (at: string, held: Held) => Promise<void>,
+    hands?: readonly string[],
   ): Promise<void> {
+    await this.core.ended(this.placed(where() ?? '')?.space)
+    for (;;) {
+      const path = where()
+      if (path === null) return
+      const placed = this.placed(path)
+      if (!placed) return run(path, { row: null, named: () => path, stands: () => true })
+      const { space, path: at } = placed
+      const lands = space.landing(at)
+      if (lands) {
+        await lands
+        continue
+      }
+      const row = space.knownAt(at)
+      const folder = space.folderOver(at)
+      const was = folder?.local_path ?? ''
+      const named = () => {
+        const now = folder?.local_path ?? ''
+        return now && now !== was ? space.full(rerooted(at, was, now)) : path
+      }
+      const stood = () => (row ? this.placeOf(row.id) : named())
+      const stands = () => space.key(this.placed(stood() ?? '')?.path ?? '') === space.key(at)
+      const all = [...new Set([row ?? folder ?? [], row ? atOrUnder(space, at) : []].flat())]
+      const letGo = this.claims(all, hands)
+      try {
+        await Promise.all(all.flatMap(({ id }) => space.settling.get(id) ?? []))
+        const now = stood()
+        if (now !== null) await run(now, { row, named, stands })
+        return
+      } finally {
+        if (letGo())
+          await this.core
+            .use(() => this.settle(space), space)
+            .catch((error: unknown) => failed('what sync had put off was not moved', error))
+      }
+    }
+  }
+  placeOf(id: string): string | null {
+    const row = this.row(id)
+    const at = row?.space.belongsAt(row.entry)
+    return row && at ? row.space.full(at) : null
+  }
+  private claims(entries: readonly EntryRow[], paths?: readonly string[]): () => boolean {
     const { inHand, hands } = this.core
-    const entries = placed ? atOrUnder(placed.space, placed.path) : []
-    for (const entry of entries) inHand.set(entry.id, (inHand.get(entry.id) ?? 0) + 1)
     let over: () => void = () => undefined
     const ends = new Promise<void>((resolve) => (over = resolve))
-    hands.set(
-      ends,
-      paths.map((one) => this.normed(one)),
-    )
-    try {
-      if (placed) {
-        const { space, path } = placed
-        await Promise.all(entries.flatMap((entry) => space.settling.get(entry.id) ?? []))
-        const lies = await space.disk.lies(space.full(path))
-        const known = space.knownAt(path)
-        if (known?.id !== id || (known && !known.local_path && lies)) throw new ChangedSince(path)
-      }
-      await run()
-    } finally {
-      for (const entry of entries) {
-        const left = (inHand.get(entry.id) ?? 1) - 1
-        if (left) inHand.set(entry.id, left)
-        else inHand.delete(entry.id)
+    for (const { id } of entries) inHand.set(id, (inHand.get(id) ?? 0) + 1)
+    const named = paths?.map((one) => this.normed(one))
+    if (named) hands.set(ends, named)
+    return () => {
+      for (const { id } of entries) {
+        const left = (inHand.get(id) ?? 1) - 1
+        if (left) inHand.set(id, left)
+        else inHand.delete(id)
       }
       hands.delete(ends)
       over()
+      return entries.some(({ id }) => !inHand.has(id))
     }
+  }
+  private async holdingAt(
+    path: string,
+    hands: readonly string[] | undefined,
+    run: (held: Held) => Promise<unknown>,
+    mayBeNew = false,
+  ): Promise<void> {
+    const acted = { yet: false }
+    await this.holding(
+      () => path,
+      async (_, held) => {
+        const placed = this.placed(path)
+        const known = this.entryAt(path)
+        const lies = !known?.local_path && placed && (await placed.space.disk.lies(path))
+        const absent = !mayBeNew && placed && !lies && this.core.firsts.has(placed.space.id)
+        if ((known ? lies : absent) || !held.stands() || placed?.space.unjudged(placed.path)) return
+        acted.yet = true
+        await run(held)
+      },
+      hands,
+    )
+    if (!acted.yet) throw new ChangedSince(path)
+  }
+  moving(from: string, to: string, run: () => Promise<void>): Promise<void> {
+    const space = this.placed(from)?.space
+    const leaves = space && space !== this.placed(to)?.space
+    const moves = (was: Held, now: Held) => {
+      const acts = () => {
+        if ((was.row?.local_path !== '' && !was.stands()) || now.named() !== to) throw new ChangedSince(from)
+        return run()
+      }
+      return leaves ? this.leaving(space, was, now, acts) : this.movingIn(was, now, acts)
+    }
+    return this.holdingAt(from, leaves ? [] : [from, to], (was) =>
+      this.holdingAt(to, undefined, (now) => moves(was, now), true),
+    )
+  }
+  private async movingIn(from: Held, to: Held, run: () => Promise<void>): Promise<void> {
+    const entry = from.row
+    const paper = await this.heldPaper(to.named())
+    const [was, now] = [this.placed(from.named()), this.placed(to.named())]
+    const whole = entry && this.core.firsts.has(was?.space.id ?? '')
+    if (!was || !now || !whole || paper) {
+      await run()
+      if (!whole) await this.moved(from.named(), to.named())
+      return
+    }
+    const { space } = was
+    const shown = () => ({ ...space.shown().entries.get(entry.id) })
+    const moves = space.noted(async (act) => {
+      const before = shown()
+      const goal = goalAt(this.core, space, entry, now.path)
+      intended(this.core, space, entry, goal)
+      try {
+        await act(entry.id, { t: 'move', from: was.path, to: now.path }, run)
+      } catch (error) {
+        const left = shown()
+        const parent = left.parent === goal.parent ? before.parent : left.parent
+        const name = left.name === goal.name ? before.name : left.name
+        if (parent !== undefined && name !== undefined) intended(this.core, space, entry, { parent, name })
+        throw error
+      }
+      if (await space.disk.here()) carried(space, was.path, now.path)
+    }, true)
+    await moves.finally(() => this.core.commit())
+  }
+  private async leaving(space: SpaceState, from: Held, to: Held, run: () => Promise<void>): Promise<void> {
+    const path = this.placed(from.named())?.path ?? ''
+    const here = await this.core.use(() => this.bring(space, awayUnder(space, path)), space)
+    if (!here) throw new Error(`${path} is not all on this device, and the account could not be reached`)
+    await run()
+    if (this.placed(to.named())) this.core.went.push({ from: from.named(), to: to.named() })
+  }
+  removing(path: string, run: () => Promise<unknown>): Promise<void> {
+    return this.holdingAt(path, [path], async ({ row, named }) => {
+      const back = await run()
+      const id = row?.id ?? this.entryAt(named())?.id
+      await this.at(path, () => this.remove(id, 'person', typeof back === 'string' ? back : undefined))
+    })
+  }
+  making(path: string, run: () => Promise<unknown>): Promise<void> {
+    return this.holdingAt(path, [path], run, true)
   }
   private normed(path: string): string {
     return norm(this.placed(path)?.space.row.root ?? path, path)
@@ -652,10 +703,10 @@ export class Engine implements AskedEngine {
     return holder !== null && (await this.placed(path)?.space.disk.look(holder))?.kind === 'text'
   }
   removed(path: string, back?: string): Promise<void> {
-    return this.at(path, () => this.remove(path, 'person', back))
+    return this.at(path, () => this.remove(this.entryAt(path)?.id, 'person', back))
   }
   missing(path: string, by: Absent): Promise<void> {
-    return this.at(path, () => this.remove(path, by))
+    return this.at(path, () => this.remove(this.entryAt(path)?.id, by))
   }
   missed(
     space: SpaceState,
@@ -679,7 +730,7 @@ export class Engine implements AskedEngine {
         const path = space.full(one.local_path)
         await alone.judge([], async () => {
           const absent = one.local_path ? await space.disk.absent(path, missed) : null
-          if (absent) await this.remove(path, absent)
+          if (absent) await this.remove(one.id, absent)
         })
       }
       alone.end()
@@ -773,7 +824,8 @@ export class Engine implements AskedEngine {
     const { missing, standing } = look.seen
     if (mark.absent) return true
     for (const entry of missing) space.put(entry, { local_path: '' })
-    if (!mark.replaced) for (const { entry, path } of standing) intended(this.core, space, entry, path, nameOf(path))
+    for (const { entry, path } of mark.replaced ? [] : standing)
+      intended(this.core, space, entry, goalAt(this.core, space, entry, path, nameOf(path)))
     if (space.rootId === null) for (const entry of files) space.put(entry, { mtime: null })
     const here = mark.replaced ? files.filter((entry) => !missing.has(entry)) : []
     for (const entry of here) space.put(entry, { written_hash: UNPROVEN })
@@ -797,14 +849,13 @@ export class Engine implements AskedEngine {
     await this.core.commit()
     return false
   }
-  private async remove(path: string, by: 'person' | Absent, back?: string): Promise<void> {
-    const placed = this.placed(path)
-    if (!placed || placed.space.unjudged(placed.path)) return
-    if (await placed.space.disk.evicted(path)) return
-    const { space } = placed
-    await hashWritten(this.core, space, atOrUnder(space, placed.path))
-    removed(this.core, space, placed.path, by, back)
-    await this.settle(space)
+  private async remove(id: string | undefined, by: 'person' | Absent, back?: string): Promise<void> {
+    const row = this.row(id ?? '')
+    const at = row?.space.belongsAt(row.entry)
+    if (!row || !at || row.space.unjudged(at) || (await row.space.disk.evicted(row.space.full(at)))) return
+    await hashWritten(this.core, row.space, atOrUnder(row.space, at))
+    removed(this.core, row.space, row.entry, by, back)
+    await this.settle(row.space)
     await this.held.refresh()
   }
   private async settle(space: SpaceState) {
