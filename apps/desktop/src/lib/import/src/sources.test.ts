@@ -1,6 +1,6 @@
 import type { PickedFile } from '@orden/contracts'
 import JSZip from 'jszip'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { insideFolder, sourcesFrom } from './sources'
 
 const words = (body: string) => new TextEncoder().encode(body)
@@ -56,6 +56,15 @@ describe('the files behind what was picked', () => {
     )
     expect(fromZip.map((each) => each.path).sort()).toEqual(['Kit.md', 'Plan.md'])
     expect(fromFolder.map((each) => each.path).sort()).toEqual(['.DS_Store', 'Kit.md', 'Plan.md'])
+  })
+  test('keep the time a zip says they were changed at, on the clock of the computer, and none where it says none', async () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    onTestFinished(() => void vi.unstubAllEnvs())
+    const zip = new JSZip()
+    zip.file('A.md', '# A', { date: new Date(Date.UTC(2026, 6, 2, 9, 30)) })
+    zip.file('B.md', '# B', { date: new Date(Date.UTC(1980, 0, 1)) })
+    const sources = await sourcesFrom([loose('Notes.zip', await zip.generateAsync({ type: 'uint8array' }))])
+    expect(sources.map((one) => one.times?.modified)).toEqual([new Date(2026, 6, 2, 9, 30).getTime(), undefined])
   })
   test('are not read from a zip of 2 GB, which is told as too big, while a film of that size comes in unread', async () => {
     const huge = (name: string, head: string): PickedFile => ({

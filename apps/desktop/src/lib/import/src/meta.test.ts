@@ -178,6 +178,7 @@ describe('the day a date lands on', () => {
     expect(dayOf('soon')).toBeNull()
     expect(dayOf(0)).toBeNull()
     expect(dayOf('0001-01-01')).toBeNull()
+    expect(dayOf('2024-02-31')).toBeNull()
   })
 })
 describe('the day an instant lands on, west of Greenwich', () => {

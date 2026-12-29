@@ -172,7 +172,7 @@ describe('a folder of HTML', () => {
     expect(text).toContain('# Page')
     expect(text).toContain('**bold**')
     expect(text).toContain('- list')
-    expect(plan.lost[0]).toBe('1 pages came as HTML, so their words are kept and their look is not')
+    expect(plan.lost[0]).toBe('1 page came as HTML, so its words are kept and its look is not')
   })
   test('a link between two pages of an HTML export still finds its note', async () => {
     const plan = await readPlain([file('A.html', '<a href="B.html">to B</a>'), file('B.html', '<h1>B</h1>')])

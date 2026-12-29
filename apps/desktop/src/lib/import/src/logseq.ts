@@ -301,8 +301,10 @@ function blocksOf(lines: readonly string[]): string[] {
 }
 const logseqLine = (line: string, graph: Graph, count: () => void): string =>
   logseqText(
-    line.replace(MARKER, (_whole, indent: string, word: string) =>
-      word === 'DONE' ? `${indent}- [x] ` : `${indent}- [ ] `,
+    line.replace(
+      MARKER,
+      (_whole, indent: string, word: string) =>
+        `${indent}- [${word === 'DONE' ? 'x' : word.startsWith('CANCEL') ? '-' : ' '}] `,
     ),
     graph,
     count,
