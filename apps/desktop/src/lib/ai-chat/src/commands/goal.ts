@@ -1,5 +1,6 @@
 import { errorText, untrusted } from '../chat/transcript'
 import { type Goal, type GoalState, present, type Thread } from '../../../ai-providers/src/api'
+import { isSameGoal } from '../chat/goals'
 import { compactsAt } from '../chat/usage'
 import type { Verdict } from './evaluate'
 import type { Ended } from './types'
@@ -31,7 +32,7 @@ export function newGoal(thread: Pick<Thread, 'usage' | 'autocompact'>, condition
   return {
     condition,
     state: 'pursuing',
-    run: crypto.randomUUID(),
+    id: crypto.randomUUID(),
     started: now,
     turns: 0,
     tokens: 0,
@@ -61,37 +62,45 @@ export async function pursue(
   first = thread.goal?.condition ?? '',
   alone = (work: () => Promise<void>) => work(),
 ): Promise<void> {
-  const from = thread.goal?.run
-  const run = crypto.randomUUID()
-  const goes = () => {
+  const from = thread.goal && { ...thread.goal }
+  let began: number | null = null
+  const mine = () => {
     const { goal } = thread
-    if (goal && goal.run === from && GOES_ON.has(goal.state)) Object.assign(goal, { run, state: 'pursuing' })
-    return goal?.run === run && goal.state === 'pursuing'
+    return isSameGoal(goal, from) && goal?.began === (began ?? from?.began) ? goal : undefined
+  }
+  const pursued = () => {
+    const goal = mine()
+    return began !== null && !signal.aborted && goal?.state === 'pursuing' ? goal : null
+  }
+  const goes = () => {
+    const goal = mine()
+    if (goal && began === null && GOES_ON.has(goal.state)) {
+      began = Math.max(road.now(), (goal.began ?? 0) + 1)
+      Object.assign(goal, { began, state: 'pursuing' })
+    }
+    return !!pursued()
   }
   signal.addEventListener('abort', () => {
-    const { goal } = thread
-    if (goal?.state !== 'pursuing' || (goal.run !== run && goal.run !== from)) return
+    const goal = mine()
+    if (goal?.state !== 'pursuing') return
     goal.state = 'paused'
     road.changed()
   })
   await alone(async () => {
-    if (!signal.aborted) await turnsToward(thread, road, signal, first, run, goes)
+    if (!signal.aborted) await turnsToward(road, signal, first, goes, pursued)
   })
 }
 async function turnsToward(
-  thread: Pick<Thread, 'goal'>,
   road: GoalRoad,
   signal: AbortSignal,
   first: string,
-  run: string,
   goes: () => boolean,
+  pursued: () => Goal | null,
 ): Promise<void> {
   let text = first
   let idle = 0
   let failed = 0
   let outside = false
-  const pursued = () =>
-    !signal.aborted && thread.goal?.run === run && thread.goal.state === 'pursuing' ? thread.goal : null
   do {
     const ended = await road.turn(text, signal, goes)
     let goal = pursued()

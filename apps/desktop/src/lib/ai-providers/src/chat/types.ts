@@ -92,8 +92,9 @@ export type GoalState = 'pursuing' | 'paused' | 'met' | 'impossible' | 'budget_l
 export interface Goal {
   condition: string
   state: GoalState
-  run?: string
+  id?: string
   started: number
+  began?: number
   turns: number
   tokens: number
   budget: { turns: number; tokens?: number; ms?: number }

@@ -100,6 +100,17 @@ test('a record of an earlier version goes over an older file only (lxorb/orden-i
   expect(await said(9)).toEqual(['one', 'two'])
   expect(await said(11)).toEqual(['one', 'three'])
 })
+test('what a page left undoes no goal that another window set (lxorb/orden-issues#3333)', async () => {
+  const goal = { condition: 'Count', state: 'pursuing' as const, started: 1, turns: 1, tokens: 0, budget: { turns: 9 } }
+  const thread = {
+    ...newThread('space-8', 'anthropic', 'claude-opus-5-5'),
+    goal: { ...goal, started: 2, id: 'other' },
+  }
+  await keepThread(thread)
+  keep(`orden:ai-left:${thread.id}`, JSON.stringify({ ...thread, goal, title: 'Snowy', filed: true, after: [] }))
+  const read = await (await another()).readThread('space-8', thread.id)
+  expect(read).toMatchObject({ title: 'Snowy', goal: { started: 2, id: 'other' } })
+})
 test('a chat another window waits in is listed so, and its line in the list does not keep it (lxorb/orden-issues#3316)', async () => {
   Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() })
   onTestFinished(() => void Reflect.deleteProperty(navigator, 'locks'))

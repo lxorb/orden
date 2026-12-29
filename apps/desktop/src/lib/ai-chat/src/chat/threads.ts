@@ -16,12 +16,14 @@ import {
   jsonOf,
   topIn,
   type Effort,
+  type Goal,
   type Mode,
   type Thread,
   type ThreadHead,
   type Turn,
 } from '../../../ai-providers/src/api'
 import { answerFreed, type Claim, claimAnswer, isPursued, whoAnswers } from './claims'
+import { laterGoal } from './goals'
 import { forgetLeft, leaveDeleted, leaveThread, leftBefore, otherWindowLeft, withLeft } from './left'
 import { eachAlone, owes } from '../../../parting/src/api'
 import { aliveIn, answeredLately, asWritten, headIn, headOf, threadIn } from './thread-file'
@@ -150,7 +152,7 @@ export function putFields(thread: Thread, fields: Fields): void {
     else if (!held || name !== 'usage') {
       if (thread.own) Reflect.deleteProperty(thread.own, name)
       if (value === null) Reflect.deleteProperty(thread, name)
-      else Object.assign(thread, { [name]: value })
+      else Object.assign(thread, { [name]: name === 'goal' ? laterGoal(thread.goal, value as Goal) : value })
     }
   }
 }
@@ -320,7 +322,7 @@ async function landLeft(space: string, store: Shelf): Promise<void> {
       } else if (!file && !value.space) continue
       else if (hand.text !== null || value.filed !== true) {
         const thread = threadIn(withLeft(file, left))
-        if (thread) await hand.put(thread)
+        if (thread) await hand.put(Object.assign(thread, { goal: laterGoal(threadIn(file)?.goal, thread.goal) }))
       }
       left.over()
     } finally {

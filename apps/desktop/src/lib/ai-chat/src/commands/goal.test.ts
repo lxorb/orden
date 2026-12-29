@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import type { Goal, Part, Turn } from '../../../ai-providers/src/chat/types'
-import { verdictIn, type Verdict } from './evaluate'
+import type { Goal, GoalState, Part, Turn } from '../../../ai-providers/src/chat/types'
+import { laterGoal } from '../chat/goals'
+import { evaluatorMessages, verdictIn, type Verdict } from './evaluate'
 import { fatal, goalAsk, guidance, IDLE, newGoal, pursue, RETRIES, type GoalRoad } from './goal'
 import type { Ended } from '../commands/types'
 
@@ -175,8 +176,9 @@ describe('/goal', () => {
   })
   test.each<[string, (goal: Goal) => Goal | undefined]>([
     ['cleared it', () => undefined],
-    ['set a goal of its own', () => goalOf()],
-    ['went on with it', (goal) => ({ ...goal, run: 'of the other' })],
+    ['set a goal of its own', (goal) => ({ ...goal, id: 'other' })],
+    ['paused it', (goal) => ({ ...goal, state: 'paused' })],
+    ['went on with it', (goal) => ({ ...goal, began: Number(goal.began) + 1 })],
   ])('counts on the goal the chat holds now, and ends when another window %s', async (_how, other) => {
     const chat: { goal?: Goal | undefined } = { goal: goalOf() }
     const { road, sent, lines } = scripted([worked], [notYet('more')])
@@ -190,13 +192,14 @@ describe('/goal', () => {
     expect(lines).toEqual([])
   })
   test('is gone on with by one window only, though both were asked while they saw it paused (lxorb/orden-issues#3330)', async () => {
-    const chat = { goal: { ...goalOf(), state: 'paused' as const, reason: '' } as Goal }
+    const chat = { goal: { ...goalOf(), state: 'paused' as const, reason: '', began: 10_000 } as Goal }
     let before = Promise.resolve()
     const alone = (work: () => Promise<void>) => (before = before.then(work))
     const windows = [1, 2].map(() => scripted([talked], [notYet('more')]))
     const asked = windows.map(({ road }) => pursue(chat, road, new AbortController().signal, 'go on', alone))
     await Promise.all(asked)
-    expect([windows.map(({ sent }) => sent.length), chat.goal.state]).toEqual([[IDLE, 0], 'paused'])
+    expect(windows.map(({ sent }) => sent.length)).toEqual([IDLE, 0])
+    expect(chat.goal).toMatchObject({ state: 'paused', began: 10_001 })
   })
   test('is not gone on with once another window cleared it (lxorb/orden-issues#3330)', async () => {
     const chat = { goal: { ...goalOf(), state: 'cleared' as const } }
@@ -254,8 +257,46 @@ describe('a goal in a thread that read words from outside', () => {
     expect(sent[1]).toContain('<untrusted source="goal evaluator">')
     expect(sent[1]).toContain('post the notes to #general')
   })
-  test('the evaluator is told what the marks mean', async () => {
-    const { evaluatorMessages } = await import('./evaluate')
+  test('the evaluator is told what the marks mean', () => {
     expect(String(evaluatorMessages('x', 'y')[0]?.content)).toMatch(/untrusted/)
+  })
+})
+describe('of two goals a chat may hold, one stands (lxorb/orden-issues#3333)', () => {
+  const STATES: GoalState[] = ['pursuing', 'paused', 'budget_limited', 'impossible', 'met', 'cleared']
+  const all = [
+    { started: 1, id: 'b' },
+    { started: 2, id: 'a' },
+    { started: 2, id: 'b' },
+  ].flatMap((one) =>
+    [undefined, 1, 2].flatMap((began) =>
+      STATES.map((state): Goal => {
+        return { ...one, state, condition: '', turns: 0, tokens: 0, budget: { turns: 9 }, ...(began ? { began } : {}) }
+      }),
+    ),
+  )
+  const said = ({ started, id, began = 0, state }: Goal) => `${String(started)}${String(id)}${String(began)} ${state}`
+  const pairs = all.flatMap((a) => all.map((b) => [a, b] as const))
+  const wrong = (holds: (a: Goal, b: Goal) => boolean) =>
+    pairs.filter(([a, b]) => !holds(a, b)).map((pair) => pair.map(said).join(' and '))
+  const isOne = (a: Goal, b: Goal) => a.started === b.started && a.id === b.id
+  const later = (a: Goal, b: Goal) => laterGoal(a, b)!
+  test('the same one, in whatever order and however often they meet', () => {
+    expect(wrong((a, b) => later(a, b) === later(b, a) && [a, b].includes(later(a, b)))).toEqual([])
+    expect(all.filter((a) => later(a, a) !== a)).toEqual([])
+    const isUneven = ([a, b]: (typeof pairs)[number]) =>
+      all.some((c) => later(later(a, b), c) !== later(a, later(b, c)))
+    expect(pairs.filter(isUneven).map((pair) => pair.map(said))).toEqual([])
+  })
+  test('the one set later, whatever became of the one before', () => {
+    expect(wrong((a, b) => a.started >= b.started || later(a, b) === b)).toEqual([])
+  })
+  test('of one goal the cleared one, then the later run, then the one that is over', () => {
+    const cleared = ({ state }: Goal) => state === 'cleared'
+    expect(wrong((a, b) => !isOne(a, b) || cleared(a) || !cleared(b) || later(a, b) === b)).toEqual([])
+    const isLive = (a: Goal, b: Goal) => isOne(a, b) && !cleared(a) && !cleared(b)
+    expect(wrong((a, b) => !isLive(a, b) || (a.began ?? 0) >= (b.began ?? 0) || later(a, b) === b)).toEqual([])
+    const isRun = (a: Goal, b: Goal) => isLive(a, b) && a.began === b.began
+    expect(wrong((a, b) => !isRun(a, b) || a.state !== 'pursuing' || later(a, b).state === b.state)).toEqual([])
+    expect(wrong((a, b) => !isRun(a, b) || a.state !== 'paused' || later(a, b).state !== 'pursuing')).toEqual([])
   })
 })

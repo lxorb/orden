@@ -1389,18 +1389,18 @@ describe('where a chat stands', () => {
     expect([chat.states.get(id), ...written(), await isHeld()]).toEqual(['error', 'error', 'error', false])
   })
   test('words that go only if the file still says so are sent once it says that they went, and not at all where another window was first (lxorb/orden-issues#3330)', async () => {
-    const paused = { ...goal, state: 'paused' as const, run: 'first' }
+    const paused = { ...goal, state: 'paused' as const, began: 1 }
     const { chat, id, thread } = await asked()
     await lockedByB(`orden-ai-goal:${id}`)
     changedByB(id, (one) => (one.goal = paused))
     const held = holds()
-    const goes = () => thread.goal?.run === 'first' && !!Object.assign(thread.goal, { run: 'mine', state: 'pursuing' })
+    const goes = () => thread.goal?.began === 1 && !!Object.assign(thread.goal, { began: 2, state: 'pursuing' })
     const going = chat.turn(thread, 'go on', { goes })
     await sends('go on')
     const written = onDisk(id)?.goal
     held.end()
     await going
-    expect(written).toMatchObject({ run: 'mine', state: 'pursuing' })
+    expect(written).toMatchObject({ began: 2, state: 'pursuing' })
     expect((await chat.turn(thread, 'go on', { goes })).stop).toBe('stopped')
     changedByB(id, (one) => (one.goal = paused))
     refusing.write = true
@@ -1426,6 +1426,33 @@ describe('where a chat stands', () => {
     expect([asks - before, chat.answeredElsewhere, sent()]).toEqual([2, false, []])
     refusing.write = false
   })
+  const other = { condition: 'Other', id: 'other', started: 2, state: 'pursuing' as const }
+  const cleared = { state: 'cleared' as const }
+  test.each([
+    ['set there', other, { turns: 3 }, other],
+    ['set there, the one before cleared here,', other, cleared, other],
+    ['set here', { turns: 3 }, other, other],
+    ['cleared there', cleared, { turns: 3 }, cleared],
+    ['cleared there, spent here,', cleared, { state: 'budget_limited' as const }, cleared],
+    ['cleared here, gone on with there,', { began: 2 }, cleared, cleared],
+    ['gone on with here', { reason: 'Herons' }, { turns: 3 }, { turns: 3 }],
+    ['paused here', { turns: 3 }, { state: 'paused' as const }, { state: 'paused' }],
+  ])(
+    'a goal %s stands, whatever the other window still had to write about it (lxorb/orden-issues#3333)',
+    async (_, there, here, stands) => {
+      const { chat, id, thread } = await asked()
+      await lockedByB(`orden-ai-goal:${id}`)
+      thread.goal = { ...goal, began: 1 }
+      chat.touched(thread)
+      await waitFor(() => expect(onDisk(id)?.goal?.began).toBe(1))
+      await settled()
+      changedByB(id, (one) => Object.assign(one.goal!, there))
+      thread.goal = { ...thread.goal, ...here }
+      chat.touched(thread)
+      await settled()
+      expect([onDisk(id)?.goal, thread.goal]).toEqual(Array(2).fill(expect.objectContaining(stands)))
+    },
+  )
   test('at work in the list while another window answers it, and interrupted once that window has closed, opened here or not (lxorb/orden-issues#3315)', async () => {
     const at = { answering: 'a1', answeringAt: Date.now() }
     const { id } = await working(at)
