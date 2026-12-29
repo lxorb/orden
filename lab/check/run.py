@@ -557,6 +557,74 @@ class Check:
         self.ask("layer", name="menu", on=False)
         return said
 
+    def changes(self, x, y, width, height, act, seconds):
+        region = self.region()
+        left, top = self.at(x, y)
+        region.update(left=round(left), top=round(top), width=max(2, round(width * self.unit)), height=max(2, round(height * self.unit)))
+        seen, last, thread = [], None, threading.Thread(target=act)
+        with mss.MSS() as grab:
+            last = grab.grab(region).raw
+            began = time.perf_counter()
+            thread.start()
+            while time.perf_counter() - began < seconds:
+                now = grab.grab(region).raw
+                if now != last:
+                    seen.append(time.perf_counter())
+                    last = now
+                time.sleep(0.001)
+        thread.join()
+        return began, seen
+
+    def delay(self, x, y):
+        taken = []
+        for _ in range(12):
+            pressed = []
+
+            def act():
+                time.sleep(0.05)
+                pressed.append(time.perf_counter())
+                hands.key("a", True)
+                time.sleep(0.03)
+                hands.key("a", False)
+
+            _, seen = self.changes(x + 6, y + 6, 12, 12, act, 0.35)
+            if seen:
+                taken.append((seen[0] - pressed[0]) * 1000)
+            time.sleep(0.05)
+        if len(taken) < 6:
+            raise Fault(f"only {len(taken)} of 12 presses were seen")
+        return round(float(numpy.median(taken)), 1)
+
+    def quick(self, target):
+        self.ask("show", id=target)
+        self.settle()
+        slot = self.ask("sheet", id=target)["slot"]
+        hands.click(*self.at(slot[0] + slot[2] / 2, slot[1] + slot[3] / 2))
+        time.sleep(0.3)
+        page = self.delay(slot[0] + slot[2] - 44, slot[1] + slot[3] - 84)
+        x, y, _, _ = self.ask("flip", on=True)
+        hands.click(*self.at(x + 3, y + 3))
+        time.sleep(0.3)
+        own = self.delay(x, y)
+        self.ask("flip", on=False)
+        return {"key to picture ms, page": page, "key to picture ms, interface": own}
+
+    def scroll(self, target):
+        slot = self.ask("sheet", id=target)["slot"]
+        hands.point(*self.at(slot[0] + slot[2] / 2, slot[1] + slot[3] / 2))
+        time.sleep(0.3)
+
+        def act():
+            for _ in range(30):
+                hands.wheel(-1)
+                time.sleep(0.04)
+
+        _, seen = self.changes(slot[0] + 40, slot[1] + slot[3] / 2, min(200, slot[2] / 2), 120, act, 1.6)
+        if len(seen) < 5:
+            raise Fault("the page did not scroll")
+        gaps = numpy.diff(seen) * 1000
+        return {"frame ms": round(float(numpy.median(gaps)), 1), "longest ms": round(float(gaps.max()), 1), "frames": len(seen)}
+
     def drags(self, target, note, name):
         slot = self.ask("sheet", id=target)["slot"]
         other = self.ask("sheet", id=note)["slot"]
@@ -617,11 +685,13 @@ class Check:
         self.motion(note, False)
         self.layers(page)
         self.scene("keys", lambda: self.keys(page, "mark"))
+        self.scene("quick", lambda: self.quick(page))
         self.scene("drag", lambda: self.drags(page, note, "mark"))
         self.scene("moves", lambda: self.moves(page, "mark"))
         self.ask("close", id=page)
         self.scene("codecs", self.codecs)
-        self.open("long.html", "long")
+        long = self.open("long.html", "long")
+        self.scene("scroll", lambda: self.scroll(long))
         self.scene("rest", self.rest)
         self.results["size MB"] = self.options.size
 

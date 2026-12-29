@@ -26,6 +26,8 @@ const STYLE = `
 #check-count i { width: 8px; height: 8px; background: #000; }
 #check-count i:first-child { background: #f00; }
 #check-count i:last-child { background: #00f; }
+#check-flip { position: fixed; left: 120px; bottom: 0; width: 24px; height: 24px; background: #000; z-index: 9; }
+#check-flip.on { background: #fff; }
 #check-find { position: fixed; left: 300px; top: 200px; width: 40px; height: 40px; background: #0ff; z-index: 9; }
 `
 
@@ -63,6 +65,15 @@ export async function check(info: Info, app: App) {
     find: ({ on }) => {
       document.getElementById('check-find')?.remove()
       if (on) document.body.append(Object.assign(document.createElement('div'), { id: 'check-find' }))
+    },
+    flip: ({ on }) => {
+      document.getElementById('check-flip')?.remove()
+      if (!on) return null
+      const flip = Object.assign(document.createElement('div'), { id: 'check-flip', tabIndex: 0 })
+      document.body.append(flip)
+      flip.addEventListener('keydown', () => flip.classList.toggle('on'))
+      flip.focus()
+      return box(flip)
     },
     open: ({ url, pane }) => app.open(new URL(url!, info.samples).href, { pane }),
     note: ({ pane }) => {
