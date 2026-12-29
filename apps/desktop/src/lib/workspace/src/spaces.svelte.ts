@@ -86,10 +86,11 @@ export async function showHeld(ws: HoldsSpaces) {
   }
   const next = firstShown(ws)
   ws.sets.follows(next ?? GLOBAL)
+  const kept = ws.sets.drafted[gone ?? GLOBAL]
   ws.activeSpaceId = next
   if (gone === null || next === null) return
   await ws.loadTree()
-  await (await import('./sets.svelte')).sets.gone(gone)
+  if (!kept) await (await import('./sets.svelte')).sets.gone(gone)
 }
 export const sameName = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase()
 export const firstShown = (ws: HoldsSpaces): string | null =>

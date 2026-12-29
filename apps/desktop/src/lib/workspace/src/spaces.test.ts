@@ -77,7 +77,7 @@ function store(spaces: Space[]) {
     tree: null,
     panel: null,
     notes: [],
-    sets: { follows: () => undefined, tabsOf: () => [] },
+    sets: { drafted: {}, follows: () => undefined, tabsOf: () => [] },
     archivedSpaces: new ArchivedSpaces(),
     fileMoved: async (from: string, to: string, kind: string) => void told.push(`moved ${kind} ${from} -> ${to}`),
     fileGone: async (path: string, kind: string) => void told.push(`gone ${kind} ${path}`),

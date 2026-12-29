@@ -18,7 +18,7 @@ export interface HoldsSpaces {
   activeSpaceId: string | null
   tree: Entry | null
   readonly notes: Entry[]
-  readonly sets: Pick<SpaceSets, 'follows' | 'tabsOf'>
+  readonly sets: Pick<SpaceSets, 'drafted' | 'follows' | 'tabsOf'>
   readonly archivedSpaces: { has(root: string): boolean; set(root: string, archived: boolean): boolean }
   fileMoved(from: string, to: string, kind: 'space'): Promise<void>
   fileGone(path: string, kind: 'space', back?: string): Promise<void>

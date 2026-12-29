@@ -1,6 +1,7 @@
 import { flushSync } from 'svelte'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
+import type { Layout } from '../../src/lib/session/src/api'
 import { appEnds, appStarts, firstStart, nothingKept } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
@@ -97,4 +98,40 @@ test('the set every Global space shared becomes the first such space’s own', a
   await fetched('Food.md')
   expect(await shownIn('home')).toEqual(['Food.md'])
   expect(localStorage.getItem('orden:space-tabs')).toBeNull()
+})
+test('tabs of the space on screen outlast starts while its drive is not there, and come back with it', async () => {
+  await firstLife('home', ['home', [FOOD]], ['work', [PLAN, IDEAS]])
+  disk.spaces = ['/spaces/Home']
+  for (let start = 0; start < 2; start += 1) {
+    const { workspace, onScreen, fetched } = await nextLife()
+    expect(workspace.activeSpaceId).toBe('home')
+    expect(onScreen()).toEqual(['Food.md'])
+    await fetched('Plan.md')
+    expect(workspace.closed.stack).toEqual([])
+    workspace.persist()
+    await appEnds()
+  }
+  disk.spaces = null
+  const { shownIn } = await nextLife()
+  expect(await shownIn('work')).toEqual(['Plan.md', 'Ideas.md'])
+})
+test('a tab made while its space still loads stays there, and a space left meanwhile takes no keyboard', async () => {
+  await firstLife('home', ['home', [FOOD]], ['work', [PLAN]])
+  const drafted: Record<string, { layout: Layout }> = {}
+  sharedBefore(({ sets }) => {
+    Object.assign(drafted, sets.aside)
+    sets.aside = {}
+  })
+  const { workspace, fetched, shownIn } = await nextLife()
+  workspace.sets.drafted = { home: drafted.home!.layout }
+  const takes = vi.spyOn(workspace.sets, 'takes')
+  workspace.activeSpaceId = 'home'
+  workspace.newTab()
+  workspace.activeSpaceId = 'work'
+  expect(JSON.stringify(workspace.sets.written()?.aside.home).match(/"share"/g)).toHaveLength(2)
+  await fetched('Food.md')
+  await workspace.sets.land('home')
+  await vi.waitFor(() => expect(takes).toHaveBeenCalled())
+  expect(takes).toHaveBeenCalledTimes(1)
+  expect(await shownIn('home')).toHaveLength(2)
 })
