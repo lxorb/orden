@@ -724,9 +724,8 @@ export class Engine implements AskedEngine {
     return new Set(files.map((entry) => entry.written_hash).filter((hash) => !elsewhere.has(hash)))
   }
   private async takenUp(space: SpaceState, scanning = false): Promise<First> {
-    const again = scanning && space.rootId === UNTOLD_ROOT
-    const isNew = space.rootId === null && !this.core.world.lazy
-    if (!again && !isNew && (await space.disk.here())) return true
+    const isUnknown = space.rootId === UNTOLD_ROOT || (space.rootId === null && !this.core.world.lazy)
+    if (!(scanning && isUnknown) && (await space.disk.here())) return true
     if (!this.core.firsts.has(space.id)) return false
     const { root } = space.row
     const full = (entry: EntryRow) => this.core.world.join(root, entry.local_path)

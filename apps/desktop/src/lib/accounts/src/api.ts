@@ -21,9 +21,17 @@ export type {
   SpaceRole,
   SpaceSetup,
 } from './routes'
-export { account, called, type End, type Ended, ownFace, whenSignedIn } from './account.svelte'
+export {
+  account,
+  called,
+  type Claimed,
+  type End,
+  type Ended,
+  ownFace,
+  storeRenewed,
+  whenSignedIn,
+} from './account.svelte'
 export { type Asked, Countdown, leavingDay, leavingNow, markLeaving } from './sign-in-form.svelte'
-export { type Claimed, storeRenewed } from './left-owner'
 export { AccountOwed, heardSettings } from './account-owed'
 export { readableSize, usage } from './usage.svelte'
 export {

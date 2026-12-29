@@ -77,7 +77,6 @@ interface Engine {
     start(world: unknown, store: unknown): Promise<Device['engine']>
   }
   leftFrom(core: Core): Promise<Record<string, LeftKnown>>
-  recordLeft(saved: unknown): unknown
   spacesLeft(account: string, record: unknown): Record<string, LeftKnown>
 }
 async function engine(): Promise<Engine> {
@@ -169,7 +168,7 @@ async function migrated(
   if (!state) throw new Error('the space was not added')
   const mirror = { spaceId: space, root: device.root, cursor, notes, ...left }
   const saved = { ...mirror, offered: {}, files: {}, dropped: false, shared: false }
-  const record = kit.recordLeft({ account: 'mover', seen: true, mirrors: { [device.root]: saved } })
+  const record = { account: 'mover', seen: true, mirrors: { [device.root]: saved } }
   const first = await kit.firstPass(core, state, kit.spacesLeft('mover', record)[device.root] ?? null, carried)
   expect(first).toBe(true)
   const asked = [...device.asked]

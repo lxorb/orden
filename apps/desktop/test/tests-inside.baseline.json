@@ -1298,7 +1298,7 @@
   "apps/desktop/src/lib/web-backend/src/internal/folder.test.ts": 2,
   "apps/desktop/src/lib/web-backend/src/internal/lost-bell.test.ts": 3,
   "apps/desktop/src/lib/web-backend/src/internal/space.test.ts": 12,
-  "apps/desktop/src/lib/web-backend/src/internal/spaces.test.ts": 14,
+  "apps/desktop/src/lib/web-backend/src/internal/spaces.test.ts": 11,
   "apps/desktop/src/lib/web-backend/src/internal/work.test.ts": 5,
   "apps/desktop/src/lib/web-backend/src/web/answers.test.ts": 2,
   "apps/desktop/src/lib/web-backend/src/web/asset-blobs.effect.test.ts": 1,

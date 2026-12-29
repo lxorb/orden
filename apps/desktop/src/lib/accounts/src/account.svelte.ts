@@ -5,7 +5,6 @@ import { api, BASE, fromServer, SignIn } from './client'
 import type { Face, Presence } from './face'
 import type { Account, Guest } from './routes'
 import { arriving, Settling } from './arriving.svelte'
-import { type Claimed, claims, guestLeft } from './left-owner'
 import {
   fetchPicturesWith,
   found,
@@ -21,6 +20,7 @@ import {
   forget,
   keep,
   amend,
+  asRecord,
   retrying,
   stored,
   storedText,
@@ -80,6 +80,31 @@ function rejected(error: unknown): boolean {
 }
 function statusOf(error: unknown): number | null {
   return error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : null
+}
+const LEFT_RECORD = 'orden:left-record'
+declare const claimed: unique symbol
+export interface Claimed {
+  readonly who: string
+  readonly isStoreStale: boolean
+  readonly [claimed]: true
+}
+function claims(who: string, ownerNow: (owner: string) => string): Claimed | null {
+  const { account, isStoreStale } = asRecord(stored(LEFT_RECORD))
+  if (account === who) return { who, isStoreStale: isStoreStale === true } as Claimed
+  const guest = isString(account) && ownerNow(account) === who ? { from: account } : {}
+  if (amend(LEFT_RECORD, () => ({ account: who, mirrors: {}, isStoreStale: true, ...guest }))) {
+    return { who, isStoreStale: true } as Claimed
+  }
+  forget(LEFT_RECORD)
+  return null
+}
+export function storeRenewed({ who }: Claimed): void {
+  const { account, ...left } = asRecord(stored(LEFT_RECORD))
+  if (account === who) amend(LEFT_RECORD, () => ({ ...left, account, isStoreStale: undefined }))
+}
+function guestLeft(): string | null {
+  const { from } = asRecord(stored(LEFT_RECORD))
+  return isString(from) ? from : null
 }
 class Holder extends SpaceList {
   private sitting = $state.raw<{ readonly token: string | null }>({ token: null })

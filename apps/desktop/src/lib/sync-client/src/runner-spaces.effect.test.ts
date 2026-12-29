@@ -287,7 +287,7 @@ describe('an account back on a device where another one was since (lxorb/orden-i
         drives,
       })
     const user = { id: who, email: `${who}@example.com`, name: null, nicks: {} }
-    await account.arrive(account.question(), `session-${who}`, { user } as never)
+    await account.arrive(account.question(), `session-${who}`, { user })
     await runner.start()
   }
   const passed = () =>

@@ -82,19 +82,22 @@ describe('the engine kept signed out', () => {
     Object.assign(account, { user: null })
   })
   test('a guest who came and went while an account was leaving is not started, the one after is', async () => {
+    const [guest, who] = [vi.spyOn(account, 'guest', 'get'), vi.spyOn(account, 'who', 'get')]
+    who.mockReturnValue('u1')
     Object.assign(account, { user: { id: 'u1' } })
     await runner.start()
     const leaving = runner.signedOut('u1')
     Object.assign(account, { user: null })
     const came = ['g1', 'g2'].map((id) => {
-      Object.assign(account, { visitor: { id } })
+      guest.mockReturnValue({ id, name: 'Guest' })
+      who.mockReturnValue(`guest:${id}`)
       return Promise.all([runner.start(), id === 'g1' && runner.stop()])
     })
     await Promise.all([leaving, ...came])
     expect(crate.log.filter((one) => one.startsWith('open')).slice(-1)).toEqual(['open guest:g2'])
     expect(crate.log).not.toContain('open guest:g1')
+    vi.restoreAllMocks()
     await runner.stop()
-    Object.assign(account, { visitor: null })
   })
   test('does not start while somebody is signed in', async () => {
     crate.log.length = 0
