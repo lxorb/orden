@@ -85,7 +85,7 @@ describe('making a secure link', () => {
     expect(button('Expires after').textContent).toContain('1 week')
     expect(views().placeholder).toBe('Unlimited')
     button('Create').click()
-    await vi.waitFor(() => expect(fake.createLink).toHaveBeenCalledWith(ITEM, { expires: 7 * DAY, views: null }))
+    await vi.waitFor(() => expect(fake.createLink).toHaveBeenCalledWith('i1', { expires: 7 * DAY, views: null }))
   })
   test('offers each life, and takes the one chosen and a view limit', async () => {
     fake.createLink.mockResolvedValue({ url: URL_MADE, link: {} })
@@ -98,7 +98,7 @@ describe('making a secure link', () => {
     flushSync()
     typed(views(), '3')
     button('Create').click()
-    await vi.waitFor(() => expect(fake.createLink).toHaveBeenCalledWith(ITEM, { expires: HOUR, views: 3 }))
+    await vi.waitFor(() => expect(fake.createLink).toHaveBeenCalledWith('i1', { expires: HOUR, views: 3 }))
   })
   test('shows the address once made, and copies it', async () => {
     fake.createLink.mockResolvedValue({ url: URL_MADE, link: {} })

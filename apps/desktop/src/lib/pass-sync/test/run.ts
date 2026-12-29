@@ -269,7 +269,7 @@ const ENDING = new Set<Kind>([
   'detach',
 ])
 const EXPECTED =
-  /power is gone|nothing there|no such|nobody else|offline|answer was lost|disk is full|your role|Pass is locked|Pass was locked|owner|last vault|safety code|invit|already|Lock and unlock|open Pass once more|new key covers|vault has a newer key|not ready|No such|stale|was not set up|request failed|not set up|must keep/i
+  /power is gone|nothing there|no such|nobody else|offline|answer was lost|disk is full|your role|Pass is locked|Pass was locked|owner|last vault|safety code|invit|already|Lock and unlock|open Pass once more|new key covers|vault has a newer key|not ready|Not synced yet|No such|stale|was not set up|request failed|not set up|must keep/i
 export class Run {
   readonly world: World
   readonly log: string[] = []
@@ -364,7 +364,6 @@ export class Run {
     const vault = await ada.run(async () => {
       const { id } = await ada.pass.createVault({ name: 'Family' })
       for (const one of [id, id, ada.pass.vaults[0]?.id ?? id]) await make(one)
-      await ada.synced()
       return id
     })
     for (const [index, role] of roles.entries()) {

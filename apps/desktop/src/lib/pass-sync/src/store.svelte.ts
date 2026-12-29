@@ -67,7 +67,7 @@ import {
 } from './share'
 import { accountFiles, type Signed, signedSharing } from './share-call'
 import { mayManage, vaultForNew } from './share-rules'
-import { accountKeyringOf, changedKeyring, supersededMeta, supersededOf } from './synced'
+import { accountKeyringOf, changedKeyring, itemBaseOf, supersededMeta, supersededOf, vaultBaseOf } from './synced'
 import { trustWords, type TrustProblem } from './trust-problem'
 import { changedVaultRow, newVaultRow } from './vault-made'
 import { useNativeStretcher } from './stretcher'
@@ -443,8 +443,16 @@ export class PassStore {
       .sort((a, b) => b.best - a.best || (b.item.used ?? 0) - (a.item.used ?? 0))
       .map((one) => one.item)
   }
+  itemOnAccount(id: string): Promise<Item> {
+    return this.onAccount(async () => {
+      const item = this.items.find((one) => one.id === id)
+      return item && (await itemBaseOf(deviceRows, item.vault, id)) ? item : null
+    })
+  }
   async members(vault: string): Promise<Member[]> {
-    return await (await signed()).api.members(vault)
+    const { api } = await signed()
+    await this.onAccount(() => vaultBaseOf(deviceRows, vault))
+    return await api.members(vault)
   }
   async person(email: string): Promise<Person> {
     return await personFor(await this.sharing(), email)
@@ -456,16 +464,16 @@ export class PassStore {
     return await confirmedPerson(deviceRows, person)
   }
   invite(vault: string, person: Person, role: InvitedRole): Promise<MemberState> {
-    return this.shared((sharing) => invitedState(sharing, vault, person, role))
+    return this.sharedVault(vault, (sharing) => invitedState(sharing, vault, person, role))
   }
   confirmMember(vault: string, person: Person, role: Role): Promise<void> {
-    return this.shared((sharing) => confirmedMember(sharing, vault, person, role))
+    return this.sharedVault(vault, (sharing) => confirmedMember(sharing, vault, person, role))
   }
   setRole(vault: string, email: string, role: InvitedRole): Promise<void> {
-    return this.shared((sharing) => roleGiven(sharing, vault, email, role))
+    return this.sharedVault(vault, (sharing) => roleGiven(sharing, vault, email, role))
   }
   removeMember(vault: string, email: string): Promise<void> {
-    return this.shared((sharing) => removedMember(sharing, vault, email))
+    return this.sharedVault(vault, (sharing) => removedMember(sharing, vault, email))
   }
   async leave(vault: string): Promise<void> {
     if (this.vaults.find((one) => one.id === vault)?.role === 'owner') {
@@ -476,7 +484,7 @@ export class PassStore {
     await this.synced()
   }
   transfer(vault: string, email: string): Promise<void> {
-    return this.shared((sharing) => handedOn(sharing, vault, email))
+    return this.sharedVault(vault, (sharing) => handedOn(sharing, vault, email))
   }
   acceptInvite(invite: Invite): Promise<void> {
     return this.shared((sharing) => acceptedInvite(sharing, invite))
@@ -544,6 +552,15 @@ export class PassStore {
     const held = this.held()
     const { api, email } = await signed()
     return { api, held, rows: deviceRows, email: emailOf(email) }
+  }
+  private async onAccount<T>(read: () => Promise<T | null>): Promise<T> {
+    const now = (await read()) ?? (await this.synced().then(read))
+    if (now === null) throw new Error('Not synced yet. Try again once Pass is synced.')
+    return now
+  }
+  private async sharedVault<T>(vault: string, run: (sharing: Sharing) => Promise<T>): Promise<T> {
+    await this.onAccount(() => vaultBaseOf(deviceRows, vault))
+    return await this.shared(run)
   }
   private async shared<T>(run: (sharing: Sharing) => Promise<T>): Promise<T> {
     const done = await run(await this.sharing())

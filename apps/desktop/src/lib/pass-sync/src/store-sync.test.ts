@@ -51,6 +51,13 @@ describe('the store under sync', () => {
     await Promise.resolve()
     expect(heard).toHaveBeenCalledTimes(1)
   })
+  test('hands an item over for a link only once the account has it', async () => {
+    const store = await opened()
+    const { id, vault } = await store.create(store.vaults[0]?.id ?? '', { ...blank('login'), title: 'Bank' })
+    await expect(store.itemOnAccount(id)).rejects.toThrow('Not synced yet')
+    store.synced = () => kept(...itemBaseMeta(vault, id, { rev: 1, key: 'k', body: 'b', keyVersion: 1 }))
+    expect((await store.itemOnAccount(id)).id).toBe(id)
+  })
   test('lends its keys to sync only while open', async () => {
     const store = await opened()
     expect(await store.exclusive((held) => Promise.resolve({ answer: held !== null }))).toBe(true)

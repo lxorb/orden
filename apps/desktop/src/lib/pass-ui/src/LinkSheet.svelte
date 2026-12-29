@@ -34,11 +34,11 @@
   const fits = $derived(limit === null || (Number.isInteger(limit) && limit >= 1 && limit <= MOST_LINK_VIEWS))
   function made(event: SubmitEvent) {
     event.preventDefault()
-    const shared = item
     const here = now
-    if (!shared || !fits) return
+    const { item: id } = here
+    if (id === null || !fits) return
     void here.doing.run(async () => {
-      here.url = (await createLink(shared, { expires: here.expires, views: limit })).url
+      here.url = (await createLink(id, { expires: here.expires, views: limit })).url
     }, 'The link could not be made.')
   }
 </script>
