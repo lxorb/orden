@@ -19,7 +19,7 @@ input.code{font-size:1.5em;letter-spacing:.35em;text-align:center;font-family:ui
 .check input{margin:.3em 0 0;accent-color:var(--accent)}
 .check small{display:block;color:var(--muted);font-size:.86em}
 .actions{display:flex;gap:.75rem;align-items:center}
-button{padding:.65rem 1.1rem;border:0;border-radius:9px;font:inherit;font-weight:550;background:var(--accent);color:#fff;cursor:pointer}
+button{padding:.65rem 1.1rem;border:0;border-radius:9px;font:inherit;font-weight:550;background:var(--accent);color:var(--bg);cursor:pointer}
 button:hover{background:var(--accent-hover)}
 button.quiet{background:none;color:var(--muted)}
 button.quiet:hover{background:none;color:var(--fg)}
