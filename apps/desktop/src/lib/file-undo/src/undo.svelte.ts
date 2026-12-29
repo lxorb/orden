@@ -65,8 +65,7 @@ export type FileStep =
         undid?: { before: string; after: string }
       }[]
     }
-  | { kind: 'import'; paths: string[]; wrote: Record<string, string[]> }
-  | ({ kind: 'copy' } & Copied)
+  | ({ kind: 'copy' | 'import' } & Copied)
   | {
       kind: 'archive' | 'unarchive'
       root: string

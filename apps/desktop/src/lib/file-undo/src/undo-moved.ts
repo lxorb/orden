@@ -58,9 +58,6 @@ export function rewritten(action: FileAction, from: string, to: string) {
       for (const note of action.notes) note.path = at(note.path)
       break
     case 'import':
-      action.paths = action.paths.map(at)
-      action.wrote = Object.fromEntries(Object.entries(action.wrote).map(([path, hash]) => [at(path), hash]))
-      break
     case 'copy':
       action.path = at(action.path)
       if (action.from !== undefined) action.from = at(action.from)

@@ -3253,9 +3253,6 @@ class Workspace {
       }
     })
   }
-  takeBack(action: Extract<FileAction, { kind: 'import' }>): Promise<void> {
-    return this.undone.turn(async () => (await import('./undoing')).takeBack(this, action))
-  }
   private foresee(action: FileAction | undefined): (() => void)[] {
     const tree = this.diskTree
     if (!action || !tree) return []

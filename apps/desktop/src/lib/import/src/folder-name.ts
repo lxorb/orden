@@ -7,7 +7,6 @@ import { pickedFolder } from './sources'
 
 const MACHINE_MADE = /^(applejournalentries|export|takeout|backup|notion|graph|roam|logseq|keep|archive)(?:[\s_-]+|$)/i
 export function folderNameFor(picked: readonly PickedFile[], format: FormatId): string {
-  if (format === 'todoist') return folderOfFormat(format)
   const first = picked[0]
   const named = pickedFolder(picked) ?? (picked.length === 1 && first ? stemOf(first.name) : '')
   const stripped = (format === 'obsidian' ? named : named.replace(MACHINE_MADE, '')).trim()

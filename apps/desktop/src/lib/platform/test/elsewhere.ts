@@ -23,7 +23,6 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'chatgpt_keep',
     'chatgpt_sign_out',
     'crash_report_done',
-    'delete_folder',
     'dictation_local_remove',
     'extensions_remove',
     'extensions_update',

@@ -1,893 +1,285 @@
-import { SpaceRoles } from '../../../../test/roles'
+import 'fake-indexeddb/auto'
 import { type NoteIndex, resolveFile, resolveNote, resolveRelative } from '@orden/editor'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { freshAnswer } from '../../../../test/disk'
-import { freshOf, withTook } from '../../../../test/look'
-import type { ImportPlan, Planned } from './plan'
-const readOnly = new SpaceRoles()
+import { SpaceRoles } from '../../../../test/roles'
+import type { Planned } from './plan'
 
-const wrote: { command: string; path: string }[] = []
-let refusing: string | null = null
-let timeless: string | null = null
-const recorded: unknown[] = []
-const said = new Map<string, string>()
-const onDisk = new Set<string>()
-const kept = new Map<string, Uint8Array>()
-const listed = new Map<string, string[]>()
-const timed: Record<string, unknown>[] = []
-const disk = { folds: false, native: false }
-const asDisk = (path: string) =>
-  disk.folds ? path.normalize('NFC').toLowerCase().replaceAll('\u03c2', '\u03c3') : path
-const held = (path: string) => [...said.keys(), ...onDisk].find((one) => asDisk(one) === asDisk(path)) ?? null
+const { desk, disk, emptied, put, under, words } = await import('../test/disk')
 vi.mock('../../platform/src/tauri', () => ({
-  invoke: withTook((command: string, args: Record<string, unknown>) => {
-    if (command === 'file_stamp') {
-      return Promise.resolve(onDisk.has(String(args.path)) ? { modified: 1, len: 1 } : null)
-    }
-    if (command === 'path_exists') return Promise.resolve(onDisk.has(String(args.path)) || kept.has(String(args.path)))
-    if (command === 'read_file') {
-      const bytes = kept.get(String(args.path))
-      return bytes ? Promise.resolve(bytes.slice().buffer) : Promise.reject(new Error('nothing there'))
-    }
-    if ((command === 'read_note' || command === 'read_asset') && onDisk.has(String(args.path))) {
-      return Promise.resolve('')
-    }
-    if (command === 'read_note' || command === 'read_asset') {
-      return Promise.reject(new Error('nothing there'))
-    }
-    if (command === 'read_tree') {
-      const root = String(args.root)
-      const paths = listed.get(root) ?? []
-      return Promise.resolve({
-        children: paths.map((path) => ({ path: `${root}/${path}`, is_dir: false, children: [] })),
-      })
-    }
-    if (args.path === refusing) return Promise.reject(new Error('the disk is full'))
-    if (command === 'write_note' && freshOf(args) !== undefined) {
-      const wanted = String(args.path)
-      let name = wanted
-      for (let number = 2; held(name) !== null; number += 1) name = wanted.replace(/(\.[^./]*)$/, ` ${number}$1`)
-      said.set(name, String(args.content))
-      kept.set(name, new TextEncoder().encode(String(args.content)))
-      wrote.push({ command, path: name })
-      return Promise.resolve(name.slice(name.lastIndexOf('/') + 1))
-    }
-    if (command === 'write_note') said.set(held(String(args.path)) ?? String(args.path), String(args.content))
-    if (command === 'set_file_times' && args.path === timeless) return Promise.reject(new Error('read-only'))
-    if (command === 'set_file_times') timed.push(args)
-    wrote.push({ command, path: String(args.path) })
-    if (command === 'write_bytes' && freshOf(args) !== undefined) {
-      kept.set(String(args.path), args.bytes as Uint8Array)
-      return Promise.resolve(freshAnswer(args))
-    }
-    return Promise.resolve()
-  }),
+  invoke: (command: string, args: Record<string, unknown>) => disk.invoke(command, args),
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
-  get isNative() {
-    return disk.native
-  },
+  isNative: false,
   platform: () => 'linux',
 }))
-const came: string[] = []
-const described: [string, unknown][] = []
-vi.mock('../../workspace/src/api', () => ({
-  workspace: {
-    activeSpace: { root: '/Space' },
-    files: [],
-    undone: { record: (action: unknown) => void recorded.push(action) },
-    pageNoteForPdf: (path: string) => {
-      const note = path.replace(/\.pdf$/, '.pages')
-      kept.set(note, new TextEncoder().encode('{}'))
-      kept.set(`${note}.pdf`, kept.get(path) ?? new Uint8Array())
-      kept.delete(path)
-      return Promise.resolve(note)
-    },
-    itemMeta: { set: (path: string, patch: unknown) => void described.push([path, patch]) },
-    loadTree: () => Promise.resolve(),
-    fileCame: (path: string) => {
-      came.push(path)
-      return Promise.resolve()
-    },
-  },
-}))
-const heard: string[] = []
-vi.mock('../../link-index/src/api', () => ({
-  links: {
-    noteSaved: (path: string) => void heard.push(`saved ${path}`),
-    cameBack: (path: string) => void heard.push(`came back ${path}`),
-  },
-}))
+vi.mock('../../workspace/src/api', () => ({ workspace: desk }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
-const { applyImport, restamped } = await import('./apply')
-const { sha256 } = await import('../../platform/src/bytes')
-beforeEach(() => {
-  disk.folds = false
-  disk.native = false
-  wrote.length = 0
-  heard.length = 0
-  recorded.length = 0
-  refusing = null
-  timeless = null
+const { importFolder, placedIn } = await import('./apply')
+const readOnly = new SpaceRoles()
+beforeEach(async () => {
+  await emptied()
   readOnly.clear()
-  onDisk.clear()
-  kept.clear()
-  listed.clear()
-  said.clear()
-  described.length = 0
-  timed.length = 0
+  desk.recorded.length = desk.came.length = 0
+  desk.pageNoteForPdf.mockClear()
+  await put('/Space/Mine.md', 'mine')
 })
-const pathsOf = (landed: readonly { path: string }[]) => landed.map((one) => one.path)
-const planOf = (files: Planned[]): ImportPlan => ({ format: 'markdown', files, lost: [] })
 const note = (path: string, text: string): Planned => ({ kind: 'note', path, text })
-const file = (path: string): Planned => ({ kind: 'file', path, bytes: async () => Uint8Array.from([1]) })
+const file = (path: string, body = 'x'): Planned => ({
+  kind: 'file',
+  path,
+  bytes: async () => new TextEncoder().encode(body),
+})
+const asIs = (path: string) => path
+const placed = (files: Planned[], there: string[] = [], named = asIs) => placedIn(files, 'Vault', there, named)
 function textAt(files: readonly Planned[], path: string): string {
   const found = files.find((one) => one.path === path)
   if (found?.kind !== 'note') throw new Error(`no note at ${path}`)
   return found.text
 }
-describe('where an import lands', () => {
-  test('is inside the folder it was given', () => {
-    const stamped = restamped(planOf([note('A.md', '# A'), file('assets/x.png')]), new Set(), 'In')
-    expect(stamped.map((one) => one.path)).toEqual(['In/A.md', 'In/assets/x.png'])
-  })
-  test('is the space itself when no folder was named', () => {
-    const stamped = restamped(planOf([note('A.md', '# A')]), new Set(), '')
-    expect(stamped[0]?.path).toBe('A.md')
-  })
-  test('has a wikilink written from the top of the vault name its note from the top of the space', () => {
-    const plan = planOf([
-      note('Projects/Plan.md', '# P'),
-      file('Trips/Map.png'),
-      note('Home.md', 'See [[/Projects/Plan]], [[/Projects/Plan#Goals|goals]] and ![[/Trips/Map.png]].'),
+async function wordsOf(files: readonly Planned[], path: string): Promise<string> {
+  const found = files.find((one) => one.path === path)
+  return found?.kind === 'file' ? new TextDecoder().decode(await found.bytes()) : ''
+}
+describe('an import', () => {
+  const told = () => ({ failed: [] as string[], onFailed: vi.fn() })
+  test('comes whole into a new folder, with its times, as one thing to undo, and links reach their notes in it', async () => {
+    const times = { modified: 1_600_000_000_000, created: 1_500_000_000_000 }
+    const files = [
+      { ...note('Sub/Plan.md', '# Plan\n\nWords\n'), times },
+      note('Home.md', 'See [[/Sub/Plan]].'),
+      file('Sub/map.png'),
+    ]
+    expect(await importFolder(files, '/Space', 'Notion', told())).toBe('/Space/Notion')
+    expect(await under('/Space')).toEqual([
+      '/Space/Mine.md',
+      '/Space/Notion/Home.md',
+      '/Space/Notion/Sub/Plan.md',
+      '/Space/Notion/Sub/map.png',
     ])
-    expect(textAt(restamped(plan, new Set(), 'Inbox'), 'Inbox/Home.md')).toBe(
-      'See [[/Inbox/Projects/Plan]], [[/Inbox/Projects/Plan#Goals|goals]] and ![[/Inbox/Trips/Map.png]].',
-    )
-    expect(textAt(restamped(plan, new Set(['inbox/projects/plan.md']), 'Inbox'), 'Inbox/Home.md')).toBe(
-      'See [[/Inbox/Projects/Plan 2]], [[/Inbox/Projects/Plan 2#Goals|goals]] and ![[/Inbox/Trips/Map.png]].',
-    )
+    expect(await words('/Space/Notion/Sub/Plan.md')).toBe('Words\n')
+    expect(await words('/Space/Notion/Home.md')).toBe('See [[/Notion/Sub/Plan]].')
+    expect(await disk.invoke('file_stamp', { path: '/Space/Notion/Sub/Plan.md' })).toMatchObject(times)
+    expect(desk.recorded).toEqual([{ kind: 'import', path: '/Space/Notion', folder: true }])
+    expect(desk.came).toEqual(['folder /Space/Notion'])
+  })
+  test('made again comes into a folder of its own and leaves the first one as it is', async () => {
+    await importFolder([note('A.md', 'one')], '/Space', 'Notion', told())
+    await put('/Space/Notion/A.md', 'one, and more')
+    expect(await importFolder([note('A.md', 'one')], '/Space', 'Notion', told())).toBe('/Space/Notion 2')
+    expect(await words('/Space/Notion/A.md')).toBe('one, and more')
+    expect(await words('/Space/Notion 2/A.md')).toBe('one')
+  })
+  test('turns a paper that is pages to write on into a notebook where it landed', async () => {
+    await importFolder([{ ...file('Lecture.pdf'), kind: 'file', pages: true } as Planned], '/Space', 'Papers', told())
+    expect(desk.pageNoteForPdf.mock.calls).toEqual([['/Space/Papers/Lecture.pdf']])
+  })
+  const three = [note('A.md', 'a'), file('b.png'), note('C.md', 'c')]
+  test.each([1, 2, 3])('stopped after %i of its files leaves the space as it was', async (most) => {
+    let landed = 0
+    const seen: unknown[] = []
+    const stopping = {
+      onLanded: () => (landed += 1),
+      onFailed: vi.fn(),
+      stopped: () => landed === most,
+    }
+    disk.before = async (command) => {
+      if (command.startsWith('write_')) seen.push(await disk.there('/Space/Notion'))
+    }
+    expect(await importFolder(three, '/Space', 'Notion', stopping)).toBeNull()
+    expect(landed).toBe(most)
+    expect(seen).toEqual(Array.from({ length: most }, () => false))
+    expect(await under('/Space')).toEqual(['/Space/Mine.md'])
+    expect([desk.recorded, desk.came]).toEqual([[], []])
+  })
+  test('that cannot take its place leaves the space as it was', async () => {
+    disk.before = (command) => {
+      if (command === 'rename_note') throw new Error('the disk is full')
+    }
+    await expect(importFolder(three, '/Space', 'Notion', told())).rejects.toThrow('the disk is full')
+    expect(await under('/Space')).toEqual(['/Space/Mine.md'])
+    expect(desk.recorded).toEqual([])
+  })
+  test('after one that was killed midway holds nothing of it', async () => {
+    await put('/Space/.import.orden.tmp/Half.md', 'half')
+    await importFolder([note('A.md', 'a')], '/Space', 'Notion', told())
+    expect(await under('/Space')).toEqual(['/Space/Mine.md', '/Space/Notion/A.md'])
+  })
+  test('names the file that failed and brings the rest, and with none brought makes no folder', async () => {
+    const telling = told()
+    disk.before = (command, args) => {
+      if (command === 'write_bytes' && String(args.path).endsWith('b.png')) throw new Error('disk full')
+    }
+    await importFolder(three, '/Space', 'Notion', telling)
+    expect(telling.onFailed.mock.calls).toEqual([[{ path: 'b.png', why: 'Disk full' }]])
+    expect(await under('/Space/Notion')).toEqual(['/Space/Notion/A.md', '/Space/Notion/C.md'])
+    await expect(importFolder([file('b.png')], '/Space', 'Other', telling)).rejects.toThrow('could not be written')
+    expect((await under('/Space')).filter((path) => !path.startsWith('/Space/Notion/'))).toEqual(['/Space/Mine.md'])
+  })
+  test.each(['../../outside.md', '../Mine.md', 'C:/Windows/hosts'])(
+    'holding %s, a path outside its folder, is refused before anything is written',
+    async (path) => {
+      const wrote: string[] = []
+      disk.before = (command) => {
+        if (command.startsWith('write_')) wrote.push(command)
+      }
+      await expect(
+        importFolder([note('Plan.md', 'x'), note(path, 'not yours')], '/Space', 'Notion', told()),
+      ).rejects.toThrow(/outside its folder/)
+      expect(wrote).toEqual([])
+      expect(await under('/Space')).toEqual(['/Space/Mine.md'])
+    },
+  )
+  test('into a space shared to be read is refused before anything is written', async () => {
+    readOnly.add('/Space')
+    await expect(importFolder(three, '/Space', 'Notion', told())).rejects.toThrow('could not be written')
+    expect(await under('/Space')).toEqual(['/Space/Mine.md'])
   })
 })
-describe('a name that is already taken', () => {
-  test('steps aside rather than writing over what is there', () => {
-    const taken = new Set(['a.md'])
-    const stamped = restamped(planOf([note('A.md', '# A')]), taken, '')
-    expect(stamped[0]?.path).toBe('A 2.md')
+describe('a name the disk will not hold as it is', () => {
+  const named = (path: string) =>
+    path
+      .split('/')
+      .map((part) => part.replace(/^(kit|s|con)(?=\.|$)/i, '_$1'))
+      .join('/')
+  test.each([
+    ['by name', 'Kit.md', '[[Kit]], [[kit|the kit]]', '[[_Kit]], [[_Kit|the kit]]'],
+    ['in a table', 'Kit.md', '| a |\n| --- |\n| [[Kit\\|k]] |', '| a |\n| --- |\n| [[_Kit\\|k]] |'],
+    ['to a picture', 'a/s.png', '![](a/s.png "The view")', '![](a/_s.png "The view")'],
+    ['as a reference', 'a/s.png', '![s][s]\n\n[s]: a/s.png\n', '![s][s]\n\n[s]: a/_s.png\n'],
+    ['but words and code are not links', 'Kit.md', '\\[[Kit]] `[[Kit]]` [[Kit]]', '\\[[Kit]] `[[Kit]]` [[_Kit]]'],
+    ['through a folder', 'Con/Buy.md', '[[Con/Buy]]', '[[Vault/_Con/Buy]]'],
+  ])('changes, and the links follow it: %s', (_, path, said, landed) => {
+    const out = placed([note('T.md', said), path.endsWith('.md') ? note(path, '# N') : file(path)], [], named)
+    expect(out[1]?.path).toBe(named(path))
+    expect(textAt(out, 'T.md')).toBe(landed)
   })
-  test.each<[what: string, taken: string, files: string, at: string, words: string, landed: string, folder?: string]>([
-    ['by name', 'kit.md', 'Kit.md', 'T.md', '[[Kit]], [[Kit|the kit]]', '[[Kit 2]], [[Kit 2|the kit]]'],
-    ['in another case', 'kit.md', 'Kit.md', 'T.md', 'Pack the [[kit]].', 'Pack the [[Kit 2]].'],
-    ['in a table', 'kit.md', 'Kit.md', 'T.md', '| a |\n| --- |\n| [[Kit\\|k]] |', '| a |\n| --- |\n| [[Kit 2\\|k]] |'],
-    ['to a web shortcut', 'docs.url', 'Docs.url', 'T.md', '[[Docs.url]], [[Docs]]', '[[Docs 2.url]], [[Docs 2]]'],
-    ['to a shortcut beside a note', 'In/Docs.md', 'Docs.url', 'T.md', '[[Docs]]', '[[/In/Docs.url|Docs]]', 'In'],
-    ['to a picture', 'a/s.png', 'a/s.png', 'T.md', '![](a/s.png "The view")', '![](a/s%202.png "The view")'],
-    ['to a picture, from a folder', 'a/s.png', 'a/s.png', 'D/T.md', '![](../a/s.png)', '![](../a/s%202.png)'],
-    [
-      'to a picture, by its size',
-      'p.png',
-      'p.png',
-      'T.md',
-      '![[p.png]], ![[p.png|300]]',
-      '![[p 2.png]], ![[p 2.png|300]]',
-    ],
-    ['to a picture with brackets', 's (1).png', 'S (1).png', 'T.md', '![](S%20(1).png)', '![](S%20%281%29%202.png)'],
-    ['as a reference', 'a/s.png', 'a/s.png', 'T.md', '![s][s]\n\n[s]: a/s.png\n', '![s][s]\n\n[s]: a/s%202.png\n'],
-    ['to a page of a PDF', 'p.pdf', 'P.pdf', 'T.md', '[page 3](P.pdf#page=3)', '[page 3](P%202.pdf#page=3)'],
-    ['from the top', 'p/a.md', 'P/A.md', 'N/T.md', '[p](P/A.md), [q](/P/A.md)', '[p](P/A%202.md), [q](/P/A%202.md)'],
-    ['but words are words', 'p.md', 'P.md', 'T.md', '\\[[P]] links [[P]].', '\\[[P]] links [[P 2]].'],
-    [
-      'but code is code',
-      'p.md',
-      'P.md',
-      'T.md',
-      '`[[P]]` [[P]]\n\n```\n[[P]]\n```',
-      '`[[P]]` [[P 2]]\n\n```\n[[P]]\n```',
-    ],
-    ['by its folder', 'in/p/a.md', 'A.md|P/A.md', 'T.md', '[[P/A]]', '[[In/P/A 2]]', 'In'],
-    ['but not to a namesake', 'in/p/a.md', 'A.md|P/A.md', 'T.md', 'Start with [[A]].', 'Start with [[A]].', 'In'],
-    ['nor to nothing', '', '', 'T.md', 'See [[/Else/A]].', 'See [[/Else/A]].', 'In'],
-    [
-      'through a folder that steps aside',
-      'tasks.md',
-      'Tasks.md|Tasks/Buy.md|Tasks/Sub/Deep.md',
-      'T.md',
-      '[[Tasks/Buy]], [[tasks/Sub/Deep|deep]], [[Sub/Deep]]',
-      '[[Tasks 2/Buy]], [[Tasks 2/Sub/Deep|deep]], [[Sub/Deep]]',
-    ],
-  ])('a link follows it: %s', (_, taken, files, at, words, landed, folder = '') => {
-    const beside = files.split('|').filter(Boolean)
-    const brought = beside.map((path) => (path.endsWith('.md') ? note(path, '# N') : file(path)))
-    const stamped = restamped(planOf([note(at, words), ...brought]), new Set([taken]), folder)
-    expect(textAt(stamped, folder ? `${folder}/${at}` : at)).toBe(landed)
-  })
-  test('a canvas card follows the note it shows', async () => {
-    const board = '{"nodes":[{"id":"a","type":"file","file":"Plan.md"}],"edges":[]}'
-    const stamped = restamped(
-      planOf([
-        note('Plan.md', '# Plan'),
-        { kind: 'file', path: 'Board.canvas', bytes: async () => new TextEncoder().encode(board) },
-      ]),
-      new Set(['plan.md']),
-      '',
-    )
-    const canvas = stamped.find((one) => one.path === 'Board.canvas')
-    expect(canvas?.kind === 'file' && new TextDecoder().decode(await canvas.bytes())).toBe(
-      board.replace('Plan.md', 'Plan 2.md'),
-    )
-  })
-  test('a canvas landed in a folder still shows the notes and pictures it showed', async () => {
-    const board = JSON.stringify({
-      nodes: [
-        { id: 'a', type: 'file', file: 'Plan.md' },
-        { id: 'b', type: 'file', file: 'Trips/Map.png' },
-        { id: 'c', type: 'group', label: 'G', background: 'Trips/Map.png' },
-        { id: 'd', type: 'file', file: 'https://example.com/a.png' },
+  test('changes, and a canvas and a base follow it', async () => {
+    const board = '{"nodes":[{"id":"a","type":"file","file":"Con/Plan.md"}],"edges":[]}'
+    const out = placed(
+      [
+        note('Con/Plan.md', 'x'),
+        file('Board.canvas', board),
+        file('All.base', 'filters: file.inFolder("Con")\n'),
+        note('Home.md', '```base\nfilters: file.inFolder("Con")\n```\n'),
       ],
-      edges: [],
-    })
-    const stamped = restamped(
-      planOf([
-        note('Plan.md', '# Plan'),
-        file('Trips/Map.png'),
-        { kind: 'file', path: 'Boards/Board.canvas', bytes: async () => new TextEncoder().encode(board) },
-      ]),
-      new Set(['vault/plan.md']),
-      'Vault',
+      [],
+      named,
     )
-    const canvas = stamped.find((one) => one.path === 'Vault/Boards/Board.canvas')
-    expect(JSON.parse(canvas?.kind === 'file' ? new TextDecoder().decode(await canvas.bytes()) : '{}')).toEqual({
-      nodes: [
-        { id: 'a', type: 'file', file: 'Vault/Plan 2.md' },
-        { id: 'b', type: 'file', file: 'Vault/Trips/Map.png' },
-        { id: 'c', type: 'group', label: 'G', background: 'Vault/Trips/Map.png' },
-        { id: 'd', type: 'file', file: 'https://example.com/a.png' },
-      ],
-      edges: [],
-    })
+    expect(await wordsOf(out, 'Board.canvas')).toBe(board.replace('Con/', 'Vault/_Con/'))
+    expect(await wordsOf(out, 'All.base')).toBe('filters: file.inFolder("Vault/_Con")\n')
+    expect(textAt(out, 'Home.md')).toBe('```base\nfilters: file.inFolder("Vault/_Con")\n```\n')
   })
-  test('a base landed in a folder still filters the folders it filtered', async () => {
-    const base = [
-      'filters:',
-      '  and:',
-      '    - file.inFolder("Projects")',
-      '    - file.folder != "Projects/Old"',
-      'views:',
-      '  - type: table',
-      '    name: Mine',
-      '    filters: file.path.startsWith("Projects/Mine") && status == "Projects"',
-      '',
-    ].join('\n')
-    const stamped = restamped(
-      planOf([
-        note('Projects/Plan.md', '# Plan'),
-        { kind: 'file', path: 'Projects.base', bytes: async () => new TextEncoder().encode(base) },
-      ]),
-      new Set(),
-      'Vault',
-    )
-    const landed = stamped.find((one) => one.path === 'Vault/Projects.base')
-    expect(landed?.kind === 'file' && new TextDecoder().decode(await landed.bytes())).toBe(
-      base
-        .replace('"Projects")', '"Vault/Projects")')
-        .replace('"Projects/Old"', '"Vault/Projects/Old"')
-        .replace('"Projects/Mine"', '"Vault/Projects/Mine"'),
+})
+describe('two files of one import', () => {
+  test('that differ only in case or accents each keep a place, and a notebook stays with its paper', () => {
+    const paths = (...given: string[]) => placed(given.map((path) => file(path))).map((one) => one.path)
+    expect(paths('A.md', 'a.md')).toEqual(['A.md', 'a 2.md'])
+    expect(paths('Caf\u00e9.md', 'Cafe\u0301.md')).toEqual(['Caf\u00e9.md', 'Cafe\u0301 2.md'])
+    expect(paths('R.pages', 'r.pages.pdf', 'r.pages')).toEqual(['R.pages', 'r 2.pages.pdf', 'r 2.pages'])
+  })
+})
+describe('what is written from the top of the vault', () => {
+  test('a wikilink names its note from the top of the space, and one to nothing stays', () => {
+    const out = placed([
+      note('Projects/Plan.md', 'x'),
+      file('Trips/Map.png'),
+      note('Home.md', '[[/Projects/Plan]], [[/Projects/Plan#Goals|goals]], ![[/Trips/Map.png]], [[/Else/A]]'),
+    ])
+    expect(textAt(out, 'Home.md')).toBe(
+      '[[/Vault/Projects/Plan]], [[/Vault/Projects/Plan#Goals|goals]], ![[/Vault/Trips/Map.png]], [[/Else/A]]',
     )
   })
-  test('a base drawn in a note landed in a folder still filters the folders it filtered', () => {
-    const said = (folder: string) =>
-      `# Home\n\n\`\`\`base\nfilters: file.inFolder("${folder}")\n\`\`\`\n\n    file.inFolder("Projects")\n`
-    const stamped = restamped(planOf([note('Home.md', said('Projects'))]), new Set(), 'Vault')
-    expect(textAt(stamped, 'Vault/Home.md')).toBe(said('Vault/Projects'))
+  test('a canvas still shows the notes and pictures it showed', async () => {
+    const board = (at: string) =>
+      JSON.stringify({
+        nodes: [
+          { id: 'a', type: 'file', file: `${at}Plan.md` },
+          { id: 'c', type: 'group', label: 'G', background: `${at}Trips/Map.png` },
+          { id: 'd', type: 'file', file: 'https://example.com/a.png' },
+        ],
+        edges: [],
+      })
+    const out = placed([note('Plan.md', 'x'), file('Trips/Map.png'), file('Boards/B.canvas', board(''))])
+    expect(JSON.parse(await wordsOf(out, 'Boards/B.canvas'))).toEqual(JSON.parse(board('Vault/')))
+  })
+  test('a base still filters the folders it filtered, in a file or drawn in a note', async () => {
+    const base = (at: string) =>
+      `filters:\n  and:\n    - file.inFolder("${at}Projects")\n    - file.folder != "${at}Projects/Old"\n    - status == "Projects"\n`
+    const drawn = (at: string) => `Words\n\n\`\`\`base\n${base(at)}\`\`\`\n\n    file.inFolder("Projects")\n`
+    const crlf = (at: string) => `Words\r\n\r\n\`\`\`base\r\nfilters: file.inFolder("${at}Projects")\r\n\`\`\`\r\n`
+    const files = [file('P.base', base('')), note('Home.md', drawn('')), note('Win.md', crlf(''))]
+    const out = placed([note('Projects/Plan.md', 'x'), ...files])
+    expect(await wordsOf(out, 'P.base')).toBe(base('Vault/'))
+    expect(textAt(out, 'Home.md')).toBe(drawn('Vault/'))
+    expect(textAt(out, 'Win.md')).toBe(crlf('Vault/'))
   })
   test.each([
     ['shown as code', '````md\n```base\nfilters: file.inFolder("Projects")\n```\n````\n'],
     ['in an item of a list', '- ```base\n  filters: file.inFolder("Projects")\n  ```\n'],
   ])('a base %s in a note is left as it was written', (_, said) => {
-    const stamped = restamped(planOf([note('Home.md', said)]), new Set(), 'Vault')
-    expect(textAt(stamped, 'Vault/Home.md')).toBe(said)
+    expect(textAt(placed([note('Home.md', said)]), 'Home.md')).toBe(said)
   })
-  test('a base drawn in a note written with Windows line ends still filters the folders it filtered', async () => {
-    const said = (folder: string) => `# Home\r\n\r\n\`\`\`base\r\nfilters: file.inFolder("${folder}")\r\n\`\`\`\r\n`
-    const files = await vaultLanded([], ['Home.md', said('Projects')])
-    expect(textAt(files, 'Inbox/Home.md')).toBe(said('Inbox/Projects'))
-  })
-  test('a folder note and its folder step aside together', () => {
-    const base = '```base\nfilters:\n  and:\n    - file.folder + ".md" == this.file.path\n```\n'
-    const stamped = restamped(
-      planOf([
-        note('Home.md', 'See [[Tasks]] and [[Buy milk]].'),
-        note('Tasks/Buy milk.md', '# Buy milk'),
-        note('Tasks.md', base),
-        note('Tasks/Sub.md', '# Sub'),
-        note('Tasks/Sub/Deep.md', '# Deep'),
-      ]),
-      new Set(['tasks.md', 'tasks/buy milk.md']),
-      '',
-    )
-    expect(stamped.map((one) => one.path)).toEqual([
-      'Home.md',
-      'Tasks 2/Buy milk.md',
-      'Tasks 2.md',
-      'Tasks 2/Sub.md',
-      'Tasks 2/Sub/Deep.md',
-    ])
-    expect(textAt(stamped, 'Home.md')).toBe('See [[Tasks 2]] and [[Buy milk]].')
-  })
-  test('a base that filters a folder follows the folder when it steps aside', async () => {
-    const base = (folder: string) =>
-      `filters:\n  or:\n    - file.inFolder("${folder}")\n    - file.path.startsWith("${folder}/Sub/")\n    - file.inFolder("Other")\n`
-    const drawn = (folder: string) => `# Home\n\n\`\`\`base\n${base(folder)}\`\`\`\n`
-    for (const [folder, taken] of [
-      ['', 'tasks.md'],
-      ['In', 'in/tasks.md'],
-    ] as const) {
-      const stamped = restamped(
-        planOf([
-          note('Tasks.md', '# T'),
-          note('Tasks/Buy milk.md', '# B'),
-          note('Home.md', drawn('Tasks')),
-          { kind: 'file', path: 'Tasks.base', bytes: async () => new TextEncoder().encode(base('Tasks')) },
-        ]),
-        new Set([taken]),
-        folder,
-      )
-      const inside = (path: string) => (folder ? `${folder}/${path}` : path)
-      const landed = stamped.find((one) => one.path === inside('Tasks.base'))
-      const other = (text: string) => (folder ? text.replace('"Other"', `"${folder}/Other"`) : text)
-      expect(stamped.map((one) => one.path)).toContain(inside('Tasks 2/Buy milk.md'))
-      expect(landed?.kind === 'file' && new TextDecoder().decode(await landed.bytes())).toBe(
-        other(base(inside('Tasks 2'))),
-      )
-      expect(textAt(stamped, inside('Home.md'))).toBe(other(drawn(inside('Tasks 2'))))
+})
+describe('a link by name', () => {
+  function reached(files: Planned[], from: string, there: string[] = []) {
+    const out = placed(files, there)
+    const paths = [...there, ...out.map((one) => `Vault/${one.path}`)]
+    const ref = (path: string) => ({
+      path,
+      name: (path.split('/').pop() ?? path).replace(/\.md$/, ''),
+      headings: [],
+      blocks: [],
+      aliases: [],
+    })
+    const index: NoteIndex = {
+      notes: paths.filter((path) => /\.(md|url)$/.test(path)).map(ref),
+      files: paths.filter((path) => !/\.(md|url)$/.test(path)),
+      path: `Vault/${from}`,
+      read: () => Promise.resolve(null),
     }
-  })
-  test('a folder the space already fills moves its folder note aside with it', () => {
-    const stamped = restamped(
-      planOf([note('Tasks.md', '# Tasks'), note('Tasks/Buy milk.md', '# Buy milk')]),
-      new Set(['tasks/old.md']),
-      'In',
-    )
-    expect(stamped.map((one) => one.path)).toEqual(['In/Tasks.md', 'In/Tasks/Buy milk.md'])
-    const filled = restamped(
-      planOf([note('Tasks.md', '# Tasks'), note('Tasks/Buy milk.md', '# Buy milk')]),
-      new Set(['tasks/old.md']),
-      '',
-    )
-    expect(filled.map((one) => one.path)).toEqual(['Tasks 2.md', 'Tasks 2/Buy milk.md'])
-  })
-  test('two of the import1s own notes cannot land on one name', () => {
-    const taken = new Set(['a.md', 'a 2.md'])
-    const stamped = restamped(planOf([note('A.md', 'one'), note('A.md', 'two')]), taken, '')
-    expect(stamped.map((one) => one.path)).toEqual(['A 3.md', 'A 4.md'])
-  })
-  test('a folder that takes the case of its folder note is named in that case by the links into it', () => {
-    const plan = planOf([note('plan.md', 'x'), note('Home.md', '![p](Plan/a.png)'), file('Plan/a.png')])
-    const [, home, picture] = restamped(plan, new Set(), '')
-    expect(picture?.path).toBe('plan/a.png')
-    expect(home).toMatchObject({ text: '![p](plan/a.png)' })
-  })
-  test('counts as taken whatever the case of the name', () => {
-    const stamped = restamped(planOf([note('Plan.md', 'x')]), new Set(['PLAN.MD']), '')
-    expect(stamped[0]?.path).toBe('Plan 2.md')
-  })
-  test('counts as taken however its accents are composed', () => {
-    const decomposed = 'Cafe\u0301.md'
-    const stamped = restamped(planOf([note(decomposed, 'x')]), new Set(['caf\u00e9.md']), '')
-    expect(stamped[0]?.path).toBe('Cafe\u0301 2.md')
-  })
-})
-async function vaultLanded(taken: string[], ...files: [string, string?][]): Promise<Planned[]> {
-  const { readAs } = await import('./read')
-  const { sourceOf } = await import('./sources')
-  const sources = [...files, ['.obsidian/app.json', '{}'] as const].map(([path, body]) =>
-    sourceOf(path, new TextEncoder().encode(body ?? 'x')),
-  )
-  return restamped(await readAs('obsidian', sources), new Set(taken), 'Inbox')
-}
-describe('a vault landed beside notes of the same name', () => {
-  test('has a link written from the top of the vault still name its note from the top of the space', async () => {
-    for (const format of ['absolute', 'shortest'] as const) {
-      const files = await vaultLanded(
-        ['inbox/projects/plan.md'],
-        ['.obsidian/app.json', JSON.stringify({ useMarkdownLinks: true, newLinkFormat: format })],
-        ['Projects/Plan.md', '# The project plan'],
-        ['Areas/Plan.md', '# The area plan'],
-        ['Notes/Near.md', '# Near'],
-        ['Notes/Sub/Day.md', 'See [[Projects/Plan]], [[Near]] and [x](../Near.md).\n\n[r]: /Notes/Near.md\n'],
-      )
-      expect(textAt(files, 'Inbox/Notes/Sub/Day.md')).toBe(
-        format === 'absolute'
-          ? 'See [Projects/Plan](Inbox/Projects/Plan%202.md), [Near](Inbox/Notes/Near.md) and [x](Inbox/Notes/Near.md).\n\n[r]: /Inbox/Notes/Near.md\n'
-          : 'See [Projects/Plan](Inbox/Projects/Plan%202.md), [Near](Near.md) and [x](Near.md).\n\n[r]: /Inbox/Notes/Near.md\n',
-      )
-    }
-  })
-})
-function spaceIndex(notes: readonly string[], files: readonly string[], from: string): NoteIndex {
-  const ref = (path: string) => ({
-    path,
-    name: (path.split('/').pop() ?? path).replace(/\.md$/, ''),
-    headings: [],
-    blocks: [],
-    aliases: [],
-  })
-  return { notes: notes.map(ref), files, path: from, read: () => Promise.resolve(null) }
-}
-function targetsIn(text: string): string[] {
-  return [...text.matchAll(/\[\[([^\]|#]+)/g)].map((one) => one[1] ?? '')
-}
-describe('a vault landed in a folder of a space that holds notes of the same name', () => {
-  test('has a link by name reach the note it came with, not the namesake already there', async () => {
-    const files = await vaultLanded(
-      ['Ideas.md', 'cover.png'],
-      ['Ideas.md', '# v'],
-      ['cover.png'],
-      ['Daily/Day.md', 'See [[Ideas]], [[Ideas#Later]] and ![[cover.png]].'],
-    )
-    const landed = files.map((one) => one.path)
-    const index = spaceIndex(
-      ['Ideas.md', ...landed.filter((path) => path.endsWith('.md'))],
-      ['cover.png', ...landed.filter((path) => !path.endsWith('.md'))],
-      'Inbox/Daily/Day.md',
-    )
-    const [ideas, later, cover] = targetsIn(textAt(files, 'Inbox/Daily/Day.md'))
-    expect(resolveNote(index, ideas ?? '')?.path).toBe('Inbox/Ideas.md')
-    expect(resolveNote(index, later ?? '')?.path).toBe('Inbox/Ideas.md')
-    expect(resolveFile(index, cover ?? '', 'wikilink')).toBe('Inbox/cover.png')
-    expect(textAt(files, 'Inbox/Daily/Day.md')).toBe(
-      'See [[Inbox/Ideas|Ideas]], [[Inbox/Ideas#Later]] and ![[Inbox/cover.png]].\n',
-    )
-  })
-  test('has a picture by name reach the one it came with when the space holds one beside the link', async () => {
-    const files = await vaultLanded(['Inbox/Daily/cover.png'], ['A/cover.png'], ['Daily/Day.md', '![[cover.png]]'])
-    const landed = files.map((one) => one.path)
-    const index = spaceIndex(
-      landed.filter((path) => path.endsWith('.md')),
-      ['Inbox/Daily/cover.png', ...landed.filter((path) => !path.endsWith('.md'))],
-      'Inbox/Daily/Day.md',
-    )
-    const [cover] = targetsIn(textAt(files, 'Inbox/Daily/Day.md'))
-    expect(resolveFile(index, cover ?? '', 'wikilink')).toBe('Inbox/A/cover.png')
-  })
-  test('keeps a link by name that already reaches the note it came with', async () => {
-    const files = await vaultLanded(
-      ['Ideas.md', 'Archive/Old/Plan.md'],
-      ['Ideas.md', '# v'],
-      ['Plan.md', '# p'],
-      ['Day.md', 'See [[Ideas]] and [[Plan]].'],
-    )
-    expect(textAt(files, 'Inbox/Day.md')).toBe('See [[Ideas]] and [[Plan]].\n')
-  })
-  test('has a link in a table keep its cell when it names the note from the top', async () => {
-    const files = await vaultLanded(
-      ['Ideas.md'],
-      ['Ideas.md', '# v'],
-      ['Daily/Day.md', '| What |\n| --- |\n| [[Ideas]] |\n'],
-    )
-    expect(textAt(files, 'Inbox/Daily/Day.md')).toBe('| What |\n| --- |\n| [[Inbox/Ideas\\|Ideas]] |\n')
-  })
-  test('has a markdown link by name reach the note it came with, not a space note under the folder of the link', () => {
-    const out = restamped(
-      planOf([note('Daily/Note.md', 'See [the plan](Plan.md)'), note('Projects/Plan.md', '# Plan')]),
-      new Set(['Archive/Daily/Plan.md']),
-      '',
-    )
-    const text = textAt(out, 'Daily/Note.md')
-    const index = spaceIndex(['Archive/Daily/Plan.md', 'Daily/Note.md', 'Projects/Plan.md'], [], 'Daily/Note.md')
-    const target = decodeURIComponent(/\]\(<?([^)>]+)>?\)/.exec(text)?.[1] ?? '')
-    expect(resolveRelative(index, target)?.path).toBe('Projects/Plan.md')
-  })
-  test('has a markdown link to a file at the top of the vault reach it, not the namesake beside the link', () => {
-    const out = restamped(
-      planOf([
-        note('Plan.md', '# mine'),
-        file('cat.png'),
-        note('Daily/Day.md', 'See [the plan](Plan.md) and ![](cat.png).'),
-      ]),
-      new Set(['Daily/Plan.md', 'Daily/cat.png']),
-      '',
-    )
-    const text = textAt(out, 'Daily/Day.md')
-    const index = spaceIndex(['Plan.md', 'Daily/Plan.md', 'Daily/Day.md'], ['cat.png', 'Daily/cat.png'], 'Daily/Day.md')
-    const targets = [...text.matchAll(/\]\(<?([^)>]+)>?\)/g)].map((one) => decodeURIComponent(one[1] ?? ''))
-    expect(resolveRelative(index, targets[0] ?? '')?.path).toBe('Plan.md')
-    expect(resolveFile(index, targets[1] ?? '', 'markdown')).toBe('cat.png')
-  })
-  test('has a markdown link by name reach the note it came with, not the namesake at the top', () => {
-    const out = restamped(
-      planOf([
-        note('Projects/Plan.md', '# mine'),
-        file('Trips/cat 1.png'),
-        note('Daily/Day.md', 'See [the plan](Plan.md), ![](<cat 1.png>) and [Plan](Plan).\n\n[p]: Plan.md\n'),
-      ]),
-      new Set(['Plan.md', 'cat 1.png']),
-      'Inbox',
-    )
-    const text = textAt(out, 'Inbox/Daily/Day.md')
-    const index = spaceIndex(
-      ['Plan.md', 'Inbox/Projects/Plan.md', 'Inbox/Daily/Day.md'],
-      ['cat 1.png', 'Inbox/Trips/cat 1.png'],
-      'Inbox/Daily/Day.md',
-    )
-    const targets = [...text.matchAll(/\]\(<?([^)>]+)>?\)|\]: (\S+)/g)].map((one) =>
-      decodeURIComponent(one[1] ?? one[2] ?? ''),
-    )
-    expect(text).toBe(
-      'See [the plan](../Projects/Plan.md), ![](<../Trips/cat%201.png>) and [Plan](../Projects/Plan.md).\n\n[p]: ../Projects/Plan.md\n',
-    )
-    expect(resolveRelative(index, targets[0] ?? '')?.path).toBe('Inbox/Projects/Plan.md')
-    expect(resolveFile(index, targets[1] ?? '', 'markdown')).toBe('Inbox/Trips/cat 1.png')
-  })
-  test('keeps a markdown link by name that already reaches the note it came with', () => {
-    const out = restamped(
-      planOf([note('Projects/Plan.md', '# mine'), note('Daily/Day.md', 'See [it](Plan.md).')]),
-      new Set(['Archive/Old/Deep/Plan.md']),
-      'Inbox',
-    )
-    expect(textAt(out, 'Inbox/Daily/Day.md')).toBe('See [it](Plan.md).')
-  })
-  test('has a link by name reach the note it came with, not a web shortcut of that name', () => {
-    const out = restamped(
-      planOf([note('GitHub.md', '# mine'), note('Daily/Day.md', 'See [[GitHub]].')]),
-      new Set(['GitHub.url']),
-      'Vault',
-    )
-    const text = textAt(out, 'Vault/Daily/Day.md')
-    const index = spaceIndex(['GitHub.url', 'Vault/GitHub.md', 'Vault/Daily/Day.md'], [], 'Vault/Daily/Day.md')
-    expect(text).toBe('See [[Vault/GitHub|GitHub]].')
-    expect(resolveNote(index, targetsIn(text)[0] ?? '')?.path).toBe('Vault/GitHub.md')
-  })
-  test('names the note from the very top when even its path is held beside the link', () => {
-    const stamped = restamped(
-      planOf([note('Projects/Ideas.md', '# v'), note('Daily/Projects/Day.md', 'See [[Projects/Ideas]].')]),
-      new Set(['Daily/Projects/Ideas.md']),
-      '',
-    )
-    const index = spaceIndex(
-      ['Daily/Projects/Ideas.md', 'Projects/Ideas.md', 'Daily/Projects/Day.md'],
-      [],
-      'Daily/Projects/Day.md',
-    )
-    const text = textAt(stamped, 'Daily/Projects/Day.md')
-    expect(text).toBe('See [[/Projects/Ideas|Projects/Ideas]].')
-    expect(resolveNote(index, targetsIn(text)[0] ?? '')?.path).toBe('Projects/Ideas.md')
-  })
-})
-describe('a vault landed in a folder named like one of its own folders', () => {
-  const landedIn = (files: Planned[], folder: string, from: string, taken: string[] = []) => {
-    const out = restamped(planOf(files), new Set(taken), folder)
-    const paths = [...taken, ...out.map((one) => one.path)]
-    const index = spaceIndex(
-      paths.filter((path) => path.endsWith('.md')),
-      paths.filter((path) => !path.endsWith('.md')),
-      from,
-    )
-    return { text: textAt(out, from), index }
+    const text = textAt(out, from)
+    return [...text.matchAll(/!?\[\[([^\]|#]+)|\]\(<?([^)>]+)>?\)/g)].map(([whole, wiki, markdown]) => {
+      if (whole.startsWith('![[')) return resolveFile(index, wiki ?? '', 'wikilink')
+      if (wiki !== undefined) return resolveNote(index, wiki)?.path
+      const target = decodeURIComponent(markdown ?? '')
+      return resolveRelative(index, target)?.path ?? resolveFile(index, target, 'markdown')
+    })
   }
-  test('has a wikilink with a folder reach its note, not another note of the import', () => {
-    const { text, index } = landedIn(
-      [
-        note('Plan.md', '# top plan'),
-        note('Projects/Plan.md', '# project plan'),
-        note('Home.md', 'See [[Projects/Plan]]'),
-      ],
-      'Projects',
-      'Projects/Home.md',
-    )
-    expect(resolveNote(index, targetsIn(text)[0] ?? '')?.path).toBe('Projects/Projects/Plan.md')
-  })
-  test('has a markdown link with a folder reach its note, not another note of the import', () => {
-    const { text, index } = landedIn(
-      [
-        note('Plan.md', '# top plan'),
-        note('Work/Projects/Plan.md', '# project plan'),
-        note('Home.md', 'See [x](Projects/Plan.md)'),
-      ],
-      'Projects',
-      'Projects/Home.md',
-    )
-    const target = decodeURIComponent(/\]\(<?([^)>]+)>?\)/.exec(text)?.[1] ?? '')
-    expect(resolveRelative(index, target)?.path).toBe('Projects/Work/Projects/Plan.md')
-  })
-  test('has a picture with a folder show its file, not another file of the import', () => {
-    const { text, index } = landedIn(
-      [file('cover.png'), file('A/cover.png'), note('Home.md', '![[A/cover.png]]')],
-      'A',
-      'A/Home.md',
-    )
-    expect(resolveFile(index, targetsIn(text)[0] ?? '', 'wikilink')).toBe('A/A/cover.png')
-  })
-  test('has a markdown link by name reach its note, not one of the import ending in the folder and name', () => {
-    const { text, index } = landedIn(
-      [note('B.md', 'See [x](A.md)'), note('B/A.md', '# a'), note('In/A/A.md', '# deep')],
-      'A',
-      'A/B.md',
-    )
-    const target = decodeURIComponent(/\]\(<?([^)>]+)>?\)/.exec(text)?.[1] ?? '')
-    expect(resolveRelative(index, target)?.path).toBe('A/B/A.md')
-  })
-  test('keeps a markdown link by name that reaches its note by the path from its folder', () => {
-    const { text } = landedIn(
-      [note('A/B/Plan.md', '# far'), note('In/Plan.md', '# near'), note('B/A.md', 'See [x](Plan.md)')],
-      '',
-      'B/A.md',
-      ['A/B/A.md'],
-    )
-    expect(text).toBe('See [x](Plan.md)')
-  })
-})
-test('an import into a space that is not the one open has a link by name reach the note it came with, not that space’s namesake', async () => {
-  listed.set('/Other', ['Ideas.md', 'cover.png'])
-  await applyImport(
-    planOf([note('Ideas.md', '# mine'), file('cover.png'), note('Daily/Day.md', 'See [[Ideas]] and ![[cover.png]].')]),
-    { root: '/Other', folder: 'Vault' },
-  )
-  expect(said.get('/Other/Vault/Daily/Day.md')).toBe('See [[Vault/Ideas|Ideas]] and ![[Vault/cover.png]].')
-})
-test('two notes an import holds apart but the disk holds as one both land, each under a name of its own', async () => {
-  disk.folds = true
-  onDisk.add('/Space/Vault/\u03c3.md')
-  said.set('/Space/Vault/\u03c3.md', 'there')
-  const landed = await applyImport(
-    planOf([note('\u03b1\u03c2.md', 'one'), note('\u03b1\u03c3.md', 'two'), note('\u03c2.md', 'mine')]),
-    { root: '/Space', folder: 'Vault' },
-  )
-  expect([...said.values()].sort()).toEqual(['mine', 'one', 'there', 'two'])
-  expect(new Set(pathsOf(landed)).size).toBe(3)
-  expect(pathsOf(landed).every((path) => said.has(path))).toBe(true)
-})
-describe('a note whose first heading is its name', () => {
-  test('lands without it, since its title is its name, and any other heading stays', async () => {
-    await applyImport(
-      planOf([
-        note('Plan.md', '# Plan\n\nWords\n'),
-        note('What Now.md', '# What? Now\n'),
-        note('Else.md', '# Other\n'),
-      ]),
-      { root: '/Space', folder: '' },
-    )
-    expect(said.get('/Space/Plan.md')).toBe('Words\n')
-    expect(said.get('/Space/What Now.md')).toBe('# What? Now\n')
-    expect(said.get('/Space/Else.md')).toBe('# Other\n')
-  })
-})
-describe('the times a note was written', () => {
-  test('come with it, after its words are written', async () => {
-    const times = { modified: 1_600_000_000_000, created: 1_500_000_000_000 }
-    await applyImport(
-      planOf([{ ...note('Old.md', 'Old words'), times }, { ...file('photo.png'), times }, note('New.md', '')]),
-      {
-        root: '/Space',
-        folder: '',
-      },
-    )
-    expect(timed).toEqual([
-      { path: '/Space/Old.md', ...times },
-      { path: '/Space/photo.png', ...times },
-    ])
-    const order = wrote.map((one) => `${one.command} ${one.path}`)
-    expect(order.indexOf('set_file_times /Space/Old.md')).toBeGreaterThan(order.indexOf('write_note /Space/Old.md'))
-  })
-  test('that cannot be kept leave the note written all the same', async () => {
-    timeless = '/Space/Old.md'
-    const times = { modified: 1_600_000_000_000 }
-    const landed = await applyImport(planOf([{ ...note('Old.md', 'Old words'), times }]), {
-      root: '/Space',
-      folder: '',
-    })
-    expect(pathsOf(landed)).toEqual(['/Space/Old.md'])
-    expect(said.get('/Space/Old.md')).toBe('Old words')
-  })
-})
-describe('an import into a space that already holds an earlier copy', () => {
-  test('does not write over a picture the file list does not show', async () => {
-    onDisk.add('/Space/Brain/photo.png')
-    onDisk.add('/Space/Brain/.obsidian/app.json')
-    const landed = await applyImport(
-      planOf([note('Home.md', 'Look: ![[photo.png]]\n'), file('photo.png'), file('.obsidian/app.json')]),
-      { root: '/Space', folder: 'Brain' },
-    )
-    expect(pathsOf(landed)).toEqual([
-      '/Space/Brain/Home.md',
-      '/Space/Brain/photo 2.png',
-      '/Space/Brain/.obsidian/app 2.json',
+  test('reaches what it came with, not the namesake the space holds', () => {
+    const files = [
+      note('Ideas.md', 'x'),
+      file('cover.png'),
+      note('P/Plan.md', 'x'),
+      file('T/cat 1.png'),
+      note('GitHub.md', 'x'),
+      note(
+        'Daily/Day.md',
+        '[[Ideas]] [[Ideas#Later]] ![[cover.png]] [p](Plan.md) ![](<cat 1.png>) [q](Plan) [[GitHub]]',
+      ),
+    ]
+    const there = ['Ideas.md', 'cover.png', 'Plan.md', 'cat 1.png', 'GitHub.url']
+    expect(reached(files, 'Daily/Day.md', there)).toEqual([
+      'Vault/Ideas.md',
+      'Vault/Ideas.md',
+      'Vault/cover.png',
+      'Vault/P/Plan.md',
+      'Vault/T/cat 1.png',
+      'Vault/P/Plan.md',
+      'Vault/GitHub.md',
     ])
   })
-  test('has the note follow the picture that stepped aside', async () => {
-    onDisk.add('/Space/Brain/photo.png')
-    await applyImport(planOf([note('Home.md', 'Look: ![[photo.png]]\n'), file('photo.png')]), {
-      root: '/Space',
-      folder: 'Brain',
-    })
-    expect(said.get('/Space/Brain/Home.md')).toBe('Look: ![[photo 2.png]]\n')
-    expect(wrote.map((one) => one.path)).not.toContain('/Space/Brain/photo.png')
+  test('that already reaches what it came with stays as it was written', () => {
+    const said = 'See [[Ideas]], [[Plan]] and [it](Plan.md).'
+    const files = [note('Ideas.md', 'x'), note('Plan.md', 'x'), note('Day.md', said)]
+    expect(textAt(placed(files, ['Ideas.md', 'Archive/Old/Plan.md']), 'Day.md')).toBe(said)
   })
-  test('does not write over notes of a space that is not the one open', async () => {
-    onDisk.add('/Other/Brain/Home.md')
-    onDisk.add('/Other/Brain/Home 2.md')
-    const landed = await applyImport(planOf([note('Home.md', '# Home, the new copy\n')]), {
-      root: '/Other',
-      folder: 'Brain',
-    })
-    expect(pathsOf(landed)).toEqual(['/Other/Brain/Home 3.md'])
+  test('reaches its own where the folder is named like one inside it', () => {
+    const files = [
+      note('Plan.md', 'x'),
+      note('Vault/Plan.md', 'x'),
+      file('cover.png'),
+      file('Vault/cover.png'),
+      note('Home.md', '[[Vault/Plan]] [x](Vault/Plan.md) ![[Vault/cover.png]]'),
+    ]
+    expect(reached(files, 'Home.md')).toEqual(['Vault/Vault/Plan.md', 'Vault/Vault/Plan.md', 'Vault/Vault/cover.png'])
   })
-})
-describe('an import made again into the same folder', () => {
-  const again = () =>
-    applyImport(
-      planOf([
-        note('Tasks.md', 'All'),
-        note('Tasks/Trip.md', 'See [[Kit]].'),
-        { ...note('Kit.md', 'Tent'), times: { modified: 1 } },
-        { ...file('photo.png'), times: { modified: 2 } },
-      ]),
-      { root: '/Space', folder: 'In' },
-    )
-  test('reads what already stands one file after another, so a vault of any size can come twice', async () => {
-    let open = 0
-    let most = 0
-    const film = (at: number): Planned => ({
-      ...file(`Film ${at}.mp4`),
-      kind: 'file',
-      bytes: async () => {
-        most = Math.max(most, (open += 1))
-        await new Promise((go) => setTimeout(go))
-        open -= 1
-        return Uint8Array.from([1])
-      },
-    })
-    const vault = planOf(Array.from({ length: 40 }, (_, at) => film(at)))
-    await applyImport(vault, { root: '/Space', folder: 'In' })
-    const second = await applyImport(vault, { root: '/Space', folder: 'In' })
-    expect(second.filter((one) => one.wrote)).toEqual([])
-    expect(most).toBe(1)
-  })
-  test('finds what already landed, writes only what is missing, and claims nothing it did not write', async () => {
-    const first = await again()
-    said.delete('/Space/In/Kit.md')
-    kept.delete('/Space/In/Kit.md')
-    listed.set('/Space', ['In/Tasks.md', 'In/Tasks/Trip.md', 'In/Tasks/Mine.md'])
-    wrote.length = recorded.length = timed.length = 0
-    const second = await again()
-    expect(pathsOf(second)).toEqual(pathsOf(first))
-    expect(second.map((one) => !!one.wrote)).toEqual([false, false, true, false])
-    expect(wrote.map((one) => one.path)).toEqual(['/Space/In/Kit.md', '/Space/In/Kit.md'])
-    expect(timed).toEqual([{ path: '/Space/In/Kit.md', modified: 1 }])
-    expect(recorded).toMatchObject([{ paths: ['/Space/In/Kit.md'] }])
-  })
-  test('lands beside a note written in since, with every link to it, and leaves that note as it is', async () => {
-    await again()
-    const mine = new TextEncoder().encode('Tent and stove')
-    kept.set('/Space/In/Kit.md', mine)
-    expect(pathsOf(await again())).toEqual([
-      '/Space/In/Tasks.md',
-      '/Space/In/Tasks/Trip 2.md',
-      '/Space/In/Kit 2.md',
-      '/Space/In/photo.png',
-    ])
-    expect(kept.get('/Space/In/Kit.md')).toBe(mine)
-    expect(said.get('/Space/In/Tasks/Trip 2.md')).toBe('See [[Kit 2]].')
-  })
-})
-describe('a notebook and its paper', () => {
-  test('a PDF named as a notebook’s paper steps aside from the note already there', () => {
-    const stamped = restamped(planOf([file('Report.pages.pdf')]), new Set(['Report.pages']), '')
-    expect(stamped[0]?.path).toBe('Report.pages 2.pdf')
-  })
-  test('a notebook steps aside from a PDF already there under its paper’s name', () => {
-    const stamped = restamped(planOf([file('Report.pages')]), new Set(['report.pages.pdf']), '')
-    expect(stamped[0]?.path).toBe('Report 2.pages')
-  })
-  test('a note and its paper that come together stay together', () => {
-    const stamped = restamped(planOf([file('Report.pages.pdf'), file('Report.pages')]), new Set(['Report.pages']), '')
-    expect(stamped.map((one) => one.path)).toEqual(['Report 2.pages.pdf', 'Report 2.pages'])
-  })
-  test('a pair inside a folder note’s folder goes with the folder, and stays a pair', () => {
-    const stamped = restamped(
-      planOf([file('Tasks/Report.pages.pdf'), note('Tasks.md', '# Tasks'), file('Tasks/Report.pages')]),
-      new Set(['Tasks.md']),
-      '',
-    )
-    expect(stamped.map((one) => one.path)).toEqual(['Tasks 2/Report.pages.pdf', 'Tasks 2.md', 'Tasks 2/Report.pages'])
-  })
-  test('a PDF steps aside from a notebook the file list does not show', async () => {
-    onDisk.add('/Other/Report.pages')
-    const landed = await applyImport(planOf([file('Report.pages.pdf')]), {
-      root: '/Other',
-      folder: '',
-    })
-    expect(pathsOf(landed)).toEqual(['/Other/Report.pages 2.pdf'])
-  })
-})
-test('a paper brought in as a notebook is claimed as both its files, and one that already stood is left a paper', async () => {
-  const paper = (path: string): Planned => ({
-    kind: 'file',
-    path,
-    bytes: async () => Uint8Array.from([1]),
-    pages: true,
-  })
-  kept.set('/Space/Mine.pdf', Uint8Array.from([1]))
-  const landed = await applyImport(planOf([paper('Mine.pdf'), paper('New.pdf')]), { root: '/Space', folder: '' })
-  expect(pathsOf(landed)).toEqual(['/Space/Mine.pdf', '/Space/New.pages'])
-  expect(recorded).toMatchObject([
-    {
-      paths: ['/Space/New.pages'],
-      wrote: {
-        '/Space/New.pages': [await sha256('{}')],
-        '/Space/New.pages.pdf': [await sha256(Uint8Array.from([1]))],
-      },
-    },
-  ])
-})
-describe('a path no space would take', () => {
-  const target = { root: '/Work', folder: '' }
-  test('is refused before a single file is written, when it climbs out', async () => {
-    const plan = planOf([note('Plan.md', '# Plan'), note('../../outside.md', '# not yours')])
-    await expect(applyImport(plan, target)).rejects.toThrow(/outside the space/)
-    expect(wrote).toEqual([])
-  })
-  test('and when it names a disk of its own', async () => {
-    const plan = planOf([file('C:/Windows/System32/drivers/etc/hosts')])
-    await expect(applyImport(plan, target)).rejects.toThrow(/outside the space/)
-    expect(wrote).toEqual([])
-  })
-  test.each([
-    ['a folder on the disk, which holds no such name, with one it does, and its links follow', '/Work', '_aux/_con'],
-    ['a space Orden keeps as it is', '/spaces/.orden/Work/Work', 'aux/con'],
-  ])('while a name Windows keeps for a device is written to %s', async (_, root, name) => {
-    disk.native = true
-    const plan = planOf([note('Q: Home.md', 'See [[aux/con]].\n'), note('aux/con.md', 'x')])
-    const landed = await applyImport(plan, { root, folder: '' })
-    expect(pathsOf(landed)).toEqual([`${root}/Q: Home.md`, `${root}/${name}.md`])
-    expect(landed[0]?.file).toMatchObject({ text: `See [[${name}]].\n` })
-  })
-  test('while an import of ordinary names writes every one of them', async () => {
-    const landed = await applyImport(planOf([note('Plan.md', '# Plan'), file('assets/x.png')]), {
-      root: '/Work',
-      folder: 'In',
-    })
-    expect(wrote).toEqual([
-      { command: 'write_note', path: '/Work/In/Plan.md' },
-      { command: 'write_bytes', path: '/Work/In/assets/x.png' },
-    ])
-    expect(pathsOf(landed)).toEqual(['/Work/In/Plan.md', '/Work/In/assets/x.png'])
-  })
-  test('and tells the link index about each of them, a picture as much as a note', async () => {
-    await applyImport(planOf([note('Plan.md', '# Plan'), file('assets/x.png')]), {
-      root: '/Work',
-      folder: '',
-    })
-    expect(heard).toEqual(['saved /Work/Plan.md', 'came back /Work/assets/x.png'])
-  })
-  test('and says each of them was made, as every file operation is said', async () => {
-    came.length = 0
-    await applyImport(planOf([note('Plan.md', '# Plan'), file('assets/x.png')]), {
-      root: '/Work',
-      folder: '',
-    })
-    expect(came).toEqual(['/Work/Plan.md', '/Work/assets/x.png'])
-  })
-})
-test('an import that fails partway is still one thing to undo for what it wrote', async () => {
-  refusing = '/Space/C.md'
-  await expect(
-    applyImport(planOf([note('A.md', 'a'), note('B.md', 'b'), note('C.md', 'c')]), {
-      root: '/Space',
-      folder: '',
-    }),
-  ).rejects.toThrow('the disk is full')
-  expect(recorded).toEqual([
-    {
-      kind: 'import',
-      paths: ['/Space/A.md', '/Space/B.md'],
-      wrote: { '/Space/A.md': [await sha256('a')], '/Space/B.md': [await sha256('b')] },
-    },
-  ])
-})
-test('a space shared to be read is refused before a single file is written', async () => {
-  readOnly.add('/Theirs')
-  const plan = planOf([note('Plan.md', '# Plan'), file('assets/x.png')])
-  await expect(applyImport(plan, { root: '/Theirs', folder: 'In' })).rejects.toThrow(/could not be written/)
-  expect(wrote).toEqual([])
-  expect(recorded).toEqual([])
 })

@@ -246,6 +246,14 @@ async function trashItem(
   if (seen) return 'changed'
   throw new Error('nothing is there')
 }
+async function dropHalf(path: string): Promise<void> {
+  const at = inASpace(path)
+  if (!basename(at).endsWith('.orden.tmp')) throw new Error(`${path} is not a half copy`)
+  const rows = rowsAt(at)
+  const listing: Record<string, number> = {}
+  for (const one of await rows.stats(at)) listing[one.path.slice(at.length + 1).replace(/\.keep$/, '')] = one.modified
+  if (!(await rows.remove(at, listing))) throw new Error(`${path} was written to`)
+}
 async function listedGone(path: string, listing: Listing): Promise<boolean> {
   const source = deletable(path)
   if (!(await held(source)) || (await rowAt(source, true)) || !(await rowsAt(source).remove(source, listing)))
@@ -450,6 +458,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const fresh = await madeFresh(path, path, 'next', async (at) => (await rowsAt(at).mkdir(at)) || null)
     return normalise(`${parent(normalise(path))}/${fresh?.made}`)
   },
+  delete_folder: ({ path }) => dropHalf(path),
   remove_empty_folder: async ({ path }) => ((await rowsAt(path).remove(inASpace(path), {})) ? null : 'filled'),
   read_tree: ({ root, options, raw }) => tree(root, options ?? {}, raw === true),
   path_exists: there,

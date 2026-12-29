@@ -1076,9 +1076,7 @@ describe('signed in', () => {
   test('and a paper an import wrote goes there too', async () => {
     vi.spyOn(sync, 'remoteIdFor').mockReturnValue('remote')
     files.set('/space/paper.pdf', '%PDF')
-    const { sha256 } = await import('./bytes')
-    const wrote = { '/space/paper.pdf': [await sha256('%PDF')] }
-    workspace.undone.record({ kind: 'import', paths: ['/space/paper.pdf'], wrote })
+    workspace.undone.record({ kind: 'import', path: '/space/paper.pdf', folder: false })
     await workspace.undoFileAction()
     expect(sent).toContain('trash_item /space/paper.pdf')
     expect(sent).not.toContain('delete_note /space/paper.pdf')

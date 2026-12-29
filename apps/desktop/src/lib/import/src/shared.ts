@@ -1,15 +1,18 @@
 import { hostsReadFor, shownHost } from '@orden/scan/web-address'
 import { escapeText, plainWords } from '@orden/markdown/escapes'
 import { encodeTarget } from '@orden/markdown/links'
+import { bodyFor } from '@orden/markdown/note-name'
 import { stemOf } from '@orden/markdown/shown'
 import { plainTaskWords, taskWords } from '@orden/markdown/task-line'
 import { asWords } from '@orden/markdown/words'
 import type { Arrived, Shared, SharedItem } from '@orden/contracts'
 import { arrivedFrom, isNote, isPicture } from '../../share-sheet/src/api'
-import { joinPath } from '../../platform/src/api'
+import { writeFresh, writeNewNote } from '../../file-writes/src/api'
+import { joinPath, nameOf, shownName } from '../../platform/src/api'
+import { canWriteAt } from '../../sharing/src/api'
 import { busy } from '../../ui-kit/src/api'
-import { storeBeside } from '../../workspace/src/api'
-import { applyImport } from './apply'
+import { storeBeside, workspace } from '../../workspace/src/api'
+import { arrived as told, UNWRITABLE, writeable } from './apply'
 import { dayOf, noteText } from './meta'
 import { Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
@@ -147,7 +150,20 @@ export async function landShared(
 ): Promise<string | null> {
   const stored = await storedBeside(shared, bytes, joinPath(root, `${placeIn(into)}/shared.md`.replace(/^\//, '')))
   const plan = sharedPlan(shared, bytes, new Date(), stored, into, shared.title)
-  if (!plan.files.length) return null
-  const landed = await busy.run('Importing', () => applyImport(plan, { root, folder: '' }))
-  return landed[0]?.path ?? null
+  if (!canWriteAt(joinPath(root, placeIn(into)))) throw new Error(UNWRITABLE)
+  const landed: string[] = []
+  try {
+    await busy.run('Importing', async () => {
+      for (const file of plan.files) landed.push(await landedOne(file, joinPath(root, writeable(root)(file.path))))
+    })
+  } finally {
+    workspace.undone.record(...landed.map((path) => ({ kind: 'import' as const, path, folder: false })))
+    if (landed.length) await told(landed, 'file')
+  }
+  return landed[0] ?? null
+}
+async function landedOne(file: Planned, wanted: string): Promise<string> {
+  if (file.kind === 'note') return writeNewNote(wanted, bodyFor(shownName(nameOf(wanted)), file.text))
+  const path = await writeFresh(wanted, await file.bytes())
+  return file.pages ? ((await workspace.pageNoteForPdf(path)) ?? path) : path
 }

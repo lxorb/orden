@@ -1,6 +1,6 @@
-import type { NotesBrought } from '@orden/contracts'
+import type { NotesBrought, PickedFile } from '@orden/contracts'
 import { pickFiles, pickFolder } from '../../ui-controls/src/api'
-import { busy } from '../../ui-kit/src/api'
+import { busy, message } from '../../ui-kit/src/api'
 import { isDesktop } from '../../platform/src/api'
 import { landBrowser } from './browser-landing'
 import {
@@ -14,7 +14,7 @@ import {
 import { folderNameFor } from './folder-name'
 import { readers } from './read'
 import { type Brought, startImport } from './run.svelte'
-import { insideFolder, pickedFolder, sourcesFrom } from './sources'
+import { insideFolder, pickedFolder, type Source, sourcesFrom } from './sources'
 import { type Vault, vaults, vaultSources } from './vaults'
 import { landZen } from './zen-landing'
 import { type ZenProfile, zenProfiles } from './zen-profiles'
@@ -95,24 +95,35 @@ class Migrating {
     return this.vault(only)
   }
   async folder(): Promise<NotesBrought> {
-    const picked = await pickFolder()
-    const name = pickedFolder(picked)
-    if (!name) return NOT_PICKED
-    return this.bringing({
-      name,
-      label: `the folder “${name}”`,
-      read: async () => ({ sources: await sourcesFrom(insideFolder(picked)) }),
-    })
+    return this.picked(await pickFolder())
   }
   async files(): Promise<NotesBrought> {
-    const picked = await pickFiles()
-    if (!picked.length) return NOT_PICKED
-    const [first] = picked
+    return this.picked(await pickFiles())
+  }
+  async picked(picked: readonly PickedFile[], sources?: Source[]): Promise<NotesBrought> {
+    const [first, ...rest] = picked
+    if (!first) return NOT_PICKED
+    const folder = pickedFolder(picked)
+    const title = folder ?? (rest.length ? `${String(picked.length)} files` : first.name)
     return this.bringing({
       name: (format) => folderNameFor(picked, format),
-      label: picked.length === 1 && first ? `“${first.name}”` : `${String(picked.length)} files`,
-      title: picked.length === 1 && first ? first.name : `${String(picked.length)} files`,
-      read: async () => ({ sources: await sourcesFrom(picked) }),
+      label: folder ? `the folder “${folder}”` : rest.length ? title : `“${title}”`,
+      title,
+      read: async () => ({ sources: sources ?? (await sourcesFrom(insideFolder(picked))) }),
+    })
+  }
+  todoist(token: string, completed: boolean): Promise<NotesBrought> {
+    return this.bringing({
+      name: 'Todoist',
+      label: 'my Todoist account',
+      title: 'Todoist',
+      read: async () => {
+        const { planOf, readTodoistAccount } = await import('./todoist')
+        const account = await readTodoistAccount(fetch, token, { completed }).catch((error: unknown) => {
+          throw new Error(message(error, 'Todoist could not be reached.'), { cause: error })
+        })
+        return { plan: planOf(account) }
+      },
     })
   }
   appleNotes(): Promise<NotesBrought> {

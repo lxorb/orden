@@ -6,7 +6,7 @@ import zipfile
 
 import kit
 from editor_kit import Note
-from harness import Drive, complete_import
+from harness import Drive, open_imported
 from look_kit import still
 
 DRIVE = Drive(__file__)
@@ -134,9 +134,7 @@ def everywhere(page) -> None:
     with page.expect_file_chooser() as chooser:
         page.locator("button.drop").click()
     chooser.value.set_files({"name": "Export-4b7c1d2e.zip", "mimeType": "application/zip", "buffer": held.getvalue()})
-    wait_for(page, "window.ordenApp.importing.stage === 'ready'", "the export to be read")
-    page.locator("button.orden-button").first.click()
-    complete_import(page)
+    open_imported(page)
     DRIVE.open_note(page, "Kit list")
     draws(page, ".cm-content img, article#write img", [200], "an imported note")
 

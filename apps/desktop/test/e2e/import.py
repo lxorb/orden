@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 import harness
 import kit
-from harness import Drive, complete_import
+from harness import Drive, open_imported
 from tree_kit import files
 
 DRIVE = Drive(__file__)
@@ -39,6 +39,7 @@ EVERNOTE = f"""<?xml version="1.0" encoding="UTF-8"?>
 </note></en-export>"""
 BOOKS = 'Name,Status,Pages\nDune,Read,412\nUbik,Reading,224\n'
 DUE = "📅 2026-10-06"
+DEADLINE = "[deadline:: 2026-10-06]"
 SHIP = f"The plan.\n\n- [ ] Ship it {DUE}\n- [ ] Water the plants 🔁 every day {DUE}\n"
 PICTURES = {
     "![[.dots/dot.png]]": (".dots/dot.png", 51),
@@ -65,26 +66,22 @@ def folder(name: str, held: dict[str, Any]) -> Path:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_bytes(body if isinstance(body, bytes) else body.encode())
     return root
-def bring(page: Any, path: Path, rows: bool = False) -> None:
+def bring(page: Any, path: Path) -> None:
     page.evaluate("() => window.ordenApp.importing.show()")
     with page.expect_file_chooser() as chooser:
         page.locator("button.drop").click()
     chooser.value.set_files(str(path))
-    if rows:
-        page.get_by_role("radio", name="One note per row").click()
-        DRIVE.wait_for(page, "window.ordenApp.importing.rows === 'notes' && window.ordenApp.importing.stage === 'ready'", "a note per row")
-    page.get_by_role("button", name="Import", exact=True).click()
-    complete_import(page)
+    open_imported(page)
 def bring_vault(page: Any, root: Path) -> None:
     page.evaluate("() => window.ordenApp.settings.show('import')")
     with page.expect_file_chooser() as chooser:
         page.locator(".orden-setting", has_text="Obsidian").get_by_role("button", name="Import").click()
     chooser.value.set_files(str(root))
-    page.locator(".import .actions button", has_text="Complete Import").wait_for(timeout=60000)
+    page.locator(".import .actions").get_by_role("button", name="Open", exact=True).wait_for(timeout=60000)
     failed = page.locator(".import .row.failed").all_inner_texts()
     DRIVE.check(not failed, f"the look back over what was written found {failed}")
     page.evaluate("() => { window.ordenApp.settings.open = false }")
-    complete_import(page)
+    open_imported(page)
 def reads(page: Any, name: str, *words: str) -> None:
     DRIVE.wait_for(page, f"window.ordenApp.workspace.notes.some((one) => one.name === '{name}.md')", f"{name} in the list")
     DRIVE.open_note(page, name)
@@ -121,32 +118,30 @@ def exports(page) -> None:
     before = files(page)
     books = FIXTURES / "Books.csv"
     books.write_text(BOOKS, encoding="utf-8")
-    bring(page, books, rows=True)
-    reads(page, "Dune")
-    DRIVE.check("status: Read\npages: '412'" in page.evaluate(TEXT), "a row's note does not hold its columns")
-    DRIVE.check(len(files(page)) > len(before) + 1, "a table brought in a note per row did not make one for each")
-    page.locator("aside .row[data-path]").first.focus()
-    page.keyboard.press("Control+z")
-    DRIVE.waited(page, f"window.ordenApp.workspace.files.length === {len(before)}", "the import undone")
+    for name in ("Books", "Books 2"):
+        bring(page, books)
+        opened = f"window.ordenApp.workspace.active?.path?.endsWith('/{name}/Books.md') && !!document.activeElement?.closest('.cm-content')"
+        DRIVE.wait_for(page, opened, f"the table open in a folder {name} of its own")
+    DRIVE.check("| Dune | Read | 412 |" in page.evaluate(TEXT), "a table lost its rows")
+    for left in (1, 0):
+        page.locator("aside .row[data-path]").first.focus()
+        page.keyboard.press("Control+z")
+        DRIVE.waited(page, f"window.ordenApp.workspace.files.length === {len(before) + left}", "the import undone")
     DRIVE.check(files(page) == before, "undoing an import took or left other files")
 @DRIVE.part(viewport={"width": 1180, "height": 1400})
 def vault(page) -> None:
     DRIVE.choosers(page)
-    bring_vault(page, folder("Brain", {**VAULT, **SETTINGS, **dict.fromkeys(HOUSEKEEPING, "{}")}))
+    before = set(files(page))
+    bring_vault(page, folder("Brain",{**VAULT, **SETTINGS, **dict.fromkeys(HOUSEKEEPING, "{}")}))
     page.evaluate("async () => { const ws = window.ordenApp.workspace; Object.defineProperty(ws, 'treeOptions', { value: { showHidden: true, every: true, papers: true } }); await ws.loadTree() }")
-    came = {unicodedata.normalize("NFC", one) for one in files(page)} - {".vault.json"}
-    want = {unicodedata.normalize("NFC", one).replace(".dots", "_dots") for one in VAULT}
+    came = {unicodedata.normalize("NFC", one) for one in files(page) if one not in before}
+    want = {"Brain/" + unicodedata.normalize("NFC", one).replace(".dots", "_dots") for one in VAULT}
     DRIVE.check(came == want, f"the vault left out {want - came} and brought {came - want}")
     for when in ("", " after a restart"):
         reads(page, "Home", "See")
         pictured(page, *(width for _path, width in PICTURES.values()))
         reads(page, "Plan", "Ship it")
         DRIVE.waited(page, f"{DEADLINES} >= 2", f"the vault's due dates as deadlines{when}")
-        page.keyboard.press("Control+O")
-        page.locator(".palette input").fill(">template")
-        page.locator(".palette [role=option]", has_text="template").first.click()
-        page.locator("[role=option], [role=menuitem]").filter(has_text="Meeting").first.wait_for()
-        page.keyboard.press("Escape")
         if not when:
             page.reload(wait_until="domcontentloaded")
             DRIVE.ready(page)
@@ -158,7 +153,7 @@ def synced(browser) -> None:
     DRIVE.choosers(desk)
     bring_vault(desk, folder("Shared brain", {"Plan.md": SHIP, "Extras/Templates/Meeting.md": "x\n", **SETTINGS}))
     def words() -> str:
-        rows = WORKER.query("select id from notes where path = 'Plan.md' and deleted = 0")
+        rows = WORKER.query("select id from notes where path = 'Shared brain/Plan.md' and deleted = 0")
         return WORKER.request(f"/v1/notes/{rows[0]['id']}", token)["content"] if rows else ""
     def until(look: Any, what: str) -> None:
         end = time.monotonic() + 60
@@ -166,10 +161,11 @@ def synced(browser) -> None:
             if time.monotonic() > end:
                 raise SystemExit(f"gave up waiting for {what}")
             desk.wait_for_timeout(500)
-    until(lambda: DUE in words(), "the note on the account")
-    until(lambda: WORKER.query("select vault from spaces where name = 'Shared brain'")[0]["vault"], "the account to know the vault")
+    until(lambda: DEADLINE in words(), "the note on the account")
+    came = words()
+    name = desk.evaluate("() => window.ordenApp.workspace.activeSpace.name")
     other = WORKER.page(browser, token, **kit.DESK)
-    here = "window.ordenApp.workspace.spaces.find((one) => one.name === 'Shared brain')"
+    here = f"window.ordenApp.workspace.spaces.find((one) => one.name === {json.dumps(name)})"
     DRIVE.wait_for(other, here, "the space on another device", 60)
     other.evaluate(f"() => window.ordenApp.workspace.showSpace({here}.id)")
     reads(other, "Plan", "Ship it")
@@ -178,5 +174,5 @@ def synced(browser) -> None:
     boxes.nth(1).click()
     boxes.nth(0).click()
     until(lambda: words().count("- [x]") == 2, "both ticks on the account")
-    DRIVE.check(words() == SHIP.replace("[ ]", "[x]"), f"ticking on another device rewrote the dates: {words()!r}")
+    DRIVE.check(words() == came.replace("[ ]", "[x]"), f"ticking on another device rewrote the dates: {words()!r}")
 raise SystemExit(DRIVE.play("what other apps wrote comes in whole, and goes again with one undo"))

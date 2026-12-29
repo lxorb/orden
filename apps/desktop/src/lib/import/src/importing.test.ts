@@ -1,6 +1,19 @@
 import type { PickedFile } from '@orden/contracts'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { folderNameFor } from './folder-name'
+
+interface Bring {
+  name: string | ((format: string) => string)
+  read: () => Promise<{ sources?: { path: string }[] }>
+}
+const started = vi.hoisted((): Bring[] => [])
+vi.mock('./run.svelte', () => ({
+  startImport: (bring: Bring) => {
+    started.push(bring)
+    return Promise.resolve(null)
+  },
+}))
+const { importing } = await import('./importing.svelte')
 
 const picked = (name: string, inside = ''): PickedFile => ({
   name,
@@ -51,25 +64,26 @@ describe('a folder picked whole', () => {
       arrayBuffer: () => Promise.resolve(bytes.buffer),
     }
   }
-  test('is the import folder, and is not a folder inside it as well', async () => {
-    const { importing } = await import('./importing.svelte')
-    await importing.take([
-      inFolder('Vault/Home.md', '# Home\n\nSee [[Leaf]].\n'),
-      inFolder('Vault/Sub/Leaf.md', '# Leaf\n'),
-    ])
-    expect(importing.folder).toBe('Vault')
-    expect(importing.plan?.files.map((one) => one.path).sort()).toEqual(['Home.md', 'Sub/Leaf.md'])
+  test('closes the sheet and comes in at once under its name, not in a folder inside it as well', async () => {
+    importing.open = true
+    await importing.take([inFolder('Vault/Home.md', 'See [[Leaf]].\n'), inFolder('Vault/Sub/Leaf.md', '# Leaf\n')])
+    await vi.waitFor(() => expect(started).toHaveLength(1))
+    expect([importing.open, importing.reading]).toEqual([false, false])
+    const [bring] = started
+    expect(typeof bring?.name === 'function' && bring.name('markdown')).toBe('Vault')
+    const read = await bring?.read()
+    expect(read?.sources?.map((one) => one.path)).toEqual(['Home.md', 'Sub/Leaf.md'])
   })
-  test('that finishes reading after the sheet was closed changes nothing', async () => {
-    const { importing } = await import('./importing.svelte')
-    importing.forget()
+  test('that finishes reading after the sheet was closed brings nothing', async () => {
+    started.length = 0
+    importing.open = true
     let resolve: (bytes: ArrayBuffer) => void = () => undefined
     const promise = new Promise<ArrayBuffer>((done) => (resolve = done))
-    const slow = importing.take([{ ...inFolder('Late/Home.md', ''), arrayBuffer: () => promise }])
-    expect(importing.stage).toBe('reading')
+    const slow = importing.take([{ ...inFolder('Late/Home.zip', ''), arrayBuffer: () => promise }])
+    expect(importing.reading).toBe(true)
     importing.close()
     resolve(new TextEncoder().encode('# Home').buffer)
     await slow
-    expect([importing.stage, importing.plan, importing.folder]).toEqual(['waiting', null, ''])
+    expect([importing.reading, importing.error, started]).toEqual([false, null, []])
   })
 })

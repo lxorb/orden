@@ -17,18 +17,14 @@
     "handoff",
     "link-format",
     "link-index",
-    "file-undo",
     "file-writes",
-    "shortcuts",
     "workspace",
     "protect",
     "sync-store",
     "modes",
-    "tree",
     "glyphs",
     "documents",
     "mascot",
-    "share-sheet",
-    "spaces"
+    "share-sheet"
   ]
 }
