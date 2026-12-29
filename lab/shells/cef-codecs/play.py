@@ -153,6 +153,12 @@ def main():
             log.flush()
             sys.exit(f"the page never came (exit {process.poll()})\n" + (out / "app.log").read_text(errors="replace")[-4000:])
         socket = websocket.create_connection(address, timeout=90)
+        # The page may still be loading when its address is already known.
+        for _ in range(60):
+            ready = call(socket, "Runtime.evaluate", expression="document.readyState === 'complete' && !!window.report")
+            if ready["result"].get("value"):
+                break
+            time.sleep(0.5)
         answer = call(socket, "Runtime.evaluate", expression="window.report", awaitPromise=True, returnByValue=True)
         report = answer["result"].get("value") or sys.exit(str(answer))
         report["asked"] = {"platform": platform, "version": version, "case": case}
