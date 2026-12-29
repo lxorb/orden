@@ -2,6 +2,13 @@ use std::sync::OnceLock;
 
 const TOKEN: &str = "XDG_ACTIVATION_TOKEN";
 const STARTUP_ID: &str = "DESKTOP_STARTUP_ID";
+#[cfg(target_env = "gnu")]
+const KEPT_FREE: i32 = 128 * 1024;
+#[cfg(target_env = "gnu")]
+#[allow(unsafe_code, reason = "glibc is told what it may keep by a call of C")]
+pub fn freed_goes_back() {
+    unsafe { libc::mallopt(libc::M_TRIM_THRESHOLD, KEPT_FREE) };
+}
 pub fn prepare() {
     if let Some(token) = std::env::var(TOKEN).ok().filter(|token| !token.is_empty()) {
         if std::env::var_os(STARTUP_ID).is_none() {
