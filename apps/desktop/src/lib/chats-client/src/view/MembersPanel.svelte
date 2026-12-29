@@ -3,10 +3,9 @@
   import CircleUser from 'lucide/dist/esm/icons/circle-user.mjs'
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import type { Who } from '@orden/chats'
-  import { cubicOut } from 'svelte/easing'
-  import { drags, layer, menu, type MenuEntry, viewport } from '../../../ui-kit/src/api'
-  import { copyText, writeField } from '../../../ui-controls/src/api'
-  import { dur, fly, localNumber } from '../../../platform/src/api'
+  import { drags, menu, type MenuEntry, viewport } from '../../../ui-kit/src/api'
+  import { copyText, SideList, writeField } from '../../../ui-controls/src/api'
+  import { localNumber } from '../../../platform/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { host } from './host'
   import { type Presence, shownAvailability } from '../../../accounts/src/api'
@@ -22,23 +21,24 @@
 
   const {
     page,
-    sheet = false,
+    beside,
     pushed = false,
     onmention,
     onclose,
   }: {
     page: ChatPage
-    sheet?: boolean
+    beside: number | null
     pushed?: boolean
     onmention: (words: string) => void
     onclose: () => void
   } = $props()
   const HEIGHTS = $derived(viewport.touch ? { group: 48, member: 56 } : { group: 36, member: 44 })
   const FILTERED_FROM = 8
-  let panel = $state<HTMLElement>()
+  let grip = $state<HTMLElement>()
+  const panel = () => grip?.parentElement ?? undefined
   let filter = $state('')
   const width = membersOpen.width
-  const edge = width.edge(() => panel)
+  const edge = width.edge(panel)
   function presenceOf(who: Who) {
     const id = accountOf(who)
     return id ? (people.of(id)?.presence ?? null) : null
@@ -59,7 +59,6 @@
     },
   })
   const RANK_WORDS: Record<Rank, string> = { owner: 'Owners', member: 'Members', bot: 'Bots' }
-  $effect(() => layer('chat', sheet, onclose, () => [panel]))
   function press(event: MouseEvent, member: Listed) {
     const id = accountOf(member.who)
     const profile = host().showProfile
@@ -83,52 +82,16 @@
   }
   function onEdgeKey(event: KeyboardEvent) {
     if (viewport.touch) return
-    if (width.step(event.key, panel)) event.preventDefault()
+    if (width.step(event.key, panel())) event.preventDefault()
+  }
+  function onEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || event.defaultPrevented) return
+    event.preventDefault()
+    onclose()
   }
 </script>
 
-{#if sheet}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="orden-scrim scrim" onclick={onclose}></div>
-{/if}
-
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside
-  bind:this={panel}
-  class="members"
-  class:sheet
-  class:pushed
-  class:resizing={width.dragging}
-  style:--members-width={sheet || pushed || width.pixels === null ? undefined : `${width.pixels}px`}
-  aria-label="Members"
-  transition:fly={{ x: pushed ? 0 : 24, duration: dur(pushed ? 0 : 190), easing: cubicOut }}
-  onkeydown={(event) => {
-    if (event.key === 'Escape' && !event.defaultPrevented) {
-      event.preventDefault()
-      onclose()
-    }
-  }}
->
-  {#if !sheet && !pushed}
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div
-      class="edge"
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Panel width"
-      aria-valuemin={width.narrowest}
-      aria-valuemax={width.widest}
-      aria-valuenow={Math.round(width.pixels ?? panel?.clientWidth ?? width.narrowest)}
-      tabindex="0"
-      title="Drag to resize"
-      use:drags={edge}
-      ondblclick={() => width.reset()}
-      onkeydown={onEdgeKey}
-    ></div>
-  {/if}
-  {#if pushed}
-    <PhoneHeader title="Members" detail={page.entry?.name ?? ''} />
-  {/if}
+{#snippet inside()}
   {#if !pushed || page.view.members.length >= FILTERED_FROM}
     <header class="top">
       <input
@@ -185,35 +148,48 @@
       <p class="none">No matches</p>
     {/if}
   </div>
-</aside>
+{/snippet}
+
+{#if pushed}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <aside class="pushed" aria-label="Members" onkeydown={onEscape}>
+    <PhoneHeader title="Members" detail={page.entry?.name ?? ''} />
+    {@render inside()}
+  </aside>
+{:else}
+  <SideList source="chat" {beside} side="end" label="Members" {onclose} onkeydown={onEscape}>
+    {#if beside !== null}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div
+        bind:this={grip}
+        class="edge"
+        class:resizing={width.dragging}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Panel width"
+        aria-valuemin={width.narrowest}
+        aria-valuemax={width.widest}
+        aria-valuenow={beside}
+        tabindex="0"
+        title="Drag to resize"
+        use:drags={edge}
+        ondblclick={() => width.reset()}
+        onkeydown={onEdgeKey}
+      ></div>
+    {/if}
+    {@render inside()}
+  </SideList>
+{/if}
 
 <style>
-  .members {
-    position: relative;
-    flex: none;
+  .pushed {
+    flex: 1;
     display: flex;
     flex-direction: column;
-    width: min(var(--members-width, 240px), max(var(--panel-narrowest), 100% - var(--panes-floor)));
     min-width: 0;
     min-height: 0;
-    border-inline-start: 1px solid var(--line);
-    background: var(--surface);
-    font-family: var(--font-ui);
-  }
-  .members.sheet {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 0;
-    z-index: var(--z-raised);
-    width: min(320px, 100%);
-    padding-bottom: var(--inset-bottom);
-    box-shadow: var(--shadow-lg);
-  }
-  .members.pushed {
-    flex: 1;
-    width: auto;
-    border: none;
     background: var(--bg);
+    font-family: var(--font-ui);
   }
   .pushed .top {
     height: auto;
@@ -225,11 +201,6 @@
   }
   .pushed .member {
     gap: var(--touch-gap);
-  }
-  .scrim {
-    position: absolute;
-    inset: 0;
-    z-index: var(--z-raised);
   }
   .edge {
     position: absolute;
@@ -251,7 +222,7 @@
     transition: background var(--dur-fast) var(--ease-out);
   }
   .edge:hover::after,
-  .resizing .edge::after {
+  .resizing::after {
     background: var(--accent);
   }
   .top {

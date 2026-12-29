@@ -34,6 +34,7 @@ export const outlineKit = held(() => import('./outline-kit').then((kit) => ({ de
 export type { Leveled, OutlineDrag, OutlineRow } from './outline-rows'
 export { onTwist, TREE_MOVES, type TreeRow, type TreeStep, treeStep } from './tree-keys'
 export { default as SharedMark } from './SharedMark.svelte'
+export { CONTENT_LEAST, LIST_LEAST, Room, sideShown } from './side-list.svelte'
 export { edgePeek, GRACE } from './edge-peek.svelte'
 export type { Spelling, Walk } from './list-keys'
 export * from './menu-item'

@@ -143,3 +143,30 @@ test('a poll shows its results at the moment it ends, not at the next minute (lx
   vi.useRealTimers()
   page.close()
 })
+test('members that find no room beside a chat and its replies open over them, and stay chosen for a wide tab (lxorb/orden-issues#3388)', async () => {
+  Element.prototype.scrollTo = () => undefined
+  const { page, theirs } = await conversation()
+  await page.post('a reply', { parent: theirs.id })
+  const { default: ChatTab } = await loadChatTab()
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(700)
+  const tab = mount(ChatTab, { target: document.body, props: { chat: page.id } })
+  const press = async (which: string) => {
+    await vi.waitFor(() => expect(document.querySelector(which)).not.toBeNull())
+    document.querySelector<HTMLElement>(which)?.click()
+    await settle()
+  }
+  const width = () => document.querySelector<HTMLElement>('aside[aria-label=Members]')?.style.width
+  await press('button[aria-label=Members]')
+  expect(width()).toBe('240px')
+  await press('.message .replies')
+  await vi.waitFor(() => expect(width()).toBeUndefined())
+  await press('button[aria-label=Members]')
+  expect(width()).toBe('')
+  await press('aside[aria-label=Replies] [aria-label=Close]')
+  expect(width()).toBe('240px')
+  await press('.message .replies')
+  await vi.waitFor(() => expect(width()).toBeUndefined())
+  await unmount(tab)
+  vi.restoreAllMocks()
+  page.close()
+})

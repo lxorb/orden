@@ -19,12 +19,14 @@
     parent,
     width,
     pushed = false,
+    inert,
     onclose,
   }: {
     page: ChatPage
     parent: string
     width: number
     pushed?: boolean
+    inert: boolean
     onclose: () => void
   } = $props()
   let scroller = $state<HTMLElement>()
@@ -65,6 +67,7 @@
   class="replies"
   class:pushed
   aria-label="Replies"
+  {inert}
   transition:fly={{ x: pushed ? 0 : 24, duration: dur(pushed ? 0 : 190), easing: cubicOut }}
   onkeydown={(event) => {
     if (event.key === 'Escape' && !event.defaultPrevented) {

@@ -118,6 +118,28 @@ test('chat tabs flipped faster than their chats open each keep their own', async
   await settle()
   expect([one?.tab.address, two?.tab.address, panel.head.id]).toEqual(['one', 'two', 'one'])
 })
+test('a tab too narrow for its list of chats opens it over the chat, and leaves the list of a wide tab as it was (lxorb/orden-issues#3388)', () => {
+  const room = vi.spyOn(Element.prototype, 'clientWidth', 'get')
+  panel.heads = [{ id: 'main', title: 'Main chat', updated: 1, state: 'done', provider: 'p', model: 'm', kept: true }]
+  const at = (width: number) => {
+    room.mockReturnValue(width)
+    const { target, button } = draw(ChatPanel, { tab: { id: 'tab-1', paneId: 'pane-1', name: 'New chat' }, wide: true })
+    const seen = () => [!!target.querySelector('.shelf'), target.querySelector<HTMLElement>('.ask > .main')?.inert]
+    const click = (one: HTMLElement | null | undefined) => {
+      one?.click()
+      flushSync()
+      return seen()
+    }
+    return { target, button, seen, click }
+  }
+  const narrow = at(320)
+  expect(narrow.seen()).toEqual([false, false])
+  expect(narrow.click(narrow.button('Chats'))).toEqual([true, true])
+  expect(narrow.click(narrow.target.querySelector<HTMLElement>('.shelf [role=option]'))[1]).toBe(false)
+  expect(panel.openThread).toHaveBeenCalledWith('main')
+  expect(at(900).seen()).toEqual([true, false])
+  room.mockRestore()
+})
 test('Ask pressed again in the panel lists its chats, also once a chat tab came and went', () => {
   const { target } = draw(ChatPanel)
   draw(ChatPanel, { tab: { id: 'tab-1', paneId: 'pane-1', name: 'New chat' }, wide: true }).close()

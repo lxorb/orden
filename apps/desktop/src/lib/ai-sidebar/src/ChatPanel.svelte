@@ -4,8 +4,8 @@
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { carriesFiles, dropOver, filesCarried, isTreeDrag, Unloaded } from '../../ui-kit/src/api'
-  import { fly } from '../../platform/src/api'
+  import { carriesFiles, dropOver, filesCarried, isTreeDrag, Room, sideShown, Unloaded } from '../../ui-kit/src/api'
+  import { SideList } from '../../ui-controls/src/api'
   import { hearAgain, shortcuts } from '../../shortcuts/src/api'
   import { ai } from '../../ai-providers/src/api'
   import { agentMarks, type Tab, workspace } from '../../workspace/src/api'
@@ -20,7 +20,6 @@
   import { dropRows } from './drop'
   import { setHost } from './host'
   import Mark from './Mark.svelte'
-  import { eased } from './motion'
   import { BACK, CARET, NEW } from './paths'
   import Threads from './Threads.svelte'
   import AiTrouble from './AiTrouble.svelte'
@@ -53,6 +52,13 @@
   let conversation = $state<HTMLElement>()
   let composer = $state<{ addFiles: (files: readonly File[]) => void }>()
   let railed = $state(railOpen())
+  let railOver = $state(false)
+  const room = new Room()
+  const rail = $derived(sideShown(room.width, { kept: railed, over: railOver }))
+  const covered = $derived(wide && rail.shown && rail.beside === null)
+  $effect(() => {
+    if (rail.beside !== null) railOver = false
+  })
   const ready = $derived(ai.providerFor('ask') !== null)
   const head = $derived(chat.head)
   const listing = $derived(chat.listing && !wide)
@@ -71,9 +77,10 @@
     event.preventDefault()
     void reading.then((files) => into.addFiles(files))
   }
-  function toggleRail() {
-    railed = !railed
-    rememberRail(railed)
+  function showRail(on: boolean) {
+    if (rail.beside !== null) return rememberRail((railed = on))
+    railOver = on
+    chat.listQuery = ''
   }
   function answerKeys(event: KeyboardEvent) {
     const view = event.target instanceof Element ? event.target.closest('[data-chat-view]') : null
@@ -116,7 +123,7 @@
       if (!box?.contains(at) || listing || at?.tagName !== 'TEXTAREA') return false
       if (!wide) chat.showThreads()
       else {
-        railed = true
+        showRail(true)
         requestAnimationFrame(() => box.querySelector<HTMLElement>('.shelf input')?.focus())
       }
       return true
@@ -150,6 +157,7 @@
   class:wide
   class:is-empty={empty && !listing && session === null}
   bind:this={root}
+  bind:clientWidth={room.width}
   onfocusin={claim}
   onpointerdown={claim}
   onkeydowncapture={answerKeys}
@@ -159,17 +167,19 @@
   }}
   ondrop={dropped}
 >
-  {#if wide && railed}
-    <aside class="shelf" transition:fly={{ x: -12, ...eased() }}>
-      <Threads rail />
-    </aside>
+  {#if wide && room.width}
+    {#if rail.shown}
+      <SideList source="chat" beside={rail.beside} label="Chats" onclose={() => showRail(false)}>
+        <div class="shelf"><Threads rail onpick={() => covered && showRail(false)} /></div>
+      </SideList>
+    {/if}
   {/if}
-  <div class="main">
+  <div class="main" inert={covered}>
     <svelte:boundary>
       {#if shown && (wide || (head?.kept && !listing && session === null))}
         <header class="top">
           {#if wide}
-            {@render glyph('Chats', 'Chats', toggleRail, RAIL, railed)}
+            {@render glyph('Chats', 'Chats', () => showRail(!rail.shown), RAIL, rail.shown)}
           {/if}
           {#if !wide && head?.kept && !listing}
             {@render glyph('Back', 'Back', () => chat.newThread(), BACK)}
@@ -186,7 +196,7 @@
             </button>
           {/if}
           <span class="gap"></span>
-          {#if wide && !railed}
+          {#if wide && (covered || !rail.shown)}
             {@render glyph('ai.new', 'New chat', () => chat.newThread(), NEW)}
           {/if}
         </header>
@@ -242,6 +252,8 @@
   .ask.wide {
     --column: 48rem;
     --ground: var(--bg);
+    position: relative;
+    overflow: clip;
     height: 100%;
     background: var(--page-ground, var(--bg));
   }
@@ -268,13 +280,10 @@
     font-size: var(--text-sm);
   }
   .shelf {
-    flex: none;
+    flex: 1;
     display: flex;
-    width: 16rem;
-    overflow: hidden;
+    min-height: 0;
     padding-top: var(--space-2);
-    border-inline-end: 1px solid var(--line);
-    background: var(--surface);
   }
   .top {
     flex: none;

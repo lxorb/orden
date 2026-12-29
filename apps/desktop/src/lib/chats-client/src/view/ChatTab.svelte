@@ -1,8 +1,19 @@
 <script lang="ts">
   import { chatOf } from '@orden/chats'
   import { showPictures } from '@orden/contracts'
-  import { onDestroy, untrack } from 'svelte'
-  import { carriesFiles, dropOver, filesCarried, held, isTreeDrag, Unloaded, viewport } from '../../../ui-kit/src/api'
+  import { onDestroy, tick, untrack } from 'svelte'
+  import {
+    carriesFiles,
+    CONTENT_LEAST,
+    dropOver,
+    filesCarried,
+    held,
+    isTreeDrag,
+    Room,
+    sideShown,
+    Unloaded,
+    viewport,
+  } from '../../../ui-kit/src/api'
   import { EmojiPicker } from '../../../emoji/src/api'
   import { PushStack } from '../../../phone-kit/src/api'
   import { samePath } from '../../../platform/src/api'
@@ -31,10 +42,11 @@
     framed = false,
   }: { tab?: Tab | null; chat?: string | null; message?: { readonly id: string } | null; framed?: boolean } = $props()
   const path = $derived(tab?.path ?? null)
-  const NARROWEST_BESIDE = 640
+  const REPLIES_LEAST = 320
   let page = $state<ChatPage | null>(null)
   let missing = $state(false)
-  let width = $state(0)
+  const here = new Room()
+  const width = $derived(here.width)
   let timeline = $state<{
     toNew: () => void
     toBottom: () => Promise<void>
@@ -50,22 +62,35 @@
   const scheduleSheet = held(() => import('./ScheduleSheet.svelte'))
   const lentName = $derived(tab?.note.shared ? chatName(tab.note.name) : null)
   const phone = $derived(viewport.device === 'phone')
-  const narrow = $derived(phone || (width > 0 && width < NARROWEST_BESIDE))
+  const narrow = $derived(phone || (width > 0 && width < CONTENT_LEAST + REPLIES_LEAST))
   const stacked = $derived(framed && narrow)
-  const membersShown = $derived(
-    !!page && (narrow ? page.membersOver && page.replying === null : membersOpen.shown(page.id)),
-  )
+  const repliesWidth = $derived(narrow ? width : Math.min(420, Math.max(REPLIES_LEAST, width * 0.36)))
+  const roster = $derived.by(() => {
+    const replies = !page?.replying ? 0 : viewport.touch ? REPLIES_LEAST : repliesWidth
+    return sideShown(narrow ? 0 : width - replies, {
+      wanted: membersOpen.width.pixels,
+      kept: !!page && membersOpen.shown(page.id),
+      over: !!page?.membersOver && !(narrow && page.replying !== null),
+    })
+  })
+  const membersShown = $derived(roster.shown)
+  const membersCover = $derived(!stacked && roster.shown && roster.beside === null)
+  $effect(() => {
+    if (page && roster.beside !== null) page.membersOver = false
+  })
+  const covering = () => narrow || membersCover
   const MEMBERS = 'members'
   const deeper = $derived(stacked ? (page?.replying ?? (membersShown ? MEMBERS : null)) : null)
   function shallower() {
     if (page?.replying) page.reply(null)
     else if (page) page.membersOver = false
   }
-  function toggleMembers() {
+  function showMembers(on: boolean) {
     if (!page) return
-    if (narrow) page.membersOver = !page.membersOver
-    else membersOpen.toggle(page.id)
+    if (roster.beside === null) page.membersOver = on
+    else membersOpen.set(page.id, on)
   }
+  const toggleMembers = () => showMembers(!roster.shown)
   $effect(() => {
     const at = path
     const lent = tab ? (chatOf(tab.note.text)?.chat ?? null) : chat
@@ -78,7 +103,7 @@
         missing = !id
         if (!id || page?.id === id) return
         page?.close()
-        page = new ChatPage(id, () => narrow)
+        page = new ChatPage(id, covering)
       })
     })
     return () => (over = true)
@@ -157,8 +182,9 @@
     <Replies
       page={open}
       {parent}
-      width={narrow ? width : Math.min(420, Math.max(320, width * 0.36))}
+      width={repliesWidth}
       pushed={stacked}
+      inert={membersCover}
       onclose={() => {
         open.reply(null)
         if (!stacked) composer?.focus()
@@ -169,21 +195,26 @@
 {#snippet members(open: ChatPage)}
   <MembersPanel
     page={open}
-    sheet={narrow && !stacked}
+    beside={roster.beside}
     pushed={stacked}
     onmention={(words: string) => {
-      if (stacked) open.membersOver = false
+      open.membersOver = false
       composer?.insert(words)
     }}
     onclose={() => {
-      if (narrow) open.membersOver = false
-      else membersOpen.set(open.id, false)
-      if (!stacked) composer?.focus()
+      showMembers(false)
+      if (!stacked) void tick().then(() => composer?.focus())
     }}
   />
 {/snippet}
 {#snippet room(open: ChatPage)}
-  <div class="main" data-room class:framed class:hidden={narrow && !stacked && open.replying !== null}>
+  <div
+    class="main"
+    data-room
+    class:framed
+    class:hidden={narrow && !stacked && open.replying !== null}
+    inert={membersCover}
+  >
     {#if framed}
       <PhoneChatHead page={open} membersOn={membersShown} onmembers={toggleMembers} />
     {:else}
@@ -218,7 +249,7 @@
   class:narrow
   class:dropping
   data-chat-drop={tab?.id ?? chat}
-  bind:clientWidth={width}
+  bind:clientWidth={here.width}
   onkeydowncapture={onKey}
   use:dropOver={dragging}
   ondragleave={(event) => {

@@ -17,8 +17,5 @@ class MembersOpen {
       return open ? [...rest, chat].slice(-MOST) : rest
     })
   }
-  toggle(chat: string): void {
-    this.set(chat, !this.shown(chat))
-  }
 }
 export const membersOpen = new MembersOpen()

@@ -18,7 +18,7 @@
   import { rise } from './motion'
   import { NEW } from './paths'
 
-  const { rail = false, quiet = false }: { rail?: boolean; quiet?: boolean } = $props()
+  const { rail = false, quiet = false, onpick }: { rail?: boolean; quiet?: boolean; onpick?: () => void } = $props()
   let field = $state<HTMLInputElement>()
   function matches(one: ThreadHead, words: string[]): boolean {
     const text = sought(`${one.title} ${one.words} ${one.model}`)
@@ -65,13 +65,16 @@
     } else if (event.key === 'Enter') {
       event.preventDefault()
       const chosen = lit.chosen ? one : rows[0]
-      if (chosen) void chat.openThread(chosen.id)
+      if (!chosen) return
+      onpick?.()
+      void chat.openThread(chosen.id)
     } else if (event.key === 'Delete' && one && !deletesTyped(event.currentTarget as HTMLInputElement)) {
       event.preventDefault()
       void lit.past(() => (event.shiftKey ? chat.remove(one.id) : chat.archive(one.id, !one.archived)))
     } else if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
+      onpick?.()
       chat.listing = false
       chat.focus()
     }
@@ -79,7 +82,7 @@
 </script>
 
 {#snippet chatRow(one: ThreadHead, index: number, place: Place)}
-  <ChatRow {place} head={one} lit={index === lit.at} role="option" more onpoint={() => lit.set(index)} />
+  <ChatRow {place} head={one} lit={index === lit.at} role="option" more {onpick} onpoint={() => lit.set(index)} />
 {/snippet}
 
 <div class="threads" data-rows={viewport.touch ? undefined : 'input'} in:fly={rise(rail ? 0 : -6)}>
@@ -89,7 +92,10 @@
         class="new"
         aria-label="New chat"
         {@attach shortcuts.tip('New chat', 'ai.new')}
-        onclick={() => chat.newThread()}
+        onclick={() => {
+          onpick?.()
+          chat.newThread()
+        }}
       >
         <Mark path={NEW} size="var(--icon-md)" />
         <span>New chat</span>
@@ -115,6 +121,7 @@
         <AgentRows
           open={agentMarks.open}
           onopen={(agent: string) => {
+            onpick?.()
             agentMarks.open = agent
             chat.listing = false
           }}

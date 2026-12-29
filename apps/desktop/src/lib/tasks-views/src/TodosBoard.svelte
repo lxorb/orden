@@ -5,6 +5,7 @@
   import { tick, untrack } from 'svelte'
   import { dur, fly, onceHidden, slide } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
+  import { CONTENT_LEAST, Room } from '../../ui-kit/src/api'
   import { addTodo, type Typing } from './acts'
   import Adder from './Adder.svelte'
   import { columnPreview } from './carrying.svelte'
@@ -30,6 +31,9 @@
       'board',
     )
   onceHidden(() => shown.travel(null))
+  const EDITOR = 330
+  const room = new Room()
+  const beside = $derived(room.width >= CONTENT_LEAST + EDITOR)
   let openId = $state<string | null>(null)
   let adding = $state<string | null>(null)
   let columnField = $state<Typing>()
@@ -73,7 +77,7 @@
     </header>
   {/if}
 
-  <div class="body">
+  <div class="body" class:beside bind:clientWidth={room.width}>
     <div
       class="columns"
       bind:this={row}
@@ -157,7 +161,11 @@
       {/each}
     </div>
     {#if open}
-      <aside class="side" in:fly={{ x: 24, duration: dur(200), easing: cubicOut }}>
+      <aside
+        class="side"
+        style:width={beside ? `${EDITOR}px` : undefined}
+        in:fly={{ x: 24, duration: dur(200), easing: cubicOut }}
+      >
         {#each [open] as one (one.id)}
           <TodoEditor todo={one} {shown} onclose={() => (openId = null)} />
         {/each}
@@ -189,7 +197,11 @@
   .body {
     display: flex;
     flex: 1;
+    flex-direction: column;
     min-height: 0;
+  }
+  .body.beside {
+    flex-direction: row;
   }
   .columns {
     --todo-card: var(--bg);
@@ -290,19 +302,12 @@
   }
   .side {
     flex: none;
-    width: 22rem;
     overflow: auto;
     padding: var(--space-3);
-    border-inline-start: 1px solid var(--line);
+    border-top: 1px solid var(--line);
   }
-  @media (max-width: 48rem) {
-    .body {
-      flex-direction: column;
-    }
-    .side {
-      width: auto;
-      border-inline-start: none;
-      border-top: 1px solid var(--line);
-    }
+  .beside .side {
+    border-top: none;
+    border-inline-start: 1px solid var(--line);
   }
 </style>

@@ -6,7 +6,7 @@
 <script lang="ts">
   import { agoShort } from '../../ui-controls/src/api'
   import { Icon } from '../../glyphs/src/api'
-  import { brandIcon, chatDrag, readIcon, UnreadDot } from '../../ui-kit/src/api'
+  import { brandIcon, chatDrag, readIcon, UnreadDot, viewport } from '../../ui-kit/src/api'
   import { region } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { ai, providerBrand, stateOf, type ThreadHead } from '../../ai-providers/src/api'
@@ -24,9 +24,10 @@
     role?: 'option'
     more?: boolean
     onpoint: () => void
+    onpick?: (() => void) | undefined
     place: Place
   }
-  const { head, lit, role, more = false, onpoint, place }: Props = $props()
+  const { head, lit, role, more = false, onpoint, onpick, place }: Props = $props()
   const state = $derived(chat.states.get(head.id) ?? stateOf(head))
   const unread = $derived(chat.unread.has(head.id))
   const brand = $derived(providerBrand(ai.provider(head.provider)?.kind, head.model))
@@ -47,7 +48,10 @@
     onpointermove={onpoint}
     draggable="true"
     ondragstart={(event) => chatDrag.carry(event.dataTransfer, { id: head.id, title: head.title })}
-    onclick={() => void chat.openThread(head.id)}
+    onclick={() => {
+      onpick?.()
+      void chat.openThread(head.id)
+    }}
     {@attach hasChatMenu(() => head.id)}
   >
     <span class="main">
@@ -66,16 +70,18 @@
     <span class="slot">
       <span class="when">{agoShort(head.updated, region())}</span>
       <span class="acts">
-        {#if !archived}
-          {@const pin = () => void chat.pin(head.id, !head.pinned)}
-          <Tool label={head.pinned ? 'Unpin' : 'Pin'} path={PIN} small on={!!head.pinned} onpress={pin} />
+        {#if !(more && viewport.touch)}
+          {#if !archived}
+            {@const pin = () => void chat.pin(head.id, !head.pinned)}
+            <Tool label={head.pinned ? 'Unpin' : 'Pin'} path={PIN} small on={!!head.pinned} onpress={pin} />
+          {/if}
+          <Tool
+            label={archived ? 'Unarchive' : 'Archive'}
+            path={ARCHIVE}
+            small
+            onpress={() => void chat.archive(head.id, !archived)}
+          />
         {/if}
-        <Tool
-          label={archived ? 'Unarchive' : 'Archive'}
-          path={ARCHIVE}
-          small
-          onpress={() => void chat.archive(head.id, !archived)}
-        />
         {#if more}
           <Tool label="More" path={MORE} small menu onpress={(event: MouseEvent) => showChatMenu(event, head.id)} />
         {/if}
