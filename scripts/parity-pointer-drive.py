@@ -770,7 +770,7 @@ class Drive:
             one["left edge"] = ms(hit - arrived) if hit else None
             if not hit:
                 print(f"{kind}: no peek; the last moves the app heard {[one[1:4] for one in said['moves'][-3:]]}, the window at {self.where}, the pane at {geo['pane']}", flush=True)
-            self.glide((1, mid[1]), mid, 12)
+            self.glide((1, mid[1]), (box["x"] + box["width"] - 20, mid[1]), 12)
             self.until("return !document.querySelector('.column.peek')", 5)
             spot = self.tab_spot(self.ids["T"])
             if spot:
@@ -1289,8 +1289,6 @@ class Drive:
                 time.sleep(2)
                 after = self.site.fresh()
                 got[kind] = {"scale": [before.get("scale"), after.get("scale")], "ratio": [before.get("ratio"), after.get("ratio")], "ctrl wheels": after.get("ctrl", 0)}
-                self.hand.pinch(at, False)
-                time.sleep(1)
         n, w = got["note"]["font px"], got["web"]["scale"]
         note_ok = all(isinstance(one, (int, float)) for one in n) and n[1] > n[0]
         web_ok = all(isinstance(one, (int, float)) for one in w) and w[1] > w[0] * 1.05
