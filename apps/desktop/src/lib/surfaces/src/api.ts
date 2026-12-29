@@ -46,7 +46,6 @@ interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
   }>
   'host-picker': Component
   import: Component
-  'keys-moved': Component
   links: Component<Goes & { shown: boolean; graph?: boolean; depth?: number; onlist?: (() => void) | undefined }>
   'note-head': Component<{ paneId: string; path: string; kind: string }>
   'note-head-rows': (path: string, kind: string, typed: boolean, done: (run: () => void) => () => void) => MenuItem[]
@@ -140,9 +139,6 @@ export const quickSheet = latched(from('quick-question'))
 export const scratchpadCard = held(from('scratchpad-card'))
 export const recordingPill = latched(from('recording-pill'), false, false)
 export const joinPending = latched(() => import('../../sharing/src/api').then((one) => one.loadJoinPending()), true)
-export const renameNotice = latched(() => import('./RenameNotice.svelte'), true)
-export const keysMovedNotice = latched(from('keys-moved'), true)
-export const formerLeftNotice = latched(() => import('./FormerLeft.svelte'), true)
 export const SANDBOX_DISMISSED = 'orden:sandbox-dismissed'
 export const sandboxDue = (): boolean => storedText(SANDBOX_DISMISSED) !== __APP_VERSION__
 export const sandboxNotice = latched(() => import('./SandboxOff.svelte'), true)

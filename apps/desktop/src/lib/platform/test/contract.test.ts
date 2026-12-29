@@ -326,11 +326,11 @@ describe('links the phone opens the app with', () => {
 })
 describe('a start on a machine an older version kept', () => {
   afterEach(() => vi.unstubAllGlobals())
-  test('carries what was kept under the old name as the platform loads, and lets a key nothing reads go', async () => {
+  test('carries what is kept under a former key as the platform loads, and lets a key nothing reads go', async () => {
     const memory = new Map([
-      ['nib:theme-scheme', 'dark'],
-      ['nib:workspace', '{"tabs":[]}'],
-      ['orden:toolbar', '[]'],
+      ['orden:mirrors', '{}'],
+      ['orden:workspace', '{"tabs":[]}'],
+      ['orden:renamed', 'told'],
       ['other', 'x'],
     ])
     vi.stubGlobal('localStorage', memoryStorage(memory))
@@ -339,7 +339,7 @@ describe('a start on a machine an older version kept', () => {
     expect(Object.fromEntries([...memory].filter(([key]) => !key.startsWith('orden-count:')))).toEqual({
       other: 'x',
       'orden:former-keys-left': '',
-      'orden:theme-scheme': 'dark',
+      'orden:left-record': '{}',
       'orden:workspace': '{"tabs":[]}',
     })
   })

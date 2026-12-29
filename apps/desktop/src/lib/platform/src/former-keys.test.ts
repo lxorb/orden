@@ -25,26 +25,6 @@ class Held implements Storage {
     this.items.clear()
   }
 }
-test('a key named with a dot after the old name is carried too, and a word that only starts like it is left', () => {
-  const held = new Held()
-  held.setItem('nib.chat-hush', '{}')
-  held.setItem('nib.tray', 'menu')
-  held.setItem('nibble:x', 'kept')
-  carryKeys(held)
-  expect(Object.fromEntries(held.items)).toEqual({
-    'nibble:x': 'kept',
-    'orden:former-keys-left': '',
-    'orden.chat-hush': '{}',
-    'orden.tray': 'menu',
-  })
-})
-test('a value already kept under the new name is never written over', () => {
-  const held = new Held()
-  held.setItem('orden:theme-scheme', 'light')
-  held.setItem('nib:theme-scheme', 'dark')
-  carryKeys(held)
-  expect(Object.fromEntries(held.items)).toEqual({ 'orden:former-keys-left': '', 'orden:theme-scheme': 'light' })
-})
 test('what an older Orden held of a space at its last sign-out is taken from it, and what it says later is not', () => {
   const held = new Held()
   held.setItem('orden:mirrors', 'then')
@@ -56,14 +36,14 @@ test('what an older Orden held of a space at its last sign-out is taken from it,
 })
 test('a value the storage has no room to copy stays where it was, to move on a later run', () => {
   const held = new Held()
-  held.setItem('nib:workspace', 'big')
+  held.setItem('orden:mirrors', 'big')
   held.full = true
   carryKeys(held)
-  expect(Object.fromEntries(held.items)).toEqual({ 'nib:workspace': 'big' })
-  expect(recentLog().at(-1)).toContain(':workspace')
+  expect(Object.fromEntries(held.items)).toEqual({ 'orden:mirrors': 'big' })
+  expect(recentLog().at(-1)).toContain('orden:mirrors')
   held.full = false
   carryKeys(held)
-  expect(Object.fromEntries(held.items)).toEqual({ 'orden:former-keys-left': '', 'orden:workspace': 'big' })
+  expect(Object.fromEntries(held.items)).toEqual({ 'orden:former-keys-left': '', 'orden:left-record': 'big' })
 })
 test('a key nothing reads any more is let go', () => {
   const held = new Held()
@@ -79,11 +59,10 @@ test('a value the storage drops on the way is not taken for carried, and the old
     }
   }
   const held = new Dropping()
-  held.items.set('nib:workspace', 'big')
+  held.items.set('orden:mirrors', 'big')
   carryKeys(held)
-  expect([...held.items.values()]).toEqual(['big'])
-  expect(held.items.has('orden:workspace')).toBe(false)
-  expect(recentLog().at(-1)).toContain(':workspace')
+  expect(Object.fromEntries(held.items)).toEqual({ 'orden:mirrors': 'big' })
+  expect(recentLog().at(-1)).toContain('orden:mirrors')
 })
 test('a former key is gone for good only when a later start finds it gone, and no sync store stands under a former name', async () => {
   const held = new Held()

@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
-pub(crate) const FOLDER: &str = "kept";
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 enum Said {
@@ -30,30 +29,15 @@ fn write_down(folder: &Path, key: &str, said: &Said) -> Result<(), String> {
     orden_base::paths::write_atomically(&kept_file(folder, key), &bytes)
 }
 fn kept_folder(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(orden_base::paths::config_dir(app)?.join(FOLDER))
-}
-pub(crate) fn keep_unless_said(folder: &Path, key: &str, value: String) -> Result<(), String> {
-    if key.is_empty() {
-        return Ok(());
-    }
-    let file = kept_file(folder, key);
-    match orden_base::paths::if_there(&file, std::fs::symlink_metadata(&file)) {
-        Ok(Some(_)) => Ok(()),
-        Ok(None) => write_down(folder, key, &Said::Value(value)),
-        Err(error) => Err(orden_base::paths::cannot("read", &file, &error)),
-    }
-}
-#[cfg(test)]
-pub(crate) fn forget_now(folder: &Path, key: &str) -> Result<(), String> {
-    write_down(folder, key, &Said::Gone)
+    Ok(orden_base::paths::config_dir(app)?.join("kept"))
 }
 #[derive(Serialize, Default, Debug, PartialEq, Eq)]
 pub struct Kept {
-    pub(crate) values: BTreeMap<String, String>,
+    values: BTreeMap<String, String>,
     gone: Vec<String>,
     written: BTreeMap<String, u64>,
 }
-pub(crate) fn read_back(folder: &Path) -> std::io::Result<Kept> {
+fn read_back(folder: &Path) -> std::io::Result<Kept> {
     let mut kept = Kept::default();
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
@@ -75,17 +59,13 @@ pub(crate) fn read_back(folder: &Path) -> std::io::Result<Kept> {
 fn left(folder: &Path) -> Result<Option<Kept>, String> {
     orden_base::paths::if_there(folder, read_back(folder)).map_err(|error| error.to_string())
 }
-pub(crate) fn taken(config: &Path) -> Result<(), String> {
-    crate::old_engine::carried(config)?;
-    orden_base::carry::delete(config.join(FOLDER)).map_err(|error| error.to_string())
-}
 #[tauri::command(async)]
 pub fn kept_left(app: AppHandle) -> Result<Option<Kept>, String> {
     left(&kept_folder(&app)?)
 }
 #[tauri::command(async)]
 pub fn kept_taken(app: AppHandle) -> Result<(), String> {
-    taken(&orden_base::paths::config_dir(&app)?)
+    orden_base::carry::delete(kept_folder(&app)?).map_err(|error| error.to_string())
 }
 #[cfg(test)]
 mod tests {

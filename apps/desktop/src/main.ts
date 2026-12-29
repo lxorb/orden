@@ -9,7 +9,6 @@ import {
   markPainted,
   watchFirstInput,
 } from './lib/platform/src/api'
-import './lib/launch/src/renamed.svelte'
 import './lib/sync-ports'
 import './lib/theme-ports'
 import './lib/sharing-ports'
@@ -39,9 +38,6 @@ if (isMobile && (await (await import('./lib/workspace/src/moved')).spacesMoved()
   location.reload()
   await new Promise<never>(() => undefined)
 }
-if ((window as { ordenOldDatabases?: boolean }).ordenOldDatabases) {
-  await (await import('./lib/handoff/src/api')).carryOldDatabases().catch(() => undefined)
-}
 async function takenIn(into: HTMLElement): Promise<boolean> {
   const shown: Record<string, unknown>[] = []
   const { default: CopyingIn } = await loadCopyingIn()
@@ -53,10 +49,6 @@ async function takenIn(into: HTMLElement): Promise<boolean> {
 }
 const outside: unknown = await (window as { ordenOutside?: Promise<unknown> }).ordenOutside
 if (isDesktop && typeof outside === 'string' && (await takenIn(target))) {
-  location.reload()
-  await new Promise<never>(() => undefined)
-}
-if (isDesktop && (await (await import('./lib/workspace/src/former-home')).finishFormerHome())) {
   location.reload()
   await new Promise<never>(() => undefined)
 }

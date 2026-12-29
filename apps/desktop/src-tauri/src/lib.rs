@@ -259,11 +259,6 @@ macro_rules! desktop_commands {
             orden_notes::outside::copied_so_far,
             orden_notes::outside::take_in_outside,
             orden_notes::outside::settle_outside,
-            orden_carry::old_engine::old_engine_databases,
-            orden_carry::old_engine::old_engine_databases_carried,
-            orden_carry::old_home::former_homes,
-            orden_carry::old_home::keep_after_move,
-            orden_carry::old_home::drop_after_move,
             orden_system::default_browser::default_browser,
             orden_system::default_browser::make_default_browser,
             lifecycle::restart,
@@ -442,8 +437,6 @@ pub fn run() {
         let Some(folder) = handover::claimed(identifier) else {
             return;
         };
-        orden_carry::old_home::carry_home(identifier);
-        orden_carry::old_engine::carry_storage(identifier);
         if let Some(engine) = engine::cef_root() {
             orden_extensions::extensions::before_the_engine(&engine);
         }
@@ -816,7 +809,7 @@ fn ready(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 #[cfg(desktop)]
 fn kept_listed(handle: &tauri::AppHandle<Engine>) {
-    orden_carry::old_home::say_left(handle);
+    #[cfg(windows)]
     orden_system::default_browser::keep_registered(handle);
     orden_ai::ai_cli::keep_enrolled(handle);
     orden_secrets::retired_chats::clear_leftovers(handle);

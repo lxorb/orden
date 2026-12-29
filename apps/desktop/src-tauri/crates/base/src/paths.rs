@@ -283,8 +283,8 @@ fn chosen_spaces(app: &AppHandle) -> Result<PathBuf, String> {
     let kept = SPACES_KEPT.read(&settings);
     let said = kept.as_ref().ok().and_then(Option::as_deref);
     let fresh = own_spaces(app)?;
-    let former = crate::former_spaces::former_documents(app).ok();
-    let (chosen, outside) = spaces_at(said, fresh, former);
+    let formers = crate::former_spaces::formers(app, &fresh);
+    let (chosen, outside) = spaces_at(said, fresh, &formers);
     if let Err(error) = &kept {
         crate::logs::say(app, "error", &format!("the spaces folder: {error}"));
     } else if folder_named(said.map(OsStr::new)).is_none() {
@@ -304,9 +304,9 @@ fn chosen_spaces(app: &AppHandle) -> Result<PathBuf, String> {
 fn spaces_at(
     said: Option<&str>,
     fresh: PathBuf,
-    former: Option<PathBuf>,
+    formers: &[PathBuf],
 ) -> (PathBuf, Option<PathBuf>) {
-    let outside = outside_folder(said, &[Some(fresh.as_path()), former.as_deref()]);
+    let outside = outside_folder(said, &fresh, formers);
     let named = folder_named(said.map(OsStr::new)).filter(|_| outside.is_none());
     let taken = SPACES_TAKEN.read(&fresh);
     let settled = named.as_ref().is_some_and(|named| same_path(named, &fresh));
@@ -314,9 +314,14 @@ fn spaces_at(
         let taken = taken.ok().flatten().map(PathBuf::from).filter(|_| !settled);
         return (fresh, outside.or(taken));
     }
-    let in_use = || fs::read_dir(&fresh).is_ok_and(|mut all| all.next().is_some());
-    match former.filter(|former| named.is_some() || (former.is_dir() && !in_use())) {
-        Some(former) => (former.clone(), outside.or(Some(former))),
+    let holds = |folder: &Path| fs::read_dir(folder).map(|mut all| all.next().is_some());
+    let in_use = named.is_none() && holds(&fresh).unwrap_or(false);
+    let former = formers.iter().find(|former| match &named {
+        Some(named) => same_path(named, former),
+        None => former.is_dir() && holds(former).unwrap_or(true),
+    });
+    match former.filter(|_| !in_use) {
+        Some(former) => (former.clone(), outside.or(Some(former.clone()))),
         None => (fresh, outside),
     }
 }
@@ -325,10 +330,10 @@ fn default_spaces(app: &AppHandle) -> Result<PathBuf, String> {
     crate::former_spaces::spaces(app)
 }
 #[cfg(desktop)]
-pub(crate) fn outside_folder(said: Option<&str>, own: &[Option<&Path>]) -> Option<PathBuf> {
+fn outside_folder(said: Option<&str>, fresh: &Path, formers: &[PathBuf]) -> Option<PathBuf> {
     let named = folder_named(said.map(str::trim).map(OsStr::new))?;
-    let ours = own.iter().flatten().any(|one| same_path(one, &named));
-    (!ours).then_some(named)
+    let former = || formers.iter().any(|one| same_path(one, &named));
+    (!same_path(fresh, &named) && !former()).then_some(named)
 }
 pub fn spaces_root(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = spaces_dir(app)?;
@@ -1664,9 +1669,26 @@ mod tests {
         let fresh = root(&["data", "so.orden.Orden", "Spaces"]);
         let former = root(&["home", "Documents", "Former"]);
         for said in [None, Some(""), Some("Spaces"), fresh.to_str()] {
-            let at = super::spaces_at(said, fresh.clone(), Some(former.clone()));
+            let at = super::spaces_at(said, fresh.clone(), std::slice::from_ref(&former));
             assert_eq!(at, (fresh.clone(), None));
         }
+    }
+    #[cfg(desktop)]
+    #[test]
+    fn notes_kept_under_the_former_name_open_until_this_name_holds_some() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let fresh = dir.path().join("so.orden.Orden").join("Spaces");
+        let formers =
+            [dir.path().join("ch.emilvinu.nib").join("Spaces"), dir.path().join("Documents")];
+        let at = || super::spaces_at(None, fresh.clone(), &formers).0;
+        std::fs::create_dir_all(&formers[0]).expect("an empty folder");
+        assert_eq!(at(), fresh);
+        for one in formers.iter().rev() {
+            std::fs::create_dir_all(one.join("Work")).expect("a space");
+            assert_eq!(&at(), one);
+        }
+        std::fs::create_dir_all(fresh.join("Work")).expect("a space");
+        assert_eq!(at(), fresh);
     }
     #[cfg(desktop)]
     #[test]
@@ -1676,9 +1698,9 @@ mod tests {
         let vault = dir.path().join("Vault");
         let at = |said: Option<&Path>| {
             let said = said.map(|said| said.to_string_lossy().to_string());
-            super::spaces_at(said.as_deref(), fresh.clone(), Some(former.clone()))
+            super::spaces_at(said.as_deref(), fresh.clone(), std::slice::from_ref(&former))
         };
-        std::fs::create_dir_all(&former).expect("the folder in Documents");
+        std::fs::create_dir_all(former.join("Work")).expect("the folder in Documents");
         std::fs::create_dir_all(&fresh).expect("an empty folder");
         let old = (former.clone(), Some(former.clone()));
         assert_eq!(at(None), old);
@@ -1706,20 +1728,18 @@ mod tests {
         };
         let fresh = root(&["data", "so.orden.Orden", "Spaces"]);
         let former = root(&["home", "Documents", "Former"]);
-        let own = [Some(fresh.as_path()), Some(former.as_path())];
+        let formers = std::slice::from_ref(&former);
         let said = |at: &Path| format!("{}\n", at.to_string_lossy());
-        assert_eq!(super::outside_folder(Some(&said(&fresh)), &own), None);
-        assert_eq!(super::outside_folder(Some(&said(&former)), &own), None);
-        assert_eq!(super::outside_folder(Some("Spaces"), &own), None);
-        assert_eq!(super::outside_folder(None, &own), None);
+        let outside = |said: Option<&str>| super::outside_folder(said, &fresh, formers);
+        assert_eq!(outside(Some(&said(&fresh))), None);
+        assert_eq!(outside(Some(&said(&former))), None);
+        assert_eq!(outside(Some("Spaces")), None);
+        assert_eq!(outside(None), None);
         let vault = root(&["home", "Obsidian", "Vault"]);
-        assert_eq!(super::outside_folder(Some(&said(&vault)), &own), Some(vault.clone()));
+        assert_eq!(outside(Some(&said(&vault))), Some(vault.clone()));
         let within = root(&["home", "Documents", "Former", "Work"]);
-        assert_eq!(super::outside_folder(Some(&said(&within)), &own), Some(within));
-        assert_eq!(
-            super::outside_folder(Some(&said(&former)), &[Some(fresh.as_path()), None]),
-            Some(former.clone())
-        );
+        assert_eq!(outside(Some(&said(&within))), Some(within));
+        assert_eq!(super::outside_folder(Some(&said(&former)), &fresh, &[]), Some(former.clone()));
     }
     #[test]
     fn a_variable_that_names_no_absolute_folder_is_ignored() {

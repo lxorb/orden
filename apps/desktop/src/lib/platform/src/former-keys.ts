@@ -1,15 +1,15 @@
 import { type Keys, storage as kept } from '../../storage/src/api'
 import { log } from './log'
 
-const RENAMED: readonly (readonly [string, string])[] = [
-  ['nib:', 'orden:'],
-  ['nib.', 'orden.'],
-  ['orden:mirrors', 'orden:left-record'],
-]
+const FORMER = 'orden:mirrors'
 const GONE: readonly string[] = [
   'orden:device',
+  'orden:former-left-told',
   'orden:guest-was',
+  'orden:home-carried',
   'orden:input-at',
+  'orden:keys-moved',
+  'orden:renamed',
   'orden:setup-heard',
   'orden:sync-log',
   'orden:sync-version',
@@ -20,8 +20,7 @@ const GONE: readonly string[] = [
   'orden:protected-stirred',
 ]
 function renamedOf(key: string | null): string | null {
-  const pair = key === null ? undefined : RENAMED.find(([old]) => key.startsWith(old))
-  return key !== null && pair ? pair[1] + key.slice(pair[0].length) : null
+  return key?.startsWith(FORMER) ? `orden:left-record${key.slice(FORMER.length)}` : null
 }
 const MOVED = 'orden:former-keys-left'
 function carried(storage: Keys, key: string, renamed: string): boolean {

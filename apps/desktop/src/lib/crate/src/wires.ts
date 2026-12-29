@@ -82,7 +82,6 @@ export type Fit = 'fits' | 'platform' | 'cores' | 'memory'
 export type FontsFamily = { name: string; mono: boolean }
 export type FootIn = number | readonly [number, number]
 export type FormKind = 'login' | 'username' | 'password' | 'totp' | 'signup' | 'change' | 'card' | 'identity'
-export type Former = { homes: OldHomeHome[]; waiting: boolean; dumped: boolean; after: string | null; left: string[] }
 export type Forms = { forms: PageForm[] }
 export type FoundServer = { name: string; transport: Transport; already: boolean; orden: boolean; needsInput: string[] }
 export type Gaps = { said: string[]; apis: string[] }
@@ -145,7 +144,6 @@ export type NotesWrittenIn = { path: string; was: OverIn }
 export type NoticeIn = { tag: string; title: string; body: string; from: string; silent: boolean; lead: string; reply?: ReplyIn | null | undefined }
 export type NoticesPressed = { id: string; lead: string; text?: string }
 export type Now = { cpu: number | null; memory: number | null; boot: number | null }
-export type OldHomeHome = { from: string; to: string }
 export type One<T> = { id: number; what: T }
 export type OutsideMoved = { from: string; to: string }
 export type OverIn = { fresh: string; taken?: PathsTakenIn | null | undefined } | WasIn
@@ -371,7 +369,6 @@ export interface Commands {
   dictation_local_hear: { args: Uint8Array; gives: string }
   dictation_local_open: { args: {  }; gives: DictationOpened }
   dictation_local_remove: { args: {  }; gives: undefined }
-  drop_after_move: { args: {  }; gives: undefined }
   explorer_cancel: { args: { job: string }; gives: undefined }
   explorer_clashes: { args: { sources: readonly string[]; folder: string }; gives: string[] }
   explorer_count: { args: { job: string; path: string }; gives: Count }
@@ -406,7 +403,6 @@ export interface Commands {
   file_stamp: { args: { path: string }; gives: NotesStamp | null }
   file_there: { args: { path: string }; gives: boolean }
   font_families: { args: {  }; gives: FontsFamily[] }
-  former_homes: { args: {  }; gives: Former }
   fresh_folder: { args: { path: string }; gives: string }
   global_keys: { args: {  }; gives: Keys }
   global_keys_change: { args: {  }; gives: undefined }
@@ -421,7 +417,6 @@ export interface Commands {
   input_idle: { args: {  }; gives: Input | null }
   interface_zoom_choose: { args: { factor: number }; gives: undefined }
   interface_zoom_chosen: { args: {  }; gives: number }
-  keep_after_move: { args: { text: string }; gives: undefined }
   kept_left: { args: {  }; gives: KeptKept | null }
   kept_spaces: { args: {  }; gives: KeptSpaces }
   kept_taken: { args: {  }; gives: undefined }
@@ -460,8 +455,6 @@ export interface Commands {
   notices_up: { args: {  }; gives: Up[] }
   obsidian_vault_files: { args: { vault: string }; gives: VaultFile[] }
   obsidian_vaults: { args: {  }; gives: Vault[] }
-  old_engine_databases: { args: {  }; gives: string | null }
-  old_engine_databases_carried: { args: {  }; gives: undefined }
   open_address: { args: { address: string }; gives: undefined }
   open_full_disk_access: { args: {  }; gives: undefined }
   open_shortcuts: { args: {  }; gives: undefined }

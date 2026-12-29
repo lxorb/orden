@@ -9,8 +9,6 @@ pub mod default_browser;
 mod device;
 pub mod document_window;
 pub mod fonts;
-#[cfg(any(target_os = "linux", test))]
-mod former_desktop;
 #[cfg(windows)]
 mod former_prog_ids;
 #[cfg(target_os = "linux")]

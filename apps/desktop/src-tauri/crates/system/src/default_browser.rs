@@ -16,19 +16,12 @@ pub fn make_default_browser(app: AppHandle) -> Result<(), String> {
     }
     platform::make_default(&app)
 }
+#[cfg(windows)]
 pub fn keep_registered(app: &AppHandle) {
-    #[cfg(windows)]
     if ships(app) {
         let name = app.package_info().name.clone();
         orden_base::lane::aside(move || platform::repair(&name));
     }
-    #[cfg(target_os = "linux")]
-    if ships(app) {
-        let app = app.clone();
-        orden_base::lane::aside(move || platform::carry_former(&app));
-    }
-    #[cfg(not(any(windows, target_os = "linux")))]
-    let _ = app;
 }
 fn ships(app: &AppHandle) -> bool {
     !cfg!(debug_assertions)
@@ -231,7 +224,7 @@ mod platform {
 }
 #[cfg(target_os = "linux")]
 mod platform {
-    use super::{is_ours, kept, ENTRIES};
+    use super::{is_ours, kept};
     use tauri::AppHandle;
     use tauri_plugin_deep_link::DeepLinkExt as _;
 
@@ -250,21 +243,6 @@ mod platform {
     }
     fn on_disk(entry: &str) -> bool {
         first_on_disk(&[entry]).is_some()
-    }
-    pub fn carry_former(app: &AppHandle) {
-        if sandboxed() {
-            return;
-        }
-        let Some(now) = ENTRIES.into_iter().find(|entry| on_disk(entry)) else {
-            return;
-        };
-        let own = dirs::config_dir().map(|dir| dir.join("mimeapps.list"));
-        let older = dirs::data_dir().map(|dir| dir.join("applications/mimeapps.list"));
-        for list in own.into_iter().chain(older) {
-            if let Err(trouble) = crate::former_desktop::carried(&list, now) {
-                orden_base::logs::say(app, "warn", &format!("default apps: {trouble}"));
-            }
-        }
     }
     pub fn make_default(app: &AppHandle) -> Result<(), String> {
         for scheme in ["http", "https"] {

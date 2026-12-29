@@ -33,8 +33,6 @@ export { signOut } from './vault/leaving'
 export { vault } from './vault/start.svelte'
 export { default as AddAccount } from './AddAccount.svelte'
 export { default as ProviderMark } from './ProviderMark.svelte'
-export const loadKeysMoved = () => import('./KeysMoved.svelte')
 export * as localCli from './local/cli'
 export const chatgptPlan = () => import('./chatgpt')
-export const checkKeysMoved = () => import('./keys-moved.svelte').then((one) => one.keysMoved.check())
 export const loadPlanRows = /* @__PURE__ */ retried(() => import('./PlanRows.svelte'))

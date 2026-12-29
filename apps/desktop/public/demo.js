@@ -8,7 +8,6 @@
     'orden:seeded': 'yes',
     'orden:setup': '"done"',
     'orden:first-visit': 'answered',
-    'orden:renamed': 'told',
     'orden:contrast-offered': 'yes',
     'orden:kept-for-good-asked': 'yes',
     'orden:usage-help': 'false',

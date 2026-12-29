@@ -56,7 +56,6 @@
   import { spaceKept, treeView } from './lib/spaces/src/api'
   import { loadUpdateNotice, loadWhatsNew, updates } from './lib/updates/src/api'
   import { startup } from './lib/launch/src/api'
-  import { renamed } from './lib/launch/src/renamed.svelte'
   import { account, arriving, usage } from './lib/accounts/src/api'
   import { joining, JoinShell, share, sharedWithYou } from './lib/sharing/src/api'
   import { pageLock } from './lib/page-lock/src/api'
@@ -102,15 +101,12 @@
     quickAddSheet,
     quickSheet,
     recordingPill,
-    renameNotice,
     joinPending,
     rewriteSheet,
     signInSheet,
     undoToastNotice,
-    formerLeftNotice,
     sandboxNotice,
     sandboxDue,
-    keysMovedNotice,
     outsideNotice,
     crashAsk,
     crashAskDue,
@@ -131,18 +127,7 @@
   import type { AppContext } from './lib/shortcuts/src/api'
   import { firstStart, gate, loadGuide, loadSetup, SetupShell } from './lib/onboarding/src/api'
 
-  if (renamed.showing) void renameNotice.ask()
-  if (__AI__ && isDesktop) {
-    setTimeout(() => {
-      void import('./lib/ai-providers/src/api')
-        .then((one) => one.checkKeysMoved())
-        .then((say) => (say ? keysMovedNotice.ask() : undefined))
-    }, 3000)
-  }
   if (isDesktop && storedText(OUTSIDE_FOLDER) !== null) void outsideNotice.ask()
-  if (isDesktop && (globalThis as { __ORDEN_FORMER__?: { left?: unknown[] } | null }).__ORDEN_FORMER__?.left?.length) {
-    void formerLeftNotice.ask()
-  }
   if (isDesktop && platform() === 'linux' && sandboxDue()) void sandboxNotice.ask()
   if (isDesktop && crashAskDue()) {
     void startup.turn('rooms').then(() => crashAsk.ask())
@@ -829,12 +814,7 @@
           <JoinPending />
         {/await}
       {/if}
-      {@render asked([keysMovedNotice, outsideNotice, formerLeftNotice, sandboxNotice])}
-      {#if renamed.showing && renameNotice.asked}
-        {#await renameNotice.asked then RenameNotice}
-          <RenameNotice ongone={() => renamed.dismiss()} />
-        {/await}
-      {/if}
+      {@render asked([outsideNotice, sandboxNotice])}
       {#if updates.ready}
         {#await quietly(loadUpdateNotice()) then { default: UpdateNotice }}
           <UpdateNotice

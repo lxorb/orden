@@ -204,7 +204,6 @@ registerSurfaces({
         rewrite: loadRewriteSheet,
         ask: () => import('./ai-sidebar/src/api').then((one) => one.loadChatPanel()),
         'quick-question': () => import('./ai-sidebar/src/api').then((one) => one.loadQuickQuestion()),
-        'keys-moved': () => import('./ai-providers/src/api').then((one) => one.loadKeysMoved()),
       }
     : {}),
   'phone-tabs': () => import('./phone/src/api').then((one) => one.loadPhoneTabs()),

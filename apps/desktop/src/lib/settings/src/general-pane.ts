@@ -17,13 +17,6 @@ import { kept, labelled, mode } from './held'
 import { gpu } from './gpu.svelte'
 import { versionField } from './version'
 import { keptForGood } from '../../kept-for-good/src/api'
-import { formerGroups } from './former-group'
-import { leftBehind } from './former-left.svelte'
-
-function leftGroups(): Group[] {
-  void leftBehind.ask()
-  return formerGroups(leftBehind.left, leftBehind.said)
-}
 
 function gpuGroup(): Group {
   void gpu.ask()
@@ -261,7 +254,6 @@ export function generalPane(): Pane {
       ...(chatsOn() && !isMobile ? [{ title: 'Chats', fields: settingFieldsIn('general', 'Chats') }] : []),
       ...(isDesktop && ['linux', 'windows'].includes(platform()) ? [gpuGroup()] : []),
       ...(isDesktop ? [privacyGroup()] : []),
-      ...(isDesktop ? leftGroups() : []),
       {
         title: 'Updates',
         fields: [

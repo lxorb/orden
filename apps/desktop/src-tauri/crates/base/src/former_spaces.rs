@@ -10,9 +10,11 @@ fn documents(app: &AppHandle) -> Result<PathBuf, String> {
         .or_else(|_| app.path().home_dir())
         .map_err(|error| format!("could not find the documents folder: {error}"))
 }
-#[cfg_attr(not(desktop), allow(dead_code))]
-pub(crate) fn former_documents(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(documents(app)?.join(FORMER))
+#[cfg(desktop)]
+pub(crate) fn formers(app: &AppHandle, fresh: &Path) -> Vec<PathBuf> {
+    let beside = fresh.parent().and_then(Path::parent);
+    let former_home = beside.map(|data| data.join("ch.emilvinu.nib").join(crate::paths::SPACES));
+    former_home.into_iter().chain(documents(app).ok().map(|all| all.join(FORMER))).collect()
 }
 #[cfg(mobile)]
 pub(crate) fn spaces(app: &AppHandle) -> Result<PathBuf, String> {

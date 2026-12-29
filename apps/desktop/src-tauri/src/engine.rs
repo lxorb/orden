@@ -80,9 +80,7 @@ pub(crate) fn ui_window<'a, M: tauri::Manager<orden_base::Engine>>(
     #[cfg(not(any(target_os = "macos", windows)))]
     let building = building.disable_drag_drop_handler();
     orden_web::page_scale::read_chosen(manager.app_handle());
-    Ok(own_window(manager.app_handle(), building)
-        .initialization_script(orden_carry::old_home::script())
-        .initialization_script(orden_carry::old_engine::script()))
+    Ok(own_window(manager.app_handle(), building))
 }
 pub(crate) fn own_window<'a, M: tauri::Manager<orden_base::Engine>>(
     app: &tauri::AppHandle<orden_base::Engine>,

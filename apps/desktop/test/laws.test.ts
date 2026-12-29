@@ -188,7 +188,6 @@ const ONLY_IN: Law[] = [
       'lib/downloads/src/api.ts',
       'lib/platform/src/drag-over.ts',
       'lib/platform/src/keyboard.ts',
-      'lib/surfaces/src/RenameNotice.svelte',
       'lib/tab-strip/src/hover-card.svelte.ts',
       'lib/ui-kit/src/drags.ts',
       'lib/ui-kit/src/reloading.svelte.ts',

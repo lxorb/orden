@@ -1,14 +1,8 @@
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
-use orden_carry::{old_engine, old_home};
+use orden_carry::kept::Kept;
 
 #[test]
-fn before_anything_was_carried_the_window_is_told_nothing() {
-    assert_eq!(old_engine::script(), "");
-    assert!(old_engine::old_engine_databases().is_none());
-    assert!(old_home::script().contains("__ORDEN_FORMER__ = former"));
-}
-#[test]
-fn a_build_under_another_name_carries_no_home() {
-    old_home::carry_home("so.orden.Orden.probe");
-    assert!(old_home::script().contains("= null"));
+fn a_copy_nothing_was_written_into_says_so_in_the_words_the_window_reads() {
+    let said = serde_json::to_value(Kept::default()).expect("said");
+    assert_eq!(said, serde_json::json!({ "values": {}, "gone": [], "written": {} }));
 }

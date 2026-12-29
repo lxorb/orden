@@ -320,7 +320,6 @@ fn window_builder<'a>(
     label: &str,
 ) -> WebviewWindowBuilder<'a, orden_base::Engine, AppHandle> {
     let builder = orden_base::window::named(app, label, WebviewUrl::default())
-        .initialization_script(orden_carry::old_home::script())
         .title("Orden")
         .inner_size(1180.0, 760.0)
         .min_inner_size(520.0, 400.0);
