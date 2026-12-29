@@ -103,8 +103,13 @@ export async function storeBlob(
   hash: string,
   bytes: ArrayBuffer,
   type: string,
+  named = true,
 ): Promise<boolean> {
-  const put = () => env.NOTES.put(blobKey(hash), bytes, { httpMetadata: { contentType: type } })
+  const put = () =>
+    env.NOTES.put(blobKey(hash), bytes, {
+      httpMetadata: { contentType: type },
+      ...(named ? {} : { onlyIf: { etagDoesNotMatch: '*' } }),
+    })
   const { mine, there } = await held(env, user, hash)
   if (!mine) {
     if (!(await fits(env, user, bytes.byteLength))) return false

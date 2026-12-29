@@ -289,6 +289,20 @@ describe('a copy kept under a hash it is not the bytes of', () => {
     expect(new TextEncoder().encode(got).length).toBeGreaterThan(PLANTED.length)
     expect((await env.NOTES.get(`blobs/${hash}`))?.size).toBe(5000)
   })
+  test('never takes the place of the real bytes that came up meanwhile', async () => {
+    const data = bytes(5000, 12)
+    const hash = await hashOf(data)
+    const put = env.NOTES.put.bind(env.NOTES)
+    env.NOTES.put = (async (...sent: Parameters<typeof put>) => {
+      if (sent[0] === `blobs/${hash}`) {
+        env.NOTES.put = put
+        await upload(data)
+      }
+      return await put(...sent)
+    }) as typeof put
+    await plant(hash)
+    expect((await env.NOTES.get(`blobs/${hash}`))?.size).toBe(5000)
+  })
   test('while a copy that is the bytes stays as it is', async () => {
     const data = bytes(4000, 13)
     const hash = await hashOf(data)

@@ -136,8 +136,10 @@ function bucket() {
       options?: {
         httpMetadata?: { contentType?: string }
         customMetadata?: Record<string, string>
+        onlyIf?: { etagDoesNotMatch: '*' }
       },
     ) {
+      if (options?.onlyIf && store.has(key)) return Promise.resolve(null)
       store.set(key, {
         value,
         contentType: options?.httpMetadata?.contentType,

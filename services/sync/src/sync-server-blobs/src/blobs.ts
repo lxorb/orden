@@ -75,7 +75,7 @@ blobs.put('/:hash', async (context) => {
     await context.env.DB.prepare('update blobs set type = ?1 where hash = ?2 and type = ?3')
       .bind(type, hash, BYTES)
       .run()
-  } else if (!(await storeBlob(context.env, user.id, hash, body, type))) {
+  } else if (!(await storeBlob(context.env, user.id, hash, body, type, verified))) {
     return context.json({ error: OUT_OF_SPACE }, 507)
   }
   await homePicture(context.env, user, asked, hash)
