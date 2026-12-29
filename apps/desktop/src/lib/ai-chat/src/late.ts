@@ -1,6 +1,7 @@
 import { chat } from './store/chat.svelte'
 
 export { alwaysOffered, crateAnswers, replyTo } from './chat/approvals'
+export { asksIn, asksOf, type Placed } from './chat/asks'
 export { ordered } from './chat/effort'
 export { noticeWords } from './chat/notices'
 export { outsideTool } from './chat/outside'
@@ -18,7 +19,6 @@ export { chatPaths, followPath, pathMenu } from './store/path-open'
 export { chat }
 export const { switchBranch } = chat
 export { sourcesFor } from './store/citations'
-export { askingIn } from './store/ended'
 export { dictation } from './store/dictate.svelte'
 export { mentionAt, mentionOf, ranked, sameMention } from './store/mentions'
 export { lasted, minutes, seconds, tokens } from './store/numbers'

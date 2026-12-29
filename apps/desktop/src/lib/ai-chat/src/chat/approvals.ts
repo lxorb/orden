@@ -1,62 +1,18 @@
-import { actOf, type AgentQuestion } from '../../../agent-protocol/src/api'
-import { hearAgents, verdictOn } from '../../../automation/src/api'
+import type { Category } from '../../../agent-protocol/src/api'
+import { verdictOn } from '../../../automation/src/api'
 import { invoke } from '../../../platform/src/api'
-import { type Part, present, type Question, record, type ToolOutput } from '../../../ai-providers/src/api'
 import { until } from './stopping'
 
 const OPENCODE = 'per_'
 const READER = 'ask_'
 export const ASKS = 'ask_reader'
-export interface Asked {
-  id: string
-  verb: string
-  call?: string
-  category: string
-  site?: string
-  summary?: string
-  questions?: Question[]
-}
 export interface Answers {
   answer(id: string, allow: boolean, always?: boolean): Promise<boolean>
   answered(id: string, signal: AbortSignal): Promise<boolean>
-  asked(of: { agent: string; thread: string }, on: (asked: Asked) => void): Promise<() => void>
 }
 const EVERYDAY = new Set(['writing', 'settings', 'showing', 'tools'])
-export function alwaysOffered(category: string | undefined): boolean {
+export function alwaysOffered(category: Category | undefined): boolean {
   return category !== undefined && EVERYDAY.has(category)
-}
-export function askedAt(parts: readonly Part[], asked: Asked): number {
-  const said = asked.questions?.[0]?.question.trim()
-  const at = (fits: (args: Record<string, unknown>) => boolean) =>
-    parts.findIndex(
-      (part) =>
-        part.kind === 'tool' &&
-        part.state === 'running' &&
-        (asked.call ? part.id === asked.call : actOf(part.verb, record(part.args)) === asked.verb) &&
-        fits(record(part.args)),
-    )
-  if (said === undefined) return at(() => true)
-  const named = at(({ id, message }) => id === asked.id || (typeof message === 'string' && message.trim()) === said)
-  return named < 0 ? at(({ id, message }) => !id && !message) : named
-}
-export function askedResult(asked: Asked): ToolOutput {
-  return {
-    text: '',
-    images: [],
-    error: false,
-    approval: asked.id,
-    ...(asked.questions ? { questions: asked.questions } : { category: asked.category }),
-    ...present({ site: asked.site, asks: asked.summary }),
-  }
-}
-function readerAsked({ id, kind, message, choices, placeholder }: AgentQuestion): Asked {
-  const question: Question = {
-    question: message,
-    header: '',
-    options: kind === 'choice' ? choices.map((label) => ({ label, description: '' })) : [],
-    ...(placeholder ? { placeholder } : {}),
-  }
-  return { id, verb: ASKS, category: '', questions: [question] }
 }
 export async function replyTo(id: string, given: string[][] | null): Promise<void> {
   if (id.startsWith(READER)) {
@@ -88,15 +44,6 @@ export const crateAnswers: Answers = {
     return until(signal, verdictOn(id)).catch((error: unknown) => {
       if (signal.aborted) return false
       throw error
-    })
-  },
-  asked(of, on) {
-    const theirs = (one: { agent: string; thread?: string }) => one.agent === of.agent && one.thread === of.thread
-    return hearAgents((event) => {
-      if (event.kind === 'questioned' && theirs(event.question)) on(readerAsked(event.question))
-      if (event.kind !== 'asked' || !theirs(event.approval)) return
-      const { id, verb = '', category, site, summary } = event.approval
-      on({ id, verb, category, ...present({ site, summary }) })
     })
   },
 }

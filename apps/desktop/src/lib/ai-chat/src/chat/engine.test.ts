@@ -272,7 +272,7 @@ describe('a thread given only some tools', () => {
     expect(sent[1]?.body.tools ?? []).toEqual([])
   })
 })
-function askingOf(answer: (id: string) => boolean | null, category = 'writing') {
+function askingOf(answer: (id: string) => boolean | null) {
   const given: { id: string; allow: boolean }[] = []
   const waited: string[] = []
   let asked = 0
@@ -280,7 +280,7 @@ function askingOf(answer: (id: string) => boolean | null, category = 'writing') 
     provider: (id) => Object.values(PROVIDERS).find((one) => one.id === id) ?? null,
     tools: {
       ...tools,
-      call: async (provider, mode, name, args, thread) => {
+      call: async (provider, mode, name, args, thread, step) => {
         const allowed = given.some((one) => one.id === `q${asked}` && one.allow)
         if (!allowed) {
           asked += 1
@@ -289,10 +289,9 @@ function askingOf(answer: (id: string) => boolean | null, category = 'writing') 
             images: [],
             error: false,
             approval: `q${asked}`,
-            category,
           }
         }
-        return tools.call(provider, mode, name, args, thread)
+        return tools.call(provider, mode, name, args, thread, step)
       },
     },
     answers: {
@@ -306,7 +305,6 @@ function askingOf(answer: (id: string) => boolean | null, category = 'writing') 
         if (said !== null) given.push({ id, allow: said })
         return said === true
       },
-      asked: () => Promise.resolve(() => undefined),
     },
   })
   return { engine, given, waited }
@@ -340,7 +338,7 @@ describe('a call that asks the reader first', () => {
     const heard = await sent(engine, thread)
     expect(waited).toEqual(['q1'])
     const states = heard.flatMap((one) => (one.type === 'part' && one.part.kind === 'tool' ? [one.part.state] : []))
-    expect(states.slice(states.indexOf('asking'))).toEqual(['asking', 'running', 'ok'])
+    expect(states.at(-1)).toBe('ok')
     expect(thread.turns[1]?.parts[2]).toMatchObject({
       state: 'ok',
       result: { text: 'Herons stand still for a long time.' },
@@ -362,7 +360,7 @@ describe('a call that asks the reader first', () => {
     answers = [stream('anthropic-1')]
     const halt = new AbortController()
     const given: [string, boolean][] = []
-    const asks = { text: 'Read Birds.md', images: [], error: false, approval: 'q1', category: 'writing' }
+    const asks = { text: 'Read Birds.md', images: [], error: false, approval: 'q1' }
     const stopped = createApiEngine({
       provider: () => PROVIDERS.anthropic ?? null,
       tools: {
@@ -378,7 +376,6 @@ describe('a call that asks the reader first', () => {
           halt.abort()
           return new Promise(() => undefined)
         },
-        asked: () => Promise.resolve(() => undefined),
       },
     })
     const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')

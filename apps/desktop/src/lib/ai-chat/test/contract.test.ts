@@ -14,6 +14,7 @@ vi.mock('../../workspace/src/api', () => ({
   workspace: {
     spaces: [{ id: 'Notes', root: '/n' }],
   },
+  agentMarks: { asks: [] },
 }))
 const programs = vi.hoisted(() => ({ released: [] as string[] }))
 vi.mock('../src/store/setup', () => ({
@@ -271,7 +272,7 @@ const ids = (words: readonly Word[]) => words.map((one) => one.id)
 const union = (...lists: (readonly string[])[]) => [...new Set(lists.flat())].sort()
 const isReader = (world: World, id: string) => world.said[Number(id)] === 'reader'
 const runOf = ({ turn }: Chat) => ('run' in turn ? turn.run : 0)
-const isIn = ({ turn }: Chat) => turn.at === 'answering' || turn.at === 'asking' || turn.at === 'stopping'
+const isIn = ({ turn }: Chat) => turn.at === 'answering' || turn.at === 'stopping'
 const keyIn = ({ chat, memory, old, owed, asleep, stopped, runs }: Window) =>
   JSON.stringify([
     chat.turn,
@@ -398,8 +399,6 @@ function stepsOf(world: World): Step[] {
           go(`declined ${word.id}`, { type: 'declined', run, id: word.id })
         }
       if (old) change('says a first word', at, {}, { old: null })
-      if (turn.at === 'answering') go('asks the reader', { type: 'ask', run })
-      if (turn.at === 'asking') go('is answered', { type: 'answered', run })
       go('ends', { type: 'end', run, until: null, ids: ours }, over, { told })
       go('is at its limit', { type: 'end', run, until: 7, ids: ours }, over, { told })
     }
@@ -454,7 +453,6 @@ function stepsOf(world: World): Step[] {
 const LATE: readonly TurnEvent[] = [
   { type: 'claimed', run: 0 },
   { type: 'refused', run: 0 },
-  { type: 'ask', run: 0 },
   { type: 'lost', run: 0 },
   { type: 'end', run: 0, until: null, ids: [] },
   { type: 'settled', run: 0 },
@@ -586,6 +584,7 @@ describe('a helper started for a chat in another window', () => {
         without: ['browser_open'],
         only: ['read_note'],
       },
+      'c1',
     )
     expect(invoked.find((one) => one.command === 'ai_agent_call')?.args).toMatchObject({
       thread: 't1',

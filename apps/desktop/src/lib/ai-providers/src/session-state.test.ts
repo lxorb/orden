@@ -21,11 +21,11 @@ test('chats are listed pinned, then what wants the reader, then newest, then unr
     head('read', { state: 'done', updated: 6 }),
     head('unread', { updated: 6 }),
     head('pinned', { state: 'done', pinned: 1, updated: 1 }),
-    head('asks', { state: 'needs-input', updated: 2 }),
+    head('asks', { state: 'done', updated: 2 }),
     head('new', { state: 'running', updated: 9 }),
     head('gone', { state: 'needs-input', archived: true }),
   ]
-  const listed = ordered(heads, statesOf(heads), new Set(['unread', 'failed'])).map((one) => one.id)
+  const listed = ordered(heads, statesOf(heads, ['asks']), new Set(['unread', 'failed'])).map((one) => one.id)
   expect(listed).toEqual(['pinned', 'asks', 'new', 'unread', 'read', 'failed'])
 })
 test('a helper that waits for the reader, at any depth, puts its chat on them', () => {
@@ -38,7 +38,7 @@ test('a helper that waits for the reader, at any depth, puts its chat on them', 
     head('a', { state: 'needs-input', parent: 'b' }),
     head('b', { state: 'running', parent: 'a' }),
   ]
-  const states = statesOf(heads)
+  const states = statesOf(heads, [])
   expect([states.get('top'), states.get('mid'), states.get('calm')]).toEqual(['needs-input', 'running', 'done'])
   const under = (id: string) => askingUnder(heads, states, id).join()
   expect([under('mid'), under('low'), under('calm')]).toEqual(['low', '', ''])
@@ -48,4 +48,10 @@ test('the chat beside is the next or the one before, round from the last to the 
   const list = [head('a'), head('b'), head('c')]
   expect([beside(list, 'a', 1)?.id, beside(list, 'a', -1)?.id, beside(list, 'c', 1)?.id]).toEqual(['b', 'c', 'a'])
   expect(beside([head('a')], 'a', 1)).toBeNull()
+})
+test('a chat with an open question waits for the reader, also once its answer is over, but not when archived', () => {
+  const heads = [head('top'), head('over', { state: 'done', parent: 'top' }), head('gone', { archived: true })]
+  const states = statesOf(heads, ['over', 'gone'])
+  expect(heads.map(({ id }) => states.get(id))).toEqual(['needs-input', 'needs-input', 'archived'])
+  expect(statesOf(heads, []).get('over')).toBe('done')
 })

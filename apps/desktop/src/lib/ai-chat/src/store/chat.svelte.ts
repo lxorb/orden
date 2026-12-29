@@ -1,5 +1,6 @@
 import { untrack } from 'svelte'
 import { account } from '../../../accounts/src/api'
+import type { Ask } from '../../../agent-protocol/src/api'
 import { answerThreadSpaces } from '../../../automation/src/api'
 import { afterQuiet, atMoment, found, whenQuiet, invoke, onceAFrame, log } from '../../../platform/src/api'
 import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
@@ -74,7 +75,7 @@ import type { Mention } from './mentions'
 import { effortFor, lastMode, lastOpen, modelFor, rememberMode, rememberOpen } from './prefs'
 import type { Attached, Ended, Once, Panel, Way } from '../commands/types'
 import { Edits } from './edits.svelte'
-import { cutShort, endedAfter, endedBy, fell, hasAnswer, isSaid, stillAsking } from './ended'
+import { cutShort, endedAfter, endedBy, fell, hasAnswer, isSaid } from './ended'
 import { type Head, headOf } from './head'
 import { Models, providerForNew, providerOf } from './models.svelte'
 import { Reads } from './reads'
@@ -153,6 +154,12 @@ class Chat implements Panel {
     this.started = true
     otherWindowWrote((id) => this.heardWritten(id))
     hearDeleted()
+    $effect.root(() => {
+      $effect(() => {
+        const asks = agentMarks.asks
+        untrack(() => this.asked(asks))
+      })
+    })
     otherWindowStopped((id) => this.end(id, 'stop', false))
     onMoves((moves) => this.moved(moves))
     this.listing = false
@@ -349,9 +356,17 @@ class Chat implements Panel {
     }
     void this.changedHead(thread)
   }
-  answered(thread: Thread): void {
-    thread.answered = Date.now()
-    void this.changedHead(thread)
+  private asks: readonly Ask[] = []
+  asked(now: readonly Ask[]): void {
+    const was = this.asks
+    this.asks = now
+    const held = ({ thread = '' }: Ask) => (turns.isHeld(thread) ? (this.live.get(thread) ?? []) : [])
+    const not = (among: readonly Ask[]) => (ask: Ask) => !among.some((one) => one.id === ask.id)
+    for (const thread of was.filter(not(now)).flatMap(held)) void this.changedHead(thread)
+    for (const thread of now.filter(not(was)).flatMap(held)) {
+      thread.answered = Date.now()
+      void this.changedHead(thread)
+    }
   }
   line(thread: Thread, text: string, code: NoticeCode = 'command', threads: readonly string[] = []): void {
     const among = threads.length ? { threads: [...threads] } : {}
@@ -408,10 +423,6 @@ class Chat implements Panel {
     } else if (event.type === 'part') {
       if (isSaid(event.part)) delete thread.own?.turns
       this.changed.add(event.turn)
-      if (event.part.kind === 'tool' && event.part.state === 'asking') {
-        tell({ type: 'ask' })
-        this.answered(thread)
-      } else if (!stillAsking(thread, event.turn)) tell({ type: 'answered' })
       this.writes.grew(thread, event.part)
     } else if (event.type === 'done') {
       this.everything = true
@@ -548,7 +559,6 @@ class Chat implements Panel {
     if (turn === was.turn) return
     const thread = this.live.get(id)
     if (thread && turn.at === 'lost') leaveTo(thread)
-    if (thread && was.turn.at === 'asking') void this.changedHead(thread)
     if (turn.at === 'stopping' || !('run' in turn) || turn.at === 'lost') this.stoppers.get(id)?.abort()
     if (turn.at === 'elsewhere') void this.awaitFreed(id, turn)
     if (turn.at === 'waiting') atMoment(turn.until + AFTER_RESET, () => void this.due(id, turn))

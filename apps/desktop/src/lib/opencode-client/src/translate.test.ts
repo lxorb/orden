@@ -64,7 +64,7 @@ describe('an OpenCode chat read into Orden’s turns (#2470)', () => {
     })
     expect(said?.usage).toEqual({ input: 120, cached: 40, output: 30, reasoning: 0, window: null, cost: 0.01 })
   })
-  test('shows a tool waiting for a permission as asking, in plain words, until the reply closes it', () => {
+  test('says what a permission is asked for, in plain words, and at which tool, until the reply closes it', () => {
     const request = {
       id: 'per_1',
       sessionID: S,
@@ -82,20 +82,14 @@ describe('an OpenCode chat read into Orden’s turns (#2470)', () => {
       },
       { type: 'permission.asked', properties: request },
     ])
-    expect(feed.turns(S)[0]?.parts[0]).toMatchObject({
-      kind: 'tool',
-      id: 'call_1',
-      verb: 'bash',
-      state: 'asking',
-      result: { approval: 'per_1', asks: 'Run rm -rf build/cache' },
-    })
+    expect(feed.asks(S)).toEqual([{ id: 'per_1', step: 'call_1', summary: 'Run rm -rf build/cache' }])
     feed.apply({ type: 'permission.replied', properties: { sessionID: S, requestID: 'per_1', reply: 'once' } })
     feed.apply({
       type: 'message.part.updated',
       properties: { part: tool({ status: 'completed', input: {}, output: 'removed', title: 'rm', metadata: {} }) },
     })
     expect(feed.turns(S)[0]?.parts[0]).toMatchObject({ state: 'ok', result: { text: 'removed', error: false } })
-    expect(feed.waiting(S)).toEqual([])
+    expect(feed.asks(S)).toEqual([])
   })
   test('names Orden’s own tools by Orden’s verbs, and a failed answer ends in its error', () => {
     expect(verbOf('orden_read_note')).toBe('read_note')
@@ -157,12 +151,13 @@ describe('what OpenCode asks the reader (lxorb/orden-issues#1806)', () => {
     properties: { id: 'que_1', sessionID, questions, ...(tool ? { tool } : {}) },
   })
   const shown = (feed: Feed) => feed.turns(S)[0]?.parts.map((one) => (one.kind === 'tool' ? one : null))
+  const asked = (feed: Feed) => Object.fromEntries(feed.asks(S).map(({ id, step }) => [id, step]))
   test('a question stands in its tool until it is answered, then the tool says question and answer', () => {
     const feed = fed([begun, called('question', { status: 'pending', input: {} })])
     expect(feed.apply(askedIn(S, own))).toBe(S)
-    expect(shown(feed)).toMatchObject([{ verb: 'question', state: 'asking', result: { approval: 'que_1', questions } }])
+    expect(feed.asks(S)).toEqual([{ id: 'que_1', step: 'call_1', summary: '', questions }])
     feed.apply({ type: 'question.replied', properties: { sessionID: S, requestID: 'que_1' } })
-    expect(shown(feed)).toMatchObject([{ state: 'running' }])
+    expect(feed.asks(S)).toEqual([])
     feed.apply(
       called('question', {
         status: 'completed',
@@ -181,19 +176,17 @@ describe('what OpenCode asks the reader (lxorb/orden-issues#1806)', () => {
     feed.apply(task('call_a', 'ses_a'))
     feed.apply(task('call_b', 'ses_b'))
     expect(feed.apply(askedIn('ses_c', { messageID: 'msg_z', callID: 'call_b' }))).toBe(S)
-    expect(shown(feed)?.map((one) => one?.state)).toEqual(['asking', 'running'])
+    expect(asked(feed)).toEqual({ que_1: 'call_a' })
     const permission = { permission: 'bash', patterns: ['ls'], metadata: {}, always: [] }
     expect(
       feed.apply({ type: 'permission.asked', properties: { id: 'per_1', sessionID: 'ses_b', ...permission } }),
     ).toBe(S)
-    expect(shown(feed)).toMatchObject([{ state: 'asking' }, { state: 'asking', result: { approval: 'per_1' } }])
+    expect(asked(feed)).toEqual({ que_1: 'call_a', per_1: 'call_b' })
     expect(feed.apply({ type: 'question.rejected', properties: { sessionID: 'ses_c', requestID: 'que_1' } })).toBe(S)
-    expect(shown(feed)?.map((one) => one?.state)).toEqual(['running', 'asking'])
+    expect(asked(feed)).toEqual({ per_1: 'call_b' })
   })
-  test('one that names no tool stands in the last tool still open, and none outlives its tool', () => {
+  test('one that names no tool is put at none, whatever is open', () => {
     const feed = fed([begun, called('bash', { status: 'running', input: {} }), askedIn(S)])
-    expect(shown(feed)).toMatchObject([{ state: 'asking' }])
-    feed.apply(called('bash', { status: 'error', input: {}, error: 'Tool execution aborted' }))
-    expect(shown(feed)).toMatchObject([{ state: 'error' }])
+    expect(asked(feed)).toEqual({ que_1: undefined })
   })
 })

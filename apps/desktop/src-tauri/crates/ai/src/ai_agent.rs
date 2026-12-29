@@ -211,13 +211,11 @@ pub async fn ai_agent_tools(app: AppHandle, agent: Builtin, mode: Mode) -> Resul
     })
     .await
 }
-fn ran(app: &AppHandle, grant: Grant, tool: &str, args: &Value) -> Value {
-    let asked = json!({ "verb": tool, "args": args });
+fn ran(app: &AppHandle, grant: Grant, tool: &str, args: &Value, step: Option<&str>) -> Value {
+    let asked = json!({ "verb": tool, "args": args, "step": step });
     let caller = Caller::Agent(Box::new(grant));
     let (status, body) = orden_agents::endpoint::dispatch(app, &caller, asked, false);
-    let mut rendered = host::rendered(tool, args, status, &body);
-    host::categorized(&mut rendered, orden_agents::question_category);
-    rendered
+    host::rendered(tool, args, status, &body)
 }
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -232,6 +230,7 @@ pub async fn ai_agent_call(
     without: Option<Vec<String>>,
     only: Option<Vec<String>>,
     space: Option<String>,
+    step: Option<String>,
 ) -> Result<Value, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Value, String> {
         let (without, page) = (without.unwrap_or_default(), Some(webview.label().to_owned()));
@@ -247,7 +246,7 @@ pub async fn ai_agent_call(
             return Err(format!("{tool} is not a tool here"));
         }
         let args = defaults(&tool, if args.is_object() { args } else { json!({}) });
-        Ok(ran(&app, grant, &tool, &args))
+        Ok(ran(&app, grant, &tool, &args, step.as_deref()))
     })
     .await
 }
@@ -266,7 +265,7 @@ pub async fn ai_agent_context(
         if !listed.iter().any(|tool| tool.name == CONTEXT) {
             return Ok(Vec::new());
         }
-        Ok(vec![ran(&app, grant, CONTEXT, &json!({}))])
+        Ok(vec![ran(&app, grant, CONTEXT, &json!({}), None)])
     })
     .await
 }

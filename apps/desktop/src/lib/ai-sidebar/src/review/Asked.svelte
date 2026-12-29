@@ -1,21 +1,17 @@
 <script lang="ts">
-  import type { Part, Thread } from '../../../ai-providers/src/api'
+  import type { Part } from '../../../ai-providers/src/api'
   import { workspace } from '../../../workspace/src/api'
   import { diffCount } from '@orden/markdown/line-diff'
   import { shownPath } from '@orden/markdown/shown'
   import { type Preview, previewOf } from './preview'
   import Tally from './Tally.svelte'
 
-  const { part, thread }: { part: Extract<Part, { kind: 'tool' }>; thread: Thread | null } = $props()
+  const { part, space }: { part: Extract<Part, { kind: 'tool' }>; space: string | null } = $props()
   let shown = $state.raw<Preview | null>(null)
   $effect(() => {
     let current = true
-    void previewOf(
-      part.verb,
-      part.args,
-      workspace.spaces,
-      (thread ? thread.space : workspace.activeSpaceId) ?? undefined,
-      (path) => workspace.noteText(path).catch(() => null),
+    void previewOf(part.verb, part.args, workspace.spaces, space ?? undefined, (path) =>
+      workspace.noteText(path).catch(() => null),
     ).then((made) => {
       if (current) shown = made
     })

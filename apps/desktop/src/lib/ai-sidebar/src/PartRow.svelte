@@ -4,8 +4,7 @@
   import { workspace } from '../../workspace/src/api'
   import type { Part } from '../../ai-providers/src/api'
   import Waiting from './review/Waiting.svelte'
-  import { latestAsked } from './review/asked-keys'
-  import { chat, outsideTool, seconds, verbOf as bareName } from './chat-parts'
+  import { chat, outsideTool, type Placed, seconds, verbOf as bareName } from './chat-parts'
   import { eased } from './motion'
   import Spawned from './Spawned.svelte'
   import StepLine from './StepLine.svelte'
@@ -14,14 +13,14 @@
   import { pictureSrc } from './enlarge'
 
   type Row = Extract<Part, { kind: 'thinking' | 'tool' }>
-  const { part, live = false }: { part: Row; live?: boolean } = $props()
+  const { part, live = false, asks = [] }: { part: Row; live?: boolean; asks?: readonly Placed[] } = $props()
   let opened = $state(false)
   const open = $derived(opened || chat.unfolded)
   const tool = $derived(part.kind === 'tool' ? part : null)
   const outside = $derived(tool && outsideTool(tool.verb))
   const verb = $derived(tool ? (outside?.tool ?? verbOf(tool.verb) ?? bareName(tool.verb)) : 'Thought')
   const object = $derived(part.kind === 'tool' ? objectOf(part.args) : part.ms ? seconds(part.ms, region()) : '')
-  const going = $derived(live && (part.kind === 'tool' ? part.state === 'running' : !part.ms))
+  const going = $derived(live && !asks.length && (part.kind === 'tool' ? part.state === 'running' : !part.ms))
   const helper = $derived(tool && helperOf(tool))
   const command = $derived(!!tool && verbOf(tool.verb) === 'Ran')
   const detail = $derived.by(() => {
@@ -53,11 +52,9 @@
     change={tool?.change}
     onpress={() => void press()}
   />
-  {#if tool?.state === 'asking' && tool.result?.approval}
-    <div class="approval">
-      <Waiting part={tool} thread={chat.thread} keyed={tool.result.approval === latestAsked(chat.turns)} />
-    </div>
-  {/if}
+  {#each asks as { ask } (ask.id)}
+    <div class="approval"><Waiting {ask} part={tool} /></div>
+  {/each}
   {#if helper && (open || going)}
     <Spawned threads={[helper]} />
   {/if}

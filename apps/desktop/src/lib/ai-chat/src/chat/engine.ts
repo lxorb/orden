@@ -34,7 +34,6 @@ import { fitOutputs, limitOf, roomFor, tokensIn, windowOf } from './window'
 import { type End, type Pen, type Sent, type Setup, standingFor, written } from './writing'
 import { allows } from './reach'
 import { SYSTEM } from './system'
-import { agentOf } from '../review/changes'
 
 const WIRES: Record<Api, Wire> = { anthropic, responses, completions, gemini }
 export const MOST_ROUNDS = 40
@@ -274,23 +273,29 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
     const refuse = (id: string | undefined) => {
       if (id) unawaited(answers.answer(id, false))
     }
+    const answered = async (id: string): Promise<boolean> => {
+      try {
+        return await until(signal, answers.answered(id, signal))
+      } catch (error) {
+        refuse(id)
+        throw error
+      }
+    }
     const runCall = async (call: Call) => {
       const ask = async (args = call.args): Promise<ToolOutput> => {
         if (!isRecord(args)) return { text: 'These arguments are not a JSON object.', images: [], error: true }
         if (!allows(thread, call.name)) return keptOut(call.name)
-        const work = tools.call(provider, thread.mode, call.name, args, thread)
+        const work = tools.call(provider, thread.mode, call.name, args, thread, call.id)
         return await until(signal, work, ({ approval, waits }) => refuse(approval ?? waits))
       }
       let output = await ask()
       for (let asked = 0; output.approval && asked < MOST_ASKS; asked++) {
-        const { approval: id, category = '', site, asks: summary } = output
-        const about = { ...(site ? { site } : {}), ...(summary ? { summary } : {}) }
-        const allowed = await until(signal, pen.ask({ id, verb: call.name, call: call.id, category, ...about }))
+        const allowed = await answered(output.approval)
         output = allowed ? await ask() : { text: 'The reader said no.', images: [], error: true }
       }
       while (call.name === ASKS && output.waits) {
         const id = output.waits
-        await until(signal, answers.answered(id, signal))
+        await answered(id)
         output = await ask({ id })
       }
       refuse(output.approval)
@@ -300,10 +305,6 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
       if (part?.kind === 'tool') pen.put(turn, at, { ...part, args: call.args, state, result: output, at: Date.now() })
       return { id: call.id, name: call.name, output }
     }
-    await until(
-      signal,
-      pen.hear(agentOf(provider.id), (asked) => !!asked.questions),
-    )
     return await until(signal, Promise.all(calls.map(runCall)))
   }
   async function compactBy(provider: SignedIn, thread: Thread, focus: string | undefined, signal: AbortSignal) {
@@ -322,7 +323,7 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
     },
     send: (thread, message, on, signal) => {
       const sent = { thread, message, signal }
-      return written(setup, sent, on, (pen) => answer(sent, pen))
+      return written(sent, on, (pen) => answer(sent, pen))
     },
     steer(thread, text) {
       const list = steering.get(thread.id)

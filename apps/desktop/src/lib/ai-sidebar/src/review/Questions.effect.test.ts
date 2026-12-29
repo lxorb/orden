@@ -1,7 +1,7 @@
 import { mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { settle } from '../../../../../test/effects/settle'
-import type { Question } from '../../../ai-providers/src/api'
+import type { Question } from '../../../agent-protocol/src/api'
 
 const said = vi.hoisted(() => ({ calls: [] as unknown[][], fails: false }))
 vi.mock('../../../opencode-client/src/api', () => ({
@@ -14,7 +14,6 @@ vi.mock('../../../opencode-client/src/api', () => ({
   },
 }))
 const Questions = (await import('./Questions.svelte')).default
-const { latestAsked } = await import('./asked-keys')
 await import('../../../opencode-client/src/api')
 const colour: Question = {
   question: 'Which colour?',
@@ -94,21 +93,4 @@ test('an answer that did not arrive can be given again (lxorb/orden-issues#1806)
   await ask(colour)
   await press('Blue')
   expect(button('Blue')?.disabled).toBe(false)
-})
-test('the approve and deny keys pass a question by (lxorb/orden-issues#1806)', () => {
-  const part = (approval: string, more = {}) => ({
-    kind: 'tool' as const,
-    id: approval,
-    verb: 'question',
-    args: {},
-    state: 'asking' as const,
-    result: { text: '', images: [], error: false, approval, ...more },
-  })
-  const turn = {
-    id: 't',
-    role: 'model' as const,
-    at: 1,
-    parts: [part('per_1'), part('que_1', { questions: [colour] })],
-  }
-  expect(latestAsked([turn])).toBe('per_1')
 })

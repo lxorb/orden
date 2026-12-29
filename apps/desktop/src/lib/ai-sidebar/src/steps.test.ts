@@ -38,8 +38,8 @@ describe('an answer laid out as Codex lays one out', () => {
     expect(blocksOf([read('a', 'A.md'), ours]).map((one) => one.kind)).toEqual(['explored'])
   })
   test('a read that asks the reader keeps its own row, where its question is', () => {
-    const asking: Part = { kind: 'tool', id: 'b', verb: 'read_note', args: {}, state: 'asking' }
-    expect(blocksOf([read('a', 'A.md'), asking]).map((one) => one.kind)).toEqual(['row', 'row'])
+    const parts = [read('a', 'A.md'), read('b', 'B.md'), read('c', 'C.md')]
+    expect(blocksOf(parts, (one) => one === parts[1]).map((one) => one.kind)).toEqual(['row', 'row', 'row'])
   })
   test('once done, the steps before the last words fold, and the words stay out', () => {
     const blocks = blocksOf([

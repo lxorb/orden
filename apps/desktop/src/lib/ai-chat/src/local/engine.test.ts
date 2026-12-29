@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Draft, EngineEvent, Thread } from '../../../ai-providers/src/chat/types'
-import type { Asked } from '../chat/approvals'
 import type { Provider } from '../../../ai-providers/src/providers'
 
 class FakeChannel {
@@ -64,6 +63,8 @@ vi.mock('../../../platform/src/tauri', () => ({
   isDesktop: true,
 }))
 const { createLocalEngine } = await import('./engine')
+const { agentMarks } = await import('../../../workspace/src/api')
+const { asksIn } = await import('../chat/asks')
 const { ai } = await import('../../../ai-providers/src/api')
 const { instructionsKept, standingInstructions } = await import('../store/standing.svelte')
 const { COMPACTED, compactionIn, compactThread, toldTurn } = await import('../chat/transcript')
@@ -107,7 +108,6 @@ const draft = (text: string): Draft => ({ text, attachments: [] })
 const QUIET = {
   answer: () => Promise.resolve(true),
   answered: () => new Promise<boolean>(() => undefined),
-  asked: () => Promise.resolve(() => undefined),
 }
 function engine(provider: Provider, instructions = '') {
   const kind = provider.kind === 'codex' || provider.kind === 'gemini-cli' ? provider.kind : 'claude-code'
@@ -177,140 +177,23 @@ beforeEach(() => {
   listed = null
   answer = (_, said) => (said.kind === 'turn' ? claudeTurn('Herons wait.') : [])
 })
-describe('a call that asks the reader, in a program’s session', () => {
-  function questions() {
-    let hear: ((asked: Asked) => void) | null = null
-    let reply: (allow: boolean) => void = () => undefined
-    const given: { id: string; allow: boolean }[] = []
-    const answers = {
-      answer: (id: string, allow: boolean) => {
-        given.push({ id, allow })
-        return Promise.resolve(true)
-      },
-      answered: () => new Promise<boolean>((resolve) => (reply = resolve)),
-      asked: (_: unknown, on: NonNullable<typeof hear>) => {
-        hear = on
-        return Promise.resolve(() => (hear = null))
-      },
-    }
-    const built = createLocalEngine('claude-code', {
-      provider: (id) => (id === CLAUDE.id ? CLAUDE : null),
-      answers,
-    })
-    return {
-      built,
-      given,
-      reply: (allow: boolean) => reply(allow),
-      raise: (verb: string) => hear?.({ id: 'q1', verb, category: 'writing' }),
-    }
-  }
-  function held(stopped = false) {
-    const lines = claudeTurn('Herons wait.')
-    let rest: () => void = () => undefined
-    answer = (open, said) => {
-      if (said.kind !== 'turn') return []
-      rest = () => {
-        for (const one of stopped ? lines.slice(-1) : lines.slice(4)) line(open.channel, one)
-      }
-      return lines.slice(0, 4)
-    }
-    return () => rest()
-  }
-  test('its running row becomes the question, and the answer the program heard ends it', async () => {
-    const go = held()
-    const { built, raise } = questions()
-    const on = thread(CLAUDE)
-    const events: EngineEvent[] = []
-    const sent = built.send(on, draft('what waits?'), (event) => events.push(event), new AbortController().signal)
-    await vi.waitFor(() => expect(on.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' }))
-    raise('edit_note')
-    expect(on.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' })
-    raise('read_note')
-    expect(on.turns.at(-1)?.parts[1]).toMatchObject({
-      state: 'asking',
-      result: { approval: 'q1' },
-    })
-    go()
-    await sent
-    expect(on.turns.at(-1)?.parts[1]).toMatchObject({ state: 'ok' })
-  })
-  test('answered, its row runs again until the program is done with it (lxorb/orden-issues#1743)', async () => {
-    const go = held()
-    const { built, raise, reply } = questions()
-    const on = thread(CLAUDE)
-    const states: string[] = []
-    const sent = built.send(
-      on,
-      draft('what waits?'),
-      (event) => event.type === 'part' && event.part.kind === 'tool' && states.push(event.part.state),
-      new AbortController().signal,
-    )
-    await vi.waitFor(() => expect(states).toEqual(['running']))
-    raise('read_note')
-    reply(true)
-    await vi.waitFor(() => expect(states).toEqual(['running', 'asking', 'running']))
-    go()
-    await sent
-    expect(states).toEqual(['running', 'asking', 'running', 'ok'])
-  })
-  const asks = (id: string, input: object) =>
+test('what a helper of the program asks is at the step that runs the helper', async () => {
+  const on = thread(CLAUDE)
+  const use = (id: string, name: string, of: string | null) =>
     JSON.stringify({
       type: 'assistant',
-      message: { content: [{ type: 'tool_use', id, name: 'mcp__orden__ask_reader', input }] },
+      parent_tool_use_id: of,
+      message: { content: [{ type: 'tool_use', id, name, input: {} }] },
     })
-  const told = (id: string, content: string) =>
-    JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } })
-  test('a question of the program is its call’s card, also told early, asked for again, or while steered (lxorb/orden-issues#2026)', async () => {
-    let hear: (asked: Asked) => void = () => undefined
-    const given: unknown[][] = []
-    const built = createLocalEngine('claude-code', {
-      provider: () => CLAUDE,
-      answers: {
-        answer: (...args) => (given.push(args), Promise.resolve(true)),
-        answered: () => new Promise<boolean>(() => undefined),
-        asked: (_, on) => ((hear = on), Promise.resolve(() => undefined)),
-      },
-    })
-    answer = () => []
-    const on = thread(CLAUDE)
-    const sent = built.send(on, draft('go'), () => undefined, new AbortController().signal)
-    await vi.waitFor(() => expect(opened[0]?.said).toHaveLength(1))
-    const say = (text: string) => opened[0] && line(opened[0].channel, text)
-    const rows = () => on.turns.flatMap((turn) => turn.parts.flatMap((part) => (part.kind === 'tool' ? [part] : [])))
-    const questions = [{ question: 'Which?', header: '', options: [] }]
-    const asked = { id: 'ask_1', verb: 'ask_reader', category: '', questions }
-    hear(asked)
-    expect(rows()).toEqual([])
-    say(asks('u1', { message: 'Which?' }))
-    expect(rows()).toMatchObject([{ state: 'asking', result: { approval: 'ask_1', questions } }])
-    await built.steer(on, 'hurry')
-    say(told('u1', '{"id":"ask_1","waiting":true}'))
-    expect(rows()).toMatchObject([{ id: 'u1', state: 'ok' }])
-    say(asks('u3', { message: 'Another?' }))
-    expect(rows()[1]).toMatchObject({ id: 'u3', state: 'running' })
-    say(told('u3', '{}'))
-    say(asks('u2', { id: 'ask_1' }))
-    expect(rows()[2]).toMatchObject({ id: 'u2', state: 'asking', result: { approval: 'ask_1' } })
-    expect(given).toEqual([])
-    say(claudeTurn('').at(-1) ?? '')
-    await sent
-    expect(given).toEqual([['ask_1', false]])
-    expect(rows().map((one) => one.state)).toEqual(['ok', 'ok', 'error'])
-  })
-  test('a question left open when the turn stops is answered no', async () => {
-    const asked = held(true)
-    const second = questions()
-    const other = thread(CLAUDE)
-    const stopping = new AbortController()
-    const again = second.built.send(other, draft('again'), () => undefined, stopping.signal)
-    await vi.waitFor(() => expect(other.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' }))
-    second.raise('read_note')
-    stopping.abort()
-    asked()
-    await again
-    expect(second.given).toEqual([{ id: 'q1', allow: false }])
-    expect(other.turns.at(-1)?.parts[1]).toMatchObject({ state: 'error' })
-  })
+  const helpers = ['1', '2'].flatMap((n) => [
+    use(`task${n}`, 'Task', null),
+    use(`inner${n}`, 'mcp__orden__edit_note', `task${n}`),
+  ])
+  answer = (_, said) => (said.kind === 'turn' ? [...helpers, ...claudeTurn('Done.')] : [])
+  await send(CLAUDE, on, 'go')
+  agentMarks.ofAgents = ['inner2', 'inner1', 'unknown'].map((step) => ({ id: step, step, thread: on.id, summary: '' }))
+  expect(asksIn(on.id, on.turns).map(({ part }) => part?.id)).toEqual(['task2', 'task1', undefined])
+  expect(on.turns.at(-1)?.parts.filter((one) => one.kind === 'tool' && one.id.startsWith('inner'))).toEqual([])
 })
 describe('Stop in a program’s session (lxorb/orden-issues#1743)', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -785,60 +668,6 @@ describe('the Gemini CLI', () => {
     expect(events.at(-1)).toEqual({ type: 'done', stop: 'error', error: 'Error: boom' })
   })
 })
-describe('a question raised in one of two threads on one program', () => {
-  async function twoAsked(asked: Pick<Asked, 'summary'> = {}) {
-    const rests: (() => void)[] = []
-    const lines = claudeTurn('Herons wait.')
-    answer = (open, said) => {
-      if (said.kind !== 'turn') return []
-      rests.push(() => {
-        for (const one of lines.slice(4)) line(open.channel, one)
-      })
-      return lines.slice(0, 4)
-    }
-    const hearers = new Map<string, (asked: Asked) => void>()
-    const given: { id: string; allow: boolean }[] = []
-    const built = createLocalEngine('claude-code', {
-      provider: (id) => (id === CLAUDE.id ? CLAUDE : null),
-      answers: {
-        answer: (id: string, allow: boolean) => {
-          given.push({ id, allow })
-          return Promise.resolve(true)
-        },
-        answered: () => new Promise<boolean>(() => undefined),
-        asked: ({ thread }, on) => {
-          hearers.set(thread, on)
-          return Promise.resolve(() => undefined)
-        },
-      },
-    })
-    const a = thread(CLAUDE, { id: 'thread-a' })
-    const b = thread(CLAUDE, { id: 'thread-b' })
-    const sentA = built.send(a, draft('what waits?'), () => undefined, new AbortController().signal)
-    const sentB = built.send(b, draft('what waits?'), () => undefined, new AbortController().signal)
-    await vi.waitFor(() => {
-      expect(a.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' })
-      expect(b.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' })
-    })
-    hearers.get('thread-b')?.({ id: 'q1', verb: 'read_note', category: 'writing', ...asked })
-    const states = [a, b].map((one) => (one.turns.at(-1)?.parts[1] as { state: string }).state)
-    const resultOf = () => (b.turns.at(-1)?.parts[1] as { result?: { asks?: string; text: string } }).result
-    const asking = resultOf()
-    for (const rest of rests) rest()
-    await Promise.all([sentA, sentB])
-    return { given, states, asking, after: resultOf() }
-  }
-  test('says what it asks in the reader’s words, until the program has its answer', async () => {
-    const { asking, after } = await twoAsked({ summary: 'Copy Gym.md to Archive/' })
-    expect(asking).toMatchObject({ asks: 'Copy Gym.md to Archive/', approval: 'q1' })
-    expect(after).toEqual({ text: 'Herons wade.', images: [], error: false })
-  })
-  test('waits in the row of the thread that raised it, and the other thread is left alone', async () => {
-    const { given, states } = await twoAsked()
-    expect(given).toEqual([])
-    expect(states).toEqual(['running', 'asking'])
-  })
-})
 describe('a long chat whose program session ended, seeded again', () => {
   const geminiTurn = [
     '{"type":"message","role":"assistant","content":"Herons wait.","delta":true}',
@@ -1079,24 +908,6 @@ describe('a session let go', () => {
     expect(opened).toHaveLength(1)
     expect(opened[0]?.said).toHaveLength(1)
     expect(opened[0]?.said[0]?.text).toMatch(/Be brief\.[^]*one[^]*two/)
-  })
-  test('Stop between the opening of a program and the first message has the next one open another, told both', async () => {
-    const halt = new AbortController()
-    const asked = () => {
-      halt.abort()
-      return QUIET.asked()
-    }
-    const built = createLocalEngine('claude-code', {
-      provider: () => CLAUDE,
-      answers: { ...QUIET, asked },
-      instructions: () => Promise.resolve(''),
-    })
-    const on = thread(CLAUDE)
-    await send(CLAUDE, on, 'one', built, halt.signal)
-    expect(opened.map((one) => one.said)).toEqual([[]])
-    await send(CLAUDE, on, 'two', built)
-    expect(opened).toHaveLength(2)
-    expect(opened[1]?.said[0]?.text).toMatch(/one[^]*two/)
   })
   test('a chat let go while it is summed up closes its program after the answer, and takes no steer before (lxorb/orden-issues#3153)', async () => {
     const built = engine(CLAUDE)

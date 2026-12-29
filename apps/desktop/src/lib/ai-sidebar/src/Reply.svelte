@@ -8,8 +8,8 @@
   import { dollarMaths } from '@orden/markdown/streamed'
   import { shownPath } from '@orden/markdown/shown'
   import AnswerText from './AnswerText.svelte'
-  import { chat, citedIn, lasted, linkedAnswer, noticeWords, type Source } from './chat-parts'
-  import { ai, type Turn } from '../../ai-providers/src/api'
+  import { chat, citedIn, lasted, linkedAnswer, noticeWords, type Placed, type Source } from './chat-parts'
+  import { ai, type Part, type Turn } from '../../ai-providers/src/api'
   import { CopyButton, when } from '../../ui-controls/src/api'
   import { region, fly, slide, insideSpace, withinSpace } from '../../platform/src/api'
   import { DIVIDER, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
@@ -32,13 +32,15 @@
     sources: Source[]
     last: boolean
     live: boolean
+    asks?: readonly Placed[]
   }
-  const { turn, sources, last, live }: Props = $props()
+  const { turn, sources, last, live, asks = [] }: Props = $props()
   const words = $derived(turn.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join(''))
-  const blocks = $derived(blocksOf(turn.parts))
+  const isAsked = (part: Part) => asks.some((one) => one.part === part)
+  const blocks = $derived(blocksOf(turn.parts, isAsked))
   const fold = $derived(foldOf(blocks, live))
   let working = $state(false)
-  const showWork = $derived(working || chat.unfolded)
+  const showWork = $derived(working || chat.unfolded || fold.work.some((one) => one.kind === 'row' && isAsked(one.row)))
   const worked = $derived(turn.took ? `Worked for ${lasted(turn.took, region())}` : 'Worked')
   const pictures = new SvelteSet<string>()
   const cited = $derived(
@@ -147,7 +149,7 @@
     </div>
   {:else}
     <div in:fly={rise()}>
-      <PartRow part={block.row} {live} />
+      <PartRow part={block.row} {live} asks={asks.filter((one) => one.part === block.row)} />
     </div>
   {/if}
 {/snippet}

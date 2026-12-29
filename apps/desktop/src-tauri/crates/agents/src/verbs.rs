@@ -719,6 +719,7 @@ told! {
         tab: Option<TabId>,
         verb: String,
         thread: Option<String>,
+        step: Option<String>,
         asked: u64,
         answer: ApprovalAnswer,
     }
@@ -729,6 +730,7 @@ told! {
         id: String,
         agent: String,
         thread: Option<String>,
+        step: Option<String>,
         kind: AskKind,
         message: String,
         choices: Vec<String>,

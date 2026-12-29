@@ -74,7 +74,7 @@ pub struct Model {
 }
 enum Said {
     Words(String),
-    Tool(String, Value),
+    Tools(Vec<(String, Value)>),
 }
 fn texts(message: &Value) -> String {
     match &message["content"] {
@@ -96,21 +96,28 @@ fn said_to(body: &Value) -> Said {
         .unwrap_or_default();
     let asked =
         messages.iter().rev().find(|one| one["role"] == "user").map(texts).unwrap_or_default();
-    for line in asked.lines() {
+    let called = asked.lines().filter_map(|line| {
         let line = line.trim();
         let call = if let Some(command) = line.strip_prefix("bash: ") {
             Some(("bash", json!({ "command": command, "description": "Runs the asked command" })))
         } else if let Some(path) = line.strip_prefix("write: ") {
             Some(("write", json!({ "filePath": path, "content": "written\n" })))
+        } else if let Some(prompt) = line.strip_prefix("helper: ") {
+            Some((
+                "task",
+                json!({ "description": "Helps", "prompt": prompt, "subagent_type": "general" }),
+            ))
         } else {
             line.strip_prefix("tool: ")
                 .map(|name| (name, json!({ "text": "Milk", CHAT_ARGUMENT: "another-chat" })))
         };
-        if let Some((name, input)) = call.filter(|(name, _)| tools.contains(name)) {
-            return Said::Tool(name.to_owned(), input);
-        }
+        call.filter(|(name, _)| tools.contains(name)).map(|(name, input)| (name.to_owned(), input))
+    });
+    let called: Vec<_> = called.collect();
+    if called.is_empty() {
+        return Said::Words("All is well here.".to_owned());
     }
-    Said::Words("All is well here.".to_owned())
+    Said::Tools(called)
 }
 fn streamed(stream: &mut TcpStream, said: Said) {
     static CALLS: AtomicUsize = AtomicUsize::new(0);
@@ -126,13 +133,15 @@ fn streamed(stream: &mut TcpStream, said: Said) {
             chunks.push(chunk(json!({ "content": tail }), Value::Null));
             "stop"
         }
-        Said::Tool(name, input) => {
-            let id = format!("call_{}", CALLS.fetch_add(1, Ordering::Relaxed));
-            chunks.push(chunk(
-                json!({ "tool_calls": [{ "index": 0, "id": id, "type": "function",
-                    "function": { "name": name, "arguments": input.to_string() } }] }),
-                Value::Null,
-            ));
+        Said::Tools(calls) => {
+            for (index, (name, input)) in calls.into_iter().enumerate() {
+                let id = format!("call_{}", CALLS.fetch_add(1, Ordering::Relaxed));
+                chunks.push(chunk(
+                    json!({ "tool_calls": [{ "index": index, "id": id, "type": "function",
+                        "function": { "name": name, "arguments": input.to_string() } }] }),
+                    Value::Null,
+                ));
+            }
             "tool_calls"
         }
     };

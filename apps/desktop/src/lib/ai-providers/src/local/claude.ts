@@ -13,12 +13,15 @@ export function claudeReader(): (line: string) => Heard {
   let counted: Counted = {}
   return (line) => {
     const event = eventIn(line)
-    if (event.parent_tool_use_id) return {}
     const { content } = record(event.message)
     const blockOf = (type: string) =>
       list(content)
         .map(record)
         .find((one) => one.type === type)
+    if (event.parent_tool_use_id) {
+      const id = text(record(blockOf('tool_use')).id)
+      return id ? { helper: { id, step: text(event.parent_tool_use_id) } } : {}
+    }
     switch (event.type) {
       case 'system':
         if (event.subtype === 'compact_boundary') summing = true

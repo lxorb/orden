@@ -11,7 +11,6 @@ import {
   type Compaction,
   type NoticeCode,
   type Part,
-  type Question,
   type SessionState,
   type Thread,
   type ThreadHead,
@@ -20,6 +19,7 @@ import {
   type Turn,
   type Usage,
 } from '../../../ai-providers/src/api'
+import { asksOf } from './asks'
 import type { Answering } from './claims'
 import { isEffort } from './effort'
 import { tasks } from '../commands/tasks.svelte'
@@ -63,7 +63,7 @@ const placeIn = (value: object, elsewhere: boolean): Partial<Place> => {
 }
 function stateKept({ id, state }: Thread): SessionState | undefined {
   const { at } = turns.of(id).turn
-  if (at === 'asking') return 'needs-input'
+  if (at === 'answering' && asksOf(id).length) return 'needs-input'
   return at === 'answering' || at === 'stopping' ? 'running' : state
 }
 function stateNow(thread: Thread): SessionState | undefined {
@@ -112,31 +112,14 @@ const NOTICES: readonly NoticeCode[] = [
   'command',
   'tasks',
 ]
-const STATES: readonly ToolState[] = ['ok', 'error', 'asking']
-const ASKED = {
-  multiple: (value: unknown) => value === true,
-  custom: (value: unknown) => value === false,
-  placeholder: isString,
-}
-const questionIn = (value: Value): Question => ({
-  question: text(value.question),
-  header: text(value.header),
-  options: list(value.options).flatMap((one) =>
-    isRecord(one) && isString(one.label) ? [{ label: one.label, description: text(one.description) }] : [],
-  ),
-  ...fitting<Pick<Question, keyof typeof ASKED>>(ASKED, value),
-})
-const isQuestion = (value: unknown): value is Value =>
-  isRecord(value) && isString(value.question) && Array.isArray(value.options)
-const SAID = { approval: isString, asks: isString, category: isString, site: isString, agent: isString }
+const STATES: readonly ToolState[] = ['ok', 'error']
 const outputIn = (value: Value): ToolOutput => ({
   text: text(value.text),
   images: list(value.images).flatMap((one) =>
     isRecord(one) && isString(one.mime) && isString(one.data) ? [{ mime: one.mime, data: one.data }] : [],
   ),
   error: value.error === true,
-  ...fitting<Pick<ToolOutput, keyof typeof SAID>>(SAID, value),
-  ...(Array.isArray(value.questions) ? { questions: value.questions.filter(isQuestion).map(questionIn) } : {}),
+  ...fitting<Pick<ToolOutput, 'agent'>>({ agent: isString }, value),
 })
 const compactionOf = (value: unknown): Compaction | undefined =>
   isRecord(value) && isString(value.upTo) ? (value as unknown as Compaction) : undefined
@@ -181,12 +164,6 @@ export const answeredLately = ({ answeringAt }: Value): boolean =>
   isNumber(answeringAt) && Date.now() - answeringAt < GONE_AFTER
 const ENDED: ReadonlySet<NoticeCode> = new Set<NoticeCode>(['stopped', 'error', 'steps', 'max_tokens', 'refusal'])
 function cutOff(turns: Turn[], answering: string): void {
-  for (const one of turns)
-    one.parts = one.parts.map((part) => {
-      if (part.kind !== 'tool' || part.state !== 'asking') return part
-      const { kind, id, verb, args } = part
-      return { kind, id, verb, args, state: 'error' }
-    })
   const turn = turns.find((one) => one.id === answering)
   if (!turn || turn.parts.some((one) => one.kind === 'notice' && ENDED.has(one.code))) return
   turn.parts.push({ kind: 'notice', code: 'stopped', text: '' })

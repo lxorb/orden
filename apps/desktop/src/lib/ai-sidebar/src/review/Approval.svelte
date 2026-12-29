@@ -1,42 +1,36 @@
 <script lang="ts">
   import { AskCard } from '../../../chat-kit/src/api'
-  import { alwaysOffered, crateAnswers, verbOf } from '../chat-parts'
-  import type { Part, Thread } from '../../../ai-providers/src/api'
+  import { alwaysOffered, chat, crateAnswers } from '../chat-parts'
+  import type { Ask } from '../../../agent-protocol/src/api'
+  import type { Part } from '../../../ai-providers/src/api'
   import { workspace } from '../../../workspace/src/api'
   import Asked from './Asked.svelte'
-  import { objectOf } from '../verbs'
+  import { latestAsked } from './asked-keys'
   import { shortcuts } from '../../../shortcuts/src/api'
 
-  const {
-    part,
-    thread,
-    keyed = false,
-  }: { part: Extract<Part, { kind: 'tool' }>; thread: Thread | null; keyed?: boolean } = $props()
+  const { ask, part }: { ask: Ask; part?: Extract<Part, { kind: 'tool' }> | null | undefined } = $props()
   let given = $state(false)
+  const keyed = $derived(ask.id === latestAsked(chat.head?.id))
   const approveKeys = $derived(keyed && shortcuts.keys('ai.approve'))
   const denyKeys = $derived(keyed && shortcuts.keys('ai.deny'))
-  const root = $derived(workspace.spaces.find((one) => one.id === thread?.space)?.root ?? null)
-  const asks = $derived.by(() => {
-    const said = part.result?.asks?.trim()
-    if (!said) return `${verbOf(part.verb)} ${objectOf(part.args)}`.trim()
-    return root ? said.split(`${root.replace(/[\\/]+$/, '')}/`).join('') : said
-  })
+  const space = $derived(ask.thread === undefined ? null : chat.spaceOf(ask.thread))
+  const root = $derived(workspace.spaces.find((one) => one.id === space)?.root ?? null)
+  const asks = $derived(root ? ask.summary.split(`${root.replace(/[\\/]+$/, '')}/`).join('') : ask.summary)
   async function answer(allow: boolean, always = false) {
-    const approval = part.result?.approval
-    if (!approval || given) return
+    if (given) return
     given = true
-    given = await crateAnswers.answer(approval, allow, always).catch(() => false)
+    given = await crateAnswers.answer(ask.id, allow, always).catch(() => false)
   }
 </script>
 
 <AskCard>
   <p dir="auto">{asks}</p>
-  <Asked {part} {thread} />
+  {#if part}<Asked {part} {space} />{/if}
   {#snippet answers()}
     <button class="orden-button" disabled={given} onclick={() => void answer(true)}
       >Approve{#if approveKeys}<kbd class="orden-keys">{approveKeys}</kbd>{/if}</button
     >
-    {#if thread && alwaysOffered(part.result?.category)}
+    {#if ask.thread !== undefined && alwaysOffered(ask.category)}
       <button
         class="orden-button is-quiet"
         disabled={given}

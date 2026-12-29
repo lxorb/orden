@@ -36,7 +36,8 @@ impl Held {
         self.said == Said::Nothing
     }
     fn asks(&self, question: &Question) -> bool {
-        let same = Question { id: self.question.id.clone(), ..question.clone() };
+        let Question { id, step, .. } = self.question.clone();
+        let same = Question { id, step, ..question.clone() };
         self.open() && !self.hearing && self.question == same
     }
     fn is(&self, id: &str, grant: &Grant) -> bool {
@@ -99,6 +100,7 @@ fn question(grant: &Grant, asked: AskReader) -> Result<Question, String> {
         id: format!("ask_{}", reminders::fresh_nonce()),
         agent: grant.id.clone(),
         thread: grant.thread.clone(),
+        step: grant.call.as_ref().and_then(|call| call.step.clone()),
         kind,
         message,
         choices,

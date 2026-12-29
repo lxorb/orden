@@ -55,11 +55,12 @@ export function askingUnder(
     .filter((head) => line(head).some((one) => one.parent === id))
     .map((head) => head.id)
 }
-export function statesOf(heads: readonly ThreadHead[]): Map<string, SessionState> {
+export function statesOf(heads: readonly ThreadHead[], asking: readonly string[]): Map<string, SessionState> {
   const topOf = topIn(heads)
-  const states = new Map(heads.map((head) => [head.id, stateOf(head)]))
+  const stateNow = (head: ThreadHead) => (asking.includes(head.id) && !head.archived ? 'needs-input' : stateOf(head))
+  const states = new Map(heads.map((head) => [head.id, stateNow(head)]))
   for (const head of heads) {
-    if (!head.parent || stateOf(head) !== 'needs-input') continue
+    if (!head.parent || stateNow(head) !== 'needs-input') continue
     const top = topOf(head)
     if (top.id !== head.id && states.get(top.id) !== 'archived') states.set(top.id, 'needs-input')
   }

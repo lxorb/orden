@@ -96,10 +96,11 @@ impl Caller {
         for name in ["agent", "thread", "call"] {
             body.remove(name);
         }
+        let step = body.remove("step").and_then(|one| one.as_str().map(str::to_owned));
         let Caller::Agent(grant) = self else {
             return Ok(Caller::Reader);
         };
-        let call = approvals::Call::new(body.get("verb"), body.get("args"));
+        let call = approvals::Call::new(body.get("verb"), body.get("args"), step);
         let untold =
             |error: serde_json::Error| format!("this agent's grant could not be told: {error}");
         body.insert("agent".to_owned(), serde_json::to_value(grant).map_err(untold)?);
@@ -257,9 +258,6 @@ pub fn in_its_chat(caller: &Caller, verb: &str) -> Result<(), String> {
         return Err(format!("{verb} was not run: the call does not say which chat it is from"));
     }
     Ok(())
-}
-pub fn question_category(id: &str) -> Option<(verbs::Category, Option<String>)> {
-    approvals::any(id).map(|one| (one.category, one.site))
 }
 #[cfg(test)]
 mod tests {

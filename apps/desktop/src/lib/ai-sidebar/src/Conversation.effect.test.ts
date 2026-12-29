@@ -1,6 +1,7 @@
 import { flushSync, tick } from 'svelte'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
+import { agentMarks } from '../../workspace/src/api'
 import { draw, listed, model, panel, press, type, you } from '../test/stage.svelte'
 
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
@@ -30,9 +31,12 @@ const Conversation = (await import('./Conversation.svelte')).default
 const conversation = () => draw(Conversation, { ready: true })
 const HEAD = { id: 'c1', parent: null, kept: true }
 const words = (text: string) => ({ kind: 'text', text })
+const calls = (id: string) => ({ kind: 'tool', id, verb: 'files', args: {}, state: 'ok' })
+const cards = (target: HTMLElement) => [...target.querySelectorAll('.asking')]
 beforeEach(() => {
   sizing.length = 0
   drawnFor.length = 0
+  agentMarks.ofAgents = []
 })
 function scrolled(target: HTMLElement, to: number) {
   const talk = target.querySelector<HTMLElement>('.talk')
@@ -89,23 +93,32 @@ describe('the chats listed where none is open', () => {
   })
 })
 test('with several questions waiting, only the newest shows the keys, the one the keys answer (lxorb/orden-issues#2168)', () => {
-  const result = { text: '', images: [], error: false }
-  const asking = (id: string) => ({
-    kind: 'tool',
-    id,
-    verb: 'files',
-    args: {},
-    state: 'asking',
-    result: { ...result, approval: id },
-  })
+  panel.head = HEAD
+  agentMarks.ofAgents = ['first', 'second', 'newest'].map((id) => ({ id, step: id, thread: 'c1', summary: id }))
+  panel.turns = [you('u5', 'tidy up'), model('m5', calls('first')), you('u6', 'and this'), model('m6', calls('second'))]
+  const { target } = conversation()
+  expect(cards(target).map((one) => one.querySelectorAll('.orden-keys').length)).toEqual([0, 0, 2])
+})
+test('an open question stands at the step that asked, or after the last turn, whether the answer runs or is over (lxorb/orden-issues#3307)', async () => {
+  panel.head = HEAD
   panel.turns = [
-    you('u5', 'tidy up'),
-    model('m5', asking('first')),
-    you('u6', 'and this'),
-    model('m6', asking('second'), asking('newest')),
+    you('u7', 'tidy up'),
+    model('m7', calls('one'), calls('two'), words('Not done.')),
+    you('u8', 'ok'),
+    model('m8', words('Fine.')),
   ]
-  const cards = [...conversation().target.querySelectorAll('.approval')]
-  expect(cards.map((one) => one.querySelectorAll('.orden-keys').length)).toEqual([0, 0, 2])
+  const ask = (id: string, step?: string, thread = 'c1') => ({ id, step, thread, summary: `May I ${id}?` })
+  const all = [ask('b', 'two'), ask('a', 'one'), ask('lost', 'gone'), ask('none'), ask('else', 'one', 'c2')]
+  for (const running of [['c1'], []]) {
+    panel.running = running
+    agentMarks.ofAgents = all
+    const { target, close } = conversation()
+    const said = () => target.textContent.match(/May I \w+|Fine\./g)
+    expect(said()).toEqual(['May I a', 'May I b', 'Fine.', 'May I lost', 'May I none'])
+    agentMarks.ofAgents = []
+    await vi.waitFor(() => expect(said()).toEqual(['Fine.']))
+    close()
+  }
 })
 test('a long chat draws its last turns first, earlier ones as it is scrolled up, and each finished answer once', async () => {
   const PAIRS = 60

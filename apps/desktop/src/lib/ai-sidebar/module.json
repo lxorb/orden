@@ -4,6 +4,7 @@
   "dependsOn": [
     "contracts",
     "agent-docs",
+    "agent-protocol",
     "ai-chat",
     "ai-providers",
     "dictation",

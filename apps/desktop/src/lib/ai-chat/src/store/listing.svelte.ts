@@ -2,13 +2,15 @@ import { type Move, movedTo, statesOf, type Thread } from '../../../ai-providers
 import { headOf, wordsOf } from '../chat/thread-file'
 import { chatsOf, isDeleted, isNew, type Listed, listEveryThread, unreadOf } from '../chat/threads'
 import { turns } from '../chat/turns.svelte'
+import { agentMarks } from '../../../workspace/src/api'
 
 export class Listing {
   private known = $state.raw<readonly Listed[]>([])
   readonly every = $derived(this.merged(this.known))
   readonly heads = $derived(chatsOf(this.every))
   readonly unread = $derived(unreadOf(this.every))
-  readonly states = $derived(statesOf(this.every))
+  private readonly asking = $derived(agentMarks.asks.flatMap((one) => one.thread ?? []))
+  readonly states = $derived(statesOf(this.every, this.asking))
   spaces: readonly string[] = []
   private spared = 0
   private readonly words = new WeakMap<Thread, { at: string; words: string }>()

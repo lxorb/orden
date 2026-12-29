@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { AgentEvent, Overview } from '../../../agent-protocol/src/api'
 import { ACTIVE_FOR } from '../../../agent-protocol/src/api'
-import { nextLapse, wornAt } from './marks'
+import { askOf, nextLapse, wornAt } from './marks'
 import { heard, nothing, overviewed, type Seen, wrote } from './seen'
 
 const colour = (agent: string) => `colour-of-${agent}`
@@ -122,4 +122,13 @@ describe('the overview', () => {
     heard(seen, { kind: 'answered', approval: { ...approval, answer: 'expired' } }, 2)
     expect(seen.approvals).toEqual([])
   })
+})
+test('what an agent asks the reader is a question with its choices, at the step that asked', () => {
+  const asked = { id: 'ask_1', agent: 'claude', thread: 't', step: 's', at: 1, choices: ['Blue', 'Red'] }
+  const choice = askOf({ ...asked, kind: 'choice', message: 'Which colour?' })
+  expect(choice).toMatchObject({ id: 'ask_1', thread: 't', step: 's' })
+  const options = asked.choices.map((label) => ({ label, description: '' }))
+  expect(choice.questions).toEqual([{ question: 'Which colour?', header: '', options }])
+  const named = askOf({ ...asked, choices: [], kind: 'text', message: 'Which name?', placeholder: 'Ada' })
+  expect(named.questions).toEqual([{ question: 'Which name?', header: '', options: [], placeholder: 'Ada' }])
 })

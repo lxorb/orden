@@ -1,21 +1,14 @@
 <script lang="ts">
-  import type { Part, Thread } from '../../../ai-providers/src/api'
+  import type { Ask } from '../../../agent-protocol/src/api'
+  import type { Part } from '../../../ai-providers/src/api'
   import Approval from './Approval.svelte'
   import Questions from './Questions.svelte'
 
-  const {
-    part,
-    thread,
-    keyed = false,
-  }: { part: Extract<Part, { kind: 'tool' }>; thread: Thread | null; keyed?: boolean } = $props()
+  const { ask, part }: { ask: Ask; part?: Extract<Part, { kind: 'tool' }> | null | undefined } = $props()
 </script>
 
-{#if part.state === 'asking' && part.result?.approval}
-  {#key part.result.approval}
-    {#if part.result.questions}
-      <Questions id={part.result.approval} questions={part.result.questions} />
-    {:else}
-      <Approval {part} {thread} {keyed} />
-    {/if}
-  {/key}
+{#if ask.questions}
+  <Questions id={ask.id} questions={ask.questions} />
+{:else}
+  <Approval {ask} {part} />
 {/if}

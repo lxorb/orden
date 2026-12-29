@@ -1,20 +1,19 @@
-import type { Turn } from '../../../ai-providers/src/api'
 import { shortcuts } from '../../../shortcuts/src/api'
-import { askingIn } from '../chat-parts'
+import { asksOf } from '../chat-parts'
 
-export const latestAsked = (turns: readonly Turn[]): string | null =>
-  askingIn(turns)
-    .flatMap(({ result }) => (result?.approval && !result.questions ? [result.approval] : []))
-    .at(-1) ?? null
+export const latestAsked = (thread: string | undefined): string | null =>
+  asksOf(thread)
+    .filter((one) => !one.questions)
+    .at(-1)?.id ?? null
 export function answerByKeys(
   event: KeyboardEvent,
-  turns: readonly Turn[],
+  thread: string | undefined,
   answer: (approval: string, allow: boolean) => unknown,
 ): boolean {
   const allow = shortcuts.pressed('ai.approve', event) ? true : shortcuts.pressed('ai.deny', event) ? false : null
   if (allow === null) return false
   if (!event.repeat) {
-    const approval = latestAsked(turns)
+    const approval = latestAsked(thread)
     if (approval === null) return false
     void answer(approval, allow)
   }

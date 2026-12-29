@@ -279,21 +279,6 @@ describe('a file read back', () => {
     expect(read?.without).toEqual(['browser_open', 'write_note'])
     expect(threadIn(kept)).not.toHaveProperty('without')
   })
-  test('a question kept while it waits is read back whole, without what is not one (lxorb/orden-issues#1806)', () => {
-    const questions = [
-      {
-        question: 'Which?',
-        header: 'Colour',
-        options: [{ label: 'Blue', description: '' }],
-        multiple: true,
-        custom: false,
-      },
-    ]
-    const result = { text: '', images: [], error: false, approval: 'que_1', questions: [...questions, 'no', {}] }
-    const part = { kind: 'tool', id: 'a', verb: 'question', args: {}, state: 'asking', result }
-    const read = threadIn({ ...kept, turns: [{ id: 'm', role: 'model', at: 1, parts: [part] }] })
-    expect(read?.turns[0]?.parts[0]).toMatchObject({ result: { approval: 'que_1', questions } })
-  })
   test('keeps the only tools a thread may use, even none at all', () => {
     expect(threadIn({ ...kept, only: ['update_task', 3] })?.only).toEqual(['update_task'])
     expect(threadIn({ ...kept, only: [] })?.only).toEqual([])
@@ -371,13 +356,9 @@ describe('a file written while its answer was on its way', () => {
       { kind: 'notice', code: 'stopped', text: '' },
     ])
   })
-  test('asks nothing any more: what waited for the reader ended with it (lxorb/orden-issues#2026)', () => {
-    const result = { text: '', images: [], error: false, approval: 'ask_1', questions: [] }
-    const read = cutOff([{ kind: 'tool', id: 'c', verb: 'ask_reader', args: {}, state: 'asking', result }])
-    expect(read?.turns[1]?.parts).toEqual([
-      { kind: 'tool', id: 'c', verb: 'ask_reader', args: {}, state: 'error' },
-      { kind: 'notice', code: 'stopped', text: '' },
-    ])
+  test('a call kept as asking by an earlier version is one that failed', () => {
+    const read = cutOff([{ kind: 'tool', id: 'c', verb: 'ask_reader', args: {}, state: 'asking' }])
+    expect(read?.turns[1]?.parts[0]).toMatchObject({ id: 'c', state: 'error' })
   })
   test('does not say so twice, or carry the mark on', () => {
     const read = cutOff([{ kind: 'notice', code: 'error', text: 'Refused' }])
@@ -660,14 +641,14 @@ describe('a helper’s thread (#1062)', () => {
           verb: 'run_agent',
           args: {},
           state: 'ok',
-          result: { text: 'done', images: [], error: false, agent: 'h-1', asks: 'Copy Gym.md' },
+          result: { text: 'done', images: [], error: false, agent: 'h-1' },
         },
         { kind: 'notice', code: 'command', text: '↳ check', threads: ['h-2', 4] as string[] },
       ],
     })
     const back = threadIn(JSON.parse(JSON.stringify(thread)))
     expect(back?.turns.at(-1)?.parts).toEqual([
-      expect.objectContaining({ result: expect.objectContaining({ agent: 'h-1', asks: 'Copy Gym.md' }) }),
+      expect.objectContaining({ result: expect.objectContaining({ agent: 'h-1' }) }),
       { kind: 'notice', code: 'command', text: '↳ check', threads: ['h-2'] },
     ])
   })

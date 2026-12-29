@@ -10,24 +10,15 @@ vi.mock('../../../windows/src/api', () => ({
 vi.mock('../../../platform/src/api', () => ({
   isDesktop: true,
 }))
+const { hearAgents } = await import('../../../automation/src/api')
 const { crateAnswers } = await import('./approvals')
 
 describe('a question the crate asks', () => {
-  test('is heard by the chat that raised it alone, and by none where the crate names none', async () => {
-    const asked: unknown[] = []
-    const end = await crateAnswers.asked({ agent: 'orden-cc', thread: 'thread-b' }, (one) => asked.push(one))
-    const said = { id: 'q1', verb: 'read_note', category: 'writing', summary: 'Copy Gym.md' }
-    const mine = { ...said, agent: 'orden-cc', thread: 'thread-b' }
-    for (const approval of [mine, { ...mine, thread: 'thread-a' }, { ...mine, thread: null }, { ...mine, agent: 'x' }])
-      heard?.({ kind: 'asked', approval })
-    expect(asked).toEqual([said])
-    end()
-  })
   test('is answered for the chat though the answer came before the chat waited for it', async () => {
     const never = new AbortController().signal
     const chat = { agent: 'orden-cc', thread: 'thread-b' }
     const answered = (approval: object) => heard?.({ kind: 'answered', approval })
-    const end = await crateAnswers.asked(chat, () => undefined)
+    const end = await hearAgents(() => undefined)
     answered({ ...chat, id: 'q2', answer: 'allowed' })
     expect(await crateAnswers.answered('q2', never)).toBe(true)
     expect(await crateAnswers.answered('q2', never)).toBe(true)

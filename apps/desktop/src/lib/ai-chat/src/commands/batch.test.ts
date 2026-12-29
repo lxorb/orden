@@ -5,7 +5,7 @@ import { newThread } from '../chat/threads'
 import type { Thread } from '../../../ai-providers/src/api'
 import type { Ended, Panel } from '../commands/types'
 
-const ROOT = '/vault'
+const ROOT = vi.hoisted(() => '/vault')
 let ended: 'whole' | 'unread' = 'whole'
 const NOTES: Record<string, string> = {
   'Inbox/a.md': 'a',

@@ -26,25 +26,13 @@ export interface Usage {
   window: number | null
   cost?: number
 }
-export type ToolState = 'running' | 'ok' | 'error' | 'asking'
-export interface Question {
-  question: string
-  header: string
-  options: { label: string; description: string }[]
-  multiple?: boolean
-  custom?: boolean
-  placeholder?: string
-}
+export type ToolState = 'running' | 'ok' | 'error'
 export interface ToolOutput {
   text: string
   images: { mime: string; data: string }[]
   error: boolean
   approval?: string
   waits?: string
-  asks?: string
-  questions?: Question[]
-  category?: string
-  site?: string
   agent?: string
 }
 export type NoticeCode =

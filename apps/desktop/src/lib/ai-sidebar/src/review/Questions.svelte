@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { AskCard, AskChoice } from '../../../chat-kit/src/api'
   import { replyTo } from '../chat-parts'
-  import type { Question } from '../../../ai-providers/src/api'
+  import type { Question } from '../../../agent-protocol/src/api'
 
   const { id, questions }: { id: string; questions: Question[] } = $props()
   class Said {

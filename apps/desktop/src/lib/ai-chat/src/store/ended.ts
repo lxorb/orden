@@ -1,4 +1,4 @@
-import type { EngineEvent, Part, Stop, Thread, Turn } from '../../../ai-providers/src/api'
+import type { EngineEvent, Part, Stop, Turn } from '../../../ai-providers/src/api'
 import { message } from '../../../ui-kit/src/api'
 import { noticeWords } from '../chat/notices'
 import type { Ended } from '../commands/types'
@@ -28,8 +28,3 @@ export const hasAnswer = (turns: readonly Turn[] = []): boolean => {
   const asked = turns.map((one) => one.role === 'you' && !one.steered).lastIndexOf(true)
   return turns.slice(asked + 1).some((one) => one.parts.some(isSaid))
 }
-export function stillAsking(thread: Thread, turn: string): boolean {
-  return askingIn(thread.turns.filter((one) => one.id === turn)).length > 0
-}
-export const askingIn = (turns: readonly Turn[]): Extract<Part, { kind: 'tool' }>[] =>
-  turns.flatMap(({ parts }) => parts.flatMap((part) => (part.kind === 'tool' && part.state === 'asking' ? [part] : [])))

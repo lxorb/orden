@@ -26,7 +26,7 @@ export class AnswerWrites {
     void this.keep(thread)
   }
   grew(thread: Thread, part: Part): void {
-    if (part.kind === 'tool' && part.state !== 'running' && part.state !== 'asking') {
+    if (part.kind === 'tool' && part.state !== 'running') {
       this.now(thread)
       return
     }

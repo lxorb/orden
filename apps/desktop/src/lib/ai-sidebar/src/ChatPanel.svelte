@@ -103,7 +103,7 @@
   }
   function answerKeys(event: KeyboardEvent) {
     const view = event.target instanceof Element ? event.target.closest('[data-chat-view]') : null
-    if (view && view === conversation) answerByKeys(event, chat.turns, (id, allow) => crateAnswers.answer(id, allow))
+    if (view && view === conversation) answerByKeys(event, chat.head?.id, (id, allow) => crateAnswers.answer(id, allow))
   }
   function claim() {
     if (chat.host !== host) {

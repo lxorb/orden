@@ -12,7 +12,7 @@
   import { enlarge } from './enlarge'
   import type { ThreadHead, Turn } from '../../ai-providers/src/api'
   import { askingUnder, beside, ordered } from '../../ai-providers/src/api'
-  import { chat, sourcesFor } from './chat-parts'
+  import { asksIn, chat, sourcesFor } from './chat-parts'
   import ChatRow from './ChatRow.svelte'
   import ChatWindow from './ChatWindow.svelte'
   import { hostHere } from './host'
@@ -30,6 +30,7 @@
   import { pictureSrc } from './enlarge'
   import { EDIT } from './paths'
   import Tool from './Tool.svelte'
+  import Waiting from './review/Waiting.svelte'
 
   const { ready }: { ready: boolean } = $props()
   let talk = $state<HTMLElement>()
@@ -91,6 +92,7 @@
     return start
   })
   const shown = $derived(from ? turns.slice(from) : turns)
+  const asks = $derived(asksIn(id, shown))
   let reaching = false
   async function earlier(box: HTMLElement) {
     if (!from || reaching) return
@@ -288,8 +290,12 @@
             sources={sourcesFor(turns, index)}
             last={index === lastModel}
             live={(running || chat.answeredElsewhere) && pending === undefined && index === turns.length - 1}
+            {asks}
           />
         {/if}
+      {/each}
+      {#each asks.filter((one) => !one.part) as { ask } (ask.id)}
+        <Waiting {ask} />
       {/each}
       {#if thread && !running}
         <ChangesCard {thread} />

@@ -1,4 +1,4 @@
-import type { Question } from '../../ai-providers/src/api'
+import type { Question } from '../../agent-protocol/src/api'
 
 export interface Session {
   id: string

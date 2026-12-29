@@ -12,6 +12,7 @@ use crate::verbs::{Answer, Approval, ApprovalAnswer, Category, Code, Event};
 use orden_base::letters::spelled_out;
 
 const EXPIRES: Duration = Duration::from_secs(24 * 60 * 60);
+const LONGEST_STEP: usize = 200;
 const SPEND_WITHIN: Duration = Duration::from_secs(10 * 60);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Key {
@@ -33,12 +34,15 @@ enum Spent {
 pub struct Call {
     run: u64,
     of: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
 }
 impl Call {
-    pub fn new(verb: Option<&Value>, args: Option<&Value>) -> Self {
+    pub fn new(verb: Option<&Value>, args: Option<&Value>, step: Option<String>) -> Self {
         Self {
             run: NEXT.fetch_add(1, Ordering::Relaxed),
             of: crate::grants::hashed(&serde_json::json!([verb, args]).to_string()),
+            step: step.filter(|one| one.len() <= LONGEST_STEP),
         }
     }
     pub fn acted(&self) {
@@ -156,6 +160,7 @@ impl<'a> Asking<'a> {
             tab: self.tab,
             verb: self.key.verb.clone(),
             thread: self.thread,
+            step: self.call.and_then(|call| call.step),
             asked: orden_base::clock::now(),
             answer,
         };
@@ -392,6 +397,22 @@ mod tests {
         fourth.grant().and_then(|grant| grant.call.as_ref()).expect("a call").acted();
         fourth.ended(&asking);
         assert!(needs(&made("a"), "press").is_some());
+    }
+    #[test]
+    fn a_question_stays_at_the_step_that_asked_it_when_a_later_call_asks_the_same() {
+        let caller = Caller::Agent(Box::new(grant("stepping", Some("thread-s"))));
+        let asked_at = |step: &str| {
+            let mut asked = serde_json::json!({ "verb": "echo", "args": {}, "step": step });
+            let signed = caller.sign(&mut asked).expect("signed");
+            assert!(asked.get("step").is_none());
+            needs(signed.grant().expect("an agent"), &key("echo", &[])).expect("asked")
+        };
+        let first = asked_at("call-1");
+        assert_eq!(asked_at("call-2"), first);
+        assert_eq!(any(&first).and_then(|one| one.step).as_deref(), Some("call-1"));
+        allow(&first);
+        let again = needs(caller.grant().expect("an agent"), &key("echo", &[]));
+        assert_eq!(again, None);
     }
     #[test]
     fn a_waiting_question_is_nobody_elses_to_read() {

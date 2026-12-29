@@ -1,4 +1,5 @@
-import type { Part, Question, ToolOutput, Turn, Usage } from '../../ai-providers/src/api'
+import type { Ask, Question } from '../../agent-protocol/src/api'
+import type { Part, Turn, Usage } from '../../ai-providers/src/api'
 import type { AssistantInfo, Event, Info, Message, OcPart, PermissionRequest, Request, Session } from './types'
 
 const ORDEN = 'orden_'
@@ -13,13 +14,7 @@ export function asksOf(request: PermissionRequest): string {
   const verb = verbOf(request.permission).replace(/_/g, ' ')
   return request.patterns.length && first !== '*' ? `${verb} ${request.patterns.join(', ')}` : verb
 }
-function asking(request: Request): ToolOutput {
-  const said = 'questions' in request ? { questions: request.questions } : { asks: asksOf(request) }
-  return { text: '', images: [], error: false, approval: request.id, ...said }
-}
 type ToolPart = Extract<OcPart, { type: 'tool' }>
-const unfinished = (part: OcPart): part is ToolPart =>
-  part.type === 'tool' && (part.state.status === 'pending' || part.state.status === 'running')
 const helperIn = (part: ToolPart): unknown => ('metadata' in part.state ? part.state.metadata.sessionId : undefined)
 function answered(input: unknown, answers: unknown, output: string): string {
   const asked = (input as { questions?: Question[] } | null)?.questions
@@ -28,14 +23,13 @@ function answered(input: unknown, answers: unknown, output: string): string {
     .map((one, at) => [one.question, ...((answers[at] as string[] | undefined) ?? [])].join('\n'))
     .join('\n\n')
 }
-function partOf(part: OcPart, asked?: Request): Part | null {
+function partOf(part: OcPart): Part | null {
   if (part.type === 'text') return part.synthetic ? null : { kind: 'text', text: part.text }
   if (part.type === 'reasoning') {
     return { kind: 'thinking', text: part.text, ms: part.time.end ? part.time.end - part.time.start : 0 }
   }
   if (part.type !== 'tool') return null
   const base = { kind: 'tool' as const, id: part.callID, verb: verbOf(part.tool), args: part.state.input }
-  if (asked) return { ...base, state: 'asking', result: asking(asked) }
   if (part.state.status === 'completed') {
     const { input, metadata, output } = part.state
     const said = part.tool === 'question' ? answered(input, metadata.answers, output) : output
@@ -60,8 +54,7 @@ function words(parts: readonly OcPart[]): string {
   return parts.flatMap((one) => (one.type === 'text' && !one.synthetic ? [one.text] : [])).join('\n')
 }
 export const wasAborted = (error: AssistantInfo['error']): boolean => error?.name === 'MessageAbortedError'
-function turnOf(message: Message, asked: ReadonlyMap<string, Request> = new Map()): Turn {
-  const { info, parts } = message
+function turnOf({ info, parts }: Message): Turn {
   if (info.role === 'user') {
     return {
       id: info.id,
@@ -72,7 +65,7 @@ function turnOf(message: Message, asked: ReadonlyMap<string, Request> = new Map(
     }
   }
   const shown = parts.flatMap((one) => {
-    const part = partOf(one, asked.get(one.id))
+    const part = partOf(one)
     return part ? [part] : []
   })
   if (info.error && !wasAborted(info.error))
@@ -158,21 +151,20 @@ export class Feed {
     for (let up = this.sessions.get(session)?.parentID; up; up = this.sessions.get(up)?.parentID) line.push(up)
     return line
   }
-  waiting(session: string): Request[] {
-    return [...this.asked.values()].filter((one) => this.lineOf(one.sessionID).includes(session))
+  asks(session: string): Ask[] {
+    if (!this.asked.size) return []
+    const messages = [...(this.messages.get(session)?.values() ?? [])]
+    const parts = messages.flatMap((one) => one.parts).filter((one) => one.type === 'tool')
+    return [...this.asked.values()].flatMap((one) => {
+      const line = this.lineOf(one.sessionID)
+      if (!line.includes(session)) return []
+      const helper = parts.filter((part) => line.includes(String(helperIn(part)))).at(-1)
+      const step = one.sessionID === session ? one.tool?.callID : helper?.callID
+      const said = 'questions' in one ? { summary: '', questions: one.questions } : { summary: asksOf(one) }
+      return [{ id: one.id, step, ...said }]
+    })
   }
   turns(session: string): Turn[] {
-    const messages = [...(this.messages.get(session)?.values() ?? [])]
-    const open = messages.flatMap((one) => one.parts).filter(unfinished)
-    const asked = new Map<string, Request>()
-    for (const one of this.waiting(session)) {
-      const line = this.lineOf(one.sessionID)
-      const part =
-        open.find((held) => held.messageID === one.tool?.messageID && held.callID === one.tool.callID) ??
-        open.find((held) => line.includes(String(helperIn(held)))) ??
-        open.at(-1)
-      if (part && !asked.has(part.id)) asked.set(part.id, one)
-    }
-    return messages.map((one) => turnOf(one, asked))
+    return [...(this.messages.get(session)?.values() ?? [])].map(turnOf)
   }
 }

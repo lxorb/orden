@@ -3,11 +3,6 @@ import type { EngineEvent } from '../../../ai-providers/src/api'
 import { newThread } from './threads'
 import { type End, type Pen, written } from './writing'
 
-const ANSWERS = {
-  answer: () => Promise.resolve(true),
-  answered: () => new Promise<boolean>(() => undefined),
-  asked: () => Promise.resolve(() => undefined),
-}
 test.each<[string, () => End]>([
   ['ends', () => ({ stop: 'end' })],
   [
@@ -22,7 +17,6 @@ test.each<[string, () => End]>([
   let kept: Pen | null = null
   const sent = { thread, message: { text: 'Go', attachments: [] }, signal: new AbortController().signal }
   await written(
-    { provider: () => null, answers: ANSWERS },
     sent,
     (event) => events.push(event),
     (pen) => {
@@ -43,30 +37,4 @@ test.each<[string, () => End]>([
   expect(events.at(-1)?.type).toBe('done')
   expect(thread).toEqual(left)
   expect(thread.turns[1]?.parts[0]).toMatchObject({ state: 'error' })
-})
-test('two questions about one call are shown one after the other', async () => {
-  const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
-  const replies = new Map<string, (allow: boolean) => void>()
-  const answers = {
-    ...ANSWERS,
-    answered: (id: string) => new Promise<boolean>((resolve) => void replies.set(id, resolve)),
-  }
-  const sent = { thread, message: { text: 'Go', attachments: [] }, signal: new AbortController().signal }
-  const shown: (string | undefined)[] = []
-  await written(
-    { provider: () => null, answers },
-    sent,
-    (event) => event.type === 'part' && event.part.kind === 'tool' && shown.push(event.part.result?.approval),
-    async (pen) => {
-      pen.open()
-      pen.say({ kind: 'tool', id: 'c1', verb: 'edit_note', args: {}, state: 'running' })
-      const asks = ['q1', 'q2'].map((id) => pen.ask({ id, verb: 'edit_note', category: 'writing' }))
-      for (const [at, id] of ['q1', 'q2'].entries()) {
-        replies.get(id)?.(true)
-        expect(await asks[at]).toBe(true)
-      }
-      return { stop: 'end' }
-    },
-  )
-  expect(shown).toEqual([undefined, 'q1', undefined, 'q2', undefined, undefined])
 })

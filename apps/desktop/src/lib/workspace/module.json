@@ -3,6 +3,7 @@
   "layer": "shell",
   "dependsOn": [
     "accounts",
+    "agent-protocol",
     "away",
     "bases",
     "contracts",

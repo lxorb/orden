@@ -28,6 +28,7 @@ export interface Heard {
   text?: string
   thinking?: string
   tool?: ToolHeard
+  helper?: { id: string; step: string }
   usage?: Counted
   spent?: Spent
   total?: Spent

@@ -43,6 +43,10 @@ pub struct Outside {
     as_of: Option<FileMark>,
     pub tools: Vec<Value>,
 }
+pub struct Place {
+    pub thread: Option<String>,
+    pub step: Option<String>,
+}
 #[derive(Default)]
 struct Held {
     seen: Seen,
@@ -289,14 +293,14 @@ impl Link {
             }
         });
     }
-    pub fn call(&self, verb: &str, args: &Value, thread: Option<&str>) -> Outcome {
+    pub fn call(&self, verb: &str, args: &Value, place: &Place) -> Outcome {
         let started = Instant::now();
-        let outcome = self.call_once(verb, args, thread);
+        let outcome = self.call_once(verb, args, place);
         if verb == "ask_reader" && handed().is_some() {
-            return self.waited(verb, outcome, started + APPROVAL_WAIT, thread);
+            return self.waited(verb, outcome, started + APPROVAL_WAIT, place);
         }
         if verb == "run_agent" || verb == "agent_result" {
-            return self.waited("agent_result", outcome, Instant::now() + HELPER_WAIT, thread);
+            return self.waited("agent_result", outcome, Instant::now() + HELPER_WAIT, place);
         }
         let Outcome::Asked { approval, .. } = &outcome else {
             return outcome;
@@ -304,28 +308,22 @@ impl Link {
         if handed().is_none() {
             return outcome;
         }
-        match self.answered(approval, thread) {
-            Some(true) => self.call_once(verb, args, thread),
+        match self.answered(approval, place) {
+            Some(true) => self.call_once(verb, args, place),
             Some(false) => Outcome::failed("denied", "the reader said no"),
             None => outcome,
         }
     }
-    fn waited(
-        &self,
-        verb: &str,
-        mut outcome: Outcome,
-        until: Instant,
-        thread: Option<&str>,
-    ) -> Outcome {
+    fn waited(&self, verb: &str, mut outcome: Outcome, until: Instant, place: &Place) -> Outcome {
         while let Some(args) = results::again(&outcome).filter(|_| Instant::now() < until) {
-            outcome = self.call_once(verb, &args, thread);
+            outcome = self.call_once(verb, &args, place);
         }
         outcome
     }
-    fn answered(&self, approval: &str, thread: Option<&str>) -> Option<bool> {
+    fn answered(&self, approval: &str, place: &Place) -> Option<bool> {
         let started = Instant::now();
         while started.elapsed() < APPROVAL_WAIT {
-            let asked = self.call_once("approval_status", &json!({ "id": approval }), thread);
+            let asked = self.call_once("approval_status", &json!({ "id": approval }), place);
             let Outcome::Done { result, .. } = asked else {
                 return None;
             };
@@ -338,11 +336,11 @@ impl Link {
         }
         None
     }
-    fn call_once(&self, verb: &str, args: &Value, thread: Option<&str>) -> Outcome {
+    fn call_once(&self, verb: &str, args: &Value, place: &Place) -> Outcome {
         let Some((endpoint, kept)) = self.paired() else {
             return Outcome::failed("not_paired", self.sentence());
         };
-        let asked = json!({ "verb": verb, "args": args, "rest": [], "session": self.session, "thread": thread });
+        let asked = json!({ "verb": verb, "args": args, "rest": [], "session": self.session, "thread": place.thread, "step": place.step });
         let patience = patience_for(verb, args);
         let mut said = app::post(&endpoint, Some(&kept.token), &asked, patience);
         if said.is_err() && !is_outside(verb) {

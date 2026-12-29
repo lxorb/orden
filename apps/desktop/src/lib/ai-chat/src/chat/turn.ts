@@ -23,7 +23,7 @@ export interface Running {
 export type Turn =
   | { readonly at: 'rest' | 'elsewhere' }
   | { readonly at: 'limited' | 'waiting'; readonly until: number }
-  | { readonly at: 'claiming' | 'withdrawn' | 'answering' | 'asking' | 'stopping' | 'lost'; readonly run: number }
+  | { readonly at: 'claiming' | 'withdrawn' | 'answering' | 'stopping' | 'lost'; readonly run: number }
   | { readonly at: 'ending'; readonly run: number; readonly until: number | null }
 export interface Chat {
   readonly turn: Turn
@@ -31,7 +31,7 @@ export interface Chat {
   readonly runs: number
 }
 type RunEvent =
-  | { type: 'refused' | 'claimed' | 'asked' | 'ask' | 'answered' | 'lost' | 'settled' }
+  | { type: 'refused' | 'claimed' | 'asked' | 'lost' | 'settled' }
   | { type: 'took' | 'declined'; id: string }
   | { type: 'end'; until: number | null; ids: readonly string[] }
 type ChatEvent =
@@ -54,12 +54,10 @@ export const saidNow = (text: string): Word => ({
 export const START: Chat = { turn: { at: 'rest' }, words: [], runs: 0 }
 export const isQueued = ({ at }: Word): boolean => at === 'next' || at === 'back'
 export const isLive = ({ at }: Turn): boolean =>
-  at === 'claiming' || at === 'answering' || at === 'asking' || at === 'stopping' || at === 'lost'
+  at === 'claiming' || at === 'answering' || at === 'stopping' || at === 'lost'
 export const isAway = ({ at }: Turn): boolean => at === 'elsewhere' || at === 'lost'
-export const isHeld = ({ at }: Turn): boolean =>
-  at === 'answering' || at === 'asking' || at === 'stopping' || at === 'ending'
-export const isUp = (turn: Turn): turn is Turn & { at: 'answering' | 'asking' } =>
-  turn.at === 'answering' || turn.at === 'asking'
+export const isHeld = ({ at }: Turn): boolean => at === 'answering' || at === 'stopping' || at === 'ending'
+export const isUp = (turn: Turn): turn is Turn & { at: 'answering' } => turn.at === 'answering'
 const isFree = ({ at }: Turn): boolean => at === 'rest' || at === 'limited' || at === 'waiting'
 const isProgram = (one: Word): boolean => !!one.settle || !!one.work
 const isUnasked = ({ at }: Word): boolean => at === 'going' || at === 'steering'
@@ -130,10 +128,6 @@ function ofRun(chat: Chat, run: number, event: RunEvent): Chat {
       const at = turn.at === 'stopping' ? 'back' : 'next'
       return mark(chat, (one) => one.id === event.id && one.at === 'steering', at)
     }
-    case 'ask':
-      return turn.at === 'answering' ? { ...chat, turn: { at: 'asking', run } } : chat
-    case 'answered':
-      return turn.at === 'asking' ? { ...chat, turn: { at: 'answering', run } } : chat
     case 'lost': {
       if (turn.at === 'lost' || turn.at === 'withdrawn') return chat
       return { ...handBack(workless(chat), turn.at === 'stopping' ? 'back' : 'next'), turn: { at: 'lost', run } }

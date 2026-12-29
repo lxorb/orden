@@ -517,7 +517,7 @@
               <svg class="orden-stroked" viewBox="0 0 13 13"><path d={item.path} /></svg>
               <span class="orden-segmented-name" aria-hidden="true"><span>{item.label}</span></span>
               {#if item.id === 'ask'}
-                <CountBadge count={agentMarks.waiting} corner />
+                <CountBadge count={agentMarks.asks.length} corner />
               {/if}
               {#if (item.id === 'ask' && unread) || (item.id === 'chats' && chatsUnreadIn(root))}
                 <UnreadDot corner />

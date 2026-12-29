@@ -1,7 +1,7 @@
 import { door } from '@orden/markdown/door'
 import { account } from './accounts/src/api'
 import { busy, guardDrops, outsideDrops, reloading, viewport } from './ui-kit/src/api'
-import { installAiRunner } from './ai-chat/src/api'
+import { installAiRunner, openCodeAsks } from './ai-chat/src/api'
 import { joining } from './sharing/src/api'
 import {
   collectErrors,
@@ -46,7 +46,7 @@ async function listenForAgents(): Promise<() => void> {
   const { hearAgents } = await import('./automation/src/api')
   const stop = await hearAgents((event) => whenLoaded(heard, (hear) => hear(event)))
   const now = await invoke('agents_state').catch(() => null)
-  if (now?.approvals.length || now?.connected.length) unawaited(heard())
+  if (now?.approvals.length || now?.questions.length || now?.connected.length) unawaited(heard())
   return stop
 }
 export function start(): () => void {
@@ -85,6 +85,7 @@ export function start(): () => void {
   mark('stores restored')
   if (theme.offerContrast) settings.show('appearance')
   const stops = new Stops()
+  if (__AI__ && isDesktop) whenLoaded(openCodeAsks, ({ hearAsks }) => stops.keep(hearAsks()))
   const guarded = closing()
     .then((one) => one.guardClose(() => import('./quitting/src/api')))
     .catch((error: unknown) => log('warn', `quit is not heard: ${String(error)}`))

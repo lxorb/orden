@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 import { ai } from '../../ai-providers/src/api'
 import { runEntry, shortcuts } from '../../shortcuts/src/api'
-import { draw, model, panel, press } from '../test/stage.svelte'
+import { agentMarks } from '../../workspace/src/api'
+import { draw, panel, press } from '../test/stage.svelte'
 import { loadChatPanel } from './api'
 
 const world = vi.hoisted(() => ({ broken: false }))
@@ -46,9 +47,7 @@ describe('the approve and deny keys answer only the chat drawn where they are pr
     side.of = 'main'
     shortcuts.set('ai.approve', 'Alt-j')
     panel.head = { id: 'main', kept: true, title: 'Main chat' }
-    panel.turns = [
-      model('main-turn', { kind: 'tool', id: 'main-asks', state: 'asking', result: { approval: 'main-asks' } }),
-    ]
+    agentMarks.ofAgents = [{ id: 'main-asks', thread: 'main', summary: 'Edit Herons' }]
   })
   test('in the panel the keys answer its chat, and in the side chat drawn inside it they answer nothing of the panel', () => {
     const { target } = draw(ChatPanel)

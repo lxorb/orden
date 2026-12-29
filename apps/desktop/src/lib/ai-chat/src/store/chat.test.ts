@@ -112,7 +112,8 @@ const place = vi.hoisted(() => ({
   ),
   open: vi.fn(() => Promise.resolve()),
 }))
-vi.mock('../../../workspace/src/api', () => ({ workspace: place, agentMarks: { open: null } }))
+const marks = vi.hoisted(() => ({ open: null, asks: [] as { id: string; thread: string; summary: string }[] }))
+vi.mock('../../../workspace/src/api', () => ({ workspace: place, agentMarks: marks }))
 vi.mock('../commands/found', () => ({
   fromOthers: () => Promise.resolve(false),
   fromOthersIn: () => Promise.resolve(false),
@@ -213,6 +214,7 @@ beforeEach(() => {
   Object.assign(gathering, { gate: Promise.resolve(), asked: 0 })
   Object.assign(ticking, { answer: null, asked: [] })
   place.activeSpaceId = 'work'
+  marks.asks = []
   place.noteFrom.mockClear()
   for (const list of [deleted, stoppedCalls, goneCalls, edits]) list.length = 0
 })
@@ -386,7 +388,12 @@ async function works(id: string) {
   }
   return () => waitFor(() => expect(stopped.sort()).toEqual(['fork', 'goal', 'loop']))
 }
-const callOf = (id: string, state: 'running' | 'asking' | 'ok'): Part => ({
+type Chat = Awaited<ReturnType<typeof opened>>
+function asksOfAgents(chat: Chat, ...threads: string[]) {
+  marks.asks = threads.map((thread) => ({ id: `q-${thread}`, thread, summary: '' }))
+  chat.asked(marks.asks)
+}
+const callOf = (id: string, state: 'running' | 'ok'): Part => ({
   kind: 'tool',
   id,
   verb: 'edit_note',
@@ -1086,7 +1093,9 @@ describe('a chat’s unread mark (#1064)', () => {
     say(chat, 'tidy Birds')
     const { id } = chat.thread!
     await sends('tidy Birds')
-    held.tell(callOf('c1', 'asking'))
+    held.tell(callOf('c1', 'running'))
+    expect(chat.unread.has(id)).toBe(false)
+    asksOfAgents(chat, id)
     await waitFor(() => expect(chat.unread.has(id)).toBe(true))
     expect(chat.running).toContain(id)
   })
@@ -1097,7 +1106,7 @@ describe('a chat’s unread mark (#1064)', () => {
     await waitFor(() => expect(chat.every).toHaveLength(2))
     expect(chat.unread.size).toBe(0)
     await chat.openThread(helper.id, false)
-    chat.answered(chat.thread!)
+    chat.line(chat.thread!, '↳ done')
     expect([...chat.unread]).toEqual([parent.id])
     await chat.saw(parent.id)
     expect(chat.unread.size).toBe(0)
@@ -1223,9 +1232,9 @@ describe('where a chat stands', () => {
     expect(chat.working(id)).toBe(true)
     await sends('Hi')
     const text = { kind: 'text', text: 'A short update.' } as const
-    const parts = [text, ...(['running', 'ok', 'asking', 'running'] as const).map((state) => callOf('t', state))]
-    const seen = parts.map((part) => (held.tell(part), chat.working(id)))
-    expect(seen).toEqual([true, true, true, false, true])
+    const parts = [text, ...(['running', 'ok', 'running'] as const).map((state) => callOf('t', state))]
+    expect(parts.map((part) => (held.tell(part), chat.working(id)))).not.toContain(false)
+    expect([[id], []].map((asking) => (asksOfAgents(chat, ...asking), chat.working(id)))).toEqual([false, true])
     held.end()
     await waitFor(() => expect(chat.working(id)).toBe(false))
   })
@@ -1294,21 +1303,24 @@ describe('where a chat stands', () => {
     await again.pin(plan.id, false)
     expect(again.heads[0]?.pinned).toBeUndefined()
   })
-  test('waiting on the reader while a call finishes beside one awaiting approval', async () => {
+  test('waiting on the reader for as long as its question is open, also once the answer is over', async () => {
     const chat = await opened()
     const held = holds()
     say(chat, 'go on')
     await sends('go on')
-    const seen = (
-      [
-        ['one', 'running', 0],
-        ['two', 'running', 1],
-        ['one', 'asking', 0],
-        ['two', 'ok', 1],
-        ['one', 'ok', 0],
-      ] as const
-    ).map(([id, state, at]) => (held.tell(callOf(id, state), at), chat.states.get(chat.thread!.id)))
-    expect(seen).toEqual(['running', 'running', 'needs-input', 'needs-input', 'running'])
+    const { id } = chat.thread!
+    const onDisk = () => (kept.get('work')?.get(id)?.head as { state?: string } | undefined)?.state
+    held.tell(callOf('one', 'running'))
+    expect(chat.states.get(id)).toBe('running')
+    asksOfAgents(chat, id)
+    held.tell(callOf('two', 'ok'), 1)
+    expect(chat.states.get(id)).toBe('needs-input')
+    await waitFor(() => expect(onDisk()).toBe('needs-input'))
+    held.end()
+    await waitFor(() => expect(onDisk()).toBe('done'))
+    expect(chat.states.get(id)).toBe('needs-input')
+    asksOfAgents(chat)
+    expect(chat.states.get(id)).toBe('done')
   })
   const goal = {
     condition: 'Inbox is empty',

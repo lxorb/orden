@@ -370,6 +370,10 @@ fn tools_said(heard: &[Value]) -> String {
         .collect();
     said.join(" | ")
 }
+fn step_of(heard: &[Value], is: impl Fn(&Value) -> bool) -> Value {
+    let mut parts = heard.iter().map(|one| &one["properties"]["part"]);
+    parts.find(|part| part["type"] == "tool" && is(part)).expect("a step")["callID"].clone()
+}
 fn walked(path: &Path, into: &mut BTreeMap<PathBuf, Option<SystemTime>>) {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return;
@@ -688,6 +692,23 @@ fn a_tool_orden_does_not_know_runs_only_once_orden_said_yes() {
         assert_eq!(asked[0]["body"]["verb"], "outside_ask");
         assert_eq!(asked[0]["body"]["args"]["tool"], tool.trim_start_matches("orden_"));
         assert_eq!(asked[0]["body"]["thread"], chat_of(&session));
+        let step = step_of(&drive.heard[from..], |part| part["tool"] == tool);
+        assert_eq!(asked[0]["body"]["step"], step);
+    }
+    drive.app.asked.held().clear();
+    let session = drive.session();
+    let from = drive.mark();
+    drive.prompt(&session, "helper: tool: scream\nhelper: tool: glob");
+    drive.idle(from, &session);
+    let asked = drive.app.asked.held().clone();
+    for tool in ["scream", "glob"] {
+        let prompt = format!("tool: {tool}");
+        let step = step_of(&drive.heard[from..], |part| {
+            part["tool"] == "task" && part["state"]["input"]["prompt"] == prompt.as_str()
+        });
+        let body = asked.iter().map(|one| &one["body"]).find(|one| one["args"]["tool"] == tool);
+        let body = body.unwrap_or_else(|| panic!("the helper's {tool} was not asked about"));
+        assert_eq!((&body["thread"], &body["step"]), (&json!(chat_of(&session)), &step));
     }
     drive.app.asked.held().clear();
     let session = drive.session();

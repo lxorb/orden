@@ -13,8 +13,8 @@ test('a write asked in a thread of another space shows the note of the thread’
   workspace.activeSpaceId = 'work'
   vi.spyOn(workspace, 'noteText').mockImplementation((path) => Promise.resolve(notes[path] ?? null))
   const args = { path: 'Diary', content: 'new words' }
-  const part = { kind: 'tool', id: 'w', verb: 'write_note', args, state: 'asking' }
-  const { target, texts } = draw(Asked, { part, thread: { space: 'home' } })
+  const part = { kind: 'tool', id: 'w', verb: 'write_note', args, state: 'running' }
+  const { target, texts } = draw(Asked, { part, space: 'home' })
   await settle()
   expect(target.textContent).toContain('garden plans')
   expect(target.textContent).not.toContain('payroll')

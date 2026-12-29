@@ -9,7 +9,7 @@ import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { errorText, summed, textOf, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
 import { type End, type Pen, type Sent, type Setup, standingFor, written } from '../chat/writing'
-import { agentOf as grantOf } from '../review/changes'
+import { tellAsks } from './asks'
 import { openCodeSessions } from './sessions.svelte'
 
 export interface Client {
@@ -183,6 +183,7 @@ export function createOpenCodeEngine(
     const said = () => feed.turns(session).filter((one) => !before.has(one.id))
     const mine = new Map<string, { turn: Turn; seen: string[] }>()
     const sync = () => {
+      tellAsks(thread.id, feed.asks(session))
       for (const { id, role, parts, provider, model, usage } of said()) {
         if (role !== 'model') continue
         const { turn, seen } = mine.get(id) ?? { turn: pen.begin(), seen: [] }
@@ -231,7 +232,6 @@ export function createOpenCodeEngine(
       return await ending(signal, answered, stopTaken, () => ({ stop: 'stopped' }))
     }
     try {
-      await until(signal, pen.hear(grantOf('opencode')))
       const own = await until(signal, standingFor(setup, thread))
       await until(signal, wiring.ready(mode))
       const end = await prompted([SYSTEM[mode], OWN_TOOLS, own].filter(Boolean).join('\n\n'))
@@ -240,6 +240,7 @@ export function createOpenCodeEngine(
     } finally {
       over.abort()
       listening.delete(listener)
+      tellAsks(thread.id, [])
       for (const { turn } of mine.values()) if (turn.usage) spend(thread, turn.usage, 'answer')
     }
   }
@@ -265,7 +266,7 @@ export function createOpenCodeEngine(
     },
     send(thread, message, on, signal) {
       const sent = { thread, message, signal }
-      return written(setup, sent, on, (pen) => answer(sent, pen))
+      return written(sent, on, (pen) => answer(sent, pen))
     },
     steer() {
       return Promise.resolve(false)

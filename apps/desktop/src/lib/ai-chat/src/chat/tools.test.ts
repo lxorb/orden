@@ -64,10 +64,17 @@ describe('the crate is asked', () => {
   })
   test('for a call, and a refusal of the call is the model’s to read rather than a failure', async () => {
     answer = new Error('edit_note is not a tool here')
-    const output = await crateTools.call(CLAUDE, 'approve', 'edit_note', { path: 'a.md' }, { id: 't1', space: 'Notes' })
+    const output = await crateTools.call(
+      CLAUDE,
+      'approve',
+      'edit_note',
+      { path: 'a.md' },
+      { id: 't1', space: 'Notes' },
+      'c1',
+    )
     expect(asked.at(-1)).toMatchObject({
       command: 'ai_agent_call',
-      args: { mode: 'approve', tool: 'edit_note', args: { path: 'a.md' } },
+      args: { mode: 'approve', tool: 'edit_note', args: { path: 'a.md' }, thread: 't1', step: 'c1' },
     })
     expect(output).toEqual({
       text: 'edit_note is not a tool here',
@@ -78,7 +85,9 @@ describe('the crate is asked', () => {
 })
 describe('a helper call', () => {
   test('that fails is an answer the model reads, not a failed turn', async () => {
-    expect(await crateTools.call(CLAUDE, 'full', 'run_agent', { prompt: 'go' }, { id: 't1', space: 'Notes' })).toEqual({
+    expect(
+      await crateTools.call(CLAUDE, 'full', 'run_agent', { prompt: 'go' }, { id: 't1', space: 'Notes' }, 'c1'),
+    ).toEqual({
       text: 'the helpers could not start',
       images: [],
       error: true,
@@ -89,28 +98,21 @@ describe('a call says its thread', () => {
   test('with what its chat keeps out and the only tools it may use, an empty list too', async () => {
     answer = { content: [{ type: 'text', text: '{}' }], isError: false }
     const thread = { id: 'thread-1', space: 'Notes', without: ['browser_open'], only: ['read_note', 'edit_note'] }
-    await crateTools.call(CLAUDE, 'full', 'edit_note', { path: 'a.md' }, thread)
+    await crateTools.call(CLAUDE, 'full', 'edit_note', { path: 'a.md' }, thread, 'c1')
     expect(asked.at(-1)?.args).toMatchObject({ without: ['browser_open'], only: ['read_note', 'edit_note'] })
-    await crateTools.call(CLAUDE, 'full', 'edit_note', { path: 'a.md' }, { id: 'thread-1', space: 'Notes', only: [] })
+    await crateTools.call(
+      CLAUDE,
+      'full',
+      'edit_note',
+      { path: 'a.md' },
+      { id: 'thread-1', space: 'Notes', only: [] },
+      'c2',
+    )
     expect(asked.at(-1)?.args).toMatchObject({ only: [] })
     expect(asked.at(-1)?.args).not.toHaveProperty('without')
   })
 })
 describe('an answer, as orden mcp writes it', () => {
-  test('a question says what it is about, for the thread’s Always', () => {
-    expect(
-      outputIn({
-        content: [],
-        _meta: {
-          'so.orden.Orden/answer': {
-            status: 'needs_approval',
-            approval: 'q1',
-            category: 'paying',
-          },
-        },
-      }),
-    ).toMatchObject({ approval: 'q1', category: 'paying' })
-  })
   test('is its words, its pictures and whether it failed', () => {
     expect(
       outputIn({
@@ -140,7 +142,7 @@ describe('an answer, as orden mcp writes it', () => {
           },
         },
       }),
-    ).toMatchObject({ approval: 'a17', error: false, asks: 'Place order' })
+    ).toMatchObject({ approval: 'a17', error: false })
   })
 })
 describe('an account the vault moved to a fresh id', () => {

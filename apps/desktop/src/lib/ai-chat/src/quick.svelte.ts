@@ -5,8 +5,8 @@ import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { carried, type ContextKind, insertion } from './quick'
 import { type Thread, type Turn, ai } from '../../ai-providers/src/api'
+import { asksIn } from './chat/asks'
 import { textOf } from './chat/transcript'
-import { askingIn } from './store/ended'
 import { noteInFront, SELECTION_CHIP, selectionHere } from './store/around'
 import type { Around } from './store/gather'
 import type { Mention } from './store/mentions'
@@ -68,7 +68,7 @@ class Quick {
     return pending !== undefined ? [...said, { role: 'you', text: pending.text }] : said
   }
   get asked() {
-    return askingIn(this.drawn)
+    return asksIn(this.now.thread?.id, this.drawn)
   }
   get running(): boolean {
     const { thread } = this.now

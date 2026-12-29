@@ -49,6 +49,7 @@ const fresh = () => ({
   focusAsked: 0,
   trouble: null as string | null,
   working: (_id: string): boolean => false,
+  spaceOf: (_id: string): string | null => null,
   threadOf: (_id: string): object | null => null,
   loadModels: () => Promise.resolve(),
   peek: () => () => undefined,

@@ -10,7 +10,7 @@ import { record, text, type ToolDef } from './wire'
 
 export interface Tools {
   list(provider: Provider, mode: Mode): Promise<Listed>
-  call(provider: Provider, mode: Mode, name: string, args: unknown, thread: Called): Promise<ToolOutput>
+  call(provider: Provider, mode: Mode, name: string, args: unknown, thread: Called, step: string): Promise<ToolOutput>
   context(provider: Provider, thread: string): Promise<string>
 }
 type Called = Pick<Thread, 'id' | 'space' | 'without' | 'only'>
@@ -39,14 +39,13 @@ export function outputIn(value: unknown): ToolOutput {
   const meta = record(given['so.orden.Orden/answer'])
   const said = record(meta.result)
   const approval = meta.status === 'needs_approval' ? text(meta.approval) : ''
-  const about = { approval, category: text(meta.category), site: text(meta.site), asks: text(meta.summary) }
   return {
     text: content.flatMap((one) => (one.type === 'text' ? [text(one.text)] : [])).join('\n'),
     images: content
       .filter((one) => one.type === 'image')
       .map((one) => ({ mime: text(one.mimeType) || 'image/png', data: text(one.data) })),
     error: result.isError === true,
-    ...present({ waits: said.waiting === true && text(said.id), ...(approval ? about : {}) }),
+    ...present({ waits: said.waiting === true && text(said.id), approval }),
   }
 }
 const refused = (text: string): ToolOutput => ({ text, images: [], error: true })
@@ -66,7 +65,7 @@ export const crateTools: Tools = {
     const heard = list(said).map(outputIn)
     return heard.flatMap((one) => (one.error || !one.text ? [] : [one.text])).join('\n\n')
   },
-  async call(provider, mode, name, args, thread) {
+  async call(provider, mode, name, args, thread, step) {
     try {
       if (name === 'run_agent' || name === 'agent_result') {
         const checked = agentArguments(name, record(args))
@@ -86,6 +85,7 @@ export const crateTools: Tools = {
         tool: name,
         args: typeof args === 'object' && args !== null ? args : {},
         thread: thread.id,
+        step,
         ...reachOf(thread),
       })
       return outputIn(answered)

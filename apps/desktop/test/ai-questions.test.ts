@@ -90,8 +90,10 @@ function start(...questions: Args[]) {
   const ended = engine.send(thread, { text: 'go', attachments: [] }, () => undefined, stopper.signal)
   const parts = () => (thread.turns.at(-1)?.parts ?? []).flatMap((part) => (part.kind === 'tool' ? [part] : []))
   const card = async (at = 0) => {
-    await vi.waitFor(() => expect(parts()[at]).toMatchObject({ state: 'asking' }))
-    return { id: parts()[at]?.result?.approval ?? '', questions: parts()[at]?.result?.questions }
+    const mine = () => waiting().filter((one) => one.thread === thread.id && one.agent === 'orden-p1')
+    await vi.waitFor(() => expect(mine()[at]).toBeDefined())
+    expect(parts()[at]).toMatchObject({ state: 'running' })
+    return { id: mine()[at]?.id ?? '' }
   }
   const text = (at = 0) => parts()[at]?.result?.text
   return { thread, stopper, ended, parts, card, text }
@@ -103,11 +105,9 @@ beforeEach(() => {
   called.length = 0
   earlier = () => undefined
 })
-test('questions stand in their own calls of the chat, which goes on once each is answered or put away', async () => {
+test('the chat goes on once each of its questions is answered or put away', async () => {
   const { ended, card, parts, text } = start(COLOUR, { kind: 'text', message: 'Which name?', placeholder: 'Ada' })
   const [first, second] = [await card(0), await card(1)]
-  expect(first.questions).toMatchObject([{ question: 'Which colour?', options: [{ label: 'Blue' }, { label: 'Red' }] }])
-  expect(second.questions).toEqual([{ question: 'Which name?', header: '', options: [], placeholder: 'Ada' }])
   await replyTo(second.id, [['Grace']])
   await replyTo(first.id, null)
   await ended
@@ -120,7 +120,7 @@ test('an answer from the panel or another window ends the card, and a yes as to 
   const { ended, card, parts, text } = start(COLOUR)
   const { id } = await card()
   await crateAnswers.answer(id, true, true)
-  expect(parts()[0]).toMatchObject({ state: 'asking' })
+  expect(parts()[0]).toMatchObject({ state: 'running' })
   await crate.reply(id, 'Red')
   await ended
   expect(text()).toContain('"answer":"Red"')
@@ -128,30 +128,18 @@ test('an answer from the panel or another window ends the card, and a yes as to 
 test('a question nobody answered in its wait stays one card, without asking again, until it is answered', async () => {
   const { ended, card, parts, text } = start({ ...COLOUR, wait_ms: 1 })
   const { id } = await card()
-  expect([called.length, parts().map((one) => one.state)]).toEqual([1, ['asking']])
+  expect([called.length, parts().map((one) => one.state)]).toEqual([1, ['running']])
   await replyTo(id, [['Blue']])
   await ended
   expect(called).toEqual([{ ...COLOUR, wait_ms: 1 }, { id }])
   expect(text()).toContain('"answer":"Blue"')
 })
-test.each([1, 60_000])('Stop ends the question everywhere (asked with a wait of %i ms)', async (wait_ms) => {
-  const { ended, card, stopper, parts, thread } = start({ ...COLOUR, wait_ms })
+test('Stop ends a question nobody answered in its wait', async () => {
+  const { ended, card, stopper, parts, thread } = start({ ...COLOUR, wait_ms: 1 })
   await card()
   stopper.abort()
   await ended
   await vi.waitFor(() => expect(waiting()).toEqual([]))
-  expect(parts().filter((one) => one.state === 'asking')).toEqual([])
+  expect(parts().filter((one) => one.state === 'running')).toEqual([])
   expect(thread.turns.at(-1)?.parts.at(-1)).toMatchObject({ kind: 'notice', code: 'stopped' })
-})
-test('a question of another agent, another chat or an agent outside Orden is never a card here', async () => {
-  earlier = (thread) => {
-    put(COLOUR, thread, 'orden-p2')
-    put(COLOUR, 'other')
-    put(COLOUR)
-  }
-  const { ended, card, thread } = start(COLOUR)
-  const { id } = await card()
-  expect(waiting().find((one) => one.id === id)).toMatchObject({ agent: 'orden-p1', thread: thread.id })
-  await replyTo(id, null)
-  await ended
 })

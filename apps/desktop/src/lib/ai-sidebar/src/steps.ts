@@ -11,18 +11,19 @@ export type Block =
   | { kind: 'explored'; rows: Tool[]; at: number }
 const LOOKING = new Set(['Read', 'Searched', 'Listed', 'Checked'])
 function looks(part: Part): part is Tool {
-  return part.kind === 'tool' && part.state !== 'asking' && LOOKING.has(verbOf(part.verb) ?? '')
+  return part.kind === 'tool' && LOOKING.has(verbOf(part.verb) ?? '')
 }
-export function blocksOf(parts: readonly Part[]): Block[] {
+export function blocksOf(parts: readonly Part[], isAsked: (part: Part) => boolean = () => false): Block[] {
   const out: Block[] = []
+  const folds = (part: Part): part is Tool => looks(part) && !isAsked(part)
   parts.forEach((part, at) => {
     const before = out.at(-1)
     if (part.kind === 'text') {
       if (before?.kind === 'words') before.text += part.text
       else out.push({ kind: 'words', text: part.text, at })
     } else if (part.kind === 'notice') out.push({ kind: 'notice', notice: part, at })
-    else if (looks(part) && before?.kind === 'explored') before.rows.push(part)
-    else if (looks(part) && before?.kind === 'row' && looks(before.row))
+    else if (folds(part) && before?.kind === 'explored') before.rows.push(part)
+    else if (folds(part) && before?.kind === 'row' && folds(before.row))
       out[out.length - 1] = { kind: 'explored', rows: [before.row, part], at: before.at }
     else out.push({ kind: 'row', row: part, at })
   })

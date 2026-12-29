@@ -1,4 +1,5 @@
 import { unawaited } from '@orden/contracts'
+import { helperCalled } from '../chat/asks'
 import { reachOf } from '../chat/reach'
 import { ending, until } from '../chat/stopping'
 import { COMPACTED, compactionIn, compactThread, type Step, summaryPrompt, summed, userStep } from '../chat/transcript'
@@ -27,7 +28,6 @@ import {
   type Session,
   steers,
 } from '../../../ai-providers/src/api'
-import { agentOf } from '../review/changes'
 import { messagesOf, picturesOf, sizeOf, summing } from './summing'
 
 const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf } = localCli
@@ -233,6 +233,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
           if (last?.kind === 'text') grow({ ...last, text: last.text + said.text })
           else pen.say({ kind: 'text', text: said.text })
         }
+        if (said.helper) helperCalled(said.helper.id, said.helper.step)
         if (said.tool) {
           const { id, name, args, done } = said.tool
           const row = pen.find((one, turn) => one.id === id && (turn === pen.turn || goesOn(one)))
@@ -283,7 +284,6 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     }
     running.set(thread.id, steered)
     try {
-      await until(signal, pen.hear(agentOf(provider.id)))
       const { text, images } = live.seed ?? step
       const words = lastAsked(thread.turns)
       const asked = live.session.say({ kind: 'turn', text, images })
@@ -315,7 +315,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     },
     send(thread, message, on, signal) {
       const sent = { thread, message, signal }
-      return written(setup, sent, on, async (pen) => {
+      return written(sent, on, async (pen) => {
         running.set(thread.id, null)
         try {
           return await answer(sent, pen)

@@ -13,10 +13,10 @@ export type AiCliStatus = { program: string } & (RunSaid)
 export type AlwaysIn = 'site' | 'thread'
 export type AppKeyIn = { key: string; code: string; meta?: boolean | undefined; yields?: boolean | undefined } & (WebKeysHeldIn)
 export type AppleNotesRead = { notes: Note[]; media: Media[]; locked: number; binned: number; drawn: number; tables: number; missing: number }
-export type Approval = { id: string; agent: string; name: string; category: Category; summary: string; site?: string; tab?: string; verb: string; thread?: string; asked: number; answer: ApprovalAnswer }
+export type Approval = { id: string; agent: string; name: string; category: Category; summary: string; site?: string; tab?: string; verb: string; thread?: string; step?: string; asked: number; answer: ApprovalAnswer }
 export type ApprovalAnswer = 'pending' | 'allowed' | 'denied' | 'expired' | 'done'
-export type ApprovalsCall = { run: number; of: string }
-export type ApprovalsCallIn = { run: number; of: string }
+export type ApprovalsCall = { run: number; of: string; step?: string }
+export type ApprovalsCallIn = { run: number; of: string; step?: string | null | undefined }
 export type ArgsToolIn = 'claude-code' | 'codex' | 'gemini-cli'
 export type AskKind = 'notice' | 'choice' | 'text'
 export type AssetsKeptIn = { notePath: string; folder: string; name: string; fresh?: boolean | undefined }
@@ -253,7 +253,7 @@ export type VerbsAnswer = { status: 'ok'; result: unknown; untrusted?: string; d
 export type VerbsDialog = { kind: DialogKind; message: string; default_text?: string; url: string; open_ms: number }
 export type VerbsEvent = { kind: 'acting'; agent: string; tab: string; verb: string } | { kind: 'paused'; agent: string } | { kind: 'resumed'; agent: string } | { kind: 'asked'; approval: Approval } | { kind: 'answered'; approval: Approval } | { kind: 'questioned'; question: VerbsQuestion } | { kind: 'settled'; id: string } | { kind: 'show'; window: string; tab: string; front: boolean } | { kind: 'tab'; agent: string; id: string; url: string; title: string } | { kind: 'closed'; agent: string; id: string } | { kind: 'stopped'; closed: boolean } | { kind: 'connected'; agents: string[] } | { kind: 'ended'; thread: string }
 export type VerbsPicture = { png: string; width: number; height: number }
-export type VerbsQuestion = { id: string; agent: string; thread?: string; kind: AskKind; message: string; choices: string[]; placeholder?: string }
+export type VerbsQuestion = { id: string; agent: string; thread?: string; step?: string; kind: AskKind; message: string; choices: string[]; placeholder?: string }
 export type VerbsStore = 'reader' | 'agent' | 'space'
 export type WalkFound = { dir: boolean; size: number; mtime: number; mark?: FileMark; id: string | null; unlisted?: boolean; drive?: string }
 export type WasIn = { token?: string | null | undefined } | NotesNothingIn
@@ -313,7 +313,7 @@ export interface Commands {
   agents_write: { args: { was: GrantsGrantIn; now?: GrantsGrantIn | null | undefined }; gives: GrantsGrant[] }
   ai_accounts_read: { args: {  }; gives: AiAccountsKept }
   ai_accounts_write: { args: { text: string; stamp: string }; gives: string }
-  ai_agent_call: { args: { agent: BuiltinIn; mode: AiAgentModeIn; tool: string; args: unknown; thread?: string | null | undefined; without?: readonly string[] | null | undefined; only?: readonly string[] | null | undefined; space?: string | null | undefined }; gives: unknown }
+  ai_agent_call: { args: { agent: BuiltinIn; mode: AiAgentModeIn; tool: string; args: unknown; thread?: string | null | undefined; without?: readonly string[] | null | undefined; only?: readonly string[] | null | undefined; space?: string | null | undefined; step?: string | null | undefined }; gives: unknown }
   ai_agent_context: { args: { agent: BuiltinIn; thread?: string | null | undefined }; gives: unknown[] }
   ai_agent_tools: { args: { agent: BuiltinIn; mode: AiAgentModeIn }; gives: unknown }
   ai_cli_ask: { args: { id: string; tool: ArgsToolIn; model?: string | null | undefined; home?: string | null | undefined; prompt: string; output: Channel<unknown> }; gives: undefined }

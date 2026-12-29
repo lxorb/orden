@@ -47,7 +47,7 @@ test('the session names what the agent does and where, and its question goes wit
   onTestFinished(() => unmount(panel, { outro: false }))
   await settle()
   expect([...document.querySelectorAll('.doing .fact')].map((one) => one.textContent)).toEqual(['Pressing', 'Shop'])
-  expect(agentMarks.waiting).toBe(1)
+  expect(agentMarks.asks.map((one) => one.id)).toEqual([asked.id])
   expect(document.querySelector('.question')?.textContent).toContain('Place order on shop.example')
   document.querySelector<HTMLButtonElement>('.question .always')?.click()
   await settle()

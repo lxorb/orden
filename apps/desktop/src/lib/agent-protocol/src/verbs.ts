@@ -65,6 +65,7 @@ export interface Approval {
   tab?: string
   verb?: string
   thread?: string
+  step?: string
   asked: number
   answer: 'pending' | 'allowed' | 'denied' | 'expired' | 'done'
 }
@@ -72,10 +73,27 @@ export interface AgentQuestion {
   id: string
   agent: string
   thread?: string
+  step?: string
   kind: 'notice' | 'choice' | 'text'
   message: string
   choices: string[]
   placeholder?: string
+}
+export interface Question {
+  question: string
+  header: string
+  options: { label: string; description: string }[]
+  multiple?: boolean
+  custom?: boolean
+  placeholder?: string
+}
+export interface Ask {
+  id: string
+  thread?: string | undefined
+  step?: string | undefined
+  summary: string
+  category?: Category
+  questions?: Question[]
 }
 export interface Overview {
   agents: Grant[]

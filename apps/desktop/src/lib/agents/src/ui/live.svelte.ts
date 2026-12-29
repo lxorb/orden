@@ -5,7 +5,7 @@ import { portOf } from '@orden/contracts'
 import { shortcuts } from '../../../shortcuts/src/api'
 import { accelerator } from '../../../ui-controls/src/api'
 import { Activity } from './activity.svelte'
-import { nextLapse, wornAt } from './marks'
+import { askOf, nextLapse, wornAt } from './marks'
 import PairingBubble from './PairingBubble.svelte'
 import type { AgentEvent } from '../../../agent-protocol/src/api'
 import { crate, type Crate } from '../crate'
@@ -44,7 +44,7 @@ export function started(source: Crate = crate): Activity {
       return () => clearTimeout(timer)
     })
     $effect(() => {
-      agentMarks.waiting = activity.questions.length
+      agentMarks.ofAgents = [...activity.questions, ...activity.seen.asked.map(askOf)]
       agentMarks.takeovers = Object.fromEntries(
         activity.seen.approvals.flatMap((one) =>
           one.category === 'takeover' && one.tab !== undefined
@@ -84,7 +84,15 @@ export function ended(): void {
   unfollow?.()
   unfollow = null
   running = null
-  Object.assign(agentMarks, { on: {}, heard: false, waiting: 0, takeovers: {}, holding: false, act: null, hide: null })
+  Object.assign(agentMarks, {
+    on: {},
+    heard: false,
+    ofAgents: [],
+    takeovers: {},
+    holding: false,
+    act: null,
+    hide: null,
+  })
 }
 export function start(source: Crate = crate): (event: AgentEvent) => void {
   const activity = started(source)

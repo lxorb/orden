@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { EngineEvent, Thread } from '../../../ai-providers/src/api'
 import { keeping, type Event, type Message, type Providers } from '../../../opencode-client/src/api'
-import type { Answers } from '../chat/approvals'
+import { windows } from '../../../platform/src/api'
+import { agentMarks } from '../../../workspace/src/api'
+import { openCodeAsks } from '../api'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { createOpenCodeEngine, modelOf, type Client, type Wiring } from './engine'
 
@@ -40,11 +42,7 @@ function thread(more: Partial<Thread> = {}): Thread {
     ...more,
   }
 }
-function wired(
-  script: (hear: (event: Event) => void) => void | Promise<void>,
-  more: Partial<Client & Wiring> = {},
-  answers?: Answers,
-) {
+function wired(script: (hear: (event: Event) => void) => void | Promise<void>, more: Partial<Client & Wiring> = {}) {
   let hear: (event: Event) => void = () => undefined
   const calls: unknown[][] = []
   const wiring: Client & Wiring = {
@@ -87,7 +85,7 @@ function wired(
     ...more,
   }
   const engine = createOpenCodeEngine(
-    { provider: () => null, instructions: () => Promise.resolve('Be brief.'), ...(answers ? { answers } : {}) },
+    { provider: () => null, instructions: () => Promise.resolve('Be brief.') },
     wiring,
     wiring,
     () => 'notes',
@@ -242,8 +240,8 @@ describe('the OpenCode engine (#2470)', () => {
     expect(OWN_TOOLS).toContain('working folder')
     expect(OWN_TOOLS).toContain('orden_add_picture')
   })
-  test('shows a permission OpenCode asks as an asking tool with its id', async () => {
-    let seen: Thread['turns'] = []
+  test('tells every window the permission OpenCode asks, at its tool, until the answer is over', async () => {
+    let seen: unknown = null
     const { engine } = wired((hear) => {
       hear(busy)
       hear({ type: 'message.updated', properties: { info: answer } } as Event)
@@ -273,17 +271,13 @@ describe('the OpenCode engine (#2470)', () => {
           tool: { messageID: 'msg_a', callID: 'call_1' },
         },
       })
-      seen = structuredClone(one.turns)
+      seen = agentMarks.asks
       hear(idle)
     })
     const one = thread()
     await sent(engine, one)
-    expect(seen[1]?.parts[0]).toMatchObject({
-      kind: 'tool',
-      verb: 'bash',
-      state: 'asking',
-      result: { approval: 'per_1', asks: 'Run ls' },
-    })
+    expect(seen).toEqual([{ id: 'per_1', step: 'call_1', thread: one.id, summary: 'Run ls' }])
+    expect(agentMarks.asks).toEqual([])
   })
   test('ends in OpenCode’s error, and stops through abort', async () => {
     const failing = wired((hear) => {
@@ -615,10 +609,10 @@ describe('what is asked while OpenCode answers (lxorb/orden-issues#1806)', () =>
   }
   test('a question is shown while it waits, and stopping ends it as stopped with nothing left asking', async () => {
     const halt = new AbortController()
-    let seen: Thread['turns'] = []
+    let seen: unknown = null
     const { engine } = wired((hear) => {
       for (const one of [busy, begun, tool('question', 'pending'), question]) hear(one)
-      seen = structuredClone(one.turns)
+      seen = agentMarks.asks
       halt.abort()
       hear({
         type: 'session.error',
@@ -628,12 +622,36 @@ describe('what is asked while OpenCode answers (lxorb/orden-issues#1806)', () =>
     })
     const one = thread()
     const events = await sent(engine, one, halt.signal)
-    expect(seen[1]?.parts[0]).toMatchObject({ state: 'asking', result: { approval: 'que_1' } })
+    expect(seen).toMatchObject([{ id: 'que_1', step: 'call_1', thread: one.id }])
+    expect(agentMarks.asks).toEqual([])
     expect(events.at(-1)).toEqual({ type: 'done', stop: 'stopped' })
     expect(one.turns[1]?.parts).toEqual([
       { kind: 'tool', id: 'call_1', verb: 'question', args: {}, state: 'error' },
       { kind: 'notice', code: 'stopped', text: '' },
     ])
+  })
+  test('a window that opens later shows it too, until it is over or the window that asked is gone (lxorb/orden-issues#3307)', async () => {
+    onTestFinished((await openCodeAsks()).hearAsks())
+    vi.resetModules()
+    const later = await (await import('../api')).openCodeAsks()
+    const { agentMarks: marks } = await import('../../../workspace/src/api')
+    const { windows: line } = await import('../../../platform/src/api')
+    const shown = (...ids: string[]) => vi.waitFor(() => expect(marks.asks.map((one) => one.id)).toEqual(ids))
+    const { engine } = wired(async (hear) => {
+      for (const one of [busy, begun, tool('question', 'pending'), question]) hear(one)
+      let greeted = false
+      line.hear('here', () => (greeted = true))
+      await vi.waitFor(() => expect(greeted).toBe(true))
+      onTestFinished(later.hearAsks())
+      await shown('que_1')
+      windows.say('bye')
+      await shown()
+      onTestFinished(later.hearAsks())
+      await shown('que_1')
+      hear(idle)
+    })
+    await sent(engine, thread())
+    await shown()
   })
   test('a helper going idle or failing does not end the answer', async () => {
     const { engine } = wired((hear) => {
@@ -651,41 +669,5 @@ describe('what is asked while OpenCode answers (lxorb/orden-issues#1806)', () =>
     const one = thread()
     expect((await sent(engine, one)).at(-1)).toEqual({ type: 'done', stop: 'end' })
     expect(one.turns[1]?.parts).toEqual([{ kind: 'text', text: 'Still here.' }])
-  })
-  test('what Orden itself asks about a tool OpenCode runs is shown in that tool until it is answered', async () => {
-    let ask: Parameters<Answers['asked']>[1] = () => undefined
-    let from: unknown = null
-    let allow: (allowed: boolean) => void = () => undefined
-    const answers: Answers = {
-      answer: () => Promise.resolve(true),
-      answered: () => new Promise((resolve) => (allow = resolve)),
-      asked: (of, on) => ((from = of), (ask = on), Promise.resolve(() => undefined)),
-    }
-    const states: unknown[] = []
-    const look = () => states.push(one.turns[1]?.parts[0])
-    const pay = { id: 'q7', verb: 'browser_click', category: 'paying', summary: 'Pay on shop.example' }
-    const { engine, calls } = wired(
-      async (hear) => {
-        for (const said of [busy, begun, tool('orden_browser_click')]) hear(said)
-        ask(pay)
-        look()
-        allow(true)
-        await vi.waitFor(() => expect(one.turns[1]?.parts[0]).toMatchObject({ state: 'running' }))
-        look()
-        hear(tool('orden_browser_click', 'completed'))
-        hear(idle)
-      },
-      {},
-      answers,
-    )
-    const one = thread()
-    await sent(engine, one)
-    expect(states).toMatchObject([
-      { state: 'asking', result: { approval: 'q7', category: 'paying', asks: 'Pay on shop.example' } },
-      { state: 'running' },
-    ])
-    expect(one.turns[1]?.parts[0]).toMatchObject({ state: 'ok' })
-    expect(from).toEqual({ agent: 'orden-opencode', thread: one.id })
-    expect(calls).toContainEqual(['ofChat', S, one.id])
   })
 })
