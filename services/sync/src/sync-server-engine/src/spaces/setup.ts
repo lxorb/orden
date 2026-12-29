@@ -154,6 +154,7 @@ field(
   inLists,
   ({ tints }) => (tints === undefined ? {} : { tints: tintsOf(tints) }),
   async (context, kept) => {
+    if (kept.tints) return kept
     const [held] = await listsOf(context.env, context.get('who'), [spaceOf(context)])
     return { tints: held?.tints, ...kept }
   },
