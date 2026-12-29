@@ -45,9 +45,6 @@
     width: var(--icon-lg);
     height: var(--icon-lg);
   }
-  .item-mark[data-kind='alias'] {
-    --tile-ink: var(--canvas-4);
-  }
   .item-mark[data-kind='card'] {
     --tile-ink: var(--canvas-2);
   }

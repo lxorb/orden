@@ -8,7 +8,7 @@ export type Scope =
   | { kind: 'trash' }
   | { kind: 'shared-with-me' }
   | { kind: 'shared-by-me' }
-export const TYPE_FILTERS = ['all', 'login', 'alias', 'card', 'note', 'identity', 'other'] as const
+export const TYPE_FILTERS = ['all', 'login', 'card', 'note', 'identity', 'other'] as const
 export type TypeFilter = (typeof TYPE_FILTERS)[number]
 export const SORTS = ['recent', 'title', 'newest', 'oldest'] as const
 export type Sort = (typeof SORTS)[number]
@@ -70,9 +70,6 @@ function searchedOf(content: Content): string[] {
       words.push(content.username, content.email)
       for (const website of content.websites) words.push(hostOf(website.url) ?? '')
       break
-    case 'alias':
-      words.push(content.address)
-      break
     case 'card':
       words.push(lastFour(content.number))
       break
@@ -125,8 +122,6 @@ export function subtitleOf(item: Item): string {
   switch (content.kind) {
     case 'login':
       return content.username || content.email
-    case 'alias':
-      return content.address
     case 'card': {
       const four = lastFour(content.number)
       return four ? `•••• ${four}` : content.holder

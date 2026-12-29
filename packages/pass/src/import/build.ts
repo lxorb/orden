@@ -3,7 +3,6 @@ import { blank } from '../envelope'
 import { jsonIn, recordIn, type Fields } from '../shape'
 import { totpIn, totpUri } from '../totp'
 import type {
-  Alias,
   Card,
   Content,
   ContentOf,
@@ -159,7 +158,6 @@ export function loginOrNoteOf(parts: LoginParts): Content {
   const isLogin = login.websites.length > 0 || login.email || login.username || login.password || login.totp
   return isLogin ? login : noteOf(parts.title, parts.note, parts.fields)
 }
-export const aliasOf = (parts: Parts<Alias>): Alias => made('alias', parts)
 export function cardOf(parts: Parts<Card, 'brand'>): Card {
   const card = made('card', parts)
   const number = card.number.replace(/[\s-]/g, '')

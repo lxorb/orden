@@ -3,7 +3,6 @@ import type { Content, Field, IdentityKey, MatchRule, Section } from '../types'
 import {
   Collector,
   ImportError,
-  aliasOf,
   cardOf,
   customOf,
   dayOf,
@@ -147,7 +146,7 @@ function contentOf(item: Fields, into: Collector): Content {
       })
     }
     case 'alias':
-      return aliasOf({ ...shared, address: item.aliasEmail })
+      return loginOf({ ...shared, email: item.aliasEmail })
     case 'creditCard':
       return cardFrom(shared, content)
     case 'identity':
@@ -193,6 +192,7 @@ function parseProtonCsv(text: string): Imported {
     const contentIn = () => {
       switch (type) {
         case '':
+        case 'alias':
         case 'login': {
           const person = has('email') ? { email, username } : { email: username }
           const urls = urlsOf(jsonIn(cell('autofillUrls')), cell('url').split(/,\s*|\r?\n/))
@@ -202,8 +202,6 @@ function parseProtonCsv(text: string): Imported {
           return cardFrom({ title, note: inNote.note }, inNote)
         case 'identity':
           return identityFrom({ title, note: inNote.note }, inNote)
-        case 'alias':
-          return aliasOf({ title, note, address: email || username })
         default:
           if (type !== 'note') into.skip(`Kept as a note: a Proton Pass CSV holds only the note of a "${type}".`, title)
           return noteOf(title, note)

@@ -59,7 +59,6 @@ export const colorName = wordOf<VaultColor>({
 export const filterName = wordOf<TypeFilter>({
   all: 'All',
   login: 'Logins',
-  alias: 'Aliases',
   card: 'Cards',
   note: 'Notes',
   identity: 'Identities',

@@ -7,7 +7,7 @@ import { NotHere, openedAttachment, sealedAttachment } from './attachments'
 import { deviceRows } from './device-rows'
 import { type FileApi, FileRefused } from './file-api'
 import { queuedUpload, waitingFiles } from './file-queue'
-import { forgetLocal, inPassTurn, readFileParts, readMeta } from './local'
+import { changeMeta, forgetLocal, inPassTurn, readFileParts, readMeta } from './local'
 import { configurePass, PassStore } from './store.svelte'
 
 const FAST = { m: 64, t: 1, p: 1 }
@@ -139,15 +139,8 @@ describe('a file attached to an item', () => {
     expect(bytes).toEqual(new Uint8Array([3, 1, 4]))
   })
 })
-describe('the alias service', () => {
-  test('is kept sealed, read back and forgotten', async () => {
-    const { store } = await opened()
-    expect(await store.aliasProvider()).toBeNull()
-    const kept = { provider: 'addy' as const, key: 'secret-alias-key', mailbox: 'r1', suffix: null }
-    await store.setAliasProvider({ ...kept, key: ' secret-alias-key ' })
-    expect(await store.aliasProvider()).toEqual(kept)
-    expect(JSON.stringify(await readMeta('alias'))).not.toContain('secret-alias-key')
-    await store.setAliasProvider(null)
-    expect(await store.aliasProvider()).toBeNull()
-  })
+test('the key of the alias service an older version kept goes when Pass starts, still locked', async () => {
+  await changeMeta('alias', () => 'sealed-key')
+  await new PassStore().start()
+  expect(await readMeta('alias')).toBeUndefined()
 })

@@ -1,6 +1,5 @@
 import type { FieldKind } from '@orden/pass/types'
 import type { IconNode } from 'lucide'
-import AtSign from 'lucide/dist/esm/icons/at-sign.mjs'
 import Calendar from 'lucide/dist/esm/icons/calendar.mjs'
 import Clock from 'lucide/dist/esm/icons/clock.mjs'
 import CreditCard from 'lucide/dist/esm/icons/credit-card.mjs'
@@ -27,7 +26,6 @@ export const FIELD_ICONS = {
   expiry: Calendar,
   code: Lock,
   pin: Hash,
-  alias: AtSign,
   name: User,
   network: Wifi,
   privateKey: KeySquare,

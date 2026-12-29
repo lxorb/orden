@@ -35,7 +35,6 @@
     type PassUi,
     sure,
   } from '../../pass-sync/src/api'
-  import AliasPanel from './AliasPanel.svelte'
   import AttachmentsView from './AttachmentsView.svelte'
   import FieldRow from './FieldRow.svelte'
   import Act from './Act.svelte'
@@ -224,10 +223,6 @@
         {/each}
       </section>
     {/each}
-
-    {#if content.kind === 'alias'}
-      <AliasPanel {item} {content} />
-    {/if}
 
     {#if content.kind === 'ssh'}
       <SshPrint {content} />

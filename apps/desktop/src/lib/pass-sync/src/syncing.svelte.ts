@@ -5,7 +5,6 @@ import { unawaited } from '@orden/contracts'
 import { everyInFront, sentQuiet, retrying, log } from '../../platform/src/api'
 import { passOn } from '../../gates/src/api'
 import { hub } from '../../sync-client/src/api'
-import { stoppedAliases } from './alias-live'
 import { startClearing } from './clipboard'
 import { deviceRows } from './device-rows'
 import { type Outcome, syncOnce } from './exchange'
@@ -109,7 +108,6 @@ export function startPassSync(): void {
   started = true
   const synced = async () => {
     if (passOn()) await passSync.refresh()
-    unawaited(stoppedAliases())
     if (passOn() && passSync.state === 'offline') retry.again()
     else retry.rest()
   }

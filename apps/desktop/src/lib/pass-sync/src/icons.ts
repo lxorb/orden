@@ -1,6 +1,5 @@
 import type { ItemKind, VaultColor, VaultIcon } from '@orden/pass/types'
 import type { IconNode } from 'lucide'
-import AtSign from 'lucide/dist/esm/icons/at-sign.mjs'
 import Book from 'lucide/dist/esm/icons/book.mjs'
 import Briefcase from 'lucide/dist/esm/icons/briefcase.mjs'
 import Car from 'lucide/dist/esm/icons/car.mjs'
@@ -32,7 +31,6 @@ import { accentColour } from '../../theme/src/api'
 
 export const KIND_ICONS: Record<ItemKind, IconNode> = {
   login: User,
-  alias: AtSign,
   card: CreditCard,
   note: StickyNote,
   identity: IdCard,

@@ -1,4 +1,4 @@
-export const ITEM_KINDS = ['login', 'alias', 'card', 'note', 'identity', 'custom', 'ssh', 'wifi'] as const
+export const ITEM_KINDS = ['login', 'card', 'note', 'identity', 'custom', 'ssh', 'wifi'] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
 export const FIELD_KINDS = ['text', 'hidden', 'totp', 'date'] as const
 export type FieldKind = (typeof FIELD_KINDS)[number]
@@ -46,17 +46,6 @@ export interface Login extends Common {
   totp: string
   websites: Website[]
   passkeys: Passkey[]
-}
-export const ALIAS_PROVIDERS = ['simplelogin', 'addy', 'manual'] as const
-export type AliasProvider = (typeof ALIAS_PROVIDERS)[number]
-export interface Alias extends Common {
-  kind: 'alias'
-  address: string
-  provider: AliasProvider
-  remoteId: string
-  enabled: boolean
-  mailboxes: string[]
-  name: string
 }
 export const CARD_BRANDS = ['visa', 'mastercard', 'amex', 'discover', 'other'] as const
 export type CardBrand = (typeof CARD_BRANDS)[number]
@@ -118,7 +107,7 @@ export interface Wifi extends Common {
   security: WifiSecurity
   sections: Section[]
 }
-export type Content = Login | Alias | Card | Note | Identity | Custom | SshKey | Wifi
+export type Content = Login | Card | Note | Identity | Custom | SshKey | Wifi
 export type ContentOf<K extends ItemKind> = Extract<Content, { kind: K }>
 export interface Attachment {
   id: string

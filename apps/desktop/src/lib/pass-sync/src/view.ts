@@ -3,7 +3,7 @@ import { SORTS, TYPE_FILTERS, type Scope, type Sort, type TypeFilter } from './l
 
 const PAGES = ['items', 'monitor', 'settings', 'links'] as const
 export type Page = (typeof PAGES)[number]
-export const SETTINGS_TABS = ['general', 'security', 'aliases', 'import', 'export'] as const
+export const SETTINGS_TABS = ['general', 'security', 'import', 'export'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 export interface PassView {
   scope: Scope

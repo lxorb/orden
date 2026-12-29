@@ -10,7 +10,7 @@
     ['autofill', 'Autofill'],
     ['autofillTotp', 'Autofill 2FA codes'],
     ['copyTotpAfterFill', 'Copy 2FA code after autofill'],
-    ['suggest', 'Suggest passwords and aliases'],
+    ['suggest', 'Suggest passwords'],
     ['autosave', 'Offer to save logins'],
     ['autoLogin', 'Sign in automatically'],
     ['showUsernameField', 'Show username field'],

@@ -12,18 +12,8 @@ const heard = vi.hoisted(() => ({
   submitted: null as ((said: unknown) => void) | null,
   filled: [] as { target: unknown; values: Record<string, string>; submit: boolean }[],
   fills: true,
-  aliasFor: [] as string[],
   added: [] as string[],
   refusals: 0,
-}))
-vi.mock('./new-alias', () => ({
-  newAlias: (hostname: string) => {
-    heard.aliasFor.push(hostname)
-    return Promise.resolve({
-      id: 'alias-1',
-      content: { kind: 'alias', address: 'quiet.fox@alias.example' },
-    })
-  },
 }))
 vi.mock('./channel', () => ({
   onForms: (then: (said: unknown) => void) => {
@@ -146,7 +136,6 @@ beforeEach(async () => {
   await forgetLocal()
   heard.filled = []
   heard.fills = true
-  heard.aliasFor = []
   clock = 59_000
   hiddenKinds.change(() => [EXPERIMENTAL_WORD, PASS_WORD])
   passBubbles.clear(TAB)
@@ -239,15 +228,6 @@ describe('the mark', () => {
     expect(Object.keys(values)).toEqual(['e11', 'e12'])
     expect(values.e11).toHaveLength(20)
     expect(values.e11).toBe(values.e12)
-  })
-  test('a sign-up form offers an alias for its email field', async () => {
-    const autofill = made()
-    await marked(frameAt('https://www.bank.com/join'), 'signup', ['email', 'new-password'])
-    const bubble = shown()
-    expect(bubble?.kind === 'choose' && bubble.alias).toBe(true)
-    await autofill.alias(TAB)
-    expect(heard.aliasFor).toEqual(['www.bank.com'])
-    expect(heard.filled[0]?.values).toEqual({ e10: 'quiet.fox@alias.example' })
   })
   test("a card's fields are filled by their roles, the expiry whole or in two", async () => {
     const card: Card = {

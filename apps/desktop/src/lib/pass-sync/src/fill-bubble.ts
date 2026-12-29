@@ -15,7 +15,6 @@ export type PassBubble =
       cards: FillChoice[]
       identities: FillChoice[]
       generate: boolean
-      alias: boolean
       fields: FieldRole[]
     }
   | { kind: 'unlock'; tab: string }

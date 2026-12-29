@@ -174,7 +174,6 @@
   "apps/desktop/src/lib/pass-sync/src/ui.svelte.ts": 1,
   "apps/desktop/src/lib/pass-sync/test/pass-sim.test.ts": 2,
   "apps/desktop/src/lib/pass-sync/test/world.ts": 1,
-  "apps/desktop/src/lib/pass-ui/src/AliasEdit.svelte": 1,
   "apps/desktop/src/lib/pass-ui/src/AttachmentsEdit.svelte": 1,
   "apps/desktop/src/lib/pass-ui/src/CardEdit.svelte": 1,
   "apps/desktop/src/lib/pass-ui/src/EditField.svelte": 1,

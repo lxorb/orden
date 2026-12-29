@@ -15,7 +15,6 @@ export interface LinkGroup {
 }
 const KINDS: Record<ItemKind, string> = {
   login: 'Login',
-  alias: 'Alias',
   card: 'Card',
   note: 'Note',
   identity: 'Identity',
@@ -53,8 +52,6 @@ function mainOf(content: Content): LinkField[] {
         field('password', 'Password', content.password, 'hidden'),
         field('totp', '2FA code', content.totp, 'totp'),
       ]
-    case 'alias':
-      return [field('address', 'Alias address', content.address)]
     case 'card':
       return [
         field('holder', 'Name on card', content.holder),
@@ -94,7 +91,6 @@ function sectionsOf(content: Content): Section[] {
     case 'wifi':
       return content.sections
     case 'login':
-    case 'alias':
     case 'card':
     case 'note':
       return []

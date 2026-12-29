@@ -19,9 +19,6 @@ export function loginValues(form: PassForm, login: Login, code: string | null): 
     totp: code,
   })
 }
-export function aliasValues(form: PassForm, address: string): Record<string, string> {
-  return valuesBy(form, { email: address, username: address })
-}
 export function generatedValues(form: PassForm, fresh: string): Record<string, string> {
   return valuesBy(form, { 'new-password': fresh })
 }

@@ -66,8 +66,6 @@ function mainOf(content: Content): ShownField[] {
         { id: 'password', label: 'Password', value: content.password, kind: 'hidden', strength: true },
         { id: 'totp', label: '2FA code', value: content.totp, kind: 'totp' },
       ]
-    case 'alias':
-      return [{ id: 'address', label: 'Alias address', value: content.address, kind: 'text' }]
     case 'card':
       return [
         { id: 'holder', label: 'Name on card', value: content.holder, kind: 'text' },
