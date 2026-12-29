@@ -55,7 +55,7 @@ def walk(page: Page, engine: str) -> None:
     DRIVE.check(
         page.evaluate("getComputedStyle(document.body).letterSpacing") != "9px", f"{engine}: a note's rules reach the app"
     )
-    over, words = page.locator("#over").bounding_box(), page.locator("article.orden-write").bounding_box()
+    over, words = page.locator("[id=over]").bounding_box(), page.locator("article.orden-write").bounding_box()
     DRIVE.check(over == words, f"{engine}: a fixed part of a note is at {over}, the note at {words}")
     page.locator("#dial").click()
     page.locator(".embed-page").click()
