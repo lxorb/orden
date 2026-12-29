@@ -87,7 +87,8 @@ function readOff(host: HTMLElement): Laid {
   const node = host.querySelector<HTMLElement>('.node')
   const card = node?.querySelector<HTMLElement>('.card')
   if (!node || !card) return { runs: [], ticks: [] }
-  const origin = node.getBoundingClientRect()
+  const { top, bottom } = node.getBoundingClientRect()
+  const origin = { left: host.getBoundingClientRect().left, top, bottom }
   const runs: Run[] = []
   const range = document.createRange()
   for (const text of textsIn(card)) {
@@ -152,7 +153,8 @@ function readOff(host: HTMLElement): Laid {
   }
   return { runs: [...runs, ...markersOf(card, origin)], ticks: ticksOf(card, origin) }
 }
-function ticksOf(card: HTMLElement, origin: DOMRect): Tick[] {
+type Origin = Pick<DOMRect, 'left' | 'top'>
+function ticksOf(card: HTMLElement, origin: Origin): Tick[] {
   return Array.from(card.querySelectorAll<SVGPathElement>('svg.tick > path')).flatMap((path) => {
     const at = path.getScreenCTM()
     const done = path.parentElement?.ariaChecked === 'true'
@@ -184,7 +186,7 @@ function ascentOf(style: CSSStyleDeclaration): number {
   const ascent = measuring.measureText('Hg').fontBoundingBoxAscent
   return Number.isFinite(ascent) && ascent > 0 ? ascent : size * 0.8
 }
-function markersOf(card: HTMLElement, origin: DOMRect): Run[] {
+function markersOf(card: HTMLElement, origin: Origin): Run[] {
   const runs: Run[] = []
   for (const item of Array.from(card.querySelectorAll('li'))) {
     const list = item.parentElement

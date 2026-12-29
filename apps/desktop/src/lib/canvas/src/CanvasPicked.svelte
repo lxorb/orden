@@ -12,6 +12,7 @@
   import { views } from '../../panes/src/api'
   import { nameFor, runEntry, shortcuts } from '../../shortcuts/src/api'
   import { drawnWidth, LEAST_WIDTH, MOST_WIDTH, pens, shownWidth } from './pens.svelte'
+  import type { BarPlace } from './stage.svelte'
   import type { CanvasStore } from './store.svelte'
   import { keepFocus, layer, viewport } from '../../ui-kit/src/api'
 
@@ -19,27 +20,26 @@
     store,
     text,
     at,
+    lean,
     below,
     colour,
     grouping = null,
     oncolour,
     ondelete,
     onmore,
-  }: {
+  }: BarPlace & {
     store: CanvasStore
     text: TextNode | null
-    at: { x: number; y: number }
-    below: boolean
     colour: string | null
     grouping?: 'group' | 'ungroup' | null
-    oncolour: (colour: string | null) => void
+    oncolour: (colour: string | null, during: string) => void
     ondelete: () => void
     onmore: (event: MouseEvent) => void
   } = $props()
   const words = $derived(wordsLook(store.canvas, store.picked))
   const line = $derived(store.pickedInk[0])
   const onwords = (change: WordsChange) => store.edit((canvas) => wordsChanged(canvas, store.picked, change))
-  let colouring = $state(false)
+  let panel = $state<'colour' | null>(null)
   const SIZES = [
     { name: 'S', size: 13 },
     { name: 'M', size: 16 },
@@ -71,155 +71,148 @@
   let opened = freshId()
   let over = $state<HTMLElement>()
   function shut() {
-    colouring = false
+    panel = null
   }
-  $effect(() => layer('app', colouring, shut, () => [over]))
+  function toggle(asked: typeof panel) {
+    panel = panel === asked ? null : asked
+    opened = freshId()
+  }
+  $effect(() => layer('app', panel !== null, shut, () => [over]))
 </script>
 
-<div class="lane" style:top="{at.y}px">
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class="over"
-    class:below
-    bind:this={over}
-    style:--at="{at.x}px"
-    onmousedown={(event) => !(event.target instanceof HTMLInputElement) && keepFocus(event)}
-    onpointerdown={(event) => event.stopPropagation()}
-    onpointermove={(event) => event.stopPropagation()}
-    onpointerup={(event) => event.stopPropagation()}
-    ondblclick={(event) => event.stopPropagation()}
-  >
-    {#if colouring}
-      <div class="panel">
-        <CanvasColours
-          {colour}
-          recent={pens.held.recent}
-          oncolour={(next: string | null) => {
-            shut()
-            oncolour(next)
-          }}
-        />
-        {#if line}
-          {@const size = shownWidth(line.size, store.camera.scale)}
-          <CanvasDial
-            value={size}
-            least={LEAST_WIDTH}
-            most={MOST_WIDTH}
-            step={0.5}
-            label="Width"
-            reading={String(size)}
-            onvalue={(next: number) =>
-              store.edit((canvas) => sized(canvas, store.picked, drawnWidth(next, store.camera.scale)), opened)}
-          />
-        {/if}
-      </div>
-    {/if}
-
-    <div class="bar">
-      <CanvasKey
-        kind="over"
-        look={colour === null && !text ? 'swatch bare' : 'swatch'}
-        name="Colour"
-        ink={shownColour(colour ?? undefined) ?? (text ? 'var(--text)' : 'transparent')}
-        on={colouring}
-        onpress={() => {
-          colouring = !colouring
-          opened = freshId()
-        }}
-      />
-
-      {#if words}
-        <span class="split"></span>
-        {#each SIZES as one (one.name)}
-          <CanvasKey
-            kind="over"
-            look="size"
-            name={one.name}
-            text={one.name}
-            on={words.size === one.size}
-            onpress={() => onwords({ size: one.size })}
-          />
-        {/each}
-        <span class="split"></span>
-        <CanvasKey
-          kind="over"
-          name={ALIGNS[aligned]?.label ?? ''}
-          icon={ALIGNS[aligned]?.icon ?? TextAlignStart}
-          onpress={() => onwords({ align: ALIGNS[(aligned + 1) % ALIGNS.length]?.align ?? null })}
-        />
-      {/if}
-
-      {#if text && !viewport.touch}
-        {#each FORMATS as { id, icon } (id)}
-          <CanvasKey
-            kind="over"
-            name={nameFor(id)}
-            {icon}
-            hint={shortcuts.tip(nameFor(id), id)}
-            onpress={() => format(id, text)}
-          />
-        {/each}
-      {/if}
-
-      {#if store.editing === null}
-        {#if words}
-          <span class="split"></span>
-        {/if}
-
-        {#if !text || !viewport.touch}
-          <CanvasKey kind="over" name="Duplicate" icon={MARKS.copy} onpress={() => run.duplicate(store)} />
-        {/if}
-
-        {#if grouping}
-          <CanvasKey
-            kind="over"
-            name={grouping === 'group' ? 'Group' : 'Ungroup'}
-            icon={MARKS[grouping]}
-            onpress={() => run[grouping](store)}
-          />
-        {/if}
-
-        <CanvasKey kind="over" look="gone" name="Delete" icon={MARKS.bin} onpress={ondelete} />
-
-        <CanvasKey
-          kind="over"
-          name="More"
-          icon={MARKS.rest}
-          onpress={(event: MouseEvent) => {
-            shut()
-            event.stopPropagation()
-            onmore(event)
-          }}
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="over"
+  class:below
+  bind:this={over}
+  style:top="{at.y}px"
+  style:--at="{at.x}px"
+  style:--lean={lean}
+  onmousedown={(event) => !(event.target instanceof HTMLInputElement) && keepFocus(event)}
+  onpointerdown={(event) => event.stopPropagation()}
+  onpointermove={(event) => event.stopPropagation()}
+  onpointerup={(event) => event.stopPropagation()}
+  ondblclick={(event) => event.stopPropagation()}
+>
+  {#if panel === 'colour'}
+    <div class="panel">
+      <CanvasColours {colour} recent={pens.held.recent} oncolour={(next: string | null) => oncolour(next, opened)} />
+      {#if line}
+        {@const size = shownWidth(line.size, store.camera.scale)}
+        <CanvasDial
+          value={size}
+          least={LEAST_WIDTH}
+          most={MOST_WIDTH}
+          step={0.5}
+          label="Width"
+          reading={String(size)}
+          onvalue={(next: number) =>
+            store.edit((canvas) => sized(canvas, store.picked, drawnWidth(next, store.camera.scale)), opened)}
         />
       {/if}
     </div>
+  {/if}
+
+  <div class="bar">
+    <CanvasKey
+      kind="over"
+      look={colour === null && !text ? 'swatch bare' : 'swatch'}
+      name="Colour"
+      ink={shownColour(colour ?? undefined) ?? (text ? 'var(--text)' : 'transparent')}
+      onpress={() => toggle('colour')}
+    />
+
+    {#if words}
+      <span class="split"></span>
+      {#each SIZES as one (one.name)}
+        <CanvasKey
+          kind="over"
+          look="size"
+          name={one.name}
+          text={one.name}
+          on={words.size === one.size}
+          onpress={() => onwords({ size: one.size })}
+        />
+      {/each}
+      <span class="split"></span>
+      <CanvasKey
+        kind="over"
+        name={ALIGNS[aligned]?.label ?? ''}
+        icon={ALIGNS[aligned]?.icon ?? TextAlignStart}
+        onpress={() => onwords({ align: ALIGNS[(aligned + 1) % ALIGNS.length]?.align ?? null })}
+      />
+    {/if}
+
+    {#if text && !viewport.touch}
+      <span class="split"></span>
+      {#each FORMATS as { id, icon } (id)}
+        <CanvasKey
+          kind="over"
+          name={nameFor(id)}
+          {icon}
+          hint={shortcuts.tip(nameFor(id), id)}
+          onpress={() => format(id, text)}
+        />
+      {/each}
+    {/if}
+
+    {#if store.editing === null}
+      {#if words}
+        <span class="split"></span>
+      {/if}
+
+      {#if !text || !viewport.touch}
+        <CanvasKey kind="over" name="Duplicate" icon={MARKS.copy} onpress={() => run.duplicate(store)} />
+      {/if}
+
+      {#if grouping}
+        <CanvasKey
+          kind="over"
+          name={grouping === 'group' ? 'Group' : 'Ungroup'}
+          icon={MARKS[grouping]}
+          onpress={() => run[grouping](store)}
+        />
+      {/if}
+
+      <CanvasKey kind="over" look="gone" name="Delete" icon={MARKS.bin} onpress={ondelete} />
+
+      <CanvasKey
+        kind="over"
+        name="More"
+        icon={MARKS.rest}
+        onpress={(event: MouseEvent) => {
+          shut()
+          event.stopPropagation()
+          onmore(event)
+        }}
+      />
+    {/if}
   </div>
 </div>
 
 <style>
-  .lane {
+  .over {
     position: absolute;
     z-index: var(--z-bars);
     inset-inline: var(--space-2);
     container-type: inline-size;
-  }
-  .over {
-    --left: clamp(0px, calc(var(--at) - var(--space-2) - 50%), calc(100cqw - 100%));
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: max-content;
-    max-width: 100cqw;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-1);
-    translate: var(--left) calc(-100% - var(--space-2));
+    pointer-events: none;
+    translate: 0 calc(-100% - var(--space-2));
+    transform-origin: calc(var(--at) - var(--space-2)) 100%;
     animation: arrive var(--dur-fast) var(--ease-out);
   }
   .over.below {
     flex-direction: column-reverse;
-    translate: var(--left) var(--space-2);
+    translate: 0 var(--space-2);
+    transform-origin: calc(var(--at) - var(--space-2)) 0;
+  }
+  .over > * {
+    pointer-events: auto;
+    translate: clamp(0px, calc(var(--at) - var(--space-2) - var(--lean) * 100%), calc(100cqw - 100%));
   }
   @keyframes arrive {
     from {

@@ -4,6 +4,8 @@ import {
   connected,
   copied,
   grouped,
+  grownWithWords,
+  LEAST_TEXT,
   locking,
   movedBy,
   pasted,
@@ -11,7 +13,6 @@ import {
   reattached,
   removed,
   resizedPick,
-  scaledText,
   sized,
   subset,
   wordsChanged,
@@ -21,14 +22,7 @@ import {
   withLabel,
   withText,
 } from './edits'
-import {
-  type Canvas,
-  type CanvasNode,
-  emptyCanvas,
-  type InkStroke,
-  LARGEST_TEXT,
-  SMALLEST_TEXT,
-} from '@orden/markdown/canvas'
+import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
 import { GRID } from './geometry'
 
@@ -328,13 +322,35 @@ describe('words given a size or an alignment', () => {
     expect(after.ink[0]).toBe(ink)
     expect(wordsChanged(after, ['card'], { size: 13 }).nodes[0]).toEqual(card)
   })
-  test('are pulled larger by the corner, the box and the words together, as far as a text goes', () => {
-    const text = { ...bare, size: 20 }
-    const pulled = (wide: number) => scaledText({ ...plane, nodes: [text] }, text, wide).nodes[0]
-    expect(pulled(150)).toEqual({ ...text, size: 30, width: 150 })
-    expect(pulled(100)).toEqual(text)
-    expect(pulled(1)).toEqual({ ...text, size: SMALLEST_TEXT, width: 20 })
-    expect(pulled(9000)).toEqual({ ...text, size: LARGEST_TEXT, width: 2000 })
+  test('keep their size when the box around them is made larger or smaller', () => {
+    const set = { ...bare, size: 20 }
+    const hugging = { ...bare, id: 'hugging', x: 200, align: 'right', hug: 640 } as const
+    const both: Canvas = { ...plane, nodes: [set, hugging] }
+    expect(resizedPick(both, ['bare', 'hugging'], 'se', 300, 100).nodes).toEqual([
+      { ...set, width: 200 },
+      { ...hugging, x: 500 },
+    ])
+    expect(resizedPick(both, ['bare', 'hugging'], 'e', -200, 0).nodes).toEqual([
+      { ...set, width: LEAST_TEXT },
+      { ...hugging, x: 0 },
+    ])
+  })
+  test.each([
+    [null, 0],
+    ['center', 0.5],
+    ['right', 1],
+  ] as const)('aligned %s keep the point they were written at while their box follows them', (align, lean) => {
+    let canvas: Canvas = { ...plane, nodes: [{ ...bare, hug: 0, ...(align ? { align } : {}) }] }
+    for (const words of ['one', 'one long line', 'two', '這是一行中文', 'e', '']) {
+      canvas = grownWithWords(canvas, withText(canvas, 'bare', words), ({ text }) => ({
+        width: 20 + text.length * 7.3,
+        height: 22,
+      }))
+      const { x, width } = canvas.nodes[0]!
+      expect(x + width * lean).toBe(100 * lean)
+      expect(width - (20 + words.length * 7.3)).toBeGreaterThanOrEqual(0)
+      expect(width - (20 + words.length * 7.3)).toBeLessThan(2)
+    }
   })
   test('align and come back to the left', () => {
     const centred = wordsChanged(plane, ['card'], { align: 'center' })

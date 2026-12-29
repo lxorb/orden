@@ -71,6 +71,7 @@ const OURS: Record<string, CanvasNode[]> = {
   words: [card('words', { bare: true })],
   sizes: [card('large', { bare: true, size: 36 })],
   fit: [card('fitted', { fit: true, size: 20 })],
+  hug: [card('hugging', { bare: true, hug: 640 })],
   align: [card('middle', { align: 'center' }), card('end', { align: 'right' })],
   locked: [
     card('held', { locked: true }),

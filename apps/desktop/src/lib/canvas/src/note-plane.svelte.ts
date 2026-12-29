@@ -104,8 +104,8 @@ export class NotePlane implements PlaneSurface {
     const before = this.canvas
     const made = change(before)
     if (made.canvas === before) return made
-    const heightOf = this.views.find((view) => view.heightOf)?.heightOf
-    const grown = heightOf ? grownWithWords(before, made.canvas, heightOf) : made.canvas
+    const wordsSize = this.views.find((view) => view.wordsSize)?.wordsSize
+    const grown = wordsSize ? grownWithWords(before, made.canvas, wordsSize) : made.canvas
     this.show(stamped(before, this.kind.fitting(grown), Date.now()))
     if (this.canvas === before) return made
     const how = aside ? 'aside' : run !== undefined && run === this.during ? 'more' : 'step'

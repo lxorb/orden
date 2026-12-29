@@ -1,12 +1,23 @@
 import { type Camera, clampScale, CLOSEST, framingBox, Motion, panned, turnOf, zoomed } from '../../camera/src/api'
 import type { Canvas } from '@orden/markdown/canvas'
-import { type Box, idSet, pickedBox, planeBox, removed, type TextNode, withNode, withText } from '../../plane/src/api'
+import {
+  type Box,
+  idSet,
+  pickedBox,
+  planeBox,
+  removed,
+  type TextNode,
+  withNode,
+  withText,
+  type WordsSize,
+} from '../../plane/src/api'
 import { CANVAS, NotePlane } from './note-plane.svelte'
 import { type KeptView, viewKept, viewOf } from './place'
 import { stillness } from '../../platform/src/api'
 import type { NoteDoc, Tab } from '../../documents/src/api'
 
 const PADDING = 48
+const UNFRAMED: Camera = { x: 0, y: 0, scale: 1 }
 const writingOf = (id: string): string => `writing:${id}`
 interface Sighted {
   x: number
@@ -38,7 +49,7 @@ export class CanvasStore {
     this.#editing = next
     if (was !== null) this.left(was)
   }
-  heightOf: ((node: TextNode) => number) | null = null
+  wordsSize: ((node: TextNode) => WordsSize) | null = null
   size: { readonly width: number; readonly height: number } | null = null
   private placed: string | null = null
   place(node: TextNode) {
@@ -84,7 +95,7 @@ export class CanvasStore {
     return this.note.path
   }
   get camera(): Camera {
-    return this.tab.camera ?? { x: 0, y: 0, scale: 1 }
+    return this.tab.camera ?? UNFRAMED
   }
   set camera(next: Camera) {
     this.tab.camera = { ...next, scale: clampScale(next.scale, this.closest) }

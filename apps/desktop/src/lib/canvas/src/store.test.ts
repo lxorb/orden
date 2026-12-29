@@ -692,7 +692,7 @@ describe('a text written on a plane', () => {
   })
   test('is as tall as its words after every change of them, their size or their width, and no other card is', () => {
     const { store } = opened(writeCanvas({ ...readCanvas(blankCanvas()), nodes: [card('a')] }))
-    store.heightOf = (node) => node.text.length * (node.size ?? 1) + node.width
+    store.wordsSize = (node) => ({ width: 900, height: node.text.length * (node.size ?? 1) + node.width })
     const height = (id: string) => store.canvas.nodes.find((node) => node.id === id)?.height
     const was = height('a')
     store.place(text('t'))

@@ -62,6 +62,7 @@
     edgeMiddle,
     handlesOf,
     isLineShape,
+    leanOf,
     linesOf,
     loneText,
     nodeAt,
@@ -624,8 +625,8 @@
     const node = store.canvas.nodes.find((one) => one.id === first)
     return node?.color ?? store.canvas.edges.find((one) => one.id === first)?.color ?? null
   })
-  function colourPicked(colour: string | null) {
-    run.colour(store, colour)
+  function colourPicked(colour: string | null, during: string) {
+    run.colour(store, colour, during)
     if (colour !== null) tools.colour = colour
   }
   const pickedSpan = $derived.by(() => {
@@ -636,7 +637,7 @@
   const overPicked = $derived.by(() => {
     const box = pickedSpan
     if (!box || gesture || (store.editing !== null && store.editing !== lone?.id) || !store.picked.length) return null
-    return barOver(camera, { width, height }, box)
+    return barOver(camera, { width, height }, box, lone ? leanOf(lone) : undefined)
   })
   function overOf(found: Hit): Over {
     if (found.handle) return found.handle
@@ -762,22 +763,20 @@
           onleave={() => (store.editing = null)}
           onfollow={followNote}
           onplaying={(on: boolean) => heard(node.id, on)}
-        />
+        >
+          {#if lone?.id === node.id && !gesture}<TextGrips {store} node={lone} {unit} {turn} />{/if}
+        </CanvasNode>
       {/each}
 
       {#if portedBox}
         {@const ported = boxOf(portedBox)}
-        {#each SIDES as side (side)}
+        {#each portedBox.id === lone?.id ? (['top', 'bottom'] as const) : SIDES as side (side)}
           <div
             class="port"
             class:near={hover.port?.id === portedBox.id && hover.port.side === side}
             style={dotStyle(sidePoint(ported, side), PORT)}
           ></div>
         {/each}
-      {/if}
-
-      {#if lone && !gesture}
-        <TextGrips {store} node={lone} {unit} {turn} />
       {/if}
 
       {#if box && !lone}

@@ -53,6 +53,7 @@ import {
   growsWithWords,
   grouped,
   INK_STYLES,
+  LEAST_TEXT,
   locking,
   movedBy,
   nodeAt,
@@ -118,7 +119,6 @@ import { pdfPicture } from './pdf-picture'
 import { croppable, cropPicture } from '../../picture-crop/src/api'
 
 const NUDGE = 1
-export const LEAST_TEXT = GRID * 2
 export const run = {
   connect(store: CanvasStore, from: string, fromSide: Side, to: string, toSide: Side | 'auto', head = true) {
     const made = store.make((canvas) => {
@@ -176,8 +176,8 @@ export const run = {
     if (made) store.pickAll(made.ids)
     return true
   },
-  colour(store: CanvasStore, colour: string | null) {
-    onPicked(store, (canvas, ids) => coloured(canvas, ids, colour))
+  colour(store: CanvasStore, colour: string | null, during?: string) {
+    store.edit((canvas) => coloured(canvas, store.picked, colour), during)
   },
   paste(store: CanvasStore, incoming: Canvas, text: string, at: Point) {
     if (incoming.nodes.length || incoming.ink.length) {
@@ -189,7 +189,7 @@ export const run = {
       return
     }
     const link = /^[a-z][a-z\d+.-]*:\/\/\S*$/i.test(text)
-    putCard(store, link ? linkCard(text, ownBox('link', at)) : { ...textCard(wordsAt(at), text), bare: true })
+    putCard(store, link ? linkCard(text, ownBox('link', at)) : wordsCard(at, text))
   },
   dropPaths: placing(async (store, paths: readonly string[], at: Point) => {
     const root = canvasRoot(store)
@@ -467,10 +467,13 @@ function begin(store: CanvasStore, node: TextNode) {
   store.place(node)
   keepTheCaret()
 }
-export function putWords(store: CanvasStore, box: Box) {
+function beginWords(store: CanvasStore, node: TextNode) {
   if (store.readOnly) return
-  begin(store, { ...textCard({ ...box, width: Math.max(LEAST_TEXT, box.width) }), bare: true })
+  begin(store, node)
   tools.choose('select')
+}
+export function putWords(store: CanvasStore, box: Box) {
+  beginWords(store, { ...textCard({ ...box, width: Math.max(LEAST_TEXT, box.width) }), bare: true })
 }
 export function writeText(store: CanvasStore, at: Point, screen: Point) {
   const texts = store.canvas.nodes.filter((node) => growsWithWords(node) && !node.locked)
@@ -478,7 +481,7 @@ export function writeText(store: CanvasStore, at: Point, screen: Point) {
   if (under && !store.readOnly) {
     run.writeAt(store, under.id, screen)
     tools.choose('select')
-  } else putWords(store, wordsAt(at))
+  } else beginWords(store, wordsCard(at))
 }
 interface Size {
   width: number
@@ -546,7 +549,7 @@ async function paperSize(path: string): Promise<Size> {
 }
 const SIZES: Record<Exclude<PutTool, Shape>, Size> = {
   text: { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT },
-  words: { width: GRID * 12, height: GRID * 2 },
+  words: { width: LEAST_TEXT, height: GRID * 2 },
   file: { width: DEFAULT_WIDTH, height: GRID * 9 },
   picture: { width: GRID * 16, height: Math.round(GRID * 16 * 0.7) },
   link: { width: DEFAULT_WIDTH, height: GRID * 4 },
@@ -562,9 +565,10 @@ function storedFile(store: CanvasStore, notePath: string | null, stored: string)
   const root = canvasRoot(store)
   return accountAddress(stored) ?? (root && notePath ? spaceRelative(root, notePath, stored) : stored)
 }
-function wordsAt(at: Point): Box {
+function wordsCard(at: Point, text = ''): TextNode {
   const { width, height } = ownSize('words')
-  return { x: Math.round(at.x), y: Math.round(at.y - height / 2), width, height }
+  const box = { x: Math.round(at.x), y: Math.round(at.y - height / 2), width, height }
+  return { ...textCard(box, text), bare: true, hug: 0 }
 }
 export async function put(store: CanvasStore, tool: PutTool, from: Point, to?: Point) {
   if (store.readOnly) return

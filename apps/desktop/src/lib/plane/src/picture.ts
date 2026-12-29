@@ -16,7 +16,7 @@ import {
   wholeSheet,
 } from '../../files-out/src/api'
 import { type Canvas, type CanvasNode, DEFAULT_INK, type TextAlign } from '@orden/markdown/canvas'
-import { planeBox, shownSize } from './edits'
+import { planeBox, shownSize, wordsRoom } from './edits'
 import {
   type Box,
   boxOf,
@@ -156,7 +156,7 @@ const markup = (text: string, { path, trusted }: Way): string => asXml(cardHtml(
 function cardBody(node: CanvasNode, palette: Palette, way: Way): string {
   switch (node.type) {
     case 'text': {
-      const look = `${node.bare ? groundless(palette) : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
+      const look = `${node.bare ? `${groundless(palette)}padding:4px 6px;` : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
       return `<div ${CARD}${look ? ` style="${look}"` : ''}>${markup(node.text, way)}</div>`
     }
     case 'link':
@@ -218,9 +218,10 @@ export function drawnNode(node: CanvasNode, palette: Palette, way: Way): string 
   const paper = node.color === undefined ? (palette.surface ?? '#fff') : line
   const card =
     node.type === 'text' && node.bare ? '' : `<rect ${at(box)} rx="8" fill="${paper}"${wash} stroke="${line}"/>`
+  const room = wordsRoom(node)
   const words = way.plain
-    ? plainCard(saidBy(node), box, palette, lookOf(node, palette))
-    : inside(box, cardBody(node, palette, way))
+    ? plainCard(saidBy(node), room, palette, lookOf(node, palette))
+    : inside(room, cardBody(node, palette, way))
   return `<g>${card}${words}</g>`
 }
 function saidBy(node: CanvasNode): string {

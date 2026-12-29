@@ -71,6 +71,7 @@
     type Point,
     rectBetween,
     isPaper,
+    leanOf,
     loneText,
     onPaper,
     strokeBox,
@@ -400,7 +401,7 @@
   const overPicked = $derived.by(() => {
     const box = caught ?? pickedBox(canvas, pickedThings)
     if (!box || gesture || (store.editing !== null && store.editing !== lone?.id) || !writable) return null
-    return barOver(camera, { width, height }, box)
+    return barOver(camera, { width, height }, box, lone ? leanOf(lone) : undefined)
   })
   const pickedColour = $derived.by(() => {
     const card = cards.find((one) => store.isPicked(one.id))
@@ -408,8 +409,8 @@
     const [first] = store.pickedInk
     return !first || first.color === DEFAULT_INK ? null : first.color
   })
-  function colourPicked(colour: string | null) {
-    run.colour(store, colour ?? (cards.some((one) => store.isPicked(one.id)) ? null : DEFAULT_INK))
+  function colourPicked(colour: string | null, during: string) {
+    run.colour(store, colour ?? (cards.some((one) => store.isPicked(one.id)) ? null : DEFAULT_INK), during)
   }
   const pickedThings = $derived.by(() => {
     const paged = new Set(pages.map((page) => page.id))
@@ -703,12 +704,10 @@
             {seen}
             ontext={(text: string) => store.write(node.id, text)}
             onleave={() => (store.editing = null)}
-          />
+          >
+            {#if lone?.id === node.id && !gesture}<TextGrips {store} node={lone} {unit} />{/if}
+          </CanvasNode>
         {/each}
-
-        {#if lone && !gesture}
-          <TextGrips {store} node={lone} {unit} />
-        {/if}
 
         {#if gesture?.kind === 'pull' && !tapped([gesture.from, gesture.to], camera.scale)}
           <div

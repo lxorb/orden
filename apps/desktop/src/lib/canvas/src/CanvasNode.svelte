@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import { commandRowsLoaded, type Into, onceLoaded, pressLoaded } from '@orden/contracts'
-  import { onDestroy } from 'svelte'
+  import { onDestroy, type Snippet } from 'svelte'
   import {
     createEditor,
     type EditorView,
@@ -23,6 +23,7 @@
     fileSource,
     fileUrl,
     keptByAccount,
+    leanOf,
     pageOfFile,
     shownColour,
     type Box,
@@ -36,7 +37,7 @@
   import { pickedLink } from '../../link-format/src/api'
   import { links } from '../../link-index/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { hear, together } from '../../ui-kit/src/api'
+  import { hear, overlays, together } from '../../ui-kit/src/api'
   import { loadedFor } from '../../platform/src/api'
   import { followHref } from '../../workspace/src/api'
   import { views } from '../../panes/src/api'
@@ -59,6 +60,7 @@
     onleave,
     onfollow,
     onplaying,
+    children,
   }: {
     node: CanvasNode
     canvasPath: Into
@@ -77,6 +79,7 @@
     onleave?: () => void
     onfollow?: (jump: NoteJump, press: LinkPress | undefined, from: Into) => void
     onplaying?: (on: boolean) => void
+    children?: Snippet
   } = $props()
   const DASH = 6
   const GAP = 5
@@ -224,6 +227,8 @@
     sounds = event.type === 'play' ? [...others, one] : others
     onplaying?.(sounds.length > 0)
   }
+  const hug = $derived(growsWithWords(node) ? node.hug : undefined)
+  const lean = $derived(leanOf(node))
   const sized = $derived(node.type === 'text' && node.size ? `${node.size}px` : null)
   const fitting = $derived({
     fit: node.type === 'text' && node.fit === true,
@@ -262,7 +267,7 @@
     }
   }
   function onKey(event: KeyboardEvent) {
-    if (event.key !== 'Escape') return
+    if (event.key !== 'Escape' || overlays.layers) return
     event.preventDefault()
     event.stopPropagation()
     onleave?.()
@@ -284,14 +289,17 @@
   class:shape={node.type === 'shape'}
   class:bare={node.type === 'text' && node.bare}
   class:grows={growsWithWords(node)}
+  class:hugs={hug}
   class:editing
   class:coloured={colour !== null}
   data-id={node.id}
   data-theme={paper ? 'light' : undefined}
-  style:left="{node.x}px"
+  style:left="{node.x + (hug ? node.width * lean : 0)}px"
   style:top="{node.y}px"
-  style:width="{node.width}px"
-  style:height={editing && growsWithWords(node) ? 'auto' : `${node.height}px`}
+  style:width={hug ? 'max-content' : `${node.width}px`}
+  style:max-width={hug ? `${hug}px` : undefined}
+  style:transform={hug && lean ? `translateX(${-lean * 100}%)` : undefined}
+  style:height={growsWithWords(node) ? 'auto' : `${node.height}px`}
   style:min-height="{node.height}px"
   style:translate="{offset.x}px {offset.y}px"
   style:--card-colour={colour}
@@ -401,6 +409,7 @@
       />
     </svg>
   {/if}
+  {@render children?.()}
 </div>
 
 <style>
@@ -485,8 +494,12 @@
     font-size: var(--card-size, 16px);
   }
   .node.grows {
+    min-width: calc(14px + var(--card-size, 16px) / 2);
     contain: layout style;
     overflow: visible;
+  }
+  .node.grows.picked {
+    z-index: var(--z-grip);
   }
   .node.grows > .page {
     height: auto;
@@ -499,6 +512,9 @@
   .node.grows .editor :global(.cm-scroller) {
     height: auto;
     overflow: visible;
+  }
+  .node.hugs .editor :global(.cm-scroller) {
+    container-type: normal;
   }
   .node.bare .card :global(:is(p, ul, ol, h1, h2, h3)) {
     margin-block: 0;

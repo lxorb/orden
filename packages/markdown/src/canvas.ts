@@ -40,6 +40,7 @@ interface TextNode extends NodeBase {
   bare?: true
   size?: number
   fit?: true
+  hug?: number
   align?: TextAlign
 }
 interface FileNode extends NodeBase {
@@ -153,8 +154,8 @@ export function colourOf(value: unknown): CanvasColour | undefined {
 export const FURTHEST = 1e9
 const held = (value: number): number => Math.min(FURTHEST, Math.max(-FURTHEST, value))
 const pixels = (value: unknown, fallback: number): number => (isNumber(value) ? held(Math.round(value)) : fallback)
-export const SMALLEST_TEXT = 4
-export const LARGEST_TEXT = 400
+const SMALLEST_TEXT = 4
+const LARGEST_TEXT = 400
 export const textSized = (value: unknown): number | undefined =>
   isNumber(value) && value > 0
     ? Math.min(LARGEST_TEXT, Math.max(SMALLEST_TEXT, Math.round(value * 10) / 10))
@@ -198,6 +199,7 @@ function unlocked(value: Identified): CanvasNode | null {
         ...(value.bare === true ? { bare: true } : {}),
         ...(size === undefined ? {} : { size }),
         ...(value.fit === true ? { fit: true } : {}),
+        ...(isNumber(value.hug) && value.hug > 0 ? { hug: pixels(value.hug, 0) } : {}),
         ...(align === undefined ? {} : { align }),
       }
     }
@@ -490,6 +492,7 @@ function canvasOf(parsed: Record<string, unknown>): Canvas {
   const [words, fit, locked] = [namedIn(own.words), namedIn(own.fit), namedIn(own.locked)]
   const sizes = isRecord(own.sizes) ? own.sizes : {}
   const aligns = isRecord(own.align) ? own.align : {}
+  const hugs = isRecord(own.hug) ? own.hug : {}
   const pages = new Map<string, Identified>()
   for (const page of Array.isArray(own.pages) ? own.pages.filter(isIdentified) : []) {
     if (!pages.has(page.id)) pages.set(page.id, page)
@@ -503,6 +506,7 @@ function canvasOf(parsed: Record<string, unknown>): Canvas {
       bare: entry.bare === true || words.has(id),
       size: timeIn(sizes, id),
       fit: fit.has(id),
+      hug: timeIn(hugs, id),
       align: timeIn(aligns, id),
       locked: entry.locked === true || locked.has(id),
     })
@@ -600,6 +604,7 @@ function written({ nodes, edges, ink, at, gone, moved, icon, iconColor }: Canvas
     sizes: byId(texts.map((node) => [node.id, node.size])),
     align: byId(texts.map((node) => [node.id, node.align])),
     fit: idsOf(texts.filter((node) => node.fit)),
+    hug: byId(texts.map((node) => [node.id, node.hug])),
     locked: idsOf(nodes.filter((node) => node.locked)),
     at: timesOf(at),
     gone: timesOf(gone),

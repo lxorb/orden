@@ -1,10 +1,10 @@
 import { mount, unmount } from 'svelte'
 import type { Into } from '@orden/contracts'
-import type { TextNode } from '../../plane/src/api'
+import type { TextNode, WordsSize } from '../../plane/src/api'
 import CanvasNode from './CanvasNode.svelte'
 
 const EDGES = 2
-export function textHeight(host: HTMLElement, node: TextNode, from: { path: Into; trusted: boolean }): number {
+export function wordsSize(host: HTMLElement, node: TextNode, from: { path: Into; trusted: boolean }): WordsSize {
   const target = document.createElement('div')
   target.style.cssText = 'position: absolute; visibility: hidden'
   host.append(target)
@@ -20,8 +20,10 @@ export function textHeight(host: HTMLElement, node: TextNode, from: { path: Into
       offset: { x: 0, y: 0 },
     },
   })
-  const height = target.querySelector<HTMLElement>('.card')?.offsetHeight ?? 0
+  const box = target.querySelector<HTMLElement>('.node')
+  const height = box?.querySelector<HTMLElement>('.card')?.offsetHeight ?? 0
+  const width = box ? parseFloat(getComputedStyle(box).width) : 0
   void unmount(card)
   target.remove()
-  return height && height + EDGES
+  return { width, height: height && height + EDGES }
 }

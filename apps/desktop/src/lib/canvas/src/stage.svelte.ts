@@ -1,13 +1,14 @@
 import { untrack } from 'svelte'
 import { type Camera, intoSight, screenPoint } from '../../camera/src/api'
 import { rooms } from '../../collab/src/api'
+import { views } from '../../panes/src/api'
 import { type Box, type Palette, readPalette } from '../../plane/src/api'
 import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { viewport } from '../../ui-kit/src/api'
 import type { Pointing } from './pointing.svelte'
 import type { CanvasStore } from './store.svelte'
-import { textHeight } from './text-height'
+import { wordsSize } from './words-size'
 
 const CARD_MARGIN = 24
 const BAR_ROOM = 72
@@ -15,18 +16,31 @@ interface Size {
   width: number
   height: number
 }
-function screenBox(camera: Camera, { width, height }: Size, box: Box) {
+type Edges = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
+function screenBox(camera: Camera, { width, height }: Size, box: Box, lean = 0.5) {
   const seen = (across: number, down: number) =>
     screenPoint(camera, width, height, { x: box.x + box.width * across, y: box.y + box.height * down })
-  const [middle, corner, next] = [seen(0.5, 0.5), seen(0, 0), seen(1, 0)]
+  const [held, middle, corner, next] = [seen(lean, 0.5), seen(0.5, 0.5), seen(0, 0), seen(1, 0)]
   const tall = Math.max(Math.abs(corner.y - middle.y), Math.abs(next.y - middle.y))
-  return { middle: middle.x, top: middle.y - tall, bottom: middle.y + tall }
+  return { x: held.x, top: middle.y - tall, bottom: middle.y + tall }
 }
-export function barOver(camera: Camera, size: Size, box: Box): { at: { x: number; y: number }; below: boolean } {
-  const { middle, top, bottom } = screenBox(camera, size, box)
+export interface BarPlace {
+  at: { x: number; y: number }
+  lean: number
+  below: boolean
+}
+export function barOver(camera: Camera, size: Size, box: Box, lean = 0.5): BarPlace {
+  const { x, top, bottom } = screenBox(camera, size, box, lean)
   const below = top < BAR_ROOM
   const lowest = size.height - viewport.covered - BAR_ROOM
-  return { at: { x: middle, y: below ? Math.min(bottom, lowest) : top }, below }
+  return { at: { x, y: below ? Math.min(bottom, lowest) : top }, lean, below }
+}
+function caretIn(host: HTMLElement | undefined): Edges | null {
+  const view = views.writing
+  const at = host && view?.coordsAtPos(view.state.selection.main.head)
+  if (!at) return null
+  const { left, top } = host.getBoundingClientRect()
+  return { left: at.left - left, right: at.right - left, top: at.top - top, bottom: at.bottom - top }
 }
 export function undoKeys(store: CanvasStore, event: KeyboardEvent): boolean {
   const undo = shortcuts.pressed('edit.undo', event)
@@ -52,11 +66,11 @@ export class Stage {
       const themed = new MutationObserver(() => (this.palette = readPalette(element)))
       themed.observe(document.documentElement, { attributeFilter: ['class', 'style', 'data-theme'] })
       const { note } = tab
-      store.heightOf = (node) => textHeight(element, node, { path: placeOf(note), trusted: trustsHtmlIn(note) })
+      store.wordsSize = (node) => wordsSize(element, node, { path: placeOf(note), trusted: trustsHtmlIn(note) })
       return () => {
         sized.disconnect()
         themed.disconnect()
-        store.heightOf = null
+        store.wordsSize = null
       }
     })
     $effect(() => {
@@ -67,20 +81,22 @@ export class Stage {
       }
     })
     $effect(() => store.plane.shared?.hand(pointing.at, pointing.live))
+    const edited = $derived(store.canvas.nodes.find((one) => one.id === store.editing))
+    const written = $derived(edited?.type === 'text' || edited?.type === 'shape' ? (edited.text ?? '') : null)
     $effect(() => {
-      const id = store.editing
-      const { width, height } = on.size()
-      const room = height - viewport.covered
-      if (id === null || !viewport.touch || room <= 0) return
-      const { typing } = viewport
+      const size = on.size()
+      const room = size.height - viewport.covered
+      if (store.editing === null || written === null || room <= 0) return
       untrack(() => {
-        const node = store.canvas.nodes.find((one) => one.id === id)
+        const [node, was] = [edited, store.camera]
         if (!node) return
-        store.comesNear?.(node)
-        if (!typing) return
-        const { top, bottom } = screenBox(store.camera, { width, height }, node)
-        const by = intoSight(top - BAR_ROOM, bottom, room, CARD_MARGIN)
-        if (by) store.pan(0, -by)
+        if (viewport.touch) store.comesNear?.(node)
+        const caret = store.camera === was ? caretIn(on.host()) : null
+        if (!caret) return
+        const under = barOver(was, size, node).below ? BAR_ROOM : 0
+        const x = intoSight(caret.left, caret.right, size.width, CARD_MARGIN)
+        const y = intoSight(caret.top, caret.bottom + under, room, CARD_MARGIN)
+        if (x || y) store.pan(-x, -y)
       })
     })
   }
