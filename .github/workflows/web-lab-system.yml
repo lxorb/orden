@@ -1,0 +1,65 @@
+name: web-lab-system
+on:
+  push:
+    branches: [web-lab-d]
+    paths: ['lab/shells/system/**', 'lab/ui/**', '.github/workflows/web-lab-system.yml']
+permissions:
+  contents: read
+concurrency:
+  group: web-lab-system-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Interface
+        working-directory: lab
+        run: npm ci && node ui/build.mjs system && node shells/system/proof/build.mjs
+      - uses: actions/cache@v4
+        with:
+          path: lab/shells/system/windows/target
+          key: lab-system-${{ matrix.os }}-${{ hashFiles('lab/shells/system/windows/Cargo.toml') }}
+      - name: Shell
+        working-directory: lab/shells/system/windows
+        run: cargo build --release
+      - name: Put together
+        run: |
+          mkdir -p out/web-lab-system
+          cp lab/shells/system/windows/target/release/web-lab-system.exe out/web-lab-system/
+          cp -r lab/shells/system/dist/ui out/web-lab-system/ui
+          du -sh out/web-lab-system out/web-lab-system/web-lab-system.exe
+      - name: Proof
+        timeout-minutes: 5
+        env:
+          LAB_START: proof/index.html
+          LAB_ARGS: --autoplay-policy=no-user-gesture-required
+        run: |
+          export LAB_DATA="$(cygpath -w "$PWD/proof")"
+          out/web-lab-system/web-lab-system.exe &
+          for i in $(seq 1 150); do [ -f proof/result.json ] && break; sleep 1; done
+          cat proof/result.json || { cat proof/log.txt; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-lab-system-${{ matrix.os }}
+          path: out/web-lab-system
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-${{ matrix.os }}
+          path: |
+            proof/*.json
+            proof/*.png
+            proof/log.txt

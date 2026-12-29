@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Proof</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #808080; font: 14px sans-serif; }
+  .pane { position: absolute; left: 0; top: 60px; box-sizing: border-box; border: 0 solid #ff00ff; border-width: 0 6px; transform-origin: 0 0; }
+  .slot { position: absolute; inset: 0; }
+  #menu { position: absolute; background: #000; color: #fff; width: 160px; height: 120px; display: none; }
+  #menu button { margin: 20px; width: 120px; height: 60px; }
+  #field { position: absolute; left: 10px; top: 10px; width: 200px; }
+</style>
+<input id="field" />
+<div class="pane" id="one"><div class="slot"></div></div>
+<div class="pane" id="two"><div class="slot"></div></div>
+<div id="menu"><button id="item">Item</button></div>
+<script type="module" src="proof.js"></script>
