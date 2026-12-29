@@ -1,6 +1,7 @@
 import { appliedEdits, type TextEdit } from './edits'
 import { frontMatterBlock } from './front-matter'
-import { decodeTarget, embedKind, embedWords, encodeTarget, findLinks } from './links'
+import { attributesIn } from './html'
+import { decodeTarget, embedKind, embedWords, encodeTarget, findLinks, piecesOf, rowsOf, wordsIn } from './links'
 
 interface PictureLink {
   target: string
@@ -17,7 +18,7 @@ const COPY = /(?:^|\/)([\da-f]{64})\.[a-z\d]{1,5}$/i
 const AFAR = /^(?:[a-z][\w+.-]*:|\/\/)/i
 const DATA = /^data:(image\/[\w.+-]+)[;,]/i
 const DRIVE = /^[a-z]:[\\/]/i
-const TAG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
+const TAG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi
 export function pictureSource(target: string): PictureSource {
   const read = target.trim()
   const kept = KEPT.exec(read)?.[1]
@@ -35,8 +36,9 @@ function picturish(target: string): boolean {
 }
 export function pictureLinks(text: string): PictureLink[] {
   const body = frontMatterBlock(text)?.to ?? 0
+  const rows = rowsOf(text)
   const found: PictureLink[] = []
-  for (const link of findLinks(text, true)) {
+  for (const link of findLinks(rows, true)) {
     if (!link.embed || link.from < body || !picturish(link.target)) continue
     if (link.kind === 'wikilink') {
       const { alt } = embedWords(link.alias)
@@ -45,11 +47,14 @@ export function pictureLinks(text: string): PictureLink[] {
       found.push({ target: link.target, from: link.targetFrom, to: link.targetTo, written: 'markdown', alt: '' })
     }
   }
-  for (const tag of text.matchAll(TAG)) {
-    const value = tag[1] ?? tag[2] ?? ''
-    const from = tag.index + tag[0].length - value.length - 1
-    if (from < body || !value || !picturish(value)) continue
-    found.push({ target: decodeTarget(value), from, to: from + value.length, written: 'tag', alt: '' })
+  for (const piece of piecesOf(rows)) {
+    if (piece.first.matter || piece.first.held) continue
+    for (const tag of wordsIn(piece.text).matchAll(TAG)) {
+      const src = attributesIn(tag[0]).get('src')
+      if (!src?.written || !picturish(src.written)) continue
+      const to = piece.from + tag.index + src.to
+      found.push({ target: decodeTarget(src.written), from: to - src.written.length, to, written: 'tag', alt: '' })
+    }
   }
   return found.sort((one, other) => one.from - other.from)
 }

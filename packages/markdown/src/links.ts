@@ -264,6 +264,7 @@ export function withoutCode(line: string): string {
   return parts.map((one) => (one.code ? ' '.repeat(one.text.length) : one.text)).join('')
 }
 const rowsIn = (note: string | readonly Row[]): readonly Row[] => (typeof note === 'string' ? rowsOf(note) : note)
+export const wordsIn = (text: string): string => commentsBlanked(withoutCode(text))
 export function findLinks(note: string | readonly Row[], loose = false): FoundLink[] {
   const found: FoundLink[] = []
   for (const piece of piecesOf(rowsIn(note))) {
@@ -274,7 +275,7 @@ export function findLinks(note: string | readonly Row[], loose = false): FoundLi
   return found.length > MOST_LINKS ? found.slice(0, MOST_LINKS) : found
 }
 function collectIn({ from, text, first }: Piece, found: FoundLink[], loose: boolean) {
-  const words = mathsBlanked(commentsBlanked(withoutCode(text)))
+  const words = mathsBlanked(wordsIn(text))
   const mine: FoundLink[] = []
   const starts: number[] = []
   let start = 0

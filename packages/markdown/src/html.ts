@@ -20,6 +20,22 @@ export function attributeText(written: string): string {
     },
   )
 }
+const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+)))?/g
+export interface Attribute {
+  written: string
+  text: string
+  to: number
+}
+export function attributesIn(tag: string): Map<string, Attribute> {
+  const said = new Map<string, Attribute>()
+  for (const { 0: whole, 1: spelled = '', 2: double, 3: single, 4: bare, index } of tag.matchAll(ATTRIBUTE)) {
+    const name = spelled.toLowerCase()
+    const written = double ?? single ?? bare ?? ''
+    const to = index + whole.length - (bare === undefined ? 1 : 0)
+    if (!said.has(name)) said.set(name, { written, text: attributeText(written), to })
+  }
+  return said
+}
 export const literalEntities = (text: string): string => text.replace(/&(?=#?\w+;)/g, '&amp;')
 const SAFE_SCHEMES = new Set(['http', 'https', 'mailto', 'tel'])
 const SAFE_DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon);/i

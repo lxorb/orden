@@ -66,6 +66,27 @@ describe('a picture moved to its uploaded address', () => {
     expect(out).toBe(picturesMoved(NOTE, moved))
     expect(picturesMoved(NOTE, new Map())).toBe(NOTE)
   })
+  test.each([
+    '```html\n<img src="fig2.png">\n```',
+    '    <img src="fig2.png">',
+    'Write `<img src="fig2.png">` there',
+    'a <!-- <img src="fig2.png"> --> b',
+    '<!--\n<img src="fig2.png">\n-->',
+    '$$\n<img src="fig2.png">\n$$',
+    '<img data-src="fig2.png">',
+    '<img alt="see src=\'fig2.png\'">',
+  ])('leaves alone what is no picture: %j (lxorb/orden-issues#3351)', (text) => {
+    expect(picturesMoved(`![](fig2.png)\n\n${text}\n`, moved)).toBe(`![](https://orden.so/i/2.png)\n\n${text}\n`)
+  })
+  test.each([
+    '<img\n  alt="x"\n  src="fig2.png">',
+    "<div>\n<img src='fig2.png'>\n</div>",
+    '| <img src="fig2.png"> | b |\n| --- | --- |',
+    '- a\n  > <img src=fig2.png>',
+    '<img data-src="other.png" src="fig2.png">',
+  ])('finds the picture of a tag: %j', (text) => {
+    expect(picturesMoved(text, moved)).toBe(text.replace('fig2.png', 'https://orden.so/i/2.png'))
+  })
 })
 describe('a picture a tool writes into a note (lxorb/orden-issues#1959)', () => {
   test('carries its words and size the way the editor reads them back', () => {
