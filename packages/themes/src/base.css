@@ -451,6 +451,13 @@ select option {
   text-align: start;
   cursor: default;
 }
+[data-touch] .orden-setting {
+  min-height: var(--touch-row);
+  font-size: var(--touch-text);
+}
+[data-touch] .orden-setting > .name > small {
+  font-size: var(--text-base);
+}
 .orden-setting .name,
 .orden-setting .name .orden-named {
   overflow-wrap: anywhere;
