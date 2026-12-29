@@ -121,7 +121,7 @@ interface Own {
   cause?: Cause | null | undefined
 }
 const owning: ((root: string, note: ScannedNote, was?: ScannedNote | null, cause?: Own['cause']) => void)[] = []
-const moving: ((from: string, to: string, own: Own | null) => boolean)[] = []
+const moving: ((from: string, to: string, own: Own | null, folder: boolean) => boolean)[] = []
 export interface Rebasing {
   was: string
   now: string
@@ -619,7 +619,8 @@ class Links {
       }
     }
     let own: Own | null = op.arrived ? null : { cause }
-    if (op.op === 'moved' && this === links) for (const hear of moving) if (hear(op.from, op.to, own)) own = null
+    if (op.op === 'moved' && this === links)
+      for (const hear of moving) if (hear(op.from, op.to, own, op.kind !== 'file')) own = null
     if (op.kind === 'space') return undefined
     const by = op.arrived ? 'arrived' : 'here'
     const following = [this, ...this.kept.values()].flatMap((one) => one.followed(op, by, own) ?? [])

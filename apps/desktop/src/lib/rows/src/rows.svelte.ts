@@ -14,7 +14,7 @@ const store = new RowsStore({
 })
 links.hearShown((root) => store.shown(root))
 links.hearOwn((root, note, was, cause) => store.changedHere(root, note, was, cause))
-links.hearMoves((from, to, own) => store.moving(from, to, own))
+links.hearMoves((from, to, own, folder) => store.moving(from, to, own, folder))
 workspace.itemMeta.hear((path) => store.described(path))
 $effect.root(() => {
   $effect(() => {

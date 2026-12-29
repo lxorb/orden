@@ -115,7 +115,7 @@ export class RowsStore {
     const change = { root: held.root, path: note.path, removed: was === null ? [] : known, from, cause }
     this.own?.({ ...change, added: this.rowsIn(held, note, from) })
   }
-  moving(from: string, to: string, own: Pick<OwnChange, 'cause'> | null): boolean {
+  moving(from: string, to: string, own: Pick<OwnChange, 'cause'> | null, folder: boolean): boolean {
     const space = this.spaces.get(pathKey(from))
     if (space) {
       this.spaces.delete(pathKey(from))
@@ -126,7 +126,8 @@ export class RowsStore {
     const at = was && within(was.root, from, was.root)
     const into = now && within(now.root, to, now.root)
     if (!was || !now || at === null || into === null) return false
-    const moved = [...was.files.values()].flatMap(({ note, rows }) => {
+    const under = folder ? [...was.files.values()] : [was.files.get(pathKey(at, was.root)) ?? []].flat()
+    const moved = under.flatMap(({ note, rows }) => {
       const rest = within(at, note.path, was.root)
       const path = rest ? `${into}/${rest}` : into
       return rest === null || !path || !isMarkdownPath(path) ? [] : [{ note, rows, path }]
