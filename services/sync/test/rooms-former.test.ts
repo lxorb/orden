@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { call, signIn, type TestEnv, testEnv } from './harness'
-import { type FakeSocket, join, say } from './room'
+import { FakeSocket, join, say } from './room'
 import { type Live, live } from './sync2'
 
 let env: TestEnv
@@ -92,6 +92,40 @@ describe('an app on the first way of syncing, whose note begins a new document',
     await rooms.settle()
     expect(await read(app.id)).toBe('theirs\none\ntwo\nthree\nmine\nand more\n')
     expect(paths()).toEqual([{ path: 'Plan.md' }])
+  })
+  test('has it where the note began a second new document meanwhile', async () => {
+    const app = await opened('Plan.md', 'one\n')
+    await prepare()
+    asleep(app.id)
+    await tells(app, typed(app, 4, 'woke it\n'))
+    await rooms.settle()
+    env.db.prepare('update notes set epoch = 2, epoch_base = hash where id = ?').run(app.id)
+    await rooms
+      .of(app.id)
+      .room.enter(
+        new FakeSocket() as unknown as WebSocket,
+        { noteId: app.id, spaceId: space, kind: 'words' },
+        { writes: true, who: '', epoch: 2 },
+      )
+    await tells(app, typed(app, 12, 'under way\n'))
+    await rooms.settle()
+    expect(await read(app.id)).toBe('one\nwoke it\nunder way\n')
+  })
+  test('ticks a box once where two of them tick it', async () => {
+    const one = await opened('List.md', '- [ ] milk\n')
+    const two = await joined(one.id)
+    await prepare()
+    asleep(one.id)
+    const tick = ({ doc }: App) =>
+      changed(doc, () => {
+        doc.getText(TEXT).delete(3, 1)
+        doc.getText(TEXT).insert(3, 'x')
+      })
+    const ticks = [tick(one), tick(two)] as const
+    await tells(one, ticks[0])
+    await tells(two, ticks[1])
+    await rooms.settle()
+    expect(await read(one.id)).toBe('- [x] milk\n')
   })
   test('has what it drew', async () => {
     const card = (id: string) => ({ id, type: 'text' as const, text: id, x: 0, y: 0, width: 90, height: 40 })

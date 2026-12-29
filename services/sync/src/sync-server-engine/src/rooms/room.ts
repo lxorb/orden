@@ -416,7 +416,7 @@ export class NoteRoom implements DurableObject {
     if (!mayWrite(socket) && !onlyAsks(said)) return
     const former = this.former.get(socket)
     if (former) {
-      receive(said, former.doc, former.awareness, socket)
+      receive(said, former.doc, former.awareness, socket, { mayAnnounce: () => false })
       this.takeFormer(former, socket)
       return
     }
@@ -894,7 +894,7 @@ export class NoteRoom implements DurableObject {
           socket.send(epochFrame(epoch, base))
           socket.close(NEW_EPOCH, 'this note starts a new document')
         } else {
-          this.former.set(socket, former)
+          if (!this.former.has(socket)) this.former.set(socket, former)
           socket.close(REBUILT, 'this note starts a new document')
         }
       } catch {
