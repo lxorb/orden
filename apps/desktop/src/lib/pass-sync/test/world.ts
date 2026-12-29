@@ -34,7 +34,6 @@ interface TestEnv {
     exec(sql: string): void
     prepare(sql: string): { all(...args: unknown[]): unknown[]; get(...args: unknown[]): unknown }
   }
-  close(): void
 }
 interface Row {
   id: string

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import {
   call,
   chatsOn,
@@ -48,7 +48,6 @@ beforeEach(async () => {
   writer = await joined(env, owner, space, WRITER, 'write')
   reader = await joined(env, owner, space, READER, 'read')
 })
-afterEach(() => env.close())
 const view = (token: string, item = '') =>
   call<ShareView>(env, `/v1/spaces/${space}/share${item ? `?item=${item}` : ''}`, { token })
 const member = (shown: ShareView, email: string) => shown.members.find((one) => one.email === email)

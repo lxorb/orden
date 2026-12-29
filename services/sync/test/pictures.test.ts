@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { picturesOf } from '../src/sync-server/src/pictures'
 import { call, mail, signIn, type TestEnv, testEnv } from './harness'
 
@@ -104,7 +104,6 @@ describe('what a saved note writes down', () => {
     token = await signIn(env, 'a@b.dev')
     space = (await call(env, '/v1/spaces', { token, body: { name: 'Mine' } })).json.space.id
   })
-  afterEach(() => env.close())
   test('reads live HTML in a space nobody else is in', async () => {
     await call(env, `/v1/spaces/${space}/notes`, { token, body: { path: 'A.md', content: body } })
     expect(kept()).toEqual([{ hash: HASH }])

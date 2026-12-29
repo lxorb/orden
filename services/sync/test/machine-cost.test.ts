@@ -2,16 +2,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { spentOn } from '../src/sync-server-machines/src/machines/budget'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { Cloud } from './hetzner-cloud'
-import { doorway } from './machine-fakes'
+import { doorway, HETZNER } from './machine-fakes'
 
 const OWNER = 'owner@example.com'
 const ID = 'm_server'
-const HETZNER = {
-  HETZNER_TOKEN: 'hetzner-token',
-  MACHINE_TUNNEL_TOKEN: 'tunnel-token',
-  CF_ACCOUNT_ID: 'account',
-  CF_ZONE_ID: 'zone',
-}
 let env: TestEnv
 let door: ReturnType<typeof doorway>
 let cloud: Cloud
@@ -38,7 +32,6 @@ beforeEach(async () => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
-  env.close()
 })
 interface Shown {
   machine: { server: { type: string; made: boolean; price: number; hourly: number; spent: number | null } | null }

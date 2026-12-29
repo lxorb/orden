@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { feedbackMail, feedbackSubject } from '../src/sync-server-feedback/src/feedback'
 import { call, mail, signIn, type TestEnv, testEnv } from './harness'
 
@@ -20,7 +20,6 @@ let env: TestEnv
 beforeEach(() => {
   env = testEnv({ FEEDBACK_TO: OWNER })
 })
-afterEach(() => env.close())
 async function rows(): Promise<Row[]> {
   const read = await env.DB.prepare('select user_id, text, version, platform, log from feedback').all<Row>()
   return read.results
@@ -70,7 +69,6 @@ describe('a report', () => {
     const quiet = testEnv()
     const mailed = await mail(() => call(quiet, '/v1/feedback', { body: REPORT }))
     expect(mailed).not.toContain('Orden feedback')
-    quiet.close()
   })
 })
 describe('the mail', () => {

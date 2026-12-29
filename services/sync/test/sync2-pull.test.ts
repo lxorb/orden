@@ -14,10 +14,7 @@ beforeEach(async () => {
   token = await signIn(env, 'pull@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Pull' } })).json.space.id
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 async function made(path: string, content: string): Promise<string> {
   const answer = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   return answer.json.note.id

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { sweepUnused } from '../src/sync-server-engine/src/unused'
 import { keepVersionNow, versionKey } from '../src/sync-server/src/api'
 import { call, signIn, type TestEnv, testEnv } from './harness'
@@ -31,7 +31,6 @@ beforeEach(async () => {
   expect(up.status).toBe(201)
   env.db.prepare('insert into unused_blobs (user_id, hash, since) values (?, ?, 1)').run(owner, HASH)
 })
-afterEach(() => env.close())
 async function older(many: number, words: (at: number) => string): Promise<void> {
   const row = env.db.prepare('insert into note_versions (note_id, at, hash, size) values (?, ?, ?, 1)')
   for (let at = 0; at < many; at++) {

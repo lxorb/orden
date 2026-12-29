@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { call, joined, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
@@ -25,7 +25,6 @@ beforeEach(async () => {
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
   for (const path of ['A/A.md', 'A/B.md', 'A/C.md', 'page.md', 'plan.md']) await makeNote(path)
 })
-afterEach(() => env.close())
 describe('the notes a space lists as having their own link (lxorb/orden-issues#1924)', () => {
   test('hold a note shared to anyone with the link, to read or to write', async () => {
     await link(ids['A/A.md'] ?? '', 'read', 'open')

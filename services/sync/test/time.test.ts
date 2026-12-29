@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { MOST_TIME_ENTRIES, TIME_PAGE, type TimePage } from '@orden/sync-core'
 import { call, signIn, testEnv, type TestEnv } from './harness'
 
@@ -10,11 +10,21 @@ beforeEach(async () => {
   token = await signIn(env, 'a@b.dev')
   other = await signIn(env, 'c@d.dev')
 })
-afterEach(() => env.close())
 const read = (since = 0, as = token) => call<TimePage>(env, `/v2/time?since=${since}`, { token: as })
 const write = (changes: unknown[], as = token) =>
   call<{ cursor: number; error?: string }>(env, '/v2/time', { token: as, body: { changes } })
 const span = (id: string, start = 1) => ({ kind: 'span', id, value: { start, end: start + 60 } })
+function filled(many: number): string {
+  const { id } = env.db.prepare(`select id from users where email = 'a@b.dev'`).get() as { id: string }
+  env.db
+    .prepare(
+      `with recursive n(i) as (select 1 union all select i + 1 from n where i < ?)
+       insert into time_entries (user_id, kind, id, value, seq, at)
+       select ?, 'span', 'x' || i, '{}', i, 1 from n`,
+    )
+    .run(many, id)
+  return id
+}
 describe('the time an account keeps', () => {
   test('starts as nothing', async () => {
     expect((await read()).json).toEqual({ entries: [], cursor: 0, more: false })
@@ -75,54 +85,27 @@ describe('the time an account keeps', () => {
     expect((await read()).json.entries).toEqual([])
   })
   test('refuses more records than an account keeps, but not a change to one it has', async () => {
-    const user = env.db.prepare(`select id from users where email = 'a@b.dev'`).get() as {
-      id: string
-    }
-    env.db
-      .prepare(
-        `with recursive n(i) as (select 1 union all select i + 1 from n where i < ?)
-         insert into time_entries (user_id, kind, id, value, seq, at)
-         select ?, 'span', 'x' || i, '{}', i, 1 from n`,
-      )
-      .run(MOST_TIME_ENTRIES, user.id)
+    filled(MOST_TIME_ENTRIES)
     expect((await write([span('fresh')])).status).toBe(413)
     expect((await write([span('x7', 9)])).status).toBe(200)
   })
   test('lets no record past what it keeps when another arrives at the same moment', async () => {
-    const user = env.db.prepare(`select id from users where email = 'a@b.dev'`).get() as {
-      id: string
-    }
-    env.db
-      .prepare(
-        `with recursive n(i) as (select 1 union all select i + 1 from n where i < ?)
-         insert into time_entries (user_id, kind, id, value, seq, at)
-         select ?, 'span', 'x' || i, '{}', i, 1 from n`,
-      )
-      .run(MOST_TIME_ENTRIES - 1, user.id)
+    const user = filled(MOST_TIME_ENTRIES - 1)
     env.justBefore(/insert into time_cursor/, () => {
       env.db
         .prepare(
           `insert into time_entries (user_id, kind, id, value, seq, at)
            values (?, 'span', 'quicker', '{}', 0, 1)`,
         )
-        .run(user.id)
+        .run(user)
     })
     expect((await write([span('fresh'), span('fresh', 2)])).status).toBe(413)
-    expect(env.db.prepare('select count(*) as n from time_entries where user_id = ?').get(user.id)).toEqual({
+    expect(env.db.prepare('select count(*) as n from time_entries where user_id = ?').get(user)).toEqual({
       n: MOST_TIME_ENTRIES,
     })
   })
   test('counts a record sent twice in one request once', async () => {
-    const user = env.db.prepare(`select id from users where email = 'a@b.dev'`).get() as {
-      id: string
-    }
-    env.db
-      .prepare(
-        `with recursive n(i) as (select 1 union all select i + 1 from n where i < ?)
-         insert into time_entries (user_id, kind, id, value, seq, at)
-         select ?, 'span', 'x' || i, '{}', i, 1 from n`,
-      )
-      .run(MOST_TIME_ENTRIES - 1, user.id)
+    filled(MOST_TIME_ENTRIES - 1)
     expect((await write([span('fresh'), span('fresh', 2)])).status).toBe(200)
   })
   test('asks to be signed in', async () => {

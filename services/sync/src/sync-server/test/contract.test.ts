@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { chunks, cleanPersonName, isEmail, normaliseEmail } from '../src/api'
 import { hooks, wire } from '../src/hooks'
 import { type TestEnv, testEnv } from './fakes'
@@ -7,7 +7,6 @@ let env: TestEnv
 beforeEach(() => {
   env = testEnv()
 })
-afterEach(() => env.close())
 describe('helpers', () => {
   test('addresses compare without case or spaces around them, names lose control characters', () => {
     expect(normaliseEmail('  One@Example.COM ')).toBe('one@example.com')

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { indexed } from '@orden/scan/indexed'
 import { parseQuery } from '@orden/scan/search/query'
 import { indexAnswerOf, searchAnswerOf, type SearchRequest } from '@orden/scan/wire'
@@ -14,7 +14,6 @@ beforeEach(async () => {
   token = await signIn(env, 'reading@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Reading' } })).json.space.id
 })
-afterEach(() => env.close())
 async function made(path: string, content: string): Promise<string> {
   const answer = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   if (answer.status !== 201) throw new Error(`${path}: ${answer.text}`)

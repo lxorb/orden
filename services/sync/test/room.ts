@@ -1,14 +1,8 @@
 import type { RoomKind } from '../src/sync-server-engine/src/rooms/kind'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
 import type { Env } from '../src/sync-server/src/types'
+import { Pair } from './pair'
 
-class Pair {
-  constructor(
-    readonly request: string,
-    readonly response: string,
-  ) {}
-}
-Object.assign(globalThis, { WebSocketRequestResponsePair: Pair })
 export class FakeSocket {
   readonly sent: Uint8Array[] = []
   closed = false

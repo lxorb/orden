@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import {
   call,
   invitation,
@@ -42,7 +42,6 @@ beforeEach(async () => {
   space = await makeSpace(SHARED)
   note = await makeNote('plan.md', '# Plan\n')
 })
-afterEach(() => env.close())
 async function shareLink(role: Given, mode: 'open' | 'approval', item = note): Promise<string> {
   const { json } = await ask<ShareView>(owner, 'PUT', `/share/link${item && `?item=${item}`}`, { role, mode })
   const found = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')

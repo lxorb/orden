@@ -2,14 +2,17 @@ import { DatabaseSync } from 'node:sqlite'
 import type { ServerFrame } from '@orden/chats/wire'
 import { ChatLog, type Person } from '../src/sync-server-chats/src/chats/log'
 import type { Env } from '../src/sync-server/src/types'
+import { Pair } from './pair'
 
-class Pair {
-  constructor(
-    readonly request: string,
-    readonly response: string,
-  ) {}
-}
-Object.assign(globalThis, { WebSocketRequestResponsePair: Pair })
+let counter = 0
+export const id = (prefix = 'ev') => `${prefix}${String(++counter).padStart(8, '0')}`
+export const postOf = (body: string, extra: Record<string, unknown> = {}) => ({
+  kind: 'post',
+  id: id(),
+  message: id('msg'),
+  body,
+  ...extra,
+})
 class Cursor<T> {
   constructor(private readonly rows: T[]) {}
   toArray(): T[] {

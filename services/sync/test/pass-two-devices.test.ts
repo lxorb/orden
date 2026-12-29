@@ -87,7 +87,6 @@ async function begun(): Promise<void> {
   account = (env.db.prepare('select id from users where email = ?').get(EMAIL) as { id: string }).id
 }
 beforeEach(begun)
-afterEach(() => env.close())
 afterEach(() => vi.useRealTimers())
 function worker(request: Request): Promise<Response> {
   return Promise.resolve(app.fetch(request, env))
@@ -352,7 +351,6 @@ describe('Pass on two devices of one account', () => {
       let said = 'cut'
       let at = 0
       for (; said === 'cut'; at++) {
-        env.close()
         await begun()
         const { a, b, id } = await twoDevices()
         const home = a.vaultNamed('Personal').id

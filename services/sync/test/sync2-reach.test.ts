@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { hash32, type Op, type OpContext, type TreeEntry } from '@orden/sync-core'
 import { type ByPath, creatingAt, movingTo } from '../src/sync-server-engine/src/sync2/ops'
 import { changeTree, reachOf, readReach, readTree, type Tree } from '../src/sync-server-engine/src/sync2/tree'
@@ -13,7 +13,6 @@ beforeEach(async () => {
   const token = await signIn(env, 'reach@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Reach' } })).json.space.id
 })
-afterEach(() => env.close())
 const NAMES = ['a.md', 'A.md', 'a 2.md', 'b.md', 'Plan.md', 'x/y.md', `${'l'.repeat(250)}.md`]
 const FOLDERS = ['F', 'f', 'G', 'F 2', 'Ω', 'd'.repeat(253)]
 class Dice {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { mailer, sender } from '../src/sync-server/src/email'
 import type { EmailSender, Env } from '../src/sync-server/src/types'
+import { logged } from './harness'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -18,14 +19,6 @@ function binding(answer: () => Promise<{ messageId?: string }>) {
     },
   }
   return { email, handed }
-}
-async function logged(work: () => Promise<unknown>): Promise<string[]> {
-  const lines: string[] = []
-  vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
-    lines.push(String(line))
-  })
-  await work()
-  return lines
 }
 describe('which way a message goes', () => {
   test('to the log, without a binding', async () => {

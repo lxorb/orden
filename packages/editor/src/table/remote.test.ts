@@ -2,26 +2,17 @@
 import { forceParsing } from '@codemirror/language'
 import { StateEffect } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { createEditor } from '../editor'
 import { SharedDoc, undoEdit } from '../shared'
 import { selectIn, selectionIn } from './caret'
 import { flushTableEdits, tableMenuAt } from './widget'
+import { cellsTakeFocus, keptViews } from '../../test/views'
 
 const TABLE = 'words\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nend'
 const TYPED = 'words\n\n| a   | b   |\n| --- | --- |\n| 1x  | 2   |\n\nend'
-const open: EditorView[] = []
-beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-  HTMLTableCellElement.prototype.focus = function (this: HTMLTableCellElement, options) {
-    this.tabIndex = 0
-    HTMLElement.prototype.focus.call(this, options)
-  }
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
+beforeAll(cellsTakeFocus)
 function note(shared?: SharedDoc): EditorView {
   const view = createEditor({
     parent: document.body,

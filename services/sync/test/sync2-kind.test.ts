@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { type Canvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
 import { type PullResponse, type PushResponse, seedPlane, seedUpdate } from '@orden/sync-core'
 import { subprotocol, TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
-import { call, revOf, type RpcView, signIn, type TestEnv, testEnv } from './harness'
+import { call, revOf, signIn, type TestEnv, testEnv, rpc } from './harness'
 import { doorway, join } from './room'
 import { framed, type Live, live } from './sync2'
 
@@ -19,7 +19,6 @@ beforeEach(async () => {
   token = await signIn(env, 'kinds@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Kinds' } })).json.space.id
 })
-afterEach(() => env.close())
 async function made(path: string, content: string): Promise<string> {
   const answer = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   return answer.json.note.id
@@ -249,21 +248,13 @@ describe('a canvas renamed to a note, written as prose', () => {
   test('refuses the connector writing prose into it, and says why', async () => {
     const id = await renamedBoard(false)
     const mcp = await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })
-    const written = await call<RpcView>(env, '/mcp', {
-      token: mcp.json.token,
-      body: {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: {
-          name: 'write_note',
-          arguments: {
-            space: 'Kinds',
-            path: 'Board.md',
-            content: '# Board\n\nprose\n',
-            if_rev: revOf(await body(id)),
-          },
-        },
+    const written = await rpc(env, mcp.json.token, 'tools/call', {
+      name: 'write_note',
+      arguments: {
+        space: 'Kinds',
+        path: 'Board.md',
+        content: '# Board\n\nprose\n',
+        if_rev: revOf(await body(id)),
       },
     })
     expect(written.json.result.content[0]?.text).toMatch(/canvas/)
@@ -288,21 +279,13 @@ describe('a canvas written with something that is not one', () => {
     await made('Board.canvas', writeCanvas(CARD))
     await prepare()
     const mcp = await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })
-    const written = await call<RpcView>(env, '/mcp', {
-      token: mcp.json.token,
-      body: {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: {
-          name: 'write_note',
-          arguments: {
-            space: 'Kinds',
-            path: 'Board.canvas',
-            content: 'prose\n',
-            if_rev: revOf(writeCanvas(CARD)),
-          },
-        },
+    const written = await rpc(env, mcp.json.token, 'tools/call', {
+      name: 'write_note',
+      arguments: {
+        space: 'Kinds',
+        path: 'Board.canvas',
+        content: 'prose\n',
+        if_rev: revOf(writeCanvas(CARD)),
       },
     })
     const said = written.json.result.content[0]?.text ?? ''

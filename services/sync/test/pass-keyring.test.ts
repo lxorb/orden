@@ -1,5 +1,5 @@
 import { MOST_KEYRING_BYTES } from '@orden/pass/wire'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { call, type TestEnv, testEnv } from './harness'
 import { aKeyring, pass, passCall, type Person, person, sealed } from './pass-fakes'
 
@@ -11,7 +11,6 @@ beforeEach(async () => {
   ada = await person(env, 'ada@example.com')
   api = pass(env)
 })
-afterEach(() => env.close())
 describe('a keyring', () => {
   test('is made at revision 0 and comes back in the changes', async () => {
     const keyring = aKeyring(5)

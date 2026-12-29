@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect } from 'vitest'
+import { beforeEach, expect } from 'vitest'
 import app from '../src'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { type Live, live } from './sync2'
@@ -74,22 +74,25 @@ export function engineSpace() {
     at.token = await signIn(at.env, 'pictures@example.com')
     at.space = (await call(at.env, '/v1/spaces', { token: at.token, body: { name: 'Pictures' } })).json.space.id
   })
-  afterEach(() => at.env.close())
   async function device(
     name: string,
     files: Record<string, string | Uint8Array> = {},
-    as = { token: at.token, role: 'owner' },
+    {
+      token = at.token,
+      role = 'owner',
+      fetch = async (request: Request): Promise<Response> => await app.fetch(request, at.env),
+    } = {},
   ): Promise<Device> {
     const made = await (
       await kit()
     ).testDevice({
-      fetch: async (request) => await app.fetch(request, at.env),
-      token: as.token,
+      fetch,
+      token,
       name,
       files,
     })
     const core = made.engine.core
-    core.addSpace(at.space, made.root, as.role)
+    core.addSpace(at.space, made.root, role)
     await core.commit()
     expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     await at.rooms.settle()

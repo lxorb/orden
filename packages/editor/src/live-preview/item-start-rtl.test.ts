@@ -3,16 +3,15 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
 import { standardKeymap } from '@codemirror/commands'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import '@orden/markdown/eager'
 import { parsed } from '../../test/parsed'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
 import { leftToRightLines } from '../modes'
 import { livePreview } from '.'
+import { keptViews } from '../../test/views'
 
 beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
   const computed = window.getComputedStyle.bind(window)
   window.getComputedStyle = (element: Element, pseudo?: string | null) => {
     const style = computed(element, pseudo)
@@ -23,10 +22,7 @@ beforeAll(() => {
     })
   }
 })
-const open: EditorView[] = []
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function viewOf(doc: string, cursor: number) {
   const state = parsed(
     EditorState.create({

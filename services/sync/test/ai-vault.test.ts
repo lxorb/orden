@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { hubs } from './hub-fakes'
 
@@ -16,9 +16,6 @@ describe('the AI accounts of an account', () => {
     running = hubs(env)
     env.HUB = running.HUB
     token = await signIn(env, 'vault@example.com')
-  })
-  afterEach(() => {
-    env.close()
   })
   const read = (as = token) => call<Read>(env, '/v2/ai/accounts', { token: as })
   const write = (rev: number, contents: string, as = token) =>
@@ -77,6 +74,5 @@ describe('the AI accounts of an account', () => {
     const bare = testEnv()
     const signed = await signIn(bare, 'vault@example.com')
     expect((await call(bare, '/v2/ai/accounts', { token: signed })).status).toBe(503)
-    bare.close()
   })
 })

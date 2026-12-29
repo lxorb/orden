@@ -1,23 +1,17 @@
 // @vitest-environment jsdom
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
 import '@orden/markdown/eager'
 import { tableCell } from '../test/cells'
 import { parsed } from '../test/parsed'
-import { noRects } from '../test/views'
+import { keptViews } from '../test/views'
 import { insertLink } from './commands'
 import { loadCompletion } from './modes'
 import { editorState } from './editor'
 import { linkedPaste } from './paste-link'
 
-const open: EditorView[] = []
-beforeAll(async () => {
-  noRects()
-  await loadCompletion()
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
+beforeAll(() => loadCompletion())
 function editor(doc: string, openLink: (href: string) => void = () => undefined, anchor = doc.length) {
   const view = new EditorView({
     state: parsed(editorState({ doc, selection: { anchor }, openLink })),

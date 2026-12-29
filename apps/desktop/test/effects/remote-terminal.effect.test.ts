@@ -1,45 +1,20 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { idle } from './settle'
 import { titling, typing, written } from './terminal'
+import { answering, asked, connected, place, prints, said, spawns } from './terminal-machine'
 
-const asked: { command: string; args: Record<string, unknown> }[] = []
 let refuse = false
 let front: string | null = null
 let reached: Record<string, unknown> | null = null
-vi.mock('../../src/lib/platform/src/tauri', () => ({
-  isDesktop: true,
-  isNative: true,
-  platform: () => 'windows',
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
-    asked.push({ command, args })
-    if (command === 'terminal_shells') return Promise.resolve([{ id: 'pwsh', name: 'PowerShell' }])
-    if (command === 'remote_hosts') {
-      return Promise.resolve({
-        config: [{ id: 'pi', also: [], hostname: '10.0.0.5' }],
-        kept: { own: [], about: { pi: { colour: '4' } }, order: [], groups: [] },
-        file: null,
-      })
-    }
-    if (command === 'remote_keep') return Promise.resolve(args.kept)
-    if (command === 'pty_program') return Promise.resolve(front)
-    if (command === 'pty_ssh') return Promise.resolve(reached)
-    if (command === 'pty_spawn') {
-      return refuse ? Promise.reject(new Error('no ssh on this machine')) : Promise.resolve({ pid: 1 })
-    }
-    return Promise.resolve(null)
+answering({
+  pty_program: () => front,
+  pty_ssh: () => reached,
+  pty_spawn: () => {
+    if (refuse) throw new Error('no ssh on this machine')
+    return { pid: 1 }
   },
-}))
-const channels: { onmessage: ((message: unknown) => void) | null }[] = []
-vi.mock('../../src/lib/crate/src/native', () => ({
-  Channel: class {
-    onmessage: ((message: unknown) => void) | null = null
-    constructor() {
-      channels.push(this)
-    }
-  },
-  invoke: () => Promise.resolve(null),
-}))
+})
 const { NoteDoc, Tab } = await import('../../src/lib/documents/src/api')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { readSpec, writeSpec } = await import('../../src/lib/terminal/src/spec')
@@ -49,39 +24,13 @@ const { shells } = await import('../../src/lib/terminal/src/shells.svelte')
 const { renameTerminal } = await import('../../src/lib/terminal/src/rename')
 const { setTerminalIcon } = await import('../../src/lib/terminal/src/api')
 const TerminalTab = (await import('../../src/lib/terminal/src/TerminalTab.svelte')).default
-const spawns = () => asked.filter((one) => one.command === 'pty_spawn')
-let place: HTMLElement
 beforeEach(() => {
-  asked.length = 0
-  written.length = 0
   refuse = false
   front = null
   reached = null
   shells.setRestoring(false)
-  workspace.panes.collapse()
-  workspace.tabs = []
-  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: 'C:\\work' }])
-  workspace.activeSpaceId = 's'
-  place = document.createElement('div')
-  document.body.append(place)
 })
-afterEach(() => {
-  vi.restoreAllMocks()
-  workspace.tabs = []
-  flushSync()
-  place.remove()
-})
-async function connected() {
-  await openRemote('pi')
-  const tab = workspace.tabs.at(-1)
-  if (!tab) throw new Error('no tab')
-  await sessionOf(tab).attach(place, false)
-  await vi.waitFor(() => expect(spawns()).toHaveLength(1))
-  return tab
-}
-const exits = (code: number) => channels.at(-1)?.onmessage?.({ exit: code })
-const prints = (text: string) =>
-  channels.at(-1)?.onmessage?.(Uint8Array.from(text, (char) => char.charCodeAt(0)).buffer)
+const exits = (code: number) => said({ exit: code })
 function later(by: number) {
   const now = Date.now()
   vi.spyOn(Date, 'now').mockReturnValue(now + by)
@@ -145,7 +94,7 @@ test('the Enter of a line being typed as the connection drops does not connect a
 test('a shell here that ended puts up Restart in the same place, and a watched one gets its keys back', async () => {
   const tab = await local()
   const surface = mount(TerminalTab, { target: place, props: { tab, focused: false } })
-  channels.at(-1)?.onmessage?.({ writer: false })
+  said({ writer: false })
   exits(1)
   flushSync()
   const button = () => place.querySelector<HTMLButtonElement>('.status .orden-button')
@@ -318,7 +267,7 @@ test('the prompt of the other machine landing while it is asked does not stop it
   reached = { hostname: 'pi', user: null, port: null }
   typing('ssh pi\r')
   await vi.waitFor(() => expect(asked.some((one) => one.command === 'pty_ssh')).toBe(true))
-  channels.at(-1)?.onmessage?.(new TextEncoder().encode('\x1b]133;A\x07pi$ ').buffer)
+  prints('\x1b]133;A\x07pi$ ')
   await vi.waitFor(() => expect(readSpec(tab.doc)?.shell).toBe('ssh:pi'))
 })
 test('an address looked up once is looked up again the next time ssh starts', async () => {

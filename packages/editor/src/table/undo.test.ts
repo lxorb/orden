@@ -2,25 +2,16 @@
 import { forceParsing } from '@codemirror/language'
 import type { StateEffectType, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import { carryIntoEditors, createEditor } from '../editor'
 import { SharedDoc, undoEdit } from '../shared'
 import { insertTableToEdit } from './keymap'
+import { cellsTakeFocus, keptViews } from '../../test/views'
 
-beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-  HTMLTableCellElement.prototype.focus = function (this: HTMLTableCellElement, options) {
-    this.tabIndex = 0
-    HTMLElement.prototype.focus.call(this, options)
-  }
-})
-const open: EditorView[] = []
+beforeAll(cellsTakeFocus)
+const open = keptViews()
 const seen: Transaction[] = []
 carryIntoEditors(EditorView.updateListener.of((update) => seen.push(...update.transactions)))
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
 const TABLE = '| a |\n| --- |\n| 1 |\n\nend'
 function note(on: { shared?: SharedDoc } = {}): EditorView {
   const view = createEditor({

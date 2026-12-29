@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { subprotocol } from '@orden/rooms'
 import { QUOTA } from '../src/sync-server/src/storage'
 import { spacesFor } from '../src/sync-server-machines/src/mcp/tools'
@@ -59,7 +59,6 @@ async function begin(over: Parameters<typeof testEnv>[0] = {}) {
   canvas = await makeNote('plans/board.canvas', '{"nodes":[]}')
 }
 beforeEach(() => begin())
-afterEach(() => env.close())
 describe('a share about one file', () => {
   test('is a membership that says which file it is about, and leaves the space shared with nobody', async () => {
     await given(FRIEND, 'write')
@@ -146,7 +145,6 @@ describe('somebody who was handed one file', () => {
 })
 test('the room door opens the shared file to the person handed it, and no other file, at the stronger of two roles', async () => {
   const door = doorway()
-  env.close()
   await begin({ ROOMS: door.ROOMS })
   const enter = (token: string, id: string) =>
     call(env, `/rooms/${id}`, { headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(token) } })

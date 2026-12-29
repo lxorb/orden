@@ -1,15 +1,10 @@
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll } from 'vitest'
 import { editorState, type StateOptions } from '../src/editor'
 import { parsed } from './parsed'
 import './table-loaded'
-import { noRects } from './views'
+import { keptViews } from './views'
 
-const open: EditorView[] = []
-beforeAll(noRects)
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 export function tableCell(source: string, options: Partial<StateOptions> = {}, below = ''): HTMLElement {
   const doc = `intro\n\n| name | note |\n| - | - |\n| ${source} | plain |\n\n${below}\nend\n`
   const view = new EditorView({

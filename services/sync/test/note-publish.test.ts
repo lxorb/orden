@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { folded, type NoteEvent } from '../src/sync-server-engine/src/activity'
 import { sharesAlone, slugFor } from '../src/sync-server-engine/src/spaces/published'
 import { call, joined, type Reply, signIn, testEnv, type TestEnv } from './harness'
@@ -34,7 +34,6 @@ beforeEach(async () => {
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Trips' } })).json.space.id
   note = await made('Trip to Lisbon.md')
 })
-afterEach(() => env.close())
 describe('publishing one note (#2624)', () => {
   test('is nothing until asked, then a page under orden.so/p with a slug of its title', async () => {
     expect((await state(note)).json).toEqual({ published: null })

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { readSpaceFiles } from '../src/sync-server-engine/src/spaces/files'
 import { call, file, joined, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 
@@ -14,7 +14,6 @@ beforeEach(async () => {
   const created = await call(env, '/v1/spaces', { token, body: { name: 'Field notes' } })
   space = created.json.space.id
 })
-afterEach(() => env.close())
 function upload(hash: string, type = 'application/pdf') {
   return call(env, `/v1/blobs/${hash}`, {
     method: 'PUT',

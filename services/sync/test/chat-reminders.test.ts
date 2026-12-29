@@ -73,7 +73,6 @@ describe('a chat reminder', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
-    env.close()
   })
   test('is kept for its setter alone, whose devices hear of every change, and listed until cancelled', async () => {
     const id = reminderId()

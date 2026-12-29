@@ -2,11 +2,12 @@
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { parseWikilink } from '@orden/markdown/links'
-import { afterEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { WebEmbedWidget } from '../src/live-preview/web'
 import type { LinkSpan } from '../src/wikilink/at'
 import { embedWidget } from '../src/wikilink/embed'
 import { type PlacedIndex, noteIndex } from '../src/wikilink/notes'
+import { keptViews } from './views'
 
 const SPACE: PlacedIndex = {
   notes: [{ path: 'Other.md', name: 'Other', headings: [], blocks: [], aliases: [] }],
@@ -16,10 +17,7 @@ const SPACE: PlacedIndex = {
   read: () => Promise.resolve('Other words.'),
   render: (source) => Promise.resolve(source),
 }
-const open: EditorView[] = []
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function viewOf(): EditorView {
   const view = new EditorView({
     state: EditorState.create({ extensions: [noteIndex.of(SPACE)] }),

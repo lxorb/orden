@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { OpsResponse } from '@orden/sync-core'
 import { sweepLeftovers } from '../src/sync-server-engine/src/api'
 import { QUOTA } from '../src/sync-server/src/storage'
@@ -15,7 +15,6 @@ beforeEach(async () => {
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Files' } })).json.space.id
   await call(env, `/v2/spaces/${space}/prepare`, { token, method: 'POST' })
 })
-afterEach(() => env.close())
 async function hashOf(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')

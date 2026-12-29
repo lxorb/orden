@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import '../src/wiring'
 import { erased, finishErasing } from '../src/sync-server-engine/src/erase'
 import { eraseNow, type TestEnv, testEnv } from './harness'
@@ -38,7 +38,6 @@ describe('the list of what is erased', () => {
   beforeEach(() => {
     env = testEnv()
   })
-  afterEach(() => env.close())
   test('names every table the schema has, or says why a table holds nothing', () => {
     const erasedTables = new Set(erased().map(([table]) => table))
     const unaccounted = tables(env.db).filter((table) => !erasedTables.has(table) && !(table in HOLDS_NOTHING))
@@ -335,7 +334,6 @@ describe('deleting one of two accounts', () => {
     await env.NOTES.put(`versions/${SHARED_VERSION}`, 'abc')
     await env.NOTES.put(`blobs/${SHARED_BLOB}`, new Uint8Array([1]))
   })
-  afterEach(() => env.close())
   test('leaves no row anywhere that names it', async () => {
     await eraseNow(env, LEAVING)
     const left = everyRow(env.db).filter(({ row }) => naming(LEAVING)(row))

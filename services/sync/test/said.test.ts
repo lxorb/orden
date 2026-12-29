@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { sha256 } from '../src/sync-server/src/crypto'
 import { MOST_ASKED } from '../src/sync-server-engine/src/notes'
 import { call, signIn, type TestEnv, testEnv } from './harness'
@@ -33,7 +33,6 @@ beforeEach(async () => {
   await writes('two', 1)
   await writes('three', 2)
 })
-afterEach(() => env.close())
 describe('which copies a note once said', () => {
   test('names an older version and the words it says now', async () => {
     const asked = await call<Said>(env, '/v1/notes/said', {

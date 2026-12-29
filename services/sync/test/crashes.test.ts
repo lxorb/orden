@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { scriptFrames, titleOf, type CrashReport } from '../src/sync-server-feedback/src/crash-shape'
 import { sweepCrashes } from '../src/sync-server-feedback/src/crashes'
 import { call, signIn, type TestEnv, testEnv } from './harness'
@@ -9,7 +9,6 @@ let next = 0
 beforeEach(() => {
   env = testEnv({ CRASH_READER_TOKEN: READER })
 })
-afterEach(() => env.close())
 function idOf(seed: number): string {
   return seed.toString(16).padStart(32, '0')
 }
@@ -266,7 +265,6 @@ describe('reading the reports', () => {
       headers: { authorization: 'Bearer anything' },
     })
     expect(answer.status).toBe(404)
-    bare.close()
   })
   test('lists groups, the reports of one, and a whole report', async () => {
     await send(freeze())

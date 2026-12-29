@@ -6,24 +6,20 @@ import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { carryIntoEditors, createEditor } from '../editor'
 import { SharedDoc, undoEdit } from '../shared'
 import { selectIn } from './caret'
+import { keptViews } from '../../test/views'
 
 const focused: (FocusOptions | undefined)[] = []
 beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
   HTMLTableCellElement.prototype.focus = function (this: HTMLTableCellElement, options) {
     focused.push(options)
     this.tabIndex = 0
     HTMLElement.prototype.focus.call(this, options)
   }
 })
-const open: EditorView[] = []
+const open = keptViews()
 const seen: Transaction[] = []
 carryIntoEditors(EditorView.updateListener.of((update) => seen.push(...update.transactions)))
-afterEach(() => {
-  vi.restoreAllMocks()
-  for (const view of open.splice(0)) view.destroy()
-})
+afterEach(() => vi.restoreAllMocks())
 const DOC = `# Gym\n\n${Array.from({ length: 8 }, (_, n) => `set ${n}`).join('\n\n')}\n\n| day | lift |\n| --- | --- |\n| mon | 2 |\n| tue | 3 |\n\nend`
 const scroll = (EditorView.scrollIntoView(0) as unknown as { type: StateEffectType<unknown> }).type
 function typing(shared?: SharedDoc): { view: EditorView; cell: HTMLElement; scrolled: number[] } {

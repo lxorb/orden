@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import { encodeTarget } from '@orden/markdown/links'
 import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
@@ -114,7 +114,6 @@ beforeEach(async () => {
     stranger: await signIn(env, 'stranger@example.com'),
   }
 })
-afterEach(() => env.close())
 const asset = (name: 'shown' | 'hidden' | 'sibling') => `assets/${kept(name).name}`
 const hidden = () => `../${asset('hidden')}`
 const takeBack = () => ask(owner, 'DELETE', `/v1/spaces/${space}/share/members/${FRIEND}?item=${at(ROOT)}`)

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { ensureSyntaxTree, foldEffect, unfoldEffect } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import '@orden/markdown/eager'
 import { createEditor } from '../editor'
+import { keptViews } from '../../test/views'
 
 const NOTE = [
   'first words',
@@ -36,14 +37,7 @@ const NOTE = [
   'last words',
   '',
 ].join('\n')
-const open: EditorView[] = []
-beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function shown(): EditorView {
   const view = createEditor({ parent: document.body, doc: NOTE })
   open.push(view)

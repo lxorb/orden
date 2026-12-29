@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { guestMayReach } from '../src/sync-server/src/guests'
 import { sweepPassLinks } from '../src/sync-server-pass/src'
 import { programMayReach } from '../src/sync-server/src/programs'
@@ -17,7 +17,6 @@ beforeEach(async () => {
   bob = await person(env, 'bob@example.com')
   api = pass(env)
 })
-afterEach(() => env.close())
 const PATHS: readonly (readonly [string, string])[] = [
   ['GET', '/v2/pass/changes'],
   ['PUT', '/v2/pass/keyring'],

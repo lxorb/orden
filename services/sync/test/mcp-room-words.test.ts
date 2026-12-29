@@ -1,9 +1,9 @@
 import { receive, syncStep1, TEXT } from '@orden/rooms'
 import { seedUpdate, type PushResponse } from '@orden/sync-core'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { call, revOf, type RpcView, signIn, type TestEnv, testEnv } from './harness'
+import { call, revOf, signIn, type TestEnv, testEnv, rpc } from './harness'
 import { join, say } from './room'
 import { framed, type Live, live } from './sync2'
 
@@ -20,7 +20,6 @@ beforeEach(async () => {
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Rooms' } })).json.space.id
   connector = (await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })).json.token
 })
-afterEach(() => env.close())
 async function made(path: string, content: string): Promise<string> {
   const answer = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   const id: string = answer.json.note.id
@@ -28,15 +27,7 @@ async function made(path: string, content: string): Promise<string> {
 }
 const prepare = () => call(env, `/v2/spaces/${space}/prepare`, { token, method: 'POST' })
 async function said(name: string, args: Record<string, unknown>): Promise<string[]> {
-  const answer = await call<RpcView>(env, '/mcp', {
-    token: connector,
-    body: {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: { name, arguments: { space: 'Rooms', ...args } },
-    },
-  })
+  const answer = await rpc(env, connector, 'tools/call', { name, arguments: { space: 'Rooms', ...args } })
   return answer.json.result.content.map((one) => one.text)
 }
 const tool = async (name: string, args: Record<string, unknown>) => (await said(name, args))[0] ?? ''

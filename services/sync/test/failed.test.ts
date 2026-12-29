@@ -1,23 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EmailSender } from '../src/sync-server/src/types'
-import { call, signIn, testEnv, type TestEnv } from './harness'
+import { call, signIn, testEnv, type TestEnv, logged } from './harness'
 
 let env: TestEnv
 beforeEach(() => {
   env = testEnv()
 })
-afterEach(() => {
-  env.close()
-  vi.restoreAllMocks()
-})
-async function logged(work: () => Promise<unknown>): Promise<string[]> {
-  const lines: string[] = []
-  vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
-    lines.push(String(line))
-  })
-  await work()
-  return lines
-}
+afterEach(() => vi.restoreAllMocks())
 function breakTheStore(): void {
   env.db.exec('drop table spaces')
 }
@@ -64,7 +53,6 @@ describe('what is never written down', () => {
     const refusing: EmailSender = {
       send: () => Promise.reject(new Error('550 no mailbox for someone@example.com')),
     }
-    env.close()
     env = testEnv({ MAIL_FROM: 'Orden <nib@nibeditor.com>', EMAIL: refusing })
     const lines = await logged(() => call(env, '/v1/auth/code', { body: { email: 'someone@example.com' } }))
     expect(lines).toHaveLength(1)

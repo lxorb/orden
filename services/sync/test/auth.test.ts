@@ -7,10 +7,7 @@ let env: TestEnv
 beforeEach(() => {
   env = testEnv()
 })
-afterEach(() => {
-  env.close()
-  vi.restoreAllMocks()
-})
+afterEach(() => vi.restoreAllMocks())
 const ask = (email: unknown) => call(env, '/v1/auth/code', { body: { email } })
 const verify = (email: string, code: unknown, headers: Record<string, string> = {}) =>
   call(env, '/v1/auth/verify', { body: { email, code }, headers })
@@ -36,7 +33,6 @@ describe('requesting a code', () => {
 })
 describe('a provider that will not take the message', () => {
   function refusing(send: EmailSender['send']): void {
-    env.close()
     env = testEnv({ MAIL_FROM: 'Orden <nib@nibeditor.com>', EMAIL: { send } })
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
   }

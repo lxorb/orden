@@ -105,7 +105,6 @@ describe('the routes', () => {
     member = await joined(env, owner, space, MEMBER)
     other = await joined(env, owner, space, 'other@example.com')
   })
-  afterEach(() => env.close())
   test('a profile is written and read back with the account, and pronouns are kept nowhere', async () => {
     const changed = await write(member, {
       bio: 'Thesis on sparse solvers.',
@@ -330,10 +329,7 @@ describe('presence, kept by the hub', () => {
     env = testEnv()
     env.db.prepare('insert into users (id, email, created_at) values (?, ?, 1)').run(USER, 'p@q.r')
   })
-  afterEach(() => {
-    vi.useRealTimers()
-    env.close()
-  })
+  afterEach(() => vi.useRealTimers())
   const row = () =>
     env.db.prepare('select state, at from presence where user_id = ?').get(USER) as
       { state: string; at: number } | undefined

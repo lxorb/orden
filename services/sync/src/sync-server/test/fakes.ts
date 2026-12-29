@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
+import { onTestFinished } from 'vitest'
 import type { Env } from '../src/types'
 
 const FOLDER = fileURLToPath(new URL('../../../migrations/', import.meta.url))
@@ -232,11 +233,11 @@ export interface TestEnv extends Env {
   beforeBatch(sql: RegExp, work: () => Promise<void>): void
   keys(): string[]
   widest(): { count: number; sql: string }
-  close(): void
 }
 export function testEnv(overrides: Partial<Env> = {}): TestEnv {
   const database = new DatabaseSync(':memory:', { limits: WITHIN_D1 })
   ;(database as unknown as Defines).function('like', { deterministic: true, varargs: true }, likeAsD1)
+  onTestFinished(() => database.close())
   for (const migration of MIGRATIONS) database.exec(migration)
   let losing: RegExp | null = null
   let caught = 0
@@ -291,6 +292,5 @@ export function testEnv(overrides: Partial<Env> = {}): TestEnv {
     },
     keys: () => notes.keys(),
     widest: () => widest,
-    close: () => database.close(),
   }
 }

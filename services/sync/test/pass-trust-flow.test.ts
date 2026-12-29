@@ -1,5 +1,5 @@
 import type { Login } from '@orden/pass/types'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { type TestEnv, testEnv } from './harness'
 import { content, type Device, FAST, Flow, kit, type Kit, names, PASSWORD } from './pass-flow'
 import { anId, type Person, person } from './pass-fakes'
@@ -19,7 +19,6 @@ beforeEach(async () => {
   cy = await person(env, 'cy@example.com')
   flow = new Flow(env, k, ada)
 })
-afterEach(() => env.close())
 type Value = string | number | null
 function asTheAccount(sql: string, ...values: Value[]): void {
   env.db.prepare('update pass_seq set seq = seq + 1 where id = 1').run()

@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { AGENT_ALIASES } from '@orden/contracts'
-import { call, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { call, signIn, testEnv, type TestEnv, toolSays, rpc } from './harness'
 
 type Listed = readonly {
   name: string
@@ -28,28 +28,15 @@ beforeEach(async () => {
   })
   key = (await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })).json.token
 })
-afterEach(() => env.close())
 async function listed(): Promise<Listed> {
-  const response = await call<RpcView>(env, '/mcp', {
-    token: key,
-    body: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-  })
+  const response = await rpc(env, key, 'tools/list')
   return response.json.result.tools as unknown as Listed
 }
 async function rawTool(name: string, given: unknown) {
-  const response = await call<RpcView>(env, '/mcp', {
-    token: key,
-    body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: given } },
-  })
+  const response = await rpc(env, key, 'tools/call', { name, arguments: given })
   return response.json.result.content[0]?.text ?? ''
 }
-async function tool(name: string, args: Record<string, unknown>) {
-  const response = await call<RpcView>(env, '/mcp', {
-    token: key,
-    body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
-  })
-  return response.json.result.content[0]?.text ?? ''
-}
+const tool = (name: string, args: Record<string, unknown>) => toolSays(env, key, name, args)
 describe('every tool of the account', () => {
   test('says no to an argument it does not take, by its name, every gate open so every tool is listed', async () => {
     const all = await listed()

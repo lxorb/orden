@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { wholeText } from '@orden/contracts'
+import { vi } from 'vitest'
 import app from '../src'
 import { eraseAccount } from '../src/sync-server-engine/src/api'
 import { newGuest } from '../src/sync-server/src/guests'
@@ -229,7 +230,7 @@ export interface RpcView {
     capabilities: { tools: Record<string, unknown> }
     serverInfo: { name: string; version: string }
     tools: { name: string; description: string; inputSchema: Record<string, unknown> }[]
-    content: { type: string; text: string }[]
+    content: { type: string; text: string; data?: string }[]
     isError?: boolean
   }
   error: { code: number; message: string }
@@ -276,6 +277,12 @@ export async function call<T = Reply>(env: Env, path: string, options: CallOptio
   }
   return { status: response.status, json: json as T, text, headers: response.headers, shut: shutOf(response) }
 }
+export const rpc = (env: Env, token: string, method: string, params?: object): Promise<Answer<RpcView>> =>
+  call<RpcView>(env, '/mcp', { token, body: { jsonrpc: '2.0', id: 1, method, params } })
+export async function toolSays(env: Env, token: string, name: string, args: object = {}): Promise<string> {
+  const { json } = await rpc(env, token, 'tools/call', { name, arguments: args })
+  return json.result.content[0]?.text ?? ''
+}
 export async function chatsOn(env: Env, token: string, space: string, on = true): Promise<void> {
   const answer = await call(env, `/v2/chats/spaces/${space}`, { method: 'PUT', token, body: { on } })
   if (answer.status !== 200) throw new Error(`chats stayed ${on ? 'off' : 'on'}: ${answer.text}`)
@@ -293,15 +300,34 @@ export async function mail(work: () => Promise<unknown>): Promise<string> {
   }
   return logged.join('\n')
 }
+export function codeIn(said: string): string {
+  const found = /(\d{3}) (\d{3})/.exec(said)
+  if (!found) throw new Error(`no code was sent:\n${said}`)
+  return `${found[1]}${found[2]}`
+}
+export async function logged(work: () => Promise<unknown>): Promise<string[]> {
+  const lines: string[] = []
+  vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
+    lines.push(String(line))
+  })
+  await work()
+  return lines
+}
 export async function signIn(env: Env, email: string, guest?: string): Promise<string> {
-  const logged = await mail(() => call(env, '/v1/auth/code', { body: { email } }))
-  const code = /(\d{3}) (\d{3})/.exec(logged)
-  if (!code) throw new Error(`no code was sent:\n${logged}`)
+  const sent = await mail(() => call(env, '/v1/auth/code', { body: { email } }))
   const verified = await call(env, '/v1/auth/verify', {
-    body: { email, code: `${code[1]}${code[2]}`, ...(guest ? { guest } : {}) },
+    body: { email, code: codeIn(sent), ...(guest ? { guest } : {}) },
   })
   if (verified.status !== 200) throw new Error(`sign-in failed: ${verified.text}`)
   return verified.json.token
+}
+export async function deleteAccount(env: Env, token: string): Promise<Answer<Reply>> {
+  const sent = await mail(() => call(env, '/v1/account/delete/code', { token, body: {} }))
+  const { json } = await call<{ ticket: string }>(env, '/v1/account/delete/verify', {
+    token,
+    body: { code: codeIn(sent) },
+  })
+  return call(env, '/v1/account', { method: 'DELETE', token, body: { ticket: json.ticket } })
 }
 export const PAST_GUEST_SINCE = UNTIL_THE_NEXT_APP_RELEASE.wholeSpaceGuestsFromBefore
 interface PastGuest {

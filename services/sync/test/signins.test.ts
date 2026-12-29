@@ -12,10 +12,7 @@ beforeEach(() => {
   vi.setSystemTime(Date.UTC(2026, 9, 19, 12))
   env = testEnv()
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 async function runOut(token: string): Promise<void> {
   env.db.prepare('update sessions set expires_at = 1 where token_hash = ?').run(await sha256(token))
 }

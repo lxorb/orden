@@ -5,7 +5,7 @@ import { receive, syncStep1, syncStep2Of, syncUpdate, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
-import { call, revOf, type RpcView, signIn, type TestEnv, testEnv } from './harness'
+import { call, revOf, signIn, type TestEnv, testEnv, rpc } from './harness'
 import { hubs } from './hub-fakes'
 import { join, say } from './room'
 import { framed, type Live, live } from './sync2'
@@ -20,10 +20,7 @@ beforeEach(async () => {
   token = await signIn(env, 'rooms@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Rooms' } })).json.space.id
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 async function made(path: string, content: string): Promise<string> {
   const answer = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   return answer.json.note.id
@@ -275,21 +272,13 @@ describe('whole texts', () => {
     await device.push(device.type(4, 'typed\n'))
     await rooms.settle()
     const mcp = await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })
-    const written = await call<RpcView>(env, '/mcp', {
-      token: mcp.json.token,
-      body: {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: {
-          name: 'write_note',
-          arguments: {
-            space: 'Rooms',
-            path: 'Plan.md',
-            content: 'one\ntyped\nconnector\n',
-            if_rev: revOf('one\ntyped\n'),
-          },
-        },
+    const written = await rpc(env, mcp.json.token, 'tools/call', {
+      name: 'write_note',
+      arguments: {
+        space: 'Rooms',
+        path: 'Plan.md',
+        content: 'one\ntyped\nconnector\n',
+        if_rev: revOf('one\ntyped\n'),
       },
     })
     expect(written.status).toBe(200)
@@ -302,17 +291,9 @@ describe('the connector in a space whose tree is rows', () => {
     await made('Plan.md', 'one')
     await prepare()
     const mcp = await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })
-    const written = await call<RpcView>(env, '/mcp', {
-      token: mcp.json.token,
-      body: {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: {
-          name: 'write_note',
-          arguments: { space: 'Rooms', path: 'plan.md', content: 'two' },
-        },
-      },
+    const written = await rpc(env, mcp.json.token, 'tools/call', {
+      name: 'write_note',
+      arguments: { space: 'Rooms', path: 'plan.md', content: 'two' },
     })
     expect(written.json.result.content[0]?.text).toMatch(/another spelling/)
     expect(env.db.prepare('select count(*) as n from notes where space_id = ?').get(space)).toEqual({

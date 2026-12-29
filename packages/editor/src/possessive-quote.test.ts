@@ -1,20 +1,14 @@
 // @vitest-environment jsdom
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import '@orden/markdown/eager'
 import { loadCompletion } from './modes'
 import { createEditor } from './editor'
+import { keptViews } from '../test/views'
 
-const open: EditorView[] = []
-beforeAll(async () => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-  await loadCompletion()
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
+beforeAll(() => loadCompletion())
 function typedAfter(doc: string, words: string): string {
   const view = createEditor({ parent: document.body, doc, selection: { anchor: doc.length } })
   open.push(view)

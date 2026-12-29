@@ -21,10 +21,7 @@ beforeEach(async () => {
     return Promise.resolve(new Response(PNG, { headers: { 'content-type': 'image/png' } }))
   })
 })
-afterEach(() => {
-  vi.unstubAllGlobals()
-  env.close()
-})
+afterEach(() => vi.unstubAllGlobals())
 const seen = (body: Record<string, unknown>, as = token) => call(env, '/v2/site-icons', { token: as, body })
 async function listed(as = token): Promise<{ site: string; label: string; hash: string | null }[]> {
   return (await call(env, '/v2/site-icons', { token: as })).json.sites

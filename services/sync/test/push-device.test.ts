@@ -22,10 +22,7 @@ beforeEach(async () => {
   native.take()
   space = (env.db.prepare('select id from spaces where user_id = ?').get(web.user) as { id: string }).id
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 const headers = (device?: string): Record<string, string> => (device ? { 'x-orden-device-id': device } : {})
 async function feedDevice(device?: string): Promise<string> {
   const answer = await call<{ device: string }>(env, `/v2/spaces/${space}/feed`, {

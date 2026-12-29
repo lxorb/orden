@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { purgeExpired } from '../src/sync-server-engine/src/trash'
 import { MOST_BOUND } from '../src/sync-server/src/bound'
-import { call, signIn, testEnv, type TestEnv } from './harness'
+import { call, signIn, testEnv, type TestEnv, deleteAccount } from './harness'
 
 let env: TestEnv
 let token: string
@@ -11,7 +11,6 @@ beforeEach(async () => {
   token = await signIn(env, 'a@b.dev')
   user = (env.db.prepare('select id from users limit 1').get() as { id: string }).id
 })
-afterEach(() => env.close())
 function withinTheLimit() {
   const { count, sql } = env.widest()
   expect(count, sql.replace(/\s+/g, ' ').trim()).toBeLessThanOrEqual(MOST_BOUND)
@@ -147,18 +146,7 @@ test('deleting an account of many spaces, notes and pictures', async () => {
       .prepare(`insert into blobs (hash, user_id, size, type, created_at) values (?, ?, 1, 'image/png', 1)`)
       .run(at.toString(16).padStart(64, '0'), user)
   }
-  const { mail } = await import('./harness')
-  const sent = await mail(() => call(env, '/v1/account/delete/code', { token, body: {} }))
-  const code = /(\d{3}) (\d{3})/.exec(sent)
-  const verified = await call<{ ticket: string }>(env, '/v1/account/delete/verify', {
-    token,
-    body: { code: `${code?.[1] ?? ''}${code?.[2] ?? ''}` },
-  })
-  const gone = await call(env, '/v1/account', {
-    method: 'DELETE',
-    token,
-    body: { ticket: verified.json.ticket },
-  })
+  const gone = await deleteAccount(env, token)
   expect(gone.status).toBe(200)
   const { sweepLeaving } = await import('../src/sync-server-accounts/src/account')
   await sweepLeaving(env, Date.now() + 31 * 24 * 60 * 60 * 1000)

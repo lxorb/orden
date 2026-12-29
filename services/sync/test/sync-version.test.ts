@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 
 interface Me {
@@ -10,7 +10,6 @@ beforeEach(async () => {
   env = testEnv()
   token = await signIn(env, 'mover@example.com')
 })
-afterEach(() => env.close())
 test('is 1 for an account nobody has flipped', async () => {
   const { status, json } = await call<Me>(env, '/v1/me', { token })
   expect(status).toBe(200)

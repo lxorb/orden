@@ -8,10 +8,7 @@ let env: TestEnv
 beforeEach(() => {
   env = testEnv()
 })
-afterEach(() => {
-  env.close()
-  vi.restoreAllMocks()
-})
+afterEach(() => vi.restoreAllMocks())
 const OLD = 'https://nibeditor.com'
 const NEW = 'https://orden.so'
 const CALLBACK = 'https://chatgpt.com/connector/oauth/abc123'
@@ -22,7 +19,6 @@ describe('the names', () => {
       OTHER_ORIGINS: ' https://nibeditor.com , https://orden.so,, not a url ',
     })
     expect(origins(named)).toEqual([NEW, OLD])
-    named.close()
   })
   test('answer for themselves and for nobody else', () => {
     expect(isOwnOrigin(env, NEW)).toBe(true)
@@ -44,7 +40,6 @@ describe('the names', () => {
     expect(blogRootOf(env, 'notorden.so')).toBeNull()
     const nested = testEnv({ OTHER_BLOG_ROOTS: 'blogs.nibeditor.com' })
     expect(blogRootOf(nested, 'a.blogs.nibeditor.com')).toBe('blogs.nibeditor.com')
-    nested.close()
   })
 })
 describe('the web app under the new name', () => {
@@ -246,7 +241,5 @@ describe('a machine', () => {
     expect(await answer.text()).toBe('ordend')
     expect(outward).toHaveBeenCalledTimes(1)
     vi.unstubAllGlobals()
-    moved.close()
-    single.close()
   })
 })

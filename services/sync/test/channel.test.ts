@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { serveApp, switchChannel } from '../src/sync-server/src/channel'
 import { call, signIn, testEnv, type TestEnv } from './harness'
 
@@ -32,7 +32,6 @@ const ON_EDGE = { cookie: 'theme=dark; orden-channel=unstable' }
 let env: TestEnv
 const onApp = (path: string, options: Parameters<typeof call>[2] = {}) =>
   call(env, path, { host: 'app.orden.so', ...options })
-afterEach(() => env.close())
 describe('without the cookie', () => {
   test('the release is served, as before', async () => {
     env = testEnv({ ASSETS: assets(BOTH) })

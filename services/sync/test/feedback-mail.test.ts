@@ -50,10 +50,7 @@ beforeEach(() => {
   })
   env = testEnv({ FEEDBACK_REPO: REPO, GITHUB_FEEDBACK_TOKEN: 'token' })
 })
-afterEach(() => {
-  vi.unstubAllGlobals()
-  env.close()
-})
+afterEach(() => vi.unstubAllGlobals())
 async function report(given: { token?: string; text?: string; version?: string } = {}) {
   const { token, text = 'The tab strip lost its line.', version = '0.23.5' } = given
   const body = { text, version, platform: 'linux', log: 'a line' }

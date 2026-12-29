@@ -1,5 +1,5 @@
 import { diagramKey } from '@orden/markdown/diagrams'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { call, file, joined, type Reply, signIn, stored, eraseNow, type TestEnv, testEnv } from './harness'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
@@ -73,7 +73,6 @@ beforeEach(async () => {
   token = await signIn(env, ME)
   start = await used()
 })
-afterEach(() => env.close())
 describe('bytes whose upload stops before they are written down', () => {
   const key = `blobs/${sized(4096).hash}`
   const stops = async () => {

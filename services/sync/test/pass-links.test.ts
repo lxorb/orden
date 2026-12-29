@@ -17,10 +17,7 @@ beforeEach(async () => {
   await api.vault(ada, vault)
   await api.item(ada, vault, item)
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 const DAY = 24 * 60 * 60 * 1000
 function makeLink(
   who: Person,

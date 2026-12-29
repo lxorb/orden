@@ -107,6 +107,12 @@ class FakeHost implements MachineHost {
     return Promise.resolve({ cpuS: 0, egressBytes: 0 })
   }
 }
+export const HETZNER = {
+  HETZNER_TOKEN: 'hetzner-token',
+  MACHINE_TUNNEL_TOKEN: 'tunnel-token',
+  CF_ACCOUNT_ID: 'account',
+  CF_ZONE_ID: 'zone',
+}
 export class MachineSocket {
   readonly said: { t: string; [key: string]: unknown }[] = []
   onSaid: ((data: string | Uint8Array) => void) | null = null

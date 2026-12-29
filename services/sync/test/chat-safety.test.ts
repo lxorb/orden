@@ -3,21 +3,12 @@ import { chatListOf, eventsPageOf, statePageOf } from '@orden/chats/wire'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { MOST_BLOCKED, mailReports, sweepReports } from '../src/sync-server-chats/src/chats/safety'
 import { reachAs } from '../src/sync-server-chats/src/chats/reach'
-import { type ChatSocket, chatLogs, fire, open } from './chat-fakes'
+import { type ChatSocket, chatLogs, fire, open, id, postOf } from './chat-fakes'
 import { google } from './google-fakes'
 import { call, chatsOn, mail, signIn, eraseNow, type TestEnv, testEnv, pastGuest } from './harness'
 import { connect, hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 27, 12)
-let counter = 0
-const id = (prefix = 'ev') => `${prefix}${String(++counter).padStart(8, '0')}`
-const post = (body: string, extra: Record<string, unknown> = {}) => ({
-  kind: 'post',
-  id: id(),
-  message: id('msg'),
-  body,
-  ...extra,
-})
 describe('blocking and reporting in chats', () => {
   let env: TestEnv
   let logs: ReturnType<typeof chatLogs>
@@ -110,7 +101,6 @@ describe('blocking and reporting in chats', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
-    env.close()
   })
   describe('a block', () => {
     test('is kept for the account, read back on every device, and taken off again', async () => {
@@ -152,7 +142,7 @@ describe('blocking and reporting in chats', () => {
       await block(writer, who('owner'))
     })
     test('a mention is not pushed, not counted and not poked as one, while everybody else still gets theirs', async () => {
-      await says(owner, post('Both of you', { mentions: [who('writer'), who('reader')] }))
+      await says(owner, postOf('Both of you', { mentions: [who('writer'), who('reader')] }))
       expect(phones.tokens()).toEqual(['reader-chat'])
       expect((await listedFor(writer))?.mentions).toBe(0)
       expect(pokedOf('writer')).toEqual([])
@@ -160,49 +150,49 @@ describe('blocking and reporting in chats', () => {
       expect((await listedFor(reader))?.mentions).toBe(1)
     })
     test('a mention of everyone leaves the blocker out too', async () => {
-      await says(owner, post('All hands', { mentions: ['everyone'] }))
+      await says(owner, postOf('All hands', { mentions: ['everyone'] }))
       expect(phones.tokens()).toEqual(['reader-chat'])
       expect((await listedFor(writer))?.mentions).toBe(0)
     })
     test('a reply to the blocker’s message is not pushed and not counted', async () => {
-      const first = post('Draft is up')
+      const first = postOf('Draft is up')
       await says(writer, first)
       phones.pushed.length = 0
-      await says(owner, post('Reading it', { parent: first.message }))
+      await says(owner, postOf('Reading it', { parent: first.message }))
       expect(phones.tokens()).toEqual([])
       expect((await listedFor(writer))?.mentions).toBe(0)
-      await says(reader, post('Me too', { parent: first.message }))
+      await says(reader, postOf('Me too', { parent: first.message }))
       expect(phones.tokens()).toEqual(['writer-chat'])
       expect((await listedFor(writer))?.mentions).toBe(1)
     })
     test('a message that names nobody pokes the others and not the blocker', async () => {
-      await says(owner, post('Morning'))
+      await says(owner, postOf('Morning'))
       await flushed()
       expect(pokedOf('writer')).toEqual([])
       expect(pokedOf('reader')).toEqual(['no'])
     })
     test('the other way round nothing changes: the blocked person still hears the blocker', async () => {
-      await says(writer, post('Owner?', { mentions: [who('owner')] }))
+      await says(writer, postOf('Owner?', { mentions: [who('owner')] }))
       expect(phones.tokens()).toEqual(['owner-chat'])
       expect((await listedFor(owner))?.mentions).toBe(1)
     })
     test('once the block is taken off, the next mention arrives again at once', async () => {
-      await says(owner, post('Warm', { mentions: [who('writer')] }))
+      await says(owner, postOf('Warm', { mentions: [who('writer')] }))
       phones.pushed.length = 0
       await unblock(writer, who('owner'))
-      await says(owner, post('Wren?', { mentions: [who('writer')] }))
+      await says(owner, postOf('Wren?', { mentions: [who('writer')] }))
       expect(phones.tokens()).toEqual(['writer-chat'])
       expect((await listedFor(writer))?.mentions).toBe(1)
     })
     test('a block takes hold at once, in a chat that has just been busy', async () => {
       await unblock(writer, who('owner'))
-      await says(owner, post('Before', { mentions: [who('writer')] }))
+      await says(owner, postOf('Before', { mentions: [who('writer')] }))
       await flushed()
       expect(pokedOf('writer')).toEqual(['yes'])
       running.asked.length = 0
       await block(writer, who('owner'))
       tick(3000)
-      await says(owner, post('After', { mentions: [who('writer')] }))
+      await says(owner, postOf('After', { mentions: [who('writer')] }))
       expect((await listedFor(writer))?.mentions).toBe(1)
       expect(pokedOf('writer')).toEqual([])
     })
@@ -211,9 +201,9 @@ describe('blocking and reporting in chats', () => {
       const other = await socketOf('reader')
       blocker.take()
       other.take()
-      const mine = post('Lunch?', { poll: { question: 'Lunch?', answers: ['Yes', 'No'], several: false } })
+      const mine = postOf('Lunch?', { poll: { question: 'Lunch?', answers: ['Yes', 'No'], several: false } })
       await says(writer, mine)
-      const theirs = post('Hello')
+      const theirs = postOf('Hello')
       await says(owner, theirs)
       await says(owner, { kind: 'edit', id: id(), target: theirs.message, body: 'Hello all' })
       await says(owner, { kind: 'react', id: id(), target: mine.message, emoji: '👍', on: true })
@@ -230,11 +220,11 @@ describe('blocking and reporting in chats', () => {
     test('a block or unblock reaches an open chat at once', async () => {
       await unblock(writer, who('owner'))
       const blocker = await socketOf('writer')
-      await says(owner, post('One'))
+      await says(owner, postOf('One'))
       await block(writer, who('owner'))
-      await says(owner, post('Two'))
+      await says(owner, postOf('Two'))
       await unblock(writer, who('owner'))
-      await says(owner, post('Three'))
+      await says(owner, postOf('Three'))
       expect(
         blocker
           .takeOf('events')
@@ -242,10 +232,10 @@ describe('blocking and reporting in chats', () => {
       ).toEqual(['One', 'Three'])
     })
     test('what they wrote is left out of what the blocker catches up on, and the page still says how far it reached', async () => {
-      await says(writer, post('Mine'))
-      await says(owner, post('Theirs'))
-      await says(reader, post('Bystander'))
-      await says(owner, post('Theirs again'))
+      await says(writer, postOf('Mine'))
+      await says(owner, postOf('Theirs'))
+      await says(reader, postOf('Bystander'))
+      await says(owner, postOf('Theirs again'))
       const page = await eventsFor(writer)
       expect(page.events.map((one) => one.author)).toEqual([who('writer'), who('reader')])
       expect(page.upto).toBe(4)
@@ -285,7 +275,7 @@ describe('blocking and reporting in chats', () => {
         [owner, 'Theirs'],
       ] as [string, string][]) {
         tick(2000)
-        await says(token, post(body))
+        await says(token, postOf(body))
       }
       const read: unknown[] = []
       for (let seq = 0; ;) {
@@ -298,20 +288,20 @@ describe('blocking and reporting in chats', () => {
       expect(read).toEqual(['One', 'Two', 'Three'])
     })
     test('the blocker’s copy of a chat has none of their messages, reactions or votes, and counts no reply of theirs', async () => {
-      const mine = post('Thoughts?', { poll: { question: 'Go?', answers: ['Yes', 'No'], several: false } })
+      const mine = postOf('Thoughts?', { poll: { question: 'Go?', answers: ['Yes', 'No'], several: false } })
       await says(writer, mine)
-      await says(owner, post('Theirs'))
-      await says(owner, post('Their reply', { parent: mine.message }))
+      await says(owner, postOf('Theirs'))
+      await says(owner, postOf('Their reply', { parent: mine.message }))
       tick(5000)
       const replied = Date.now()
-      await says(reader, post('A reply', { parent: mine.message }))
+      await says(reader, postOf('A reply', { parent: mine.message }))
       tick(5000)
-      await says(owner, post('Their last reply', { parent: mine.message }))
+      await says(owner, postOf('Their last reply', { parent: mine.message }))
       await says(owner, { kind: 'react', id: id(), target: mine.message, emoji: '👍', on: true })
       await says(owner, { kind: 'vote', id: id(), target: mine.message, answers: [0] })
-      const gone = post('Taken back')
+      const gone = postOf('Taken back')
       await says(writer, gone)
-      await says(owner, post('Only theirs', { parent: gone.message }))
+      await says(owner, postOf('Only theirs', { parent: gone.message }))
       await says(writer, { kind: 'delete', id: id(), target: gone.message })
       const seen = await stateFor(writer)
       expect(seen.map((one) => one.body)).toEqual(['A reply', 'Thoughts?'])
@@ -323,8 +313,8 @@ describe('blocking and reporting in chats', () => {
       expect(whole.find((one) => one.id === gone.message)?.deleted).toBe(true)
     })
     test('the blocker’s search does not find what they wrote', async () => {
-      await says(owner, post('tonight then'))
-      await says(reader, post('tonight works'))
+      await says(owner, postOf('tonight then'))
+      await says(reader, postOf('tonight works'))
       const find = async (token: string) =>
         (await call<{ hits: { body: string }[] }>(env, `/v2/chats/${chat}/search?q=tonight`, { token })).json.hits.map(
           (one) => one.body,
@@ -342,7 +332,7 @@ describe('blocking and reporting in chats', () => {
         .all() as Record<string, unknown>[]
     test('of a message keeps who wrote it and what it said, and is mailed with the account id and no address', async () => {
       env.CHAT_REPORTS_TO = 'reports@example.com'
-      const bad = post('Something unkind')
+      const bad = postOf('Something unkind')
       await says(owner, bad)
       let answer: Awaited<ReturnType<typeof report>> | undefined
       const sent = await mail(async () => {
@@ -400,7 +390,7 @@ describe('blocking and reporting in chats', () => {
     })
     test('is refused for a message the chat does not hold, somebody not in it, oneself, or nothing named', async () => {
       const stranger = await signIn(env, 'stranger@example.com')
-      const mine = post('Mine')
+      const mine = postOf('Mine')
       await says(writer, mine)
       expect((await report(writer, { message: 'msg-none', reason: '' })).status).toBe(404)
       expect((await report(writer, { who: `user:${await userId(stranger)}` })).status).toBe(404)
@@ -411,7 +401,7 @@ describe('blocking and reporting in chats', () => {
       expect(rows()).toEqual([])
     })
     test('keeps at most a thousand characters of the message', async () => {
-      const long = post('y'.repeat(3000))
+      const long = postOf('y'.repeat(3000))
       await says(owner, long)
       await report(writer, { message: long.message })
       expect(rows().map((one) => (one.body as string).length)).toEqual([1000])

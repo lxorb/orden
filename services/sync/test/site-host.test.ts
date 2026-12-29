@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { call, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
@@ -11,7 +11,6 @@ beforeEach(async () => {
   await call(env, `/v1/spaces/${space}/notes`, { token, body: { path: 'Hello.md', content: 'Hi' } })
   env.db.prepare('update spaces set blog_enabled = 1, blog_subdomain = ? where id = ?').run('field', space)
 })
-afterEach(() => env.close())
 describe("a once published site's own address (#2624)", () => {
   test('no longer serves the site', async () => {
     expect((await call(env, '/', { host: SITE })).status).toBe(404)

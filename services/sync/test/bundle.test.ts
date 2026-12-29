@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { carry } from '../src/sync-server-machines/src/machines/bundle'
 import { call, type TestEnv, testEnv } from './harness'
 
@@ -8,9 +8,6 @@ const SHA = createHash('sha256').update('install.sh and ordend, gzipped').digest
 let env: TestEnv
 beforeEach(() => {
   env = testEnv()
-})
-afterEach(() => {
-  env.close()
 })
 describe('the machine bundle', () => {
   test('says its SHA-256 and serves its bytes by it, to anybody', async () => {

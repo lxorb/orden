@@ -1,57 +1,28 @@
 import { NEVER_OVER } from '@orden/contracts'
 import { flushSync } from 'svelte'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { idle, settle } from './settle'
 import { tmuxAnswers, typing, written } from './terminal'
+import { answering, asked, calls, connected, place, said, spawns } from './terminal-machine'
 
-const asked: { command: string; args: Record<string, unknown> }[] = []
 let stillHeld = false
 let listed: unknown[] = []
 let tmuxListed: unknown[] = []
-vi.mock('../../src/lib/platform/src/tauri', () => ({
-  isDesktop: true,
-  isNative: true,
-  platform: () => 'windows',
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
-    asked.push({ command, args })
-    if (command === 'terminal_shells') return Promise.resolve([{ id: 'pwsh', name: 'PowerShell' }])
-    if (command === 'remote_hosts') {
-      return Promise.resolve({
-        config: [{ id: 'pi', also: [], hostname: '10.0.0.5' }],
-        kept: { own: [], about: { pi: { colour: '4' } }, order: [], groups: [] },
-        file: null,
-      })
-    }
-    if (command === 'remote_keep') return Promise.resolve(args.kept)
-    if (command === 'pty_held') return Promise.resolve(stillHeld)
-    if (command === 'terminal_sessions') return Promise.resolve(listed)
-    if (command === 'terminal_tmux') return Promise.resolve(tmuxListed)
-    if (command === 'pty_spawn') return Promise.resolve({ pid: 1, fresh: !stillHeld })
-    if (command === 'terminal_history_read') {
-      return Promise.resolve({ cols: 80, rows: 24, at: 1, text: 'saved-before' })
-    }
-    return Promise.resolve(null)
-  },
-}))
+answering({
+  pty_held: () => stillHeld,
+  terminal_sessions: () => listed,
+  terminal_tmux: () => tmuxListed,
+  pty_spawn: () => ({ pid: 1, fresh: !stillHeld }),
+  terminal_history_read: () => ({ cols: 80, rows: 24, at: 1, text: 'saved-before' }),
+})
 const plainHosts = new Set<string>()
 vi.mock('../../src/lib/terminal/src/remote/plain', () => ({
   isPlain: (host: string) => plainHosts.has(host),
   markPlain: (host: string) => void plainHosts.add(host),
 }))
-const channels: { onmessage: ((message: unknown) => void) | null }[] = []
-vi.mock('../../src/lib/crate/src/native', () => ({
-  Channel: class {
-    onmessage: ((message: unknown) => void) | null = null
-    constructor() {
-      channels.push(this)
-    }
-  },
-  invoke: () => Promise.resolve(null),
-}))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { writeSpec } = await import('../../src/lib/terminal/src/spec')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
-const { openRemote } = await import('../../src/lib/terminal/src/remote/open')
 const { mayEnd } = await import('../../src/lib/terminal/src/api')
 const { prompt } = await import('../../src/lib/ui-kit/src/api')
 const { shells } = await import('../../src/lib/terminal/src/shells.svelte')
@@ -62,31 +33,12 @@ const { heldCall } = await import('../../src/lib/terminal/src/agent/held')
 const TerminalTab = (await import('../../src/lib/terminal/src/TerminalTab.svelte')).default
 const SessionsCard = (await import('../../src/lib/terminal/src/remote/SessionsCard.svelte')).default
 const { mount, unmount } = await import('svelte')
-const calls = (command: string) => asked.filter((one) => one.command === command)
-const spawns = () => calls('pty_spawn')
-const said = (message: unknown) => channels.at(-1)?.onmessage?.(message)
-let place: HTMLElement
 beforeEach(() => {
-  asked.length = 0
-  written.length = 0
   stillHeld = false
   listed = []
   tmuxListed = []
   plainHosts.clear()
   shells.setRestoring(true)
-  workspace.panes.collapse()
-  workspace.tabs = []
-  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: 'C:\\work' }])
-  workspace.activeSpaceId = 's'
-  place = document.createElement('div')
-  document.body.append(place)
-})
-afterEach(async () => {
-  vi.restoreAllMocks()
-  workspace.tabs = []
-  flushSync()
-  place.remove()
-  await idle(20)
 })
 function reopened(shell: string, key: string) {
   workspace.openUnsaved('terminal', writeSpec({ shell, folder: null, key, name: null }), 'Shell')
@@ -100,14 +52,6 @@ async function closed(tab: ReturnType<typeof reopened>) {
   if (ended) workspace.close(tab.id)
   ended?.()
   flushSync()
-}
-async function connected() {
-  await openRemote('pi')
-  const tab = workspace.tabs.at(-1)
-  if (!tab) throw new Error('no tab')
-  await sessionOf(tab).attach(place, false)
-  await vi.waitFor(() => expect(spawns()).toHaveLength(1))
-  return tab
 }
 test('a shell still running after a restart is attached to, not replaced by its saved screen', async () => {
   stillHeld = true

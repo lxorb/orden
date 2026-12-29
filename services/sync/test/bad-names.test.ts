@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { feedPageOf, isName, opsResponseOf, type FeedItem } from '@orden/sync-core'
 import { sha256 } from '../src/sync-server/src/crypto'
 import { cleanPath, noteBeside } from '../src/sync-server-engine/src/notes'
 import type { Note } from '../src/sync-server/src/types'
-import { call, type RpcView, signIn, type TestEnv, testEnv } from './harness'
+import { call, signIn, type TestEnv, testEnv, rpc } from './harness'
 
 let env: TestEnv
 let token: string
@@ -16,18 +16,9 @@ beforeEach(async () => {
   orden = (await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })).json.token
   await call(env, `/v2/spaces/${space}/prepare`, { token, method: 'POST' })
 })
-afterEach(() => env.close())
 const LONG = `${'x'.repeat(300)}.md`
 async function tool(name: string, args: Record<string, unknown>): Promise<string> {
-  const answer = await call<RpcView>(env, '/mcp', {
-    token: orden,
-    body: {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: { name, arguments: { space: 'Rooms', ...args } },
-    },
-  })
+  const answer = await rpc(env, orden, 'tools/call', { name, arguments: { space: 'Rooms', ...args } })
   return answer.json.result.content[0]?.text ?? JSON.stringify(answer.json)
 }
 async function feed(): Promise<{ read: { items: FeedItem[] } | null; raw: FeedItem[] }> {

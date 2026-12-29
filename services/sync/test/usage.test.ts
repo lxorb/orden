@@ -17,10 +17,7 @@ beforeEach(() => {
     return answering()
   })
 })
-afterEach(() => {
-  vi.unstubAllGlobals()
-  env.close()
-})
+afterEach(() => vi.unstubAllGlobals())
 const today = () => dayOf(Date.now())
 function daily(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {

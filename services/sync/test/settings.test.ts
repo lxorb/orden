@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { call, signIn, testEnv, type TestEnv } from './harness'
 import { computer, hubs } from './hub-fakes'
 
@@ -8,7 +8,6 @@ beforeEach(async () => {
   env = testEnv()
   token = await signIn(env, 'a@b.dev')
 })
-afterEach(() => env.close())
 const patch = (body: unknown, as = token) => call(env, '/v1/settings', { method: 'PATCH', token: as, body })
 const raw = (sent: string) =>
   call(env, '/v1/settings', { method: 'PATCH', token, raw: sent, headers: { 'content-type': 'application/json' } })

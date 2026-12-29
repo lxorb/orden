@@ -3,14 +3,13 @@ import { forceParsing } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { createEditor } from '../editor'
-import { noRects } from '../../test/views'
+import { keptViews } from '../../test/views'
 import { cellPlace } from './widget'
 
 const TABLE = 'words\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nend'
 const errors: unknown[] = []
-const open: EditorView[] = []
+const open = keptViews()
 beforeAll(() => {
-  noRects()
   window.addEventListener('error', (event) => errors.push(event.error))
   Node.prototype.removeChild = <T extends Node>(child: T): T => {
     const focused = document.activeElement
@@ -21,7 +20,6 @@ beforeAll(() => {
 })
 afterEach(() => {
   errors.length = 0
-  for (const view of open.splice(0)) view.destroy()
 })
 function typedCell(): EditorView {
   const view = createEditor({

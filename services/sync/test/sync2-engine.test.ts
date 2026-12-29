@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { CALM, crowded, failedSeeds, type Options, roads, simulate } from '@orden/sync-core/sim'
 import { WorkerAccount } from './sync2-account'
 
@@ -7,17 +7,7 @@ async function devices(kind: 'engineDevice' | 'skewedDevice'): Promise<Devices> 
   const path = new URL('../../../apps/desktop/src/lib/sync-client/test/sim-device.ts', import.meta.url).href
   return ((await import(/* @vite-ignore */ path)) as Record<typeof kind, Devices>)[kind]
 }
-let made: WorkerAccount[] = []
-function closeAll() {
-  for (const one of made) one.close()
-  made = []
-}
-afterEach(closeAll)
-const account: NonNullable<Options['account']> = (_clock, seeded) => {
-  const one = new WorkerAccount(seeded)
-  made.push(one)
-  return one
-}
+const account: NonNullable<Options['account']> = (_clock, seeded) => new WorkerAccount(seeded)
 describe('the engine against the Worker', () => {
   roads(async (script) =>
     simulate({ seed: 7, devices: 2, faults: CALM, script, account, device: await devices('engineDevice') }),
@@ -30,11 +20,7 @@ test.each([
   '%s, %i seeds of the engine against the Worker, hold every check',
   async (_, seeds, more) => {
     const device = await devices('skewedDevice')
-    const failed = await failedSeeds(1, seeds, async (seed) => {
-      const report = await simulate({ seed, ...more, account, device })
-      closeAll()
-      return report
-    })
+    const failed = await failedSeeds(1, seeds, (seed) => simulate({ seed, ...more, account, device }))
     expect(failed).toEqual([])
   },
   300_000,

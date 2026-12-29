@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
 import { EditorState } from '@codemirror/state'
 import { BlockType, Decoration, EditorView, WidgetType } from '@codemirror/view'
-import { afterEach, beforeAll, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { textBlockAt } from '../scroll'
+import { keptViews } from '../../test/views'
 
-beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-})
 class Head extends WidgetType {
   override get estimatedHeight() {
     return 120
@@ -16,10 +13,7 @@ class Head extends WidgetType {
     return document.createElement('div')
   }
 }
-const open: EditorView[] = []
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 const drawnAs = Decoration.replace({ widget: new Head(), block: true }).range(0, 'first line'.length)
 test.each([
   ['written', BlockType.Text, []],

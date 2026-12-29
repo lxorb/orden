@@ -4,20 +4,14 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { getCM, Vim } from '@replit/codemirror-vim'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import { loadVim } from './vim'
 import { modalEditing, takeBackOrdenKeys } from './vim-mode'
 import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
-import { noRects } from '../test/views'
+import { keptViews } from '../test/views'
 
-beforeAll(async () => {
-  await loadVim()
-  noRects()
-})
-const open: EditorView[] = []
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+beforeAll(() => loadVim())
+const open = keptViews()
 function viewOf(doc: string, at: number): EditorView {
   const view = new EditorView({
     state: EditorState.create({

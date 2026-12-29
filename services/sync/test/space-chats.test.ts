@@ -1,5 +1,5 @@
 import { chatListOf, eventsPageOf } from '@orden/chats/wire'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { reachAs, reaching } from '../src/sync-server-chats/src/chats/reach'
 import { chatLogs, open } from './chat-fakes'
 import { call, invitation, joined, signIn, testEnv, type TestEnv } from './harness'
@@ -60,7 +60,6 @@ beforeEach(async () => {
   admin = await asAdmin('admin@example.com')
   writer = await joined(env, owner, space, 'writer@example.com', 'write')
 })
-afterEach(() => env.close())
 describe('chats, a setting of each space', () => {
   test('are off in a new space, for its owner and members alike, and no chat is made there', async () => {
     expect(await flagFor(owner)).toBe(false)

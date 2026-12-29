@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { call, mail, signIn, testEnv, type TestEnv } from './harness'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { call, mail, signIn, testEnv, type TestEnv, rpc } from './harness'
 
 let env: TestEnv
 beforeEach(() => {
   env = testEnv()
 })
-afterEach(() => env.close())
 async function firstNote(token: string) {
   const spaces = await call(env, '/v1/spaces', { token })
   const id = spaces.json.spaces[0]?.id ?? ''
@@ -41,17 +40,9 @@ describe('a new account', () => {
   test('is somewhere the connector can write without being told to make a space', async () => {
     const token = await signIn(env, 'a@b.dev')
     const key = await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })
-    const said = await call<{ result: { content: { text: string }[] } }>(env, '/mcp', {
-      token: key.json.token,
-      body: {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: {
-          name: 'write_note',
-          arguments: { space: 'Notes', path: 'clip.md', content: 'x' },
-        },
-      },
+    const said = await rpc(env, key.json.token, 'tools/call', {
+      name: 'write_note',
+      arguments: { space: 'Notes', path: 'clip.md', content: 'x' },
     })
     expect(said.json.result.content[0]?.text).toBe('Saved clip.md.')
   })

@@ -1,18 +1,11 @@
 // @vitest-environment jsdom
-import type { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { createEditor } from '../editor'
 import { HeldState } from '../held'
 import { SharedDoc } from '../shared'
+import { keptViews } from '../../test/views'
 
-const open: EditorView[] = []
-beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 test('a note dropped just before the pane moves to another note is linked in its own note', async () => {
   const first = new SharedDoc('mine ')
   const second = new SharedDoc('theirs ')

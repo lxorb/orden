@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import {
   inboxPageOf,
   inboxStamp,
@@ -17,7 +17,6 @@ beforeEach(async () => {
   token = await signIn(env, 'a@b.dev')
   other = await signIn(env, 'c@d.dev')
 })
-afterEach(() => env.close())
 const read = (since = 0, as = token) => call<InboxPage>(env, `/v2/inbox?since=${since}`, { token: as })
 const write = (changes: unknown[], as = token) =>
   call<{ cursor: number; error?: string }>(env, '/v2/inbox', { token: as, body: { changes } })
@@ -29,6 +28,17 @@ const todo = (id: string, fields: Record<string, unknown>, time = 1, device = 'o
 })
 const fieldsOf = async (as = token) =>
   Object.fromEntries((await read(0, as)).json.items.map((one) => [one.id, one.fields]))
+function filled(many: number): string {
+  const { id } = env.db.prepare(`select id from users where email = 'a@b.dev'`).get() as { id: string }
+  env.db
+    .prepare(
+      `with recursive n(i) as (select 1 union all select i + 1 from n where i < ?)
+       insert into inbox_items (user_id, id, fields, stamps, seq, at)
+       select ?, 'x' || i, '{}', '{}', i, 1 from n`,
+    )
+    .run(many, id)
+  return id
+}
 describe('the inbox an account keeps', () => {
   test('starts empty and is the account’s own', async () => {
     expect((await read()).json).toEqual({ items: [], cursor: 0, more: false })
@@ -104,40 +114,22 @@ describe('the inbox an account keeps', () => {
     expect((await read()).json.items).toEqual([])
   })
   test('refuses more to-dos than an inbox keeps, but not a change to one it has', async () => {
-    const user = env.db.prepare(`select id from users where email = 'a@b.dev'`).get() as {
-      id: string
-    }
-    env.db
-      .prepare(
-        `with recursive n(i) as (select 1 union all select i + 1 from n where i < ?)
-         insert into inbox_items (user_id, id, fields, stamps, seq, at)
-         select ?, 'x' || i, '{}', '{}', i, 1 from n`,
-      )
-      .run(MOST_INBOX_ITEMS, user.id)
+    filled(MOST_INBOX_ITEMS)
     expect((await write([todo('fresh', { text: 'x' })])).status).toBe(413)
     expect((await write([todo('x7', { text: 'x' })])).status).toBe(200)
   })
   test('lets no to-do past what it keeps when another arrives at the same moment', async () => {
-    const user = env.db.prepare(`select id from users where email = 'a@b.dev'`).get() as {
-      id: string
-    }
-    env.db
-      .prepare(
-        `with recursive n(i) as (select 1 union all select i + 1 from n where i < ?)
-         insert into inbox_items (user_id, id, fields, stamps, seq, at)
-         select ?, 'x' || i, '{}', '{}', i, 1 from n`,
-      )
-      .run(MOST_INBOX_ITEMS - 1, user.id)
+    const user = filled(MOST_INBOX_ITEMS - 1)
     env.justBefore(/insert into inbox_cursor/, () => {
       env.db
         .prepare(
           `insert into inbox_items (user_id, id, fields, stamps, seq, at)
            values (?, 'quicker', '{}', '{}', 0, 1)`,
         )
-        .run(user.id)
+        .run(user)
     })
     expect((await write([todo('fresh', { text: 'x' })])).status).toBe(413)
-    expect(env.db.prepare('select count(*) as n from inbox_items where user_id = ?').get(user.id)).toEqual({
+    expect(env.db.prepare('select count(*) as n from inbox_items where user_id = ?').get(user)).toEqual({
       n: MOST_INBOX_ITEMS,
     })
   })

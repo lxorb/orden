@@ -13,10 +13,7 @@ beforeEach(async () => {
   owner = await signIn(env, 'owner@example.com')
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Shared' } })).json.space.id
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 type Shown = ShareView['members'][number] & { since?: number | null; lastSeen?: number | null; place?: string | null }
 async function members(token: string): Promise<Shown[]> {
   const answer = await call<ShareView>(env, `/v1/spaces/${space}/share`, { token })

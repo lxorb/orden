@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { frame, unframe } from '@orden/sync-core'
 import { sha256 } from '../src/sync-server/src/crypto'
 import { keepVersionNow } from '../src/sync-server/src/versions'
@@ -103,7 +103,13 @@ beforeEach(async () => {
   other = await signIn(env, 'mover@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Moving' } })).json.space.id
 })
-afterEach(() => env.close())
+async function holding({ engine: { core }, root }: Awaited<ReturnType<Engine['testDevice']>>) {
+  core.addSpace(space, root, 'owner')
+  await core.commit()
+  const state = core.spaces.get(space)
+  if (!state) throw new Error('the space was not added')
+  return { core, state }
+}
 const isDone = ({ table, row }: Change) => table === 'meta' && row?.key === `first:${space}`
 async function v1Note(path: string, content: string): Promise<{ id: string; version: number }> {
   const made = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
@@ -161,11 +167,7 @@ async function migrated(
     token,
     files,
   })
-  const core = device.engine.core
-  core.addSpace(space, device.root, 'owner')
-  await core.commit()
-  const state = core.spaces.get(space)
-  if (!state) throw new Error('the space was not added')
+  const { core, state } = await holding(device)
   const mirror = { spaceId: space, root: device.root, cursor, notes, ...left }
   const saved = { ...mirror, offered: {}, files: {}, dropped: false, shared: false }
   const record = { account: 'mover', seen: true, mirrors: { [device.root]: saved } }
@@ -237,11 +239,7 @@ describe('a device moving to v2', () => {
       token,
       files: { 'Plan.md': 'First line.\n\nSecond line, edited here.\n' },
     })
-    const core = device.engine.core
-    core.addSpace(space, device.root, 'owner')
-    await core.commit()
-    const state = core.spaces.get(space)
-    if (!state) throw new Error('the space was not added')
+    const { core, state } = await holding(device)
     const v1 = { cursor: 0, notes: { 'Plan.md': { ...note, hash: await sha256(base) } } }
     expect(await kit.firstPass(core, state, v1)).toBe(false)
     expect(await kit.firstPass(core, state, v1)).toBe(true)
@@ -413,11 +411,7 @@ describe('a first pass that does not get through', () => {
       fetch: async (request) => await app.fetch(request, env),
       token,
     })
-    const core = device.engine.core
-    core.addSpace(space, device.root, 'owner')
-    await core.commit()
-    const state = core.spaces.get(space)
-    if (!state) throw new Error('the space was not added')
+    const { core, state } = await holding(device)
     const write = core.store.write.bind(core.store)
     const writes: boolean[] = []
     core.store.write = async (changes) => {
@@ -434,11 +428,7 @@ describe('a first pass that does not get through', () => {
       fetch: async (request) => await app.fetch(request, env),
       token,
     })
-    const core = device.engine.core
-    core.addSpace(space, device.root, 'owner')
-    await core.commit()
-    const state = core.spaces.get(space)
-    if (!state) throw new Error('the space was not added')
+    const { core, state } = await holding(device)
     const { life } = core
     const write = core.store.write.bind(core.store)
     core.store.write = async (changes) => {

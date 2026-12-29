@@ -48,7 +48,6 @@ describe('the account keeps what a note said', () => {
     })
     note = wrote.json.note?.id ?? ''
   })
-  afterEach(() => env.close())
   test('from the moment it arrives', async () => {
     const held = await call<VersionView>(env, `/v1/notes/${note}/versions`, { token })
     expect(held.status).toBe(200)
@@ -296,10 +295,7 @@ describe('a note many write in at once', () => {
     clock = Date.now()
     vi.spyOn(Date, 'now').mockImplementation(() => clock)
   })
-  afterEach(() => {
-    vi.restoreAllMocks()
-    env.close()
-  })
+  afterEach(() => vi.restoreAllMocks())
   async function saves(count: number, every: number, writers: readonly string[]) {
     for (let at = 0; at < count; at++) {
       clock += every
@@ -342,7 +338,6 @@ describe('the sweep', () => {
     const space = made.json.space?.id ?? ''
     note = await writtenTwice(env, token, space)
   })
-  afterEach(() => env.close())
   test('takes a version older than the month, and its body with it, and never the words the note says now', async () => {
     agedBy(env, KEEP_FOR + 1000)
     const [first, second] = [await sha256('first'), await sha256('second')]
@@ -378,7 +373,6 @@ describe('thinning to one an hour', () => {
     const made = await call<VersionView>(env, '/v1/spaces', { token, body: { name: 'Work' } })
     space = made.json.space?.id ?? ''
   })
-  afterEach(() => env.close())
   async function noteWithVersionsAt(path: string, moments: readonly number[]): Promise<string> {
     const made = await call<VersionView>(env, `/v1/spaces/${space}/notes`, {
       token,
@@ -460,7 +454,6 @@ describe('how long an account keeps its history', () => {
     const space = made.json.space?.id ?? ''
     note = await writtenTwice(env, token, space)
   })
-  afterEach(() => env.close())
   test('is a month for an account that has never said', async () => {
     agedBy(env, KEEP_FOR + 1000)
     await sweepVersions(env, Date.now())
@@ -513,7 +506,6 @@ describe('more history than an account may hold', () => {
     })
     note = wrote.json.note?.id ?? ''
   })
-  afterEach(() => env.close())
   function heavy(bytes: number, count: number) {
     env.db.exec(`delete from note_versions where note_id = '${note}'`)
     const insert = env.db.prepare('insert into note_versions (note_id, at, hash, size, by) values (?, ?, ?, ?, ?)')

@@ -6,10 +6,7 @@ let env: TestEnv
 beforeEach(() => {
   env = testEnv()
 })
-afterEach(() => {
-  env.close()
-  vi.restoreAllMocks()
-})
+afterEach(() => vi.restoreAllMocks())
 async function codeSentTo(address: string): Promise<string> {
   const logged: string[] = []
   const spy = vi.spyOn(console, 'log').mockImplementation((message) => {

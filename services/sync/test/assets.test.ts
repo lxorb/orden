@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { OpsResponse } from '@orden/sync-core'
 import { saveNote } from '../src/sync-server-engine/src/notes'
 import { purgeExpired } from '../src/sync-server-engine/src/trash'
@@ -24,7 +24,6 @@ beforeEach(async () => {
   await call(env, `/v2/spaces/${space}/prepare`, { token, method: 'POST' })
   assets = await made({ t: 'mkdir', parent: null, name: 'assets' })
 })
-afterEach(() => env.close())
 async function made(op: Record<string, unknown>): Promise<string> {
   counter += 1
   const id = `entry-${String(counter)}`

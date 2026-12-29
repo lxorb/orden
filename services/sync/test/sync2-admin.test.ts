@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { atLeastVersion } from '../src/sync-server-engine/src/sync2/gate'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 
@@ -26,7 +26,6 @@ beforeEach(async () => {
   mover = await signIn(env, MOVER)
   env.db.prepare("update online_service set value = ? where key = 'admin'").run(idOf(ADMIN))
 })
-afterEach(() => env.close())
 function idOf(email: string): string {
   return (env.db.prepare('select id from users where email = ?').get(email) as { id: string }).id
 }

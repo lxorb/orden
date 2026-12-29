@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { followAnchors, linkOpener } from './links'
+import { keptViews } from '../test/views'
 
-const open: EditorView[] = []
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function cardWithLink(plain: boolean, href = 'https://x.test') {
   const links: string[] = []
   const view = new EditorView({

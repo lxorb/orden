@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import app from '../src'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { type Live, live } from './sync2'
@@ -54,7 +54,6 @@ beforeEach(async () => {
   token = await signIn(env, 'pages@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Lectures' } })).json.space.id
 })
-afterEach(() => env.close())
 function onAccount(): string[] {
   const rows = env.db
     .prepare('select path, kind from notes where space_id = ? and deleted = 0 order by path')

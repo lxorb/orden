@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { Op, OpsResponse } from '@orden/sync-core'
 import { call, joined, signIn, type TestEnv, testEnv } from './harness'
 import { live } from './sync2'
@@ -26,7 +26,6 @@ async function fresh() {
   await call(env, `/v2/spaces/${space}/prepare`, { token, method: 'POST' })
 }
 beforeEach(fresh)
-afterEach(() => env.close())
 const SAW = Number.MAX_SAFE_INTEGER
 let counter = 0
 type Unsent = { [K in Op['t']]: Omit<Extract<Op, { t: K }>, 'op'> }[Op['t']]
@@ -196,7 +195,6 @@ describe('a folder in Recently deleted', () => {
         ...before.notes.filter((id) => !kept('notes').includes(id)),
         ...before.folders.filter((id) => !kept('folders').includes(id) && id !== root),
       ].sort()
-      env.close()
       await fresh()
       await deletedAs(made, steps)
       const was = [...back('notes'), ...back('folders')]

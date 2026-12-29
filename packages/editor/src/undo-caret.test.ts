@@ -1,19 +1,13 @@
 // @vitest-environment jsdom
 import type { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { createEditor, editorState } from './editor'
 import { HeldState } from './held'
 import { SharedDoc, undoEdit } from './shared'
+import { keptViews } from '../test/views'
 
 const NOTE = Array.from({ length: 40 }, (_, line) => `line ${line}`).join('\n')
-const open: EditorView[] = []
-beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function type(view: EditorView, at: number) {
   view.dispatch({
     changes: { from: at, insert: 'x' },

@@ -1,21 +1,14 @@
 // @vitest-environment jsdom
 import { ensureSyntaxTree } from '@codemirror/language'
-import type { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 import '@orden/markdown/eager'
 import { createEditor } from '../editor'
 import { setAiRunner } from './run'
+import { keptViews } from '../../test/views'
 
 const NOTE = 'words\n\n```ai\nWhat is in this note?\n```\n\nend'
-const open: EditorView[] = []
-beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-  setAiRunner(null)
-})
+const open = keptViews()
+afterEach(() => setAiRunner(null))
 function header(): HTMLElement {
   const view = createEditor({ parent: document.body, doc: NOTE })
   open.push(view)

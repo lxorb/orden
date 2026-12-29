@@ -26,10 +26,7 @@ describe('the devices', () => {
     running = hubs(env)
     env.HUB = running.HUB
   })
-  afterEach(() => {
-    vi.useRealTimers()
-    env.close()
-  })
+  afterEach(() => vi.useRealTimers())
   test('are every one that said hello, with which is asking', async () => {
     const laptop = await computer(env, running, EMAIL, 'Laptop')
     await computer(env, running, EMAIL, 'Studio')

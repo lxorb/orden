@@ -13,3 +13,9 @@ export function keptViews(): EditorView[] {
   })
   return open
 }
+export function cellsTakeFocus() {
+  HTMLTableCellElement.prototype.focus = function (this: HTMLTableCellElement, options) {
+    this.tabIndex = 0
+    HTMLElement.prototype.focus.call(this, options)
+  }
+}

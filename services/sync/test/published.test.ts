@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import type { OpsResponse } from '@orden/sync-core'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { previewPublished, servePublished } from '../src/sync-server-blog/src/api'
 import { PAGE_CSS_PATH } from '../src/sync-server-blog/src/style'
 import { fillPublished } from '../src/sync-server-engine/src/api'
@@ -17,7 +17,6 @@ beforeEach(async () => {
   env.db.prepare("update users set name = 'Ada Lovelace' where email = 'a@b.dev'").run()
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Field notes' } })).json.space.id
 })
-afterEach(() => env.close())
 async function addNote(path: string, content: string): Promise<string> {
   const made = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   expect(made.status, made.text).toBeLessThan(300)

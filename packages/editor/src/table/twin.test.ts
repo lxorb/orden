@@ -1,24 +1,15 @@
 // @vitest-environment jsdom
 import { forceParsing } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import { createEditor } from '../editor'
 import { SharedDoc } from '../shared'
 import { flushTableEdits } from './widget'
+import { cellsTakeFocus, keptViews } from '../../test/views'
 
 const TABLE = 'intro\n\n| Column 1 | Column 2 |\n| --- | --- |\n|     |     |\n|     |     |\n\nend'
-const open: EditorView[] = []
-beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-  HTMLTableCellElement.prototype.focus = function (this: HTMLTableCellElement, options) {
-    this.tabIndex = 0
-    HTMLElement.prototype.focus.call(this, options)
-  }
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
+beforeAll(cellsTakeFocus)
 function cellAt(view: EditorView, row: number, column: number): HTMLElement {
   const cell = view.dom.querySelector<HTMLElement>(`td[data-row="${row}"][data-column="${column}"]`)
   if (!cell) throw new Error(`the table drew no cell at ${row}, ${column}`)

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { sweepLeftovers } from '../src/sync-server-engine/src/api'
 import { forgetBodies, sha256, sweepVersions, versionKey } from '../src/sync-server/src/api'
 import { call, signIn, type TestEnv, testEnv } from './harness'
@@ -13,7 +13,6 @@ beforeEach(async () => {
   token = await signIn(env, 'a@b.dev')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Work' } })).json.space.id
 })
-afterEach(() => env.close())
 async function whileRefusing<T>(prefix: string, work: () => Promise<T>): Promise<T> {
   const put = env.NOTES.put.bind(env.NOTES)
   const refused = vi.fn(() => Promise.reject(new Error('storage is away')))

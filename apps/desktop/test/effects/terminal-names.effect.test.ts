@@ -1,59 +1,19 @@
 import { tabKindLoaded } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { stripIs } from './strip-width'
 import { titling, typing } from './terminal'
+import { answering, calls, place as target, prints, spawns } from './terminal-machine'
 
 let front: string | null = null
-const asked: string[] = []
-vi.mock('../../src/lib/platform/src/tauri', () => ({
-  isDesktop: true,
-  isNative: true,
-  platform: () => 'windows',
-  invoke: (command: string) => {
-    asked.push(command)
-    if (command === 'terminal_shells') {
-      return Promise.resolve([
-        { id: 'pwsh', name: 'PowerShell' },
-        { id: 'cmd', name: 'Command Prompt' },
-      ])
-    }
-    if (command === 'pty_spawn') return Promise.resolve({ pid: 1 })
-    if (command === 'pty_program') return Promise.resolve(front)
-    return Promise.resolve(null)
-  },
-}))
-const channels: { onmessage: ((message: unknown) => void) | null }[] = []
-vi.mock('../../src/lib/crate/src/native', () => ({
-  Channel: class {
-    onmessage: ((message: unknown) => void) | null = null
-    constructor() {
-      channels.push(this)
-    }
-  },
-  invoke: () => Promise.resolve(null),
-}))
-const STRIP = 900
-class Measured {
-  constructor(private readonly told: ResizeObserverCallback) {}
-  observe(target: Element) {
-    queueMicrotask(() => this.told([{ target } as ResizeObserverEntry], this))
-  }
-  unobserve() {
-    // Nothing is watched for long enough to need it.
-  }
-  disconnect() {
-    // Said above.
-  }
-}
-globalThis.ResizeObserver = Measured
-Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-  configurable: true,
-  get(this: HTMLElement) {
-    return this.classList.contains('tabs') ? STRIP : 0
-  },
+answering({
+  terminal_shells: () => [
+    { id: 'pwsh', name: 'PowerShell' },
+    { id: 'cmd', name: 'Command Prompt' },
+  ],
+  pty_program: () => front,
 })
-Element.prototype.getAnimations = () => []
-Element.prototype.scrollIntoView = () => undefined
+stripIs(900)
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { readSpec, writeSpec } = await import('../../src/lib/terminal/src/spec')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
@@ -65,24 +25,13 @@ await import('../../src/lib/terminal/src/TerminalMark.svelte')
 await import('../../src/lib/tab-strip/src/ops')
 await import('../../src/lib/features')
 await tabKindLoaded('terminal')
-let target: HTMLElement
 let shown: ReturnType<typeof mount> | null = null
 beforeEach(() => {
   front = null
-  asked.length = 0
-  workspace.panes.collapse()
-  workspace.tabs = []
-  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: 'C:\\work' }])
-  workspace.activeSpaceId = 's'
-  target = document.createElement('div')
-  document.body.append(target)
 })
 afterEach(() => {
   if (shown) void unmount(shown, { outro: false })
   shown = null
-  workspace.tabs = []
-  flushSync()
-  target.remove()
 })
 function terminal() {
   const words = writeSpec({ shell: 'pwsh', folder: 'C:\\work', key: 'k', name: null })
@@ -111,12 +60,6 @@ async function fieldUp(): Promise<HTMLInputElement> {
   const up = field()
   if (!up) throw new Error('no field')
   return up
-}
-function bytesOf(text: string): ArrayBuffer {
-  const encoded = new TextEncoder().encode(text)
-  const buffer = new ArrayBuffer(encoded.length)
-  new Uint8Array(buffer).set(encoded)
-  return buffer
 }
 function typeIn(input: HTMLInputElement, words: string, key = 'Enter') {
   input.value = words
@@ -167,7 +110,7 @@ test('the tab says what runs in it, the title its program set, and the shell aga
   const place = document.createElement('div')
   document.body.append(place)
   await sessionOf(tab).attach(place, false)
-  await vi.waitFor(() => expect(asked).toContain('pty_spawn'))
+  await vi.waitFor(() => expect(spawns()).not.toHaveLength(0))
   await vi.waitFor(() => expect(tab.shown).toBe('PowerShell, work'))
   await titling('C:\\Program Files\\PowerShell\\7\\pwsh.exe')
   flushSync()
@@ -184,9 +127,9 @@ test('the tab says what runs in it, the title its program set, and the shell aga
   await renameTerminal(tab, '')
   await vi.waitFor(() => expect(tab.shown).toBe('Fix the parser'))
   front = null
-  channels.at(-1)?.onmessage?.(bytesOf('\x1b]133;A\x07PS C:\\work> '))
+  prints('\x1b]133;A\x07PS C:\\work> ')
   await vi.waitFor(() => expect(tab.shown).toBe('PowerShell, work'))
   expect(tab.running?.program).toBeNull()
-  expect(asked.filter((one) => one === 'pty_program').length).toBeLessThanOrEqual(2)
+  expect(calls('pty_program').length).toBeLessThanOrEqual(2)
   place.remove()
 })

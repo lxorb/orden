@@ -1,17 +1,11 @@
 // @vitest-environment jsdom
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { focusTitle, intoText, noteTitle, type TitleMount } from './note-title'
+import { keptViews } from '../test/views'
 
-beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-})
-const open: EditorView[] = []
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function made(doc: string, mount?: TitleMount): EditorView {
   const parent = document.createElement('div')
   document.body.append(parent)

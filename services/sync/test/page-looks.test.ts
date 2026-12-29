@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { servePublished } from '../src/sync-server-blog/src/api'
 import { PAGE_CSS } from '../src/sync-server-blog/src/style'
 import { page, refusal } from '../src/sync-server-chats/src/oauth/consent'
@@ -17,7 +17,6 @@ let env: TestEnv
 beforeEach(() => {
   env = testEnv()
 })
-afterEach(() => env.close())
 async function published(path: string): Promise<string> {
   const answer = await servePublished(env, new URL(`https://orden.so${path}`))
   return `${styleOf(await answer.text())}\n${PAGE_CSS}`

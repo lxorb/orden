@@ -1,6 +1,6 @@
 import type { Keyring } from '@orden/pass/keyring'
 import type { Member, VaultRow } from '@orden/pass/wire'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { type TestEnv, testEnv } from './harness'
 import { aKeyring, anId, pass, passCall, type Person, person, sealed } from './pass-fakes'
 
@@ -19,7 +19,6 @@ beforeEach(async () => {
   bob = await person(env, 'bob@example.com')
   api = pass(env)
 })
-afterEach(() => env.close())
 const vaultOf = async (who: Person, id: string): Promise<VaultRow | undefined> =>
   (await api.changes(who)).vaults.find((one) => one.id === id)
 const membersOf = async (who: Person, vault: string) =>

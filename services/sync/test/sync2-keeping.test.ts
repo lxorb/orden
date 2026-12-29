@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { frame, unframe } from '@orden/sync-core'
 import { parseQuery } from '@orden/scan/search/query'
 import type { IndexedNote } from '@orden/scan/wire'
@@ -80,7 +80,6 @@ beforeEach(async () => {
   token = await signIn(env, 'browser@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Kept' } })).json.space.id
 })
-afterEach(() => env.close())
 async function note(path: string, content: string): Promise<string> {
   const made = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   expect(made.status).toBe(201)

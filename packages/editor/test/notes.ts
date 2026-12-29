@@ -1,15 +1,11 @@
 import { EditorSelection, type EditorState, type SelectionRange, type StateCommand } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
-import { afterEach, beforeAll, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { editorState, type StateOptions } from '../src/editor'
 import { parsed } from './parsed'
-import { noRects } from './views'
+import { keptViews } from './views'
 
-const open: EditorView[] = []
-beforeAll(noRects)
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function read(marked: string): { doc: string; ranges: SelectionRange[] } {
   const ranges: SelectionRange[] = []
   let doc = ''

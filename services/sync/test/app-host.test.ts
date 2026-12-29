@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { call, signIn, testEnv, type TestEnv } from './harness'
 
 function assets(files: Record<string, string>): { fetch(request: Request): Promise<Response> } {
@@ -27,7 +27,6 @@ const FILES = {
 const SITE = 'orden.so'
 const APP = 'app.orden.so'
 let env: TestEnv
-afterEach(() => env.close())
 const served = () => (env = testEnv({ ASSETS: assets(FILES) }))
 describe('the app under its own name', () => {
   test('is served at app.orden.so, every page of it', async () => {

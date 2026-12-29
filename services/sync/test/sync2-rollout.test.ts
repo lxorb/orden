@@ -26,10 +26,7 @@ beforeEach(async () => {
   admin = await signedIn(ADMIN)
   env.db.prepare("update online_service set value = ? where key = 'admin'").run(idOf(ADMIN))
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 async function signedIn(email: string): Promise<string> {
   const token = await signIn(env, email)
   vi.setSystemTime(Date.now() + 31_000)

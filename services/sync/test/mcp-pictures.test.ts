@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { OpsResponse } from '@orden/sync-core'
-import { call, joined, revOf, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { call, joined, revOf, signIn, testEnv, type TestEnv, rpc } from './harness'
 import { live } from './sync2'
 
 let env: TestEnv
@@ -18,12 +18,8 @@ beforeEach(async () => {
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Work' } })).json.space.id
   key = (await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })).json.token
 })
-afterEach(() => env.close())
 async function answered(name: string, args: Record<string, unknown>) {
-  const response = await call<RpcView>(env, '/mcp', {
-    token: key,
-    body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
-  })
+  const response = await rpc(env, key, 'tools/call', { name, arguments: args })
   return response.json.result.content[0] as { type: string; text?: string; data?: string }
 }
 const said = async (name: string, args: Record<string, unknown>) => (await answered(name, args)).text ?? ''
@@ -132,14 +128,9 @@ describe('add_picture through the cloud connector (lxorb/orden-issues#1959)', ()
   })
   test('is refused to a token that may only read', async () => {
     const reader = (await call(env, '/v1/mcp/token', { token, body: { readOnly: true } })).json.token
-    const response = await call<RpcView>(env, '/mcp', {
-      token: reader,
-      body: {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: { name: 'add_picture', arguments: { space: 'Work', path: 'Plot.md', data: base64(PNG) } },
-      },
+    const response = await rpc(env, reader, 'tools/call', {
+      name: 'add_picture',
+      arguments: { space: 'Work', path: 'Plot.md', data: base64(PNG) },
     })
     expect(response.json.result.content[0]?.text).toContain('may only read')
   })

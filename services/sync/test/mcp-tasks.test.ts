@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { call, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { call, signIn, testEnv, type TestEnv, toolSays, rpc } from './harness'
 import { running } from './room'
 import { type InboxPage, inboxPageOf, inboxStamp } from '@orden/sync-core'
 import { doneCopyId } from '@orden/bases'
@@ -27,10 +27,7 @@ beforeEach(async () => {
     await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   }
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 async function baseFile(path: string, yaml: string) {
   const hash = 'b'.repeat(64)
   await env.NOTES.put(`blobs/${hash}`, yaml)
@@ -45,13 +42,7 @@ async function connector(readOnly = false): Promise<string> {
   const made = await call(env, '/v1/mcp/token', { token, body: { readOnly } })
   return made.json.token
 }
-async function tool(key: string, name: string, args: Record<string, unknown> = {}) {
-  const response = await call<RpcView>(env, '/mcp', {
-    token: key,
-    body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
-  })
-  return response.json.result.content[0]?.text ?? ''
-}
+const tool = (key: string, name: string, args?: Record<string, unknown>) => toolSays(env, key, name, args)
 async function json(key: string, name: string, args: Record<string, unknown> = {}) {
   return JSON.parse(await tool(key, name, args)) as Record<string, unknown> & {
     todos: { id: string; title: string; rev: string; repeat?: string | null }[]
@@ -470,10 +461,7 @@ describe('the todos, with Orden closed', () => {
   test('are listed with the tools, and the base tools only once databases are turned on', async () => {
     const key = await connector()
     const names = async () => {
-      const response = await call<{ result: { tools: { name: string }[] } }>(env, '/mcp', {
-        token: key,
-        body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
-      })
+      const response = await rpc(env, key, 'tools/list', {})
       return response.json.result.tools.map((one) => one.name)
     }
     const before = await names()
@@ -489,10 +477,7 @@ describe('bases, with Orden closed', () => {
     await baseFile('Books.base', BOOKS)
     const key = await connector()
     const off = async (name: string, args: Record<string, unknown>) => {
-      const response = await call<RpcView>(env, '/mcp', {
-        token: key,
-        body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
-      })
+      const response = await rpc(env, key, 'tools/call', { name, arguments: args })
       expect(response.json.result.isError).toBe(true)
       expect(response.json.result.content[0]?.text).toContain('Databases are turned off')
     }

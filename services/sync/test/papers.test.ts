@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { call, joined, signIn, type TestEnv, testEnv } from './harness'
 
 const OWNER = 'owner@example.com'
@@ -51,7 +51,6 @@ beforeEach(async () => {
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Lectures' } })).json.space.id
   pages = (await note('Lecture.pages')).json.note.id
 })
-afterEach(() => env.close())
 describe('the paper a notebook holds', () => {
   test('is the bytes it was given, for the account that holds the note', async () => {
     const one = paper()

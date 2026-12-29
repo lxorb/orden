@@ -19,10 +19,7 @@ beforeEach(async () => {
   cy = await person(env, 'cy@example.com')
   flow = new Flow(env, k, ada)
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 const apiOf = (who: Person) => flow.apiOf(who)
 const synced = (device: Device, who: Person) => flow.synced(device, who)
 const sharing = (device: Device, who: Person) => flow.sharing(device, who)
@@ -970,7 +967,6 @@ describe('the page a secure link opens', () => {
     expect(answer.headers.get('referrer-policy')).toBe('no-referrer')
     expect(answer.headers.get('cache-control')).toBe('no-store')
     expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
-    page.close()
   })
   test('is served on the app’s own hosts only, never on a blog’s', async () => {
     const page = testEnv({
@@ -993,6 +989,5 @@ describe('the page a secure link opens', () => {
       expect(elsewhere.text, host).not.toBe('/pass-link.html')
       expect(elsewhere.headers.get('content-security-policy') ?? '', host).not.toContain("default-src 'none'")
     }
-    page.close()
   })
 })

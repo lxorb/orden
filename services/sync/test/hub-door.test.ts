@@ -30,10 +30,7 @@ describe('the hub door', () => {
     door = doorway()
     env = testEnv({ HUB: door.HUB })
   })
-  afterEach(() => {
-    vi.useRealTimers()
-    env.close()
-  })
+  afterEach(() => vi.useRealTimers())
   async function session(email: string): Promise<string> {
     const token = await signIn(env, email)
     vi.setSystemTime(Date.now() + 31_000)

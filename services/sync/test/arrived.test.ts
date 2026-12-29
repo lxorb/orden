@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { subprotocol } from '@orden/rooms'
-import { call, invitation, mail, signIn, testEnv, type ShareView, type TestEnv, pastGuest } from './harness'
+import { call, invitation, mail, signIn, testEnv, type ShareView, type TestEnv, pastGuest, codeIn } from './harness'
 
 const OWNER = 'owner@example.com'
 const ANN = 'ann@example.com'
@@ -16,7 +16,6 @@ beforeEach(async () => {
     await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path: 'plan.md', content: '# Plan\n' } })
   ).json.note.id
 })
-afterEach(() => env.close())
 async function standing(email: string, item = '') {
   const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share${item ? `?item=${item}` : ''}`, {
     token: owner,
@@ -35,11 +34,6 @@ async function openLink(mode: 'open' | 'approval' = 'open', role: 'write' | 'rea
 }
 const follow = (link: string, token?: string) =>
   call(env, `/v1/join/${link}`, { method: 'POST', ...(token ? { token } : {}) })
-function codeIn(said: string): string {
-  const found = /(\d{3}) (\d{3})/.exec(said)
-  if (!found) throw new Error(`no code was sent:\n${said}`)
-  return `${found[1]}${found[2]}`
-}
 async function secondAddress(token: string, email: string): Promise<void> {
   const said = await mail(() => call(env, '/v1/account/addresses/code', { token, body: { email } }))
   await mail(() => call(env, '/v1/account/addresses', { token, body: { email, code: codeIn(said), as: 'second' } }))

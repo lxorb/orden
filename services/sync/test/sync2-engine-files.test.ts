@@ -24,23 +24,18 @@ describe('a file that is not a note, under v2', () => {
   })
   test('replaced here with the answer lost, it is in step next time, not held', async () => {
     let lose = false
-    const made = await (
-      await kit()
-    ).testDevice({
-      fetch: async (request) => {
-        const replacing = request.method === 'PUT' && request.url.includes('/v2/files/')
-        const answer = await app.fetch(request, at.env)
-        if (lose && replacing) throw new TypeError('the answer was lost')
-        return answer
+    const made = await device(
+      'laptop',
+      { 'photo.png': picture(3) },
+      {
+        fetch: async (request) => {
+          const replacing = request.method === 'PUT' && request.url.includes('/v2/files/')
+          const answer = await app.fetch(request, at.env)
+          if (lose && replacing) throw new TypeError('the answer was lost')
+          return answer
+        },
       },
-      token: at.token,
-      name: 'laptop',
-      files: { 'photo.png': picture(3) },
-    })
-    const core = made.engine.core
-    core.addSpace(at.space, made.root, 'owner')
-    await core.commit()
-    expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
+    )
     await passed(made)
     await made.disk.writeBytes(`${made.root}/photo.png`, picture(5))
     await made.engine.foreign(`${made.root}/photo.png`)
@@ -245,24 +240,18 @@ describe('a file whose bytes on this disk cannot be judged', () => {
   })
   test('a replacement seen while the account gives no answer goes up on a later pass', async () => {
     let busy = false
-    const made = await (
-      await kit()
-    ).testDevice({
-      fetch: async (request) => {
-        if (busy && new URL(request.url).pathname.startsWith('/v2/blobs')) {
-          return new Response(null, { status: 503 })
-        }
-        return await app.fetch(request, at.env)
+    const made = await device(
+      'laptop',
+      { 'p.png': picture(3) },
+      {
+        fetch: async (request) => {
+          if (busy && new URL(request.url).pathname.startsWith('/v2/blobs')) {
+            return new Response(null, { status: 503 })
+          }
+          return await app.fetch(request, at.env)
+        },
       },
-      token: at.token,
-      name: 'laptop',
-      files: { 'p.png': picture(3) },
-    })
-    const core = made.engine.core
-    core.addSpace(at.space, made.root, 'owner')
-    await core.commit()
-    expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
-    await at.rooms.settle()
+    )
     await made.engine.pass(at.space)
     const before = entryOf(made, 'p.png').file_key
     const path = `${made.root}/p.png`
@@ -279,25 +268,19 @@ describe('a file whose bytes on this disk cannot be judged', () => {
   })
   const hangingDevice = async () => {
     const hung = { hanging: false, begun: (): void => undefined, free: (): void => undefined }
-    const made = await (
-      await kit()
-    ).testDevice({
-      fetch: async (request) => {
-        if (hung.hanging && new URL(request.url).pathname.startsWith('/v2/blobs')) {
-          hung.begun()
-          await new Promise<void>((resolve) => (hung.free = resolve))
-        }
-        return await app.fetch(request, at.env)
+    const made = await device(
+      'laptop',
+      { 'p.png': picture(3) },
+      {
+        fetch: async (request) => {
+          if (hung.hanging && new URL(request.url).pathname.startsWith('/v2/blobs')) {
+            hung.begun()
+            await new Promise<void>((resolve) => (hung.free = resolve))
+          }
+          return await app.fetch(request, at.env)
+        },
       },
-      token: at.token,
-      name: 'laptop',
-      files: { 'p.png': picture(3) },
-    })
-    const core = made.engine.core
-    core.addSpace(at.space, made.root, 'owner')
-    await core.commit()
-    expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
-    await at.rooms.settle()
+    )
     await made.engine.pass(at.space)
     return { made, hung }
   }
@@ -383,9 +366,7 @@ describe('a new file the account answers as gone', () => {
       .join('')
   async function laptopLosing(files: Record<string, string>, before: () => Promise<void> | void) {
     const state = { losing: false, puts: 0 }
-    const made = await (
-      await kit()
-    ).testDevice({
+    const made = await device('laptop', files, {
       fetch: async (request) => {
         const path = new URL(request.url).pathname
         if (request.method === 'PUT' && path.startsWith('/v2/blobs/')) state.puts += 1
@@ -395,14 +376,7 @@ describe('a new file the account answers as gone', () => {
         }
         return await app.fetch(request, at.env)
       },
-      token: at.token,
-      name: 'laptop',
-      files,
     })
-    const core = made.engine.core
-    core.addSpace(at.space, made.root, 'owner')
-    await core.commit()
-    expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     await passed(made)
     return { made, state }
   }
@@ -427,29 +401,24 @@ describe('a new file the account answers as gone', () => {
   test('because something in the way took its bytes, is sent twice and then rests', async () => {
     let puts = 0
     const told: string[] = []
-    const made = await (
-      await kit()
-    ).testDevice({
-      fetch: async (request) => {
-        if (request.method !== 'PUT') return await app.fetch(request, at.env)
-        puts += 1
-        return new Response('<html>blocked</html>', { status: 403 })
+    const made = await device(
+      'laptop',
+      {},
+      {
+        fetch: async (request) => {
+          if (request.method !== 'PUT') return await app.fetch(request, at.env)
+          puts += 1
+          return new Response('<html>blocked</html>', { status: 403 })
+        },
       },
-      token: at.token,
-      name: 'laptop',
-      files: {},
-    })
-    const core = made.engine.core
-    core.addSpace(at.space, made.root, 'owner')
-    await core.commit()
-    expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
+    )
     made.engine.on('unsynced', (event) => told.push(event.name))
     await made.disk.writeBytes(`${made.root}/photo.png`, picture(3))
     await made.engine.created(`${made.root}/photo.png`, false)
     for (let round = 0; round < 6; round += 1) await made.engine.pass(at.space)
     expect(puts).toBe(2)
     expect(told).toEqual(['photo.png'])
-    expect(core.spaces.get(at.space)?.outbox).toHaveLength(1)
+    expect(made.engine.core.spaces.get(at.space)?.outbox).toHaveLength(1)
   })
   test('because its id is used up, is made again under another and not left unsynced', async () => {
     const { made, state } = await laptopLosing({ 'Plan.md': 'one' }, () => {
@@ -484,21 +453,16 @@ describe('a new file the account answers as gone', () => {
   })
   test('a replacement whose upload gets no answer does not hold back the words of a note', async () => {
     let busy = false
-    const made = await (
-      await kit()
-    ).testDevice({
-      fetch: async (request) => {
-        if (busy && request.method === 'PUT') return new Response(null, { status: 500 })
-        return await app.fetch(request, at.env)
+    const made = await device(
+      'laptop',
+      { 'p.png': picture(3), 'Plan.md': 'one\n' },
+      {
+        fetch: async (request) => {
+          if (busy && request.method === 'PUT') return new Response(null, { status: 500 })
+          return await app.fetch(request, at.env)
+        },
       },
-      token: at.token,
-      name: 'laptop',
-      files: { 'p.png': picture(3), 'Plan.md': 'one\n' },
-    })
-    const core = made.engine.core
-    core.addSpace(at.space, made.root, 'owner')
-    await core.commit()
-    expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
+    )
     const phone = await device('phone')
     await passed(made, phone)
     busy = true
@@ -519,22 +483,13 @@ describe('a new file the account answers as gone', () => {
 describe('an account too full for a file', () => {
   async function filling(files: Record<string, string | Uint8Array>) {
     const state = { full: false, status: 507 }
-    const made = await (
-      await kit()
-    ).testDevice({
+    const made = await device('laptop', files, {
       fetch: async (request) => {
         if (state.full && request.method === 'PUT' && request.url.includes('/v2/blobs/'))
           return Response.json({ error: 'refused' }, { status: state.status })
         return await app.fetch(request, at.env)
       },
-      token: at.token,
-      name: 'laptop',
-      files,
     })
-    const core = made.engine.core
-    core.addSpace(at.space, made.root, 'owner')
-    await core.commit()
-    expect(await (await kit()).firstPass(core, core.spaces.get(at.space), null)).toBe(true)
     await passed(made)
     return { made, state }
   }

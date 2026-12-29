@@ -1,65 +1,35 @@
-import { flushSync } from 'svelte'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { idle } from './settle'
 import { typing } from './terminal'
+import { answering, asked, calls, place, prints, spawns } from './terminal-machine'
 
-const asked: { command: string; args: Record<string, unknown> }[] = []
 const machine = { busy: false, here: '/home/me' as string | null }
-vi.mock('../../src/lib/platform/src/tauri', () => ({
-  isDesktop: true,
-  isNative: true,
-  platform: () => 'linux',
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
-    asked.push({ command, args })
-    if (command === 'terminal_shells') return Promise.resolve([{ id: 'bash', name: 'Bash' }])
-    if (command === 'remote_hosts') {
-      return Promise.resolve({ config: [{ id: 'pi', also: [], hostname: '10.0.0.5' }], kept: {}, file: null })
-    }
-    if (command === 'pty_spawn') return Promise.resolve({ pid: 1, fresh: true })
-    if (command === 'pty_busy') return Promise.resolve(machine.busy)
-    if (command === 'pty_folder') return Promise.resolve(machine.here)
-    if (command === 'read_tree' || command === 'file_stamp') return Promise.reject(new Error('outside the spaces'))
-    return Promise.resolve(null)
+const outside = () => {
+  throw new Error('outside the spaces')
+}
+answering(
+  {
+    terminal_shells: () => [{ id: 'bash', name: 'Bash' }],
+    remote_hosts: () => ({ config: [{ id: 'pi', also: [], hostname: '10.0.0.5' }], kept: {}, file: null }),
+    pty_spawn: () => ({ pid: 1, fresh: true }),
+    pty_busy: () => machine.busy,
+    pty_folder: () => machine.here,
+    read_tree: outside,
+    file_stamp: outside,
   },
-}))
-const channels: { onmessage: ((message: unknown) => void) | null }[] = []
-vi.mock('../../src/lib/crate/src/native', () => ({
-  Channel: class {
-    onmessage: ((message: unknown) => void) | null = null
-    constructor() {
-      channels.push(this)
-    }
-  },
-  invoke: () => Promise.resolve(null),
-}))
+  'linux',
+)
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { writeSpec } = await import('../../src/lib/terminal/src/spec')
 const { sessionOf, goTo } = await import('../../src/lib/terminal/src/sessions.svelte')
 const { shells } = await import('../../src/lib/terminal/src/shells.svelte')
-const typed = () => asked.filter((one) => one.command === 'pty_write').map((one) => String(one.args.data))
-let place: HTMLElement
+const typed = () => calls('pty_write').map((one) => String(one.args.data))
 beforeEach(() => {
-  asked.length = 0
   Object.assign(machine, { busy: false, here: '/home/me' })
   shells.setRestoring(true)
-  workspace.panes.collapse()
-  workspace.tabs = []
-  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/work' }])
-  workspace.activeSpaceId = 's'
-  place = document.createElement('div')
-  document.body.append(place)
 })
-afterEach(() => {
-  vi.restoreAllMocks()
-  workspace.tabs = []
-  flushSync()
-  place.remove()
-})
-const PROMPT = Array.from('\x1b]133;A\x1b\\$ ', (one) => one.charCodeAt(0))
 async function prompted() {
-  const out = new ArrayBuffer(PROMPT.length)
-  new Uint8Array(out).set(PROMPT)
-  channels.at(-1)?.onmessage?.(out)
+  prints('\x1b]133;A\x1b\\$ ')
   await idle(20)
 }
 async function shell(spec: string, key: string, spawned = true, prompt = true) {
@@ -67,7 +37,7 @@ async function shell(spec: string, key: string, spawned = true, prompt = true) {
   const tab = workspace.tabs.at(-1)
   if (!tab) throw new Error('no tab')
   await sessionOf(tab).attach(place, false)
-  if (spawned) await vi.waitFor(() => expect(asked.some((one) => one.command === 'pty_spawn')).toBe(true))
+  if (spawned) await vi.waitFor(() => expect(spawns()).not.toHaveLength(0))
   await idle(20)
   if (spawned && prompt) await prompted()
   asked.length = 0

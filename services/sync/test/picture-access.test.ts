@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { call, joined, type ShareView, signIn, testEnv, type TestEnv } from './harness'
+import { beforeEach, describe, expect, test } from 'vitest'
+import { call, joined, type ShareView, signIn, testEnv, type TestEnv, rpc } from './harness'
 import { live } from './sync2'
 
 const OWNER = 'owner@example.com'
@@ -75,21 +75,15 @@ beforeEach(async () => {
   }
   mine = await picture(tokens.friend, space)
 })
-afterEach(() => env.close())
 const publish = (id: string, method: 'PUT' | 'DELETE' = 'PUT') =>
   call(env, `/v1/spaces/${space}/publish/${id}`, { method, token: owner, ...(method === 'PUT' ? { body: {} } : {}) })
 async function connector(token: string): Promise<string> {
   return (await call(env, '/v1/mcp/token', { token, body: { readOnly: true } })).json.token
 }
 async function looked(key: string, hash: string) {
-  const answer = await call<{ result: { content: { type: string; data?: string; text?: string }[] } }>(env, '/mcp', {
-    token: key,
-    body: {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: { name: 'read_picture', arguments: { address: `https://orden.so/i/${hash}.png` } },
-    },
+  const answer = await rpc(env, key, 'tools/call', {
+    name: 'read_picture',
+    arguments: { address: `https://orden.so/i/${hash}.png` },
   })
   return answer.json.result.content[0]
 }

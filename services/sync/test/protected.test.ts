@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { call, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
@@ -9,7 +9,6 @@ beforeEach(async () => {
   token = await signIn(env, 'a@b.dev')
   other = await signIn(env, 'c@d.dev')
 })
-afterEach(() => env.close())
 const HASH = { n: 32768, r: 8, p: 1, salt: 'c2FsdHNhbHQ=', hash: 'aGFzaGhhc2hoYXNo', at: 100 }
 const read = (as = token) => call(env, '/v1/protected', { token: as })
 const ways = (space: string, protectedWays: unknown, as = token) =>

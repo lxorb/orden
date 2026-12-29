@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { type PullResponse, type PushResponse, seedUpdate } from '@orden/sync-core'
 import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
@@ -77,7 +77,6 @@ beforeEach(async () => {
   token = await signIn(env, 'owner@example.com')
   space = await makeSpace('Secrets')
 })
-afterEach(() => env.close())
 async function pushed(id: string, as: string, seq: number, base: Uint8Array, update: Uint8Array) {
   const docs = [{ id, push: `${as.slice(0, 6)}-${id}`, epoch: 1, seq, base, update, at: 1 }]
   return (await framed<PushResponse>(env, '/v2/docs/push', as, { docs })).value

@@ -18,7 +18,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
-  env.close()
 })
 async function rung({ user }: { user: string }): Promise<string[]> {
   const phones = await google(env)

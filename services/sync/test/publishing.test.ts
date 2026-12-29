@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { codeBlocks } from '@orden/markdown'
 import { diagramKey } from '@orden/markdown/diagrams'
 import { blogMath, blogStyle } from '../../../scripts/blog-css'
@@ -33,7 +33,6 @@ beforeEach(async () => {
       .run((made.json as { note: { id: string } }).note.id, space, slug)
   }
 })
-afterEach(() => env.close())
 function published() {
   return call(env, '/p/everything-a1')
 }

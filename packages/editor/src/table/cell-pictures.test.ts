@@ -3,13 +3,13 @@ import { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import '@orden/markdown/eager'
 import { parsed } from '../../test/parsed'
-import { noRects } from '../../test/views'
+import { keptViews, noRects } from '../../test/views'
 import { editorState } from '../editor'
 import { pressedPicture } from '../live-preview/image/pressed'
 import { shownInSource } from './draw'
 import { loadTableView } from './widget'
 
-const open: EditorView[] = []
+const open = keptViews()
 const asked: HTMLImageElement[] = []
 const heard = new Set<() => void>()
 let addresses: Record<string, string> = {}
@@ -23,10 +23,7 @@ beforeEach(async () => {
   })
   await loadTableView()
 })
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-  vi.restoreAllMocks()
-})
+afterEach(() => vi.restoreAllMocks())
 function shown(...cells: string[]): EditorView {
   const doc = `intro\n\n| name | note |\n| - | - |\n${cells.map((one) => `| ${one} | plain |\n`).join('')}\nend\n`
   const view = new EditorView({

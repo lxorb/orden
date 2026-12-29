@@ -2,14 +2,12 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { folding } from './fold'
 import { foldLine, select, selectionsOf, setAgentMarks, unfoldLine } from './agent-hands'
+import { keptViews } from '../test/views'
 
-const open: EditorView[] = []
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function viewOf(doc: string): EditorView {
   const view = new EditorView({
     state: EditorState.create({

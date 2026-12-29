@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { QUOTA } from '../src/sync-server/src/storage'
-import { call, revOf, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { call, revOf, type RpcView, signIn, testEnv, type TestEnv, toolSays } from './harness'
 
 let env: TestEnv
 let token: string
@@ -11,7 +11,6 @@ beforeEach(async () => {
   space = await newSpace(token, 'Work')
   await addNotes({ 'plan.md': '# Plan\n\nShip the thing.\n' })
 })
-afterEach(() => env.close())
 async function newSpace(owner: string, name: string): Promise<string> {
   return (await call(env, '/v1/spaces', { token: owner, body: { name } })).json.space.id
 }
@@ -31,10 +30,7 @@ async function connector(readOnly = true, session = token): Promise<string> {
 }
 const rpc = (key: string, method: string, params?: Record<string, unknown>, id: unknown = 1) =>
   call<RpcView>(env, '/mcp', { token: key, body: { jsonrpc: '2.0', id, method, params } })
-async function tool(key: string, name: string, args: Record<string, unknown> = {}) {
-  const response = await rpc(key, 'tools/call', { name, arguments: args })
-  return response.json.result.content[0]?.text ?? ''
-}
+const tool = (key: string, name: string, args?: Record<string, unknown>) => toolSays(env, key, name, args)
 const pathsIn = async (of: string, reader: string) =>
   (await call(env, `/v1/spaces/${of}/changes?since=0`, { token: reader })).json.notes.map((note) => note.path)
 describe('handing out a token', () => {

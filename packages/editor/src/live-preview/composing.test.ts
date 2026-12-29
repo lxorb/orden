@@ -3,18 +3,14 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import '@orden/markdown/eager'
 import { livePreviewDecorations } from './decorate'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
-import { noRects } from '../../test/views'
+import { keptViews } from '../../test/views'
 
-beforeAll(noRects)
-const open: EditorView[] = []
-afterEach(() => {
-  vi.useRealTimers()
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
+afterEach(() => vi.useRealTimers())
 function viewOf(doc: string, at: number): EditorView {
   const view = new EditorView({
     state: EditorState.create({

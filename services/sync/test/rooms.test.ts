@@ -20,7 +20,7 @@ import { roomsRevoked } from '../src/sync-server-engine/src/rooms'
 import { MOST_DOCUMENT_BYTES, TOO_LARGE_IN_A_ROOM } from '../src/sync-server-engine/src/rooms/state'
 import { writesOf } from '../src/sync-server-engine/src/rooms/kind'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
-import { call, signIn, type ShareView, type TestEnv, testEnv, pastGuest } from './harness'
+import { call, signIn, type ShareView, type TestEnv, testEnv, pastGuest, logged, deleteAccount } from './harness'
 import { doorway, FakeSocket, type FakeState, join, room, running, say } from './room'
 
 const OPENING = '# Together\n'
@@ -53,7 +53,7 @@ async function arrive(
   await settle(made, state, [device])
   return device
 }
-async function settle(made: NoteRoom, state: FakeState, devices: readonly Device[]) {
+async function settle(made: NoteRoom, state: FakeState, devices: readonly (Device | Plane)[]) {
   for (let round = 0; round < 12; round++) {
     let moved = false
     for (const device of devices) {
@@ -83,7 +83,6 @@ describe('a room', () => {
     })
     noteId = note.json.note.id
   })
-  afterEach(() => env.close())
   test('answers a device’s beat by itself, so a quiet connection can be told from a dead one', () => {
     const { state } = room(env)
     expect(state.autoResponse).toEqual({ request: BEAT, response: BEAT_ANSWER })
@@ -670,7 +669,6 @@ describe('a reader in a room', () => {
     })
     noteId = note.json.note.id
   })
-  afterEach(() => env.close())
   async function reading(made: NoteRoom, state: FakeState): Promise<Device> {
     const device = new Device(await join(made, { id: noteId, spaceId }, false))
     await say(made, state, device.socket, syncStep1(device.doc))
@@ -775,10 +773,8 @@ describe('the door to a room', () => {
   beforeEach(() => {
     env = testEnv()
   })
-  afterEach(() => env.close())
   test('lets in whoever the space was shared with, and says what they may do', async () => {
     const door = doorway()
-    env.close()
     env = testEnv({ ROOMS: door.ROOMS })
     const owner = await signIn(env, 'owner@example.com')
     const space = await call(env, '/v1/spaces', { token: owner, body: { name: 'Notes' } })
@@ -817,7 +813,6 @@ describe('the door to a room', () => {
   })
   test('tells the room the device the session proves, the way a tree op names it (#413)', async () => {
     const door = doorway()
-    env.close()
     env = testEnv({ ROOMS: door.ROOMS })
     const token = await signIn(env, 'owner@example.com')
     const space = await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })
@@ -854,7 +849,6 @@ describe('the door to a room', () => {
   })
   test('lets in a guest a link let in, at what the link said', async () => {
     const door = doorway()
-    env.close()
     env = testEnv({ ROOMS: door.ROOMS })
     const owner = await signIn(env, 'owner@example.com')
     const spaceId = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Notes' } })).json.space.id
@@ -959,7 +953,6 @@ describe('the door to a room', () => {
   })
   test('says which shape the room holds, from the name of the file', async () => {
     const door = doorway()
-    env.close()
     env = testEnv({ ROOMS: door.ROOMS })
     const token = await signIn(env, 'both@example.com')
     const space = await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })
@@ -985,7 +978,6 @@ describe('the door to a room', () => {
       ['read', 'read', 'no'],
     ] as const) {
       const door = doorway()
-      env.close()
       env = testEnv({ ROOMS: door.ROOMS })
       const owner = await signIn(env, 'owner@example.com')
       const spaceId = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Notes' } })).json.space.id
@@ -1022,7 +1014,6 @@ describe('the door to a room', () => {
   })
   test('asks the same three things however many shares somebody has', async () => {
     const door = doorway()
-    env.close()
     env = testEnv({ ROOMS: door.ROOMS })
     const owner = await signIn(env, 'owner@example.com')
     const spaceId = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Notes' } })).json.space.id
@@ -1102,35 +1093,21 @@ async function onPlane(
 ): Promise<Plane> {
   const device = new Plane(await join(made, { ...note, kind: 'plane' }, writes))
   await say(made, state, device.socket, syncStep1(device.doc))
-  await drain(made, state, [device])
+  await settle(made, state, [device])
   return device
 }
-async function drain(made: NoteRoom, state: FakeState, devices: readonly Plane[]) {
-  for (let round = 0; round < 12; round++) {
-    let moved = false
-    for (const device of devices) {
-      for (const message of device.socket.take()) {
-        moved = true
-        const answer = receive(message, device.doc, device.awareness, 'room')
-        if (answer) await say(made, state, device.socket, answer)
-      }
-    }
-    if (!moved) return
-  }
-  throw new Error('the room and the devices never stopped talking')
+const DRAWN: Canvas = {
+  nodes: [{ id: 'card', type: 'text', x: 0, y: 0, width: 250, height: 60, text: 'a card' }],
+  edges: [],
+  ink: [penStroke('first', 5)],
+  at: { card: 1000, first: 1000 },
+  gone: {},
 }
 describe('a canvas in a room', () => {
   let env: TestEnv
   let token: string
   let spaceId: string
   let noteId: string
-  const DRAWN: Canvas = {
-    nodes: [{ id: 'card', type: 'text', x: 0, y: 0, width: 250, height: 60, text: 'a card' }],
-    edges: [],
-    ink: [penStroke('first', 5)],
-    at: { card: 1000, first: 1000 },
-    gone: {},
-  }
   beforeEach(async () => {
     env = testEnv()
     token = await signIn(env, 'drawer@example.com')
@@ -1142,7 +1119,6 @@ describe('a canvas in a room', () => {
     })
     noteId = note.json.note.id
   })
-  afterEach(() => env.close())
   test('opens on the file as the store holds it', async () => {
     const { room: made, state } = room(env)
     const one = await onPlane(made, state, { id: noteId, spaceId })
@@ -1154,7 +1130,7 @@ describe('a canvas in a room', () => {
     const { room: made, state } = live.of(noteId)
     const one = new Plane(await join(made, { id: noteId, spaceId, kind: 'plane', who: 'drawer' }))
     await say(made, state, one.socket, syncStep1(one.doc))
-    await drain(made, state, [one])
+    await settle(made, state, [one])
     const past: Canvas = {
       ...DRAWN,
       nodes: [{ id: 'card', type: 'text', x: 0, y: 0, width: 250, height: 60, text: 'written past' }],
@@ -1167,7 +1143,7 @@ describe('a canvas in a room', () => {
     })
     expect(pushed.status).toBe(200)
     await state.idle()
-    await drain(made, state, [one])
+    await settle(made, state, [one])
     expect(JSON.stringify(one.canvas.nodes)).toContain('written past')
   })
   test('carries a stroke to the other device, whole', async () => {
@@ -1175,7 +1151,7 @@ describe('a canvas in a room', () => {
     const one = await onPlane(made, state, { id: noteId, spaceId })
     const two = await onPlane(made, state, { id: noteId, spaceId })
     await say(made, state, one.socket, one.draws(penStroke('mine', 300, '2')))
-    await drain(made, state, [one, two])
+    await settle(made, state, [one, two])
     const held = two.canvas.ink.find((stroke) => stroke.id === 'mine')
     expect(held?.points).toHaveLength(300)
     expect(held?.color).toBe('2')
@@ -1188,7 +1164,7 @@ describe('a canvas in a room', () => {
     const second = two.draws(penStroke('from-two', 8))
     await say(made, state, one.socket, first)
     await say(made, state, two.socket, second)
-    await drain(made, state, [one, two])
+    await settle(made, state, [one, two])
     for (const device of [one, two]) {
       expect(device.canvas.ink.map((stroke) => stroke.id)).toEqual(['first', 'from-one', 'from-two'])
     }
@@ -1210,7 +1186,7 @@ describe('a canvas in a room', () => {
     })()
     await say(made, state, one.socket, moved)
     await say(made, state, two.socket, coloured)
-    await drain(made, state, [one, two])
+    await settle(made, state, [one, two])
     for (const device of [one, two]) {
       expect(device.canvas.nodes[0]).toMatchObject({ x: 400, y: 120, color: '5' })
     }
@@ -1238,11 +1214,11 @@ describe('a canvas in a room', () => {
     const writer = await onPlane(made, state, { id: noteId, spaceId })
     const reader = await onPlane(made, state, { id: noteId, spaceId }, false)
     await say(made, state, writer.socket, writer.draws(penStroke('theirs', 6)))
-    await drain(made, state, [writer, reader])
+    await settle(made, state, [writer, reader])
     expect(reader.canvas.ink.map((stroke) => stroke.id)).toEqual(['first', 'theirs'])
     writer.socket.take()
     await say(made, state, reader.socket, reader.draws(penStroke('refused', 6)))
-    await drain(made, state, [writer])
+    await settle(made, state, [writer])
     expect(writer.canvas.ink.map((stroke) => stroke.id)).toEqual(['first', 'theirs'])
     await made.alarm()
     const read = await call(env, `/v1/notes/${noteId}`, { token })
@@ -1281,7 +1257,7 @@ describe('a canvas in a room', () => {
       return syncUpdate(Y.encodeStateAsUpdate(one.doc, mark))
     })()
     await say(made, state, one.socket, sent)
-    await drain(made, state, [one, two])
+    await settle(made, state, [one, two])
     expect(two.canvas.nodes).toEqual([])
     expect(two.canvas.gone.card).toBe(7000)
     await made.alarm()
@@ -1317,7 +1293,6 @@ describe('somebody who stops being in the space while the file is open', () => {
     writer = await signIn(env, WRITER)
     writerId = (await call(env, '/v1/me', { token: writer })).json.user.id
   })
-  afterEach(() => env.close())
   async function open(who: string, writes = true): Promise<FakeSocket> {
     const { room: made } = live.of(noteId)
     return await join(made, { id: noteId, spaceId, who }, writes)
@@ -1793,20 +1768,8 @@ describe('a room that is not answering', () => {
   beforeEach(() => {
     env = testEnv()
   })
-  afterEach(() => {
-    env.close()
-    vi.restoreAllMocks()
-  })
-  async function logged(work: () => Promise<unknown>): Promise<string[]> {
-    const lines: string[] = []
-    vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
-      lines.push(String(line))
-    })
-    await work()
-    return lines
-  }
+  afterEach(() => vi.restoreAllMocks())
   async function opening(door: ReturnType<typeof doorway>): Promise<[string, string]> {
-    env.close()
     env = testEnv({ ROOMS: door.ROOMS })
     const token = await signIn(env, 'owner@example.com')
     const spaceId = (await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })).json.space.id
@@ -1866,7 +1829,6 @@ describe('a room that could not be opened', () => {
   beforeEach(() => {
     env = testEnv()
   })
-  afterEach(() => env.close())
   function refusing(): { NOTES: R2Bucket; well: () => void } {
     let failing = true
     const notes = {
@@ -1886,7 +1848,6 @@ describe('a room that could not be opened', () => {
   }
   test('opens on the next join once the store is answering again', async () => {
     const store = refusing()
-    env.close()
     env = testEnv({ NOTES: store.NOTES })
     const { room: made } = room(env)
     await expect(join(made, { id: 'n1', spaceId: 's1', who: 'u1' })).rejects.toThrow('not answering')
@@ -1896,7 +1857,6 @@ describe('a room that could not be opened', () => {
   })
   test('settles nothing while it has never held the file', async () => {
     const store = refusing()
-    env.close()
     env = testEnv({ NOTES: store.NOTES })
     const { room: made, state } = room(env)
     await expect(join(made, { id: 'n1', spaceId: 's1', who: 'u1' })).rejects.toThrow()
@@ -1925,30 +1885,12 @@ describe('a file that changed which kind of room it is', () => {
   let env: TestEnv
   let token: string
   let spaceId: string
-  const DRAWN: Canvas = {
-    nodes: [{ id: 'card', type: 'text', x: 0, y: 0, width: 250, height: 60, text: 'a card' }],
-    edges: [],
-    ink: [penStroke('first', 5)],
-    at: { card: 1000, first: 1000 },
-    gone: {},
-  }
   beforeEach(async () => {
     env = testEnv()
     token = await signIn(env, 'renamer@example.com')
     spaceId = (await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })).json.space.id
   })
-  afterEach(() => {
-    env.close()
-    vi.restoreAllMocks()
-  })
-  async function logged(work: () => Promise<unknown>): Promise<string[]> {
-    const lines: string[] = []
-    vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
-      lines.push(String(line))
-    })
-    await work()
-    return lines
-  }
+  afterEach(() => vi.restoreAllMocks())
   async function fileAt(path: string, content: string): Promise<string> {
     const made = await call(env, `/v1/spaces/${spaceId}/notes`, { token, body: { path, content } })
     return made.json.note.id
@@ -2092,7 +2034,6 @@ describe('a room whose document has reached its ceiling', () => {
     })
     noteId = note.json.note.id
   })
-  afterEach(() => env.close())
   test('closes the socket that typed past it, with the reason', async () => {
     const { room: made, state } = room(env)
     const one = await arrive(made, state, { id: noteId, spaceId })
@@ -2114,7 +2055,6 @@ describe('a room whose document has reached its ceiling', () => {
 })
 describe('telling the rooms somebody has been taken out of a space', () => {
   let told: TestEnv
-  afterEach(() => told.close())
   function holding(open: number): void {
     for (let at = 0; at < open; at++) {
       told.db
@@ -2183,7 +2123,6 @@ describe('telling the rooms somebody has been taken out of a space', () => {
 })
 describe('ending a session', () => {
   let out: TestEnv
-  afterEach(() => out.close())
   async function signedIn(door: { ROOMS: DurableObjectNamespace; asked: Headers[] }) {
     out = testEnv({ ROOMS: door.ROOMS })
     const token = await signIn(out, 'a@b.dev')
@@ -2230,7 +2169,6 @@ describe('an account deleted while files are open', () => {
     live = running(env)
     env.ROOMS = live.ROOMS
   })
-  afterEach(() => env.close())
   async function idOf(token: string): Promise<string> {
     return (await call(env, '/v1/me', { token })).json.user.id
   }
@@ -2244,19 +2182,8 @@ describe('an account deleted while files are open', () => {
     ).json.note.id
     return { spaceId, id }
   }
-  async function deleteAccount(token: string): Promise<number> {
-    const { mail } = await import('./harness')
-    const sent = await mail(() => call(env, '/v1/account/delete/code', { token, body: {} }))
-    const code = /(\d{3}) (\d{3})/.exec(sent)
-    const verified = await call<{ ticket: string }>(env, '/v1/account/delete/verify', {
-      token,
-      body: { code: `${code?.[1] ?? ''}${code?.[2] ?? ''}` },
-    })
-    const gone = await call(env, '/v1/account', {
-      method: 'DELETE',
-      token,
-      body: { ticket: verified.json.ticket },
-    })
+  async function leaves(token: string): Promise<number> {
+    const gone = await deleteAccount(env, token)
     const { sweepLeaving } = await import('../src/sync-server-accounts/src/account')
     await sweepLeaving(env, Date.now() + 31 * 24 * 60 * 60 * 1000)
     return gone.status
@@ -2267,7 +2194,7 @@ describe('an account deleted while files are open', () => {
     const { room: made, state } = live.of(note.id)
     const socket = await join(made, { ...note, who: 'somebody-else' })
     expect(state.kept.size).toBeGreaterThan(0)
-    expect(await deleteAccount(leaving)).toBe(200)
+    expect(await leaves(leaving)).toBe(200)
     expect(socket.closed).toBe(true)
     expect(socket.closedWith?.code).toBe(1008)
     expect(state.kept.size).toBe(0)
@@ -2280,7 +2207,7 @@ describe('an account deleted while files are open', () => {
     const { room: made, state } = live.of(note.id)
     const theirs = await join(made, { ...note, who: await idOf(staying) })
     const mine = await join(made, { ...note, who: await idOf(leaving) })
-    expect(await deleteAccount(leaving)).toBe(200)
+    expect(await leaves(leaving)).toBe(200)
     expect(mine.closed).toBe(true)
     expect(theirs.closed).toBe(false)
     expect(state.kept.size).toBeGreaterThan(0)

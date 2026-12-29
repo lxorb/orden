@@ -34,7 +34,6 @@ async function ran(seed: number, plan: readonly Step[]): Promise<{ faults: strin
     .then(() => judged(run))
     .catch((error: unknown) => [...run.faults, String(error)])
   const places = faults.length ? await placesOn(run) : []
-  env.close()
   return { faults, run, places }
 }
 const TRIES = Number(process.env.PASS_TRIES ?? 5)

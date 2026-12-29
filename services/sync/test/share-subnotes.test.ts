@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { chatText } from '@orden/chats'
 import { chatListOf } from '@orden/chats/wire'
 import { subprotocol } from '@orden/rooms'
@@ -128,7 +128,6 @@ beforeEach(async () => {
   await ask(linked, 'POST', `/v1${join}`)
   holders = { friend, guest, linked, sub }
 })
-afterEach(() => env.close())
 const REACHES: Record<keyof typeof holders, readonly string[]> = {
   friend: COVERED,
   guest: COVERED,

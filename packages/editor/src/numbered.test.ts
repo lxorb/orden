@@ -4,8 +4,8 @@ import { EditorSelection } from '@codemirror/state'
 import { type EditorView, runScopeHandlers } from '@codemirror/view'
 import '@orden/markdown/eager'
 import { renderMarkdown } from '@orden/markdown'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
-import { noRects } from '../test/views'
+import { beforeAll, describe, expect, test } from 'vitest'
+import { keptViews } from '../test/views'
 import { turnBlocksInto } from './block/commands'
 import { moveBlock } from './block/move'
 import type { BlockShape } from './block/shape'
@@ -16,14 +16,8 @@ import { loadLineCommands } from './line-door'
 import { placed } from './paste-place'
 import { SharedDoc, undoEdit } from './shared'
 
-const open: EditorView[] = []
-beforeAll(async () => {
-  noRects()
-  await loadLineCommands()
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
+beforeAll(() => loadLineCommands())
 type Step = (view: EditorView) => unknown
 const bound = [...ordenBindings, ...standardBindings]
 const command =

@@ -1,6 +1,6 @@
 import { blank } from '@orden/pass/envelope'
 import type { Attachment, Envelope, Item, Note } from '@orden/pass/types'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import app from '../src'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
 import { signIn, type TestEnv, testEnv } from './harness'
@@ -91,7 +91,6 @@ beforeEach(async () => {
   token = await signIn(env, EMAIL)
   account = (env.db.prepare('select id from users where email = ?').get(EMAIL) as { id: string }).id
 })
-afterEach(() => env.close())
 function worker(request: Request): Promise<Response> {
   return Promise.resolve(app.fetch(request, env))
 }

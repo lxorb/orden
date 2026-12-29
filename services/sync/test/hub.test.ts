@@ -12,7 +12,6 @@ describe('a hub socket', () => {
     const env = testEnv()
     const { state } = hub(env)
     expect(state.autoResponse).toEqual({ request: 'beat', response: 'ok' })
-    env.close()
   })
   test('reads no time off a frame', () => {
     expect(readFrame(JSON.stringify({ t: 'idle', since: 5 }))).toEqual({ t: 'idle' })
@@ -47,10 +46,7 @@ describe('ending a device', () => {
     running = hubs(env)
     env.HUB = running.HUB
   })
-  afterEach(() => {
-    vi.useRealTimers()
-    env.close()
-  })
+  afterEach(() => vi.useRealTimers())
   test('closes its socket, ends its session and takes the web key wrapped to it, and only its own', async () => {
     const laptop = await computer(env, running, 'end@example.com', 'Laptop')
     const desktop = await computer(env, running, 'end@example.com', 'Desktop')
@@ -196,10 +192,7 @@ describe('one session open in two browsers', () => {
     running = hubs(env)
     env.HUB = running.HUB
   })
-  afterEach(() => {
-    vi.useRealTimers()
-    env.close()
-  })
+  afterEach(() => vi.useRealTimers())
   test('keeps both hub sockets, each its own device', async () => {
     const laptop = await computer(env, running, 'twice@example.com', 'Laptop')
     const { hub: made } = running.of(laptop.user)

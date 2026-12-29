@@ -1,4 +1,4 @@
-import { afterEach, beforeEach } from 'vitest'
+import { beforeEach } from 'vitest'
 import { call, joined, signIn, testEnv, type TestEnv } from './harness'
 
 export type Field = 'archived' | 'arranged' | 'bookmarks' | 'excluded' | 'graph' | 'icons' | 'sort' | 'tints' | 'vault'
@@ -9,7 +9,6 @@ export function aSpace() {
     at.token = await signIn(at.env, 'a@b.dev')
     at.space = (await call(at.env, '/v1/spaces', { token: at.token, body: { name: 'Notes' } })).json.space.id
   })
-  afterEach(() => at.env.close())
   return at
 }
 export function spaceFields() {

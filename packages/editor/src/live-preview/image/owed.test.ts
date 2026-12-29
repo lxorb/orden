@@ -2,20 +2,16 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { Compartment, EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import '@orden/markdown/eager'
 import { parsed } from '../../../test/parsed'
-import { noRects } from '../../../test/views'
+import { keptViews } from '../../../test/views'
 import { ordenMarkdownExtensions } from '../../markdown/extensions'
 import { imageNotes, type ImageNotes, imageResolver } from '../../images'
 import { livePreview } from '..'
 
 const DOC = 'words\n\n![](https://orden.so/i/aa.png)\n\nend'
-const open: EditorView[] = []
-beforeAll(() => noRects())
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function noted() {
   const notes = new Map<string, string>()
   const listeners = new Set<() => void>()

@@ -4,8 +4,8 @@ import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
-import { noRects } from '../test/views'
+import { beforeAll, describe, expect, test } from 'vitest'
+import { keptViews } from '../test/views'
 import { turnBlocksInto } from './block/commands'
 import type { BlockShape } from './block/shape'
 import { blockAt } from './block/span'
@@ -18,14 +18,8 @@ import { ordenMarkdownExtensions } from './markdown/extensions'
 import { enclosing } from './nodes'
 import { documentOf, SharedDoc, undoEdit } from './shared'
 
-const open: EditorView[] = []
-beforeAll(async () => {
-  noRects()
-  await loadLineCommands()
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
+beforeAll(() => loadLineCommands())
 type Step = (view: EditorView) => unknown
 const bound = [...ordenBindings, ...standardBindings]
 const command =

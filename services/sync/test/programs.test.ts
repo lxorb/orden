@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { programMayReach } from '../src/sync-server/src/programs'
 
@@ -94,7 +94,6 @@ describe('a token acting for somebody', () => {
     })
     note = wrote.json.note?.id ?? ''
   })
-  afterEach(() => env.close())
   test('lists the spaces it may write in', async () => {
     const listed = await call<ProgramView>(env, '/v1/spaces', { token: program })
     expect(listed.status).toBe(200)
@@ -199,7 +198,6 @@ describe('a token, in an account that keeps notes from agents', () => {
     })
     key = (await call<ProgramView>(env, '/v1/mcp/token', { token, body: { readOnly: false } })).json.token!
   })
-  afterEach(() => env.close())
   test('reads no protected note and writes nothing in that space', async () => {
     expect((await call(env, `/v1/notes/${diary}`, { token: key })).status).toBe(404)
     expect((await call(env, `/v1/notes/${diary}/versions`, { token: key })).status).toBe(404)

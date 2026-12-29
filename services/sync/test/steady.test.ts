@@ -1,12 +1,7 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { steadyDb, steadyEnv } from '../src/sync-server/src/steady'
-import { call, signIn, type TestEnv, testEnv } from './harness'
+import { call, signIn, testEnv } from './harness'
 
-let env: TestEnv | null = null
-afterEach(() => {
-  env?.close()
-  env = null
-})
 function failing(times: number, said: string) {
   const asked: string[] = []
   let left = times
@@ -28,7 +23,7 @@ function failing(times: number, said: string) {
 }
 describe('the database a request reads', () => {
   test('is asked again while it is busy, so a busy moment is no 500', async () => {
-    env = testEnv()
+    const env = testEnv()
     const token = await signIn(env, 'busy@example.com')
     const space = (await call(env, '/v1/spaces', { token, body: { name: 'Busy' } })).json.space.id
     const inner = env.DB
@@ -71,14 +66,9 @@ describe('the database a request reads', () => {
   })
 })
 describe('the bucket notes and files are kept in', () => {
-  let eu: TestEnv | null = null
-  afterEach(() => {
-    eu?.close()
-    eu = null
-  })
   async function written(home: string | undefined): Promise<{ old: string[]; moved: string[]; read: number }> {
-    eu = testEnv()
-    env = testEnv({ NOTES_EU: eu.NOTES, ...(home === undefined ? {} : { NOTES_HOME: home }) })
+    const eu = testEnv()
+    const env = testEnv({ NOTES_EU: eu.NOTES, ...(home === undefined ? {} : { NOTES_HOME: home }) })
     const token = await signIn(env, 'moving@example.com')
     const before = { old: env.keys().length, moved: eu.keys().length }
     const space = (await call(env, '/v1/spaces', { token, body: { name: 'Moved' } })).json.space.id
@@ -103,7 +93,7 @@ describe('the bucket notes and files are kept in', () => {
     expect(read).toBe(200)
   })
   test('is refused aloud when NOTES_HOME says eu and no EU bucket is bound, rather than written to the old one', () => {
-    env = testEnv({ NOTES_HOME: 'eu' })
+    const env = testEnv({ NOTES_HOME: 'eu' })
     const held = steadyEnv(env)
     expect(() => held.NOTES).toThrow('no NOTES_EU bucket is bound')
     expect(held.DB).toBeDefined()

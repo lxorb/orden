@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { reachAs } from '../src/sync-server-chats/src/chats/reach'
-import { chatLogs, hangUp, open } from './chat-fakes'
+import { chatLogs, hangUp, open, postOf } from './chat-fakes'
 import { google, type Pushed } from './google-fakes'
 import { call, chatsOn, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 import { hubs } from './hub-fakes'
@@ -8,15 +8,6 @@ import { hubs } from './hub-fakes'
 const T0 = Date.UTC(2026, 10, 27, 12)
 let step = 0
 const later = () => vi.setSystemTime(T0 + ++step * 31_000)
-let counter = 0
-const id = (prefix = 'ev') => `${prefix}${String(++counter).padStart(8, '0')}`
-const post = (body: string, extra: Record<string, unknown> = {}) => ({
-  kind: 'post',
-  id: id(),
-  message: id('msg'),
-  body,
-  ...extra,
-})
 describe('a chat push', () => {
   let env: TestEnv
   let logs: ReturnType<typeof chatLogs>
@@ -80,11 +71,10 @@ describe('a chat push', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
-    env.close()
   })
   describe('for a mention', () => {
     test('goes to the Chat app of the person named and to nothing else', async () => {
-      const event = post('Lunch, Wren?', { mentions: [`user:${ids.writer}`] })
+      const event = postOf('Lunch, Wren?', { mentions: [`user:${ids.writer}`] })
       const got = await says(owner, event)
       expect(got.map((one) => one.token)).toEqual(['writer-chat'])
       const read = got[0]?.data
@@ -105,11 +95,11 @@ describe('a chat push', () => {
       })
     })
     test('of everyone goes to every other member', async () => {
-      const got = await says(owner, post('All hands', { mentions: ['everyone'] }))
+      const got = await says(owner, postOf('All hands', { mentions: ['everyone'] }))
       expect(got.map((one) => one.token).sort()).toEqual(['reader-chat', 'writer-chat'])
     })
     test('never goes to its own author', async () => {
-      expect(await says(owner, post('Note to self', { mentions: [`user:${ids.owner}`] }))).toEqual([])
+      expect(await says(owner, postOf('Note to self', { mentions: [`user:${ids.owner}`] }))).toEqual([])
     })
     test('does not go to somebody who has the chat open', async () => {
       const person = { id: ids.writer, guest: false }
@@ -119,7 +109,7 @@ describe('a chat push', () => {
         { ...person, who: `user:${ids.writer}`, role: reached?.role ?? 'read', device: 'device-writer' },
         { chat, space },
       )
-      const event = () => post('Here?', { mentions: [`user:${ids.writer}`] })
+      const event = () => postOf('Here?', { mentions: [`user:${ids.writer}`] })
       expect(await says(owner, event())).toEqual([])
       await hangUp(logs.of(chat), socket)
       expect((await says(owner, event())).map((one) => one.token)).toEqual(['writer-chat'])
@@ -127,7 +117,7 @@ describe('a chat push', () => {
     test('says so when the message has no text', async () => {
       const got = await says(
         owner,
-        post('', {
+        postOf('', {
           mentions: [`user:${ids.writer}`],
           poll: { question: 'When?', answers: ['Mon', 'Tue'], several: false },
         }),
@@ -137,36 +127,39 @@ describe('a chat push', () => {
   })
   describe('for a reply', () => {
     test('goes to the author of the message answered', async () => {
-      const first = post('Draft is up')
+      const first = postOf('Draft is up')
       expect(await says(writer, first)).toEqual([])
-      const got = await says(owner, post('Reading it now', { parent: first.message }))
+      const got = await says(owner, postOf('Reading it now', { parent: first.message }))
       expect(got.map((one) => [one.token, one.data.reason])).toEqual([['writer-chat', 'reply']])
     })
     test('names the thread it was written in, and a message of the chat names none (lxorb/orden-issues#2198)', async () => {
-      const first = post('Draft is up', { mentions: [`user:${ids.writer}`] })
+      const first = postOf('Draft is up', { mentions: [`user:${ids.writer}`] })
       expect((await says(owner, first))[0]?.data.parent).toBeUndefined()
-      const got = await says(owner, post('Reading it now', { parent: first.message, mentions: [`user:${ids.writer}`] }))
+      const got = await says(
+        owner,
+        postOf('Reading it now', { parent: first.message, mentions: [`user:${ids.writer}`] }),
+      )
       expect(got[0]?.data.parent).toBe(first.message)
     })
   })
   describe('for a message that names nobody', () => {
     test('is not sent in a chat of more than two', async () => {
-      expect(await says(owner, post('Morning'))).toEqual([])
+      expect(await says(owner, postOf('Morning'))).toEqual([])
     })
     test('is sent to the other of two, as a direct message', async () => {
       const pair = await shared('Pair', 'writer@example.com')
       const direct = await chatIn(pair)
-      const got = await says(owner, post('Just us'), direct)
+      const got = await says(owner, postOf('Just us'), direct)
       expect(got.map((one) => [one.token, one.data.reason])).toEqual([['writer-chat', 'direct']])
     })
     test('is sent to somebody who asked for every message of the chat', async () => {
       await call(env, `/v2/chats/${chat}/me`, { method: 'PUT', token: reader, body: { notify: 'all' } })
-      const got = await says(owner, post('Morning'))
+      const got = await says(owner, postOf('Morning'))
       expect(got.map((one) => [one.token, one.data.reason])).toEqual([['reader-chat', 'all']])
     })
   })
   describe('to somebody who hushed the chat', () => {
-    const mention = () => post('Wren?', { mentions: [`user:${ids.writer}`] })
+    const mention = () => postOf('Wren?', { mentions: [`user:${ids.writer}`] })
     test('is not sent while it is muted, and is again once the mute has run out', async () => {
       const until = Date.now() + 3_600_000
       await call(env, `/v2/chats/${chat}/me`, { method: 'PUT', token: writer, body: { mutedUntil: until } })
@@ -190,12 +183,12 @@ describe('a chat push', () => {
       const pair = await shared('Pair', 'writer@example.com')
       const direct = await chatIn(pair)
       await call(env, `/v2/chats/${direct}/me`, { method: 'PUT', token: writer, body: { notify: 'mentions' } })
-      expect(await says(owner, post('Just us'), direct)).toEqual([])
+      expect(await says(owner, postOf('Just us'), direct)).toEqual([])
       expect((await says(owner, mention(), direct)).map((one) => one.data.reason)).toEqual(['mention'])
     })
   })
   describe('and the targets of the account', () => {
-    const mention = () => post('Wren?', { mentions: [`user:${ids.writer}`] })
+    const mention = () => postOf('Wren?', { mentions: [`user:${ids.writer}`] })
     test('a target registered before targets named their app is the full Orden, and gets no chat push', async () => {
       env.db.exec("delete from push_targets where token = 'writer-chat'")
       expect(
@@ -231,7 +224,7 @@ describe('a chat push', () => {
          values ('g1', ?, 'fcm', 'guest-chat', 1, 'chat')`,
       )
       expect(() => add.run(guest)).toThrow(/FOREIGN KEY/)
-      const got = await says(owner, post('Hello', { mentions: [`guest:${guest}`, 'everyone'] }))
+      const got = await says(owner, postOf('Hello', { mentions: [`guest:${guest}`, 'everyone'] }))
       expect(got.map((one) => one.token).sort()).toEqual(['reader-chat', 'writer-chat'])
     })
     test('with no push service configured nothing is asked of anybody', async () => {

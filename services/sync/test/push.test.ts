@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { type PushTarget, sendPush } from '../src/sync-server/src/api'
 import { serviceAccount } from './google-fakes'
 import { call, signIn, testEnv, type TestEnv } from './harness'
@@ -13,7 +13,6 @@ beforeEach(async () => {
   env = testEnv()
   token = await signIn(env, 'a@b.dev')
 })
-afterEach(() => env.close())
 function recorded(reply: () => Response) {
   const asked: { url: string; bearer: string; body: string }[] = []
   const send = ((url: string, init?: RequestInit) => {

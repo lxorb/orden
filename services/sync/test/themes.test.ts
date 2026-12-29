@@ -15,10 +15,7 @@ beforeEach(() => {
   env = testEnv()
   registry(() => new Response('{"themes":[]}', { status: 200 }))
 })
-afterEach(() => {
-  vi.unstubAllGlobals()
-  env.close()
-})
+afterEach(() => vi.unstubAllGlobals())
 describe('the catalogue', () => {
   test('comes from the registry, whatever the app asked', async () => {
     const answer = await call(env, '/themes/index.json')

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { OpsResponse } from '@orden/sync-core'
 import { call, pastGuest, signIn, type TestEnv, testEnv } from './harness'
 import { live } from './sync2'
@@ -10,7 +10,6 @@ beforeEach(async () => {
   live(env)
   owner = await signIn(env, 'owner@example.com')
 })
-afterEach(() => env.close())
 async function made(name: string): Promise<string> {
   const space = (await call(env, '/v1/spaces', { token: owner, body: { name } })).json.space.id
   await call(env, `/v2/spaces/${space}/prepare`, { token: owner, method: 'POST' })

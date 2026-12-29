@@ -1,5 +1,5 @@
 import { MOST_FILE_PARTS, MOST_SEALED_PART } from '@orden/pass/file-sizes'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
 import { QUOTA, storageOf } from '../src/sync-server/src/storage'
 import { call, type TestEnv, testEnv } from './harness'
@@ -19,7 +19,6 @@ beforeEach(async () => {
   await api.vault(ada, vault)
   await api.item(ada, vault, item)
 })
-afterEach(() => env.close())
 interface Listed {
   files: { id: string; parts: number; size: number; complete: boolean }[]
   error?: string

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { FeedPage, OpsResponse } from '@orden/sync-core'
 import { sha256 } from '../src/sync-server/src/crypto'
 import { noteKey } from '../src/sync-server-engine/src/text'
@@ -18,7 +18,6 @@ beforeEach(async () => {
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Mend' } })).json.space.id
   user = (env.db.prepare('select id from users').get() as { id: string }).id
 })
-afterEach(() => env.close())
 interface Live {
   id: string
   name: string

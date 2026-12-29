@@ -2,8 +2,8 @@ import { chatText } from '@orden/chats'
 import { resultsOf } from '@orden/chats/wire'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { MOST_BOUND } from '../src/sync-server/src/bound'
-import { chatLogs, fire } from './chat-fakes'
-import { call, chatsOn, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { chatLogs, fire, id } from './chat-fakes'
+import { call, chatsOn, signIn, testEnv, type TestEnv, toolSays, rpc } from './harness'
 import { hubs } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 9, 7, 12)
@@ -15,13 +15,11 @@ let reader: string
 let space: string
 let chat: string
 let logs: ReturnType<typeof chatLogs>
-let counter = 0
-const id = (prefix: string) => `${prefix}${String(++counter).padStart(8, '0')}`
 async function say(token: string, body: string, extra: Record<string, unknown> = {}) {
   const message = id('msg')
   const answer = await call(env, `/v2/chats/${chat}/events`, {
     token,
-    body: { events: [{ kind: 'post', id: id('ev'), message, body, ...extra }] },
+    body: { events: [{ kind: 'post', id: id(), message, body, ...extra }] },
   })
   expect(resultsOf(answer.json)?.results[0]).toHaveProperty('seq')
   return message
@@ -37,13 +35,7 @@ async function connector(token: string, readOnly = false, chats = true): Promise
   await chatsTurned(token, chats)
   return (await call(env, '/v1/mcp/token', { token, body: { readOnly } })).json.token
 }
-async function tool(key: string, name: string, args: Record<string, unknown> = {}) {
-  const response = await call<RpcView>(env, '/mcp', {
-    token: key,
-    body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
-  })
-  return response.json.result.content[0]?.text ?? ''
-}
+const tool = (key: string, name: string, args?: Record<string, unknown>) => toolSays(env, key, name, args)
 async function state(token: string) {
   const { json } = await call<{
     messages: { id: string; body: string; via?: { agent: string } }[]
@@ -82,10 +74,7 @@ beforeEach(async () => {
   at(102_000)
   await fire(logs.of(chat))
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 describe('chats through the connector', () => {
   test('a file name kept before names were cleaned reaches an agent as its last part, without hidden characters (lxorb/orden-issues#2210)', async () => {
     const message = await say(owner, 'the report')
@@ -102,10 +91,7 @@ describe('chats through the connector', () => {
   test('are neither listed nor run while chats are off, and come back when on', async () => {
     const key = await connector(owner, false, false)
     const names = async () => {
-      const response = await call<RpcView>(env, '/mcp', {
-        token: key,
-        body: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-      })
+      const response = await rpc(env, key, 'tools/list')
       return response.json.result.tools.map((one: { name: string }) => one.name)
     }
     const chatTools = ['list_chats', 'read_chat', 'search_chats', 'post_message', 'react']
@@ -116,10 +102,7 @@ describe('chats through the connector', () => {
       ['list_chats', {}],
       ['post_message', { chat, text: 'sneaked in' }],
     ] as const) {
-      const response = await call<RpcView>(env, '/mcp', {
-        token: key,
-        body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
-      })
+      const response = await rpc(env, key, 'tools/call', { name, arguments: args })
       expect(response.json.result.isError).toBe(true)
       expect(response.json.result.content[0]?.text).toContain('Chats are turned off')
     }

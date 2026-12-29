@@ -8,7 +8,7 @@ import { sha256 } from '../src/sync-server/src/crypto'
 import { sweepChats } from '../src/sync-server-chats/src/chats/sweep'
 import { GRACE, NIGHTLY, sweepUnused } from '../src/sync-server-engine/src/unused'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
-import { chatLogs, type ChatSocket, fire, hangUp, open, say } from './chat-fakes'
+import { chatLogs, type ChatSocket, fire, hangUp, open, say, id, postOf } from './chat-fakes'
 import { call, chatsOn, type Reply, type ShareView, signIn, stored, type TestEnv, testEnv, pastGuest } from './harness'
 import { connect, hubs } from './hub-fakes'
 import { doorway } from './room'
@@ -36,15 +36,6 @@ const ROLES = [
   ['linkWriter', 'write'],
   ['linkReader', 'read'],
 ] as const
-let counter = 0
-const id = (prefix = 'ev') => `${prefix}${String(++counter).padStart(8, '0')}`
-const postOf = (body: string, extra: Record<string, unknown> = {}) => ({
-  kind: 'post',
-  id: id(),
-  message: id('msg'),
-  body,
-  ...extra,
-})
 const about = (kind: string, target: string, extra: Record<string, unknown> = {}) => ({
   kind,
   id: id(),
@@ -218,10 +209,7 @@ describe('chats', () => {
     }
     at(200_000)
   })
-  afterEach(() => {
-    vi.useRealTimers()
-    env.close()
-  })
+  afterEach(() => vi.useRealTimers())
   async function overlapping<A, B>(first: () => Promise<A>, second: () => Promise<B>): Promise<[A, B | undefined]> {
     let other: Promise<B> | undefined
     env.justBefore(/from chat_blocks where blocked/, () => {

@@ -26,10 +26,7 @@ describe('a poke', () => {
     desktop = await computer(env, running, 'owner@example.com', 'Desktop')
     space = (env.db.prepare('select id from spaces where user_id = ?').get(laptop.user) as { id: string }).id
   })
-  afterEach(() => {
-    vi.useRealTimers()
-    env.close()
-  })
+  afterEach(() => vi.useRealTimers())
   test('reaches the owner, a member and a guest of a note in it, and not the device that wrote', async () => {
     const member = await computer(env, running, 'member@example.com', 'Member')
     const stranger = await computer(env, running, 'stranger@example.com', 'Stranger')

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { blobSizes } from '../src/sync-server-engine/src/sync2/ops'
 import { call, signIn, testEnv, type TestEnv } from './harness'
 
@@ -19,7 +19,6 @@ beforeEach(async () => {
   other = await made('There')
   friend = userOf('friend@example.com')
 })
-afterEach(() => env.close())
 function blob(of: string, user = space.user_id, size = 1) {
   env.db
     .prepare("insert into blobs (hash, user_id, size, type, created_at) values (?, ?, ?, 'x', 1)")

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { FeedPage, OpResult, OpsResponse } from '@orden/sync-core'
 import { awaitedGrowth, GROWS_AT_MOST, spent } from '../../../scripts/growth'
 import { call, signIn, type TestEnv, testEnv } from './harness'
@@ -16,7 +16,6 @@ beforeEach(async () => {
   other = await signIn(env, 'tree@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Tree' } })).json.space.id
 })
-afterEach(() => env.close())
 interface Row {
   id: string
   path: string

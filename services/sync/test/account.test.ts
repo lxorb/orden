@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { KEPT_FOR, sweepLeaving } from '../src/sync-server-accounts/src/account'
 import { sessionFor, verifyCode } from '../src/sync-server-accounts/src/auth'
 import { finishErasing } from '../src/sync-server-engine/src/api'
@@ -34,7 +34,6 @@ beforeEach(async () => {
   env = testEnv()
   token = await signIn(env, ME)
 })
-afterEach(() => env.close())
 async function askToLeave(as = token): Promise<{ answer: Answer<LeavingView>; code: string; mailed: string }> {
   const answers: Answer<LeavingView>[] = []
   const mailed = await mail(async () => {

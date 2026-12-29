@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { feedPage } from '../src/sync2/feed'
 import { applyOps } from '../src/sync2/ops'
 import { prepareSpace } from '../src/sync2/prepare'
@@ -50,7 +50,6 @@ beforeEach(() => {
     .prepare('insert into spaces (id, user_id, name, created_at, updated_at) values (?, ?, ?, 1, 1)')
     .run(SPACE, USER, 'Contract')
 })
-afterEach(() => env.close())
 describe('the feed', () => {
   test('a new device reading from 0 hears the whole tree, past rows the tree never names', async () => {
     await ops([note('n-first', 'first.md')])

@@ -4,14 +4,8 @@ import { AccountHub, type Joining } from '../src/sync-server-engine/src/hub/hub'
 import type { FromHub } from '../src/sync-server-engine/src/hub/frames'
 import type { Env } from '../src/sync-server/src/types'
 import { signIn, type TestEnv } from './harness'
+import { Pair } from './pair'
 
-class Pair {
-  constructor(
-    readonly request: string,
-    readonly response: string,
-  ) {}
-}
-Object.assign(globalThis, { WebSocketRequestResponsePair: Pair })
 export class HubSocket {
   readonly said: FromHub[] = []
   readyState = 1

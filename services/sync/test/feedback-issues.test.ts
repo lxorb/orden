@@ -133,10 +133,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', hub.fetch)
   env = testEnv({ FEEDBACK_REPO: REPO, GITHUB_FEEDBACK_TOKEN: 'minion-token' })
 })
-afterEach(() => {
-  vi.unstubAllGlobals()
-  env.close()
-})
+afterEach(() => vi.unstubAllGlobals())
 interface Row {
   id: string
   issue_number: number | null
@@ -181,18 +178,14 @@ describe('a report', () => {
   })
   test('is kept and waits where no token is set yet, and is opened once there is one', async () => {
     const waiting = testEnv({ FEEDBACK_REPO: REPO })
-    try {
-      expect((await call(waiting, '/v1/feedback', { body: REPORT })).status).toBe(200)
-      expect(hub.asked).toEqual([])
-      await openWaitingIssues({ ...waiting, GITHUB_FEEDBACK_TOKEN: 'minion-token' })
-      expect(hub.issues).toHaveLength(1)
-      const row = waiting.db.prepare('select issue_number from feedback').get() as {
-        issue_number: number
-      }
-      expect(row.issue_number).toBe(1)
-    } finally {
-      waiting.close()
+    expect((await call(waiting, '/v1/feedback', { body: REPORT })).status).toBe(200)
+    expect(hub.asked).toEqual([])
+    await openWaitingIssues({ ...waiting, GITHUB_FEEDBACK_TOKEN: 'minion-token' })
+    expect(hub.issues).toHaveLength(1)
+    const row = waiting.db.prepare('select issue_number from feedback').get() as {
+      issue_number: number
     }
+    expect(row.issue_number).toBe(1)
   })
 })
 describe('a report on the board', () => {
@@ -211,14 +204,10 @@ describe('a report on the board', () => {
       GITHUB_FEEDBACK_TOKEN: 'minion-token',
       FEEDBACK_PROJECT: PROJECT,
     })
-    try {
-      await call(onBoard, '/v1/feedback', { body: REPORT })
-      expect(hub.board.get('I_1')).toBe('opt_todo')
-      expect(boardRows(onBoard)).toMatchObject([{ issue_node: 'I_1', board_tries: 0 }])
-      expect(boardRows(onBoard)[0]?.board_at).not.toBeNull()
-    } finally {
-      onBoard.close()
-    }
+    await call(onBoard, '/v1/feedback', { body: REPORT })
+    expect(hub.board.get('I_1')).toBe('opt_todo')
+    expect(boardRows(onBoard)).toMatchObject([{ issue_node: 'I_1', board_tries: 0 }])
+    expect(boardRows(onBoard)[0]?.board_at).not.toBeNull()
   })
   test('stays off it where no board is named', async () => {
     await call(env, '/v1/feedback', { body: REPORT })
@@ -232,25 +221,21 @@ describe('a report on the board', () => {
       GITHUB_FEEDBACK_TOKEN: 'minion-token',
       FEEDBACK_PROJECT: PROJECT,
     })
-    try {
-      hub.boardRefused = true
-      await call(onBoard, '/v1/feedback', { body: REPORT })
-      const row = onBoard.db.prepare('select issue_number from feedback').get() as {
-        issue_number: number
-      }
-      expect(row.issue_number).toBe(1)
-      const [off] = boardRows(onBoard)
-      expect(off).toMatchObject({ board_at: null, board_tries: 1 })
-      hub.boardRefused = false
-      await openWaitingIssues(onBoard, (off?.board_next_at ?? 0) - 1)
-      expect(hub.board.size).toBe(0)
-      await openWaitingIssues(onBoard, off?.board_next_at ?? 0)
-      expect(hub.board.get('I_1')).toBe('opt_todo')
-      expect(hub.issues).toHaveLength(1)
-      expect(boardRows(onBoard)[0]?.board_at).not.toBeNull()
-    } finally {
-      onBoard.close()
+    hub.boardRefused = true
+    await call(onBoard, '/v1/feedback', { body: REPORT })
+    const row = onBoard.db.prepare('select issue_number from feedback').get() as {
+      issue_number: number
     }
+    expect(row.issue_number).toBe(1)
+    const [off] = boardRows(onBoard)
+    expect(off).toMatchObject({ board_at: null, board_tries: 1 })
+    hub.boardRefused = false
+    await openWaitingIssues(onBoard, (off?.board_next_at ?? 0) - 1)
+    expect(hub.board.size).toBe(0)
+    await openWaitingIssues(onBoard, off?.board_next_at ?? 0)
+    expect(hub.board.get('I_1')).toBe('opt_todo')
+    expect(hub.issues).toHaveLength(1)
+    expect(boardRows(onBoard)[0]?.board_at).not.toBeNull()
   })
   test('opened before the board was named goes on it from the cron, its node asked for', async () => {
     await call(env, '/v1/feedback', { body: REPORT })

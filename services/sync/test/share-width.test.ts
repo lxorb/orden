@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import type { Op } from '@orden/sync-core'
 import { prepareSpace } from '../src/sync-server-engine/src/sync2/prepare'
 import { call, joined, signIn, testEnv, type TestEnv } from './harness'
@@ -17,7 +17,6 @@ beforeEach(async () => {
   owner = await signIn(env, 'owner@example.com')
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
 })
-afterEach(() => env.close())
 test('a share keeps the width it was made with', async () => {
   const [note, beside] = [await make('Team/Team.md'), await make('Team/Beside.md')]
   const friend = await joined(env, owner, space, 'friend@example.com', 'read', { item: note })

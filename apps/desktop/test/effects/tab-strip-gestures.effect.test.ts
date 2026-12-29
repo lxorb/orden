@@ -1,33 +1,13 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { stripIs } from './strip-width'
 
 vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: () => Promise.resolve(undefined),
 }))
-const STRIP = 600
-class Measured {
-  constructor(private readonly told: ResizeObserverCallback) {}
-  observe(target: Element) {
-    queueMicrotask(() => this.told([{ target } as ResizeObserverEntry], this))
-  }
-  unobserve() {
-    // Nothing is watched for long enough to need it.
-  }
-  disconnect() {
-    // Said above.
-  }
-}
-globalThis.ResizeObserver = Measured
-Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-  configurable: true,
-  get(this: HTMLElement) {
-    return this.classList.contains('tabs') ? STRIP : 0
-  },
-})
+stripIs(600)
 const unended = { cancel: () => undefined, play: () => undefined, finished: new Promise(() => undefined) }
 Element.prototype.animate = () => ({ ...unended, currentTime: 0, startTime: 0 }) as unknown as Animation
-Element.prototype.getAnimations = () => []
-Element.prototype.scrollIntoView = () => undefined
 const { agentMarks, workspace } = await import('../../src/lib/workspace/src/api')
 const { shortcuts } = await import('../../src/lib/shortcuts/src/api')
 const { picks } = await import('../../src/lib/tab-strip/src/drag.svelte')

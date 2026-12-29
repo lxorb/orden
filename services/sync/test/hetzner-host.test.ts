@@ -58,10 +58,7 @@ beforeEach(async () => {
   const user = env.db.prepare('select id from users').get() as { id: string }
   env.db.prepare("insert into machines (id, user_id, created_at, host) values (?, ?, 1, 'hetzner')").run(ID, user.id)
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 describe('a Hetzner machine', () => {
   test('is made once: its tunnel, hostname, firewall and labelled CX43 in Nuremberg', async () => {
     await host().start(ID, 'machine', BOOT)

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { call, type RpcView, signIn, testEnv, type TestEnv } from './harness'
+import { beforeEach, describe, expect, test } from 'vitest'
+import { call, signIn, testEnv, type TestEnv, toolSays } from './harness'
 import { type PullResponse } from '@orden/sync-core'
 import { framed } from './sync2'
 
@@ -10,13 +10,7 @@ let home: string
 async function note(path: string, content: string) {
   await call(env, `/v1/spaces/${home}/notes`, { token, body: { path, content } })
 }
-async function tool(name: string, args: Record<string, unknown> = {}) {
-  const response = await call<RpcView>(env, '/mcp', {
-    token: key,
-    body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
-  })
-  return response.json.result.content[0]?.text ?? ''
-}
+const tool = (name: string, args?: Record<string, unknown>) => toolSays(env, key, name, args)
 beforeEach(async () => {
   env = testEnv()
   token = await signIn(env, 'a@b.dev')
@@ -35,7 +29,6 @@ beforeEach(async () => {
     body: { hiddenKinds: ['experimental', 'experimental-bases'] },
   })
 })
-afterEach(() => env.close())
 describe('an agent reaching the account', () => {
   test('cannot read what the reader protected', async () => {
     expect(await tool('read_note', { space: 'Home', path: 'Diary/Today.md' })).toContain('is protected')

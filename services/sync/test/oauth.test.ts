@@ -8,7 +8,6 @@ beforeEach(() => {
   env = testEnv()
 })
 afterEach(() => {
-  env.close()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })

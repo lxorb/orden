@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { FeedPage, OpsResponse, PullResponse } from '@orden/sync-core'
 import { WEB_NOTE_UNSHARED } from '../src/sync-server/src/api'
 import { call, joined, mail, signIn, type TestEnv, testEnv } from './harness'
@@ -14,7 +14,6 @@ beforeEach(async () => {
   owner = await signIn(env, 'a@example.com')
   space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Shared' } })).json.space.id
 })
-afterEach(() => env.close())
 async function made(path: string, content: string, token = owner): Promise<string> {
   const answer = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   if (answer.status !== 201) throw new Error(`${path}: ${answer.text}`)

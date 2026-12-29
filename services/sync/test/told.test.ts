@@ -42,10 +42,7 @@ describe('a change of a space or of the list of them', () => {
       )
       .run(space)
   })
-  afterEach(() => {
-    vi.useRealTimers()
-    env.close()
-  })
+  afterEach(() => vi.useRealTimers())
   const heard = () =>
     Object.entries({ laptop, desktop, member, stranger }).flatMap(([name, one]) =>
       one.socket.take().flatMap((said) => (said.t === 'poke' ? [`${name} ${said.space} ${said.seq}`] : [])),

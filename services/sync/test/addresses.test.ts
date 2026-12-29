@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { type Answer, call, mail, signIn, type TestEnv, testEnv } from './harness'
+import { beforeEach, describe, expect, test } from 'vitest'
+import { type Answer, call, mail, signIn, type TestEnv, testEnv, codeIn } from './harness'
 
 interface Addresses {
   email: string
@@ -12,12 +12,6 @@ beforeEach(async () => {
   env = testEnv()
   token = await signIn(env, 'ann@example.com')
 })
-afterEach(() => env.close())
-function codeIn(said: string): string {
-  const found = /(\d{3}) (\d{3})/.exec(said)
-  if (!found) throw new Error(`no code was sent:\n${said}`)
-  return `${found[1]}${found[2]}`
-}
 function undoIn(said: string): string {
   const undo = /\/v1\/account\/undo\/([a-f0-9]+)/.exec(said)?.[1]
   if (!undo) throw new Error(`no way back was sent:\n${said}`)

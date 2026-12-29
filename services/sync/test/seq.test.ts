@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { live } from './sync2'
 
@@ -12,7 +12,6 @@ beforeEach(async () => {
   alone = []
   watch(env)
 })
-afterEach(() => env.close())
 function watch(on: TestEnv) {
   const db = on.DB
   const prepare = db.prepare.bind(db)

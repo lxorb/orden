@@ -1,18 +1,12 @@
 // @vitest-environment jsdom
 import type { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { createEditor } from './editor'
 import { type Caret, letGo, SharedDoc, undoEdit } from './shared'
+import { keptViews } from '../test/views'
 
 const NOTE = '# Title\n\nwords'
-const open: EditorView[] = []
-beforeAll(() => {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-})
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function shown(note: SharedDoc, at = 0): { view: EditorView; heard: Caret[] } {
   const view = createEditor({ parent: document.body, shared: note, selection: { anchor: at } })
   open.push(view)

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { expireGuests } from '../src/sync-server/src/guests'
 import { expireRequests } from '../src/sync-server-engine/src/spaces/share'
 import { call, mail, signIn, testEnv, type JoinView, type ShareView, type TestEnv } from './harness'
@@ -7,7 +7,6 @@ let env: TestEnv
 beforeEach(() => {
   env = testEnv()
 })
-afterEach(() => env.close())
 function askForACode(email: string, machine?: string) {
   return call(env, '/v1/auth/code', {
     body: { email },
@@ -223,23 +222,30 @@ describe('the mail the service sends in a day', () => {
     expect((await askForACode('new@example.com', '203.0.113.7')).status).toBe(200)
   })
 })
+async function handedOut(mode: 'approval' | 'open') {
+  const owner = await signIn(env, 'owner@example.com')
+  const space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
+  const { json: made } = await call(env, `/v1/spaces/${space}/notes`, {
+    token: owner,
+    body: { path: 'plan.md', content: '' },
+  })
+  const note = made.note.id
+  const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${note}`, {
+    method: 'PUT',
+    token: owner,
+    body: { role: 'read', mode },
+  })
+  const link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
+  expect(link).toBeTruthy()
+  return { owner, space, note, link }
+}
 describe('telling an owner that somebody is waiting', () => {
   let owner: string
   let space: string
   let note: string
   let link: string
   beforeEach(async () => {
-    owner = await signIn(env, 'owner@example.com')
-    space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
-    note = (await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path: 'plan.md', content: '' } })).json
-      .note.id
-    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'approval' },
-    })
-    link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
-    expect(link).toBeTruthy()
+    ;({ owner, space, note, link } = await handedOut('approval'))
   })
   function knock(name: string) {
     return call(env, `/v1/join/${link}`, { method: 'POST', body: { name, device: 'Windows' } })
@@ -272,16 +278,7 @@ describe('how many people may be waiting on one space', () => {
   let note: string
   let link: string
   beforeEach(async () => {
-    owner = await signIn(env, 'owner@example.com')
-    space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
-    note = (await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path: 'plan.md', content: '' } })).json
-      .note.id
-    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'approval' },
-    })
-    link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
+    ;({ owner, space, note, link } = await handedOut('approval'))
   })
   function knock(name: string) {
     return call(env, `/v1/join/${link}`, { method: 'POST', body: { name, device: 'Windows' } })
@@ -353,21 +350,11 @@ describe('how many people may be waiting on one space', () => {
   })
 })
 describe('how many guests one space holds', () => {
-  let owner: string
   let space: string
   let note: string
   let link: string
   beforeEach(async () => {
-    owner = await signIn(env, 'owner@example.com')
-    space = (await call(env, '/v1/spaces', { token: owner, body: { name: 'Plans' } })).json.space.id
-    note = (await call(env, `/v1/spaces/${space}/notes`, { token: owner, body: { path: 'plan.md', content: '' } })).json
-      .note.id
-    const { json } = await call<ShareView>(env, `/v1/spaces/${space}/share/link?item=${note}`, {
-      method: 'PUT',
-      token: owner,
-      body: { role: 'read', mode: 'open' },
-    })
-    link = /\/join\/([a-f0-9]+)/.exec(json.link?.url ?? '')?.[1] ?? ''
+    ;({ space, note, link } = await handedOut('open'))
   })
   function guests(many: number, options: { joined: boolean; at?: number }) {
     const at = options.at ?? Date.now()

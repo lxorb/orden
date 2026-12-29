@@ -1,15 +1,10 @@
 // @vitest-environment jsdom
-import type { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { createEditor } from '../editor'
-import { noRects } from '../../test/views'
+import { keptViews } from '../../test/views'
 
-beforeAll(noRects)
-const open: EditorView[] = []
-afterEach(() => {
-  vi.useRealTimers()
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
+afterEach(() => vi.useRealTimers())
 const TABLE = '| a | b |\n| --- | --- |\n| 1 | 2 |\n\nend'
 function compose(cell: HTMLElement, text: string) {
   cell.textContent = text

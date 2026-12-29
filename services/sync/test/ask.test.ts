@@ -12,10 +12,7 @@ beforeEach(async () => {
   env = testEnv({ OPENAI_KEY_SECRET: SECRET })
   token = await signIn(env, 'a@b.dev')
 })
-afterEach(() => {
-  vi.unstubAllGlobals()
-  env.close()
-})
+afterEach(() => vi.unstubAllGlobals())
 const put = (key: string, as = token) => call(env, '/v1/ask/key', { method: 'PUT', token: as, body: { key } })
 const settings = (as = token) => call(env, '/v1/settings', { token: as })
 const stored = () =>

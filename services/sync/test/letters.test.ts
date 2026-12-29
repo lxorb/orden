@@ -63,7 +63,6 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers()
   said.mockRestore()
-  env.close()
 })
 describe('a letter Orden owes', () => {
   test('is sent once the mail service answers again, and once only', async () => {

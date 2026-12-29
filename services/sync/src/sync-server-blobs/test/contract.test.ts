@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { type TestEnv, testEnv } from '../../sync-server/test/fakes'
 import { blobs, publicBlobs } from '../src/blobs'
 import { MOST_SITES, siteOf } from '../src/site-icons'
@@ -24,9 +24,6 @@ beforeEach(() => {
   })
   app.route('/v1/blobs', blobs)
   app.route('/i', publicBlobs)
-})
-afterEach(() => {
-  env.close()
 })
 function png(seed: number): { bytes: Uint8Array; hash: string } {
   const bytes = new Uint8Array(64).fill(seed)

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import * as Y from 'yjs'
 import { TEXT } from '@orden/rooms'
 import { MOST_PAD_BYTES, padTradeOf, padWire } from '@orden/sync-core'
@@ -12,7 +12,6 @@ beforeEach(async () => {
   token = await signIn(env, 'a@b.dev')
   other = await signIn(env, 'c@d.dev')
 })
-afterEach(() => env.close())
 async function trade(doc: Y.Doc, since: Uint8Array = new Uint8Array([0]), as = token) {
   const answer = await call(env, '/v2/pad', {
     token: as,

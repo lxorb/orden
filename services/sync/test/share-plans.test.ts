@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { chatText } from '@orden/chats'
 import { subprotocol } from '@orden/rooms'
 import { type PullResponse } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { chatLogs } from './chat-fakes'
-import { call, chatsOn, joined, signIn, testEnv, type TestEnv } from './harness'
+import { call, chatsOn, joined, signIn, testEnv, type TestEnv, rpc } from './harness'
 import { hubs } from './hub-fakes'
 import { doorway } from './room'
 import { framed, live } from './sync2'
@@ -72,7 +72,6 @@ beforeEach(async () => {
     return prepare(sql)
   }
 })
-afterEach(() => env.close())
 async function moved(id: string, path: string) {
   live(env)
   const read = await call(env, `/v1/notes/${id}`, { token: owner })
@@ -85,10 +84,7 @@ async function moved(id: string, path: string) {
 }
 async function mcp(name: string, args: Record<string, unknown>) {
   const key = (await call(env, '/v1/mcp/token', { token: owner, body: { readOnly: true } })).json.token
-  await call(env, '/mcp', {
-    token: key,
-    body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
-  })
+  await rpc(env, key, 'tools/call', { name, arguments: args })
 }
 const STEPS: [string, () => Promise<unknown>][] = [
   ['the share sheet', () => call(env, `/v1/spaces/${space}/share?item=${placed[1]}`, { token: owner })],

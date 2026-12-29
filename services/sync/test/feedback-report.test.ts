@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import {
   jpegWithout,
   MOST_IMAGES,
@@ -15,7 +15,6 @@ let env: TestEnv
 beforeEach(() => {
   env = testEnv()
 })
-afterEach(() => env.close())
 const REPORT = { text: 'The tab strip <b>lost</b> its line.', version: '0.17.0', platform: 'linux' }
 function bytes(...parts: (number[] | Uint8Array | string)[]): Uint8Array {
   const all: number[] = []

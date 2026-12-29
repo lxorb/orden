@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 import { EditorView } from '@codemirror/view'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
+import { keptViews } from '../test/views'
 
-const open: EditorView[] = []
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 const heron = EditorView.baseTheme({ '.cm-heron': { color: 'grey' } })
 const kestrel = EditorView.baseTheme({ '.cm-kestrel': { color: 'brown' } })
 function opened(extensions: (typeof heron)[]): EditorView {

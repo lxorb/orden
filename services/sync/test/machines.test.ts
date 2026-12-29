@@ -8,7 +8,7 @@ import { Machine, resumeOf } from '../src/sync-server-machines/src/machines/mach
 import { reachAgain } from '../src/sync-server-machines/src/machines/reach'
 import { purgeExpired } from '../src/sync-server-engine/src/trash'
 import { type Answer, call, PAST_GUEST_SINCE, signIn, eraseNow, type TestEnv, testEnv } from './harness'
-import { doorway, fire, join, machine, type MachineSocket, ordend, type Running, say } from './machine-fakes'
+import { doorway, fire, join, machine, type MachineSocket, ordend, type Running, say, HETZNER } from './machine-fakes'
 
 const DEVICE = 'device-laptop'
 function refusal(answer: Answer<unknown>): string | null {
@@ -18,12 +18,6 @@ function refusal(answer: Answer<unknown>): string | null {
 const OWNER = 'owner@example.com'
 const WRITER = 'writer@example.com'
 const READER = 'reader@example.com'
-const HETZNER = {
-  HETZNER_TOKEN: 'hetzner-token',
-  MACHINE_TUNNEL_TOKEN: 'tunnel-token',
-  CF_ACCOUNT_ID: 'account',
-  CF_ZONE_ID: 'zone',
-}
 let env: TestEnv
 let door: ReturnType<typeof doorway>
 const idOf = (email: string) => (env.db.prepare('select id from users where email = ?').get(email) as { id: string }).id
@@ -125,10 +119,7 @@ beforeEach(() => {
   door = doorway()
   env = testEnv({ MACHINES: door.MACHINES, ...HETZNER })
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 describe('while the service is off', () => {
   test('every route answers 404, as routes that do not exist, and the socket is refused as off for good', async () => {
     const { owner } = await world()
@@ -1788,7 +1779,6 @@ describe('a machine', () => {
     const placed = testEnv({ MACHINES: namespace as unknown as DurableObjectNamespace })
     await askMachine(placed, ID, 'state')
     expect(asked).toEqual([`eu ${ID}`])
-    placed.close()
   })
 })
 describe('a machine on a server of its own', () => {
@@ -2144,7 +2134,6 @@ describe('a machine on a server of its own', () => {
     expect(hetznerMissing(bare)).toEqual(['HETZNER_TOKEN', 'MACHINE_TUNNEL_TOKEN', 'CF_ACCOUNT_ID', 'CF_ZONE_ID'])
     bare.db.prepare("update machines set host = 'cloudflare' where id = 'm_1'").run()
     expect(await whyNotWake(bare, 'u1', Date.now())).toBeNull()
-    bare.close()
   })
   test('a machine made from now on is a Hetzner one', async () => {
     env.db.prepare('delete from term_sessions').run()
@@ -2246,8 +2235,6 @@ describe('the dev host', () => {
     expect(DevHost.of(local)).toBeInstanceOf(DevHost)
     expect(DevHost.of(remote)).toBeNull()
     expect(DevHost.of(env)).toBeNull()
-    local.close()
-    remote.close()
   })
 })
 describe('one device at a time (issue 1055)', () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { AT_ONCE, freeName, purgeExpired } from '../src/sync-server-engine/src/trash'
 import { call, signIn, testEnv, type TestEnv, type TrashView } from './harness'
 
@@ -12,7 +12,6 @@ beforeEach(async () => {
   const created = await call(env, '/v1/spaces', { token, body: { name: 'Work' } })
   space = created.json.space.id
 })
-afterEach(() => env.close())
 async function addNote(path: string, content: string, inSpace = space): Promise<string> {
   const response = await call(env, `/v1/spaces/${inSpace}/notes`, {
     token,

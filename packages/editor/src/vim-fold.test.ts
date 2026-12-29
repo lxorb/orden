@@ -4,24 +4,20 @@ import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { getCM, Vim } from '@replit/codemirror-vim'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import { foldLines, folding } from './fold'
 import { unclaimedKeymap } from './keymap'
 import { loadLineCommands } from './line-door'
 import { ordenMarkdownExtensions } from './markdown/extensions'
 import { loadVim } from './vim'
 import { modalEditing, normalTab } from './vim-mode'
-import { noRects } from '../test/views'
+import { keptViews } from '../test/views'
 
 beforeAll(async () => {
   await loadVim()
   await loadLineCommands()
-  noRects()
 })
-const open: EditorView[] = []
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-})
+const open = keptViews()
 function viewOf(doc: string, at: number): EditorView {
   const view = new EditorView({
     state: EditorState.create({

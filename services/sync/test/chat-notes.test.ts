@@ -52,10 +52,7 @@ beforeEach(async () => {
     })
   ).json.note.id
 })
-afterEach(() => {
-  vi.useRealTimers()
-  env.close()
-})
+afterEach(() => vi.useRealTimers())
 const ask = (token: string) =>
   call<{ missing: { who: string; name: string | null }[]; share: boolean; error?: string }>(
     env,

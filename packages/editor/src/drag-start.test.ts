@@ -1,15 +1,12 @@
 // @vitest-environment jsdom
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
+import { keptViews } from '../test/views'
 
+const open = keptViews()
 beforeAll(() => {
   Range.prototype.getClientRects = () => [new DOMRect(0, 0, 1000, 20)] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-})
-const open: EditorView[] = []
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
 })
 class Carried {
   private held = new Map<string, string>()

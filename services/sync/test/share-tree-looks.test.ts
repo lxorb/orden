@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import type { OpsResponse } from '@orden/sync-core'
 import { call, joined, signIn, testEnv, type TestEnv } from './harness'
 
@@ -70,7 +70,6 @@ beforeEach(async () => {
   env.db.prepare('update notes set meta = ? where id = ?').run(JSON.stringify({ icon: 'heart' }), ids.kept ?? '')
   friend = await joined(env, owner, space, FRIEND, 'read', { item: ids.root ?? '' })
 })
-afterEach(() => env.close())
 
 describe('the shared tree carries what each row looks like for the owner (lxorb/orden-issues#1955)', () => {
   test('the icon and colour written in a note', async () => {

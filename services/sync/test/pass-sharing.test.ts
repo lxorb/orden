@@ -1,5 +1,5 @@
 import { type Member, MOST_MEMBERS, memberIn } from '@orden/pass/wire'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { eraseNow, type TestEnv, testEnv } from './harness'
 import { hubs } from './hub-fakes'
 import { aKeyring, anId, pass, passCall, type Person, person, sealed, sharedVault } from './pass-fakes'
@@ -22,7 +22,6 @@ beforeEach(async () => {
   vault = anId()
   await api.vault(ada, vault)
 })
-afterEach(() => env.close())
 const membersOf = async (who: Person) =>
   (await passCall<{ members: Member[] }>(env, who, 'GET', `/vaults/${vault}/members`)).json.members
 const told = () => running.asked.filter((one) => one.ask === 'pass').map((one) => one.id)

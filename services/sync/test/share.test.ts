@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { type PullResponse, type PushResponse, seedUpdate } from '@orden/sync-core'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
@@ -19,6 +19,7 @@ import {
   testEnv,
   type TestEnv,
   type TrashView,
+  rpc,
 } from './harness'
 import { framed, live } from './sync2'
 
@@ -90,7 +91,6 @@ beforeEach(async () => {
   space = (await ask(owner, 'POST', '/v1/spaces', { name: SHARED })).json.space.id
   note = (await ask(owner, 'POST', '/notes', { path: 'plan.md', content: '# Plan\n' })).json.note.id
 })
-afterEach(() => env.close())
 type Needs = Given | 'owner'
 type Route = [
   what: string,
@@ -712,10 +712,7 @@ describe('recently deleted in a shared space', () => {
 describe('the connector in a shared space', () => {
   async function tool(session: string, name: string, args: Record<string, unknown> = {}) {
     const { token } = (await ask(session, 'POST', '/v1/mcp/token', { readOnly: false })).json
-    const { json } = await call<{ result: { content: { text: string }[] } }>(env, '/mcp', {
-      token,
-      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
-    })
+    const { json } = await rpc(env, token, 'tools/call', { name, arguments: args })
     return json.result.content[0]?.text
   }
   test('lists and opens what was shared, in the role it was shared, and nothing nobody shared', async () => {

@@ -134,9 +134,6 @@ export class WorkerAccount implements AccountAdapter {
       versions,
     }
   }
-  close() {
-    this.env.close()
-  }
 }
 function placeOf(note: Note): string | null {
   const pos = (note as unknown as { pos?: unknown }).pos

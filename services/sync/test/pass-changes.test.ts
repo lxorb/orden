@@ -1,5 +1,5 @@
 import { changesIn, type ItemPage, MOST_PAGE } from '@orden/pass/wire'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { type TestEnv, testEnv } from './harness'
 import { anId, pass, passCall, type Person, person, sharedVault } from './pass-fakes'
 
@@ -13,7 +13,6 @@ beforeEach(async () => {
   bob = await person(env, 'bob@example.com')
   api = pass(env)
 })
-afterEach(() => env.close())
 describe('the changes', () => {
   test('are what was written after the sequence number named, in the shape the app reads', async () => {
     const vault = anId()
