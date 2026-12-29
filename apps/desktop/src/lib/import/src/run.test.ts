@@ -287,7 +287,7 @@ describe('an import into a new space', () => {
     ])
     expect(run.tally.notes).toBe(1)
   })
-  test('reads a file only when it is written, one after another, so a vault of any size fits', async () => {
+  test('reads a file once, when it is written, one after another, so a vault of any size fits', async () => {
     const heard: string[] = []
     const film = (path: string): Source => ({
       ...file(path),
@@ -298,7 +298,7 @@ describe('an import into a new space', () => {
     })
     const run = await brought([...VAULT, film('Film 1.mp4'), film('Film 2.mp4'), file('Home.md', '# Home\n')])
     expect(run.tally).toEqual({ notes: 1, files: 2, skipped: 0, failed: 0 })
-    expect(heard.slice(0, 2)).toEqual(['Film 1.mp4 after 0', 'Film 2.mp4 after 1'])
+    expect(heard).toEqual(['Film 1.mp4 after 0', 'Film 2.mp4 after 1'])
   })
   test('a file that cannot be written fails alone and the rest still come over', async () => {
     unreadable = 'diagram.png'
@@ -508,7 +508,7 @@ describe('a browser brought in', () => {
     expect(ws.binned).toEqual(['/spaces/Old/Later/Home.url'])
     expect(emptied).toEqual(['/spaces/Old/Later'])
   })
-  const page = (path: string) => ({ from: path, path, file: { kind: 'note' as const, path, text: '' }, fresh: true })
+  const page = (path: string) => ({ from: path, path, file: { kind: 'note' as const, path, text: '' }, wrote: [] })
   test('lists the pages it landed, and cancelled takes it all back', async () => {
     const HELD = { id: 'held', name: 'Held', root: '/spaces/Held' }
     ws.spaces.push(HELD)

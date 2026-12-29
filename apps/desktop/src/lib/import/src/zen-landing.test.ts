@@ -47,7 +47,7 @@ vi.mock('./apply', () => ({
       if (file.kind === 'note') disk.set(`${target.root}/${file.path}`, file.text)
     }
     return Promise.resolve(
-      plan.files.map((file) => ({ from: file.path, file, path: `${target.root}/${file.path}`, fresh: true })),
+      plan.files.map((file) => ({ from: file.path, file, path: `${target.root}/${file.path}`, wrote: [] })),
     )
   },
 }))
