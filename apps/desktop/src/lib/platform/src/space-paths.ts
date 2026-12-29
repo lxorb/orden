@@ -12,7 +12,9 @@ function steps(path: string): string[] {
   while (out.length > 1 && out.at(-1) === '') out.pop()
   return out
 }
+const PLAIN = /^[ -~]*$/
 function caseless(name: string): string {
+  if (PLAIN.test(name)) return name.toLowerCase()
   let out = ''
   for (const one of name) {
     const upper = one.toUpperCase()
@@ -194,6 +196,11 @@ interface Listed {
 export const SPACES_KEY = 'orden:spaces'
 export const GONE_KEY = 'orden:spaces-gone'
 export const MOST_GONE = 64
+export function andAbove(path: string): string[] {
+  const out = [path]
+  for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) out.push(path.slice(0, at))
+  return out
+}
 interface Gone extends Listed {
   who?: string
 }

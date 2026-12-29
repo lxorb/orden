@@ -136,7 +136,7 @@ describe.each([
     expect(meta.valueOf(profile.join(now, 'Projects', 'Plan.md'), 'done-on', now)).toBe('k3:20261101')
     expect(localStorage.getItem('orden:theme')).toBe('dark')
     expect(localStorage.getItem('orden:item-meta')).not.toContain('former.app.id')
-    expect(asked).toContainEqual({ command: 'rehome_snapshots', args: profile.base })
+    expect(asked).toContainEqual({ command: 'rehome_snapshots', args: { moves: [profile.base] } })
     expect(JSON.parse(localStorage.getItem(ROOTS_MOVED) ?? '[]')).toEqual([profile.base])
   })
   test('joins what a start after the move already kept, and loses neither', async () => {

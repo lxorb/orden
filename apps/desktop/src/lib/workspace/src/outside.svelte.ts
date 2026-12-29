@@ -20,7 +20,8 @@ import { unawaited } from '@orden/contracts'
 import { isBaseTarget } from '@orden/markdown/links'
 import { landedElsewhere, type SpaceChange, type SpaceNews, watchSpaces } from '../../crate/src/api'
 import { sync } from '../../sync-store/src/api'
-import { type FileOp, landing } from '../../file-ops/src/api'
+import type { FileOp } from '../../file-ops/src/api'
+import { landing } from '../../file-ops/src/late'
 import { moveEnds } from './moves'
 import { workspace } from './workspace.svelte'
 import { unixLines } from '../../documents/src/api'
@@ -101,7 +102,7 @@ async function moved(from: string, to: string, dir: boolean) {
     root: workspace.rootHolding(from),
     into: workspace.rootHolding(to),
   })
-  await moveEnds({ from, to, kind: kindOf(dir) })
+  await moveEnds([{ from, to, kind: kindOf(dir) }])
   listAgain()
 }
 async function came(path: string, dir: boolean) {

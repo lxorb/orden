@@ -2,6 +2,7 @@ import { oneEdit } from '@orden/markdown/edits'
 import { pairOf } from '@orden/markdown/pages'
 import { mergedOn } from '@orden/sync-core'
 import {
+  andAbove,
   movedTo,
   fileHash,
   fileThere,
@@ -13,6 +14,7 @@ import {
   log,
   look,
   oneWriteAt,
+  pathKey,
   quietly,
   readText,
   removeTaking,
@@ -25,7 +27,8 @@ import type { Bookmark, Cause, Entry, Read } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
 import { unixLines } from '../../documents/src/api'
 import { type Changed, changeText, type HoldsOpen, type Make, turned, Unwritten } from '../../file-writes/src/api'
-import { type FileOps, inFlight, type Kind } from '../../file-ops/src/api'
+import type { FileOps } from '../../file-ops/src/api'
+import { inFlight } from '../../file-ops/src/late'
 import {
   type Binning,
   type Copied,
@@ -42,8 +45,10 @@ import {
 } from '../../file-undo/src/api'
 import { type LeftTab, tabMoved } from '../../session/src/api'
 import { asOne, noted, saidBesideLinks, turnBack } from './halves'
+import { each, type Ended } from './left'
 import { failed } from './notices.svelte'
 import { services } from './services'
+import type { Goer } from './relocating'
 
 export interface Takes {
   takesWritesAt(...paths: string[]): Promise<boolean>
@@ -56,12 +61,13 @@ export async function taken(ws: Takes, action: FileAction): Promise<boolean> {
   return (await ws.takesWritesAt(...places)) && (await ws.takesWordsAt(...words))
 }
 export interface PutsBack extends HoldsOpen, Takes {
-  readonly fileOps: Pick<FileOps, 'holding'>
+  readonly fileOps: Pick<FileOps, 'holdingAll'>
   readonly undone: FileActions
   readonly archive: Archive
   tabsBack(tabs: readonly LeftTab[]): Promise<void>
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
-  fileMoved(from: string, to: string, kind: Kind, by: object, cause: null): Promise<void>
+  retargetAll(moves: readonly Goer[], how?: Retargeting): Promise<number>
+  filesMoved(moves: readonly Goer[], by: object, cause: null): Promise<void>
   fileGone(path: string, kind: 'file' | 'folder', back?: string): Promise<void>
   fileCame(
     path: string,
@@ -77,8 +83,8 @@ export interface PutsBack extends HoldsOpen, Takes {
     run: (path: string) => Promise<string | null>,
   ): Promise<void>
   undoFileAction(only?: FileAction): Promise<void>
-  renameOnDisk(from: string, to: string, kind: 'file' | 'folder'): Promise<void>
-  holdingUnder(path: string, run: () => Promise<void>): Promise<void>
+  renamedOnDisk<G extends Goer>(goers: readonly G[]): Promise<Ended<G>>
+  holdingUnder<T>(paths: readonly string[], run: () => Promise<T>): Promise<T>
   loadTree(): Promise<void>
   readonly bookmarks: { turn(root: string, from: Bookmark[], to: Bookmark[]): void }
   bin(path: string, isFolder: boolean, how?: Binning): Promise<Kept | null>
@@ -89,7 +95,12 @@ export async function undoLastFileAction(ws: PutsBack, only?: FileAction): Promi
   if (!action || (only && !startsAs(action, only))) return
   const steps = [...stepsOf(action)].reverse()
   const left = (await taken(ws, action))
-    ? await eachStep(steps, (step) => undoOne(ws, step), services().undoOutside)
+    ? await eachStep(
+        steps,
+        (step) => undoOne(ws, step),
+        services().undoOutside,
+        (some) => putNames(ws, some),
+      )
     : steps
   ws.undone.drop(left.reverse())
   if (left.length) stayed(ws.undone, 'last', (step) => ws.undoFileAction(step))
@@ -136,11 +147,14 @@ export async function eachStep(
   steps: readonly FileStep[],
   inside: (step: Inside) => Promise<FileStep | null>,
   outside: (steps: readonly Outside[]) => Promise<Outside[]>,
+  names?: (steps: readonly Named[]) => Promise<FileStep[]>,
 ): Promise<FileStep[]> {
   const left: FileStep[] = []
   for (const some of runsBy(steps, (step) => step.kind)) {
     if (left.length) left.push(...some)
     else if (some.every((step) => step.kind === 'outside')) left.push(...(await outside(some)))
+    else if (names && some.every((step): step is Named => step.kind === 'move' || step.kind === 'rename'))
+      for (const run of apart(some)) left.push(...(left.length ? run : await names(run)))
     else
       for (const step of some) {
         const goes = step.kind !== 'outside' && (!left.length || APART.includes(step.kind))
@@ -186,7 +200,7 @@ async function undoOne(ws: PutsBack, action: Inside): Promise<FileStep | null> {
         return await uncarve(ws, action)
       case 'move':
       case 'rename':
-        return await putName(ws, action)
+        return (await putNames(ws, [action]))[0] ?? null
       case 'replace':
         return await putWordsBack(ws, action)
       case 'import':
@@ -407,42 +421,71 @@ export function undoOf(changes: readonly Rewrote[]): Replaced {
   })
   return { kind: 'replace', notes: edits }
 }
-type Went = Extract<FileAction, { kind: 'move' | 'rename' }>
-async function putName(ws: PutsBack, action: Went) {
-  let left: Awaited<ReturnType<typeof putWordsBack>> | undefined
-  await ws.fileOps.holding(
-    () => action.to,
-    async (from) => {
-      left = await putNameOf(ws, action, from)
-    },
-  )
-  if (left === undefined) throw new Error(`${action.to} is gone`)
-  return left
+type Named = Extract<FileAction, { kind: 'move' | 'rename' }>
+type Went = Goer & { action: Named; chatsBack?: () => Promise<void> }
+function apart(steps: readonly Named[]): Named[][] {
+  const runs: Named[][] = []
+  let [ends, over] = [new Set<string>(), new Set<string>()]
+  for (const step of steps) {
+    const now = [step.from, step.to].map((path) => pathKey(path))
+    const above = now.flatMap(andAbove)
+    const run = runs.at(-1)
+    const meets = now.some((path) => over.has(path)) || above.some((path) => ends.has(path))
+    if (run && !meets && !(step.relinks?.length && run.some((one) => one.relinks?.length))) run.push(step)
+    else {
+      runs.push([step])
+      ;[ends, over] = [new Set(), new Set()]
+    }
+    for (const path of now) ends.add(path)
+    for (const path of above) over.add(path)
+  }
+  return runs
 }
-async function putNameOf(ws: PutsBack, action: Went, from: string) {
-  const { from: to } = action
-  const kind = action.folder ? 'folder' : 'file'
-  const spaces = action.carries ? await import('./moving-space') : null
-  spaces?.followsTo(to)
-  const chatsBack = action.kind === 'move' ? await services().chatsCarried(from, folderOf(to)) : null
-  if (action.kind === 'move') await ws.savedUnder([from])
-  await inFlight(to, () =>
-    ws.holdingUnder(from, async () => {
-      await ws.renameOnDisk(from, to, kind).catch(async (error: unknown) => {
-        await chatsBack?.()
-        throw error
+async function putNames(ws: PutsBack, actions: readonly Named[]): Promise<FileStep[]> {
+  const left = new Map<Named, FileStep>(actions.map((action) => [action, action]))
+  const spaces = actions.some(({ carries }) => carries) ? await import('./moving-space') : null
+  const put = async (ats: readonly (string | null)[]) => {
+    const there = actions.flatMap((action, i): Went[] => {
+      const from = ats[i]
+      return from ? [{ action, from, to: action.from, kind: action.folder ? 'folder' : 'file' }] : []
+    })
+    const ready = async (one: Went): Promise<Went> => {
+      const { action, from, to } = one
+      if (action.carries) spaces?.followsTo(to)
+      return action.kind === 'move' ? { ...one, chatsBack: await services().chatsCarried(from, folderOf(to)) } : one
+    }
+    const { went: goers } = await each(there, ready)
+    const froms = goers.map(({ from }) => from)
+    if (goers.some(({ action }) => action.kind === 'move')) await ws.savedUnder(froms)
+    const lands = async () => {
+      const ended = await ws.renamedOnDisk(goers)
+      await each(ended.left, async (one) => one.chatsBack?.())
+      const { went } = ended
+      if (!went.length) return went
+      const back = went.length === actions.length ? actions.flatMap(({ relinks = [] }) => relinks) : []
+      await ws.retargetAll(went, { moved: true, back }).catch((error: unknown) => {
+        log('warn', `undo: the links to ${went[0]?.to} are not turned back - ${String(error)}`)
       })
-      await ws.retarget(from, to, { moved: true, back: action.relinks ?? [] }).catch((error: unknown) => {
-        log('warn', `undo: the links to ${to} are not turned back - ${String(error)}`)
-      })
-      await ws.fileMoved(from, to, kind, {}, null)
-    }),
-  )
-  const wrote = (action.wrote ?? []).map((one) => ({ ...one, path: movedTo(one.path, from, to) ?? one.path }))
-  const left = await putWordsBack(ws, undoOf(wrote))
-  if (action.nests) await invoke('remove_empty_folder', { path: folderOf(from) }).catch(quietly)
-  await spaces?.tabsFollow(to)
-  return left
+      await ws.filesMoved(went, {}, null)
+      return went
+    }
+    const tos = goers.map(({ to }) => to)
+    for (const { action, from, to } of await inFlight(tos, () => ws.holdingUnder(froms, lands))) {
+      left.delete(action)
+      const wrote = (action.wrote ?? []).map((one) => ({ ...one, path: movedTo(one.path, from, to) ?? one.path }))
+      const words = await putWordsBack(ws, undoOf(wrote))
+      if (words) left.set(action, words)
+      if (action.nests) await invoke('remove_empty_folder', { path: folderOf(from) }).catch(quietly)
+      if (action.carries) await spaces?.tabsFollow(to)
+    }
+  }
+  await ws.fileOps
+    .holdingAll(
+      actions.map((action) => () => action.to),
+      put,
+    )
+    .catch((error: unknown) => log('warn', `undo: ${left.size} names not taken back - ${String(error)}`))
+  return [...left.values()]
 }
 const unmerge = (ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) =>
   asOne(action.into, async () => {

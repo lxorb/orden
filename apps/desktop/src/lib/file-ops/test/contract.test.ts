@@ -1,6 +1,7 @@
 import type { SyncFileOp } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
-import { FileOps, inFlight, keeping, landed, landing, moving, onLanded, parted } from '../src/api'
+import { FileOps, keeping, landed, moving, parted } from '../src/api'
+import { inFlight, landing, onLanded } from '../src/late'
 describe('telling the stores what happened to a file', () => {
   test('every follower hears it, even after one of them fails', async () => {
     const ops = new FileOps()

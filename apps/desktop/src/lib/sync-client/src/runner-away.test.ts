@@ -115,6 +115,32 @@ afterEach(async () => {
   Object.assign(account, { user: null })
   keptAway.clear()
 })
+test('of several moves held as one act sync makes one pass, when the act is over (lxorb/orden-issues#3337)', async () => {
+  await browsing()
+  await vi.waitFor(() => expect(runner.passing).toBe(false))
+  const passes = vi.spyOn(Engine.prototype, 'pass')
+  const paths = ['a.md', 'b.md'].map((name) => `${ROOT}/F/${name}`)
+  const moves = async (from: string) => {
+    const to = from.replace('/F/', '/')
+    await runner.doer({ op: 'moved', from, to, kind: 'file', root: ROOT }, () => Promise.resolve())
+    expect(runner.passing).toBe(false)
+  }
+  const [a = '', b = ''] = paths
+  await runner.holder(
+    () => a,
+    () =>
+      runner.holder(
+        () => b,
+        async () => {
+          await moves(a)
+          await moves(b)
+        },
+      ),
+  )
+  expect(runner.passing).toBe(true)
+  await vi.waitFor(() => expect(runner.passing).toBe(false))
+  expect(passes).toHaveBeenCalledOnce()
+})
 describe('a browser moving a folder of notes it keeps no words of', () => {
   test('lists them at their new place only once the move is done, and says each moved', async () => {
     await browsing()

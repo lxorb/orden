@@ -1078,12 +1078,19 @@ class Runner {
     const space = spaceRooted(engine.core.spaces.values(), root)
     return space !== undefined && engine.core.firsts.has(space.id)
   }
+  private async heldBy(engine: Engine, ...[where, run]: Parameters<SyncFileHolder>): Promise<void> {
+    await engine
+      .holding(where, (at) => run(at))
+      .finally(() => {
+        if (!engine.core.inHand.size) this.cadence.hastens()
+      })
+  }
   readonly holder: SyncFileHolder = async (where, run) => {
-    if (this.current) return this.current.holding(where, (at) => run(at))
+    if (this.current) return this.heldBy(this.current, where, run)
     const key = crypto.randomUUID()
     await changing(this.accountId, key, async () => {
       for (let asked = 0; asked < HOLD_ASKS; asked += 1) {
-        if (this.current) return this.current.holding(where, (at) => run(at))
+        if (this.current) return this.heldBy(this.current, where, run)
         const path = where()
         if (path === null) return
         if (!this.accountId || !this.leaderId) return run(path)
@@ -1163,7 +1170,8 @@ class Runner {
     } finally {
       await this.awayHeard(engine, false)
     }
-    this.push(whereOf(op))
+    if (engine.core.inHand.size) this.nudge(whereOf(op))
+    else this.push(whereOf(op))
   }
   private awayPaths = new Map<string, string>()
   private awayOwed = false

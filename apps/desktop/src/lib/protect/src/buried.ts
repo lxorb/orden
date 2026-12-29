@@ -72,7 +72,7 @@ function folderIn(name: string, root: string): string | null {
 }
 const pathOf = (root: string, at: string) => (at ? insideSpace(root, at) : root)
 let last = Promise.resolve(true)
-const rehomed = (_told: Recorded, from: string, to: string) => invoke('rehome_snapshots', { from, to })
+const rehomed = (_told: Recorded, from: string, to: string) => invoke('rehome_snapshots', { moves: [{ from, to }] })
 function rehome(from: string, to: string): Promise<boolean> {
   last = last
     .then(async () => rehomed(await recorded(), from, to))

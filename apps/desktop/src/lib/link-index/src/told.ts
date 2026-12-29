@@ -1,6 +1,6 @@
 import type { ScannedNote } from '@orden/scan/note'
 import { foldName, holderOf, isCanvasTarget, isChatTarget, isPagesTarget, paperOf } from '@orden/markdown/links'
-import { nameOf, noteName, pathKey, pathKeyAs } from '../../platform/src/api'
+import { andAbove, nameOf, noteName, pathKey, pathKeyAs } from '../../platform/src/api'
 
 interface FilesNamed {
   whole: ReadonlyMap<string, readonly string[]>
@@ -30,12 +30,17 @@ export function filesByName(files: readonly string[]): FilesNamed {
   byFiles.set(files, named)
   return named
 }
-export function carried(was: string, now: string): (path: string) => string | null {
-  const paper = isPagesTarget(was) && isPagesTarget(now) ? paperOf(was) : null
+export interface Shift {
+  was: string
+  now: string
+}
+export function carried(shifts: readonly Shift[]): Carry {
+  const to = new Map<string | null, string | null>()
+  for (const { was, now } of shifts) if (isPagesTarget(was) && isPagesTarget(now)) to.set(paperOf(was), paperOf(now))
+  for (const { was, now } of shifts) to.set(was, now)
   return (path) => {
-    if (path === was) return now
-    if (path.startsWith(`${was}/`)) return `${now}${path.slice(was.length)}`
-    return path === paper ? paperOf(now) : null
+    const top = andAbove(path).find((one) => to.has(one))
+    return top === undefined ? null : `${to.get(top)}${path.slice(top.length)}`
   }
 }
 type Carry = (path: string) => string | null
@@ -105,11 +110,7 @@ export interface Found {
   away?: readonly string[]
   first?: () => void
 }
-function above(path: string): string[] {
-  const out = [path, holderOf(path) ?? path, '']
-  for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) out.push(path.slice(0, at))
-  return out
-}
+const above = (path: string): string[] => [...andAbove(path), holderOf(path) ?? path, '']
 const covers = (about: string, path: string): boolean => above(path).includes(about)
 export class Told {
   readonly notes: Shelf<ScannedNote>
@@ -162,6 +163,7 @@ export class Told {
   }
   knows(path: string): boolean {
     if ([...this.asked.values()].some((one) => covers(one, path) || covers(path, one))) return false
+    if (this.notes.get(path)?.path === path || this.files.get(path) === path) return true
     return [...this.notes.list().map((note) => note.path), ...this.files.list()].some((one) => covers(path, one))
   }
   private touch(places: Iterable<string>, at: number, among = this.touched): void {
@@ -175,7 +177,7 @@ export class Told {
   }
   carry(was: string, now: string | null): void {
     if (now !== null) this.moved++
-    const there = carried(was, now ?? was)
+    const there = carried([{ was, now: now ?? was }])
     const to = (path: string) => (there(path) === null ? path : now && there(path))
     const places = now === null ? [was] : [was, now]
     this.touch(places, ++this.now)

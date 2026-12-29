@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const rehomed: string[] = []
 let stuck = false
 vi.mock('../../platform/src/api', () => ({
-  invoke: async (command: string, args: { from: string; to: string }) => {
+  invoke: async (command: string, { moves: [one] }: { moves: { from: string; to: string }[] }) => {
     if (command === 'rehome_snapshots') {
-      rehomed.push(`${args.from} -> ${args.to}`)
+      rehomed.push(`${one?.from} -> ${one?.to}`)
       if (stuck) throw new Error('in use')
     }
     return 0

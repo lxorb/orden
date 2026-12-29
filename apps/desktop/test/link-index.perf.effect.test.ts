@@ -58,7 +58,7 @@ async function space(now: [string, string][], others: string[] = []) {
 async function moving(from: string, to: string): Promise<number> {
   for (const [path, text] of Object.entries(notes))
     if (path.startsWith(`${from}/`)) notes[`${to}${path.slice(from.length)}`] = text
-  return links.retarget(at(from), at(to), ROOT, () => null, { moved: true })
+  return links.retarget([{ from: at(from), to: at(to) }], ROOT, () => null, { moved: true })
 }
 test('a large folder moved compares each picture link with a handful of files, not the whole space', async () => {
   await space(

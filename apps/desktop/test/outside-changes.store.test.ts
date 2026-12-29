@@ -19,7 +19,7 @@ const { workspace } = await import('../src/lib/workspace/src/api')
 await import('../src/lib/workspace-ports')
 await (await import('../src/lib/workspace/src/across')).startAcross()
 const { heardChange } = await import('../src/lib/workspace/src/outside.svelte')
-const { inFlight } = await import('../src/lib/file-ops/src/api')
+const { inFlight } = await import('../src/lib/file-ops/src/late')
 const { marksFromOutside, paperEdition } = await import('../src/lib/pdf/src/api')
 const N = '/s/n.md'
 const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)

@@ -57,6 +57,10 @@ const backs: (string | undefined)[] = []
 const { accountHoldsAll, undoLastFileAction } = await import('./undoing')
 const redoing = await import('./redoing')
 type DoesAgain = import('./redoing').DoesAgain
+interface Pair {
+  from: string
+  to: string
+}
 const redo = (ws: DoesAgain) => {
   sent.length = told.length = 0
   return ws.undone.turn(() => redoing.redoLastFileAction(ws))
@@ -79,7 +83,7 @@ function store(action: FileAction): PutsBack & DoesAgain & { loaded: number } {
   const kept = {
     undone,
     documentAt: () => null,
-    fileMoved: async (from: string, to: string) => void told.push(`moved ${from} -> ${to}`),
+    filesMoved: async (moves: Pair[]) => void told.push(...moves.map(({ from, to }) => `moved ${from} -> ${to}`)),
     fileGone: async (path: string, _kind: string, back?: string) => {
       told.push(`gone ${path}`)
       backs.push(back)
@@ -89,11 +93,17 @@ function store(action: FileAction): PutsBack & DoesAgain & { loaded: number } {
       if (back) told.push(`held ${was} ${back}`)
       await run(was)
     },
-    holdingUnder: (_path: string, run: () => Promise<void>) => run(),
+    holdingUnder: <T>(_paths: string[], run: () => Promise<T>) => run(),
     fileOps: new FileOps(),
-    renameOnDisk: async (from: string, to: string) => {
+    renamedOnDisk: async (moves: Pair[]) => {
       const { invoke } = await import('../../platform/src/tauri')
-      await invoke('rename_note', { from, to })
+      const went: Pair[] = []
+      for (const { from, to } of moves)
+        await invoke('rename_note', { from, to }).then(
+          () => went.push(moves.find((one) => one.from === from)!),
+          () => undefined,
+        )
+      return { went, left: moves.filter((one) => !went.includes(one)) }
     },
     savedUnder: () => Promise.resolve(),
     bin: (path: string, folder: boolean) => {
@@ -104,6 +114,10 @@ function store(action: FileAction): PutsBack & DoesAgain & { loaded: number } {
     },
     retarget: (from: string, to: string) => {
       told.push(`retargeted ${from} -> ${to}`)
+      return Promise.resolve(1)
+    },
+    retargetAll: (moves: Pair[]) => {
+      told.push(...moves.map(({ from, to }) => `retargeted ${from} -> ${to}`))
       return Promise.resolve(1)
     },
     loadTree: async () => {

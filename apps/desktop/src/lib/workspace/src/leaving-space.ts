@@ -3,9 +3,9 @@ import { links } from '../../link-index/src/api'
 import { entryOnDisk, isMarkdownPath, log, onDisk, removeTaking } from '../../platform/src/api'
 import { changeText, copyPath, type HoldsOpen, turned, unwritten } from '../../file-writes/src/api'
 import type { Rewrote } from '../../file-undo/src/api'
-import { services } from './services'
+import { services, type Workspace } from './services'
 import { filesOf } from './space-files.svelte'
-import type { Workspace } from './services'
+import type { Shifted } from './relocating'
 
 type Leaves = HoldsOpen & Pick<Workspace, 'noteText' | 'fileCame'>
 type Turn = Rewrote & { note?: string }
@@ -33,7 +33,11 @@ export async function leavingSpace(ws: Leaves, from: string, folder: string, to:
   const chatsBack = await services().chatsCarried(from, folder)
   const along = entry.is_dir ? from : undefined
   const words: Turn[] = []
-  const came: string[] = []
+  const came = new Set<string>()
+  const pictures: Shifted[] = []
+  const bring = async (some: readonly Shifted[]) => {
+    for (const { from, to } of some) if (await pictureCame(from, to)) came.add(to)
+  }
   const back = async () => {
     for (const path of came) await removeTaking(path).catch(() => log('warn', `${path} stays without its note`))
     await chatsBack()
@@ -47,13 +51,15 @@ export async function leavingSpace(ws: Leaves, from: string, folder: string, to:
       const left = before === null ? null : await links.leaving(before, note, path, along)
       if (before === null || !left) continue
       if (left.text !== before) words.push({ path, note, before, after: left.text })
-      for (const one of left.carry) if (await pictureCame(one.from, one.to)) came.push(one.to)
+      pictures.push(...left.carry)
+      await bring(left.carry)
     }
   } catch (error) {
     await back()
     throw error
   }
   const carry = async (): Promise<{ wrote?: Rewrote[] }> => {
+    await bring(pictures).catch((error: unknown) => log('warn', `a picture stays behind - ${String(error)}`))
     for (const path of came) await ws.fileCame(path, 'file', null)
     const wrote = await turnWords(ws, words)
     return wrote.length ? { wrote } : {}

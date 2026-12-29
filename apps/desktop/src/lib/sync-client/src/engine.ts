@@ -871,7 +871,9 @@ export class Engine implements AskedEngine {
   }
   private async settle(space: SpaceState) {
     await this.core.commit()
-    if (this.core.firsts.has(space.id)) await settleDisk(this.core, space, !isLocal(space.id))
+    const { firsts, inHand } = this.core
+    const acting = [...inHand.keys()].some((id) => space.entries.has(id))
+    if (firsts.has(space.id) && !acting) await settleDisk(this.core, space, !isLocal(space.id))
   }
   private row(id: string): { space: SpaceState; entry: EntryRow } | null {
     const space = this.core.spaceOf(id)

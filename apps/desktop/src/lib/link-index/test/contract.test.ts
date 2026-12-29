@@ -56,7 +56,7 @@ describe('the link index', () => {
         return null
       },
     })
-    await expect(spaceLinks().retarget('/s/A.md', '/s/A.md', '/s')).resolves.toBe(0)
+    await expect(spaceLinks().retarget([{ from: '/s/A.md', to: '/s/A.md' }], '/s')).resolves.toBe(0)
     await expect(spaceLinks().nameBlock('Plan.md', 1, FRONT)).resolves.toBeNull()
     unbind()
     expect(opened).toEqual([])
@@ -117,7 +117,7 @@ describe('the link index', () => {
       }
       const op: SyncFileOp = { op: 'moved', kind: 'file', from, to, root: '/s', into: '/s' }
       await index.follow(op)
-      await index.retarget(from, to, '/s', () => null, { moved: true })
+      await index.retarget([{ from, to }], '/s', () => null, { moved: true })
     }
     const reached = () => index.outgoing('/s/Alpha.md').map((one) => one.to)
     await moved('/s/Paper.pages', '/s/Thesis.pages')
@@ -201,7 +201,7 @@ describe('the link index', () => {
     await vi.waitFor(() => expect(index.held()).toHaveLength(4))
     const unbind = notesOn(disk)
     const how = { part, wrote: [] as { path: string; before: string; after: string }[], touched: [] as string[] }
-    await index.retarget('/s/Beta.md', '/s/Later.md', '/s', () => null, how)
+    await index.retarget([{ from: '/s/Beta.md', to: '/s/Later.md' }], '/s', () => null, how)
     const after = '[[Later#Later]] and [[Later#^blk]] and [[Beta]] and [[Beta#intro-less-heading]]\n[m](Later.md#Later)'
     expect(disk.get('/s/Alpha.md')).toBe(after)
     const cards = JSON.parse(disk.get('/s/Board.canvas') ?? '') as { nodes: { file: string }[] }
@@ -234,7 +234,7 @@ describe('the link index', () => {
     expect(index.outgoing('/s/z.md').map((one) => one.to)).toEqual(['plan.md', 'Plan.md', 'plan.md', 'Plan.md'])
     const unbind = notesOn(disk)
     await index.follow({ op: 'moved', kind: 'file', from: '/s/plan.md', to: '/s/Other.md', root: '/s', into: '/s' })
-    await index.retarget('/s/plan.md', '/s/Other.md', '/s', () => null, { moved: true })
+    await index.retarget([{ from: '/s/plan.md', to: '/s/Other.md' }], '/s', () => null, { moved: true })
     expect(disk.get('/s/z.md')).toBe('[[Other]] [[Plan]] [a](Other.md) [b](Plan.md)')
     unbind()
     if (backend.ok) providePort('backend.web', backend.value)

@@ -129,7 +129,7 @@ export async function spacesMoved(): Promise<boolean> {
       listed.map((one) => one.path),
     )
     if (was === null) return false
-    await moveEnds({ from: was, to: now, kind: 'space' })
+    await moveEnds([{ from: was, to: now, kind: 'space' }])
     noteRootsMoved([{ from: was, to: now }])
     return true
   } catch {

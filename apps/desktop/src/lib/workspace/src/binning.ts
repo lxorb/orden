@@ -16,7 +16,7 @@ import {
 } from '../../platform/src/api'
 import type { LeftTab } from '../../session/src/api'
 import { rowIds } from '../../tree/src/api'
-import { each } from './left'
+import { each, type Ended, TOGETHER } from './left'
 import type { Listing } from './undoing'
 
 interface Bins {
@@ -104,16 +104,21 @@ export function widened(ws: Widens, paths: readonly string[]): string[] {
   const all = [...going]
   return all.filter((one) => !all.some((other) => other !== one && within(other, one) !== null))
 }
+interface Row {
+  readonly id: string
+  readonly path: string
+}
 interface Takes extends Bins, Widens {
   readonly undone: Pick<FileActions, 'record'>
   readonly tabs: readonly { id: string; path: string | null }[]
   takesWritesAt(...paths: string[]): Promise<boolean>
   withRow(id: string, run: (at: string) => Promise<void>): Promise<void>
-  holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T>
+  withRows(ids: readonly string[], run: (ats: readonly (string | null)[]) => Promise<void>): Promise<void>
+  holdingWrites<T>(paths: readonly string[], run: () => Promise<T>, stalled: () => Promise<T>): Promise<T>
   hideEntry(path: string): void
   unnest(folder: string): Promise<void>
   closeEach(ids: readonly string[]): LeftTab[]
-  fileGone(path: string, kind: 'file' | 'folder', back?: string): Promise<void>
+  filesGone(gone: readonly { path: string; kind: 'file' | 'folder'; back?: string | undefined }[]): Promise<void>
 }
 export async function binHeld(ws: Takes, path: string, isFolder: boolean, how: Binning): Promise<Kept | null> {
   const { id = rowIds.idOf(path) } = how
@@ -123,17 +128,15 @@ export async function binHeld(ws: Takes, path: string, isFolder: boolean, how: B
   })
   return kept
 }
-async function binned(ws: Takes, path: string, id: string, isFolder: boolean) {
+async function binned(ws: Takes, { path, id }: Row, isFolder: boolean) {
   const ended = await chatsEnding([path])
-  const gone = async () => {
-    const kept = await bin(ws, path, isFolder, { settled: true, id })
-    unawaited(ended())
-    const open = ws.tabs.filter((tab) => tab.path !== null && within(path, tab.path) !== null)
-    const tabs = ws.closeEach(open.map((tab) => tab.id))
-    if (kept) ws.undone.record({ kind: 'delete', path, ...kept, ...(tabs.length ? { tabs } : {}) })
-    await ws.fileGone(path, isFolder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
-  }
-  await ws.holdingWrites(path, gone, gone)
+  const kept = await bin(ws, path, isFolder, { settled: true, id })
+  unawaited(ended())
+  const open = ws.tabs.filter((tab) => tab.path !== null && within(path, tab.path) !== null)
+  const tabs = ws.closeEach(open.map((tab) => tab.id))
+  const kind = isFolder ? ('folder' as const) : ('file' as const)
+  const step = kept && { kind: 'delete' as const, path, ...kept, ...(tabs.length ? { tabs } : {}) }
+  return { path, kind, back: kept?.trashId ?? kept?.back, step }
 }
 export async function taking(
   ws: Takes,
@@ -143,9 +146,27 @@ export async function taking(
   const going = paths.map((path) => rowIds.followed(path))
   for (const { path } of going) ws.hideEntry(path)
   await ws.savedUnder(going.map(({ path }) => path))
-  const { left, why } = await each(going, ({ id }) =>
-    ws.withRow(id, async (at) => binned(ws, at, id, await isFolder(at, id))),
-  )
+  let ended: Ended<unknown, Row> = { went: [], left: going }
+  await ws
+    .withRows(
+      going.map(({ id }) => id),
+      async (ats) => {
+        const rows = going.flatMap(({ id }, i) => (ats[i] ? { id, path: ats[i] } : []))
+        const bins = async () => {
+          const some = await each(rows, async (row) => binned(ws, row, await isFolder(row.path, row.id)), TOGETHER)
+          ended = some
+          ws.undone.record(...some.went.flatMap(({ step }) => step ?? []))
+          await ws.filesGone(some.went)
+        }
+        await ws.holdingWrites(
+          rows.map(({ path }) => path),
+          bins,
+          bins,
+        )
+      },
+    )
+    .catch((error: unknown) => (ended.why ??= error))
+  const { left, why } = ended
   await ws.loadTree()
   for (const folder of new Set(going.map(({ path }) => folderOf(path)))) await ws.unnest(folder)
   return { left, why }

@@ -29,7 +29,7 @@ import {
   unlockedAll,
   wordsAt,
 } from '../../reader-verbs/src/api'
-import { inFlight as moving } from '../../file-ops/src/api'
+import { inFlight as moving } from '../../file-ops/src/late'
 import { readersView } from './reader-view'
 
 const KINDS = ['note', 'canvas', 'page', 'pdf', 'web', 'file'] as const
@@ -117,7 +117,7 @@ async function movedAway(place: Place, from: string, to: string, folder: boolean
   await moving(to, () =>
     workspace.holdingUnder(from, async () => {
       await workspace.renameOnDisk(from, to, folder ? 'folder' : 'file')
-      await index.retarget(from, to, place.space.root, undefined, { moved: true }).catch(() => undefined)
+      await index.retarget([{ from, to }], place.space.root, undefined, { moved: true }).catch(() => undefined)
       await workspace.fileMoved(from, to, folder ? 'folder' : 'file')
       await workspace.undone.moved(from, to)
     }),

@@ -42,7 +42,7 @@ import { changeText, writeIfAbsent } from '../../file-writes/src/api'
 import { writeEachUnasked } from './act'
 import { type HeldBase, planned } from './automate'
 import { contextFor } from './context'
-import { landing, onLanded } from '../../file-ops/src/api'
+import { landing, onLanded } from '../../file-ops/src/late'
 import { clockHere, nowHere } from './days'
 import { templatesFolder, templateWords } from './templates'
 

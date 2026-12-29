@@ -57,6 +57,7 @@ struct Args {
     arrived: bool,
     was: Option<Over>,
     held: Option<trash::Listing>,
+    moves: Vec<history::Went>,
 }
 fn under(root: &Path, rel: &str) -> PathBuf {
     rel.split('/').filter(|part| !part.is_empty()).fold(root.to_path_buf(), |at, one| at.join(one))
@@ -123,7 +124,7 @@ fn asked(
         None => None,
     };
     let was = was.as_ref();
-    let [note, was_at, now_at] = [&path, &from, &to].map(|at| at.to_string_lossy());
+    let [note, was_at] = [&path, &from].map(|at| at.to_string_lossy());
     let (history, looks) = (own.join("history"), own.join("themes"));
     match command {
         "read_note" => told(notes::words_of(&path)?),
@@ -163,7 +164,15 @@ fn asked(
         "snapshot_note" => told(history::keep_in(&history, &note, &args.content)?),
         "list_snapshots" => told(history::listed(&history, &note)?),
         "read_snapshot" => told(history::version_in(&history, &args.path)?),
-        "rehome_snapshots" => told(history::rehome_in(&history, &was_at, &now_at)?),
+        "rehome_snapshots" => {
+            let at = |rel: &str| under(root, rel).to_string_lossy().into_owned();
+            let moves: Vec<_> = args
+                .moves
+                .iter()
+                .map(|one| history::Went { from: at(&one.from), to: at(&one.to) })
+                .collect();
+            told(history::rehome_in(&history, &moves)?)
+        }
         "list_themes" => told(themes::listed(&looks)?),
         "read_theme" => told(themes::words_of(&looks, &under(own, &args.path).to_string_lossy())?),
         "write_theme" => told(themes::written(&looks, &args.id, &args.css)?),

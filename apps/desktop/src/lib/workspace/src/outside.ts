@@ -18,7 +18,7 @@ export async function takeIn(): Promise<boolean> {
   let restated = 0
   for (const { from, to } of taken.moved) {
     restated += restate(from, to)
-    await moveEnds({ from, to, kind: 'space' })
+    await moveEnds([{ from, to, kind: 'space' }])
   }
   noteRootsMoved(taken.moved)
   amend(OUTSIDE_FOLDER, () => ({ folder: taken.folder, left: taken.left }))

@@ -67,6 +67,9 @@ export class Cadence {
     const next = this.running || this.nudged ? null : this.how.next()
     if (next !== null) this.in(Math.max(least, next), () => this.how.unsent())
   }
+  hastens(): void {
+    if (this.nudged) this.go()
+  }
   nudge(): void {
     if (this.nudged) return
     this.in(NUDGE, () => true)

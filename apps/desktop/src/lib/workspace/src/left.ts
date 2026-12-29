@@ -1,23 +1,28 @@
-import { log } from '../../platform/src/api'
+import { abreast, log } from '../../platform/src/api'
 import { failed } from './notices.svelte'
 
+export const TOGETHER = 8
+export interface Ended<Done, T = Done> {
+  went: Done[]
+  left: T[]
+  why?: unknown
+}
 export async function each<T, Done>(
   all: readonly T[],
   run: (one: T) => Promise<Done>,
-): Promise<{ went: Done[]; left: T[]; why?: unknown }> {
-  const went: Done[] = []
-  const left: T[] = []
-  let why: unknown
-  for (const one of all) {
+  most = 1,
+): Promise<Ended<Done, T>> {
+  const tried = async (one: T): Promise<Ended<Done, T>> => {
     try {
-      went.push(await run(one))
-    } catch (error) {
-      log('warn', `${JSON.stringify(one)} left as it was - ${String(error)}`)
-      left.push(one)
-      why ??= error
+      return { went: [await run(one)], left: [] }
+    } catch (why) {
+      log('warn', `${JSON.stringify(one, ['id', 'path', 'from', 'to'])} left as it was - ${String(why)}`)
+      return { went: [], left: [one], why }
     }
   }
-  return { went, left, why }
+  const ended = await abreast(all, tried, most)
+  const why = ended.find((one) => one.left.length)?.why
+  return { went: ended.flatMap((one) => one.went), left: ended.flatMap((one) => one.left), why }
 }
 export function tellLeft(
   left: readonly { readonly path: string }[],

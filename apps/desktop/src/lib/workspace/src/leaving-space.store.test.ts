@@ -3,8 +3,8 @@ import { fakeLocks } from '../../../../test/fake-locks'
 import { disk, machine } from '../../../../test/machine'
 
 const landing = { now: (): unknown => undefined }
-const power = { fails: null as string | null, cut: null as string | null, rehomed: [] as unknown[] }
-beforeEach(() => Object.assign(power, { fails: null, cut: null, rehomed: [] }))
+const power = { fails: null as string | null, cut: null as string | null, held: 0, rehomed: [] as unknown[] }
+beforeEach(() => Object.assign(power, { fails: null, cut: null, held: 0, rehomed: [] }))
 vi.mock('../../platform/src/tauri', () =>
   machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
@@ -12,12 +12,20 @@ vi.mock('../../platform/src/tauri', () =>
         landing.now()
         if (String(args?.from) === power.fails) return Promise.reject(new Error('no space left on device'))
       }
+      if (command === 'rehome_snapshots') {
+        const moves = args?.moves as { from: string; to: string }[]
+        const at = power.fails === command ? 0 : moves.findIndex(({ from }) => from === power.fails)
+        power.rehomed.push(...moves.slice(0, at < 0 ? undefined : at))
+        return at === 0 ? Promise.reject(new Error('denied')) : Promise.resolve(at < 0 ? moves.length : at)
+      }
+      if (command === 'rename_note' && args?.from === power.fails) return Promise.reject(new Error('is held'))
       if (String(args?.path).startsWith('/former')) return Promise.reject(new Error('is outside the notes folder'))
-      if (command === 'rehome_snapshots' && args?.from === power.fails) return Promise.reject(new Error('denied'))
-      if (command === power.cut) return new Promise(() => undefined)
+      if (command === power.cut) {
+        power.held++
+        return new Promise(() => undefined)
+      }
       if (command === 'write_note' && args?.path === power.fails) return Promise.reject(new Error('is held'))
       if (command === power.fails) return Promise.reject(new Error('no space left on device'))
-      if (command === 'rehome_snapshots') return Promise.resolve(power.rehomed.push(args))
       return disk.invoke(command, args)
     },
   }),
@@ -118,6 +126,25 @@ test('a note whose picture cannot come along stays where it is, and nothing of i
   expect(disk.files.get('/s/Work/Two.md')).toBe('![](../assets/b.png) ![](../assets/c.png)\n')
   expect([...disk.files.keys()].filter((path) => path.startsWith('/t/') && /[bc]\.png|Two/.test(path))).toEqual([])
 })
+test('of two notes that show one picture the one that goes has it, whichever of them stays (lxorb/orden-issues#3337)', async () => {
+  for (const [stays, goes] of [
+    ['Eins', 'Zwei'],
+    ['Zwei', 'Eins'],
+  ] as const) {
+    disk.reset()
+    disk.folders.add('/s').add('/s/Work').add('/s/assets').add('/t')
+    for (const name of [stays, goes]) disk.files.set(`/s/Work/${name}.md`, '![](../assets/e.png)\n')
+    disk.files.set('/s/assets/e.png', 'PNG')
+    const workspace = await start()
+    for (const name of [stays, goes]) await linksRead(`/s/Work/${name}.md`, '../assets/e.png')
+    power.fails = `/s/Work/${stays}.md`
+    const both = ['/s/Work/Eins.md', '/s/Work/Zwei.md']
+    expect(await workspace.moveMany(both, '/t', false, true)).toBe(false)
+    expect(disk.files.get(`/t/${goes}.md`)).toBe('![](assets/e.png)\n')
+    expect(disk.files.get(`/s/Work/${stays}.md`)).toBe('![](../assets/e.png)\n')
+    expect([disk.files.get('/t/assets/e.png'), workspace.undone.stack.length]).toEqual(['PNG', 1])
+  }
+})
 test('a move the power went out on, or whose versions were refused, is finished by the next start', async () => {
   disk.folders.add('/s').add('/s/Work').add('/s/assets').add('/t')
   disk.files.set('/s/Work/Three.md', '![](../assets/b.png)\n').set('/s/assets/b.png', 'PNG')
@@ -126,7 +153,8 @@ test('a move the power went out on, or whose versions were refused, is finished 
   power.cut = 'rename_note'
   disk.files.set('/t/Three.md', '![](../assets/b.png)\n')
   void before.move('/s/Work/Three.md', '/t')
-  await vi.waitFor(() => expect(localStorage.getItem('orden:moving')).toContain('Three'))
+  await vi.waitFor(() => expect(power.held).toBe(1))
+  expect(localStorage.getItem('orden:moving')).toContain('Three')
   disk.files.delete('/s/Work/Three.md')
   power.cut = null
   power.fails = 'rehome_snapshots'
@@ -137,6 +165,50 @@ test('a move the power went out on, or whose versions were refused, is finished 
   expect(power.rehomed).toEqual([{ from: '/s/Work/Three.md', to: '/t/Three.md' }])
   await (await start()).finishHalves()
   expect(power.rehomed).toHaveLength(1)
+})
+test('of a hundred notes the power went out on, the next start finishes each that went and forgets the one that stayed (lxorb/orden-issues#3337)', async () => {
+  disk.folders.add('/s').add('/s/Work').add('/s/Into')
+  const went = Array.from({ length: 100 }, (_, at) => `/s/Work/n${at}.md`)
+  const all = [...went, '/s/Work/stays.md']
+  const into = (path: string) => path.replace('Work', 'Into')
+  const linked = (paths: readonly string[]) => paths.map((path) => `[a](${path.slice('/s/'.length)})`).join('\n')
+  for (const path of all) disk.files.set(path, path)
+  disk.files.set('/s/Lists.md', linked(all))
+  const before = await start()
+  await linksRead('/s/Lists.md', 'Work/n0.md')
+  power.cut = 'rename_note'
+  void before.moveMany(all, '/s/Into', false, true)
+  await vi.waitFor(() => expect(power.held).toBe(8))
+  expect(JSON.parse(localStorage.getItem('orden:moving') ?? '')).toEqual(
+    all.map((from) => ({ from, to: into(from), kind: 'file', words: [] })),
+  )
+  for (const path of went) {
+    disk.files.delete(path)
+    disk.files.set(into(path), path)
+  }
+  power.cut = null
+  const after = await start()
+  await linksRead('/s/Lists.md', 'Work/stays.md')
+  await after.finishHalves()
+  expect(disk.files.get('/s/Lists.md')).toBe(linked([...went.map(into), '/s/Work/stays.md']))
+  expect(power.rehomed).toEqual(went.map((from) => ({ from, to: into(from) })))
+  expect(localStorage.getItem('orden:moving')).toBeNull()
+})
+test('no move is forgotten before its versions are home, and of those that only wait for a link the oldest are (lxorb/orden-issues#3337)', async () => {
+  disk.folders.add('/s')
+  const waits = Array.from({ length: 70 }, (_, at) => {
+    return { from: `/s/w${at}.md`, to: `/s/W${at} there.md`, kind: 'file', home: true, owed: ['/s/Lists.md'] }
+  })
+  localStorage.setItem('orden:moving', JSON.stringify(waits))
+  const workspace = await start()
+  power.fails = 'rehome_snapshots'
+  const moves = Array.from({ length: 100 }, (_, at) => ({ from: `/s/n${at}.md`, to: `/s/m${at}.md` }))
+  for (const { from, to } of moves) await workspace.fileMoved(from, to, 'file')
+  power.fails = null
+  await workspace.fileMoved(A, B, 'file')
+  expect(power.rehomed).toEqual([...moves, { from: A, to: B }])
+  const left = JSON.parse(localStorage.getItem('orden:moving') ?? '') as { from: string }[]
+  expect(left.map(({ from }) => from)).toEqual(waits.slice(-64).map(({ from }) => from))
 })
 const A = '/s/a.md'
 const B = '/s/b.md'
@@ -174,16 +246,17 @@ test('a window that opens while another renames waits before it judges that move
   disk.folders.add('/s')
   disk.files.set(A, 'words')
   const workspace = await start()
-  let renamed: () => void = () => undefined
+  const held: (() => void)[] = []
   workspace.fileOps.doneBy(async (_op, run) => {
-    await new Promise<void>((done) => (renamed = done))
+    await new Promise<void>((done) => held.push(done))
     await run()
   })
   const moving = workspace.renameOnDisk(A, B, 'file')
-  await vi.waitFor(() => expect(localStorage.getItem('orden:moving')).toContain(A))
+  await vi.waitFor(() => expect(held).toHaveLength(1))
+  expect(localStorage.getItem('orden:moving')).toContain(A)
   const opened = workspace.finishHalves()
   await workspace.loadTree()
-  renamed()
+  held[0]?.()
   await Promise.all([moving, opened])
   expect(power.rehomed).toEqual([{ from: A, to: B }])
 })

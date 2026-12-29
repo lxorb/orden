@@ -37,14 +37,15 @@ vi.mock('../../platform/src/api', () => ({
     Promise.resolve(
       world.unread ? { kind: 'unread' } : { kind: 'there', value: world.trash === null ? [] : [{ id: 't' }] },
     ),
-  invoke: async (_: string, { from, to }: { from: string; to: string }) => {
-    for (const [at, one] of world.versions.entries()) {
-      if (one !== from && !one.startsWith(`${from}/`)) continue
-      await Promise.resolve()
-      step(true)
-      world.versions[at] = to + one.slice(from.length)
-    }
-    return 0
+  invoke: async (_: string, { moves }: { moves: { from: string; to: string }[] }) => {
+    for (const { from, to } of moves)
+      for (const [at, one] of world.versions.entries()) {
+        if (one !== from && !one.startsWith(`${from}/`)) continue
+        await Promise.resolve()
+        step(true)
+        world.versions[at] = to + one.slice(from.length)
+      }
+    return moves.length
   },
 }))
 async function started() {

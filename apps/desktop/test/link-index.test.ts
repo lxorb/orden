@@ -189,7 +189,7 @@ function save(path: string, text: string) {
 }
 const move = (from: string, to: string) => {
   rename(from, to)
-  return links.retarget(at(from), at(to), ROOT, () => null, { moved: true })
+  return links.retarget([{ from: at(from), to: at(to) }], ROOT, () => null, { moved: true })
 }
 const from = (path: string) => links.backlinks(at(path)).map((one) => one.path)
 const byPath = (a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1)
@@ -650,7 +650,9 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
     odd.unwritable.add('Locked.md')
     const wrote: { path: string; before: string; after: string }[] = []
     rename('Plan.md', 'Road.md')
-    expect(await links.retarget(at('Plan.md'), at('Road.md'), ROOT, () => null, { moved: true, wrote })).toBe(1)
+    expect(
+      await links.retarget([{ from: at('Plan.md'), to: at('Road.md') }], ROOT, () => null, { moved: true, wrote }),
+    ).toBe(1)
     expect(disk).toMatchObject({ 'Locked.md': '[[Plan]]', 'One.md': '[[Road]]' })
     expect(wrote).toEqual([{ path: at('One.md'), before: '[[Plan]]', after: '[[Road]]' }])
   })
@@ -664,7 +666,7 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
       if (late) rename(was, now)
       const land = await reading()
       if (!late) rename(was, now)
-      const renamed = links.retarget(at(was), at(now), ROOT, () => null, { moved: true })
+      const renamed = links.retarget([{ from: at(was), to: at(now) }], ROOT, () => null, { moved: true })
       await land()
       expect([await renamed, disk['One.md']]).toEqual([1, after])
     }
@@ -673,7 +675,7 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
     const early = spaceLinks()
     const reached = vi.spyOn(startup, 'reached').mockReturnValue(false)
     void early.build(ROOT)
-    expect(await early.retarget(at(was), at(now), ROOT, () => null, { moved: true })).toBe(1)
+    expect(await early.retarget([{ from: at(was), to: at(now) }], ROOT, () => null, { moved: true })).toBe(1)
     reached.mockRestore()
     expect(disk['One.md']).toBe(after)
   })
@@ -714,7 +716,7 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
     let taken: () => void = () => undefined
     const asked = new Promise<void>((done) => (taken = done))
     gates.push({ gate: new Promise<void>((done) => (go = done)), taken })
-    const merged = links.retarget(at('Idea.md'), at('Plan.md'), ROOT)
+    const merged = links.retarget([{ from: at('Idea.md'), to: at('Plan.md') }], ROOT)
     await asked
     save('Told.md', 'saved')
     remove('Gone.md')
@@ -732,7 +734,7 @@ describe('a rename or a move leaves every link reaching what it reached', () => 
   test('held to some notes, it reads and rewrites only those', async () => {
     await space({ 'Idea.md': '', 'Plan.md': '', 'Kept.md': '', 'Left.md': '' })
     disk = { ...disk, 'Kept.md': '[[Idea]]', 'Left.md': '[[Idea]]' }
-    await links.retarget(at('Idea.md'), at('Plan.md'), ROOT, () => null, { only: [at('Kept.md')] })
+    await links.retarget([{ from: at('Idea.md'), to: at('Plan.md') }], ROOT, () => null, { only: [at('Kept.md')] })
     expect([disk['Kept.md'], disk['Left.md'], count.scans]).toEqual(['[[Plan]]', '[[Idea]]', 0])
   })
 })
@@ -1021,7 +1023,7 @@ test('a link rewritten or a block named while another window writes the note kee
   vi.stubGlobal('navigator', { locks })
   onTestFinished(() => void vi.unstubAllGlobals())
   for (const work of [
-    () => links.retarget(at('Target.md'), at('Renamed.md'), ROOT),
+    () => links.retarget([{ from: at('Target.md'), to: at('Renamed.md') }], ROOT),
     () => links.nameBlock('Hub.md', 0, at('Target.md')),
   ]) {
     await space({ 'Hub.md': 'see [[Target]]\n', 'Target.md': '' })

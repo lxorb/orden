@@ -291,6 +291,7 @@ export type WebTabsOpening = { tab: string; url: string; behind: boolean }
 export type WebTabsPlaceIn = { x: number; y: number }
 export type WebTabsProfileIn = { store?: string | null | undefined; private?: boolean | undefined; pass?: boolean | undefined }
 export type WebTabsStepIn = 'back' | 'forward' | 'reload' | 'fresh' | 'stop'
+export type WentIn = { from: string; to: string }
 export type WindowDragPressedIn = { x: number; y: number }
 export type WordsIn = { done: string; snooze: string; minutes: string; hour: string; tomorrow: string }
 export type WritingIn = { output: string; page: PdfPageIn }
@@ -539,7 +540,7 @@ export interface Commands {
   read_theme: { args: { path: string }; gives: string }
   read_tree: { args: { root: string; options?: TreeOptionsIn | null | undefined }; gives: TreeEntry }
   read_words: { args: { root: string; paths: readonly string[] }; gives: (string | null)[] }
-  rehome_snapshots: { args: { from: string; to: string }; gives: number }
+  rehome_snapshots: { args: { moves: readonly WentIn[] }; gives: number }
   remember_ground: { args: { colour: string; paint?: string | null | undefined }; gives: undefined }
   remember_launch: { args: { plan: AheadPlanIn }; gives: undefined }
   reminders_press_taken: { args: { press: RemindersPressedIn }; gives: undefined }

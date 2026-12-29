@@ -20,13 +20,13 @@ export async function* paced<T>(all: Iterable<T>): AsyncGenerator<T, void, undef
   }
 }
 const ABREAST = 32
-export async function abreast<T, R>(all: readonly T[], run: (one: T) => Promise<R>): Promise<R[]> {
+export async function abreast<T, R>(all: readonly T[], run: (one: T) => Promise<R>, most = ABREAST): Promise<R[]> {
   const left = [...all].entries()
   const answers: R[] = []
   const runs = async () => {
     for (const [at, one] of left) answers[at] = await run(one)
   }
-  for (const one of await Promise.allSettled(Array.from({ length: ABREAST }, runs)))
+  for (const one of await Promise.allSettled(Array.from({ length: most }, runs)))
     if (one.status === 'rejected') throw one.reason
   return answers
 }

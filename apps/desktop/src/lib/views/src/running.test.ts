@@ -101,7 +101,7 @@ vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 const { basesAre, heardChange, repeatTemplates } = await import('./running')
 const heard = (root: string, path: string) =>
   heardChange({ root, path, removed: [], added: [{ root, path, note: {} }] as never })
-const { inFlight: moving } = await import('../../file-ops/src/api')
+const { inFlight: moving } = await import('../../file-ops/src/late')
 const TEMPLATE = '/s/Shared/Templates/Daily.md'
 const names = (folder: string) => written.set(TEMPLATE, `---\nrepeat: daily\nfolder: ${folder}\n---\n`)
 basesAre(['/s/Shared/Tasks.base'])

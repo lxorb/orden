@@ -861,7 +861,7 @@ describe('the tree', () => {
     expect([files.has(from), files.has(to)]).toEqual([false, true])
     expect(workspace.holdingUnder).toHaveBeenCalledWith(from, expect.anything())
     expect(indexed).toEqual([
-      { root: '/s/Home', asked: 'retarget', args: [from, to, '/s/Home', undefined, { moved: true }] },
+      { root: '/s/Home', asked: 'retarget', args: [[{ from, to }], '/s/Home', undefined, { moved: true }] },
     ])
     expect(workspace.fileMoved).toHaveBeenCalledWith(from, to, 'file')
     expect(workspace.rename).not.toHaveBeenCalled()

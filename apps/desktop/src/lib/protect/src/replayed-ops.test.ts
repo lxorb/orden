@@ -6,9 +6,9 @@ const { rehomes, moves } = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/api', () => ({
   readDisk: () => Promise.resolve({ kind: 'there', value: [{ id: 'trash-1' }] }),
-  invoke: (command: string, args: { from: string; to: string }) => {
+  invoke: (command: string, args: { moves: { from: string; to: string }[] }) => {
     if (command !== 'rehome_snapshots') return Promise.reject(new Error('no backend'))
-    moves.push(args)
+    moves.push(...args.moves)
     return new Promise((done) => rehomes.push(() => done(0)))
   },
 }))

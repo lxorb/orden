@@ -337,6 +337,7 @@ const UNSUPPORTED: Record<string, unknown> = {
   owner_can: false,
 }
 interface Args {
+  moves: readonly { from: string; to: string }[]
   [key: string]: unknown
   path: string
   root: string
@@ -574,7 +575,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     if (!version) throw new Error(`${path} is not a kept version of a note`)
     return version.content
   },
-  rehome_snapshots: ({ from, to }) => snapshots.rehome(normalise(from), normalise(to)),
+  rehome_snapshots: ({ moves }) =>
+    snapshots.rehome(moves.map(({ from, to }) => ({ from: normalise(from), to: normalise(to) }))),
   purge_snapshots: ({ days }) => snapshots.prune((histories) => staleSnapshots(histories, days)),
   list_themes: listThemes,
   async read_theme({ path }) {

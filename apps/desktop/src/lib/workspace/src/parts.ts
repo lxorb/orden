@@ -29,6 +29,7 @@ export const fetched = () =>
     import('./placing'),
     import('./redoing'),
     import('./refresh'),
+    import('./relocating'),
     import('./retitle'),
     import('./setext'),
     import('./sets.svelte'),

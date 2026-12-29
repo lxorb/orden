@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'vitest'
 import type { Read } from '@orden/contracts'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { tableHeard } from '../../../../test/effects/settle'
+import { FileOps } from '../../file-ops/src/api'
 import { folderOf, nameOf } from '../../platform/src/api'
 import { firstPass, form, type FreshDevice, freshDevice } from '../test/sim-device'
 
@@ -249,3 +250,70 @@ test.each(cases)(
     }
   },
 )
+async function twoNotes() {
+  const account = new ReferenceAccount(new Clock(), SEEDED)
+  const [here, there] = [await freshDevice(account, 'here'), await freshDevice(account, 'there')]
+  for (const one of [here, there]) await firstPass(one.engine.core, one.space(), null)
+  for (const path of ['Note.md', 'Other.md']) {
+    await there.disk.typed(full(there, path), WORDS)
+    await there.engine.created(full(there, path), false, WORDS)
+  }
+  await passes(there, here)
+  const rows = ['Note.md', 'Other.md'].map((path) => here.engine.entryAt(full(here, path))?.id ?? '')
+  const renames = async () => {
+    for (const path of ['Note.md', 'Other.md']) await goes(there, full(there, path), full(there, `Their ${path}`))
+    await passes(there)
+  }
+  const lies = () =>
+    [...here.disk.files.keys()].map((path) => inside(here, path)).filter((one) => /Note|Other/.test(one))
+  return { here, rows, renames, lies }
+}
+test('two acts that hold the same rows in opposite order both go on, each with one while it asks for the other, and sync lands afterwards (lxorb/orden-issues#3337)', async () => {
+  const { here, rows, renames, lies } = await twoNotes()
+  await renames()
+  let first = 0
+  let met: () => void = () => undefined
+  const both = new Promise<void>((done) => (met = done))
+  const ran: (readonly (string | null)[])[] = []
+  const act = (ids: readonly string[]) => {
+    const ops = new FileOps()
+    ops.holding = (where, run) =>
+      here.engine.holding(where, async (at) => {
+        first += 1
+        if (first === 2) met()
+        await both
+        await run(at)
+      })
+    const wheres = ids.map((id) => () => here.engine.placeOf(id))
+    return ops.holdingAll(wheres, (ats) => Promise.resolve(void ran.push(ats)))
+  }
+  await Promise.all([act(rows), act([...rows].reverse()), here.engine.pass('sim')])
+  const [note, other] = [full(here, 'Note.md'), full(here, 'Other.md')]
+  expect(ran).toHaveLength(2)
+  expect(ran).toEqual(
+    expect.arrayContaining([
+      [note, other],
+      [other, note],
+    ]),
+  )
+  await passes(here)
+  expect(lies().sort()).toEqual(['Their Note.md', 'Their Other.md'])
+})
+test('sync moves no row of an act while the act runs, and all it put off when the last of them is let go (lxorb/orden-issues#3337)', async () => {
+  const { here, rows, renames, lies } = await twoNotes()
+  const seen: string[][] = []
+  const looks = () => seen.push(lies().sort())
+  const ops = new FileOps()
+  ops.holding = (where, run) => here.engine.holding(where, (at) => run(at)).finally(looks)
+  const wheres = rows.map((id) => () => here.engine.placeOf(id))
+  await ops.holdingAll(wheres, async () => {
+    await renames()
+    await passes(here)
+    looks()
+  })
+  const [held, left] = [
+    ['Note.md', 'Other.md'],
+    ['Their Note.md', 'Their Other.md'],
+  ]
+  expect(seen).toEqual([held, held, left])
+})

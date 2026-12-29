@@ -89,7 +89,6 @@ import {
   openExternal,
   oneAtATime,
   oneWriteAt,
-  answered,
   mark,
   markPainted,
   look,
@@ -185,23 +184,17 @@ import {
   madeFirst,
   type Side,
 } from '../../panes/src/api'
-import {
-  type FileOp,
-  FileOps,
-  inFlight,
-  keeping,
-  keepingShared,
-  type KeptByPath,
-  type Kind,
-} from '../../file-ops/src/api'
+import { type FileOp, FileOps, keeping, keepingShared, type KeptByPath, type Kind } from '../../file-ops/src/api'
 import type { Whole } from './composing'
-import { finishMoves, moveBegins, moveEnds, owes } from './moves'
+import type { Ended } from './left'
+import { finishMoves, moveEnds, owes } from './moves'
 import { type Filling, fills } from './panel-fills'
 import * as spaces from './spaces.svelte'
 import * as ahead from './ahead'
 import { firstScreen } from '../../first-screen/src/api'
 import * as text from './note-text'
 import { unread as saysUnread } from './notices.svelte'
+import type { Goer, How, Rows, Shifted } from './relocating'
 import { Saving } from './saving.svelte'
 import { TAB_KINDS, type TabKind } from '../../tab-kinds/src/api'
 import { type Binning, type FileAction, FileActions, type Kept, type Rewrote } from '../../file-undo/src/api'
@@ -266,8 +259,6 @@ function namingOf(path: string, appending: boolean, making: NewKind | null): Nam
     draft: null,
   }
 }
-const staysIn = (from: string, into: string): boolean =>
-  samePath(joinPath(into, nameOf(from)), from) || within(from, into) !== null
 type Judged = Exclude<Read, { kind: 'gone' }> | { kind: 'gone'; by: Absent }
 interface Moved {
   left: string[]
@@ -306,13 +297,6 @@ const SESSION_DELAY = 400
 const SESSION_AT_MOST = 1_000
 const FILES_ANSWER = 2_000
 type TreeChange = (tree: Entry) => Entry
-interface Relocating {
-  hold?: boolean
-  words?: readonly Rewrote[] | undefined
-  cause?: Cause | null
-  refused?: () => Promise<unknown> | undefined
-  record?: (relinks: Rewrote[]) => unknown
-}
 const PLAIN_TEXT = /\.(txt|text)$/i
 const TRAIL = 30
 async function unread(path: string, stands: boolean | Promise<boolean> = true): Promise<() => null> {
@@ -1849,7 +1833,11 @@ class Workspace {
   private async turning(path: string) {
     if (!canWriteAt(path)) throw new Error(`${path} is in a space shared to be read`)
     const pdf = await services().pdfPages()
-    const move = async (one: string, to: string) => this.relocated(one, to, await kindOnDisk(one), { hold: true })
+    const move = async (from: string, to: string) => {
+      const { relocated } = await import('./relocating')
+      const { left, why } = await relocated(this, [{ from, to, kind: await kindOnDisk(from) }], { hold: true })
+      if (left.length) throw why
+    }
     return { pdf, root: this.rootHolding(path), move }
   }
   async openCanvas(asked: string, how: OpenHow = {}) {
@@ -2292,81 +2280,34 @@ class Workspace {
     this.keptTreeOptions.change(() => ({ showHidden: shown }))
     void this.loadTree()
   }
-  move(from: string, intoFolder: string, how?: 'follows' | 'nests' | 'carries', asked = false): Promise<void> {
-    const [id, folder] = [rowIds.idOf(from), rowIds.idOf(intoFolder)]
-    return this.undone.step(async (cause) => {
-      const [at, into] = [rowIds.pathOf(id), rowIds.pathOf(folder)]
-      if (at === undefined || into === undefined || !(await this.mayGo(at, into, asked))) return
-      await this.withRow(folder, (into) => this.withRow(id, (at) => this.moving(at, into, how, cause)))
+  move(from: string, intoFolder: string, how?: How, asked = false): Promise<void> {
+    return this.moveRows([from], intoFolder, how, asked).then(({ left, why }) => {
+      if (left.length) throw why
     })
   }
-  private async mayGo(from: string, into: string, asked: boolean): Promise<boolean> {
-    if (staysIn(from, into) || !(await this.takesWritesAt(from, into))) return false
-    return asked || (await mayLeaveShared([from], into)) !== false
+  moveRows(froms: readonly string[], intoFolder: string, how?: How, asked = false): Promise<Rows> {
+    const [folder = '', ...ids] = [intoFolder, ...froms].map((path) => rowIds.idOf(path))
+    return this.undone.step(async (cause) =>
+      (await import('./relocating')).movingRows(this, folder, ids, { how, asked, cause }),
+    )
   }
   withRow(id: string, run: (at: string) => Promise<void>): Promise<void> {
     return this.fileOps.holding(() => rowIds.pathOf(id) ?? null, run)
   }
+  withRows(ids: readonly string[], run: (ats: readonly (string | null)[]) => Promise<void>): Promise<void> {
+    return this.fileOps.holdingAll(
+      ids.map((id) => () => rowIds.pathOf(id) ?? null),
+      run,
+    )
+  }
   followed(path: string) {
     return rowIds.followed(path)
   }
-  private async moving(
-    from: string,
-    intoFolder: string,
-    how: 'follows' | 'nests' | 'carries' | undefined,
-    cause: Cause | null,
-  ) {
-    const name = nameOf(from)
-    const target = joinPath(intoFolder, name)
-    if (staysIn(from, intoFolder)) return
-    const kind = await kindOnDisk(from)
-    const leaving = spaceHolding(this.spaces, from)
-    const leaves = leaving && within(leaving.root, intoFolder) === null
-    const away = leaves ? await (await import('./leaving-space')).leavingSpace(this, from, intoFolder, target) : null
-    if (leaves) await this.savedUnder([from])
-    await this.relocated(from, target, kind, {
-      words: away?.words,
-      cause,
-      refused: () => away?.back(),
-      record: async (relinks) =>
-        this.undone.recordFor(cause?.act ?? {}, {
-          kind: 'move',
-          from,
-          to: target,
-          folder: kind === 'folder',
-          relinks,
-          ...(await away?.carry()),
-          ...(how ? { [how]: true } : {}),
-        }),
-    })
-    await this.unnest(folderOf(from))
-  }
-  private async relocated(
-    from: string,
-    to: string,
-    kind: 'file' | 'folder',
-    { hold = false, words, cause, refused, record }: Relocating,
-  ): Promise<void> {
-    const lands = async () => {
-      try {
-        await this.renameOnDisk(from, to, kind, hold ? { hold } : {}, words)
-      } catch (error) {
-        this.showMove(to, from, kind, false)
-        await refused?.()
-        await this.loadTree()
-        throw error
-      }
-      await record?.(await this.relinked(from, to))
-      await this.fileMoved(from, to, kind, {}, cause)
-    }
-    this.showMove(from, to, kind)
-    await inFlight(to, () => (hold ? lands() : this.saving.holding(from, lands)))
-    await this.loadTree()
-  }
-  private async relinked(from: string, to: string, only?: readonly string[] | false): Promise<Rewrote[]> {
+  async relinked(moves: readonly Shifted[], only?: readonly string[] | false): Promise<Rewrote[]> {
     const wrote: Rewrote[] = []
-    await this.retarget(from, to, { moved: true, wrote, ...(only && { only }) }).catch((error: unknown) => {
-      log('error', `links to ${from} not rewritten after its move to ${to} - ${String(error)}`)
+    await this.retargetAll(moves, { moved: true, wrote, ...(only && { only }) }).catch((error: unknown) => {
+      const [first] = moves
+      log('error', `links to ${first?.from} not rewritten after its move to ${first?.to} - ${String(error)}`)
     })
     return wrote
   }
@@ -2825,13 +2766,14 @@ class Workspace {
       .filter((one) => !stuck.includes(one))
       .map((path) => rowIds.followed(path))
     await this.nestFor(intoFolder, paths)
-    const { each, tellLeft } = await import('./left')
-    const { left } = await each(rows, (row) =>
-      this.undone.within(() => this.move(row.path, into.path, undefined, true)),
-    )
+    const now = () => rows.map(({ path }) => path)
+    const moved = this.undone.within(() => this.moveRows(now(), into.path, undefined, true))
+    const { left } = await moved.catch(() => ({ left: now() }))
     this.clearSelection()
     const again = (some: string[]) => this.moveMany(some, into.path, undoing, true)
-    const stayed = [...stuck, ...tellLeft(left, 'Not moved', again)]
+    const stay = left.map((path) => rowIds.followed(path))
+    const { tellLeft } = await import('./left')
+    const stayed = [...stuck, ...tellLeft(stay, 'Not moved', again)]
     return { left: paths.filter((path) => stayed.some((one) => within(one, path) !== null)), copied: false }
   }
   private async nestFor(intoFolder: string, arriving: string[]) {
@@ -2980,7 +2922,7 @@ class Workspace {
   private unshown(op: FileOp): boolean {
     return op.op !== 'moved' || !this.shown.has(`${op.from}\n${op.to}`)
   }
-  private showMove(from: string, to: string, kind: 'file' | 'folder', told = true) {
+  showMove(from: string, to: string, kind: 'file' | 'folder', told = true) {
     rowIds.moved(from, to)
     const op = this.moveOf(from, to, kind)
     this.device.follow(op)
@@ -3209,23 +3151,25 @@ class Workspace {
         if (sameSpelling(target, at) || !(await this.takesWritesAt(at))) return
         const kind = await this.saving.holding(at, () => kindOnDisk(at))
         const step = { kind: 'rename' as const, from: at, to: target, folder: kind === 'folder' }
-        await this.relocated(at, target, kind, {
+        const { relocated } = await import('./relocating')
+        const { left, why } = await relocated(this, [{ from: at, to: target, kind }], {
           cause,
-          record: (relinks) => this.undone.recordFor(cause?.act ?? {}, { ...step, relinks }),
+          record: (_, relinks) => this.undone.recordFor(cause?.act ?? {}, { ...step, relinks }),
         })
+        if (left.length) throw why
       })
     })
   }
-  holdingUnder(path: string, run: () => Promise<void>): Promise<void> {
-    return this.saving.holding(path, run)
+  holdingUnder<T>(paths: string | readonly string[], run: () => Promise<T>): Promise<T> {
+    return this.saving.holding(paths, run)
   }
   saveNow(note: OpenNote, path: string): Promise<Saved> {
     const open = this.documents.find((one) => one === note)
     if (!open) return Promise.resolve({ kind: 'gone', why: 'it is not open' })
     return this.saving.now(open, path)
   }
-  holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T> {
-    return this.saving.holding(path, run, stalled)
+  holdingWrites<T>(paths: string | readonly string[], run: () => Promise<T>, stalled: () => Promise<T>): Promise<T> {
+    return this.saving.holding(paths, run, stalled)
   }
   retitle(path: string, typed: string): Promise<string | null> {
     return import('./retitle').then((one) => one.retitle(this, path, typed))
@@ -3235,27 +3179,37 @@ class Workspace {
     const file = (entry && namedNote(entry)?.path) ?? path
     return import('./retitle').then((one) => one.renameRow(this, file, name))
   }
-  async renameOnDisk(
-    from: string,
-    to: string,
-    kind: 'file' | 'folder',
-    how: { hold?: boolean } = {},
-    words: readonly Rewrote[] = [],
+  async renameOnDisk(from: string, to: string, kind: 'file' | 'folder') {
+    const { left, why } = await this.renamedOnDisk([{ from, to, kind }])
+    if (left.length) throw why
+  }
+  async renamedOnDisk<G extends Goer>(goers: readonly G[]): Promise<Ended<G>> {
+    return (await import('./relocating')).renamedOnDisk(this, goers)
+  }
+  fileMoved(from: string, to: string, kind: Kind, by: { arrived?: true } = {}, cause?: Cause | null) {
+    return this.filesMoved([{ from, to, kind }], by, cause)
+  }
+  async filesMoved(
+    moves: readonly { from: string; to: string; kind: Kind }[],
+    by: { arrived?: true } = {},
+    cause?: Cause | null,
   ) {
-    const rename = () => answered([from], () => invoke('rename_note', { from, to, ...how }))
-    await moveBegins({ from, to, kind, words }, () => this.fileOps.doing(this.moveOf(from, to, kind), rename))
+    const ops = moves.map(({ from, to, kind }) => ({ ...this.moveOf(from, to, kind), ...by }))
+    await links.together(() => this.fileOps.tell(ops, cause))
+    await moveEnds(moves)
   }
-  async fileMoved(from: string, to: string, kind: Kind, by: { arrived?: true } = {}, cause?: Cause | null) {
-    await this.fileOps.tell({ ...this.moveOf(from, to, kind), ...by }, cause)
-    await moveEnds({ from, to, kind })
-  }
-  private moveOf(from: string, to: string, kind: Kind) {
+  moveOf(from: string, to: string, kind: Kind) {
     const [root, into] = kind === 'space' ? [from, to] : [this.rootHolding(from), this.rootHolding(to)]
     return { op: 'moved', from, to, kind, root, into } as const
   }
-  async fileGone(path: string, kind: Kind, back?: string) {
-    const root = this.rootHolding(path)
-    await this.fileOps.tell({ op: 'removed', path, kind, root, ...(back ? { back } : {}) })
+  fileGone(path: string, kind: Kind, back?: string): Promise<void> {
+    return this.filesGone([{ path, kind, back }])
+  }
+  async filesGone(gone: readonly { path: string; kind: Kind; back?: string | undefined }[]) {
+    const ops = gone.map(({ path, kind, back }) => {
+      return { op: 'removed', path, kind, root: this.rootHolding(path), ...(back ? { back } : {}) } as const
+    })
+    await links.together(() => this.fileOps.tell(ops))
   }
   async fileCame(path: string, kind: 'file' | 'folder', back: string | null, key?: string, cause?: Cause | null) {
     const root = this.rootHolding(path)
@@ -3364,19 +3318,25 @@ class Workspace {
     await this.loadSpaces()
     await this.loadTree()
   }
-  async retarget(from: string, to: string, how: Retargeting = {}): Promise<number> {
-    const root = this.rootHolding(from)
-    if (!root) return 0
-    const refused: string[] = []
-    const only = how.only?.some((path) => samePath(path, root)) ? undefined : how.only
-    try {
-      return await links.retarget(from, to, root, (path) => this.documentAt(path), { ...how, only, refused })
-    } catch (error) {
-      refused.push(root)
-      throw error
-    } finally {
-      if (how.moved) owes({ from, to }, refused)
+  retarget(from: string, to: string, how: Retargeting = {}): Promise<number> {
+    return this.retargetAll([{ from, to }], how)
+  }
+  async retargetAll(all: readonly Shifted[], how: Retargeting = {}): Promise<number> {
+    let turned = 0
+    for (const root of new Set(all.flatMap(({ from }) => this.rootHolding(from) ?? []))) {
+      const moves = all.filter(({ from }) => this.rootHolding(from) === root)
+      const refused: string[] = []
+      const only = how.only?.some((path) => samePath(path, root)) ? undefined : how.only
+      try {
+        turned += await links.retarget(moves, root, (path) => this.documentAt(path), { ...how, only, refused })
+      } catch (error) {
+        refused.push(root)
+        throw error
+      } finally {
+        if (how.moved) owes(moves, refused)
+      }
     }
+    return turned
   }
   async keepFile(name: string, bytes: Uint8Array<ArrayBuffer>, mime: string): Promise<void> {
     const dot = name.lastIndexOf('.')
@@ -3459,7 +3419,7 @@ class Workspace {
   }
   async finishHalves() {
     await finishMoves(async ({ from, to, kind, home, owed, words = [] }) => {
-      await this.relinked(from, to, home && owed)
+      await this.relinked([{ from, to }], home && owed)
       if (home) return
       if (words.length) await (await import('./leaving-space')).turnWords(this, words)
       await this.fileOps.tell(this.moveOf(from, to, kind))

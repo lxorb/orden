@@ -47,35 +47,51 @@ export const movingToo = (text: string, move: Move): string => JSON.stringify([m
 const under = new Kept(MOVING, movesIn, { form: UNLESS_EMPTY })
 const same = (one: Move, { from, to, ended, home }: Move) =>
   samePath(one.from, from) && samePath(one.to, to) && one.ended === ended && one.home === home
-const but = (all: readonly Move[], move: Move) => {
-  const first = all.findIndex((one) => same(one, move))
-  return all.filter((_, at) => at !== first)
+const but = (all: readonly Move[], moves: readonly Move[]) => {
+  const going = [...moves]
+  return all.filter((one) => {
+    const at = going.findIndex((move) => same(one, move))
+    if (at >= 0) going.splice(at, 1)
+    return at < 0
+  })
 }
-const alone = <T>({ from }: Move, run: () => Promise<T>) => inTurn(() => `orden:moving ${from}`, run)
-function begins(move: Move): void {
-  const { words = [], ...bare } = move
-  const long = words.reduce((sum, one) => sum + one.before.length + one.after.length, 0) > MOST_WORDS
-  under.change((all) => [...but(all, move), long ? bare : move].slice(-MOST_GONE))
+const newestHome = (all: readonly Move[]): readonly Move[] => {
+  let over = all.filter(({ home }) => home).length - MOST_GONE
+  return all.filter(({ home }) => !home || over-- <= 0)
 }
-const drops = (move: Move): void => under.change((all) => but(all, move))
+const alone = (moves: readonly Move[], run: () => Promise<void>): Promise<void> =>
+  [...new Set(moves.map(({ from }) => from))]
+    .sort()
+    .reduceRight((held, from) => () => inTurn(() => `orden:moving ${from}`, held), run)()
+function begins(moves: readonly Move[]): void {
+  let room = MOST_WORDS
+  const begun = moves.map(({ words = [], ...bare }) => {
+    room -= words.reduce((sum, one) => sum + one.before.length + one.after.length, 0)
+    return room < 0 ? bare : { ...bare, words }
+  })
+  under.change((all) => [...but(all, moves), ...begun])
+}
+const drops = (moves: readonly Move[]): void => under.change((all) => but(all, moves))
 export const moveBegins = (
-  move: Move & { kind: 'file' | 'folder' },
-  rename: (told: Recorded) => Promise<unknown>,
+  moves: readonly (Move & { kind: 'file' | 'folder' })[],
+  rename: (told: Recorded) => Promise<readonly Move[]>,
 ): Promise<void> =>
-  alone(move, async () => {
-    begins(move)
+  alone(moves, async () => {
+    begins(moves)
+    let left: readonly Move[] = moves
     try {
-      await rename(await recorded())
-    } catch (error) {
-      drops(move)
-      throw error
+      left = await rename(await recorded())
+    } finally {
+      drops(left)
     }
   })
-export const owes = (move: Pick<Move, 'from' | 'to'>, owed: readonly string[]): void =>
+export const owes = (moves: readonly Pick<Move, 'from' | 'to'>[], owed: readonly string[]): void =>
   under.change((all) =>
-    all.flatMap((one, at) =>
-      samePath(one.from, move.from) && samePath(placeNow(all, at, one), move.to) ? owedBy(one, owed) : one,
-    ),
+    all.flatMap((one, at) => {
+      const now = placeNow(all, at, one)
+      const goes = moves.some(({ from, to }) => samePath(one.from, from) && samePath(now, to))
+      return goes ? owedBy(one, owed) : one
+    }),
   )
 function placeNow(all: readonly Move[], at: number, { to }: Move): string {
   const later = all.slice(at + 1).filter((one) => one.ended)
@@ -84,7 +100,7 @@ function placeNow(all: readonly Move[], at: number, { to }: Move): string {
 function owedBy({ owed: _was, ...move }: Move, owed: readonly string[]): Move[] {
   return owed.length ? [{ ...move, owed }] : move.home ? [] : [move]
 }
-const homeAfter = (all: readonly Move[], move: Move): Move[] => {
+const homeAfter = (all: readonly Move[], move: Move): readonly Move[] => {
   const { from, to, kind, owed = [] } = move
   const after = (path: string) => movedTo(path, from, to) ?? path
   return all.flatMap((one) => {
@@ -95,15 +111,16 @@ const homeAfter = (all: readonly Move[], move: Move): Move[] => {
     return now.from === now.to ? [] : now
   })
 }
-export async function moveEnds(move: Move): Promise<void> {
-  const { from, to, kind } = move
-  const ended = { from, to, kind, ended: true }
+export async function moveEnds(moves: readonly Move[]): Promise<void> {
   under.change((all) => {
-    const at = all.findIndex((one) => same(one, move))
-    const { owed } = all[at] ?? {}
-    return at < 0
-      ? [...all, ended].slice(-MOST_GONE)
-      : all.map((one, i) => (i === at ? { ...ended, ...(owed && { owed }) } : one))
+    const now = [...all]
+    for (const move of moves) {
+      const { from, to, kind } = move
+      const at = now.findIndex((one) => same(one, move))
+      const { owed } = now[at] ?? {}
+      now.splice(at < 0 ? now.length : at, 1, { from, to, kind, ended: true, ...(owed && { owed }) })
+    }
+    return now
   })
   await versionsFollow()
 }
@@ -113,29 +130,29 @@ const versionsFollow = (): Promise<void> =>
     (turn) => turn.write(rehomes),
   )
 async function rehomes(): Promise<void> {
+  const ended: Move[] = []
   for (const move of under.now) {
-    const { from, to, kind, ended, home } = move
-    if (home) continue
-    try {
-      if (!ended && kind !== 'space' && [await onDisk(from), await onDisk(to)].includes('unread')) continue
-      if (!ended) return
-      await invoke('rehome_snapshots', { from, to })
-      under.change((all) => homeAfter(all, move))
-    } catch (error) {
-      log('error', `the versions of ${from} are not at ${to} yet - ${String(error)}`)
-      return
-    }
+    const { from, to, kind, home } = move
+    if (move.ended) ended.push(move)
+    else if (!home && (kind === 'space' || ![await onDisk(from), await onDisk(to)].includes('unread'))) break
   }
+  if (!ended.length) return
+  const moves = ended.map(({ from, to }) => ({ from, to }))
+  const went = await invoke('rehome_snapshots', { moves }).catch((error: unknown) => {
+    log('error', `the versions of ${ended.length} moves are not where they went yet - ${String(error)}`)
+    return 0
+  })
+  under.change((all) => newestHome(ended.slice(0, went).reduce(homeAfter, all)))
 }
 export async function finishMoves(finish: (move: Move) => Promise<void>): Promise<void> {
   const finishes = (all: readonly Move[], at: number, move: Move) =>
-    alone(move, async () => {
+    alone([move], async () => {
       const to = placeNow(all, at, move)
       const [there, left] = move.kind === 'space' ? ['there', 'gone'] : [await onDisk(to), await onDisk(move.from)]
       if (there === 'there' && (left === 'gone' || samePath(move.from, to))) {
         if (move.from !== to) await finish({ ...move, to })
-        if (!move.home) await moveEnds(move)
-      } else if (there !== 'unread' && left !== 'unread') drops(move)
+        if (!move.home) await moveEnds([move])
+      } else if (there !== 'unread' && left !== 'unread') drops([move])
     }).catch((error: unknown) => log('error', `${move.from} is not all at ${move.to} yet - ${String(error)}`))
   for (let at = under.now.length - 1; at >= 0; at--) {
     const move = under.now[at]

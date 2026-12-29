@@ -160,13 +160,7 @@ export function mergeableAfter(space: SpaceState, entry: EntryRow, text: string)
   }
 }
 export function atOrUnder(space: SpaceState, path: string): EntryRow[] {
-  const key = space.key(path)
-  const inside = space.key(`${path}${SEP}`)
-  return [...space.entries.values()].filter((entry) => {
-    if (!entry.local_path) return false
-    const at = space.key(entry.local_path)
-    return at === key || at.startsWith(inside)
-  })
+  return [...space.allHeldAt(path), ...space.inside(path)]
 }
 export function moved(core: Core, space: SpaceState, from: string, to: string): void {
   const entry = space.knownAt(from)
@@ -177,6 +171,7 @@ export function moved(core: Core, space: SpaceState, from: string, to: string): 
 export function keptName(space: SpaceState, entry: EntryRow, from: string, to: string): string {
   const had = space.shown().entries.get(entry.id)?.name
   const name = nameOf(to)
+  if (had === name) return had
   const taken = (one: string) => {
     const path = joined(folderOf(to), one)
     return heldByAnother(space, path, entry) || space.wantedAt(path).some((id) => id !== entry.id)
@@ -250,7 +245,7 @@ export function removed(core: Core, space: SpaceState, entry: EntryRow, by: 'per
   const gone = atOrUnder(space, entry.local_path)
   let heard = space.row.cursor
   let read = heard
-  const under = new Set([...gone, ...inside(space, entry.id)])
+  const under = new Set(entry.kind === 'folder' ? [...gone, ...inside(space, entry.id)] : gone)
   const ids = new Set([...under].map((one) => one.id))
   const shown = space.shown().entries
   const shownIn = (id: string | null, depth = 0): boolean =>

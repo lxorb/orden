@@ -43,10 +43,11 @@ interface Write {
   readonly done: Promise<void>
 }
 interface Hold {
-  readonly over: string
+  readonly over: readonly string[]
   readonly asks: boolean
   readonly done: Promise<void>
 }
+const isOver = (over: readonly string[], path: string) => over.some((one) => within(one, path) !== null)
 type Writes = Pick<
   Workspace,
   | 'tabs'
@@ -198,14 +199,18 @@ export class Saving {
   async settledUnder(paths: readonly string[]): Promise<void> {
     await this.saveWaiting(({ path }) => path !== null && paths.some((one) => within(one, path) !== null))
   }
-  async holding<T>(over: string, run: () => Promise<T>, stalled?: () => Promise<T>): Promise<T> {
-    const sent = this.writes.filter(({ to }) => to !== null && within(over, to) !== null)
+  async holding<T>(paths: string | readonly string[], run: () => Promise<T>, stalled?: () => Promise<T>): Promise<T> {
+    const over = [paths].flat()
+    const sent = this.writes.filter(({ to }) => to !== null && isOver(over, to))
     let letGo: () => void = () => undefined
     const hold: Hold = { over, asks: !stalled, done: new Promise((go) => (letGo = go)) }
     this.holds = [...this.holds, hold]
     try {
       if (await this.landed(sent)) return await run()
-      log('warn', `save: a write under ${over} has not answered, so what moves or deletes there does not wait for it`)
+      log(
+        'warn',
+        `save: a write under ${over[0]} has not answered, so what moves or deletes there does not wait for it`,
+      )
       return await (stalled ?? run)()
     } finally {
       this.holds = this.holds.filter((one) => one !== hold)
@@ -213,7 +218,7 @@ export class Saving {
     }
   }
   private holdOver({ path }: NoteDoc): Hold | undefined {
-    return path === null ? undefined : this.holds.find((one) => within(one.over, path) !== null)
+    return path === null ? undefined : this.holds.find((one) => isOver(one.over, path))
   }
   private async landed(sent: readonly Write[]): Promise<boolean> {
     if (sent.some((one) => one.late)) return false
@@ -325,7 +330,7 @@ export class Saving {
         this.owed(note)
         return DEFERRED
       }
-      if (!(await inTime(hold.done, TURN_HUNG_AFTER))) throw new Error(`what moves ${hold.over} has not come back`)
+      if (!(await inTime(hold.done, TURN_HUNG_AFTER))) throw new Error(`what moves ${hold.over[0]} has not come back`)
     }
     const path = note.path
     if (path === null) return { kind: 'gone', why: 'its file went' }

@@ -33,7 +33,7 @@ export async function finishFormerHome(former: Former | null = formerSaid()): Pr
   if (!former.carried) return false
   const { moveEnds } = await import('./moves')
   for (const one of former.homes) {
-    await moveEnds({ ...one, kind: 'space' })
+    await moveEnds([{ ...one, kind: 'space' }])
   }
   return false
 }

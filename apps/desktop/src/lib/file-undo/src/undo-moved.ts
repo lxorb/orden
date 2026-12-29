@@ -1,5 +1,6 @@
 import { insideSpace, movedTo, relativeTo } from '../../platform/src/api'
-import { landing, type FileOp } from '../../file-ops/src/api'
+import type { FileOp } from '../../file-ops/src/api'
+import { landing } from '../../file-ops/src/late'
 import { tabMoved } from '../../session/src/api'
 import type { FileAction } from './undo.svelte'
 

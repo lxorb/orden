@@ -36,7 +36,7 @@ import {
   stillReaches,
 } from './links.svelte'
 import { services } from './services'
-import { carried, grouped } from './told'
+import { carried, grouped, type Shift } from './told'
 
 type Fragment = Pick<Wikilink, 'heading' | 'block'>
 const WHOLE: Fragment = { heading: null, block: null }
@@ -46,8 +46,7 @@ export async function retargetIn(
   resolve: (source: string, link: { kind: LinkKind; target: string }) => string | null,
   rewritten: (note: ScannedNote, after: string) => void,
   asked: {
-    was: string
-    now: string
+    shifts: readonly Shift[]
     root: string
     open: (path: string) => OpenNote | null
     how: Retargeting
@@ -55,15 +54,15 @@ export async function retargetIn(
     listed?: (path: string) => ScannedNote | undefined
   },
 ): Promise<number> {
-  const { was, now, root, open, how, files, listed } = asked
+  const { shifts, root, open, how, files, listed } = asked
   const { moved = false, only, touched: told, part } = how
-  const name = comparable(nameOf(was))
-  const moving = part === undefined ? carried(was, now) : () => null
+  const names = new Set(shifts.map(({ was }) => comparable(nameOf(was))))
+  const moving = part === undefined ? carried(shifts) : () => null
   const toward = (path: string, link: Fragment): string | null =>
     part === undefined
       ? moving(path)
-      : path === was && (link.heading !== null || link.block !== null) && sectionOf(part, link) !== null
-        ? now
+      : (link.heading !== null || link.block !== null) && sectionOf(part, link) !== null
+        ? (shifts.find(({ was }) => was === path)?.now ?? null)
         : null
   const cardTo = (path: string, subpath?: string) => toward(path, fragmentOf(subpath))
   const movingNames = new Set(
@@ -95,7 +94,7 @@ export async function retargetIn(
     if (!link.target) return false
     const parts = comparable(link.target).split('/')
     return (
-      parts.includes(name) ||
+      parts.some((one) => names.has(one)) ||
       movingNames.has(lastOf(link)) ||
       arrivingNames.has(lastOf(link)) ||
       movingAliases.has(comparable(link.target))
@@ -147,7 +146,7 @@ export async function retargetIn(
     const went = moved ? moving(note.path) : null
     const source = went ?? note.path
     if (only && !only.some((path) => samePath(path, insideSpace(root, source)))) return
-    if (!moved && part === undefined && samePath(note.path, asked.was)) return
+    if (!moved && part === undefined && shifts.some(({ was }) => samePath(note.path, was))) return
     const shifted = went !== null && folderOf(went) !== folderOf(note.path)
     const answered = new Map<string, string | Placed | null>()
     const to = (link: { kind: LinkKind; target: string } & Fragment): string | Placed | null => {

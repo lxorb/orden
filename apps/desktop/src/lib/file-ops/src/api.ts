@@ -1,7 +1,6 @@
 import type { Cause, SyncFileHolder, SyncFileKind, SyncFileOp } from '@orden/contracts'
 import { log, relativeTo, samePath, within } from '../../platform/src/api'
 
-export { inFlight, landing, onLanded } from './landing'
 export type Kind = SyncFileKind
 export type FileOp = SyncFileOp
 export type Follower = (op: FileOp, cause?: Cause | null) => unknown
@@ -12,6 +11,20 @@ export class FileOps {
   holding: SyncFileHolder = async (where, run) => {
     const at = where()
     if (at !== null) await run(at)
+  }
+  async holdingAll(
+    wheres: readonly (() => string | null)[],
+    run: (ats: readonly (string | null)[]) => Promise<void>,
+    held: readonly (string | null)[] = [],
+  ): Promise<void> {
+    const where = wheres[held.length]
+    if (!where) return run(held)
+    const goesOn = { from: held }
+    await this.holding(where, (at) => {
+      goesOn.from = [...held, at]
+      return this.holdingAll(wheres, run, goesOn.from)
+    })
+    if (goesOn.from === held) await this.holdingAll(wheres, run, [...held, null])
   }
   doneBy(doer: Doer): () => void {
     this.doer = doer
@@ -27,16 +40,17 @@ export class FileOps {
     this.followers.add(follower)
     return () => this.followers.delete(follower)
   }
-  async tell(op: FileOp, cause?: Cause | null): Promise<void> {
+  async tell(ops: FileOp | readonly FileOp[], cause?: Cause | null): Promise<void> {
     const waiting: Promise<unknown>[] = []
-    for (const follower of this.followers) {
-      try {
-        const left = follower(op, cause)
-        if (left instanceof Promise) waiting.push(left.catch((error: unknown) => failed(op, error)))
-      } catch (error) {
-        failed(op, error)
+    for (const op of [ops].flat())
+      for (const follower of this.followers) {
+        try {
+          const left = follower(op, cause)
+          if (left instanceof Promise) waiting.push(left.catch((error: unknown) => failed(op, error)))
+        } catch (error) {
+          failed(op, error)
+        }
       }
-    }
     await Promise.all(waiting)
   }
 }

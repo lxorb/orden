@@ -550,17 +550,17 @@ export const snapshots = {
   get: (id: number) => database.within<SnapshotRow | undefined>('snapshots', 'readonly', (s) => s.get(id)),
   forNote: (notePath: string) =>
     database.within<SnapshotRow[]>('snapshots', 'readonly', (s) => s.index('notePath').getAll(notePath)),
-  rehome: (from: string, to: string) =>
+  rehome: (moves: readonly { from: string; to: string }[]) =>
     database.within('snapshots', 'readwrite', function* (store) {
       const index = store.index('notePath')
-      const ids = [...(yield* asked(index.getAllKeys(from))), ...(yield* asked(index.getAllKeys(inside(from))))]
-      const moved = new Set<string>()
-      for (const id of ids) {
-        const row = (yield* asked(store.get(id))) as SnapshotRow
-        moved.add(row.notePath)
-        store.put({ ...row, notePath: `${to}${row.notePath.slice(from.length)}` })
+      for (const { from, to } of moves) {
+        const ids = [...(yield* asked(index.getAllKeys(from))), ...(yield* asked(index.getAllKeys(inside(from))))]
+        for (const id of ids) {
+          const row = (yield* asked(store.get(id))) as SnapshotRow
+          store.put({ ...row, notePath: `${to}${row.notePath.slice(from.length)}` })
+        }
       }
-      return moved.size
+      return moves.length
     }),
   prune: (stale: (histories: number[][]) => number[][]) =>
     database.within('snapshots', 'readwrite', function* (store) {

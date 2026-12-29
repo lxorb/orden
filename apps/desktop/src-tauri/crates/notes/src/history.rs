@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
@@ -167,38 +167,53 @@ pub fn purge_snapshots(app: AppHandle, days: u64) -> Result<usize, String> {
     Ok(dropped)
 }
 #[tauri::command(async)]
-pub fn rehome_snapshots(app: AppHandle, from: String, to: String) -> Result<usize, String> {
-    rehome_in(&history_dir(&app)?, &from, &to)
+pub fn rehome_snapshots(app: AppHandle, moves: Vec<Went>) -> Result<usize, String> {
+    rehome_in(&history_dir(&app)?, &moves)
 }
-pub(crate) fn rehome_in(root: &Path, from: &str, to: &str) -> Result<usize, String> {
+#[derive(Deserialize)]
+pub struct Went {
+    pub(crate) from: String,
+    pub(crate) to: String,
+}
+pub(crate) fn rehome_in(root: &Path, moves: &[Went]) -> Result<usize, String> {
     let _all = all_held();
     SEEN.slowly().clear();
-    let mut moved = HashSet::new();
-    let mut left = Ok(());
-    for home in homes(root)? {
-        match readdressed(&home, from, to) {
-            Ok(Some(now)) => {
-                let _ = rename_new(&home, &kept_folder(root, &now));
-                moved.insert(now);
+    let said = |home: &PathBuf| {
+        address(home).unwrap_or_else(|error| {
+            logs::note("warn", &error);
+            None
+        })
+    };
+    let mut all: Vec<(PathBuf, String)> =
+        homes(root)?.into_iter().filter_map(|home| said(&home).map(|was| (home, was))).collect();
+    for (done, went) in moves.iter().enumerate() {
+        let mut left = Ok(());
+        for (home, was) in &mut all {
+            let Some(now) = readdressed(was, went) else { continue };
+            if let Err(error) = write_atomically(&home.join(ORIGIN), now.as_bytes()) {
+                left = Err(error);
+                continue;
             }
-            Ok(None) => {}
-            Err(error) => left = Err(error),
+            let there = kept_folder(root, &now);
+            if rename_new(home, &there).is_ok() {
+                *home = there;
+            }
+            *was = now;
+        }
+        match left {
+            Err(error) if done == 0 => return Err(error),
+            Err(error) => {
+                logs::note("warn", &error);
+                return Ok(done);
+            }
+            Ok(()) => {}
         }
     }
-    left.map(|()| moved.len())
+    Ok(moves.len())
 }
-fn readdressed(home: &Path, from: &str, to: &str) -> Result<Option<String>, String> {
+fn readdressed(was: &str, Went { from, to }: &Went) -> Option<String> {
     let below = |rest: &&str| rest.is_empty() || rest.starts_with(['/', '\\']);
-    let was = address(home).unwrap_or_else(|error| {
-        logs::note("warn", &error);
-        None
-    });
-    let rest = was.as_deref().and_then(|was| was.strip_prefix(from)).filter(below);
-    let Some(now) = rest.map(|rest| format!("{to}{rest}")) else {
-        return Ok(None);
-    };
-    write_atomically(&home.join(ORIGIN), now.as_bytes())?;
-    Ok(Some(now))
+    was.strip_prefix(from.as_str()).filter(below).map(|rest| format!("{to}{rest}"))
 }
 type Address = Result<Option<String>, String>;
 fn address(home: &Path) -> Address {
@@ -273,6 +288,9 @@ mod tests {
         let home = home_of(root, note).expect("a history");
         put(home.join(format!("{at}.md")), format!("{note} {at}")).expect("a version");
     }
+    fn went(from: &str, to: &str) -> Went {
+        Went { from: from.to_owned(), to: to.to_owned() }
+    }
     fn words(root: &Path, note: &str) -> Vec<String> {
         let kept = listed(root, note).expect("the listing");
         assert!(kept.is_sorted_by(|one, next| one.taken_at > next.taken_at));
@@ -300,17 +318,58 @@ mod tests {
         keep_in(root, A, "one").expect("kept");
         version(root, A, 7);
         put(kept_folder(root, C), "in the way").expect("a file");
-        assert_eq!(rehome_in(root, A, C), Ok(1));
+        assert_eq!(rehome_in(root, &[went(A, C)]), Ok(1));
         assert_eq!(words(root, A), [""; 0]);
         keep_in(root, A, "new").expect("kept");
         version(root, C, 7);
         keep_in(root, C, "two").expect("kept");
         assert_eq!(words(root, A), ["new"]);
-        assert_eq!(rehome_in(root, C, B), Ok(1));
+        assert_eq!(rehome_in(root, &[went(C, B)]), Ok(1));
         assert_eq!((words(root, B).len(), words(root, C).len()), (4, 0));
         assert!([A, C].iter().all(|note| words(root, B)[2..].contains(&format!("{note} 7"))));
-        assert_eq!(rehome_in(root, "/notes", "/moved"), Ok(2));
+        assert_eq!(rehome_in(root, &[went("/notes", "/moved")]), Ok(1));
         assert_eq!((words(root, "/moved/a.md").len(), words(root, "/moved/b.md").len()), (1, 4));
+    }
+    #[test]
+    fn moves_told_at_once_end_as_they_do_one_by_one() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let root = dir.path();
+        keep_in(root, A, "one").expect("kept");
+        keep_in(root, B, "two").expect("kept");
+        let swapped = [went(A, C), went(B, A), went(C, B), went("/notes", "/moved")];
+        assert_eq!(rehome_in(root, &swapped), Ok(4));
+        assert_eq!(
+            (words(root, "/moved/a.md"), words(root, "/moved/b.md")),
+            (vec!["two".into()], vec!["one".into()])
+        );
+    }
+    #[test]
+    #[cfg(unix)]
+    fn moves_told_at_once_stop_at_the_first_whose_history_stays() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let root = dir.path();
+        keep_in(root, A, "one").expect("kept");
+        keep_in(root, B, "two").expect("kept");
+        let held = kept_folder(root, B);
+        let mode = |mode| {
+            std::fs::set_permissions(&held, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        };
+        let moves =
+            [went(A, "/notes/x.md"), went(B, "/notes/y.md"), went("/notes/x.md", "/notes/z.md")];
+        mode(0o555);
+        assert_eq!(rehome_in(root, &moves), Ok(1));
+        assert!(rehome_in(root, &moves[1..]).is_err());
+        mode(0o755);
+        assert_eq!(
+            (words(root, B), words(root, "/notes/x.md")),
+            (vec!["two".into()], vec!["one".into()])
+        );
+        assert_eq!(rehome_in(root, &moves[1..]), Ok(2));
+        assert_eq!(
+            (words(root, "/notes/y.md"), words(root, "/notes/z.md")),
+            (vec!["two".into()], vec!["one".into()])
+        );
     }
     #[test]
     fn a_history_whose_address_cannot_be_read_is_given_to_no_note() {
@@ -321,7 +380,7 @@ mod tests {
         put(place.join("7.md"), "of another note").expect("a version");
         keep_in(root, A, "mine").expect("kept");
         assert_eq!(words(root, A), ["mine"]);
-        assert_eq!(rehome_in(root, A, B), Ok(1));
+        assert_eq!(rehome_in(root, &[went(A, B)]), Ok(1));
         assert_eq!((words(root, A).len(), words(root, B)), (0, vec!["mine".to_owned()]));
         assert!(place.join("7.md").exists());
     }

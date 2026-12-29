@@ -32,6 +32,7 @@ import { sought } from '@orden/markdown/words'
 import { buildGraph, type NoteGraph } from '../../graph/src/api'
 import {
   shownName,
+  andAbove,
   folderOf,
   insideSpace,
   isHiddenPath,
@@ -77,7 +78,7 @@ import {
   workspaceNotes,
 } from '@orden/contracts'
 import { pressQueryRow, queryRowsHtml, services } from './services'
-import { carried, filesByName, type Found, grouped, Told } from './told'
+import { carried, filesByName, type Found, grouped, type Shift, Told } from './told'
 
 export interface Reference {
   path: string
@@ -117,6 +118,7 @@ export type Saved = 'arrived' | 'here' | { before: { toString: () => string } | 
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, never rendered
 export const hearing = new Set<(path: string, content: string, by: Saved) => void>()
 const showing: ((root: string) => void)[] = []
+let unshown: Links[] | null = null
 interface Own {
   cause?: Cause | null | undefined
 }
@@ -177,8 +179,8 @@ export function stillReaches(
   }
   return ends(at, written) || ends(shownName(at), written)
 }
-function beforeMove(was: string, now: string, how: Retargeting) {
-  const carry = how.moved ? carried(now, was) : () => null
+function beforeMove(shifts: readonly Shift[], how: Retargeting) {
+  const carry = how.moved ? carried(shifts.map(({ was, now }) => ({ was: now, now: was }))) : () => null
   const path = (at: string) => carry(at) ?? at
   const note = (one: ScannedNote): ScannedNote => {
     const at = path(one.path)
@@ -341,7 +343,20 @@ class Links {
     this.told.carry(was, now)
     this.show()
   }
+  together<T>(run: () => T): T {
+    const waiting: Links[] = (unshown = [])
+    try {
+      return run()
+    } finally {
+      unshown = null
+      for (const one of waiting) one.show()
+    }
+  }
   private show() {
+    if (unshown) {
+      if (!unshown.includes(this)) unshown.push(this)
+      return
+    }
     const { told } = this
     const notes = told.notes.list()
     const files = told.files.list()
@@ -945,20 +960,21 @@ class Links {
     }
   }
   async retarget(
-    from: string,
-    to: string,
+    moves: readonly { from: string; to: string }[],
     root: string,
     open: (path: string) => OpenNote | null = () => null,
     how: Retargeting = {},
   ): Promise<number> {
-    const was = within(root, from)
-    const now = within(root, to)
-    if (!was || !now || was === now) return 0
+    const shifts = moves.flatMap(({ from, to }) => {
+      const [was, now] = [within(root, from), within(root, to)]
+      return was && now && was !== now ? [{ was, now }] : []
+    })
+    if (!shifts.length) return 0
     const { retargetIn } = await import('./retarget')
     const told = this.at(root)?.told
-    const back = beforeMove(was, now, how)
+    const back = beforeMove(shifts, how)
     if (told && !told.read && startup.reached('index')) await told.landing
-    const indexed = () => !!told?.read && !readAfter(told, was, now)
+    const indexed = () => !!told?.read && !readAfter(told, shifts)
     const reads = { only: how.only, stamps: !isNative }
     const scanned = told && indexed() ? await caughtUp(told, root, back, reads) : null
     if (told && indexed()) {
@@ -970,7 +986,7 @@ class Links {
           notes,
           (source, link) => this.at(root)?.resolveFrom(source, link, false) ?? fileNamed(files, source, link),
           (note, after) => rescanned.push([note.path, after]),
-          { was, now, root, open, how, files, listed: (path) => told.notes.get(path) },
+          { shifts, root, open, how, files, listed: (path) => told.notes.get(path) },
         )
         const scan = await scanner()
         return {
@@ -996,7 +1012,7 @@ class Links {
       notes,
       (source, link) => resolvedIn({ ...index, path: source }, link) ?? fileNamed(index.files, source, link),
       () => undefined,
-      { was, now, root, open, how, files: index.files },
+      { shifts, root, open, how, files: index.files },
     )
   }
   catchUp(root: string): Promise<void> {
@@ -1172,7 +1188,7 @@ async function caughtUpAll(told: Told, root: string): Promise<void> {
   await Promise.allSettled(told.arriving)
   if (!told.read) return
   const { moved } = told
-  await caughtUp(told, root, beforeMove('', '', {}), { stamps: true })
+  await caughtUp(told, root, beforeMove([], {}), { stamps: true })
   if (told.moved !== moved) await caughtUpAll(told, root)
 }
 async function caughtUp(
@@ -1260,12 +1276,9 @@ async function readEach(
   }
   return Promise.all(rows.map(read))
 }
-function readAfter(told: Told, was: string, now: string): boolean {
-  const held = (top: string) => {
-    const under = (path: string) => path === top || path.startsWith(`${top}/`)
-    return told.notes.list().some((one) => under(one.path)) || told.files.list().some(under)
-  }
-  return held(now) && !held(was)
+function readAfter(told: Told, shifts: readonly Shift[]): boolean {
+  const held = new Set([...told.notes.list().map((one) => one.path), ...told.files.list()].flatMap(andAbove))
+  return shifts.some(({ was, now }) => held.has(now) && !held.has(was))
 }
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length

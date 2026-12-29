@@ -39,7 +39,7 @@ describe('a folder outside, taken in', () => {
     expect(localStorage.getItem('orden:recent')).toBe(JSON.stringify(['/Vault/Workshop/a.md']))
     expect(asked).toContainEqual({
       command: 'rehome_snapshots',
-      args: { from: '/Vault/Work', to: '/Spaces/Work 2' },
+      args: { moves: [{ from: '/Vault/Work', to: '/Spaces/Work 2' }] },
     })
     expect(rootsMoved()).toEqual([{ from: '/Vault/Work', to: '/Spaces/Work 2' }])
     expect(JSON.parse(localStorage.getItem(OUTSIDE) ?? 'null')).toEqual({

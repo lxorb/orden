@@ -500,7 +500,10 @@ describe('selecting several rows', () => {
   })
   test('moving several skips what a moving folder already takes along', async () => {
     const moved: string[] = []
-    const spy = vi.spyOn(workspace, 'move').mockImplementation(async (from: string) => void moved.push(from))
+    const spy = vi.spyOn(workspace, 'moveRows').mockImplementation((froms) => {
+      moved.push(...froms)
+      return Promise.resolve({ went: [], left: [] })
+    })
     await workspace.moveMany(['/space/f', '/space/f/b.md', '/space/a.md'], '/space/elsewhere', false, true)
     expect(moved).toEqual(['/space/f', '/space/a.md'])
     expect(workspace.picked.paths).toEqual([])
@@ -550,14 +553,13 @@ describe('selecting several rows', () => {
     workspace.picked.toggle('/space/f')
     workspace.picked.toggle('/space/d.md')
     const going = workspace.removeMany([...workspace.picked.paths], true)
-    await vi.waitFor(() => expect(binned).toEqual(['/space/a.md']))
+    await vi.waitFor(() => expect([...binned].sort()).toEqual(['/space/a.md', '/space/d.md', '/space/f']))
     expect(workspace.entryAt('/space/a.md')).toBeNull()
     expect(workspace.entryAt('/space/f')).toBeNull()
     expect(workspace.entryAt('/space/d.md')).toBeNull()
     expect(workspace.picked.paths).toEqual([])
     letGo()
     await going
-    expect(binned).toEqual(['/space/a.md', '/space/f', '/space/d.md'])
     expect(settling).toHaveBeenCalledTimes(1)
     expect(told).toHaveBeenCalledTimes(1)
     spy.mockRestore()
