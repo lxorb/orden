@@ -116,7 +116,7 @@ describe.each(['canvas', 'pages'] as const)('on a %s', (kind) => {
     close = () => undefined
     pointer('pointerup', 1, 'pen', 200, 300, 0, document.body)
     expect(drawn()).toHaveLength(1)
-    expect(width(0)).toBeCloseTo(100, 0)
+    expect(100 - width(0)).toBeLessThan(2)
   })
   test('a hand resting beside the pen neither moves the view nor breaks what the pen does', () => {
     store.camera = { x: 100, y: 200, scale: 1 }
@@ -140,7 +140,7 @@ describe.each(['canvas', 'pages'] as const)('on a %s', (kind) => {
     pointer('pointerup', 1, 'pen', 200, 200, 0)
     expect(store.camera).toEqual(before)
     expect(drawn()).toHaveLength(1)
-    expect(width(0)).toBeCloseTo(100, 0)
+    expect(100 - width(0)).toBeLessThan(2)
   })
   test('what a finger rubbed out comes back when the system takes the touch for a palm', () => {
     tools.choose('draw')

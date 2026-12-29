@@ -65,7 +65,6 @@ import {
   snapped,
   strokeBox,
   strokesInLasso,
-  tidied,
   type TextNode,
   ungrouped,
   withCropped,
@@ -157,7 +156,7 @@ export const run = {
     const { opacity, ...rest } = pending
     const own = INK_STYLES[pending.tool].opacity
     const stroke = { id: freshId(), ...rest, ...(opacity === own ? {} : { opacity }) }
-    store.edit((canvas) => withStroke(canvas, tidied(stroke, store.camera.scale)))
+    store.edit((canvas) => withStroke(canvas, stroke))
   },
   eraseAll(store: CanvasStore) {
     store.edit((canvas) => (canvas.ink.length ? { ...canvas, ink: [] } : canvas))

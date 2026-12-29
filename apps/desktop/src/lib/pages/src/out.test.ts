@@ -21,7 +21,7 @@ async function tapped(canvas: Canvas, x: number, y: number) {
     .map((one) => new TextDecoder().decode(one))
     .join('\n')
   const cms = [...text.matchAll(/(\S+) (\S+) (\S+) (\S+) (\S+) (\S+) cm$/gm)]
-  const points = [...text.matchAll(/(\S+) (\S+) [ml]$/gm)].map((one) =>
+  const points = [...text.matchAll(/(\S+) (\S+) [mc]$/gm)].map((one) =>
     cms.reduceRight<[number, number]>(
       (at, cm) => {
         const [p, r, s, t, u, v] = cm.slice(1).map(Number) as Six
@@ -84,6 +84,6 @@ describe('a notebook as a PDF', () => {
     expect(Math.max(...sheets.map((one) => one.getHeight()))).toBeLessThanOrEqual(14400)
     expect(text(0)).toContain('/Pattern cs')
     expect(text(0).length).toBeLessThan(2000)
-    expect([0, 1, 2, 3, 4, 5, 6].filter((at) => / l$/m.test(text(at)))).toEqual([1, 2, 6])
+    expect([0, 1, 2, 3, 4, 5, 6].filter((at) => / c$/m.test(text(at)))).toEqual([1, 2, 6])
   })
 })

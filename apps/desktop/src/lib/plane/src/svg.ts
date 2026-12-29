@@ -1,6 +1,8 @@
 import { escapeAll } from '@orden/markdown/html'
 import type { InkStroke } from '@orden/markdown/canvas'
-import { INK_STYLES, inkOpacity, inkPath, outlineOf } from './ink'
+import { inkOpacity, inkPath } from './ink'
+import { outlineOf } from './outline'
+import { INK_STYLES } from './styles'
 import { inkColour, type Palette } from './paint'
 
 interface Written {

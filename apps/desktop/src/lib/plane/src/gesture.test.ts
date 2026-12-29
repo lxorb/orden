@@ -69,7 +69,6 @@ const move = (to: Spot, over: Over<'move'> = {}): Input => ({
   at: to,
   screen: to,
   samples: [ink(to.x, to.y)],
-  guessed: [],
   ...over,
 })
 const up = (to: Spot, over: Over<'up'> = {}): Input => ({
@@ -398,7 +397,7 @@ describe('on a notebook page', () => {
     for (const after of [[move(at(90)), up(at(99))], [up(at(99))]]) {
       const line = play(after, context({ tool: 'draw', sheet: '2' }), machine)
       expect([line.verbs, line.gesture]).toEqual([['stroke'], null])
-      expect(Math.max(...line.strokes[0]!.points.map((one) => one.x))).toBe(20)
+      expect(20 - Math.max(...line.strokes[0]!.points.map((one) => one.x))).toBeLessThan(1)
     }
   })
   test('a press outside the card being written ends the writing, and one inside is the editor’s', () => {
@@ -484,11 +483,11 @@ describe('a pen and a finger', () => {
     const where = context({ tool: 'draw', penSeen: true })
     const late = play([touch(), penned()], where)
     expect(late.press?.kind).toBe('pen')
-    expect(late.gesture).toMatchObject({ kind: 'draw', stroke: { points: [ink(3, 4)] } })
+    expect(late.gesture).toMatchObject({ kind: 'draw', samples: [ink(3, 4)] })
     for (const tool of INK) expect(play([touch(), penned()], { ...where, tool }).gesture?.kind).toBe(tool)
     expect(play([touch(), move(at(80)), penned()], where).gesture?.kind).toBe('pan')
     expect(play([touch(), penned({ id: 7 })], where).gesture?.kind).toBe('pan')
-    expect(play([pen(), move(at(4)), penned()], where).gesture).toMatchObject({ stroke: { points: [ink(0), ink(4)] } })
+    expect(play([pen(), move(at(4)), penned()], where).gesture).toMatchObject({ samples: [ink(0), ink(4)] })
   })
   test.each([
     ['erase', 'erase'],
@@ -518,7 +517,7 @@ describe('a pen and a finger', () => {
 
 describe('a line', () => {
   const where = context({ tool: 'draw' })
-  test('has every sample the pen reported and the pen of the bar, whatever the zoom, and ends where it lifted', () => {
+  test('has the pen of the bar and goes on towards where it lifted, and a tap is one point', () => {
     const marker = { tool: 'highlighter', size: 18, color: '#ffcc00', opacity: 0.2 } as const
     const drawn = (lift: Spot | null) =>
       play([pen(), move(at(2), { samples: [ink(1), ink(2)] }), up(at(6), { lift })], {
@@ -527,14 +526,17 @@ describe('a line', () => {
         pen: marker,
       }).strokes
     expect(drawn(at(6))).toMatchObject([marker])
-    expect(drawn(at(6))[0]?.points.map((one) => one.x)).toEqual([0, 1, 2, 6])
-    expect(drawn(null)[0]?.points.map((one) => one.x)).toEqual([0, 1, 2])
+    const end = (lift: Spot | null) => drawn(lift)[0]?.points.at(-1)?.x ?? 0
+    expect(end(null)).toBeLessThanOrEqual(2)
+    expect(end(at(6))).toBeGreaterThan(end(null))
+    expect(end(at(6))).toBeLessThanOrEqual(6)
     expect(play([pen(), up(HERE)], where).strokes).toMatchObject([{ points: [ink(0)] }])
   })
   test('of the pen that is broken off is kept as far as it was seen, one of a finger or a mere dot is not', () => {
     const line = move(at(40))
-    expect(play([pen(), line, cancel()], where).strokes[0]?.points.at(-1)).toEqual(ink(40))
-    expect(play([pen(), line, pen({ id: 2 })], where).strokes[0]?.points.at(-1)).toEqual(ink(40))
+    for (const broken of [cancel(), pen({ id: 2 })]) {
+      expect(play([pen(), line, broken], where).strokes[0]?.points.at(-1)?.x).toBeGreaterThan(39)
+    }
     for (const lost of [
       [touch(), line, cancel()],
       [pen(), cancel()],

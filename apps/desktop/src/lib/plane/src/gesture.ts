@@ -1,9 +1,9 @@
 import { settledTurn, TURN_DEADBAND } from '../../camera/src/api'
 import { type InkPoint, type InkTool, SHAPES, type Side } from '@orden/markdown/canvas'
 import type { PenAsk } from './contacts'
-import { type Drawn, drawnFrom, drawnOn, drawnTo } from './drawn'
 import { type Box, centreOf, facing, grown, type HandleId, isLineShape, type Point, within } from './geometry'
-import { assisted, type InkTransform, leadPoint, rubbedBetween, tidyShape } from './ink'
+import { assisted, type InkTransform, rubbedBetween, tidyShape } from './ink'
+import { type Drawn, drawnFrom, drawnOn, drawnTo } from './pen'
 
 const MODES = ['select', 'hand', 'draw', 'erase', 'lasso'] as const
 const PUTS = ['text', 'words', 'file', 'picture', 'link', 'group', ...SHAPES] as const
@@ -57,7 +57,6 @@ interface Move {
   at: Point
   screen: Point
   samples: InkPoint[]
-  guessed: InkPoint[]
 }
 interface Penned extends Pick<Down, 'id' | 'at' | 'time' | 'sample' | 'asks' | 'hit'> {
   kind: 'penned'
@@ -139,7 +138,7 @@ type Gesture =
   | { kind: 'connect'; id: string; side: Side; from: Point; to: Point; writes?: string }
   | { kind: 'reconnect'; edge: string; end: EdgeEnd; to: Point }
   | { kind: 'pull'; tool: PutTool; from: Point; to: Point; fromNode: string | null }
-  | ({ kind: 'draw'; ahead: InkPoint[]; sheet: string | null; leaves?: boolean; shaped?: true } & Drawn<PendingStroke>)
+  | ({ kind: 'draw'; sheet: string | null; leaves?: boolean; shaped?: true } & Drawn<PendingStroke>)
   | { kind: 'erase'; whole: boolean; last: Point }
   | { kind: 'lasso'; from: Point; points: Point[]; box: boolean; cards?: boolean; sprung?: boolean; tap?: Effect }
   | { kind: 'ink'; how: 'move' | HandleId | 'turn'; box: Box; from: Point; to: Point }
@@ -269,7 +268,7 @@ function rubbing(one: Of<'erase'>, press: Press, to: { at: Point; screen: Point 
   return ats.length ? [{ do: 'rub', ats, reach, whole }] : []
 }
 function inked(one: Of<'draw'>, lift: Point | null, context: Context): Effect[] {
-  const stroke = drawnTo(one, one.sheet === context.sheet ? lift : null)
+  const stroke = one.shaped ? one.stroke : drawnTo(one, one.sheet === context.sheet ? lift : null)
   return one.leaves && tapped(stroke.points, context.scale) ? [] : [{ do: 'stroke', stroke }]
 }
 function brokenOff({ press }: Machine, context: Context): Effect[] {
@@ -392,8 +391,8 @@ function holding(held: Pressed, input: Down, context: Context, tool: Tool): Step
   if (puts(tool)) return go(held, { kind: 'pull', tool, from: at, to: at, fromNode: hit.node }, { do: 'leave' })
   switch (tool) {
     case 'draw': {
-      const drawn = drawnFrom({ ...context.pen, points: [input.sample] })
-      return go(held, { kind: 'draw', ahead: [], sheet: context.sheet, ...drawn }, { do: 'leave' })
+      const drawn = drawnFrom({ ...context.pen, points: [input.sample] }, context.scale)
+      return go(held, { kind: 'draw', sheet: context.sheet, ...drawn }, { do: 'leave' })
     }
     case 'erase': {
       const whole = context.eraser.whole !== input.shift
@@ -482,9 +481,7 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
     case 'draw': {
       if (one.sheet !== context.sheet) return end(machine, ...inked(one, null, context))
       if (one.shaped || !input.samples.length) return stay(machine)
-      const drawn = drawnOn(one, input.samples)
-      const ahead = leadPoint(drawn.samples.at(-2), drawn.samples.at(-1), input.guessed)
-      return go(machine, { ...one, ...drawn, ahead })
+      return go(machine, { ...one, ...drawnOn(one, input.samples) })
     }
     case 'erase':
       return go(machine, { ...one, last: at }, ...rubbing(one, press, input, context))
@@ -605,5 +602,5 @@ function shaped(one: Of<'draw'>): Gesture {
   const shape = assisted(hand)
   if (!shape) return one
   const stroke = { ...one.stroke, points: tidyShape(hand, shape).points }
-  return { ...one, shaped: true, stroke, samples: [], ahead: [] }
+  return { ...one, shaped: true, stroke, samples: [] }
 }

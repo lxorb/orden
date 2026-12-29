@@ -735,7 +735,6 @@
         ink={sketched(canvas).ink}
         live={pointing.live}
         papers={sheetsOfPaper}
-        ahead={pointing.ahead}
         {camera}
         {width}
         {height}

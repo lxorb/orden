@@ -5,6 +5,7 @@ import {
   INK_STYLES,
   inkOpacity,
   outlineOf,
+  traceInk,
   inkColour,
   type Palette,
   DEFAULT_INK,
@@ -18,6 +19,7 @@ import {
   pdfFaces,
   inkSvg,
   type Box,
+  type Point,
   isPaper,
   onPaper,
   overlaps,
@@ -299,16 +301,23 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
       sheet.pushOperators(lib.popGraphicsState())
     }
     for (const stroke of strokesOn(page, out.canvas.ink)) {
-      const ring = outlineOf(stroke)
-      if (ring.length < 2) continue
-      const path = ring
-        .map((point, index) => {
-          const x = (point.x - page.x).toFixed(2)
-          const y = (point.y - page.y).toFixed(2)
-          return `${index === 0 ? 'M' : 'L'} ${x} ${y}`
-        })
-        .join(' ')
-      sheet.drawSvgPath(`${path} Z`, {
+      const said: string[] = []
+      const spot = (x: number, y: number) => `${(x - page.x).toFixed(2)} ${(y - page.y).toFixed(2)}`
+      let from = { x: 0, y: 0 }
+      const goes = (x: number, y: number, words: string) => {
+        said.push(`${words} ${spot(x, y)}`)
+        from = { x, y }
+      }
+      traceInk(outlineOf(stroke), {
+        moveTo: (x, y) => goes(x, y, 'M'),
+        quadraticCurveTo: (cx, cy, x, y) => {
+          const towards = (end: Point) => spot((end.x + 2 * cx) / 3, (end.y + 2 * cy) / 3)
+          goes(x, y, `C ${towards(from)} ${towards({ x, y })}`)
+        },
+        closePath: () => said.push('Z'),
+      })
+      if (!said.length) continue
+      sheet.drawSvgPath(said.join(' '), {
         x,
         y,
         rotate: degrees(turn),

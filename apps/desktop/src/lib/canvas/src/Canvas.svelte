@@ -866,17 +866,7 @@
       />
     </div>
 
-    <CanvasInk
-      ink={shown.ink}
-      live={pointing.live}
-      {papers}
-      ahead={pointing.ahead}
-      {camera}
-      width={spanX}
-      height={spanY}
-      {picked}
-      {palette}
-    />
+    <CanvasInk ink={shown.ink} live={pointing.live} {papers} {camera} width={spanX} height={spanY} {picked} {palette} />
   </div>
 
   {#if invites}

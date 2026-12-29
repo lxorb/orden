@@ -76,7 +76,6 @@ export class Pointing {
   idleTaps = 0
   readonly gesture = $derived(this.machine.press?.gesture ?? null)
   readonly live = $derived(this.gesture?.kind === 'draw' ? { id: 'live', ...this.gesture.stroke } : null)
-  readonly ahead = $derived(this.gesture?.kind === 'draw' ? this.gesture.ahead : [])
   readonly lasso = $derived(this.gesture?.kind === 'lasso' ? this.gesture.points : [])
   readonly eraser = $derived.by(() => {
     const { press } = this.machine
@@ -328,12 +327,10 @@ export class Pointing {
     this.at = at
     this.lastPen = kind === 'pen'
     const began = !afloat && mine && press.gesture?.kind === 'draw' ? press.since : null
-    const sampled = (events: PointerEvent[]) => (began === null ? [] : events.map((one) => this.#sample(one, began)))
-    const samples = sampled(samplesOf(event))
+    const samples = began === null ? [] : samplesOf(event).map((one) => this.#sample(one, began))
     if (!afloat) this.#repairPen(event, at)
     else if (kind === 'pen') this.#floats()
-    const guessed = sampled(typeof event.getPredictedEvents === 'function' ? event.getPredictedEvents() : [])
-    this.send({ kind: 'move', id, at, screen: this.screenAt(event), samples, guessed })
+    this.send({ kind: 'move', id, at, screen: this.screenAt(event), samples })
     if (this.gesture?.kind === 'pan' && !this.gesture.pressed && mine && kind !== 'mouse' && !this.scrolled) {
       this.on.store.motion.follow(id, samplesOf(event))
     }

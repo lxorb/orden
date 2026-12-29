@@ -1,7 +1,6 @@
 export { BoxIndex, cellsUnder, keyOf } from './box-index'
 export { Contacts, hovering, penKind, Stylus } from './contacts'
 export { drawingOf, planeSvg } from './drawing'
-export { type Drawn, drawnFrom, drawnOn, drawnTo, samplesOf } from './drawn'
 export {
   coloured,
   connected,
@@ -98,17 +97,16 @@ export {
 export { HANDLE, hitAt, PORT, roomFor } from './hit'
 export {
   cardsInLasso,
-  INK_STYLES,
   inkOpacity,
   inkPath,
-  outlineOf,
   penFelt,
   strokeBox,
   strokesInLasso,
-  tidied,
   tidyShape,
+  traceInk,
   transformed,
 } from './ink'
+export { Outline, outlineOf, type Piece } from './outline'
 export {
   fillInk,
   firstSeen,
@@ -126,8 +124,8 @@ export {
   type View,
   wipe,
 } from './paint'
-export { LiveInk } from './live'
 export { DEFAULT_INK, paletteOf, readPalette, shownColour, shownInk } from './palette'
+export { type Drawn, drawnFrom, drawnOn, drawnTo, samplesOf } from './pen'
 export {
   drawnNode,
   exportCanvasPdf,
@@ -141,5 +139,6 @@ export {
 } from './picture'
 export { cardHtml, fileShown, fileSource, fileUrl, isPicture, keptByAccount, pageOfFile } from './render'
 export { steady } from './steady'
+export { INK_STYLES } from './styles'
 export { inkSvg } from './svg'
 export { tickPath } from './tick'

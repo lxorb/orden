@@ -1,15 +1,6 @@
-import { getStrokeOutlinePoints } from 'perfect-freehand'
 import type { Felt, Reported, Stylus } from './contacts'
-import { between, coarseStep, type Laid, laidThrough, smoothed, STRAIGHT_ENOUGH } from './laid'
-import {
-  decimalsOf,
-  drawnUnit,
-  freshId,
-  type InkPoint,
-  type InkStroke,
-  type InkTool,
-  roundedTo,
-} from '@orden/markdown/canvas'
+import { between, coarse, smoothed } from './curve'
+import { decimalsOf, drawnUnit, freshId, type InkPoint, type InkStroke, roundedTo } from '@orden/markdown/canvas'
 import {
   around,
   awayFromSegment,
@@ -22,36 +13,8 @@ import {
   spotIn,
   within,
 } from './geometry'
+import { INK_STYLES } from './styles'
 
-export interface InkStyle {
-  thinning: number
-  smoothing: number
-  streamline: number
-  opacity: number
-  multiply: boolean
-  taper: number
-  nib: number | null
-  grain: boolean
-  size: number
-}
-const PLAIN = { opacity: 1, multiply: false, taper: 0, nib: null, grain: false }
-const flow = (size: number, thinning: number, smoothing: number, streamline: number) => ({
-  ...PLAIN,
-  size,
-  thinning,
-  smoothing,
-  streamline,
-})
-export const INK_STYLES: Record<InkTool, InkStyle> = {
-  pen: flow(2, 0.12, 0.5, 0.5),
-  fountain: { ...flow(4, 0.75, 0.55, 0.45), taper: 12 },
-  pencil: { ...flow(3.5, 0.45, 0.4, 0.35), taper: 4, opacity: 0.9, multiply: true, grain: true },
-  marker: { ...flow(8, 0, 0.6, 0.55), opacity: 0.95 },
-  highlighter: { ...flow(18, 0, 0.7, 0.6), opacity: 0.32, multiply: true },
-  brush: { ...flow(7, 0.85, 0.6, 0.4), taper: 26, opacity: 0.95 },
-  calligraphy: { ...flow(9, 0.3, 0.5, 0.45), nib: -40 },
-}
-export const ribbons = (style: InkStyle): boolean => style.nib !== null
 export function inkOpacity(stroke: InkStroke): number {
   return stroke.opacity ?? INK_STYLES[stroke.tool].opacity
 }
@@ -82,87 +45,15 @@ export function penFelt(
   if (event.pointerType !== 'pen') return { pressure: forceOf(event.pressure, 1), ...LEVEL }
   return { pressure: forceOf(flat ? 0 : event.pressure, gain), ...tiltOf(event) }
 }
-const TOO_SHORT = 3
-const ENLARGED = 256
-export function outlineOf(stroke: InkStroke): Point[] {
-  const style = INK_STYLES[stroke.tool]
-  const points = smoothed(stroke.points, coarseStep(stroke.size, drawnUnit(stroke.unit)))
-  return ribbons(style)
-    ? ribbon(points, stroke.size, style)
-    : outlineLaid(laidThrough(stroke, style.streamline, points), stroke, style, true, true)
-}
-export const taperOf = (stroke: InkStroke, style: InkStyle): number =>
-  (style.taper * stroke.size) / style.size / drawnUnit(stroke.unit)
-export function outlineLaid(
-  laid: readonly Laid[],
-  stroke: InkStroke,
-  style: InkStyle,
-  starts: boolean,
-  ends: boolean,
-): Point[] {
-  const row = [...laid]
-  const [first, second] = row
-  if (starts && first) row[0] = { ...first, vector: second?.vector ?? [0, 0] }
-  const short = starts && ends && row.reduce((far, one) => far + one.distance, 0) < TOO_SHORT
-  const by = short ? ENLARGED : 1
-  const unit = drawnUnit(stroke.unit)
-  const taper = short ? 0 : taperOf(stroke, style)
-  const ring = getStrokeOutlinePoints(short ? row.map(enlarged) : row, {
-    size: (stroke.size / unit) * by,
-    thinning: style.thinning,
-    smoothing: style.smoothing,
-    simulatePressure: false,
-    start: starts && taper ? { taper } : { cap: true },
-    end: ends && taper ? { taper } : { cap: true },
-  })
-  return ring.map(([x, y]) => ({ x: (x / by) * unit, y: (y / by) * unit }))
-}
-function enlarged(one: Laid): Laid {
-  const [x, y] = one.point
-  return {
-    ...one,
-    point: [x * ENLARGED, y * ENLARGED],
-    distance: one.distance * ENLARGED,
-    runningLength: one.runningLength * ENLARGED,
-  }
-}
-const LEAD = 1
-const A_FRAME = 16
-export function leadPoint(
-  before: InkPoint | undefined,
-  tip: InkPoint | undefined,
-  guessed: readonly InkPoint[],
-): InkPoint[] {
-  if (!tip || !before) return []
-  const timed = tip.t > before.t
-  const guess = timed ? guessed.filter((one) => one.t - tip.t <= A_FRAME).at(-1) : guessed[0]
-  if (!guess) return []
-  const wasX = tip.x - before.x
-  const wasY = tip.y - before.y
-  const step = Math.hypot(wasX, wasY)
-  if (step === 0) return []
-  const aheadX = guess.x - tip.x
-  const aheadY = guess.y - tip.y
-  const ahead = Math.hypot(aheadX, aheadY)
-  if (ahead === 0) return []
-  const along = (wasX * aheadX + wasY * aheadY) / (step * ahead)
-  if (along < STRAIGHT_ENOUGH) return []
-  const most = timed ? (step / (tip.t - before.t)) * A_FRAME : step * LEAD
-  const held = Math.min(1, most / ahead)
-  return [
-    {
-      ...guess,
-      x: tip.x + aheadX * held,
-      y: tip.y + aheadY * held,
-    },
-  ]
-}
 export interface InkSink {
   moveTo(x: number, y: number): void
   quadraticCurveTo(cx: number, cy: number, x: number, y: number): void
   closePath(): void
 }
-export function traceInk(ring: readonly Point[], sink: InkSink): void {
+export function traceInk(rings: readonly (readonly Point[])[], sink: InkSink): void {
+  for (const ring of rings) traceRing(ring, sink)
+}
+function traceRing(ring: readonly Point[], sink: InkSink) {
   const count = ring.length
   if (count < 3) return
   const first = ring[0]
@@ -177,44 +68,16 @@ export function traceInk(ring: readonly Point[], sink: InkSink): void {
   }
   sink.closePath()
 }
-export function inkPath(ring: readonly Point[], unit?: number): string {
+export function inkPath(rings: readonly (readonly Point[])[], unit?: number): string {
   const out: string[] = []
   const decimals = decimalsOf(unit)
   const round = (value: number) => roundedTo(value, decimals)
-  traceInk(ring, {
+  traceInk(rings, {
     moveTo: (x, y) => out.push(`M${round(x)} ${round(y)}`),
     quadraticCurveTo: (cx, cy, x, y) => out.push(`Q${round(cx)} ${round(cy)} ${round(x)} ${round(y)}`),
     closePath: () => out.push('Z'),
   })
   return out.join(' ')
-}
-const ORDEN_DEPTH = 0.16
-export function ribbon(points: readonly InkPoint[], size: number, style: InkStyle): Point[] {
-  const angle = ((style.nib ?? 0) * Math.PI) / 180
-  const half = size / 2
-  const ax = Math.cos(angle)
-  const ay = Math.sin(angle)
-  const depth = (size * ORDEN_DEPTH) / 2
-  const only = points[0]
-  if (only && stays(points, depth)) {
-    const width = half * (1 - style.thinning * (1 - only.pressure))
-    const bx = -ay * depth
-    const by = ax * depth
-    return [
-      { x: only.x + ax * width + bx, y: only.y + ay * width + by },
-      { x: only.x - ax * width + bx, y: only.y - ay * width + by },
-      { x: only.x - ax * width - bx, y: only.y - ay * width - by },
-      { x: only.x + ax * width - bx, y: only.y + ay * width - by },
-    ]
-  }
-  const forward: Point[] = []
-  const back: Point[] = []
-  for (const point of points) {
-    const width = half * (1 - style.thinning * (1 - point.pressure))
-    forward.push({ x: point.x + ax * width, y: point.y + ay * width })
-    back.push({ x: point.x - ax * width, y: point.y - ay * width })
-  }
-  return [...forward, ...back.reverse()]
 }
 const boxes = new WeakMap<InkStroke, Box>()
 export function strokeBox(stroke: InkStroke): Box {
@@ -225,68 +88,8 @@ export function strokeBox(stroke: InkStroke): Box {
   return box
 }
 function measured(stroke: InkStroke): Box {
-  const box = around(smoothed(stroke.points, coarseStep(stroke.size, drawnUnit(stroke.unit))))
+  const box = around(smoothed(stroke.points, coarse(stroke.size, drawnUnit(stroke.unit))))
   return box ? grown(box, stroke.size) : { x: 0, y: 0, width: 0, height: 0 }
-}
-function stays(points: readonly InkPoint[], within: number): boolean {
-  const [first] = points
-  return !!first && points.every((point) => Math.hypot(point.x - first.x, point.y - first.y) <= within)
-}
-const TAP = 2
-function tapped(points: readonly InkPoint[]): InkPoint[] {
-  const [first] = points
-  return first ? [{ ...first, pressure: points.reduce((most, point) => Math.max(most, point.pressure), 0) }] : []
-}
-const TOLERANCE = 0.12
-const FURTHEST = 0.3
-const SPAN = 1024
-export function simplified(points: readonly InkPoint[], tolerance: number, swell = 0): InkPoint[] {
-  if (points.length < 3) return [...points]
-  const last = points.length - 1
-  const keep = new Uint8Array(points.length)
-  keep[last] = 1
-  const stack: [number, number][] = []
-  for (let from = 0; from < last; from += SPAN) {
-    keep[from] = 1
-    stack.push([from, Math.min(from + SPAN, last)])
-  }
-  while (stack.length) {
-    const span = stack.pop()
-    if (!span) break
-    const [from, to] = span
-    const start = points[from]
-    const end = points[to]
-    if (!start || !end || to - from < 2) continue
-    let worst = -1
-    let at = -1
-    for (let one = from + 1; one < to; one++) {
-      const point = points[one]
-      if (!point) continue
-      const share = (one - from) / (to - from)
-      const guessed = start.pressure + (end.pressure - start.pressure) * share
-      const away = awayFromSegment(point, start, end) + swell * Math.abs(point.pressure - guessed)
-      if (away > worst) {
-        worst = away
-        at = one
-      }
-    }
-    if (at < 0 || worst <= tolerance) continue
-    keep[at] = 1
-    stack.push([from, at], [at, to])
-  }
-  return points.filter((_point, index) => keep[index] === 1)
-}
-export function tidied(stroke: InkStroke, scale: number): InkStroke {
-  if (stays(stroke.points, TAP / scale)) return { ...stroke, points: tapped(stroke.points) }
-  const swell = (stroke.size * INK_STYLES[stroke.tool].thinning) / 2
-  return {
-    ...stroke,
-    points: simplified(
-      stroke.points,
-      Math.min(stroke.size * TOLERANCE, FURTHEST * Math.min(1, stroke.unit ?? 1)),
-      swell,
-    ),
-  }
 }
 export function nearStroke(stroke: InkStroke, point: Point, reach: number): boolean {
   const room = reach + stroke.size / 2

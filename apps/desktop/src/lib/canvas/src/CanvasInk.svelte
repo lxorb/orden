@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { type Camera, turnOf } from '../../camera/src/api'
-  import type { CanvasNode, InkPoint, InkStroke } from '@orden/markdown/canvas'
+  import type { CanvasNode, InkStroke } from '@orden/markdown/canvas'
   import { inkOnPaper, liveOnPaper, type Palette, paperInk, type Point, type View } from '../../plane/src/api'
   import { InkTiles, wantedBy } from './tiles'
   import { LiveTiles } from './live-tiles'
@@ -14,7 +14,6 @@
     ink: strokes,
     live: line,
     papers,
-    ahead,
     camera,
     width,
     height,
@@ -25,7 +24,6 @@
     ink: readonly InkStroke[]
     live: InkStroke | null
     papers: readonly CanvasNode[]
-    ahead: readonly InkPoint[]
     camera: Camera
     width: number
     height: number
@@ -162,11 +160,10 @@
   let wetAt = ''
   $effect(() => {
     const one = live
-    const guessed = ahead
     const into = above
     const at = `${zero.x} ${zero.y} ${camera.scale} ${ratio} ${repaints.now}`
     if (!one || !into || !paints()) {
-      if (!wet?.ink.stroke) return
+      if (!wet?.drawing) return
       untrack(() => rasterise(levelNow()))
       wet.clear()
       return
@@ -182,7 +179,7 @@
       place(shelf)
       wet = new LiveTiles(shelf, scale)
     }
-    wet.draw(one, guessed, palette)
+    wet.draw(one, palette)
   })
   $effect(() => () => {
     resting()

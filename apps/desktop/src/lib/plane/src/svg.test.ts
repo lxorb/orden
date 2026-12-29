@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { INK_TOOLS, type InkStroke } from '@orden/markdown/canvas'
-import { INK_STYLES } from './ink'
-import type { Palette } from './paint'
-import { inkSvg } from './svg'
+import { INK_STYLES, inkSvg, type Palette } from './api'
 
 const PALETTE: Palette = { '1': '#ff0000', ink: '#111111' }
 function stroke(over: Partial<InkStroke> = {}): InkStroke {

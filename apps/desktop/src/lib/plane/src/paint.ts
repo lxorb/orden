@@ -1,7 +1,9 @@
 import type { Camera } from '../../camera/src/api'
 import type { InkStroke } from '@orden/markdown/canvas'
 import { type Box, overlaps } from './geometry'
-import { INK_STYLES, inkOpacity, outlineOf, strokeBox, traceInk } from './ink'
+import { inkOpacity, strokeBox, traceInk } from './ink'
+import { outlineOf } from './outline'
+import { INK_STYLES } from './styles'
 
 export type Paintable = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 const paths = new WeakMap<InkStroke, Path2D>()
