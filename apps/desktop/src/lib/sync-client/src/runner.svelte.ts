@@ -62,7 +62,7 @@ import { LiveRelay } from './relay'
 import { failed } from './core'
 import { kindOfName } from './create'
 import { Engine, type AwayFile } from './engine'
-import type { Saved } from './places'
+import type { Saved, SpaceState } from './places'
 import { type Ended, isEnded, type Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
 import { type Leadership, leadSync } from './lead'
@@ -460,7 +460,7 @@ class Runner {
         await changesDone(this.accountId)
         await this.settleOwed(engine)
       },
-      changed: (root, tree) => (tree ? this.push({ paths: [root] }) : this.nudge({ paths: [root] })),
+      changed: (root, tree) => (tree ? this.push({ paths: [root] }) : this.saved(root)),
       moved: (from, to, kind) => this.telling.moved(from, to, kind),
       gone: (path) => this.telling.gone(path, 'file'),
       holding: (path, run, stalled) => this.telling.holdingWrites(path, run, stalled),
@@ -724,6 +724,21 @@ class Runner {
     this.startAnew()
     this.cadence.nudge()
   }
+  private saved(path: string) {
+    if (!this.current) {
+      this.nudge({ paths: [path] })
+      return
+    }
+    const space = this.current.spaceHolding(path)
+    if (!space) return
+    this.due.add(space.id)
+    this.startAnew()
+    this.cadence.nudge()
+  }
+  private hears(space: SpaceState) {
+    space.news = true
+    this.due.add(space.id)
+  }
   private dueNow(where: SyncWhere): boolean {
     const engine = this.current
     if (!engine) {
@@ -735,12 +750,13 @@ class Runner {
       return true
     }
     if ('space' in where) {
-      if (engine.core.spaces.has(where.space)) this.due.add(where.space)
+      const space = engine.core.spaces.get(where.space)
+      if (space) this.hears(space)
       else this.listOwed = true
       return true
     }
-    const spaces = where.paths.flatMap((path) => engine.spaceHolding(path)?.id ?? [])
-    for (const id of spaces) this.due.add(id)
+    const spaces = where.paths.flatMap((path) => engine.spaceHolding(path) ?? [])
+    for (const space of spaces) this.hears(space)
     return spaces.length > 0
   }
   private again() {
@@ -794,7 +810,7 @@ class Runner {
           if (!unreachable(error)) throw error
           offline = true
         })
-        for (const id of engine.core.spaces.keys()) if (everywhere || !known.has(id)) this.due.add(id)
+        for (const space of engine.core.spaces.values()) if (everywhere || !known.has(space.id)) this.hears(space)
       }
       const gone: string[] = []
       await eachDue(
@@ -834,7 +850,7 @@ class Runner {
           await engine.formerAsides(space).catch((error: unknown) => {
             log('warn', `sync: files left at a hidden name were not looked for - ${String(error)}`)
           })
-          const passed = await engine.pass(id)
+          const passed = await engine.pass(id, hub.state === 'open')
           if (passed?.stranger) await this.placedApart(engine, id)
           await this.awayHeard(engine, true)
           if (passed?.finished) await this.indexHeard(engine)
@@ -1252,7 +1268,7 @@ class Runner {
     await (saved ? engine.saved(path, saved) : engine.foreign(path)).catch((error: unknown) =>
       failed(`saved ${path}`, error),
     )
-    this.nudge({ paths: [path] })
+    this.saved(path)
   }
   private async named(spaceId: string, root: string) {
     const { signIn } = account
@@ -1587,7 +1603,7 @@ class Runner {
     const stayed = path !== undefined && (await engine.placed(path)?.space.disk.there(path, true))
     if (!stayed) await takeOwed(engine, one.value, (op) => this.heardOf(engine, op))
     await owedSync.paid([one])
-    if (one.value.kind === 'wrote') this.nudge({ paths: [one.value.path] })
+    if (one.value.kind === 'wrote') this.saved(one.value.path)
     else this.push(one.value.kind === 'op' ? whereOf(one.value.op) : { paths: [one.value.path] })
   }
   private async answering(said: Said): Promise<unknown> {

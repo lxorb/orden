@@ -134,13 +134,24 @@ describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
     await saves('plan, once\n')
     await vi.waitFor(() => expect(asked).toContain('push a'), 4000)
     await vi.waitFor(() => expect(runner.passing).toBe(false))
-    expect(asked).toEqual(['feed a', 'push a'])
+    expect(asked).toEqual(['push a'])
     away.add('a')
     await saves('plan, twice\n')
     await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0), 4000)
     away.clear()
     await vi.waitFor(() => expect(runner.status).toBe('idle'), 8000)
     expect(new Set(asked.map((one) => one.split(' ').at(-1)))).toEqual(new Set(['a']))
+  })
+  test('with nothing to send asks for nothing while the live connection is open, and for the feed once it is not (lxorb/orden-issues#3244)', async () => {
+    const saves = await forNow()
+    const passes = vi.spyOn(runner.engine!, 'pass')
+    await saves('plan\n')
+    await vi.waitFor(() => expect(passes).toHaveBeenCalledTimes(1), 4000)
+    await vi.waitFor(() => expect(runner.passing).toBe(false))
+    expect(asked).toEqual([])
+    hub.state = 'connecting'
+    await saves('plan\n')
+    await vi.waitFor(() => expect(asked[0]).toBe('feed a'), 4000)
   })
   test('is not needed for the rounds to go on after the clock was set back an hour', async () => {
     await forNow()
@@ -176,6 +187,23 @@ describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
       await vi.waitFor(() => expect(runner.passing).toBe(false))
       await vi.waitFor(() => expect(asked.filter((one) => !one.startsWith('pull'))).toEqual(wanted))
     }
+  })
+  test('is followed by the feed where it makes a note, and a change heard of while the account does not answer is read once it does (lxorb/orden-issues#3244)', async () => {
+    const on = vi.spyOn(hub, 'on')
+    await forNow()
+    asked.length = 0
+    await disk.typed('/Spaces/a/New.md', 'new\n')
+    await runner.engine!.created('/Spaces/a/New.md', false, 'new\n')
+    await runner.wrote('/Spaces/a/New.md')
+    await vi.waitFor(() => expect(asked.slice(0, 2)).toEqual(['ops a', 'feed a']), 4000)
+    await vi.waitFor(() => expect(runner.passing).toBe(false))
+    away.add('a')
+    asked.length = 0
+    for (const [type, listener] of on.mock.calls)
+      if (type === 'poke') listener({ t: 'poke', space: 'a', seq: 9 } as never)
+    await vi.waitFor(() => expect(asked).toEqual(['feed a']))
+    away.clear()
+    await vi.waitFor(() => expect(asked.slice(0, 2)).toEqual(['feed a', 'feed a']), 8000)
   })
   test('is not needed for a new space to be known, whoever made it: the list is asked for by itself', async () => {
     const { workspace } = await import('../../workspace/src/api')

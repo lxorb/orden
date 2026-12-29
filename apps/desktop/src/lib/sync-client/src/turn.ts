@@ -27,6 +27,7 @@ export class Turn {
     this.goesOn()
   }
   async ask<T>(route: Parameters<Ask>[0], body: Parameters<Ask>[1], read: (reply: unknown) => T | null): Promise<T> {
+    if (route === 'ops') this.space.news = true
     const reply = await this.world.account.ask(route, body, this.space.id)
     if (reply === null) throw new Over()
     await this.stillStands()

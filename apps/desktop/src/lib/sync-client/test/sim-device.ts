@@ -477,20 +477,24 @@ export class EngineDevice implements DeviceAdapter {
   private relativeOf(full: string): string | null {
     return full.startsWith(`${this.root}/`) ? full.slice(this.root.length + 1) : null
   }
-  async pass(link: Link): Promise<void> {
+  async pass(link: Link, told = false): Promise<void> {
     const engine = await this.engineNow()
     if (!engine || this.link) return
     const life = this.life
     this.link = link
     try {
       await this.saved(engine)
-      if (this.arrived || (await this.arrives(engine))) await engine.pass(SPACE)
+      if (this.arrived || (await this.arrives(engine))) await engine.pass(SPACE, told)
     } finally {
       if (this.life === life) {
         this.link = null
         await this.refreshHeld()
       }
     }
+  }
+  poked(): void {
+    const space = this.engine?.core.spaces.get(SPACE)
+    if (space) space.news = true
   }
   private async arrives({ core }: Engine): Promise<boolean> {
     const space = core.spaces.get(SPACE)

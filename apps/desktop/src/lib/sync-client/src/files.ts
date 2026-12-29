@@ -291,6 +291,7 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
       if (!answer) continue
       if ('ok' in answer) {
         core.refusedBytes.delete(entry.id)
+        if (entry.deleted) space.news = true
         space.put(entry, { file_key: here.hash, written_hash: here.hash })
         await core.commit()
         if (heardGone) continue

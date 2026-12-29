@@ -58,19 +58,23 @@ export interface Passed extends Room {
 export const unpassed = (): Passed => ({ pulled: 0, pushed: 0, finished: false, full: false, unanswered: new Map() })
 const EMPTY_SV = Y.encodeStateVector(new Y.Doc())
 const ROUNDS = 4
-export async function pass(core: Core, space: SpaceState): Promise<Passed> {
+export async function pass(core: Core, space: SpaceState, told: boolean): Promise<Passed> {
   const passed = unpassed()
-  await unlessOver(passing(new Turn(core, space), passed), undefined)
+  try {
+    await unlessOver(passing(new Turn(core, space), passed, told), undefined)
+  } finally {
+    if (!passed.finished) space.news = true
+  }
   return passed
 }
-async function passing(turn: Turn, passed: Passed): Promise<void> {
+async function passing(turn: Turn, passed: Passed, told: boolean): Promise<void> {
   const { core, space } = turn
   core.flush()
   unstackedNames(core, space)
   await turn.commit()
   await sendKeeps(turn, passed)
   await sendOps(turn, passed)
-  await readFeed(turn)
+  if (space.news || !told) await readFeed(turn)
   const unsettled = await settleDisk(core, space, true).then(
     () => null,
     (error: unknown) => ({ error }),
@@ -381,6 +385,7 @@ export function madeAnew(core: Core, space: SpaceState, op: Op, ready: Ready | n
 export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Promise<void> {
   const { core, space } = turn
   let since = core.filesHeard.has(space.id) ? space.row.cursor : 0
+  space.news = false
   for (let page = 0; page < 10_000; page += 1) {
     const read = await turn.ask('feed', { since }, feedPageOf)
     if (read.device !== undefined) core.mine.add(read.device)
@@ -690,6 +695,7 @@ async function pushDocs(turn: Turn): Promise<number> {
       }
       space.refusals.delete(one.id)
       if ('ok' in one) {
+        if (entry.deleted) space.news = true
         doc.confirmFlight(one.seq)
         pushed += 1
       } else if ('moved' in one) {

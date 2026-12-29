@@ -139,6 +139,9 @@ export class Run {
       const stream = new Random(this.random.int(2 ** 31))
       return options.device(id, this.clock, stream, seeded)
     })
+    this.account.told = (by) => {
+      for (const one of this.devices) if (one.id !== by && !this.network.isOffline(one.id)) one.poked?.()
+    }
     this.book = ledger(seeded.map((note) => note.id))
     for (const { id, name } of seeded) this.book.named.set(id, name)
     for (const note of seeded) for (const marker of markersIn(note.text)) this.book.typed.add(marker)
@@ -311,8 +314,13 @@ export class Run {
   private async idsOf(device: DeviceAdapter): Promise<Set<string>> {
     return new Set((await device.view()).entries.map((entry) => entry.id))
   }
+  private connect(device: DeviceAdapter, online: boolean) {
+    const was = !this.network.isOffline(device.id)
+    this.network.setOffline(device.id, !online)
+    if (online && !was) device.poked?.()
+  }
   private startPass(device: DeviceAdapter) {
-    const pass = device.pass(this.link(device)).finally(() => this.passes.delete(pass))
+    const pass = device.pass(this.link(device), true).finally(() => this.passes.delete(pass))
     this.passes.add(pass)
   }
   async step(step: Step, turn = 0) {
@@ -357,7 +365,7 @@ export class Run {
         break
       case 'offline':
       case 'online':
-        if (device) this.network.setOffline(device.id, step.t === 'offline')
+        if (device) this.connect(device, step.t === 'online')
         break
       case 'quit':
         if (device?.running) await device.quit()
@@ -476,7 +484,7 @@ export class Run {
   private async quiet(): Promise<boolean> {
     this.network.faults = CALM
     for (const [index, device] of this.devices.entries()) {
-      this.network.setOffline(device.id, false)
+      this.connect(device, true)
       if (!device.running) await this.step({ t: 'launch', device: index })
     }
     return this.still(async () => {

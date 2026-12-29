@@ -332,9 +332,11 @@ describe('a file changed here whose delete is heard from the account (#2247)', (
     await settleDisk(core as never, space, true)
     expect(await read(disk)).toBe('edited here')
     expect(entry.local_path).toBe('App.application')
+    space.news = false
     await settleFiles(new Turn(core as never, space), { full: false, unanswered: new Map() })
     expect(sent).toEqual(['up hash:edited here', 'replace a hash:edited here'])
     expect(entry.file_key).toBe('hash:edited here')
+    expect(space.news).toBe(true)
     await settleDisk(core as never, space, true)
     expect(await read(disk)).toBe('edited here')
   })

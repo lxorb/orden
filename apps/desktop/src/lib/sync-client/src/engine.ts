@@ -113,13 +113,13 @@ export class Engine implements AskedEngine {
     const listening: Set<(event: EngineEvents[T]) => void> = this.listeners[type]
     for (const listener of [...listening]) listener(event)
   }
-  async pass(spaceId: string): Promise<(Passed & { stranger: boolean }) | null> {
+  async pass(spaceId: string, told = false): Promise<(Passed & { stranger: boolean }) | null> {
     const space = this.core.spaces.get(spaceId)
     if (!space) return null
     try {
       return await this.core.use(async () => {
         const stranger = (await this.takenUp(space)) === 'stranger'
-        const passed = await (isLocal(space.id) ? localPass(this.core, space) : pass(this.core, space))
+        const passed = await (isLocal(space.id) ? localPass(this.core, space) : pass(this.core, space, told))
         return { ...passed, stranger }
       }, space)
     } finally {

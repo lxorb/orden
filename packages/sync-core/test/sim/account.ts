@@ -46,6 +46,7 @@ export class ReferenceAccount implements AccountAdapter {
   private readonly answered = new Map<string, PushAnswer>()
   private readonly raced = new Map<string, number>()
   private readonly makers = new Map<string, string>()
+  told: (by: string) => void = () => undefined
   constructor(
     private readonly clock: Clock,
     seeded: readonly Seeded[],
@@ -78,6 +79,7 @@ export class ReferenceAccount implements AccountAdapter {
     this.docs.delete(id)
   }
   private stamp(since: number, device: string) {
+    if (this.tree.cursor > since) this.told(device)
     for (const entry of this.tree.entries.values()) {
       if (entry.seq <= since) continue
       this.changedAt.set(entry.id, this.clock.now)
@@ -236,6 +238,7 @@ export class ReferenceAccount implements AccountAdapter {
     held.seq += 1
     held.at = this.clock.now
     contentChanged(this.tree, id, 'racer')
+    this.told('racer')
   }
   async view(): Promise<AccountView> {
     const entries = [...this.tree.entries.values()]
