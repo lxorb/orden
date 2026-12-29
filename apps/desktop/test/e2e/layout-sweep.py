@@ -16,7 +16,7 @@ CHECK = r"""
   const px = (n) => `${Math.round(n)}px`
   const styles = new Map()
   const css = (el) => styles.get(el) ?? (styles.set(el, getComputedStyle(el)), styles.get(el))
-  const OWN = '.cm-editor, #write, .orden-write, canvas, svg, iframe, video, img, [aria-hidden="true"], [inert], .orden-scrim, .orden-said'
+  const OWN = '.cm-editor, #write, .orden-write, canvas, svg, iframe, video, img, [aria-hidden="true"], [inert], .orden-scrim'
   const CONTROL = 'input:not([type="hidden"]), select, textarea, button, a[href], [role="switch"], [role="slider"], [role="checkbox"], [role="radio"], [role="combobox"], [role="tab"], [role="menuitem"], [role="option"]'
   const clipped = (el, inWindow = true) => {
     const r = el.getBoundingClientRect()
@@ -32,8 +32,9 @@ CHECK = r"""
     }
     return box
   }
+  const unseen = (el) => !!el && (css(el).clipPath === 'inset(50%)' || unseen(el.parentElement))
   const shown = (el) => {
-    if (el.closest(OWN) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false
+    if (el.closest(OWN) || unseen(el) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false
     const box = clipped(el)
     return box.r - box.l > 0 && box.b - box.t > 0
   }
