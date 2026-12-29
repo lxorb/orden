@@ -154,6 +154,12 @@ test('the update signing key reaches only the sign job, on its own runner, from 
   const steps = sign.split(/\n {6}- /).slice(1)
   expect(steps.map((step) => SIGN_STEPS.findIndex((shape) => shape.test(step.trimEnd())))).toEqual([0, 1, 2, 3, 4, 5])
 })
+test('a step of the release build that is given a secret hands it to no later step (lxorb/orden-issues#2319)', () => {
+  const steps = readFileSync(join(WORKFLOWS, 'release.yml'), 'utf8').split(/\n(?= {6}- )/)
+  const secret = steps.filter((step) => step.includes('secrets.'))
+  expect(secret.length).toBeGreaterThan(1)
+  expect(secret.filter((step) => step.includes('GITHUB_ENV') || step.includes('GITHUB_OUTPUT'))).toEqual([])
+})
 test('publish waits for the sign job, drops every signature a build made, and takes only the sign job’s once they all hold, before it writes latest.json or uploads (lxorb/orden-issues#2310)', () => {
   const publish =
     readFileSync(join(WORKFLOWS, 'release.yml'), 'utf8')
