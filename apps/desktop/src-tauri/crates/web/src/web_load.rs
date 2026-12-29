@@ -196,8 +196,8 @@ impl Loading {
             Heard::Lost { url, why } if self.met == Met::Fault => {
                 self.end = Some(Load::Failed { url, why });
             }
-            Heard::Saves => self.met = Met::File,
-            Heard::Built | Heard::Rests(_) | Heard::Lost { .. } | Heard::Paints => {}
+            Heard::Saves if self.met == Met::Nothing => self.met = Met::File,
+            Heard::Built | Heard::Rests(_) | Heard::Lost { .. } | Heard::Paints | Heard::Saves => {}
         }
     }
 }
@@ -285,6 +285,9 @@ mod tests {
         assert_eq!(after(bare), Load::Shown { more: false });
         let refused = [begins(), Heard::Fails, Heard::Busy(false), lost(Why::Refused)];
         assert_eq!(after(refused), failed(Why::Refused));
+        let late_name =
+            [begins(), Heard::Fails, Heard::Busy(false), Heard::Saves, lost(Why::Refused)];
+        assert_eq!(after(late_name), failed(Why::Refused));
         assert_eq!(after([begins(), Heard::Busy(false)]), Load::Waiting);
         let empty = [begins(), Heard::Busy(false), Heard::Rests(1)];
         assert_eq!(after(empty), failed(Why::Empty));
