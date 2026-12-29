@@ -205,6 +205,12 @@ describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
     away.clear()
     await vi.waitFor(() => expect(asked.slice(0, 2)).toEqual(['feed a', 'feed a']), 8000)
   })
+  test('is not enough where a part of Orden names the files that changed: the feed is read (lxorb/orden-issues#3244)', async () => {
+    await forNow()
+    asked.length = 0
+    runner.nudge({ paths: ['/Spaces/a/Plan.md'] })
+    await vi.waitFor(() => expect(asked[0]).toBe('feed a'), 4000)
+  })
   test('is not needed for a new space to be known, whoever made it: the list is asked for by itself', async () => {
     const { workspace } = await import('../../workspace/src/api')
     await forNow()
