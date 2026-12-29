@@ -1,0 +1,32 @@
+name: web-lab-e build CEF, system decoders
+
+# The same engine with no decoder of H.264 or AAC in it: Windows and macOS decode.
+on:
+  push:
+    branches: [web-lab-e]
+    paths:
+      - "lab/shells/cef-codecs/build/system-decoders.py"
+      - ".github/workflows/web-lab-e-build-system.yml"
+
+permissions:
+  contents: read
+  actions: write # deleting the build trees that the next job unpacked
+
+concurrency:
+  group: web-lab-e-build-system
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: windows64, runner: windows-2025 }
+          - { platform: macosarm64, runner: xcode-27 }
+    uses: ./.github/workflows/web-lab-e-build-platform.yml
+    with:
+      platform: ${{ matrix.platform }}
+      runner: ${{ matrix.runner }}
+      variables: CEF_DECODERS=system

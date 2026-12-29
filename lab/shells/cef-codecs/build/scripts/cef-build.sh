@@ -35,6 +35,8 @@
 #   CEF_VERSION            as in the official archive names; the file CEF_VERSION when empty
 #   CEF_BRANCH, CEF_COMMIT read from CEF_VERSION when empty
 #   GN_DEFINES_EXTRA       GN args added after the others, which they override
+#   CEF_DECODERS           "own" (FFmpeg's, in the engine) or "system" (Windows' and
+#                          macOS's, see system-decoders.py)
 #   CEF_PGO                "false" to build without Chromium's PGO profiles
 #   JOB_START              when the job started (seconds since the epoch), for build
 #   BUILD_UNTIL_MINUTE     how many minutes after JOB_START the build stops (300)
@@ -51,6 +53,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE_DIR="${RUNNER_TEMP:-/tmp}/cef-state"
 DIST_DIR="${RUNNER_TEMP:-/tmp}/cef-distrib"
 OBJECTS_DIR="${RUNNER_TEMP:-/tmp}/cef-objects"
+CEF_DECODERS="${CEF_DECODERS:-own}"
 
 # Test data that CEF never builds, dropped after configuring to shrink the tree
 # that every job packs and unpacks (see prune).
@@ -154,6 +157,7 @@ load_platform() {
   DIST_NAME="cef_binary_${CEF_VERSION}_${PLATFORM}_minimal"
   # The artifact of the objects that the next build of the branch starts from.
   OBJECTS_NAME="cef-objects-$PLATFORM-$CEF_BRANCH"
+  if [[ "$CEF_DECODERS" == system ]]; then OBJECTS_NAME="$OBJECTS_NAME-system"; fi
   export PATH="$WORK/depot_tools:$PATH"
 }
 
@@ -165,7 +169,12 @@ disk() {
 # is_component_build=false, enable_widevine and so on); these are on top.
 gn_defines() {
   local defines platform_defines
-  defines="is_official_build=true proprietary_codecs=true ffmpeg_branding=Chrome"
+  defines="is_official_build=true proprietary_codecs=true"
+  if [[ "$CEF_DECODERS" == system ]]; then
+    defines="$defines ffmpeg_branding=Chromium enable_ffmpeg_video_decoders=false media_use_openh264=false"
+  else
+    defines="$defines ffmpeg_branding=Chrome"
+  fi
   # No debug symbols: the minimal distribution has none, and the tree that the
   # jobs hand to each other is smaller.
   defines="$defines symbol_level=0"
@@ -232,6 +241,8 @@ fetch() {
   local objects=false
   if restore_objects; then objects=true; fi
 
+  if [[ "$CEF_DECODERS" == system ]]; then "$PY" "$ROOT/system-decoders.py" "$SRC"; fi
+
   # What automate-git.py does before it builds: translate CEF's API files,
   # apply CEF's patches to Chromium, write args.gn and run gn gen. Only the
   # one Release configuration.
@@ -241,7 +252,6 @@ fetch() {
   "$PY" "$ROOT/../../cef-webium/engine/patch.py" "$SRC"
   cat "$OUT/args.gn"
   grep -q 'proprietary_codecs *= *true' "$OUT/args.gn" || fail "args.gn lacks proprietary_codecs = true."
-  grep -q 'ffmpeg_branding *= *"Chrome"' "$OUT/args.gn" || fail "args.gn lacks ffmpeg_branding = \"Chrome\"."
   check_configured_codecs
 
   # Once everything that writes into the sources has run (CEF's patches, its
@@ -254,7 +264,20 @@ fetch() {
 
   prune
   count_steps
+  if [[ "$CEF_DECODERS" == system ]]; then try_system_decoders; fi
   echo "Disk: $(disk)"
+}
+
+# Compiles what system-decoders.py changed first: a mistake there costs an hour here,
+# and not a day.
+try_system_decoders() {
+  local files="media/ffmpeg/ffmpeg_common.cc" file targets=()
+  case "$PLATFORM" in
+    windows*) files="$files media/filters/win/media_foundation_audio_decoder.cc" ;;
+    macos*) files="$files media/filters/mac/audio_toolbox_audio_decoder.cc media/gpu/mac/video_toolbox_h264_accelerator.cc" ;;
+  esac
+  for file in $files; do targets+=("../../$file^"); done
+  DEPOT_TOOLS_UPDATE=0 "$NINJA" -C "$OUT" -j "$(platform_cpus)" "${targets[@]}"
 }
 
 # What the objects depend on and ninja does not watch: the compilers, and the
@@ -388,6 +411,12 @@ build() {
 check_configured_codecs() {
   local source
   for source in $CODEC_SOURCES; do
+    if [[ "$CEF_DECODERS" == system ]]; then
+      if grep -rqsF --include='*.ninja' "third_party/ffmpeg/$source" "$OUT/obj/third_party/ffmpeg"; then
+        fail "The build files of FFmpeg compile $source, which the system's decoders replace."
+      fi
+      continue
+    fi
     grep -rqsF --include='*.ninja' "third_party/ffmpeg/$source" "$OUT/obj/third_party/ffmpeg" ||
       fail "The build files of FFmpeg do not compile $source: the proprietary decoders would not be in it."
     echo "Configured: $source"
@@ -406,6 +435,11 @@ check_codecs() {
       found="$(find "$objects" -name "$object" | head -n 1)"
       if [[ -n "$found" ]]; then break; fi
     done
+    if [[ "$CEF_DECODERS" == system ]]; then
+      [[ -z "$found" ]] || fail "FFmpeg was built with $source, which the system's decoders replace."
+      echo "Not in the engine: $source"
+      continue
+    fi
     [[ -n "$found" ]] || fail "FFmpeg was built without $source: the proprietary decoders are not in it."
     echo "Compiled: ${found#"$OUT/"}"
   done

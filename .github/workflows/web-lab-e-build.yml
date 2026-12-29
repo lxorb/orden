@@ -5,7 +5,7 @@ name: web-lab-e build CEF
 on:
   push:
     branches: [web-lab-e]
-    paths: ["lab/shells/cef-codecs/build/**"]
+    paths: ["lab/shells/cef-codecs/build/CEF_VERSION"]
 
 permissions:
   contents: read
