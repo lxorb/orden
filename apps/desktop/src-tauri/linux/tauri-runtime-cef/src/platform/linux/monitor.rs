@@ -21,9 +21,9 @@ impl MonitorExt for MonitorHandle {
 fn x11_work_area(monitor_bounds: PhysicalRect<i32, u32>) -> Option<PhysicalRect<i32, u32>> {
   with_x11(None, |xlib, display| unsafe {
     let root = (xlib.XDefaultRootWindow)(display);
-    let workareas = get_cardinal_property(xlib, display, root, "_NET_WORKAREA")?;
+    let workareas = get_property(xlib, display, root, "_NET_WORKAREA", xlib::XA_CARDINAL)?;
 
-    let desktop = get_cardinal_property(xlib, display, root, "_NET_CURRENT_DESKTOP")
+    let desktop = get_property(xlib, display, root, "_NET_CURRENT_DESKTOP", xlib::XA_CARDINAL)
       .and_then(|desktops| desktops.first().copied())
       .and_then(|desktop| usize::try_from(desktop).ok())
       .unwrap_or(0);
@@ -48,11 +48,12 @@ fn x11_work_area(monitor_bounds: PhysicalRect<i32, u32>) -> Option<PhysicalRect<
   })
 }
 
-fn get_cardinal_property(
+pub(super) fn get_property(
   xlib: &xlib::Xlib,
   display: *mut xlib::Display,
   window: xlib::Window,
   name: &str,
+  kind: xlib::Atom,
 ) -> Option<Vec<c_long>> {
   let property = atom(xlib, display, name);
   if property == 0 {
@@ -73,7 +74,7 @@ fn get_cardinal_property(
       0,
       256,
       0,
-      xlib::XA_CARDINAL,
+      kind,
       &mut actual_type,
       &mut actual_format,
       &mut nitems,
@@ -86,7 +87,7 @@ fn get_cardinal_property(
     return None;
   }
 
-  let value = if actual_type == xlib::XA_CARDINAL && actual_format == 32 && bytes_after == 0 {
+  let value = if actual_type == kind && actual_format == 32 && bytes_after == 0 {
     let values = unsafe { std::slice::from_raw_parts(data.cast::<c_long>(), nitems as usize) };
     Some(values.to_vec())
   } else {

@@ -314,17 +314,24 @@ fn hand_keyboard_on(
   use gtk::{glib, prelude::*};
   use x11_dl::xlib::*;
 
-  let (protocols, take_focus) = super::utils::with_x11((0, 0), |xlib, display| {
+  let (protocols, take_focus, state) = super::utils::with_x11((0, 0, 0), |xlib, display| {
     let atom = |name| super::utils::atom(xlib, display, name);
-    (atom("WM_PROTOCOLS"), atom("WM_TAKE_FOCUS"))
+    (atom("WM_PROTOCOLS"), atom("WM_TAKE_FOCUS"), atom("_NET_WM_STATE"))
   });
   take_no_input(window);
+  let in_front = Cell::new(false);
   display.connect_local("xevent", false, move |said| {
     let event = said[1].get::<glib::Pointer>().ok()? as *const XEvent;
     let (asked, hinted) = unsafe { ((*event).client_message, (*event).property) };
     let ours = asked.window == window;
     if ours && hinted.type_ == PropertyNotify && hinted.atom == XA_WM_HINTS {
       take_no_input(window);
+    }
+    if ours && hinted.type_ == PropertyNotify && hinted.atom == state {
+      let now = is_in_front(window);
+      if !in_front.replace(now) && now {
+        crate::keys::asked(&label, hinted.time as u32);
+      }
     }
     let taken = ours
       && asked.type_ == ClientMessage
@@ -339,6 +346,18 @@ fn hand_keyboard_on(
       }
     }
     Some(taken.to_value())
+  })
+}
+
+/// Whether the window manager says that this window has the keyboard. It says so too when the
+/// server refused the keyboard it gave with the time of an older press, and when it read GTK's
+/// own hint as the window was mapped and gave the frame the keyboard without a word.
+fn is_in_front(window: c_ulong) -> bool {
+  super::utils::with_x11(false, |xlib, display| {
+    let focused =
+      super::utils::atom(xlib, display, "_NET_WM_STATE_FOCUSED") as std::os::raw::c_long;
+    super::monitor::get_property(xlib, display, window, "_NET_WM_STATE", x11_dl::xlib::XA_ATOM)
+      .is_some_and(|states| states.contains(&focused))
   })
 }
 
