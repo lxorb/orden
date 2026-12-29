@@ -3,7 +3,7 @@ import { plainTaskWords } from '@orden/markdown/task-line'
 import { folderOf, isRecord, nameOf, parsed } from '../../platform/src/api'
 import { archivedLine, binnedLine, missingLine, unreadLine } from './counted'
 import { dayOf, noteText } from './meta'
-import { joined, Names, safeName, titleFrom } from './names'
+import { joined, Names, safeName, safeParts, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
 import { list, oneLine, type Said, text } from './said'
 import type { Source } from './sources'
@@ -57,7 +57,7 @@ export async function readKeep(sources: readonly Source[]): Promise<ImportPlan> 
       }
       let path = copied.get(file)
       if (!path) {
-        path = names.free(`assets/${safeName(nameOf(file.path))}`)
+        path = names.free(`assets/${safeParts(nameOf(file.path))}`)
         copied.set(file, path)
         files.push({ kind: 'file', path, bytes: file.bytes })
       }

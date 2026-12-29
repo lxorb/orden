@@ -1,3 +1,4 @@
+import { diskName } from '@orden/markdown/disk-names'
 import { describe, expect, test } from 'vitest'
 import { hasNotionId, keptName, Names, safeName, safeParts, titleFrom, withoutNotionId } from './names'
 
@@ -46,6 +47,15 @@ describe('a title as a file name', () => {
   })
   test('and never cuts a character in half', () => {
     expect(safeName(`${'a'.repeat(95)}😀😀`)).toBe(`${'a'.repeat(95)}😀`)
+    expect(titleFrom(`${'a'.repeat(95)}😀😀`)).toBe(`${'a'.repeat(95)}😀`)
+  })
+  test('fits the 255 bytes a disk has for it with its ending', () => {
+    for (const title of ['漢'.repeat(120), '😀'.repeat(120), '?'.repeat(120), `${'漢'.repeat(83)} 漢`]) {
+      const name = safeName(title)
+      const bytes = new TextEncoder().encode(diskName(`${name}.md`)).length
+      expect([name, bytes > 245 && bytes <= 255]).toEqual([name.trim(), true])
+      expect(safeParts(`${title}.md`)).toBe(`${name}.md`)
+    }
   })
   test('a newline in a title is a space', () => {
     expect(safeName('One\nTwo')).toBe('One Two')

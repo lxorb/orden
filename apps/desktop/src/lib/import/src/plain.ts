@@ -4,14 +4,13 @@ import { rowsOf } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
 import type { LinkFormat } from '../../link-format/src/api'
 import { htmlLine } from './counted'
-import { folderPlan, isNoteFile } from './folder'
+import { folderPlan } from './folder'
 import type { Meta } from './meta'
-import { keptName, Names, safeName, safeParts, withoutNotionId } from './names'
+import { HTML, isNoteFile, keptName, Names, safeName, safeParts, withoutNotionId } from './names'
 import type { FormatId, ImportPlan } from './plan'
 import type { Source } from './sources'
 import { pageMarkdown } from './from-page'
 
-const HTML = /\.(html?|xhtml)$/i
 const TEXT = /\.txt$/i
 const PLAIN_TEXT: ReadonlySet<FormatId> = new Set(['apple-notes'])
 const MARKDOWN_SAYS = [

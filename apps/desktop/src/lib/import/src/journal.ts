@@ -1,7 +1,7 @@
 import { destination, htmlToMarkdown } from '@orden/markdown/from-html'
 import { folderPlan } from './folder'
 import { dayOf } from './meta'
-import { Names, safeName } from './names'
+import { Names, safeName, safeParts } from './names'
 import type { ImportPlan } from './plan'
 import type { Source } from './sources'
 import { pageOf, wordsIn } from './html'
@@ -59,7 +59,7 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
       if (/\.json$/i.test(source.path)) return { to: null }
       const name = nameOf(source.path)
       if (HEIC.test(name)) heic += 1
-      return { to: names.free(`assets/${safeName(name)}`) }
+      return { to: names.free(`assets/${safeParts(name)}`) }
     },
   })
   plan.lost.push(

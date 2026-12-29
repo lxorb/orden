@@ -2,7 +2,8 @@ import { headingMark } from '@orden/markdown/lead'
 import { encodeTarget, wikilinkCannotName } from '@orden/markdown/links'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { freePath, withoutForbidden } from '@orden/markdown/paths'
-import { ordenName } from '@orden/markdown/disk-names'
+import { endedWith, ordenName } from '@orden/markdown/disk-names'
+import { isMarkdownPath } from '../../platform/src/api'
 
 const LONGEST = 96
 const LEADING_DOTS = /^\.+ *(?=.)/
@@ -11,18 +12,19 @@ export function looksLikePapers(paths: readonly string[]): boolean {
   const picked = paths.filter((one) => !isHousekeeping(one))
   return picked.length > 0 && picked.every((one) => /\.pdf$/i.test(one))
 }
-const NOTE = /.\.(md|markdown|mdown|mkd|txt|html?|textbundle)$/i
+export const isNoteFile = (path: string): boolean => isMarkdownPath(path) || /\.txt$/i.test(path)
+export const HTML = /\.(html?|xhtml)$/i
+const readable = (name: string) => isNoteFile(name) || HTML.test(name) || /\.textbundle$/i.test(name)
 export const isHidden = (path: string): boolean =>
-  path.split('/').some((part) => part.startsWith('.') && !NOTE.test(part))
-export function safeName(title: string): string {
+  path.split('/').some((part) => part.startsWith('.') && !readable(part.slice(1)))
+export function safeName(title: string, extension = '.md'): string {
   const one = withoutForbidden(title.replace(/\s+/g, ' '))
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^\.+$/, '')
     .replace(LEADING_DOTS, '_')
-  const points = Array.from(one)
-  const short = points.length > LONGEST ? points.slice(0, LONGEST).join('').trimEnd() : one
-  return short || 'Untitled'
+  const fits = endedWith(Array.from(one).slice(0, LONGEST).join(''), extension)
+  return fits.slice(0, fits.length - extension.length).trimEnd() || 'Untitled'
 }
 export function keptName(name: string, extension = ''): string {
   const own = extension ? (/[. ]*$/.exec(name)?.[0] ?? '') : ''
@@ -32,9 +34,9 @@ export function keptName(name: string, extension = ''): string {
   const one = extension ? `${rest.trimEnd()}${own}` : rest.trimEnd()
   return one.trim() ? one.replace(LEADING_DOTS, '_') : 'Untitled'
 }
-export function safeNames(steps: readonly string[]): string {
+export function safeNames(steps: readonly string[], extension?: string): string {
   const said = steps.filter((one) => one.trim())
-  return (said.length ? said : ['']).map((one) => safeName(one)).join('/')
+  return (said.length ? said : ['']).map((one) => safeName(one, extension)).join('/')
 }
 export function withoutNotionId(name: string): string {
   if (NOTION_ID.test(name)) return name.replace(NOTION_ID, '')
@@ -65,7 +67,7 @@ export function titleFrom(text: string): string | null {
   for (const line of text.split('\n')) {
     const said = line.trim()
     if (!said) continue
-    return safeName(said.slice(headingMark(said).length).slice(0, LONGEST))
+    return safeName(said.slice(headingMark(said).length))
   }
   return null
 }

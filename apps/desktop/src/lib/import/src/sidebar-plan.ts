@@ -97,7 +97,7 @@ function write(rows: readonly Row[], folder: string, plan: SpacePlan, names: Nam
   const inside = (name: string) => (folder ? `${folder}/${name}` : name)
   for (const row of rows) {
     if ('tab' in row) {
-      const path = names.free(inside(`${safeName(row.tab.title)}.url`))
+      const path = names.free(inside(`${safeName(row.tab.title, '.url')}.url`))
       plan.files.push({ kind: 'note', path, text: shortcutOf(row.tab, now) })
       if (row.tab.essential) plan.bookmarks.push(path)
       order.push(nameOf(path))
