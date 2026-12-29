@@ -46,15 +46,11 @@ export function lineOf(message: Message): string {
   return line.length > LONGEST_LINE ? `${line.slice(0, LONGEST_LINE - 1)}…` : line
 }
 export class ChatNotices {
-  private readonly told = new Map<string, number>()
   private readonly oneAt = onePerKey()
   constructor(private readonly world: NoticeWorld) {}
   arrived(chat: string, messages: readonly Message[]): void {
     const as = this.world.account()
     this.turn(chat, () => this.tell(chat, as, messages))
-  }
-  read(chat: string, seq: number): void {
-    this.told.set(chat, Math.max(this.told.get(chat) ?? 0, seq))
   }
   private turn(chat: string, work: () => Promise<void>): void {
     this.oneAt(chat, work).catch(() => {
@@ -63,11 +59,7 @@ export class ChatNotices {
     })
   }
   private async tell(id: string, as: string | null, messages: readonly Message[]): Promise<void> {
-    const decided = this.told.get(id) ?? 0
-    const fresh = messages.filter((one) => one.seq > decided && !one.deleted).sort((a, b) => b.seq - a.seq)
-    const newest = fresh[0]
-    if (!newest) return
-    this.read(id, newest.seq)
+    const fresh = messages.filter((one) => !one.deleted).sort((a, b) => b.seq - a.seq)
     for (const message of fresh) {
       const repliesTo = message.parent ? await this.world.authorOf(id, message.parent) : null
       const name = await this.world.nameOf(id, message.author)

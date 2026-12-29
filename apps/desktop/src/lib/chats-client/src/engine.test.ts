@@ -250,11 +250,15 @@ describe('three devices in one chat', () => {
     await again.engine.refresh()
     expect(again.engine.rowOf(CHAT)?.readSeq).toBe(0)
   })
-  test('a new message whose fetching failed is fetched again by itself (lxorb/orden-issues#2830)', async () => {
+  test('a new message whose fetching failed is fetched again by itself, and is heard as new once (lxorb/orden-issues#2830)', async () => {
     vi.useFakeTimers()
     comesBack()
     const account = new Account()
     const ana = await device(account, 'user:ana')
+    const heard: string[] = []
+    ana.engine.listen((change) => {
+      if (change.t === 'messages') heard.push(...change.arrived.map((one) => one.id))
+    })
     try {
       await settle([ana])
       account.place('user:ben', { kind: 'post', id: 'p1', message: 'm1', body: 'one' })
@@ -270,6 +274,10 @@ describe('three devices in one chat', () => {
       ana.engine.poked({ ...said, seq: 2, readSeq: 0, mentions: 0 })
       await elapse(60_000)
       expect((await kept(ana)).size).toBe(2)
+      ana.engine.poked({ ...said, seq: 2, readSeq: 0, mentions: 0 })
+      await ana.engine.refresh()
+      await ana.engine.sync(CHAT)
+      expect(heard).toEqual(['m1', 'm2'])
     } finally {
       vi.useRealTimers()
     }

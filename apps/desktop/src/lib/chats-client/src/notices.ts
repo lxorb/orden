@@ -82,6 +82,5 @@ chats.watch(() => {
   residency.chats = chats.list.length > 0
   if (chats.ready && !ready) void remind()
   ready = chats.ready
-  for (const entry of chats.list) notices.read(entry.id, entry.readSeq)
   void readPast()
 })
