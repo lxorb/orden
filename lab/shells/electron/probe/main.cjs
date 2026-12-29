@@ -80,7 +80,7 @@ const steps = {
     const guest = await guestIn(
       view,
       `home = document.createElement('div'); document.body.append(home); root = home.attachShadow({ mode: 'open' })
-       root.innerHTML = '<div id=a style="width:400px;height:500px"></div><div id=b style="width:300px;height:500px;border-radius:30px;overflow:hidden"></div>'
+       root.innerHTML = '<div id=a style="position:absolute;top:0;width:400px;height:500px"></div><div id=b style="position:absolute;top:0;left:420px;width:300px;height:500px;border-radius:30px;overflow:hidden"></div>'
        place = document.createElement('slot'); place.name = 'page'; root.getElementById('a').append(place)
        tag = document.createElement('webview'); tag.slot = 'page'; tag.style = 'width:100%;height:100%'; tag.src = ${JSON.stringify(page)}; home.append(tag)`,
     )
