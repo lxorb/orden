@@ -6,9 +6,10 @@
   const NEXT = /^(?=={40}\n)/m
   let turn = $state(0)
   async function ask(): Promise<string[]> {
-    const answer = await fetch(`${import.meta.env.BASE_URL}licences.txt`)
-    if (!answer.ok) throw new Error(`licences.txt answered ${String(answer.status)}`)
-    return (await answer.text()).split(NEXT)
+    const answer = await fetch(`${import.meta.env.BASE_URL}licences.bin`)
+    if (!answer.ok || !answer.body) throw new Error(`licences.bin answered ${String(answer.status)}`)
+    const text = await new Response(answer.body.pipeThrough(new DecompressionStream('gzip'))).text()
+    return text.split(NEXT)
   }
 </script>
 

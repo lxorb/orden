@@ -10,11 +10,11 @@ function shipped(more: Record<string, string>) {
   for (const [name, text] of Object.entries(more)) writeFileSync(join(dir, name), text)
   return [join(dir, 'index.js')]
 }
-test('a library is named with the whole of its licence, and one without a licence stops the build', () => {
+test('a library is named with the whole of its licence, and one that only points to a licence stops the build', () => {
   const all = new Licences()
   all.files(shipped({ LICENSE: 'Copyright (c) Somebody\n\nPermission is hereby granted', 'notice.ts': 'let code' }))
   expect(String(all)).toMatch(/borrowed 1\.2\.3\n\nCopyright \(c\) Somebody\n\nPermission is hereby granted$/)
   expect(String(all)).not.toContain('let code')
-  all.files(shipped({}))
+  all.files(shipped({ LICENSE: 'Licensed under the MIT license <LICENSE-MIT>' }))
   expect(() => String(all)).toThrow('borrowed (MIT) comes without its licence')
 })

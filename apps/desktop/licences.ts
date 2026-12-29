@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import type { Plugin, Rolldown } from 'vite'
 
 const WRITTEN = resolve(import.meta.dirname, 'licences')
@@ -9,7 +10,9 @@ const TAURI = resolve(import.meta.dirname, 'src-tauri')
 const PUBLIC = resolve(import.meta.dirname, 'public')
 const GRADLE = join(TAURI, 'gen/android/app/build.gradle.kts')
 const TEXT = /^((un)?licen[cs]e|copying|copyright|credits|notices?|ofl)(?![a-z])/i
-const CODE = /\.([cm]?[jt]sx?|svelte|rs|css|json|toml|ya?ml|svg|spdx)$/i
+const CODE = /\.([cm]?[jt]sx?|svelte|rs|css|json|toml|ya?ml|svg|spdx|map)$/i
+const GRANT =
+  /permission\s+(is|to)\b|redistribution\s+and\s+use|public\s+domain|statement\s+of\s+purpose|^\s*[01]\.\s+definitions/im
 const OWN = /^(@orden\/|orden(-|$))/
 const WHOLE = ['Apache-2.0', 'MPL-2.0', 'CC0-1.0']
 const ANDROID = /^(androidx\..+|com\.google\.android\.material|com\.google\.firebase)$/
@@ -52,11 +55,11 @@ export class Licences {
       return
     }
     const found = [...dirs].flatMap(textsIn)
-    if (!found.length && written) found.push(written)
+    const granted = () => found.some((text) => GRANT.test(text))
+    if (!granted() && written) found.push(written)
     const whole = WHOLE.find((id) => license?.includes(id))
-    if (!found.length && whole) found.push(read(path(whole)))
-    if (!found.length)
-      this.missing.push(`${name} (${String(license)}) comes without its licence: put it in ${path(name)}`)
+    if (!granted() && whole) found.push(read(path(whole)))
+    if (!granted()) this.missing.push(`${name} (${String(license)}) comes without its licence: put it in ${path(name)}`)
     for (const text of found) this.add(`${name} ${version}`.trim(), text)
   }
   files(files: Iterable<string>) {
@@ -127,7 +130,7 @@ export function licences(native: boolean) {
       all.files(files)
       if (native) all.crates()
       if (process.env.TAURI_ENV_PLATFORM === 'android') all.android()
-      this.emitFile({ type: 'asset', fileName: 'licences.txt', source: String(all) })
+      this.emitFile({ type: 'asset', fileName: 'licences.bin', source: gzipSync(String(all), { level: 9 }) })
     },
   }
   return { app, worker, styles }
