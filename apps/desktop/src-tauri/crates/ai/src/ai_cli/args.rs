@@ -4,6 +4,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use super::setup::{Place, Start};
 pub use crate::ai_agent::Mode;
 use crate::mcp::tools::table;
 
@@ -35,23 +36,25 @@ impl Tool {
 pub const SYSTEM: &str = "You are the assistant inside Orden, a markdown notes app. \
 The message starts with the app's instructions for this request; follow them exactly. \
 You have no tools: answer in words only.";
-const REACH: &str = "What is in Orden you call notes, notebooks and pictures, never files. The \
-rest of this computer is in reach too: files reads any file and shows you pictures. Make the call: \
+const NAMES: &str = "What is in Orden you call notes, notebooks and pictures, never files.";
+const REACH: &str = "The rest of this computer is in reach too: files reads any file and shows you pictures. Make the call: \
 Orden asks the reader where it must, so never say you cannot reach something before a call was refused.";
 pub const MATHS: &str = "Write all maths as TeX between dollars, even a lone symbol: $…$ inline \
 and $$…$$ on lines of their own, never bare h_j, x₀ or ≤ in the text. Outside maths, write a \
 subscript as H~2~O.";
 pub fn session_system(mode: Option<Mode>) -> String {
+    mode.map_or_else(|| SYSTEM.to_owned(), |mode| format!("{} {REACH} {MATHS}", own_words(mode)))
+}
+fn own_words(mode: Mode) -> String {
     let said = match mode {
-        None => return SYSTEM.to_owned(),
-        Some(Mode::Approve) => {
+        Mode::Approve => {
             "You are the reader's agent inside Orden, their notes app and web browser. \
 Do what they ask with the Orden tools; the reader approves each change before it is made, so \
 a call may wait for them. Name the note or page a claim comes from as a [[wikilink]] or its \
 address. Change part of a note with edit_note rather than write_note, since they may be \
 typing in it, and put a picture in with add_picture. Reply in the language of the request, in markdown, briefly."
         }
-        Some(Mode::Auto) => {
+        Mode::Auto => {
             "You are the reader's agent inside Orden, their notes app and web browser. \
 Do what they ask with the Orden tools: most changes are made at once and shown to them to keep \
 or undo, and a call that sends, deletes or publishes may wait for their approval. Name the \
@@ -59,7 +62,7 @@ note or page a claim comes from as a [[wikilink]] or its address. Change part of
 edit_note rather than write_note, since they may be typing in it, and put a picture in with \
 add_picture. Reply in the language of the request, briefly, saying what you did."
         }
-        Some(Mode::Full) => {
+        Mode::Full => {
             "You are the reader's agent inside Orden, their notes app and web browser. \
 Do what they ask with the Orden tools, without asking: every change you make is shown to them \
 to keep or undo. Nothing is asked of them or handed back: sign in with what their password \
@@ -69,7 +72,7 @@ Change part of a note with edit_note rather than write_note, since they may be t
 and put a picture in with add_picture. Reply in the language of the request, briefly, saying what you did."
         }
     };
-    format!("{said} {REACH} {MATHS}")
+    format!("{said} {NAMES}")
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -122,8 +125,9 @@ pub fn with_token(params: &mut Value, token: &str) {
 const TOOL_SECONDS: u64 = 600;
 const CLAUDE_SEARCH: &str = "WebSearch";
 const GEMINI_SEARCH: &str = "google_web_search";
+pub const CLAUDE_WHOLE_ENV: (&str, &str) = ("MCP_TOOL_TIMEOUT", "600000");
 pub const CLAUDE_SESSION_ENV: [(&str, &str); 2] =
-    [("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1"), ("MCP_TOOL_TIMEOUT", "600000")];
+    [("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1"), CLAUDE_WHOLE_ENV];
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Shape<'a> {
     pub mode: Option<Mode>,
@@ -151,7 +155,13 @@ impl Caps {
     pub fn from_help(help: &str) -> Self {
         let words = help.split(|one: char| !(one.is_ascii_alphanumeric() || one == '-'));
         let flags = words.filter(|word| word.len() > 2 && word.starts_with("--"));
-        Self(flags.map(str::to_owned).collect())
+        let auto = help.contains("\"auto\"").then_some("auto");
+        Self(flags.chain(auto).map(str::to_owned).collect())
+    }
+    pub fn whole(&self) -> bool {
+        ["--input-format", "--setting-sources", "--append-system-prompt", "--settings"]
+            .iter()
+            .all(|one| self.has(one))
     }
     fn has(&self, flag: &str) -> bool {
         self.0.contains(flag)
@@ -164,6 +174,11 @@ fn searches(mode: Option<Mode>, without: &[String]) -> bool {
     mode.is_some() && left_of(without).is_empty()
 }
 fn claude_base(input: bool, partial: bool, own: &str) -> Vec<String> {
+    let mut args = claude_stream(input, partial);
+    args.extend(["--tools", own, "--strict-mcp-config"].map(str::to_owned).to_vec());
+    args
+}
+fn claude_stream(input: bool, partial: bool) -> Vec<String> {
     let mut args = vec!["-p".to_owned()];
     if input {
         args.extend(["--input-format".to_owned(), "stream-json".to_owned()]);
@@ -172,7 +187,6 @@ fn claude_base(input: bool, partial: bool, own: &str) -> Vec<String> {
     if partial {
         args.push("--include-partial-messages".to_owned());
     }
-    args.extend(["--tools", own, "--strict-mcp-config"].map(str::to_owned).to_vec());
     args
 }
 fn present(caps: &Caps, flags: &[&str]) -> Vec<String> {
@@ -207,6 +221,29 @@ pub fn claude_session(shape: Shape, caps: &Caps) -> Result<Vec<String>, String> 
     with(&mut args, "--permission-prompts", nobody);
     args.extend(["--system-prompt".to_owned(), session_system(shape.mode)]);
     args.extend(present(caps, &["--no-session-persistence", "--restricted"]));
+    with(&mut args, "--model", model);
+    with(&mut args, "--effort", effort.filter(|_| caps.has("--effort")));
+    Ok(args)
+}
+pub fn claude_whole(
+    shape: Shape,
+    mode: Mode,
+    caps: &Caps,
+    (start, place): (&Start, &Place),
+    walls: &Value,
+) -> Result<Vec<String>, String> {
+    let model = checked_model(shape.model)?;
+    let effort = shape.effort.map(|one| one.word(Tool::ClaudeCode)).transpose()?;
+    let mut args = claude_stream(true, true);
+    with(&mut args, "--setting-sources", Some(start.sources()));
+    with(&mut args, "--settings", Some(&walls.to_string()));
+    with(&mut args, "--allowedTools", Some(&format!("mcp__{SERVER},{CLAUDE_SEARCH}")));
+    with(&mut args, "--disallowedTools", Some("AskUserQuestion"));
+    with(&mut args, "--permission-prompt-tool", Some("stdio"));
+    let mode_word = start.mode(mode, place).filter(|one| *one != "auto" || caps.has(one));
+    with(&mut args, "--permission-mode", mode_word);
+    with(&mut args, "--append-system-prompt", Some(&format!("{} {MATHS}", own_words(mode))));
+    args.extend(present(caps, &["--no-session-persistence"]));
     with(&mut args, "--model", model);
     with(&mut args, "--effort", effort.filter(|_| caps.has("--effort")));
     Ok(args)

@@ -1,6 +1,6 @@
 export { PROGRAMS } from './programs'
 export { promptFor } from './prompt'
-export { listedModels, openSession } from './session'
+export { listedModels, openSession, Untrusted } from './session'
 export { signIn } from './signin'
 export { plans } from './status.svelte'
 export { troubleOf } from './trouble'

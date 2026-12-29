@@ -26,14 +26,16 @@ import {
   type Provider,
   type Session,
   steers,
+  type Whole,
 } from '../../../ai-providers/src/api'
 import { messagesOf, picturesOf, sizeOf, summarized } from './summing'
 
-const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf } = localCli
+const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf, Untrusted } = localCli
 type Asked = Pick<Extract<Step, { role: 'user' }>, 'text' | 'images'>
 interface Live {
   session: Session
   reach: string
+  holds: () => Promise<boolean>
   standing: string
   model: string
   effort: Effort
@@ -64,13 +66,23 @@ function levelOf(kind: LocalKind, effort: Effort): Level | null {
   if (kind === 'claude-code' && (effort === 'off' || effort === 'minimal')) return null
   return effort
 }
-const reachKey = (thread: Thread): string => JSON.stringify([thread.mode, reachOf(thread)])
+const reachKey = (thread: Thread, whole: Whole | null): string => JSON.stringify([thread.mode, reachOf(thread), whole])
+const holdsStill = (was: Whole, now: Whole | null): boolean =>
+  !!now && (was.shared || !now.shared) && now.kept.every((one) => was.kept.includes(one))
 export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
   const sessions = new Map<string, Live>()
   const running = new Map<string, ((text: string) => void) | null>()
   const windows = new Map<string, number>()
   const releasing = new Set<string>()
   let listed: ModelInfo[] = []
+  setup.onWhole?.(() => {
+    for (const { holds, session } of sessions.values())
+      void holds().then((still) => {
+        if (!still) void session.close()
+      })
+  })
+  const wholeOf = (thread: Thread) =>
+    kind === 'claude-code' && setup.whole ? setup.whole(thread) : Promise.resolve(null)
   function letGo(id: string): void {
     releasing.delete(id)
     const live = sessions.get(id)
@@ -93,9 +105,11 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     seeding: () => Promise<Asked>,
   ): Promise<Live> {
     const login = await until(signal, ai.login(provider.id))
+    const whole = await until(signal, wholeOf(thread))
+    const reach = reachKey(thread, whole)
     const held = sessions.get(thread.id)
     const mine = held?.session.opening.login === login && held.account === provider.id
-    const fits = mine && held.reach === reachKey(thread) && held.standing === instructionsKept.text
+    const fits = mine && held.reach === reach && held.standing === instructionsKept.text
     const knows = held?.told === asked
     if (held && !held.session.ended && fits && knows && (await until(signal, held.session.rest(false)))) return held
     if (held) await until(signal, held.session.close())
@@ -103,8 +117,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     const seed = await until(signal, seeding())
     const early: Heard[] = []
     const box: { live?: Live } = {}
-    const session = await until(
-      signal,
+    const open = (trust: boolean | null) =>
       openSession(
         {
           tool: kind,
@@ -115,17 +128,25 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
           effort: levelOf(kind, thread.effort),
           thread: thread.id,
           ...reachOf(thread),
+          ...(whole ? { whole: { ...whole, trust } } : {}),
         },
         (said) => {
           if (box.live?.hear) box.live.hear(said)
           else (box.live?.early ?? early).push(said)
         },
-      ),
+      )
+    const session = await until(
+      signal,
+      open(null).catch((error: unknown) => {
+        if (!whole || !setup.trusts || !(error instanceof Untrusted)) throw error
+        return setup.trusts(whole.folder).then(open)
+      }),
       (late) => void late.close(),
     )
     const live: Live = {
       session,
-      reach: reachKey(thread),
+      reach,
+      holds: () => (whole ? wholeOf(thread).then((now) => holdsStill(whole, now)) : Promise.resolve(true)),
       standing,
       model: thread.model,
       effort: thread.effort,
@@ -139,7 +160,8 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     }
     box.live = live
     sessions.set(thread.id, live)
-    return live
+    const holds = await until(signal, live.holds())
+    return holds ? live : await liveFor(thread, provider, asked, signal, seeding)
   }
   async function retell(live: Live, thread: Thread, signal: AbortSignal): Promise<void> {
     if (thread.model && thread.model !== live.model) {

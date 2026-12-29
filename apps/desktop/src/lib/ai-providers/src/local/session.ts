@@ -22,7 +22,14 @@ interface Opening {
   without?: string[]
   only?: string[]
   space?: string
+  whole?: Whole & { trust: boolean | null }
 }
+export interface Whole {
+  folder: string
+  shared: boolean
+  kept: string[]
+}
+export class Untrusted extends Error {}
 type Say =
   | { kind: 'turn'; text: string; images: { mime: string; data: string }[] }
   | { kind: 'steer'; text: string }
@@ -55,6 +62,7 @@ export async function started(
   }
   await start(id, output).catch((error: unknown) => {
     const said = reason(error)
+    if (said === 'trust') throw new Untrusted(said)
     throw new Error(said === 'missing' ? `${KINDS[tool].name} is not installed.` : said, { cause: error })
   })
   return id

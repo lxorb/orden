@@ -9,6 +9,7 @@ import {
   type Turn,
   type Usage,
   wasStopped,
+  type Whole,
 } from '../../../ai-providers/src/api'
 import type { Answers } from './approvals'
 import { answeredBy, errorText, modelTurn, youTurn } from './transcript'
@@ -18,6 +19,9 @@ export interface Setup {
   provider(id: string): Provider | null
   answers?: Answers
   instructions?(thread: Thread): Promise<string>
+  whole?(thread: Thread): Promise<Whole | null>
+  trusts?(folder: string): Promise<boolean>
+  onWhole?(told: () => void): void
 }
 export interface Sent {
   thread: Thread

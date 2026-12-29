@@ -18,10 +18,13 @@ let answer: (open: Open, said: Record<string, unknown>) => string[] = () => []
 let listed: unknown = null
 let steering = Promise.resolve()
 let refused = ''
+let untrusted = false
 const line = (channel: FakeChannel, text: string) => channel.onmessage({ kind: 'line', line: text })
 async function fakeInvoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   if (command === 'ai_cli_models') return listed
   if (command === 'ai_cli_open') {
+    const opening = args.opening as { whole?: { trust: boolean | null } } | undefined
+    if (opening?.whole?.trust === null && untrusted) return Promise.reject(new Error('trust'))
     opened.push({
       id: String(args.id),
       opening: args.opening as Record<string, unknown>,
@@ -174,6 +177,7 @@ const READ =
 beforeEach(() => {
   opened = []
   refused = ''
+  untrusted = false
   listed = null
   answer = (_, said) => (said.kind === 'turn' ? claudeTurn('Herons wait.') : [])
 })
@@ -306,6 +310,38 @@ describe('a Claude Code thread', () => {
     refused = ''
     await send(CLAUDE, on, 'three', built)
     expect(opened.at(-1)?.said.at(-1)?.text).toMatch(/one[^]*two[^]*three/)
+  })
+  test('a folder counts once its reader trusts it, and a session ends when others can write there or a note is protected (lxorb/orden-issues#3366)', async () => {
+    untrusted = true
+    let now = { folder: '/notes', shared: false, kept: ['/other/Diary.md'] }
+    let changed: () => void = () => undefined
+    const asked: string[] = []
+    const built = createLocalEngine('claude-code', {
+      provider: () => CLAUDE,
+      answers: QUIET,
+      whole: () => Promise.resolve(now),
+      trusts: (folder) => Promise.resolve(asked.push(folder) === 1),
+      onWhole: (told) => (changed = told),
+    })
+    const on = thread(CLAUDE)
+    await send(CLAUDE, on, 'one', built)
+    expect(asked).toEqual(['/notes'])
+    expect(opened.map((one) => one.opening.whole)).toEqual([{ ...now, trust: true }])
+    const turns = (next: typeof now) => {
+      now = next
+      changed()
+    }
+    const [first] = opened
+    turns({ ...now, kept: [] })
+    await send(CLAUDE, thread(CLAUDE, { id: 'thread-2' }), 'beside it')
+    expect(first?.closed).toBe(false)
+    turns({ ...now, kept: ['/other/New.md'] })
+    await vi.waitFor(() => expect(first?.closed).toBe(true))
+    await send(CLAUDE, on, 'two', built)
+    const second = opened.at(-1)
+    expect(second?.opening.whole).toEqual({ ...now, trust: false })
+    turns({ ...now, shared: true })
+    await vi.waitFor(() => expect(second?.closed).toBe(true))
   })
   test('hands the session only the tools the thread may use, and none it keeps out', async () => {
     const on = thread(CLAUDE, { only: ['update_task', 'list_tasks'], without: ['list_tasks'] })

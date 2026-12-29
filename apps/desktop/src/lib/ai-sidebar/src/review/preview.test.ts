@@ -18,6 +18,13 @@ describe('the change a write that asked would make', () => {
       expect.objectContaining({ change: 'added', text: 'TWO' }),
     ])
   })
+  test('is what Claude Code’s own edit takes out and puts in (lxorb/orden-issues#3366)', async () => {
+    const file_path = '/work/src/app.ts'
+    const changes = async (name: string, args: Record<string, string>) =>
+      (await previewOf(name, { file_path, ...args }, spaces, 's1', words({})))?.rows.map((row) => row.change)
+    expect(await changes('Edit', { old_string: 'two', new_string: 'TWO' })).toEqual(['removed', 'added'])
+    expect(await changes('Write', { content: 'a\nb' })).toEqual(['added', 'added'])
+  })
   test('is a new note’s every line, in the space it names', async () => {
     const shown = await previewOf(
       'mcp__orden__create_note',

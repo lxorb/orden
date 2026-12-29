@@ -11,7 +11,7 @@ export { forgetCopies, forgetKey, hasKey, keysMoved as onKeysMoved } from './key
 export { carryKeys, readKey, readSecret, writeKey } from './keys'
 export { type Adding, isLocal, KINDS, type LocalKind, offeredKinds, type ProviderKind, steers } from './kinds'
 export type { Heard as LocalRead, Limit } from './local/heard'
-export type { Heard, Level, Session } from './local/session'
+export type { Heard, Level, Session, Whole } from './local/session'
 export type { LocalAccount } from './local/status.svelte'
 export { FIRST_MODE, type Mode, modeIn, modeOfGrant, MODES, modeWord } from './modes'
 export { nextMode, noMoreThan } from './modes'

@@ -24,6 +24,26 @@ struct Held {
     key: Key,
     at: Instant,
     spent: Spent,
+    asker: Option<Asker>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Said {
+    No,
+    Once,
+    Always,
+}
+struct Asker {
+    always: bool,
+    hears: Box<dyn FnOnce(Said) + Send>,
+}
+impl Asker {
+    fn hear(self, answer: ApprovalAnswer) {
+        (self.hears)(match answer {
+            ApprovalAnswer::Allowed if self.always => Said::Always,
+            ApprovalAnswer::Allowed => Said::Once,
+            _ => Said::No,
+        });
+    }
 }
 enum Spent {
     No,
@@ -164,7 +184,36 @@ impl<'a> Asking<'a> {
             asked: orden_base::clock::now(),
             answer,
         };
-        Held { approval, key: self.key, at: Instant::now(), spent }
+        Held { approval, key: self.key, at: Instant::now(), spent, asker: None }
+    }
+}
+pub fn ask_for(
+    app: &AppHandle,
+    asking: Asking<'_>,
+    hears: impl FnOnce(Said) + Send + 'static,
+) -> String {
+    ask_for_telling(asking, hears, told(app))
+}
+fn ask_for_telling(
+    asking: Asking<'_>,
+    hears: impl FnOnce(Said) + Send + 'static,
+    tell: impl FnOnce(Event),
+) -> String {
+    let asker = Some(Asker { always: false, hears: Box::new(hears) });
+    let one = Held { asker, ..asking.held(ApprovalAnswer::Pending, Spent::By(None)) };
+    let approval = one.approval.clone();
+    held().push(one);
+    tell(Event::Asked { approval: approval.clone() });
+    approval.id
+}
+pub fn asker_keeps_always(id: &str) -> bool {
+    let mut all = held();
+    let asker = all.iter_mut().find(|one| one.approval.id == id).and_then(|one| one.asker.as_mut());
+    asker.map(|one| one.always = true).is_some()
+}
+pub fn taken_back(app: &AppHandle, id: &str) {
+    for approval in lapsed(|one| one.approval.id == id) {
+        told(app)(Event::Answered { approval });
     }
 }
 pub fn unless_allowed(app: &AppHandle, asking: Asking<'_>) -> Result<(), Answer> {
@@ -271,7 +320,7 @@ pub fn answer_telling(
     keep: impl FnOnce(&Approval),
     tell: impl FnOnce(Event),
 ) -> Result<Approval, String> {
-    let approval = {
+    let (approval, asker) = {
         let mut all = held();
         let one =
             all.iter_mut().find(|one| one.approval.id == id).ok_or("there is no such question")?;
@@ -289,8 +338,11 @@ pub fn answer_telling(
         }
         one.approval = given;
         one.at = Instant::now();
-        one.approval.clone()
+        (one.approval.clone(), one.asker.take())
     };
+    if let Some(asker) = asker {
+        asker.hear(approval.answer);
+    }
     tell(Event::Answered { approval: approval.clone() });
     Ok(approval)
 }
@@ -319,14 +371,18 @@ pub fn pending(agent: Option<&str>) -> Vec<Approval> {
         .collect()
 }
 fn lapsed(over: impl Fn(&Held) -> bool) -> Vec<Approval> {
-    held()
+    let (gone, askers): (_, Vec<_>) = held()
         .iter_mut()
         .filter(|one| one.approval.answer == ApprovalAnswer::Pending && over(one))
         .map(|one| {
             one.approval.answer = ApprovalAnswer::Expired;
-            one.approval.clone()
+            (one.approval.clone(), one.asker.take())
         })
-        .collect()
+        .unzip();
+    for asker in askers.into_iter().flatten() {
+        asker.hear(ApprovalAnswer::Expired);
+    }
+    gone
 }
 pub fn ended_in(thread: &str) -> Vec<Approval> {
     lapsed(|one| one.approval.thread.as_deref() == Some(thread))
@@ -484,6 +540,29 @@ mod tests {
         assert_eq!(any(&mine).map(|one| one.answer), Some(ApprovalAnswer::Expired));
         assert_eq!(any(&other).map(|one| one.answer), Some(ApprovalAnswer::Pending));
         assert!(ended_in("ending-x").is_empty());
+    }
+    #[test]
+    fn who_asked_for_itself_hears_each_answer_once_and_keeps_its_own_always() {
+        let grant = grant("asker", Some("asker-t"));
+        let (sent, said) = std::sync::mpsc::channel();
+        let ask = |step: &str| {
+            let (sent, of) = (sent.clone(), step.to_owned());
+            let asking = Asking::of(&grant, Category::Tools, "Run ls".into(), key("Bash", &[step]));
+            ask_for_telling(asking, move |one| sent.send((of, one)).expect("the test"), |_| {})
+        };
+        let answers = |id: &str, yes| answer_telling(id, yes, |_| {}, |_| {}).expect("answered");
+        let (yes, no, always, left) = (ask("yes"), ask("no"), ask("always"), ask("left"));
+        assert!(asker_keeps_always(&always));
+        for (id, allow) in [(&yes, true), (&no, false), (&always, true), (&yes, false)] {
+            answers(id, allow);
+        }
+        assert_eq!(ended_in("asker-t").len(), 1);
+        assert!(!asker_keeps_always(&left));
+        let heard: Vec<_> = said.try_iter().collect();
+        let expected =
+            [("yes", Said::Once), ("no", Said::No), ("always", Said::Always), ("left", Said::No)];
+        assert_eq!(heard, expected.map(|(of, one)| (of.to_owned(), one)));
+        assert!(needs(&grant, &key("Bash", &["yes"])).is_some());
     }
     #[test]
     fn an_always_kept_with_a_yes_lets_every_question_of_that_kind_in_the_thread_through_and_no_other(

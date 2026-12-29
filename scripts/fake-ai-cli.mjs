@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
@@ -81,7 +81,10 @@ const CLAUDE_HELP = [
   '  --input-format <format>',
   '  --effort <level>',
   '  --restricted',
-  '  --permission-mode <mode>',
+  '  --permission-mode <mode>  (choices: "auto", "default", "bypassPermissions")',
+  '  --setting-sources <sources>',
+  '  --settings <file-or-json>',
+  '  --append-system-prompt <prompt>',
 ].join('\n')
 const RESETS = 1790819400
 async function claude() {
@@ -113,8 +116,17 @@ async function claude() {
     process.exitCode = signedIn ? 0 : 1
     return
   }
+  if (has('workspace-trust')) {
+    console.log(JSON.stringify({ trusted: existsSync(join(process.cwd(), '.fake-trusted')) }))
+    return
+  }
   if (!has('-p')) return refuse('only -p is faked')
   if (has('--mcp-config')) return refuse('asked with a file of servers')
+  if (has('--setting-sources')) {
+    if (process.env.ORDEN_MCP_TOKEN || process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS) return refuse('asked with a token')
+    if (has('--strict-mcp-config') || has('--tools') || has('--system-prompt')) return refuse('asked for half a setup')
+    return claudeSession()
+  }
   const own = after('--input-format') === 'stream-json' ? ['', 'WebSearch'] : ['']
   if (!own.includes(after('--tools'))) return refuse('asked with tools')
   if (!has('--strict-mcp-config')) return refuse('asked with the MCP servers of whoever runs it')
@@ -187,9 +199,10 @@ async function claude() {
 }
 function claudeSession() {
   const allowed = (after('--allowedTools') ?? '').split(',').filter(Boolean)
-  if (allowed.some((one) => !one.startsWith('mcp__orden') && one !== after('--tools')))
+  const whole = after('--setting-sources')
+  if (allowed.some((one) => !one.startsWith('mcp__orden') && one !== (whole ? 'WebSearch' : after('--tools'))))
     return refuse('asked with tools')
-  if (after('--permission-mode') !== 'dontAsk') return refuse('asked with a permission mode')
+  if (!whole && after('--permission-mode') !== 'dontAsk') return refuse('asked with a permission mode')
   if (has('--safe-mode') || has('--dangerously-skip-permissions')) return refuse('asked unsafely')
   const session = 'fake-session'
   const state = {
@@ -231,7 +244,8 @@ function claudeSession() {
     switch (request.subtype) {
       case 'initialize':
         if (request.sdkMcpServers?.join() === 'orden') connected = connect()
-        return answer(id, { commands: [] })
+        if (request.workspaceTrust?.accepted) writeFileSync(join(process.cwd(), '.fake-trusted'), '')
+        return answer(id, { commands: whole ? [{ name: 'tidy', description: 'Tidy up', argumentHint: '' }] : [] })
       case 'mcp_message':
         if (request.message.method === 'notifications/tools/list_changed') connected = connected.then(list)
         return answer(id, {})
@@ -354,6 +368,18 @@ function claudeSession() {
         type: 'user',
         message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] },
       })
+    }
+    if (/run a command/.test(text) && whole) {
+      const input = { command: 'ls' }
+      const suggested = { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'ls' }], behavior: 'allow' }
+      const id = `cli-${asked.size + 1}`
+      const answered = new Promise((resolve) => asked.set(id, resolve))
+      say({
+        type: 'control_request',
+        request_id: id,
+        request: { subtype: 'can_use_tool', tool_name: 'Bash', input, permission_suggestions: [suggested] },
+      })
+      say({ type: 'fake', answered: (await answered).response })
     }
     const words = `You asked: ${text}`.split(/(?<= )/)
     let spoken = ''

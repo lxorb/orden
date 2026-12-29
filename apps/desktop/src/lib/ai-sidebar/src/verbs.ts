@@ -4,12 +4,13 @@ import { verbOf as bareName } from './chat-parts'
 
 const VERBS: Record<string, string> = Object.fromEntries(
   Object.entries({
-    Read: 'read_note read_canvas note_screenshot read_pdf browser_read browser_snapshot browser_find browser_screenshot browser_console browser_network browser_downloads',
-    Searched: 'search_notes',
+    Read: 'Read WebFetch read_note read_canvas note_screenshot read_pdf browser_read browser_snapshot browser_find browser_screenshot browser_console browser_network browser_downloads',
+    Searched: 'search_notes Grep Glob WebSearch ToolSearch',
     Listed: 'list_notes list_spaces list_backlinks list_versions browser_tabs workspace_tabs bookmarks',
     Checked: 'get_context agent_status approval_status read_setting',
-    Edited: 'edit_note write_note append_note add_picture set_property set_task edit_canvas pdf_highlights',
-    Created: 'create_note create_folder capture_to_note attach_agent_log',
+    Edited:
+      'Edit NotebookEdit edit_note write_note append_note add_picture set_property set_task edit_canvas pdf_highlights',
+    Created: 'Write create_note create_folder capture_to_note attach_agent_log',
     Moved: 'move_file',
     Deleted: 'trash_file',
     Restored: 'restore_version',
@@ -19,9 +20,9 @@ const VERBS: Record<string, string> = Object.fromEntries(
     Scrolled: 'browser_scroll',
     Waited: 'browser_wait agent_result',
     Closed: 'browser_close',
-    Ran: 'browser_evaluate run_command run_terminal',
+    Ran: 'Bash PowerShell browser_evaluate run_command run_terminal',
     Changed: 'write_setting',
-    Delegated: 'run_agent',
+    Delegated: 'run_agent Agent Task',
     Asked: 'question ask_reader',
   }).flatMap(([verb, names]) => names.split(' ').map((name) => [name, verb])),
 )
@@ -39,13 +40,15 @@ export function objectOf(args: unknown): string {
   const said = record(args)
   const first = (fields: string[]) =>
     fields.map((one) => said[one]).find((one): one is string => !!one && isString(one))
-  const file = first(['path', 'to', 'from', 'note', 'file'])
+  const file = first(['path', 'file_path', 'notebook_path', 'to', 'from', 'note', 'file'])
   if (file) return shownName(nameOf(file))
   if (isString(said.url) && said.url) return host(said.url)
-  if (isString(said.query) && said.query) return `“${said.query.slice(0, 60)}”`
+  const query = first(['query', 'pattern'])
+  if (query) return `“${query.slice(0, 60)}”`
   const headers = list(said.questions).map((one) => record(one).header)
   const words =
-    first(['title', 'name', 'description', 'text', 'command', 'message']) ?? headers.filter(isString).join(', ')
+    first(['command', 'title', 'name', 'skill', 'description', 'text', 'message']) ??
+    headers.filter(isString).join(', ')
   return words.slice(0, 60)
 }
 export function answerIn(args: unknown, said: string): string {

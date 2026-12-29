@@ -26,7 +26,11 @@
   const detail = $derived.by(() => {
     if (part.kind === 'thinking') return part.text.trim()
     const said = part.result?.text.trim() ?? ''
-    if (command) return said ? `$ ${object}\n${said}` : `$ ${object}`
+    if (command) {
+      const ran = (part.args as { command?: unknown } | null)?.command
+      const line = `$ ${typeof ran === 'string' ? ran : object}`
+      return said ? `${line}\n${said}` : line
+    }
     if (verb === 'Asked' && said) return answerIn(part.args, said)
     const args = JSON.stringify(part.args ?? {}, null, 2)
     return said ? `${args}\n\n${said}` : args

@@ -53,6 +53,11 @@ export async function previewOf(
 ): Promise<Preview | null> {
   const verb = verbOf(name)
   const given = record(args)
+  const file = said(given.file_path)
+  if (file && (verb === 'Edit' || verb === 'Write')) {
+    const [before, after] = verb === 'Edit' ? [said(given.old_string), said(given.new_string)] : ['', sent(given)]
+    return { path: file, rows: trimmed(lineDiff(before ?? '', after ?? '')) }
+  }
   const path = said(given.path)
   if (!path || said(given.tab)) return null
   const named = said(given.space)

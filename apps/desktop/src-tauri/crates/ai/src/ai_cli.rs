@@ -1,4 +1,5 @@
 mod args;
+mod card;
 mod codex_app;
 mod enroll;
 mod gemini;
@@ -6,6 +7,7 @@ mod home;
 mod run;
 mod say;
 mod session;
+mod setup;
 
 use orden_base::Held as _;
 use std::collections::HashMap;
@@ -28,7 +30,7 @@ use home::Home;
 use orden_base::program::Program;
 use run::{Heard, Running, Said};
 use say::{Message, Output, Say};
-use session::Claude;
+use session::{Claude, Serving};
 
 fn claude_code_offered() -> bool {
     !matches!(option_env!("ORDEN_CLAUDE_CODE"), Some("off" | "0" | "false"))
@@ -480,6 +482,77 @@ pub struct Opening {
     only: Option<Vec<String>>,
     #[serde(default)]
     space: Option<String>,
+    #[serde(default)]
+    whole: Option<setup::Whole>,
+}
+fn trusted_by(command: Command) -> Option<bool> {
+    let said = run::run_to_end(command, TELLING).ok()?;
+    serde_json::from_str::<Value>(&said.out).ok()?["trusted"].as_bool()
+}
+const CLAUDE_HAS_ITS_OWN: [&str; 6] =
+    ["files", "process", "system", "http", "run_agent", "agent_result"];
+impl Place<'_> {
+    fn whole(
+        &self,
+        app: &AppHandle,
+        program: &Program,
+        room: &Path,
+        opening: &mut Opening,
+    ) -> Result<Option<(setup::Start, setup::Place)>, String> {
+        let plain = opening.tool == Tool::ClaudeCode && opening.without.is_empty();
+        let Some(whole) = opening.whole.take().filter(|_| plain && opening.mode.is_some()) else {
+            return Ok(None);
+        };
+        let user = app.path().home_dir().map_err(|error| error.to_string())?;
+        let own = || std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
+        let home = self.home.as_ref().map(|one| one.dir().to_path_buf()).or_else(own);
+        let there = setup::Place::of(&user, home);
+        if !whole.is_there() || !caps_of(program, room).whole() {
+            return Ok(None);
+        }
+        let start = setup::Start::decided(whole, &there, |folder| {
+            trusted_by(self.command(program, &setup::TRUST_ARGS, folder))
+        })?;
+        if start.is_some() {
+            opening.without = CLAUDE_HAS_ITS_OWN.map(str::to_owned).to_vec();
+        }
+        Ok(start.map(|start| (start, there)))
+    }
+    fn claude(
+        &self,
+        app: &AppHandle,
+        program: &Program,
+        room: &Path,
+        opening: &Opening,
+        (start, loan): (Option<&(setup::Start, setup::Place)>, Option<&Loan>),
+    ) -> Result<(Command, Option<Serving>), String> {
+        let caps = caps_of(program, room);
+        let model = opening.model.as_deref().filter(|one| !one.trim().is_empty());
+        let shape =
+            Shape { mode: opening.mode, model, effort: opening.effort, without: &opening.without };
+        let kept = args::left_of(&opening.without).into_iter().collect();
+        let tools = loan.map(|loan| crate::mcp::chat::serving(app, loan, kept)).transpose()?;
+        let (Some((start, there)), Some(mode), Some(loan)) = (start, opening.mode, loan) else {
+            let mut command = self.command(program, &args::claude_session(shape, &caps)?, room);
+            command.envs(args::CLAUDE_SESSION_ENV);
+            let hello = setup::hello();
+            return Ok((command, tools.map(|tools| Serving { tools, hello, card: None })));
+        };
+        let spaces = orden_base::paths::spaces_dir(app)?;
+        let roots = orden_base::real::space_roots(&spaces).unwrap_or_default();
+        let spaces = setup::real_too(roots.into_iter().chain([spaces]));
+        let mut open = spaces.clone();
+        open.extend(setup::real_too(self.home.iter().map(|one| one.dir().to_path_buf())));
+        let own = setup::real_too(orden_base::paths::own_folders(app));
+        let own = own.iter().flat_map(|one| setup::around(one, &open)).collect();
+        let walls = start.walls(&spaces, &own);
+        let args = args::claude_whole(shape, mode, &caps, (start, there), &walls)?;
+        let mut command = self.command(program, &args, &start.folder);
+        command.envs([args::CLAUDE_WHOLE_ENV]);
+        let card = card::Card::new(app, loan.token(), start.keeps());
+        let card: Option<Arc<dyn session::Questions>> = Some(Arc::new(card));
+        Ok((command, tools.map(|tools| Serving { tools, hello: start.hello(), card })))
+    }
 }
 pub(crate) fn kept_out_of(chat: &Chat) -> std::collections::BTreeSet<String> {
     args::kept_out(&chat.without, chat.only.as_deref()).into_iter().collect()
@@ -509,7 +582,7 @@ pub async fn ai_cli_open(
 ) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
         let chat = opening.chat(webview.label());
-        let opening = opening.narrowed();
+        let mut opening = opening.narrowed();
         let tool = opening.tool;
         usable(&id)?;
         offered(tool)?;
@@ -520,27 +593,21 @@ pub async fn ai_cli_open(
         let place = asks.place(webview.label(), home, Some(id.clone()))?;
         let program = tool.find().ok_or_else(|| "missing".to_owned())?;
         let folder = workroom(app)?;
+        place.made()?;
+        let whole = place.whole(app, &program, &folder, &mut opening)?;
         let model = opening.model.as_deref().filter(|one| !one.trim().is_empty());
         let model = args::checked_model(model)?;
+        let chat = chat.map(|chat| match whole {
+            Some(_) => Chat { without: opening.without.clone(), ..chat },
+            None => chat,
+        });
         let lent = chat.map(|chat| crate::ai_agent::lend(app, &opening.agent, chat)).transpose()?;
         let token = lent.as_ref().map(Loan::token);
-        place.made()?;
         let output = place.output(app, output);
         let on = match tool {
             Tool::ClaudeCode => {
-                let shape = Shape {
-                    mode: opening.mode,
-                    model,
-                    effort: opening.effort,
-                    without: &opening.without,
-                };
-                let args = args::claude_session(shape, &caps_of(&program, &folder))?;
-                let mut command = place.command(&program, &args, &folder);
-                command.envs(args::CLAUDE_SESSION_ENV);
-                let kept = || args::left_of(&opening.without).into_iter().collect();
-                let serving =
-                    lent.as_ref().map(|loan| crate::mcp::chat::serving(app, loan, kept()));
-                let serving = serving.transpose()?;
+                let started = (whole.as_ref(), lent.as_ref());
+                let (command, serving) = place.claude(app, &program, &folder, &opening, started)?;
                 let claude = Claude::start(command, IDLE, serving, move |message| output(message));
                 On::Claude(claude.map_err(|error| not_started(tool, &error))?)
             }
@@ -1014,7 +1081,11 @@ mod tests {
         let mut command = fake(Tool::ClaudeCode, mode, &args);
         command.envs(args::CLAUDE_SESSION_ENV);
         let (sent, heard) = mpsc::channel();
-        let serving = notes.map(|notes| Arc::new(Session::new(notes)));
+        let serving = notes.map(|notes| Serving {
+            tools: Arc::new(Session::new(notes)),
+            hello: setup::hello(),
+            card: None,
+        });
         let claude = Claude::start(command, IDLE, serving, move |message| {
             let _ = sent.send(message);
         })
@@ -1064,6 +1135,61 @@ mod tests {
         claude.stop();
         let end = until(&heard, TELLING, |one| matches!(one, Message::End(_)));
         assert!(matches!(end.last(), Some(Message::End(ended)) if ended.stopped));
+    }
+    #[derive(Default)]
+    struct Yes(Mutex<Vec<String>>);
+    impl session::Questions for Yes {
+        fn asked(&self, _: &str, request: &Value, answer: Box<dyn FnOnce(Value) + Send>) {
+            self.0.held().push(request["tool_name"].to_string());
+            answer(json!({ "behavior": "allow" }));
+        }
+        fn taken_back(&self, _: &str) {}
+        fn over(&self) {}
+    }
+    #[test]
+    fn a_chat_with_a_person_s_own_setup_waits_for_trust_and_puts_claude_s_questions_to_the_reader()
+    {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = dir.path().join("Notes");
+        std::fs::create_dir(&folder).expect("a space");
+        orden_base::paths::put(folder.join("CLAUDE.md"), "theirs").expect("a file");
+        let there = setup::Place::of(dir.path(), None);
+        let decided = |trust: Option<bool>| {
+            let whole = json!({ "folder": folder, "shared": false, "trust": trust });
+            let whole = serde_json::from_value(whole).expect("the page's words");
+            setup::Start::decided(whole, &there, |folder| {
+                let mut command = fake(Tool::ClaudeCode, "answer", &setup::TRUST_ARGS);
+                command.current_dir(folder);
+                trusted_by(command)
+            })
+        };
+        assert_eq!(decided(None), Err(setup::TRUST.to_owned()));
+        assert_eq!(decided(Some(false)), Ok(None));
+        let start = decided(Some(true)).expect("trusted").expect("whole");
+        let shape = Shape { mode: Some(Mode::Approve), ..Shape::default() };
+        let none = std::collections::BTreeSet::new();
+        let walls = start.walls(&none, &none);
+        let args = args::claude_whole(shape, Mode::Approve, &full_caps(), (&start, &there), &walls)
+            .expect("args");
+        let mut command = fake(Tool::ClaudeCode, "answer", &args);
+        command.current_dir(&folder).envs([args::CLAUDE_WHOLE_ENV]);
+        let reader = Arc::new(Yes::default());
+        let serving = Serving {
+            tools: Arc::new(Session::new(Arc::new(Notes::default()))),
+            hello: start.hello(),
+            card: Some(Arc::clone(&reader) as Arc<dyn session::Questions>),
+        };
+        let (sent, heard) = mpsc::channel();
+        let claude = Claude::start(command, IDLE, Some(serving), move |message| {
+            let _ = sent.send(message);
+        })
+        .expect("started");
+        claude.say(&turn("run a command")).expect("said");
+        let said = until(&heard, TELLING, |one| line_has(one, "\"type\":\"result\""));
+        assert!(said.iter().any(|one| line_has(one, "\"behavior\":\"allow\"")), "{said:#?}");
+        assert_eq!(*reader.0.held(), ["\"Bash\""]);
+        claude.stop();
+        assert_eq!(decided(None).map(|one| one.map(|one| one.says_trust)), Ok(Some(false)));
     }
     #[test]
     fn a_session_stopped_mid_turn_is_interrupted_and_keeps_its_words() {

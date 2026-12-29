@@ -19,28 +19,44 @@ enum Asked {
     Crate(mpsc::Sender<Result<Value, String>>),
 }
 type Waiting = Arc<Mutex<HashMap<String, Asked>>>;
+pub trait Questions: Send + Sync {
+    fn asked(&self, id: &str, request: &Value, answer: Box<dyn FnOnce(Value) + Send>);
+    fn taken_back(&self, id: &str);
+    fn over(&self);
+}
+#[derive(Clone)]
+pub struct Serving {
+    pub tools: Arc<Session>,
+    pub hello: Value,
+    pub card: Option<Arc<dyn Questions>>,
+}
 pub struct Claude {
     running: Running,
     next: AtomicU64,
     waiting: Waiting,
-    serving: Option<Arc<Session>>,
+    serving: Option<Serving>,
 }
 impl Claude {
     pub fn start(
         command: Command,
         idle: Duration,
-        serving: Option<Arc<Session>>,
+        serving: Option<Serving>,
         output: impl Fn(Message) + Send + 'static,
     ) -> io::Result<Self> {
         let waiting = Waiting::default();
         let held = Arc::clone(&waiting);
-        let tools = serving.clone();
+        let ours = serving.clone();
+        let hello = serving.as_ref().map(|one| one.hello.clone());
         let running = run::open(command, idle, move |running, heard| match heard {
             Heard::Line(line) => {
-                let asked = |id: &str, request: &Value| {
-                    let (running, id) = (running.clone(), id.to_owned());
-                    answered(tools.as_ref(), request, move |answer| {
-                        let _ = running.write_line(&response_line(&id, answer));
+                let asked = |id: &str, request: Option<&Value>| {
+                    let card = ours.as_ref().and_then(|one| one.card.as_ref());
+                    let Some(request) = request else {
+                        return card.into_iter().for_each(|one| one.taken_back(id));
+                    };
+                    let (running, of) = (running.clone(), id.to_owned());
+                    answered(ours.as_ref(), id, request, move |answer| {
+                        let _ = running.write_line(&response_line(&of, answer));
                     });
                 };
                 if let Some(message) = read(&line, &held, asked) {
@@ -53,19 +69,21 @@ impl Claude {
                         let _ = sent.send(Err("Claude Code ended".to_owned()));
                     }
                 }
+                if let Some(card) = ours.as_ref().and_then(|one| one.card.as_ref()) {
+                    card.over();
+                }
                 output(Message::End(ended));
             }
         })?;
         let claude = Self { running, next: AtomicU64::new(1), waiting, serving };
-        if claude.serving.is_some() {
-            let hello = json!({ "subtype": "initialize", "sdkMcpServers": [SERVER] });
+        if let Some(hello) = hello {
             claude.running.write_line(&claude.control(hello, None))?;
         }
         Ok(claude)
     }
     fn relisted(&self) {
         if let Some(serving) = &self.serving {
-            serving.refreshed(|message| {
+            serving.tools.refreshed(|message| {
                 let rung =
                     json!({ "subtype": "mcp_message", "server_name": SERVER, "message": message });
                 let _ = self.running.write_line(&self.control(rung, None));
@@ -145,7 +163,7 @@ fn message(content: Value) -> String {
     })
     .to_string()
 }
-fn read(line: &str, held: &Waiting, asked: impl Fn(&str, &Value)) -> Option<Message> {
+fn read(line: &str, held: &Waiting, asked: impl Fn(&str, Option<&Value>)) -> Option<Message> {
     let event: Value = match serde_json::from_str(line) {
         Ok(event) => event,
         Err(_) => return Some(Message::Line { line: line.to_owned() }),
@@ -166,9 +184,9 @@ fn read(line: &str, held: &Waiting, asked: impl Fn(&str, &Value)) -> Option<Mess
                 }
             }
         }
-        Some("control_request") => {
+        Some("control_request" | "control_cancel_request") => {
             if let Some(id) = event["request_id"].as_str() {
-                asked(id, &event["request"]);
+                asked(id, event.get("request"));
             }
             None
         }
@@ -176,12 +194,13 @@ fn read(line: &str, held: &Waiting, asked: impl Fn(&str, &Value)) -> Option<Mess
     }
 }
 fn answered(
-    serving: Option<&Arc<Session>>,
+    serving: Option<&Serving>,
+    id: &str,
     request: &Value,
     answer: impl FnOnce(Result<Value, &'static str>) + Send + 'static,
 ) {
-    let ours = serving.filter(|_| request["server_name"] == SERVER);
-    match (request["subtype"].as_str(), ours) {
+    let tools = serving.map(|one| &one.tools).filter(|_| request["server_name"] == SERVER);
+    match (request["subtype"].as_str(), tools) {
         (Some("mcp_message"), Some(serving)) => {
             let message = &request["message"];
             let said = |message| Ok(json!({ "mcp_response": message }));
@@ -192,9 +211,12 @@ fn answered(
                 answer(said(rpc::answer(&json!(0), json!({}))));
             }
         }
-        (Some("can_use_tool"), _) => {
-            answer(Ok(json!({ "behavior": "deny", "message": "Orden asks at its own tools" })));
-        }
+        (Some("can_use_tool"), _) => match serving.and_then(|one| one.card.as_ref()) {
+            Some(card) => card.asked(id, request, Box::new(|reply| answer(Ok(reply)))),
+            None => {
+                answer(Ok(json!({ "behavior": "deny", "message": "Orden asks at its own tools" })));
+            }
+        },
         _ => answer(Err("not answered by Orden")),
     }
 }
@@ -249,9 +271,9 @@ mod tests {
         let (sent, answers) = mpsc::channel();
         let said = |line: &str| {
             read(line, &held, |id, request| {
-                let (sent, id) = (sent.clone(), id.to_owned());
-                answered(None, request, move |one| {
-                    sent.send(parsed(&response_line(&id, one))).expect("the test");
+                let (sent, of) = (sent.clone(), id.to_owned());
+                answered(None, id, request.expect("a request"), move |one| {
+                    sent.send(parsed(&response_line(&of, one))).expect("the test");
                 });
             })
         };

@@ -21,6 +21,19 @@ describe('a tool row', () => {
     expect(objectOf({ query: 'kestrel' })).toBe('“kestrel”')
     expect(objectOf(null)).toBe('')
   })
+  test('says Claude Code’s own steps by what they do, a command by its line (lxorb/orden-issues#3366)', () => {
+    const steps = {
+      Bash: 'Ran',
+      Grep: 'Searched',
+      Write: 'Created',
+      Edit: 'Edited',
+      WebFetch: 'Read',
+      Agent: 'Delegated',
+    }
+    expect(Object.keys(steps).map(verbOf)).toEqual(Object.values(steps))
+    expect(objectOf({ command: 'npm test', description: 'Run the tests' })).toBe('npm test')
+    expect(objectOf({ file_path: '/work/src/app.ts', content: 'x' })).toBe('app.ts')
+  })
   test('names a file without Orden’s own ending, and keeps a real file’s ending (#2310)', () => {
     expect(objectOf({ path: 'Work/Plan.canvas' })).toBe('Plan')
     expect(objectOf({ file: 'Papers/Report.pdf' })).toBe('Report.pdf')

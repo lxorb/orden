@@ -38,6 +38,9 @@ pub(crate) trait Reach: Send + Sync {
     fn met(&self, _client: &Value) {}
     fn ready(&self) {}
     fn tools(&self) -> Vec<Value>;
+    fn instructions(&self) -> String {
+        INSTRUCTIONS.to_owned()
+    }
     fn kept_out(&self) -> &BTreeSet<String>;
     fn call(&self, name: &str, args: &Value, step: Option<&str>) -> Value;
 }
@@ -115,7 +118,7 @@ impl Session {
                 "protocolVersion": version,
                 "capabilities": { "tools": { "listChanged": true } },
                 "serverInfo": { "name": "orden", "version": home::version() },
-                "instructions": INSTRUCTIONS,
+                "instructions": self.reach.instructions(),
             }),
         )
     }

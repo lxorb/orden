@@ -163,6 +163,12 @@ export class Protection {
     const shut = this.shutOf(root)
     return shut.includes(SPACE) ? null : shut
   }
+  protectedIn(root: string): string[] {
+    return Object.keys(this.ways(root)).map((key) => (key === SPACE ? root : insideSpace(root, key)))
+  }
+  get protectedPaths(): string[] {
+    return Object.keys(this.spaces).flatMap((one) => this.protectedIn(one))
+  }
   agentsMayAllOf(root?: string | null): boolean {
     return (root ? [root] : Object.keys(this.spaces)).every((one) => unlocks.agentsMay(this.locksOf(one)))
   }

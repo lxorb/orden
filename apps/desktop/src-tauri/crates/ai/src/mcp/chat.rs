@@ -47,6 +47,12 @@ impl Reach for InChat {
         let outside = crate::outside::tools(&self.app, &grant);
         server::every(&grant, window_verbs(&self.app).as_ref(), &self.kept_out, outside)
     }
+    fn instructions(&self) -> String {
+        let files = |one: &&str| one.starts_with("The rest of this computer");
+        let left_out = self.kept_out.contains("files");
+        let parts = server::INSTRUCTIONS.split("\n\n");
+        parts.filter(|one| !(left_out && files(one))).collect::<Vec<_>>().join("\n\n")
+    }
     fn kept_out(&self) -> &BTreeSet<String> {
         &self.kept_out
     }

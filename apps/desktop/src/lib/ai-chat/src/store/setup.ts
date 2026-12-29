@@ -5,6 +5,7 @@ import type { Setup } from '../chat/writing'
 import { instructionsFor } from '../commands/instructions'
 import { CITING, cites } from './citations'
 import { standingInstructions } from './standing.svelte'
+import { onWhole, trusts, wholeOf } from './whole.svelte'
 
 const told = new Map<string, string>()
 export async function instructionsOf(thread: Thread): Promise<string> {
@@ -22,6 +23,9 @@ export async function instructionsOf(thread: Thread): Promise<string> {
 const setup: Setup = {
   provider: (id) => ai.provider(id),
   instructions: instructionsOf,
+  whole: wholeOf,
+  trusts,
+  onWhole,
 }
 export function instructionsSent(thread: string): string {
   return told.get(thread) ?? ''

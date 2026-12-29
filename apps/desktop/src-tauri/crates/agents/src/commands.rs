@@ -83,9 +83,9 @@ pub fn agents_answer(
     allow: bool,
     always: Option<Always>,
 ) -> Result<Approval, String> {
-    let mut kept = always.is_none();
+    let mut kept = always.is_none() || approvals::asker_keeps_always(&id);
     let approval = approvals::answer(&app, webview.label(), &id, allow, |approval| {
-        kept |= always.is_some_and(|always| keep_always(&app, approval, always));
+        kept = kept || always.is_some_and(|always| keep_always(&app, approval, always));
     })?;
     if allow && !kept {
         return Err("Always was not kept".to_owned());
