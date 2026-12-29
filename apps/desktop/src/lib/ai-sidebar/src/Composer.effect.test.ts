@@ -5,16 +5,21 @@ import { draw, model, panel, press, you } from '../test/stage.svelte'
 
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
 const ran = vi.hoisted(() => [] as string[])
+const search = vi.hoisted(() => {
+  const waiting: { root: string; found: () => void }[] = []
+  const over = (root: string) => new Promise<void>((found) => waiting.push({ root, found }))
+  return { over, end: (root: string) => waiting.forEach((one) => one.root === root && one.found()) }
+})
+const named = vi.hoisted(() => (name: string) => ({
+  name,
+  synonyms: [],
+  available: () => true,
+  run: ({ args }: { args: string }) => void ran.push(`${name}:${args}`),
+}))
 vi.mock('./seams', () => ({
-  commandsFor: () =>
-    Promise.resolve([
-      {
-        name: 'export',
-        synonyms: [],
-        available: () => true,
-        run: ({ args }: { args: string }) => void ran.push(`export:${args}`),
-      },
-    ]),
+  commandsFor: () => Promise.resolve([named('export')]),
+  ownCommandsFor: (_panel: unknown, root: string) =>
+    search.over(root).then(() => [named('mine'), named(`of-${root.slice(1)}`)]),
 }))
 const shrunk = vi.hoisted(() => [] as string[])
 vi.mock('./picture', () => ({
@@ -46,6 +51,40 @@ test('a command typed out runs instead of being sent, by either way of sending',
   await vi.waitFor(() => expect(ran).toHaveLength(2))
   expect(panel.submit).not.toHaveBeenCalled()
   expect(panel.steer).not.toHaveBeenCalled()
+})
+test('a command of your own runs before the list of them was ever shown, once, and not in a chat opened meanwhile', async () => {
+  const { field } = composer('/mine to the desk')
+  panel.taken.mockImplementationOnce(() => (panel.text = ''))
+  press(field, 'Enter')
+  press(field, 'Enter')
+  await settle()
+  expect(ran).toEqual([])
+  search.end('/n/Work')
+  await settle()
+  expect(ran).toEqual(['mine:to the desk'])
+  panel.text = '/mine again'
+  press(field, 'Enter')
+  panel.thread = { id: 'other' }
+  await settle()
+  press(field, 'Enter')
+  panel.root = '/n/Other'
+  await settle()
+  search.end('/n/Work')
+  await settle()
+  expect(ran).toEqual(['mine:to the desk'])
+  expect(panel.submit).not.toHaveBeenCalled()
+})
+test('the menu lists the commands of the space in front, also when those of the one before are found later', async () => {
+  panel.root = '/a'
+  const { target } = composer('/')
+  await settle()
+  panel.root = '/b'
+  await settle()
+  search.end('/b')
+  search.end('/a')
+  await settle()
+  expect(target.textContent).toContain('/of-b')
+  expect(target.textContent).not.toContain('/of-a')
 })
 test('a command picked from the menu runs and empties the field', async () => {
   const { target, field } = composer('/exp')

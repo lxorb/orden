@@ -29,7 +29,7 @@
   import { pictureSrc } from './enlarge'
   import Ring from './Ring.svelte'
   import Rewinding from './review/Rewinding.svelte'
-  import { commandIn, commandsFor, matching, rowNamed } from './seams'
+  import { commandIn, commandsFor, matching, ownCommandsFor, rowNamed } from './seams'
   import Suggest from './Suggest.svelte'
   import Tool from './Tool.svelte'
   import Go from './Go.svelte'
@@ -46,7 +46,8 @@
   let field = $state<HTMLTextAreaElement>()
   let caret = $state(0)
   let hushed = $state('')
-  let commands = $state.raw<readonly PanelCommand[]>([])
+  let builtIn = $state.raw<readonly PanelCommand[]>([])
+  let own = $state.raw<{ root: string | null; rows: readonly PanelCommand[] }>({ root: null, rows: [] })
   const here = hostHere()
   const { focused = true }: { focused?: boolean } = $props()
   const voiceField: Dictates = {
@@ -60,6 +61,7 @@
   }
   const head = $derived(chat.head)
   const root = $derived(chat.root)
+  const commands = $derived(own.root === root ? [...builtIn, ...own.rows] : builtIn)
   const home = $derived(root !== null && samePath(root, workspace.activeSpace?.root))
   const front = $derived.by(() => {
     const held = tabInFront(root)
@@ -122,7 +124,12 @@
   const found = $derived(mention && hushed !== chat.text ? ranked(candidates(), mention.query) : [])
   const slashing = $derived(slash !== null)
   $effect(() => {
-    if (slashing) void commandsFor(chat).then((rows) => (commands = rows))
+    if (!slashing) return
+    const here = root
+    void commandsFor(chat).then((rows) => (builtIn = rows))
+    void ownCommandsFor(chat, here).then((rows) => {
+      if (here === root) own = { root: here, rows }
+    })
   })
   const commandRows = $derived(slash !== null && hushed !== chat.text ? matching(commands, slash) : [])
   const rows = $derived.by((): Row[] => {
@@ -212,8 +219,10 @@
   const run = (row: PanelCommand, args = '', typed?: string) =>
     row.run({ args, thread: chat.thread, panel: chat, ...(typed ? { typed } : {}) })
   async function runTyped(typed: { name: string; args: string }): Promise<boolean> {
-    if (!commands.length) commands = await commandsFor(chat)
-    const named = rowNamed(commands, typed.name)
+    const { text, thread, root } = chat
+    const named =
+      rowNamed(await commandsFor(chat), typed.name) ?? rowNamed(await ownCommandsFor(chat, root), typed.name)
+    if (chat.text !== text || chat.thread !== thread || chat.root !== root) return true
     if (named?.row.available(chat.provider?.kind ?? 'compatible') !== true) return false
     chat.taken()
     await run(named.row, typed.args, named.typed)

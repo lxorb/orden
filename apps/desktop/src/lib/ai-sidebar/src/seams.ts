@@ -1,9 +1,9 @@
 import { chatCommands } from '../../ai-chat/src/api'
 import type { Panel, PanelCommand } from './chat-parts'
 
-export async function commandsFor(panel: Panel): Promise<readonly PanelCommand[]> {
-  return (await chatCommands()).commands(panel)
-}
+export const commandsFor = async (panel: Panel) => (await chatCommands()).commands(panel)
+export const ownCommandsFor = async (panel: Panel, root: string | null) =>
+  (await chatCommands()).ownCommands(panel, root)
 const bare = (word: string) => word.toLowerCase().replace(/-/g, '')
 export function matching(rows: readonly PanelCommand[], typed: string): PanelCommand[] {
   const want = bare(typed.trim())
