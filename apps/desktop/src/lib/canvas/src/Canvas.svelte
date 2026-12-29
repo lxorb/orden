@@ -82,6 +82,7 @@
   import { clips, copyPicked, pasteText, typing } from './clip'
   import { cursorFor, type Over } from './cursor'
   import { atRest } from './each-frame'
+  import { matches } from './find'
   import { hand } from './hand.svelte'
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
   import { middleDrag } from './middle-drag'
@@ -116,6 +117,8 @@
   let placed = $state(false)
   let narrowed = $state(false)
   let finding = $state.raw<object | null>(null)
+  let term = $state('')
+  let looking = $state<string | null>(null)
   const camera = $derived(store.camera)
   let wheelFrom: Camera | null = null
   const STILL_AFTER = 180
@@ -903,14 +906,23 @@
 
   {#if finding}
     <CanvasFind
-      canvas={store.canvas}
       asked={finding}
+      {term}
+      hits={matches(store.canvas, term)}
+      picked={looking}
+      onterm={(typed: string) => {
+        term = typed
+        looking = null
+      }}
       onpick={(id: string) => {
+        looking = id
         store.pick(id)
         store.frameOver([id], width, height)
       }}
       onclose={() => {
         finding = null
+        term = ''
+        looking = null
         host?.focus({ preventScroll: true })
       }}
     />

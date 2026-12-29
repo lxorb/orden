@@ -1,3 +1,4 @@
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { type Piece, placesOf, type Words } from '@orden/scan/search/find'
 
 export function runsOfItems(items: readonly object[]): string[] {
@@ -34,6 +35,12 @@ function joined(text: string): { said: string; from: number[] } {
   return { said, from }
 }
 export const textOnPaper = (items: readonly object[]): string => joined(textOfRuns(runsOfItems(items))).said
+export async function textOfPage(doc: PDFDocumentProxy, number: number): Promise<string> {
+  const page = await doc.getPage(number)
+  const { items } = await page.getTextContent()
+  page.cleanup()
+  return textOnPaper(items)
+}
 export function placesOnPaper(text: string, query: string): Place[] {
   const { said, from } = joined(text)
   return placesOf(said, query).map((found) => {

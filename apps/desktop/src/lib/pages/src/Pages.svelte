@@ -32,6 +32,7 @@
     clips,
     copyPicked,
     atRest,
+    eachFrame,
     hand,
     matches,
     middleDrag,
@@ -88,10 +89,10 @@
     paperPathOf,
     sameOutline,
     PapersHeld,
-    placesOnPaper,
-    textsOf,
+    textsFrom,
   } from '../../pdf/src/api'
   import { caretAt, type Chosen, chooseTo, chosenIn, letGo, wordAround } from './choose'
+  import { type PageHit, PageHits, PageText } from './page-hits'
   import { inSight } from './sight'
   import { PagesStore, stands } from './store.svelte'
   import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
@@ -215,56 +216,54 @@
   const backing = $derived(pages.find((one) => one.file)?.file ?? null)
   const backed = $derived(backing === null ? null : store.paperAt(backing, root))
   const paperOf = (page: PageNode) => (page.file === backing ? page.page : undefined)
-  interface PaperHit {
-    paper: number
-    at: number
-    length: number
-  }
-  const hitId = (hit: PaperHit): string => `paper:${hit.paper}:${hit.at}`
-  const MOST_HITS = 500
   let finding = $state.raw<object | null>(null)
   let marking = $state(true)
   let term = $state('')
-  let texts = $state.raw<readonly string[]>([])
-  let looking = $state<string | null>(null)
+  let texts = $state.raw<readonly PageText[]>([])
+  let unread = $state(false)
+  let looking = $state.raw<PageHit | string | null>(null)
   let centring = false
+  const searching = $derived(finding !== null)
   $effect(() => {
-    if (!finding || !backed) return
+    if (!searching || !backed) return
     paperEdition(backed)
-    return arriving(textsOf(backed), (read) => (texts = read))
-  })
-  const paperHits = $derived.by((): PaperHit[] => {
-    const wanted = term.trim()
-    if (!finding || !wanted) return []
-    const out: PaperHit[] = []
-    for (const page of pages) {
-      const paper = paperOf(page)
-      if (!paper) continue
-      for (const { at, length } of placesOnPaper(texts[paper - 1] ?? '', wanted)) {
-        out.push({ paper, at, length })
-        if (out.length >= MOST_HITS) return out
-      }
+    const leaving = new AbortController()
+    const { signal } = leaving
+    const read: PageText[] = []
+    const shown = eachFrame(() => (texts = read.slice()))
+    const front = untrack(() => (turned && paperOf(turned)) ?? 1)
+    unread = true
+    void textsFrom(backed, front, signal, (number, folded) => {
+      read[number - 1] = new PageText(folded)
+      shown.now()
+    }).then(() => {
+      if (signal.aborted) return
+      texts = read
+      unread = false
+    })
+    return () => {
+      leaving.abort()
+      shown.cancel()
     }
-    return out
   })
-  const shownHit = $derived(paperHits.find((hit) => hitId(hit) === looking) ?? null)
-  const sought = $derived(marking ? paperHits : shownHit ? [shownHit] : [])
-  const found = $derived([
-    ...paperHits.map(hitId),
-    ...matches(canvas, finding ? term : '').filter((id) => cards.some((card) => card.id === id)),
-  ])
-  function pickFound(id: string) {
-    const hit = paperHits.find((one) => hitId(one) === id)
-    if (hit) {
-      looking = id
+  const wanted = $derived(term.trim())
+  const found = $derived(
+    new PageHits(
+      pages.map((page) => ({ page: page.id, count: texts[(paperOf(page) ?? 0) - 1]?.count(wanted) ?? 0 })),
+      matches(canvas, term).filter((id) => cards.some((card) => card.id === id)),
+    ),
+  )
+  const firstFound = $derived(found.before(showing - 1) % (found.length || 1))
+  function pickFound(hit: PageHit | string) {
+    looking = hit
+    if (typeof hit !== 'string') {
       centring = true
-      store.turnToPaper(hit.paper)
+      store.turnTo(pages.findIndex((one) => one.id === hit.page) + 1)
       return
     }
-    const node = canvas.nodes.find((one) => one.id === id)
+    const node = canvas.nodes.find((one) => one.id === hit)
     if (!node) return
-    looking = null
-    store.pick(id)
+    store.pick(hit)
     centre(node)
   }
   function centre({ x, y, width, height }: Box) {
@@ -669,8 +668,9 @@
             {still}
             selectable={tools.which === 'select'}
             following={tools.which === 'select' || tools.which === 'hand'}
-            sought={sought.filter((hit) => hit.paper === paperOf(page))}
-            current={shownHit && shownHit.paper === paperOf(page) ? shownHit.at : null}
+            term={paperOf(page) ? wanted : ''}
+            {marking}
+            current={typeof looking === 'object' && looking?.page === page.id ? looking.nth : null}
             onfound={foundAt}
             marks={store.marks.filter((mark) => mark.page === paperOf(page))}
           />
@@ -763,9 +763,12 @@
 
   {#if finding}
     <CanvasFind
-      {canvas}
-      hits={found}
       asked={finding}
+      {term}
+      hits={found}
+      picked={looking}
+      first={firstFound}
+      {unread}
       {marking}
       onmarking={(on: boolean) => (marking = on)}
       onterm={seek}

@@ -3,7 +3,7 @@ import { forReader, invoke, breathe, mark, oneAtATime, waited, quietly } from '.
 import { startup } from '../../launch/src/api'
 import type { Entry } from '@orden/contracts'
 import { openDocument, unreadable } from './document'
-import { textOnPaper } from './find'
+import { textOfPage } from './find'
 import { type Paper, paperFromStore, paperRead, papersFor, papersListed, papersUnread } from './papers'
 import { type AsSeen, paperText, type PaperText } from './text-cache'
 
@@ -73,10 +73,7 @@ async function wordsOf({ path, modified, mark }: Paper): Promise<PaperText | nul
     const kept = await paperText(forReader(path), held.hash)
     if (kept) return { ...kept, modified, mark }
     for (let number = 1; number <= Math.min(held.doc.numPages, PAGES); number++) {
-      const page = await held.doc.getPage(number)
-      const { items } = await page.getTextContent()
-      page.cleanup()
-      const text = textOnPaper(items)
+      const text = await textOfPage(held.doc, number)
       if (words.characters + text.length > A_PAPER) break
       words.pages.push([number, text])
       words.characters += text.length

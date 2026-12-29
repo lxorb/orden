@@ -14,6 +14,7 @@ export interface FindBarProps {
   current: number
   capped?: boolean
   slow?: boolean
+  unread?: boolean
   flags?: FindFlags | undefined
   onflags?: ((flags: FindFlags) => void) | undefined
   marking?: boolean | undefined

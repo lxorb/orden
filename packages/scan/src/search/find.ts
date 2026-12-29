@@ -14,18 +14,20 @@ interface Read {
   folded: string
   inWritten: (place: Range) => Range
 }
+export const foldedOf = (text: string): string => fold(composed(text))
 function readOf(text: string): Read {
-  const said = composed(text)
-  return { folded: fold(said), inWritten: inWritten(text, said) }
+  return { folded: foldedOf(text), inWritten: inWritten(text, composed(text)) }
+}
+function startsOf(folded: string, needle: string): number[] {
+  const starts: number[] = []
+  for (let at = folded.indexOf(needle); at !== -1; at = folded.indexOf(needle, at + 1)) starts.push(at)
+  return starts
 }
 function scan(read: Read, query: string): Range[] {
   const needle = sought(query)
-  const found: Range[] = []
-  for (let at = read.folded.indexOf(needle); at !== -1; at = read.folded.indexOf(needle, at + 1)) {
-    found.push(read.inWritten({ from: at, to: at + needle.length }))
-  }
-  return found
+  return startsOf(read.folded, needle).map((at) => read.inWritten({ from: at, to: at + needle.length }))
 }
+export const countIn = (folded: string, query: string): number => (query ? startsOf(folded, sought(query)).length : 0)
 export const placesOf = (text: string, query: string): Range[] => (query ? scan(readOf(text), query) : [])
 export const placesIn = (words: Words, query: string): Range[] =>
   query ? scan((words.read ??= readOf(words.text)), query) : []

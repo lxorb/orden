@@ -4,6 +4,7 @@ import { elapse, settle } from '../../../../test/effects/settle'
 
 const held = vi.hoisted(() => ({
   drawn: [] as string[],
+  read: [] as number[],
   opened: 0,
   closed: 0,
   release: [] as (() => void)[],
@@ -68,6 +69,10 @@ vi.mock('./document', () => {
               }
             },
             cleanup: () => undefined,
+            getTextContent: () => {
+              held.read.push(number)
+              return Promise.resolve({ items: [{ str: `Page ${String(number)}` }] })
+            },
           })),
       },
     }
@@ -103,6 +108,7 @@ const {
   paperPlaces,
   paperRewritten,
   papersCaughtUp,
+  textsFrom,
   viewOf,
 } = await import('./paper')
 const AT = { file: 'Thick.pages.pdf', note: '/s/Thick.pages', root: '/s', card: false }
@@ -294,6 +300,20 @@ describe('the pages of a paper', () => {
     for (let number = 1; number <= 5; number++) await drawNext()
     expect(held.opened - before).toBe(1)
   })
+})
+test('the words of a paper are read from the page asked for on, each page once, and no further once let go', async () => {
+  const leaving = new AbortController()
+  const taken: string[] = []
+  await textsFrom(AT, 998, leaving.signal, (_number, folded) => {
+    taken.push(folded)
+    if (taken.length === 5) leaving.abort()
+  })
+  expect(taken).toEqual(['page 998', 'page 999', 'page 1000', 'page 1', 'page 2'])
+  expect(held.read.length).toBeLessThan(10)
+  const all = new Set<number>()
+  await textsFrom(AT, 1, new AbortController().signal, (number) => all.add(number))
+  expect(all.size).toBe(1000)
+  expect(held.read).toHaveLength(1000)
 })
 describe('a close-up of a page', () => {
   test('draws only the part of the page asked for, at the pixels asked for', async () => {

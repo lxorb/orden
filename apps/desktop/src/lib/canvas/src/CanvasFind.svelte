@@ -1,48 +1,41 @@
-<script lang="ts">
-  import type { Canvas } from '@orden/markdown/canvas'
-  import { matches } from './find'
+<script lang="ts" generics="Hit extends object | string">
   import { FindBar } from '../../reading/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
 
   const {
-    canvas,
-    hits,
     asked,
+    term,
+    hits,
+    picked,
+    first = 0,
+    unread = false,
     marking,
     onmarking,
     onterm,
     onpick,
     onclose,
   }: {
-    canvas: Canvas
-    hits?: readonly string[]
     asked: object
+    term: string
+    hits: { length: number; at: (index: number) => Hit | undefined; indexOf: (hit: Hit) => number }
+    picked: Hit | null
+    first?: number
+    unread?: boolean
     marking?: boolean
     onmarking?: (on: boolean) => void
-    onterm?: (term: string) => void
-    onpick: (id: string) => void
+    onterm: (term: string) => void
+    onpick: (hit: Hit) => void
     onclose: () => void
   } = $props()
-  let term = $state('')
-  let at = $state(-1)
   let host = $state<HTMLElement>()
-  const found = $derived(hits ?? matches(canvas, term))
-  $effect(() => {
-    onterm?.(term)
-  })
-  const follows = (_value: unknown) => undefined
+  const at = $derived(picked === null ? -1 : hits.indexOf(picked))
   function field(): HTMLInputElement | null {
     return host?.querySelector<HTMLInputElement>('input.query') ?? null
   }
-  $effect(() => {
-    follows(found.length)
-    at = -1
-  })
   function go(step: number) {
-    if (!found.length) return
-    at = at < 0 ? (step > 0 ? 0 : found.length - 1) : (at + step + found.length) % found.length
-    const id = found[at]
-    if (id) onpick(id)
+    const from = at < 0 ? first - Math.max(step, 0) : at
+    const hit = hits.at((from + step + hits.length) % hits.length)
+    if (hit !== undefined) onpick(hit)
   }
   function onKey(event: KeyboardEvent) {
     if (!shortcuts.pressed('canvas.find', event)) return
@@ -65,12 +58,13 @@
   <FindBar
     {asked}
     query={term}
-    count={found.length}
-    current={at}
+    count={hits.length}
+    current={at < 0 ? first : at}
+    {unread}
     {marking}
     {onmarking}
     floating
-    onquery={(typed: string) => (term = typed)}
+    onquery={onterm}
     onstep={go}
     {onclose}
   />

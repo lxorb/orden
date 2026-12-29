@@ -1,6 +1,6 @@
 export { nudged, pictureSize, putWords, run, sections, toolPressed, writeText } from './actions'
 export { copyPicked, clips, pasteText, typing } from './clip'
-export { arriving, atRest } from './each-frame'
+export { arriving, atRest, eachFrame } from './each-frame'
 export { matches } from './find'
 export { hand } from './hand.svelte'
 export const handwriting = () => import('./handwrite')

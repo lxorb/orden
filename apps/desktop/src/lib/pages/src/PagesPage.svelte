@@ -13,6 +13,7 @@
     paperEdition,
     type PaperLink,
     type PaperView,
+    placesOnPaper,
     spansOver,
     toViewport,
     viewOf,
@@ -34,7 +35,8 @@
     marks = [],
     selectable = false,
     following = false,
-    sought = [],
+    term = '',
+    marking = true,
     current = null,
     onfound,
   }: {
@@ -48,14 +50,11 @@
     marks?: readonly Highlight[]
     selectable?: boolean
     following?: boolean
-    sought?: readonly Sought[]
+    term?: string
+    marking?: boolean
     current?: number | null
     onfound?: (box: Box) => void
   } = $props()
-  interface Sought {
-    at: number
-    length: number
-  }
   const paperFile = $derived(page.file)
   const paperNumber = $derived(page.page)
   const sheetWide = $derived(page.width)
@@ -106,19 +105,20 @@
       links = []
     }
   })
+  const said = $derived(read && wordsOfRuns(read.runs, read.divs))
+  const sought = $derived(said && term ? placesOnPaper(said.text, term) : [])
   const hits = $derived.by(() => {
     const layer = words
-    if (!read || !layer || !sought.length) return []
-    const found = wordsOfRuns(read.runs, read.divs)
+    if (!said || !layer || !sought.length) return []
     const whole = layer.getBoundingClientRect()
     if (!whole.width || !whole.height) return []
-    return sought.flatMap((one) =>
-      spansOver(found.pieces, one.at, one.length).flatMap(({ node, from, to }) => {
+    return sought.flatMap((one, nth) =>
+      spansOver(marking || nth === current ? said.pieces : [], one.at, one.length).flatMap(({ node, from, to }) => {
         const range = document.createRange()
         range.setStart(node, from)
         range.setEnd(node, to)
         return [...range.getClientRects()].map((box) => ({
-          current: one.at === current,
+          current: nth === current,
           x: (box.left - whole.left) / whole.width,
           y: (box.top - whole.top) / whole.height,
           width: box.width / whole.width,

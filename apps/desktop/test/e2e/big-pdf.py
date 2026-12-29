@@ -54,4 +54,10 @@ def thousand_pages(page) -> None:
     row.click()
     arrived(page, COUNT, "opened again")
     answered(page, "on the way to the last page and back")
+    page.locator(".pages:visible").focus()
+    page.keyboard.press("Control+f")
+    page.keyboard.type("Line 7")
+    tally = "document.querySelector('.pages .find .tally')?.textContent"
+    DRIVE.wait_for(page, f"{tally} === '{COUNT} of {COUNT}'", "one hit on each page, counted on from the page in front", 60)
+    answered(page, "while the words of every page were read")
 raise SystemExit(DRIVE.play(f"a PDF of {COUNT} pages opens, turns to its end and opens again without holding the app"))

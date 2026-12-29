@@ -7,7 +7,8 @@ import { type PaperLink, paperOfDest, placed, pointingIn } from './links'
 import { type PdfHeading, readOutline } from './outline'
 import { inEveryWindow } from './sheets.svelte'
 import { PDF_TO_CSS, sheetOf } from './pages'
-import { runsOfItems, textOfRuns } from './find'
+import { foldedOf } from '@orden/scan/search/find'
+import { runsOfItems, textOfPage } from './find'
 import type { AwayDraw } from './paper-away'
 import {
   fileBytes,
@@ -19,7 +20,6 @@ import {
   quietly,
   reachedAt,
   samePath,
-  idle,
   mark,
   whenQuiet,
   withinSpace,
@@ -64,7 +64,7 @@ interface Held {
   opened: boolean
   away?: Promise<number | null>
   drawn: Map<string, Drawing>
-  texts?: Promise<string[]>
+  texts: Map<number, Promise<string>>
   reads: number
   unheld: ReturnType<typeof whenQuiet>
 }
@@ -121,6 +121,7 @@ function heldOf(at: PaperAt): Held | null {
     open,
     opened: false,
     drawn: new Map(),
+    texts: new Map(),
     reads: 0,
     unheld: whenQuiet(() => {
       if (!made.reads && !holders.has(key)) forget(made)
@@ -414,24 +415,37 @@ export const closeUpOf = (
     image?.close()
     return null
   })
-const READ_AT_ONCE = 20
-export const textsOf = (at: PaperAt): Promise<string[]> =>
-  reading(at, [], (one) => {
-    one.texts ??= readTexts(one)
-    return one.texts
+const READ_AT_ONCE = 4
+export const textsFrom = (
+  at: PaperAt,
+  first: number,
+  signal: AbortSignal,
+  take: (number: number, folded: string) => void,
+): Promise<void> =>
+  reading(at, undefined, async (one) => {
+    const { doc } = (await one.open).pdf
+    const turns = Array.from(
+      { length: doc.numPages },
+      (_unused, turn) => ((first - 1 + turn) % doc.numPages) + 1,
+    ).values()
+    const readOn = async () => {
+      for (const number of turns) {
+        const folded = await foldedPage(one, doc, number)
+        if (signal.aborted) return
+        take(number, folded)
+      }
+    }
+    await Promise.all(Array.from({ length: READ_AT_ONCE }, readOn))
   })
-async function readTexts(one: Held): Promise<string[]> {
-  const { doc } = (await one.open).pdf
-  const texts: string[] = []
-  for (let number = 1; number <= doc.numPages && held.get(one.key) === one; number++) {
-    if (number % READ_AT_ONCE === 0) await idle()
-    const content = await doc
-      .getPage(number)
-      .then((page) => page.getTextContent())
-      .catch(quietly)
-    texts.push(textOfRuns(runsOfItems(content?.items ?? [])))
-  }
-  return texts
+function foldedPage(one: Held, doc: PDFDocumentProxy, number: number): Promise<string> {
+  const known = one.texts.get(number)
+  if (known) return known
+  const read = textOfPage(doc, number).then(foldedOf, (error: unknown) => {
+    quietly(error)
+    return ''
+  })
+  one.texts.set(number, read)
+  return read
 }
 export interface Words {
   runs: string[]

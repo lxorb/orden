@@ -18,6 +18,7 @@
     current,
     capped = false,
     slow = false,
+    unread = false,
     flags,
     onflags,
     marking = true,
@@ -56,7 +57,7 @@
   const tally = $derived.by(() => {
     if (!query) return ''
     if (slow) return UNFINISHED.slow
-    if (!count) return 'No matches'
+    if (!count) return unread ? '' : 'No matches'
     return `${current < 0 ? 1 : current + 1} of ${count}${capped ? '+' : ''}`
   })
   const keyed = (enter: (event: KeyboardEvent) => void) => (event: KeyboardEvent) => {

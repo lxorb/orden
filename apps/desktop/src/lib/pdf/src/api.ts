@@ -28,7 +28,7 @@ export {
   type PaperView,
   type Part,
   sharpness,
-  textsOf,
+  textsFrom,
   viewOf,
   type Words,
   wordsInto,
