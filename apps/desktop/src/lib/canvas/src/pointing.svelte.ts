@@ -64,7 +64,6 @@ export class Pointing {
   readonly #right = new RightPan()
   #glass: { left: number; top: number } | null = null
   #floating = 0
-  #scrolled = false
   #rubs: Rubbing
   #rubbed = $state(0)
   readonly index = new BoxIndex(strokeBox)
@@ -73,6 +72,7 @@ export class Pointing {
   arrow = $state.raw<(Spot & { coarse: boolean }) | null>(null)
   lastPen = false
   touchUpAt = 0
+  scrolled = false
   idleTaps = 0
   readonly gesture = $derived(this.machine.press?.gesture ?? null)
   readonly live = $derived(this.gesture?.kind === 'draw' ? { id: 'live', ...this.gesture.stroke } : null)
@@ -131,7 +131,7 @@ export class Pointing {
     const { store } = this.on
     const was = { camera: store.camera, picked: store.picked, caught: this.machine.caught }
     return () => {
-      if (!this.#scrolled) store.camera = was.camera
+      if (!this.scrolled) store.camera = was.camera
       store.picked = was.picked
       store.keepPicked()
       this.machine = { ...this.machine, caught: was.caught }
@@ -222,7 +222,7 @@ export class Pointing {
         menu.hide()
         break
       case 'pan':
-        if (!this.#scrolled) store.pan(effect.dx, effect.dy)
+        if (!this.scrolled) store.pan(effect.dx, effect.dy)
         break
       case 'menu':
         spendClick({ pointerType: 'touch' })
@@ -285,7 +285,7 @@ export class Pointing {
     this.arrow = { clientX, clientY, coarse: kind === 'touch' }
     this.#contacts.came(id, { pen, asks })
     if (pen) hand.sawPen()
-    this.#scrolled = kind === 'touch' && (this.on.scrolls?.() ?? false)
+    this.scrolled = kind === 'touch' && !this.gesture && (this.on.scrolls?.() ?? false)
     const answered = this.send({
       ...{ kind: 'down', id, pointer: kind, at, screen: this.screenAt(event), time, asks, button: event.button },
       ...{ shift: event.shiftKey, adds: event.ctrlKey || event.metaKey, alt: event.altKey, stills },
@@ -334,7 +334,7 @@ export class Pointing {
     else if (kind === 'pen') this.#floats()
     const guessed = sampled(typeof event.getPredictedEvents === 'function' ? event.getPredictedEvents() : [])
     this.send({ kind: 'move', id, at, screen: this.screenAt(event), samples, guessed })
-    if (this.gesture?.kind === 'pan' && !this.gesture.pressed && mine && kind !== 'mouse' && !this.#scrolled) {
+    if (this.gesture?.kind === 'pan' && !this.gesture.pressed && mine && kind !== 'mouse' && !this.scrolled) {
       this.on.store.motion.follow(id, samplesOf(event))
     }
   }

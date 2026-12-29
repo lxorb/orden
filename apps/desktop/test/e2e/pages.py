@@ -119,13 +119,17 @@ def scrolling(page) -> None:
         "((at) => at.at(-6) - at[0] > 100 && Math.abs(at.at(-5) - at[1]) < 2)(plane.orden.ink[0].points)",
         "a straight line under a pen that lands while the pages glide",
     )
+    ck.nib(page, "mouseMoved", (4, 4))
     page.set_viewport_size({"width": 900, "height": 620})
-    ck.still(DRIVE, page)
+    was = ck.still(DRIVE, page)
     sheet, whole = page.locator(".pages:visible .sheet").first.bounding_box(), ck.surface(page).bounding_box()
     DRIVE.check(
         whole["x"] <= sheet["x"] and sheet["x"] + sheet["width"] <= whole["x"] + whole["width"],
         "a page nobody zoomed does not fit a smaller window",
     )
+    ck.fingers(page, *((ck.middle(page, side, 75), ck.middle(page, side, -75)) for side in (-60, 60)))
+    now = ck.still(DRIVE, page)
+    DRIVE.check(abs(was["y"] - now["y"] - 150) < 3, f"two fingers together did not take the pages along: {was} to {now}")
 @DRIVE.part(**{**kit.DESK, "viewport": {"width": 1400, "height": 820}})
 def beside_a_note(page) -> None:
     DRIVE.seed(page, "# Alpha\n\ntext\n\n## Beta\n")
