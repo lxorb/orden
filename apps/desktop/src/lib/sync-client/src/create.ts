@@ -1,3 +1,4 @@
+import { contentsOf } from '@orden/contracts'
 import { folderBeside, isOwnFile as carriedOwn } from '@orden/sync-core'
 import { freeName, freePath, unstacked } from '@orden/markdown/paths'
 import { fileMade } from './files'
@@ -397,24 +398,31 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
       if (took === 'nowhere' && one.entry === top) return null
       if (took === 'fold' && holdsDocument(one.entry.kind)) taken.push(one.entry)
     }
+    for (const { entry, at } of copies) {
+      const folder = entry.kind === 'folder'
+      const seen = folder ? null : await space.disk.look(full(at))
+      const text = seen?.kind === 'text' && holdsDocument(entry.kind) ? unixLines(seen.text) : undefined
+      const digest = (words: string) => core.world.digest(words)
+      const hash = text === undefined ? seen && (await contentsOf(seen, digest)) : await digest(text)
+      if (seen && hash && hash === hashes.get(entry.id)) {
+        await space
+          .changes(entry.id, { t: 'remove', from: at }, async (disk) => {
+            if (!space.heldAt(at)) await disk.removeCopy(full(at), seen, full(entry.local_path))
+          })
+          .catch(() => undefined)
+      } else if (hash) {
+        const what = { path: at, folder: false, kind: entry.kind as EntryKind }
+        const ready = await readied(core, space, text === undefined ? what : { ...what, text })
+        if (ready && !space.heldAt(at)) makes(core, space, ready)
+      }
+      await leftBehind(space, folder ? at : folderOf(at))
+    }
     return taken
   })
   if (!folds) return false
   for (const entry of folds) {
     if ((await core.unbinned(entry.id)) ?? (await core.doc(entry.id))) await foldedOut(core, space, entry)
     else core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
-  }
-  for (const { entry, at } of copies) {
-    const folder = entry.kind === 'folder'
-    const seen = folder ? null : await space.disk.look(full(at))
-    if (seen && seen.kind !== 'gone') {
-      await space
-        .changes(entry.id, { t: 'remove', from: at }, async (disk) => {
-          if (!space.heldAt(at)) await disk.removeCopy(full(at), seen, full(entry.local_path))
-        })
-        .catch(() => undefined)
-    }
-    await leftBehind(space, folder ? at : folderOf(at))
   }
   if (space.gone.delete(key)) space.goneChanged()
   untied(

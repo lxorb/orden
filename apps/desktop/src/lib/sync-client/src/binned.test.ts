@@ -182,6 +182,66 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     expect(held[0]?.id).not.toBe('n1')
     for (const one of [here, there]) expect(await one.disk.read(full(one, 'Plan.md'))).toBe(words)
   })
+  test('a restored file with words its note never had stays, though the note stands elsewhere now (lxorb/orden-issues#3296)', async () => {
+    const { account, here, there } = await two()
+    await write(there, 'Plan.md', 'mk11z')
+    await move(there, 'Plan.md', 'Later.md')
+    await passes(there)
+    await here.disk.typed(full(here, 'Plan.md'), `${String(SEEDED[0]?.text)}mk22z\n`)
+    const restore = await bin(here, 'Plan.md')
+    await passes(here, there)
+    expect(here.space().heldAt('Later.md')).not.toBeNull()
+    await restore('Plan.md')
+    await passes(here, there)
+    expect(Object.values((await account.view()).texts).join()).toContain('mk22z')
+    for (const one of [here, there]) {
+      expect(await one.disk.read(full(one, 'Later.md'))).toContain('mk11z')
+      expect(await one.disk.read(full(one, 'Plan.md'))).toContain('mk22z')
+    }
+  })
+  test('a restored file that becomes a note of its own goes along when a pass moves its folder (lxorb/orden-issues#3296)', async () => {
+    const { here, there } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    await move(here, 'Plan.md', 'Work/Plan.md')
+    await passes(here, there)
+    await move(there, 'Work/Plan.md', 'Later.md')
+    await passes(there)
+    await here.disk.typed(full(here, 'Work/Plan.md'), 'mk22z\n')
+    const restore = await bin(here, 'Work/Plan.md')
+    await passes(here, there)
+    await move(there, 'Work', 'Job')
+    await passes(there)
+    const [disk, space] = [here.disk, here.space()]
+    const [look, placing] = [disk.look.bind(disk), space.placing.bind(space)]
+    let stops: () => void = () => undefined
+    const stopped = new Promise<void>((resolve) => (stops = resolve))
+    vi.spyOn(space, 'placing').mockImplementation((ids, work) => {
+      if (ids.some((id) => space.settling.has(id))) stops()
+      return placing(ids, work)
+    })
+    let passed: Promise<unknown> | undefined
+    vi.spyOn(disk, 'look').mockImplementation(async (path) => {
+      const seen = await look(path)
+      if (path === full(here, 'Work/Plan.md') && !passed) {
+        passed = here.engine.pass('sim').finally(stops)
+        await stopped
+      }
+      return seen
+    })
+    await restore('Work/Plan.md')
+    await passed
+    await passes(here, there)
+    for (const one of [here, there]) {
+      expect(await one.disk.read(full(one, 'Job/Plan.md'))).toBe('mk22z\n')
+      expect([...one.space().entries.values()].flatMap((row) => row.local_path || []).sort()).toEqual([
+        'Ideas.md',
+        'Job',
+        'Job/Plan.md',
+        'Later.md',
+      ])
+    }
+  })
   test('a note that arrives while a restored copy at its place is being removed gets a file of its own (lxorb/orden-issues#3293)', async () => {
     const { here, there } = await two()
     await write(there, 'Plan.md', 'mk11z')
