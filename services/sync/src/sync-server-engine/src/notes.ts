@@ -49,7 +49,7 @@ import { ingestInto, writtenPastRoom } from './rooms'
 import { noteKind, readsAs } from './rooms/kind'
 import { deviceOf } from './sync2/device'
 import { fileAnswer } from './sync2/file-answer'
-import { createByPath, deleteById, moveByPath, revive } from './sync2/ops'
+import { blobSizes, createByPath, deleteById, moveByPath, revive } from './sync2/ops'
 import { prepareSpace } from './sync2/prepare'
 import { DOCUMENT_KINDS, kindOfName } from './sync2/tree'
 import { copyText, noteText } from './text'
@@ -464,20 +464,8 @@ notes.put('/notes/:id/paper', async (context) => {
     return context.json({ error: 'that is not a hash' }, 400)
   }
   const who = context.get('who')
-  const kept = await context.env.DB.prepare(
-    `select 1 as one from blobs
-      where hash = ?1
-        and (user_id = ?2
-             or (user_id = ?3
-                 and (exists (select 1 from notes where paper = ?1 and +space_id = ?4)
-                      or exists (select 1 from notes where kind = 'file' and hash = ?1 and +space_id = ?4)
-                      or exists (select 1 from spaces s, json_each(s.files) f
-                                  where s.id = ?4 and json_extract(f.value, '$.hash') = ?1))))
-      limit 1`,
-  )
-    .bind(hash, who.kind === 'user' ? who.user.id : '', space.user_id, space.id)
-    .first<{ one: number }>()
-  if (!kept) return context.json({ error: NO_PAPER }, 409)
+  const kept = await blobSizes(context.env, space, who.kind === 'user' ? who.user.id : null, [hash])
+  if (!kept.has(hash)) return context.json({ error: NO_PAPER }, 409)
   if (note.paper !== hash) {
     await context.env.DB.prepare('update notes set paper = ? where id = ?').bind(hash, note.id).run()
   }
