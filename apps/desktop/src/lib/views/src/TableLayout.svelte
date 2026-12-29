@@ -46,7 +46,10 @@
     return out
   })
   let at = $state.raw<{ line: Line; column: string; among: Line[]; edits: boolean } | null>(null)
-  const editorAt = (column: string) => (live.base ? editorOf(live.base, column, live.rows) : 'none')
+  const editors = $derived(
+    new Map(columns.map((column) => [column, live.base ? editorOf(live.base, column, live.rows) : 'none'])),
+  )
+  const editorAt = (column: string) => editors.get(column) ?? 'none'
   const typable = (line: Line, column: string) =>
     line.kind === 'row' && typedIn(editorAt(column)) && kit.writes(line.row)
   const editing = $derived(at?.edits === true && typable(at.line, at.column))
