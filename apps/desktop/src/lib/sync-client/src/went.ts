@@ -2,7 +2,7 @@ import { kindOfName } from '@orden/sync-core'
 import type { Listed } from '@orden/contracts'
 import type { Core } from './core'
 import { holdsDocument, unixLines } from './kinds'
-import { folderOf, joined, nameOf, type SpaceState } from './places'
+import { folderOf, joined, nameOf, rerooted, type SpaceState } from './places'
 import type { EntryRow } from './store'
 
 export interface Went {
@@ -93,7 +93,7 @@ export async function wentAway(
     const inside = gone.filter((one) => one.local_path.startsWith(`${from}/`))
     const along = inside.filter(
       ({ local_path: path }) =>
-        here.get(space.key(`${to}${path.slice(from.length)}`)) === false || files.get(path)?.startsWith(`${to}/`),
+        here.get(space.key(rerooted(path, from, to))) === false || files.get(path)?.startsWith(`${to}/`),
     )
     const held = [...strangers].filter(([path, { dir }]) => !dir && path.startsWith(`${to}/`))
     return along.length * 2 > Math.max(inside.length, held.length)

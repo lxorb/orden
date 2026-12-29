@@ -93,6 +93,8 @@ export function nameOf(path: string): string {
 export function joined(folder: string, name: string): string {
   return folder ? `${folder}${SEP}${name}` : name
 }
+export const rerooted = (path: string, from: string, to: string): string =>
+  [to, ...path.split(SEP).slice(from.split(SEP).length)].join(SEP)
 const FORBIDDEN = '<>:"\\|?*'
 function localName(name: string, platform: World['platform']): string {
   if (platform === 'windows') {
@@ -372,17 +374,16 @@ export class SpaceState {
   carries(rows: readonly EntryRow[], from: string, to: string): void {
     const file = rows.some((one) => one.kind !== 'folder' && one.local_path === from)
     if (!file) this.went.push({ from: this.full(from), to: this.full(to) })
-    for (const one of rows) this.put(one, { local_path: `${to}${one.local_path.slice(from.length)}` })
+    for (const one of rows) this.put(one, { local_path: rerooted(one.local_path, from, to) })
     this.strays(from, to)
   }
   strays(from: string, to?: string): void {
     const { going } = this.keeping
     const under = (path: string) => this.key(`${path}/`).startsWith(this.key(`${from}/`))
-    const now = (path: string) => `${to}${path.slice(from.length)}`
     for (const path of [...this.emptied.keys()].filter(under))
-      if (this.emptied.delete(path) && to !== undefined) this.emptied.set(now(path), true)
+      if (this.emptied.delete(path) && to !== undefined) this.emptied.set(rerooted(path, from, to), true)
     for (const [path, hash] of [...going].filter(([path]) => under(path)))
-      if (going.delete(path) && to !== undefined) going.set(now(path), hash)
+      if (going.delete(path) && to !== undefined) going.set(rerooted(path, from, to), hash)
   }
   drop(id: string): void {
     const had = this.rows.get(id)

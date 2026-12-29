@@ -1,6 +1,6 @@
 import { nameKey, syncDeletes } from '@orden/sync-core'
 import { iCloud, isReserved } from '../../platform/src/api'
-import { folderOf, nameOf } from './places'
+import { folderOf, nameOf, rerooted } from './places'
 import { type Read, tokenFor } from '@orden/contracts'
 import { ChangedSince, type Disk, type World } from './world'
 
@@ -104,7 +104,7 @@ export class MemoryDisk implements Disk {
     this.mkdirNow(folderOf(target))
     this.legal(target)
     const moved = (path: string) =>
-      path === source || path.startsWith(`${source}/`) ? `${target}${path.slice(source.length)}` : null
+      path === source || path.startsWith(`${source}/`) ? rerooted(path, source, target) : null
     for (const held of [this.files, this.bytes, this.ids, this.times] as Map<string, unknown>[]) {
       for (const [path, what] of [...held]) {
         const next = moved(path)

@@ -587,3 +587,18 @@ describe('a folder that stands where another folder is wanted', () => {
     expect([...disk.folders].sort()).toEqual(['/r', '/r/work'])
   })
 })
+test('a folder that moves takes along what is in it, however its accents are written (lxorb/orden-issues#3329)', () => {
+  const [one, two] = ['Cafe\u0301', 'Caf\u00e9']
+  const note = row('n', 'note', 'f', 'n.md', `${one}/n.md`)
+  const space = new SpaceState(spaceRow('s', '/r', 9), [row('f', 'folder', null, two, two), note], [], 'd', {
+    platform: 'mac',
+    foldsCase: true,
+    disk: new MemoryDisk(),
+    join: (a: string, b: string) => `${a}/${b}`,
+  } as never)
+  space.emptied.set(`${one}/Old`, true)
+  space.keeping.going.set(`${one}/Old/x.md`, 'hash')
+  space.carries([...space.entries.values()], two, 'Bar')
+  expect([...space.entries.values()].map((entry) => entry.local_path)).toEqual(['Bar', 'Bar/n.md'])
+  expect([...space.emptied.keys(), ...space.keeping.going.keys()]).toEqual(['Bar/Old', 'Bar/Old/x.md'])
+})

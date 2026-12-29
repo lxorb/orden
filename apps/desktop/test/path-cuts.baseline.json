@@ -1,0 +1,21 @@
+{
+  "apps/desktop/src/lib/away/src/away.svelte.ts": 1,
+  "apps/desktop/src/lib/chats-client/src/leaving.ts": 1,
+  "apps/desktop/src/lib/explorer/src/follow.ts": 1,
+  "apps/desktop/src/lib/files-out/src/save.ts": 1,
+  "apps/desktop/src/lib/held-database/src/keep-only-owed.ts": 1,
+  "apps/desktop/src/lib/link-index/src/told.ts": 1,
+  "apps/desktop/src/lib/protect/src/buried.ts": 1,
+  "apps/desktop/src/lib/sync-client/src/engine.ts": 1,
+  "apps/desktop/src/lib/tasks-model/src/relink.ts": 1,
+  "apps/desktop/src/lib/tree/src/tree-edits.ts": 1,
+  "apps/desktop/src/lib/views/src/order-paths.ts": 1,
+  "apps/desktop/src/lib/web-backend/src/internal/difference.ts": 1,
+  "apps/desktop/src/lib/web-backend/src/internal/memory.ts": 4,
+  "apps/desktop/src/lib/web-backend/src/internal/roots.ts": 1,
+  "apps/desktop/src/lib/web-backend/src/internal/work.ts": 1,
+  "apps/desktop/src/lib/web-backend/src/web/store.ts": 3,
+  "apps/desktop/src/lib/workspace/src/copying.ts": 1,
+  "apps/desktop/src/lib/workspace/src/leaving-space.ts": 1,
+  "apps/desktop/src/lib/workspace/src/moved.ts": 1
+}

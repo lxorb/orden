@@ -50,7 +50,7 @@ function rebased(entry: Entry, from: string, to: string): Entry {
 export function withMove(tree: Entry, from: string, to: string): Entry {
   const entry = entryAt(tree, from)
   if (!entry || from === to) return tree
-  return withEntry(withoutEntry(tree, from), rebased(entry, from, to))
+  return withEntry(withoutEntry(tree, entry.path), rebased(entry, entry.path, to))
 }
 export interface Crossing {
   from: string

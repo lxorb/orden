@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { explain, held } from '../../../scripts/ratchet'
 import { presses } from '../../../scripts/ratchets/drive-presses'
+import { cuts } from '../../../scripts/ratchets/path-cuts'
 import { silenced } from '../../../scripts/ratchets/silenced'
 import { ticks } from '../../../scripts/ratchets/tick-waits'
 import { pinned, unpinned } from '../../../scripts/ratchets/unpinned-fetches'
@@ -67,6 +68,15 @@ test('a run of awaited ticks, with only comments between, and a for, while or do
   expect(ticks(at('for (let turn = 0; turn < count(); turn++) TICK'))).toBe(1)
   expect(ticks(at('while (!seen(one)) {\n  await null\n}'))).toBe(1)
   expect(ticks(at('do {\n  TICK\n} while (!done)'))).toBe(1)
+})
+test('a path put together from what is left behind a number of characters is counted, and one from its names is not', () => {
+  const counted = [
+    'const to = `${now.path}${one.local_path.slice(was.path.length)}`',
+    'const now = (path: string) => `${to}${path.slice(from.length)}`',
+    'const path = to + entry.path.slice(from.length)',
+  ]
+  expect(counted.map(cuts)).toEqual([1, 1, 1])
+  expect(cuts('const to = rerooted(path, from, now)\nconst said = lead + line.slice(mark.length)')).toBe(0)
 })
 test('one tick, a wait on a state and ticks in a string are not', () => {
   expect(ticks(`${TICK}\nexpect(one).toBe(1)\nawait settle()`)).toBe(0)

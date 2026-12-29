@@ -5,7 +5,7 @@ import { log, pathKey } from '../../platform/src/api'
 import type { Core } from './core'
 import { deleted, intended, kindOfName } from './create'
 import { fileOfUpdates, holdsDocument, shapeOf, unixLines } from './kinds'
-import { folderOf, joined, type SpaceState } from './places'
+import { folderOf, joined, rerooted, type SpaceState } from './places'
 import type { Looks } from './root-disk'
 import type { EntryRow } from './store'
 import { Over, type Turn } from './turn'
@@ -34,8 +34,7 @@ export interface Done {
   to: string | null
   base: string | null
 }
-const movedTo = (path: string, from: string, to: string | null) =>
-  to === null ? null : [to, ...path.split('/').slice(from.split('/').length)].join('/')
+const movedTo = (path: string, from: string, to: string | null) => (to === null ? null : rerooted(path, from, to))
 export function after(early: Early, { from, to, had }: Act, key: Key): Early {
   const next: Record<string, Stood> = { ...early }
   const first = new Map(Object.keys(early).map((path) => [key(path), path]))

@@ -55,6 +55,11 @@ describe('a row renamed or moved before the disk answers', () => {
       '/N/a.md',
     ])
   })
+  test('a folder is found however its accents are written, and moves whole (lxorb/orden-issues#3329)', () => {
+    const [one, two] = ['/N/Cafe\u0301', '/N/Caf\u00e9']
+    const tree = folder('/N', [folder(one, [file(`${one}/inner.md`)])])
+    expect(shape(withMove(tree, two, '/N/Bar'))).toEqual(['/N/Bar', '/N/Bar/inner.md'])
+  })
   test('a folder takes its contents along, paths and all', () => {
     const moved = withMove(root(), '/N/Deep', '/N/Shallow')
     expect(shape(moved)).toEqual(['/N/a.md', '/N/c.md', '/N/Shallow', '/N/Shallow/inner.md'])

@@ -5,7 +5,17 @@ import { kindOfName, type CreateOp, type MetaPatch, type MkdirOp, type EntryKind
 import type { Core } from './core'
 import { holdsDocument, type Shape, shapeOf, unixLines } from './kinds'
 import { listedOnly } from './keeping'
-import { folderOf, hiddenPath, joined, nameOf, type Outboxed, type Queued, SEP, type SpaceState } from './places'
+import {
+  folderOf,
+  hiddenPath,
+  joined,
+  nameOf,
+  type Outboxed,
+  type Queued,
+  rerooted,
+  SEP,
+  type SpaceState,
+} from './places'
 import { UNPROVEN } from './arrived'
 import { foldedOut } from './ingest'
 import { staysHere, wroteNow } from './project'
@@ -318,7 +328,7 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
   if (from !== undefined) {
     for (const [one, at] of was) {
       const entry = space.entries.get(one)
-      if (entry) back.push({ entry, at: `${path}${at.slice(from.length)}` })
+      if (entry) back.push({ entry, at: rerooted(at, from, path) })
     }
     back.sort((a, b) => a.at.split(SEP).length - b.at.split(SEP).length)
   } else if (here(top)) {
