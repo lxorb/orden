@@ -1,6 +1,6 @@
 use orden_base::Held as _;
 use std::collections::HashMap;
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+use std::sync::mpsc::{sync_channel, Receiver, Sender, SyncSender};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -71,6 +71,38 @@ fn read(page: &Page, message: &Value) {
         one(method, session, &params);
     }
 }
+struct Said<V> {
+    view: V,
+    id: i64,
+    words: Vec<u8>,
+}
+static LINE: LazyLock<Sender<Said<Webview>>> =
+    LazyLock::new(|| orden_base::lane::lane(|said| handed_to_the_page(&said)));
+fn handed_to_the_page(said: &Said<Webview>) {
+    if let Err(error) = said.view.send_dev_tools_message(&said.words) {
+        let page = PAGES.held().get(said.view.label()).cloned();
+        let waiting = page.and_then(|page| page.waiting.held().remove(&said.id));
+        if let Some(waiting) = waiting {
+            let _ =
+                waiting.try_send(Err(format!("the page's agent could not be reached: {error}")));
+        }
+    }
+}
+fn said_in<V: Clone>(
+    line: &Sender<Said<V>>,
+    view: &V,
+    session: Option<&str>,
+    said: &[(&'static str, Value)],
+) {
+    for (method, params) in said {
+        let Ok(id) = allocate_devtools_message_id() else {
+            return;
+        };
+        let id = i64::from(id);
+        let words = asking(id, method, params, session).to_string().into_bytes();
+        let _ = line.send(Said { view: view.clone(), id, words });
+    }
+}
 fn waits(pages: &Pages, label: &str, page: &Arc<Page>, id: i64) -> Result<Waits, String> {
     let pages = pages.held();
     if !pages.get(label).is_some_and(|now| Arc::ptr_eq(now, page)) {
@@ -110,35 +142,24 @@ pub fn call(
             .map_err(|_| "the page's agent has answered all it will".to_string())?,
     );
     let waiting = waits(&PAGES, view.label(), &page, id)?;
-    let sent = view
-        .send_dev_tools_message(asking(id, method, params, session).to_string().as_bytes())
-        .map_err(|error| format!("the page's agent could not be reached: {error}"));
-    let outcome = sent.and_then(|()| {
-        if orden_base::lane::on_window_thread() {
-            orden_base::logs::say(
-                view.app_handle(),
-                "warn",
-                &format!("stall: {method} was asked on the window's thread, which answers it"),
-            );
-            return Err(format!("{method} cannot be answered on the window's thread"));
-        }
-        waiting.recv_timeout(patience).map_err(|_| format!("the page did not answer {method}"))?
-    });
+    let words = asking(id, method, params, session).to_string().into_bytes();
+    let _ = LINE.send(Said { view: view.clone(), id, words });
+    let outcome = if orden_base::lane::on_window_thread() {
+        orden_base::logs::say(
+            view.app_handle(),
+            "warn",
+            &format!("stall: {method} was asked on the window's thread, which answers it"),
+        );
+        Err(format!("{method} cannot be answered on the window's thread"))
+    } else {
+        let answered = waiting.recv_timeout(patience);
+        answered.unwrap_or_else(|_| Err(format!("the page did not answer {method}")))
+    };
     page.waiting.held().remove(&id);
     outcome
 }
 pub fn tell(view: &Webview, session: Option<&str>, said: Vec<(&'static str, Value)>) {
-    let view = view.clone();
-    let session = session.map(str::to_string);
-    orden_base::lane::aside(move || {
-        for (method, params) in said {
-            let Ok(id) = allocate_devtools_message_id() else {
-                return;
-            };
-            let message = asking(i64::from(id), method, &params, session.as_deref());
-            let _ = view.send_dev_tools_message(message.to_string().as_bytes());
-        }
-    });
+    said_in(&LINE, view, session, &said);
 }
 pub fn hear(
     view: &Webview,
@@ -164,7 +185,22 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use super::{answer, asking, forget, page_in, read, waits, Page, Pages};
+    use super::{answer, asking, forget, page_in, read, said_in, waits, Page, Pages, Said};
+
+    #[test]
+    fn what_a_page_is_told_reaches_it_in_the_order_it_was_said() {
+        let (arrived, heard) = channel();
+        let (all_said, waiting) = channel::<()>();
+        let line = orden_base::lane::lane(move |said: Said<u8>| {
+            let _ = waiting.recv();
+            arrived.send(said.view).unwrap();
+        });
+        for view in 0..20 {
+            said_in(&line, &view, None, &[("Input.dispatchDragEvent", json!({}))]);
+        }
+        drop((line, all_said));
+        assert_eq!(heard.iter().collect::<Vec<_>>(), (0..20).collect::<Vec<u8>>());
+    }
 
     #[test]
     fn a_page_closing_never_waits_for_another_being_registered() {
