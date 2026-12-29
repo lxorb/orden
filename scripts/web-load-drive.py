@@ -5,21 +5,21 @@ import socket
 import struct
 import sys
 import threading
-import time
-from native_app import Driven, Hand, box, middle, run, to_screen, waited
+from native_app import PRESS, Driven, Hand, box, middle, run, to_screen, waited
 
 PAGE = "<!doctype html><title>%s</title><h1>%s</h1>"
 HUNG = "<script>fetch('/go').then(() => { for (;;); })</script>"
 OPENS = "<script>onclick = () => window.open('/window', 'one', 'width=300,height=300')</script>"
 MOVES = "<script>history.pushState(null, '', '#there')</script>"
-STAYS = "<script>onbeforeunload = (event) => event.preventDefault()</script>"
+STAYS = "<script>onbeforeunload = (event) => event.preventDefault(); onclick = () => fetch('/pressed')</script>"
 LONG = b"HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: 90000\r\n\r\n"
 SLOW = 12.0
 QUICK = 15.0
 class Blocker:
     def __init__(self) -> None:
         self.mode: dict[str, str] = {}
-        self.go, self.window = threading.Event(), threading.Event()
+        self.go = threading.Event()
+        self.asked: set[str] = set()
         self.listener = socket.create_server(("127.0.0.1", 0), backlog=64)
         self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}/"
         threading.Thread(target=self.serve, daemon=True).start()
@@ -46,8 +46,7 @@ class Blocker:
             while one.recv(65536):
                 pass
             return False
-        if name == "window":
-            self.window.set()
+        self.asked.add(name)
         if name == "go":
             self.go.wait(60)
         if mode == "headers":
@@ -83,7 +82,6 @@ CASES = {
     "loop": ("loops", "loops", None, None),
 }
 SAID = "const load = orden.pages.of(%s).load; return load && ({ failed: load.why, slow: load.over ? 'slow, beside the page' : 'slow', shown: load.more ? 'shown' : 'shown, all of it' }[load.at] ?? load.at)"
-PRESS = "const one = [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === %s && one.checkVisibility({ visibilityProperty: true })); one?.click(); return !!one"
 def walk(app: Driven, _: argparse.Namespace) -> None:
     blocker = Blocker()
     app.start()
@@ -97,7 +95,7 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         if not ok:
             app.wrong.append(f"{what}: {said[0]} after {seconds:.0f} s, not {wanted}")
     def press(what: str, label: str) -> None:
-        if not app.until(PRESS % json.dumps(label), 5):
+        if app.until(f"return {PRESS}('button', {json.dumps(label)}) === true || null", 5) is not True:
             app.wrong.append(f"{what}: no button {label}")
     def fine(name: str, mode: str = "fine") -> str:
         blocker.mode[name] = mode
@@ -131,26 +129,24 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
             press(f"{name}, reload", "Try again")
             comes(f"{name}, tried again", tab, STANDS, QUICK)
     tab = fine("moves", "moves")
-    for what in ("step(%s, 'back')", "step(%s, 'forward')", f"go(%s, {json.dumps(blocker.url + 'moves#here')})"):
+    for what, end in (("step(%s, 'back')", "moves"), ("step(%s, 'forward')", "#there"), (f"go(%s, {json.dumps(blocker.url + 'moves#here')})", "#here")):
         app.eval(f"await orden.pages.{what % json.dumps(tab)}; return true")
-        time.sleep(1)
+        if not app.until(f"return (await orden.pages.whereIs({json.dumps(tab)}))?.url.endsWith({json.dumps(end)}) || null", 5):
+            app.wrong.append(f"within a page, {what}: the page did not move")
         comes(f"within a page, {what}", tab, STANDS, 3)
-    def click(tab: str) -> None:
+    def click(tab: str, asks: str) -> None:
         app.front()
         Hand().click(*to_screen(app)(*middle(box(app, tab))))
-        time.sleep(1)
+        if not waited(lambda: asks in blocker.asked, 10):
+            app.wrong.append(f"a click on the page did not ask for {asks}")
     tab = fine("stays", "stays")
-    click(tab)
+    click(tab, "pressed")
     app.eval(f"void orden.pages.step({json.dumps(tab)}, 'reload'); return true")
     press("a page that asks before it goes", "Stay")
-    time.sleep(1)
     comes("a page that stays", tab, STANDS, 3)
     tab = fine("opens", "opens")
     blocker.mode["window"] = "headers"
-    click(tab)
-    if not blocker.window.wait(10):
-        app.wrong.append("a click opened no window")
-    time.sleep(7)
+    click(tab, "window")
     comes("a page beside a window of its own that never fills", tab, STANDS, 0.5)
     tab = fine("hangs", "hangs")
     blocker.go.set()

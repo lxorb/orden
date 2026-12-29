@@ -73,19 +73,30 @@ pub enum Heard {
     Saves,
     Dies,
 }
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Page {
+    #[default]
+    Bare,
+    Old,
+    New,
+    Drawn,
+}
+#[derive(Default, PartialEq, Eq)]
+enum Met {
+    #[default]
+    Nothing,
+    File,
+    Fault,
+}
 #[derive(Default)]
-#[allow(clippy::struct_excessive_bools, reason = "each is one fact the engine tells")]
 pub struct Loading {
     turn: u32,
     going: String,
     asked: bool,
     busy: bool,
-    committed: bool,
-    painted: bool,
-    stands: bool,
     late: bool,
-    fails: bool,
-    saves: bool,
+    page: Page,
+    met: Met,
     end: Option<Load>,
     clock: Option<Sender<()>>,
 }
@@ -93,35 +104,40 @@ impl Loading {
     pub fn load(&self) -> Load {
         match &self.end {
             Some(end) => end.clone(),
-            None if self.painted => Load::Shown { more: self.busy },
-            None if self.late => Load::Slow { url: self.going.clone(), over: self.stands },
+            None if self.page == Page::Drawn => Load::Shown { more: self.busy },
+            None if self.late => {
+                Load::Slow { url: self.going.clone(), over: self.page == Page::Old }
+            }
             None => Load::Waiting,
         }
     }
     pub fn elsewhere(&self, here: Option<&Url>) -> Option<Url> {
-        if self.painted || self.committed {
-            return None;
+        let going = Url::parse(&self.going).ok();
+        match self.page {
+            Page::Bare => going,
+            Page::Old => going.filter(|going| Some(going) != here),
+            Page::New | Page::Drawn => None,
         }
-        Url::parse(&self.going).ok().filter(|going| !self.stands || Some(going) != here)
     }
     fn begins(&mut self, url: String) {
-        let pending = self.busy && !self.committed && !self.painted;
-        if pending && !self.asked && self.end.is_none() {
+        let page = match self.page {
+            Page::Bare | Page::New => Page::Bare,
+            Page::Old | Page::Drawn => Page::Old,
+        };
+        if self.busy && self.page == page && !self.asked && self.end.is_none() {
             self.going = url;
             return;
         }
-        let (turn, stands) = (self.turn + 1, self.stands);
-        *self = Self { turn, going: url, busy: true, stands, ..Self::default() };
+        *self = Self { turn: self.turn + 1, going: url, busy: true, page, ..Self::default() };
     }
     fn idle(&self) -> bool {
-        self.turn > 0 && !self.busy && !self.painted && self.end.is_none()
+        self.turn > 0 && !self.busy && self.page != Page::Drawn && self.end.is_none()
     }
     fn rests(&mut self, otherwise: Why) {
-        self.busy = false;
-        if self.committed || self.stands {
-            (self.painted, self.stands) = (true, true);
-        } else {
+        if self.page == Page::Bare {
             self.fail(otherwise);
+        } else {
+            (self.busy, self.page) = (false, Page::Drawn);
         }
     }
     fn fail(&mut self, why: Why) {
@@ -137,7 +153,7 @@ impl Loading {
         } else {
             (self.idle() && !idle).then_some((SAVES, Heard::Rests(self.turn)))
         };
-        if self.painted || self.end.is_some() {
+        if self.page == Page::Drawn || self.end.is_some() {
             self.clock = None;
         }
         let clock = next.map(|(wait, then)| {
@@ -154,34 +170,34 @@ impl Loading {
             Heard::Dies => self.end = Some(Load::Crashed),
             _ if self.end.is_some() => {}
             Heard::Late(turn) => self.late |= turn == self.turn,
-            Heard::Stops if self.painted || self.stands => self.rests(Why::Stopped),
-            Heard::Stops => self.fail(Why::Stopped),
+            Heard::Stops if self.page == Page::New => self.fail(Why::Stopped),
+            Heard::Stops => self.rests(Why::Stopped),
             _ if self.turn == 0 => {}
             Heard::Busy(true) => self.busy = true,
-            Heard::Busy(false) if self.fails => {}
-            Heard::Busy(false) if self.committed || self.stands => self.rests(Why::Empty),
-            Heard::Busy(false) => self.busy = false,
+            Heard::Busy(false) if self.met == Met::Fault => {}
+            Heard::Busy(false) if self.page == Page::Bare => self.busy = false,
+            Heard::Busy(false) => self.rests(Why::Empty),
             Heard::Rests(turn) if turn == self.turn && self.idle() => {
-                self.rests(if self.saves { Why::Download } else { Why::Empty });
+                self.rests(if self.met == Met::File { Why::Download } else { Why::Empty });
             }
             Heard::Commits => {
-                if self.committed {
+                if matches!(self.page, Page::New | Page::Drawn) {
                     self.busy = false;
                     self.begins(String::new());
                 }
-                if self.stands {
+                if self.page == Page::Old {
                     (self.turn, self.late) = (self.turn + 1, false);
                 }
-                (self.committed, self.stands) = (true, false);
+                self.page = Page::New;
             }
-            Heard::Paints => {
-                self.stands = true;
-                self.painted |= self.committed;
+            Heard::Paints if self.page == Page::Bare => self.page = Page::Old,
+            Heard::Paints if self.page == Page::New => self.page = Page::Drawn,
+            Heard::Fails => self.met = Met::Fault,
+            Heard::Lost { url, why } if self.met == Met::Fault => {
+                self.end = Some(Load::Failed { url, why });
             }
-            Heard::Fails => self.fails = true,
-            Heard::Lost { url, why } if self.fails => self.end = Some(Load::Failed { url, why }),
-            Heard::Saves => self.saves = true,
-            Heard::Built | Heard::Rests(_) | Heard::Lost { .. } => {}
+            Heard::Saves => self.met = Met::File,
+            Heard::Built | Heard::Rests(_) | Heard::Lost { .. } | Heard::Paints => {}
         }
     }
 }
