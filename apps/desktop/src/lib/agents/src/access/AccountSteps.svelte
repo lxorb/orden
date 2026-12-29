@@ -33,7 +33,7 @@
       <ol class="steps orden-plain-list">
         <li>
           <p>In Claude, open Settings → Connectors and click Add custom connector.</p>
-          <button class="link" onclick={() => void openExternal(CLAUDE_CONNECTORS)}
+          <button class="orden-text is-link go" onclick={() => void openExternal(CLAUDE_CONNECTORS)}
             >Open Claude’s connectors<Outward /></button
           >
         </li>
@@ -55,7 +55,9 @@
       <ol class="steps orden-plain-list">
         <li>
           <p>In ChatGPT, open Settings → Plugins and click the plus button.</p>
-          <button class="link" onclick={() => void openExternal(CHATGPT_PLUGINS)}> Open ChatGPT’s plugins </button>
+          <button class="orden-text is-link go" onclick={() => void openExternal(CHATGPT_PLUGINS)}>
+            Open ChatGPT’s plugins
+          </button>
           <p class="hint">
             No Plugins section or no plus button? Turn on Developer mode first, under Settings → Security and login.
           </p>
@@ -169,26 +171,12 @@
     color: var(--text);
     line-height: 22px;
   }
-  .link {
-    display: block;
+  .go {
     align-self: flex-start;
-    padding-block: 0;
-    padding-inline-start: 0;
-    border: none;
-    background: none;
-    color: var(--accent);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    text-align: start;
-    cursor: default;
-    transition: color var(--dur-fast) var(--ease-out);
   }
-  @media (hover: hover) {
-    .link:hover {
-      color: var(--accent-hover);
-    }
-  }
-  .link:focus-visible {
+  .go:focus-visible {
     outline-offset: 2px;
     border-radius: var(--radius-sm);
   }

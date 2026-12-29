@@ -219,7 +219,7 @@
       {#if !ready}
         <p class="empty-text">
           Add an AI provider in Settings first.
-          <button class="orden-text link" onclick={() => settingsWindow().show('ai')}>Settings › AI</button>
+          <button class="orden-text is-link" onclick={() => settingsWindow().show('ai')}>Settings › AI</button>
         </p>
       {/if}
       {#if parent}
@@ -459,10 +459,6 @@
     .down:hover {
       color: var(--text-strong);
     }
-  }
-  .link {
-    color: var(--accent);
-    text-underline-offset: auto;
   }
   .empty-text,
   .wrong {

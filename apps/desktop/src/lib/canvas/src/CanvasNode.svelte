@@ -277,7 +277,7 @@
 {/snippet}
 
 <div
-  class="node"
+  class="node orden-unfollowed"
   class:picked
   class:dimmed
   class:group={node.type === 'group'}

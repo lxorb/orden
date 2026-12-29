@@ -31,7 +31,7 @@
       />
     {/each}
     {#if shown.length < IDENTITY_FIELDS[group].length}
-      <button type="button" class="more" onclick={() => (opened[group] = true)}> Add more </button>
+      <button type="button" class="orden-text is-link more" onclick={() => (opened[group] = true)}>Add more</button>
     {/if}
   </EditCard>
 {/each}
@@ -42,13 +42,8 @@
   .more {
     min-height: var(--row-height);
     padding: var(--space-2) var(--space-3);
-    border: none;
-    background: none;
-    color: var(--accent);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
-    text-align: start;
-    cursor: default;
   }
 </style>

@@ -100,16 +100,12 @@
   .words:global(:is(#write, .orden-write)) > :global(:is(h1, h2, h3, h4, h5, h6):first-child) {
     margin-top: 0;
   }
-  .words:global(:is(#write, .orden-write)) :global(a) {
-    cursor: default;
-  }
   .words :global(img) {
     max-height: 400px;
     object-fit: contain;
     cursor: pointer;
   }
   .words :global(.chat-path) {
-    cursor: pointer;
     text-decoration: underline dotted;
     text-decoration-color: var(--muted);
     text-underline-offset: 0.2em;

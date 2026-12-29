@@ -128,6 +128,23 @@ const FORBIDDEN: { law: string; example: string; wrong: (rule: Rule) => boolean 
       !sheet.name.endsWith('/Titlebar.svelte') &&
       (svelte(sheet.name) || /\/(?:base|document|editor|tokens)\.css$/.test(sheet.name)),
   },
+  {
+    law: 'the pointer over a link is said in base.css alone, and nothing speaks louder than it',
+    example: '<style>.words :global(a) { cursor: default; }</style>',
+    wrong: ({ body, selector, sheet }) =>
+      !sheet.name.endsWith('/base.css') &&
+      (/cursor:[^;]*!important/.test(body) ||
+        (/(?:^|[\s;])cursor:/.test(body) &&
+          /(?:^|[\s>+~,(])a(?![\w-])|\.(?:is|orden)-link\b|\.orden-text\b/.test(selector))),
+  },
+  {
+    law: 'words in the accent with nothing behind them are pressed as a link of the kit, orden-text is-link',
+    example: '<style>.more { background: none; border: 0; color: var(--accent); }</style>',
+    wrong: ({ body, sheet }) =>
+      svelte(sheet.name) &&
+      /(?:^|[\s;])background:\s*(?:none|transparent)\s*;/.test(body) &&
+      /(?:^|[\s;])color:\s*var\(--accent\)/.test(body),
+  },
 ]
 test.each(FORBIDDEN)('$law', ({ example, wrong }) => {
   expect(rulesOf(component('lib/somewhere/src/Part.svelte', example)).some(wrong)).toBe(true)

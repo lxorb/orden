@@ -59,6 +59,8 @@ function control(element: Element): boolean {
   return role === null ? CONTROLS.includes(element.name) : CONTROL_ROLES.test(role)
 }
 
+const FOLLOWS = /"name":"(?:openExternal|openOutside|openHref|openNote|openRelative|followHref|followNote|followLink)"/
+const WEARS_LINK = /^(?:is-link|orden-(?:text|button|chip|glyph|row|action|setting))$/
 const LAWS: { law: string; example: string; wrong: (one: Placed, style: string) => boolean }[] = [
   {
     law: 'no control holds another, which a screen reader cannot reach and a press reaches twice',
@@ -105,6 +107,15 @@ const LAWS: { law: string; example: string; wrong: (one: Placed, style: string) 
       has(element, 'onclick') &&
       element.name !== 'button' &&
       !classes(element).includes('pressable'),
+  },
+  {
+    law: 'what follows a link on a press is an address, is-link, or a control of the kit, so it has the hand or the light',
+    example: '<button class="go" onclick={() => openExternal(HELP)}>Help</button>',
+    wrong: ({ element }) =>
+      element.type === 'RegularElement' &&
+      FOLLOWS.test(JSON.stringify(attribute(element, 'onclick')?.value ?? '')) &&
+      !(element.name === 'a' && has(element, 'href')) &&
+      !classes(element).some((name) => WEARS_LINK.test(name)),
   },
   {
     law: 'a button floating over a view carries data-float, so every drive shot checks it covers no control',

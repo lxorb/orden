@@ -139,9 +139,6 @@
 .orden-link:hover {
   text-decoration-color: var(--accent);
 }
-.cm-content.orden-modifier .orden-link {
-  cursor: pointer;
-}
 .orden-link-missing,
 .orden-link-missing * {
   color: var(--muted-strong);
@@ -196,9 +193,6 @@
   from {
     background: color-mix(in srgb, var(--tag) 14%, transparent);
   }
-}
-.cm-content.orden-modifier .tag[title] {
-  cursor: pointer;
 }
 .orden-underline {
   text-decoration: underline;
@@ -633,12 +627,6 @@
 }
 #write .orden-table a.is-archived:hover {
   opacity: 1;
-}
-#write .orden-table :is(a, .footnote-ref) {
-  cursor: inherit;
-}
-#write.orden-modifier .orden-table a[title] {
-  cursor: pointer;
 }
 .orden-table del {
   color: var(--muted);
@@ -1211,9 +1199,6 @@
 .cm-line.orden-footnote {
   font-size: 0.9em;
   color: var(--muted-strong);
-}
-.orden-footnote-number {
-  cursor: pointer;
 }
 .orden-note-preview.orden-footnote-preview {
   width: min(24rem, 78vw);
@@ -2022,9 +2007,6 @@
   white-space: normal;
   cursor: default;
   animation: settle-in var(--dur-base) var(--ease-out);
-}
-#write .embed-play {
-  cursor: default;
 }
 .cm-tooltip.cm-tooltip-hover:has(.orden-note-preview) {
   border: none;

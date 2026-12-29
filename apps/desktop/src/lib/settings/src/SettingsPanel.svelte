@@ -797,10 +797,10 @@
               {#each clash.ids as id (id)}
                 <span class="orden-named"
                   >{BY_ID.get(id)?.label() ?? id}
-                  <button class="link" onclick={() => rebind.listen(id)}
+                  <button class="orden-text is-link" onclick={() => rebind.listen(id)}
                     >{rebind.listening === id ? 'Press a key…' : 'Change key'}</button
                   >{#if shortcuts.changed(id)}
-                    <button class="link" onclick={() => rebind.reset(id)}>Reset</button>{/if}</span
+                    <button class="orden-text is-link" onclick={() => rebind.reset(id)}>Reset</button>{/if}</span
                 >
                 {#if rebind.turnedDown?.id === id}<small class="warn">{rebind.turnedDown.reason}</small>{/if}
               {/each}
@@ -884,7 +884,7 @@
                 {#if warning}<small class="caution">{warning}</small>{/if}
                 {#if reach}<small class="reach"
                     >{reach.text}{#if reach.change}
-                      <button class="link" onclick={() => globalKeys.change()}>Change</button>{/if}</small
+                      <button class="orden-text is-link" onclick={() => globalKeys.change()}>Change</button>{/if}</small
                   >{/if}
                 {#if rebind.turnedDown?.id === entry.id}<small class="warn">{rebind.turnedDown.reason}</small>{/if}
               </span>
@@ -1355,15 +1355,7 @@
   .conflicts :global(.shortcut) {
     gap: var(--space-3);
   }
-  .name .link {
-    padding: 0;
-    border: none;
-    background: none;
-    font: inherit;
-    color: var(--accent);
-    cursor: default;
-  }
-  .conflicts .name .link {
+  .conflicts .is-link {
     margin-inline-start: var(--space-2);
     font-size: var(--text-xs);
   }

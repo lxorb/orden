@@ -44,7 +44,7 @@ export class TocWidget extends OrdenWidget {
     const nav = element('nav', 'orden-toc')
     const top = this.entries.reduce((least, entry) => Math.min(least, entry.level), Infinity)
     for (const [index, entry] of this.entries.entries()) {
-      const link = element('a', '', { href: '#' }, entry.text)
+      const link = element('a', 'is-link', { href: '#' }, entry.text)
       link.style.paddingLeft = `${(entry.level - top) * 1.1}em`
       link.addEventListener('mousedown', (event) => {
         event.preventDefault()

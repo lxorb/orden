@@ -57,7 +57,7 @@ def keys(page) -> None:
     empty = page.locator(".ask .empty-text")
     empty.wait_for()
     check("Settings" in empty.inner_text() and not page.locator(FIELD).count(), f"with no provider the panel says {empty.inner_text()!r}")
-    page.locator(".ask .empty-text .link").click()
+    page.locator(".ask .empty-text button").click()
     wait_for(page, "window.ordenApp.settings.open && window.ordenApp.settings.section === 'ai'", "the way to Settings > AI")
 
 

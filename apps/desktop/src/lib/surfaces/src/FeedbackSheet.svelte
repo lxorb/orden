@@ -209,7 +209,7 @@
 
       <div class="row">
         {#if feedback.past.length}
-          <button type="button" class="see" onclick={() => (looking = true)}>See past requests</button>
+          <button type="button" class="orden-text see" onclick={() => (looking = true)}>See past requests</button>
         {/if}
         <button
           type="button"
@@ -257,15 +257,10 @@
   }
   .see {
     margin-inline-end: auto;
-    padding: 0;
-    border: none;
-    background: none;
     color: var(--muted-strong);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     text-decoration: underline;
-    text-underline-offset: 2px;
-    cursor: pointer;
   }
   @media (hover: hover) {
     .see:hover {

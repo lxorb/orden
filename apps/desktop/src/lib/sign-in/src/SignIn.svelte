@@ -74,7 +74,7 @@
       <p class="muted">Code sent to <strong>{form.email}</strong></p>
       <CodeEntry bind:this={codeEntry} onaccepted={accepted} />
       <button
-        class="link"
+        class="orden-text is-link resend"
         type="button"
         disabled={form.resend.left > 0 || form.busy}
         onclick={() => form.requestCode()}
@@ -131,19 +131,13 @@
   .muted strong {
     color: var(--text);
   }
-  .link {
-    border: 0;
-    background: none;
-    color: var(--accent);
-    font: inherit;
+  .resend {
     font-size: 14px;
-    cursor: pointer;
     min-height: 48px;
     padding-inline: var(--space-3);
   }
-  .link:disabled {
+  .resend:disabled {
     color: var(--muted);
-    cursor: default;
   }
   .tick {
     width: 40px;

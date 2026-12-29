@@ -303,7 +303,7 @@
         >
       {/if}
       {#if viewport.touch}
-        <button type="button" class="give" onclick={dismiss}>Cancel</button>
+        <button type="button" class="orden-text is-link give" onclick={dismiss}>Cancel</button>
       {/if}
     </div>
 
@@ -426,9 +426,6 @@
     flex: none;
     min-height: var(--touch-row);
     padding: 0 var(--touch-pad);
-    border: none;
-    background: none;
-    color: var(--accent);
     font-family: var(--font-ui);
     font-size: var(--touch-text);
   }

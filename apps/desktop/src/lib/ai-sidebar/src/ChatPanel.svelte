@@ -123,7 +123,7 @@
     })
     const body = root?.closest('[data-panel]')
     if (body && body === document.activeElement) {
-      root?.querySelector<HTMLElement>(ready ? 'textarea' : '.empty-text .link')?.focus()
+      root?.querySelector<HTMLElement>(ready ? 'textarea' : '.empty-text button')?.focus()
     }
     return () => {
       unheard()

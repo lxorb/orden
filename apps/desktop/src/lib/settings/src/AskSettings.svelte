@@ -75,7 +75,7 @@
   {:else if unready}
     <p class="note orden-quiet" transition:slide={{ duration: dur(140) }}>
       Add an AI provider first.
-      <button class="link" onclick={() => ongo('ai', '')}>Settings › AI</button>
+      <button class="orden-text is-link" onclick={() => ongo('ai', '')}>Settings › AI</button>
     </p>
   {/if}
   {#if trouble}
@@ -131,14 +131,6 @@
   }
   .note.bad {
     color: var(--danger);
-  }
-  .link {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--accent);
-    font: inherit;
-    cursor: default;
   }
   .answer {
     display: flex;

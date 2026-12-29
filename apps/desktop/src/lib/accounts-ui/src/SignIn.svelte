@@ -87,7 +87,7 @@
         <div class="boxes"><CodeEntry bind:this={codeEntry} onaccepted={accepted} /></div>
 
         <button
-          class="link"
+          class="orden-text resend"
           type="button"
           disabled={form.resend.left > 0 || form.busy}
           onclick={() => form.requestCode()}
@@ -152,21 +152,18 @@
     display: flex;
     justify-content: center;
   }
-  .link {
+  .resend {
     display: block;
     margin: var(--space-4) auto 0;
     padding: var(--space-1) var(--space-2);
-    border: none;
     border-radius: var(--radius-row);
-    background: none;
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     font-weight: var(--weight-row);
-    cursor: default;
     transition: color var(--dur-fast) var(--ease-out);
   }
-  .link:hover:not(:disabled) {
+  .resend:hover:not(:disabled) {
     color: var(--accent);
   }
   .error {

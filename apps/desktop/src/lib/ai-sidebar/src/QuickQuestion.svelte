@@ -156,7 +156,7 @@
     <p class="empty-text">
       Add an AI provider in Settings first.
       <button
-        class="orden-text link"
+        class="orden-text is-link"
         data-lands
         onclick={() => {
           quick.close()
@@ -359,10 +359,6 @@
   }
   .act svg {
     stroke-width: 1.3;
-  }
-  .link {
-    color: var(--accent);
-    text-underline-offset: auto;
   }
   .empty-text,
   .wrong {

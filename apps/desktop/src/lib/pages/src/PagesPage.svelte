@@ -189,6 +189,7 @@
     <span
       class="link"
       class:live={following}
+      class:is-link={following}
       data-url={link.url}
       data-paper={link.paper}
       title={link.url ?? `Page ${String(link.paper)}`}
@@ -298,7 +299,6 @@
   }
   .link.live {
     pointer-events: auto;
-    cursor: pointer;
   }
   @media (hover: hover) {
     .link.live:hover {

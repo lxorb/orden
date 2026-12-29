@@ -73,11 +73,11 @@ describe('a setting', () => {
     expect(own).toEqual([])
   })
 })
-const SHARED = /\b(orden-chip|orden-button|orden-action|orden-glyph|orden-tag|orden-row|orden-setting)\b/
+const SHARED = /\b(orden-chip|orden-button|orden-action|orden-glyph|orden-tag|orden-text|orden-row|orden-setting)\b/
 const OWN: Record<string, RegExp> = {
   'ui-controls/src/Swatches.svelte': /class="swatch/,
-  'settings/src/SettingsPanel.svelte': /class="(thumb|key|link)"/,
-  'settings/src/AskSettings.svelte': /class="(row|link)"/,
+  'settings/src/SettingsPanel.svelte': /class="(thumb|key)"/,
+  'settings/src/AskSettings.svelte': /class="row"/,
   '*': /role="(radio|tab)"/,
   'web-tab/src/ExtensionRows.svelte': /class="name"/,
   'accounts-ui/src/MemberRows.svelte': /class="name more"/,

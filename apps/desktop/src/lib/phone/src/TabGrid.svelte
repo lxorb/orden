@@ -108,7 +108,7 @@
       <svg viewBox="0 0 24 24"><path d={PLUS_MARK} /></svg>
     </button>
     <span class="count">{count}</span>
-    <button class="done" onclick={onclose}>Done</button>
+    <button class="orden-text is-link done" onclick={onclose}>Done</button>
   </div>
 </div>
 
@@ -257,10 +257,6 @@
     min-width: var(--touch-target);
     min-height: var(--touch-target);
     padding: 0 var(--space-2);
-    border: none;
-    background: none;
-    color: var(--accent);
-    font: inherit;
     font-weight: var(--weight-strong);
     -webkit-tap-highlight-color: transparent;
   }

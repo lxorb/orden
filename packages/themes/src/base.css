@@ -134,7 +134,6 @@ button {
 :root[data-pointer='hand']
   :is(
     button,
-    a[href],
     select,
     summary,
     label:has(> input[type='checkbox']),
@@ -150,6 +149,19 @@ button {
     .orden-row
   ):not(:disabled, [aria-disabled='true']) {
   cursor: pointer;
+}
+:is(.cm-content, .orden-unfollowed) a[href] {
+  cursor: inherit;
+}
+:is(
+  .orden-text,
+  .is-link,
+  .embed-play,
+  .orden-table .footnote-ref,
+  a[href]:not(:is(.cm-content, .orden-unfollowed) a)
+):not(:disabled, [aria-disabled='true']),
+.cm-content:is(.orden-modifier, [aria-readonly='true']) :is(.orden-link, .tag[title], a[href]:not(.tag)) {
+  cursor: pointer !important;
 }
 :where(button, a[href], input, select, textarea, summary, [tabindex], [contenteditable]):focus-visible {
   outline: var(--focus-ring);
@@ -225,8 +237,10 @@ button {
   color: inherit;
   font: inherit;
   text-align: start;
-  cursor: default;
   text-underline-offset: 2px;
+}
+.orden-text:where(.is-link) {
+  color: var(--accent);
 }
 @media (hover: hover) {
   .orden-text:hover:not(:disabled) {

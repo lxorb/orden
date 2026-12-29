@@ -143,7 +143,7 @@
   </span>
 {:else if styled?.href}
   <a
-    class="shown link orden-one-line"
+    class="shown link is-link orden-one-line"
     href={styled.href}
     onclick={(event) => {
       event.preventDefault()

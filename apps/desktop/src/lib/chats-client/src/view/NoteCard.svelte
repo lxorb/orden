@@ -26,7 +26,7 @@
 </script>
 
 {#if path}
-  <button type="button" class="card" onclick={() => path && host().openNote(path)}>
+  <button type="button" class="card is-link" onclick={() => path && host().openNote(path)}>
     {#if Mark}<Mark {path} />{/if}
     <span class="words">
       <span class="head">
@@ -55,7 +55,6 @@
     color: var(--text);
     font: inherit;
     text-align: start;
-    cursor: pointer;
     transition: background var(--dur-fast) var(--ease-out);
   }
   .card:hover {

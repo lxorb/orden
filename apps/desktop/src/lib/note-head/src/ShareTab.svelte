@@ -80,7 +80,7 @@
     <p class="wrong">
       {share.error}
       {#if !share.who}
-        <button class="again" type="button" onclick={look} disabled={share.busy}>Try again</button>
+        <button class="orden-text is-link again" type="button" onclick={look} disabled={share.busy}>Try again</button>
       {/if}
     </p>
   {/if}
@@ -88,7 +88,9 @@
   <MemberRows store={share} manages />
   {#each who?.inherited ?? [] as { via, members, link } (via.id)}
     <div class="via">
-      <button class="via-head" type="button" onclick={() => openVia(via.id)}>via {shownName(nameOf(via.path))}</button>
+      <button class="orden-text via-head" type="button" onclick={() => openVia(via.id)}
+        >via {shownName(nameOf(via.path))}</button
+      >
       {#each members as person, at (at)}
         {@render given(person.name ?? person.email ?? '', person.role)}
       {/each}
@@ -116,13 +118,10 @@
   .via-head {
     align-self: flex-start;
     padding: 2px 0;
-    border: none;
-    background: none;
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
-    cursor: default;
   }
   @media (hover: hover) {
     .via-head:hover {
@@ -156,13 +155,7 @@
   }
   .again {
     margin-inline-start: var(--space-1);
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--accent);
-    font: inherit;
     font-weight: var(--weight-strong);
-    cursor: default;
   }
   .label {
     margin: var(--space-3) 0 var(--space-1);

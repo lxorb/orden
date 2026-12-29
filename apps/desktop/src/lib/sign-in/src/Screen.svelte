@@ -38,7 +38,7 @@
   <div class="laid">
     <div class="top">
       {#if back}
-        <button class="back" type="button" onclick={back}>
+        <button class="orden-text is-link back" type="button" onclick={back}>
           <svg class="orden-stroked" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           Back
         </button>
@@ -97,11 +97,6 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    border: 0;
-    background: none;
-    cursor: pointer;
-    color: var(--accent);
-    font: inherit;
     font-size: var(--text-base);
     min-height: 48px;
     margin-block: -6px;

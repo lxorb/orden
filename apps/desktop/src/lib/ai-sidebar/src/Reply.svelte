@@ -122,20 +122,20 @@
     >
       {noticeWords(block.notice)}
       {#if block.notice.code === 'error' && last && !live}
-        <button class="orden-text link" onclick={() => chat.retry()}>Ask again</button>
+        <button class="orden-text is-link" onclick={() => chat.retry()}>Ask again</button>
         {#if reset?.waiting}
           Continues at {when(reset.until, 'medium')}
-          <button class="orden-text link" onclick={() => chat.waitForReset(false)}>Cancel</button>
+          <button class="orden-text is-link" onclick={() => chat.waitForReset(false)}>Cancel</button>
         {:else if reset}
-          <button class="orden-text link" onclick={() => chat.waitForReset(true)}>
+          <button class="orden-text is-link" onclick={() => chat.waitForReset(true)}>
             Continue when the limit resets
           </button>
         {/if}
         {#if reset}
           {#each others as one (one.id)}
-            <button class="orden-text link" onclick={() => chat.retryWith(one.id)}>Ask {one.name}</button>
+            <button class="orden-text is-link" onclick={() => chat.retryWith(one.id)}>Ask {one.name}</button>
           {:else}
-            <button class="orden-text link" onclick={() => settingsWindow().show('ai')}>Add a provider</button>
+            <button class="orden-text is-link" onclick={() => settingsWindow().show('ai')}>Add a provider</button>
           {/each}
         {/if}
       {/if}
@@ -176,8 +176,10 @@
   {#if cited.length}
     <div class="sources">
       {#each cited as one (one.path)}
-        <button class="source orden-one-line" title={shownPath(one.path)} onclick={(event) => void openAt(one, event)}
-          >{one.name}</button
+        <button
+          class="source is-link orden-one-line"
+          title={shownPath(one.path)}
+          onclick={(event) => void openAt(one, event)}>{one.name}</button
         >
       {/each}
     </div>
@@ -283,9 +285,7 @@
   :global([data-touch]) .acts {
     opacity: 1;
   }
-  .link {
+  .notice .is-link {
     margin-inline-start: var(--space-1);
-    color: var(--accent);
-    text-underline-offset: auto;
   }
 </style>

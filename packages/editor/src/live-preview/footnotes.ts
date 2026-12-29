@@ -92,7 +92,7 @@ export function followFootnote(view: EditorView, part: FootnotePart): boolean {
 function revealed(state: EditorState, part: FootnotePart): boolean {
   return overlaps(state, part.from, part.to)
 }
-const numberMark = Decoration.mark({ class: 'orden-footnote-number' })
+const numberMark = Decoration.mark({ class: 'orden-footnote-number is-link' })
 const footnoteNumbers = drawnAsRead(({ visible, tree }) => {
   const builder = new RangeSetBuilder<Decoration>()
   for (const { from, to } of visible) {

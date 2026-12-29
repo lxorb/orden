@@ -79,7 +79,10 @@
   {#if actions.length}
     <div class="actions">
       {#each actions as action (action.label)}
-        <button class="undo {action.look ?? 'strong'}" onclick={action.run}>{action.label}</button>
+        {@const look = action.look ?? 'strong'}
+        <button class="undo {look}" class:is-link={look === 'strong' || look === 'link'} onclick={action.run}
+          >{action.label}</button
+        >
       {/each}
     </div>
   {/if}
