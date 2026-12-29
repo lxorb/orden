@@ -80,7 +80,7 @@ def heron() -> None:
 def kept() -> Any:
     return PHONE.page.evaluate(f"[{WS}.active?.path ?? null, {WS}.active?.doc?.length ?? null]")
 def asks() -> None:
-    PHONE.page.evaluate("void window.ordenApp.prompt.ask({ title: 'Name this', value: 'wren' })")
+    PHONE.page.evaluate("void window.ordenApp.prompt.ask('app', { title: 'Name this', value: 'wren' })")
     PHONE.page.shows(PROMPT, "the prompt sheet")
 def server_notes() -> dict[str, str]:
     return Server(SEEDED["token"], SEEDED["space"]).files()

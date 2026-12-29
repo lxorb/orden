@@ -48,7 +48,7 @@ HOLD = """
 }
 """
 ASKED = """
-() => void window.ordenApp.prompt.chooseTicking({
+() => void window.ordenApp.prompt.chooseTicking('app', {
   title: 'Ctrl+N in a terminal',
   options: [{ id: 'shell', label: 'Terminal' }, { id: 'app', label: 'Scratchpad', primary: true }],
   tick: 'Always ask',
