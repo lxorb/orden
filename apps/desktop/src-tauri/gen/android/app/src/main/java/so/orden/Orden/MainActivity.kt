@@ -79,8 +79,6 @@ class MainActivity : TauriActivity() {
 
   }
 
-  override val handleBackNavigation = true
-
   @Volatile private var edges = "{\"top\":0,\"right\":0,\"bottom\":0,\"left\":0,\"keyboard\":0,\"height\":0}"
 
   @Volatile private var command = ""
@@ -153,12 +151,11 @@ class MainActivity : TauriActivity() {
   }
 
   @Deprecated("Deprecated in Java")
+  @Suppress("MissingSuperCall")
   override fun onBackPressed() {
-    if (onBackPressedDispatcher.hasEnabledCallbacks()) {
-      @Suppress("DEPRECATION") super.onBackPressed()
-    } else {
-      moveTaskToBack(true)
-    }
+    val webView = page
+    if (webView == null) moveTaskToBack(true)
+    else webView.evaluateJavascript("window.__ordenBack?.()") { closed -> if (closed != "true") moveTaskToBack(true) }
   }
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean = penned(event) { super.dispatchTouchEvent(it) }

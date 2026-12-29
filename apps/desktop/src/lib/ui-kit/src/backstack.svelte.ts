@@ -1,6 +1,6 @@
 import { providePort, type Source, type Unlocked, whenPortProvided } from '@orden/contracts'
 import { flushSync, untrack } from 'svelte'
-import { heldWhileShown, log } from '../../platform/src/api'
+import { answer, heldWhileShown, isMobile, log } from '../../platform/src/api'
 import { type Holds, nextPlace, nowhere, type Opener, overlays, placed } from './overlays'
 import { leaveField } from './portal'
 import { viewport } from './viewport.svelte'
@@ -37,7 +37,7 @@ class BackStack {
     }
   }
   private grow() {
-    while (!this.moving && this.at < this.layers.length) history.pushState({ ordenDepth: ++this.at }, '')
+    while (!isMobile && !this.moving && this.at < this.layers.length) history.pushState({ ordenDepth: ++this.at }, '')
   }
   private later() {
     if (this.queued) return
@@ -64,16 +64,25 @@ class BackStack {
       landed(() => this.grow()),
     )
   }
+  private back(steps: number): boolean {
+    dropLeaving()
+    const gone = this.layers.splice(-steps).reverse()
+    closeAll(gone.map((one) => one.close))
+    return gone.length > 0
+  }
   private listen() {
     if (this.listening) return
     this.listening = true
+    if (isMobile) {
+      answer('__ordenBack', () => this.back(1))
+      return
+    }
     this.at = depthOf(history.state)
     window.addEventListener('popstate', () => {
       if (this.moving) return
-      dropLeaving()
       const left = this.at - depthOf(history.state)
       this.at -= left
-      if (left > 0) for (const one of this.layers.splice(-left).reverse()) one.close()
+      if (left > 0) this.back(left)
       this.settle()
     })
   }
