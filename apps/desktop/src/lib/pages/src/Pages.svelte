@@ -392,6 +392,7 @@
   }
   function onpointerdown(event: PointerEvent) {
     const { target } = event
+    scrolls = null
     if (target instanceof Element && target.closest('.orden-scrollbar')) return
     onscroll()
     if (!pointing.down(event)) return
@@ -494,8 +495,9 @@
     if (!glass || !height) return
     const behavior = store.glides && !stillness() ? 'smooth' : 'instant'
     store.glides = false
-    if (!stands({ left, top }, { left: glass.scrollLeft, top: glass.scrollTop }))
-      glass.scrollTo({ left, top, behavior })
+    if (stands({ left, top }, { left: glass.scrollLeft, top: glass.scrollTop })) return
+    scrolls = null
+    glass.scrollTo({ left, top, behavior })
   })
   let scrolls: typeof camera | null = null
   function onscroll() {
@@ -528,10 +530,10 @@
     pinched = at && !gesture ? { point: pointing.planeAt(at), apart: at.apart, scale: camera.scale } : null
   }
   function ontouchmove(event: TouchEvent) {
-    if (event.cancelable && gesture?.kind !== 'pan') event.preventDefault()
+    if (event.cancelable && !(gesture?.kind === 'pan' && pointing.scrolled)) event.preventDefault()
+    if (!pans) pinched = null
     const at = between(event)
     if (!pinched || !at || gesture || pinching()) return
-    scrolls = null
     store.pinch(pinched.point, pointing.screenAt(at), (pinched.scale * at.apart) / pinched.apart)
   }
   $effect(() => {
