@@ -22,13 +22,17 @@ on:
         description: How many times the tab switch drive makes each switch
         required: false
         default: '3'
+      fresh:
+        description: How many times Ctrl+Tab is made as the first switch of a window loaded anew
+        required: false
+        default: '0'
       tabs_only:
         description: Time only the tab switches, not the overview
         type: boolean
         default: false
 
 concurrency:
-  group: overview-perf-${{ github.ref }}-${{ inputs.run }}-${{ inputs.limits }}-${{ inputs.burden }}-${{ inputs.platforms }}-${{ inputs.rounds }}-${{ inputs.tabs_only }}
+  group: overview-perf-${{ github.ref }}-${{ inputs.run }}-${{ inputs.limits }}-${{ inputs.burden }}-${{ inputs.platforms }}-${{ inputs.rounds }}-${{ inputs.fresh }}-${{ inputs.tabs_only }}
   cancel-in-progress: true
 
 permissions:
@@ -66,6 +70,7 @@ jobs:
       BURDEN: ${{ inputs.burden || '0' }}
       WANTED: ${{ inputs.platforms == 'all' || contains(inputs.platforms, matrix.label) }}
       ROUNDS: ${{ inputs.rounds || '3' }}
+      FRESH: ${{ inputs.fresh || '0' }}
       TAB_FIRST_MS: ${{ matrix.tab_first_ms }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -143,7 +148,7 @@ jobs:
         if: ${{ !cancelled() && env.WANTED == 'true' && env.EXE != '' }}
         run: |
           python scripts/tab-switch-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out out/tabs \
-            --rounds "$ROUNDS" --fail-over "$TAB_FIRST_MS" \
+            --rounds "$ROUNDS" --fresh "$FRESH" --fail-over "$TAB_FIRST_MS" \
             || { cat out/tabs/table.md >>"$GITHUB_STEP_SUMMARY"; exit 1; }
           cat out/tabs/table.md >>"$GITHUB_STEP_SUMMARY"
 

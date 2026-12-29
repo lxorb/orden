@@ -40,15 +40,18 @@ export const firstVisiting = () => import('./first-visit.svelte')
 export const loadUndoToast = () => import('./UndoToast.svelte')
 export { keyboard, pageInFront } from './keyboard.svelte'
 export {
+  cycleTab,
   editorTakes,
   focusEditor,
   focusShown,
   focusList,
   intoSide,
+  movePane,
   openAgentSession,
   openSpaces,
   revealPanel,
   stepRegionFocus,
+  tabCycle,
 } from './focus'
 export { type Dropped, landingOver, landsAt, type Place, placeAt } from './landing'
 export { hasStatusBar } from './regions'
@@ -59,7 +62,7 @@ export { claimsGesture, drawer, isFinger, rightDrawer } from './drawer.svelte'
 export const drawerFollowing = () => import('./drawer-follow')
 export { writeNew } from './write-new'
 export { onTwist, treeStep, TREE_MOVES } from '../../ui-kit/src/api'
-export { scratchpadOn } from './services'
+export { inPadTab, scratchpadOn } from './services'
 export type { Across } from './across'
 export const acrossStarting = () => import('./across')
 export const blankTabs = () => import('./blank-tabs.svelte')

@@ -124,3 +124,5 @@ export function serveWorkspace(part: Partial<WorkspaceServices>): void {
 }
 export const services = (): WorkspaceServices => served
 export const scratchpadOn = (): boolean => served.scratchpad.on
+export const inPadTab = ({ path }: { readonly path: string | null }): boolean =>
+  !scratchpadOn() && path !== null && served.scratchpad.holds(path)

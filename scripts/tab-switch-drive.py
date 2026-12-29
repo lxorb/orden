@@ -11,12 +11,16 @@ when a tab does not arrive and, given --fail-over, when a switch's median first 
 than that. Every fetch in a switch is kept with its reply's size and parse time, and the table
 names the reply that cost the most.
 
+With --fresh, Ctrl+Tab between the two notes is also made that many times as the first
+switch of a window loaded anew, as soon as its note has the keyboard and with no pause
+between the keys.
+
 * first frame: the press to the first change on screen;
 * settled: the press to the last change;
 * keys: a key is sent right after the press, and the drive reads where it landed;
 * long animation frames, web_* invokes and pages.shoot calls in that second.
 
-    python scripts/tab-switch-drive.py --exe <orden> --identifier <id> --out <folder> [--rounds N] [--fail-over MS]
+    python scripts/tab-switch-drive.py --exe <orden> --identifier <id> --out <folder> [--rounds N] [--fresh N] [--fail-over MS]
 """
 from __future__ import annotations
 import argparse
@@ -39,6 +43,7 @@ perf = importlib.import_module("overview-perf-drive")
 MAC = sys.platform == "darwin"
 WATCH = 1.2
 MARK = "q"
+FIRST = "first ctrl+tab"
 TABS = """
 const ws = orden.workspace
 return ws.tabs.filter((one) => ws.panes.at(one.paneId)).map((one) => ({ id: one.id, kind: one.kind, name: one.name, active: one.id === ws.activeTabId }))
@@ -58,6 +63,12 @@ PANE = """
 const pane = document.querySelector(`[data-pane="${orden.workspace.panes.all[0].id}"]`) || document.querySelector('[data-pane]')
 const r = pane.getBoundingClientRect()
 return { x: r.x, y: r.y, w: r.width, h: r.height }
+"""
+WRITING = """
+const note = document.querySelector('.cm-content')
+if (window.__leaving || !orden.workspace || !note) return null
+note.focus()
+return document.activeElement === note || null
 """
 IPC = """
 (() => {
@@ -121,15 +132,15 @@ IPC = """
   return true
 })()
 """.replace("MARK", MARK)
-def press(keys: list[str]) -> None:
+def press(keys: list[str], pause: float = 0.02) -> None:
     if sys.platform == "win32":
         codes = {"ctrl": 0x11, "tab": 0x09, "pagedown": 0x22, MARK: ord(MARK.upper())}
         for one in keys:
             perf.hover.u32.keybd_event(codes[one], 0, 0, 0)
-            time.sleep(0.02)
+            time.sleep(pause)
         for one in reversed(keys):
             perf.hover.u32.keybd_event(codes[one], 0, 2, 0)
-            time.sleep(0.02)
+            time.sleep(pause)
     elif MAC:
         import Quartz
         codes = {"tab": 48, "]": 30, MARK: 12}
@@ -143,7 +154,7 @@ def press(keys: list[str]) -> None:
             made = Quartz.CGEventCreateKeyboardEvent(None, codes[last], down)
             Quartz.CGEventSetFlags(made, held)
             Quartz.CGEventPost(Quartz.kCGHIDEventTap, made)
-            time.sleep(0.02)
+            time.sleep(pause)
     else:
         subprocess.run(["xdotool", "key", "+".join({"tab": "Tab", "pagedown": "Next"}.get(one, one) for one in keys)], check=False)
 class Switches:
@@ -185,13 +196,14 @@ class Switches:
         elif how == "ctrl+pagedown":
             press(["cmd", "shift", "]"] if MAC else ["ctrl", "pagedown"])
         else:
-            press(["ctrl", "tab"])
+            press(["ctrl", "tab"], 0 if how == FIRST else 0.02)
     def one(self, how: str, start: dict[str, Any], to: dict[str, Any], strip: list[dict[str, Any]]) -> dict[str, Any]:
-        self.activate(start)
+        if how != FIRST:
+            self.activate(start)
         self.app.front()
         away = self.screen(*self.rest())
         perf.point(*away)
-        time.sleep(0.4)
+        time.sleep(0 if how == FIRST else 0.4)
         before = self.app.eval(LOOK)
         band = perf.Band(self.band())
         self.app.eval("window.__perf.start(); window.__perf.ipc = []; window.__perf.replies = []; window.__perf.focusAtKey = []; return true")
@@ -201,7 +213,7 @@ class Switches:
             return {"error": missed}
         pressed = time.time() * 1000
         self.go(how)
-        press([MARK])
+        press([MARK], 0 if how == FIRST else 0.02)
         if how == "click":
             self.leave(away)
         time.sleep(WATCH)
@@ -333,6 +345,26 @@ def options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", default=pathlib.Path("out-tabs"), type=pathlib.Path)
     parser.add_argument("--fail-over", type=float, help="fail when a switch's median first frame is later than this many ms")
     parser.add_argument("--rounds", type=int, default=3, help="how many times each switch is made")
+    parser.add_argument("--fresh", type=int, default=0, help="how many times Ctrl+Tab is the first switch of a window loaded anew")
+def watched(app: Driven) -> None:
+    if app.eval(perf.PROBE) is not True:
+        raise SystemExit("the page probe was not put in")
+    app.eval(IPC)
+def anew(app: Driven, runner: Switches) -> list[dict[str, Any]]:
+    app.eval("for (const tab of [...orden.workspace.tabs]) if (tab.kind !== 'note') orden.workspace.close(tab.id, false); return true")
+    app.eval("window.__leaving = true; requestAnimationFrame(() => location.reload()); return true", 5)
+    if app.until(WRITING, 60, 0.05) is not True:
+        raise SystemExit(f"the note never took the keyboard in the window loaded anew: {app.eval(LOOK)}")
+    strip = runner.tabs()
+    if len(strip) < 2:
+        raise SystemExit(f"the window loaded anew holds {strip}, not the two notes")
+    watched(app)
+    return strip
+def turned(app: Driven, runner: Switches, how: str, start: dict[str, Any], to: dict[str, Any], strip: list[dict[str, Any]]) -> dict[str, Any]:
+    if how == FIRST:
+        strip = anew(app, runner)
+        start = to = next(one for one in strip if one["active"])
+    return runner.one(how, start, to, strip)
 def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     perf.calm()
@@ -344,19 +376,20 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     rows: list[dict[str, Any]] = []
     perf.drive.windowed(app, desk)
     content(app, url)
-    if app.eval(perf.PROBE) is not True:
-        raise SystemExit("the page probe was not put in")
-    app.eval(IPC)
+    watched(app)
     runner = Switches(app, desk, args.out)
     strip = runner.tabs()
     print(f"tabs: {[(one['kind'], one['name']) for one in strip]}", flush=True)
-    for how, name, start, to in cases(strip):
+    asked = [(*one, args.rounds) for one in cases(strip)]
+    if args.fresh:
+        asked.append((FIRST, "from the first note", strip[0], strip[0], args.fresh))
+    for how, name, start, to, rounds in asked:
         got = []
-        for _ in range(args.rounds):
-            one = runner.one(how, start, to, strip)
+        for _ in range(rounds):
+            one = turned(app, runner, how, start, to, strip)
             if not one.get("arrived") and not one.get("focus_at_key"):
                 print(f"{how} {name}: the app saw neither the switch nor the key, so the round is made again", flush=True)
-                one = runner.one(how, start, to, strip)
+                one = turned(app, runner, how, start, to, strip)
             got.append(one)
         row = {
             "how": how, "switch": name if how == "click" else f"{name} to {sorted({one.get('to', '?') for one in got})}",
@@ -376,7 +409,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
             "rounds": got,
         }
         rows.append(row)
-        print(f"{how:12} {name:28} first {row['first']} settled {row['settled']} arrived {row['arrived']}/{args.rounds} key {row['landed']} loaf {row['loaf_ms']} invokes {row['invokes']} shoots {row['shoots']}", flush=True)
+        print(f"{how:12} {name:28} first {row['first']} settled {row['settled']} arrived {row['arrived']}/{rounds} key {row['landed']} loaf {row['loaf_ms']} invokes {row['invokes']} shoots {row['shoots']}", flush=True)
     left = shells_ended(app.eval)
     ended(app.process)
     (args.out / "tabs.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
@@ -385,7 +418,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
-        lines.append(f"| {row['how']} | {row['switch']} | {row['first']} | {' '.join(str(one) for one in row['firsts'])} | {row['settled']} | {row['arrived']}/{args.rounds} | {'; '.join(row['landed'])} | {'; '.join(row['focus_at_key'])} | {row['loaf_ms']} | {row['invokes']} {' '.join(row['web'])} | {row['web_ms']} | {row['shoots']} | {row['heaviest']} |")
+        lines.append(f"| {row['how']} | {row['switch']} | {row['first']} | {' '.join(str(one) for one in row['firsts'])} | {row['settled']} | {row['arrived']}/{len(row['rounds'])} | {'; '.join(row['landed'])} | {'; '.join(row['focus_at_key'])} | {row['loaf_ms']} | {row['invokes']} {' '.join(row['web'])} | {row['web_ms']} | {row['shoots']} | {row['heaviest']} |")
     table = "\n".join(lines) + "\n"
     (args.out / "table.md").write_text(table, encoding="utf-8")
     print(table, flush=True)
@@ -394,15 +427,16 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
         named = f"{row['how']} {row['switch']}"
         strayed = sorted({one.get("landed", "") for one in row["rounds"] if one.get("to") in ("note", "terminal") and one.get("landed") != "in the new tab"})
         if strayed:
-            wrong.append(f"{named}: a key typed right after the switch landed {', '.join(strayed)}")
+            times = sum(1 for one in row["rounds"] if one.get("landed") in strayed)
+            wrong.append(f"{named}: a key typed right after the switch landed {', '.join(strayed)} in {times} of {len(row['rounds'])}")
         shot = sum(one.get("shoots_to") or 0 for one in row["rounds"])
         if shot:
             wrong.append(f"{named}: the switch called pages.shoot for the tab it shows {shot} times")
         behind = sum(one.get("pictures") or 0 for one in row["rounds"])
         if behind:
             wrong.append(f"{named}: web_shot pictured a page {behind} times")
-        if row["arrived"] < args.rounds:
-            wrong.append(f"{named}: the tab arrived {row['arrived']} of {args.rounds} times")
+        if row["arrived"] < len(row["rounds"]):
+            wrong.append(f"{named}: the tab arrived {row['arrived']} of {len(row['rounds'])} times")
         if args.fail_over is None:
             continue
         if row["first"] is None:

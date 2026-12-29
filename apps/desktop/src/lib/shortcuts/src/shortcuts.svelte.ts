@@ -204,8 +204,7 @@ class Shortcuts {
     const entry = event.defaultPrevented ? undefined : this.commandOn(event)
     if (!entry) return false
     event.preventDefault()
-    const held = event.ctrlKey || event.metaKey || event.altKey
-    return runEntry(entry.id, { ...context, held, tapped: !event.repeat }, 'shortcut')
+    return runEntry(entry.id, { ...context, tapped: !event.repeat }, 'shortcut')
   }
   get saveHint(): string {
     return showCombination(WRITE_CHORD, this.platform)

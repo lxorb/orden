@@ -344,7 +344,6 @@ export async function warmDoors(): Promise<void> {
       () => import('./ui-controls/src/api').then((one) => one.watchKeyboard()),
       () => import('./back-swipe/src/api').then((one) => one.listenSwipes()),
       () => import('./tab-strip/src/api').then((one) => one.tabNumbers()),
-      () => import('./tab-cycle/src/api'),
       () => undoToastNotice.warm(),
       () => findBar(),
       () => loadFind(),

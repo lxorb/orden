@@ -11,7 +11,7 @@ import { setCoding } from '../../gates/src/api'
 import { modes } from '../../modes/src/api'
 import { isMobile, isNative, platform, quietly } from '../../platform/src/api'
 import { visitorOf } from '../../showcase/src/api'
-import { tabCycle } from '../../tab-cycle/src/api'
+import { tabCycle } from '../../workspace/src/api'
 import { fitTabs, iconTabs } from '../../tab-strip/src/api'
 import { stepped } from '../../usage/src/api'
 

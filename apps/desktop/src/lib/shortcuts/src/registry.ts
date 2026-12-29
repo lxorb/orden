@@ -1,7 +1,9 @@
 import { type BindingSpec, canRun, editorBindings, type EditorView, runSpec } from '@orden/editor'
 import { canPrint, type ExportId, EXPORT_KEYS, labelOf, printable } from '../../export-formats/src/api'
 import {
-  paneMoves,
+  cycleTab,
+  inPadTab,
+  movePane,
   refreshing,
   revealPanel,
   stepRegionFocus,
@@ -21,6 +23,7 @@ import {
 } from '@orden/contracts'
 import { chatsOn, explorerOn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
+import { isTodos } from '../../tab-kinds/src/api'
 import { closeWindow, invoke, isDesktop, reload, quietly } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { asks, fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
@@ -28,7 +31,6 @@ import type { Toward } from '../../panes/src/api'
 import type { UsageVia } from '@orden/sync-core'
 
 const tabFill = onceLoaded(() => import('../../tab-fill/src/api'))
-const tabCycle = onceLoaded(() => import('../../tab-cycle/src/api'))
 const askedAgain = new Set<() => boolean>()
 export function hearAgain(answer: () => boolean): () => void {
   askedAgain.add(answer)
@@ -59,7 +61,6 @@ export interface AppContext {
   palette(mode?: 'commands', again?: boolean): void
   fullscreen(): void
   tapped?: boolean
-  held?: boolean
 }
 type Run = (context: AppContext) => void
 export interface Shortcut {
@@ -134,6 +135,11 @@ const PANE_WAYS: readonly [Toward, string, string][] = [
   ['up', 'k', 'Pane above'],
   ['right', 'l', 'Pane to the right'],
 ]
+const turnTo = (match: Parameters<typeof workspace.tabHere>[0], opens: string) => () => {
+  const here = workspace.tabHere(match)
+  if (here) workspace.activate(here.id)
+  else void runCommand(opens)
+}
 const APP_ENTRIES: Shortcut[] = [
   app('file', 'app.new', 'New note', 'Mod-Alt-n', () => {
     if (hiddenKinds.offers('note')) workspace.openBlank()
@@ -200,10 +206,10 @@ const APP_ENTRIES: Shortcut[] = [
     const label = () => labelOf(id)
     return app('file', `export.${id}`, label, null, () => void runExport(id))
   }),
-  app('view', 'app.next-note', 'Next note', 'Mod-Tab', (context) => cycleTab(1, true, context.held), {
+  app('view', 'app.next-note', 'Next note', 'Mod-Tab', () => cycleTab(1, true), {
     mac: 'Ctrl-Tab',
   }),
-  app('view', 'app.previous-note', 'Previous note', 'Mod-Shift-Tab', (context) => cycleTab(-1, true, context.held), {
+  app('view', 'app.previous-note', 'Previous note', 'Mod-Shift-Tab', () => cycleTab(-1, true), {
     mac: 'Ctrl-Shift-Tab',
   }),
   app('view', 'app.next-note.alt', 'Next note', 'Mod-PageDown', () => cycleTab(1), { mac: 'Mod-Shift-]' }),
@@ -232,8 +238,7 @@ const APP_ENTRIES: Shortcut[] = [
     off: () => workspace.panes.count < 2,
   }),
   ...PANE_WAYS.map(([toward, letter, label]) => {
-    const move = () => void pressLoaded(paneMoves).then((one) => one.movePane(toward))
-    return app('view', `pane.focus-${toward}`, label, `Alt-${letter}`, move, { mac: null })
+    return app('view', `pane.focus-${toward}`, label, `Alt-${letter}`, () => movePane(toward), { mac: null })
   }),
   app('view', 'app.tab-overview', 'Tabs', 'Alt Alt', () => toggleTabOverview()),
   app('view', 'app.palette', 'Command palette', 'Mod-k', openPalette, { shares: 'format.link' }),
@@ -275,13 +280,22 @@ const APP_ENTRIES: Shortcut[] = [
   }),
   app('view', 'app.links', 'Links', 'Mod-Shift-b', () => revealPanel('links')),
   app('paragraph', 'app.handwriting', 'Handwriting', null, 'app.handwriting'),
-  app('view', 'app.tasks', 'Todos', 'Mod-Shift-y', 'views.todos', { shown: () => todosOn() }),
+  app('view', 'app.tasks', 'Todos', 'Mod-Shift-y', turnTo(isTodos, 'views.todos'), { shown: () => todosOn() }),
   app('view', 'app.chats', 'Chats', 'Mod-Shift-u', () => revealPanel('chats'), {
     mac: 'Mod-Alt-ArrowRight',
     shown: () => chatsOn(),
   }),
   app('view', 'app.time', 'Time tracker', null, () => revealPanel('time'), { shown: () => timeOn() }),
-  app('view', 'time.tab', 'Open time tracker', null, 'time.tab', { shown: () => timeOn() }),
+  app(
+    'view',
+    'time.tab',
+    'Open time tracker',
+    null,
+    turnTo((tab) => tab.kind === 'time', 'time.tab'),
+    {
+      shown: () => timeOn(),
+    },
+  ),
   app('view', 'time.start', 'Start timer', null, 'time.start', { shown: () => timeOn() }),
   app('view', 'time.stop', 'Stop timer', null, 'time.stop', { shown: () => timeOn() }),
   ...panel('view', [
@@ -305,8 +319,8 @@ const APP_ENTRIES: Shortcut[] = [
       ]
     : []),
   app('view', 'app.reload', 'Reload Orden', 'Mod-r', () => void reload()),
-  app('view', 'app.scratchpad', 'Scratchpad', 'Mod-n', 'app.scratchpad'),
-  app('view', 'app.scratchpad.alt', 'Scratchpad', 'Mod-Shift-x', 'app.scratchpad'),
+  app('view', 'app.scratchpad', 'Scratchpad', 'Mod-n', turnTo(inPadTab, 'app.scratchpad')),
+  app('view', 'app.scratchpad.alt', 'Scratchpad', 'Mod-Shift-x', turnTo(inPadTab, 'app.scratchpad')),
   app('view', 'app.region-next', 'Next section', 'F6', () => void stepRegionFocus(1)),
   app('view', 'app.region-previous', 'Previous section', 'Shift-F6', () => void stepRegionFocus(-1)),
   app('view', 'space.previous', 'Previous space', 'Mod-Shift-,', () => stepSpace(-1), { off: oneSpace }),
@@ -327,7 +341,16 @@ const APP_ENTRIES: Shortcut[] = [
     desktop: true,
     shown: () => explorerOn(),
   }),
-  app('view', 'app.pass', 'Pass', 'Mod-Alt-v', 'pass.open', { shown: () => passOn() }),
+  app(
+    'view',
+    'app.pass',
+    'Pass',
+    'Mod-Alt-v',
+    turnTo((tab) => tab.kind === 'pass', 'pass.open'),
+    {
+      shown: () => passOn(),
+    },
+  ),
   app('view', 'app.graph', 'Graph', null, () => workspace.openGraph()),
   app('view', 'app.source', 'Source mode', 'Mod-/', (context) => modes.toggleSource(context.view), {
     ticked: (view) => modes.sourceIn(view),
@@ -505,17 +528,6 @@ const PANEL_ENTRIES: Shortcut[] = [
   ...panel('edit', [['field.dictate', 'Dictate', 'Alt-v']]),
   ...panel('view', [['palette.scope', 'Search all spaces or only this one', 'Alt-a']]),
 ]
-let cycling: typeof import('../../tab-cycle/src/api') | null = null
-function cycleTab(direction: number, mayUseOrder = false, held = false) {
-  if (cycling) {
-    cycling.cycleTab(direction, mayUseOrder, held)
-    return
-  }
-  void pressLoaded(tabCycle).then((one) => {
-    cycling = one
-    one.cycleTab(direction, mayUseOrder, held)
-  })
-}
 function flipTab() {
   const kind = workspace.active?.kind
   if (kind === 'terminal' || kind === 'explorer') void runCommand(`${kind}.turn`)

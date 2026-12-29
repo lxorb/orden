@@ -1,11 +1,8 @@
 import { tabOverview, workspace } from './workspace.svelte'
 import { focusEditor } from './focus'
 import { IN_A_PAGE } from '../../platform/src/api'
-import { paneAround, type Toward } from '../../panes/src/api'
+import { paneAround } from '../../panes/src/api'
 
-export function movePane(toward: Toward): void {
-  if (workspace.panes.focusToward(toward)) focusEditor()
-}
 export function keyboardStays(leaving: string): boolean {
   if (document.documentElement.hasAttribute(IN_A_PAGE)) return true
   const at = document.activeElement

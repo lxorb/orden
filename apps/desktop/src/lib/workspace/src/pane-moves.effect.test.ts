@@ -44,7 +44,8 @@ vi.mock('./workspace.svelte', () => ({
     },
   },
 }))
-const { followPointer, keyboardStays, movePane } = await import('./pane-moves')
+const { movePane } = await import('./api')
+const { followPointer, keyboardStays } = await import('./pane-moves')
 followPointer()
 function panes() {
   document.body.innerHTML =

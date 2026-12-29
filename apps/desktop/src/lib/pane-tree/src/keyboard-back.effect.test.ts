@@ -12,8 +12,7 @@ Element.prototype.scrollIntoView = () => undefined
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { providePort } = await import('@orden/contracts')
-const { focusShown, keyboard, workspace } = await import('../../workspace/src/api')
-const { cycleTab } = await import('../../tab-cycle/src/api')
+const { cycleTab, focusShown, keyboard, workspace } = await import('../../workspace/src/api')
 const { asks } = await import('../../ui-kit/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const Pane = (await import('./Pane.svelte')).default

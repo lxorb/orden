@@ -1,6 +1,5 @@
 <script module lang="ts">
   const privatePart = onceLoaded(() => import('./private'))
-  const historyPart = onceLoaded(() => import('./history-open'))
   const notesPart = onceLoaded(() => import('./web-notes'))
 </script>
 
@@ -56,6 +55,7 @@
     type Layer,
   } from './covers'
   import { ALLOW, SANDBOX } from './frame'
+  import { openHistory } from './history-open'
   import { keepNow, keepPage } from './keep'
   import { stepsTo, trailSteps, webRows, zoomed, type WebActions } from './menu'
   import { mute, muteSite } from './mute'
@@ -489,7 +489,7 @@
         ? () => void pressLoaded(privatePart).then(({ openPrivate }) => openPrivate())
         : undefined
     },
-    history: () => void pressLoaded(historyPart).then(({ openHistory }) => openHistory(tab)),
+    history: () => openHistory(tab),
     clearData: () => (clearingAsked.tab = tab.id),
     bookmarks: () => workspace.showPanel('tree'),
     zoom: (factor: number) => {

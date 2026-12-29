@@ -1,7 +1,7 @@
 import { onceLoaded, pressLoaded, registerCommand, type TabKind, tabKindLoaded } from '@orden/contracts'
 import { held } from '../../ui-kit/src/api'
 import { closeWindow, isDesktop, platform } from '../../platform/src/api'
-import { workspace } from '../../workspace/src/api'
+import { essentials, workspace } from '../../workspace/src/api'
 import { picks } from './drag.svelte'
 
 const active = () => workspace.activeTabId ?? ''
@@ -43,6 +43,6 @@ export const tabOps = onceLoaded(() => import('./ops'))
 export const tabPicking = () => import('./picking.svelte')
 export const hoverCards = () => import('./hover-card.svelte')
 export const tabLetters = () => import('./letters.svelte')
-export const tabNumbers = () => import('./numbers.svelte')
+export const tabNumbers = () => essentials().then(() => import('./numbers.svelte'))
 export const tabUnloading = onceLoaded(() => import('./unloading.svelte'))
 export const tabToSpace = onceLoaded(() => import('./to-space'))
