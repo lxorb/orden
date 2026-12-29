@@ -73,7 +73,8 @@ export const host = hostOf({
     style.textContent = `
       @property --lab-ground { syntax: '<color>'; inherits: true; initial-value: #000 }
       :root { --lab-ground: var(--surface-2) }
-      html, body, .slot[data-live], .sheet:not([data-mark]):has(.slot[data-live]) { background: transparent !important }
+      html, body, .slot[data-live], .sheet:has(.slot[data-live]) { background: transparent !important }
+      .sheet[data-mark]:has(.slot[data-live]) { box-shadow: inset 0 0 0 6px #0ff !important }
       .sheet:has(.slot[data-live]) .bar { background: var(--bg) }
       .sheet:has(.slot[data-live]) { box-shadow: 0 0 0 1px var(--line) }`
     document.head.append(style)
