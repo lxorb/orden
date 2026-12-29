@@ -18,4 +18,4 @@ case "$target" in
 esac
 if command -v cygpath >/dev/null; then cef=$(cygpath -m "$cef"); fi
 cmake -S "$here" -B "$here/build" "${how[@]}" -DCEF_ROOT="$cef" -DPROBE="$PROBE"
-cmake --build "$here/build" --config Release --target web-lab --parallel
+cmake --build "$here/build" --config Release --target web-lab --parallel 4
