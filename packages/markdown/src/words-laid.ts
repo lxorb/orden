@@ -18,30 +18,32 @@ const plainLine = (line: string): string =>
   drawnLead(line)
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/([*_~`])(.+?)\1/g, '$2')
-    .replace(/!?\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_all, target: string, shown?: string) => (shown ?? target).trim())
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-function brokenLine(line: string, fits: (text: string) => boolean): string[] {
+    .replace(/!?\[\[([^[\]|]+)(?:\|([^[\]]+))?\]\]/g, (_all, target: string, shown?: string) =>
+      (shown ?? target).trim(),
+    )
+    .replace(/!?\[([^[\]]*)\]\([^[)]*\)/g, '$1')
+function brokenLine(line: string, room: number, wide: (text: string) => number): string[] {
   const out: string[] = []
   let row = ''
+  let across = 0
+  const put = (part: string, far: number) => {
+    if (across + far > room && part.trim()) {
+      if (row.trim()) out.push(row.trimEnd())
+      row = ''
+      across = 0
+    }
+    row += part
+    across += far
+  }
   for (const piece of line.match(PIECES) ?? []) {
-    if (fits((row + piece).trimEnd())) {
-      row += piece
-      continue
-    }
-    if (row.trim()) out.push(row.trimEnd())
-    row = ''
-    for (const letter of piece.trim()) {
-      if (row && !fits(row + letter)) {
-        out.push(row)
-        row = ''
-      }
-      row += letter
-    }
+    const far = wide(piece)
+    if (far <= room || !piece.trim()) put(piece, far)
+    else for (const letter of piece) put(letter, wide(letter))
   }
   return [...out, row.trimEnd()]
 }
 export const plainLines = (text: string, room: number, size: number, wide: Wide): string[] =>
-  text.split('\n').flatMap((line) => brokenLine(plainLine(line), (part) => wide(part, size) <= room))
+  text.split('\n').flatMap((line) => brokenLine(plainLine(line), room, (part) => wide(part, size)))
 
 const WORDS_LINE = 1.55
 const RIM = { across: 14, down: 10 }
@@ -55,7 +57,7 @@ function withoutUnseenLines(text: string): string {
       return true
     }
     const next = lines[at + 1] ?? ''
-    return paragraph(last) && paragraph(next) && !leadOf(next).marker
+    return paragraph(next) && !leadOf(next).marker && paragraph(last)
   })
   return seen.join('\n')
 }

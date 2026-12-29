@@ -34,10 +34,10 @@ const DRAWS_A_DOT = [
   'apps/desktop/src/lib/pass-sync/src/list.ts',
   'apps/desktop/src/lib/pass-ui/src/FieldRow.svelte',
   'apps/desktop/src/lib/pass-ui/src/TotpRow.svelte',
-  'apps/desktop/src/lib/plane/src/picture.ts',
   'apps/desktop/src/lib/quick-add/src/field.ts',
   'apps/desktop/src/lib/ui-kit/src/icons.ts',
   'packages/chats/src/agent.ts',
+  'packages/markdown/src/words-laid.ts',
   'scripts/fake-ai-cli.mjs',
 ]
 test('pieces of text are set apart by layout, never by a middle dot or a bullet', () => {
