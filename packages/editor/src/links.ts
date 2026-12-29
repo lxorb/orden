@@ -70,9 +70,15 @@ const MAIN = 0
 const MIDDLE = 1
 export const linkClicks = EditorView.domEventHandlers({
   mousedown(event, view) {
+    const target = event.target
+    const name = event.button === MAIN && target instanceof Element ? target.closest('.mention[data-person]') : null
+    if (name) {
+      event.preventDefault()
+      view.state.facet(noteIndex).people?.show(name.getAttribute('data-person') ?? '', name)
+      return true
+    }
     const asked = event.button === MIDDLE || (event.button === MAIN && (modifier(event) || view.state.readOnly))
     if (!asked) return false
-    const target = event.target
     const link = target instanceof Element ? target.closest('.orden-link') : null
     const href = link?.getAttribute('data-href') ?? link?.getAttribute('data-refused')
     if (!href) return false

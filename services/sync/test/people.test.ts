@@ -252,7 +252,7 @@ describe('the routes', () => {
     expect((await name(stranger, 'Me')).status).toBe(404)
     expect((await nicks(stranger)).status).toBe(404)
   })
-  test('the switcher is told up to three faces of the others in a shared space', async () => {
+  test('the switcher is told who the others are in a shared space', async () => {
     const [ownerId, memberId, otherId] = await Promise.all([owner, member, other].map(idOf))
     const peopleIn = async (token: string) =>
       (await call<PeopleReply>(env, '/v1/spaces', { token })).json.spaces.find((one) => one.id === space)?.people

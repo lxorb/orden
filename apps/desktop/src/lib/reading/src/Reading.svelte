@@ -21,7 +21,8 @@
   import { theme } from '../../theme/src/api'
   import type { Tab } from '../../documents/src/api'
   import { loadEmbed, resolveFile, resolveNote, resolveRelative, type Spot } from '@orden/editor'
-  import { blockIds, decodeFragment, decodeTarget, isTabFile, pageFragment } from '@orden/markdown/links'
+  import { blockIds, decodeFragment, decodeTarget, isTabFile, pageFragment, personOf } from '@orden/markdown/links'
+  import { peopleIn } from '../../mentions/src/api'
   import { links, pressQueryRow } from '../../link-index/src/api'
 
   const {
@@ -77,6 +78,7 @@
     const after = cover ? cover.nextSibling : surface.firstChild
     if (head.parentNode !== surface || head.previousSibling !== cover) placeBefore(surface, head, after)
   }
+  const people = $derived(peopleIn(workspace.rootAround(placeOf(tab.note))))
   const reach = $derived(reachKey(tab.drawn, placeOf(tab.note), links))
   async function draw() {
     const mine = ++latest
@@ -109,6 +111,7 @@
       theme.current,
       trustsHtmlIn(tab.note),
       reach,
+      people,
       links.locksSeen(),
       picturesDrawn(),
     ]
@@ -177,6 +180,12 @@
     const anchor = at?.closest('a')
     const tag = anchor?.matches('.tag') ? anchor.getAttribute('data-tag') : null
     const href = anchor?.getAttribute('href')
+    const person = href ? personOf(href) : null
+    if (anchor && person) {
+      event.preventDefault()
+      if (!middle) people?.show(person, anchor)
+      return
+    }
     if (!anchor || (tag === null && !href)) return
     event.preventDefault()
     if (tag !== null || !href) {

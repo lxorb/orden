@@ -162,6 +162,32 @@
 .orden-link-archived:hover * {
   opacity: 1;
 }
+.mention,
+#write a.mention {
+  padding: 0 2px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--weight-strong);
+}
+:is(.mention, .mention-gone) * {
+  color: inherit;
+}
+.mention.is-me {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+@media (hover: hover) {
+  :is(.mention[data-person], #write a.mention):hover {
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    color: var(--accent-press);
+    cursor: pointer;
+  }
+}
+:is(.mention[data-person], #write a.mention):active {
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+}
 .cm-editor #write .tag.is-open {
   background: transparent;
   animation: tag-open var(--dur-fast) var(--ease-out);

@@ -26,6 +26,7 @@
   } from '@orden/editor'
   import { pickedLink } from '../../link-format/src/api'
   import { links, notePicture } from '../../link-index/src/api'
+  import { withPeople } from '../../mentions/src/api'
   import { foldsKeyboard, type Handoff, type Parked } from './editor-states'
   import { headOf } from './head-mount'
   import { firstScreen } from '../../first-screen/src/api'
@@ -76,7 +77,7 @@
   } = $props()
   const rise = firstScreen.rise()
   const noteAt = $derived(placeOf(tab.note))
-  const index = $derived(links.index(noteAt))
+  const index = $derived(withPeople(links.index(noteAt), workspace.rootAround(noteAt)))
   const editable = $derived(pageLock.editable(tab.note))
   const trusted = $derived(trustsHtmlIn(tab.note))
   const cover = $derived(keptCoverOf(tab.path))

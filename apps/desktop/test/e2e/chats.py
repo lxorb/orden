@@ -1,4 +1,5 @@
 from __future__ import annotations
+import json
 from typing import Any
 import kit
 from chat_kit import Team
@@ -241,6 +242,39 @@ def linked(browser: Any) -> None:
         opened(lucile, "Links")
     for name in ("Before", "Sketch"):
         said.locator(".body a", has_text=name).wait_for()
+@DRIVE.part(bare=True)
+def named_in_a_note(browser: Any) -> None:
+    gone = "[@Old Friend](orden://person/gone)"
+    TEAM.note("Plan.md", f"# Plan\n\nWith {gone} and \n\n| who |\n| --- |\n| [@Mia](orden://person/{TEAM.ids['Mia'][5:]}) |\n")
+    emil = TEAM.page(browser, "Emil", **kit.DESK)
+    TEAM.shows(emil)
+    DRIVE.open_note(emil, "Plan")
+    emil.evaluate("""() => {
+      const at = orden.state.doc.toString().indexOf(' and ') + 5
+      orden.dispatch({ selection: { anchor: at } })
+      orden.focus()
+    }""")
+    emil.keyboard.type("@")
+    rows = emil.locator(".cm-tooltip-autocomplete li")
+    rows.nth(2).wait_for()
+    DRIVE.check(rows.locator(".avatar").count() == 3, "a person is offered without a face")
+    emil.keyboard.type("luc")
+    DRIVE.waited(emil, "document.querySelectorAll('.cm-tooltip-autocomplete li').length === 1", "only Lucile to be offered")
+    emil.wait_for_timeout(120)
+    emil.keyboard.press("Enter")
+    written = f"[@Lucile](orden://person/{TEAM.ids['Lucile'][5:]})"
+    DRIVE.waited(emil, f"orden.state.doc.toString().includes({json.dumps(written)})", "Lucile to be written")
+    card = emil.locator(".card[role=dialog]")
+    for name in ("Lucile", "Mia"):
+        emil.locator("#write .mention", has_text=f"@{name}").click()
+        card.locator(".name", has_text=name).wait_for()
+        emil.keyboard.press("Escape")
+        card.wait_for(state="detached")
+    DRIVE.check(emil.locator("#write .mention", has_text="Old Friend").count() == 0, "somebody who left can be pressed")
+    DRIVE.reading(emil)
+    DRIVE.check(emil.locator("article a.mention").count() == 2, "reading does not show both people")
+    emil.locator("article a.mention", has_text="@Lucile").click()
+    card.locator(".name", has_text="Lucile").wait_for()
 AS_IT_WAS_KEPT_BEFORE = """
 window.__ordenChatsEverywhere = false
 if (window === top) {

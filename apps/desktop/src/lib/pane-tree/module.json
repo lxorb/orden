@@ -3,6 +3,7 @@
   "layer": "shell",
   "dependsOn": [
     "contracts",
+    "mentions",
     "away",
     "collab",
     "documents",

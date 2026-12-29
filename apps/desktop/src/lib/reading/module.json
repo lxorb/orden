@@ -3,6 +3,7 @@
   "layer": "content",
   "dependsOn": [
     "contracts",
+    "mentions",
     "editor",
     "markdown",
     "pdf",

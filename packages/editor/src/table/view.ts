@@ -10,6 +10,7 @@ import {
   Transaction,
 } from '@codemirror/state'
 import { closeHoverTooltips, type Command, type EditorView, hasHoverTooltips, runScopeHandlers } from '@codemirror/view'
+import { personOf } from '@orden/markdown/links'
 import { barsEscaped, cellBars, cellsOf } from '@orden/markdown/table-row'
 import { fold } from '@orden/rooms/fold'
 import { type LinkParts, linkPartsAt } from '../link-edit'
@@ -740,6 +741,11 @@ export class TableView {
     if (note) {
       const part = footnoteRef(note.textContent, this.start ?? 0)
       return main && !event.shiftKey && !event.altKey && part !== null && followFootnote(editor, part)
+    }
+    const person = main ? personOf(target.getAttribute('href') ?? '') : null
+    if (person) {
+      state.facet(noteIndex).people?.show(person, target)
+      return true
     }
     if (event.button !== 1 && !(main && (modifier(event) || state.readOnly))) return false
     const tag = target.getAttribute('data-tag')

@@ -32,12 +32,7 @@ export async function seenAmong(
     asker.email,
   )
 }
-export async function facesIn(
-  env: Env,
-  asker: string,
-  spaceIds: readonly string[],
-  most = 3,
-): Promise<Map<string, string[]>> {
+export async function facesIn(env: Env, asker: string, spaceIds: readonly string[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>()
   const found = await among<{ space_id: string; user_id: string }>(
     env,
@@ -53,7 +48,7 @@ export async function facesIn(
   for (const row of found) {
     if (row.user_id === asker) continue
     const held = out.get(row.space_id) ?? []
-    if (held.length < most && !held.includes(row.user_id)) held.push(row.user_id)
+    if (!held.includes(row.user_id)) held.push(row.user_id)
     out.set(row.space_id, held)
   }
   return out

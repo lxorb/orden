@@ -1,4 +1,4 @@
-import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
+import { isCanvasTarget, isPagesTarget, namesOnly } from '@orden/markdown/links'
 import {
   type Camera,
   cameraOf,
@@ -211,7 +211,8 @@ async function drawnPage(
   if (!found) return null
   const around = await aroundOf(env, found.space, byline !== false)
   const drawn = await drawnOf(around, found.note, camera)
-  return { drawn, page: pageOf(drawn, env, { ...asked, indexed: indexed === true, author: around.author }) }
+  const page = pageOf(drawn, env, { ...asked, indexed: indexed === true, author: around.author })
+  return { drawn, page: namesOnly(page) }
 }
 export async function servePublished(env: Env, url: URL): Promise<Response> {
   if (url.pathname.startsWith(`${AT}/`)) {

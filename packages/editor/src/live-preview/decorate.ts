@@ -28,7 +28,7 @@ import { readChart } from '@orden/markdown/chart-read'
 import { leadOf, quoteEnd } from '@orden/markdown/lead'
 import { onEngines } from '@orden/markdown/engines'
 import { readHighlight } from '@orden/markdown/highlights'
-import { blockIdOf, embedKind, isNoteTarget, linkTarget } from '@orden/markdown/links'
+import { blockIdOf, embedKind, isNoteTarget, linkTarget, personOf } from '@orden/markdown/links'
 import { type LinkSpan, noteLinkOfNode, wikilinkOfNode } from '../wikilink/at'
 import { drawnAsLink, embedOfBlock, EmbedMediaWidget } from '../wikilink/embed'
 import { noteLinkTitle } from '../wikilink/follow'
@@ -292,6 +292,13 @@ class Decorator {
   }
   private linkText(from: number, to: number, target: string) {
     if (from >= to) return
+    const person = personOf(target)
+    if (person) {
+      const here = this.state.facet(noteIndex).people?.ids.includes(person)
+      const spec = here ? { class: 'mention', attributes: { 'data-person': person } } : { class: 'mention-gone' }
+      this.marks.push(Decoration.mark(spec).range(from, to))
+      return
+    }
     const href = hrefOf(target)
     const spec = href
       ? { class: 'orden-link', attributes: { 'data-href': href, title: linkTitle(href) } }

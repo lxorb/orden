@@ -24,6 +24,7 @@ class People {
       presence: presenceOfMine(wornAvailability(user, account.here)),
     }
   })
+  private telling: Promise<void> = Promise.resolve()
   private readonly asked = new Set<string>()
   private readonly waiting = new Set<string>()
   private readonly spacesAsked = new Set<string>()
@@ -55,9 +56,13 @@ class People {
   nickIn(space: string): Record<string, string> {
     if (!this.spacesAsked.has(space)) {
       this.spacesAsked.add(space)
-      queueMicrotask(() => void this.askNicks(space))
+      this.tell(() => this.askNicks(space))
     }
     return this.nicknames[space] ?? {}
+  }
+  async told(ids: readonly string[], space: string): Promise<void> {
+    for (const id of ids) this.called(id, space)
+    await this.telling
   }
   watch(shown: Shown): () => void {
     this.watchers.add(shown)
@@ -79,7 +84,10 @@ class People {
     if (this.asked.has(id) || !id) return
     this.asked.add(id)
     this.waiting.add(id)
-    if (this.waiting.size === 1) queueMicrotask(() => void this.flush())
+    if (this.waiting.size === 1) this.tell(() => this.flush())
+  }
+  private tell(ask: () => Promise<void>): void {
+    this.telling = Promise.all([this.telling, Promise.resolve().then(ask)]).then(() => undefined)
   }
   private async flush(): Promise<void> {
     const ids = [...this.waiting]

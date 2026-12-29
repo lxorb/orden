@@ -67,6 +67,8 @@ export {
   resolveNote,
   resolveRelative,
   noteIndexEffect,
+  type PeopleHere,
+  type PersonOffered,
   sourceHere,
   setNoteIndex,
   type SpaceBlock,
