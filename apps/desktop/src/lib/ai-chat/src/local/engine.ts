@@ -30,7 +30,7 @@ import {
 } from '../../../ai-providers/src/api'
 import { messagesOf, picturesOf, sizeOf, summarized } from './summing'
 
-const { listedModels, openSession, plans, PROGRAMS, promptFor, setupCommands, troubleOf, Untrusted } = localCli
+const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf, Untrusted } = localCli
 type Asked = Pick<Extract<Step, { role: 'user' }>, 'text' | 'images'>
 interface Live {
   session: Session
@@ -83,16 +83,6 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
   })
   const wholeOf = (thread: Thread) =>
     kind === 'claude-code' && setup.whole ? setup.whole(thread) : Promise.resolve(null)
-  async function commandIn(thread: Thread, account: string, typed: string, signal: AbortSignal) {
-    const name = /^\/([\w:-]+)(?=\s|$)/.exec(typed)?.[1]
-    const whole = name ? await until(signal, wholeOf(thread)) : null
-    if (!whole) return null
-    const listed = await until(
-      signal,
-      setupCommands(account, whole).catch(() => []),
-    )
-    return listed.some((one) => one.name === name) ? typed : null
-  }
   function letGo(id: string): void {
     releasing.delete(id)
     const live = sessions.get(id)
@@ -149,7 +139,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       signal,
       open(null).catch((error: unknown) => {
         if (!whole || !setup.trusts || !(error instanceof Untrusted)) throw error
-        return setup.trusts(whole.folder).then(open)
+        return setup.trusts(whole).then(open)
       }),
       (late) => void late.close(),
     )
@@ -215,7 +205,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     const keep = (made: Compacted) => compactThread(thread, made, { upTo, say: pen.say })
     const live = await liveFor(thread, provider, toldIn(before), signal, () => seeded(sent, before, step, keep))
     await retell(live, thread, signal)
-    const command = await commandIn(thread, provider.id, message.text.trim(), signal)
+    const command = message.command && live.session.opening.whole ? message.text.trim() : null
     const read: (line: string) => Read = PROGRAMS[kind].reader()
     const heard: Read = {}
     let answered = ''

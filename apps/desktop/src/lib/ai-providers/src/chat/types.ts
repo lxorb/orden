@@ -61,6 +61,7 @@ export interface Draft {
   text: string
   attachments: Attachment[]
   web?: boolean
+  command?: boolean
 }
 /** @public */
 export interface Replay {

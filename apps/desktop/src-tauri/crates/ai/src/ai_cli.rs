@@ -491,25 +491,47 @@ fn trusted_by(command: Command) -> Option<bool> {
 }
 const CLAUDE_HAS_ITS_OWN: [&str; 6] =
     ["files", "process", "system", "http", "run_agent", "agent_result"];
+struct Begin {
+    start: setup::Start,
+    there: setup::Place,
+    walls: Value,
+}
 impl Place<'_> {
+    fn walls(&self, app: &AppHandle, start: &setup::Start) -> Result<Option<Value>, String> {
+        let spaces = orden_base::paths::spaces_dir(app)?;
+        let store = setup::real_too([orden_agents::working::store(&spaces)]);
+        let roots = orden_base::real::space_roots(&spaces).unwrap_or_default();
+        let spaces = setup::real_too(roots.into_iter().chain([spaces]));
+        let mut mine = spaces.clone();
+        mine.extend(setup::real_too(self.home.iter().map(|one| one.dir().to_path_buf())));
+        let own = setup::real_too(orden_base::paths::own_folders(app));
+        let own = own.iter().flat_map(|one| setup::around(one, &mine));
+        let open = setup::real_too(start.open.iter().cloned());
+        let store = store.iter().flat_map(|one| setup::around(one, &open));
+        Ok(start.walls(&spaces, &own.chain(store).collect()))
+    }
     fn whole(
         &self,
         app: &AppHandle,
         program: &Program,
         room: &Path,
-        whole: setup::Whole,
-    ) -> Result<Option<(setup::Start, setup::Place)>, String> {
+        mut whole: setup::Whole,
+        folder: impl FnOnce(&setup::Whole) -> Option<PathBuf>,
+    ) -> Result<Option<Begin>, String> {
         let user = app.path().home_dir().map_err(|error| error.to_string())?;
         let own = || std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
         let home = self.home.as_ref().map(|one| one.dir().to_path_buf()).or_else(own);
         let there = setup::Place::of(&user, home);
-        if !whole.is_there() || !caps_of(program, room).whole() {
+        if !whole.sets_up(&there) || !caps_of(program, room).whole() {
             return Ok(None);
         }
+        let Some(folder) = folder(&whole).filter(|one| one.is_dir()) else { return Ok(None) };
+        whole.folder = folder;
         let start = setup::Start::decided(whole, &there, |folder| {
             trusted_by(self.command(program, &setup::TRUST_ARGS, folder))
         })?;
-        Ok(start.map(|start| (start, there)))
+        let Some(start) = start else { return Ok(None) };
+        Ok(self.walls(app, &start)?.map(|walls| Begin { start, there, walls }))
     }
     fn claude(
         &self,
@@ -517,7 +539,7 @@ impl Place<'_> {
         program: &Program,
         room: &Path,
         opening: &Opening,
-        (start, loan): (Option<&(setup::Start, setup::Place)>, Option<&Loan>),
+        (begin, loan): (Option<&Begin>, Option<&Loan>),
     ) -> Result<(Command, Option<Serving>), String> {
         let caps = caps_of(program, room);
         let model = opening.model.as_deref().filter(|one| !one.trim().is_empty());
@@ -525,24 +547,18 @@ impl Place<'_> {
             Shape { mode: opening.mode, model, effort: opening.effort, without: &opening.without };
         let kept = args::left_of(&opening.without).into_iter().collect();
         let tools = loan.map(|loan| crate::mcp::chat::serving(app, loan, kept)).transpose()?;
-        let (Some((start, there)), Some(mode), Some(loan)) = (start, opening.mode, loan) else {
+        let (Some(begin), Some(mode), Some(loan)) = (begin, opening.mode, loan) else {
             let mut command = self.command(program, &args::claude_session(shape, &caps)?, room);
             command.envs(args::CLAUDE_SESSION_ENV);
             let hello = setup::hello();
             return Ok((command, tools.map(|tools| Serving { tools, hello, card: None })));
         };
-        let spaces = orden_base::paths::spaces_dir(app)?;
-        let roots = orden_base::real::space_roots(&spaces).unwrap_or_default();
-        let spaces = setup::real_too(roots.into_iter().chain([spaces]));
-        let mut open = spaces.clone();
-        open.extend(setup::real_too(self.home.iter().map(|one| one.dir().to_path_buf())));
-        let own = setup::real_too(orden_base::paths::own_folders(app));
-        let own = own.iter().flat_map(|one| setup::around(one, &open)).collect();
-        let walls = start.walls(&spaces, &own);
-        let args = args::claude_whole(shape, mode, &caps, (start, there), &walls)?;
+        let Begin { start, there, walls } = begin;
+        let settings = setup::Settings::written(room, self.opening, walls)?;
+        let args = args::claude_whole(shape, mode, &caps, (start, there), settings.path())?;
         let mut command = self.command(program, &args, &start.folder);
         command.envs([args::CLAUDE_WHOLE_ENV]);
-        let card = card::Card::new(app, loan.token(), start.keeps());
+        let card = card::Card::new(app, loan.token(), start.keeps(), settings);
         let card: Option<Arc<dyn session::Questions>> = Some(Arc::new(card));
         Ok((command, tools.map(|tools| Serving { tools, hello: start.hello(), card })))
     }
@@ -589,8 +605,12 @@ pub async fn ai_cli_open(
         place.made()?;
         let plain = tool == Tool::ClaudeCode && opening.without.is_empty();
         let whole = opening.whole.take().filter(|_| plain && opening.mode.is_some());
-        let whole =
-            whole.map(|one| place.whole(app, &program, &folder, one)).transpose()?.flatten();
+        let ready = |whole: &setup::Whole| {
+            let at = orden_agents::working::on_disk(app, &whole.root).ok()?;
+            orden_base::paths::same_path(&at, &whole.folder).then_some(at)
+        };
+        let whole = whole.map(|one| place.whole(app, &program, &folder, one, ready));
+        let whole = whole.transpose()?.flatten();
         if whole.is_some() {
             opening.without = CLAUDE_HAS_ITS_OWN.map(str::to_owned).to_vec();
         }
@@ -691,12 +711,19 @@ pub async fn ai_cli_commands(
         let asks = webview.state::<Asks>();
         let place = asks.place(webview.label(), home, None)?;
         let room = workroom(app)?;
-        let start = match place.whole(app, &program, &room, whole.clone()) {
-            Err(why) if why == setup::TRUST => place.whole(app, &program, &room, whole.refused()),
-            start => start,
+        let folder = |whole: &setup::Whole| {
+            Some(if whole.folder.is_dir() { whole.folder.clone() } else { room.clone() })
         };
-        let Some((start, _)) = start? else { return Ok(Vec::new()) };
-        let args = args::claude_commands(&caps_of(&program, &room), &start);
+        let begin = match place.whole(app, &program, &room, whole.clone(), folder) {
+            Err(why) if why == setup::TRUST => {
+                place.whole(app, &program, &room, whole.refused(), folder)
+            }
+            begin => begin,
+        };
+        let Some(Begin { start, .. }) = begin? else { return Ok(Vec::new()) };
+        let quiet = serde_json::json!({ "disableAllHooks": true });
+        let quiet = setup::Settings::written(&room, place.opening, &quiet)?;
+        let args = args::claude_commands(&caps_of(&program, &room), &start, quiet.path());
         let command = place.command(&program, &args, &start.folder);
         asked_once(command, "initialize").map(|said| setup::own_commands(&said))
     })
@@ -1182,7 +1209,7 @@ mod tests {
         orden_base::paths::put(folder.join("CLAUDE.md"), "theirs").expect("a file");
         let there = setup::Place::of(dir.path(), None);
         let decided = |trust: Option<bool>| {
-            let whole = json!({ "folder": folder, "shared": false, "trust": trust });
+            let whole = json!({ "root": folder, "folder": folder, "named": true, "shared": false, "open": [], "kept": [], "trust": trust });
             let whole = serde_json::from_value(whole).expect("the page's words");
             setup::Start::decided(whole, &there, |folder| {
                 let mut command = fake(Tool::ClaudeCode, "answer", &setup::TRUST_ARGS);
@@ -1195,8 +1222,10 @@ mod tests {
         let start = decided(Some(true)).expect("trusted").expect("whole");
         let shape = Shape { mode: Some(Mode::Approve), ..Shape::default() };
         let none = std::collections::BTreeSet::new();
-        let walls = start.walls(&none, &none);
-        let args = args::claude_whole(shape, Mode::Approve, &full_caps(), (&start, &there), &walls)
+        let walls = start.walls(&none, &none).expect("walls");
+        let settings = setup::Settings::written(dir.path(), 1, &walls).expect("settings");
+        let from = (&start, &there);
+        let args = args::claude_whole(shape, Mode::Approve, &full_caps(), from, settings.path())
             .expect("args");
         let mut command = fake(Tool::ClaudeCode, "answer", &args);
         command.current_dir(&folder).envs([args::CLAUDE_WHOLE_ENV]);

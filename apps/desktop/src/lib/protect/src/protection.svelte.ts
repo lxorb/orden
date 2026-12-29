@@ -166,8 +166,8 @@ export class Protection {
   protectedIn(root: string): string[] {
     return Object.keys(this.ways(root)).map((key) => (key === SPACE ? root : insideSpace(root, key)))
   }
-  get protectedPaths(): string[] {
-    return Object.keys(this.spaces).flatMap((one) => this.protectedIn(one))
+  get protectedRoots(): string[] {
+    return Object.keys(this.spaces).filter((one) => this.protectedIn(one).length)
   }
   agentsMayAllOf(root?: string | null): boolean {
     return (root ? [root] : Object.keys(this.spaces)).every((one) => unlocks.agentsMay(this.locksOf(one)))

@@ -6,7 +6,7 @@ import { sha256 } from '../../../platform/src/api'
 import { InternalFolder } from './folder'
 import { insideOf, MemoryBytes } from './memory'
 import { mountRoot } from './roots'
-import { carried, letGoWorking, Mirror, ownWork, type There, type WorkDisk, workingPath } from './work'
+import { carried, letGoWorking, Mirror, ownWork, type There, type WorkDisk, workFolders, workingPath } from './work'
 import { nameKey } from '@orden/sync-core'
 
 const invoke = vi.hoisted(() => vi.fn((_command: string): Promise<unknown> => Promise.resolve(null)))
@@ -267,6 +267,7 @@ describe("a kept space's working folder", () => {
     const end = String(await folder.identity()).slice(0, 8)
     expect(await ownWork(folder, '/spaces/.orden/Notes')).toBe(`/spaces/.orden/.work/Notes-${end}`)
     expect(await ownWork(folder, 'C:\\Orden\\.orden\\Notes')).toBe(`C:\\Orden\\.orden\\.work\\Notes-${end}`)
+    expect(await workFolders('/elsewhere/Notes')).toEqual(['/elsewhere/Notes'])
   })
   test('is let go of only once its last write has ended, though another window kept it first (lxorb/orden-issues#2176)', async () => {
     const folder = await store()

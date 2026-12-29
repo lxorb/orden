@@ -55,5 +55,6 @@ export const clearOwed = async (): Promise<void> => (await (spaces() ?? absent()
 export const diskPathOf = async (path: string) => (await work())?.diskPathOf(path) ?? path
 export const workingPath = async (path: string) => (await work())?.workingPath(path) ?? null
 export const workingFolder = async (path: string) => (await work())?.workingFolder(path) ?? null
+export const workFolders = async (root: string) => (await work())?.workFolders(root) ?? [root]
 export const exportSpace = async (...asked: Parameters<typeof Export.exportSpace>) =>
   __WEB_BACKEND__ ? (await import('./internal/export')).exportSpace(...asked) : absent()

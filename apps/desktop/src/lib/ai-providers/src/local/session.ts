@@ -25,8 +25,11 @@ interface Opening {
   whole?: Whole & { trust: boolean | null }
 }
 export interface Whole {
+  root: string
   folder: string
+  named: boolean
   shared: boolean
+  open: string[]
   kept: string[]
 }
 export class Untrusted extends Error {}

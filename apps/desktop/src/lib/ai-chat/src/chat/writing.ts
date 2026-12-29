@@ -20,7 +20,7 @@ export interface Setup {
   answers?: Answers
   instructions?(thread: Thread): Promise<string>
   whole?(thread: Thread): Promise<Whole | null>
-  trusts?(folder: string): Promise<boolean>
+  trusts?(whole: Whole): Promise<boolean>
   onWhole?(told: () => void): void
 }
 export interface Sent {

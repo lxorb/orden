@@ -711,6 +711,12 @@ export async function workingFolder(path: string): Promise<string | null> {
   const entry = found?.inside ? await found.mount.folder.at(found.inside) : null
   return workingPath(entry && !entry.key ? path : (found?.mount.root ?? path))
 }
+export async function workFolders(root: string): Promise<string[]> {
+  const folder = mountOf(root)?.mount.folder
+  if (!folder) return [root]
+  const [now, own] = [await workOf(folder), await ownWork(folder)]
+  return [...new Set([now, own, joinPath(folderOf(own), nameOf(folder.name))])]
+}
 export async function keepWorking(root?: string): Promise<void> {
   for (const mount of root === undefined ? mounts() : [mountOf(root)?.mount]) {
     if (mount && (await workThere(mount.folder).catch(quietly))) keep(mount)

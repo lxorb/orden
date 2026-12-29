@@ -15,6 +15,7 @@ export interface Way {
   mode?: Mode
   model?: string
   effort?: Effort
+  command?: boolean
 }
 export interface Once extends Way {
   signal?: AbortSignal

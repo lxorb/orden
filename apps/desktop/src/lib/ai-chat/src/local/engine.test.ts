@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Draft, EngineEvent, Thread } from '../../../ai-providers/src/chat/types'
 import type { Provider } from '../../../ai-providers/src/providers'
+import type { Whole } from '../../../ai-providers/src/api'
 
 class FakeChannel {
   onmessage: (value: unknown) => void = () => undefined
@@ -22,7 +23,6 @@ let untrusted = false
 const line = (channel: FakeChannel, text: string) => channel.onmessage({ kind: 'line', line: text })
 async function fakeInvoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   if (command === 'ai_cli_models') return listed
-  if (command === 'ai_cli_commands') return [{ name: 'tidy', description: 'Tidy up', args: '' }]
   if (command === 'ai_cli_open') {
     const opening = args.opening as { whole?: { trust: boolean | null } } | undefined
     if (opening?.whole?.trust === null && untrusted) return Promise.reject(new Error('trust'))
@@ -113,6 +113,7 @@ const QUIET = {
   answer: () => Promise.resolve(true),
   answered: () => new Promise<boolean>(() => undefined),
 }
+const WHOLE: Whole = { root: '/notes', folder: '/notes', named: true, shared: false, open: ['/notes'], kept: [] }
 function engine(provider: Provider, instructions = '') {
   const kind = provider.kind === 'codex' || provider.kind === 'gemini-cli' ? provider.kind : 'claude-code'
   return createLocalEngine(kind, {
@@ -124,12 +125,13 @@ function engine(provider: Provider, instructions = '') {
 async function send(
   provider: Provider,
   on: Thread,
-  text: string,
+  said: string | Partial<Draft>,
   built = engine(provider),
   signal = new AbortController().signal,
 ) {
   const events: EngineEvent[] = []
-  await built.send(on, draft(text), (event) => events.push(event), signal)
+  const message = typeof said === 'string' ? draft(said) : { ...draft(''), ...said }
+  await built.send(on, message, (event) => events.push(event), signal)
   return events
 }
 const claudeTurn = (text: string, window = 200000) => [
@@ -314,14 +316,14 @@ describe('a Claude Code thread', () => {
   })
   test('a folder counts once its reader trusts it, and a session ends when others can write there or a note is protected (lxorb/orden-issues#3366)', async () => {
     untrusted = true
-    let now = { folder: '/notes', shared: false, kept: ['/other/Diary.md'] }
+    let now = { ...WHOLE, kept: ['/diary'] }
     let changed: () => void = () => undefined
     const asked: string[] = []
     const built = createLocalEngine('claude-code', {
       provider: () => CLAUDE,
       answers: QUIET,
       whole: () => Promise.resolve(now),
-      trusts: (folder) => Promise.resolve(asked.push(folder) === 1),
+      trusts: ({ folder }) => Promise.resolve(asked.push(folder) === 1),
       onWhole: (told) => (changed = told),
     })
     const on = thread(CLAUDE)
@@ -336,7 +338,7 @@ describe('a Claude Code thread', () => {
     turns({ ...now, kept: [] })
     await send(CLAUDE, thread(CLAUDE, { id: 'thread-2' }), 'beside it')
     expect(first?.closed).toBe(false)
-    turns({ ...now, kept: ['/other/New.md'] })
+    turns({ ...now, kept: ['/new'] })
     await vi.waitFor(() => expect(first?.closed).toBe(true))
     await send(CLAUDE, on, 'two', built)
     const second = opened.at(-1)
@@ -344,21 +346,24 @@ describe('a Claude Code thread', () => {
     turns({ ...now, shared: true })
     await vi.waitFor(() => expect(second?.closed).toBe(true))
   })
-  test('a line that begins with a command of the setup goes out as that command, and every other slash as words (lxorb/orden-issues#3366)', async () => {
+  test('only what its reader picked as a command goes out as one, and every slash in a text stays words (lxorb/orden-issues#3366)', async () => {
     const built = createLocalEngine('claude-code', {
       provider: () => CLAUDE,
       answers: QUIET,
-      whole: () => Promise.resolve({ folder: '/notes', shared: false, kept: [] }),
+      whole: () => Promise.resolve(WHOLE),
     })
     const on = thread(CLAUDE)
-    for (const typed of ['one', '/tidy the attic', '/tidying up', 'then /tidy']) await send(CLAUDE, on, typed, built)
+    const picks = (text: string, by = built, to = on) => send(CLAUDE, to, { text, command: true }, by)
+    await send(CLAUDE, on, 'one', built)
+    await picks('/tidy the attic')
+    for (const typed of ['/tidy the attic', 'then /tidy']) await send(CLAUDE, on, typed, built)
     on.mode = 'full'
-    await send(CLAUDE, on, '/tidy again', built)
+    await picks('/tidy again')
     const said = opened.flatMap((one) => one.said)
     expect(said.map((one) => one.kind)).toEqual(['turn', 'command', 'turn', 'turn', 'command'])
     expect(said[1]).toEqual({ kind: 'command', text: '', images: [], command: '/tidy the attic' })
     expect(said[4]).toMatchObject({ command: '/tidy again', text: expect.stringContaining('<conversation>') })
-    await send(CLAUDE, thread(CLAUDE, { id: 'thread-2' }), '/tidy')
+    await picks('/tidy', engine(CLAUDE), thread(CLAUDE, { id: 'thread-2' }))
     expect(opened.at(-1)?.said.map((one) => one.kind)).toEqual(['turn'])
   })
   test('hands the session only the tools the thread may use, and none it keeps out', async () => {

@@ -230,13 +230,13 @@ pub fn claude_whole(
     mode: Mode,
     caps: &Caps,
     (start, place): (&Start, &Place),
-    walls: &Value,
+    settings: &Path,
 ) -> Result<Vec<String>, String> {
     let model = checked_model(shape.model)?;
     let effort = shape.effort.map(|one| one.word(Tool::ClaudeCode)).transpose()?;
     let mut args = claude_stream(true, true);
     with(&mut args, "--setting-sources", Some(start.sources()));
-    with(&mut args, "--settings", Some(&walls.to_string()));
+    with(&mut args, "--settings", Some(&settings.to_string_lossy()));
     with(&mut args, "--allowedTools", Some(&format!("mcp__{SERVER},{CLAUDE_SEARCH}")));
     with(&mut args, "--disallowedTools", Some("AskUserQuestion"));
     with(&mut args, "--permission-prompt-tool", Some("stdio"));
@@ -248,10 +248,10 @@ pub fn claude_whole(
     with(&mut args, "--effort", effort.filter(|_| caps.has("--effort")));
     Ok(args)
 }
-pub fn claude_commands(caps: &Caps, start: &Start) -> Vec<String> {
+pub fn claude_commands(caps: &Caps, start: &Start, settings: &Path) -> Vec<String> {
     let mut args = claude_stream(true, false);
     with(&mut args, "--setting-sources", Some(start.sources()));
-    with(&mut args, "--settings", Some(r#"{"disableAllHooks":true}"#));
+    with(&mut args, "--settings", Some(&settings.to_string_lossy()));
     args.extend(present(caps, &["--strict-mcp-config", "--no-session-persistence"]));
     args
 }
@@ -455,6 +455,19 @@ mod tests {
             let shape =
                 Shape { mode, model: Some("opus[1m]"), effort: Some(Effort::Xhigh), without: &[] };
             all.extend(claude_session(shape, &caps).expect("session"));
+            let start = Start {
+                folder: "/n".into(),
+                theirs: true,
+                says_trust: false,
+                open: Vec::new(),
+                kept: Vec::new(),
+            };
+            let (place, file) = (Place::of(Path::new("/none"), None), Path::new("/s.json"));
+            all.extend(claude_commands(&caps, &start, file));
+            if let Some(mode) = mode {
+                let whole = claude_whole(shape, mode, &caps, (&start, &place), file);
+                all.extend(whole.expect("whole"));
+            }
         }
         for arg in all {
             assert!(!arg.contains(['"', '%', '\n', '\r', '^', '&', '|', '<', '>']), "{arg}");

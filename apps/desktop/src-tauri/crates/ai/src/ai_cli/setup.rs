@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf, Prefix};
 
 use orden_base::gone::is_gone;
-use orden_base::paths::{lies_in, same_path};
+use orden_base::paths::{lies_in, made, same_path, write_atomically};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -11,7 +11,7 @@ use super::args::{Mode, SERVER};
 pub const TRUST: &str = "trust";
 pub const TRUST_ARGS: [&str; 5] =
     ["--setting-sources", "user", "workspace-trust", "--json", "--trust-only"];
-const OWN: [&str; 6] = ["CLAUDE.md", "rules", "skills", "commands", "agents", "plugins"];
+const OWN: [&str; 5] = ["CLAUDE.md", "rules", "skills", "commands", "agents"];
 const FOLDER: [&str; 4] = ["CLAUDE.md", "CLAUDE.local.md", ".claude", ".mcp.json"];
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Own {
@@ -33,19 +33,39 @@ pub fn own_commands(answer: &Value) -> Vec<Own> {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Whole {
-    folder: PathBuf,
+    pub root: PathBuf,
+    pub folder: PathBuf,
+    named: bool,
     shared: bool,
-    #[serde(default)]
+    open: Vec<PathBuf>,
     kept: Vec<PathBuf>,
     #[serde(default)]
     trust: Option<bool>,
 }
 impl Whole {
-    pub fn is_there(&self) -> bool {
-        self.folder.is_dir()
+    pub fn sets_up(&self, place: &Place) -> bool {
+        place.set_up() || !self.shared && (self.named || place.set_up_in(&self.folder))
     }
     pub fn refused(self) -> Self {
         Self { trust: Some(false), ..self }
+    }
+}
+pub struct Settings(PathBuf);
+impl Settings {
+    pub fn written(room: &Path, number: u64, held: &Value) -> Result<Self, String> {
+        let folder = room.join("claude");
+        made(&folder)?;
+        let file = folder.join(format!("{number}.json"));
+        write_atomically(&file, held.to_string().as_bytes())?;
+        Ok(Self(file))
+    }
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+impl Drop for Settings {
+    fn drop(&mut self) {
+        let _ = orden_base::carry::delete(&self.0);
     }
 }
 pub fn hello() -> Value {
@@ -107,6 +127,7 @@ pub struct Start {
     pub folder: PathBuf,
     pub theirs: bool,
     pub says_trust: bool,
+    pub open: Vec<PathBuf>,
     pub kept: Vec<PathBuf>,
 }
 impl Start {
@@ -115,7 +136,7 @@ impl Start {
         place: &Place,
         trusted: impl FnOnce(&Path) -> Option<bool>,
     ) -> Result<Option<Self>, String> {
-        let Whole { folder, shared, kept, trust } = whole;
+        let Whole { folder, shared, open, kept, trust, .. } = whole;
         let asks = !shared && place.set_up_in(&folder);
         let (theirs, says_trust) = match (asks.then(|| trusted(&folder)).flatten(), trust) {
             (Some(true), _) => (true, false),
@@ -123,7 +144,7 @@ impl Start {
             (Some(false), None) => return Err(TRUST.to_owned()),
             _ => (false, false),
         };
-        Ok((theirs || place.set_up()).then_some(Self { folder, theirs, says_trust, kept }))
+        Ok((theirs || place.set_up()).then_some(Self { folder, theirs, says_trust, open, kept }))
     }
     pub fn sources(&self) -> &'static str {
         if self.theirs {
@@ -156,27 +177,17 @@ impl Start {
             "session"
         }
     }
-    pub fn walls(&self, spaces: &BTreeSet<PathBuf>, own: &BTreeSet<PathBuf>) -> Value {
-        let notes =
-            spaces.iter().filter_map(|one| Some(format!("Edit({}/**/*.md)", spelled(one)?)));
-        let with_copies = |one: &PathBuf| {
-            let whole = spaces.iter().any(|space| same_path(space, one));
-            if whole {
-                spelled(one)
-            } else {
-                Some(format!("{}*", spelled(&one.with_extension(""))?))
-            }
-        };
-        let kept = self.kept.iter().filter_map(with_copies);
-        let shut = own
-            .iter()
-            .filter_map(|one| spelled(one))
-            .chain(kept)
-            .flat_map(|one| ["Read", "Edit"].map(|verb| format!("{verb}({one})")));
-        json!({
-            "permissions": { "deny": notes.chain(shut).collect::<Vec<_>>() },
+    pub fn walls(&self, spaces: &BTreeSet<PathBuf>, own: &BTreeSet<PathBuf>) -> Option<Value> {
+        let notes = spaces.iter().map(|one| Some(format!("Edit({}/**/*.md)", spelled(one)?)));
+        let kept = real_too(self.kept.iter().cloned());
+        let shut = own.union(&kept).flat_map(|one| {
+            ["Read", "Edit"].map(|verb| Some(format!("{verb}({})", spelled(one)?)))
+        });
+        let deny = notes.chain(shut).collect::<Option<Vec<_>>>()?;
+        Some(json!({
+            "permissions": { "deny": deny },
             "deniedMcpServers": [{ "serverName": SERVER }],
-        })
+        }))
     }
 }
 fn spelled(path: &Path) -> Option<String> {
@@ -233,13 +244,24 @@ mod tests {
             std::fs::create_dir_all(at.parent().expect("a parent")).expect("its folder");
             orden_base::paths::put(&at, words).expect("a file");
         }
+        fn whole(&self, shared: bool, trust: Option<bool>) -> Whole {
+            Whole {
+                root: self.space.clone(),
+                folder: self.space.clone(),
+                named: false,
+                shared,
+                open: Vec::new(),
+                kept: Vec::new(),
+                trust,
+            }
+        }
         fn start(
             &self,
             shared: bool,
             trusted: Option<bool>,
             trust: Option<bool>,
         ) -> Result<Option<(bool, bool)>, String> {
-            let whole = Whole { folder: self.space.clone(), shared, kept: Vec::new(), trust };
+            let whole = self.whole(shared, trust);
             let start = Start::decided(whole, &self.place, |_| trusted)?;
             Ok(start.map(|one| (one.theirs, one.says_trust)))
         }
@@ -285,10 +307,13 @@ mod tests {
             (".claude.json", r#"{"mcpServers":{"orden":{}},"projects":{}}"#),
             (".claude/settings.json", r#"{"model":"opus","hooks":{}}"#),
             (".claude/.credentials.json", "{}"),
+            (".claude/plugins/store/builtin.json", "{}"),
         ] {
             there.put(at, words);
         }
-        assert!(!there.place.set_up());
+        assert!(!there.whole(false, None).sets_up(&there.place));
+        assert!(Whole { named: true, ..there.whole(false, None) }.sets_up(&there.place));
+        assert!(!Whole { named: true, ..there.whole(true, None) }.sets_up(&there.place));
         there.put(".claude.json", r#"{"mcpServers":{"orden":{},"mail":{}}}"#);
         assert!(there.place.set_up());
         let other = Place::of(&there.place.user, Some(there.space.clone()));
@@ -303,6 +328,7 @@ mod tests {
             folder: there.space.clone(),
             theirs: false,
             says_trust: false,
+            open: Vec::new(),
             kept: Vec::new(),
         };
         there.put("Orden/Work/.claude/settings.json", r#"{"permissions":{"defaultMode":"plan"}}"#);
@@ -324,25 +350,33 @@ mod tests {
         let mut shut = around(&own, &spaces);
         shut.sort();
         assert_eq!(shut, [own.join("log"), own.join("secrets.json")]);
+        for one in ["A/.entries/k.md", ".work/A-1/a.md", ".work/B-2/b.md"] {
+            there.put(&format!("kept/{one}"), "x");
+        }
+        let store = there.place.user.join("kept");
+        let mut shut = around(&store, &BTreeSet::from([store.join(".work").join("A-1")]));
+        shut.sort();
+        assert_eq!(shut, [store.join(".work").join("B-2"), store.join("A")]);
         let start = Start {
             folder: there.space,
             theirs: false,
             says_trust: false,
-            kept: vec![PathBuf::from("/n/Shut"), PathBuf::from("/n/Own/Dear [x].md")],
+            open: Vec::new(),
+            kept: vec![PathBuf::from("/n/Shut [x]")],
         };
-        let walls = start.walls(
-            &BTreeSet::from([PathBuf::from("/n/My (old) *"), PathBuf::from("/n/Shut")]),
-            &BTreeSet::from([PathBuf::from("/d")]),
-        );
+        let walls = |shut: PathBuf| {
+            let spaces = BTreeSet::from([PathBuf::from("/n/My (old) *")]);
+            start.walls(&spaces, &BTreeSet::from([shut]))
+        };
+        let odd = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"/n/\xff");
+        assert_eq!(walls(PathBuf::from(odd)), None);
+        let walls = walls(PathBuf::from("/d")).expect("walls");
         let denied = [
             "Edit(//n/My (old) ?/**/*.md)",
-            "Edit(//n/Shut/**/*.md)",
             "Read(//d)",
             "Edit(//d)",
-            "Read(//n/Shut)",
-            "Edit(//n/Shut)",
-            "Read(//n/Own/Dear ?x?*)",
-            "Edit(//n/Own/Dear ?x?*)",
+            "Read(//n/Shut ?x?)",
+            "Edit(//n/Shut ?x?)",
         ];
         assert_eq!(walls["permissions"]["deny"], json!(denied));
         assert_eq!(walls["deniedMcpServers"], json!([{ "serverName": "orden" }]));

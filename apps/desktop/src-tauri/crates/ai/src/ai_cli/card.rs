@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use tauri::AppHandle;
 
 use super::session::Questions;
+use super::setup::Settings;
 use crate::ai_agent::lent;
 use orden_agents::approvals::{self, Asking, Call, Said};
 use orden_agents::verbs::Category;
@@ -15,10 +16,17 @@ pub struct Card {
     token: String,
     keeps: &'static str,
     open: Mutex<HashMap<String, String>>,
+    _settings: Settings,
 }
 impl Card {
-    pub fn new(app: &AppHandle, token: &str, keeps: &'static str) -> Self {
-        Self { app: app.clone(), token: token.to_owned(), keeps, open: Mutex::default() }
+    pub fn new(app: &AppHandle, token: &str, keeps: &'static str, settings: Settings) -> Self {
+        Self {
+            app: app.clone(),
+            token: token.to_owned(),
+            keeps,
+            open: Mutex::default(),
+            _settings: settings,
+        }
     }
 }
 impl Questions for Card {
@@ -52,11 +60,10 @@ impl Questions for Card {
     }
 }
 fn category(request: &Value) -> Category {
-    let offered = request["permission_suggestions"].as_array();
-    if offered.is_some_and(|all| !all.is_empty()) {
-        Category::Tools
-    } else {
+    if kept(request, "session").is_empty() {
         Category::Terminal
+    } else {
+        Category::Tools
     }
 }
 fn summary(request: &Value) -> String {
@@ -92,9 +99,7 @@ fn replied(said: Said, request: &Value, keeps: &str) -> Value {
 }
 fn kept(request: &Value, keeps: &str) -> Vec<Value> {
     let mut offered = request["permission_suggestions"].as_array().cloned().unwrap_or_default();
-    if offered.iter().any(|one| one["type"] == "addRules") {
-        offered.retain(|one| one["type"] != "setMode");
-    }
+    offered.retain(|one| one["type"] != "setMode");
     for one in &mut offered {
         let rules = one["type"] == "addRules";
         one["destination"] = json!(if rules { keeps } else { "session" });
@@ -106,7 +111,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn always_keeps_the_rule_claude_code_offers_and_never_a_wider_mode_beside_it() {
+    fn always_keeps_the_rule_claude_code_offers_and_never_a_wider_mode() {
         let rule = json!({ "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "ls *" }], "behavior": "allow", "destination": "userSettings" });
         let mode =
             json!({ "type": "setMode", "mode": "acceptEdits", "destination": "localSettings" });
@@ -117,13 +122,10 @@ mod tests {
         let mut here = rule.clone();
         here["destination"] = json!("localSettings");
         assert_eq!(updates(json!([rule, mode]), "localSettings"), json!([here]));
-        let edits = updates(json!([mode]), "localSettings");
-        assert_eq!(
-            edits,
-            json!([{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }])
-        );
-        assert_eq!(updates(json!([]), "session"), json!([]));
-        assert_eq!(category(&request(json!([]))), Category::Terminal);
+        for none in [json!([]), json!([mode])] {
+            assert_eq!(updates(none.clone(), "session"), json!([]));
+            assert_eq!(category(&request(none)), Category::Terminal);
+        }
         assert_eq!(category(&request(json!([rule]))), Category::Tools);
         let once = replied(Said::Once, &request(json!([rule])), "session");
         assert_eq!(once, json!({ "behavior": "allow", "updatedInput": { "command": "ls a" } }));

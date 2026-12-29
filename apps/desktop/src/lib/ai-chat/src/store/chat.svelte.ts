@@ -646,7 +646,8 @@ class Chat implements Panel {
     lend(thread, present({ mode: once?.mode, model, effort: once?.effort }))
     const { front, selection, picked = null } = around
     const gathered = draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
-    return this.sendDraft(thread, { id, ...(await until(on.signal, gathered)) }, on)
+    const draft = { id, ...(await until(on.signal, gathered)), ...(once?.command ? { command: true } : {}) }
+    return this.sendDraft(thread, draft, on)
   }
   private unsent(thread: Thread, { stop, turn, error }: Ended): void {
     if (stop === 'stopped' || turn || !error || thread !== this.open) return

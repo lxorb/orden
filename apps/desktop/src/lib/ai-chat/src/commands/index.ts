@@ -223,5 +223,5 @@ const setupRow = (
   ...present({ args, description }),
   source: 'claude-code',
   available: () => true,
-  run: (context) => panel.send(`/${name} ${context.args}`.trim(), asked(context, panel).here()),
+  run: (context) => panel.send(`/${name} ${context.args}`.trim(), asked(context, panel).here(), { command: true }),
 })
