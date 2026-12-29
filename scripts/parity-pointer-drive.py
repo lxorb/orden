@@ -48,7 +48,7 @@ body{height:7000px;background:linear-gradient(#f2f2f2 0 100vh,transparent 100vh)
 <iframe id="frame" src="//localhost:@PORT@/frame"></iframe>
 <script>
 const now = () => performance.timeOrigin + performance.now()
-const st = { path: location.pathname, moves: 0, last: 0, hotMoves: 0, hot: false, entered: null, drops: [], wheels: 0, ctrl: 0, presses: 0, rects: {} }
+const st = { path: location.pathname, moves: 0, last: 0, hotMoves: 0, hot: false, entered: null, drops: [], wheels: 0, ctrl: 0, presses: 0, began: 0, rects: {} }
 let track = []
 const rect = (one) => { const r = one.getClientRects()[0]; return [r.x, r.y, r.width, r.height] }
 addEventListener('pointermove', (e) => {
@@ -58,7 +58,8 @@ addEventListener('pointermove', (e) => {
 }, { capture: true, passive: true })
 addEventListener('wheel', (e) => { st.wheels++; if (e.ctrlKey) st.ctrl++ }, { capture: true, passive: true })
 document.getElementById('hot').addEventListener('click', () => st.presses++)
-addEventListener('message', (e) => st.drops.push({ plain: 'in the frame: ' + e.data }))
+addEventListener('message', (e) => (e.data === 'began' ? st.began++ : st.drops.push({ plain: 'in the frame: ' + e.data })))
+addEventListener('dragstart', () => st.began++)
 addEventListener('dragenter', (e) => { st.entered = [...e.dataTransfer.types] }, true)
 document.getElementById('card').addEventListener('dragstart', (e) => e.dataTransfer.setData('text/plain', 'the card'))
 const zone = document.getElementById('zone')
@@ -92,14 +93,14 @@ const send = () => {
     for (const one of asked) {
       if (one.scroll !== undefined) scrollTo({ top: one.scroll, behavior: 'instant' })
       if (one.reframe) document.getElementById('frame').src = '/frame'
-      if (one.clear) { st.moves = 0; st.hotMoves = 0; st.drops = []; st.entered = null; st.wheels = 0; st.ctrl = 0; st.presses = 0 }
+      if (one.clear) { st.moves = 0; st.hotMoves = 0; st.drops = []; st.entered = null; st.wheels = 0; st.ctrl = 0; st.presses = 0; st.began = 0 }
     }
   }).catch(() => {}).finally(() => setTimeout(send, 60))
 }
 send()
 </script>"""
-FRAME = b"""<!doctype html><style>html,body,div{margin:0;height:100%;background:#c69}</style><div draggable="true">framed</div>
-<script>addEventListener('dragstart', (e) => e.dataTransfer.setData('text/plain', 'the framed card'))
+FRAME = b"""<!doctype html><style>html,body,div{margin:0;height:100%;overflow:clip;background:#c69}</style><div draggable="true">framed</div>
+<script>addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', 'the framed card'); parent.postMessage('began', '*') })
 addEventListener('dragover', (e) => e.preventDefault())
 addEventListener('drop', (e) => { e.preventDefault(); parent.postMessage(e.dataTransfer.getData('text/plain'), '*') })</script>"""
 LINKED = b"<!doctype html><title>linked</title><p>a linked page</p>"
@@ -948,13 +949,13 @@ class Drive:
         self.site.ask({"clear": True})
         geo = self.show("web")
         self.drag(self.page_point(geo, name, 0.3), self.page_point(geo, to, 0.8), midway, steps=24)
-        return {"dropped": [drop.get("plain") for drop in self.site.fresh().get("drops", [])], "heard press": self.page_press()}
-    def page_press(self) -> int:
+        said = self.site.fresh()
+        return {"began": said.get("began") == 1, "dropped": [drop.get("plain") for drop in said.get("drops", [])], "heard press": self.page_press()}
+    def page_press(self) -> bool:
         self.to(*self.page_point(self.geometry(), "hot"))
-        def heard() -> bool:
-            self.hand.click(1)
-            return any(self.site.fresh().get("presses") for _ in range(10))
-        return next((press for press in (1, 2, 3) if heard()), 0)
+        any(self.site.fresh().get("hot") for _ in range(10))
+        self.hand.click(1)
+        return any(self.site.fresh().get("presses") for _ in range(10))
     def tabs_like(self, test: str) -> list[str]:
         said = self.js("return orden.workspace.tabs.filter((one) => " + test + ").map((one) => one.id)")
         return said if isinstance(said, list) else []
@@ -1110,19 +1111,19 @@ class Drive:
             self.unmeasurable(3, "a note from the file list let go at the pane's right edge", "the file list row was not on screen")
         if web["words"] and note["words"]:
             self.row(3, "selected words dragged from the pane into another note", web["words"], note["words"],
-                     note["words"]["carried"] is True and web["words"]["carried"] is True and web["words"]["heard press"] > 0)
+                     note["words"]["carried"] is True and web["words"] == {"carried": True, "heard press": True})
         else:
             self.unmeasurable(3, "selected words dragged into another note", "no words or no note to drop on")
         for name, what, drops in (
-            ("card", "a page's own card dragged inside the page is dropped there, and the page still hears presses", ["the card"]),
-            ("framed", "a card of another site's frame dragged inside the frame is dropped there (on Linux nowhere), and the page still hears presses", [] if PLATFORM == "linux" else ["in the frame: the framed card"]),
-            ("frame out", "a card of another site's frame is not given to the page around the frame, and the page still hears presses", []),
-            ("frame in", "a page's card is not given to another site's frame in the page, and the page still hears presses", []),
-            ("frame gone", "a card of another site's frame is not given to the page that sends the frame elsewhere during the drag, and the page still hears presses", []),
-            ("called off", "a card's drag called off with Escape drops nothing, and the page still hears presses", []),
+            ("card", "a page's own card dragged inside the page is dropped there, and the page hears the next press", ["the card"]),
+            ("framed", "a card of another site's frame dragged inside the frame is dropped there (on Linux nowhere), and the page hears the next press", [] if PLATFORM == "linux" else ["in the frame: the framed card"]),
+            ("frame out", "a card of another site's frame is not given to the page around the frame, and the page hears the next press", []),
+            ("frame in", "a page's card is not given to another site's frame in the page, and the page hears the next press", []),
+            ("frame gone", "a card of another site's frame is not given to the page that sends the frame elsewhere during the drag, and the page hears the next press", []),
+            ("called off", "a card's drag called off with Escape drops nothing, and the page hears the next press", []),
         ):
             if web[name]:
-                self.row(3, what, web[name], None, web[name]["dropped"] == drops and web[name]["heard press"] > 0)
+                self.row(3, what, web[name], None, web[name] == {"began": True, "dropped": drops, "heard press": True})
         if web["link"] and note["link"]:
             self.row(3, "an address dragged from the pane onto the tab strip opens it", web["link"], note["link"],
                      note["link"]["opened"] is True and web["link"]["opened"] is True)
