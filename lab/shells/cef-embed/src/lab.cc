@@ -453,11 +453,25 @@ class PageClient : public CefClient,
   IMPLEMENT_REFCOUNTING(PageClient);
 };
 
-class UiClient : public CefClient, public CefContextMenuHandler, public CefLifeSpanHandler {
+class UiClient : public CefClient,
+                 public CefContextMenuHandler,
+                 public CefLifeSpanHandler,
+                 public CefPermissionHandler {
  public:
   explicit UiClient(Ui* ui) : ui_(ui) {}
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
+
+  // The interface is the app itself and may do what it asks for.
+  bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>,
+                              uint64_t,
+                              const CefString&,
+                              uint32_t,
+                              CefRefPtr<CefPermissionPromptCallback> callback) override {
+    callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
+    return true;
+  }
 
   void OnBeforeContextMenu(CefRefPtr<CefBrowser>,
                            CefRefPtr<CefFrame>,
