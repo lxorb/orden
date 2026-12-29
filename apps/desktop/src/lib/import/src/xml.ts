@@ -1,11 +1,5 @@
-export interface Element {
+interface Tag {
   name: string
-  attributes: Record<string, string>
-  inner: string
-}
-export interface Tag {
-  name: string
-  attributes: Record<string, string>
   from: number
   to: number
   closing: boolean
@@ -13,46 +7,39 @@ export interface Tag {
 }
 const CDATA = '<![CDATA['
 const CDATA_END = ']]>'
-export function elements(xml: string, name: string): Element[] {
-  const found: Element[] = []
+export function elements(xml: string, name: string): string[] {
+  const found: string[] = []
   let depth = 0
-  let attributes: Record<string, string> = {}
   let from = 0
   for (const tag of tagsIn(xml)) {
     if (tag.name !== name) continue
     if (tag.empty) {
-      if (depth === 0) found.push({ name, attributes: tag.attributes, inner: '' })
+      if (depth === 0) found.push('')
       continue
     }
     if (!tag.closing) {
-      if (depth === 0) {
-        attributes = tag.attributes
-        from = tag.to
-      }
+      if (depth === 0) from = tag.to
       depth += 1
       continue
     }
     if (depth === 0) continue
     depth -= 1
-    if (depth === 0) found.push({ name, attributes, inner: xml.slice(from, tag.from) })
+    if (depth === 0) found.push(xml.slice(from, tag.from))
   }
   return found
 }
-export function element(xml: string, name: string): Element | null {
+export function element(xml: string, name: string): string | null {
   for (const tag of tagsIn(xml)) {
-    if (tag.name !== name) continue
-    if (tag.empty) return { name, attributes: tag.attributes, inner: '' }
-    if (tag.closing) continue
-    const end = closingOf(xml, name, tag.to)
-    return { name, attributes: tag.attributes, inner: xml.slice(tag.to, end) }
+    if (tag.name !== name || (tag.closing && !tag.empty)) continue
+    return tag.empty ? '' : xml.slice(tag.to, closingOf(xml, name, tag.to))
   }
   return null
 }
 export function textOf(xml: string, name: string): string | null {
   const found = element(xml, name)
-  return found === null ? null : plainText(found.inner)
+  return found === null ? null : plainText(found)
 }
-export const textsOf = (xml: string, name: string): string[] => elements(xml, name).map((one) => plainText(one.inner))
+export const textsOf = (xml: string, name: string): string[] => elements(xml, name).map(plainText)
 export function plainText(inner: string): string {
   let out = ''
   let at = 0
@@ -147,20 +134,9 @@ function tagEnd(xml: string, open: number): number {
   return -1
 }
 const NAME = /^<\/?([A-Za-z_:][A-Za-z0-9_:.-]*)/
-const ATTRIBUTE = /([A-Za-z_:][A-Za-z0-9_:.-]*)\s*=\s*("([^"]*)"|'([^']*)')/g
 function tagAt(xml: string, open: number, close: number): Tag | null {
   const whole = xml.slice(open, close + 1)
   const name = NAME.exec(whole)?.[1]
   if (!name) return null
-  const closing = whole.startsWith('</')
-  const empty = whole.endsWith('/>')
-  const attributes: Record<string, string> = {}
-  if (!closing) {
-    for (const found of whole.matchAll(ATTRIBUTE)) {
-      const key = found[1]
-      const value = found[3] ?? found[4] ?? ''
-      if (key) attributes[key] = unescapeXml(value)
-    }
-  }
-  return { name, attributes, from: open, to: close + 1, closing, empty }
+  return { name, from: open, to: close + 1, closing: whole.startsWith('</'), empty: whole.endsWith('/>') }
 }

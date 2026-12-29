@@ -25,34 +25,29 @@ describe('reading elements out of a document', () => {
   test('finds each record in order', () => {
     const notes = elements(ENEX, 'note')
     expect(notes).toHaveLength(2)
-    expect(textOf(notes[0]?.inner ?? '', 'title')).toBe('First & last')
-    expect(textOf(notes[1]?.inner ?? '', 'title')).toBe('Second')
+    expect(notes.map((one) => textOf(one, 'title'))).toEqual(['First & last', 'Second'])
   })
   test('hands back what is inside a CDATA section as markup', () => {
-    const note = elements(ENEX, 'note')[0]?.inner ?? ''
+    const note = elements(ENEX, 'note')[0] ?? ''
     expect(textOf(note, 'content')).toBe('<en-note><div>One <b>bold</b> word</div></en-note>')
   })
-  test('reads every element of the same name, and an attribute', () => {
-    const note = elements(ENEX, 'note')[0]?.inner ?? ''
-    expect(textsOf(note, 'tag')).toEqual(['work', 'ideas'])
-    expect(element(note, 'data')?.attributes.encoding).toBe('base64')
+  test('reads every element of the same name', () => {
+    expect(textsOf(elements(ENEX, 'note')[0] ?? '', 'tag')).toEqual(['work', 'ideas'])
   })
   test('nested elements of the same name are read as the outer one', () => {
     const xml = '<list><item>one<item>inner</item></item><item>two</item></list>'
-    expect(elements(xml, 'item').map((one) => one.inner)).toEqual(['one<item>inner</item>', 'two'])
+    expect(elements(xml, 'item')).toEqual(['one<item>inner</item>', 'two'])
   })
   test('a tag that closes itself has nothing inside it', () => {
-    const found = elements('<a><en-media hash="ab" /></a>', 'en-media')
-    expect(found).toHaveLength(1)
-    expect(found[0]?.inner).toBe('')
-    expect(found[0]?.attributes.hash).toBe('ab')
+    expect(elements('<a><en-media hash="ab" /></a>', 'en-media')).toEqual([''])
+    expect(element('<a><en-media hash="ab" /></a>', 'en-media')).toBe('')
   })
   test('a comment, a declaration and an instruction are not elements', () => {
     const xml = '<!-- <note>no</note> --><?x <note>no</note> ?><note>yes</note>'
     expect(textsOf(xml, 'note')).toEqual(['yes'])
   })
   test('a greater-than sign inside an attribute does not end the tag', () => {
-    expect(element('<a title="1 > 0">x</a>', 'a')?.inner).toBe('x')
+    expect(element('<a title="1 > 0">x</a>', 'a')).toBe('x')
   })
   test('null for an element that is not there, and empty for one that is', () => {
     expect(textOf('<a></a>', 'b')).toBeNull()

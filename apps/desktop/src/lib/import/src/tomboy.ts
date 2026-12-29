@@ -35,11 +35,11 @@ export async function readTomboy(sources: readonly Source[]): Promise<ImportPlan
     const xml = await source.text()
     const said = textOf(xml, 'title')?.trim() ?? ''
     const words = element(xml, 'note-content')
-    if (!said && !words) {
+    if (!said && words === null) {
       unreadable += 1
       continue
     }
-    const content = withoutTitle(words?.inner ?? '', said)
+    const content = withoutTitle(words ?? '', said)
     const tags: string[] = []
     let notebook = ''
     for (const tag of textsOf(xml, 'tag')) {

@@ -99,51 +99,43 @@ export async function recognised(sources: readonly Source[]): Promise<FormatId> 
 export interface ReadOptions {
   rows?: Rows
 }
+type Read = (sources: readonly Source[], options: ReadOptions & { links?: LinkFormat }) => Promise<ImportPlan>
 interface Importer {
   reads?: RegExp
-  read: (sources: readonly Source[], options: ReadOptions & { links?: LinkFormat }) => Promise<ImportPlan>
+  load: () => Promise<Read>
 }
 const plain = (format: FormatId, asTheyAre = false): Importer => ({
-  read: async (sources, { links }) => (await import('./plain')).readPlain(sources, { format, asTheyAre, links }),
+  load: async () => {
+    const { readPlain } = await import('./plain')
+    return (sources, { links }) => readPlain(sources, { format, asTheyAre, links })
+  },
 })
 const IMPORTERS: Readonly<Record<FormatId, Importer>> = {
-  notion: { read: async (sources) => (await import('./notion')).readNotion(sources) },
-  evernote: { reads: /\.enex$/i, read: async (sources) => (await import('./evernote')).readEvernote(sources) },
-  keep: { read: async (sources) => (await import('./keep')).readKeep(sources) },
-  bear: { read: async (sources) => (await import('./bear')).readBear(sources) },
-  logseq: { read: async (sources) => (await import('./logseq')).readLogseq(sources) },
-  roam: { reads: /\.json$/i, read: async (sources) => (await import('./roam')).readRoam(sources) },
+  notion: { load: async () => (await import('./notion')).readNotion },
+  evernote: { reads: /\.enex$/i, load: async () => (await import('./evernote')).readEvernote },
+  keep: { load: async () => (await import('./keep')).readKeep },
+  bear: { load: async () => (await import('./bear')).readBear },
+  logseq: { load: async () => (await import('./logseq')).readLogseq },
+  roam: { reads: /\.json$/i, load: async () => (await import('./roam')).readRoam },
   table: {
     reads: /\.(csv|tsv)$/i,
-    read: async (sources, { rows }) => (await import('./table')).readTable(sources, rows),
+    load: async () => {
+      const { readTable } = await import('./table')
+      return (sources, { rows }) => readTable(sources, rows)
+    },
   },
-  tomboy: { reads: /\.note$/i, read: async (sources) => (await import('./tomboy')).readTomboy(sources) },
-  journal: { read: async (sources) => (await import('./journal')).readJournal(sources) },
-  todoist: { reads: /\.csv$/i, read: async (sources) => (await import('./todoist')).readTodoistFiles(sources) },
-  'pdf-pages': { read: async (sources) => (await import('./pdf-pages')).readPdfPages(sources) },
+  tomboy: { reads: /\.note$/i, load: async () => (await import('./tomboy')).readTomboy },
+  journal: { load: async () => (await import('./journal')).readJournal },
+  todoist: { reads: /\.csv$/i, load: async () => (await import('./todoist')).readTodoistFiles },
+  'pdf-pages': { load: async () => (await import('./pdf-pages')).readPdfPages },
   obsidian: plain('obsidian', true),
   craft: plain('craft'),
   onenote: plain('onenote'),
   'apple-notes': plain('apple-notes'),
   markdown: plain('markdown'),
-  pandoc: { read: () => Promise.resolve({ format: 'pandoc', files: [], lost: [] }) },
+  pandoc: { load: () => Promise.resolve(() => Promise.resolve({ format: 'pandoc', files: [], lost: [] })) },
 }
-export const readers = () =>
-  Promise.all([
-    import('./bear'),
-    import('./evernote'),
-    import('./journal'),
-    import('./keep'),
-    import('./logseq'),
-    import('./notion'),
-    import('./pdf-pages'),
-    import('./plain'),
-    import('./roam'),
-    import('./table'),
-    import('./todoist'),
-    import('./tomboy'),
-    import('jszip'),
-  ])
+export const readers = () => Promise.all([import('jszip'), ...Object.values(IMPORTERS).map(({ load }) => load())])
 export async function readAs(
   format: FormatId,
   given: readonly Source[],
@@ -151,8 +143,9 @@ export async function readAs(
 ): Promise<ImportPlan> {
   const vault = format === 'obsidian'
   const own = await ownSources(format, vault ? atVaultTop(given) : given)
-  const { reads, read } = IMPORTERS[format]
+  const { reads, load } = IMPORTERS[format]
   const its = (one: Source) => reads?.test(one.path) ?? true
+  const read = await load()
   const plan = await read(own.filter(its), vault ? { links: await obsidianLinks(given) } : options)
   const left = own.filter((one) => !its(one) && !isHidden(one.path)).map((one) => one.path)
   return {

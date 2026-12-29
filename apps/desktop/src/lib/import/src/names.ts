@@ -94,12 +94,6 @@ export class Names {
   keep(path: string) {
     this.kept.add(nameKey(path))
   }
-  hold(path: string) {
-    this.taken.add(nameKey(path))
-  }
-  has(path: string): boolean {
-    return this.taken.has(nameKey(path))
-  }
 }
 export function pageLink(name: string, shown: string | null = null, embed = false): string {
   if (!wikilinkCannotName(name)) {

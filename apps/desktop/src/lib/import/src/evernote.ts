@@ -60,40 +60,40 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
     const notes = elements(xml, 'note')
     if (!notes.length) skipped.push(source.path)
     for (const note of notes) {
-      const content = textOf(note.inner, 'content') ?? ''
+      const content = textOf(note, 'content') ?? ''
       const attachments = new Map<string, Attachment>()
       let unreadable = 0
-      for (const resource of elements(note.inner, 'resource')) {
-        const bytes = bytesOf(element(resource.inner, 'data')?.inner ?? '')
+      for (const resource of elements(note, 'resource')) {
+        const bytes = bytesOf(element(resource, 'data') ?? '')
         if (!bytes?.length) {
           unreadable += 1
           continue
         }
-        const mime = said(resource.inner, 'mime').toLowerCase()
+        const mime = said(resource, 'mime').toLowerCase()
         const hash = bytesToHex(md5(bytes))
         let path = stored.get(hash)
         if (!path) {
-          path = names.free(`${ASSETS}/${fileName(said(resource.inner, 'file-name'), mime, hash)}`)
+          path = names.free(`${ASSETS}/${fileName(said(resource, 'file-name'), mime, hash)}`)
           stored.set(hash, path)
           written.push({ kind: 'file', path, bytes: () => Promise.resolve(bytes) })
         }
         attachments.set(hash, { path, mime })
       }
-      const groups = tasksOf(note.inner)
+      const groups = tasksOf(note)
       const body = withoutEvernote(content, attachments, groups, !!notebook)
       encrypted += body.encrypted
       links += body.links
       missing += Math.max(unreadable, body.missing)
-      const attributes = element(note.inner, 'note-attributes')?.inner ?? ''
+      const attributes = element(note, 'note-attributes') ?? ''
       if (hadReminder(attributes)) reminders += 1
       const words = withTasks(pageMarkdown(body.html), body.order, groups)
-      const named = said(note.inner, 'title')
+      const named = said(note, 'title')
       const title = (named ? safeName(named) : titleFrom(words)) ?? 'Untitled'
       const path = names.free(`${notebook ? `${notebook}/` : ''}${title}.md`)
       const meta = {
-        tags: textsOf(note.inner, 'tag'),
-        date: dayOf(said(note.inner, 'created')),
-        updated: dayOf(said(note.inner, 'updated')),
+        tags: textsOf(note, 'tag'),
+        date: dayOf(said(note, 'created')),
+        updated: dayOf(said(note, 'updated')),
         extra: [
           ['source', said(attributes, 'source-url')],
           ['author', said(attributes, 'author')],
@@ -133,15 +133,15 @@ function fileName(whole: string, mime: string, hash: string): string {
 }
 const PLACE = '\uE001'
 function tasksOf(note: string): Map<string, string[]> {
-  const groups = grouped(elements(note, 'task'), ({ inner }) => [said(inner, 'taskGroupNoteLevelID')])
-  const weight = (task: { inner: string }) => said(ownPart(task.inner), 'sortWeight')
-  const sorted = (tasks: { inner: string }[]) =>
+  const groups = grouped(elements(note, 'task'), (task) => [said(task, 'taskGroupNoteLevelID')])
+  const weight = (task: string) => said(ownPart(task), 'sortWeight')
+  const sorted = (tasks: string[]) =>
     tasks.sort((one, other) => Number(weight(one) > weight(other)) - Number(weight(one) < weight(other)))
-  return new Map([...groups].map(([group, tasks]) => [group, sorted(tasks).map(({ inner }) => taskOf(inner))]))
+  return new Map([...groups].map(([group, tasks]) => [group, sorted(tasks).map(taskOf)]))
 }
 const ownPart = (task: string): string => task.replace(/<reminder\b[\s\S]*?<\/reminder>/gi, '')
-function taskOf(inner: string): string {
-  const own = ownPart(inner)
+function taskOf(task: string): string {
+  const own = ownPart(task)
   const zone = said(own, 'timeZone')
   const done = said(own, 'taskStatus').toLowerCase() === 'completed'
   const due = localIn(own, 'dueDate', zone)
@@ -151,8 +151,8 @@ function taskOf(inner: string): string {
     status: done ? 'x' : ' ',
     done,
     cancelled: false,
-    remind: elements(inner, 'reminder').flatMap((one) => {
-      const at = localIn(one.inner, 'reminderDate', said(one.inner, 'timeZone') || zone)
+    remind: elements(task, 'reminder').flatMap((one) => {
+      const at = localIn(one, 'reminderDate', said(one, 'timeZone') || zone)
       return at ? [{ at: at.day, time: at.time }] : []
     }),
     priority: NO_PRIORITY,
