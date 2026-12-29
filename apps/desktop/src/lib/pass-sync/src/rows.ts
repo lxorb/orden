@@ -16,7 +16,7 @@ import {
   type VersionRow,
 } from './local'
 import { same } from './merge'
-import { isOwn, mayEdit } from './share-rules'
+import { hidesPasswords, isOwn, mayEdit } from './share-rules'
 import { NOT_YOUR_ROLE } from './sync'
 import { replacedMeta, replacedOf, seenOf, type DeviceRows, type ItemBase } from './synced'
 
@@ -272,7 +272,8 @@ export async function openedVersions(
     versions.map(async (row) => {
       const { at, refused } = row
       const box = boxes.get(row.vault)
-      if (!box) return []
+      const isHere = held.items.get(id)?.row.vault === row.vault
+      if (!box || (hidesPasswords(box.vault) && !isHere && !refused)) return []
       try {
         return [{ ...(await openVersion(box.key, row.vault, id, row.rev, row.key, row.body)), at, refused, row }]
       } catch {

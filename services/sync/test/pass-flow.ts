@@ -38,6 +38,7 @@ export interface Device {
     versionRows: VersionRow[]
     itemRows: Map<string, { pending: boolean }>
     meta: Map<string, unknown>
+    write(change: unknown): void
     item(vault: string, id: string): Promise<ItemRow | null>
   }
   held: Held | null
@@ -146,6 +147,7 @@ export interface Kit {
     body: string,
     keyVersion: number,
   ): Promise<unknown>
+  changedVaultRow(box: unknown, given: Partial<VaultMeta>): Promise<unknown>
   roleGiven(sharing: Sharing, vault: string, email: string, role: Role): Promise<void>
 }
 interface Signer {
@@ -156,7 +158,7 @@ export async function kit(): Promise<Kit> {
   const at = (file: string) => new URL(`../../../${file}`, import.meta.url).href
   const loaded = await Promise.all(
     [
-      ...['test-device', 'sync', 'exchange', 'synced', 'share', 'share-api', 'link-make', 'people'].map(
+      ...['test-device', 'sync', 'exchange', 'synced', 'share', 'share-api', 'link-make', 'people', 'vault-made'].map(
         (file) => `apps/desktop/src/lib/pass-sync/src/${file}.ts`,
       ),
       'apps/desktop/src/lib/pass-links/src/link-seal.ts',
