@@ -41,7 +41,7 @@ test('a todo ticked in the list is ticked when the list is drawn again, and unti
   first?.click()
   await vi.waitFor(() => expect(checked(first)).toBe('true'))
   const again = boxOf(said, 'Call Ana')
-  await vi.waitFor(() => expect(checked(again)).toBe('true'))
+  expect(checked(again)).toBe('true')
   await todos.change(BY_HAND, made.id, { done: false })
   expect(checked(again)).toBe('false')
 })
@@ -60,6 +60,11 @@ test.each([
     ]
     const [before, after] = [boxOf(first, title), boxOf(next, title)]
     await vi.waitFor(() => expect([checked(before), checked(after)]).toEqual(['true', 'false']))
+    for (const gone of [true, false]) {
+      before?.click()
+      await vi.waitFor(() => expect(checked(before)).toBe(String(!gone)))
+      expect([before?.disabled, after?.disabled]).toEqual([false, gone])
+    }
     after?.click()
     await vi.waitFor(() => expect(checked(after)).toBe('true'))
     before?.click()

@@ -189,8 +189,7 @@ export class TodoStore {
   private onDate(id: string, seen: string | null | undefined): Todo | null {
     const own = this.todo(id)
     if (!own || seen === undefined || occurrenceOf(own) === seen) return own
-    const copy = this.todos.find((one) => one.id.startsWith(`${id}-`) && occurrenceOf(one) === seen)
-    return copy ?? (own.repeat === null ? own : null)
+    return this.todos.find((one) => one.id.startsWith(`${id}-`) && occurrenceOf(one) === seen) ?? null
   }
   ticked(id: string, seen: string | null | undefined): boolean | null {
     const on = this.onDate(id, seen)

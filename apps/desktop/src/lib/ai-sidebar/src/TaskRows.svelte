@@ -1,3 +1,14 @@
+<script module lang="ts">
+  import type * as Model from '../../tasks-model/src/api'
+
+  let model = $state.raw<typeof Model | null>(null)
+  async function opened(): Promise<typeof Model> {
+    const now = await import('../../tasks-model/src/api')
+    await now.todos.ready()
+    return (model = now)
+  }
+</script>
+
 <script lang="ts">
   import { runCommand, unawaited } from '@orden/contracts'
   import { onMount } from 'svelte'
@@ -28,14 +39,10 @@
     }
   }
   const listed = $derived(read(said))
-  const opening = import('../../tasks-model/src/api').then(async (model) => {
-    await model.todos.ready()
-    return model
-  })
-  let model = $state.raw<Awaited<typeof opening> | null>(null)
-  onMount(() => unawaited(opening.then((now) => (model = now))))
-  const isDone = (one: Task) =>
-    model?.todos.ticked(one.at, model.occurrenceSeen(one.occurrence)) ?? one.status?.toLowerCase() === 'x'
+  const opening = opened()
+  onMount(() => unawaited(opening))
+  const ticked = (one: Task) => model?.todos.ticked(one.at, model.occurrenceSeen(one.occurrence))
+  const isDone = (one: Task) => ticked(one) ?? one.status?.toLowerCase() === 'x'
   function tick(one: Task) {
     const done = !isDone(one)
     unawaited(opening.then(({ occurrenceSeen, todos }) => todos.tick(one.at, occurrenceSeen(one.occurrence), done)))
@@ -52,6 +59,7 @@
           role="checkbox"
           aria-checked={isDone(one)}
           aria-label="Done"
+          disabled={ticked(one) === null}
           onclick={() => tick(one)}
         ></button>
         <button class="words orden-one-line" onclick={() => void runCommand('views.todos')}>{one.text}</button>
@@ -111,7 +119,11 @@
     border-color: var(--accent);
     background: var(--accent);
   }
-  .box:active {
+  .box:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .box:active:enabled {
     transform: scale(0.9);
   }
   .words {
