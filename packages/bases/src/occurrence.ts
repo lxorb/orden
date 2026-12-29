@@ -73,13 +73,18 @@ export function movedPast(
   todo: Parameters<typeof tickedOver>[0],
   isDone: (copy: string) => boolean,
   today: string,
-): (Repeating & Partial<TodoTimes>) | null {
-  let past: ReturnType<typeof movedPast> = null
-  if (todo.repeat === null || countedRule(todo.repeat).whenDone) return null
-  for (let over = tickedOver(todo, today); over && isDone(over.copy); over = tickedOver({ ...todo, ...past }, today)) {
-    past = over.next
+): { next: Repeating & Partial<TodoTimes>; last: string | null } | null {
+  const { repeat, start, deadline } = todo
+  let next: (Repeating & Partial<TodoTimes>) | null = null
+  if (repeat === null || countedRule(repeat).whenDone) return null
+  for (;;) {
+    const at = { ...todo, ...next }
+    const copy = doneCopyId(at, today)
+    if (!isDone(copy)) return next && { next, last: null }
+    const over = tickedOver(at, today)
+    if (!over) return { next: next ?? { repeat, start, deadline }, last: copy }
+    next = over.next
   }
-  return past
 }
 const OPEN: TaskChange = { status: ' ', completed: null, cancelledOn: null }
 const written = ({ text, from }: NoteLine, change: TaskChange): TextEdit[] =>

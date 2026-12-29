@@ -23,7 +23,7 @@ import {
   type TodoServer,
   TodoStore,
 } from '../src/api'
-import { MemoryTodoDisk, MemoryTodoServer } from './fakes'
+import { MemoryTodoDisk, MemoryTodoServer, storeOn } from './fakes'
 import { movedOn } from './walk-calendar'
 import { type Came, type Text, TEXTS, Words } from './walk-words'
 
@@ -320,6 +320,13 @@ interface Tick {
   day: string | null
   whole: boolean
 }
+async function onDisk({ disk }: Device): Promise<readonly Todo[]> {
+  const read = new MemoryTodoDisk()
+  read.items = () => disk.items()
+  const store = storeOn(read)
+  await store.opened({ owner: null, server: null })
+  return store.todos
+}
 class Walk {
   readonly server = new MemoryTodoServer()
   readonly dice: Dice
@@ -379,19 +386,25 @@ class Walk {
       this.look()
     }
   }
-  private note(device: Device, before: readonly Todo[], after: readonly Todo[], said: Said = {}, ticks = false) {
-    const was = new Map(before.map((one) => [one.id, one]))
+  private note(
+    device: Device,
+    before: readonly (readonly Todo[])[],
+    after: readonly Todo[],
+    said: Said = {},
+    ticks = false,
+  ) {
+    const [was, held] = before.map((all) => new Map(all.map((one) => [one.id, one])))
     const now = new Map(after.map((one) => [one.id, one]))
-    for (const id of new Set([...was.keys(), ...now.keys()])) {
-      const [old, fresh] = [was.get(id), now.get(id)]
-      if (!old !== !fresh || said[id]?.includes('id'))
+    for (const id of new Set([...before.flat(), ...after].map((one) => one.id))) {
+      const [old, kept, fresh] = [was?.get(id), held?.get(id), now.get(id)]
+      if ((!old !== !fresh && !kept !== !fresh) || said[id]?.includes('id'))
         this.written.set(`${id} gone`, { value: String(!fresh), by: device.name, day: '' })
       if (!fresh) continue
       const day = ticks ? `${id}-${occurrenceOf(fresh) ?? ''}` : ''
       for (const key of Object.keys(fresh) as (keyof Todo)[]) {
         if (TEXTS.some((one) => one === key)) continue
         const value = JSON.stringify(fresh[key])
-        const unlike = JSON.stringify(old?.[key]) !== value
+        const unlike = [old, kept].every((one) => JSON.stringify(one?.[key]) !== value)
         if (said[id]?.includes(key) || (unlike && !(said[id] && !old)))
           this.written.set(`${id} ${key}`, { value, by: device.name, day })
       }
@@ -411,6 +424,7 @@ class Walk {
   ): Promise<T | null> {
     await pass(0)
     device.here()
+    const disk = await onDisk(device)
     const before = life.store.todos
     this.say(`${device.name} ${what}`)
     const alone = device.lives.length === 1
@@ -444,12 +458,17 @@ class Walk {
       const refused = device.full
       device.full = false
       this.say(`${device.name} is refused${refused ? ', the disk is full' : ''}: ${JSON.stringify(said)}`)
-      if (device.lives.length < 2 && shownText(life.store.todos) !== shownText(before))
-        this.wrong(`${device.name} shows what was refused: ${unlikeText(before, life.store.todos)}`)
+      const kept = await onDisk(device)
+      const shows = life.store.todos
+      const [was, held, now] = [before, kept, shows].map((all) => new Map(all.map((one) => [one.id, shownText([one])])))
+      const odd = [...before, ...kept, ...shows].find(
+        ({ id }) => now?.get(id) !== was?.get(id) && now?.get(id) !== held?.get(id),
+      )
+      if (odd) this.wrong(`${device.name} shows ${odd.id} as refused, not as it was or as the disk has it`)
       return null
     }
     device.full = false
-    this.note(device, before, life.store.todos, names, what.startsWith('ticks'))
+    this.note(device, [before, disk], life.store.todos, names, what.startsWith('ticks'))
     device.look(life)
     return said
   }
@@ -837,6 +856,8 @@ class Walk {
       const held = last.get(id)
       if (['start', 'deadline', 'repeat'].includes(key) && this.everDone.has(day)) continue
       if (key === 'created' && this.everDone.has(id)) continue
+      const settled = held?.done && this.everDone.has(`${id}-${String(occurrenceOf(held))}`)
+      if (settled && ['done', 'doneAt'].includes(key)) continue
       if (id === 'board') {
         const now = JSON.stringify(store.board.columns[key as Grouping])
         if (now !== value) this.wrong(`the board has ${now} for ${key}, ${by} left ${value}`)

@@ -216,6 +216,9 @@ describe('a repeating todo', () => {
     await store.change(BY_HAND, id, { done: true })
     expect(store.todo(id)?.done).toBe(true)
     expect(copies()).toHaveLength(1)
+    const twice = await add('every day for 2 times', null, TODAY)
+    for (const done of [true, true, false]) await store.change(BY_HAND, twice, { done })
+    expect(store.todo(twice)).toMatchObject({ deadline: '2026-11-15', done: false })
     const bad = await store.add(NO_LIST, { title: 'x', repeat: 'now and then' })
     expect(bad.ok).toBe(false)
     if (!bad.ok) expect(bad.error.message).toBe('repeat is a rule like "every 3 days" or "every! 10 days"')
@@ -258,6 +261,36 @@ describe('a repeating todo', () => {
       for (const store of [ahead, behind]) {
         expect(store.todo(id)).toMatchObject({ done: false, deadline: '2026-11-17' })
         expect(store.todos.filter((one) => one.done)).toHaveLength(3)
+      }
+    })
+    test('is done when the date it is left on is its last and was done elsewhere, until that tick is undone', async () => {
+      const server = new MemoryTodoServer()
+      const [ahead, behind] = [world(server), world(server)]
+      for (const one of [ahead, behind]) await one.open('u')
+      const { id } = await added(ahead.store, { title: 'Pay', repeat: 'every day for 3 times', deadline: TODAY })
+      for (const { store } of [ahead, behind]) await store.exchange()
+      const tick = (store: TodoStore) => store.change(BY_HAND, id, { done: true })
+      await tick(ahead.store)
+      await tick(ahead.store)
+      await tick(behind.store)
+      await behind.store.change(BY_HAND, id, { deadline: TODAY })
+      await tick(behind.store)
+      expect(behind.store.todo(id)).toMatchObject({ deadline: '2026-11-15', repeat: 'every day for 1 time' })
+      for (const { store } of [ahead, behind, ahead, behind]) await store.exchange()
+      const doneAt = ahead.store.todo(`${id}-2026-11-15`)?.doneAt
+      for (const { store } of [ahead, behind])
+        expect(store.todo(id)).toMatchObject({ deadline: '2026-11-15', done: true, doneAt })
+      for (const again of [1, 2]) {
+        await behind.store.change(BY_HAND, id, { done: false })
+        for (const { store } of [behind, ahead, behind, ahead]) await store.exchange()
+        for (const { store } of [ahead, behind])
+          expect(store.todo(id), `undone ${String(again)}`).toMatchObject({
+            deadline: TODAY,
+            done: false,
+            doneAt: null,
+          })
+        if (again === 1) await tick(behind.store)
+        for (const { store } of [behind, ahead, behind]) await store.exchange()
       }
     })
     test('comes back to the date of a tick that is undone after that', async () => {

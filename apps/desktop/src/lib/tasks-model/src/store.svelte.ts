@@ -255,7 +255,8 @@ export class TodoStore {
     const patch = read.value
     const back = this.moved.find((one) => one.was.id === id)
     const only = Object.keys(patch).length === 1
-    if (only && patch.done === false && !was.done && back) return this.moveBack(records, was, back)
+    const byTick = !was.done || records.together(id, MOVED_BY_TICK)
+    if (only && patch.done === false && byTick && back) return this.moveBack(records, was, back)
     const fields = fieldsOf(patch)
     if (patch.done === was.done) delete fields.done
     else if (patch.done !== undefined) fields.doneAt = patch.done ? this.world.now() : null
@@ -315,8 +316,9 @@ export class TodoStore {
       ...one,
       done: one.done || back.was.subtasks.some((old) => old.id === one.id && old.done),
     }))
-    const { start, deadline, repeat } = was
-    const since = records.together(was.id, MOVED_BY_TICK) ? fieldsOf({ start, deadline, repeat }) : {}
+    const { start, deadline, repeat, done, doneAt } = was
+    const moved = { ...fieldsOf({ start, deadline, repeat, done }), doneAt }
+    const since = records.together(was.id, MOVED_BY_TICK) ? moved : {}
     const open = turnedBack(was.id, since, fieldsOf({ subtasks }))
     const copy = { id: back.copy, fields: turnedBack(back.copy), doneCopy: true as const }
     const wrote = await this.wrote(records, was.id, open, null, copy)
@@ -328,8 +330,10 @@ export class TodoStore {
     const today = dayOf(this.world.now())
     const isDone = (id: string) => this.todo(id)?.done === true
     const changes = this.todos.flatMap((one) => {
-      const next = !one.done && records.together(one.id, MOVED_BY_TICK) ? movedPast(one, isDone, today) : null
-      return next ? [{ id: one.id, fields: fieldsOf({ ...next, done: false }) }] : []
+      const past = !one.done && records.together(one.id, MOVED_BY_TICK) ? movedPast(one, isDone, today) : null
+      if (!past) return []
+      const doneAt = past.last === null ? null : (this.todo(past.last)?.doneAt ?? null)
+      return [{ id: one.id, fields: { ...fieldsOf({ ...past.next, done: past.last !== null }), doneAt } }]
     })
     if (changes.length) await this.write(records, changes, null, true)
   }
