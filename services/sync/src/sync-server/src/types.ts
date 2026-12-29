@@ -10,7 +10,6 @@ export interface Env {
   TURN_KEY_ID?: string
   TURN_KEY_TOKEN?: string
   MACHINES?: DurableObjectNamespace
-  HOMES?: R2Bucket
   MACHINE_DEV_ORDEND?: string
   MACHINE_DEV_SECRET?: string
   HETZNER_TOKEN?: string

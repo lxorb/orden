@@ -32,19 +32,9 @@
     { "tag": "v5", "new_sqlite_classes": ["AppRelay"] },
   ],
 
-  "containers": [
-    {
-      "class_name": "Machine",
-      "name": "nib-sync-machines",
-      "scheduling_policy": "durable_object",
-      "images": { "machine": { "dockerfile": "../machine/Dockerfile" } },
-    },
-  ],
-
   "r2_buckets": [
     { "binding": "NOTES", "bucket_name": "orden-notes" },
     { "binding": "NOTES_EU", "bucket_name": "orden-notes-eu", "jurisdiction": "eu" },
-    { "binding": "HOMES", "bucket_name": "orden-homes", "jurisdiction": "eu" },
   ],
 
   "ai": { "binding": "AI" },
