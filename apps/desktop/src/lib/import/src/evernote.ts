@@ -7,6 +7,7 @@ import { NO_PRIORITY, plainTaskWords } from '@orden/markdown/task-line'
 import { dayOf, instantOf, noteText, wallClock } from './meta'
 import { Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
+import { endedWith } from '@orden/markdown/disk-names'
 import { encodeTarget } from '@orden/markdown/links'
 import type { Source } from './sources'
 import { element, elements, plainText, textOf, textsOf } from './xml'
@@ -125,7 +126,7 @@ function fileName(whole: string, mime: string, hash: string): string {
   if (named && /\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$/.test(named)) return named
   const subtype = mime.split('/')[1]?.replace(/^x-/, '') ?? ''
   const extension = EXTENSIONS[mime] ?? (/^[a-z0-9]{1,8}$/.test(subtype) ? subtype : 'bin')
-  return `${named || hash.slice(0, 16)}.${extension}`
+  return endedWith(named || hash.slice(0, 16), `.${extension}`)
 }
 const PLACE = '\uE001'
 function tasksOf(note: string): Map<string, string[]> {

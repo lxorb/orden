@@ -63,6 +63,3 @@ async function plannedOf(
   }
 }
 const timesOf = (source: Source) => (source.times ? { times: source.times } : {})
-export function isNoteFile(path: string): boolean {
-  return /\.(md|markdown|mdown|mkd|txt)$/i.test(path)
-}

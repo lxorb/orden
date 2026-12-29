@@ -1,8 +1,7 @@
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { findLinks } from '@orden/markdown/links'
 import { folderOf, quietly } from '../../platform/src/api'
-import { isNoteFile } from './folder'
-import { isHidden, joined, nameKey } from './names'
+import { isHidden, isNoteFile, joined, nameKey } from './names'
 import type { FormatId } from './plan'
 import type { Source } from './sources'
 

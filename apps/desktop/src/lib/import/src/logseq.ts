@@ -159,7 +159,7 @@ function placed(path: string, format: string): string {
   const extension = /\.[^./]+$/.exec(rest)?.[0] ?? ''
   const stem = rest.slice(0, rest.length - extension.length)
   const parts = stem.split('/').flatMap((one) => (page ? decoded(one) : one).split(/___|\//))
-  return `${safeNames(parts)}${extension}`
+  return `${safeNames(parts, extension)}${extension}`
 }
 const fenced = (lines: readonly string[]): boolean[] =>
   rowsOf(lines.join('\n')).map(({ code }) => code?.fenced === true)

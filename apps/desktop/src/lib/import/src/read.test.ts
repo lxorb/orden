@@ -137,6 +137,12 @@ describe('which app an export came out of', () => {
     await expect(detect([file('Papers/One.pdf', '%PDF'), file('Papers/.DS_Store', 'junk')])).resolves.toBe('pdf-pages')
     await expect(detect([file('One.pdf', '%PDF'), file('__MACOSX/._One.pdf', 'junk')])).resolves.toBe('pdf-pages')
   })
+  test.each(['a.md', 'a.markdown', 'a.mdown', 'a.mkd', 'a.txt', 'a.html', 'a.htm', 'a.xhtml'])(
+    'a file %s is a note',
+    async (path) => {
+      await expect(detect([file(path, 'words')])).resolves.toBe('markdown')
+    },
+  )
   test("a document only pandoc reads is named as pandoc's", async () => {
     await expect(detect([file('Thesis.docx', 'PK')])).resolves.toBe('pandoc')
   })

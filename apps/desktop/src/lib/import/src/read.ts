@@ -3,8 +3,7 @@ import type { Source } from './sources'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import type { LinkFormat } from '../../link-format/src/api'
 import { asRecord, isRecord, nameOf, parsed } from '../../platform/src/api'
-import { isNoteFile } from './folder'
-import { hasNotionId, isHidden, looksLikePapers } from './names'
+import { hasNotionId, HTML, isHidden, isNoteFile, looksLikePapers } from './names'
 import { atVaultTop, lostInVault, obsidianLinks } from './obsidian'
 import { ownSources } from './own'
 import type { Rows } from './table'
@@ -14,7 +13,6 @@ const CLOSED_TAG = /(^|[\s(])#[^\s#`[\]\n](?:[^#`[\]\n]{0,58}[^\s#`[\]\n])?#(?![
 const VAULT = /^([^/]+\/)?\.obsidian\//
 const ENTRY = /(^|\/)entries\/[^/]+\.html?$/i
 const APPLE_HTML = /Cocoa HTML Writer|Apple-converted-space|-apple-system-font/i
-const HTML = /\.html?$/i
 const PANDOC = /\.(docx|odt|rtf|epub|rst|textile|tex|opml|org|docbook|fb2)$/i
 export async function detect(given: readonly Source[]): Promise<FormatId | null> {
   if (given.some((one) => VAULT.test(one.path))) return 'obsidian'
@@ -24,7 +22,9 @@ export async function detect(given: readonly Source[]): Promise<FormatId | null>
   const has = (pattern: RegExp) => paths.some((one) => pattern.test(one))
   const says = (what: RegExp, within: number, where: RegExp) =>
     anySays(sources, where, (text) => what.test(text.slice(0, within)))
-  const otherNotes = has(/\.(md|markdown|txt|html?)$/i)
+  const markdown = paths.filter(isNoteFile)
+  const html = paths.filter((one) => HTML.test(one))
+  const otherNotes = markdown.length > 0 || html.length > 0
   if (!otherNotes && has(/\.enex$/i)) return 'evernote'
   if (!otherNotes && (await says(/<note-content[\s>/]/, 8000, /\.note$/i))) return 'tomboy'
   if (looksLikePapers(paths)) return 'pdf-pages'
@@ -36,11 +36,9 @@ export async function detect(given: readonly Source[]): Promise<FormatId | null>
   if (json) return json
   if (has(/^([^/]+\/)?logseq\//i) || allPages(paths)) return 'logseq'
   if (looksLikeNotion(paths)) return 'notion'
-  const markdown = paths.filter((one) => /\.(md|markdown|txt)$/i.test(one))
-  const html = paths.filter((one) => HTML.test(one))
-  const csv = paths.filter((one) => /\.(csv|tsv)$/i.test(one))
-  if (csv.length && (await looksLikeTodoist(sources))) return 'todoist'
-  if (csv.length && !markdown.length && !html.length) return 'table'
+  const csv = has(/\.(csv|tsv)$/i)
+  if (csv && (await looksLikeTodoist(sources))) return 'todoist'
+  if (csv && !otherNotes) return 'table'
   if (html.length && (await says(/content="Microsoft OneNote/i, 4000, HTML))) return 'onenote'
   if (html.length && (await says(APPLE_HTML, 4000, HTML))) return 'apple-notes'
   if (markdown.length) return (await says(CLOSED_TAG, Infinity, /\.(md|markdown)$/i)) ? 'bear' : 'markdown'
