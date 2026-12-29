@@ -2,6 +2,7 @@ import { freePath } from '@orden/markdown/paths'
 import type { Entry } from '@orden/contracts'
 import { bodyFor } from '@orden/markdown/note-name'
 import {
+  fileHash,
   filesOnDisk,
   insideOnly,
   invoke,
@@ -23,7 +24,7 @@ import { workspace } from '../../workspace/src/api'
 import { writeFresh, writeNewNote } from '../../file-writes/src/api'
 import { nameKey } from './names'
 import type { ImportPlan, Planned, Trouble } from './plan'
-import { hashesOf, sameAs } from './verify'
+import { hashesOf } from './verify'
 import { troubleOf } from './trouble'
 import type { Times } from './sources'
 import { baseFollowed, basesFollowed, canvasFollowed, isBase, isCanvas } from './rewrite'
@@ -38,7 +39,7 @@ export interface Landed {
   from: string
   file: Planned
   path: string
-  fresh: boolean
+  wrote: string[] | undefined
 }
 export type Imported = Extract<FileAction, { kind: 'import' }>
 export interface Writing {
@@ -63,7 +64,7 @@ export async function applyImport(plan: Files, target: ImportTarget, options: Wr
       const wanted = joinPath(target.root, file.path)
       try {
         const path = there ?? (await made(mine, await inHand(file), wanted))
-        const one = { from, file, path, fresh: !there }
+        const one = { from, file, path, wrote: mine.wrote[path] }
         landed.push(one)
         options.onLanded?.(one)
       } catch (error) {
@@ -73,7 +74,7 @@ export async function applyImport(plan: Files, target: ImportTarget, options: Wr
       }
     }
   } finally {
-    const fresh = landed.filter((one) => one.fresh).map((one) => one.path)
+    const fresh = landed.filter((one) => one.wrote).map((one) => one.path)
     if (mine.paths.length) await told(fresh, mine)
   }
   return landed
@@ -92,13 +93,13 @@ async function inHand(file: Planned): Promise<Planned> {
   return { ...file, bytes: () => Promise.resolve(bytes) }
 }
 async function made(mine: Imported, file: Planned, wanted: string): Promise<string> {
+  const hashes = await hashesOf(file)
   const path =
     file.kind === 'note' ? await writeNewNote(wanted, file.text) : await writeFresh(wanted, await file.bytes())
   if (file.times) await stamped(path, file.times)
-  return claimed(mine, file, path)
+  return claimed(mine, file, path, hashes)
 }
-async function claimed(mine: Imported, file: Planned, made: string): Promise<string> {
-  const hashes = await hashesOf(file)
+async function claimed(mine: Imported, file: Planned, made: string, hashes: string[]): Promise<string> {
   mine.wrote[made] = hashes
   mine.paths.push(made)
   if (file.kind === 'note' || !file.pages) return made
@@ -174,11 +175,12 @@ async function placedOnDisk(plan: Files, target: ImportTarget): Promise<Placed> 
   }
 }
 async function standsAt(file: Planned, path: string, held: boolean): Promise<string | null> {
+  const holds = async (at: string) => (await hashesOf(file)).includes(await fileHash(at))
   if (file.kind === 'file' && file.pages) {
     const note = path.replace(/\.pdf$/i, '.pages')
-    if ((await onDisk(note)) === 'there' && (await sameAs(file, paperOf(note)))) return note
+    if ((await onDisk(note)) === 'there' && (await holds(paperOf(note)).catch(quietly))) return note
   }
-  return held && (await sameAs(file, path)) ? path : null
+  return held && (await holds(path).catch(quietly)) ? path : null
 }
 async function takenIn(target: ImportTarget): Promise<Set<string>> {
   const taken = new Set<string>()

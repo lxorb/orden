@@ -237,10 +237,10 @@ export class ImportRun {
   }
   private async checked() {
     this.enter('checking', this.landed.length)
-    for (const { file, path, fresh } of this.landed) {
+    for (const { file, path, wrote } of this.landed) {
       if (this.halted()) return
       this.current = file.path
-      const why = fresh ? await verified(file, path) : null
+      const why = wrote ? await verified(file, path, wrote) : null
       if (why) this.rows = failing(this.rows, file.path, why)
       this.done += 1
     }

@@ -739,7 +739,7 @@ describe('an import made again into the same folder', () => {
     const vault = planOf(Array.from({ length: 40 }, (_, at) => film(at)))
     await applyImport(vault, { root: '/Space', folder: 'In' })
     const second = await applyImport(vault, { root: '/Space', folder: 'In' })
-    expect(second.filter((one) => one.fresh)).toEqual([])
+    expect(second.filter((one) => one.wrote)).toEqual([])
     expect(most).toBe(1)
   })
   test('finds what already landed, writes only what is missing, and claims nothing it did not write', async () => {
@@ -750,7 +750,7 @@ describe('an import made again into the same folder', () => {
     wrote.length = recorded.length = timed.length = 0
     const second = await again()
     expect(pathsOf(second)).toEqual(pathsOf(first))
-    expect(second.map((one) => one.fresh)).toEqual([false, false, true, false])
+    expect(second.map((one) => !!one.wrote)).toEqual([false, false, true, false])
     expect(wrote.map((one) => one.path)).toEqual(['/Space/In/Kit.md', '/Space/In/Kit.md'])
     expect(timed).toEqual([{ path: '/Space/In/Kit.md', modified: 1 }])
     expect(recorded).toMatchObject([{ paths: ['/Space/In/Kit.md'] }])

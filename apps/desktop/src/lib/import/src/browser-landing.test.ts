@@ -54,7 +54,7 @@ vi.mock('./apply', () => ({
   applyImport: (plan: { files: Planned[] }, target: { root: string }) => {
     written.push({ root: target.root, files: plan.files })
     return Promise.resolve(
-      plan.files.map((file) => ({ from: file.path, file, path: `${target.root}/${file.path}`, fresh: true })),
+      plan.files.map((file) => ({ from: file.path, file, path: `${target.root}/${file.path}`, wrote: [] })),
     )
   },
 }))
