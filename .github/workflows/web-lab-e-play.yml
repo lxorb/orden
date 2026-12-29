@@ -6,7 +6,7 @@ on:
   push:
     branches: [web-lab-e]
     paths:
-      - "lab/shells/cef-codecs/*"
+      - "lab/shells/cef-codecs/media.sh"
       - "lab/shells/cef-codecs/page/**"
       - ".github/workflows/web-lab-e-play.yml"
 

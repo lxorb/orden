@@ -68,7 +68,7 @@ def replace(root, engine, work):
         digest = urllib.request.urlopen(name + ".sha256", timeout=60).read().decode().split()[0]
         fetch(name, archive, digest, "sha256")
     else:
-        archive = pathlib.Path(engine)
+        archive = next(pathlib.Path().glob(engine))
     print("engine", archive.stat().st_size, hashlib.sha256(archive.read_bytes()).hexdigest())
     new = unpack(archive, work / "engine")
     if sys.platform == "darwin":
@@ -99,12 +99,16 @@ def call(socket, method, **params):
     socket.send(json.dumps({"id": call.id, "method": method, "params": params}))
     while True:
         answer = json.loads(socket.recv())
+        if answer.get("method") == "Media.playerPropertiesChanged":
+            player = call.players.setdefault(answer["params"]["playerId"], {})
+            player.update({p["name"]: p["value"] for p in answer["params"]["properties"]})
         if answer.get("id") == call.id:
             assert "error" not in answer, answer
             return answer["result"]
 
 
 call.id = 0
+call.players = {}
 
 
 def page(port, seconds):
@@ -139,7 +143,7 @@ def main():
     command = [str(app), f"--url=http://127.0.0.1:{server.server_port}/index.html", f"--remote-debugging-port={port}",
                "--remote-allow-origins=*", f"--cache-path={work / 'profile'}", f"--root-cache-path={work / 'profile'}",
                "--autoplay-policy=no-user-gesture-required", "--no-first-run", "--use-mock-keychain",
-               *(FLAGS if case == "flags" else [])]
+               *(FLAGS if case == "flags" else []), *os.environ.get("PLAY_FLAGS", "").split()]
     if sys.platform == "linux":
         app.chmod(0o755)
         command += ["--no-sandbox", "--ozone-platform=x11"]
@@ -153,6 +157,7 @@ def main():
             log.flush()
             sys.exit(f"the page never came (exit {process.poll()})\n" + (out / "app.log").read_text(errors="replace")[-4000:])
         socket = websocket.create_connection(address, timeout=90)
+        call(socket, "Media.enable")
         # The page may still be loading when its address is already known.
         for _ in range(60):
             ready = call(socket, "Runtime.evaluate", expression="document.readyState === 'complete' && !!window.report")
@@ -161,6 +166,8 @@ def main():
             time.sleep(0.5)
         answer = call(socket, "Runtime.evaluate", expression="window.report", awaitPromise=True, returnByValue=True)
         report = answer["result"].get("value") or sys.exit(str(answer))
+        names = ("kFrameUrl", "kVideoDecoderName", "kIsPlatformVideoDecoder", "kAudioDecoderName", "kIsPlatformAudioDecoder", "kRendererName")
+        report["decoders"] = [{n[1:]: one[n] for n in names[1:] if n in one} for one in call.players.values()]
         report["asked"] = {"platform": platform, "version": version, "case": case}
         shot = call(socket, "Page.captureScreenshot", format="png")
         import base64
@@ -177,8 +184,9 @@ def main():
     if "GITHUB_STEP_SUMMARY" in os.environ:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
             summary.write(line + "\n")
-    wanted = case not in ("official", "flags")
-    sys.exit(0 if webm and plays == wanted else "not as expected")
+    if case == "flags":  # Only a question: these switches are nothing to ship.
+        return
+    sys.exit(0 if webm and plays == (case != "official") else "not as expected")
 
 
 main()

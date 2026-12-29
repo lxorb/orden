@@ -8,6 +8,7 @@
 #include "config.h"
 #include "libavcodec/avcodec.h"
 #include "libavcodec/codec_internal.h"
+#include "libavcodec/codec_par.h"
 
 #ifdef __linux__
 #include <dlfcn.h>
