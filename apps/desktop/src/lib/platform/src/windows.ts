@@ -8,7 +8,7 @@ export interface Said {
   kind: string
   [field: string]: unknown
 }
-export type Bell = 'pass' | 'todos' | 'time' | 'rows' | 'locks' | `internal:${string}`
+export type Bell = 'pass' | 'todos' | 'time' | 'rows' | 'locks' | 'input' | `internal:${string}`
 export type Ask = 'quick-add' | 'reader-answer' | 'thread-fields' | 'web-page'
 type Done = boolean | null
 const ANSWERED_WITHIN = 10_000

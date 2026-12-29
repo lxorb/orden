@@ -9,6 +9,7 @@ const RENAMED: readonly (readonly [string, string])[] = [
 const GONE: readonly string[] = [
   'orden:device',
   'orden:guest-was',
+  'orden:input-at',
   'orden:setup-heard',
   'orden:sync-log',
   'orden:sync-version',

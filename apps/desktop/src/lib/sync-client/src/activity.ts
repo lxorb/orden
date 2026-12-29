@@ -1,6 +1,5 @@
-import { heardElsewhere, keep } from '../../platform/src/api'
+import { windows } from '../../platform/src/api'
 
-const INPUT_AT = 'orden:input-at'
 export const IDLE_AFTER = 5 * 60_000
 export const INPUT_EVERY = 30_000
 export interface SystemInput {
@@ -64,12 +63,12 @@ export class Activity {
 export function listenForInput(heard: () => void): () => void {
   if (typeof window === 'undefined') return () => undefined
   let at = -Infinity
-  const deafen = heardElsewhere([INPUT_AT], heard)
+  const deafen = windows.hear('input', heard)
   const input = (event: Event) => {
     if (event.type === 'focus' && event.target !== window) return
     if (event.timeStamp - at < 1000) return
     at = event.timeStamp
-    keep(INPUT_AT, String(performance.timeOrigin + at), true)
+    windows.ring('input')
     heard()
   }
   const kinds = ['keydown', 'pointerdown', 'pointermove', 'wheel', 'focus'] as const

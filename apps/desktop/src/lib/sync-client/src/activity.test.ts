@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { Activity, IDLE_AFTER, INPUT_EVERY, readSystemInput, type SystemInput } from './activity'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { Windows } from '../../platform/src/api'
+import { Activity, IDLE_AFTER, INPUT_EVERY, listenForInput, readSystemInput, type SystemInput } from './activity'
 
 let now: number
 let system: SystemInput | null
@@ -23,6 +24,7 @@ function activity(): Activity {
     },
   })
 }
+afterEach(() => void vi.unstubAllGlobals())
 beforeEach(() => {
   now = 1_000_000
   system = null
@@ -86,4 +88,17 @@ test('the system’s answer is read, and anything else is nothing', () => {
   expect(readSystemInput({ idleMs: 5, front: true })).toEqual({ idleMs: 5 })
   expect(readSystemInput(null)).toBeNull()
   expect(readSystemInput({ idleMs: '5', front: true })).toBeNull()
+})
+test('what a person does in one window is told to the others, at most once a second', async () => {
+  const window = new EventTarget()
+  vi.stubGlobal('window', window)
+  const other = new Windows(() => new BroadcastChannel('orden:windows'))
+  let told = 0
+  other.hear('input', () => (told += 1))
+  const here = vi.fn()
+  const stop = listenForInput(here)
+  for (let at = 0; at < 20; at += 1) window.dispatchEvent(new Event('keydown'))
+  await vi.waitFor(() => expect(told).toBe(1))
+  expect(here).toHaveBeenCalledTimes(1)
+  stop()
 })
