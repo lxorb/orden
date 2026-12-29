@@ -137,10 +137,7 @@ export class HetznerHost implements MachineHost {
     const found = await serverOfMachine(setup.hetzner, id)
     if (found) {
       if (found.status === 'off') await setup.hetzner.powerOn(found.id)
-      await this.record(id, {
-        server_id: found.id,
-        server_status: found.status === 'off' ? 'starting' : found.status,
-      })
+      await this.record(id, { server_id: found.id })
       return
     }
     const secret = env.ORDEND_SECRET
@@ -182,7 +179,6 @@ export class HetznerHost implements MachineHost {
         const cost = costOf(type, place, pricing)
         await this.record(id, {
           server_id: made.id,
-          server_status: made.status,
           region: place,
           size: SERVER_TYPE,
           spec: specOf(type),
@@ -227,7 +223,6 @@ export class HetznerHost implements MachineHost {
     const server = await serverOfMachine(setup.hetzner, id)
     if (!server) throw new Error('the machine has no server')
     await setup.hetzner.reset(server.id)
-    await this.record(id, { server_status: 'starting' })
   }
   async remove(id: string): Promise<void> {
     if (!this.setup) return

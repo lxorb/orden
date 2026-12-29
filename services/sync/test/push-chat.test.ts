@@ -230,9 +230,6 @@ describe('a chat push', () => {
     test('with no push service configured nothing is asked of anybody', async () => {
       delete env.FCM_SERVICE_ACCOUNT
       expect(await says(owner, mention())).toEqual([])
-      expect(env.db.prepare('select count(*) as many from push_targets where failed_at is not null').get()).toEqual({
-        many: 0,
-      })
     })
   })
 })

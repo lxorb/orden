@@ -95,7 +95,6 @@ describe('a Hetzner machine', () => {
     expect(costs).toEqual([{ monthly: 14.27, currency: 'EUR' }])
     expect(row()).toMatchObject({
       server_id: server?.id,
-      server_status: 'initializing',
       region: 'nbg1',
       size: 'cx43',
       spec: JSON.stringify({ cores: 8, memory: 16, disk: 160 }),

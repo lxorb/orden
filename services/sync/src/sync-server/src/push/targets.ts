@@ -38,7 +38,7 @@ push.post('/targets', async (context) => {
      values (?, ?, ?, ?, ?, ?, ?, ?, ?)
      on conflict (user_id, token) do update
        set kind = excluded.kind, zone = excluded.zone, device_id = excluded.device_id,
-           created_at = excluded.created_at, failed_at = null,
+           created_at = excluded.created_at,
            session_hash = excluded.session_hash, app = excluded.app
      returning id`,
   )

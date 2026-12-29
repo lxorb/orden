@@ -125,7 +125,7 @@ onlineAdmin.post('/machines/:id/remove', async (context) => {
   const answer = await askMachine(context.env, id, 'erase', { 'x-orden-user': row.user_id })
   if (answer && !answer.ok) return context.json({ error: 'the server is still there' }, 503)
   await context.env.DB.prepare(
-    `update machines set server_id = null, server_status = null, price_month = null,
+    `update machines set server_id = null, price_month = null,
        state = 'asleep' where id = ?`,
   )
     .bind(id)
