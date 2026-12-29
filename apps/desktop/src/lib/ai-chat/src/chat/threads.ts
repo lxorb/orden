@@ -550,6 +550,7 @@ export function deleteThread(space: string, id: string): Promise<void> {
       removed.set(id, null)
       paid(id, false)
       windows.say('thread-deleted', { id, space })
+      void import('../opencode/sessions.svelte').then(({ openCodeSessions }) => openCodeSessions.forget(id))
     },
     (error: unknown) => {
       removed.delete(id)
