@@ -39,7 +39,7 @@ class Overlays {
   private fresh = false
   beforePress: (() => void) | null = null
   dropLeaving: (() => void) | null = null
-  private readonly watchers = new Set<() => void>()
+  private readonly watchers = new Set<(dismissed: boolean) => void>()
   show(
     close: () => void,
     holds?: Holds,
@@ -84,12 +84,12 @@ class Overlays {
     page.addEventListener('click', (event) => this.clicked(event), true)
     page.addEventListener('blur', () => this.away())
   }
-  watch(tell: () => void): () => void {
+  watch(tell: (dismissed: boolean) => void): () => void {
     this.watchers.add(tell)
     return () => this.watchers.delete(tell)
   }
-  private said() {
-    for (const tell of this.watchers) tell()
+  private said(dismissed = false) {
+    for (const tell of this.watchers) tell(dismissed)
   }
   get depth(): number {
     return this.stack.length
@@ -153,7 +153,7 @@ class Overlays {
   private shut(one: Open) {
     this.stack.splice(this.stack.indexOf(one), 1)
     this.release(one)
-    this.said()
+    this.said(true)
     one.close()
   }
   escape(press?: Press): boolean {
@@ -162,7 +162,7 @@ class Overlays {
     if (!top) return false
     const from = top.from
     this.release(top)
-    this.said()
+    this.said(true)
     press?.preventDefault()
     press?.stopImmediatePropagation()
     top.close()

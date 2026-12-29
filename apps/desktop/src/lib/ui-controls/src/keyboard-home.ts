@@ -39,6 +39,7 @@ function strayed(event: InputEvent): void {
   getSelection()?.removeAllRanges()
 }
 const afterEvent = (then: () => void) => void setTimeout(then)
+const count = () => keyboardLayers(overlays.keyed)
 const inAPage = () => document.documentElement.hasAttribute(IN_A_PAGE)
 class KeyboardHome {
   private here: HTMLElement | null = null
@@ -59,12 +60,14 @@ class KeyboardHome {
     addEventListener('beforeinput', (event) => strayed(event), capture)
     addEventListener('focus', (event) => event.target instanceof Node || this.back(), capture)
     addEventListener('pointerdown', (event) => this.aimed(event.target), capture)
+    addEventListener('pointerdown', count, capture)
+    addEventListener('blur', count)
     addEventListener('pointerup', () => afterEvent(keyboardAgain), capture)
     addEventListener('pointercancel', () => afterEvent(keyboardAgain), capture)
     overlays.beforePress = () => this.pressed()
-    overlays.watch(() => {
-      keyboardLayers(overlays.keyed)
-      if (overlays.depth === 0) this.settle()
+    overlays.watch((dismissed) => {
+      if (dismissed || overlays.keyed > 0) count()
+      if (overlays.keyed === 0) this.settle()
     })
     if (isDesktop) {
       keyboardAgain()
@@ -133,6 +136,7 @@ class KeyboardHome {
     const until = performance.now() + LEAVING
     const look = (first: boolean) => {
       this.settling = requestAnimationFrame(() => {
+        count()
         if (overlays.depth > 0) return
         const at = document.activeElement
         const leaving = !adrift(at) && at === this.last && this.lastInLayer

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { providePort } from '@orden/contracts'
+import { onceLoaded, pressLoaded, providePort } from '@orden/contracts'
 import { pass, settle } from '../../../../test/effects/settle'
 
 const crate = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ vi.mock('@tauri-apps/api/window', () => ({
   }),
 }))
 await import('./keyboard-home')
-const { IN_A_PAGE } = await import('../../platform/src/api')
+const { IN_A_PAGE, keyboardAgain } = await import('../../platform/src/api')
 const { layer } = await import('../../ui-kit/src/api')
 const { overlays } = await import('../../ui-kit/src/overlays')
 const { POINTING, trap } = await import('./trap')
@@ -390,6 +390,59 @@ describe('a layer that opens and closes', () => {
     await vi.waitFor(() => expect(crate.told).toEqual([1, 2]))
     for (const one of shut) one()
     await vi.waitFor(() => expect(crate.told.at(-1)).toBe(0))
+  })
+  test.each(['already here', 'still to come'])(
+    'leaves the keyboard with the app while what a menu row opens takes the place of the menu, its code %s (lxorb/orden-issues#3335)',
+    async (code) => {
+      let come: (opened: string) => void = () => undefined
+      const opens = onceLoaded(() => new Promise<string>((go) => (come = go)))
+      const coming = opens()
+      if (code === 'already here') {
+        come('picker')
+        await coming
+      }
+      const menu = layer('app', true, () => undefined)
+      await settle()
+      crate.told.length = 0
+      menu()
+      const picker = pressLoaded(opens).then(() => layer('app', true, () => undefined))
+      await settle()
+      come('picker')
+      const shut = await picker
+      await settle()
+      expect(crate.told).toEqual([])
+      shut()
+      await vi.waitFor(() => expect(crate.told).toEqual([0]))
+    },
+  )
+  test.each([
+    ['a press in the page', () => window.dispatchEvent(new FocusEvent('blur'))],
+    ['Escape', () => key('Escape')],
+  ])('dismissed by %s is never counted again, so the page keeps the keyboard it has', async (_how, dismiss) => {
+    layer(
+      'app',
+      true,
+      () => undefined,
+      () => [],
+    )
+    await settle()
+    crate.told.length = 0
+    dismiss()
+    keyboardAgain()
+    expect(crate.told).toEqual([0, 0])
+  })
+  test.each([
+    ['pressed', () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))],
+    ['left', () => window.dispatchEvent(new FocusEvent('blur'))],
+  ])('that closed itself is gone at once when the window is %s before anything took its place', async (_how, act) => {
+    const menu = layer('app', true, () => undefined)
+    await settle()
+    crate.told.length = 0
+    menu()
+    expect(crate.told).toEqual([])
+    act()
+    keyboardAgain()
+    expect(crate.told).toEqual([0, 0])
   })
   test('is told at once each time, and numbered so that no older word undoes a newer one', async () => {
     crate.told.length = 0
