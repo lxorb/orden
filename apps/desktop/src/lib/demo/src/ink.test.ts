@@ -27,6 +27,6 @@ test('the ink ends at the tip of the pen, and what it marks stays readable', () 
   const [ring] = inkAt(PAGES / 2, PAGE, NIB).strokes
   for (const { x, y } of ring?.points ?? []) {
     expect(y > 165 && y < 192).toBe(true)
-    expect(x > 151.5 && x < 193.8 && y > 175 && y < 184).toBe(false)
+    expect(x > 151 && x < 192.4 && y > 175 && y < 184).toBe(false)
   }
 })

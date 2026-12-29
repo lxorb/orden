@@ -12,7 +12,7 @@ const KEPT = [
   'Shop window sketch #shop p3',
   'Order lights for the window #shop',
 ]
-const TITLE = 'Send the kit to three city blogs'
+const TITLE = 'Send the kit to blogs'
 const MORE = ' on Monday'
 const LABEL = 'blogs'
 const LIFTED = 'background:var(--orden-surface, Canvas);border-radius:10px;box-shadow:0 14px 34px rgb(0 0 0 / 0.3)'

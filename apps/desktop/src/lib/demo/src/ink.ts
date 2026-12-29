@@ -9,7 +9,7 @@ interface Box extends Point {
 type Spot = readonly [x: number, y: number]
 const SHEET = { width: 595, height: 842 }
 const NOWHERE = { x: 0, y: 0 }
-const HOME = { x: 330, y: 300 }
+const HOME = { x: 302, y: 300 }
 const ringed = (x: number, y: number, wide: number, high: number) =>
   Array.from({ length: 32 }, (_, step): Spot => {
     const turn = -0.7 - (step / 27) * Math.PI * 2
@@ -67,7 +67,7 @@ const LIGHT = word(
   ] as const),
 )
 const MARKS: readonly { wait: number; spots: readonly Spot[] }[] = [
-  { wait: 1500, spots: ringed(171.2, 179.4, 25.8, 11.5) },
+  { wait: 1500, spots: ringed(170.5, 179.4, 25.8, 11.5) },
   { wait: 950, spots: LIGHT },
   { wait: 340, spots: word([28.4, 8.2], [31.5, 8.7], [35, 8.9]) },
   { wait: 420, spots: word([9.6, 11.4], [10, 11]) },
@@ -76,21 +76,21 @@ const MARKS: readonly { wait: number; spots: readonly Spot[] }[] = [
   {
     wait: 950,
     spots: [
-      [152, 224.2],
-      [180, 223.2],
-      [212, 223.3],
-      [243, 223.6],
-      [270, 222],
+      [150, 224.2],
+      [178, 223.2],
+      [210, 223.3],
+      [241, 223.6],
+      [268, 222],
     ],
   },
   {
     wait: 950,
     spots: [
-      [253, 279.5],
-      [255.4, 281.4],
-      [257.6, 284.4],
-      [262, 277.4],
-      [269, 270.4],
+      [254.3, 279.5],
+      [256.7, 281.4],
+      [258.9, 284.4],
+      [263.3, 277.4],
+      [270.3, 270.4],
     ],
   },
 ]

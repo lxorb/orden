@@ -1,5 +1,5 @@
 import type { CanvasEdge, CanvasNode } from '@orden/markdown/canvas'
-import { BASE, PAGE, PLAN, PRESS } from './space'
+import { BASE, PAGE, PLAN } from './space'
 
 export const TEAM = [
   { name: 'Mara Lind', dark: '#e9973f', light: '#ec7500' },
@@ -25,7 +25,7 @@ export const cardsOf = (origin: string): CanvasNode[] => [
     text: '## Ride test\n- Saturday 09:00\n- River loop, 14 km',
     x: -100,
     y: -260,
-    width: 280,
+    width: 300,
     height: 130,
     color: '4',
   },
@@ -33,12 +33,21 @@ export const cardsOf = (origin: string): CanvasNode[] => [
     id: 'page',
     type: 'text',
     text: `### [Kestrel One](${origin}${PAGE})\nThe launch page, live`,
-    x: 280,
+    x: 260,
     y: -260,
-    width: 300,
-    height: 100,
+    width: 320,
+    height: 130,
   },
-  { id: 'press', type: 'file', file: PRESS, x: 280, y: 10, width: 300, height: 170, color: '3' },
+  {
+    id: 'press',
+    type: 'text',
+    text: '## Press kit\n- One photo per colour\n- The ride test, in numbers\n- Quotes from Mara and Jonas',
+    x: 260,
+    y: -90,
+    width: 320,
+    height: 200,
+    color: '3',
+  },
   { id: 'bike', type: 'file', file: `${origin}${BASE}demo/bike.svg`, x: -100, y: -90, width: 300, height: 200 },
 ]
 export const LINES: readonly CanvasEdge[] = [

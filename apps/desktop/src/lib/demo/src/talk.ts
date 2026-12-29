@@ -1,7 +1,7 @@
 import { type ChatsDemo, portOf } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
 import { type Tab, workspace } from '../../workspace/src/api'
-import { box, front, phone, rest, tabAt, tabButton, walking, type LoopScene } from './kit'
+import { box, front, phone, rest, tabAt, tabButton, until, walking, type LoopScene } from './kit'
 import { keysOf, PAUSE, typedAt } from './motion'
 import type { Pointer } from './pointer'
 import { BASE, LAUNCH, ROOT } from './space'
@@ -107,6 +107,7 @@ export function talkScene(you: Pointer): LoopScene {
       chats = await port.value.stage(ME)
       crew = await room('Shop crew', CREW, true)
       await restage()
+      await until(() => document.querySelector('[data-message]')?.textContent.includes('Jonas Weber'))
     },
     tick: (ms) => {
       const inside = ms >= T.open && ms < T.back

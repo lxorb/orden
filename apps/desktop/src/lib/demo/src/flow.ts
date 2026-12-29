@@ -56,9 +56,9 @@ const T = {
 }
 const EDGES = [T.tree, T.note, T.search, T.picked, T.overview, T.board, T.ask, T.shut, T.home]
 const HANDS = [
-  { x: 130, y: -155 },
-  { x: -150, y: 150 },
-  { x: 60, y: 135 },
+  { x: 62, y: -150 },
+  { x: -132, y: 150 },
+  { x: 60, y: 152 },
 ]
 const BEFORE = NOTES[CHECKLIST] ?? ''
 const PATH = `${ROOT}/${CHECKLIST}`

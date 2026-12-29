@@ -2,7 +2,6 @@ export const SPACE = 'Kestrel'
 export const ROOT = `/${SPACE}`
 export const CANVAS = 'Board.canvas'
 export const PLAN = 'Plan.md'
-export const PRESS = 'Press kit.md'
 export const LAUNCH = 'Launch'
 export const BASE: string = import.meta.env.BASE_URL
 export const PAGE = `${BASE}demo/web/kestrel.html`
@@ -21,9 +20,7 @@ export const SPEC = 'Spec sheet.pdf'
 export const RIDE_DATA = 'Ride data.md'
 export const REPORT = 'Ride report.md'
 export const CHECKLIST = 'Launch/Checklist.md'
-const RIDE_TEXT = `# Ride data
-
-Average speed on the river loop:
+const RIDE_TEXT = `Average speed on the river loop:
 
 $$
 v = \\frac{14\\ \\text{km}}{0.8\\ \\text{h}}
@@ -37,23 +34,15 @@ export const NOTES: Readonly<Record<string, string>> = {
   [RIDE_DATA]: RIDE_TEXT,
   [REPORT]: '',
   [PLAN]: PLAN_TEXT,
-  [PRESS]: `# Press kit
-
-- One photo per colour
+  'Press kit.md': `- One photo per colour
 - The ride test, in numbers
 - Quotes from Mara and Jonas
 `,
-  'Research/Routes.md': `# Routes
-
-River loop, old town, harbour. All flat, all under an hour.
+  'Research/Routes.md': `River loop, old town, harbour. All flat, all under an hour.
 `,
-  'Design/Brand voice.md': `# Brand voice
-
-Calm, quick, a little dry. Say it in fewer words.
+  'Design/Brand voice.md': `Calm, quick, a little dry. Say it in fewer words.
 `,
-  [CHECKLIST]: `# Checklist
-
-- [x] Frame colours
+  [CHECKLIST]: `- [x] Frame colours
 - [ ] Ride test
 - [ ] Shop window
 `,
@@ -62,28 +51,20 @@ export const NEIGHBOURS: readonly { name: string; notes: Readonly<Record<string,
   {
     name: 'Harbor',
     notes: {
-      'Opening week.md': `# Opening week
-
-- Tables on the quay from Friday
+      'Opening week.md': `- Tables on the quay from Friday
 - Bread from the bakery on Seestrasse
 - Two more hands for Saturday
 `,
-      'Menu.md': `# Menu
-
-Fish soup, rye bread, plum cake. Coffee all day.
+      'Menu.md': `Fish soup, rye bread, plum cake. Coffee all day.
 `,
     },
   },
   {
     name: 'Field notes',
     notes: {
-      'Birds.md': `# Birds
-
-Grey heron at the reeds, 07:40. Two kingfishers by the bridge.
+      'Birds.md': `Grey heron at the reeds, 07:40. Two kingfishers by the bridge.
 `,
-      'Walks.md': `# Walks
-
-Lake path, 6 km. Forest loop, 9 km. Both before breakfast.
+      'Walks.md': `Lake path, 6 km. Forest loop, 9 km. Both before breakfast.
 `,
     },
   },

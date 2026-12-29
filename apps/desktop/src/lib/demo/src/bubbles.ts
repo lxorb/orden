@@ -1,6 +1,6 @@
 import { keep, samePath } from '../../platform/src/api'
 import { spaceMoving, tabOverview, toggleTabOverview, type Tab, workspace } from '../../workspace/src/api'
-import { box, Carried, frame, front, nudged, rest, stepOf, stepper, tabs, walking, type LoopScene } from './kit'
+import { box, Carried, frame, front, nudged, pause, rest, stepOf, stepper, tabs, walking, type LoopScene } from './kit'
 import { type Move, PAUSE } from './motion'
 import type { Pointer } from './pointer'
 import type { Stage } from './run'
@@ -59,8 +59,10 @@ export function bubblesScene({ canvas, page }: Stage, you: Pointer): LoopScene {
   }
   const move = async (name: string) => {
     const space = workspace.spaces.find((one) => samePath(one.root, `/${name}`))
-    if (page && space && workspace.spaceOfTab(page) !== space.id)
-      await (await spaceMoving()).moveToSpace([page.id], space.id)
+    if (!page || !space || workspace.spaceOfTab(page) === space.id) return
+    await (await spaceMoving()).moveToSpace([page.id], space.id)
+    await frame()
+    document.querySelector<HTMLButtonElement>('button.tidy')?.click()
   }
   const go = stepper(async (to) => {
     const state = STATES[to]
@@ -82,6 +84,7 @@ export function bubblesScene({ canvas, page }: Stage, you: Pointer): LoopScene {
       await move('Kestrel')
       await show(canvas)
       overview(true)
+      await pause(900)
     },
     tick: (ms) => {
       go(stepOf(ms, EDGES))

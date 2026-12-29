@@ -1,4 +1,5 @@
 import { CanvasStore, pens, tools } from '../../canvas/src/api'
+import { webPages } from '@orden/contracts'
 import { type Tab, workspace } from '../../workspace/src/api'
 import { type LoopScene, front, pause, phone, rest, scheme, until } from './kit'
 import { todosScene } from './todos'
@@ -11,7 +12,7 @@ import { inkAt, PAGES } from './ink'
 import { onPlane, Pointer } from './pointer'
 import type { Stage } from './run'
 import { TEAM } from './scenes'
-import { ROOT, ROUTES, SPEC } from './space'
+import { PAGE_TITLE, ROOT, ROUTES, SPEC } from './space'
 
 function aiScene({ page }: Stage, you: Pointer): LoopScene {
   return {
@@ -19,6 +20,7 @@ function aiScene({ page }: Stage, you: Pointer): LoopScene {
     ready: async () => {
       if (page) {
         workspace.activate(page.id)
+        webPages().named(page.id, location.origin + ROUTES, PAGE_TITLE)
         await pause(200)
         document.querySelector<HTMLButtonElement>('.card .rows .orden-button:not(.is-quiet)')?.click()
       }

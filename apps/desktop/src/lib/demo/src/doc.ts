@@ -1,5 +1,5 @@
 import type { Tab } from '../../workspace/src/api'
-import { checkbox, front, opened, phone, rest, tabButton, walking, type LoopScene } from './kit'
+import { box, checkbox, front, opened, phone, rest, tabButton, until, walking, type LoopScene } from './kit'
 import { keysOf, type Keys, type Move, PAUSE, typedAt } from './motion'
 import type { Pointer } from './pointer'
 import { REPORT, RIDE_DATA, ROOT, ROUTES } from './space'
@@ -13,7 +13,7 @@ interface Part {
 const OPEN = '- [ ] Book the café'
 const SHUT = '- [x] Book the café'
 export const partsOf = (origin: string): readonly Part[] => [
-  { who: 0, units: '# Ride report\n\nSaturday on the river loop. Three riders, one flat tyre, **48 minutes**.' },
+  { who: 0, units: 'Saturday on the river loop. Three riders, one flat tyre, **48 minutes**.' },
   { who: 1, units: '\n## Before we ride\n- [x] Tyres at 4 bar\n- [x] Lights charged\n' + OPEN },
   {
     who: 0,
@@ -30,6 +30,7 @@ export const partsOf = (origin: string): readonly Part[] => [
   { who: 1, units: '\n| Rider | km | min |\n| --- | --- | --- |\n| Mara | 14 | 48 |\n| Jonas | 14 | 51 |' },
   { who: 2, units: `\nRoutes for next week: [Weekend routes](${origin}${ROUTES})` },
 ]
+const TABLE = /\n\| -+ \| -+ \| -/
 const PACE = 0.78
 interface Typed {
   who: number
@@ -53,9 +54,12 @@ export function builtAt(plan: ReturnType<typeof planOf>, ms: number, ticked: boo
   for (const { who, fence, keys, start } of plan.typed) {
     if (ms < start) continue
     const typed = typedAt(keys, ms - start)
+    const closed = fence && typed.includes(fence)
+    const drawn = fence === '$$' ? closed : TABLE.test(typed)
     text += typed
-    if (ms < start + keys.took + 600) carets.push({ who, head: text.length })
-    text += fence && typed.includes(fence) ? `\n${fence}\n` : '\n'
+    const end = text.length
+    text += closed ? `\n${fence}\n` : '\n'
+    if (ms < start + keys.took + 600) carets.push({ who, head: drawn ? text.length : end })
   }
   return { text: ticked ? text.replace(OPEN, SHUT) : text, carets }
 }
@@ -90,6 +94,7 @@ export function docScene(you: Pointer): LoopScene {
     ready: async () => {
       report = await opened(`${ROOT}/${REPORT}`)
       ride = await opened(`${ROOT}/${RIDE_DATA}`)
+      await until(box('.katex'))
     },
     tick: (ms) => {
       const writing = ms >= at.tab + PAUSE && ms < at.back + PAUSE
