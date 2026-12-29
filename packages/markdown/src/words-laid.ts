@@ -8,14 +8,14 @@ const PIECES =
 export const guessedWide: Wide = (text, size) =>
   Array.from(text).reduce((sum, letter) => sum + (FULL_WIDTH.test(letter) ? 1 : 0.52), 0) * size
 
-function drawnLead(line: string): string {
+function parted(line: string): { marker: string; words: string } {
   const lead = leadOf(line)
-  if (!lead.marker) return bareOf(line)
-  if (isNumbered(lead)) return line.slice(lead.quote)
-  return `${line.slice(lead.quote, lead.indent)}• ${line.slice(lead.item)}`
+  if (!lead.marker) return { marker: '', words: bareOf(line) }
+  const marker = isNumbered(lead) ? line.slice(lead.quote, lead.item) : `${line.slice(lead.quote, lead.indent)}• `
+  return { marker, words: line.slice(lead.item) }
 }
-const plainLine = (line: string): string =>
-  drawnLead(line)
+const plainWords = (words: string): string =>
+  words
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/([*_~`])(.+?)\1/g, '$2')
     .replace(/!?\[\[([^[\]|]+)(?:\|([^[\]]+))?\]\]/g, (_all, target: string, shown?: string) =>
@@ -26,24 +26,35 @@ function brokenLine(line: string, room: number, wide: (text: string) => number):
   const out: string[] = []
   let row = ''
   let across = 0
+  const next = () => {
+    if (row.trim()) out.push(row.trimEnd())
+    row = ''
+    across = 0
+  }
   const put = (part: string, far: number) => {
-    if (across + far > room && part.trim()) {
-      if (row.trim()) out.push(row.trimEnd())
-      row = ''
-      across = 0
-    }
+    if (across + far > room && part.trim()) next()
     row += part
     across += far
   }
   for (const piece of line.match(PIECES) ?? []) {
     const far = wide(piece)
-    if (far <= room || !piece.trim()) put(piece, far)
-    else for (const letter of piece) put(letter, wide(letter))
+    if (far <= room || !piece.trim()) {
+      put(piece, far)
+      continue
+    }
+    next()
+    for (const letter of piece) put(letter, wide(letter))
   }
   return [...out, row.trimEnd()]
 }
+const LIST_INSET = 1.2
 export const plainLines = (text: string, room: number, size: number, wide: Wide): string[] =>
-  text.split('\n').flatMap((line) => brokenLine(plainLine(line), room, (part) => wide(part, size)))
+  text.split('\n').flatMap((line) => {
+    const { marker, words } = parted(line)
+    const inner = marker ? room - LIST_INSET * size : room
+    const [first = '', ...rest] = brokenLine(plainWords(words), inner, (part) => wide(part, size))
+    return [(marker + first).trimEnd(), ...rest]
+  })
 
 const WORDS_LINE = 1.55
 const RIM = { across: 14, down: 10 }

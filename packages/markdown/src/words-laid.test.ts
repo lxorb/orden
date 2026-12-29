@@ -25,6 +25,13 @@ test.each([240, 1e9])(
   },
   60_000,
 )
+test.each([
+  ['See aaaaaaaaaabbbbb end', ['See', 'aaaaaaaaaa', 'bbbbb end']],
+  ['- aaaaaaaaaabbbbb end', ['• aaaaaaaa', 'aabbbbb', 'end']],
+  ['- see aaaaaaaaaabbbbb', ['• see', 'aaaaaaaa', 'aabbbbb']],
+])('a word wider than the room begins on a row of its own: %s', (text, lines) => {
+  expect(plainLines(text, 10, 1, (part) => part.length)).toEqual(lines)
+})
 test('a link is laid out as the words it shows', () => {
   const text = 'See [there](https://a.test/b_(c), [[Note|this]] and ![[Picture.png]]'
   expect(plainLines(text, 1e9, 16, guessedWide)).toEqual(['See there, this and Picture.png'])
