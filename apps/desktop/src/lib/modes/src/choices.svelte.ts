@@ -36,10 +36,10 @@ class Choices {
     return this.appearance.value
   }
   restore() {
-    if (isDesktop) {
-      void invoke('has_pandoc').then((found) => (this.pandoc = found))
-    }
     void this.loadSnippets()
+  }
+  async findPandoc() {
+    if (isDesktop) this.pandoc = await invoke('has_pandoc')
   }
   setPage(patch: Partial<PageSetup>) {
     this.kept.change((page) => ({ ...page, ...patch }))

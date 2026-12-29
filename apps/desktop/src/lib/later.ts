@@ -1,6 +1,7 @@
 import { retireChats } from './accounts/src/api'
 import { writer } from './documents/src/api'
 import { eachInTurn, type Step, startup, type Stops } from './launch/src/api'
+import { choices } from './modes/src/api'
 import { noteParts } from './note-parts'
 import { isDesktop, isNative, log, platform, quietly } from './platform/src/api'
 import { carryScratchpad, carrySyncStores, clearOwed, convertAll, keepWorking } from './web-backend/src/api'
@@ -34,6 +35,7 @@ export function startLater(stops: Stops): void {
   })
 }
 function startRight(stops: Stops): void {
+  void choices.findPandoc()
   void Promise.all([import('./views/src/api'), import('./rows/src/api')]).then(([one]) => one.startRunner())
   void featureGates().then(({ whenChatsOn, whenExplorerOn, whenOn, whenPassOn, whenTimeOn }) => {
     whenPassOn(
