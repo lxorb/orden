@@ -216,8 +216,8 @@ describe('a whole scan of a space that is there', () => {
   })
 })
 describe('what is heard while a first pass runs', () => {
-  const started = async () => {
-    const foreign = vi.fn(() => Promise.resolve())
+  const started = async (heldAt: () => unknown = () => null) => {
+    const foreign = vi.fn((_path: string) => Promise.resolve())
     const entries = new Map()
     const space = {
       id: 's',
@@ -234,7 +234,7 @@ describe('what is heard while a first pass runs', () => {
         foreign,
         settles: () => Promise.resolve(),
         placed: placedIn(space),
-        heldAt: () => null,
+        heldAt,
         ownWork: () => false,
         leavesOut: () => false,
         core: {
@@ -295,6 +295,24 @@ describe('what is heard while a first pass runs', () => {
       vi.useRealTimers()
     }
     expect(foreign).toHaveBeenCalledWith(file.path, false, file, false)
+    stop()
+  })
+  test('saves heard together are taken in side by side, and one that fails has the space looked at again', async () => {
+    const { foreign, say, stop, passed } = await started(() => ({ id: 'n' }))
+    passed()
+    const saves = ['a', 'b', 'c'].map((name) => ({ ...file, kind: 'modified', path: `${ROOT}/${name}.md` }))
+    let meet = (): void => undefined
+    const met = new Promise<void>((done) => (meet = done))
+    foreign.mockImplementation(async (path) => {
+      if (foreign.mock.calls.length === saves.length) meet()
+      await met
+      if (path === saves[1]?.path) throw new Error('would not read')
+    })
+    const looked = vi.fn(() => Promise.resolve([]))
+    listing.answer = looked
+    await say({ changes: saves })
+    expect(foreign.mock.calls.map(([path]) => path)).toEqual(saves.map((one) => one.path))
+    expect(looked).toHaveBeenCalledTimes(1)
     stop()
   })
   test('nothing heard but the start of the watch: the pass read all of that', async () => {

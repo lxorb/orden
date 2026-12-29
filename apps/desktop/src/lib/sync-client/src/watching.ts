@@ -1,7 +1,7 @@
 import { ASIDE, askSheet, type Listed, sameFile } from '@orden/contracts'
 import { landedElsewhere, scanSpace, type SpaceChange, type SpaceNews } from '../../crate/src/api'
 import { keptMounts } from '../../web-backend/src/api'
-import { isPictureCopy, keptShaped, log, ONE, retrying, samePath } from '../../platform/src/api'
+import { abreast, isPictureCopy, keptShaped, log, ONE, retrying, samePath } from '../../platform/src/api'
 import { Alone, withAbove } from './alone'
 import type { Telling } from './app-world'
 import type { Engine as WholeEngine } from './engine'
@@ -135,36 +135,45 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     const landed = landedElsewhere(news.changes)
     let astray = false
     let clear: boolean | undefined
-    for (const [at, change] of news.changes.entries()) {
+    const unread = (change: SpaceChange) => {
+      stoodThere(how.engine, change)
+      const held = how.engine.heldAt(change.path)
+      if (held && held.mark !== ASIDE) how.engine.placed(change.path)?.space.put(held, { mark: '' })
+    }
+    const taken = async (change: SpaceChange): Promise<boolean> => {
       const to = change.kind === 'removed' ? landed.get(change.path) : undefined
+      if (to !== undefined) lockedAlike(change.path, to)
+      behind(how.engine.placed(change.path)?.space.id)
+      const stands = () => change.kind === 'removed' && !!how.engine.heldAt(change.path)
+      await changed(how, change).finally(() => {
+        if (!stands()) how.tell({ ...news, changes: [change], scan: false })
+      })
+      return !stands()
+    }
+    const saved = (one: SpaceChange) => one.kind === 'modified' && !!how.engine.heldAt(one.path)
+    const groups: { at: number; first: SpaceChange; some: SpaceChange[] }[] = []
+    for (const [at, change] of news.changes.entries()) {
+      const last = groups.at(-1)
+      if (last && last.some.length < BATCH && saved(last.first) && saved(change)) last.some.push(change)
+      else groups.push({ at, first: change, some: [change] })
+    }
+    for (const { at, first, some } of groups) {
       queue.push({
         root: news.root,
         run: async () => {
-          const unread = () => {
-            stoodThere(how.engine, change)
-            const held = how.engine.heldAt(change.path)
-            if (held && held.mark !== ASIDE) how.engine.placed(change.path)?.space.put(held, { mark: '' })
-          }
           if (astray) {
-            unread()
+            some.forEach(unread)
             return
           }
           astray = true
-          const sure = await plain(how.engine, change)
-          if (!sure && change.kind === 'renamed' && change.dir) return
+          const sure = await plain(how.engine, first)
+          if (!sure && first.kind === 'renamed' && first.dir) return
           if (!sure) clear ??= !(await tangled(how, news.root, news.changes.slice(at)))
-          if (sure || clear) {
-            if (to !== undefined) lockedAlike(change.path, to)
-            behind(how.engine.placed(change.path)?.space.id)
-            const stands = () => change.kind === 'removed' && how.engine.heldAt(change.path)
-            await changed(how, change).finally(() => {
-              if (!stands()) how.tell({ ...news, changes: [change], scan: false })
-            })
-            if (stands()) return
-          } else unread()
+          if (!sure && !clear) some.forEach(unread)
+          else if ((await abreast(some, taken)).includes(false)) return
           astray = false
         },
-        tree: change.kind !== 'modified' || !how.engine.heldAt(change.path),
+        tree: !saved(first),
       })
     }
     const rest = async () => {

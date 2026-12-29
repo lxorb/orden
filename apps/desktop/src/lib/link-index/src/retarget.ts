@@ -12,7 +12,18 @@ import {
 } from '@orden/markdown/links'
 import type { ScannedNote } from '@orden/scan/note'
 import { type OpenNote, workspaceNotes } from '@orden/contracts'
-import { breathe, folderOf, insideSpace, log, nameOf, pathKey, samePath, versionKept } from '../../platform/src/api'
+import {
+  abreast,
+  breathe,
+  folderOf,
+  insideSpace,
+  log,
+  nameOf,
+  onDisk,
+  pathKey,
+  samePath,
+  versionKept,
+} from '../../platform/src/api'
 import { type Placed, retargetLinks } from './link-rewrite'
 import {
   BREATHE_EVERY,
@@ -131,12 +142,12 @@ export async function retargetIn(
   const backs = new Map((how.back ?? []).map((one) => [pathKey(one.path), one]))
   let touched = 0
   let walked = 0
-  for (const note of [...notes]) {
+  await abreast(notes, async (note) => {
     if (++walked % BREATHE_EVERY === 0) await breathe()
-    if (only && !only.some((path) => samePath(path, insideSpace(root, note.path)))) continue
-    if (!moved && part === undefined && samePath(note.path, asked.was)) continue
     const went = moved ? moving(note.path) : null
     const source = went ?? note.path
+    if (only && !only.some((path) => samePath(path, insideSpace(root, source)))) return
+    if (!moved && part === undefined && samePath(note.path, asked.was)) return
     const shifted = went !== null && folderOf(went) !== folderOf(note.path)
     const answered = new Map<string, string | Placed | null>()
     const to = (link: { kind: LinkKind; target: string } & Fragment): string | Placed | null => {
@@ -185,26 +196,29 @@ export async function retargetIn(
     const worth = plane || [...note.links, ...cover].some((link) => (named(link) || shifted) && to(link) !== null)
     const absolute = insideSpace(root, note.path)
     const back = plane ? undefined : backs.get(pathKey(absolute))
-    if (!worth && !back) continue
-    const target = went === null ? absolute : insideSpace(root, went)
+    if (!worth && !back) return
+    const target = insideSpace(root, source)
+    const refused = (why: string): null => {
+      log('warn', `the links in ${target} are left as they are: ${why}`)
+      how.refused?.push(target)
+      return null
+    }
     const doc = open(absolute)
     const drawn = doc && rewrite && !isPagesTarget(note.path) ? await services().plane(doc) : null
     const file = card ?? cardTo
     let read = note
     let was: string | null = null
     if (doc && drawn && rewrite) {
-      if (!(await versionKept(target, doc.text))) {
-        log('warn', `the links in ${target} are left as they are: no version of it was kept`)
-        continue
-      }
+      if (!(await versionKept(target, doc.text))) return refused('no version of it was kept')
       try {
         was = drawn.relinked((canvas) => rewrite.retargetPlane(canvas, source, file, to))
       } catch (error) {
-        log('warn', `the links in ${target} are left as they are: ${String(error)}`)
-        continue
+        return refused(String(error))
       }
     }
+    const seen = new Set<string>()
     const retargeted = (now: string) => {
+      seen.add(now)
       if (now === back?.after) return back.before
       read = listed?.(note.path) ?? note
       const words = rewrite ? rewrite.retargetCanvas(now, source, file, to) : retargetLinks(now, source, to)
@@ -212,19 +226,18 @@ export async function retargetIn(
     }
     const wrote = await workspaceNotes()
       .changeText(target, retargeted, { keep: was === null, at: absolute })
-      .catch((error: unknown) => {
-        log('warn', `a link in ${target} could not be rewritten: ${String(error)}`)
-        return null
-      })
-    if (!wrote || wrote.kind === 'left') continue
+      .catch((error: unknown) => refused(String(error)))
+    if (!wrote) return
+    if (!seen.size && (await onDisk(target)) !== 'gone') return refused('its words could not be read')
+    if (wrote.kind === 'left') return
     const { after } = wrote
     const before = was ?? wrote.before
-    if (after === before) continue
+    if (after === before) return
     for (const hear of hearing) hear(target, after, 'here')
     told?.push(target)
     how.wrote?.push({ path: target, before, after })
     rewritten(read, after)
     touched++
-  }
+  })
   return touched
 }

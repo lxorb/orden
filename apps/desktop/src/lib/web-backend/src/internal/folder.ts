@@ -62,6 +62,12 @@ export const movedChange = (one: SpaceChange, at: (path: string) => string): Spa
   one.kind === 'renamed' ? { ...one, path: at(one.path), from: at(one.from) } : { ...one, path: at(one.path) }
 const inListing = (listing: Listing, rel: string, { key, modified }: InternalEntry): boolean =>
   key ? listing[rel] === modified : Object.hasOwn(listing, `${rel}/`)
+interface Waiting {
+  change: (wrote: Set<string>) => boolean | Promise<boolean>
+  begin?: ((wrote: Set<string>) => void) | undefined
+  changed: boolean
+  failed?: { error: unknown }
+}
 const encoder = new TextEncoder()
 const MOST_TRIES = 20
 const MOST_ADDED = 64 * 1024
@@ -75,6 +81,7 @@ export class InternalFolder {
   private covered: { mine: Named; by: InternalEntry }[] = []
   private former: { at: 0 | 1; was: Stood; sum: number } | null = null
   private last: Promise<unknown> = Promise.resolve()
+  private waiting: Waiting[] = []
   private changing = false
   private readonly loose = new Set<string>()
   private readonly listeners = new Set<(changes: SpaceChange[]) => void>()
@@ -199,26 +206,50 @@ export class InternalFolder {
       this.news += 1
     }
   }
-  private async change(change: (wrote: Set<string>) => boolean | Promise<boolean>): Promise<boolean> {
+  private async change(change: Waiting['change'], begin?: Waiting['begin']): Promise<boolean> {
     if (this.retired) throw new Error(`${this.name} has moved or gone`)
-    let changed = false
+    const mine: Waiting = { change, begin, changed: false }
+    this.waiting.push(mine)
+    const run = () => this.together()
+    const turn = this.last.then(() =>
+      this.waiting.includes(mine) ? (this.world.exclusive?.(`orden:internal:${this.name}`, run) ?? run()) : undefined,
+    )
+    this.last = turn.catch(() => undefined)
+    await turn.finally(() => (this.waiting = this.waiting.filter((one) => one !== mine)))
+    if (mine.failed) throw mine.failed.error
+    if (mine.changed) this.fold()
+    return mine.changed
+  }
+  private async together(): Promise<void> {
+    const other = this.waiting.findIndex((one) => !one.begin)
+    const all = this.waiting.splice(0, other < 0 ? this.waiting.length : Math.max(other, 1))
     const wrote = new Set<string>()
     let spare: Iterable<string> = wrote
     const landed = async (): Promise<boolean> => {
+      const left = all.filter((one) => !one.failed)
+      if (!left.length) return true
       await this.current()
       const had = this.named()
       const { id, paths, trashed } = this
       this.changing = true
       this.paths = new Map(paths)
       this.trashed = [...trashed]
+      const changed = () => left.some((one) => one.changed)
       let done = false
       try {
         await this.keepCovered()
-        changed = await change(wrote)
-        if (changed) spare = []
+        for (const one of left) one.begin?.(wrote)
+        for (const one of left)
+          try {
+            one.changed = await one.change(wrote)
+          } catch (error) {
+            one.failed = { error }
+          }
+        if (left.some((one) => one.failed)) return false
+        if (changed()) spare = []
         else Object.assign(this, { paths, trashed })
         for (const key of wrote) this.loose.add(key)
-        done = !changed || (await this.persist({ paths, trashed }))
+        done = !changed() || (await this.persist({ paths, trashed }))
         spare = wrote
       } finally {
         this.changing = false
@@ -227,29 +258,25 @@ export class InternalFolder {
           this.news += 1
         }
       }
-      if (done && changed) {
+      if (done && changed()) {
         spare = [...had, ...this.loose]
         this.loose.clear()
         this.world.windows?.ring(`internal:${this.name}`)
       }
       return done
     }
-    const run = async () => {
-      try {
-        for (let tries = 1; !(await landed()); tries += 1) {
-          if (tries === MOST_TRIES) throw new Error(`the index of ${this.name} changes each time it is written`)
-        }
-      } finally {
-        const named = this.named()
-        for (const key of spare) if (!named.has(key)) await this.bytes.remove(key).catch(() => this.loose.add(key))
-        await this.fresh().catch(() => undefined)
+    try {
+      for (let tries = 1; !(await landed()); tries += 1) {
+        if (tries >= MOST_TRIES + all.length)
+          throw new Error(`the index of ${this.name} changes each time it is written`)
       }
+    } catch (error) {
+      for (const one of all) one.failed ??= { error }
     }
-    const turn = this.last.then(() => this.world.exclusive?.(`orden:internal:${this.name}`, run) ?? run())
-    this.last = turn.catch(() => undefined)
-    const did = await turn.then(() => changed)
-    if (did) this.fold()
-    return did
+    const named = this.named()
+    const goes = (key: string) => this.bytes.remove(key).catch(() => this.loose.add(key))
+    await Promise.all([...spare].filter((key) => !named.has(key)).map(goes))
+    await this.fresh().catch(() => undefined)
   }
   private async persist(before: Kept): Promise<boolean> {
     const now = { paths: this.paths, trashed: this.trashed }
@@ -354,10 +381,8 @@ export class InternalFolder {
       const { key } = entry
       const got = await read({ ...entry, key })
       if (got !== null && got !== undefined) return got
-      await this.change(async () => {
-        await this.load()
-        return false
-      })
+      this.news += 1
+      await this.change(() => false)
       entry = this.atNow(path)
       if (entry?.key === key) return undefined
     }
@@ -384,11 +409,9 @@ export class InternalFolder {
     })
   }
   async write(path: string, what: string | Uint8Array, was?: number | null | Check): Promise<InternalEntry | null> {
-    let written: InternalEntry | null = null
-    await this.change(async (wrote) => {
-      written = null
-      const there = this.paths.get(this.keyOf(path))
-      if (was !== undefined && !(await still(there?.entry ?? null, was))) return false
+    const own = this.keyOf(path)
+    const made = async (there: Named | undefined, wrote: Set<string>) => {
+      if (was !== undefined && !(await still(there?.entry ?? null, was))) return null
       if (there && !there.entry.key) throw new Error(`${path} is a folder`)
       const at = Math.max(this.world.now(), (there?.entry.modified ?? 0) + 1)
       const from = there?.entry.key
@@ -396,13 +419,28 @@ export class InternalFolder {
       wrote.add(key)
       const rewrote = from && typeof what === 'string' ? await this.bytes.rewrite(from, key, what) : undefined
       const size = rewrote ?? (await this.keep(key, what))
-      written = { made: at, ...there?.entry, key, modified: at, size }
-      this.folders(path, at)
-      this.place(there?.path ?? path, written)
-      if (there && rewrote === null) this.trashed.push(this.setAside(there, at))
+      return { entry: { made: at, ...there?.entry, key, modified: at, size }, aside: rewrote === null }
+    }
+    let there: Named | undefined
+    let next: ReturnType<typeof made> = Promise.resolve(null)
+    const begin = (wrote: Set<string>) => {
+      there = this.paths.get(own)
+      next = made(there, wrote)
+      next.catch(() => undefined)
+    }
+    const written = async (wrote: Set<string>) => {
+      let now = await next
+      if (this.paths.get(own) !== there) {
+        begin(wrote)
+        now = await next
+      }
+      if (!now) return false
+      this.folders(path, now.entry.modified)
+      this.place(there?.path ?? path, now.entry)
+      if (there && now.aside) this.trashed.push(this.setAside(there, now.entry.modified))
       return true
-    })
-    return written
+    }
+    return (await this.change(written, begin)) ? ((await next)?.entry ?? null) : null
   }
   private setAside({ path, entry }: Named, trashedAt: number): InternalTrashed {
     const name = path.slice(path.lastIndexOf('/') + 1)

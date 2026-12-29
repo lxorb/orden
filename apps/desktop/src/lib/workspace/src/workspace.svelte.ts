@@ -197,7 +197,7 @@ import {
   type Kind,
 } from '../../file-ops/src/api'
 import type { Whole } from './composing'
-import { finishMoves, moveBegins, moveEnds } from './moves'
+import { finishMoves, moveBegins, moveEnds, owes } from './moves'
 import { type Filling, fills } from './panel-fills'
 import * as spaces from './spaces'
 import * as ahead from './ahead'
@@ -2414,9 +2414,9 @@ class Workspace {
     await inFlight(to, () => (hold ? lands() : this.saving.holding(from, lands)))
     await this.loadTree()
   }
-  private async relinked(from: string, to: string): Promise<Rewrote[]> {
+  private async relinked(from: string, to: string, only?: readonly string[] | false): Promise<Rewrote[]> {
     const wrote: Rewrote[] = []
-    await this.retarget(from, to, { moved: true, wrote }).catch((error: unknown) => {
+    await this.retarget(from, to, { moved: true, wrote, ...(only && { only }) }).catch((error: unknown) => {
       log('error', `links to ${from} not rewritten after its move to ${to} - ${String(error)}`)
     })
     return wrote
@@ -3454,7 +3454,17 @@ class Workspace {
   }
   async retarget(from: string, to: string, how: Retargeting = {}): Promise<number> {
     const root = this.rootHolding(from)
-    return root ? links.retarget(from, to, root, (path) => this.documentAt(path), how) : 0
+    if (!root) return 0
+    const refused: string[] = []
+    const only = how.only?.some((path) => samePath(path, root)) ? undefined : how.only
+    try {
+      return await links.retarget(from, to, root, (path) => this.documentAt(path), { ...how, only, refused })
+    } catch (error) {
+      refused.push(root)
+      throw error
+    } finally {
+      if (how.moved) owes({ from, to }, refused)
+    }
   }
   async keepFile(name: string, bytes: Uint8Array<ArrayBuffer>, mime: string): Promise<void> {
     const dot = name.lastIndexOf('.')
@@ -3536,8 +3546,9 @@ class Workspace {
     await (await composing()).mergeInto(this, from, into)
   }
   async finishHalves() {
-    await finishMoves(async ({ from, to, kind, words = [] }) => {
-      await this.relinked(from, to)
+    await finishMoves(async ({ from, to, kind, home, owed, words = [] }) => {
+      await this.relinked(from, to, home && owed)
+      if (home) return
       if (words.length) await (await import('./leaving-space')).turnWords(this, words)
       await this.fileOps.tell(this.moveOf(from, to, kind))
       await this.loadTree()

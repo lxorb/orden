@@ -4,7 +4,7 @@ import { scanNote, scanShortcut, type ScannedNote } from '@orden/scan/note'
 import type { Hit } from '@orden/scan/search/match'
 import { HERE, providePort, workspaceNotes } from '@orden/contracts'
 import { fakeLocks } from './fake-locks'
-import { withLook } from './look'
+import { tokenOf, withLook } from './look'
 
 type Disk = Record<string, string>
 type Args = Record<string, unknown>
@@ -43,6 +43,10 @@ const names = (from: Disk) =>
 const textOf = (args: Args | undefined, name: string) => {
   const value = args?.[name]
   return typeof value === 'string' ? value : ''
+}
+function isOver(args: Args | undefined, words: string | undefined): boolean {
+  const { token } = (args?.was ?? {}) as { token?: string }
+  return token === undefined || (words !== undefined && token === tokenOf(words))
 }
 function stampOf(path: string): Stamp {
   const text = disk[path] ?? ''
@@ -99,6 +103,7 @@ vi.mock('../src/lib/platform/src/tauri', async () => ({
         return odd.unreadable.has(path) ? `opened ${path}` : odd.unopened.has(path)
       case 'write_note':
         if (odd.unwritable.has(path)) throw new Error('permission denied')
+        if (!isOver(args, disk[path])) return 'changed'
         disk[path] = textOf(args, 'content')
         written.push(path)
         afterWrite(path)

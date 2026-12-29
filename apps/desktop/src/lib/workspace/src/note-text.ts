@@ -7,7 +7,17 @@ import { rowsOf } from '@orden/markdown/links'
 import { isTagName } from '@orden/markdown/tags'
 import { taskAt } from '@orden/markdown/tasks'
 import { lineStarts } from '@orden/scan/search/lines'
-import { asked, isMarkdownPath, log, look, nameOf, readText, shownName, withinSpace } from '../../platform/src/api'
+import {
+  abreast,
+  asked,
+  isMarkdownPath,
+  log,
+  look,
+  nameOf,
+  readText,
+  shownName,
+  withinSpace,
+} from '../../platform/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
 import { changeText, type HoldsOpen, type Make, unwritten } from '../../file-writes/src/api'
 import type { Space } from './workspace.svelte'
@@ -95,7 +105,6 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
   if (!writable.length) return nothing
   const several = writable.length > 1
   const cause = keeping.undoable === false ? undefined : (keeping.cause ?? newCause())
-  const done: Undone[] = []
   const left: string[] = []
   const owed: string[] = []
   const missed = (path: string, why: string): null => {
@@ -103,7 +112,7 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
     left.push(path)
     return null
   }
-  for (const one of writable) {
+  const wrote = await abreast(writable, async (one) => {
     const { path } = one
     const make: Make = 'make' in one ? one.make : (_now, past) => past(one.before, one.edits)
     const writing = () => changeText(ws, path, make, { keep: keeping.snapshot !== false, cause }).catch(unwritten)
@@ -112,11 +121,12 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
       : writing().catch((error: unknown) => missed(path, String(error))))
     if (wrote?.kind === 'left' && 'edits' in one) missed(path, 'it says something else now')
     if (wrote && wrote.kind !== 'written' && wrote.kind !== 'left') owed.push(path)
-    if (!wrote || wrote.kind === 'left' || wrote.kind === 'gone') continue
-    if (wrote.before !== wrote.after || 'make' in one)
-      done.push({ path, content: wrote.before, after: wrote.after, edits: wrote.back })
-    else done.push({ path, content: one.before, after: one.after, edits: one.back })
-  }
+    if (!wrote || wrote.kind === 'left' || wrote.kind === 'gone') return []
+    return wrote.before !== wrote.after || 'make' in one
+      ? { path, content: wrote.before, after: wrote.after, edits: wrote.back }
+      : { path, content: one.before, after: one.after, edits: one.back }
+  })
+  const done: Undone[] = wrote.flat()
   if (!done.length) return { several, written: 0, left, owed }
   if (cause) ws.undone.recordFor(cause.act, { kind: 'replace', notes: done })
   await ws.loadTree()

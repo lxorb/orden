@@ -19,5 +19,16 @@ export async function* paced<T>(all: Iterable<T>): AsyncGenerator<T, void, undef
     yield one
   }
 }
+const ABREAST = 32
+export async function abreast<T, R>(all: readonly T[], run: (one: T) => Promise<R>): Promise<R[]> {
+  const left = [...all].entries()
+  const answers: R[] = []
+  const runs = async () => {
+    for (const [at, one] of left) answers[at] = await run(one)
+  }
+  for (const one of await Promise.allSettled(Array.from({ length: ABREAST }, runs)))
+    if (one.status === 'rejected') throw one.reason
+  return answers
+}
 export const idle = (): Promise<void> =>
   typeof requestIdleCallback === 'function' ? new Promise((go) => requestIdleCallback(() => go())) : waited()

@@ -472,7 +472,9 @@ pub async fn rewrite_own(
     content: String,
 ) -> Result<Option<Rewrote>, String> {
     trees_of(&app, &[&from, &to])
-        .held_off(move || own_rewritten(&own_path(&app, &from)?, &own_path(&app, &to)?, &content))
+        .held_beside(move || {
+            own_rewritten(&own_path(&app, &from)?, &own_path(&app, &to)?, &content)
+        })
         .await
 }
 fn own_rewritten(from: &Path, to: &Path, content: &str) -> Result<Option<Rewrote>, String> {
@@ -562,7 +564,7 @@ pub(crate) fn stays_gone(target: &Path, removed: std::io::Result<()>) -> std::io
 #[tauri::command]
 pub async fn delete_own(app: AppHandle, path: String) -> Result<(), String> {
     trees_of(&app, &[&path])
-        .held_off(move || -> Result<(), String> {
+        .held_beside(move || -> Result<(), String> {
             let own = own_path(&app, &path)?;
             stays_gone(&own, orden_base::kept::delete_own_file(&own))
                 .map_err(|error| cannot("delete", &own, &error))

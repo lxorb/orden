@@ -15,6 +15,7 @@ vi.mock('../../platform/src/tauri', () =>
       if (String(args?.path).startsWith('/former')) return Promise.reject(new Error('is outside the notes folder'))
       if (command === 'rehome_snapshots' && args?.from === power.fails) return Promise.reject(new Error('denied'))
       if (command === power.cut) return new Promise(() => undefined)
+      if (command === 'write_note' && args?.path === power.fails) return Promise.reject(new Error('is held'))
       if (command === power.fails) return Promise.reject(new Error('no space left on device'))
       if (command === 'rehome_snapshots') return Promise.resolve(power.rehomed.push(args))
       return disk.invoke(command, args)
@@ -211,4 +212,30 @@ test('versions follow the moves one by one, and none passes one that was refused
   await (await start()).finishHalves()
   expect(power.rehomed).toEqual(all.map(([from, to]) => ({ from, to })))
   expect(localStorage.getItem('orden:moving')).toBeNull()
+})
+test('a note that would not take its new link is asked again at each start until it takes it, wherever the target went since, and forgotten once it is gone', async () => {
+  const [held, gone, old, now, last] = ['/s/Held.md', '/s/Gone.md', '/s/Old.md', '/s/New.md', '/s/Last.md'] as const
+  disk.folders.add('/s')
+  disk.files.set(old, 'words').set(held, '[[Old]]').set('/s/Free.md', '[[Old]]')
+  const owing = () => JSON.parse(localStorage.getItem('orden:moving') ?? '[]') as { to: string; owed: string[] }[]
+  const workspace = await start()
+  await linksRead(held, 'Old.md')
+  power.fails = held
+  await workspace.rename(old, 'New.md')
+  expect([disk.files.get(held), disk.files.get('/s/Free.md')]).toEqual(['[[Old]]', '[[New]]'])
+  await (await start()).finishHalves()
+  expect(owing()).toMatchObject([{ to: now, owed: [held] }])
+  await workspace.rename(now, 'Last.md')
+  expect(owing()).toMatchObject([{ to: last, owed: [held] }])
+  power.fails = null
+  power.rehomed = []
+  await (await start()).finishHalves()
+  expect(disk.files.get(held)).toBe('[[Last]]')
+  expect([owing(), power.rehomed]).toEqual([[], []])
+  localStorage.setItem(
+    'orden:moving',
+    JSON.stringify([{ from: old, to: last, kind: 'file', home: true, owed: [gone] }]),
+  )
+  await (await start()).finishHalves()
+  expect(owing()).toEqual([])
 })

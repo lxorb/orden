@@ -130,11 +130,12 @@ export interface Rebasing {
 }
 export interface Retargeting {
   moved?: boolean
-  only?: readonly string[]
+  only?: readonly string[] | undefined
   touched?: string[]
   wrote?: { path: string; before: string; after: string }[]
   back?: Retargeting['wrote']
   part?: string
+  refused?: string[]
 }
 function asWritten<Link extends { kind: LinkKind; target: string }>(source: string | null, link: Link): Link {
   if (source === null || link.target.startsWith('/')) return link
@@ -980,7 +981,10 @@ class Links {
       return touched
     }
     const there = scanned ?? (await scanLinks(root))
-    if (!there) return 0
+    if (!there) {
+      how.refused?.push(root)
+      return 0
+    }
     const notes = there.notes.map(back.note)
     const index: NoteIndex = {
       notes: notes.map(refOf),

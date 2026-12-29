@@ -3,24 +3,34 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, MutexGuard};
 use tauri::{AppHandle, Manager as _};
 
 use orden_base::carry::{entries_of, rename_new};
 use orden_base::clock;
 use orden_base::kept::delete_own_file;
+use orden_base::lane::off_the_runtime;
 use orden_base::one_app::DataFolder;
 use orden_base::paths::{
-    cannot, config_dir, data_dir, folded, folder_key, if_there, kept_folder, lies_in, made,
+    cannot, config_dir, data_dir, fnv1a, folded, folder_key, if_there, kept_folder, lies_in, made,
     made_private, space_root, spaces_dir, write_atomically, HIGHLIGHTS, ORIGIN,
 };
-use orden_base::{logs, pours};
+use orden_base::{logs, pours, Slow};
 
 use crate::tree::written_here;
 
 const KEEP: usize = 40;
 type Seen = HashMap<PathBuf, String>;
-static KEEPING: LazyLock<orden_base::Slow<Seen>> = LazyLock::new(orden_base::Slow::default);
+static SEEN: LazyLock<Slow<Seen>> = LazyLock::new(Slow::default);
+const NOTES: usize = 64;
+static KEEPING: [Slow<()>; NOTES] = [const { Slow::new(()) }; NOTES];
+fn one_held(path: &str) -> Option<MutexGuard<'static, ()>> {
+    let at = usize::try_from(fnv1a(folder_key(path).as_bytes()) % NOTES as u64).ok()?;
+    KEEPING.get(at).map(Slow::slowly)
+}
+fn all_held() -> Vec<MutexGuard<'static, ()>> {
+    KEEPING.iter().map(Slow::slowly).collect()
+}
 #[derive(Serialize)]
 pub struct Snapshot {
     taken_at: u64,
@@ -28,9 +38,9 @@ pub struct Snapshot {
     path: String,
 }
 const OLD_SOURCE: &str = "by";
-#[tauri::command(async)]
-pub fn snapshot_note(app: AppHandle, path: String, content: String) -> Result<(), String> {
-    keep_in(&history_dir(&app)?, &path, &content)
+#[tauri::command]
+pub async fn snapshot_note(app: AppHandle, path: String, content: String) -> Result<(), String> {
+    off_the_runtime(move || keep_in(&history_dir(&app)?, &path, &content)).await
 }
 pub fn finish_pours(app: &AppHandle) {
     if app.try_state::<DataFolder>().is_some_and(|folder| folder.unheld().is_some()) {
@@ -41,7 +51,7 @@ pub fn finish_pours(app: &AppHandle) {
         let path = target.to_string_lossy().into_owned();
         let by_hand = written_here(target) || path.ends_with(HIGHLIGHTS);
         if let (true, Ok(words)) = (by_hand, std::str::from_utf8(bytes)) {
-            snapshot_note(keeper.clone(), path, words.to_owned())?;
+            keep_in(&history_dir(&keeper)?, &path, words)?;
         }
         Ok(space_root(&spaces_dir(&keeper)?, target))
     };
@@ -59,7 +69,7 @@ pub(crate) fn keep_in(root: &Path, path: &str, content: &str) -> Result<(), Stri
     if content.trim().is_empty() {
         return Ok(());
     }
-    let mut seen = KEEPING.slowly();
+    let _one = one_held(path);
     let dir = &home_of(root, path)?;
     let mut existing = snapshot_files(dir)?;
     let last = existing.last();
@@ -69,7 +79,7 @@ pub(crate) fn keep_in(root: &Path, path: &str, content: &str) -> Result<(), Stri
     let after = last.and_then(|one| moment(one)).map_or(0, |at| at.saturating_add(1));
     let taken_at = clock::now().max(after);
     if address(dir).ok().flatten().as_deref() != Some(path) {
-        seen.remove(dir);
+        SEEN.slowly().remove(dir);
         write_atomically(&dir.join(ORIGIN), path.as_bytes())?;
     }
     let file = dir.join(format!("{taken_at}.md"));
@@ -91,7 +101,8 @@ pub fn list_snapshots(app: AppHandle, path: String) -> Result<Vec<Snapshot>, Str
     listed(&history_dir(&app)?, &path)
 }
 pub(crate) fn listed(root: &Path, path: &str) -> Result<Vec<Snapshot>, String> {
-    let mut seen = KEEPING.slowly();
+    let _all = all_held();
+    let mut seen = SEEN.slowly();
     let place = kept_folder(root, path);
     let mut snapshots = Vec::new();
     for home in homes(root)? {
@@ -135,7 +146,7 @@ fn stale(histories: &[Vec<u64>], days: u64) -> Vec<Vec<u64>> {
 #[tauri::command(async)]
 pub fn purge_snapshots(app: AppHandle, days: u64) -> Result<usize, String> {
     let root = history_dir(&app)?;
-    let _one = KEEPING.slowly();
+    let _all = all_held();
     let notes: Vec<PathBuf> =
         fs::read_dir(&root).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
     let taken = |note: &PathBuf| {
@@ -160,8 +171,8 @@ pub fn rehome_snapshots(app: AppHandle, from: String, to: String) -> Result<usiz
     rehome_in(&history_dir(&app)?, &from, &to)
 }
 pub(crate) fn rehome_in(root: &Path, from: &str, to: &str) -> Result<usize, String> {
-    let mut seen = KEEPING.slowly();
-    seen.clear();
+    let _all = all_held();
+    SEEN.slowly().clear();
     let mut moved = HashSet::new();
     let mut left = Ok(());
     for home in homes(root)? {

@@ -419,6 +419,34 @@ describe('a folder Orden keeps', () => {
     expect(await again.at('Old.md')).toMatchObject({ modified: 1_600_000_000_000, made: 1_500_000_000_000 })
     await expect(folder.stamp('Gone.md', 1)).rejects.toThrow('no file at Gone.md')
   })
+  test('writes that wait for the one before them land as one, each whole; one that cannot be made fails alone, and one over words that went is refused', async () => {
+    const bytes = new MemoryBytes()
+    const folder = await opened(bytes)
+    await folder.mkdir('Held')
+    const plan = await folder.write('Plan.md', 'plan')
+    const land = bytes.land.bind(bytes)
+    let open = (): void => undefined
+    const gate = new Promise<void>((done) => (open = done))
+    let landings = 0
+    bytes.land = async (...line) => {
+      landings += 1
+      await gate
+      return land(...line)
+    }
+    const first = folder.write('First.md', 'first')
+    await vi.waitFor(() => expect(landings).toBe(1))
+    const names = Array.from({ length: 50 }, (_, at) => `Note ${String(at)}.md`)
+    const others = names.map((name) => folder.write(name, name))
+    const twice = [folder.write('Plan.md', 'one', plan?.modified), folder.write('Plan.md', 'two', plan?.modified)]
+    const refused = expect(folder.write('Held', 'words')).rejects.toThrow('is a folder')
+    open()
+    await Promise.all([first, ...others, ...twice, refused])
+    expect(landings).toBe(2)
+    const after = await opened(bytes)
+    for (const name of names) expect(await after.readText(name)).toBe(name)
+    expect([await after.readText('Plan.md'), await twice[1]]).toEqual(['one', null])
+    expect(bytes.blobs.size).toBe(names.length + 2)
+  })
   test('a folder that is handed over ends the write under way and takes no change after it', async () => {
     const bytes = new MemoryBytes()
     const folder = await opened(bytes)

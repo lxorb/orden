@@ -6,18 +6,19 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::AppHandle;
-use tokio::sync::{Mutex as Gate, OwnedMutexGuard};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore as Gate};
 
 pub const BUSY: &str =
     "another change to this space has not come back yet, so this one was not made: try again";
 const WAIT: Duration = Duration::from_secs(14);
-static TREES: Mutex<BTreeMap<String, Arc<Gate<()>>>> = Mutex::new(BTreeMap::new());
+const HANDS: u32 = 32;
+static TREES: Mutex<BTreeMap<String, Arc<Gate>>> = Mutex::new(BTreeMap::new());
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Trees(Vec<String>);
 #[must_use]
 pub struct Taken {
-    _gates: Vec<OwnedMutexGuard<()>>,
+    _gates: Vec<OwnedSemaphorePermit>,
 }
 pub fn trees_of(app: &AppHandle, paths: &[impl AsRef<Path>]) -> Trees {
     trees_in(spaces_dir(app).ok().as_deref(), paths)
@@ -33,7 +34,20 @@ impl Trees {
         self,
         work: impl FnOnce() -> Result<T, String> + Send + 'static,
     ) -> Result<T, String> {
-        let taken = self.taken().await?;
+        self.held_by(HANDS, work).await
+    }
+    pub async fn held_beside<T: Send + 'static>(
+        self,
+        work: impl FnOnce() -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        self.held_by(1, work).await
+    }
+    async fn held_by<T: Send + 'static>(
+        self,
+        hands: u32,
+        work: impl FnOnce() -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let taken = self.taken_by(hands, WAIT).await?;
         off_the_runtime(move || {
             let _taken = taken;
             work()
@@ -44,15 +58,18 @@ impl Trees {
         self.taken_within(WAIT).await
     }
     async fn taken_within(&self, wait: Duration) -> Result<Taken, String> {
+        self.taken_by(HANDS, wait).await
+    }
+    async fn taken_by(&self, hands: u32, wait: Duration) -> Result<Taken, String> {
         let gates = gates_of(&self.0);
         let all = async {
             let mut taken = Vec::with_capacity(gates.len());
             for gate in gates {
-                taken.push(gate.lock_owned().await);
+                taken.push(gate.acquire_many_owned(hands).await.ok()?);
             }
-            Taken { _gates: taken }
+            Some(Taken { _gates: taken })
         };
-        tokio::time::timeout(wait, all).await.map_err(|_| BUSY.to_owned())
+        tokio::time::timeout(wait, all).await.ok().flatten().ok_or_else(|| BUSY.to_owned())
     }
     #[must_use]
     pub fn inside_spaces(self) -> Self {
@@ -65,9 +82,10 @@ fn tree_key(spaces: Option<&Path>, path: &Path) -> String {
         .map(|root| path_key(&root))
         .unwrap_or_default()
 }
-fn gates_of(keys: &[String]) -> Vec<Arc<Gate<()>>> {
+fn gates_of(keys: &[String]) -> Vec<Arc<Gate>> {
     let mut trees = TREES.held();
-    keys.iter().map(|key| Arc::clone(trees.entry(key.clone()).or_default())).collect()
+    let whole = || Arc::new(Gate::new(HANDS as usize));
+    keys.iter().map(|key| Arc::clone(trees.entry(key.clone()).or_insert_with(whole))).collect()
 }
 #[cfg(test)]
 mod tests {
@@ -192,6 +210,24 @@ mod tests {
         assert!(!free(&mover));
         drop(writer);
         assert!(free(&mover));
+    }
+    #[test]
+    fn files_of_their_own_are_written_side_by_side_and_never_beside_a_change_to_the_space() {
+        let note = at(&spaces("beside"), &["Alpha/note.md"]);
+        let (inside, entered) = channel();
+        let (go, wait) = channel::<()>();
+        let first = spawn(note.clone().held_beside(move || {
+            inside.send(()).unwrap();
+            wait.recv().map_err(|error| error.to_string())
+        }));
+        entered.recv().unwrap();
+        assert!(!free(&note));
+        let second =
+            note.clone().held_beside(move || go.send(()).map_err(|error| error.to_string()));
+        assert_eq!(block_on(async { timeout(SOON, second).await }), Ok(Ok(())));
+        assert_eq!(block_on(first).unwrap(), Ok(()));
+        let _whole = block_on(note.taken_within(SOON)).unwrap();
+        assert!(block_on(note.taken_by(1, NOW)).is_err());
     }
     #[test]
     fn a_held_space_holds_up_no_other_space() {
