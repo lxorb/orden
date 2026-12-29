@@ -69,9 +69,9 @@ jobs:
           for one in own free system; do
             [ -d $one ] || continue
             if [ "${{ matrix.target }}" = linux-x64 ]; then
-              CASE=$one OUT=$PWD/out/$one timeout 180 xvfb-run -a $one/electron --no-sandbox lab/shells/electron-system-codecs/main.js || echo "$one: exit $?"
+              CASE=$one OUT=$PWD/out/$one timeout 180 xvfb-run -a $one/electron --no-sandbox lab/shells/electron-system-codecs/main.cjs || echo "$one: exit $?"
             else
-              CASE=$one OUT=$PWD/out/$one timeout 180 $one/electron.exe lab/shells/electron-system-codecs/main.js || echo "$one: exit $?"
+              CASE=$one OUT=$PWD/out/$one timeout 180 $one/electron.exe lab/shells/electron-system-codecs/main.cjs || echo "$one: exit $?"
             fi
           done
           python3 lab/shells/electron-system-codecs/say.py out || python lab/shells/electron-system-codecs/say.py out
