@@ -52,7 +52,7 @@ export class MathWidget extends OrdenWidget {
     if (this.number) host.append(body, element('span', 'orden-math-number', {}, `(${this.number})`))
     const engine = mathsEngine()
     if (engine) this.draw(engine, body)
-    else void loadMaths().then(() => body.isConnected && this.draw(mathsEngine(), body))
+    else void loadMaths().then(() => this.draw(mathsEngine(), body))
     return host
   }
   private draw(engine: ReturnType<typeof mathsEngine>, body: HTMLElement) {
@@ -172,7 +172,7 @@ export class QueryWidget extends OrdenWidget {
   }
   private async draw(host: HTMLElement) {
     const html = await this.index.query?.(this.code, this.language)
-    if (!host.isConnected || html === null || html === undefined) return
+    if (html === null || html === undefined) return
     host.innerHTML = html
   }
 }

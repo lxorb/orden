@@ -92,7 +92,7 @@ export class EmbedWidget extends OrdenWidget {
   private fill(view: EditorView, frame: HTMLElement, body: HTMLElement, first: boolean) {
     const turn = (filling.get(frame) ?? 0) + 1
     filling.set(frame, turn)
-    const current = () => body.isConnected && filling.get(frame) === turn
+    const current = () => filling.get(frame) === turn
     const shown = (html: string) => {
       frame.classList.remove('orden-embed-loading', 'orden-embed-missing')
       if (body.innerHTML !== html) body.innerHTML = html
