@@ -1,5 +1,6 @@
 import { type DialogAnswer, mustTake } from '@orden/contracts'
 import { diskPath } from '@orden/markdown/disk-names'
+import { isPlaneTarget, namesOnly } from '@orden/markdown/links'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
 import { invoke, joinPath, utf8Of } from '../../../platform/src/api'
@@ -26,14 +27,14 @@ export type LeftOut = (path: string, dir: boolean) => boolean
 async function bytesOut(file: Out, metaOf: MetaOf) {
   const bytes = await file.read()
   if (!bytes) throw new Error(`${file.path} could not be read`)
-  if (!/\.(md|markdown)$/i.test(file.path)) return bytes
-  const meta = metaOf(file.path)
-  if (!meta) return bytes
-  const { withOwnKeys } = await import('@orden/scan/own-keys')
+  const note = /\.(md|markdown)$/i.test(file.path)
+  if (!note && !isPlaneTarget(file.path)) return bytes
   const words = utf8Of(bytes)
   if (words === null) return bytes
   const text = unmarked(words)
-  const written = withOwnKeys(text, meta)
+  const meta = note ? metaOf(file.path) : null
+  const named = namesOnly(text)
+  const written = meta ? (await import('@orden/scan/own-keys')).withOwnKeys(named, meta) : named
   return written === text ? bytes : new TextEncoder().encode(written)
 }
 export async function exportSpaceTo(

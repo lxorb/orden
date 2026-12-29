@@ -260,8 +260,7 @@ def named_in_a_note(browser: Any) -> None:
     DRIVE.check(rows.locator(".avatar").count() == 3, "a person is offered without a face")
     emil.keyboard.type("luc")
     DRIVE.waited(emil, "document.querySelectorAll('.cm-tooltip-autocomplete li').length === 1", "only Lucile to be offered")
-    emil.wait_for_timeout(120)
-    emil.keyboard.press("Enter")
+    rows.first.click()
     written = f"[@Lucile](orden://person/{TEAM.ids['Lucile'][5:]})"
     DRIVE.waited(emil, f"orden.state.doc.toString().includes({json.dumps(written)})", "Lucile to be written")
     card = emil.locator(".card[role=dialog]")
