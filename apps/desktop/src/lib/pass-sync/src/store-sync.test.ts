@@ -258,6 +258,27 @@ describe('the store under sync', () => {
     })
     expect((await readItems()).find((one) => one.id === id && one.vault === left)).toEqual(there)
   })
+  test('does not offer an item another device moved as one deleted there (lxorb/orden-issues#3281)', async () => {
+    const store = await opened()
+    const work = await store.createVault({ name: 'Work' })
+    const { id } = await store.create(store.vaultForNew(), { ...blank('login'), title: 'Bank' })
+    const settled = async () => (await readItems()).map((one) => ({ ...one, pending: false }))
+    const before = await settled()
+    await store.move([id], work.id)
+    await store.update(id, (now) => ({ ...now, title: 'Bank anew' }))
+    const items = await settled()
+    const nowhere = items.map((one) => ({ ...one, key: '', body: '', deleted: true }))
+    await inPassTurn(() =>
+      Promise.resolve({ change: { items: [...nowhere, ...before], dropVersions: before.concat(items) } }),
+    )
+    const world = { rows: deviceRows, account: 'ada', gone: new Set() } as unknown as Parameters<
+      typeof appliedChanges
+    >[0]
+    await store.whole((held) => appliedChanges(world, held, { ...NOTHING_NEW, items }, []))
+    await store.whole(() => Promise.resolve({ answer: null }))
+    expect(store.items).toMatchObject([{ id, vault: work.id, content: { title: 'Bank anew' } }])
+    expect(await store.deletedElsewhere()).toEqual([])
+  })
   test('leaves an item where another window moved it meanwhile', async () => {
     const ahead = await opened()
     const { id } = await ahead.create(ahead.vaults[0]?.id ?? '', { ...blank('login'), title: 'Bank' })

@@ -105,9 +105,11 @@ export async function historyCleared(held: Held, id: string): Promise<Change> {
 export async function deletedItems(held: Held): Promise<Item[]> {
   const after = Date.now() - KEPT_AFTER_DELETE
   const found: Item[] = []
-  for (const row of await readItems()) {
+  const rows = await readItems()
+  const living = new Set(rows.flatMap((one) => (one.deleted ? [] : [one.id])))
+  for (const row of rows) {
     const box = held.vaults.get(row.vault)
-    if (!box || !row.deleted || row.pending || row.at < after) continue
+    if (!box || !row.deleted || row.pending || row.at < after || living.has(row.id)) continue
     const [last] = await openVersions(deviceRows, box, row.id)
     if (last) found.push(last)
   }
