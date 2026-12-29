@@ -35,9 +35,6 @@ impl Drop for Last {
 fn keeps(view: &tauri::Webview) -> bool {
     crate::web_tabs::is_page(view.label()) && !crate::web_tabs::is_private(view.label())
 }
-pub fn has_pages(window: &tauri::Window) -> bool {
-    window.webviews().iter().any(keeps)
-}
 pub fn kept(views: Vec<tauri::Webview>, then: impl FnOnce() + Send + 'static) {
     let last = std::sync::Arc::new(Last(std::sync::Mutex::new(Some(Box::new(then)))));
     for page in views.into_iter().filter(keeps) {

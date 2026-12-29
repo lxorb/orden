@@ -34,6 +34,7 @@ struct Waiting {
     pages: Road,
     pdfs: Road,
     launched: bool,
+    guarded: HashSet<String>,
     called: Vec<Option<Ticket>>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -66,14 +67,15 @@ impl Pending {
     }
     fn page_gone(&self, label: &str) {
         let mut waiting = self.0.held();
+        waiting.guarded.remove(label);
         for handed in [Handed::Pages, Handed::Pdfs] {
             let road = waiting.road(handed);
             road.listening.remove(label);
             road.given.page_gone(label);
         }
     }
-    pub fn is_listening(&self, label: &str) -> bool {
-        self.0.held().pages.listening.contains(label)
+    pub fn is_guarded(&self, label: &str) -> bool {
+        self.0.held().guarded.contains(label)
     }
     fn take(&self, handed: Handed, label: &str) -> Option<One<Arrived>> {
         let mut waiting = self.0.held();
@@ -126,6 +128,10 @@ fn brought(
     crate::uris::hand_over(app, argv, ticket) || pages || pdfs
 }
 #[tauri::command]
+pub fn window_guarded(window: tauri::Window, pending: tauri::State<'_, Pending>) {
+    pending.0.held().guarded.insert(window.label().to_owned());
+}
+#[tauri::command]
 pub fn take_startup(
     window: tauri::Window,
     pending: tauri::State<'_, Pending>,
@@ -134,7 +140,7 @@ pub fn take_startup(
 ) -> Option<One<Arrived>> {
     pending.shown(handed, shown);
     if crate::lifecycle::leaving(window.app_handle()) {
-        if !pending.is_listening(window.label()) {
+        if !pending.is_guarded(window.label()) {
             orden_web::web_cookies::end(&window);
         }
         return None;
@@ -459,13 +465,11 @@ mod tests {
         assert_eq!(take("orden-3"), None);
     }
     #[test]
-    fn a_window_is_up_once_it_has_asked_for_its_pages() {
+    fn a_page_is_taken_once() {
         let pending = Pending::default();
         pending.hold(Handed::Pages, vec!["https://example.com/".into()], None);
-        assert!(!pending.is_listening("main"));
         let page = Some(Arrived::Plain("https://example.com/".to_owned()));
         assert_eq!(taken(&pending, Handed::Pages, "main"), page);
-        assert!(pending.is_listening("main"));
         assert_eq!(taken(&pending, Handed::Pages, "main"), None);
     }
     #[test]
@@ -479,7 +483,6 @@ mod tests {
         pending.hold(Handed::Pdfs, vec![PDF.into()], None);
         assert_eq!(pending.next(Handed::Pdfs, &main), Handover::To("main".into()));
         pending.page_gone("main");
-        assert!(!pending.is_listening("main"));
         assert_eq!(pending.next(Handed::Pdfs, &main), Handover::Hold);
     }
     #[test]
@@ -503,11 +506,12 @@ mod tests {
         );
     }
     #[test]
-    fn a_window_that_went_listens_for_nothing() {
+    fn a_window_whose_page_went_is_not_asked_to_end_itself() {
         let pending = Pending::default();
-        pending.take(Handed::Pages, "orden-2");
+        pending.0.held().guarded.insert("orden-2".to_owned());
+        assert!(pending.is_guarded("orden-2"));
         pending.page_gone("orden-2");
-        assert!(!pending.is_listening("orden-2"));
+        assert!(!pending.is_guarded("orden-2"));
     }
     #[test]
     fn an_agents_launch_asks_for_no_window() {

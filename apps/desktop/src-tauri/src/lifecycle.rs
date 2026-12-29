@@ -5,11 +5,12 @@ use tauri::{AppHandle, ExitRequestApi, Manager, RunEvent, WindowEvent};
 
 use crate::launch;
 use orden_base::labels::document_windows;
-use orden_web::web_cookies::end;
+use orden_web::web_cookies::{end, kept};
 use stage::{Quit, Stage, Then};
 
 mod stage;
 
+const CLOSE: Wire<()> = Wire::new("orden://close");
 const QUIT: Wire<()> = Wire::new("orden://quit");
 const UPDATE_SETTLE: Wire<()> = Wire::new("orden://update-settle");
 const SETTLE_WAIT: Duration = Duration::from_secs(10);
@@ -62,10 +63,11 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             orden_web::keyboard::window_left(&label);
         }
         RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } => {
-            let listening = app.state::<launch::Pending>().is_listening(&label);
-            let window = app.get_window(&label).filter(|_| !listening);
-            if let Some(window) = window.filter(orden_web::web_cookies::has_pages) {
-                api.prevent_close();
+            api.prevent_close();
+            let guarded = app.state::<launch::Pending>().is_guarded(&label);
+            if guarded && app.get_webview(&label).is_some() {
+                let _ = CLOSE.tell(app, &label, &());
+            } else if let Some(window) = app.get_window(&label) {
                 end(&window);
             }
         }
@@ -118,7 +120,7 @@ struct Turn(AppHandle);
 impl Turn {
     fn taken(webview: &tauri::Webview, closing: bool) -> Option<Self> {
         let (app, label) = (webview.app_handle(), webview.label());
-        let mut others = listening(app);
+        let mut others = guarded(app);
         others.retain(|other| other != label);
         change(app, |quit| quit.may_install(closing.then_some(label), &others, cfg!(windows)))
             .then(|| Self(app.clone()))
@@ -159,9 +161,13 @@ pub fn update_settled(webview: tauri::Webview) {
 }
 pub fn before_installer(app: &AppHandle) {
     orden_placement::placement::note_every_window(app);
-    if !settle(app, &listening(app)) {
+    if !settle(app, &guarded(app)) {
         orden_base::trace::mark("update: installer starting with a window not settled");
     }
+    let (held, written) = std::sync::mpsc::channel::<()>();
+    let pages = document_windows(app).iter().flat_map(tauri::Window::webviews).collect();
+    kept(pages, move || drop(held));
+    let _ = written.recv_timeout(SETTLE_WAIT);
     orden_crashes::crashes::written();
 }
 fn settle(app: &AppHandle, windows: &[String]) -> bool {
@@ -171,12 +177,12 @@ fn settle(app: &AppHandle, windows: &[String]) -> bool {
     }
     state(app).until(SETTLE_WAIT, |quit| quit.unsettled.is_empty())
 }
-fn listening(app: &AppHandle) -> Vec<String> {
+fn guarded(app: &AppHandle) -> Vec<String> {
     let pending = app.try_state::<launch::Pending>();
     document_windows(app)
         .into_iter()
         .map(|window| window.label().to_owned())
-        .filter(|label| pending.as_ref().is_some_and(|pending| pending.is_listening(label)))
+        .filter(|label| pending.as_ref().is_some_and(|pending| pending.is_guarded(label)))
         .collect()
 }
 pub fn quit(app: &AppHandle) {
@@ -201,12 +207,10 @@ fn quit_and(app: &AppHandle, then: Then) {
     let pending = app.try_state::<launch::Pending>();
     for window in windows {
         let label = window.label().to_owned();
-        let listening = pending.as_ref().is_some_and(|pending| pending.is_listening(&label));
-        if listening {
-            let app = app.clone();
-            orden_web::web_cookies::kept(window.webviews(), move || {
-                let _ = QUIT.tell(&app, &label, &());
-            });
+        let guarded = pending.as_ref().is_some_and(|pending| pending.is_guarded(&label));
+        if guarded {
+            let _ = QUIT.tell(app, &label, &());
+            kept(window.webviews(), || ());
         } else {
             end(&window);
         }

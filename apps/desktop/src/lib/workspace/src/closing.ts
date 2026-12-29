@@ -1,5 +1,5 @@
 import { goodbye, isLeaving, leave, settleUp, trayKeeper, tuckedAway, writeOwed } from '../../parting/src/api'
-import { currentWindow, isDesktop, isMobile } from '../../platform/src/api'
+import { currentWindow, invoke, isDesktop, isMobile } from '../../platform/src/api'
 import { install, settled, settledForInstaller, updates } from '../../updates/src/api'
 import { agentMarks } from './agent-marks.svelte'
 import { workspace } from './workspace.svelte'
@@ -20,24 +20,20 @@ export async function guardClose(quitting: () => Promise<Quitting>): Promise<voi
     goodbye()
   })
   const window = await currentWindow()
-  await window.onCloseRequested((event) => void onClose(event, window))
   if (isDesktop) {
     const { hearHere } = await import('../../windows/src/api')
+    await hearHere('orden://close', () => void onClose(window))
     await hearHere('orden://quit', () => void quit(window))
     await hearHere('orden://update-settle', () => void settledForInstaller())
     await hearHere('orden://quit-hold', () => void (async () => (await quitting()).holdToQuit())())
-  }
-}
-interface Closing {
-  preventDefault(): void
+    await invoke('window_guarded')
+  } else await window.onCloseRequested(() => writeOwed())
 }
 interface Closable {
   destroy(): Promise<void>
 }
-async function onClose(event: Closing, window: Closable) {
-  if (isDesktop) event.preventDefault()
+async function onClose(window: Closable) {
   writeOwed()
-  if (!isDesktop) return
   const hide = agentMarks.holding ? agentMarks.hide : trayKeeper()
   if (hide && (await hide())) tuckedAway()
   else await quit(window)

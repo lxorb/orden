@@ -351,6 +351,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'window_end',
     'window_frame',
     'window_fullscreen',
+    'window_guarded',
     'window_in_front',
     'window_is_fullscreen',
     'window_move_resize',
