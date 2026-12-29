@@ -1,5 +1,5 @@
 import type { SpaceChange } from '../../../crate/src/api'
-import { stands, type Windows } from '../../../platform/src/api'
+import { abreast, stands, type Windows } from '../../../platform/src/api'
 import { nameKey } from '@orden/sync-core'
 import type { Listing, Trashed } from '../web/store'
 import { changesBetween, idOf, type InternalEntry, type Named, parentsOf } from './difference'
@@ -275,7 +275,8 @@ export class InternalFolder {
     }
     const named = this.named()
     const goes = (key: string) => this.bytes.remove(key).catch(() => this.loose.add(key))
-    await Promise.all([...spare].filter((key) => !named.has(key)).map(goes))
+    const unnamed = [...spare].filter((key) => !named.has(key))
+    await abreast(unnamed, goes)
     await this.fresh().catch(() => undefined)
   }
   private async persist(before: Kept): Promise<boolean> {
@@ -430,7 +431,7 @@ export class InternalFolder {
     }
     const written = async (wrote: Set<string>) => {
       let now = await next
-      if (this.paths.get(own) !== there) {
+      if (!now || this.paths.get(own) !== there) {
         begin(wrote)
         now = await next
       }

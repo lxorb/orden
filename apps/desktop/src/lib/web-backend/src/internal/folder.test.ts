@@ -438,14 +438,17 @@ describe('a folder Orden keeps', () => {
     const names = Array.from({ length: 50 }, (_, at) => `Note ${String(at)}.md`)
     const others = names.map((name) => folder.write(name, name))
     const twice = [folder.write('Plan.md', 'one', plan?.modified), folder.write('Plan.md', 'two', plan?.modified)]
+    const above = async () => folder.atNow('New') !== null
+    const under = [folder.write('New/a.md', 'a'), folder.write('New/b.md', 'b', above)]
     const refused = expect(folder.write('Held', 'words')).rejects.toThrow('is a folder')
     open()
-    await Promise.all([first, ...others, ...twice, refused])
+    await Promise.all([first, ...others, ...twice, ...under, refused])
     expect(landings).toBe(2)
     const after = await opened(bytes)
     for (const name of names) expect(await after.readText(name)).toBe(name)
     expect([await after.readText('Plan.md'), await twice[1]]).toEqual(['one', null])
-    expect(bytes.blobs.size).toBe(names.length + 2)
+    expect(await after.readText('New/b.md')).toBe('b')
+    expect(bytes.blobs.size).toBe(names.length + 4)
   })
   test('a folder that is handed over ends the write under way and takes no change after it', async () => {
     const bytes = new MemoryBytes()

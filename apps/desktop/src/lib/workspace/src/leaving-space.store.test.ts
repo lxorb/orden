@@ -238,4 +238,13 @@ test('a note that would not take its new link is asked again at each start until
   )
   await (await start()).finishHalves()
   expect(owing()).toEqual([])
+  disk.files.set(held, '[[Old]]')
+  const cut = { from: old, to: now, kind: 'file' }
+  localStorage.setItem('orden:moving', JSON.stringify([cut, { from: now, to: last, kind: 'file', ended: true }]))
+  power.fails = held
+  await (await start()).finishHalves()
+  expect(owing()).toMatchObject([{ to: last, owed: [held] }])
+  power.fails = null
+  await (await start()).finishHalves()
+  expect([disk.files.get(held), owing()]).toEqual(['[[Last]]', []])
 })

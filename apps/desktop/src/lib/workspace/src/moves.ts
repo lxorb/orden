@@ -73,8 +73,14 @@ export const moveBegins = (
   })
 export const owes = (move: Pick<Move, 'from' | 'to'>, owed: readonly string[]): void =>
   under.change((all) =>
-    all.flatMap((one) => (!samePath(one.from, move.from) || !samePath(one.to, move.to) ? one : owedBy(one, owed))),
+    all.flatMap((one, at) =>
+      samePath(one.from, move.from) && samePath(placeNow(all, at, one), move.to) ? owedBy(one, owed) : one,
+    ),
   )
+function placeNow(all: readonly Move[], at: number, { to }: Move): string {
+  const later = all.slice(at + 1).filter((one) => one.ended)
+  return later.reduce((place, one) => movedTo(place, one.from, one.to) ?? place, to)
+}
 function owedBy({ owed: _was, ...move }: Move, owed: readonly string[]): Move[] {
   return owed.length ? [{ ...move, owed }] : move.home ? [] : [move]
 }
@@ -122,8 +128,9 @@ async function rehomes(): Promise<void> {
   }
 }
 export async function finishMoves(finish: (move: Move) => Promise<void>): Promise<void> {
-  const finishes = (move: Move, to = move.to) =>
+  const finishes = (all: readonly Move[], at: number, move: Move) =>
     alone(move, async () => {
+      const to = placeNow(all, at, move)
       const [there, left] = move.kind === 'space' ? ['there', 'gone'] : [await onDisk(to), await onDisk(move.from)]
       if (there === 'there' && (left === 'gone' || samePath(move.from, to))) {
         if (move.from !== to) await finish({ ...move, to })
@@ -132,13 +139,9 @@ export async function finishMoves(finish: (move: Move) => Promise<void>): Promis
     }).catch((error: unknown) => log('error', `${move.from} is not all at ${move.to} yet - ${String(error)}`))
   for (let at = under.now.length - 1; at >= 0; at--) {
     const move = under.now[at]
-    if (!move || move.ended || move.home) continue
-    const later = under.now.slice(at + 1).filter((one) => one.ended)
-    await finishes(
-      move,
-      later.reduce((place, one) => movedTo(place, one.from, one.to) ?? place, move.to),
-    )
+    if (move && !move.ended && !move.home) await finishes(under.now, at, move)
   }
   await versionsFollow()
-  for (const move of under.now) if (move.home) await finishes(move)
+  const homes = under.now
+  for (const [at, move] of homes.entries()) if (move.home) await finishes(homes, at, move)
 }
