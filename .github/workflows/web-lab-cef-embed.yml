@@ -15,8 +15,68 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  # The shell on our own engine, for every system in engine/built.json. "run" is
+  # the run of web-lab-e-build.yml that built it.
+  built:
+    runs-on: ubuntu-24.04
+    outputs:
+      built: ${{ steps.read.outputs.built }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "built=$(jq -c . lab/shells/cef-embed/engine/built.json)" >>"$GITHUB_OUTPUT"
+
+  own:
+    needs: built
+    if: needs.built.outputs.built != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.built.outputs.built) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq ninja-build libx11-dev libcups2t64 libnss3 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2t64
+      - working-directory: lab
+        run: npm install --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: cef-distrib-${{ matrix.target }}
+          path: engine
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - run: |
+          mkdir engine/cef
+          cd engine/cef
+          cmake -E tar xf ../cef_binary_*_minimal.tar.bz2
+          bash "$GITHUB_WORKSPACE/lab/shells/cef-embed/build.sh" ${{ matrix.target }} cef_binary_*
+      - id: pack
+        run: |
+          bash lab/shells/cef-embed/pack.sh web-lab-b-${{ matrix.name }}.zip
+          echo "size=$(($(wc -c <web-lab-b-${{ matrix.name }}.zip) / 1000000))" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-lab-b-${{ matrix.name }}
+          path: web-lab-b-${{ matrix.name }}.zip
+          compression-level: 0
+      - uses: ./lab/check
+        with:
+          name: cef-embed-${{ matrix.name }}
+          command: shells/cef-embed/build/Release/${{ matrix.program }} --disable-features=LocalNetworkAccessChecks
+          size: ${{ steps.pack.outputs.size }}
+
+  # A quick look on the official engine, opened in place. Only for tests.
   probe:
     strategy:
       fail-fast: false
@@ -45,9 +105,3 @@ jobs:
           name: cef-embed-probe-${{ matrix.name }}
           command: shells/cef-embed/build/Release/${{ matrix.program }} --disable-features=LocalNetworkAccessChecks ${{ matrix.words }}
           wayland: ${{ matrix.wayland || 'false' }}
-      - if: always() && matrix.name != 'wayland'
-        uses: actions/upload-artifact@v4
-        with:
-          name: cef-embed-probe-${{ matrix.name }}
-          path: lab/shells/cef-embed/build/Release
-          retention-days: 3
