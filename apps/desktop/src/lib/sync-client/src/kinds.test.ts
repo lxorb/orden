@@ -138,6 +138,47 @@ describe('what a plane reads', () => {
     expect(new Said('{"title":"x"}').readable('words')).toBe(true)
   })
 })
+test('a document knows whether its file lacks only words typed here, however the words of others came (lxorb/orden-issues#2499)', () => {
+  const now = () => 1
+  const changed = () => undefined
+  const whole = (text: string) => seedUpdate('n', 2, text)
+  const comes: Record<string, (doc: Doc) => void> = {
+    room: (doc) => Y.applyUpdateV2(doc.open(), whole('two'), 'room'),
+    'pull while it is open': (doc) => {
+      doc.open()
+      doc.took(whole('two'), 2)
+    },
+    'pull while it is closed': (doc) => doc.took(whole('two'), 2),
+    'new epoch': (doc) => doc.restart(whole('two'), 2, 2, 8),
+  }
+  for (const [how, come] of Object.entries(comes)) {
+    const doc = Doc.fresh('n', 'words', 1, 7, now, changed, seedUpdate('n', 1, 'one'), 1)
+    const types = () => doc.write((live) => turn('words', live, doc.text(), `${doc.text()} and`, MINE))
+    const typedOnly = () => {
+      const again = Doc.fromRow(doc.row(), doc.numbers(), 'words', now, changed)
+      expect(again.numbers().typed, how).toBe(doc.numbers().typed)
+      return doc.numbers().typed === true
+    }
+    types()
+    const before = doc.text()
+    doc.saving(before)
+    expect(typedOnly(), how).toBe(true)
+    come(doc)
+    doc.saving(before)
+    types()
+    doc.filed(before)
+    expect(typedOnly(), how).toBe(false)
+    doc.saving(doc.text())
+    const saved = doc.text()
+    types()
+    doc.filed(saved)
+    expect(typedOnly(), how).toBe(true)
+    come(doc)
+    doc.filed(doc.text())
+    types()
+    expect(typedOnly(), how).toBe(true)
+  }
+})
 test('what an open document says is as new as the document, also for whoever hears of a change', () => {
   const doc = Doc.fresh(
     'n',

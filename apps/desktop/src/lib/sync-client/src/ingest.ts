@@ -72,6 +72,7 @@ export function landing(
 }
 async function sending(core: Core, space: SpaceState, id: string, words: string): Promise<void> {
   core.docs.get(id)?.flush()
+  if (core.numbers.get(id)?.behind) (await core.doc(id))?.saving(words)
   core.sends(id, words)
   used(core, space, id, words.length)
   await core.commit(true).catch((error: unknown) => failed(`${id} is written before its record`, error))

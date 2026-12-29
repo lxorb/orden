@@ -560,6 +560,10 @@ export class Core {
     this.binned.set(id, numbers)
     this.owe('meta', binnedKey(id), () => ({ ...numbersRow(id, numbers), key: binnedKey(id) }))
   }
+  async shownInBin(id: string): Promise<Rows['docs'] | null> {
+    const numbers = this.binned.get(id)
+    return numbers && (!numbers.behind || numbers.typed) ? await this.kept('docs', id) : null
+  }
   readonly unbin = (id: string): void => {
     const numbers = this.binned.get(id)
     if (!numbers) return
@@ -612,7 +616,7 @@ export class Core {
   }
   private release() {
     for (const [id, doc] of this.docs) {
-      if (this.pinned.has(id) || this.due.has(`docs/${id}`) || doc.unsaved.length) continue
+      if (this.pinned.has(id) || this.due.has(`docs/${id}`) || doc.unsaved.length || doc.savedUnread) continue
       doc.close()
       this.docs.delete(id)
     }

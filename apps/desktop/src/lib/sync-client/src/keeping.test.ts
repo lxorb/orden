@@ -671,10 +671,14 @@ describe('a browser that keeps only the words it uses', () => {
   })
   test.each(
     [true, false].flatMap((lazy) =>
-      ['moved to another space', 'deleted'].flatMap((act) => [false, true].map((more) => [act, lazy, more] as const)),
+      ['moved to another space', 'deleted'].flatMap((act) =>
+        ['none', 'typed here', 'typed elsewhere', 'typed elsewhere and saved'].map(
+          (more) => [act, lazy, more] as const,
+        ),
+      ),
     ),
   )(
-    'a note whose words the account has from its open page before its file was read again goes whole when it is %s, and stays only for words its file lacks (lists only: %s, other words: %s) (lxorb/orden-issues#3342)',
+    'a note whose words the account has from its open page before its file was read again goes whole when it is %s, and stays only for words of others its file lacks (lists only: %s, words beside them: %s) (lxorb/orden-issues#3342)',
     async (act, lazy, more) => {
       const [account, work] = [new ReferenceAccount(new Clock(), SEEDED), new ReferenceAccount(new Clock(), [])]
       const browser = await fresh(account, 'b', { lazy, work })
@@ -682,11 +686,21 @@ describe('a browser that keeps only the words it uses', () => {
       const [from, to] = [`${ROOT}/Plan.md`, `${WORK_ROOT}/Plan.md`]
       await browser.engine.fetch(from)
       const doc = await browser.engine.hold(PLAN)
-      const typed = (words: string) => doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, words), HERE)
-      typed('Typed mk31z. ')
-      const words = doc?.text() ?? ''
-      if (more) typed('Later mk32z. ')
+      const typed = (into: typeof doc, words: string) =>
+        into?.live?.transact(() => into.live?.getText(TEXT).insert(0, words), HERE)
+      typed(doc, 'Typed mk31z. ')
+      let words = doc?.text() ?? ''
+      if (more === 'typed here') typed(doc, 'Later mk32z. ')
       await settledBoth(browser)
+      if (more.startsWith('typed elsewhere')) {
+        const other = await fresh(account, 'o', { lazy, work })
+        await settledBoth(other)
+        await other.engine.fetch(from)
+        typed(await other.engine.hold(PLAN), 'Later mk32z. ')
+        await settledBoth(other)
+        await settledBoth(browser)
+      }
+      if (more === 'typed elsewhere and saved') words = doc?.text() ?? ''
       await browser.disk.typed(from, words)
       if (act === 'deleted') await browser.engine.removing(from, () => browser.disk.remove(from))
       else {
@@ -695,8 +709,9 @@ describe('a browser that keeps only the words it uses', () => {
       }
       await browser.engine.letGo(PLAN)
       await settledBoth(browser)
-      expect((await wordsOn(account))['Plan.md']?.includes('mk32z') ?? false).toBe(more)
-      expect(Object.keys(await wordsOn(account)).includes('Plan.md')).toBe(more)
+      const stays = more === 'typed elsewhere'
+      expect((await wordsOn(account))['Plan.md']?.includes('mk32z') ?? false).toBe(stays)
+      expect(Object.keys(await wordsOn(account)).includes('Plan.md')).toBe(stays)
       expect(Object.values(await wordsOn(work))).toEqual(act === 'deleted' ? [] : [words])
     },
   )

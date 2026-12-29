@@ -33,11 +33,11 @@ import {
 } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { Core } from './core'
-import type { Doc } from './docs'
+import { type Doc, holdsAll } from './docs'
 import { foldedOut, foldIn, owedFolded } from './ingest'
 import { fileOfUpdates, holdsDocument, shapeOf, unixLines } from './kinds'
 import { deleted, dropUnmade, makes, queue, type Ready, readied, unstackedNames } from './create'
-import { wordsThere } from './early'
+import { pullWhole } from './early'
 import { hiddenPath, opIn, type Outboxed, type Queued, type SpaceState } from './places'
 import { goes, keptHere, listedOnly } from './keeping'
 import { notWritten, project, projected, setAside, staysHere, trouble } from './project'
@@ -262,14 +262,18 @@ async function deletedAsRead(turn: Turn, sent: Outboxed, op: Op & { t: 'delete' 
     .flatMap(under)
     .filter((entry) => entry.written_hash && shapeOf(entry.kind))
     .map((entry) => ({ entry, item: { epoch: core.epochs.get(entry.id) ?? 1 } }))
-  const words = await wordsThere(turn, documents)
+  const shown = new Map<string, boolean>()
+  await pullWhole(turn, documents, async ({ entry }, update) => {
+    const mine = await core.shownInBin(entry.id)
+    shown.set(entry.id, !!mine && holdsAll(mine, update))
+  })
   turn.goesOn()
   if (!space.outbox.includes(sent)) return
   const went = new Set([...space.gone.values()].flatMap((one) => [...one.paths.keys()]))
   const had = (one: EntryRow) =>
     listedOnly(core, space, one)
       ? one.seq !== null && one.seq <= seen
-      : !!one.written_hash && (words.get(one.id) ?? one.file_key) === one.written_hash
+      : (shown.get(one.id) ?? (!!one.written_hash && one.file_key === one.written_hash))
   const hers = (one: EntryRow): boolean =>
     !one.local_path && (one.kind === 'folder' ? went.has(one.id) && inside(one.id).every(hers) : had(one))
   const parts = (one: EntryRow): string[] => (hers(one) ? [one.id] : inside(one.id).flatMap(parts))

@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Canvas, type CanvasNode, readCanvas, writeCanvas } from '@orden/markdown/canvas'
-import { hash32, type PullResponse, type PushResponse, roomNews, seedPlane, seedUpdate } from '@orden/sync-core'
+import {
+  hash32,
+  type OpsResponse,
+  type PullResponse,
+  type PushResponse,
+  roomNews,
+  seedPlane,
+  seedUpdate,
+} from '@orden/sync-core'
 import { receive, syncStep1, syncStep2Of, syncUpdate, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
@@ -204,6 +212,39 @@ describe('a room holding a note on sync v2', () => {
             deleterKept: !stays || by === updatedBy(id),
           })
           wanted.push({ ...order, deleted: stays ? 1 : 0, words: 'one\ntwo\nthree\n', deleterKept: true })
+        }
+    expect(seen).toEqual(wanted)
+  })
+  test('goes for good when it is moved away while the words of the mover are on their way, in every order of words, delete and settle, whoever made it (lxorb/orden-issues#2499)', async () => {
+    const phone = await signIn(env, 'rooms@example.com')
+    await prepare()
+    const seen: object[] = []
+    const wanted: object[] = []
+    for (const maker of [phone, token])
+      for (const deletedAfter of [0, 1, 2])
+        for (const settles of [0, 1, 2, 3, 4, 5, 6, 7]) {
+          const path = `${String(seen.length)}.md`
+          const { note } = (
+            await call(env, `/v1/spaces/${space}/notes`, { token: maker, body: { path, content: 'one\n' } })
+          ).json
+          const device = new Device(note.id, 'one\n', note.id)
+          const steps = ['two\n', 'three\n'].map((words) => async () => {
+            const { value } = await device.push(device.type(device.words.length, words))
+            device.seq = (value.docs[0] as { seq: number }).seq
+          })
+          steps.splice(deletedAfter, 0, async () => {
+            const op = { op: `delete-${note.id}`, t: 'delete', id: note.id, seen: note.seq }
+            const { value } = await framed<OpsResponse>(env, `/v2/spaces/${space}/ops`, token, { ops: [op] })
+            expect(value.results).toEqual([{ op: op.op, ok: true }])
+          })
+          for (const [at, step] of steps.entries()) {
+            await step()
+            if (settles & (1 << at)) await rooms.settle()
+          }
+          await rooms.settle()
+          const order = { own: maker === token, deletedAfter, settles }
+          seen.push({ ...order, deleted: row(note.id).deleted, words: await body(note.id) })
+          wanted.push({ ...order, deleted: 1, words: 'one\ntwo\nthree\n' })
         }
     expect(seen).toEqual(wanted)
   })

@@ -18,6 +18,17 @@ function merged(updates: readonly Uint8Array[]): Uint8Array {
   if (updates.length === 1 && updates[0]) return updates[0]
   return Y.mergeUpdatesV2([...updates])
 }
+type Gone = ReturnType<typeof Y.mergeDeleteSets>
+const goneIn = (update: Uint8Array): Gone => Y.mergeDeleteSets([Y.decodeUpdateV2(update).ds])
+function adds(update: Uint8Array, sv: Uint8Array, gone?: Gone): boolean {
+  const { structs, ds } = Y.decodeUpdateV2(Y.diffUpdateV2(update, sv))
+  if (structs.length || !gone || !ds.clients.size) return structs.length > 0
+  return !Y.equalDeleteSets(Y.mergeDeleteSets([ds, gone]), gone)
+}
+const holds = (mine: Uint8Array, update: Uint8Array): boolean =>
+  !adds(update, Y.encodeStateVectorFromUpdateV2(mine), goneIn(mine))
+export const holdsAll = ({ confirmed, pending }: DocRow, update: Uint8Array): boolean =>
+  holds(merged([confirmed, ...pendingOf(pending)]), update)
 const EMPTY = Y.encodeStateAsUpdateV2(new Y.Doc())
 export class Doc {
   unsaved: Uint8Array[] = []
@@ -27,6 +38,7 @@ export class Doc {
   private liveSays: Said | null = null
   replaced: ((doc: Y.Doc) => void) | null = null
   touched: (() => void) | null = null
+  private unshown: boolean | string
   private constructor(
     readonly id: string,
     readonly shape: Shape,
@@ -43,7 +55,10 @@ export class Doc {
     private root: string | null,
     private readonly now: () => number,
     private readonly changed: (doc: Doc) => void,
-  ) {}
+    typed: boolean,
+  ) {
+    this.unshown = behind && !typed
+  }
   static fresh(
     id: string,
     shape: Shape,
@@ -54,7 +69,7 @@ export class Doc {
     confirmed: Uint8Array = EMPTY,
     seq = 0,
   ): Doc {
-    return new Doc(id, shape, epoch, client, confirmed, [], 0, seq, 0, null, false, true, null, now, changed)
+    return new Doc(id, shape, epoch, client, confirmed, [], 0, seq, 0, null, false, true, null, now, changed, true)
   }
   static fromRow(row: DocRow, numbers: DocNumbers, shape: Shape, now: () => number, changed: (doc: Doc) => void): Doc {
     return new Doc(
@@ -73,6 +88,7 @@ export class Doc {
       numbers.root ?? null,
       now,
       changed,
+      numbers.typed === true,
     )
   }
   row(): DocRow {
@@ -95,6 +111,7 @@ export class Doc {
       flight: this.flight,
       ...(this.unsent ? { unsent: true } : {}),
       ...(this.behind ? { behind: true } : {}),
+      ...(this.behind && !this.unshown ? { typed: true } : {}),
       ...(this.root === null ? {} : { root: this.root }),
     }
   }
@@ -114,15 +131,18 @@ export class Doc {
     return doc
   }
   private heard(update: Uint8Array, origin: unknown) {
-    if (origin !== LOADED) this.behind = true
+    if (origin === LOADED) return
+    this.behind = true
     if (origin === HERE || origin === MINE) {
       this.unsaved.push(update)
       this.pendingAt = Math.max(this.pendingAt, this.now())
       this.touched?.()
-    } else if (origin === ROOM) {
-      this.roomed.push(update)
-      this.changed(this)
+      return
     }
+    this.unshown = true
+    if (origin !== ROOM) return
+    this.roomed.push(update)
+    this.changed(this)
   }
   close() {
     this.live?.destroy()
@@ -148,12 +168,8 @@ export class Doc {
     return this.baseAgainst(fileOfUpdates(this.shape, theirs), fileOfUpdates(this.shape, this.confirmed, ...both))
   }
   private covered(sv: Uint8Array, gone?: Uint8Array): number {
-    const theirs = gone && Y.mergeDeleteSets([Y.decodeUpdateV2(gone).ds])
-    const past = this.pending.findIndex((chunk) => {
-      const { structs, ds } = Y.decodeUpdateV2(Y.diffUpdateV2(chunk, sv))
-      if (structs.length || !theirs || !ds.clients.size) return structs.length > 0
-      return !Y.equalDeleteSets(Y.mergeDeleteSets([ds, theirs]), theirs)
-    })
+    const theirs = gone && goneIn(gone)
+    const past = this.pending.findIndex((chunk) => adds(chunk, sv, theirs))
     return past < 0 ? this.pending.length : past
   }
   joined(base: string) {
@@ -237,16 +253,25 @@ export class Doc {
     this.changed(this)
   }
   took(update: Uint8Array, seq: number) {
+    if (!this.live && !holds(this.whole(), update)) this.unshown = true
     this.confirmed = merged([this.confirmedNow(), update])
     this.seq = seq
     this.behind = true
-    this.changed(this)
     if (this.live) Y.applyUpdateV2(this.live, update, PULLED)
+    this.changed(this)
+  }
+  get savedUnread(): boolean {
+    return typeof this.unshown === 'string'
+  }
+  saving(words: string) {
+    if (this.unshown && unixLines(this.text()) === words) this.unshown = words
   }
   filed(words: string) {
     const behind = unixLines(this.text()) !== words
-    if (behind === this.behind) return
+    const unshown = behind && this.unshown !== words && this.unshown
+    if (behind === this.behind && unshown === this.unshown) return
     this.behind = behind
+    this.unshown = unshown
     this.changed(this)
   }
   pulledTo(docSeq: number) {
@@ -279,6 +304,7 @@ export class Doc {
     this.epoch = epoch
     this.client = client
     this.behind = true
+    this.unshown = true
     this.changed(this)
     if (!this.live) return
     this.close()

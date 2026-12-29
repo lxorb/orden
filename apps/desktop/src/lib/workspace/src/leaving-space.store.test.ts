@@ -90,6 +90,22 @@ test('a note leaves its space with the words typed while its picture came along 
   expect(left).toEqual(['![](../assets/d.png) mk41z', '![](assets/d.png) mk41z mk42z'])
   expect(disk.files.get('/s/Work/Four.md')).toBe('![](../assets/d.png) mk41z mk42z')
 })
+test('words typed while a note leaves its space are in its file there (lxorb/orden-issues#2499)', async () => {
+  disk.folders.add('/s').add('/s/Work').add('/t')
+  disk.files.set('/s/Work/Five.md', 'Five.')
+  const workspace = await start()
+  await (await (await import('./api')).acrossStarting()).startAcross()
+  await workspace.openEntry('/s/Work/Five.md', { activate: true })
+  workspace.fileOps.doneBy(async (_op, run) => {
+    const note = workspace.tabs.find((one) => one.path?.endsWith('Five.md'))?.note
+    note?.edited([{ from: 0, to: note.text.length, insert: 'Five. mk51z' }], 'Five. mk51z')
+    if (note) workspace.owedWords(note)
+    await run()
+  })
+  await workspace.move('/s/Work/Five.md', '/t')
+  await vi.waitFor(() => expect(disk.files.get('/t/Five.md')).toBe('Five. mk51z'))
+  expect(disk.files.has('/s/Work/Five.md')).toBe(false)
+})
 test('a note whose picture cannot come along stays where it is, and nothing of it is left in the other space', async () => {
   disk.folders.add('/s').add('/s/Work').add('/s/assets').add('/t')
   disk.files.set('/s/Work/Two.md', '![](../assets/b.png) ![](../assets/c.png)\n')

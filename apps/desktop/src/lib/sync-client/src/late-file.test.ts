@@ -7,9 +7,9 @@ import { turn } from './kinds'
 
 const at = (one: FreshDevice) => `${one.space().row.root}/Plan.md`
 const files = (one: FreshDevice) => one.disk.files.get(at(one)) ?? ''
-async function two() {
+async function two(reach?: (route: string) => null | undefined) {
   const account = new ReferenceAccount(new Clock(), SEEDED)
-  const here = await freshDevice(account, 'here')
+  const here = await freshDevice(account, 'here', {}, reach)
   const there = await freshDevice(account, 'there')
   for (const one of [here, there]) {
     expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
@@ -93,3 +93,72 @@ test('a word taken out again does not come back with a file written on top of an
   await here.engine.foreign(at(here))
   expect(files(here)).toBe(`${start}added\n`)
 })
+const DELETED = [
+  'there types',
+  'here syncs',
+  'here hears',
+  'here cannot write',
+  'here types',
+  'here saves',
+  'here saves unread',
+] as const
+type Before = (typeof DELETED)[number]
+const orders = (length: number): Before[][] =>
+  length ? [[], ...orders(length - 1).flatMap((run) => DELETED.map((step) => [step, ...run]))] : [[]]
+async function deleted(run: readonly Before[], open: boolean) {
+  let pulls = true
+  const { here, there } = await two((route) => (pulls || route !== 'pull' ? undefined : null))
+  const id = here.space().knownAt('Plan.md')?.id ?? ''
+  if (open) await here.engine.hold(id)
+  const types = (one: FreshDevice, word: string) =>
+    one.engine.core.use(async () => {
+      const doc = await one.engine.core.doc(id)
+      const before = doc?.text() ?? ''
+      if (word) doc?.write((live) => turn('words', live, before, `${before}${word}\n`, MINE))
+      doc?.flush()
+      return doc?.text() ?? ''
+    })
+  const saves = async (step: Before) => {
+    const words = await types(here, '')
+    if ((await here.engine.landing(id, files(here), words)) === 'go') await here.disk.typed(at(here), words)
+    if (step === 'here saves') await here.engine.foreign(at(here))
+  }
+  const { disk } = here
+  const write = disk.write.bind(disk)
+  const theirs: string[] = []
+  for (const [nth, step] of run.entries()) {
+    if (step === 'here types') await types(here, `here${nth}`)
+    else if (step === 'here saves' || step === 'here saves unread') await saves(step)
+    else if (step === 'there types') {
+      theirs.push(`there${nth}`)
+      await types(there, `there${nth}`)
+      await there.engine.pass('sim')
+    } else {
+      pulls = step !== 'here hears'
+      if (step === 'here cannot write') disk.write = () => Promise.reject(new Error('the disk is full'))
+      await here.engine.pass('sim')
+      disk.write = write
+      pulls = true
+    }
+  }
+  const shown = files(here)
+  await here.engine.removing(at(here), () => disk.remove(at(here)))
+  if (open) await here.engine.letGo(id)
+  for (let round = 0; round < 3; round++) for (const one of [there, here]) await one.engine.pass('sim')
+  return { theirs, shown, left: [here, there].map((one) => one.disk.files.get(at(one))) }
+}
+test.each([
+  ['closed', false],
+  ['open in an editor', true],
+])(
+  'a note deleted while its words are on their way is gone if its file showed all the words of others, and stays with them otherwise, %s (lxorb/orden-issues#2499)',
+  async (_, open) => {
+    const longer: Before[] = ['there types', 'here syncs', 'here saves', 'here types']
+    for (const run of [...orders(Number(process.env.DELETE_STEPS ?? 3)), longer]) {
+      const { theirs, shown, left } = await deleted(run, open)
+      const all = theirs.every((word) => shown.includes(word))
+      const wanted = all ? undefined : expect.stringMatching(theirs.map((word) => `(?=[^]*${word})`).join(''))
+      expect(left, run.join(', ')).toEqual([wanted, wanted])
+    }
+  },
+)

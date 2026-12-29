@@ -372,7 +372,8 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
   const epoch = one.item.epoch ?? 1
   const remote = fileOfUpdates(shape, update)
   const local = one.file
-  const doc = core.made(one.entry.id, shape, epoch, update, seq)
+  const doc = core.made(one.entry.id, shape, epoch)
+  doc.took(update, seq)
   doc.pulledTo(one.item.docSeq ?? 0)
   core.wanted(space.id).delete(one.entry.id)
   const remoteDigest = await core.world.digest(remote)

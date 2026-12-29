@@ -233,7 +233,7 @@ export function told(
     intended(core, space, entry, goalAt(core, space, entry, to))
   deletes(true)
 }
-export async function wordsThere(
+async function wordsThere(
   turn: Turn,
   documents: readonly { entry: EntryRow; item: Pick<FeedItem, 'epoch'> }[],
 ): Promise<ReadonlyMap<string, string>> {
