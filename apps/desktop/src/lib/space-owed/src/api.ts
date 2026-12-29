@@ -1,17 +1,1 @@
-export {
-  endSpace,
-  endsOwed,
-  holder,
-  iconOwed,
-  iconSent,
-  orderSent,
-  oweEnd,
-  sendIcon,
-  sendName,
-  sendOrder,
-  settleEnds,
-  settled,
-  settleNames,
-  Shelf,
-  spacesOwe,
-} from './space-owed'
+export { holder, owe, owed, paid, send, settle, settled, spacesOwe } from './space-owed'

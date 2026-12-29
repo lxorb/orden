@@ -84,7 +84,7 @@ import { eachDue } from './rounds'
 import { Cadence, type Moment, nextPassIn, NUDGE, RETRY_MOST, roundIn } from './cadence'
 import { pairsLeft } from './left-pairs'
 import { account, api, ApiError, type Claimed, storeRenewed, usage } from '../../accounts/src/api'
-import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
+import { holder, send, spacesOwe } from '../../space-owed/src/api'
 import {
   accountHolds,
   dropLeft,
@@ -1251,7 +1251,7 @@ class Runner {
     const listed = account.spaces.find((one) => one.id === spaceId)
     const name = workspace().spaces.find((one) => samePath(one.root, root))?.name ?? nameOf(root)
     if (!signIn || !accountId || !listed || !manages(listed) || !name || listed.name === name) return
-    await sendName(signIn, accountId, spaceId, name)
+    await send(signIn, accountId, 'name', spaceId, name)
     await account.loadSpaces().catch(() => undefined)
   }
   remoteIdFor(root: string): string | null {

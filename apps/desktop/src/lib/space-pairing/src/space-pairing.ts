@@ -17,7 +17,7 @@ import { mendSharedCopies } from './shared-copies'
 import { log, nameOf, samePath, invoke, readText, quietly } from '../../platform/src/api'
 import { returning } from '../../sync-left/src/api'
 import { workspace } from '../../workspace/src/api'
-import { endsOwed, holder, iconSent, orderSent, sendName, settleEnds, settleNames } from '../../space-owed/src/api'
+import { holder, owed, send, settle } from '../../space-owed/src/api'
 
 const inTheAir = new WeakMap<SyncPairing, Promise<void>>()
 let last: Promise<unknown> = Promise.resolve()
@@ -50,10 +50,8 @@ async function untouchedDefault(): Promise<string | null> {
   )
 }
 async function endsSettled(token: By, who: string): Promise<Set<string>> {
-  await settleNames(token, who)
-  const owed = endsOwed(who)
-  if (owed.size) await settleEnds(token, who)
-  return owed
+  await settle(token, who, 'name')
+  return await settle(token, who, 'end')
 }
 async function removed(root: string): Promise<boolean> {
   const held = () => workspace.spaces.find((one) => samePath(one.root, root))
@@ -160,14 +158,14 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
       if (archived.ok) await archived.value.made({ id: remote.id, root })
       leaveSpaces(who, [root])
       keepHomes(who, [{ root, spaceId: remote.id }])
-      if (remote.name !== name) await sendName(token, who, remote.id, name)
+      if (remote.name !== name) await send(token, who, 'name', remote.id, name)
     }
   }
   if (seeded !== null && pairing.pairs().some((one) => samePath(one.root, seeded))) forgetSeedSpace()
   const paired = () => pairing.pairs()
   for (const space of plan.adopt) {
     if (!account.space(space.id)) continue
-    if (owes !== null && endsOwed(owes).has(space.id)) continue
+    if (owes !== null && owed(owes, 'end')[space.id]) continue
     if (paired().some((one) => one.spaceId === space.id)) continue
     const taken =
       shared(space.id) ||
@@ -200,8 +198,8 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     const pair = paired().find((one) => one.spaceId === remote.id)
     if (!pair) continue
     const root = workspace.spaces.find((one) => samePath(one.root, pair.root))?.root ?? pair.root
-    const owed = owes === null ? false : await iconSent(token, owes, remote.id)
-    const unsaid = owed ? null : workspace.applyIcon(root, remote.icon ?? null, remote.tint)
+    const chosen = owes !== null && (await settle(token, owes, 'icon', remote.id)).size
+    const unsaid = chosen ? null : workspace.applyIcon(root, remote.icon ?? null, remote.tint)
     if (unsaid && remote.role === 'owner') {
       await api.setSpaceIcon(token, remote.id, remote.icon ?? null, unsaid).catch(quietly)
       await account.loadSpaces().catch(quietly)
@@ -215,7 +213,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     await import('../../protect/src/api').then((one) => one.pulled(me, who, pairs)).catch(quietly)
   }
   if (who) await mendSharedCopies(token, who, pairing, mirrors).catch(quietly)
-  if (owes !== null && (await orderSent(token, owes))) return
+  if (owes !== null && (await settle(token, owes, 'order')).size) return
   const order = paired()
   workspace.applySpaceOrder(
     account.spaces.flatMap((space) => {

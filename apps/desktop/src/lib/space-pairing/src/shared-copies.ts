@@ -12,7 +12,7 @@ import {
   within,
   quietly,
 } from '../../platform/src/api'
-import { endSpace } from '../../space-owed/src/api'
+import { send } from '../../space-owed/src/api'
 import { wholeLists } from '../../sync-left/src/api'
 import { type Entry, workspace } from '../../workspace/src/api'
 
@@ -95,7 +95,7 @@ async function mendCopy(
     await workspace.deleteSpace(space.id, true)
     if (workspace.spaces.some((one) => samePath(one.root, copy.root))) return false
     pairing.unpair(copy.root)
-    await endSpace(token, who, copy.spaceId, 'delete')
+    await send(token, who, 'end', copy.spaceId, 'delete')
     return true
   }
   for (const file of twins) {

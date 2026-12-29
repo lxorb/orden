@@ -55,7 +55,7 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 vi.mock('../../space-owed/src/api', () => ({
-  endSpace: (_token: string, who: string, id: string, how: string) => {
+  send: (_token: string, who: string, _end: string, id: string, how: string) => {
     world.done.push(`${how} ${id} for ${who}`)
     return Promise.resolve()
   },

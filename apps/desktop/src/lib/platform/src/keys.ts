@@ -252,6 +252,7 @@ export const KEYS_FOR = {
   'orden:overview-by-hand': 'stays',
   'orden:overview-places': 'stays',
   'orden:overview-windows-2': 'stays',
+  'orden:owed': 'stays',
   'orden:papers-carried': 'stays',
   'orden:pass-lock': 'stays',
   'orden:protect-lock': 'stays',

@@ -138,7 +138,8 @@ vi.mock('../../workspace/src/api', () => ({
 const { account } = await import('../../accounts/src/account.svelte')
 const { pairSpaces } = await import('./space-pairing')
 const { forgetAccount, keepApart, leaveSpaces, leftBy, meetsByName } = await import('../../left-spaces/src/api')
-const { endSpace, endsOwed, holder, iconOwed, sendIcon, sendOrder } = await import('../../space-owed/src/api')
+const { holder, owed, send } = await import('../../space-owed/src/api')
+const ended = (who: string) => Object.keys(owed(who, 'end'))
 function pairing() {
   const pairs: { root: string; spaceId: string; shared: boolean }[] = []
   return {
@@ -511,25 +512,25 @@ describe('a space deleted while the account could not be reached', () => {
     world.spaces = [{ id: '2', name: 'Fresh', root: '/Fresh' }]
     signedIn('a', ['Fresh', 'Gone'])
     world.online = false
-    await endSpace('token-a', 'a', 'a-Gone', 'delete')
-    expect(endsOwed('a')).toEqual(new Set(['a-Gone']))
+    await send('token-a', 'a', 'end', 'a-Gone', 'delete')
+    expect(ended('a')).toEqual(['a-Gone'])
     const { pairs, pairing: held } = pairing()
     pairs.push({ root: '/Fresh', spaceId: 'a-Fresh', shared: false })
     await pairSpaces('token-a', held)
     expect(world.adopted).toEqual([])
-    expect(endsOwed('a')).toEqual(new Set(['a-Gone']))
+    expect(ended('a')).toEqual(['a-Gone'])
     world.online = true
     await pairSpaces('token-a', held)
     expect(world.adopted).toEqual([])
     expect(world.ended).toEqual(['delete a-Gone'])
-    expect(endsOwed('a')).toEqual(new Set())
+    expect(ended('a')).toEqual([])
   })
   test('and one left is left once the account answers, for that account only', async () => {
     world.spaces = []
     signedIn('a', ['Theirs'])
     world.online = false
-    await endSpace('token-a', 'a', 'a-Theirs', 'leave')
-    expect(endsOwed('b')).toEqual(new Set())
+    await send('token-a', 'a', 'end', 'a-Theirs', 'leave')
+    expect(ended('b')).toEqual([])
     world.online = true
     const { pairing: held } = pairing()
     await pairSpaces('token-a', held)
@@ -542,13 +543,13 @@ describe('a space deleted while something in the way answered for the account', 
     world.spaces = []
     signedIn('a', ['Gone'])
     world.blocked = true
-    await endSpace('token-a', 'a', 'a-Gone', 'delete')
-    expect(endsOwed('a')).toEqual(new Set(['a-Gone']))
+    await send('token-a', 'a', 'end', 'a-Gone', 'delete')
+    expect(ended('a')).toEqual(['a-Gone'])
     world.blocked = false
     const { pairing: held } = pairing()
     await pairSpaces('token-a', held)
     expect(world.ended).toEqual(['delete a-Gone'])
-    expect(endsOwed('a')).toEqual(new Set())
+    expect(ended('a')).toEqual([])
   })
 })
 describe('a space ended while the sign-in had run out', () => {
@@ -556,29 +557,29 @@ describe('a space ended while the sign-in had run out', () => {
     world.spaces = [{ id: '2', name: 'Fresh', root: '/Fresh' }]
     signedIn('a', ['Fresh', 'Gone'])
     world.expired = true
-    await endSpace('token-a', 'a', 'a-Gone', 'delete')
-    await endSpace('token-a', 'a', 'a-Fresh', 'leave')
-    expect(endsOwed('a')).toEqual(new Set(['a-Gone', 'a-Fresh']))
+    await send('token-a', 'a', 'end', 'a-Gone', 'delete')
+    await send('token-a', 'a', 'end', 'a-Fresh', 'leave')
+    expect(ended('a')).toEqual(['a-Gone', 'a-Fresh'])
     world.expired = false
     const { pairing: held } = pairing()
     await pairSpaces('token-a', held)
     expect(world.ended).toEqual(['delete a-Gone', 'leave a-Fresh'])
     expect(world.adopted).toEqual([])
-    expect(endsOwed('a')).toEqual(new Set())
+    expect(ended('a')).toEqual([])
   })
   test('keeps its icon and the order chosen for when the account is in again', async () => {
     world.spaces = [{ id: '1', name: 'Work', root: '/Work' }]
     signedIn('a', ['Work'])
     world.expired = true
-    await sendIcon('token-a', 'a', 'a-Work', { icon: 'star', tint: null })
-    await sendOrder('token-a', 'a', ['a-Work'])
-    expect(iconOwed('a', 'a-Work')).toEqual({ icon: 'star', tint: null })
+    await send('token-a', 'a', 'icon', 'a-Work', { icon: 'star', tint: null })
+    await send('token-a', 'a', 'order', 'order', ['a-Work'])
+    expect(owed('a', 'icon')['a-Work']).toEqual({ icon: 'star', tint: null })
     world.expired = false
     const { pairs, pairing: held } = pairing()
     pairs.push({ root: '/Work', spaceId: 'a-Work', shared: false })
     await pairSpaces('token-a', held)
     expect(world.ended).toEqual(expect.arrayContaining(['icon a-Work star', 'order a-Work']))
-    expect(iconOwed('a', 'a-Work')).toBeNull()
+    expect(owed('a', 'icon')['a-Work']).toBeUndefined()
   })
 })
 describe('the order the account keeps', () => {
@@ -600,17 +601,17 @@ describe('an icon chosen while the account could not be reached', () => {
     world.spaces = [{ id: '1', name: 'Work', root: '/Work' }]
     signedIn('a', ['Work'])
     world.online = false
-    await sendIcon('token-a', 'a', 'a-Work', { icon: 'star', tint: null })
+    await send('token-a', 'a', 'icon', 'a-Work', { icon: 'star', tint: null })
     const { pairs, pairing: held } = pairing()
     pairs.push({ root: '/Work', spaceId: 'a-Work', shared: false })
     await pairSpaces('token-a', held)
     expect(world.icons).toEqual([])
-    expect(iconOwed('a', 'a-Work')).toEqual({ icon: 'star', tint: null })
+    expect(owed('a', 'icon')['a-Work']).toEqual({ icon: 'star', tint: null })
     world.online = true
     await pairSpaces('token-a', held)
     expect(world.icons).toEqual([])
     expect(world.ended).toEqual(['icon a-Work star'])
-    expect(iconOwed('a', 'a-Work')).toBeNull()
+    expect(owed('a', 'icon')['a-Work']).toBeUndefined()
     await pairSpaces('token-a', held)
     expect(world.icons).toEqual(['/Work'])
   })
@@ -619,7 +620,7 @@ test('a space deleted while the device pairs is not brought back by that same pa
   world.spaces = [{ id: '2', name: 'Fresh', root: '/Fresh' }]
   signedIn('a', ['Gone'])
   world.online = false
-  world.onMade = () => endSpace('token-a', 'a', 'a-Gone', 'delete')
+  world.onMade = () => send('token-a', 'a', 'end', 'a-Gone', 'delete')
   const { pairing: held } = pairing()
   await pairSpaces('token-a', held)
   expect(world.made).toEqual(['Fresh'])
@@ -635,7 +636,7 @@ test('an order chosen while the account could not be reached is not undone by it
   pairs.push({ root: '/Work', spaceId: 'a-Work', shared: false })
   pairs.push({ root: '/Home', spaceId: 'a-Home', shared: false })
   world.online = false
-  await sendOrder('token-a', 'a', ['a-Home', 'a-Work'])
+  await send('token-a', 'a', 'order', 'order', ['a-Home', 'a-Work'])
   await pairSpaces('token-a', held)
   expect(world.order).toEqual([])
   world.online = true
@@ -654,7 +655,7 @@ test('a guest who left a space while away leaves it once the account answers', a
   const who = holder()
   expect(who).toBe('guest:g1')
   world.online = false
-  await endSpace('token-g', who ?? '', 'theirs', 'leave')
+  await send('token-g', who ?? '', 'end', 'theirs', 'leave')
   world.online = true
   const { pairing: held } = pairing()
   await pairSpaces('token-g', held)

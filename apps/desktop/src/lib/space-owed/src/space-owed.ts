@@ -1,123 +1,119 @@
 import { account, api, type By, turnedDown } from '../../accounts/src/api'
-import { isRecord, amend, recordOf, stored, type StoredKey, without, withOrWithout } from '../../platform/src/api'
+import {
+  amend,
+  asRecord,
+  forget,
+  isRecord,
+  isString,
+  keepTogether,
+  type KeyFor,
+  log,
+  recordOf,
+  stored,
+  type StoredKey,
+  storedKeys,
+  storedText,
+  stringList,
+} from '../../platform/src/api'
 
-const MOST = 200
 export const holder = (): string | null => account.who
-type Ending = 'delete' | 'leave'
 interface Icon {
   icon: string | null
   tint: string | null
 }
-export class Shelf<T> {
-  constructor(
-    private readonly key: StoredKey,
-    private readonly valid: (value: unknown) => value is T,
-  ) {}
-  of(accountId: string, saved = stored(this.key)): Record<string, T> {
-    return recordOf(isRecord(saved) ? saved[accountId] : null, this.valid)
-  }
-  private change(accountId: string, make: (owed: Record<string, T>) => Record<string, T>) {
-    amend(this.key, (was) => {
-      const saved = was()
-      const owed = Object.entries(make(this.of(accountId, saved))).slice(-MOST)
-      return withOrWithout(isRecord(saved) ? saved : {}, accountId, owed.length ? Object.fromEntries(owed) : null)
-    })
-  }
-  put(accountId: string, spaceId: string, value: T) {
-    this.change(accountId, (owed) => ({ ...without(owed, spaceId), [spaceId]: value }))
-  }
-  paid(accountId: string, spaceId: string, value: T) {
-    if (JSON.stringify(this.of(accountId)[spaceId]) !== JSON.stringify(value)) return
-    this.change(accountId, (owed) => without(owed, spaceId))
+export interface Owed {
+  chat: true
+  end: 'delete' | 'leave'
+  icon: Icon
+  name: string
+  order: string[]
+}
+type Kind = keyof Owed
+type Sent = Exclude<Kind, 'chat'>
+const text = (value: unknown) => value === null || isString(value)
+const VALID: { [K in Kind]: (value: unknown) => value is Owed[K] } = {
+  chat: (value) => value === true,
+  end: (value) => value === 'delete' || value === 'leave',
+  icon: (value): value is Icon => isRecord(value) && text(value.icon) && text(value.tint),
+  name: isString,
+  order: (value): value is string[] => stringList(value) !== null,
+}
+const rowOf = (who: string, kind: Kind, id = ''): KeyFor<'orden:owed'> => `orden:owed:${who} ${kind} ${id}`
+export function owed<K extends Kind>(who: string, kind: K): Record<string, Owed[K]> {
+  const rows = rowOf(who, kind)
+  const mine = storedKeys().filter((key) => key.startsWith(rows))
+  return recordOf(Object.fromEntries(mine.map((key) => [key.slice(rows.length), stored(key)])), VALID[kind])
+}
+export const owe = <K extends Kind>(who: string, kind: K, id: string, value: Owed[K]): boolean =>
+  amend(rowOf(who, kind, id), () => value)
+export function paid<K extends Kind>(who: string, kind: K, id: string, value: Owed[K]): void {
+  const row = rowOf(who, kind, id)
+  if (storedText(row) === JSON.stringify(value)) forget(row)
+}
+const FORMER: readonly (readonly [StoredKey, Kind])[] = [
+  ['orden:chat-ends', 'chat'],
+  ['orden:space-ends', 'end'],
+  ['orden:space-icons-owed', 'icon'],
+  ['orden:space-names-owed', 'name'],
+  ['orden:space-order-owed', 'order'],
+]
+function carried(key: StoredKey, kind: Kind): void {
+  const rows = Object.entries(asRecord(stored(key))).flatMap(([who, left]) =>
+    Object.entries(asRecord(left)).map(([id, value]) => [rowOf(who, kind, id), JSON.stringify(value)] as const),
+  )
+  try {
+    keepTogether(new Map<StoredKey, string | null>([...rows, [key, null]]))
+  } catch (error) {
+    log('warn', `owed: ${key} is carried at the next start: ${String(error)}`)
   }
 }
-const ends = new Shelf<Ending>('orden:space-ends', (value): value is Ending => value === 'delete' || value === 'leave')
-const icons = new Shelf<Icon>(
-  'orden:space-icons-owed',
-  (value): value is Icon =>
-    isRecord(value) &&
-    (value.icon === null || typeof value.icon === 'string') &&
-    (value.tint === null || typeof value.tint === 'string'),
-)
-const names = new Shelf<string>('orden:space-names-owed', (value): value is string => typeof value === 'string')
-const orders = new Shelf<string[]>(
-  'orden:space-order-owed',
-  (value): value is string[] => Array.isArray(value) && value.every((one) => typeof one === 'string'),
-)
-const ORDER = 'order'
+for (const [key, kind] of FORMER) if (storedText(key) !== null) carried(key, kind)
 export async function settled(asking: Promise<unknown>): Promise<boolean> {
   return await asking.then(() => true, turnedDown)
 }
-async function told(token: By, accountId: string, spaceId: string, how: Ending) {
-  const asking = how === 'leave' ? api.leaveSpace(token, spaceId) : api.deleteSpace(token, spaceId)
-  if (!(await settled(asking))) return
-  if (holder() === accountId) account.spaceEnded(spaceId)
-  ends.paid(accountId, spaceId, how)
-}
-export function endsOwed(accountId: string): Set<string> {
-  return new Set(Object.keys(ends.of(accountId)))
-}
-export function oweEnd(accountId: string, spaceId: string, how: Ending): void {
-  ends.put(accountId, spaceId, how)
-}
-export async function endSpace(token: By, accountId: string, spaceId: string, how: Ending): Promise<void> {
-  oweEnd(accountId, spaceId, how)
-  await told(token, accountId, spaceId, how)
-}
-export async function settleEnds(token: By, accountId: string): Promise<void> {
-  for (const [spaceId, how] of Object.entries(ends.of(accountId))) {
-    await told(token, accountId, spaceId, how)
-  }
-}
-export function iconOwed(accountId: string, spaceId: string): Icon | null {
-  return icons.of(accountId)[spaceId] ?? null
-}
-function keeps(said: unknown, icon: Icon): boolean {
+function keeps(said: unknown, { icon, tint }: Icon): boolean {
   const space = isRecord(said) && isRecord(said.space) ? said.space : null
   if (!space || !Object.hasOwn(space, 'icon')) return true
-  return space.icon === icon.icon && (icon.icon === null || (space.tint ?? null) === icon.tint)
+  return space.icon === icon && (icon === null || (space.tint ?? null) === tint)
 }
 const refusedIcons = new Map<string, string>()
-const slot = (accountId: string, spaceId: string) => JSON.stringify([accountId, spaceId])
-export async function sendIcon(token: By, accountId: string, spaceId: string, icon: Icon): Promise<void> {
-  icons.put(accountId, spaceId, icon)
-  const answer = await api.setSpaceIcon(token, spaceId, icon.icon, icon.tint).then(
-    (said: unknown) => (keeps(said, icon) ? 'kept' : 'refused'),
-    (error: unknown) => (turnedDown(error) ? 'refused' : 'unheard'),
-  )
-  if (answer === 'kept') icons.paid(accountId, spaceId, icon)
-  if (answer === 'refused') refusedIcons.set(slot(accountId, spaceId), JSON.stringify(icon))
+const refused = (who: string, kind: Kind, id: string, value: unknown) =>
+  refusedIcons.get(rowOf(who, kind, id)) === JSON.stringify(value)
+const TELLS: { [K in Sent]: (token: By, id: string, value: Owed[K], who: string) => Promise<boolean> } = {
+  end: async (token, id, how, who) => {
+    const over = await settled(how === 'leave' ? api.leaveSpace(token, id) : api.deleteSpace(token, id))
+    if (over && holder() === who) account.spaceEnded(id)
+    return over
+  },
+  icon: async (token, id, value, who) => {
+    const kept = await api.setSpaceIcon(token, id, value.icon, value.tint).then(
+      (said: unknown) => keeps(said, value),
+      (error: unknown) => (turnedDown(error) ? false : null),
+    )
+    if (kept === false) refusedIcons.set(rowOf(who, 'icon', id), JSON.stringify(value))
+    return kept === true
+  },
+  name: (token, id, name) => settled(api.renameSpace(token, id, name)),
+  order: (token, _all, order) => settled(api.reorderSpaces(token, order)),
 }
-const iconRefused = (accountId: string, spaceId: string, icon: Icon) =>
-  refusedIcons.get(slot(accountId, spaceId)) === JSON.stringify(icon)
-export async function iconSent(token: By, accountId: string, spaceId: string): Promise<boolean> {
-  const owed = iconOwed(accountId, spaceId)
-  if (!owed) return false
-  if (!iconRefused(accountId, spaceId, owed)) await sendIcon(token, accountId, spaceId, owed)
-  return true
+async function tell<K extends Sent>(token: By, who: string, kind: K, id: string, value: Owed[K]): Promise<void> {
+  if (await TELLS[kind](token, id, value, who)) paid(who, kind, id, value)
+}
+export async function send<K extends Sent>(token: By, who: string, kind: K, id: string, value: Owed[K]) {
+  owe(who, kind, id, value)
+  await tell(token, who, kind, id, value)
+}
+export async function settle(token: By, who: string, kind: Sent, only?: string): Promise<Set<string>> {
+  const ids = Object.keys(owed(who, kind)).filter((id) => only === undefined || id === only)
+  for (const id of ids) {
+    const value = owed(who, kind)[id]
+    if (value !== undefined && !refused(who, kind, id, value)) await tell(token, who, kind, id, value)
+  }
+  return new Set(ids)
 }
 export function spacesOwe(): boolean {
   const who = holder()
   if (who === null) return false
-  if ([ends, names, orders].some((shelf) => Object.keys(shelf.of(who)).length)) return true
-  return Object.entries(icons.of(who)).some(([spaceId, icon]) => !iconRefused(who, spaceId, icon))
-}
-export async function sendName(token: By, accountId: string, spaceId: string, name: string): Promise<void> {
-  names.put(accountId, spaceId, name)
-  if (await settled(api.renameSpace(token, spaceId, name))) names.paid(accountId, spaceId, name)
-}
-export async function settleNames(token: By, accountId: string): Promise<void> {
-  for (const [spaceId, name] of Object.entries(names.of(accountId))) {
-    await sendName(token, accountId, spaceId, name)
-  }
-}
-export async function sendOrder(token: By, accountId: string, order: string[]): Promise<void> {
-  orders.put(accountId, ORDER, order)
-  if (await settled(api.reorderSpaces(token, order))) orders.paid(accountId, ORDER, order)
-}
-export async function orderSent(token: By, accountId: string): Promise<boolean> {
-  const owed = orders.of(accountId)[ORDER]
-  if (!owed) return false
-  await sendOrder(token, accountId, owed)
-  return true
+  const waits = (kind: Kind) => Object.entries(owed(who, kind)).some(([id, value]) => !refused(who, kind, id, value))
+  return waits('end') || waits('name') || waits('order') || waits('icon')
 }

@@ -161,13 +161,13 @@ class Sync {
     const owes = how && spaceId !== null ? await owing(account.signIn, pressLoaded) : null
     return {
       owe: () => {
-        if (owes && how && spaceId !== null) owes.oweEnd(owes.who, spaceId, how)
+        if (owes && how && spaceId !== null) owes.owe(owes.who, 'end', spaceId, how)
       },
       tell: async () => {
         if (this.local) await this.local.forget(root)
         if (spaceId === null) return
         await this.engine?.forget(root)
-        if (owes?.signIn.stands()) unawaited(owes.settleEnds(owes.signIn, owes.who))
+        if (owes?.signIn.stands()) unawaited(owes.settle(owes.signIn, owes.who, 'end'))
       },
     }
   }
@@ -175,7 +175,7 @@ class Sync {
     const spaceId = this.remoteIdFor(root)
     const owes = await owing(account.signIn)
     if (!owes || spaceId === null) return
-    await owes.sendIcon(owes.signIn, owes.who, spaceId, { icon, tint })
+    await owes.send(owes.signIn, owes.who, 'icon', spaceId, { icon, tint })
     await account.loadSpaces().catch(() => undefined)
   }
   async pushSpaceOrder() {
@@ -185,7 +185,7 @@ class Sync {
       .spaces.map((space) => this.remoteIdFor(space.root))
       .filter((id): id is string => !!id)
     if (!order.length) return
-    await owes.sendOrder(owes.signIn, owes.who, order)
+    await owes.send(owes.signIn, owes.who, 'order', 'order', order)
     await account.loadSpaces().catch(() => undefined)
   }
   wrote(path: string, saved?: Parameters<Runner['wrote']>[1]): void {

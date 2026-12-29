@@ -63,11 +63,8 @@ vi.mock('../../sharing/src/api', () => ({
 vi.mock('../../protect/src/api', () => ({ pulled: () => Promise.resolve() }))
 vi.mock('../../space-owed/src/api', () => ({
   holder: () => world.holder,
-  endsOwed: () => new Set(),
-  iconSent: () => Promise.resolve(false),
-  orderSent: () => Promise.resolve(false),
-  settleEnds: () => Promise.resolve(),
-  settleNames: () => Promise.resolve(),
+  owed: () => ({}),
+  settle: () => Promise.resolve(new Set()),
 }))
 vi.mock('../../platform/src/api', () => ({
   samePath: (one: string, other: string) => one === other,

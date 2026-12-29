@@ -2,14 +2,12 @@ import type { ChatRow } from '@orden/chats/wire'
 import { isChatTarget } from '@orden/markdown/links'
 import { account } from '../../accounts/src/api'
 import { nameOf, samePath, within } from '../../platform/src/api'
-import { holder, settled, Shelf } from '../../space-owed/src/api'
+import { holder, owe, owed, paid, settled } from '../../space-owed/src/api'
 import { prompt, said } from '../../ui-kit/src/api'
 import { endChat } from './http'
 import { chatsUnder, pointersLeft } from './pointers'
 import type { ChatEntry } from './shapes'
 import { chats } from './store.svelte'
-
-const owed = new Shelf<true>('orden:chat-ends', (value): value is true => value === true)
 
 export async function mayDelete(paths: readonly string[]): Promise<boolean | null> {
   const asked = paths.filter((path) => isChatTarget(path))
@@ -56,16 +54,16 @@ async function endAll(chats: readonly string[], unread: (path: string) => void):
   const who = holder()
   const { signIn } = account
   if (who === null || !chats.length) return
-  for (const chat of chats) owed.put(who, chat, true)
+  for (const chat of chats) owe(who, 'chat', chat, true)
   const left = await pointersLeft(unread).catch(() => null)
   if (!left) return
   for (const chat of chats) {
     if (!signIn?.stands()) return
-    if (left.includes(chat) || (await settled(endChat(signIn, chat)))) owed.paid(who, chat, true)
+    if (left.includes(chat) || (await settled(endChat(signIn, chat)))) paid(who, 'chat', chat, true)
   }
 }
 export function endOwed(listed: readonly Pick<ChatRow, 'id' | 'file'>[]): Promise<void> {
-  const waiting = Object.keys(owed.of(holder() ?? ''))
+  const waiting = Object.keys(owed(holder() ?? '', 'chat'))
   const pointed = (chat: string) => listed.some((one) => one.id === chat && one.file)
   return endAll(
     waiting.filter((chat) => !pointed(chat)),

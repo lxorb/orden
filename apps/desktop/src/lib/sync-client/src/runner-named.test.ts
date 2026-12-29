@@ -21,7 +21,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
 const { runner } = await import('./runner.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
 const { workspace } = await import('../../workspace/src/api')
-const { settleNames } = await import('../../space-owed/src/api')
+const { settle } = await import('../../space-owed/src/api')
 function engineWith(root: string) {
   const space = { id: 's1', row: { root, role: 'owner' } }
   return {
@@ -83,9 +83,9 @@ test('a space renamed while the account is away sends its name once it answers',
   line.up = false
   expect(await renamed('owner')).toEqual([])
   line.up = true
-  await settleNames('session', 'u1')
+  await settle('session', 'u1', 'name')
   expect(sent).toEqual([['s1', 'Job']])
   sent.length = 0
-  await settleNames('session', 'u1')
+  await settle('session', 'u1', 'name')
   expect(sent).toEqual([])
 })

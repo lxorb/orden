@@ -92,7 +92,7 @@ describe('sync on a phone with the app in the background', () => {
   test('passes for a space name the account has not heard, and rests once it has', async () => {
     const passes = failing()
     account.user = { id: 'u1' } as never
-    localStorage.setItem('orden:space-names-owed', JSON.stringify({ u1: { s1: 'Plans' } }))
+    localStorage.setItem('orden:owed:u1 name s1', JSON.stringify('Plans'))
     runner.kick('everywhere')
     goesAway()
     await elapse(60 * 60_000)
