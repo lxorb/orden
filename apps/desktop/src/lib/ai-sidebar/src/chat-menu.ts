@@ -12,7 +12,7 @@ import type { ThreadHead } from '../../ai-providers/src/api'
 import { hear, longPress, menu, type MenuEntry, together } from '../../ui-kit/src/api'
 import { chat, chatToTab, following, toggleFollow } from './chat-parts'
 
-function chatMenu(head: ThreadHead): MenuEntry[] {
+function chatMenu(head: Pick<ThreadHead, 'id' | 'title' | 'pinned' | 'archived'>): MenuEntry[] {
   const { id, pinned, archived } = head
   const isListed = chat.heads.some((one) => one.id === id)
   const isThisTab = chat.host !== 'side' && chat.head?.id === id
