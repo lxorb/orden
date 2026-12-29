@@ -114,10 +114,11 @@ import {
   expireClients,
 } from './sync-server-chats/src/api'
 import { openLink, pass, sweepPassLinks, servePassLink } from './sync-server-pass/src/api'
+const A_PICTURE = /^\/i\/[^/]+$/
 export const app = new Hono<App>()
 app.onError(failed)
 app.use('*', async (context, next) => {
-  if (!isOwnHost(context.env, context.req.url) && !context.req.path.startsWith('/i/')) {
+  if (!isOwnHost(context.env, context.req.url) && !A_PICTURE.test(context.req.path)) {
     return context.redirect(siteOrigin(context.env), 302)
   }
   await next()

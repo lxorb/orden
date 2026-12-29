@@ -83,12 +83,14 @@ describe('a host that is none of ours', () => {
     ['GET', '/%762/pass/changes'],
     ['GET', '/%6fauth/authorize?client_id=x'],
     ['POST', '/%6dcp'],
+    ['GET', '/i/a/b'],
     ['GET', '/i/..%2fv1/me'],
+    ['GET', '/i/hello-world'],
   ])('is sent to the site and told nothing at %s %s', async (method, path) => {
     const token = await signIn(env, 'a@b.dev')
     for (const host of THEIRS) {
       const asked = await call(env, path, { host, method, token, ...(method === 'POST' && { body: {} }) })
-      if (path.startsWith('/i/')) expect(asked.status, host).toBe(404)
+      if (path === '/i/hello-world') expect(asked.status, host).toBe(404)
       else expect([asked.status, asked.headers.get('location'), asked.text], host).toEqual([302, NEW, ''])
     }
   })
