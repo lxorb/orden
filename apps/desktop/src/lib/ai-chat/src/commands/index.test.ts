@@ -181,7 +181,7 @@ describe('the menu', () => {
     expect(effortNamed('MAX')).toBe('max')
     expect([effortNamed(''), effortNamed('constructor')]).toEqual([null, null])
   })
-  test('sets a goal, starts its first turn on the condition, and stops it with /stop', async () => {
+  test('sets a goal, starts its first turn on the condition, and pauses it', async () => {
     const { panel } = fakePanel(thread)
     const begun = new Promise<string>((done) => {
       panel.turn = (_on, text) => {
@@ -194,7 +194,7 @@ describe('the menu', () => {
     expect(thread.goal).toMatchObject({ condition: 'Inbox is empty', state: 'pursuing' })
     expect(await begun).toBe('Inbox is empty')
     expect(tasks.of(thread.id).map((one) => one.kind)).toEqual(['goal'])
-    await run(rows, 'stop', '', panel)
+    await run(rows, 'goal', 'pause', panel)
     expect(tasks.of(thread.id)).toEqual([])
     expect(thread.goal?.state).toBe('paused')
   })

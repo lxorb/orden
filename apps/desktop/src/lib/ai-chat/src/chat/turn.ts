@@ -58,7 +58,7 @@ export const isLive = ({ at }: Turn): boolean =>
 export const isAway = ({ at }: Turn): boolean => at === 'elsewhere' || at === 'lost'
 export const isHeld = ({ at }: Turn): boolean =>
   at === 'answering' || at === 'asking' || at === 'stopping' || at === 'ending'
-const isUp = (turn: Turn): turn is Turn & { at: 'answering' | 'asking' } =>
+export const isUp = (turn: Turn): turn is Turn & { at: 'answering' | 'asking' } =>
   turn.at === 'answering' || turn.at === 'asking'
 const isFree = ({ at }: Turn): boolean => at === 'rest' || at === 'limited' || at === 'waiting'
 const isProgram = (one: Word): boolean => !!one.settle || !!one.work
@@ -157,6 +157,7 @@ function stopped(chat: Chat): Chat {
   const { turn } = chat
   const held = hold(chat)
   if (turn.at === 'claiming') return { ...handBack(held, 'back'), turn: { at: 'withdrawn', run: turn.run } }
+  if (turn.at === 'waiting') return { ...held, turn: { ...turn, at: 'limited' } }
   return isUp(turn) ? { ...held, turn: { at: 'stopping', run: turn.run } } : held
 }
 function ofChat(chat: Chat, event: ChatEvent): Chat {

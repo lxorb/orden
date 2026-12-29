@@ -2,6 +2,7 @@ import { invoke } from '../../../platform/src/api'
 import { keepThread, newThread } from '../chat/threads'
 import { atMost } from '../chat/stopping'
 import { textOf, untrusted } from '../chat/transcript'
+import type { Turn } from '../chat/turn'
 import { turns } from '../chat/turns.svelte'
 import type { Effort, Mode, Thread } from '../../../ai-providers/src/api'
 import { keptUnder } from '../chat/reach'
@@ -26,6 +27,7 @@ export interface Helper {
 interface Asked {
   parent: Thread | null
   asking?: string
+  turn?: Turn
   space: string
   prompt: string
   description: string
@@ -70,7 +72,9 @@ class Helpers {
     if (depth > DEPTH) {
       return { refused: `a helper ${DEPTH} deep may not start another; do the work yourself` }
     }
+    const { turn = turns.of(from ?? '').turn } = asked
     const offered = await roads.offered()
+    if (from && 'run' in turn && !turns.isUp(from, turn.run)) return { refused: 'the chat was stopped' }
     const root = from ? this.rootOf(from) : null
     const running = this.all.filter((one) => !one.ended && (root === null ? one.parent === null : one.root === root))
     if (running.length >= PER_ROOT) {

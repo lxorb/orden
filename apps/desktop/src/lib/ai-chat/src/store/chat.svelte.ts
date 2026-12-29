@@ -1,4 +1,5 @@
 import { untrack } from 'svelte'
+import { account } from '../../../accounts/src/api'
 import { answerThreadSpaces } from '../../../automation/src/api'
 import { afterQuiet, atMoment, found, whenQuiet, invoke, onceAFrame, log } from '../../../platform/src/api'
 import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
@@ -1046,6 +1047,7 @@ class Chat implements Panel {
     this.end(id, 'delete')
   }
   private end(id: string, how: 'stop' | 'archive' | 'delete', tell = true): void {
+    tasks.stop(id)
     turns.step(id, { type: how === 'delete' ? 'gone' : 'stop' })
     if (tell) void invoke('agents_stop', { thread: id, gone: how === 'delete' }).catch(() => undefined)
     void helpersLoaded().then(({ helpers }) => helpers.stopUnder(id))
@@ -1053,7 +1055,6 @@ class Chat implements Panel {
     if (how === 'stop') return
     const thread = this.threadOf(id)
     if (thread) this.closeSession(thread)
-    turns.step(id, { type: 'unwait' })
     if (how === 'archive') return
     void helpersLoaded().then(({ helpers }) => helpers.forget(id))
     this.saidEdit.end(id)
@@ -1075,6 +1076,10 @@ owes('work', () => {
 })
 owes('end', () => chat.leaveWaiting())
 tasks.watch((id) => chat.worked(id))
+account.forgetWithSession(() => {
+  const chats = [...turns.every.map(([id]) => id), ...tasks.list.map((one) => one.thread)]
+  for (const id of new Set(chats)) chat.stopIn(id)
+})
 panelKeepsUnread()
 $effect.root(() => {
   $effect(() => {

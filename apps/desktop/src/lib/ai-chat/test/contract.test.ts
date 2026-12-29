@@ -303,8 +303,10 @@ function stepsOf(world: World): Step[] {
       const going = now.chat.words.find((one) => one.at === 'going')
       law(!began || !!going, 'a turn always has something to ask')
       law(!began || now.chat.runs > before.runs, 'every turn has a number of its own')
-      const isHeard = !now.chat.words.some((word) => isQueued(word) && word.settle)
-      law(event.type !== 'stop' || isHeard, 'a program hears of Stop at once')
+      if (event.type === 'stop') {
+        law(!now.chat.words.some((word) => isQueued(word) && word.settle), 'a program hears of Stop at once')
+        law(now.chat.turn.at !== 'waiting', 'nothing waits on its own after Stop')
+      }
       const isOver = 'run' in before.turn && !('run' in now.chat.turn)
       law(!isOver || ENDS.includes(event.type), 'a turn is over only once its run says so')
       law(

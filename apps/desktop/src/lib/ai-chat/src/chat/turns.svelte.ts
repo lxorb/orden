@@ -1,5 +1,5 @@
 import type { Draft } from '../../../ai-providers/src/api'
-import { type Chat, isAway, isHeld, isLive, isQueued, next, START, type TurnEvent, type Word } from './turn'
+import { type Chat, isAway, isHeld, isLive, isQueued, isUp, next, START, type TurnEvent, type Word } from './turn'
 
 type Drive = (id: string, was: Chat, now: Chat) => void
 const shownIn = ({ turn, words }: Chat): Draft | undefined => {
@@ -40,6 +40,10 @@ class Turns {
   }
   isHeld(id: string): boolean {
     return isHeld(this.of(id).turn)
+  }
+  isUp(id: string, run: number): boolean {
+    const { turn } = this.of(id)
+    return isUp(turn) && turn.run === run
   }
   step(id: string, event: TurnEvent): void {
     const was = this.of(id)

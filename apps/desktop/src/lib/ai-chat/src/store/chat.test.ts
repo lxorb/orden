@@ -798,6 +798,18 @@ describe('a note made of a thread', () => {
   })
 })
 describe('a chat while it answers', () => {
+  test('signing out ends the answers under way and the loops of any chat', async () => {
+    const { chat, id } = await asked()
+    holds()
+    chat.send('go on')
+    await sends('go on')
+    const { account } = await import('../../../accounts/src/api')
+    const over = [await works(id), await works('a chat never asked here')]
+    chat.newThread()
+    await account.signOut()
+    await rests(chat)
+    for (const stopped of over) await stopped()
+  })
   test('stays deleted once deleted in another window while it answers here', async () => {
     const { chat, id } = await asked()
     holds()
@@ -1456,6 +1468,17 @@ describe('a running chat', () => {
     if ('refused' in started) throw new Error(started.refused)
     return started
   }
+  test('stopped while the models for a helper are looked up, starts no helper', async () => {
+    const { chat, id } = await running()
+    const helpers = await helpersHere()
+    const { over, go } = later<[]>()
+    const run = vi.fn()
+    const started = helpers.start({ ...look, asking: id }, { offered: () => over, run })
+    chat.stop()
+    go([])
+    expect(await started).toEqual({ refused: 'the chat was stopped' })
+    expect(run).not.toHaveBeenCalled()
+  })
   test('is not compacted, nor branched from its last turn, nor edited, while it answers', async () => {
     const { chat, id } = await running()
     const compact = vi.spyOn(engine, 'compact')

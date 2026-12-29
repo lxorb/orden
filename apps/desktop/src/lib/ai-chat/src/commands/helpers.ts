@@ -92,11 +92,9 @@ export async function batch(panel: Panel, parent: Thread, instruction: string): 
     panel.line(parent, root ? 'Name a folder or a tag' : 'no such space')
     return
   }
-  const { notes, unfinished } = await batchNotes(root, targets)
-  const left = notes.values()
   let done = 0
   const started: string[] = []
-  const worker = async (signal: AbortSignal): Promise<void> => {
+  const worker = async (left: Iterable<string>, signal: AbortSignal): Promise<void> => {
     for (const path of left) {
       if (signal.aborted) return
       const link = slashed(within(root, path) ?? path).replace(/\.md$/i, '')
@@ -113,8 +111,14 @@ export async function batch(panel: Panel, parent: Thread, instruction: string): 
     }
   }
   panel.touched(parent)
-  await tasks.during({ thread: parent.id, kind: 'batch', label: instruction }, (signal) =>
-    Promise.all(Array.from({ length: AT_ONCE }, () => worker(signal))),
+  const { notes, unfinished } = await tasks.during(
+    { thread: parent.id, kind: 'batch', label: instruction },
+    async (signal) => {
+      const found = await batchNotes(root, targets)
+      const left = found.notes.values()
+      await Promise.all(Array.from({ length: AT_ONCE }, () => worker(left, signal)))
+      return found
+    },
   )
   const said = [`↳ ${instruction}`, `✓ ${done}/${notes.length}`, ...(unfinished === null ? [] : [unfinished])]
   panel.line(parent, said.join('\n\n'), undefined, started)

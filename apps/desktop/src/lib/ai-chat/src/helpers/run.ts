@@ -5,6 +5,7 @@ import { invoke, isDesktop } from '../../../platform/src/api'
 import { isEffort, type Mode, present, text as textIn, type Thread, usable, ai } from '../../../ai-providers/src/api'
 import { answerFor, type Helper, helpers, stateOf } from './helpers.svelte'
 import { atMost } from '../chat/stopping'
+import { turns } from '../chat/turns.svelte'
 import type { Offered } from './route'
 import { agentOf } from '../review/changes'
 
@@ -133,6 +134,7 @@ function startingIn(told: string | undefined): string | undefined {
   return workspace.activeSpace?.id
 }
 export async function runAgent(args: Record<string, unknown>, asker: Asker, over?: AbortSignal): Promise<Answered> {
+  const { turn } = turns.of(asker.thread ?? '')
   const prompt = word(args, 'prompt')
   if (!prompt) return { refused: 'say prompt: the whole task, as the helper should read it' }
   const { chat } = await import('../store/chat.svelte')
@@ -159,6 +161,7 @@ export async function runAgent(args: Record<string, unknown>, asker: Asker, over
     .start(
       {
         parent,
+        turn,
         space,
         prompt,
         description: word(args, 'description'),

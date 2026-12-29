@@ -10,7 +10,6 @@ import { batch, fork, research, subtask } from './helpers'
 import { expand, type NoteCommand } from './notes'
 import { goal, loop } from './running'
 import { agents, mention, outputStyle, skills } from './space'
-import { tasks } from './tasks.svelte'
 import { planPrompt, showTasks } from './todos'
 import type { CommandContext, Panel, PanelCommand, Way } from './types'
 import { explainPrompt, reviewPrompt, rewrite, summarizePrompt } from './words'
@@ -107,10 +106,7 @@ const ROWS: readonly Row[] = [
   ),
   row('archive', [], 'Archive the thread', ({ panel }) => panel.archive()),
   row('delete', [], 'Delete the thread', ({ panel }) => panel.remove()),
-  row('stop', [], 'Stop everything it runs', ({ thread, panel }) => {
-    panel.stop()
-    if (thread) tasks.stop(thread.id)
-  }),
+  row('stop', [], 'Stop everything it runs', ({ panel }) => panel.stop()),
   row('jobs', ['ps', 'bashes'], 'Background work', inThread(listJobs)),
   row('focus', [], 'Fold tools and thinking', ({ panel }) => panel.toggleFolded()),
   row('help', [], 'Commands and keys', ({ panel }) => (panel.text = '/')),
