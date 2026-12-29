@@ -517,11 +517,6 @@ export class ChatEngine {
           later = true
           break
         }
-        const targets = batch.flatMap((row) => (row.event.kind === 'delete' ? [row.event.target] : []))
-        const seen = new Set(
-          targets.length ? (await this.cache.messages(chat, targets)).map((one) => one.message.id) : [],
-        )
-        const stays = ({ event }: OutboxRow) => mayStay(event) && (event.kind !== 'delete' || seen.has(event.target))
         const taken: Event[] = []
         const shut = batch.map(({ id }): Result => ({ id, refused: 'role' }))
         const results = new Map((answer === 'gone' ? shut : answer.results).map((one) => [one.id, one]))
@@ -534,7 +529,7 @@ export class ChatEngine {
             const result = results.get(row.id)
             if (!result) {
               later = true
-            } else if ('refused' in result && result.refused !== 'rate' && !stays(row)) {
+            } else if ('refused' in result && result.refused !== 'rate' && !mayStay(row.event)) {
               out.push(row)
             } else if ('refused' in result) {
               const full = result.refused === 'rate'

@@ -778,7 +778,7 @@ describe('a message taken back on its way (lxorb/orden-issues#2172)', () => {
       vi.useFakeTimers()
     }
   })
-  test('a delete an older account refuses for a message never seen here is let go; one seen here stays', async () => {
+  test('a delete the account refuses stays, whether its message was seen here or not', async () => {
     const account = new Account()
     account.place('user:ana', { kind: 'post', id: 'e1', message: 'm1', body: 'seen' })
     const ana = await device(account, 'user:ana')
@@ -794,8 +794,10 @@ describe('a message taken back on its way (lxorb/orden-issues#2172)', () => {
     await engine.queue(CHAT, { kind: 'delete', id: 'e8', target: 'm1' })
     await engine.queue(CHAT, { kind: 'delete', id: 'e9', target: 'never-seen' })
     await vi.waitFor(async () => {
-      expect(engine.pending(CHAT).map((row) => [row.id, row.refused])).toEqual([['e8', 'role']])
-      expect((await ana.cache.outbox()).map((row) => row.id)).toEqual(['e8'])
+      expect((await ana.cache.outbox()).map((row) => [row.id, row.refused])).toEqual([
+        ['e8', 'role'],
+        ['e9', 'role'],
+      ])
     })
   })
 })
