@@ -154,22 +154,13 @@
     min-height: 0;
   }
   .divider {
-    position: relative;
+    cursor: col-resize;
     background: var(--chrome-seam) center / 2px 100% no-repeat;
     background-image: linear-gradient(var(--divider-lit, transparent), var(--divider-lit, transparent));
     transition: background-color var(--dur-fast) var(--ease-out);
   }
   .split.down > .divider {
     background-size: 100% 2px;
-  }
-  .divider::after {
-    content: '';
-    position: absolute;
-    inset: 0 -3px;
-    cursor: col-resize;
-  }
-  .split.down > .divider::after {
-    inset: -3px 0;
     cursor: row-resize;
   }
   .divider:hover,

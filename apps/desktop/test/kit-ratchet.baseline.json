@@ -639,7 +639,6 @@
   "apps/desktop/src/lib/pane-tree/src/Pane.svelte new-style": 1,
   "apps/desktop/src/lib/pane-tree/src/PaneTree.svelte fallback": 2,
   "apps/desktop/src/lib/pane-tree/src/PaneTree.svelte new-style": 1,
-  "apps/desktop/src/lib/pane-tree/src/PaneTree.svelte spacing": 2,
   "apps/desktop/src/lib/pane-tree/src/TopStrips.svelte fallback": 2,
   "apps/desktop/src/lib/pane-tree/src/TopStrips.svelte new-style": 1,
   "apps/desktop/src/lib/pass-ui/src/AddField.svelte new-style": 1,
