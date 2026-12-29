@@ -568,7 +568,11 @@ fn pages_that_end(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
         if view.label() == view.window().label() {
             own_page::ended(view);
         } else {
-            orden_web::web_page::ended(view);
+            orden_web::web_load::hears(
+                view.app_handle(),
+                view.label(),
+                orden_web::web_load::Heard::Dies,
+            );
         }
     });
     builder
@@ -700,7 +704,8 @@ fn first_of_all(handle: &tauri::AppHandle) {
         menu_pick: tauri_runtime_cef::answer_context_menu,
         dialog_answer: engine::dialog_answer,
         permission_answer: tauri_runtime_cef::answer_permission,
-        fails: engine::fails,
+        loads: engine::loads,
+        stop: engine::stop,
         chrome_page: engine::chrome_page,
         pick_folder: tauri_runtime_cef::pick_folder_for,
         history: engine::history::history,

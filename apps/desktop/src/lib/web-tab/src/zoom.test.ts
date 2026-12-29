@@ -12,7 +12,7 @@ const { pages } = await import('./pages.svelte')
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')
 const { zoomStep } = await import('./zoom')
-const LIVE = { at: 'live', store: null, frozen: false, loading: false, going: null } as const
+const LIVE = { at: 'live', store: null, frozen: false, load: { at: 'shown', more: false }, going: null } as const
 beforeEach(() => {
   calls.length = 0
 })

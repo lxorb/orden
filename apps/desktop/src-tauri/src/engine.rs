@@ -242,17 +242,28 @@ fn menu_items(
 pub(crate) fn dialog_answer(id: u64, ok: bool, text: Option<String>) -> bool {
     tauri_runtime_cef::answer_js_dialog(id, ok, text.as_deref())
 }
-pub(crate) fn fails(
+pub(crate) fn loads(
     page: orden_web::engine::Page,
-    fails: orden_web::engine::Fails,
+    loads: orden_web::engine::Loads,
 ) -> orden_web::engine::Page {
+    use orden_web::engine::Loading;
     use tauri_runtime_cef::{FrameEventKind, WebviewBuilderCefExt as _};
-    page.on_frame_event(move |event| {
-        if let (true, FrameEventKind::NavigationFailed { url, code }) = (event.is_main, &event.kind)
-        {
-            fails(url.as_str(), *code);
+    page.on_frame_event(move |event| match &event.kind {
+        FrameEventKind::NavigationStarted { url } if event.is_main => {
+            loads(Loading::Begins(url.as_str()));
         }
+        FrameEventKind::LoadingStateChanged { is_loading } => loads(Loading::Busy(*is_loading)),
+        FrameEventKind::NavigationFailed { url, code } if event.is_main => {
+            loads(Loading::Failed { url: url.as_str(), code: *code });
+        }
+        _ => {}
     })
+}
+pub(crate) fn stop(view: &tauri::Webview) -> Result<(), String> {
+    use cef::ImplBrowser as _;
+    use tauri_runtime_cef::WebviewCefExt as _;
+    view.with_cef_webview(|page| page.browser().stop_load())
+        .map_err(|error| format!("that page could not be reached: {error}"))
 }
 #[allow(
     clippy::cast_possible_truncation,

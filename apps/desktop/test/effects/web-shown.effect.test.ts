@@ -20,7 +20,14 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     asked.push({ command, args })
     if (command === 'web_open') {
-      world.hears.get('orden://web-painted')?.({ tab: args.tab, url: args.url })
+      world.hears.get('orden://web-tab')?.({
+        tab: args.tab,
+        url: '',
+        title: '',
+        back: false,
+        forward: false,
+        load: { at: 'shown', more: false },
+      })
       if (world.building) return world.building
     }
     if (command === world.refuses) return Promise.reject(new Error('refused'))
@@ -264,7 +271,7 @@ test('a build that is refused leaves no page behind it', async () => {
   const tab = workspace.tabs.at(-1)!
   draw(tab)
   await frames()
-  await soon(() => expect(pages.of(tab.id).life.at).toBe('refused'))
+  await soon(() => expect(pages.of(tab.id).life.at).toBe('over'))
   expect(pages.of(tab.id).live).toBe(false)
   expect(asked.filter((one) => one.command === 'web_close').at(-1)?.args.keep).toBe(false)
 })

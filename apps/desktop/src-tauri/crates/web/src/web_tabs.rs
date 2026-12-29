@@ -10,7 +10,8 @@ use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, Webview, WebviewBuilder, WebviewUrl,
 };
 
-use crate::engine::WebData;
+use crate::engine::{Loading, WebData};
+use crate::web_load::{hears, Heard, Load};
 
 const LABEL: &str = "web-";
 const OWN: &str = "own-";
@@ -248,7 +249,7 @@ struct Telling {
     view: Webview,
     url: String,
     title: Option<String>,
-    loading: bool,
+    load: Load,
 }
 fn in_order(telling: Telling) {
     static TELLING: std::sync::LazyLock<std::sync::mpsc::Sender<Telling>> =
@@ -260,7 +261,7 @@ fn in_order(telling: Telling) {
     let _ = TELLING.send(telling);
 }
 fn tell(told: Telling) {
-    let Telling { app, view, url, title, loading } = told;
+    let Telling { app, view, url, title, load } = told;
     if app.get_webview(view.label()).is_none() {
         return;
     }
@@ -275,7 +276,7 @@ fn tell(told: Telling) {
         title: title.unwrap_or_default(),
         back: steps.back(),
         forward: steps.forward(),
-        loading,
+        load,
     };
     crate::web_steady::say(&app, view.window().label(), moved);
 }
@@ -293,7 +294,7 @@ pub struct Moved {
     pub title: String,
     pub back: bool,
     pub forward: bool,
-    pub loading: bool,
+    pub load: Load,
 }
 #[derive(Serialize)]
 struct Opening {
@@ -407,7 +408,7 @@ fn opening(place: Option<Place>, url: &str, pass: bool) -> String {
         crate::web_opens::SCRIPT,
         crate::web_swipe::SCRIPT,
         crate::web_pointer::SCRIPT,
-        crate::web_painted::SCRIPT,
+        crate::web_load::SCRIPT,
         crate::web_media::SCRIPT,
         crate::web_typed::SCRIPT,
         crate::web_sound::SCRIPT,
@@ -440,6 +441,7 @@ fn page_built(
     )
     .map_err(|error| format!("that page could not be opened: {error}"))?;
     crate::open_page::built(view.label());
+    hears(view.app_handle(), view.label(), Heard::Built);
     crate::page_style::worn(&view);
     let zoom = crate::page_scale::web(1.0);
     if (zoom - 1.0).abs() > 0.01 {
@@ -489,6 +491,9 @@ pub async fn web_open(
     if app.get_webview(&label).is_some() {
         if crate::downloads::revive(&app, &label) || crate::web_orphans::claim(&label) {
             stand(&tab, &label);
+            if let Some(view) = app.get_webview(&label) {
+                say(&app, &view, "", None);
+            }
             return Ok(crate::web_cut::LAYERING);
         }
         return Err("that tab already has a page".into());
@@ -505,15 +510,8 @@ pub async fn web_open(
     let scripts = crate::page_style::with(opening(revived.place, &url, profile.pass));
     let built_on =
         Url::parse(BLANK).map_err(|error| format!("that page could not be opened: {error}"))?;
-    let starting = (app.clone(), label.clone());
     let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(built_on))
-        .on_navigation(move |to| {
-            let going = tab_may_open(to) || orden_web_engine::local_page(to);
-            if going {
-                started(&starting.0, &starting.1);
-            }
-            going
-        })
+        .on_navigation(|to| tab_may_open(to) || orden_web_engine::local_page(to))
         .disable_drag_drop_handler();
     let builder = match crate::page_style::ground_for(webview.window().label(), ground.as_deref()) {
         Some(colour) => builder.background_color(colour),
@@ -591,12 +589,13 @@ fn reporting(
     let seen = std::sync::Arc::new(Mutex::new(String::new()));
     let noting = seen.clone();
     let builder = builder.on_page_load(move |view, payload| {
-        let loading = matches!(payload.event(), PageLoadEvent::Started);
         payload.url().as_str().clone_into(&mut noting.held());
-        say(&sending, &view, payload.url().as_str(), None, loading);
-        if loading {
+        if matches!(payload.event(), PageLoadEvent::Started) {
+            hears(&sending, view.label(), Heard::Commits);
+            say(&sending, &view, payload.url().as_str(), None);
             return;
         }
+        say(&sending, &view, payload.url().as_str(), None);
         crate::page_style::worn(&view);
         if !private {
             crate::web_cookies::keep(&view, || ());
@@ -618,15 +617,22 @@ fn reporting(
             }
         });
     });
-    let failing = (app.clone(), label.to_string());
-    let builder = crate::engine::fails(
+    let loading = (app.clone(), label.to_string());
+    let builder = crate::engine::loads(
         builder,
-        Box::new(move |url, code| crate::web_page::failed(&failing.0, &failing.1, url, code)),
+        Box::new(move |said| match said {
+            Loading::Begins(BLANK) => {}
+            Loading::Begins(url) => hears(&loading.0, &loading.1, Heard::Begins(url.into())),
+            Loading::Busy(on) => hears(&loading.0, &loading.1, Heard::Busy(on)),
+            Loading::Failed { url, code } => {
+                crate::web_load::failed(&loading.0, &loading.1, url, code);
+            }
+        }),
     );
     let naming = app.clone();
     builder.on_document_title_changed(move |view, title| {
         let url = seen.held().clone();
-        say(&naming, &view, &url, Some(title), false);
+        say(&naming, &view, &url, Some(title));
     })
 }
 fn listening(app: &AppHandle, view: Webview, address: Url, scripts: String) {
@@ -650,22 +656,14 @@ fn listening(app: &AppHandle, view: Webview, address: Url, scripts: String) {
         });
     });
 }
-fn started(app: &AppHandle, label: &str) {
-    if let Some(view) = app.get_webview(label) {
-        say(app, &view, "", None, true);
-    }
-}
-fn say(app: &AppHandle, view: &Webview, url: &str, title: Option<String>, loading: bool) {
+pub fn say(app: &AppHandle, view: &Webview, url: &str, title: Option<String>) {
     if url == BLANK || crate::engine::internal(url) {
         return;
     }
-    in_order(Telling {
-        app: app.clone(),
-        view: view.clone(),
-        url: url.to_string(),
-        title,
-        loading,
-    });
+    let Some(load) = crate::open_page::of(view.label(), |page| page.loading.load()) else {
+        return;
+    };
+    in_order(Telling { app: app.clone(), view: view.clone(), url: url.to_string(), title, load });
 }
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -738,6 +736,7 @@ impl From<&Pane> for crate::web_follow::Bounds {
 pub fn web_navigate(app: AppHandle, tab: String, url: String) -> Result<(), String> {
     let at = address(&url)?;
     let view = found(&app, &tab)?;
+    hears(&app, view.label(), Heard::Asked);
     let now = crate::open_page::of(view.label(), |page| page.onward.asked(at)).flatten();
     let Some(at) = now else {
         return Ok(());
@@ -755,14 +754,26 @@ pub async fn web_step(
 ) -> Result<(), String> {
     let view = found(&app, &tab)?;
     let steps = isize::try_from(by.unwrap_or(1).max(1)).unwrap_or(1);
+    if matches!(step, Step::Stop) {
+        hears(&app, view.label(), Heard::Stops);
+        return (crate::engine::engine()?.stop)(&view);
+    }
+    hears(&app, view.label(), Heard::Asked);
+    let here = view.url().ok();
+    let elsewhere = |page: &mut crate::open_page::OpenPage| page.loading.elsewhere(here.as_ref());
+    let elsewhere = crate::open_page::of(view.label(), elsewhere).flatten();
+    if let (Some(url), Step::Reload | Step::Fresh) = (elsewhere, &step) {
+        crate::engine::go(&view, &url);
+        return Ok(());
+    }
     let by = match step {
+        Step::Stop => return Ok(()),
         Step::Reload => return view.reload().map_err(|error| error.to_string()),
         Step::Fresh => {
             let past_the_cache = serde_json::json!({ "ignoreCache": true });
             crate::engine::devtools::tell(&view, None, vec![("Page.reload", past_the_cache)]);
             return Ok(());
         }
-        Step::Stop => return view.eval("window.stop()").map_err(|error| error.to_string()),
         Step::Back => -steps,
         Step::Forward => steps,
     };

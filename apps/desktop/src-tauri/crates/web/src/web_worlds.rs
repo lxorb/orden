@@ -30,7 +30,7 @@ fn bindings() -> Vec<Ask> {
         crate::web_opens::BINDING,
         crate::web_swipe::BINDING,
         crate::web_pointer::BINDING,
-        crate::web_painted::BINDING,
+        crate::web_load::BINDING,
         crate::web_pass::BINDING,
         crate::web_typed::BINDING,
         crate::web_sound::BINDING,
@@ -81,7 +81,9 @@ pub fn asking(view: &Webview, app: &tauri::AppHandle, window: &str) {
             Some(crate::web_opens::BINDING) => crate::web_opens::heard_on_chromium,
             Some(crate::web_swipe::BINDING) => crate::web_swipe::heard,
             Some(crate::web_pointer::BINDING) => crate::web_pointer::heard,
-            Some(crate::web_painted::BINDING) => crate::web_painted::heard,
+            Some(crate::web_load::BINDING) => {
+                return crate::web_load::hears(&app, page.label(), crate::web_load::Heard::Paints);
+            }
             Some(crate::web_pass::BINDING) => {
                 crate::web_pass::binding_called(&page, &app, &window, &tab, session, params);
                 return;

@@ -29,12 +29,7 @@ test('what a page is told lands on the page it names, and on no other', async ()
     told.set(wire, then)
     return Promise.resolve(() => undefined)
   }
-  await listening(
-    hear,
-    (tab) => (tab === 'a' ? page : undefined),
-    () => undefined,
-    () => undefined,
-  )
+  await listening(hear, (tab) => (tab === 'a' ? page : undefined))
   const tell = (wire: string, said: unknown) => told.get(wire)?.(said as never)
   tell('orden://web-found', { tab: 'b', count: 9, at: 1 })
   tell('orden://web-found', { tab: 'a', count: 4, at: 2 })
@@ -89,95 +84,4 @@ test('a zoom the page asked for steps the tab a rung and keeps it for the site',
   expect(sites.zoomOf('example.com')).toBe(1.1)
   heard(page, { tab: 'a', said: 'step', step: 'out' })
   await vi.waitFor(() => expect(page.zoom).toBe(1))
-})
-test('a page that did not arrive is said', () => {
-  const page = on('https://no-such-host.invalid/')
-  const failed: [string, unknown][] = []
-  const fail = (tab: string, not: unknown) => void failed.push([tab, not])
-  const arrived = { tab: 'a', said: 'arrived', url: 'https://no-such-host.invalid/' } as const
-  heard(page, { ...arrived, failure: 'other' }, undefined, undefined, fail)
-  expect(failed).toEqual([['a', { url: 'https://no-such-host.invalid/', failure: 'other' }]])
-})
-test('an upgrade that falls back to http is never said to have failed', () => {
-  const page = on('https://example.com')
-  page.upgrade = { tried: 'https://example.com', fallback: 'http://example.com' }
-  const went: string[] = []
-  const failed: string[] = []
-  heard(
-    page,
-    {
-      tab: 'a',
-      said: 'arrived',
-      url: 'https://example.com/',
-      failure: 'unreachable',
-    },
-    (_, url) => void went.push(url),
-    undefined,
-    (tab) => void failed.push(tab),
-  )
-  expect(went).toEqual(['http://example.com'])
-  expect(failed).toEqual([])
-  heard(
-    page,
-    {
-      tab: 'a',
-      said: 'arrived',
-      url: 'http://example.com/',
-      failure: 'unreachable',
-    },
-    (_, url) => void went.push(url),
-    undefined,
-    (tab) => void failed.push(tab),
-  )
-  expect(failed).toEqual(['a'])
-})
-test('an upgrade nothing answered goes to plain http, once', () => {
-  const page = on('https://example.com')
-  page.upgrade = { tried: 'https://example.com', fallback: 'http://example.com' }
-  const went: [string, string][] = []
-  const go = (tab: string, url: string) => void went.push([tab, url])
-  heard(
-    page,
-    {
-      tab: 'a',
-      said: 'arrived',
-      url: 'https://svelte.dev/',
-      failure: 'unreachable',
-    },
-    go,
-  )
-  expect(went).toEqual([])
-  expect(page.upgrade).not.toBeNull()
-  heard(
-    page,
-    {
-      tab: 'a',
-      said: 'arrived',
-      url: 'https://example.com/',
-      failure: 'unreachable',
-    },
-    go,
-  )
-  expect(went).toEqual([['a', 'http://example.com']])
-  expect(page.upgrade).toBeNull()
-  heard(
-    page,
-    {
-      tab: 'a',
-      said: 'arrived',
-      url: 'https://example.com/',
-      failure: 'unreachable',
-    },
-    go,
-  )
-  expect(went).toHaveLength(1)
-})
-test('a wrong certificate settles an upgrade where it is', () => {
-  const page = on('https://example.com')
-  page.upgrade = { tried: 'https://example.com', fallback: 'http://example.com' }
-  const went: string[] = []
-  const arrived = { tab: 'a', said: 'arrived', url: 'https://example.com/' } as const
-  heard(page, { ...arrived, failure: 'certificate' }, (_, url) => went.push(url))
-  expect(went).toEqual([])
-  expect(page.upgrade).toBeNull()
 })

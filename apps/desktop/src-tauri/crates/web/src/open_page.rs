@@ -11,6 +11,7 @@ pub struct OpenPage {
     pub onward: crate::web_tabs::Onward<Url>,
     pub unclaimed: Option<Instant>,
     pub closing: bool,
+    pub loading: crate::web_load::Loading,
     pub typed: crate::web_typed::Typed,
     pub shown: Shown,
 }

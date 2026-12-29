@@ -19,10 +19,15 @@ pub type Tell = fn(&Webview, Option<&str>, Vec<(&'static str, Value)>);
 pub type Zooms = Box<dyn Fn(crate::web_page::Step) + Send + Sync>;
 pub type Fills = Box<dyn Fn(bool) + Send + Sync>;
 pub type Asks = std::sync::Arc<dyn Fn(crate::web_asks::Ask) -> bool + Send + Sync>;
-pub type Fails = Box<dyn Fn(&str, i32) + Send + Sync>;
+pub type Loads = Box<dyn Fn(Loading<'_>) + Send + Sync>;
 pub type Page = WebviewBuilder<orden_base::Engine>;
 pub type ChromePage = Box<dyn Fn(&str, std::time::Duration) -> Option<Value> + Send>;
 pub type Entries = (Vec<String>, usize);
+pub enum Loading<'a> {
+    Begins(&'a str),
+    Busy(bool),
+    Failed { url: &'a str, code: i32 },
+}
 pub struct Engine {
     pub page_id: fn(&PlatformWebview) -> Option<NativeWindow>,
     pub call: Call,
@@ -38,7 +43,8 @@ pub struct Engine {
     pub menu_pick: fn(u64, Option<i32>) -> bool,
     pub dialog_answer: fn(u64, bool, Option<String>) -> bool,
     pub permission_answer: fn(u64, bool) -> bool,
-    pub fails: fn(Page, Fails) -> Page,
+    pub loads: fn(Page, Loads) -> Page,
+    pub stop: fn(&Webview) -> Result<(), String>,
     pub chrome_page: fn(&PlatformWebview, &str, &str) -> Option<ChromePage>,
     pub pick_folder: fn(&str, Option<&std::path::Path>),
     pub history: fn(&PlatformWebview) -> Option<Entries>,
@@ -80,9 +86,9 @@ pub fn history(platform: &PlatformWebview) -> Option<Entries> {
 pub fn engine() -> Result<&'static Engine, String> {
     ENGINE.get().ok_or_else(|| "the engine has not started".to_owned())
 }
-pub fn fails(page: Page, fails: Fails) -> Page {
+pub fn loads(page: Page, loads: Loads) -> Page {
     match engine() {
-        Ok(engine) => (engine.fails)(page, fails),
+        Ok(engine) => (engine.loads)(page, loads),
         Err(_) => page,
     }
 }

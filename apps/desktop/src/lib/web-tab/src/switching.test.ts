@@ -51,7 +51,15 @@ async function crate(command: string, args: Record<string, unknown>): Promise<un
   if (command === 'web_watch_drawing' && args.on === true && draws) {
     void later(20).then(() => heard.get('orden://web-drew')?.({ tab: args.tab, picture: '' }))
   }
-  if (command === 'web_open') heard.get('orden://web-painted')?.({ tab: args.tab, url: args.url })
+  if (command === 'web_open')
+    heard.get('orden://web-tab')?.({
+      tab: args.tab,
+      url: '',
+      title: '',
+      back: false,
+      forward: false,
+      load: { at: 'shown', more: false },
+    })
   return undefined
 }
 vi.mock('../../platform/src/tauri', () => ({

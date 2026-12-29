@@ -37,7 +37,7 @@
   import { unopened, webAddress } from '@orden/scan/typed'
   import { unfill } from './unfill'
   import { upgradeOf } from './upgrade'
-  import { failedLook } from './failed'
+  import { type Look, showing } from './failed'
   import { Mascot } from '../../mascot/src/api'
   import type { ZoomStep } from './bar-keys'
   import { droppedOnPage, leftPage, overPage } from './carry-in'
@@ -90,7 +90,6 @@
   const OVERVIEW = '[data-opens="overview"], .orden-glyph.overview'
   const page = $derived(pages.of(tab.id))
   const locked = $derived(pageLock.state(tab.path))
-  const picture = $derived(page.shot ?? page.under?.picture ?? null)
   let hole = $state<HTMLElement>()
   let broken = $state<string | null>(null)
   function keyboardInto(last: boolean) {
@@ -100,7 +99,7 @@
   $effect(() => {
     const slot = hole
     if (!slot) return
-    slot.tabIndex = page.live ? 0 : -1
+    slot.tabIndex = page.live && !card ? 0 : -1
     const into = (event: FocusEvent) => {
       if (!slot.matches(':focus-visible')) return
       keyboardInto(cameFromAfter(slot, event.relatedTarget))
@@ -160,7 +159,7 @@
   })
   $effect(() => (hole && !pages.still ? watchShifts(hole, chase) : undefined))
   $effect(() => {
-    if (page.life.at !== 'over' || page.life.failure?.failure !== 'offline') return
+    if (page.life.at !== 'over' || page.load?.at !== 'failed' || page.load.why !== 'offline') return
     return hear(window, { online: () => void pages.step(tab.id, 'reload') })
   })
   $effect(() => heldOrLet(pages.still))
@@ -233,6 +232,9 @@
     return showing
   }
   const address = $derived(page.url ?? tab.address ?? workspace.webAddressOf(tab) ?? '')
+  const seen = $derived(isDesktop && page.load ? showing(page.load, plainOrigin(address)) : null)
+  const card = $derived(seen?.as === 'card' ? seen : null)
+  const picture = $derived(card ? null : (page.shot ?? page.under?.picture ?? null))
   const own = $derived(isOwnPage(address))
   const choosing = $derived(workspace.isNewTab(tab))
   $effect(() => {
@@ -534,6 +536,22 @@
 
 <svelte:window onkeydown={onKeydown} />
 
+{#snippet acts(look: Look, small: boolean)}
+  {#each look.acts as act (act)}
+    <button class="orden-button" class:is-quiet={small || act === 'stop'} onclick={() => void pages.step(tab.id, act)}>
+      {act === 'stop' ? 'Stop' : 'Try again'}
+    </button>
+  {/each}
+{/snippet}
+{#snippet told(look: Look)}
+  <div class="card">
+    <Mascot mood={look.mood} />
+    <p class="name">{look.line}</p>
+    <p class="site">{address}</p>
+    <div class="rows">{@render acts(look, false)}</div>
+  </div>
+{/snippet}
+
 <div class="web" data-region="editor" bind:this={root}>
   <div class="head" class:gone={fullscreen.hides} bind:this={head}>
     <WebBar
@@ -607,6 +625,12 @@
       </p>
     {/if}
 
+    {#if seen?.as === 'note'}
+      <div class="unplayable" role="status" transition:fade={{ duration: dur(140) }}>
+        <p>{seen.line}</p>
+        {@render acts(seen, true)}
+      </div>
+    {/if}
     {#snippet strip(said: string, label: string, open: () => void, close: () => void)}
       <div class="unplayable" role="status" transition:fade={{ duration: dur(140) }}>
         <p>{said}</p>
@@ -706,17 +730,9 @@
     {:catch}
       <Unloaded />
     {/await}
-  {:else if isDesktop && page.life.at === 'over'}
-    {@const failed = failedLook(page.life.failure?.failure ?? null, plainOrigin(address))}
-    <div class="card">
-      <Mascot mood={failed.mood} />
-      <p class="name">{failed.line}</p>
-      <p class="site">{address}</p>
-      <div class="rows">
-        <button class="orden-button" onclick={() => void pages.step(tab.id, 'reload')}> Reload </button>
-      </div>
-    </div>
-  {:else if isDesktop && page.life.at !== 'refused'}
+  {:else if card && page.life.at === 'over'}
+    {@render told(card)}
+  {:else if isDesktop}
     <div
       class="hole"
       role="presentation"
@@ -736,7 +752,9 @@
       use:dropOver={(event) => hole && overPage(tab.id, hole, event, page.zoom)}
       ondragleave={() => leftPage(tab.id)}
       ondrop={(event) => hole && droppedOnPage(tab.id, hole, event, page.zoom)}
-    ></div>
+    >
+      {#if card}{@render told(card)}{/if}
+    </div>
     <WebAsks tab={tab.id} {focused} />
   {:else if page.framing === 'frame' && address}
     <iframe
@@ -771,11 +789,9 @@
 
         <div class="rows">
           <button class="orden-button" onclick={() => (page.framing = 'frame')}> Show it here </button>
-          {#if !isDesktop}
-            <button class="orden-button is-quiet" onclick={() => void openExternal(address)}>
-              Open in the browser
-            </button>
-          {/if}
+          <button class="orden-button is-quiet" onclick={() => void openExternal(address)}>
+            Open in the browser
+          </button>
         </div>
       {:else}
         <p class="site">Address</p>
@@ -804,6 +820,8 @@
     position: relative;
     flex: 1;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
   .waiting {
     padding: var(--space-1) var(--space-3);

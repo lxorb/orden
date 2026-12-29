@@ -1,7 +1,6 @@
-import type { WebPageFailure } from '../../crate/src/api'
+import type { Why } from '../../crate/src/api'
 import { typedAddress } from '@orden/scan/typed'
 
-export type { WebPageFailure as Failure }
 export interface Upgrade {
   tried: string
   fallback: string
@@ -21,8 +20,8 @@ function siteOf(url: string): string | null {
     return null
   }
 }
-export function settled(upgrade: Upgrade, url: string, failure: WebPageFailure): Settled {
+export function settled(upgrade: Upgrade, url: string, why: Why): Settled {
   const site = siteOf(url)
   if (site === null || site !== siteOf(upgrade.tried)) return 'unrelated'
-  return (failure === 'unreachable' || failure === 'slow') && url.startsWith('https:') ? 'fallback' : 'done'
+  return ['unreachable', 'refused', 'broken', 'slow'].includes(why) && url.startsWith('https:') ? 'fallback' : 'done'
 }

@@ -1,4 +1,4 @@
-import type { NotArrived } from './heard'
+import type { Load } from '../../crate/src/api'
 
 export const OUT_OF_THE_WAY = 20_000
 const BLANK_WAITS = 3000
@@ -69,7 +69,7 @@ export type PlaceEvent =
   | { to: 'show'; room: Room; still: boolean }
   | { to: 'lend'; room: Room }
   | { to: 'still'; on: boolean }
-  | { to: 'unlend' | 'rouse' | 'hide' | 'forget' | 'open' | 'over' | 'drew' | 'pictured' | 'late' | 'landed' }
+  | { to: 'unlend' | 'rouse' | 'hide' | 'forget' | 'open' | 'over' | 'bare' | 'drew' | 'pictured' | 'late' | 'landed' }
   | { to: 'send'; as: Placement }
 export const NOTHING: Over = { cut: null, shaded: null, dimmed: false, frame: null }
 export const NOWHERE: Place = {
@@ -103,6 +103,8 @@ export function placed(place: Place, event: PlaceEvent): Place {
       return { ...place, lent: true, room: room ?? event.room }
     case 'rouse':
       return place.stand === 'out' ? { ...place, stand: 'coming' } : place
+    case 'bare':
+      return light === 'none' ? place : { ...place, light: 'opening' }
     case 'drew':
       return light === 'opening' || light === 'waking' ? { ...place, light: 'lit' } : place
     case 'pictured':
@@ -112,6 +114,7 @@ export function placed(place: Place, event: PlaceEvent): Place {
     case 'send':
       return { ...place, sent: event.as }
     case 'landed':
+      if (light === 'opening') return { ...place, landed: sent }
       return { ...place, landed: sent, light: !sent?.visible ? 'dark' : light === 'dark' ? 'waking' : light }
     case 'unlend':
     case 'hide':
@@ -122,7 +125,7 @@ export function placed(place: Place, event: PlaceEvent): Place {
   }
 }
 export function lateAfter({ stand, light, veil }: Place): number | null {
-  if (light === 'opening' || light === 'waking') return BLANK_WAITS
+  if (light === 'waking') return BLANK_WAITS
   return light === 'lit' && stand === 'in' && veil === 'stands' ? COVERED_RESTS : null
 }
 export function awayFrom(pane: Rect): Placement {
@@ -149,7 +152,7 @@ export function placementOf(
   layering: Layering,
 ): Placement | null {
   const { room, stand, light, veil, sent } = place
-  if (!room || !hasDrawn(place)) return null
+  if (!room || (!hasDrawn(place) && !sent)) return null
   if (sent && holds(place, later)) return { ...sent, takes: false }
   const { pane, frame, corner } = room
   const here = stand === 'in'
@@ -166,52 +169,51 @@ export function watchOf({ room, stand, light, veil }: Place, still: boolean): Wa
   if (stand !== 'in' || still) return 'none'
   return veil !== 'no' ? 'half' : room?.shaded ? 'sharp' : 'none'
 }
+export type Lost = Extract<Load, { at: 'failed' | 'crashed' }>
 interface Up {
-  loading: boolean
+  load: Load
   going: string | null
 }
 export type Life =
-  | { at: 'none'; again: boolean }
-  | ({ at: 'opening'; again: boolean; url: string | null } & Up)
+  | { at: 'none' }
+  | ({ at: 'opening'; url: string | null } & Up)
   | ({ at: 'live'; store: string | null; frozen: boolean } & Up)
-  | { at: 'refused' }
-  | { at: 'over'; failure: NotArrived | null }
+  | { at: 'over'; load: Lost }
 export type LifeEvent =
   | { to: 'open'; url: string | null }
   | { to: 'opened'; store: string | null }
   | { to: 'failed' | 'close' | 'again' }
-  | { to: 'over'; failure: NotArrived | null }
+  | { to: 'over'; load: Lost }
   | { to: 'go'; url: string }
-  | { to: 'loading' | 'frozen'; on: boolean }
-export const NONE: Life = { at: 'none', again: false }
+  | { to: 'load'; load: Load }
+  | { to: 'frozen'; on: boolean }
+export const NONE: Life = { at: 'none' }
 export function next(life: Life, event: LifeEvent): Life {
   const up = life.at === 'opening' || life.at === 'live' ? life : null
   switch (event.to) {
-    case 'open': {
-      const again = life.at === 'none' && life.again
-      return up ?? { at: 'opening', again, url: event.url, loading: false, going: null }
-    }
+    case 'open':
+      return up ?? { at: 'opening', url: event.url, load: { at: 'waiting' }, going: null }
     case 'opened': {
       if (life.at !== 'opening') return life
-      const { loading, going } = life
-      return { at: 'live', store: event.store, frozen: false, loading, going }
+      const { load, going } = life
+      return { at: 'live', store: event.store, frozen: false, load, going }
     }
     case 'failed':
       if (life.at !== 'opening' && life.at !== 'none') return life
       if (life.at === 'opening' && life.going !== null) return NONE
-      return life.again ? { at: 'over', failure: null } : { at: 'refused' }
+      return { at: 'over', load: { at: 'failed', url: '', why: 'other' } }
     case 'over':
       if (life.at === 'opening' && life.going !== null) return NONE
-      return up ? { at: 'over', failure: event.failure } : life
+      return up ? { at: 'over', load: event.load } : life
     case 'close':
       return up ? NONE : life
     case 'again':
-      return life.at === 'over' ? { at: 'none', again: true } : life
+      return life.at === 'over' ? NONE : life
     case 'go':
       if (life.at === 'opening') return { ...life, going: event.url === life.url ? null : event.url }
       return up ? { ...up, going: null } : NONE
-    case 'loading':
-      return up ? { ...up, loading: event.on } : life
+    case 'load':
+      return up ? { ...up, load: event.load } : life
     case 'frozen':
       return life.at === 'live' ? { ...life, frozen: event.on } : life
   }

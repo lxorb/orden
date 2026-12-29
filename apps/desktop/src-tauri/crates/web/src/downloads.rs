@@ -302,6 +302,7 @@ fn heard(app: &AppHandle, page: &str, event: DownloadEvent<'_>) -> bool {
             let made = held(app).start(page, url.as_str(), destination, &folder);
             destination.clone_from(&made.path);
             say(app, &made);
+            crate::web_load::hears(app, page, crate::web_load::Heard::Saves);
         }
         DownloadEvent::Finished { url, path, success } => {
             ended(app, held(app).finish(url.as_str(), path.as_deref(), success));
