@@ -76,7 +76,7 @@
             </div>
           {/if}
           <div class="title">
-            <span>{title}</span>
+            <span class="orden-one-line">{title}</span>
           </div>
           {#each shown as one (one)}
             {@const value = valueText(live.value(row, one), live.today)}
@@ -159,9 +159,6 @@
   }
   .title span {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .prop {
     display: flex;

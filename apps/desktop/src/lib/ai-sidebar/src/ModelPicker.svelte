@@ -133,8 +133,8 @@
     title="Model and effort"
     onclick={() => (chat.popover = open ? null : 'model')}
   >
-    {#if model?.keeps}<span class="kept" title={said(model)}><Glyph node={Eye} /></span>{/if}
-    <span dir="auto"
+    {#if model?.keeps}<span class="kept orden-one-line" title={said(model)}><Glyph node={Eye} /></span>{/if}
+    <span class="orden-one-line" dir="auto"
       >{#if label.some(Boolean)}<Facts line parts={label} />{:else}Model{/if}</span
     >
     <Mark path={CARET} />
@@ -200,6 +200,7 @@
           >
             {#each levels as level (level)}
               <button
+                class="orden-one-line"
                 type="button"
                 role="radio"
                 class:on={level === head.effort}
@@ -259,11 +260,6 @@
     padding: 0 4px 0 var(--space-2);
     border-radius: var(--radius-sm);
     color: var(--muted-strong);
-  }
-  .chip span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   @media (hover: hover) {
     .chip:hover:not(:disabled) {
@@ -414,9 +410,6 @@
   .levels button {
     min-width: 0;
     padding: 3px 2px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     background: none;
     font-size: var(--text-xs);
   }

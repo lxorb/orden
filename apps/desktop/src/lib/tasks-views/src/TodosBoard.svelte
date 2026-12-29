@@ -150,7 +150,7 @@
           </ul>
         </section>
       {:else}
-        <div class="empty orden-nothing">
+        <div class="empty orden-nothing orden-quiet">
           <Mascot mood="proud" size={32} />
           <p>Nothing to do</p>
         </div>
@@ -286,10 +286,7 @@
     overflow: auto;
   }
   .empty {
-    margin: 0;
     padding: var(--space-5);
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
   .side {
     flex: none;

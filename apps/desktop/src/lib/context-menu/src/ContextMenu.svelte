@@ -356,7 +356,7 @@
         {#if item.icon}
           {#key item.keep ? item.icon : null}
             <svg
-              class="mark"
+              class="mark orden-stroked"
               viewBox="0 0 24 24"
               aria-hidden="true"
               style:color={item.tint}
@@ -368,9 +368,11 @@
             </svg>
           {/key}
         {:else if item.dot}
-          <span class="mark spot" aria-hidden="true"><span class="dot" style:background={item.dot}></span></span>
+          <span class="mark spot orden-stroked" aria-hidden="true"
+            ><span class="dot" style:background={item.dot}></span></span
+          >
         {:else if marked}
-          <span class="mark" aria-hidden="true"></span>
+          <span class="mark orden-stroked" aria-hidden="true"></span>
         {/if}
         {#if item.icon && item.dot}<span class="dot" style:background={item.dot} aria-hidden="true"></span>{/if}
         {#if item.detail}
@@ -382,7 +384,7 @@
         {#if item.hint && !viewport.touch}<Caps shown={item.hint} />{/if}
         {#if item.more}
           <span class="more" data-more aria-hidden="true">
-            <svg viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" /></svg>
+            <svg class="orden-stroked" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" /></svg>
           </span>
         {/if}
       </button>
@@ -487,11 +489,7 @@
   .more svg {
     width: var(--icon-sm);
     height: var(--icon-sm);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .mark {
     flex: none;
@@ -499,11 +497,7 @@
     height: var(--icon-md);
     margin-inline-end: var(--space-2);
     color: var(--muted);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.75;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .tick {
     flex: none;

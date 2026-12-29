@@ -321,7 +321,7 @@
         <svg class="orden-mirror" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" /></svg>
       </BackButton>
 
-      <h2>{headOf(settings.section)}</h2>
+      <h2 class="orden-one-line">{headOf(settings.section)}</h2>
     </header>
   {/if}
 
@@ -356,7 +356,7 @@
                   class:is-on={!stacked && !wanted && settings.section === item.id}
                   onclick={() => go(item.id)}
                 >
-                  <svg class="glyph orden-row-mark" viewBox="0 0 16 16"><path d={ICONS[item.id]} /></svg>
+                  <svg class="glyph orden-row-mark orden-stroked" viewBox="0 0 16 16"><path d={ICONS[item.id]} /></svg>
                   <span class="orden-row-label">{item.label}</span>
                   {#if stacked}
                     <svg class="chevron orden-mirror" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
@@ -967,11 +967,7 @@
     color: var(--accent);
   }
   .item .glyph {
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.3;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .item .orden-row-label {
     white-space: normal;
@@ -1484,9 +1480,6 @@
     font-size: var(--touch-text);
     font-weight: var(--weight-strong);
     color: var(--text-strong);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .sheet.phone nav {
     padding: var(--space-3) var(--space-4) calc(var(--space-5) + var(--touch-bottom));

@@ -34,7 +34,7 @@
 <BottomSheet source="app" open={colouring !== null} label="Colour" onclose={() => (asks.colour = null)} lands>
   {#if colouring}
     <div class="ask" data-track-colour>
-      <h2 class="title">Colour</h2>
+      <h2 class="orden-title">Colour</h2>
       <p class="what">{colouring.name}</p>
       <Swatches
         options={swatches}
@@ -53,7 +53,7 @@
   {#if aiming && asks.goal}
     {@const had = time.goalFor(aiming.id, asks.goal.per) !== null}
     <div class="ask" data-track-goal={asks.goal.per}>
-      <h2 class="title">{GOALS.find((one) => one.per === asks.goal?.per)?.label}</h2>
+      <h2 class="orden-title">{GOALS.find((one) => one.per === asks.goal?.per)?.label}</h2>
       <p class="what">{aiming.name}</p>
       <div class="wheels">
         <Wheel label="Hours" words={hours} at={hour} onpick={(at: number) => (hour = at)} />
@@ -82,12 +82,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-  }
-  .title {
-    margin: 0;
-    color: var(--text-strong);
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
   }
   .what {
     margin: calc(-1 * var(--space-2)) 0 0;

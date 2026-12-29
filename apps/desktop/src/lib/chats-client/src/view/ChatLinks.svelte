@@ -35,7 +35,7 @@
     <button type="button" class="orden-row" onclick={() => open(hit)}>
       <FileMark mark="chat" path={store().entry(hit.chat)?.path ?? undefined} />
       <span class="orden-row-label">{firstLine(hit.message.body)}</span>
-      <span class="where">#{store().entry(hit.chat)?.name ?? ''}</span>
+      <span class="where orden-one-line">#{store().entry(hit.chat)?.name ?? ''}</span>
     </button>
   {/each}
 {/if}
@@ -44,10 +44,7 @@
   .where {
     min-width: 0;
     flex: 0 1 auto;
-    overflow: hidden;
     color: var(--muted);
     font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

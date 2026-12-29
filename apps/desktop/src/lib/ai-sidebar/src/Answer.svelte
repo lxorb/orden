@@ -183,11 +183,7 @@
     width: 13px;
     height: 13px;
     flex: none;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.3;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .words :global(.picture-held) {
     display: inline-flex;
@@ -201,11 +197,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     vertical-align: middle;
-  }
-  .words :global(.picture-held span) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   @media (hover: hover) {
     .words :global(:is(.code-copy, .picture-held):hover) {

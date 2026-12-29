@@ -62,7 +62,7 @@
           aria-label="Done"
           onclick={() => tick(one)}
         ></button>
-        <button class="words" onclick={() => void runCommand('views.todos')}>{one.text}</button>
+        <button class="words orden-one-line" onclick={() => void runCommand('views.todos')}>{one.text}</button>
         {#if when(one)}
           <span class="when">{when(one)}</span>
         {/if}
@@ -134,15 +134,12 @@
   .words {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
     padding: 0;
     border: 0;
     background: none;
     color: var(--text);
     font: inherit;
     text-align: start;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     cursor: pointer;
   }
   .task.done .words {

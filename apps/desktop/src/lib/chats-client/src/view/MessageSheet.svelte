@@ -52,7 +52,7 @@
   {#if message}
     <p class="said">
       <strong>{page.nameOf(message.author)}</strong>
-      <span>{firstLine(message.body)}</span>
+      <span class="orden-one-line">{firstLine(message.body)}</span>
     </p>
     {#if page.canPost}
       <div class="quick" role="group" aria-label="React" data-message-reactions bind:clientWidth={across}>
@@ -100,9 +100,6 @@
   }
   .said span {
     min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .quick {
     display: flex;

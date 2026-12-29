@@ -41,12 +41,12 @@
             onclick={() => (chosenId = tile.id)}
             ondblclick={() => go(tile)}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
+            <svg class="orden-stroked" viewBox="0 0 24 24" aria-hidden="true">
               {#each tile.icon as [tag, attrs], index (index)}
                 <svelte:element this={tag} {...attrs} />
               {/each}
             </svg>
-            <span class="name">{tile.name}</span>
+            <span class="name orden-one-line">{tile.name}</span>
           </button>
         {/each}
       </div>
@@ -101,18 +101,11 @@
   .tile svg {
     width: var(--icon-lg);
     height: var(--icon-lg);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     color: var(--muted-strong);
   }
   .tile .name {
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .tile:hover:not(:disabled) {
     background: var(--surface-hover);

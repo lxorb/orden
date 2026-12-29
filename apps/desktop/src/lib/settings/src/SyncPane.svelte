@@ -25,7 +25,7 @@
   <div class="card" transition:fade={{ duration: dur(130) }}>
     {#each asking.held as note (note.id)}
       <button class="orden-action held" onclick={() => void asking.revisit(note)}>
-        <span class="name">{shownName(note.name)}</span>
+        <span class="name orden-one-line">{shownName(note.name)}</span>
         <span class="hint">{when(note.theirs.at, 'short')}</span>
       </button>
     {/each}
@@ -37,7 +37,7 @@
 
   <div class="card" transition:fade={{ duration: dur(130) }}>
     <button class="orden-action held" disabled={removing} onclick={() => void removeCopies()}>
-      <span class="name">Remove from sync</span>
+      <span class="name orden-one-line">Remove from sync</span>
       <span class="hint">{localNumber(copies.count)}</span>
     </button>
   </div>
@@ -47,9 +47,6 @@
   .held .name {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .held {
     gap: var(--space-3);

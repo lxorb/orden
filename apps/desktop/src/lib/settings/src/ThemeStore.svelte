@@ -77,7 +77,7 @@
       <header role="presentation">
         {#if store.chosen}
           <BackButton />
-          <p class="title">{store.chosen.name}</p>
+          <p class="title orden-one-line">{store.chosen.name}</p>
         {:else}
           <input
             class="orden-field is-filled"
@@ -135,8 +135,8 @@
 
                 <div class="label">
                   <span class="who">
-                    <span class="name">{one.name}</span>
-                    <span class="by"><Facts line parts={[one.author, mood]} /></span>
+                    <span class="name orden-one-line">{one.name}</span>
+                    <span class="by orden-one-line"><Facts line parts={[one.author, mood]} /></span>
                   </span>
                   {@render mark(one)}
                 </div>
@@ -144,7 +144,7 @@
             {/each}
           </div>
         {:else}
-          <p class="note">{store.error ?? 'Nothing matches.'}</p>
+          <p class="note orden-quiet">{store.error ?? 'Nothing matches.'}</p>
         {/if}
       </div>
     </div>
@@ -226,11 +226,11 @@
       </div>
 
       {#if store.error}
-        <p class="note bad">{store.error}</p>
+        <p class="note bad orden-quiet">{store.error}</p>
       {/if}
 
       {#if store.refused.id === one.id && store.refused.notes.length}
-        <p class="note">
+        <p class="note orden-quiet">
           {store.refused.notes.length === 1
             ? '1 thing in this theme was left out.'
             : `${store.refused.notes.length} things in this theme were left out.`}
@@ -265,13 +265,6 @@
   .sort {
     flex: none;
     width: 8.5rem;
-  }
-  .title,
-  .name,
-  .by {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .title {
     flex: 1;
@@ -442,11 +435,6 @@
     display: flex;
     gap: var(--space-2);
     margin-top: var(--space-1);
-  }
-  .note {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
   }
   .note.bad {
     color: var(--danger);

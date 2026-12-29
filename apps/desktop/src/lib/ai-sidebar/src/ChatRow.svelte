@@ -54,7 +54,7 @@
         >{#if logo}<Icon icon={logo} />{/if}</span
       >
       {#if unread}<UnreadDot />{/if}
-      <span class="title" dir="auto">{head.title || 'Untitled'}</span>
+      <span class="title orden-one-line" dir="auto">{head.title || 'Untitled'}</span>
       {#if head.pinned}
         <Mark path={PIN} size="var(--icon-sm)" />
       {/if}
@@ -146,9 +146,6 @@
   .title {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .title + :global(svg) {
     color: var(--muted);

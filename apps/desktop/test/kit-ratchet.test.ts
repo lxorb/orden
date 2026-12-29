@@ -39,6 +39,11 @@ const DRAWN: [Rule, string, string][] = [
   ['hand-made', '<div role="radio"></div>', '<div role="radiogroup"></div>'],
   ['kit-restyle', styled('.list :global(.orden-row) { height: 40px; }'), styled('.list { height: 40px; }')],
   ['kit-name', styled('.card { background: var(--surface); }'), styled('.card { flex: 1; }')],
+  [
+    'kit-copy',
+    styled('p { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }'),
+    styled('p { white-space: nowrap; min-width: 0; overflow: hidden; }', '<p class="orden-one-line">x</p>'),
+  ],
   ['copy', '<Tool label="Copy" path={COPY} onpress={go} />', '<CopyButton copy={words} />'],
   [
     'copy',

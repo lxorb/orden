@@ -347,7 +347,7 @@
   </div>
 
   {#if refused}
-    <p class="refused" role="alert">{refused}</p>
+    <p class="orden-wrong" role="alert">{refused}</p>
   {/if}
 
   {#if !bare}
@@ -585,11 +585,6 @@
     top: calc(50% - var(--box) * 0.36);
     width: calc(var(--box) * 0.3);
     height: calc(var(--box) * 0.55);
-  }
-  .refused {
-    margin: 0;
-    color: var(--danger);
-    font-size: var(--text-sm);
   }
   .foot {
     align-items: center;

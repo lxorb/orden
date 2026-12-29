@@ -112,7 +112,7 @@
     <TaskRows said={block.notice.text} />
   {:else if block.kind === 'notice'}
     <p
-      class="notice"
+      class="notice orden-quiet"
       class:wrong={block.notice.code === 'error'}
       class:model={block.notice.code === 'model'}
       class:said={block.notice.code === 'command'}
@@ -174,7 +174,7 @@
   {#if cited.length}
     <div class="sources">
       {#each cited as one (one.path)}
-        <button class="source" title={shownPath(one.path)} onclick={(event) => void openAt(one, event)}
+        <button class="source orden-one-line" title={shownPath(one.path)} onclick={(event) => void openAt(one, event)}
           >{one.name}</button
         >
       {/each}
@@ -225,9 +225,6 @@
     gap: var(--space-2);
   }
   .notice {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
   .notice.model {
@@ -263,9 +260,6 @@
     background: var(--ink-wash);
     color: var(--muted-strong);
     font-size: var(--text-xs);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     transition:
       border-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);

@@ -36,7 +36,7 @@
             onclick={() => onpick(tab.id)}
           >
             <span class="mark">
-              <svg viewBox="0 0 13 13" aria-hidden="true"><path d={tab.mark} /></svg>
+              <svg class="orden-stroked" viewBox="0 0 13 13" aria-hidden="true"><path d={tab.mark} /></svg>
               {#if tab.dot}<span class="dot" aria-hidden="true"></span>{/if}
             </span>
             <span class="label orden-one-line">{tab.label}</span>
@@ -102,11 +102,7 @@
   .mark svg {
     width: var(--touch-icon);
     height: var(--touch-icon);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.1;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .dot {
     position: absolute;

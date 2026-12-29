@@ -58,7 +58,7 @@
   {#if shown.lost}
     <span class="missing">The paper could not be read</span>
   {/if}
-  <span class="name"><FileMark mark="pdf" /><span>{name}</span></span>
+  <span class="name"><FileMark mark="pdf" /><span class="orden-one-line">{name}</span></span>
 </div>
 
 <style>
@@ -111,10 +111,5 @@
     background: color-mix(in srgb, var(--surface) 92%, transparent);
     color: var(--text-strong);
     font: var(--text-sm) / 1.2 var(--font-ui);
-  }
-  .name span:last-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

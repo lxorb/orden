@@ -15,6 +15,7 @@ export const RULES = {
   'hand-made': 'a control or widget drawn by hand: use the kit part or wear its kit class',
   'kit-restyle': 'a selector restyles a kit class outside the kit',
   'kit-name': 'a local class named after a kit part draws its own look',
+  'kit-copy': 'a rule writes out what a class of base.css says: wear the class',
   copy: 'a copy button drawn by hand: use CopyButton, whose tick says that the words were copied',
   icon: 'an own icon: use Glyph or Icon from the kit',
   server: 'a raw value in a server page or email: use the tokens of the web kit',
@@ -195,6 +196,10 @@ function rules(css: string): { selector: string; body: string; at: number; bodyA
     }
   })
 }
+const said = (body: string): string[] => declarations(body, 0).map((one) => `${one.property}: ${one.value}`)
+const WORN = rules(masked(readFileSync(join(ROOT, 'packages/themes/src/base.css'), 'utf8'), /\/\*[\s\S]*?\*\//g))
+  .filter((one) => /^\.orden-(one-line|quiet|stroked|title|wrong|acts|plain-list)$/.test(one.selector))
+  .map((one) => ({ name: one.selector, all: said(one.body) }))
 function templates(text: string): { at: number; body: string }[] {
   const source = ts.createSourceFile('scanned.ts', text, ts.ScriptTarget.Latest)
   const out: { at: number; body: string }[] = []
@@ -337,11 +342,15 @@ export function scanText(path: string, text: string): Hit[] {
       if (!region.inline && !kit) {
         if (/\.orden-[a-z]/.test(rule.selector)) add('kit-restyle', at, rule.selector)
       }
-      const said = declarations(rule.body, region.at + rule.bodyAt)
-      if (!region.inline && !kit && KIT_KIND.test(rule.selector) && said.some((one) => DRAWING.test(one.property))) {
+      const drawn = declarations(rule.body, region.at + rule.bodyAt)
+      if (!region.inline && !kit && KIT_KIND.test(rule.selector) && drawn.some((one) => DRAWING.test(one.property))) {
         add('kit-name', at, rule.selector)
       }
-      for (const one of said) {
+      const all = new Set(region.inline ? [] : said(rule.body))
+      for (const worn of WORN) {
+        if (worn.all.every((one) => all.has(one))) add('kit-copy', at, `${rule.selector} is ${worn.name}`)
+      }
+      for (const one of drawn) {
         for (const found of checkDeclaration(one.property, one.value)) add(found.rule, one.at, found.what)
       }
     }

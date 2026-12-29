@@ -30,8 +30,8 @@
       onclick={() => onpick(index)}
     >
       {#if row.mark}<MentionMark kind={row.mark} />{/if}
-      <span class="label" dir="auto">{row.label}</span>
-      {#if row.hint}<span class="hint">{row.hint}</span>{/if}
+      <span class="label orden-one-line" dir="auto">{row.label}</span>
+      {#if row.hint}<span class="hint orden-one-line">{row.hint}</span>{/if}
     </button>
   {/each}
 </div>
@@ -71,9 +71,6 @@
   .label,
   .hint {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .hint {
     flex: 1;

@@ -74,7 +74,7 @@ describe('an answer, drawn as a note is', () => {
     const held = answerHtml(`![a cat](${address})`)
     expect(held).not.toContain('<img')
     expect(held).toContain('class="picture-held" data-picture="https://e.com/c.png?w=1&amp;h=2"')
-    expect(held).toContain('<span>a cat</span>')
+    expect(held).toContain('<span class="orden-one-line">a cat</span>')
     const shown = answerHtml(`![a cat](${address})`, { shown: new Set([address]) })
     expect(shown).toContain('<img src="https://e.com/c.png?w=1&amp;h=2" alt="a cat">')
   })

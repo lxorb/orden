@@ -47,11 +47,11 @@
 
 <Sheet source="pass" open={asked !== null} title="History" onclose={ui.close}>
   {#if !found}
-    <p class="quiet">Reading…</p>
+    <p class="quiet orden-quiet">Reading…</p>
   {:else if found.wrong}
-    <p class="quiet" role="alert">{found.wrong}</p>
+    <p class="quiet orden-quiet" role="alert">{found.wrong}</p>
   {:else if found.versions.length === 0}
-    <p class="quiet">No older versions</p>
+    <p class="quiet orden-quiet">No older versions</p>
   {:else}
     <div class="pass-stack">
       {#each found.versions as version (version.rev)}
@@ -82,10 +82,7 @@
     color: var(--muted);
   }
   .quiet {
-    margin: 0;
     padding: var(--space-4);
-    color: var(--muted);
-    font-size: var(--text-sm);
     text-align: center;
   }
 </style>

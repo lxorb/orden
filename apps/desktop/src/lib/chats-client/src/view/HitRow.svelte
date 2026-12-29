@@ -20,7 +20,10 @@
   <button type="button" class="orden-row hit" aria-label={`${who}: ${line}`} onclick={onopen}>
     <Avatar face={faceOf(author, [], space)} size={32} />
     <span class="words">
-      <span class="top"><strong>{who}</strong><span class="where">{entry?.name ?? ''}</span></span>
+      <span class="top"
+        ><strong class="orden-one-line">{who}</strong><span class="where orden-one-line">{entry?.name ?? ''}</span
+        ></span
+      >
       <span class="line">{line}</span>
     </span>
   </button>
@@ -51,20 +54,14 @@
     gap: var(--space-2);
   }
   strong {
-    overflow: hidden;
     color: var(--text-strong);
     font-weight: var(--weight-strong);
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .where {
     flex: none;
     max-width: 50%;
-    overflow: hidden;
     color: var(--muted);
     font-size: var(--text-sm);
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .line {
     display: -webkit-box;

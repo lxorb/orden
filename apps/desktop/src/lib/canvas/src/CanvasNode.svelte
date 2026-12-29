@@ -328,14 +328,14 @@
       <video class="picture film" src={fileUrl(node.file, canvasPath, root)} controls preload="metadata"></video>
     {:else if shown === 'sound'}
       <div class="card sound">
-        <span class="url">{node.file}</span>
+        <span class="url orden-one-line">{node.file}</span>
         <audio src={fileUrl(node.file, canvasPath, root)} controls preload="metadata"></audio>
       </div>
     {:else if shown === 'pdf'}
       <CanvasPdf file={node.file} page={pageOfFile(node)} note={canvasPath} {root} box={node} {scale} {seen} />
     {:else if shown === 'file'}
       <div class="card link">
-        <span class="url">{node.file}</span>
+        <span class="url orden-one-line">{node.file}</span>
       </div>
     {:else if html}
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- the note this card names, through the same renderer the reading view uses -->
@@ -345,8 +345,8 @@
     {/if}
   {:else if node.type === 'link'}
     <div class="card link">
-      <span class="host">{host}</span>
-      <span class="url">{node.url}</span>
+      <span class="host orden-one-line">{host}</span>
+      <span class="url orden-one-line">{node.url}</span>
     </div>
   {:else if node.type === 'shape'}
     <svg
@@ -638,17 +638,11 @@
     font-family: var(--font-ui);
     font-size: var(--text-base);
     font-weight: var(--weight-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .url {
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .missing {
     display: flex;

@@ -57,7 +57,7 @@ function pictures(html: string, from: Into, shown: ReadonlySet<string>): string 
     const alt = /\balt="([^"]*)"/.exec(attributes)?.[1] ?? ''
     return (
       `<button type="button" class="picture-held" data-picture="${written}" title="${written}">` +
-      `<svg viewBox="0 0 13 13"><path d="${PICTURE_PATH}"/></svg><span>${alt || escapeAll(host || src)}</span></button>`
+      `<svg class="orden-stroked" viewBox="0 0 13 13"><path d="${PICTURE_PATH}"/></svg><span class="orden-one-line">${alt || escapeAll(host || src)}</span></button>`
     )
   })
 }

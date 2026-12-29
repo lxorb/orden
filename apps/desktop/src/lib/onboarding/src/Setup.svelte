@@ -131,11 +131,7 @@
   .setup :global(.o-done svg) {
     width: 16px;
     height: 16px;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 2.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .setup :global(.o-list) {
     width: 100%;

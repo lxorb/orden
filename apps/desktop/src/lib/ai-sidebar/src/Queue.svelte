@@ -58,7 +58,7 @@
       <Mark path="M1.9 6.5a4.6 4.6 0 1 0 9.2 0 4.6 4.6 0 1 0-9.2 0M6.5 4v2.7l1.7 1" size="13px" weight={1.3} />
       <span>{heading}</span>
     </p>
-    <ol>
+    <ol class="orden-plain-list">
       {#each queue as one, index (one.id)}
         {@const editing = chat.holding?.id === one.id ? chat.holding : null}
         <li
@@ -130,9 +130,6 @@
     align-items: flex-end;
     gap: var(--space-2);
     width: 100%;
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .queued {
     display: flex;

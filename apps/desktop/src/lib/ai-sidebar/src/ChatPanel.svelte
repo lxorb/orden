@@ -202,7 +202,7 @@
           {/if}
           {#if head?.kept && !listing && session === null}
             <button class="orden-glyph is-worded title" onclick={titleMenu} aria-haspopup="menu">
-              <span>{head.title || 'Untitled'}</span>
+              <span class="orden-one-line">{head.title || 'Untitled'}</span>
               <Mark path={CARET} />
             </button>
           {/if}
@@ -326,9 +326,6 @@
   }
   .title span {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .title > :global(svg) {
     color: var(--muted);

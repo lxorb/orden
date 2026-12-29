@@ -41,7 +41,7 @@
     {#key workspace.naming}
       <NameField naming={workspace.naming} value={here.name} taken={otherSpaces} bind:wrong />
     {/key}
-    <svg class="chevron" viewBox="0 0 13 13"><path d="M3.6 5.2 6.5 8.1l2.9-2.9" /></svg>
+    <svg class="chevron orden-stroked" viewBox="0 0 13 13"><path d="M3.6 5.2 6.5 8.1l2.9-2.9" /></svg>
   </div>
 {:else}
   <button
@@ -58,7 +58,7 @@
     {#if here && isShared(here.root)}
       <SharedMark />
     {/if}
-    <svg class="chevron" viewBox="0 0 13 13"><path d="M3.6 5.2 6.5 8.1l2.9-2.9" /></svg>
+    <svg class="chevron orden-stroked" viewBox="0 0 13 13"><path d="M3.6 5.2 6.5 8.1l2.9-2.9" /></svg>
   </button>
 {/if}
 
@@ -114,11 +114,7 @@
     width: var(--icon-md);
     height: var(--icon-md);
     color: var(--muted);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     transition: transform var(--dur-fast) var(--ease-out);
   }
   .name.open .chevron {

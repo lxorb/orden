@@ -141,7 +141,7 @@
         {#if lines && lines !== title}
           <p class="lines" dir="auto" data-share-lines>{lines}</p>
         {/if}
-        {#if count}<p class="count" data-share-count>{count}</p>{/if}
+        {#if count}<p class="orden-quiet" data-share-count>{count}</p>{/if}
       </div>
     </div>
 
@@ -161,14 +161,14 @@
             <span class="orden-initial"
               >{#if spaceMark}{@render spaceMark(one)}{:else}{initial(one.name)}{/if}</span
             >
-            <span class="name">{one.name}</span>
+            <span class="name orden-one-line">{one.name}</span>
           </button>
         {/each}
       </div>
     {/if}
 
     <h3 class="label">{placesLabel}</h3>
-    <ul class="places" role="tree" aria-label={placesLabel}>
+    <ul class="orden-plain-list" role="tree" aria-label={placesLabel}>
       {#each rows as row (row.place.id)}
         <li role="none">
           <button
@@ -197,7 +197,7 @@
       {/each}
     </ul>
 
-    {#if trouble}<p class="trouble" role="alert" data-share-trouble>{trouble}</p>{/if}
+    {#if trouble}<p class="orden-wrong" role="alert" data-share-trouble>{trouble}</p>{/if}
     <div class="acts orden-acts">
       <button type="button" class="orden-button is-quiet" onclick={cancelled} data-share-cancel>Cancel</button>
       <button type="submit" class="orden-button" disabled={busy || !place} aria-busy={busy} data-share-save
@@ -253,11 +253,6 @@
     line-clamp: 3;
     overflow: hidden;
   }
-  .count {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   .label {
     margin: var(--space-1) 0 0;
     color: var(--muted);
@@ -284,14 +279,6 @@
   }
   .name {
     min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .places {
-    list-style: none;
-    margin: 0;
-    padding: 0;
   }
   .row {
     min-height: var(--touch-target);
@@ -315,11 +302,6 @@
   .none {
     padding: var(--space-2) var(--row-pad);
     color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .trouble {
-    margin: 0;
-    color: var(--danger);
     font-size: var(--text-sm);
   }
   .acts {

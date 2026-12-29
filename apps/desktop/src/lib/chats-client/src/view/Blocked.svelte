@@ -14,7 +14,7 @@
 <div class="blocked" data-chat-blocked>
   {#each blocked as who (who)}
     <div class="person" data-blocked={who}>
-      <span class="name">{blockedName(who)}</span>
+      <span class="name orden-one-line">{blockedName(who)}</span>
       <button type="button" class="orden-button is-quiet" onclick={() => void unblock(who)}>Unblock</button>
     </div>
     {#if failed === who}
@@ -40,9 +40,6 @@
   }
   .name {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .none,
   .failed {

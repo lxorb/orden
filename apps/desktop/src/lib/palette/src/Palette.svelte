@@ -341,17 +341,20 @@
               use:middleOpens={(event) => opensTab(row) && pick(row, event)}
             >
               {#if row.kind === 'command' && row.command.checked}
-                <span class="mark tick">✓</span>
+                <span class="mark tick orden-stroked">✓</span>
               {:else if row.kind === 'tab'}
-                {#if tab}<TabMark {tab} />{:else}<span class="mark"></span>{/if}
+                {#if tab}<TabMark {tab} />{:else}<span class="mark orden-stroked"></span>{/if}
               {:else if row.file}
                 <FileMark mark={row.file} path={row.path} url={row.url} />
               {:else if setting}
-                <svg class="mark drawn" viewBox="0 0 16 16"><path d={setting.icon} /></svg>
+                <svg class="mark drawn orden-stroked" viewBox="0 0 16 16"><path d={setting.icon} /></svg>
               {:else if drawn}
-                <svg class="mark drawn" viewBox="0 0 13 13"><path d={drawn} /></svg>
+                <svg class="mark drawn orden-stroked" viewBox="0 0 13 13"><path d={drawn} /></svg>
               {:else}
-                <span class="mark" class:quiet style:color={colour ? `var(--canvas-${colour})` : undefined}
+                <span
+                  class="mark orden-stroked"
+                  class:quiet
+                  style:color={colour ? `var(--canvas-${colour})` : undefined}
                   ><Icon
                     icon={null}
                     fallback={row.kind === 'command' ? ChevronRight : row.kind === 'make' ? FilePlus : Server}
@@ -449,11 +452,7 @@
     width: var(--icon-md);
     height: var(--icon-md);
     flex: none;
-    stroke: currentColor;
     stroke-width: 1.6;
-    fill: none;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .quiet {
     opacity: 0.8;

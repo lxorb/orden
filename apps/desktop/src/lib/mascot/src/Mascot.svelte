@@ -57,6 +57,7 @@
   style:--loops={endless ? 'infinite' : 1}
 >
   <svg
+    class="orden-stroked"
     bind:this={place}
     viewBox="{-half} -50 {2 * half} 120"
     style:width="{half / 50}em"
@@ -85,11 +86,7 @@
   svg {
     height: 1.2em;
     overflow: visible;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     transform-origin: 50% 80%;
   }
   .mascot:not(.seen),

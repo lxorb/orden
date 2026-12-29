@@ -154,8 +154,8 @@
       <div class="room" {@attach long.follow} style:height="{long.heights.total}px">
         {#each long.drawn as { item: line, at, key, top } (key)}
           {#if line.kind === 'group'}
-            <h3 class="group" style:top="{top}px" style:height="{HEIGHTS.group}px">
-              <span class="group-name">{RANK_WORDS[line.rank]}</span>
+            <h3 class="group orden-quiet" style:top="{top}px" style:height="{HEIGHTS.group}px">
+              <span class="group-name orden-one-line">{RANK_WORDS[line.rank]}</span>
               <span class="group-count">{localNumber(line.count)}</span>
             </h3>
           {:else if line.kind === 'member'}
@@ -175,7 +175,7 @@
                 status={statusOf(line.member.who, line.member.presence)}
               />
               <span class="words">
-                <span class="name">{line.member.name}</span>
+                <span class="name orden-one-line">{line.member.name}</span>
               </span>
             </button>
           {/if}
@@ -285,17 +285,11 @@
     display: flex;
     align-items: flex-end;
     gap: var(--space-2);
-    margin: 0;
     padding: 0 var(--space-2) var(--space-1);
-    color: var(--muted);
-    font-size: var(--text-sm);
     font-weight: var(--weight-strong);
   }
   .group-name {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .group-count {
     flex: none;
@@ -326,9 +320,6 @@
   }
   .name {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .name {
     color: var(--text-strong);

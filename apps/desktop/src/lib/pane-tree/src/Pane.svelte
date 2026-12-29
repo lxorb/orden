@@ -638,11 +638,8 @@
   .spine .orden-row-label {
     display: block;
     max-height: 100%;
-    overflow: hidden;
     writing-mode: vertical-rl;
     text-orientation: mixed;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   @media (hover: hover) {
     .spine:hover {

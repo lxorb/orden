@@ -32,7 +32,7 @@
   <div class="watch">
     <span class="address orden-one-line" dir="ltr">{held?.url ?? ''}</span>
     {#if held?.parked}
-      <p class="quiet">Asleep</p>
+      <p class="quiet orden-quiet">Asleep</p>
     {:else if watching.picture}
       <img
         class="page"
@@ -44,7 +44,7 @@
         draggable="false"
       />
     {:else}
-      <p class="quiet">Loading…</p>
+      <p class="quiet orden-quiet">Loading…</p>
     {/if}
   </div>
   {#snippet foot()}
@@ -79,11 +79,8 @@
     opacity: 0.6;
   }
   .quiet {
-    margin: 0;
     padding: var(--space-4) 0;
-    color: var(--muted);
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
     text-align: center;
   }
 </style>

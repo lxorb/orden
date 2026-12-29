@@ -152,7 +152,7 @@
 {:else if editor === 'button'}
   <button
     type="button"
-    class="orden-chip press"
+    class="orden-chip press orden-one-line"
     disabled={!kit.writes(row)}
     onclick={(event) => {
       event.stopPropagation()
@@ -187,9 +187,6 @@
     padding: 0 var(--space-2);
     line-height: 1.6;
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .chips {
     display: flex;

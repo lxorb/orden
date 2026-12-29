@@ -287,11 +287,6 @@ html:root[data-theme='light'] {
   box-sizing: border-box;
   padding-block: clamp(8px, 1.2vw, 16px);
 }
-.apks {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .apk {
   display: flex;
   align-items: center;

@@ -183,9 +183,11 @@
         <Glyph name="quote" />
         {#if quoted}
           <strong>{page.nameOf(quoted.author)}</strong>
-          <span>{quoted.deleted ? 'Deleted' : firstLine(quoted.body) || (quoted.files[0]?.name ?? '')}</span>
+          <span class="orden-one-line"
+            >{quoted.deleted ? 'Deleted' : firstLine(quoted.body) || (quoted.files[0]?.name ?? '')}</span
+          >
         {:else}
-          <span>…</span>
+          <span class="orden-one-line">…</span>
         {/if}
       </button>
     {/if}
@@ -239,7 +241,7 @@
           use:tip={() => file.name}
         >
           <Glyph name="file" />
-          <span class="file-name">{file.name}</span>
+          <span class="file-name orden-one-line">{file.name}</span>
           <span class="file-size">{readableSize(file.size)}</span>
         </a>
       {/each}
@@ -425,11 +427,6 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .quoted span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .quoted strong {
     flex: none;
     color: var(--muted-strong);
@@ -520,9 +517,6 @@
   .file-name {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .file-size {
     color: var(--muted);

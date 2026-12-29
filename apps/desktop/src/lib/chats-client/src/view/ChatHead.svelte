@@ -70,13 +70,13 @@
 
 <header class="head" class:tight bind:clientWidth={wide}>
   <span class="mark"><ChatMark path={page.entry?.path} /></span>
-  <h2 class="name">{page.entry?.name ?? named ?? ''}</h2>
+  <h2 class="name orden-one-line">{page.entry?.name ?? named ?? ''}</h2>
   {#if tight}
     <span class="grow"></span>
   {:else if writing}
     <!-- svelte-ignore a11y_autofocus -->
     <input
-      class="topic-field"
+      class="topic-field orden-one-line"
       bind:value={topic}
       maxlength={LONGEST_TOPIC}
       aria-label="Topic"
@@ -95,7 +95,7 @@
   {:else}
     <button
       type="button"
-      class="topic orden-button is-quiet"
+      class="topic orden-button is-quiet orden-one-line"
       class:empty={!meta.topic}
       disabled={!canTopic}
       onclick={startTopic}>{meta.topic || (canTopic ? 'Topic' : '')}</button
@@ -159,7 +159,7 @@
           }}
         >
           <strong>{page.nameOf(one.author)}</strong>
-          <span>{firstLine(one.body) || '…'}</span>
+          <span class="orden-one-line">{firstLine(one.body) || '…'}</span>
         </button>
       {:else}
         <div class="none">
@@ -200,13 +200,10 @@
   }
   .name {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
     margin: 0;
     color: var(--text-strong);
     font-size: var(--text-base);
     font-weight: var(--weight-strong);
-    white-space: nowrap;
   }
   .topic,
   .topic-field {
@@ -214,9 +211,6 @@
     max-width: 50%;
     flex: 0 1 auto;
     font-size: var(--text-sm);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .topic,
   .people {
@@ -285,9 +279,6 @@
     text-align: start;
   }
   .pin span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--muted-strong);
   }
   .none {

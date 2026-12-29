@@ -31,7 +31,9 @@
     aria-label={sort.direction === 'ASC' ? 'Ascending' : 'Descending'}
     onclick={() => turn(direction(sort))}
   >
-    <svg viewBox="0 0 13 13" class:down={sort.direction === 'DESC'}><path d="M6.5 10.5v-8M3.5 5.5l3-3 3 3" /></svg>
+    <svg class="orden-stroked" viewBox="0 0 13 13" class:down={sort.direction === 'DESC'}
+      ><path d="M6.5 10.5v-8M3.5 5.5l3-3 3 3" /></svg
+    >
   </button>
 {/snippet}
 
@@ -97,11 +99,7 @@
     min-width: 0;
   }
   svg {
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     transition: transform var(--dur-base) var(--ease-out);
   }
   svg.down {

@@ -30,7 +30,7 @@
         onclick={() => (picked = one.id)}
       >
         <span class="o-ico" class:dots={one.id === 'other'}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[one.id]} /></svg>
+          <svg class="orden-stroked" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[one.id]} /></svg>
         </span>
         <span>{one.name}</span>
         <svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
@@ -43,11 +43,7 @@
   .o-ico svg {
     width: 17px;
     height: 17px;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .dots svg {
     stroke-width: 3.4;

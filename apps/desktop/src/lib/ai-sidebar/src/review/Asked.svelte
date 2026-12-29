@@ -29,7 +29,7 @@
 {#if shown && counted}
   <div class="asked">
     <div class="head">
-      <span class="name">{shownPath(shown.path)}</span>
+      <span class="name orden-one-line">{shownPath(shown.path)}</span>
       <Tally added={counted.added} removed={counted.removed} />
     </div>
     <div class="diff">
@@ -56,9 +56,6 @@
   .name {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .diff {
     max-height: 14rem;

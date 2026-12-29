@@ -76,7 +76,7 @@
       <input class="orden-field is-value" {...secret('New PIN', 'off')} inputmode="numeric" bind:value={pin} />
       <button class="orden-chip" type="submit" disabled={doing.busy || pin === ''}>Use PIN</button>
     </form>
-    <p class="hint">
+    <p class="hint orden-quiet">
       A PIN keeps out someone at this device. It does not stop a program running as you, which could read the seal and
       try every PIN.
     </p>
@@ -105,7 +105,7 @@
       <span class="name">It encrypts everything in Pass.</span>
       <button class="orden-chip" type="button" onclick={() => (changing = true)}>Change Pass password</button>
     </div>
-    <p class="hint" data-old-secrets>
+    <p class="hint orden-quiet" data-old-secrets>
       The keys inside Pass stay the same, so the old password still opens a copy of Pass somebody kept from before.
     </p>
   {/if}
@@ -135,16 +135,13 @@
       <span class="name">A new key stops the old one from opening Pass here.</span>
       <button class="orden-chip" type="button" onclick={() => (askingRecovery = true)}>New recovery key</button>
     </div>
-    <p class="hint">The old key still opens a copy of Pass somebody kept from before.</p>
+    <p class="hint orden-quiet">The old key still opens a copy of Pass somebody kept from before.</p>
   {/if}
 </div>
 
 <style>
   .hint {
-    margin: 0;
     padding: 0 var(--space-3) var(--space-2);
-    font-size: var(--text-sm);
-    color: var(--muted);
   }
   .orden-section {
     margin: var(--space-3) 0 0;

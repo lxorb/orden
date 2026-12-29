@@ -218,7 +218,7 @@
             onpointermove={() => theme.offers(choice) && picking.point('scheme', choice)}
             onclick={() => picking.keepScheme(choice)}
           >
-            <svg viewBox="0 0 14 14" aria-hidden="true">
+            <svg class="orden-stroked" viewBox="0 0 14 14" aria-hidden="true">
               {#if choice === 'system'}
                 <circle cx="7" cy="7" r="5.2" /><path class="half" d="M7 1.8a5.2 5.2 0 0 1 0 10.4z" />
               {:else if choice === 'dark'}
@@ -270,7 +270,7 @@
             sides={tokens === null ? [] : sidesOf(one)}
             pictured={one.pictured === true}
           />
-          <span class="name">{one.name}</span>
+          <span class="name orden-one-line">{one.name}</span>
         </button>
       {/each}
 
@@ -291,7 +291,7 @@
         <span class="more">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
         </span>
-        <span class="name">Browse</span>
+        <span class="name orden-one-line">Browse</span>
       </button>
     </div>
 
@@ -385,11 +385,7 @@
   .modes svg {
     width: var(--icon-md);
     height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .modes .half {
     fill: currentColor;
@@ -448,9 +444,6 @@
   .name {
     padding: 0 2px;
     font-size: var(--text-sm);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .card.kept .name {
     color: var(--text-strong);

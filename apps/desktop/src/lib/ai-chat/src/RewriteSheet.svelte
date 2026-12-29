@@ -68,7 +68,7 @@
   {/if}
 
   {#if answer}
-    <div class="answers">
+    <div class="answers orden-acts">
       <button class="orden-button is-quiet" onclick={() => rewriting.close()}>Discard</button>
       <button class="orden-button" disabled={now?.is !== 'whole'} onclick={() => rewriting.accept()}> Replace </button>
     </div>
@@ -123,10 +123,7 @@
     color: var(--danger);
   }
   .answers {
-    display: flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-2);
     padding: 0 var(--space-2);
   }
 </style>

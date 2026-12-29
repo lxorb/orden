@@ -4,7 +4,7 @@
   const { icon, size = 'sm' }: { icon: IconNode; size?: 'sm' | 'md' } = $props()
 </script>
 
-<svg class={size} viewBox="0 0 24 24" aria-hidden="true">
+<svg class="{size} orden-stroked" viewBox="0 0 24 24" aria-hidden="true">
   {#each icon as [tag, attrs], index (index)}
     <svelte:element this={tag} {...attrs} />
   {/each}
@@ -13,11 +13,7 @@
 <style>
   svg {
     flex: none;
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.9;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .sm {
     width: var(--icon-sm);

@@ -156,7 +156,7 @@
 <div bind:this={panel} class="find" data-search={warm?.said}>
   <div class="row">
     <div class="box">
-      <svg class="orden-field-mark mag" viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
+      <svg class="orden-field-mark mag orden-stroked" viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
 
       <!-- svelte-ignore a11y_autofocus -->
       <input
@@ -201,7 +201,7 @@
             onclick={() => workspace.bookmarks.toggle(searchMark)}
             transition:fly={{ x: 6, duration: dur(130), easing: cubicOut }}
           >
-            <svg viewBox="0 0 13 13"><path d={STAR} /></svg>
+            <svg class="orden-stroked" viewBox="0 0 13 13"><path d={STAR} /></svg>
           </button>
         {/if}
       </span>
@@ -219,7 +219,7 @@
 
     {#snippet swap(label: string, on: boolean, d: string, press: () => void)}
       <button class="swap" class:active={on} title={label} aria-label={label} aria-pressed={on} onclick={press}>
-        <svg viewBox="0 0 13 13"><path {d} /></svg>
+        <svg class="orden-stroked" viewBox="0 0 13 13"><path {d} /></svg>
       </button>
     {/snippet}
     {#if search.writable}
@@ -273,7 +273,7 @@
       <li class="group">
         <div class="orden-section note orden-one-line">
           {#if group.first.score !== undefined}<span class="guess" title="Close match">~</span
-            >{/if}{#if group.archived}<svg class="archived" viewBox="0 0 13 13" aria-label="Archived"
+            >{/if}{#if group.archived}<svg class="archived orden-stroked" viewBox="0 0 13 13" aria-label="Archived"
               ><path d={ARCHIVE_MARK} /></svg
             >{/if}{shownName(group.first.name)}
         </div>
@@ -292,7 +292,7 @@
                 aria-label={hit.text}
                 onclick={() => search.toggle(hit)}
               >
-                <svg viewBox="0 0 13 13"><path d={TICK} /></svg>
+                <svg class="orden-stroked" viewBox="0 0 13 13"><path d={TICK} /></svg>
               </button>
             {/if}
 
@@ -305,7 +305,7 @@
                 onclick={(event) => void ticked(event, hit)}
               />
             {/if}
-            <button class="orden-row is-short hit" onclick={show} use:middleOpens={show}>
+            <button class="orden-row is-short hit orden-one-line" onclick={show} use:middleOpens={show}>
               {#each pieces(text, ranges) as piece, at (at)}
                 {#if piece.mark}<mark>{piece.text}</mark>{:else}{piece.text}{/if}
               {/each}
@@ -488,9 +488,6 @@
     flex: 1;
     min-width: 0;
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     line-height: var(--row-height-sm);
   }
   mark {
@@ -533,11 +530,7 @@
   svg {
     width: var(--icon-md);
     height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.35;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   :global([data-touch]) .query.wide {
     padding-inline-end: calc(var(--touch-target) + 2.5rem);

@@ -14,7 +14,7 @@
 
 <BottomSheet source="app" {open} label="Go to a day" {onclose} lands>
   <div class="pick" data-track-day-pick>
-    <h2 class="title">Go to a day</h2>
+    <h2 class="orden-title">Go to a day</h2>
     <Calendar value={day} label="Day" onpick={(picked: string) => onpick(picked < today ? picked : today)} />
     <div class="acts">
       <button type="button" class="orden-chip" onclick={() => onpick(today)}>Today</button>
@@ -27,12 +27,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-  }
-  .title {
-    margin: 0;
-    color: var(--text-strong);
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
   }
   .acts {
     display: flex;

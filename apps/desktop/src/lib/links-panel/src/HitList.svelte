@@ -75,7 +75,7 @@
             <span class="orden-row-label">{shownName(item.name)}</span>
             {#if place.folder}<span class="orden-row-meta">{place.folder}</span>{/if}
           </span>
-          <span class="hit-line"
+          <span class="hit-line orden-one-line"
             >{#each linkPieces(item.text) as piece, at (at)}{#if piece.link}<span class="link">{piece.text}</span
                 >{:else}{piece.text}{/if}{/each}</span
           >
@@ -108,9 +108,6 @@
     min-width: 0;
   }
   .hit-line {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--muted-strong);
     font-size: var(--text-xs);
   }

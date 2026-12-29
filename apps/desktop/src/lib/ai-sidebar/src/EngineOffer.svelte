@@ -19,7 +19,7 @@
     <button class="link" onclick={() => void engine.cancel()}>Cancel</button>
   {:else}
     <button class="orden-button" onclick={() => void engine.download()}>Download</button>
-    {#if engine.trouble}<p class="stopped">{stoppedLine(engine.trouble)}</p>{/if}
+    {#if engine.trouble}<p class="stopped orden-one-line">{stoppedLine(engine.trouble)}</p>{/if}
   {/if}
 </div>
 
@@ -46,11 +46,8 @@
   }
   .stopped {
     max-width: 100%;
-    overflow: hidden;
     color: var(--danger);
     font-size: var(--text-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .bar {
     width: 100%;

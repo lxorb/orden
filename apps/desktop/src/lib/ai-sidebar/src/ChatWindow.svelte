@@ -16,7 +16,7 @@
 </script>
 
 <li class="window" role="presentation">
-  <ul {@attach long.follow} {role} style:padding-block="{long.above}px {long.below}px">
+  <ul class="orden-plain-list" {@attach long.follow} {role} style:padding-block="{long.above}px {long.below}px">
     {#each long.drawn as one (one.key)}
       {@render row(one.item, from + one.at, one)}
     {/each}
@@ -29,8 +29,5 @@
   }
   ul {
     position: relative;
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
 </style>

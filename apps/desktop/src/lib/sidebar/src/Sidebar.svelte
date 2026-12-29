@@ -440,7 +440,7 @@
             aria-haspopup={tool.menu ? 'menu' : undefined}
             onclick={tool.run}
           >
-            <svg viewBox="0 0 13 13"><path d={tool.mark} /></svg>
+            <svg class="orden-stroked" viewBox="0 0 13 13"><path d={tool.mark} /></svg>
           </button>
         {/each}
         {#if side === 'right' && viewport.drawer && viewport.device === 'tablet'}
@@ -514,7 +514,7 @@
               oncontextmenu={(event) => showTabMenu(event, item.id, item.label)}
               use:longPress={(event) => showTabMenu(event, item.id, item.label)}
             >
-              <svg viewBox="0 0 13 13"><path d={item.path} /></svg>
+              <svg class="orden-stroked" viewBox="0 0 13 13"><path d={item.path} /></svg>
               <span class="orden-segmented-name" aria-hidden="true"><span>{item.label}</span></span>
               {#if item.id === 'ask'}
                 <CountBadge count={agentMarks.waiting} corner />
@@ -534,7 +534,7 @@
               aria-label="More"
               onclick={showBehind}
             >
-              <svg viewBox="0 0 13 13"><path d={MORE_MARK} /></svg>
+              <svg class="orden-stroked" viewBox="0 0 13 13"><path d={MORE_MARK} /></svg>
             </button>
           {/if}
         </div>
@@ -581,7 +581,9 @@
                       oncontextmenu={showSpaceMenu}
                       use:longPress={showSpaceMenu}
                     >
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+                      <svg class="orden-stroked" viewBox="0 0 24 24" aria-hidden="true"
+                        ><path d="M5 12h14M12 5v14" /></svg
+                      >
                     </button>
                   {/if}
                 </div>
@@ -913,11 +915,7 @@
     background: var(--accent-soft);
   }
   svg {
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.35;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .switch svg {
     width: var(--icon-lg);

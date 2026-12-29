@@ -30,11 +30,11 @@
     {#if Mark}<Mark {path} />{/if}
     <span class="words">
       <span class="head">
-        <strong>{name}</strong>
-        {#if folder}<span class="folder">{folder}</span>{/if}
+        <strong class="orden-one-line">{name}</strong>
+        {#if folder}<span class="folder orden-one-line">{folder}</span>{/if}
       </span>
       {#each lines as line, at (at)}
-        <span class="line">{line}</span>
+        <span class="line orden-one-line">{line}</span>
       {/each}
     </span>
   </button>
@@ -75,24 +75,15 @@
     min-width: 0;
   }
   strong {
-    overflow: hidden;
     color: var(--text-strong);
     font-weight: var(--weight-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .folder {
-    overflow: hidden;
     color: var(--muted);
     font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .line {
-    overflow: hidden;
     color: var(--muted-strong);
     font-size: var(--text-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

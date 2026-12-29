@@ -40,15 +40,15 @@
     style:--agent={worn.colour}
     aria-hidden="true"
   >
-    <svg viewBox="0 0 13 13"><path d={ASK_MARK} /></svg>
+    <svg class="orden-stroked" viewBox="0 0 13 13"><path d={ASK_MARK} /></svg>
   </span>
 {:else if opened && !front}
   <span class="mark agent resting" aria-hidden="true">
-    <svg viewBox="0 0 13 13"><path d={ASK_MARK} /></svg>
+    <svg class="orden-stroked" viewBox="0 0 13 13"><path d={ASK_MARK} /></svg>
   </span>
 {:else if page?.loading}
   <span class="mark quiet turning" aria-hidden="true">
-    <svg viewBox="0 0 24 24">
+    <svg class="orden-stroked" viewBox="0 0 24 24">
       {#each LoaderCircle as [tag, attrs], index (index)}
         <svelte:element this={tag} {...attrs} />
       {/each}
@@ -102,10 +102,6 @@
     display: block;
     width: 100%;
     height: 100%;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .turning svg {
     stroke-width: 1.6;

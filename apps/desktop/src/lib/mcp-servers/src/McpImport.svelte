@@ -62,7 +62,7 @@
     </section>
   {/each}
   {#if problem}
-    <p class="hint bad">{problem}</p>
+    <p class="hint bad orden-quiet">{problem}</p>
   {/if}
   <div class="actions">
     <button class="orden-button" disabled={busy || picks.length === 0} onclick={() => void bring()}>Import</button>
@@ -106,11 +106,6 @@
   }
   .already {
     opacity: 0.55;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
   }
   .hint.bad {
     color: var(--danger);

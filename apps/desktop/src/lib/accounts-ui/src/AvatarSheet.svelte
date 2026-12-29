@@ -187,7 +187,7 @@
       </div>
     {/if}
 
-    {#if wrong}<p class="wrong">{wrong}</p>{/if}
+    {#if wrong}<p class="wrong orden-wrong">{wrong}</p>{/if}
   </div>
 
   {#snippet foot()}
@@ -222,9 +222,6 @@
     flex: 1;
   }
   .wrong {
-    margin: 0;
-    color: var(--danger);
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
   }
 </style>

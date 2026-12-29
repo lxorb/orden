@@ -46,7 +46,9 @@
 >
   <span class="face" class:plain={pictured || !face}>
     {#if !face}
-      <svg viewBox="0 0 14 14"><circle cx="7" cy="4.6" r="2.8" /><path d="M1.6 13a5.4 5.4 0 0 1 10.8 0" /></svg>
+      <svg class="orden-stroked" viewBox="0 0 14 14"
+        ><circle cx="7" cy="4.6" r="2.8" /><path d="M1.6 13a5.4 5.4 0 0 1 10.8 0" /></svg
+      >
     {/if}
     {#if url && failed !== url}
       <img
@@ -64,7 +66,7 @@
   </span>
   {#if status}
     <span class="dot" data-status={status} style:color={AVAILABILITY_LOOKS[status].tint}>
-      <svg viewBox="3 3 18 18" aria-hidden="true">
+      <svg class="orden-stroked" viewBox="3 3 18 18" aria-hidden="true">
         {#each AVAILABILITY_LOOKS[status].icon as [tag, attrs], at (at)}
           <svelte:element this={tag} {...attrs} />
         {/each}
@@ -117,11 +119,7 @@
   svg {
     width: calc(var(--size) * 0.58);
     height: calc(var(--size) * 0.58);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   img {
     width: 100%;

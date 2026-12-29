@@ -104,7 +104,7 @@
       </svg>
       <span class="words">
         <span class="title">{one.name}</span>
-        <span class="kinds">{kindsOf(one)}</span>
+        <span class="kinds orden-one-line">{kindsOf(one)}</span>
       </span>
     </button>
   {/each}
@@ -222,11 +222,6 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-  }
-  .kinds {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .title {
     overflow-wrap: anywhere;

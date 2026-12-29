@@ -335,7 +335,7 @@
                 use:longPress={(event) => writes && menu.show('chat', event, categoryMenu(category, categories))}
               >
                 <span class="chevron" class:folded><Glyph name="chevron" /></span>
-                <span class="name">{category.name}</span>
+                <span class="name orden-one-line">{category.name}</span>
               </button>
               {#if writes}
                 <button
@@ -456,11 +456,6 @@
   }
   .fold:hover {
     color: var(--text-strong);
-  }
-  .fold .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .chevron {
     --glyph-size: 12px;

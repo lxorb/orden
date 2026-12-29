@@ -123,9 +123,4 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .note {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-  }
 </style>

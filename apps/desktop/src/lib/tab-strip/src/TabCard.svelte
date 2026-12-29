@@ -45,7 +45,7 @@
           </span>
         {/if}
         {#each facts as fact, at (at)}
-          <span class="fact"><Facts parts={fact} /></span>
+          <span class="fact orden-one-line"><Facts parts={fact} /></span>
         {/each}
       </div>
     {/key}
@@ -99,9 +99,6 @@
     color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .site {
     min-width: 0;

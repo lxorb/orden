@@ -20,7 +20,7 @@
 
   <div class="orden-setting">
     {@render mark(null, FolderOpen)}
-    <span class="name">Import a folder</span>
+    <span class="name orden-one-line">Import a folder</span>
     <span class="pair orden-acts">
       {@render press('Back', () => migrating.back())}
       {@render press('Import', () => void migrating.folder())}
@@ -46,7 +46,7 @@
   {#if takingOver.offered}
     <div class="orden-setting">
       {@render mark(null, Globe)}
-      <span class="name">Notes from the old address</span>
+      <span class="name orden-one-line">Notes from the old address</span>
       {#if takingOver.state === 'nothing'}
         <span class="value">Nothing there</span>
       {:else}
@@ -68,7 +68,7 @@
 
   <div class="orden-setting">
     {@render mark(null, FolderOpen)}
-    <span class="name">Another app</span>
+    <span class="name orden-one-line">Another app</span>
     <span class="pair orden-acts">
       {@render press('Import', () => void migrating.files())}
       {#if folders}
@@ -99,23 +99,20 @@
 {#snippet source(slug: string | null, fallback: IconNode, name: string, act: () => void, path?: string)}
   <div class="orden-setting">
     {@render mark(slug, fallback)}
-    <span class="name" title={path}>{name}</span>
+    <span class="name orden-one-line" title={path}>{name}</span>
     {@render press('Import', act)}
   </div>
 {/snippet}
 
 {#snippet back()}
   <div class="orden-setting">
-    <span class="name"></span>
+    <span class="name orden-one-line"></span>
     {@render press('Back', () => migrating.back())}
   </div>
 {/snippet}
 
 <style>
   .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: var(--text-row);
     font-weight: var(--weight-row);
     color: var(--text);

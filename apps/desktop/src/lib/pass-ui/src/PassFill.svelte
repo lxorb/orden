@@ -40,7 +40,7 @@
 
 {#snippet choices(tab: string, title: string, list: FillChoice[])}
   {#if list.length > 0}
-    <p class="group">{title}</p>
+    <p class="group orden-quiet">{title}</p>
     <div class="list">
       {#each list as one (one.id)}
         <button
@@ -69,14 +69,14 @@
     <p class="what"><strong>{bubble.site}</strong></p>
     {@render choices(bubble.tab, 'Logins', bubble.logins)}
     {#if bubble.fields.length > 0}
-      <p class="which" data-pass-fields>
+      <p class="which orden-quiet" data-pass-fields>
         Fills {bubble.fields.map(roleWord).join(', ')}
       </p>
     {/if}
     {@render choices(bubble.tab, 'Cards', bubble.cards)}
     {@render choices(bubble.tab, 'Identities', bubble.identities)}
     {#if bubble.logins.length + bubble.cards.length + bubble.identities.length === 0}
-      <p class="which">Nothing in Pass for this site yet.</p>
+      <p class="which orden-quiet">Nothing in Pass for this site yet.</p>
     {/if}
     <div class="rows orden-acts">
       <button class="orden-button is-quiet" onclick={() => opened(bubble.tab)}> Open Pass </button>
@@ -89,7 +89,7 @@
     </div>
   {:else if bubble?.kind === 'unlock'}
     <p class="what">Pass is locked</p>
-    <p class="which">Unlock Pass to fill this page.</p>
+    <p class="which orden-quiet">Unlock Pass to fill this page.</p>
     <div class="rows orden-acts">
       <button class="orden-button" onclick={() => opened(bubble.tab)}>Unlock Pass</button>
     </div>
@@ -97,7 +97,7 @@
     <p class="what">
       <strong>{bubble.update ? 'Update password?' : 'Save login?'}</strong>
     </p>
-    <p class="which">
+    <p class="which orden-quiet">
       {bubble.username ? `${bubble.username} on ${bubble.site}` : bubble.site}
     </p>
     <div class="rows orden-acts">
@@ -137,10 +137,7 @@
   }
   .which,
   .group {
-    margin: 0;
-    color: var(--muted);
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
   }
   .group {
     margin-top: var(--space-1);

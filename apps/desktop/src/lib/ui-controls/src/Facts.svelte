@@ -7,7 +7,7 @@
 </script>
 
 <span class="facts" class:line
-  >{#each shown as part, at (at)}<span class="fact">{part}</span>{/each}</span
+  >{#each shown as part, at (at)}<span class="fact" class:orden-one-line={line}>{part}</span>{/each}</span
 >
 
 <style>
@@ -26,11 +26,6 @@
   .line {
     flex-wrap: nowrap;
     overflow: hidden;
-  }
-  .line .fact {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .line .fact:not(:last-child) {
     flex-shrink: 0;

@@ -234,7 +234,7 @@
       {#if hello && recent.length}
         <div class="home" in:fade={{ duration: dur(150) }}>
           <h2 class="heading">Chats</h2>
-          <ul class="recent" onpointerleave={() => (pointed = -1)}>
+          <ul class="recent orden-plain-list" onpointerleave={() => (pointed = -1)}>
             <ChatWindow heads={recent}>
               {#snippet row(one: ThreadHead, index: number, place: Place)}
                 <ChatRow {place} head={one} lit={index === pointed} onpoint={() => (pointed = index)} />
@@ -382,11 +382,6 @@
     color: var(--muted);
     font-size: var(--text-xs);
     font-weight: var(--weight-row);
-  }
-  .recent {
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .all .orden-row-label {
     color: var(--muted);

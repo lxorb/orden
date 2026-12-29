@@ -90,7 +90,7 @@
 {#snippet mark()}
   <div class="mark">
     <span class="big"><TabMark {tab} /></span>
-    <span class="name">{tab.shown}</span>
+    <span class="name orden-one-line">{tab.shown}</span>
     {#if whence}<span class="whence orden-one-line">{whence}</span>{/if}
   </div>
 {/snippet}
@@ -251,8 +251,5 @@
   }
   .name {
     max-width: 80%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

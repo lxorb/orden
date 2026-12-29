@@ -241,14 +241,16 @@
             }}
             oncontextmenu={(event) => menus.tab(event, at)}
           >
-            <svg viewBox="0 0 13 13" aria-hidden="true"><path d={LAYOUT_MARKS[layoutOf(one.type)]} /></svg>
+            <svg class="orden-stroked" viewBox="0 0 13 13" aria-hidden="true"
+              ><path d={LAYOUT_MARKS[layoutOf(one.type)]} /></svg
+            >
             <span class="words orden-one-line">{one.name || title}</span>
           </button>
         {/if}
       {/each}
       {#if kit.writable}
         <button type="button" class="orden-glyph" title="New view" aria-label="New view" onclick={menus.newView}>
-          <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
+          <svg class="orden-stroked" viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
         </button>
       {/if}
     </div>
@@ -287,11 +289,7 @@
     flex: none;
     width: var(--icon-md);
     height: var(--icon-md);
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.3;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .lock {
     color: var(--muted-strong);

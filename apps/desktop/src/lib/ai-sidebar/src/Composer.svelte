@@ -449,7 +449,7 @@
     <div class="goal" class:paused={goal.state === 'paused'} transition:fly={rise(6)}>
       <button class="what" title={goal.condition} aria-expanded={reasoning} onclick={() => (reasoning = !reasoning)}>
         <span class="mark">◎</span>
-        <span class="condition">{goal.condition}</span>
+        <span class="condition orden-one-line">{goal.condition}</span>
         <span class="meta"
           ><Facts
             line
@@ -494,14 +494,14 @@
             {#if front && frontOn}
               <span class="chip implicit" title={shownPath(front.path)}>
                 <MentionMark kind="note" />
-                <span class="name" dir="auto">{front.name}</span>
+                <span class="name orden-one-line" dir="auto">{front.name}</span>
                 {@render remove(() => chat.drop(front.key))}
               </span>
             {/if}
             {#if selectionOn}
               <span class="chip implicit" title={selection.slice(0, 400)}>
                 <MentionMark kind="selection" />
-                <span class="name quoted">{selection.trim().slice(0, 40)}</span>
+                <span class="name quoted orden-one-line">{selection.trim().slice(0, 40)}</span>
                 {@render remove(() => chat.drop(selectionKey))}
               </span>
             {/if}
@@ -526,7 +526,7 @@
                 {:else}
                   <MentionMark kind={chip.kind} />
                 {/if}
-                <span class="name" dir="auto">{shownPath(chip.label)}</span>
+                <span class="name orden-one-line" dir="auto">{shownPath(chip.label)}</span>
                 {@render remove(() => (chat.chips = chat.chips.filter((one) => !sameMention(one, chip))))}
               </span>
             {/each}
@@ -697,9 +697,6 @@
   .name,
   .condition {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .quoted::before {
     content: '\201C';

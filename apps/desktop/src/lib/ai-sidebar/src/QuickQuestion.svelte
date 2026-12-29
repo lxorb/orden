@@ -108,7 +108,7 @@
 {#snippet chip(name: string, kind: ContextKind, remove: () => void, quoted = kind === 'selection')}
   <span class="chip" class:quoted title={name}>
     <Mark path={MARKS[kind]} size="12px" weight={1.3} />
-    <span class="what" dir="auto">{name}</span>
+    <span class="what orden-one-line" dir="auto">{name}</span>
     {@render drop('Remove', 'Remove', () => {
       remove()
       field?.focus()
@@ -314,11 +314,6 @@
     border-radius: var(--radius-row);
     color: var(--muted-strong);
     font-size: var(--text-xs);
-  }
-  .what {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .chip.quoted .what::before {
     content: '\201C';

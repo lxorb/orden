@@ -28,8 +28,8 @@
 <button class="line" class:going class:failed aria-expanded={open} onclick={onpress}>
   <Mark path="M4.8 3.2l3.3 3.3-3.3 3.3" />
   <span class="verb">{verb}</span>
-  {#if server}<span class="server" dir="auto">{server}</span>{/if}
-  {#if object}<span class="object" class:code dir="auto">{object}</span>{/if}
+  {#if server}<span class="server orden-one-line" dir="auto">{server}</span>{/if}
+  {#if object}<span class="object orden-one-line" class:code dir="auto">{object}</span>{/if}
   {#if change}<Tally added={change.added} removed={change.removed} />{/if}
 </button>
 
@@ -68,21 +68,15 @@
     flex: none;
     max-width: 10em;
     padding: 0 5px;
-    overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 999px;
     color: var(--muted);
     font-size: var(--text-xs);
     line-height: 1.45;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .object {
     min-width: 0;
-    overflow: hidden;
     color: var(--muted-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .object.code {
     font-family: var(--font-mono);

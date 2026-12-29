@@ -48,7 +48,7 @@
 
 {#snippet setting(label: string, on: boolean, turn: (on: boolean) => void)}
   <button type="button" class="orden-setting" role="switch" aria-checked={on} onclick={() => turn(!on)}>
-    <span class="name">{label}</span>
+    <span class="name orden-one-line">{label}</span>
     <span class="orden-switch" class:on aria-hidden="true"></span>
   </button>
 {/snippet}
@@ -157,11 +157,8 @@
   .name {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
     color: var(--text);
     font-size: var(--text-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .shown {
     --place-gap: 2px;

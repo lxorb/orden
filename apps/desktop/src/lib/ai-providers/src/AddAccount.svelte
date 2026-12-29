@@ -100,7 +100,7 @@
         void add()
       }}
     >
-      {#if hint}<p class="tile-hint">{hint}</p>{/if}
+      {#if hint}<p class="orden-quiet">{hint}</p>{/if}
       {#if road === 'compatible'}
         <label class="field">
           <span>Name</span>
@@ -136,7 +136,7 @@
         </label>
       {/if}
       {#if trouble}<p class="wrong">{trouble}</p>{/if}
-      <div class="actions">
+      <div class="actions orden-acts">
         <button type="button" class="orden-button is-quiet" onclick={back}>Back</button>
         <button type="submit" class="orden-button" disabled={!ready}>
           {road === 'chatgpt' ? 'Continue with ChatGPT' : 'Add'}
@@ -145,7 +145,7 @@
     </form>
   {/if}
   {#if maker && !road}
-    <div class="actions">
+    <div class="actions orden-acts">
       <button type="button" class="orden-button is-quiet" onclick={back}>Back</button>
     </div>
   {/if}
@@ -197,11 +197,6 @@
     font-weight: var(--weight-strong);
     color: var(--text-strong);
   }
-  .tile-hint {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   .field {
     display: flex;
     flex-direction: column;
@@ -210,9 +205,6 @@
     color: var(--muted-strong);
   }
   .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
     padding: var(--space-2) var(--space-2) 0;
   }
 </style>

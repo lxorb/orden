@@ -374,7 +374,7 @@
   {#snippet about(glyph: 'quote' | 'clock', title: string, words: string, cancel: () => void)}
     <div class="aside" transition:fade={{ duration: dur(100) }}>
       <Glyph name={glyph} />
-      <span class="aside-words"><strong>{title}</strong> {words}</span>
+      <span class="aside-words orden-one-line"><strong>{title}</strong> {words}</span>
       <button type="button" class="orden-glyph" aria-label="Cancel" onclick={cancel}><Glyph name="close" /></button>
     </div>
   {/snippet}
@@ -403,7 +403,7 @@
           {:else}
             <Glyph name={one.type.startsWith('audio/') ? 'mic' : 'file'} />
           {/if}
-          <span class="chip-name">{one.name}</span>
+          <span class="chip-name orden-one-line">{one.name}</span>
           <button
             type="button"
             class="chip-off orden-glyph"
@@ -448,7 +448,7 @@
         {/if}
         <div class="editor" bind:this={host} {@attach seat}></div>
         {#if empty}
-          <span class="placeholder" aria-hidden="true"
+          <span class="placeholder orden-one-line" aria-hidden="true"
             >{parent ? 'Reply' : page.entry?.name ? `Message ${page.entry.name}` : ''}</span
           >
         {/if}
@@ -594,10 +594,7 @@
     top: calc((var(--composer-tool) - var(--composer-line)) / 2);
     right: var(--space-1);
     left: var(--space-1);
-    overflow: hidden;
     color: var(--muted);
-    text-overflow: ellipsis;
-    white-space: nowrap;
     pointer-events: none;
     font-size: var(--text-row);
     line-height: var(--composer-line);
@@ -633,9 +630,6 @@
   .aside-words {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .aside strong {
     color: var(--text-strong);
@@ -680,9 +674,6 @@
   }
   .chip-name {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .chip-off {
     --glyph-size: 12px;

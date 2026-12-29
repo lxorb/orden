@@ -125,7 +125,7 @@
     />
     <span class="orden-setting-mark" aria-hidden="true"><Icon icon={null} fallback={MARKS[item.kind]} /></span>
     <span class="name">
-      <span class="title">{rowName(item.name, item.kind !== 'note')}</span>
+      <span class="title orden-one-line">{rowName(item.name, item.kind !== 'note')}</span>
       <small class="facts">
         {#if item.detail}<span class="where">{item.detail}</span>{/if}
         <span>{item.by ? `Deleted ${ago(item.deletedAt)} by ${item.by}` : `Deleted ${ago(item.deletedAt)}`}</span>
@@ -289,11 +289,6 @@
   .row .name {
     display: flex;
     flex-direction: column;
-  }
-  .title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .facts {
     display: flex;

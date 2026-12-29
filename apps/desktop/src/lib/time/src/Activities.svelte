@@ -168,7 +168,7 @@
     </label>
   </form>
   {#if time.live.length}
-    <ul class="list" data-time-sheet use:reorder.list>
+    <ul class="list orden-plain-list" data-time-sheet use:reorder.list>
       {#each time.live as activity (activity.id)}
         {@render row(activity)}
       {/each}
@@ -189,7 +189,7 @@
       <span class="orden-row-meta">{time.archived.length}</span>
     </button>
     {#if showArchived}
-      <ul class="list">
+      <ul class="list orden-plain-list">
         {#each time.archived as activity (activity.id)}
           {@render row(activity)}
         {/each}
@@ -225,9 +225,6 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .entry {
     position: relative;

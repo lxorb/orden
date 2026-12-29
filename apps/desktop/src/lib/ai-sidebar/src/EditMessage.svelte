@@ -43,7 +43,7 @@
     rows="1"
     aria-label="Edit message"
     onkeydown={onKey}></textarea>
-  <div class="actions">
+  <div class="orden-acts">
     <button class="orden-button is-quiet is-soft" onclick={oncancel}>Cancel</button>
     <button class="orden-button" disabled={empty} onclick={send}>{label}</button>
   </div>
@@ -66,11 +66,6 @@
     resize: none;
     line-height: 1.5;
     field-sizing: content;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
   :global([data-touch]) textarea {
     font-size: var(--text-base);

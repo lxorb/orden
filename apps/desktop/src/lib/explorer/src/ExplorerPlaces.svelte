@@ -41,7 +41,7 @@
 </script>
 
 {#snippet mark(drawn: IconNode)}
-  <svg class="orden-row-mark" viewBox="0 0 24 24" aria-hidden="true">
+  <svg class="orden-row-mark orden-stroked" viewBox="0 0 24 24" aria-hidden="true">
     {#each drawn as [tag, attrs], index (index)}
       <svelte:element this={tag} {...attrs} />
     {/each}
@@ -56,7 +56,7 @@
   }}
   ondrop={pinDropped}
 >
-  <ul use:roving={{ rows: '.place', current: '.place.is-on' }}>
+  <ul class="orden-plain-list" use:roving={{ rows: '.place', current: '.place.is-on' }}>
     {#each rows as row (row.path)}
       <li>
         <button
@@ -96,16 +96,7 @@
       display: none;
     }
   }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   svg {
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 </style>
