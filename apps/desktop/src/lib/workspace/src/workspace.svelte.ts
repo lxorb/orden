@@ -362,11 +362,7 @@ const lentDraft = ({ dirty, live, text, unsent }: NoteDoc, lent: Lent) => ({
 export function worthReopening(tab: Tab): boolean {
   return !tab.inPrivate && !tab.nowhere && (!isDraft(tab.note) || hasWords(tab.note))
 }
-export const tabOverview = $state<{ open: boolean; out: string[]; lifted: string[] }>({
-  open: false,
-  out: [],
-  lifted: [],
-})
+export const tabOverview = $state<{ open: boolean; out: string[] }>({ open: false, out: [] })
 export const paletteWords = $state<{ words: string | null }>({ words: null })
 export function toggleTabOverview(): void {
   void askSheet('overview')

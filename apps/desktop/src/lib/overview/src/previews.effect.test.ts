@@ -30,6 +30,8 @@ function faceOf(tab: InstanceType<typeof Tab>, props: Record<string, unknown> = 
   flushSync()
   return target
 }
+const inOwnRoot = (face: HTMLElement) =>
+  face.querySelector('.picture')?.shadowRoot?.querySelector('svg > text')?.textContent
 const marked = (face: HTMLElement) => !!face.querySelector('.face > .mark')
 describe('an overview window shows its tab at once, before any later work', () => {
   test('a note, a canvas and a terminal made in the background draw on the first frame', async () => {
@@ -38,14 +40,14 @@ describe('an overview window shows its tab at once, before any later work', () =
     const terminal = tabOf('terminal', '{}', 'Shell')
     await warmed([note, canvas, terminal])
     expect(faceOf(note).textContent).toContain('the words of the trip')
-    expect(faceOf(canvas).querySelector('.picture svg')?.textContent).toBe('Board drawn')
+    expect(inOwnRoot(faceOf(canvas))).toBe('Board drawn')
     expect(faceOf(terminal).querySelector('.screen')?.textContent).toBe('$ make\nall built')
   })
   test('a picture made of a tab is kept while the tab is in front and not drawn again', async () => {
     const board = tabOf('canvas', '{"nodes":[],"edges":[]}', 'Kept')
     await warmed([board])
     await warmed([], [board])
-    expect(faceOf(board).querySelector('.picture svg')?.textContent).toBe('Kept drawn')
+    expect(inOwnRoot(faceOf(board))).toBe('Kept drawn')
   })
   test('an empty note is its page with its title, not a mark', () => {
     const face = faceOf(tabOf('note', '', 'Empty'))

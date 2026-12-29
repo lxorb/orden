@@ -289,13 +289,16 @@
     padding-inline-start: var(--space-1);
     user-select: none;
     -webkit-user-select: none;
-    --overview-solid: calc(100% - 100% * var(--overview-bar, 0));
-    background: color-mix(in srgb, var(--tab-frame) var(--overview-solid), transparent);
-    box-shadow: inset 0 -1px color-mix(in srgb, var(--chrome-seam) var(--overview-solid), transparent);
+    background: var(--tab-frame);
+    box-shadow: inset 0 -1px var(--chrome-seam);
   }
   header:has(:global([data-region='tabs'])) {
     box-shadow: none;
     overflow-x: clip;
+  }
+  :global(html[data-overview]) header {
+    background: none;
+    box-shadow: none;
   }
   header.lights {
     padding-left: var(--traffic-lights);

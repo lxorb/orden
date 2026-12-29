@@ -34,7 +34,7 @@
     reloading,
     Unloaded,
   } from '../../ui-kit/src/api'
-  import { alone, landingOver, tabOverview, workspace, pull } from '../../workspace/src/api'
+  import { alone, landingOver, workspace, pull } from '../../workspace/src/api'
   import { isWordsTab, type Tab, type WordsTab } from '../../documents/src/api'
   import {
     type Pane,
@@ -242,7 +242,6 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="pane"
-  class:lifted={tabOverview.lifted.includes(pane.id)}
   class:straight={!stripped && flush}
   class:stripped
   class:flush
@@ -554,15 +553,6 @@
   }
   .pane.stripped > .card:has(> :global(.here)) {
     background: var(--empty-ground, var(--bg));
-  }
-  .pane.lifted,
-  .pane.lifted:has(> .card > :global(.here)),
-  .pane.lifted > .card {
-    background: none;
-    box-shadow: none;
-  }
-  .pane.lifted > :global(:not(.head)) {
-    opacity: 0;
   }
   :global(html[data-overview]) .pane:has(> .card > :global(.here)) {
     opacity: calc(1 - var(--overview-open, 1));

@@ -131,7 +131,8 @@
   let strip = $state<HTMLElement>()
   let whole = $state(0)
   let stripWidth = $state(0)
-  let still = $state(true)
+  let settledYet = $state(false)
+  const still = $derived(!settledYet || tabOverview.out.length > 0)
   const flush = $derived(flushStart(paneId))
   const lead = $derived(flush ? 0 : LEAD)
   const linkable = $derived(twinned && besideFront(whole, lead, LINK))
@@ -304,8 +305,8 @@
   )
   $effect.pre(() => {
     if (stripWidth <= 0) return
-    still = true
-    const frame = requestAnimationFrame(() => (still = false))
+    settledYet = false
+    const frame = requestAnimationFrame(() => (settledYet = true))
     return () => cancelAnimationFrame(frame)
   })
   let scrolled = 0

@@ -1,4 +1,4 @@
-import { land, PIXELS, resting, SHARE, spring, step } from '../../springs/src/api'
+import { land, resting, SHARE, spring, step } from '../../springs/src/api'
 import { boxOnScreen, type Camera } from './camera'
 import type { Box, Size } from './layout'
 
@@ -9,6 +9,9 @@ export interface Pose extends Box {
 const PLACES = ['x', 'y', 'w', 'h'] as const
 const KEYS = [...PLACES, 'tab', 'alpha'] as const
 const TAB_RADIUS = 8
+const SHADOW_ROOM = 24
+const FINEST_PIXEL = 0.1
+export const FINEST_SHARE = 0.0004
 export class Flight {
   private readonly springs
   constructor({ x, y, w, h, tab, alpha }: Pose) {
@@ -23,7 +26,7 @@ export class Flight {
   }
   aim(to: Pose, zoom = 1) {
     for (const key of KEYS) this.springs[key].to = to[key]
-    for (const key of PLACES) this.springs[key].rest = PIXELS / Math.max(zoom, 0.01)
+    for (const key of PLACES) this.springs[key].rest = FINEST_PIXEL / Math.max(zoom, 0.01)
   }
   hold({ x, y, w, h }: Box) {
     this.aim({ x, y, w, h, tab: 0, alpha: 1 })
@@ -70,10 +73,11 @@ export function paneDrawn(pose: Pose, camera: Camera, { box, head, corners }: La
   const scale = Math.max(w, 1) / Math.max(box.width, 1)
   const out = clamp(open)
   const below = Math.max(0, Math.max(box.height - head, 1) - Math.max(h, 1) / scale)
-  const round = corners.map((one) => `${one + (corner / scale - one) * out}px`).join(' ')
+  const room = SHADOW_ROOM * (1 - out)
+  const round = corners.map((one) => `${one + (corner / scale - one) * out + room}px`).join(' ')
   return {
     transform: `translate(${x - box.x}px, ${y - box.y - scale * head}px) scale(${scale})`,
-    clipPath: `inset(${head * out}px 0 ${below}px 0 round ${round})`,
+    clipPath: `inset(${head * out - room}px ${-room}px ${below - room}px round ${round})`,
     opacity: String(clamp(pose.alpha)),
   }
 }

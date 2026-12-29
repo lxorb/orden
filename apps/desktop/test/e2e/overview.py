@@ -1,4 +1,5 @@
-import json
+import io, json
+from PIL import Image, ImageChops
 from playwright.sync_api import Page
 from harness import Drive
 from kit import DESK
@@ -43,10 +44,33 @@ CROSSED = """
 BLANK = """
 (web) => [...document.querySelectorAll('.canvas .window')].filter((one) => {
   const face = one.querySelector('.face')
-  const drawn = face?.querySelector('.read, .picture > svg, .screen, img.shot.is-drawn, .kept > *')
-  return one.getAttribute('aria-label') !== web && !(drawn && (face.textContent.trim() || face.querySelector('img, svg, canvas')))
+  const drawn = face?.querySelector('.read, .screen, img.shot.is-drawn, .kept > *')
+  const pictured = face?.querySelector('.picture')?.shadowRoot?.querySelector('svg')
+  return one.getAttribute('aria-label') !== web && !pictured && !(drawn && (face.textContent.trim() || face.querySelector('img, svg, canvas')))
 }).map((one) => one.getAttribute('aria-label'))
 """
+CLOCK = """
+() => {
+  const due = new Map()
+  let [now, last] = [performance.now(), 0]
+  performance.now = () => now
+  window.requestAnimationFrame = (run) => (due.set(++last, run), last)
+  window.cancelAnimationFrame = (id) => due.delete(id)
+  window.frames = (count) => {
+    for (let n = 0; n < count; n++) {
+      now += 16
+      const all = [...due.values()]
+      due.clear()
+      for (const run of all) run(now)
+    }
+  }
+}
+"""
+def pictured(page: Page) -> Image.Image:
+    return Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+def changed(one: Image.Image, other: Image.Image) -> int:
+    parts = ImageChops.difference(one, other).split()
+    return sum(ImageChops.lighter(ImageChops.lighter(parts[0], parts[1]), parts[2]).histogram()[7:])
 def window(name: str) -> str:
     return f'.canvas .window[aria-label="{name}"]'
 def shown(page: Page, on: bool = True) -> None:
@@ -117,6 +141,35 @@ def opens_over_every_tab(page: Page) -> None:
     if only.count():
         only.click()
     page.locator(".canvas .blank", has_text="No tabs in this space").wait_for()
+@DRIVE.part(**DESK)
+def begins_and_ends_as_the_app_looks(page: Page) -> None:
+    opened(DRIVE, page, "Brief", "Ideas")
+    page.evaluate(f"(words) => {WS}.openBlank('Long', words)", "\n\n".join(["Words that fill the page. " * 12] * 12))
+    DRIVE.settled(page)
+    page.wait_for_timeout(1000)
+    strip = (90, 0, 1100, 37)
+    before = pictured(page).crop(strip)
+    page.evaluate(CLOCK)
+    for key in ("Alt", "Alt"):
+        page.keyboard.press(key)
+    page.locator(".canvas .window").first.wait_for(state="attached")
+    page.evaluate("() => window.frames(1)")
+    begun = changed(before, pictured(page).crop(strip))
+    DRIVE.check(begun < 1000, f"the overview begins with {begun} points of the tab strip changed")
+    page.evaluate("() => window.frames(80)")
+    for key in ("Alt", "Alt"):
+        page.keyboard.press(key)
+    page.wait_for_timeout(300)
+    page.evaluate("() => window.frames(30)")
+    last = pictured(page)
+    for _ in range(60):
+        page.evaluate("() => window.frames(1)")
+        if not page.evaluate(f"() => {OPEN}"):
+            break
+        last = pictured(page)
+    page.wait_for_timeout(300)
+    ended = changed(last, pictured(page))
+    DRIVE.check(ended < 12000, f"the overview ends with {ended} points of the picture still to change")
 @DRIVE.part(**DESK)
 def lies_over_the_app(page: Page) -> None:
     of_every_space(page)
