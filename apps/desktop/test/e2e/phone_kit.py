@@ -820,10 +820,11 @@ class Phone:
         lead(PORT)
         adb("logcat", "-G", "8M", check=False)
         settled = lambda: "Process com.google.android.gms.persistent (pid" in adb("logcat", "-b", "system", "-d", check=False)
-        if not until(240, settled, 3):
+        if adb("shell", "pm", "list", "packages", "com.google.android.gms", check=False).strip() and not until(240, settled, 3):
             say("Google Play services did not start again after the phone started")
         adb("logcat", "-c")
         adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+        adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
         adb("shell", "am", "broadcast", "-a", "android.intent.action.CLOSE_SYSTEM_DIALOGS", check=False)
         adb("install", "-r", str(self.apk))
         adb("shell", "pm", "grant", self.package, "android.permission.POST_NOTIFICATIONS", check=False)

@@ -500,5 +500,11 @@ def steps(worker: harness.Worker) -> None:
         PHONE.step(PHONE.background, PHONE.asked)
         PHONE.step(sync_is_exact, worker)
     PHONE.step(PHONE.released)
+def back_alone(worker: harness.Worker) -> None:
+    PHONE.step(writes_without_an_account)
+    signs_in(worker)
+    PHONE.step(back_closes_one_layer_at_a_time)
 if __name__ == "__main__":
+    if sys.argv[1:] == ["back"]:
+        sys.exit(PHONE.run(back_alone, seed, "Back in Orden Notes on a phone: one layer at a time, then out of the app"))
     sys.exit(PHONE.run(steps, seed, "Orden Notes on a phone: written, signed in, synced both ways, shared, printed and kept"))

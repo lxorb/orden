@@ -188,6 +188,22 @@ jobs:
           name: ${{ matrix.app }}-phone
           path: apps/desktop/test/e2e/shots/${{ matrix.app }}-phone/
 
+      - name: Back on Android 16, which handles it in a new way
+        if: ${{ !cancelled() && matrix.app == 'notes' }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: python3 apps/desktop/test/e2e/notes-phone.py back
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ failure() && matrix.app == 'notes' }}
+        with:
+          name: notes-phone-back
+          path: apps/desktop/test/e2e/shots/notes-phone/
+
   report:
     needs: [apps, android]
     if: ${{ failure() && github.event_name == 'push' }}
