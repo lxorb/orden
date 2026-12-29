@@ -1,0 +1,26 @@
+name: web-lab-e build CEF, macOS
+
+# As web-lab-e-build.yml, for macOS: one runner at a time, as few are free at once.
+on:
+  push:
+    branches: [web-lab-e]
+    paths:
+      - "lab/shells/cef-codecs/build/CEF_VERSION"
+      - ".github/workflows/web-lab-e-build-mac.yml"
+
+permissions:
+  contents: read
+  actions: write # deleting the build trees that the next job unpacked
+
+concurrency:
+  group: web-lab-e-build-mac
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: macosarm64
+    uses: ./.github/workflows/web-lab-e-build-platform.yml
+    with:
+      platform: macosarm64
+      runner: xcode-27
+      variables: CEF_DECODERS=system
