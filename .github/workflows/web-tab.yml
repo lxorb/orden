@@ -387,7 +387,10 @@ jobs:
         run: |
           drive=(scripts/web-select-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
-            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Linux)
+              bash scripts/ci-apt.sh openbox
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c 'openbox & exec "$0" "$@"' python3 "${drive[@]}"
+              ;;
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
           esac
