@@ -50,14 +50,16 @@ export function appKeyOf(text: string | null, platform: Platform): AppKey | null
 export function takenByTheApp(entry: Listed): boolean {
   return (entry.scope === 'app' && entry.run !== undefined) || entry.id.startsWith('web.')
 }
+const PLACES = Array.from({ length: 9 }, (_, at) => `Mod-${at + 1}`)
 export function appKeys<T extends Listed>(
   entries: readonly T[],
   keyFor: (id: string) => string | null,
   offered: (entry: T) => boolean,
+  letters: readonly string[],
   platform: Platform,
 ): (AppKey & { yields: boolean })[] {
   const seen = new Set<string>()
-  return entries.flatMap((entry) => {
+  const own = entries.flatMap((entry) => {
     if (!takenByTheApp(entry) || !offered(entry)) return []
     const key = keyFor(entry.id)
     const one = appKeyOf(key, platform)
@@ -67,6 +69,11 @@ export function appKeys<T extends Listed>(
     seen.add(named)
     return [{ ...one, yields: entry.shares !== undefined && keyFor(entry.shares) === key }]
   })
+  const fixed = [...letters.map((letter) => `Alt-${letter.toLowerCase()}`), ...PLACES].flatMap((chord) => {
+    const one = appKeyOf(chord, platform)
+    return one ? [{ ...one, yields: false }] : []
+  })
+  return [...own, ...fixed]
 }
 export function extensionKeys(list: readonly ExtensionsShown[], platform: Platform) {
   return list.flatMap(({ id, enabled, cannotRun, shortcuts }) =>

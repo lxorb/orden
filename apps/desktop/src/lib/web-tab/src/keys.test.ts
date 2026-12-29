@@ -16,6 +16,7 @@ function tableOn(platform: Platform) {
       return entry ? defaultKeyFor(entry, platform) : null
     },
     () => true,
+    [],
     platform,
   )
   const named = (code: string, held: { ctrl?: boolean; shift?: boolean; alt?: boolean; meta?: boolean } = {}) =>
@@ -157,6 +158,18 @@ describe('the keyboard handed into a page', () => {
   test('and on the page itself where it has no stop', () => {
     expect(page('<p>Nothing to press</p>', false)).toBe('the page')
   })
+})
+test("the tabs by number and the essentials' letters are Orden's over a page", () => {
+  const taken = appKeys(
+    [],
+    () => null,
+    () => true,
+    ['N'],
+    'win',
+  )
+  const held = { ctrl: false, shift: false, alt: false, meta: false, yields: false }
+  const tabs = Array.from({ length: 9 }, (_, at) => ({ ...held, ctrl: true, key: `${at + 1}`, code: `Digit${at + 1}` }))
+  expect(taken).toEqual([{ ...held, alt: true, key: 'n', code: 'KeyN' }, ...tabs])
 })
 test('only an extension that is on and runs has its shortcuts taken, each as the key a Mac presses', () => {
   const one = (id: string, enabled: boolean, cannotRun: string | null) =>
