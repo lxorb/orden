@@ -1,7 +1,7 @@
 import { type DialogAnswer, EVERYWHERE, type Into, type Reach } from '@orden/contracts'
 import { hostsReadFor, shownHost } from '@orden/scan/web-address'
 import { escapeAll } from '@orden/markdown/html'
-import { bareOf, isHeading, isNumbered, leadOf } from '@orden/markdown/lead'
+import { guessedWide, heightSeen, plainLines, type Wide, wordsLaid } from '@orden/markdown/words-laid'
 import { decoded, quietly } from '../../platform/src/api'
 import {
   assetWithin,
@@ -27,6 +27,7 @@ import {
 import { planeBox } from './edits'
 import {
   type Box,
+  bounds,
   boxOf,
   centreOf,
   edgeMiddle,
@@ -37,6 +38,7 @@ import {
   linesOf,
   shapeLine,
   shapePath,
+  union,
   wholeBox,
 } from './geometry'
 import { inkSvg } from './svg'
@@ -50,6 +52,7 @@ import { stemOf } from '@orden/markdown/shown'
 import { inkOnPaper, isPaper, onPaper, paperPalette } from './ground'
 
 const PADDING = 32
+const FACE = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
 const CARD = 'class="card" xmlns="http://www.w3.org/1999/xhtml"'
 const BARE_CARD = CARD.replace('card', 'card bare')
 const EMPTY: Box = { x: 0, y: 0, width: 400, height: 300 }
@@ -60,7 +63,7 @@ export function styles(palette: Palette): string {
   return `
     .card { box-sizing: border-box; width: 100%; height: 100%; padding: 8px 12px;
       overflow: hidden; color: ${palette.text ?? '#111'};
-      font: 13px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+      font: 13px/1.55 ${FACE}; }
     .card > :first-child { margin-top: 0 }
     .card > :last-child { margin-bottom: 0 }
     .card h1, .card h2, .card h3 { margin: 0 0 4px; font-size: 1.15em; line-height: 1.3 }
@@ -73,7 +76,7 @@ export function styles(palette: Palette): string {
     .card code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em }
     .card a { color: ${palette.accent ?? '#4c6ef5'}; text-decoration: none }
     .label { font: 550 13px/1 ui-sans-serif, system-ui, sans-serif }
-    .words { font: 13px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif }
+    .words { font: 13px/1 ${FACE} }
   `
 }
 function asXml(html: string): string {
@@ -82,76 +85,32 @@ function asXml(html: string): string {
   if (!root) return ''
   return new XMLSerializer().serializeToString(root).replace(/^<div[^>]*>|<\/div>$/g, '')
 }
-function drawnLead(line: string): string {
-  const lead = leadOf(line)
-  if (!lead.marker) return bareOf(line)
-  if (isNumbered(lead)) return line.slice(lead.quote)
-  return `${line.slice(lead.quote, lead.indent)}• ${line.slice(lead.item)}`
-}
-function plainLines(text: string): string[] {
-  return text.split('\n').map((line) =>
-    drawnLead(line)
-      .replace(/\*\*(.+?)\*\*/g, '$1')
-      .replace(/([*_~`])(.+?)\1/g, '$2')
-      .replace(/!?\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_all, target: string, shown?: string) =>
-        (shown ?? target).trim(),
-      )
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1'),
-  )
-}
-const PER_CHARACTER = 0.52
-const LINE = 17
-const CARD_FONT = 13
-function fitted(text: string, width: number, size = CARD_FONT): string[] {
-  const most = Math.max(4, Math.floor((width - 24) / (size * PER_CHARACTER)))
-  const out: string[] = []
-  for (const line of plainLines(text)) {
-    let rest = line
-    while (rest.length > most) {
-      const space = rest.lastIndexOf(' ', most)
-      const cut = space > most / 2 ? space : most
-      out.push(rest.slice(0, cut))
-      rest = rest.slice(space > most / 2 ? cut + 1 : cut)
-    }
-    out.push(rest)
-  }
-  return out
-}
 interface Look {
   size?: number
   align?: TextAlign
   fit?: boolean
-  whole?: boolean
   colour?: string
   halo?: string
 }
 const SMALLEST_FIT = 4
-const WORDS_LINE = 1.55
-function asOnPlane(text: string): string {
-  const lines = text.split('\n')
-  const parts = (line = '') => !!line.trim() && !isHeading(line)
-  const shown = lines.filter(
-    (line, at) =>
-      line.trim() ||
-      (parts(lines[at + 1]) &&
-        !leadOf(lines[at + 1] ?? '').marker &&
-        parts(lines.slice(0, at).findLast((one) => one.trim()))),
-  )
-  return shown.join('\n')
+const LINE = 17
+const CARD_FONT = 13
+function ruler(): Wide {
+  const paper = document.createElement('canvas').getContext('2d')
+  if (!paper) return guessedWide
+  return (text, size) => {
+    paper.font = `${size}px ${FACE}`
+    return paper.measureText(text).width
+  }
 }
-function plainCard(text: string, box: Box, palette: Palette, look: Look = {}): string {
-  let size = look.size ?? CARD_FONT
-  const edge = look.halo ? 6 : 12
-  const said = look.whole ? asOnPlane(text) : text
-  const wide = box.width + 24 - 2 * edge
-  const rows = (at: number) => Math.floor((box.height - 12) / ((LINE / CARD_FONT) * at))
-  while (look.fit && size > SMALLEST_FIT && fitted(said, wide, size).length > rows(size)) size -= 0.5
-  const lines = fitted(said, wide, size).slice(0, look.whole ? undefined : rows(size))
+interface Lines {
+  lines: readonly string[]
+  size: number
+  step: number
+  edge: number
+}
+function setLines({ lines, size, step, edge }: Lines, box: Box, palette: Palette, look: Look): string {
   if (!lines.length) return ''
-  const own = WORDS_LINE * size
-  const step = look.whole
-    ? Math.min(own, (box.height - 10 - own) / Math.max(1, lines.length - 1))
-    : (LINE / CARD_FONT) * size
   const x =
     look.align === 'center' ? box.x + box.width / 2 : look.align === 'right' ? box.x + box.width - edge : box.x + edge
   const anchor = look.align === 'center' ? ' text-anchor="middle"' : look.align === 'right' ? ' text-anchor="end"' : ''
@@ -161,18 +120,36 @@ function plainCard(text: string, box: Box, palette: Palette, look: Look = {}): s
   const halo = look.halo ? ` paint-order="stroke" stroke="${look.halo}" stroke-width="3" stroke-linejoin="round"` : ''
   return `<text font-size="${size}"${anchor} fill="${look.colour ?? palette.text ?? '#111'}"${halo} class="words">${spans}</text>`
 }
+function plainCard(text: string, box: Box, palette: Palette, look: Look = {}): string {
+  let size = look.size ?? CARD_FONT
+  const wide = ruler()
+  const lines = () => plainLines(text, box.width - 24, size, wide)
+  const rows = () => Math.floor((box.height - 12) / ((LINE / CARD_FONT) * size))
+  while (look.fit && size > SMALLEST_FIT && lines().length > rows()) size -= 0.5
+  return setLines(
+    { lines: lines().slice(0, rows()), size, step: (LINE / CARD_FONT) * size, edge: 12 },
+    box,
+    palette,
+    look,
+  )
+}
+function plainWords(node: CanvasNode, palette: Palette): string {
+  const look = lookOf(node, palette)
+  if (!growsWithWords(node)) return plainCard(saidBy(node), boxOf(node), palette, look)
+  return setLines({ ...wordsLaid(node, ruler()), size: shownSize(node), edge: 7 }, wordsRoom(node), palette, look)
+}
 function lookOf(node: CanvasNode, palette: Palette): Look {
   if (node.type !== 'text') return {}
   return {
     size: shownSize(node),
-    whole: growsWithWords(node),
     ...(node.fit ? { fit: true } : {}),
     ...(node.align ? { align: node.align } : {}),
     ...(node.bare ? { halo: palette.bg ?? '#fff' } : {}),
     ...(node.bare && node.color !== undefined ? { colour: colourOf(node, palette, palette.text ?? '#111') } : {}),
   }
 }
-const inside = (box: Box, card: string): string => `<foreignObject ${at(box)}>${card}</foreignObject>`
+const inside = (box: Box, card: string): string =>
+  `<foreignObject ${at(box)} overflow="visible">${card}</foreignObject>`
 function groundless(palette: Palette): string {
   const halo = palette.bg ?? '#fff'
   return `color:${palette.text ?? '#111'};text-shadow:0 0 2px ${halo},0 0 1px ${halo};`
@@ -188,7 +165,7 @@ const markup = (text: string, { path, trusted }: Way): string => asXml(cardHtml(
 function cardBody(node: CanvasNode, palette: Palette, way: Way): string {
   switch (node.type) {
     case 'text': {
-      const look = `${node.bare ? `${groundless(palette)}padding:4px 6px;` : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
+      const look = `${node.bare ? `${groundless(palette)}padding:5px 7px;height:auto;overflow:visible;` : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
       return `<div ${node.bare ? BARE_CARD : CARD}${look ? ` style="${look}"` : ''}>${markup(node.text, way)}</div>`
     }
     case 'link':
@@ -250,10 +227,7 @@ export function drawnNode(node: CanvasNode, palette: Palette, way: Way): string 
   const paper = node.color === undefined ? (palette.surface ?? '#fff') : line
   const card =
     node.type === 'text' && node.bare ? '' : `<rect ${at(box)} rx="8" fill="${paper}"${wash} stroke="${line}"/>`
-  const room = wordsRoom(node)
-  const words = way.plain
-    ? plainCard(saidBy(node), room, palette, lookOf(node, palette))
-    : inside(room, cardBody(node, palette, way))
+  const words = way.plain ? plainWords(node, palette) : inside(wordsRoom(node), cardBody(node, palette, way))
   return `<g>${card}${words}</g>`
 }
 function saidBy(node: CanvasNode): string {
@@ -289,7 +263,11 @@ function drawnEdges(canvas: Canvas, palette: Palette): string {
   }
   return out.join('')
 }
-const framed = (canvas: Canvas): Box => wholeBox(grown(planeBox(canvas) ?? EMPTY, PADDING))
+function framed(canvas: Canvas): Box {
+  const wide = ruler()
+  const seen = bounds(canvas.nodes.map((node) => ({ ...boxOf(node), height: heightSeen(node, wide) })))
+  return wholeBox(grown(union(planeBox(canvas), seen) ?? EMPTY, PADDING))
+}
 export function canvasSvg(canvas: Canvas, palette: Palette, way: Way, view: Box | null = null): string {
   const box = view ? wholeBox(view) : framed(canvas)
   const { x, y, width, height } = box

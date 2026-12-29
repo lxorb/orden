@@ -73,6 +73,7 @@
     "./web-embed": "./src/web-embed.ts",
     "./word-grammar": "./src/word-grammar.ts",
     "./words": "./src/words.ts",
+    "./words-laid": "./src/words-laid.ts",
     "./yaml": "./src/yaml.ts"
   },
   "scripts": {

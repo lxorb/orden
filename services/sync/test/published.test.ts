@@ -372,6 +372,14 @@ describe('a published canvas and notebook', () => {
     expect(page.text).toContain('<foreignObject x="-476" y="0" width="640" height="35">')
     expect(page.text).toContain('class="card bare" style="font-size:13px;text-align:right;')
   })
+  test('the page reaches as low as the words of a text whose box is lower than they are', async () => {
+    const text = { id: 'a', type: 'text', text: 'One\n\nTwo\n\nThree', x: 0, y: 0, width: 240, height: 40 } as const
+    publish(
+      await addNote('Low.canvas', writeCanvas({ ...emptyCanvas(), nodes: [{ ...text, bare: true as const }] })),
+      'low-a1',
+    )
+    expect((await open('/p/low-a1')).text).toContain('viewBox="-32 -32 304 198"')
+  })
   test('a canvas with a kept view opens on it, at the size it was seen', async () => {
     const canvas = writeCanvas({
       ...emptyCanvas(),

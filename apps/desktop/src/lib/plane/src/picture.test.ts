@@ -160,6 +160,7 @@ describe('a picture of a plane taken out of the app on the desktop', () => {
     vi.stubGlobal('Image', Drawn)
     const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       drawImage: () => undefined,
+      measureText: () => ({ width: 0 }),
     } as never)
     const blob = vi
       .spyOn(HTMLCanvasElement.prototype, 'toBlob')
@@ -320,24 +321,26 @@ describe('words styled on the plane, in a picture', () => {
     const drawn = canvasSvg(readCanvas(JSON.stringify(file)), {}, nowhere)
     expect(drawn).toContain('font-size:16px;')
   })
-  test.each([
-    ['blank lines', 'One\n\n\n\n\nThe end', 3],
-    ['lists', `${'Head\n\n- one\n\n'.repeat(5)}The end`, 16],
-    ['headings', '# One\n\nTwo\n\n## Three\n\nThe end', 4],
-  ])('stand as plain lines where they do on the plane, with %s between them', (_what, text, lines) => {
-    const node = { id: 'w', type: 'text', text, x: 0, y: 0, width: 70, height: Math.ceil(lines * 24.8) + 10 }
-    const file = { nodes: [node], edges: [], orden: { version: 1, words: ['w'], hug: { w: 640 } } }
-    const drawn = canvasSvg(readCanvas(JSON.stringify(file)), {}, { ...nowhere, plain: true })
-    const last = /y="([\d.]+)">The end</.exec(drawn)?.[1]
-    expect(Number(last)).toBeCloseTo(23 + (lines - 1) * 24.8)
-  })
-  test('stay inside their box as plain lines, though more of them are counted than the plane shows', () => {
-    const text = `${'little '.repeat(20)}end`
-    const node = { id: 'w', type: 'text', text, x: 0, y: 0, width: 100, height: 209 }
-    const file = { nodes: [node], edges: [], orden: { version: 1, words: ['w'] } }
-    const drawn = canvasSvg(readCanvas(JSON.stringify(file)), {}, { ...nowhere, plain: true })
-    const last = /y="([\d.]+)">[^<]*end</.exec(drawn)?.[1]
-    expect(Number(last)).toBeLessThanOrEqual(node.height)
+  describe.each([
+    ['one line', 'end', 1],
+    ['six lines', 'a\nb\nc\nd\ne\nend', 6],
+    ['four blank lines', 'One\n\n\n\n\nend', 3],
+    ['six blank lines', 'One\n\n\n\n\n\n\nend', 3],
+    ['lists', `${'Head\n\n- one\n\n'.repeat(5)}end`, 16],
+    ['a list with blank lines in it', '- one\n\n- two\n\nend', 4],
+    ['headings', '# One\n\nTwo\n\n## Three\n\nend', 4],
+    ['long lines', `${'little '.repeat(27)}end`, 7],
+    ['Chinese', `${'长'.repeat(28)}\nend`, 3],
+  ])('with %s', (_what, text, lines) => {
+    test.each([20, 40, 60, 400])('stand and are seen the same from a box %i high', (height) => {
+      const node = { id: 'w', type: 'text', text, x: 0, y: 0, width: 240, height }
+      const file = { nodes: [node], edges: [], orden: { version: 1, words: ['w'] } }
+      const drawn = canvasSvg(readCanvas(JSON.stringify(file)), {}, { ...nowhere, plain: true })
+      const last = /y="([\d.]+)">[^<]*end</.exec(drawn)?.[1]
+      expect(Number(last)).toBeCloseTo(23 + (lines - 1) * 24.8)
+      const tall = Math.max(height, Math.ceil(lines * 24.8) + 10)
+      expect(drawn).toContain(`viewBox="-32 -32 304 ${String(tall + 64)}"`)
+    })
   })
   test('keep a card’s alignment as plain lines and as markup', () => {
     const card = { id: 'c', type: 'text', text: 'hello', x: 0, y: 0, width: 200, height: 80 }

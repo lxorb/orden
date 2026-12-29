@@ -69,11 +69,15 @@ body {
   margin: 0 0 6px;
 }
 #write .plane foreignObject {
+  overflow: visible;
   pointer-events: none;
 }
 #write .plane .bare {
   width: max-content;
   max-width: 100%;
+  height: auto;
+  overflow: visible;
+  border: 1px solid transparent;
   padding: var(--space-1) var(--card-inset);
 }
 #write .plane .bare :is(p, ul, ol, li, h1, h2, h3) {

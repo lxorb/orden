@@ -12,6 +12,7 @@ import {
   wordsRoom,
 } from '@orden/markdown/canvas'
 import { isImageTarget } from '@orden/markdown/links'
+import { heightSeen } from '@orden/markdown/words-laid'
 import { type Camera, escape, type Note } from '../../sync-server/src/api'
 import { type Around, type Drawn, linkTo, pictureAt, resolvers, stemOf } from './around'
 import { titled } from './markdown'
@@ -45,7 +46,7 @@ function bounds(canvas: Canvas): Box | null {
   }
   for (const node of canvas.nodes) {
     take(node.x, node.y)
-    take(node.x + node.width, node.y + node.height)
+    take(node.x + node.width, node.y + heightSeen(node))
   }
   for (const stroke of canvas.ink) for (const point of stroke.points) take(point.x, point.y, stroke.size)
   return Number.isFinite(left) ? { x: left, y: top, width: right - left, height: bottom - top } : null
