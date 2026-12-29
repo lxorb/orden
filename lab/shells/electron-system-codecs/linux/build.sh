@@ -16,4 +16,11 @@ cc -shared -fPIC -O2 -Wall -Wno-deprecated-declarations -fvisibility=hidden \
   -o "$folder/libffmpeg.so" "$here/shim.c" \
   -Wl,-soname,libffmpeg.so -Wl,-rpath,'$ORIGIN' -Wl,--no-as-needed \
   "$folder/libffmpeg_real.so" -ldl
-ls -l "$folder"/libffmpeg*.so
+
+# One for each version of the system's FFmpeg; an empty library stands in for it here.
+for version in 58 59 60 61 62; do
+  cc -shared -o "$work/libavcodec.so" -Wl,-soname,"libavcodec.so.$version" -x c /dev/null
+  cc -shared -fPIC -O2 -Wall -fno-builtin -fvisibility=hidden -o "$folder/libsystemcodec.so.$version" \
+    "$here/memory.c" -Wl,--no-as-needed "$work/libavcodec.so" -ldl
+done
+ls -l "$folder"/libffmpeg*.so "$folder"/libsystemcodec*

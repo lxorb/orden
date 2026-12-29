@@ -49,11 +49,11 @@ typedef struct {
   int ended;
 } Decoder;
 
-// In the zygote and in renderers, before the sandbox closes. RTLD_DEEPBIND: the system's
-// libraries must find their own functions, not those of the same names in Electron's.
+// In the zygote and in renderers, before the sandbox closes. See memory.c for RTLD_DEEPBIND.
 __attribute__((constructor)) static void load(int count, char **arguments) {
-  static const char *const names[] = {"libavcodec.so.62", "libavcodec.so.61", "libavcodec.so.60",
-                                      "libavcodec.so.59", "libavcodec.so.58"};
+  static const char *const names[] = {"libsystemcodec.so.62", "libsystemcodec.so.61",
+                                      "libsystemcodec.so.60", "libsystemcodec.so.59",
+                                      "libsystemcodec.so.58"};
   int wanted = 0;
   for (int i = 1; i < count; i++)
     wanted |= !strcmp(arguments[i], "--type=zygote") || !strcmp(arguments[i], "--type=renderer");
