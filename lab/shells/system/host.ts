@@ -79,6 +79,7 @@ let running = false
 const pulse = document.createElement('div')
 pulse.style.cssText = 'position:fixed;left:0;top:0;height:0;width:0;visibility:hidden;pointer-events:none'
 const afterLayout = new ResizeObserver(() => {
+  if (shapes() !== shaped) paint()
   const list: Slot[] = []
   for (const [id, element] of slots) {
     const slot = measure(id, element)
@@ -104,7 +105,8 @@ function wake(): void {
   requestAnimationFrame(beat)
 }
 
-const painted = new Map<HTMLElement, [number, number, number, number] | null>()
+const painted = new Map<HTMLElement, HTMLElement | null>()
+let shaped = ''
 
 function insets(outer: HTMLElement, inner: HTMLElement): [number, number, number, number] {
   let [x, y] = [0, 0]
@@ -118,17 +120,23 @@ function insets(outer: HTMLElement, inner: HTMLElement): [number, number, number
 function open(slot: HTMLElement): void {
   for (let at: HTMLElement | null = slot; at; at = at.parentElement) {
     const whole = at === slot || at === document.body || at === document.documentElement
-    if (!painted.has(at)) painted.set(at, whole ? null : insets(at, slot))
+    if (!painted.has(at)) painted.set(at, whole ? null : slot)
   }
   paint()
 }
 
+function shapes(): string {
+  return [...painted].map(([at, slot]) => slot && insets(at, slot).join()).join(' ')
+}
+
 function paint(): void {
+  shaped = shapes()
   for (const at of painted.keys()) at.style.removeProperty('background')
   const colours = [...painted.keys()].map((at) => getComputedStyle(at).backgroundColor)
   tell({ t: 'base', color: getComputedStyle(document.body).backgroundColor })
-  ;[...painted].forEach(([at, edges], i) => {
+  ;[...painted].forEach(([at, slot], i) => {
     if (!at.isConnected) return void painted.delete(at)
+    const edges = slot && insets(at, slot)
     const colour = `linear-gradient(${colours[i]}, ${colours[i]})`
     const strips = edges && [`0 0 / 100% ${edges[0]}px`, `100% 0 / ${edges[1]}px 100%`, `0 100% / 100% ${edges[2]}px`, `0 0 / ${edges[3]}px 100%`]
     at.style.setProperty('background', strips ? strips.map((one) => `${colour} ${one} no-repeat`).join() : 'transparent', 'important')
@@ -147,6 +155,7 @@ function follow(): void {
   document.documentElement.append(pulse)
   afterLayout.observe(pulse)
   new MutationObserver((list) => {
+    if (list.some((m) => m.type === 'attributes' && m.attributeName !== 'style' && painted.has(m.target as HTMLElement))) paint()
     if (list.some((m) => m.target !== pulse)) wake()
   }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true })
   for (const name of ['scroll', 'transitionrun', 'animationstart', 'load']) document.addEventListener(name, wake, true)

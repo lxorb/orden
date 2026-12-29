@@ -41,6 +41,7 @@ pub enum Ev {
     Dialog(String, ICoreWebView2ScriptDialogOpeningEventArgs),
     Permission(String, ICoreWebView2PermissionRequestedEventArgs),
     Mouse(String, Mouse),
+    Over(String, POINT),
     Pointer(String, pointer::Touch),
     Size(String),
     Moved(String),
@@ -65,6 +66,7 @@ pub enum Target {
 }
 
 enum Input {
+    Over(POINT),
     Mouse(Mouse),
     Pointer(pointer::Touch),
 }
@@ -72,6 +74,7 @@ enum Input {
 impl Input {
     fn at(&self) -> POINT {
         match self {
+            Input::Over(at) => *at,
             Input::Mouse(m) => m.at,
             Input::Pointer(p) => p.at(),
         }
@@ -258,6 +261,15 @@ impl App {
             Ev::Dialog(id, args) => self.ask(id, page::Asked::dialog(args)?),
             Ev::Permission(id, args) => self.ask(id, page::Asked::permission(args)?),
             Ev::Mouse(win, mouse) => self.input(&win, Input::Mouse(mouse))?,
+            Ev::Over(win, at) => {
+                let Some(w) = self.wins.get_mut(&win) else { return Ok(()) };
+                w.capture = None;
+                if let Some(Input::Over(last)) = w.waiting.back_mut() {
+                    *last = at;
+                } else {
+                    self.input(&win, Input::Over(at))?
+                }
+            }
             Ev::Pointer(win, touch) => self.input(&win, Input::Pointer(touch))?,
             Ev::Size(win) => self.size(&win)?,
             Ev::Moved(win) => unsafe {
@@ -857,6 +869,7 @@ impl App {
             }
             let Some(front) = w.waiting.front() else { return Ok(()) };
             let held = match front {
+                Input::Over(_) => None,
                 Input::Mouse(_) => w.capture.clone(),
                 Input::Pointer(_) => w.pointer.clone(),
             };
@@ -901,6 +914,11 @@ impl App {
 
     fn deliver(&mut self, win: &str, target: Target, input: Input) -> Result<()> {
         match input {
+            Input::Over(_) => {
+                if let Some(w) = self.wins.get_mut(win) {
+                    w.over = target;
+                }
+            }
             Input::Mouse(mouse) => {
                 let old = self.wins.get_mut(win).map(|w| std::mem::replace(&mut w.over, target.clone()));
                 if let Some(old @ Target::Page(_)) = old.filter(|o| *o != target) {

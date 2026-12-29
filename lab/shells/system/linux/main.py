@@ -277,7 +277,9 @@ class Window:
             return
         self.app.probes.append((time.monotonic() - self.app.began) * 1000)
         self.asked, self.over = None, message["id"]
-        self.ui.set_can_target(self.over is None)
+        if self.ui.get_can_target() != (self.over is None):
+            self.ui.set_can_target(self.over is None)
+            self.ui.queue_allocate()
         if self.waiting:
             self.probe(*self.waiting)
 
@@ -402,6 +404,9 @@ class App:
             win.tell({"t": "again"})
         elif kind == "layout":
             self.layout(win, m)
+        elif kind == "still":
+            if not win.asked:
+                win.probe(*win.at)
         elif kind == "over":
             win.answered(m)
         elif kind == "close" and page:

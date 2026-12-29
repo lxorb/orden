@@ -8,7 +8,7 @@ use windows::Win32::{
 };
 use windows_core::{implement, Interface, Ref, Result};
 
-use crate::{push, Ev, Mouse, Target, APP};
+use crate::{push, Ev, Target, APP};
 
 #[implement(IDropTarget)]
 struct Drop {
@@ -46,7 +46,7 @@ impl Drop {
                 unsafe {
                     let _ = ScreenToClient(hwnd, &mut p);
                 }
-                push(Ev::Mouse(self.win.clone(), Mouse { message: 0x0200, keys: 0, data: 0, at: p }));
+                push(Ev::Over(self.win.clone(), p));
             }
         });
     }
