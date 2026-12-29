@@ -169,10 +169,12 @@ class X11:
         self.top = waited(self.owned, 60)
         if self.top is None:
             raise SystemExit("the app showed no X window")
-    def owned(self) -> Any:
-        for one in self.root.query_tree().children:
+    def owned(self, under: Any = None) -> Any:
+        for one in (under or self.root).query_tree().children:
+            if one.get_attributes().map_state != self.X.IsViewable:
+                continue
             said = one.get_full_property(self.atoms["_NET_WM_PID"], 0)
-            if said and said.value and int(said.value[0]) == self.pid and one.get_attributes().map_state == self.X.IsViewable:
+            if (said and said.value and int(said.value[0]) == self.pid) or self.owned(one):
                 return one
         return None
     def away(self) -> tuple[int, int]:

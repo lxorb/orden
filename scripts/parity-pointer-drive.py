@@ -538,7 +538,7 @@ class Drive:
             return tab_press.tab_at(self.js, tab_press.pick(tab), seconds=seconds)
         except tab_press.Unpressable as error:
             print(f"::error::{error}", flush=True)
-            print(self.js("const a = document.querySelector('.column aside'), c = a.closest('.column'), f = document.activeElement; return { column: c.className, inert: c.inert, moved: getComputedStyle(a).transform, seen: getComputedStyle(a).visibility, box: JSON.stringify(a.getBoundingClientRect()), focus: f && f.outerHTML.slice(0, 200), playing: document.getAnimations().length, covers: [...document.querySelectorAll('[data-covers]')].map((one) => String(one.className)) }"), flush=True)
+            print(self.js("const a = document.querySelector('.column aside'), c = a.closest('.column'), f = document.activeElement; return { column: c.className, inert: c.inert, moved: getComputedStyle(a).transform, seen: getComputedStyle(a).visibility, box: JSON.stringify(a.getBoundingClientRect()), focus: f && f.outerHTML.slice(0, 200), playing: document.getAnimations().length, moves: (window.__pp ? __pp.moves.slice(-16) : []), covers: [...document.querySelectorAll('[data-covers]')].map((one) => String(one.className)) }"), flush=True)
             return None
     def until(self, text: str, seconds: float = 20, **values: Any) -> Any:
         said = None
@@ -1349,8 +1349,8 @@ def main() -> int:
             steps += [("pointer", drive.pointer)]
         else:
             drive.unmeasurable(3, "the hover, edge and cursor checks", "the pointer moves this machine posts do not reach the app over its own tab strip (fewer than 4 of 8 heard)")
-        steps += [("scrolls", drive.scrolls), ("swipes", drive.swipes), ("pinches", drive.pinches)]
-        steps += [("drags", lambda: drive.drags(dropper, pdf_of))]
+        steps += [("scrolls", drive.scrolls), ("swipes", drive.swipes)]
+        steps += [("drags", lambda: drive.drags(dropper, pdf_of)), ("pinches", drive.pinches)]
         for name, step in steps:
             try:
                 forward(app, process.pid)
