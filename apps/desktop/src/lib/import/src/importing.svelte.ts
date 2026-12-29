@@ -9,7 +9,7 @@ import { importDocument } from './document'
 import { folderNameFor } from './folder-name'
 import { keepPictures } from './pandoc-pictures'
 import { counts, type Counts, folderOfFormat, type FormatId, type ImportPlan, isUnnamed } from './plan'
-import { detect, readAs } from './read'
+import { readAs, recognised } from './read'
 import { insideFolder, sourcesFrom, type Source } from './sources'
 import { safeName } from './names'
 import type { Rows } from './table'
@@ -88,8 +88,7 @@ class Importing {
     this.root ??= landing()
     await this.reading(async () => {
       const sources = await sourcesFrom(insideFolder(picked))
-      const format = await detect(sources)
-      if (!format) throw new Error('Nothing in there can be read as notes.')
+      const format = await recognised(sources)
       const plan = await readAs(format, sources, { rows: this.rows })
       return { plan, folder: folderNameFor(picked, format), sources }
     }, unreadable)

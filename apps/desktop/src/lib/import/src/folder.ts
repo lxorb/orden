@@ -1,3 +1,4 @@
+import type { LinkFormat } from '../../link-format/src/api'
 import { type Meta, keptText, noteText } from './meta'
 import type { FormatId, ImportPlan, Planned, Trouble } from './plan'
 import { troubleOf } from './trouble'
@@ -17,8 +18,8 @@ interface Placement {
 }
 export interface FolderOptions {
   format: FormatId
+  links?: LinkFormat | undefined
   place: (source: Source) => Placement
-  lost?: readonly string[]
 }
 export async function folderPlan(sources: readonly Source[], options: FolderOptions): Promise<ImportPlan> {
   const placed: { source: Source; to: string; read: Placement['read'] }[] = []
@@ -29,7 +30,7 @@ export async function folderPlan(sources: readonly Source[], options: FolderOpti
     placed.push({ source, to: placement.to, read: placement.read })
     if (placement.to !== source.path) renamed.set(source.path, placement.to)
   }
-  const all = exportOf(placed, options.format)
+  const all = exportOf(placed, options.format, options.links)
   const written: Planned[] = []
   const failed: Trouble[] = []
   for (const one of placed) {
@@ -39,7 +40,7 @@ export async function folderPlan(sources: readonly Source[], options: FolderOpti
       failed.push({ path: one.source.path, why: troubleOf(error, one.source.path) })
     }
   }
-  return { format: options.format, files: written, lost: [...(options.lost ?? [])], failed }
+  return { format: options.format, files: written, lost: [], failed }
 }
 async function plannedOf(
   one: { source: Source; to: string; read: Placement['read'] },

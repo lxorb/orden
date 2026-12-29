@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 import { withTook } from '../../../../test/look'
 import { sourceOf, type Source } from './sources'
-import { linkWriting, setLinkWriting } from '../../link-format/src/api'
 
 interface Entry {
   path: string
@@ -183,7 +182,6 @@ beforeEach(() => {
   closed.length = 0
   unreadable = ''
   garbled = ''
-  setLinkWriting('wikilink')
   opened.length = 0
   ws.tree = null
   ws.activeSpaceId = 'old'
@@ -202,7 +200,6 @@ describe('an import', () => {
       vim: modes.vim,
       quietMarks: modes.quietMarks,
       preset: shortcuts.preset,
-      linkWriting: linkWriting(),
     })
     const before = settings()
     const obsidian = await brought([
@@ -244,19 +241,11 @@ describe('an import into a new space', () => {
     expect(closed).toEqual(['tab-import'])
     expect(opened).toEqual([`${ROOT}/Welcome.md`])
   })
-  test('keeps its wikilinks when the Links setting was last on markdown links', async () => {
-    setLinkWriting('shortest')
-    await brought([
-      ...VAULT,
-      file('Home.md', 'See [[Plan]] and ![[diagram.png]].\n'),
-      file('Plan.md', '# Plan\n'),
-      file('diagram.png', 'png'),
-    ])
-    expect(linkWriting()).toBe('shortest')
-    expect(said.get(`${ROOT}/Home.md`)).toBe('See [[Plan]] and ![[diagram.png]].\n')
-  })
-  test('holding nothing but Obsidian housekeeping makes no empty space and says why', async () => {
-    const run = await brought([...VAULT, file('.obsidian/workspace.json', '{}'), file('.trash/Old.md', 'gone')])
+  test.each([
+    ['Obsidian housekeeping', [...VAULT, file('.obsidian/workspace.json', '{}'), file('.trash/Old.md', 'gone')]],
+    ['what no format reads', [file('Film.mp4')]],
+  ])('holding nothing but %s makes no empty space and says why', async (_, sources) => {
+    const run = await brought(sources)
     expect(run.phase).toBe('failed')
     expect(ws.added).toBe(0)
     expect(busy.trouble).toBe('Nothing in there can be read as notes.')

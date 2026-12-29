@@ -379,32 +379,27 @@ describe('a name that is already taken', () => {
 async function vaultLanded(taken: string[], ...files: [string, string?][]): Promise<Planned[]> {
   const { readAs } = await import('./read')
   const { sourceOf } = await import('./sources')
-  const sources = [['.obsidian/app.json', '{}'] as const, ...files].map(([path, body]) =>
+  const sources = [...files, ['.obsidian/app.json', '{}'] as const].map(([path, body]) =>
     sourceOf(path, new TextEncoder().encode(body ?? 'x')),
   )
   return restamped(await readAs('obsidian', sources), new Set(taken), 'Inbox')
 }
 describe('a vault landed beside notes of the same name', () => {
   test('has a link written from the top of the vault still name its note from the top of the space', async () => {
-    const { setLinkWriting } = await import('../../link-format/src/api')
     for (const format of ['absolute', 'shortest'] as const) {
-      setLinkWriting(format)
-      try {
-        const files = await vaultLanded(
-          ['inbox/projects/plan.md'],
-          ['Projects/Plan.md', '# The project plan'],
-          ['Areas/Plan.md', '# The area plan'],
-          ['Notes/Near.md', '# Near'],
-          ['Notes/Sub/Day.md', 'See [[Projects/Plan]], [[Near]] and [x](../Near.md).\n\n[r]: /Notes/Near.md\n'],
-        )
-        expect(textAt(files, 'Inbox/Notes/Sub/Day.md')).toBe(
-          format === 'absolute'
-            ? 'See [Projects/Plan](Inbox/Projects/Plan%202.md), [Near](Inbox/Notes/Near.md) and [x](Inbox/Notes/Near.md).\n\n[r]: /Inbox/Notes/Near.md\n'
-            : 'See [Projects/Plan](Inbox/Projects/Plan%202.md), [Near](Near.md) and [x](Near.md).\n\n[r]: /Inbox/Notes/Near.md\n',
-        )
-      } finally {
-        setLinkWriting('wikilink')
-      }
+      const files = await vaultLanded(
+        ['inbox/projects/plan.md'],
+        ['.obsidian/app.json', JSON.stringify({ useMarkdownLinks: true, newLinkFormat: format })],
+        ['Projects/Plan.md', '# The project plan'],
+        ['Areas/Plan.md', '# The area plan'],
+        ['Notes/Near.md', '# Near'],
+        ['Notes/Sub/Day.md', 'See [[Projects/Plan]], [[Near]] and [x](../Near.md).\n\n[r]: /Notes/Near.md\n'],
+      )
+      expect(textAt(files, 'Inbox/Notes/Sub/Day.md')).toBe(
+        format === 'absolute'
+          ? 'See [Projects/Plan](Inbox/Projects/Plan%202.md), [Near](Inbox/Notes/Near.md) and [x](Inbox/Notes/Near.md).\n\n[r]: /Inbox/Notes/Near.md\n'
+          : 'See [Projects/Plan](Inbox/Projects/Plan%202.md), [Near](Near.md) and [x](Near.md).\n\n[r]: /Inbox/Notes/Near.md\n',
+      )
     }
   })
 })

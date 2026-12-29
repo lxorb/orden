@@ -21,7 +21,7 @@ vi.mock('../../ui-controls/src/api', () => ({ pickFiles }))
 vi.mock('./read', async (real) => ({
   ...(await real<object>()),
   readers: () => parts.come,
-  detect: () => {
+  recognised: () => {
     began.push('files')
     throw new Error('gone')
   },

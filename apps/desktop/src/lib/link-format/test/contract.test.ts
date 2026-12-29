@@ -1,12 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { carving, formatLink, LINK_FORMATS, linkWriting, setLinkWriting } from '../src/api'
+import { carving, formatLink, LINK_FORMATS } from '../src/api'
 describe('the way a link is written', () => {
-  test('keeps the format it was set to, a wikilink until then', () => {
-    expect(linkWriting()).toBe('wikilink')
-    setLinkWriting('relative')
-    expect(linkWriting()).toBe('relative')
-    setLinkWriting('wikilink')
-  })
   test('writes one target in each format', () => {
     const target = { name: 'Plan', path: 'Work/Plan.md', from: 'Home/Today.md' }
     expect(LINK_FORMATS.map((format) => formatLink(target, format))).toEqual([
