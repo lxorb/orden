@@ -19,6 +19,7 @@ import {
   BEAT_ANSWER,
   epochFrame,
   frame,
+  mergedOn,
   MOST_UPDATE_BYTES,
   NEW_EPOCH,
   NOW_READS,
@@ -208,6 +209,15 @@ interface Kept {
   seq: number
   ack: Uint8Array
 }
+interface Carried {
+  said: string
+  owed: boolean
+}
+interface Former {
+  doc: Y.Doc
+  awareness: Awareness
+  taken: string
+}
 export class NoteRoom implements DurableObject {
   private state: RoomState
   private awareness: Awareness
@@ -215,6 +225,7 @@ export class NoteRoom implements DurableObject {
   private held: Held | null = null
   private readonly attendance: Attendance
   private readonly inTurn = turns()
+  private readonly former = new WeakMap<WebSocket, Former>()
   private settleAt: number | null = null
   private settling = ''
   private settlingDevice: string | undefined = undefined
@@ -361,7 +372,7 @@ export class NoteRoom implements DurableObject {
     await this.inTurn(() => this.crossedOver(held, wanted))
   }
   private async crossedOver(held: Held, wanted: RoomKind): Promise<void> {
-    if ((await this.carried(held)) !== null && !(await this.settleOnce(true))) {
+    if ((await this.carried(held)).owed && !(await this.settleOnce(true))) {
       throw new Error(`this room still holds the ${held.kind} its file was`)
     }
     await this.attendance.forget()
@@ -403,6 +414,12 @@ export class NoteRoom implements DurableObject {
     await this.woken()
     if ((await this.attendance.ask()).has(socket)) return
     if (!mayWrite(socket) && !onlyAsks(said)) return
+    const former = this.former.get(socket)
+    if (former) {
+      receive(said, former.doc, former.awareness, socket)
+      this.takeFormer(former, socket)
+      return
+    }
     if (isEdit(said) && this.state.full()) {
       noted(`room ${this.held?.noteId ?? 'unknown'}`, new Error(TOO_LARGE_IN_A_ROOM), null)
       this.shut(socket, TOO_LARGE, TOO_LARGE_IN_A_ROOM)
@@ -466,8 +483,7 @@ export class NoteRoom implements DurableObject {
     const loaded = await this.state.load()
     const row = await noteById(this.env, held.noteId)
     if (row?.epoch) {
-      if (!loaded) await this.startEpoch(held, row, null)
-      else if (held.epoch !== row.epoch) await this.startEpoch(held, row, await this.carried(held))
+      if (held.epoch !== row.epoch || !loaded) await this.startEpoch(held, row, await this.carried(held))
       else if (held.saves) Object.assign(held, { version: row.version, hash: row.hash })
       else await this.takeMissed(held, row)
     } else if (!loaded) {
@@ -794,12 +810,27 @@ export class NoteRoom implements DurableObject {
       })
     })
   }
-  private async carried(held: Held): Promise<string | null> {
-    if (neverHeld(this.state.doc)) return null
-    if (held.hash !== undefined && (await sha256(this.written(held))) === held.hash) return null
-    return fileOf(held.kind, this.state.doc)
+  private saidIn(held: Held, doc: Y.Doc): string {
+    const said = fileOf(held.kind, doc)
+    return held.kind === 'words' ? unixLines(said) : said
   }
-  private async startEpoch(held: Held, row: Note, carried: string | null): Promise<void> {
+  private async carried(held: Held): Promise<Carried> {
+    const said = this.saidIn(held, this.state.doc)
+    if (neverHeld(this.state.doc)) return { said, owed: false }
+    return { said, owed: held.hash === undefined || (await sha256(this.written(held))) !== held.hash }
+  }
+  private takeFormer(former: Former, origin: unknown): void {
+    const { held } = this
+    if (!held || former.doc === this.state.doc) return
+    const said = this.saidIn(held, former.doc)
+    if (said === former.taken) return
+    const here = fileOf(held.kind, this.state.doc)
+    const [from, to] = held.kind === 'words' ? [here, mergedOn(former.taken, said, here)] : [former.taken, said]
+    const update = ingested(held.kind, this.state.doc, held.noteId, from, to)
+    former.taken = said
+    if (update) Y.applyUpdateV2(this.state.doc, update, origin)
+  }
+  private async startEpoch(held: Held, row: Note, { said, owed }: Carried): Promise<void> {
     const body = await this.fileText(held, row)
     const words = held.kind === 'words'
     const text = words ? unixLines(body) : body
@@ -821,12 +852,13 @@ export class NoteRoom implements DurableObject {
       base = again?.epoch_base ?? bodyHash
     }
     let target = text
-    if (carried !== null) {
-      if (held.hash === undefined || held.hash === bodyHash) target = carried
-      else if (words && inside(text, carried)) target = carried
-      else if (!words || !inside(carried, text)) await this.besideTheNote(held, carried)
+    if (owed) {
+      if (held.hash === undefined || held.hash === bodyHash) target = said
+      else if (words && inside(text, said)) target = said
+      else if (!words || !inside(said, text)) await this.besideTheNote(held, said)
     }
-    await this.closeForEpoch(epoch, base)
+    const former = { doc: this.state.doc, awareness: this.awareness, taken: said }
+    await this.closeForEpoch(epoch, base, former)
     const wroteAt = this.state.changedAt
     await this.state.clear()
     this.startEmpty()
@@ -839,12 +871,13 @@ export class NoteRoom implements DurableObject {
     held.version = row.version
     if (words) held.lines = linesOf(body)
     else delete held.lines
-    held.hash = await sha256(this.written(held))
-    delete held.snapshot
-    delete held.saves
     const update = ingested(held.kind, this.state.doc, held.noteId, seeded, target)
     if (update) Y.applyUpdateV2(this.state.doc, update, PUSHED)
-    if (carried !== null) this.state.changedAt = wroteAt
+    this.takeFormer(former, PUSHED)
+    held.hash = await sha256(words ? asWritten(held.lines, seeded) : seeded)
+    delete held.snapshot
+    delete held.saves
+    if (owed) this.state.changedAt = wroteAt
     await this.state.compact()
     await this.ctx.storage.put('note', held)
   }
@@ -852,7 +885,7 @@ export class NoteRoom implements DurableObject {
     const file = await noteById(this.env, held.noteId)
     if (file) await noteBeside(this.env, file, words, this.settling)
   }
-  private async closeForEpoch(epoch: number, base: string): Promise<void> {
+  private async closeForEpoch(epoch: number, base: string, former: Former): Promise<void> {
     const sockets = this.ctx.getWebSockets()
     for (const socket of sockets) {
       forget(this.awareness, announcedBy(socket), socket)
@@ -861,6 +894,7 @@ export class NoteRoom implements DurableObject {
           socket.send(epochFrame(epoch, base))
           socket.close(NEW_EPOCH, 'this note starts a new document')
         } else {
+          this.former.set(socket, former)
           socket.close(REBUILT, 'this note starts a new document')
         }
       } catch {
