@@ -1,16 +1,38 @@
+use orden_base::paths::{made, write_atomically};
 use orden_base::Held as _;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
 use super::session::Questions;
-use super::setup::Settings;
 use crate::ai_agent::lent;
 use orden_agents::approvals::{self, Asking, Call, Said};
 use orden_agents::verbs::Category;
 
+pub struct Settings(PathBuf);
+impl Settings {
+    pub fn folder(room: &Path) -> PathBuf {
+        room.join("claude")
+    }
+    pub fn written(room: &Path, number: u64, held: &Value) -> Result<Self, String> {
+        let folder = Self::folder(room);
+        made(&folder)?;
+        let file = folder.join(format!("{number}.json"));
+        write_atomically(&file, held.to_string().as_bytes())?;
+        Ok(Self(file))
+    }
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+impl Drop for Settings {
+    fn drop(&mut self) {
+        let _ = orden_base::carry::delete(&self.0);
+    }
+}
 pub struct Card {
     app: AppHandle,
     token: String,

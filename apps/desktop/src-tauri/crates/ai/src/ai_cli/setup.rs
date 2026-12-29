@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf, Prefix};
 
 use orden_base::gone::is_gone;
-use orden_base::paths::{lies_in, made, same_path, write_atomically};
+use orden_base::paths::{lies_in, same_path};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -48,24 +48,6 @@ impl Whole {
     }
     pub fn refused(self) -> Self {
         Self { trust: Some(false), ..self }
-    }
-}
-pub struct Settings(PathBuf);
-impl Settings {
-    pub fn written(room: &Path, number: u64, held: &Value) -> Result<Self, String> {
-        let folder = room.join("claude");
-        made(&folder)?;
-        let file = folder.join(format!("{number}.json"));
-        write_atomically(&file, held.to_string().as_bytes())?;
-        Ok(Self(file))
-    }
-    pub fn path(&self) -> &Path {
-        &self.0
-    }
-}
-impl Drop for Settings {
-    fn drop(&mut self) {
-        let _ = orden_base::carry::delete(&self.0);
     }
 }
 pub fn hello() -> Value {
@@ -177,10 +159,18 @@ impl Start {
             "session"
         }
     }
-    pub fn walls(&self, spaces: &BTreeSet<PathBuf>, own: &BTreeSet<PathBuf>) -> Option<Value> {
+    pub fn walls(&self, land: Land) -> Option<Value> {
+        let Land { spaces, roots, own, home, settings } = land;
+        let named = [spaces.join(orden_base::paths::TRASH), settings];
+        let mut shut = real_too(self.kept.iter().cloned().chain(named));
+        let open = real_too(self.open.iter().cloned());
+        let all = real_too([spaces]);
+        shut.extend(all.iter().flat_map(|one| around(one, &open)));
+        let spaces = &all | &real_too(roots);
+        let mine = &spaces | &real_too(home);
+        shut.extend(real_too(own).iter().flat_map(|one| around(one, &mine)));
         let notes = spaces.iter().map(|one| Some(format!("Edit({}/**/*.md)", spelled(one)?)));
-        let kept = real_too(self.kept.iter().cloned());
-        let shut = own.union(&kept).flat_map(|one| {
+        let shut = shut.iter().flat_map(|one| {
             ["Read", "Edit"].map(|verb| Some(format!("{verb}({})", spelled(one)?)))
         });
         let deny = notes.chain(shut).collect::<Option<Vec<_>>>()?;
@@ -209,10 +199,10 @@ fn spelled(path: &Path) -> Option<String> {
     }
     Some(out)
 }
-pub fn real_too(folders: impl IntoIterator<Item = PathBuf>) -> BTreeSet<PathBuf> {
+fn real_too(folders: impl IntoIterator<Item = PathBuf>) -> BTreeSet<PathBuf> {
     folders.into_iter().flat_map(|one| [orden_base::paths::real(&one), one]).collect()
 }
-pub fn around(folder: &Path, kept_open: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
+fn around(folder: &Path, kept_open: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
     if kept_open.iter().any(|one| same_path(one, folder)) {
         return Vec::new();
     }
@@ -221,6 +211,13 @@ pub fn around(folder: &Path, kept_open: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
     }
     let below = std::fs::read_dir(folder).into_iter().flatten().flatten();
     below.flat_map(|one| around(&one.path(), kept_open)).collect()
+}
+pub struct Land {
+    pub spaces: PathBuf,
+    pub roots: Vec<PathBuf>,
+    pub own: Vec<PathBuf>,
+    pub home: Option<PathBuf>,
+    pub settings: PathBuf,
 }
 #[cfg(test)]
 mod tests {
@@ -343,46 +340,64 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
-    fn notes_have_one_writer_and_shut_folders_none() {
+    fn a_chat_reaches_the_open_folders_and_nothing_else_orden_keeps() {
         let there = There::new();
-        let own = there.place.user.join("data");
-        for one in ["data/spaces/A/a.md", "data/secrets.json", "data/log/today"] {
+        let user = &there.place.user;
+        for one in [
+            "spaces/.orden/A/.entries/k.md",
+            "spaces/.orden/.work/A-1/a.md",
+            "spaces/.orden/.work/B-2/b.md",
+            "spaces/B/Dear.md",
+            "spaces/Plain/p.md",
+            "data/secrets.json",
+            "data/ai/homes/one/settings.json",
+            "data/ai/homes/two/settings.json",
+        ] {
             there.put(one, "x");
         }
-        let spaces = BTreeSet::from([own.join("spaces")]);
-        let mut shut = around(&own, &spaces);
-        shut.sort();
-        assert_eq!(shut, [own.join("log"), own.join("secrets.json")]);
-        for one in ["A/.entries/k.md", ".work/A-1/a.md", ".work/B-2/b.md"] {
-            there.put(&format!("kept/{one}"), "x");
-        }
-        let store = there.place.user.join("kept");
-        let mut shut = around(&store, &BTreeSet::from([store.join(".work").join("A-1")]));
-        shut.sort();
-        assert_eq!(shut, [store.join(".work").join("B-2"), store.join("A")]);
-        let start = Start {
-            folder: there.space,
+        let start = |kept: &str| Start {
+            folder: user.join("spaces/.orden/.work/A-1"),
             theirs: false,
             says_trust: false,
-            open: Vec::new(),
-            kept: vec![PathBuf::from("/n/Shut [x]")],
+            open: vec![user.join("spaces/.orden/.work/A-1"), user.join("spaces/Plain")],
+            kept: vec![PathBuf::from(kept)],
         };
-        let walls = |shut: PathBuf| {
-            let spaces = BTreeSet::from([PathBuf::from("/n/My (old) *")]);
-            start.walls(&spaces, &BTreeSet::from([shut]))
+        let land = |own: PathBuf| Land {
+            spaces: user.join("spaces"),
+            roots: vec![PathBuf::from("/n/My (old) *")],
+            own: vec![user.join("data"), own],
+            home: Some(user.join("data/ai/homes/one")),
+            settings: user.join("data/ai/claude"),
         };
-        let odd = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"/n/\xff");
-        assert_eq!(walls(PathBuf::from(odd)), None);
-        let walls = walls(PathBuf::from("/d")).expect("walls");
-        let denied = [
-            "Edit(//n/My (old) ?/**/*.md)",
-            "Read(//d)",
-            "Edit(//d)",
-            "Read(//n/Shut ?x?)",
-            "Edit(//n/Shut ?x?)",
-        ];
-        assert_eq!(walls["permissions"]["deny"], json!(denied));
+        let walls = start("/n/Shut [x]").walls(land(PathBuf::from("/d"))).expect("walls");
         assert_eq!(walls["deniedMcpServers"], json!([{ "serverName": "orden" }]));
+        let rules = |verb: &str| -> BTreeSet<String> {
+            let deny = walls["permissions"]["deny"].as_array().expect("rules");
+            let of = |one: &Value| {
+                one.as_str()?.strip_prefix(verb)?.strip_suffix(')').map(str::to_owned)
+            };
+            deny.iter().filter_map(of).collect()
+        };
+        let in_user = [
+            "spaces/.trash",
+            "spaces/B",
+            "spaces/.orden/A",
+            "spaces/.orden/.work/B-2",
+            "data/secrets.json",
+            "data/ai/claude",
+            "data/ai/homes/two",
+        ];
+        let in_user = in_user.map(|one| format!("/{}", user.join(one).display()));
+        let shut = in_user.into_iter().chain(["//d", "//n/Shut ?x?"].map(str::to_owned));
+        let shut: BTreeSet<String> = shut.collect();
+        assert_eq!(rules("Read("), shut);
+        let notes = [
+            format!("/{}/**/*.md", user.join("spaces").display()),
+            "//n/My (old) ?/**/*.md".to_owned(),
+        ];
+        assert_eq!(rules("Edit("), shut.into_iter().chain(notes).collect());
+        let odd = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"/n/\xff");
+        assert_eq!(start("/n/Shut").walls(land(PathBuf::from(odd))), None);
     }
     #[cfg(windows)]
     #[test]

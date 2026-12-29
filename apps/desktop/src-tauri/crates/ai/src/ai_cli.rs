@@ -497,18 +497,15 @@ struct Begin {
     walls: Value,
 }
 impl Place<'_> {
-    fn walls(&self, app: &AppHandle, start: &setup::Start) -> Result<Option<Value>, String> {
+    fn land(&self, app: &AppHandle, room: &Path) -> Result<setup::Land, String> {
         let spaces = orden_base::paths::spaces_dir(app)?;
-        let store = setup::real_too([orden_agents::working::store(&spaces)]);
-        let roots = orden_base::real::space_roots(&spaces).unwrap_or_default();
-        let spaces = setup::real_too(roots.into_iter().chain([spaces]));
-        let mut mine = spaces.clone();
-        mine.extend(setup::real_too(self.home.iter().map(|one| one.dir().to_path_buf())));
-        let own = setup::real_too(orden_base::paths::own_folders(app));
-        let own = own.iter().flat_map(|one| setup::around(one, &mine));
-        let open = setup::real_too(start.open.iter().cloned());
-        let store = store.iter().flat_map(|one| setup::around(one, &open));
-        Ok(start.walls(&spaces, &own.chain(store).collect()))
+        Ok(setup::Land {
+            roots: orden_base::real::space_roots(&spaces).unwrap_or_default(),
+            own: orden_base::paths::own_folders(app),
+            home: self.home.as_ref().map(|one| one.dir().to_path_buf()),
+            settings: card::Settings::folder(room),
+            spaces,
+        })
     }
     fn whole(
         &self,
@@ -531,7 +528,8 @@ impl Place<'_> {
             trusted_by(self.command(program, &setup::TRUST_ARGS, folder))
         })?;
         let Some(start) = start else { return Ok(None) };
-        Ok(self.walls(app, &start)?.map(|walls| Begin { start, there, walls }))
+        let walls = start.walls(self.land(app, room)?);
+        Ok(walls.map(|walls| Begin { start, there, walls }))
     }
     fn claude(
         &self,
@@ -554,7 +552,7 @@ impl Place<'_> {
             return Ok((command, tools.map(|tools| Serving { tools, hello, card: None })));
         };
         let Begin { start, there, walls } = begin;
-        let settings = setup::Settings::written(room, self.opening, walls)?;
+        let settings = card::Settings::written(room, self.opening, walls)?;
         let args = args::claude_whole(shape, mode, &caps, (start, there), settings.path())?;
         let mut command = self.command(program, &args, &start.folder);
         command.envs([args::CLAUDE_WHOLE_ENV]);
@@ -722,7 +720,7 @@ pub async fn ai_cli_commands(
         };
         let Some(Begin { start, .. }) = begin? else { return Ok(Vec::new()) };
         let quiet = serde_json::json!({ "disableAllHooks": true });
-        let quiet = setup::Settings::written(&room, place.opening, &quiet)?;
+        let quiet = card::Settings::written(&room, place.opening, &quiet)?;
         let args = args::claude_commands(&caps_of(&program, &room), &start, quiet.path());
         let command = place.command(&program, &args, &start.folder);
         asked_once(command, "initialize").map(|said| setup::own_commands(&said))
@@ -1225,9 +1223,11 @@ mod tests {
         assert_eq!(decided(Some(false)), Ok(None));
         let start = decided(Some(true)).expect("trusted").expect("whole");
         let shape = Shape { mode: Some(Mode::Approve), ..Shape::default() };
-        let none = std::collections::BTreeSet::new();
-        let walls = start.walls(&none, &none).expect("walls");
-        let settings = setup::Settings::written(dir.path(), 1, &walls).expect("settings");
+        let spaces = dir.path().join("spaces");
+        let settings = card::Settings::folder(dir.path());
+        let land = setup::Land { spaces, roots: Vec::new(), own: Vec::new(), home: None, settings };
+        let walls = start.walls(land).expect("walls");
+        let settings = card::Settings::written(dir.path(), 1, &walls).expect("settings");
         let from = (&start, &there);
         let args = args::claude_whole(shape, Mode::Approve, &full_caps(), from, settings.path())
             .expect("args");

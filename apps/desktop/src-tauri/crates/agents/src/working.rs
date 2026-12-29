@@ -15,9 +15,6 @@ enum Kept {
     Store,
     Space,
 }
-pub fn store(spaces: &Path) -> PathBuf {
-    spaces.join(KEPT)
-}
 fn same_name(one: &str, other: &str) -> bool {
     if cfg!(any(windows, target_os = "macos")) {
         one.to_lowercase() == other.to_lowercase()
@@ -27,7 +24,7 @@ fn same_name(one: &str, other: &str) -> bool {
 }
 fn kept(spaces: &Path, path: &Path) -> Kept {
     let path = folded(path);
-    let Some(rest) = below(&store(spaces), &path) else {
+    let Some(rest) = below(&spaces.join(KEPT), &path) else {
         return Kept::No;
     };
     let names: Vec<_> = rest.iter().map(OsStr::to_string_lossy).collect();
@@ -46,7 +43,7 @@ pub fn kept_twin(spaces: &Path, path: &Path) -> Option<PathBuf> {
     if name.to_string_lossy().starts_with('.') {
         return None;
     }
-    let root = store(spaces).join(name).join(name);
+    let root = spaces.join(KEPT).join(name).join(name);
     root.is_file().then(|| root.join(parts.as_path()))
 }
 pub fn on_disk(app: &AppHandle, path: &Path) -> Result<PathBuf, String> {
