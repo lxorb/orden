@@ -3,7 +3,7 @@ import { reachAs } from '../src/sync-server-chats/src/chats/reach'
 import { chatLogs, hangUp, open, postOf } from './chat-fakes'
 import { google, type Pushed } from './google-fakes'
 import { call, chatsOn, signIn, type TestEnv, testEnv, pastGuest } from './harness'
-import { hubs } from './hub-fakes'
+import { computer, hangUp as unplug, hubs, send } from './hub-fakes'
 
 const T0 = Date.UTC(2026, 10, 27, 12)
 let step = 0
@@ -11,6 +11,7 @@ const later = () => vi.setSystemTime(T0 + ++step * 31_000)
 describe('a chat push', () => {
   let env: TestEnv
   let logs: ReturnType<typeof chatLogs>
+  let running: ReturnType<typeof hubs>
   let pushed: Pushed[]
   let owner: string
   let writer: string
@@ -50,7 +51,8 @@ describe('a chat push', () => {
     env = testEnv()
     logs = chatLogs(env)
     env.CHATS = logs.CHATS
-    env.HUB = hubs(env).HUB
+    running = hubs(env)
+    env.HUB = running.HUB
     const phones = await google(env)
     pushed = phones.pushed
     vi.stubGlobal('fetch', phones.send)
@@ -185,6 +187,57 @@ describe('a chat push', () => {
       await call(env, `/v2/chats/${direct}/me`, { method: 'PUT', token: writer, body: { notify: 'mentions' } })
       expect(await says(owner, postOf('Just us'), direct)).toEqual([])
       expect((await says(owner, mention(), direct)).map((one) => one.data.reason)).toEqual(['mention'])
+    })
+  })
+  describe('to somebody at their computer', () => {
+    const mention = (words: string) => postOf(words, { mentions: [`user:${ids.writer}`] })
+    async function at(platform: string) {
+      const { socket } = await computer(env, running, 'writer@example.com', platform, platform)
+      return { ...running.of(ids.writer), socket }
+    }
+    async function after(seconds: number) {
+      const { hub, state } = running.of(ids.writer)
+      const until = Date.now() + seconds * 1000
+      while (state.alarm !== null && state.alarm <= until) {
+        vi.setSystemTime(Math.max(state.alarm, Date.now()))
+        state.alarm = null
+        await hub.alarm()
+      }
+      vi.setSystemTime(until)
+      return pushed.splice(0, pushed.length).map((one) => one.data.body)
+    }
+    test('waits until it is left alone, and then only the last message of the chat goes', async () => {
+      const { hub, socket } = await at('windows')
+      expect(await says(owner, mention('First'))).toEqual([])
+      expect(await says(owner, mention('Second'))).toEqual([])
+      expect(await after(60)).toEqual([])
+      await send(hub, socket, { t: 'idle' })
+      expect(await after(1)).toEqual(['Second'])
+      expect((await says(owner, mention('Third'))).map((one) => one.data.body)).toEqual(['Third'])
+    })
+    test('does not go once it was read there', async () => {
+      const { hub, socket } = await at('macos')
+      await says(owner, mention('Read this'))
+      await call(env, `/v2/chats/${chat}/read`, { token: writer, body: { seq: 1000 } })
+      await send(hub, socket, { t: 'idle' })
+      expect(await after(1)).toEqual([])
+    })
+    test('goes two minutes after the computer was last heard from, and is tried again when the chat does not answer', async () => {
+      const { hub, state, socket } = await at('linux')
+      await unplug(hub, state, socket)
+      expect(await says(owner, mention('Still there?'))).toEqual([])
+      expect(await after(80)).toEqual([])
+      vi.spyOn(logs.CHATS, 'get').mockImplementation(() => {
+        throw new Error('away')
+      })
+      expect(await after(30)).toEqual([])
+      vi.restoreAllMocks()
+      expect(await after(60)).toEqual(['Still there?'])
+    })
+    test('goes at once when only a phone or a browser is in use', async () => {
+      await at('android')
+      await at('web')
+      expect(await says(owner, mention('Now'))).toHaveLength(1)
     })
   })
   describe('and the targets of the account', () => {

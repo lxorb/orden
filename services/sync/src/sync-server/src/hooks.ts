@@ -32,7 +32,7 @@ interface ChatHooks {
   askChat(
     env: Env,
     chat: string,
-    ask: 'held-files' | 'profile',
+    ask: 'held-files' | 'profile' | 'push',
     headers?: Record<string, string>,
   ): Promise<Response | null>
   chatsRevoked(env: Env, spaceId: string, people: People, role: RevokedRole, item?: string): Promise<void>

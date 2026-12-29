@@ -24,6 +24,7 @@ import {
   admit,
   type Asker,
   type Effects,
+  effectsOf,
   type EventRow,
   INVALID,
   loggedOf,
@@ -56,6 +57,7 @@ export type ChatAsk =
   | 'profile'
   | 'open'
   | 'held-files'
+  | 'push'
 export type Person = Asker & { id: string; guest: boolean }
 type Sender = Omit<Person, 'role'>
 interface Attached extends Person {
@@ -217,6 +219,10 @@ export class ChatLog implements DurableObject {
         this.seenAs(who, headers.get('x-orden-unseen'))
         this.everyone({ t: 'profile', who })
       }
+      return new Response(null, { status: 204 })
+    }
+    if (ask === 'push') {
+      await this.pushWaited(headers.get('x-orden-push-to') ?? '', wholeIn(headers.get('x-orden-push')) ?? 0)
       return new Response(null, { status: 204 })
     }
     this.remember(headers.get('x-orden-chat'), headers.get('x-orden-space'))
@@ -739,7 +745,21 @@ export class ChatLog implements DurableObject {
     const chat = this.chatId()
     return chat ? await reaching(this.env, chat) : []
   }
-  private async push(logged: Logged & Post, effects: Effects, people: readonly Reacher[]): Promise<void> {
+  private async pushWaited(who: string, seq: number): Promise<void> {
+    const row = this.sql.exec<EventRow>('select * from events where seq = ?', seq).toArray()[0]
+    const logged = row && loggedOf(row)
+    if (logged?.kind !== 'post' || this.readPlace(`user:${who}`) >= seq) return
+    const message = this.messageById(logged.message)
+    if (!message || message.deleted) return
+    const effects = effectsOf(this.sql, logged, logged.author)
+    await this.push({ ...logged, body: message.body }, effects, await this.people(), who)
+  }
+  private async push(
+    logged: Logged & Post,
+    effects: Effects,
+    people: readonly Reacher[],
+    waited?: string,
+  ): Promise<void> {
     const chat = this.chatId()
     const space = readMeta(this.sql, 'space')
     if (!chat || !space) return
@@ -754,6 +774,7 @@ export class ChatLog implements DurableObject {
         answered: effects.answered,
         reachers: people,
         open: new Set(this.here().map(hubIdOf)),
+        ...(waited ? { waited } : {}),
       },
       Date.now(),
     )

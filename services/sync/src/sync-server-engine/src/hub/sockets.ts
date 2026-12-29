@@ -8,6 +8,7 @@ export interface Attached {
   active: boolean
   closed: boolean
   hello: boolean
+  desktop: boolean
   at: number
 }
 const OPEN = 1
@@ -22,6 +23,7 @@ export function attachedTo(socket: WebSocket): Attached | null {
     active: one.active !== false,
     closed: one.closed === true,
     hello: one.hello === true,
+    desktop: one.desktop === true,
     at: typeof one.at === 'number' ? one.at : 0,
   }
 }

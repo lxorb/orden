@@ -148,6 +148,11 @@ export function placedEvent(sql: SqlStorage, event: Event, who: Who): Logged | n
   if (had.kind !== 'post' || event.kind !== 'post') return had
   return had.author === who && samePost(had, event) ? had : null
 }
+export function effectsOf(sql: SqlStorage, event: Event, by: Who): Effects {
+  if (event.kind !== 'post') return { called: [], answered: null }
+  const answered = event.parent === undefined ? null : (messageIn(sql, event.parent)?.author ?? null)
+  return { called: event.mentions ?? [], answered: answered === by ? null : answered }
+}
 export function place(
   sql: SqlStorage,
   event: Exclude<Event, { kind: 'schedule' }>,
@@ -191,15 +196,7 @@ export function place(
     oweFiles(sql, has, had, null)
     oweFiles(sql, had, has, before?.author ?? null)
   }
-  const answered =
-    event.kind === 'post' && event.parent !== undefined ? (messageIn(sql, event.parent)?.author ?? null) : null
-  return {
-    logged,
-    effects: {
-      called: event.kind === 'post' ? (event.mentions ?? []) : [],
-      answered: answered === asker.who ? null : answered,
-    },
-  }
+  return { logged, effects: effectsOf(sql, event, asker.who) }
 }
 function replayed(sql: SqlStorage, ids: readonly string[]): Message[] {
   if (!ids.length) return []

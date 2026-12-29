@@ -1,6 +1,14 @@
 import type { Logged, Post, Who } from '@orden/chats'
 import { type ChatPush, type ChatPushReason, pushText } from '@orden/chats/push'
-import { liveTarget, sendPush, type Env, type PushTarget } from '../../../sync-server/src/api'
+import {
+  askHub,
+  inRounds,
+  liveTarget,
+  PUSH_WAITS,
+  sendPush,
+  type Env,
+  type PushTarget,
+} from '../../../sync-server/src/api'
 import { hubIdOf } from './reach'
 
 export interface Posted {
@@ -12,6 +20,7 @@ export interface Posted {
   answered: Who | null
   reachers: readonly { id: string; guest: boolean }[]
   open: ReadonlySet<string>
+  waited?: string
 }
 interface Row extends PushTarget {
   notify: string | null
@@ -31,6 +40,10 @@ function reasonFor(posted: Posted, id: string, notify: string | null): ChatPushR
   if (notify !== 'mentions' && posted.reachers.length === 2) return 'direct'
   return notify === 'all' ? 'all' : null
 }
+async function waits(env: Env, who: string, { chat, logged }: Posted): Promise<boolean> {
+  const answer = await askHub(env, who, 'push', { 'x-orden-chat': chat, 'x-orden-seq': String(logged.seq) })
+  return answer?.status === PUSH_WAITS
+}
 async function nameOf(env: Env, who: Who): Promise<string> {
   const table = who.startsWith('user:') ? 'users' : who.startsWith('guest:') ? 'guests' : null
   if (!table) return ''
@@ -45,18 +58,23 @@ export async function pushPost(env: Env, posted: Posted, now: number): Promise<n
   const author = hubIdOf(logged.author)
   const owed = posted.reachers
     .filter((one) => !one.guest && one.id !== author && !posted.open.has(one.id))
+    .filter((one) => !posted.waited || one.id === posted.waited)
     .map((one) => one.id)
   if (!owed.length) return 0
   const { results } = await env.DB.prepare(OWED).bind(posted.chat, JSON.stringify(owed), now, logged.author).all<Row>()
-  if (!results.length) return 0
+  const wanted = results.flatMap((row) => {
+    const reason = row.muted_until !== null && row.muted_until > now ? null : reasonFor(posted, row.user_id, row.notify)
+    return reason ? [{ row, reason }] : []
+  })
+  const people = posted.waited ? [] : [...new Set(wanted.map(({ row }) => row.user_id))]
+  const later = await inRounds(people, async (who) => ((await waits(env, who, posted)) ? who : ''))
+  const due = wanted.filter(({ row }) => !later.includes(row.user_id))
+  if (!due.length) return 0
   const text = pushText(logged.body)
   const name = await nameOf(env, logged.author)
   let sent = 0
   await Promise.all(
-    results.map(async (row) => {
-      if (row.muted_until !== null && row.muted_until > now) return
-      const reason = reasonFor(posted, row.user_id, row.notify)
-      if (!reason) return
+    due.map(async ({ row, reason }) => {
       const fields: Omit<ChatPush, 'kind' | 'id' | 'title' | 'body'> = {
         v: '1',
         chat: posted.chat,

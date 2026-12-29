@@ -164,7 +164,13 @@ export interface Computer {
   login: string
   socket: HubSocket
 }
-export async function computer(env: TestEnv, running: Hubs, email: string, name: string): Promise<Computer> {
+export async function computer(
+  env: TestEnv,
+  running: Hubs,
+  email: string,
+  name: string,
+  platform = 'windows',
+): Promise<Computer> {
   const token = await signIn(env, email)
   const user = (env.db.prepare('select id from users where email = ?').get(email) as { id: string }).id
   const login = await sha256(token)
@@ -172,7 +178,7 @@ export async function computer(env: TestEnv, running: Hubs, email: string, name:
   const id = `device-${name.toLowerCase()}`
   const { hub: made } = running.of(user)
   const socket = connect(made, { device: id, who: user, session: login })
-  await send(made, socket, { t: 'hello', device: id, name, platform: 'windows', app: '1.0.0' })
+  await send(made, socket, { t: 'hello', device: id, name, platform, app: '1.0.0' })
   vi.setSystemTime(Date.now() + 31_000)
   socket.take()
   return { token, id, user, session, login, socket }

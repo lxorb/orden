@@ -3,9 +3,11 @@ import {
   closedBack,
   endRight,
   type Env,
+  hooks,
   note,
   onAlarm,
   pokeFor,
+  PUSH_WAITS,
   steadyEnv,
   stillSignedIn,
   turns,
@@ -24,6 +26,10 @@ const TOLD_APART = 5_000
 const MOST_APART = 300_000
 const WHO = 'who'
 const HELD = 'list-held'
+const PUSH = 'push:'
+const DESK_LEFT = 'desk-left'
+const ALONE = 120_000
+const DESKTOPS = ['windows', 'macos', 'linux']
 const TRY_AGAIN = 1011
 const ENDED = 'this device was signed out'
 export interface Joining {
@@ -40,6 +46,7 @@ interface Change {
 interface Held extends Change {
   missed?: number
 }
+const atDesk = (one: Attached) => one.desktop && one.active && !one.closed && !one.guest
 export class AccountHub implements DurableObject {
   private readonly env: Env
   private readonly inTurn = turns()
@@ -93,6 +100,14 @@ export class AccountHub implements DurableObject {
           this.tell({ t: 'chat', chat, seq, at, by, mention, ...mine })
         }
         break
+      }
+      case 'push': {
+        const chat = headers.get('x-orden-chat')
+        if (!chat || (await this.deskUntil()) <= Date.now()) break
+        const had = (await this.ctx.storage.get<number>(PUSH + chat)) ?? 0
+        await this.ctx.storage.put(PUSH + chat, Math.max(had, seq))
+        await this.planPushes()
+        return new Response(null, { status: PUSH_WAITS })
       }
       case 'chats':
         this.tell({ t: 'chats', space })
@@ -167,7 +182,7 @@ export class AccountHub implements DurableObject {
       if (old !== server) old.close(4000, 'this device connected again')
     }
     this.ctx.acceptWebSocket(server, [joining.device])
-    attach(server, { ...joining, active: true, closed: false, hello: false, at: Date.now() })
+    attach(server, { ...joining, active: true, closed: false, hello: false, desktop: false, at: Date.now() })
     await this.wake(Date.now() + QUIET + 1000)
   }
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string): Promise<void> {
@@ -197,6 +212,7 @@ export class AccountHub implements DurableObject {
     const work = async () => {
       await this.tellHeld()
       await this.look()
+      await this.sendPushes()
     }
     await onAlarm(this.ctx, 'hub alarm', work, (at) => this.wake(at))
   }
@@ -234,7 +250,7 @@ export class AccountHub implements DurableObject {
       await this.signedOut(socket, me)
       return
     }
-    if (!amend(socket, { hello: true }) || me.guest) return
+    if (!amend(socket, { hello: true, desktop: DESKTOPS.includes(frame.platform) }) || me.guest) return
     if ((await this.ctx.storage.get(WHO)) !== me.who) await this.ctx.storage.put(WHO, me.who)
     await this.present(me.who)
     await rollOn(this.env, me.who).catch((error: unknown) => note('sync rollout', error, null))
@@ -244,7 +260,10 @@ export class AccountHub implements DurableObject {
     const closed = said === 'closed'
     if (me.active === active && me.closed === closed) return
     amend(socket, { active, closed })
-    if (!me.guest) await this.present(me.who)
+    if (me.guest) return
+    if (closed) await this.deskLeft(me, Date.now())
+    await this.planPushes()
+    await this.present(me.who)
   }
   private async signedOut(socket: WebSocket, me: Attached): Promise<void> {
     endRight(socket, 1008, ENDED)
@@ -254,6 +273,8 @@ export class AccountHub implements DurableObject {
     if (!me || me.guest) return
     const here = everySocket(this.ctx, socket).some(({ attached }) => attached.device === me.device)
     if (me.hello && !here) await markSeen(this.env, me.who, me.device)
+    await this.deskLeft(me, this.heardFrom(socket, me))
+    await this.planPushes()
     await this.present(me.who, socket)
   }
   private async present(user: string, closing?: WebSocket): Promise<void> {
@@ -261,6 +282,33 @@ export class AccountHub implements DurableObject {
       const state = presenceOf(everySocket(this.ctx, closing).map(({ attached }) => attached))
       return keepPresence(this.env, user, state)
     })
+  }
+  private async deskLeft(me: Attached, at: number): Promise<void> {
+    if (atDesk(me)) await this.ctx.storage.put(DESK_LEFT, at)
+  }
+  private async deskUntil(): Promise<number> {
+    if (everySocket(this.ctx).some(({ attached }) => atDesk(attached))) return Infinity
+    return ((await this.ctx.storage.get<number>(DESK_LEFT)) ?? 0) + ALONE
+  }
+  private async planPushes(): Promise<void> {
+    const until = await this.deskUntil()
+    if (until === Infinity || !(await this.ctx.storage.list({ prefix: PUSH })).size) return
+    await this.wake(Math.max(until, Date.now()))
+  }
+  private async sendPushes(): Promise<void> {
+    if ((await this.deskUntil()) > Date.now()) {
+      await this.planPushes()
+      return
+    }
+    const who = (await this.ctx.storage.get<string>(WHO)) ?? ''
+    let missed = 0
+    for (const [key, seq] of await this.ctx.storage.list<number>({ prefix: PUSH })) {
+      const said = { 'x-orden-push': String(seq), 'x-orden-push-to': who }
+      const answer = await hooks().chats.askChat(this.env, key.slice(PUSH.length), 'push', said)
+      if (!answer || answer.status >= 500) missed++
+      else if ((await this.ctx.storage.get(key)) === seq) await this.ctx.storage.delete(key)
+    }
+    if (missed) throw new Error(`${missed} chats did not send a push that waited`)
   }
   private async askSignIns(): Promise<void> {
     const open = everySocket(this.ctx)

@@ -32,7 +32,7 @@ beforeEach(() => {
   tick = null
 })
 describe('activity', () => {
-  test('goes idle five minutes after the last input, and comes back on the next', async () => {
+  test('goes idle two minutes after the last input, and comes back on the next', async () => {
     const one = activity()
     const said: boolean[] = []
     one.changed(() => said.push(one.active))

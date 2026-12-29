@@ -82,7 +82,7 @@ export {
   siteOrigin,
 } from './hosts'
 export { pokeFor, pokeSpace } from './hub/poke'
-export { askHub, eraseHubs, HUB_AWAY, tellHubs } from './hub/reach'
+export { askHub, eraseHubs, HUB_AWAY, PUSH_WAITS, tellHubs } from './hub/reach'
 export { machineOf, mailCeilings, once, within } from './limits'
 export { deviceName } from './locks/device-name'
 export { closedBack } from './locks/closing'
