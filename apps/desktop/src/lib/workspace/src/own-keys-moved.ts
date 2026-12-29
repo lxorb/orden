@@ -5,13 +5,11 @@ import type { Gives } from '../../crate/src/api'
 import { links } from '../../link-index/src/api'
 import { invoke, log, isMarkdownPath, quietly, readDisk, samePath, joinPath } from '../../platform/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
-import type { ItemMetaStore } from '../../space-kept/src/api'
 import { type HoldsNotes, noteText } from './note-text'
 import { carriedOut, owedIn } from './unasked'
+import type { Workspace } from './services'
 
-export interface Notes extends HoldsNotes {
-  readonly itemMeta: ItemMetaStore
-}
+export type Notes = HoldsNotes & Pick<Workspace, 'itemMeta'>
 const JOB = 'own-keys'
 const moving = new Map<string, Promise<void>>()
 const triedHere = new Set<string>()

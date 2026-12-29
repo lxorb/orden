@@ -1,6 +1,6 @@
 import { keptAway } from '../../away/src/api'
 import { canWriteAt, canWriteWordsAt } from '../../sharing/src/api'
-import { type Cause, type Entry, SomeUnwritten } from '@orden/contracts'
+import { type Cause, SomeUnwritten } from '@orden/contracts'
 import { todayOf } from '@orden/markdown/days'
 import { oneEdit } from '@orden/markdown/edits'
 import { rowsOf } from '@orden/markdown/links'
@@ -20,18 +20,11 @@ import {
 } from '../../platform/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
 import { changeText, type HoldsOpen, type Make, unwritten } from '../../file-writes/src/api'
-import type { Space } from './workspace.svelte'
-import type { NoteDoc } from '../../documents/src/api'
-import { type FileAction, type FileActions, newCause } from '../../file-undo/src/api'
+import { type FileAction, newCause } from '../../file-undo/src/api'
 import { links } from '../../link-index/src/api'
+import type { Workspace } from './services'
 
-export interface HoldsNotes extends HoldsOpen {
-  readonly activeSpace: Space | null
-  readonly notes: Entry[]
-  readonly documents: NoteDoc[]
-  readonly undone: FileActions
-  loadTree(): Promise<void>
-}
+export type HoldsNotes = HoldsOpen & Pick<Workspace, 'activeSpace' | 'notes' | 'documents' | 'undone' | 'loadTree'>
 export const carvable = (path: string): boolean => isMarkdownPath(path) && canWriteAt(path)
 export const mergeable = (root: string | null, path: string): boolean =>
   root !== null && withinSpace(root, path) !== null && carvable(path)

@@ -1,13 +1,10 @@
 import { type OpenHow, syncStore } from '@orden/contracts'
-import { type NoteDoc, type OpenDocuments, unixLines } from '../../documents/src/api'
+import { type NoteDoc, unixLines } from '../../documents/src/api'
 import { nameOf, readText } from '../../platform/src/api'
 import { loadUnwritten } from '../../session/src/api'
+import type { Workspace } from './services'
 
-interface Binds {
-  readonly documents: readonly NoteDoc[]
-  readonly opened: OpenDocuments
-  showTab(note: NoteDoc, how: OpenHow): unknown
-}
+type Binds = Pick<Workspace, 'documents' | 'opened' | 'showTab'>
 type MergedOver = Awaited<ReturnType<typeof loadUnwritten>>['mergedOver']
 function wordsOf(guest: NoteDoc, now: string, mergedOver: MergedOver | null): string | null {
   if (!guest.dirty) return now

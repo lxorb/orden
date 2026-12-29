@@ -1,18 +1,13 @@
 import type { Entry } from '@orden/contracts'
 import { invoke, samePath } from '../../platform/src/api'
-import type { Space, TreeOptions } from './workspace.svelte'
+import type { Space } from './workspace.svelte'
+import type { Workspace } from './services'
 
 export interface FilesOfSpace {
   readonly space: Space
   readonly files: readonly Entry[]
 }
-interface Holds {
-  readonly shownSpaces: Space[]
-  readonly activeSpaceId: string | null
-  readonly shownFiles: Entry[]
-  readonly treeOptions: TreeOptions
-  listedIn(tree: Entry): Entry[]
-}
+type Holds = Pick<Workspace, 'shownSpaces' | 'activeSpaceId' | 'shownFiles' | 'treeOptions' | 'listedIn'>
 export const filesOf = (entry: Entry): Entry[] => (entry.is_dir ? filesUnder(entry) : [entry])
 export function filesUnder(tree: Entry | null): Entry[] {
   const out: Entry[] = []

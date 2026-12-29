@@ -1,4 +1,4 @@
-import { type Entry, needPort, sayNotice, type SpaceDropped, type SpaceLook } from '@orden/contracts'
+import { needPort, sayNotice, type SpaceDropped, type SpaceLook } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
 import { binned, identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
@@ -6,29 +6,30 @@ import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftBy, leftByAnother, leftGone, leftMoved, meetsByName } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
 import type { Listing } from './undoing'
-import type { Tab } from '../../documents/src/api'
-import { firstShown, isAnothers, sameName, type SpaceSets } from './spaces.svelte'
+import { firstShown, isAnothers, sameName } from './spaces.svelte'
 import { failed } from './notices.svelte'
 import { services } from './services'
+import type { Workspace } from './services'
 
-export interface HoldsSpaces {
-  readonly spaces: readonly Space[]
-  readonly heldSpaces: readonly Space[]
-  changeSpaces(make: (all: Space[]) => Space[]): void
-  activeSpaceId: string | null
-  tree: Entry | null
-  readonly notes: Entry[]
-  readonly sets: Pick<SpaceSets, 'drafted' | 'follows' | 'tabsOf'>
-  readonly archivedSpaces: { has(root: string): boolean; set(root: string, archived: boolean): boolean }
-  fileMoved(from: string, to: string, kind: 'space'): Promise<void>
-  fileGone(path: string, kind: 'space', back?: string): Promise<void>
-  holdingUnder(path: string, run: () => Promise<void>): Promise<void>
-  close(id: string): void
-  twinOf(id: string): Tab | null
-  formerId(root: string): string | null
-  showSpace(id: string): Promise<void>
-  loadTree(): Promise<void>
-}
+export type HoldsSpaces = Pick<
+  Workspace,
+  | 'spaces'
+  | 'heldSpaces'
+  | 'changeSpaces'
+  | 'activeSpaceId'
+  | 'tree'
+  | 'notes'
+  | 'sets'
+  | 'archivedSpaces'
+  | 'fileMoved'
+  | 'fileGone'
+  | 'holdingUnder'
+  | 'close'
+  | 'twinOf'
+  | 'formerId'
+  | 'showSpace'
+  | 'loadTree'
+>
 function refused(error: unknown): null {
   sayNotice(error instanceof Error ? error.message : String(error))
   return null

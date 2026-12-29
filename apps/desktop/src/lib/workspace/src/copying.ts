@@ -20,27 +20,28 @@ import {
   samePath,
   SHARED_TO_READ,
 } from '../../platform/src/api'
-import type { Protection } from '../../protect/src/api'
-import type { ItemMetaStore } from '../../space-kept/src/api'
-import type { Copied, FileActions } from '../../file-undo/src/api'
+import type { Copied } from '../../file-undo/src/api'
 import { changeText, copyPath, type HoldsOpen, turned, writeFresh } from '../../file-writes/src/api'
 import { each } from './left'
 import { services } from './services'
 import { filesOf } from './space-files.svelte'
+import type { Workspace } from './services'
 
-export interface Copies extends HoldsOpen {
-  readonly undone: FileActions
-  readonly protection: Pick<Protection, 'copied' | 'moved'>
-  rootHolding(path: string): string | null
-  readonly itemMeta: Pick<ItemMetaStore, 'copied' | 'moved' | 'set'>
-  showEntry(entry: Entry): void
-  heardGone(path: string): void
-  freshEntry(path: string, isFolder: boolean): Entry
-  freeNameOnDisk(dir: string, wanted: string, spoken?: (name: string) => boolean): Promise<string>
-  fileCame(path: string, kind: 'file' | 'folder', back: null, key: undefined, cause: Cause | null): Promise<void>
-  pageNoteForPdf(path: string): Promise<string | null>
-  savingSettled(): Promise<void>
-}
+export type Copies = HoldsOpen &
+  Pick<
+    Workspace,
+    | 'undone'
+    | 'protection'
+    | 'rootHolding'
+    | 'itemMeta'
+    | 'showEntry'
+    | 'heardGone'
+    | 'freshEntry'
+    | 'freeNameOnDisk'
+    | 'fileCame'
+    | 'pageNoteForPdf'
+    | 'savingSettled'
+  >
 async function copyNameIn(
   ws: Pick<Copies, 'freeNameOnDisk'>,
   dir: string,

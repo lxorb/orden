@@ -1,4 +1,4 @@
-import { type Entry, webPages } from '@orden/contracts'
+import { webPages } from '@orden/contracts'
 import {
   asked,
   nameFromTitle,
@@ -13,26 +13,27 @@ import {
 import { sameSite, settleShortcuts } from '@orden/scan/settle'
 import { readWebFile, writeShortcut } from '@orden/scan/shortcut'
 import { canWriteAt } from '../../sharing/src/api'
-import type { Space } from './workspace.svelte'
-import type { ClosedTabs } from '../../session/src/api'
 import { type NoteDoc, type Tab, UNTITLED, draftFile } from '../../documents/src/api'
 import { changeText, type HoldsOpen, writeNewNote } from '../../file-writes/src/api'
 import { services } from './services'
+import type { Workspace } from './services'
 
-export interface Places extends HoldsOpen {
-  readonly spaces: readonly Space[]
-  readonly activeSpace: Space | null
-  readonly closed: ClosedTabs
-  freeName(dir: string, wanted: string): string
-  freeNameOnDisk(dir: string, wanted: string): Promise<string>
-  showEntry(entry: Entry): void
-  freshEntry(path: string, isFolder: boolean): Entry
-  loadTree(): Promise<void>
-  remember(path: string): void
-  scheduleSession(): void
-  spaceOf(note: NoteDoc): string | null
-  isOpen(path: string): boolean
-}
+export type Places = HoldsOpen &
+  Pick<
+    Workspace,
+    | 'spaces'
+    | 'activeSpace'
+    | 'closed'
+    | 'freeName'
+    | 'freeNameOnDisk'
+    | 'showEntry'
+    | 'freshEntry'
+    | 'loadTree'
+    | 'remember'
+    | 'scheduleSession'
+    | 'spaceOf'
+    | 'isOpen'
+  >
 type Claim = (path: string, run: () => Promise<NoteDoc | null>) => Promise<NoteDoc | null>
 interface Landing {
   readonly dir: string

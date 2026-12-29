@@ -1,10 +1,11 @@
 import type { Query } from '@orden/scan/search/query'
-import type { ItemMeta, MetaPatch } from '@orden/sync-core'
+import type { MetaPatch } from '@orden/sync-core'
 import { type Change, changeOf, type Edit } from '@orden/scan/search/replace'
 import { keptAway } from '../../away/src/api'
 import { amend, isString, relativeTo, samePath, stored, type StoredKey } from '../../platform/src/api'
 import { type HoldsNotes, noteText } from './note-text'
 import { carriedOut, owedIn } from './unasked'
+import type { Workspace } from './services'
 
 export const SETEXT_GONE = 'orden:setext-gone'
 export const SETEXT_KEY = 'setext'
@@ -28,14 +29,7 @@ const SETEXT: Rewrite = {
   query: UNDERLINED,
   edits: (_path, before) => import('@orden/editor/setext').then(({ setextEdits }) => setextEdits(before)),
 }
-export interface MarksNotes {
-  readonly itemMeta: {
-    describes(root: string): boolean
-    fromEngine(root: string): Promise<void>
-    itemsOf(root: string): Readonly<Record<string, ItemMeta>>
-    setMany(root: string, patches: Readonly<Record<string, MetaPatch>>): void
-  }
-}
+export type MarksNotes = Pick<Workspace, 'itemMeta'>
 const rootsIn = (said: unknown): string[] => (Array.isArray(said) ? said.filter(isString) : [])
 const spacesDone = (how: Rewrite): string[] => rootsIn(stored(how.done))
 function markDone(how: Rewrite, root: string) {

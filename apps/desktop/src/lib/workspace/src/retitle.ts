@@ -1,4 +1,3 @@
-import type { FileActions } from '../../file-undo/src/api'
 import {
   extensionOf,
   faultSaid,
@@ -15,14 +14,9 @@ import {
 import { folderOfNote, rowIds } from '../../tree/src/api'
 import { notice } from '../../ui-kit/src/api'
 import { failed } from './notices.svelte'
+import type { Workspace } from './services'
 
-export interface Retitles {
-  readonly spaces: readonly { readonly root: string }[]
-  readonly undone: FileActions
-  namesBeside(path: string): string[]
-  rename(path: string, name: string): Promise<void>
-  retitle(path: string, typed: string): Promise<string | null>
-}
+export type Retitles = Pick<Workspace, 'spaces' | 'undone' | 'namesBeside' | 'rename' | 'retitle'>
 export async function retitle(ws: Retitles, path: string, typed: string): Promise<string | null> {
   const wanted = typed.trim()
   if (wanted === shownName(nameOf(path))) return null

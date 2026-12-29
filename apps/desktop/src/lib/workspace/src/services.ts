@@ -3,7 +3,7 @@ import type { NoteDoc, Tab } from '../../documents/src/api'
 import type { FileAction, Outside } from '../../file-undo/src/api'
 import type { workspace } from './workspace.svelte'
 
-type Workspace = typeof workspace
+export type Workspace = typeof workspace
 type Archiving = Extract<FileAction, { kind: 'archive' | 'unarchive' }>
 interface RowsCopied {
   readonly idsLeftOut: (into: string) => Promise<((path: string, text: string) => string | null) | null>

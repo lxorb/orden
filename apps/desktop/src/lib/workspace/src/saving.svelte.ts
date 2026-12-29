@@ -1,5 +1,5 @@
 import { canWriteAt } from '../../sharing/src/api'
-import { type Cause, type Saved, unawaited, type Was, WriteRefused } from '@orden/contracts'
+import { type Cause, type Saved, unawaited, WriteRefused } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
 import { pairOf } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
@@ -10,7 +10,6 @@ import {
   holdIfFree,
   nameOf,
   samePath,
-  type Share,
   within,
   joinPath,
   versionKept,
@@ -20,8 +19,9 @@ import {
 } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { owes, surfacesToWords, writeOwed, writing } from '../../parting/src/api'
-import { downFor, holdsWords, type NoteDoc, type Tab, writer } from '../../documents/src/api'
+import { downFor, holdsWords, type NoteDoc, writer } from '../../documents/src/api'
 import { AT_REST, type Failed, next, REFUSALS_TOLD, type Said, type SaveEvent, type Step, untried } from './owed-words'
+import type { Workspace } from './services'
 
 const DEFERRED = { kind: 'deferred' } as const
 type Missed = Extract<Said, { kind: 'missed' }>
@@ -47,24 +47,25 @@ interface Hold {
   readonly asks: boolean
   readonly done: Promise<void>
 }
-interface Writes {
-  readonly tabs: Tab[]
-  readonly documents: NoteDoc[]
-  readonly active: Tab | null
-  readonly previewTabId: string | null
-  isShown(note: NoteDoc): boolean
-  keep(id: string): void
-  scheduleSession(): void
-  persist(): void
-  wroteAll(path: string, by: Share, words: string): void
-  loadTree(): Promise<void>
-  nameTaken(folder: string): (name: string) => boolean
-  born(path: string): void
-  touched(path: string): void
-  fileCame(path: string, kind: 'file' | 'folder', back: null, key: string): Promise<void>
-  keepPaper(note: NoteDoc, path: string): Promise<void>
-  goesDown(note: NoteDoc, path: string, was: Was): Promise<void>
-}
+type Writes = Pick<
+  Workspace,
+  | 'tabs'
+  | 'documents'
+  | 'active'
+  | 'previewTabId'
+  | 'isShown'
+  | 'keep'
+  | 'scheduleSession'
+  | 'persist'
+  | 'wroteAll'
+  | 'loadTree'
+  | 'nameTaken'
+  | 'born'
+  | 'touched'
+  | 'fileCame'
+  | 'keepPaper'
+  | 'goesDown'
+>
 const saveRetryDelay = (tries: number): number => Math.min(2_000 * 2 ** Math.max(0, tries - 1), 60_000)
 export const IN_THE_AIR_AT_MOST = 10_000
 const TOLD_AFTER = REFUSALS_TOLD * TURN_HUNG_AFTER

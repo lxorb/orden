@@ -5,11 +5,9 @@ import { changeText, copyPath, type HoldsOpen, turned, unwritten } from '../../f
 import type { Rewrote } from '../../file-undo/src/api'
 import { services } from './services'
 import { filesOf } from './space-files.svelte'
+import type { Workspace } from './services'
 
-interface Leaves extends HoldsOpen {
-  noteText(path: string): Promise<string | null>
-  fileCame(path: string, kind: 'file' | 'folder', back: null): Promise<void>
-}
+type Leaves = HoldsOpen & Pick<Workspace, 'noteText' | 'fileCame'>
 type Turn = Rewrote & { note?: string }
 export async function turnWords(ws: HoldsOpen, turns: readonly Turn[]): Promise<Rewrote[]> {
   const wrote: Rewrote[] = []

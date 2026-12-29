@@ -8,7 +8,6 @@ import {
   Kept,
   log,
   look,
-  type Missing,
   readEach,
   removeTaking,
   without,
@@ -17,19 +16,11 @@ import {
 import { unixLines } from '../../documents/src/api'
 import { changeText, type HoldsOpen } from '../../file-writes/src/api'
 import type { Rewrote } from '../../file-undo/src/api'
-import type { Retargeting } from '../../link-index/src/api'
 import { carvable } from './note-text'
+import type { Workspace } from './services'
 
-export interface Finishes extends HoldsOpen {
-  fileGone(path: string, kind: 'file', back?: string): Promise<void>
-  retarget(from: string, to: string, how?: Retargeting): Promise<number>
-  loadTree(): Promise<void>
-  rootHolding(path: string): string | null
-  missing(path: string): Promise<Missing | null>
-  readonly protection: {
-    copied(from: string, to: string, root: string | null, into: string | null): void
-  }
-}
+export type Finishes = HoldsOpen &
+  Pick<Workspace, 'fileGone' | 'retarget' | 'loadTree' | 'rootHolding' | 'missing' | 'protection'>
 export function keptLike(ws: Finishes, from: string, to: string): void {
   ws.protection.copied(from, to, ws.rootHolding(from), ws.rootHolding(to))
 }

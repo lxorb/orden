@@ -20,17 +20,13 @@ import {
 } from '../../platform/src/api'
 import { UNTITLED, unixLines } from '../../documents/src/api'
 import { changeText, turned, unwritten, writeNewNote } from '../../file-writes/src/api'
-import type { FileActions, Rewrote } from '../../file-undo/src/api'
+import type { Rewrote } from '../../file-undo/src/api'
 import { asOne, type Finishes, keptLike, noted, saidBesideLinks } from './halves'
 import { carvable, mergeable } from './note-text'
+import type { Workspace } from './services'
 export { finishHalves } from './halves'
 
-export interface Composes extends Finishes {
-  readonly activeSpace: { root: string } | null
-  readonly undone: FileActions
-  open(path: string): Promise<void>
-  freeNameOnDisk(dir: string, wanted: string, spoken: (name: string) => boolean): Promise<string>
-}
+export type Composes = Finishes & Pick<Workspace, 'activeSpace' | 'undone' | 'open' | 'freeNameOnDisk'>
 export interface Whole {
   readonly path: string
   readonly doc: string

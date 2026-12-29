@@ -1,6 +1,7 @@
 import type { Tab } from '../../documents/src/api'
 import { hasWords, isDraft } from '../../documents/src/api'
 import { services } from './services'
+import type { Workspace } from './services'
 
 export function unsavedAmong(closing: readonly Tab[], every: readonly Tab[]): Tab[] {
   const going = new Set(closing.map((one) => one.id))
@@ -12,10 +13,7 @@ export function unsavedAmong(closing: readonly Tab[], every: readonly Tab[]): Ta
   })
 }
 type Unsaved = 'save' | 'discard' | 'keep'
-interface Closing {
-  tabs: Tab[]
-  save(tab: Tab): Promise<string | null>
-}
+type Closing = Pick<Workspace, 'tabs' | 'save'>
 export async function mayLose(ws: Closing, closing: readonly Tab[], again: () => void): Promise<boolean> {
   const unsaved = unsavedAmong(closing, ws.tabs)
   const answer = await askUnsaved(unsaved)
