@@ -566,6 +566,25 @@ describe('Pass on two devices of one account', () => {
     await synced(b)
     expect(b.rows.versionRows.filter((one) => one.id === id)).toEqual([])
   })
+  test('keeps what a deleted item said last, and what this device last showed, though all of it came while locked (lxorb/orden-issues#3295)', async () => {
+    const { a, b, id } = await twoDevices()
+    const work = await a.makeVault('Work')
+    await synced(a)
+    await synced(b)
+    b.lock()
+    for (const password of ['two', 'three', 'four', 'five', 'six']) {
+      await a.change(id, (one) => written(one, { password }))
+      if (password === 'three') await a.move(id, work)
+      await synced(a)
+      await synced(b)
+    }
+    await a.remove(id)
+    await synced(a)
+    await synced(b)
+    expect(await b.unlock(PASSWORD)).toBe(true)
+    const said = (await b.history(id)).map((one) => (one.content as Login).password)
+    expect([said[0], said.at(-1)]).toEqual(['six', 'one'])
+  })
   async function twoPlaces(): Promise<{ a: Device; b: Device; id: string }> {
     const { a, b, id } = await twoDevices()
     const work = await a.makeVault('Work')
@@ -595,7 +614,7 @@ describe('Pass on two devices of one account', () => {
     }
     expect(await b.unlock(PASSWORD)).toBe(true)
     expect(content(b, id).password).toBe('three')
-    expect(b.rows.versionRows.map((one) => one.id)).toEqual([id])
+    expect((await b.history(id)).map((one) => (one.content as Login).password)).toEqual(['two', 'one'])
   })
   test('sends what an open window does to items a locked window took the changes of', async () => {
     const { a, b: open, id: back } = await twoDevices()

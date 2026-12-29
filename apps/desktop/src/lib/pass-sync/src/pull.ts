@@ -224,8 +224,10 @@ async function appliedItem(doing: Applying, row: WireItem): Promise<boolean> {
   if (gone) change.meta.push(...itemBaseMeta(row.vault, row.id, 'deleted'))
   return true
 }
-function oldestOf(rows: readonly ItemRow[]): ItemRow[] {
-  return [...new Map([...rows].reverse().map((one) => [refOf(one), one])).values()]
+function firstAndLast(rows: readonly ItemRow[]): ItemRow[] {
+  const last = new Map(rows.map((one) => [refOf(one), one]))
+  const first = new Map([...rows].reverse().map((one) => [refOf(one), one]))
+  return rows.filter((one) => [first, last].some((it) => it.get(refOf(one)) === one))
 }
 export async function appliedChanges(
   world: Exchange,
@@ -261,7 +263,7 @@ export async function appliedChanges(
   }
   const { meta, ...drops } = await forgotten(doing, copied)
   const cursor = cursorMeta({ account: world.account, seq: changes.seq })
-  const replaced = replacedMeta((kept) => oldestOf([...kept, ...doing.replaced]))
+  const replaced = replacedMeta((kept) => firstAndLast([...kept, ...doing.replaced]))
   const kept = [replaced, invitesMeta(changes.invites), cursor]
   return {
     change: { ...change, ...keyring, ...drops, meta: [...change.meta, ...meta, ...kept] },

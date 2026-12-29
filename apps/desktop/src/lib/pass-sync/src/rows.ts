@@ -124,8 +124,9 @@ export async function versionsOf(
   vaultKey: Uint8Array<ArrayBuffer>,
   { vault, id }: ItemRef,
   kept: readonly Kept[],
+  before = 0,
 ): Promise<VersionRow[]> {
-  const last = (await rows.versions(id)).reduce((most, one) => Math.max(most, one.rev), 0)
+  const last = (await rows.versions(id)).reduce((most, one) => Math.max(most, one.rev), before)
   return await Promise.all(
     kept.map(async ({ at, refused, envelope, itemKey }, index) => {
       const rev = last + 1 + index
@@ -142,6 +143,7 @@ export async function replacedKept(rows: DeviceRows, held: Held): Promise<Change
   if (!replaced.length) return {}
   const versions: VersionRow[] = []
   const unopened: ItemRow[] = []
+  const opened: { was: ItemRow; key: HeldVault['key']; kept: Kept }[] = []
   const vaults = new Map((await rows.vaults()).map((one) => [one.id, one]))
   const living = (await rows.items()).filter((one) => !one.deleted)
   const boxOf = async ({ vault }: ItemRow) => {
@@ -154,14 +156,16 @@ export async function replacedKept(rows: DeviceRows, held: Held): Promise<Change
       if (vaults.get(was.vault)?.deleted === false) unopened.push(was)
       continue
     }
+    const old = await openedRow(box.key, was)
+    if (old) opened.push({ was, key: box.key, kept: { ...old, at: was.at } })
+  }
+  for (const [index, { was, key, kept }] of opened.entries()) {
+    const later = opened.slice(index + 1).find((one) => one.was.id === was.id)
     const now = living.find((one) => refOf(one) === refOf(was)) ?? living.find((one) => one.id === was.id)
     const there = now && (await boxOf(now))
-    const next = there && (await openedRow(there.key, now))
-    const old = await openedRow(box.key, was)
-    const kept = old ? [{ ...old, at: was.at }] : []
-    versions.push(
-      ...(await versionsOf(rows, box.key, was, next ? kept.flatMap((one) => replacedIn(next.envelope, one)) : kept)),
-    )
+    const next = later?.kept ?? (there && (await openedRow(there.key, now)))
+    const before = versions.filter((one) => one.id === was.id).at(-1)?.rev
+    versions.push(...(await versionsOf(rows, key, was, next ? replacedIn(next.envelope, kept) : [kept], before)))
   }
   return { versions, meta: unopened.length < replaced.length ? [replacedMeta(() => unopened)] : [] }
 }
