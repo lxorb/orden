@@ -20,6 +20,7 @@ const BEAT = 'beat'
 const BEAT_ANSWER = 'ok'
 const QUIET = 150_000
 const TOLD_APART = 5_000
+const MOST_APART = 300_000
 const WHO = 'who'
 const HELD = 'list-held'
 const TRY_AGAIN = 1011
@@ -34,6 +35,9 @@ interface Change {
   space: string
   from: string
   seq?: number
+}
+interface Held extends Change {
+  missed?: number
 }
 export class AccountHub implements DurableObject {
   private readonly env: Env
@@ -110,31 +114,37 @@ export class AccountHub implements DurableObject {
     this.tell({ t: 'poke', space, seq }, (one) => one.device !== from)
   }
   private async changed(change: Change): Promise<void> {
-    const held = await this.ctx.storage.get<Change>(HELD)
+    const held = await this.ctx.storage.get<Held>(HELD)
     if (!held && Date.now() - this.toldAt >= TOLD_APART && (await this.tellOf(change))) return
     this.holds += 1
-    await this.hold(change, await this.ctx.storage.get<Change>(HELD))
+    await this.hold(change, await this.ctx.storage.get<Held>(HELD))
     await this.wake(this.toldAt + TOLD_APART)
   }
-  private async hold(change: Change, held = change): Promise<void> {
+  private async hold(change: Change, held: Held = change): Promise<void> {
     const from = held.from === change.from ? held.from : ''
     const seq = held.seq && change.seq ? held.seq : 0
-    if (held === change || from !== held.from || seq !== held.seq) {
-      await this.ctx.storage.put(HELD, { ...held, from, seq })
+    if (held === change || held.missed || from !== held.from || seq !== held.seq) {
+      await this.ctx.storage.put(HELD, { space: held.space, from, seq })
     }
   }
   private async tellHeld(): Promise<void> {
-    const held = await this.ctx.storage.get<Change>(HELD)
+    const held = await this.ctx.storage.get<Held>(HELD)
     if (!held) return
     const { holds } = this
-    if ((await this.tellOf(held)) && this.holds === holds) await this.ctx.storage.delete(HELD)
-    else await this.wake(this.toldAt + TOLD_APART)
+    const told = await this.tellOf(held)
+    if (this.holds !== holds) await this.wake(this.toldAt + TOLD_APART)
+    else if (told) await this.ctx.storage.delete(HELD)
+    else {
+      const missed = (held.missed ?? 0) + 1
+      await this.ctx.storage.put(HELD, { ...held, missed })
+      await this.wake(this.toldAt + Math.min(TOLD_APART * 2 ** missed, MOST_APART))
+    }
   }
   private async tellOf({ space, from, seq = 0 }: Change): Promise<boolean> {
     this.toldAt = Date.now()
     try {
-      if (space === MINE) this.poke(space, seq, from)
-      else await (await pokeFor(this.env, space, seq, from))()
+      if (space !== MINE) return await (await pokeFor(this.env, space, seq, from))()
+      this.poke(space, seq, from)
       return true
     } catch (error) {
       note(`told of ${space}`, error, null)

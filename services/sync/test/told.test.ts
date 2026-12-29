@@ -184,8 +184,50 @@ describe('a change of a space or of the list of them', () => {
     await passes(APART)
     expect(heard()).toEqual([])
     down.mockRestore()
-    await passes(APART)
+    await passes(2 * APART)
     expect(heard()).toEqual(all())
+  })
+  describe('while the hub of one person does not answer', () => {
+    let sought = 0
+    const away = () => {
+      const get = running.HUB.get.bind(running.HUB)
+      return vi.spyOn(running.HUB, 'get').mockImplementation((id) => {
+        if (String(id) !== member.user) return get(id)
+        sought += 1
+        throw new Error('the hub is starting again')
+      })
+    }
+    const rename = (name: string) => writes(`/v1/spaces/${space}`, { method: 'PATCH', body: { name } })
+    test('reaches that person seconds after the hub is back, and nobody again after that', async () => {
+      const down = away()
+      await rename('One')
+      expect(heard()).toEqual([`desktop ${space} 0`])
+      down.mockRestore()
+      await passes(APART)
+      expect(heard()).toEqual(all())
+      const asked = running.asked.length
+      await passes(100 * APART)
+      expect(running.asked).toHaveLength(asked)
+    })
+    test('is tried again at twice the distance each time, up to five minutes, and what is new is told in five seconds', async () => {
+      away()
+      await rename('One')
+      const tries: number[] = []
+      for (let second = 5; second <= 1260; second += 5) {
+        const before = sought
+        await passes(APART)
+        desktop.socket.beatAt = new Date()
+        if (sought > before) tries.push(second)
+      }
+      expect(tries).toEqual([5, 15, 35, 75, 155, 315, 615, 915, 1215])
+      heard()
+      await rename('Two')
+      await passes(0)
+      expect(heard()).toEqual([`desktop ${space} 0`])
+      await rename('Three')
+      await passes(APART)
+      expect(heard()).toEqual([`desktop ${space} 0`])
+    })
   })
   test('held back while two devices change something reaches both of them', async () => {
     await writes(`/v1/spaces/${space}`, { method: 'PATCH', body: { name: 'One' } })

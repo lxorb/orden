@@ -15,7 +15,7 @@ export async function pokeSpace(env: Env, spaceId: string, seq: number, from = '
   if (env.LATER) env.LATER.waitUntil(poked)
   else await poked
 }
-export async function pokeFor(env: Env, spaceId: string, seq: number, from = ''): Promise<() => Promise<void>> {
+export async function pokeFor(env: Env, spaceId: string, seq: number, from = ''): Promise<() => Promise<boolean>> {
   const { results } = await env.DB.prepare(REACHING).bind(spaceId).all<{ id: string }>()
   const ids = results.map((one) => one.id)
   return () =>

@@ -33,6 +33,7 @@ export async function tellHubs(
   ids: readonly string[],
   ask: HubAsk,
   headers?: Record<string, string>,
-): Promise<void> {
-  await inRounds(ids, (id) => askHub(env, id, ask, headers))
+): Promise<boolean> {
+  const answers = await inRounds(ids, (id) => askHub(env, id, ask, headers))
+  return answers.every((one) => one !== null)
 }
