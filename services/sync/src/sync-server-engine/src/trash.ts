@@ -21,7 +21,7 @@ import {
   seatsGone,
   type Space,
 } from '../../sync-server/src/api'
-import { wordsLeftover } from './leftovers'
+import { bound, leaving, ROOMS_LEFT, VERSIONS_LEFT, wordsLeftover } from './leftovers'
 import { noteById, presentNote, takeSeq } from './notes'
 import { noteKey, noteText } from './text'
 import { eraseRooms } from './rooms'
@@ -253,29 +253,23 @@ async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null
   const at = now()
   for (const chunk of chunks(results.map((note) => note.id))) {
     await hooks().machines.endTerms(env, chunk, who)
-    const list = JSON.stringify(chunk)
-    const these = '(select value from json_each(?1))'
-    const kept = [
+    const these = 'in (select value from json_each(?1))'
+    const gone = [
       `insert into unused_blobs (user_id, hash, since)
-           select sp.user_id, used.hash, ?2 from (
-             select space_id, hash from notes where id in ${these} and kind = 'file' and hash != ''
-             union
-             select space_id, paper from notes where id in ${these} and paper is not null
-             union
-             select n.space_id, p.hash from note_pictures p
-               join notes n on n.id = p.note_id join blobs b on b.hash = p.hash
-              where p.note_id in ${these}
-           ) used join spaces sp on sp.id = used.space_id where true ${RESTAMP}`,
-      `insert or ignore into leftovers (what, since) select 'rooms/' || id, ?2 from notes where id in ${these}`,
-      `insert or ignore into leftovers (what, since)
-           select distinct 'versions/' || hash, ?2 from note_versions where note_id in ${these}`,
-      `insert or ignore into retired_notes (id, since) select id, ?2 from notes where id in ${these}`,
+         select sp.user_id, used.hash, ?2 from (
+           select space_id, hash from notes where id ${these} and kind = 'file' and hash != ''
+           union
+           select space_id, paper from notes where id ${these} and paper is not null
+           union
+           select n.space_id, p.hash from note_pictures p
+             join notes n on n.id = p.note_id join blobs b on b.hash = p.hash
+            where p.note_id ${these}
+         ) used join spaces sp on sp.id = used.space_id where true ${RESTAMP}`,
+      ...leaving('note_versions', `note_id ${these}`, [VERSIONS_LEFT], '?2'),
+      ...leaving('note_search', `note_id ${these}`, []),
+      ...leaving('notes', `id ${these}`, ROOMS_LEFT, '?2'),
     ]
-    const gone = ['note_search where note_id', 'notes where id']
-    await env.DB.batch([
-      ...kept.map((sql) => env.DB.prepare(sql).bind(list, at)),
-      ...gone.map((from) => env.DB.prepare(`delete from ${from} in ${these}`).bind(list)),
-    ])
+    await env.DB.batch(gone.map((sql) => bound(env, sql, [JSON.stringify(chunk), at])))
   }
   if (results.length < take) {
     const marker = await env.DB.prepare(

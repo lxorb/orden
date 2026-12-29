@@ -22,6 +22,17 @@ async function eraseBodies(env: Env, hashes: string[]): Promise<string[]> {
   await forgetBodies(env, hashes)
   return hashes
 }
+export const leftover = (what: string): string => `leftovers (what, since) select ${what}`
+export const VERSIONS_LEFT = leftover(`'${BODY}' || hash`)
+export const ROOMS_LEFT = [leftover(`'${ROOM}' || id`), 'retired_notes (id, since) select id'] as const
+export const leaving = (table: string, where: string, left: readonly string[], at = '?3'): string[] => [
+  ...left.map((what) => `insert or ignore into ${what}, ${at} from ${table} where ${where}`),
+  `delete from ${table} where ${where}`,
+]
+export function bound(env: Env, sql: string, values: readonly unknown[]): D1PreparedStatement {
+  const most = [...sql.matchAll(/\?(\d+)/g)].map((one) => Number(one[1])).reduce((high, one) => Math.max(high, one), 0)
+  return env.DB.prepare(sql).bind(...values.slice(0, most))
+}
 export function wordsLeftover(noteId: string): string {
   return WORDS + noteId
 }

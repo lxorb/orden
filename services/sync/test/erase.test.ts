@@ -15,7 +15,13 @@ const HOLDS_NOTHING: Record<string, string> = {
   crash_reports: 'crash reports are kept without saying whose they are (#1226)',
   crash_groups: 'crash reports grouped by their stack, about no account (#1226)',
 }
-const WHOSE = ['user_id', 'email', 'space_id', 'note_id', 'who']
+const WHOSE = ['user_id', 'space_id', 'email', 'who', 'holder', 'owner_id', 'reporter', 'by_user', 'invited_by']
+const KEPT: Record<string, string> = {
+  'chat_reports.space_id': 'a report stays for whoever looks after the reports, without its reporter',
+  'machine_events.who': "the log is the machine's, and goes with the machine",
+  'user_addresses.email': 'goes by whose address it is',
+  'users.email': 'goes by its id',
+}
 function tables(database: DatabaseSync): string[] {
   const rows = database.prepare("select name, sql from sqlite_master where type = 'table'").all() as {
     name: string
@@ -52,13 +58,16 @@ describe('the list of what is erased', () => {
     ).toEqual([])
     expect(Object.keys(HOLDS_NOTHING).filter((table) => !there.has(table))).toEqual([])
   })
-  test('and waves through no table that says whose a row is', () => {
-    for (const table of Object.keys(HOLDS_NOTHING)) {
-      expect(
-        columns(env.db, table).filter((name) => WHOSE.includes(name)),
-        table,
-      ).toEqual([])
-    }
+  test('and asks after every column that says whose a row is, or says why not', () => {
+    const asked = new Map<string, string>()
+    for (const [table, sql] of erased()) asked.set(table, `${asked.get(table) ?? ''} ${sql}`)
+    const unasked = tables(env.db).flatMap((table) =>
+      columns(env.db, table)
+        .filter((name) => WHOSE.includes(name) || (name === 'note_id' && !columns(env.db, table).includes('space_id')))
+        .filter((name) => !new RegExp(`\\b${name}\\b`).test(asked.get(table) ?? ''))
+        .map((name) => `${table}.${name}`),
+    )
+    expect(unasked.sort()).toEqual(Object.keys(KEPT).sort())
   })
 })
 const LEAVING = {
