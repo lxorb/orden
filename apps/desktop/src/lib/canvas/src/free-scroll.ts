@@ -24,7 +24,7 @@ export class FreeScroll {
   private heading = STILL
   private owed = STILL
   private raw = STILL
-  private went = 0
+  private went = STILL
   private furthest = LEARNT
   private ratio = 0
   private touching = false
@@ -41,8 +41,7 @@ export class FreeScroll {
     this.touching = touching
   }
   private begin(): void {
-    this.heading = this.owed = this.raw = STILL
-    this.went = 0
+    this.heading = this.owed = this.raw = this.went = STILL
     this.furthest = LEARNT
   }
   pan(dx: number, dy: number, now: number): void {
@@ -72,15 +71,15 @@ export class FreeScroll {
     const now = event.timeStamp
     const asked = wheelPixels(event)
     const size = Math.hypot(asked.x, asked.y)
+    this.went = plus(this.went, asked.x, asked.y)
     if (now - this.lastWheel >= FRESH) this.begin()
     else if (now - this.lastRaw >= FRESH && size > this.lastSize * SLOWING) this.heading = STILL
     this.lastWheel = now
     this.lastSize = size
     const [held, free] = Math.abs(asked.x) >= Math.abs(asked.y) ? (['x', 'y'] as const) : (['y', 'x'] as const)
-    this.went += asked[held]
     if (Math.abs(this.raw[held]) >= this.furthest) {
       this.furthest = Math.abs(this.raw[held])
-      this.ratio = this.went / this.raw[held]
+      this.ratio = this.went[held] / this.raw[held]
     }
     const { heading, owed } = this
     this.owed = STILL

@@ -45,18 +45,18 @@ describe('two fingers on a touchpad the engine holds to one axis', () => {
     expect(rounded(free.wheel(wheel(8, 100)))).toEqual({ x: 6, y: 8 })
     expect(rounded(free.wheel(wheel(4, 150)))).toEqual({ x: 3, y: 4 })
   })
-  test('fingers that go down and then across in the same touch take the view with them both ways', () => {
+  test.each([3, 20])('fingers %i steps down and then across take the view with them both ways', (down) => {
     const free = new FreeScroll()
     free.fingers(2)
     const stands = { x: 0, y: 0 }
-    for (let at = 0; at < 60; at++) {
-      const [dx, dy] = at < 20 ? [0, -3] : [-3, -0.1]
-      if (at) free.pan(dx, dy, at * PACE - 4)
+    for (let at = 0; at < down + 40; at++) {
+      const [dx, dy] = at < down ? [0, -3] : [-3, -0.1]
+      free.pan(dx, dy, at * PACE - 4)
       const out = free.wheel(wheel(dy * -8, at * PACE))
       stands.x += out.x
       stands.y += out.y
     }
-    expect(stands.y).toBeCloseTo(8 * (20 * 3 + 40 * 0.1), 6)
+    expect(stands.y).toBeCloseTo(8 * (down * 3 + 40 * 0.1), 6)
     expect(stands.x).toBeGreaterThan(8 * 40 * 3 * 0.95)
     expect(stands.x).toBeLessThan(8 * 40 * 3 * 1.07)
     free.fingers(0)
