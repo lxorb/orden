@@ -113,6 +113,7 @@
   const follows = (_value: unknown) => undefined
   let host = $state<HTMLElement>()
   let glass = $state<HTMLElement>()
+  let ground = $state<HTMLElement>()
   let width = $state(0)
   let height = $state(0)
   let penNear = $state(false)
@@ -492,7 +493,10 @@
   })
   $effect(() => {
     const { left, top } = room.at
-    if (!glass || !height) return
+    if (!glass || !ground) return
+    ground.style.width = `${room.width}px`
+    ground.style.height = `${room.height}px`
+    if (!height) return
     const behavior = store.glides && !stillness() ? 'smooth' : 'instant'
     store.glides = false
     if (stands({ left, top }, { left: glass.scrollLeft, top: glass.scrollTop })) return
@@ -652,7 +656,7 @@
     style:touch-action={pans ? 'pan-x pan-y' : 'none'}
     style:overflow={inks ? 'hidden' : undefined}
   >
-    <div class="room" style:width="{room.width}px" style:height="{room.height}px">
+    <div class="room" bind:this={ground}>
       <div
         class="column"
         class:zooms

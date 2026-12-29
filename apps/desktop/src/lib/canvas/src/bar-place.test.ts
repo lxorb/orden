@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-const { barOver, UNDER_WORDS } = await import('./stage.svelte')
+const { barOver, UNDER_WORDS } = await import('./api')
 const BAR = 52
 const PANEL = 200
 test.each([458, 820])('the bar of a box and what opens from it stay in a view %s high', (height) => {
