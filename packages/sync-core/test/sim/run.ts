@@ -139,8 +139,8 @@ export class Run {
       const stream = new Random(this.random.int(2 ** 31))
       return options.device(id, this.clock, stream, seeded)
     })
-    this.account.told = (by) => {
-      for (const one of this.devices) if (one.id !== by && !this.network.isOffline(one.id)) one.poked?.()
+    this.account.told = (hears) => {
+      for (const one of this.devices) if (hears(one.id) && !this.network.isOffline(one.id)) one.poked?.()
     }
     this.book = ledger(seeded.map((note) => note.id))
     for (const { id, name } of seeded) this.book.named.set(id, name)

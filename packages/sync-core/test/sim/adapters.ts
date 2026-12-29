@@ -25,7 +25,7 @@ export interface AccountView extends View {
 export interface AccountAdapter {
   heldAt?(id: string, seq: number): string
   handle(device: string, route: Route, body: Uint8Array): Promise<Uint8Array>
-  told?: (by: string) => void
+  told?: (hears: (device: string) => boolean) => void
   view(): Promise<AccountView>
   hiddenFrom?(device: string, id: string): boolean
 }

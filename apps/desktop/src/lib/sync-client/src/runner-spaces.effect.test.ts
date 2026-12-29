@@ -205,6 +205,14 @@ describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
     away.clear()
     await vi.waitFor(() => expect(asked.slice(0, 2)).toEqual(['feed a', 'feed a']), 8000)
   })
+  test('has the feed of every space read when it is open again, for what was said meanwhile (lxorb/orden-issues#3244)', async () => {
+    const opened = vi.spyOn(hub, 'opened')
+    await forNow()
+    asked.length = 0
+    for (const [again] of opened.mock.calls) again()
+    const read = () => asked.filter((one) => !one.startsWith('pull'))
+    await vi.waitFor(() => expect(read()).toEqual(['list', 'feed a', 'feed b', 'feed c']))
+  })
   test('is not enough where a part of Orden names the files that changed: the feed is read (lxorb/orden-issues#3244)', async () => {
     await forNow()
     asked.length = 0

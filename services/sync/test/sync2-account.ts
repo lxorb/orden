@@ -7,18 +7,23 @@ import { documentOf } from '../src/sync-server-engine/src/sync2/docs'
 import app from '../src'
 import type { Note } from '../src/sync-server/src/types'
 import { call, signIn, type TestEnv, testEnv } from './harness'
+import { connect, type Hubs, hubs } from './hub-fakes'
 import { type Live, live } from './sync2'
 
 const OCTETS = 'application/octet-stream'
 export class WorkerAccount implements AccountAdapter {
   readonly env: TestEnv
+  told: NonNullable<AccountAdapter['told']> = () => undefined
   private readonly rooms: Live
+  private readonly hubs: Hubs
   private readonly ready: Promise<void>
   private space = ''
   private readonly sessions = new Map<string, string>()
   constructor(private readonly seeded: readonly Seeded[]) {
     this.env = testEnv()
     this.rooms = live(this.env)
+    this.hubs = hubs(this.env)
+    this.env.HUB = this.hubs.HUB
     this.ready = this.setUp()
   }
   private async setUp() {
@@ -39,6 +44,18 @@ export class WorkerAccount implements AccountAdapter {
     db.prepare('insert into space_cursor (space_id, next) values (?, ?)').run(this.space, seq + 1)
     db.prepare('update spaces set prepared_at = 1 where id = ?').run(this.space)
   }
+  private connected(device: string, who: string, session: string) {
+    const socket = connect(this.hubs.of(who).hub, { device, who, session })
+    socket.send = (data) => {
+      if ((JSON.parse(data) as { t: string }).t === 'poke') this.told((one) => one === device)
+    }
+  }
+  private async pokesSent() {
+    const { hub, state } = this.hubs.of(`space:${this.space}`)
+    if (state.alarm === null) return
+    state.alarm = null
+    await hub.alarm()
+  }
   private async session(device: string): Promise<string> {
     const held = this.sessions.get(device)
     if (held) return held
@@ -54,6 +71,7 @@ export class WorkerAccount implements AccountAdapter {
       )
       .run(device, user, token, device)
     this.sessions.set(device, token)
+    this.connected(device, user, await sha256(token))
     return token
   }
   async handle(device: string, route: Route, body: Uint8Array): Promise<Uint8Array> {
@@ -83,6 +101,7 @@ export class WorkerAccount implements AccountAdapter {
     }
     const bytes = new Uint8Array(await response.arrayBuffer())
     if (route === 'push') await this.rooms.settle()
+    await this.pokesSent()
     return bytes
   }
   async view(): Promise<AccountView> {
