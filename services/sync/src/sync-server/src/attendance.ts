@@ -1,4 +1,6 @@
 import { SIGNED_OUT } from '@orden/sync-core'
+import { note } from './failed'
+import { inTime, LATE } from './objects'
 import { openIn } from './opened'
 import { stillSignedIn } from './signins'
 import type { Env, Role } from './types'
@@ -6,6 +8,7 @@ import type { Env, Role } from './types'
 const ASK_EVERY = 60_000
 const OPEN_FOR = 24 * 60 * 60 * 1000
 const ASKED_AT_ONCE = 10
+const SETTLES_WITHIN = 15_000
 export const NOT_IN_SPACE = [1008, 'no longer in this space'] as const
 export type May = Role | 'none'
 interface At {
@@ -32,7 +35,31 @@ export class Attendance {
     const { ctx, whoOf } = this.host
     return !!who && ctx.getWebSockets().some((socket) => !but.has(socket) && whoOf(socket) === who)
   }
-  async arrives(who: string, at: At | null): Promise<void> {
+  async enters(who: string, at: At | null, accept: () => WebSocket | Promise<WebSocket>): Promise<boolean> {
+    await this.arrives(who, at)
+    const socket = await accept()
+    const named = `${this.host.table.name} ${at?.id ?? ''}`
+    const settled = await inTime(this.settles(who, at, socket), SETTLES_WITHIN)
+    if (settled === LATE) {
+      note(`${named} join`, new Error('the database did not answer a join'), null)
+      socket.close(1011, 'try again')
+      return false
+    }
+    if (settled && who) {
+      this.host.ctx.waitUntil(this.sweep().catch((error: unknown) => note(`${named} sweep`, error, null)))
+    }
+    return settled
+  }
+  private async settles(who: string, at: At | null, socket: WebSocket): Promise<boolean> {
+    try {
+      await this.arrives(who, at)
+    } catch (error) {
+      socket.close(1011, 'try again')
+      throw error
+    }
+    return !(await this.judge([socket])).has(socket)
+  }
+  private async arrives(who: string, at: At | null): Promise<void> {
     if (!who || !at) return
     const { env, table } = this.host
     await env.DB.prepare(
@@ -53,7 +80,7 @@ export class Attendance {
       .bind(at.id, who ?? null)
       .run()
   }
-  async sweep(): Promise<void> {
+  private async sweep(): Promise<void> {
     const { env, table } = this.host
     const before = Date.now() - OPEN_FOR
     const here = await this.host.at()
@@ -91,18 +118,20 @@ export class Attendance {
     const { host } = this
     const closed = new Set<WebSocket>()
     const logins = sockets.map(host.loginOf).filter(Boolean)
-    const live = logins.length ? await stillSignedIn(host.env, logins).catch(() => null) : null
+    const at = logins.length ? await host.at() : null
+    const [live, access] = await Promise.all([
+      logins.length ? stillSignedIn(host.env, logins).catch(() => null) : null,
+      at && host.access(at.id, [...new Set(logins)]).catch(() => null),
+    ])
     for (const socket of sockets) {
       const login = host.loginOf(socket)
       if (!live || !login || live.has(login)) continue
       host.shut(socket, SIGNED_OUT, 'signed out')
       closed.add(socket)
     }
-    const at = live?.size ? await host.at() : null
-    const access = at && live ? await host.access(at.id, [...live]).catch(() => null) : null
     for (const socket of sockets) {
       if (closed.has(socket)) continue
-      const may = access?.get(host.loginOf(socket)) ?? told
+      const may = (live && access?.get(host.loginOf(socket))) ?? told
       if (!may || (!told && may !== 'read' && may !== 'none')) continue
       if (may === 'none') host.shut(socket, ...NOT_IN_SPACE)
       else if (host.keeps(socket, may)) continue

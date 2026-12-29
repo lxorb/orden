@@ -33,10 +33,8 @@ import {
   assetsNamedIn,
   closedBack,
   fits,
-  inTime,
   isObject,
   ITEM_HEADER,
-  LATE,
   PUSHER_HEADER,
   type Note,
   note as noted,
@@ -79,7 +77,6 @@ import { accessOf } from './access'
 import { tellRoom } from '.'
 
 const SETTLE_DELAY = 1_200
-const SETTLES_WITHIN = 15_000
 const MOST_ANNOUNCED = 32
 const PRESENCE_LASTS = 45_000
 export interface Held {
@@ -314,20 +311,15 @@ export class NoteRoom implements DurableObject {
   async enter(server: WebSocket, held: Held, joining: Joining = { writes: true, who: '' }): Promise<void> {
     await this.arrive(held)
     await this.caughtUpWithEpoch(joining.epoch)
-    await this.attendance.arrives(joining.who, seatIn(held))
-    this.ctx.acceptWebSocket(server)
     const { writes, who, v2 = false, device = '', login = '', item = false } = joining
-    attach(server, { mayWrite: writes, who, v2, device, login, item })
-    const { epoch = 0, epochBase = '' } = this.held ?? {}
-    if (v2 && epoch) server.send(epochFrame(epoch, epochBase))
-    if (!(await this.settleInTime(server, held, joining))) return
-    if (who) {
-      this.ctx.waitUntil(
-        this.attendance.sweep().catch((error: unknown) => {
-          noted(`room ${held.noteId} sweep`, error, null)
-        }),
-      )
+    const accept = () => {
+      this.ctx.acceptWebSocket(server)
+      attach(server, { mayWrite: writes, who, v2, device, login, item })
+      const { epoch = 0, epochBase = '' } = this.held ?? {}
+      if (v2 && epoch) server.send(epochFrame(epoch, epochBase))
+      return server
     }
+    if (!(await this.attendance.enters(who, seatIn(held), accept))) return
     if (!writes) server.send(readingFrame())
     server.send(syncStep1(this.state.doc))
     if (v2 && device) {
@@ -339,35 +331,6 @@ export class NoteRoom implements DurableObject {
     this.outlasted()
     const present = awarenessState(this.awareness)
     if (present) server.send(present)
-  }
-  private async settleInTime(server: WebSocket, held: Held, joining: Joining): Promise<boolean> {
-    const settled = await inTime(this.settleIn(server, held, joining), SETTLES_WITHIN)
-    if (settled !== LATE) return settled
-    noted(`room ${held.noteId} join`, new Error('the database did not answer a join'), null)
-    server.close(1011, 'try again')
-    return false
-  }
-  private async settleIn(server: WebSocket, held: Held, joining: Joining): Promise<boolean> {
-    try {
-      await this.attendance.arrives(joining.who, seatIn(held))
-    } catch (error) {
-      server.close(1011, 'try again')
-      throw error
-    }
-    return await this.stillLetIn(server, joining)
-  }
-  private async stillLetIn(server: WebSocket, joining: Joining): Promise<boolean> {
-    const login = joining.login
-    const noteId = this.held?.noteId
-    if (!login || !noteId) return true
-    const may = await accessOf(this.env, noteId, [login])
-      .then((found) => found.get(login))
-      .catch(() => undefined)
-    if (may === 'read') return this.keeps(server, false)
-    if (may !== 'none') return true
-    this.shut(server, ...NOT_IN_SPACE)
-    await this.attendance.leaves(whoOf(server), new Set([server]))
-    return false
   }
   private shut(socket: WebSocket, code: number, reason: string) {
     forget(this.awareness, announcedBy(socket), socket)

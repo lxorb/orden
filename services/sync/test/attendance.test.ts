@@ -169,6 +169,20 @@ for (const place of ['note', 'chat'] as const) {
     expect((await stands(place, one)).row).toBe(false)
   })
 }
+const WHILE_IN: readonly [name: string, does: () => void, note: Stands, chat: Stands][] = [
+  ['taken out', outUnsaid, away(1008), away(1008)],
+  ['signed out', endedUnsaid, away(4401), away(4401)],
+  ['made a reader', readsUnsaid, away(NOW_READS), READS],
+]
+for (const place of ['note', 'chat'] as const) {
+  test.each(WHILE_IN)(
+    `somebody %s while they come into a ${place} is asked about once they are in`,
+    async (_, does, note, chat) => {
+      env.justBefore(new RegExp(`insert into ${place === 'note' ? 'room' : 'chat'}_sockets`), does)
+      expect(await stands(place, await sits(place, writer))).toEqual(place === 'note' ? note : chat)
+    },
+  )
+}
 test('a reader who may write again has their note opened anew, and keeps their chat', async () => {
   await member('PATCH', { role: 'read' })
   const [note, chat] = [await sits('note', writer, 'read'), await sits('chat', writer)]

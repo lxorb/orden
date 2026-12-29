@@ -258,18 +258,14 @@ export class ChatLog implements DurableObject {
     if (space && readMeta(this.sql, 'space') !== space) setMeta(this.sql, 'space', space)
   }
   async enter(server: WebSocket, person: Person, login?: string): Promise<void> {
-    await this.attendance.arrives(person.id, this.seat())
-    const unseen = !person.guest && (await this.unseenNow(person.id))
-    this.ctx.acceptWebSocket(server, [person.who])
-    const attached: Attached = { ...person, ...(login ? { login } : {}), hello: false, typedAt: 0, unseen }
-    server.serializeAttachment(attached)
-    try {
-      await this.attendance.arrives(person.id, this.seat())
-    } catch (error) {
-      server.close(1011, 'try again')
-      throw error
+    const accept = async () => {
+      const unseen = !person.guest && (await this.unseenNow(person.id))
+      this.ctx.acceptWebSocket(server, [person.who])
+      const attached: Attached = { ...person, ...(login ? { login } : {}), hello: false, typedAt: 0, unseen }
+      server.serializeAttachment(attached)
+      return server
     }
-    this.ctx.waitUntil(this.attendance.sweep().catch(this.failing('sweep')))
+    if (!(await this.attendance.enters(person.id, this.seat(), accept))) return
     this.sayHere()
   }
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string): Promise<void> {

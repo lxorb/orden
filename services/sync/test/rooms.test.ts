@@ -1483,14 +1483,6 @@ describe('somebody who stops being in the space while the file is open', () => {
     expect(socket.take()).toEqual([])
     expect(env.db.prepare('select count(*) as held from room_sockets').get()).toEqual({ held: 0 })
   })
-  test('has the socket made a reader when the role drops during its handshake', async () => {
-    env.justBefore(/insert into room_sockets/, () => {
-      env.db.prepare("update space_members set role = 'read' where space_id = ? and email = ?").run(spaceId, WRITER)
-    })
-    const socket = await signedIn(writer, writerId)
-    expect(socket.closedWith?.code).toBe(NOW_READS)
-    expect((socket.deserializeAttachment() as { mayWrite: boolean }).mayWrite).toBe(false)
-  })
   test('lets a reader who joins as one stay, with nothing to be told', async () => {
     await call(env, `/v1/spaces/${spaceId}/share/members/${WRITER}`, {
       method: 'PATCH',
