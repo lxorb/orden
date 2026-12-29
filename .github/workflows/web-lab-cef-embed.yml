@@ -105,3 +105,11 @@ jobs:
           name: cef-embed-probe-${{ matrix.name }}
           command: shells/cef-embed/build/Release/${{ matrix.program }} --disable-features=LocalNetworkAccessChecks ${{ matrix.words }}
           wayland: ${{ matrix.wayland || 'false' }}
+      - if: failure() && runner.os == 'macOS'
+        run: bash lab/shells/cef-embed/probe/look.sh look
+      - if: failure() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: look-macos
+          path: look
+          retention-days: 3

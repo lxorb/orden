@@ -966,6 +966,10 @@ class App : public CefApp, public CefBrowserProcessHandler, public CefRenderProc
     if (process.empty()) {
       line->AppendSwitch("disable-print-preview");
       line->AppendSwitch("disable-chrome-login-prompt");
+#if defined(OS_MAC)
+      // An app signed for one machine only would be asked for the keychain at every start.
+      line->AppendSwitch("use-mock-keychain");
+#endif
     }
   }
   void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override {
