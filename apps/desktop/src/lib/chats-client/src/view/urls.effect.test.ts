@@ -1,7 +1,6 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Who } from '@orden/chats'
-import type { ChatsStore } from '../store.svelte'
 import { computed, root, watch } from '../../../../../test/effects/runes.svelte'
 import { elapse as wait } from '../../../../../test/effects/settle'
 
@@ -12,13 +11,15 @@ vi.mock('../../../downloads/src/api', () => ({
     return Promise.resolve(name)
   },
 }))
+const { storeOn } = await import('../store.svelte')
 const { useStore } = await import('./source.svelte')
 const { fileUrl, saveFile } = await import('./urls.svelte')
-type Ask = (chat: string, hash: string) => Promise<string | null>
+type Ask = (chat: string, hash: string) => Promise<Blob | null>
+const named = (name: string) => new File(['x'], name)
 function use(ask: Ask, me: Who = 'user:a') {
-  const files = { epoch: 0, url: ask }
-  useStore({ me, files } as unknown as ChatsStore)
-  return files
+  const store = storeOn({ server: { fileOf: ask }, me: () => me } as never)
+  useStore(store)
+  return store.files
 }
 function row(hash: string): { shown: () => string | null; close: () => void } {
   let shown: string | null = null
@@ -34,6 +35,8 @@ function row(hash: string): { shown: () => string | null; close: () => void } {
 beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((file) => `blob:${(file as File).name}`)
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -41,7 +44,7 @@ afterEach(() => {
 })
 test('a file whose fetch failed is asked again while its row draws it, and kept once it lands', async () => {
   const ask = vi.fn<Ask>().mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('offline'))
-  ask.mockResolvedValue('blob:ok')
+  ask.mockResolvedValue(named('ok'))
   use(ask)
   const view = row('h1')
   await wait(0)
@@ -54,7 +57,7 @@ test('a file whose fetch failed is asked again while its row draws it, and kept 
   again.close()
 })
 test('a file no row draws is not asked, until one draws it again', async () => {
-  const ask = vi.fn<Ask>().mockResolvedValueOnce(null).mockResolvedValue('blob:ok')
+  const ask = vi.fn<Ask>().mockResolvedValueOnce(null).mockResolvedValue(named('ok'))
   use(ask)
   const view = row('h1')
   await wait(0)
@@ -85,7 +88,7 @@ test('coming back online asks at once, one ask at a time, and goes on asking whe
   let most = 0
   const ask = vi.fn<Ask>(() => {
     most = Math.max(most, ++open)
-    return new Promise((resolve) => setTimeout(() => resolve((open--, up) ? 'blob:ok' : null), 1000))
+    return new Promise((resolve) => setTimeout(() => resolve((open--, up) ? named('ok') : null), 1000))
   })
   use(ask)
   const view = row('h1')
@@ -99,12 +102,12 @@ test('coming back online asks at once, one ask at a time, and goes on asking whe
   view.close()
 })
 test('another account starts from nothing, and the last one asks no more', async () => {
-  const before = vi.fn<Ask>((_chat, hash) => Promise.resolve(hash === 'h1' ? 'blob:a' : null))
+  const before = vi.fn<Ask>((_chat, hash) => Promise.resolve(hash === 'h1' ? named('a') : null))
   use(before)
   const rows = [row('h1'), row('h2')]
   await wait(0)
   expect(rows.map((one) => one.shown())).toEqual(['blob:a', null])
-  use(vi.fn<Ask>().mockResolvedValue('blob:b'), 'user:b')
+  use(vi.fn<Ask>().mockResolvedValue(named('b')), 'user:b')
   flushSync()
   expect(rows[0]?.shown()).toBeNull()
   await wait(60 * 60_000)
@@ -113,22 +116,21 @@ test('another account starts from nothing, and the last one asks no more', async
   for (const one of rows) one.close()
 })
 test('signing out and back in as the same reader asks again: the last addresses were let go', async () => {
-  const ask = vi.fn<Ask>().mockResolvedValueOnce('blob:1').mockResolvedValue('blob:2')
+  const ask = vi.fn<Ask>().mockResolvedValueOnce(named('1')).mockResolvedValue(named('2'))
   const files = use(ask)
-  row('h1').close()
+  const view = row('h1')
   await wait(0)
-  files.epoch++
-  const after = row('h1')
+  expect(view.shown()).toBe('blob:1')
+  files.forget(true)
+  flushSync()
+  expect(view.shown()).toBeNull()
   await wait(0)
-  expect(after.shown()).toBe('blob:2')
-  after.close()
+  expect(view.shown()).toBe('blob:2')
+  view.close()
 })
 test("a chat file saved on the desktop is handed out from the store's own bytes, keyed by its chat and hash (lxorb/orden-issues#2205)", async () => {
   const bytes = new Blob(['chat file'])
-  useStore({
-    me: 'user:a',
-    files: { blob: (_chat: string, hash: string) => Promise.resolve(hash === 'h1' ? bytes : null) },
-  } as unknown as ChatsStore)
+  use((_chat, hash) => Promise.resolve(hash === 'h1' ? bytes : null))
   for (const hash of ['h1', 'gone']) {
     const event = new MouseEvent('click', { cancelable: true })
     saveFile(event, 'c1', { name: 'Notes.txt', hash })

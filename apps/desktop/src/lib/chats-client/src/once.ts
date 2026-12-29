@@ -12,11 +12,7 @@ export class Once<T> {
     this.held.set(key, asked)
     return asked
   }
-  forget(goes: (key: string) => boolean = () => true, gone?: (answer: T) => void): void {
-    for (const [key, answer] of this.held) {
-      if (!goes(key)) continue
-      this.held.delete(key)
-      if (gone) void answer.then((one) => one !== null && gone(one))
-    }
+  forget(goes: (key: string) => boolean = () => true): void {
+    for (const key of this.held.keys()) if (goes(key)) this.held.delete(key)
   }
 }

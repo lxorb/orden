@@ -19,19 +19,19 @@ beforeEach(async () => {
 })
 test('a file the server does not know yet is asked again, a post naming it before it lands, and one that landed is not', async () => {
   server.answers = [null, new Blob(['x'])]
-  expect(await chats.files.url('c1', 'h1')).toBeNull()
-  const url = await chats.files.url('c1', 'h1')
+  expect(await chats.files.of('c1', 'h1').came()).toBeNull()
+  const url = await chats.files.of('c1', 'h1').came()
   expect(url).toMatch(/^blob:/)
-  expect(await chats.files.url('c1', 'h1')).toBe(url)
+  expect(await chats.files.of('c1', 'h1').came()).toBe(url)
   expect(server.asked).toBe(2)
 })
 test("a reader who just signed in is never handed the last one's address", async () => {
   server.answers = [new Blob(['guest']), new Blob(['user'])]
   account.token = 'guest-session'
   account.heardGuest({ id: 'g1', name: 'Wren' })
-  const before = await chats.files.url('c6', 'h1')
+  const before = await chats.files.of('c6', 'h1').came()
   account.user = { id: 'u1' } as typeof account.user
-  const after = await chats.files.url('c6', 'h1')
+  const after = await chats.files.of('c6', 'h1').came()
   expect(after).not.toBe(before)
   const revoke = vi.spyOn(URL, 'revokeObjectURL')
   await chats.start('user:u1')
@@ -41,13 +41,11 @@ test("a reader who just signed in is never handed the last one's address", async
   revoke.mockRestore()
   account.user = null
 })
-test('signing out lets go of the files it drew, and is told, so a view asks again', async () => {
+test('signing out lets go of the files it drew, and asks for them again', async () => {
   server.answers = [new Blob(['a']), new Blob(['b'])]
-  const url = await chats.files.url('c4', 'h1')
-  const was = chats.files.epoch
+  const url = await chats.files.of('c4', 'h1').came()
   const revoke = vi.spyOn(URL, 'revokeObjectURL')
   await chats.forget()
   expect(revoke).toHaveBeenCalledWith(url)
-  expect(chats.files.epoch).toBeGreaterThan(was)
-  expect(await chats.files.url('c4', 'h1')).not.toBe(url)
+  expect(await chats.files.of('c4', 'h1').came()).not.toBe(url)
 })

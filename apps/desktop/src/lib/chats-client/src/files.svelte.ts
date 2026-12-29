@@ -1,32 +1,62 @@
 import type { Who } from '@orden/chats'
+import { createSubscriber } from 'svelte/reactivity'
+import { found } from '../../platform/src/api'
 import { heldFiles } from './held-files.svelte'
-import { Once } from './once'
 import type { ChatServer } from './server'
 
+const WAITS = { first: 2_000, most: 5 * 60_000 }
+class ChatFile {
+  private bytes: Promise<Blob | null> | null = null
+  private address: string | null = null
+  private gone = false
+  private readonly drawn = createSubscriber((redraw) => {
+    const undrawn = new AbortController()
+    if (this.address === null)
+      void found(() => this.came(), { waits: WAITS, signal: undrawn.signal }).then((url) => url && redraw())
+    return () => undrawn.abort()
+  })
+  constructor(
+    private readonly hash: string,
+    private readonly fetched: () => Promise<Blob | null>,
+  ) {}
+  get url(): string | null {
+    this.drawn()
+    return this.address
+  }
+  blob(): Promise<Blob | null> {
+    const held = heldFiles.blobOf(this.hash)
+    if (held) return Promise.resolve(held)
+    this.bytes ??= this.fetched()
+      .catch(() => null)
+      .then((blob) => {
+        if (!blob) this.bytes = null
+        return blob
+      })
+    return this.bytes
+  }
+  async came(): Promise<string | null> {
+    const blob = await this.blob()
+    if (blob && !this.gone) this.address ??= URL.createObjectURL(blob)
+    return this.address
+  }
+  letGo(): void {
+    this.gone = true
+    if (this.address !== null) URL.revokeObjectURL(this.address)
+  }
+}
 export class ChatFiles {
-  epoch = $state(0)
-  private readonly blobs = new Once<Blob>()
-  private readonly urls = new Once<string>()
+  private held = $state.raw<Record<string, ChatFile>>({})
   constructor(
     private readonly server: ChatServer,
     private readonly me: () => Who | null,
   ) {}
-  blob(chat: string, hash: string): Promise<Blob | null> {
-    const held = heldFiles.blobOf(hash)
-    if (held) return Promise.resolve(held)
-    return this.blobs.get(`${this.me()}/${chat}/${hash}`, () => this.server.fileOf(chat, hash))
-  }
-  url(chat: string, hash: string): Promise<string | null> {
-    return this.urls.get(`${this.me()}/${chat}/${hash}`, async () => {
-      const blob = await this.blob(chat, hash)
-      return blob && URL.createObjectURL(blob)
-    })
+  of(chat: string, hash: string): ChatFile {
+    return (this.held[`${this.me()}/${chat}/${hash}`] ??= new ChatFile(hash, () => this.server.fileOf(chat, hash)))
   }
   forget(mineToo: boolean): void {
-    const mine = `${this.me()}/`
-    const goes = (key: string) => mineToo || !key.startsWith(mine)
-    this.epoch++
-    this.blobs.forget(goes)
-    this.urls.forget(goes, (url) => URL.revokeObjectURL(url))
+    const all = Object.entries(this.held)
+    const stays = mineToo ? [] : all.filter(([key]) => key.startsWith(`${this.me()}/`))
+    this.held = Object.fromEntries(stays)
+    for (const one of all) if (!stays.includes(one)) one[1].letGo()
   }
 }
