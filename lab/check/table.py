@@ -16,6 +16,8 @@ def motion(report, name):
         said += f", {page['outside its place']} outside its place"
     if page["blank"]:
         said += f", {page['blank']} blank"
+    if page.get("content at another size", 0) > page["frames"] / 10:
+        said += f", content at another size in {page['content at another size']}"
     if page["longest still"] > 3:
         said += f", still for {page['longest still']}"
     if note and NONE not in note and note["wrong"]:

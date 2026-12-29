@@ -279,7 +279,10 @@ class Check:
             column = round(left + (bit + 0.5) * cell)
             if not 0 <= column < image.shape[1]:
                 return None
-            value |= int(image[row, column, 1] > 80) << bit
+            cell_colour = image[row, column].astype(numpy.int16)
+            if cell_colour.max() - cell_colour.min() > 60:
+                return None
+            value |= int(cell_colour[1] > 80) << bit
         return value
 
     def interface(self, image):
@@ -288,7 +291,7 @@ class Check:
 
     def judge(self, frames, name, page=True):
         last, seen, wrong, blank, worst, frozen, still, count = None, 0, 0, 0, 0.0, 0, 0, None
-        lost, outside, kept, stamps = 0, 0, None, []
+        lost, outside, unread, kept, stamps = 0, 0, 0, None, []
         for at, image in frames:
             number = self.interface(image)
             if number == last:
@@ -321,7 +324,8 @@ class Check:
             if page:
                 left, top = ring[0] + filled[0] + 20 * share * self.pixel, ring[1] + filled[3] - 18 * share * self.pixel
                 shown = self.number(image, left, top, 12 * share * self.pixel, 8)
-                still = still + 1 if shown == count else 0
+                unread += shown is None
+                still = still + 1 if shown is not None and shown == count else 0
                 count = shown
                 frozen = max(frozen, still)
         if seen - lost < max(5, seen * 0.5):
@@ -336,7 +340,7 @@ class Check:
             "outside its place": outside,
             "blank": blank,
             "no ring": lost,
-            **({"longest still": frozen} if page else {}),
+            **({"longest still": frozen, "content at another size": unread} if page else {}),
             "frame ms": round(float(numpy.median(gaps)), 1),
             "looks": self.looks,
         }
@@ -479,7 +483,7 @@ class Check:
                 covered += float(magenta(image[cut]).mean()) > 0.02
             holes += float(magenta(image[around]).mean()) < whole - own - 0.12
             shown = self.number(image, (slot[0] + 20) * self.pixel, (slot[1] + slot[3] - 18) * self.pixel, 12 * self.pixel, 8)
-            still = still + 1 if shown == count else 0
+            still = still + 1 if shown is not None and shown == count else 0
             count, frozen = shown, max(frozen, still)
         shows = float(magenta(self.shot()[cut]).mean()) < 0.02
         self.ask("layer", name=name, on=False)
