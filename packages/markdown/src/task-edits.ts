@@ -26,6 +26,7 @@ import {
 
 export type TaskChange = { [K in keyof TaskFields]?: TaskFields[K] | null }
 const RANK: Record<FieldToken['field'], number> = {
+  word: 0,
   time: 10,
   duration: 11,
   deadline: 12,
@@ -110,7 +111,7 @@ function fieldText(field: FieldName, value: string, form: 'emoji' | 'bracket'): 
 }
 function bracketStyle(parsed: ParsedTask): boolean {
   const tasks = parsed.tokens.filter(
-    (token) => token.field !== 'tag' && token.field !== 'other' && TASKS_FIELDS.includes(token.field),
+    ({ field }) => field !== 'tag' && field !== 'word' && field !== 'other' && TASKS_FIELDS.includes(field),
   )
   return tasks.length > 0 && tasks.every((token) => token.form !== 'emoji')
 }
@@ -143,7 +144,7 @@ function nextStatus(fields: TaskFields, change: TaskChange): string | null {
 }
 function touches(change: TaskChange, token: FieldToken): boolean {
   if (token.field === 'other') return change.fields != null
-  if (token.field === 'tag') return false
+  if (token.field === 'tag' || token.field === 'word') return false
   return token.field in change || (token.field === 'time' && 'zone' in change)
 }
 interface Arrival {
@@ -172,7 +173,9 @@ export function writeTask(line: string, asked: TaskChange): TextEdit[] {
     const open = words !== '' && /\S/.test(line.charAt(parsed.wordsFrom - 1)) ? ' ' : ''
     const close = words !== '' && /\S/.test(line.charAt(parsed.wordsTo)) ? ' ' : ''
     edits.push({ from: parsed.wordsFrom, to: parsed.wordsTo, insert: open + words + close })
-    for (const token of inline) gone.add(token)
+    const after = tokens.filter((token) => token.field === 'word')
+    for (const token of [...inline, ...after]) gone.add(token)
+    taking.push(...after)
   }
   if (change.tags != null && !same(change.tags, fields.tags)) {
     const next = change.tags
@@ -184,8 +187,9 @@ export function writeTask(line: string, asked: TaskChange): TextEdit[] {
         spans.push(token)
       }
       if (textChanges) continue
-      for (const at of tagsAmongWords(line, tag, parsed.wordsFrom, parsed.wordsTo)) {
-        spans.push({ from: at, to: at + tag.length + 1 })
+      const words = tokens.filter((token) => token.field === 'word')
+      for (const { from, to } of [{ from: parsed.wordsFrom, to: parsed.wordsTo }, ...words]) {
+        for (const at of tagsAmongWords(line, tag, from, to)) spans.push({ from: at, to: at + tag.length + 1 })
       }
     }
     taking.push(...spans)

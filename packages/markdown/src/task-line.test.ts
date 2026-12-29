@@ -108,6 +108,9 @@ const LINES: [string, { [Key in keyof TaskFields]?: TaskFields[Key] | undefined 
   ['- [ ] run `git tag #v2`', { tags: [], text: 'run `git tag #v2`' }],
   ['- [ ] run `a #foo` now', { tags: [] }],
   ['- [ ] `#a` #b `#c` #d', { tags: ['b', 'd'] }],
+  ['- [ ] Fix bug #123', { text: 'Fix bug #123', tags: [] }],
+  ['- [ ] Fix ⏫ 📅 2026-01-02 #123 #a', { text: 'Fix #123', tags: ['a'], due: '2026-01-02', priority: 2 }],
+  ['- [ ] #12 Fix #a;b ⏫', { text: '#12 Fix #a;b', tags: ['a'], priority: 2 }],
 ]
 test.each(LINES)('%s', (line, expected) => {
   const task = readTask(line)

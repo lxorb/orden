@@ -128,6 +128,11 @@ const CHANGES: [string, TaskChange, string][] = [
     { priority: 1 },
     '- [ ] Pay [priority:: highest] [repeat:: every week when done] [time:: 09:00]',
   ],
+  ['- [ ] Fix ⏫ 📅 2026-01-02 #123', { text: 'Mend #123' }, '- [ ] Mend #123 ⏫ 📅 2026-01-02'],
+  ['- [ ] Fix ⏫ #123 📅 2026-01-02', { text: 'Mend' }, '- [ ] Mend ⏫ 📅 2026-01-02'],
+  ['- [ ] Fix ⏫ 📅 2026-01-02 #123', { due: null }, '- [ ] Fix ⏫ #123'],
+  ['- [ ] Fix #123', { due: '2026-01-02', time: '09:00' }, '- [ ] Fix #123 [time:: 09:00] 📅 2026-01-02'],
+  ['- [ ] Fix #a; ⏫', { tags: [] }, '- [ ] Fix; ⏫'],
   ['- [ ] x⏫ 📅 2026-01-02', { tags: ['new'] }, '- [ ] x #new ⏫ 📅 2026-01-02'],
   ['- [ ] x ⏫ 📅 2026-01-02', { tags: ['new'] }, '- [ ] x #new ⏫ 📅 2026-01-02'],
 ]

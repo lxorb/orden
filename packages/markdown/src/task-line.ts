@@ -52,7 +52,7 @@ export type FieldName =
   | 'block'
 type FieldForm = 'emoji' | 'bracket' | 'paren' | 'tag' | 'caret'
 export interface FieldToken {
-  field: FieldName | 'tag' | 'other'
+  field: FieldName | 'tag' | 'word' | 'other'
   form: FieldForm
   from: number
   to: number
@@ -429,7 +429,7 @@ function trailingTokens(
       read('onCompletion', found[1] ?? '')
       take(found, 'onCompletion', 'emoji', 1)
     } else if ((found = AT_END.tag.exec(head)) && !inCode(codeSpans(head), found.index)) {
-      take(found, 'tag', 'tag', 0)
+      take(found, tagsIn(found[0])[0]?.length === found[0].length - 1 ? 'tag' : 'word', 'tag', 0)
     } else if ((found = AT_END.id.exec(head))) {
       read('id', found[1] ?? '')
       take(found, 'id', 'emoji', 1)
@@ -509,11 +509,11 @@ export function parseTask(line: string): ParsedTask | null {
     const after = text.slice(token.to - item.marker).trimStart()
     text = before === '' || after === '' ? before + after : `${before} ${after}`
   }
-  fields.text = text.trim()
-  const trailingTags = trailing.filter((token) => token.field === 'tag')
-  fields.tags = tagsIn(
-    [line.slice(item.marker, end), ...trailingTags.map((token) => line.slice(token.from, token.to))].join(' '),
-  )
+  const written = (token: FieldToken) => line.slice(token.from, token.to)
+  const words = trailing.filter((token) => token.field === 'word')
+  fields.text = [text.trim(), ...words.map(written)].join(' ').trim()
+  const tagged = trailing.filter((token) => token.field === 'tag' || token.field === 'word')
+  fields.tags = tagsIn([line.slice(item.marker, end), ...tagged.map(written)].join(' '))
   return {
     fields,
     box: item.box,
