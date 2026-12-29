@@ -88,7 +88,8 @@ export { deviceName } from './locks/device-name'
 export { closedBack } from './locks/closing'
 export { SocketLock } from './locks/sockets'
 export { amended, askObject, erasedOf, inRounds, inTime, LATE, onAlarm, turns } from './objects'
-export { ITEM_HEADER, OPEN_HEADER, openAnswer, openIn, PUSHER_HEADER, sweepOpened, WRITTEN_HEADER } from './opened'
+export { Attendance, type May, NOT_IN_SPACE } from './attendance'
+export { ITEM_HEADER, OPEN_HEADER, openAnswer, PUSHER_HEADER, WRITTEN_HEADER } from './opened'
 export {
   folderOf,
   guestIsIn,
@@ -157,7 +158,7 @@ export {
 export { SAID, said, sessionIn, tokenIn } from './said'
 export { settings, shownWords } from './settings'
 export { DEVICE, deviceAtDoor, offeredOf, openDoor, shutDoor } from './shut-door'
-export { ASK_SIGNINS_EVERY, SIGNED_IN_ME, SIGNED_OUT, stillSignedIn } from './signins'
+export { SIGNED_IN_ME, stillSignedIn } from './signins'
 export { FRONT_REV, NAMES_REV, readFront, writeFront } from './site/front'
 export { escape, headOf } from './site/head'
 export { forgetWords } from './site/words'

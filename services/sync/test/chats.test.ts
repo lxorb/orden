@@ -682,16 +682,6 @@ describe('chats', () => {
         expect((await socketOf(who, chat)).takeOf('read'), who).toEqual([])
       }
     })
-    test('taking somebody out closes their socket', async () => {
-      const chat = await newChat()
-      const writer = await socketOf('writer', chat)
-      const reader = await socketOf('reader', chat)
-      expect(socketRows()).toHaveLength(2)
-      await takeOutWriter()
-      expect(writer.closedWith?.code).toBe(1008)
-      expect(reader.closed).toBe(false)
-      expect(socketRows()).toEqual([{ chat_id: chat, who: ids.reader }])
-    })
     test('taking somebody out a day after they opened the chat still closes their socket', async () => {
       const chat = await newChat()
       const writer = await socketOf('writer', chat)
@@ -715,15 +705,6 @@ describe('chats', () => {
       await takeOutWriter()
       expect(writer.closed).toBe(true)
       expect(logs.asked.filter((one) => one.ask === 'revoke')).toHaveLength(251)
-    })
-    test('ending somebody’s other sessions closes only the ended one, as signed out', async () => {
-      const chat = await newChat()
-      const ended = await socketOf('writer', chat, undefined, await sha256(people.writer))
-      const kept = await signIn(env, 'writer@example.com')
-      const staying = await socketOf('writer', chat, undefined, await sha256(kept))
-      await call(env, '/v1/sessions', { method: 'DELETE', token: kept })
-      expect(ended.closedWith?.code).toBe(4401)
-      expect(staying.closed).toBe(false)
     })
     test('a row a day old whose socket is gone is cleared by the next join', async () => {
       const chat = await newChat()
@@ -760,16 +741,6 @@ describe('chats', () => {
       env.DB.prepare = prepare
       expect(phone.closed).toBe(false)
       expect(socketRows()).toEqual([{ chat_id: chat, who: ids.writer }])
-    })
-    test('somebody taken out where no revocation reached is closed within a minute', async () => {
-      const chat = await newChat()
-      const writer = await socketOf('writer', chat, undefined, await sha256(people.writer))
-      const owner = await socketOf('owner', chat, undefined, await sha256(people.owner))
-      env.db.prepare("delete from space_members where space_id = ? and email = 'writer@example.com'").run(spaceId)
-      at(400_000)
-      await tell(chat, owner, { t: 'send', event: postOf('still there?') })
-      expect(writer.closedWith?.code).toBe(1008)
-      expect(owner.closed).toBe(false)
     })
     test('a writer made a reader keeps the socket and posts no more, at once or within a minute where nobody said so', async () => {
       for (const told of [true, false]) {

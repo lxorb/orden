@@ -28,7 +28,6 @@ import {
 import * as Y from 'yjs'
 import {
   amended,
-  ASK_SIGNINS_EVERY,
   byteLength,
   type Env,
   assetsNamedIn,
@@ -43,16 +42,14 @@ import {
   note as noted,
   objectIn,
   onAlarm,
+  Attendance,
+  NOT_IN_SPACE,
   OPEN_HEADER,
   openAnswer,
-  openIn,
   picturesOf,
   pokeSpace,
   sha256,
-  SIGNED_OUT,
   steadyEnv,
-  stillSignedIn,
-  sweepOpened,
   WRITTEN_HEADER,
 } from '../../../sync-server/src/api'
 import { MAX_NOTE_BYTES, noteBeside, noteById, saveNote, toldAgain, UNREADABLE } from '../notes'
@@ -116,7 +113,6 @@ export interface Joining {
   item?: boolean
 }
 const TOO_LARGE = 1009
-const NOT_IN_SPACE = [1008, 'no longer in this space'] as const
 function heldIn(value: unknown): Held | null {
   if (typeof value !== 'object' || value === null) return null
   const held = value as Partial<Held>
@@ -154,6 +150,7 @@ const mayWrite = (socket: WebSocket): boolean => attachedTo(socket).mayWrite
 const whoOf = (socket: WebSocket): string => attachedTo(socket).who
 const speaksV2 = (socket: WebSocket): boolean => attachedTo(socket).v2
 const loginOf = (socket: WebSocket): string => attachedTo(socket).login
+const seatIn = (held: Held) => ({ id: held.noteId, space: held.spaceId })
 const PUSHED = 'push'
 const PLANTED = 'planted'
 const WRITERS = 'writers'
@@ -215,7 +212,7 @@ export class NoteRoom implements DurableObject {
   private awareness: Awareness
   private opened: Promise<void> | null = null
   private held: Held | null = null
-  private signInsAskedAt = 0
+  private readonly attendance: Attendance
   private settleAt: number | null = null
   private settling = ''
   private settlingDevice: string | undefined = undefined
@@ -235,6 +232,21 @@ export class NoteRoom implements DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(BEAT, BEAT_ANSWER))
     this.state = new RoomState(ctx.storage)
     this.awareness = new Awareness(this.state.doc)
+    this.attendance = new Attendance({
+      ctx,
+      env: this.env,
+      table: { name: 'room_sockets', key: 'note_id' },
+      at: async () => {
+        const held = this.held ?? heldIn(await ctx.storage.get('note'))
+        return held && seatIn(held)
+      },
+      whoOf,
+      loginOf,
+      access: (noteId, logins) => accessOf(this.env, noteId, logins),
+      keeps: (socket, role) => this.keeps(socket, role !== 'read'),
+      shut: (socket, code, reason) => this.shut(socket, code, reason),
+      elsewhere: (noteId, who) => tellRoom(this.env, noteId, { [OPEN_HEADER]: who }),
+    })
     this.listen()
   }
   private listen() {
@@ -257,10 +269,10 @@ export class NoteRoom implements DurableObject {
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get('x-orden-erase')) return await this.erase()
     const openOf = request.headers.get(OPEN_HEADER)
-    if (openOf) return openAnswer(this.hasSocketOf(openOf))
+    if (openOf) return openAnswer(this.attendance.holds(openOf))
     const revoked = request.headers.get('x-orden-revoked')
-    if (revoked) return await this.revoke(revoked, request.headers.get('x-orden-role') ?? 'none')
-    await this.askSignIns()
+    if (revoked) return await this.revoke(revoked, request.headers.get('x-orden-role'))
+    await this.attendance.ask()
     if (request.headers.get(WRITTEN_HEADER)) {
       await this.writtenPast()
       return new Response(null, { status: 204 })
@@ -302,7 +314,7 @@ export class NoteRoom implements DurableObject {
   async enter(server: WebSocket, held: Held, joining: Joining = { writes: true, who: '' }): Promise<void> {
     await this.arrive(held)
     await this.caughtUpWithEpoch(joining.epoch)
-    await this.remember(held, joining.who)
+    await this.attendance.arrives(joining.who, seatIn(held))
     this.ctx.acceptWebSocket(server)
     const { writes, who, v2 = false, device = '', login = '', item = false } = joining
     attach(server, { mayWrite: writes, who, v2, device, login, item })
@@ -311,7 +323,7 @@ export class NoteRoom implements DurableObject {
     if (!(await this.settleInTime(server, held, joining))) return
     if (who) {
       this.ctx.waitUntil(
-        this.sweep(held).catch((error: unknown) => {
+        this.attendance.sweep().catch((error: unknown) => {
           noted(`room ${held.noteId} sweep`, error, null)
         }),
       )
@@ -337,7 +349,7 @@ export class NoteRoom implements DurableObject {
   }
   private async settleIn(server: WebSocket, held: Held, joining: Joining): Promise<boolean> {
     try {
-      await this.remember(held, joining.who)
+      await this.attendance.arrives(joining.who, seatIn(held))
     } catch (error) {
       server.close(1011, 'try again')
       throw error
@@ -351,22 +363,21 @@ export class NoteRoom implements DurableObject {
     const may = await accessOf(this.env, noteId, [login])
       .then((found) => found.get(login))
       .catch(() => undefined)
-    if (may === 'read' && mayWrite(server)) {
-      this.demote(server)
-      return false
-    }
+    if (may === 'read') return this.keeps(server, false)
     if (may !== 'none') return true
     this.shut(server, ...NOT_IN_SPACE)
-    await this.forgetSocket(server)
+    await this.attendance.leaves(whoOf(server), new Set([server]))
     return false
   }
   private shut(socket: WebSocket, code: number, reason: string) {
     forget(this.awareness, announcedBy(socket), socket)
     socket.close(code, reason)
   }
-  private demote(socket: WebSocket) {
+  private keeps(socket: WebSocket, writes: boolean): boolean {
+    if (mayWrite(socket) === writes) return true
     attach(socket, { mayWrite: false })
     this.shut(socket, NOW_READS, 'may do something else here now')
+    return false
   }
   private async arrive(held: Held): Promise<void> {
     const here = this.held ?? heldIn(await this.ctx.storage.get('note'))
@@ -382,7 +393,7 @@ export class NoteRoom implements DurableObject {
     if ((await this.carried(held)) !== null && !(await this.settle(true))) {
       throw new Error(`this room still holds the ${held.kind} its file was`)
     }
-    await this.forgetEveryone(held)
+    await this.attendance.forget()
     for (const socket of this.ctx.getWebSockets()) this.shut(socket, REBUILT, 'this file is another kind of room now')
     await this.ctx.storage.deleteAll()
     this.held = null
@@ -390,88 +401,11 @@ export class NoteRoom implements DurableObject {
     this.ctx.abort('the file behind this room is another kind of file now')
     throw new Error(`this room is starting again as a ${wanted} room`)
   }
-  private async remember(held: Held, who: string): Promise<void> {
-    if (!who) return
-    await this.env.DB.prepare(
-      `insert into room_sockets (note_id, space_id, who, opened_at) values (?, ?, ?, ?)
-       on conflict(note_id, who) do update set opened_at = excluded.opened_at`,
-    )
-      .bind(held.noteId, held.spaceId, who, Date.now())
-      .run()
-  }
-  private async sweep(held: Held): Promise<void> {
-    await sweepOpened(this.env, { name: 'room_sockets', key: 'note_id' }, async (noteId, them) =>
-      noteId === held.noteId
-        ? this.hasSocketOf(them)
-        : await openIn(await tellRoom(this.env, noteId, { [OPEN_HEADER]: them })),
-    )
-  }
-  private hasSocketOf(who: string): boolean {
-    return this.ctx.getWebSockets().some((socket) => whoOf(socket) === who)
-  }
-  private async forgetSocket(socket: WebSocket): Promise<void> {
-    const who = whoOf(socket)
-    const others = this.ctx.getWebSockets().some((one) => one !== socket && whoOf(one) === who)
-    if (!others) await this.forgetPerson(who)
-  }
-  private async forgetPerson(who: string): Promise<void> {
-    if (!who || !this.held) return
-    await this.env.DB.prepare('delete from room_sockets where note_id = ? and who = ?')
-      .bind(this.held.noteId, who)
-      .run()
-  }
-  private async forgetEveryone(held: Held): Promise<void> {
-    await this.env.DB.prepare('delete from room_sockets where note_id = ?').bind(held.noteId).run()
-  }
-  private async askSignIns(): Promise<Set<WebSocket>> {
-    const closed = new Set<WebSocket>()
-    const now = Date.now()
-    if (now - this.signInsAskedAt < ASK_SIGNINS_EVERY) return closed
-    this.signInsAskedAt = now
-    const sockets = this.ctx.getWebSockets()
-    const logins = sockets.map(loginOf).filter(Boolean)
-    if (!logins.length) return closed
-    const live = await stillSignedIn(this.env, logins).catch(() => null)
-    if (!live) return closed
-    for (const socket of sockets) {
-      const login = loginOf(socket)
-      if (!login || live.has(login)) continue
-      this.shut(socket, SIGNED_OUT, 'signed out')
-      closed.add(socket)
+  private async revoke(who: string, told: string | null): Promise<Response> {
+    if (this.ctx.getWebSockets().length) {
+      await this.woken()
+      await this.attendance.revoke(who, told)
     }
-    const noteOf = (this.held ?? heldIn(await this.ctx.storage.get('note')))?.noteId
-    const access = noteOf ? await accessOf(this.env, noteOf, [...live]).catch(() => null) : null
-    for (const socket of sockets) {
-      const may = closed.has(socket) ? undefined : access?.get(loginOf(socket))
-      if (may === 'none') this.shut(socket, ...NOT_IN_SPACE)
-      else if (may === 'read' && mayWrite(socket)) this.demote(socket)
-      else continue
-      closed.add(socket)
-    }
-    const gone = new Set([...closed].map(whoOf))
-    for (const socket of sockets) if (!closed.has(socket)) gone.delete(whoOf(socket))
-    for (const who of gone) await this.forgetPerson(who)
-    return closed
-  }
-  private async revoke(who: string, role: string): Promise<Response> {
-    const sockets = this.ctx.getWebSockets()
-    if (!sockets.length) return new Response(null, { status: 204 })
-    await this.woken()
-    const theirs = sockets.filter((socket) => whoOf(socket) === who)
-    const noteId = this.held?.noteId
-    const logins = theirs.map(loginOf).filter(Boolean)
-    const access = noteId ? await accessOf(this.env, noteId, logins).catch(() => null) : null
-    let kept = false
-    for (const socket of theirs) {
-      const login = loginOf(socket)
-      const may = access && login ? (access.get(login) ?? 'ended') : role
-      if (may === 'write' || may === 'read') {
-        if ((may === 'write') !== mayWrite(socket)) this.demote(socket)
-        kept = true
-      } else if (may === 'ended') this.shut(socket, SIGNED_OUT, 'signed out')
-      else this.shut(socket, ...NOT_IN_SPACE)
-    }
-    if (!kept) await this.forgetPerson(who)
     return new Response(null, { status: 204 })
   }
   private async erase(): Promise<Response> {
@@ -496,7 +430,7 @@ export class NoteRoom implements DurableObject {
     const said = new Uint8Array(message)
     if (!mayWrite(socket) && !onlyAsks(said)) return
     await this.woken()
-    if ((await this.askSignIns()).has(socket)) return
+    if ((await this.attendance.ask()).has(socket)) return
     if (!mayWrite(socket) && !onlyAsks(said)) return
     if (isEdit(said) && this.state.full()) {
       noted(`room ${this.held?.noteId ?? 'unknown'}`, new Error(TOO_LARGE_IN_A_ROOM), null)
@@ -517,7 +451,7 @@ export class NoteRoom implements DurableObject {
     await closedBack(socket, async () => {
       forget(this.awareness, announcedBy(socket), socket)
       await this.woken()
-      await this.forgetSocket(socket)
+      await this.attendance.leaves(whoOf(socket), new Set([socket]))
       if (this.ctx.getWebSockets().length <= 1) {
         if (this.held) await this.unixed(this.held, socket)
         await this.settle()
@@ -527,7 +461,7 @@ export class NoteRoom implements DurableObject {
   async webSocketError(socket: WebSocket) {
     forget(this.awareness, announcedBy(socket), socket)
     await this.woken()
-    await this.forgetSocket(socket)
+    await this.attendance.leaves(whoOf(socket), new Set([socket]))
   }
   async alarm() {
     await onAlarm(this.ctx, 'room alarm', async () => {
@@ -952,7 +886,7 @@ export class NoteRoom implements DurableObject {
         // A socket the runtime already gave up on is closed either way.
       }
     }
-    if (sockets.length && this.held) await this.forgetEveryone(this.held)
+    if (sockets.length) await this.attendance.forget()
   }
   private async push(body: Uint8Array, pusher: string): Promise<Uint8Array> {
     const pushed = pushedIn(unframe(body))

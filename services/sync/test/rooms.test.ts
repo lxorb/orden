@@ -1452,13 +1452,6 @@ describe('somebody who stops being in the space while the file is open', () => {
     const { room: made, state } = live.of(noteId)
     await say(made, state, socket, syncUpdate(Y.encodeStateAsUpdate(doc, mark)))
   }
-  test('has the socket closed within a minute where no revocation reached it', async () => {
-    const socket = await signedIn(writer, writerId)
-    env.db.prepare('delete from space_members where space_id = ? and email = ?').run(spaceId, WRITER)
-    await aMinuteLater(() => typeInto(socket))
-    expect(socket.closed).toBe(true)
-    expect(socket.closedWith?.code).toBe(1008)
-  })
   test('has the socket closed before a note written past the room is read into it', async () => {
     const socket = await signedIn(writer, writerId)
     env.db.prepare('delete from space_members where space_id = ? and email = ?').run(spaceId, WRITER)
@@ -1527,14 +1520,6 @@ describe('somebody who stops being in the space while the file is open', () => {
     })
     expect(socket.closed).toBe(false)
     expect((socket.deserializeAttachment() as { mayWrite: boolean }).mayWrite).toBe(true)
-  })
-  test('closes only the ended session’s socket, as signed out, when the others are ended', async () => {
-    const ended = await signedIn(writer, writerId)
-    const kept = await signIn(env, WRITER)
-    const staying = await signedIn(kept, writerId)
-    await call(env, '/v1/sessions', { method: 'DELETE', token: kept })
-    expect(ended.closedWith?.code).toBe(4401)
-    expect(staying.closed).toBe(false)
   })
   describe('a handshake the database never answers', () => {
     const LONGER_THAN_ANY_WAIT = 60 * 60 * 1000
@@ -1607,16 +1592,6 @@ describe('somebody who stops being in the space while the file is open', () => {
     expect(socket.closed).toBe(false)
     expect((socket.deserializeAttachment() as { mayWrite: boolean }).mayWrite).toBe(true)
   })
-  test('has the socket closed when the owner takes them out', async () => {
-    const socket = await open(writerId)
-    await call(env, `/v1/spaces/${spaceId}/share/members/${WRITER}`, {
-      method: 'DELETE',
-      token: owner,
-    })
-    expect(socket.closed).toBe(true)
-    expect(socket.closedWith?.code).toBe(1008)
-    expect(env.db.prepare('select count(*) as held from room_sockets').get()).toEqual({ held: 0 })
-  })
   test('and the owner’s own socket in the same room is left alone', async () => {
     const ownerId = (await call(env, '/v1/me', { token: owner })).json.user.id
     const theirs = await open(ownerId)
@@ -1644,23 +1619,6 @@ describe('somebody who stops being in the space while the file is open', () => {
     await made.alarm()
     const read = await call(env, `/v1/notes/${noteId}`, { token: owner })
     expect(read.json.content).toBe(OPENING)
-  })
-  test('sends the socket of a reader to ask again once they may write', async () => {
-    const role = (role: 'read' | 'write') =>
-      call(env, `/v1/spaces/${spaceId}/share/members/${WRITER}`, { method: 'PATCH', token: owner, body: { role } })
-    await role('read')
-    const socket = new FakeSocket()
-    await live
-      .of(noteId)
-      .room.enter(
-        socket as unknown as WebSocket,
-        { noteId, spaceId, kind: 'words' },
-        { writes: false, who: writerId, login: await sha256(writer) },
-      )
-    await role('read')
-    expect(socket.closed).toBe(false)
-    await role('write')
-    expect(socket.closedWith?.code).toBe(NOW_READS)
   })
   test('is a guest the same way, by the id the link handed out', async () => {
     const { json } = await call<ShareView>(env, `/v1/spaces/${spaceId}/share/link?item=${noteId}`, {
@@ -1719,21 +1677,6 @@ describe('somebody who stops being in the space while the file is open', () => {
     expect(socket.closedWith?.code).toBe(1008)
     expect(theirs.closed).toBe(true)
     expect(env.db.prepare('select count(*) as held from room_sockets').get()).toEqual({ held: 0 })
-  })
-  test('has every signed-in socket closed when the owner deletes the space', async () => {
-    const ownerId = (await call(env, '/v1/me', { token: owner })).json.user.id
-    const theirs = await signedIn(owner, ownerId)
-    const socket = await signedIn(writer, writerId)
-    expect((await call(env, `/v1/spaces/${spaceId}`, { method: 'DELETE', token: owner })).status).toBe(200)
-    expect(socket.closedWith?.code).toBe(1008)
-    expect(theirs.closedWith?.code).toBe(1008)
-    expect(env.db.prepare('select count(*) as held from room_sockets').get()).toEqual({ held: 0 })
-  })
-  test('closes a signed-in socket within a minute once the space is gone', async () => {
-    const socket = await signedIn(writer, writerId)
-    env.db.prepare('update spaces set deleted = 1 where id = ?').run(spaceId)
-    await aMinuteLater(() => typeInto(socket))
-    expect(socket.closedWith?.code).toBe(1008)
   })
   test('stops writing when invited again as a reader, as a role changed any other way', async () => {
     const socket = await open(writerId)

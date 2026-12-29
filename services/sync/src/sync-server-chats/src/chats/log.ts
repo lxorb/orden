@@ -5,18 +5,15 @@ import { clientFrameOf, isWho, messageOf, type Refusal, type ServerFrame } from 
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 import {
   amended,
+  Attendance,
   closedBack,
   isObject,
+  type May,
   OPEN_HEADER,
   openAnswer,
-  openIn,
-  sweepOpened,
   note,
   askHub,
-  ASK_SIGNINS_EVERY,
   inRounds,
-  SIGNED_OUT,
-  stillSignedIn,
   steadyEnv,
   turns,
   type Env,
@@ -138,7 +135,7 @@ const refusedAs = (error: Refusal): Verdict => ({ t: 'refused', error })
 export class ChatLog implements DurableObject {
   private leaving: Promise<void> | null = null
   private readonly under = new Set<Promise<unknown>>()
-  private signInsAskedAt = 0
+  private readonly attendance: Attendance
   private readonly inTurn = turns()
   private readonly followsInTurn = turns()
   private readonly env: Env
@@ -149,6 +146,24 @@ export class ChatLog implements DurableObject {
     this.env = steadyEnv(env)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(BEAT, BEAT_ANSWER))
     if (this.started()) this.sql.exec(SCHEMA)
+    this.attendance = new Attendance({
+      ctx,
+      env: this.env,
+      table: { name: 'chat_sockets', key: 'chat_id' },
+      at: () => this.seat(),
+      whoOf: (socket) => attachedTo(socket)?.id ?? '',
+      loginOf: (socket) => attachedTo(socket)?.login ?? '',
+      access: (chat, logins) => this.access(chat, logins),
+      keeps: (socket, role) => !!amend(socket, { role }),
+      shut: (socket, code, reason) => socket.close(code, reason),
+      elsewhere: (chat, who) => askChat(this.env, chat, 'open', { [OPEN_HEADER]: who }),
+      left: (closed) => this.sayHere(closed),
+    })
+  }
+  private seat() {
+    const id = this.chatId()
+    const space = id && readMeta(this.sql, 'space')
+    return id && space ? { id, space } : null
   }
   private get sql(): SqlStorage {
     return this.ctx.storage.sql
@@ -179,9 +194,11 @@ export class ChatLog implements DurableObject {
       await this.leaving
       return new Response(null, { status: 204 })
     }
-    if (ask === 'open') return openAnswer(this.hasSocketOf(headers.get(OPEN_HEADER) ?? ''))
+    if (ask === 'open') return openAnswer(this.attendance.holds(headers.get(OPEN_HEADER) ?? ''))
     if (ask === 'revoke') {
-      return await this.inTurn(() => this.revoke(headers.get('x-orden-revoked') ?? '', headers.get('x-orden-role')))
+      const who = headers.get('x-orden-revoked') ?? ''
+      await this.inTurn(() => this.attendance.revoke(who, headers.get('x-orden-role')))
+      return new Response(null, { status: 204 })
     }
     await this.start(headers.get('x-orden-chat') ?? '')
     return (await this.inside(() => this.answer(ask, request))) ?? new Response(NO_SUCH_CHAT, { status: 404 })
@@ -193,7 +210,7 @@ export class ChatLog implements DurableObject {
       const hashes = await this.inTurn(() => Promise.resolve([...filesHeldBy(this.sql, by), ...filesOwed(this.sql)]))
       return Response.json({ hashes })
     }
-    await this.askSignIns()
+    await this.attendance.ask()
     if (ask === 'profile') {
       const who = headers.get('x-orden-profile')
       if (isWho(who)) {
@@ -241,25 +258,25 @@ export class ChatLog implements DurableObject {
     if (space && readMeta(this.sql, 'space') !== space) setMeta(this.sql, 'space', space)
   }
   async enter(server: WebSocket, person: Person, login?: string): Promise<void> {
-    await this.writeSocketRow(person.id)
+    await this.attendance.arrives(person.id, this.seat())
     const unseen = !person.guest && (await this.unseenNow(person.id))
     this.ctx.acceptWebSocket(server, [person.who])
     const attached: Attached = { ...person, ...(login ? { login } : {}), hello: false, typedAt: 0, unseen }
     server.serializeAttachment(attached)
     try {
-      await this.writeSocketRow(person.id)
+      await this.attendance.arrives(person.id, this.seat())
     } catch (error) {
       server.close(1011, 'try again')
       throw error
     }
-    this.ctx.waitUntil(this.sweep().catch(this.failing('sweep')))
+    this.ctx.waitUntil(this.attendance.sweep().catch(this.failing('sweep')))
     this.sayHere()
   }
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string): Promise<void> {
     if (typeof message === 'string') await this.inside(() => this.hear(socket, message))
   }
   private async hear(socket: WebSocket, message: string): Promise<void> {
-    if ((await this.askSignIns()).has(socket)) return
+    if ((await this.attendance.ask()).has(socket)) return
     const me = attachedTo(socket)
     if (!me) return
     const frame = clientFrameOf(message)
@@ -291,9 +308,9 @@ export class ChatLog implements DurableObject {
   private async gone(socket: WebSocket): Promise<void> {
     const me = attachedTo(socket)
     if (!me) return
-    const others = this.ctx.getWebSockets(me.who).some((one) => one !== socket)
-    if (!others) await this.forgetSocketRow(me.id)
-    this.sayHere(socket)
+    const closed = new Set([socket])
+    await this.attendance.leaves(me.id, closed)
+    this.sayHere(closed)
   }
   private async hello(socket: WebSocket, me: Attached, since: number): Promise<void> {
     amend(socket, { hello: true })
@@ -344,19 +361,19 @@ export class ChatLog implements DurableObject {
       if (other !== socket && them?.hello && them.who !== me.who) say(other, frame)
     }
   }
-  private here(leaving?: WebSocket): Who[] {
+  private here(leaving?: ReadonlySet<WebSocket>): Who[] {
     const who = new Set<Who>()
     for (const socket of this.ctx.getWebSockets()) {
-      if (socket === leaving) continue
+      if (leaving?.has(socket)) continue
       const one = attachedTo(socket)
       if (one && !one.unseen) who.add(one.who)
     }
     return [...who]
   }
-  private sayHere(leaving?: WebSocket): void {
+  private sayHere(leaving?: ReadonlySet<WebSocket>): void {
     const frame: ServerFrame = { t: 'here', who: this.here(leaving) }
     for (const socket of this.ctx.getWebSockets()) {
-      if (socket !== leaving && attachedTo(socket)?.hello) say(socket, frame)
+      if (!leaving?.has(socket) && attachedTo(socket)?.hello) say(socket, frame)
     }
   }
   private everyone(frame: ServerFrame, hears: (them: Attached, socket: WebSocket) => boolean = () => true): void {
@@ -781,7 +798,7 @@ export class ChatLog implements DurableObject {
     await this.inside(() => this.doDue())
   }
   private async doDue(): Promise<void> {
-    await this.askSignIns()
+    await this.attendance.ask()
     const now = Date.now()
     await this.placeDue(now).catch(this.failing('scheduled'))
     await this.followsInTurn(async () => {
@@ -802,62 +819,16 @@ export class ChatLog implements DurableObject {
     const soonest = times.reduce((low, one) => Math.min(low, one), Infinity)
     await this.ctx.storage.setAlarm(Math.max(soonest, Date.now()))
   }
-  private async askSignIns(): Promise<Set<WebSocket>> {
-    const closed = new Set<WebSocket>()
-    const now = Date.now()
-    if (now - this.signInsAskedAt < ASK_SIGNINS_EVERY) return closed
-    this.signInsAskedAt = now
-    const sockets = this.ctx.getWebSockets()
-    const logins = sockets.flatMap((one) => attachedTo(one)?.login ?? [])
-    if (!logins.length) return closed
-    const live = await stillSignedIn(this.env, logins).catch(() => null)
-    if (!live) return closed
-    for (const socket of sockets) {
-      const login = attachedTo(socket)?.login
-      if (login === undefined || live.has(login)) continue
-      socket.close(SIGNED_OUT, 'signed out')
-      closed.add(socket)
-    }
-    await this.askAccess(sockets, closed)
-    if (!closed.size) return closed
-    const gone = new Set([...closed].flatMap((one) => attachedTo(one)?.id ?? []))
-    for (const socket of sockets) {
-      if (!closed.has(socket)) gone.delete(attachedTo(socket)?.id ?? '')
-    }
-    for (const id of gone) await this.forgetSocketRow(id)
-    for (const socket of sockets) {
-      if (!closed.has(socket) && attachedTo(socket)?.hello) {
-        say(socket, { t: 'here', who: this.here().filter((one) => !this.closedWho(closed, one)) })
-      }
-    }
-    return closed
-  }
-  private async askAccess(sockets: WebSocket[], closed: Set<WebSocket>): Promise<void> {
-    const chat = this.chatId()
-    if (!chat) return
-    const logins = [...new Set(sockets.flatMap((one) => (closed.has(one) ? [] : (attachedTo(one)?.login ?? []))))]
-    if (!logins.length) return
+  private async access(chat: string, logins: readonly string[]): Promise<ReadonlyMap<string, May>> {
     const at = Date.now()
     const asked = await Promise.all(
-      logins.map(async (login) => [login, await reachByToken(this.env, login, at, chat)] as const),
-    ).catch(() => null)
-    if (!asked) return
-    const reached = new Map(asked)
-    let chatLives: boolean | null = null
-    for (const socket of sockets) {
-      const them = attachedTo(socket)
-      if (!them?.login || closed.has(socket)) continue
-      const answer = reached.get(them.login)
-      if (!answer?.live) continue
-      if (answer.reached) {
-        if (answer.reached.role === 'read') amend(socket, { role: 'read' })
-        continue
-      }
-      chatLives ??= await this.lives(chat).catch(() => false)
-      if (!chatLives) continue
-      socket.close(1008, 'no longer in this space')
-      closed.add(socket)
-    }
+      logins.map(async (login) => {
+        const { reached } = await reachByToken(this.env, login, at, chat)
+        return [login, reached?.role ?? 'none'] as const
+      }),
+    )
+    const lives = asked.every(([, may]) => may !== 'none') || (await this.lives(chat).catch(() => false))
+    return new Map(asked.filter(([, may]) => may !== 'none' || lives))
   }
   private async lives(chat: string): Promise<boolean> {
     const row = await this.env.DB.prepare(
@@ -868,44 +839,6 @@ export class ChatLog implements DurableObject {
       .first<{ yes: number }>()
     return row !== null
   }
-  private closedWho(closed: Set<WebSocket>, who: Who): boolean {
-    return this.ctx.getWebSockets(who).every((one) => closed.has(one))
-  }
-  private async revoke(id: string, role: string | null): Promise<Response> {
-    const chat = this.chatId()
-    const theirs = this.ctx.getWebSockets().filter((one) => attachedTo(one)?.id === id)
-    const at = Date.now()
-    const asked = chat
-      ? await Promise.all(
-          theirs.map(async (one) => {
-            const login = attachedTo(one)?.login
-            return login ? await reachByToken(this.env, login, at, chat) : null
-          }),
-        ).catch(() => null)
-      : null
-    let kept = false
-    for (const [index, socket] of theirs.entries()) {
-      const them = attachedTo(socket)
-      if (!them) continue
-      const answer = asked?.[index]
-      const may = standing(answer, role)
-      if (may === 'ended') {
-        socket.close(SIGNED_OUT, 'signed out')
-        continue
-      }
-      if (may === 'none') {
-        socket.close(1008, 'no longer in this space')
-        continue
-      }
-      if (may === 'read' || may === 'write') amend(socket, { role: may })
-      kept = true
-    }
-    if (!kept) {
-      await this.forgetSocketRow(id)
-      this.sayHere()
-    }
-    return new Response(null, { status: 204 })
-  }
   private async erase(): Promise<void> {
     await Promise.allSettled(this.under)
     await this.inTurn(() =>
@@ -915,34 +848,6 @@ export class ChatLog implements DurableObject {
         await this.ctx.storage.deleteAll()
       }),
     )
-  }
-  private async writeSocketRow(who: string): Promise<void> {
-    const chat = this.chatId()
-    const space = readMeta(this.sql, 'space')
-    if (!chat || !space) return
-    await this.env.DB.prepare(
-      `insert into chat_sockets (chat_id, space_id, who, opened_at) values (?, ?, ?, ?)
-       on conflict(chat_id, who) do update
-         set space_id = excluded.space_id, opened_at = excluded.opened_at`,
-    )
-      .bind(chat, space, who, Date.now())
-      .run()
-  }
-  private async sweep(): Promise<void> {
-    const chat = this.chatId()
-    await sweepOpened(this.env, { name: 'chat_sockets', key: 'chat_id' }, async (other, them) =>
-      other === chat
-        ? this.hasSocketOf(them)
-        : await openIn(await askChat(this.env, other, 'open', { [OPEN_HEADER]: them })),
-    )
-  }
-  private hasSocketOf(id: string): boolean {
-    return !!id && this.ctx.getWebSockets().some((socket) => attachedTo(socket)?.id === id)
-  }
-  private async forgetSocketRow(who: string): Promise<void> {
-    const chat = this.chatId()
-    if (!chat) return
-    await this.env.DB.prepare('delete from chat_sockets where chat_id = ? and who = ?').bind(chat, who).run()
   }
 }
 function personOf(headers: Headers): Person | null {
@@ -963,9 +868,4 @@ function resultOf(answer: Answer) {
   return answer.t === 'placed'
     ? { id: answer.id, seq: answer.seq, at: answer.at }
     : { id: answer.id ?? '', refused: answer.error }
-}
-function standing(answer: Awaited<ReturnType<typeof reachByToken>> | null | undefined, role: string | null): string {
-  if (!answer) return role ?? 'none'
-  if (!answer.live) return 'ended'
-  return answer.reached?.role ?? 'none'
 }
