@@ -63,6 +63,20 @@ def rest(name):
     return read
 
 
+def quick(report):
+    said = report.get("quick")
+    if not said or NONE in said:
+        return NONE
+    return f"{said['key to picture ms, page']:g} (the interface itself: {said['key to picture ms, interface']:g})"
+
+
+def scroll(report):
+    said = report.get("scroll")
+    if not said or NONE in said:
+        return NONE
+    return f"a frame every {said['frame ms']:g} ms, longest {said['longest ms']:g}"
+
+
 ROWS = [
     ("Engine", lambda report: report["about"]["engine"]),
     ("Patches", lambda report: str(len(report["about"]["patches"]))),
@@ -72,6 +86,8 @@ ROWS = [
     *[(f"Over the page: {name}", lambda report, name=name: layer(report, name)) for name in LAYERS],
     ("Round corners", flags("shape")),
     ("Keys, focus, pointer", flags("keys")),
+    ("Key to picture, ms", quick),
+    ("Scrolling", scroll),
     ("Drag out of the page", flags("drag")),
     ("Moving a tab", flags("moves")),
     ("Interface after s", lambda report: f"{report['start']['interface asks after s']:g}"),

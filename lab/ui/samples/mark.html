@@ -9,11 +9,14 @@
     #word { position: fixed; left: 20px; bottom: 24px; width: 90px; height: 24px; box-sizing: border-box; border: 0; background: #000; color: #000; user-select: all; }
     #word:is(input) { user-select: text; }
     #take { position: fixed; right: 20px; bottom: 24px; padding: 4px 8px; background: #000; color: #fff; user-select: none; font: 14px sans-serif; }
+    #flip { position: fixed; right: 20px; bottom: 60px; width: 24px; height: 24px; background: #000; }
+    #flip.on { background: #fff; }
     h1, .open { display: none; }
   </style>
   <h1>Mark</h1>
   <div id="count"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <input id="word" aria-label="Word" />
+  <i id="flip"></i>
   <span id="take" draggable="true">Carry</span>
   <script type="module">
     import { tell } from './page.js'
@@ -24,6 +27,7 @@
       cells.forEach((cell, bit) => (cell.style.background = (count >> bit) & 1 ? '#fff' : '#000'))
       requestAnimationFrame(step)
     })
+    addEventListener('keydown', () => document.querySelector('#flip').classList.toggle('on'), true)
     const at = (kind) => (event) => tell({ kind, key: event.key, trusted: event.isTrusted, x: event.clientX, y: event.clientY, wheel: event.deltaY })
     for (const kind of ['keydown', 'pointerdown', 'click', 'dragstart', 'dragend']) addEventListener(kind, at(kind), true)
     addEventListener('wheel', at('wheel'), { passive: true })
