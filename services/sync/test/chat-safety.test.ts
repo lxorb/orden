@@ -330,7 +330,7 @@ describe('blocking and reporting in chats', () => {
       env.db
         .prepare('select reporter, chat_id, space_id, message_id, reported, reason, body, mailed_at from chat_reports')
         .all() as Record<string, unknown>[]
-    test('of a message keeps who wrote it and what it said, and is mailed with the account id and no address', async () => {
+    test('of a message keeps who wrote it and what it said, and is mailed by ids, with no word or address', async () => {
       env.CHAT_REPORTS_TO = 'reports@example.com'
       const bad = postOf('Something unkind')
       await says(owner, bad)
@@ -353,7 +353,9 @@ describe('blocking and reporting in chats', () => {
       ])
       expect(sent).toContain('[mail] reports@example.com - A chat report on Orden')
       expect(sent).toContain(`Reporter: account ${ids.writer}`)
-      expect(sent).toContain('Message text: Something unkind')
+      expect(sent).toContain(`Message: ${bad.message}`)
+      expect(sent).not.toContain('Something unkind')
+      expect(sent).not.toContain('Harassment')
       expect(sent).not.toContain('writer@example.com')
       expect(sent).not.toContain('owner@example.com')
     })
@@ -372,13 +374,13 @@ describe('blocking and reporting in chats', () => {
       env.CHAT_REPORTS_TO = 'reports@example.com'
       const first = await mail(() => report(writer, { who: who('owner'), reason: 'One' }))
       const second = await mail(() => report(reader, { who: who('owner'), reason: 'Two' }))
-      expect(first).toContain('Reason: One')
+      expect(first).toContain(`Reporter: account ${ids.writer}`)
       expect(second).not.toContain('[mail]')
       expect(rows().map((one) => one.mailed_at === null)).toEqual([false, true])
       tick(31_000)
       const later = await mail(() => mailReports(env))
-      expect(later).toContain('Reason: Two')
-      expect(later).not.toContain('Reason: One')
+      expect(later).toContain(`Reporter: account ${ids.reader}`)
+      expect(later).not.toContain(`Reporter: account ${ids.writer}`)
       expect(rows().every((one) => one.mailed_at !== null)).toBe(true)
     })
     test('is refused for a chat the reporter does not reach, as if there were none', async () => {

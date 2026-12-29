@@ -65,8 +65,6 @@ interface Report {
   space_id: string
   message_id: string | null
   reported: string
-  reason: string
-  body: string
   created_at: number
 }
 async function messageIn(env: Env, chat: string, id: string): Promise<Message | null> {
@@ -86,8 +84,6 @@ function reportMail(reports: readonly Report[]) {
     `Reported: ${one.reported}`,
     `Chat: ${one.chat_id} in space ${one.space_id}`,
     `Message: ${one.message_id ?? 'none, the person is reported'}`,
-    `Reason: ${one.reason || 'none given'}`,
-    ...(one.body ? [`Message text: ${one.body}`] : []),
     '',
   ])
   const text = lines.join('\n')
@@ -103,7 +99,7 @@ export async function mailReports(env: Env): Promise<number> {
   const to = env.CHAT_REPORTS_TO?.trim()
   if (!to) return 0
   const { results } = await env.DB.prepare(
-    `select id, reporter, chat_id, space_id, message_id, reported, reason, body, created_at
+    `select id, reporter, chat_id, space_id, message_id, reported, created_at
        from chat_reports where mailed_at is null order by created_at limit ?`,
   )
     .bind(MAILED_AT_ONCE)
