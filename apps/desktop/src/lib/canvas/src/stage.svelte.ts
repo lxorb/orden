@@ -37,7 +37,8 @@ export function barOver(camera: Camera, size: Size, box: Box, lean = 0.5): BarPl
 }
 function caretIn(host: HTMLElement | undefined): Edges | null {
   const view = views.writing
-  const at = host && view?.coordsAtPos(view.state.selection.main.head)
+  if (!view || !host?.contains(view.dom)) return null
+  const at = view.coordsAtPos(view.state.selection.main.head)
   if (!at) return null
   const { left, top } = host.getBoundingClientRect()
   return { left: at.left - left, right: at.right - left, top: at.top - top, bottom: at.bottom - top }

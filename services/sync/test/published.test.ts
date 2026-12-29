@@ -364,6 +364,14 @@ describe('a published canvas and notebook', () => {
     expect(page.text).toContain('class="wide"')
     expect(page.text).not.toContain('<script')
   })
+  test('a text as wide as its words has the room to stay on its line, at its own size', async () => {
+    const text = { id: 'a', type: 'text', text: 'Buy milk', x: 100, y: 0, width: 64, height: 35 } as const
+    const nodes = [{ ...text, bare: true as const, hug: 640, align: 'right' as const, size: 13 }]
+    publish(await addNote('Words.canvas', writeCanvas({ ...emptyCanvas(), nodes })), 'words-a1')
+    const page = await open('/p/words-a1')
+    expect(page.text).toContain('<foreignObject x="-476" y="0" width="640" height="35">')
+    expect(page.text).toContain('class="card bare" style="font-size:13px;text-align:right;color:var(--text)"')
+  })
   test('a canvas with a kept view opens on it, at the size it was seen', async () => {
     const canvas = writeCanvas({
       ...emptyCanvas(),

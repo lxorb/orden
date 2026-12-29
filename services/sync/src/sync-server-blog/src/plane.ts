@@ -7,7 +7,9 @@ import {
   type InkStroke,
   PRESET_COLOURS,
   readCanvas,
+  shownSize,
   type Side,
+  wordsRoom,
 } from '@orden/markdown/canvas'
 import { isImageTarget } from '@orden/markdown/links'
 import { type Camera, escape, type Note } from '../../sync-server/src/api'
@@ -100,13 +102,13 @@ function inkSvg(stroke: InkStroke): string {
   const d = `M ${first.x} ${first.y}${rest.map((one) => ` L ${one.x} ${one.y}`).join('')}`
   return `<path d="${d}" fill="none" style="stroke:${fill}" stroke-opacity="${opacity}" stroke-width="${stroke.size}" stroke-linecap="round" stroke-linejoin="round"/>`
 }
-function card(box: Box, html: string, filled: string | null, centred = false): string {
+const MIDDLE = 'class="card" style="display:flex;flex-direction:column;justify-content:center;text-align:center"'
+function card(box: Box, html: string, filled: string | null, dress = 'class="card"'): string {
   const back =
     filled === null
       ? ''
       : `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="8" style="${filled}"/>`
-  const align = centred ? ' style="display:flex;flex-direction:column;justify-content:center;text-align:center"' : ''
-  return `<g>${back}<foreignObject x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"><div class="card"${align}>${html}</div></foreignObject></g>`
+  return `<g>${back}<foreignObject x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"><div ${dress}>${html}</div></foreignObject></g>`
 }
 function words(around: Around, from: string, text: string): string {
   return renderMarkdown(text, { escapeHtml: true, ...resolvers(around, from) })
@@ -137,7 +139,7 @@ function shapeSvg(node: CanvasNode & { type: 'shape' }, box: Box, around: Around
     drawn = `<path d="M ${line.from.x} ${line.from.y}${bend} L ${line.to.x} ${line.to.y}" ${paint(false)}/>`
     if (node.shape === 'arrow') drawn += head(line.to, line.from, stroke, 11)
   }
-  return node.text ? drawn + card(box, words(around, from, node.text), null, true) : drawn
+  return node.text ? drawn + card(box, words(around, from, node.text), null, MIDDLE) : drawn
 }
 function paperSvg(node: CanvasNode & { type: 'page' }, box: Box): string {
   const sheet = `<rect class="paper" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"/>`
@@ -173,8 +175,15 @@ function nodeSvg(node: CanvasNode, around: Around, from: string): string {
       return shapeSvg(node, box, around, from)
     case 'page':
       return paperSvg(node, box)
-    case 'text':
-      return card(box, words(around, from, node.text), node.bare ? null : filled)
+    case 'text': {
+      const look = [
+        node.size || node.bare ? `font-size:${shownSize(node)}px` : '',
+        node.align ? `text-align:${node.align}` : '',
+        node.bare ? `color:${colour(node.color, 'var(--text)')}` : '',
+      ]
+      const dress = `class="card${node.bare ? ' bare' : ''}" style="${look.filter(Boolean).join(';')}"`
+      return card(wordsRoom(node), words(around, from, node.text), node.bare ? null : filled, dress)
+    }
     case 'link': {
       const href = /^https?:\/\//i.test(node.url) ? escape(node.url) : ''
       const shown = escape(node.url)

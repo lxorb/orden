@@ -15,8 +15,8 @@ import {
   sheetWith,
   wholeSheet,
 } from '../../files-out/src/api'
-import { type Canvas, type CanvasNode, DEFAULT_INK, type TextAlign } from '@orden/markdown/canvas'
-import { planeBox, shownSize, wordsRoom } from './edits'
+import { type Canvas, type CanvasNode, DEFAULT_INK, shownSize, type TextAlign, wordsRoom } from '@orden/markdown/canvas'
+import { planeBox } from './edits'
 import {
   type Box,
   boxOf,
@@ -43,6 +43,7 @@ import { inkOnPaper, isPaper, onPaper, paperPalette } from './ground'
 
 const PADDING = 32
 const CARD = 'class="card" xmlns="http://www.w3.org/1999/xhtml"'
+const BARE_CARD = CARD.replace('card', 'card bare')
 const EMPTY: Box = { x: 0, y: 0, width: 400, height: 300 }
 const colourOf = ({ color }: { color?: string }, palette: Palette, fallback: string): string =>
   color === undefined ? fallback : inkColour(color, palette)
@@ -57,6 +58,8 @@ export function styles(palette: Palette): string {
     .card h1, .card h2, .card h3 { margin: 0 0 4px; font-size: 1.15em; line-height: 1.3 }
     .card p { margin: 0 0 6px }
     .card ul, .card ol { margin: 0 0 6px; padding-left: 1.2em }
+    .card.bare { padding: 4px 6px }
+    .card.bare :is(p, ul, ol, h1, h2, h3) { margin-top: 0; margin-bottom: 0 }
     .card img { max-width: 100% }
     .card svg.tick { vertical-align: -2px; fill: ${palette.line ?? '#d6d9de'} }
     .card code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em }
@@ -156,8 +159,8 @@ const markup = (text: string, { path, trusted }: Way): string => asXml(cardHtml(
 function cardBody(node: CanvasNode, palette: Palette, way: Way): string {
   switch (node.type) {
     case 'text': {
-      const look = `${node.bare ? `${groundless(palette)}padding:4px 6px;` : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
-      return `<div ${CARD}${look ? ` style="${look}"` : ''}>${markup(node.text, way)}</div>`
+      const look = `${node.bare ? groundless(palette) : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
+      return `<div ${node.bare ? BARE_CARD : CARD}${look ? ` style="${look}"` : ''}>${markup(node.text, way)}</div>`
     }
     case 'link':
       return `<div ${CARD}><strong>${escapeAll(shownHost(node.url))}</strong><br/><span style="opacity:.6">${escapeAll(node.url)}</span></div>`

@@ -3,10 +3,15 @@ import {
   type CanvasEdge,
   type CanvasNode,
   freshId,
+  growsWithWords,
   type InkStroke,
+  leanOf,
+  plainSize,
   type Shape,
+  shownSize,
   type Side,
   type TextAlign,
+  type TextNode,
 } from '@orden/markdown/canvas'
 import { BoxIndex } from './box-index'
 import {
@@ -210,21 +215,12 @@ export const withText = (canvas: Canvas, id: string, text: string): Canvas =>
       return node.type === 'shape' ? put(node, 'text', text || null) : node
     },
   })
-export type TextNode = CanvasNode & { type: 'text' }
-export const growsWithWords = (node: CanvasNode): node is TextNode =>
-  node.type === 'text' && node.bare === true && !node.fit
 export interface WordsSize {
   width: number
   height: number
 }
 export const LEAST_TEXT = GRID * 2
 const LINE_OF_WORDS = 40
-const LEANS = { center: 0.5, right: 1 } as const
-export const leanOf = (node: CanvasNode): number => (node.type === 'text' && node.align ? LEANS[node.align] : 0)
-export function wordsRoom(node: CanvasNode): Box {
-  if (!growsWithWords(node) || !node.hug) return node
-  return { ...boxOf(node), x: node.x + (node.width - node.hug) * leanOf(node), width: node.hug }
-}
 function roomAround({ nodes }: Canvas, node: TextNode): number {
   const lean = leanOf(node)
   const at = { x: node.x + node.width * lean, y: node.y }
@@ -295,8 +291,6 @@ export const locking = (canvas: Canvas, ids: readonly string[], locked: boolean)
   restyled(canvas, ids, { node: (node) => put(node, 'locked', locked || null) })
 export const sized = (canvas: Canvas, picked: readonly string[], size: number): Canvas =>
   restyled(canvas, picked, { stroke: (stroke) => put(stroke, 'size', size) })
-const plainSize = (node: CanvasNode): number => (node.type === 'text' && node.bare ? 16 : 13)
-export const shownSize = (node: CanvasNode): number => (node.type === 'text' ? node.size : undefined) ?? plainSize(node)
 export type WordsChange = { size: number } | { align: TextAlign | null }
 export const wordsChanged = (canvas: Canvas, picked: readonly string[], change: WordsChange): Canvas =>
   restyled(canvas, picked, {

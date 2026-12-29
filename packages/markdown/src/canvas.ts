@@ -94,7 +94,7 @@ interface PageNode extends NodeBase {
 }
 export type CanvasNode = TextNode | FileNode | LinkNode | GroupNode | ShapeNode | PageNode
 export const isPage = (node: CanvasNode): node is PageNode => node.type === 'page'
-export type { PageNode }
+export type { PageNode, TextNode }
 export interface CanvasEdge {
   id: string
   fromNode: string
@@ -163,6 +163,17 @@ export const textSized = (value: unknown): number | undefined =>
 export const TEXT_ALIGNS = ['center', 'right'] as const
 export type TextAlign = (typeof TEXT_ALIGNS)[number]
 export const textAligned = (value: unknown): TextAlign | undefined => TEXT_ALIGNS.find((one) => one === value)
+export const plainSize = (node: CanvasNode): number => (node.type === 'text' && node.bare ? 16 : 13)
+export const shownSize = (node: CanvasNode): number => (node.type === 'text' ? node.size : undefined) ?? plainSize(node)
+export const growsWithWords = (node: CanvasNode): node is TextNode =>
+  node.type === 'text' && node.bare === true && !node.fit
+const LEANS = { center: 0.5, right: 1 } as const
+export const leanOf = (node: CanvasNode): number => (node.type === 'text' && node.align ? LEANS[node.align] : 0)
+export function wordsRoom(node: CanvasNode): Pick<NodeBase, 'x' | 'y' | 'width' | 'height'> {
+  const { x, y, width, height } = node
+  if (!growsWithWords(node) || !node.hug) return { x, y, width, height }
+  return { x: x + (width - node.hug) * leanOf(node), y, width: node.hug, height }
+}
 export const DEFAULT_WIDTH = 250
 export const DEFAULT_HEIGHT = 60
 const one = <T extends string>(value: unknown, allowed: readonly T[]): T | undefined =>

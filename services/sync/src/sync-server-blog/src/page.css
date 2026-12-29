@@ -67,6 +67,12 @@ body {
 #write .plane .card p {
   margin: 0 0 6px;
 }
+#write .plane .card.bare {
+  padding: 4px 6px;
+}
+#write .plane .card.bare :is(p, ul, ol, h1, h2, h3) {
+  margin-block: 0;
+}
 #write .plane .card img {
   max-width: 100%;
 }

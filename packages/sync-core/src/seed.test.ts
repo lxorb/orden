@@ -131,7 +131,7 @@ test('a canvas with every field it can have is printed from its document byte fo
     file: 'Book.pdf',
     page: 2,
   } as const
-  const text = { ...at, type: 'text', text: 'One', bare: true, size: 20, fit: true, align: 'right' } as const
+  const text = { ...at, type: 'text', text: 'One', bare: true, size: 20, fit: true, hug: 640, align: 'right' } as const
   const group = { ...at, type: 'group', label: 'All', background: 'a.png', backgroundStyle: 'cover' } as const
   const sides = { fromSide: 'top', toSide: 'left', fromEnd: 'arrow', toEnd: 'none' } as const
   const point = { x: 5.5, y: 6.5, pressure: 0.4, tiltX: 3, tiltY: 4, t: 9 }

@@ -1,3 +1,4 @@
+export { growsWithWords, leanOf, type TextNode } from '@orden/markdown/canvas'
 export { BoxIndex, cellsUnder, keyOf } from './box-index'
 export { Contacts, hovering, penKind, Stylus } from './contacts'
 export { drawingOf, planeSvg } from './drawing'
@@ -7,12 +8,10 @@ export {
   copied,
   grouped,
   grownWithWords,
-  growsWithWords,
   hugged,
   idSet,
   inkCarried,
   joined,
-  leanOf,
   LEAST_TEXT,
   locking,
   loneText,
@@ -28,7 +27,6 @@ export {
   resizedPick,
   rubbedStroke,
   sized,
-  type TextNode,
   type WordsChange,
   wordsChanged,
   wordsLook,

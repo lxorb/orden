@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest'
 
 const { keyElsewhere, tabKeys } = await import('./layer-keys')
-const { overlays } = await import('./api')
+const { layer } = await import('./api')
 afterEach(() => {
   document.body.replaceChildren()
 })
@@ -145,7 +145,7 @@ describe('a view in front', () => {
       () => true,
       (event) => heard.push(event.key),
     )(at('.host') as HTMLElement)
-    const shut = overlays.show(() => undefined)
+    const shut = layer('app', true, () => undefined)
     for (const key of ['Escape', 'z']) struck(at('.host'), key)
     shut()
     struck(at('.host'), 'Escape')
