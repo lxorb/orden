@@ -61,8 +61,8 @@ EDITS = {
 #if BUILDFLAG(IS_LINUX)
   static const bool loaded = [] {
     for (const char* name :
-         {"libavcodec.so.62", "libavcodec.so.61", "libavcodec.so.60",
-          "libavcodec.so.59", "libavcodec.so.58"}) {
+         {"libavcodec.so.63", "libavcodec.so.62", "libavcodec.so.61",
+          "libavcodec.so.60", "libavcodec.so.59", "libavcodec.so.58"}) {
       if (dlopen(name, RTLD_LAZY | RTLD_NOLOAD)) {
         return true;
       }

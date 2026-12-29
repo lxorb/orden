@@ -17,7 +17,7 @@ cc "${flags[@]}" -DSHIM -I "$work/chromium/config/Chromium/linux/$arch" -I "$wor
   -Wl,-soname,libffmpeg.so -Wl,-rpath,'$ORIGIN' -Wl,--no-as-needed "$folder/libffmpeg_real.so" -ldl
 
 # One for each version of the system's FFmpeg; an empty library stands in for it here.
-for version in 58 59 60 61 62; do
+for version in 58 59 60 61 62 63; do
   cc -shared -o "$work/libavcodec.so" -Wl,-soname,"libavcodec.so.$version" -x c /dev/null
   cc "${flags[@]}" -o "$folder/libsystemcodec.so.$version" "$here/memory.c" \
     -Wl,--no-as-needed "$work/libavcodec.so"

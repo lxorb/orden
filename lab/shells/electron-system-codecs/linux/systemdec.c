@@ -2,7 +2,7 @@
 // the system. Nothing here decodes, and without a system FFmpeg opening them fails.
 //
 // Of the system's FFmpeg, which may be of another version than the one whose headers are here,
-// this touches only what is the same from version 4 to 8: the beginnings of AVFrame, AVPacket
+// this touches only what is the same from version 4 to 9: the beginnings of AVFrame, AVPacket
 // and AVCodecParameters, and options by their names.
 #define _GNU_SOURCE
 #include "config.h"
@@ -60,8 +60,8 @@ typedef struct {
 
 // In the zygote and in renderers, before the sandbox closes.
 __attribute__((constructor)) static void load(int count, char **arguments) {
-  static const char *const names[] = {SYSTEM_LIBRARY "62", SYSTEM_LIBRARY "61", SYSTEM_LIBRARY "60",
-                                      SYSTEM_LIBRARY "59", SYSTEM_LIBRARY "58"};
+  static const char *const names[] = {SYSTEM_LIBRARY "63", SYSTEM_LIBRARY "62", SYSTEM_LIBRARY "61",
+                                      SYSTEM_LIBRARY "60", SYSTEM_LIBRARY "59", SYSTEM_LIBRARY "58"};
   int wanted = 0;
   for (int i = 1; i < count; i++)
     wanted |= !strcmp(arguments[i], "--type=zygote") || !strcmp(arguments[i], "--type=renderer");
