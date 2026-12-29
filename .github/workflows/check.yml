@@ -338,10 +338,10 @@ jobs:
           export LD_LIBRARY_PATH="$PWD/apps/desktop/src-tauri/target/debug${CEF_PATH:+:$CEF_PATH}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           M=apps/desktop/src-tauri/Cargo.toml
           if [ "$RUNNER_OS" = Windows ]; then
-            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey -p winit-win32 --lib --bins --tests $NORUN
-            [ -n "$NORUN" ] || cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey --doc
+            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p winit-win32 --lib --bins --tests $NORUN
+            [ -n "$NORUN" ] || cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef --doc
           else
-            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey $NORUN
+            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef $NORUN
           fi
 
       - if: github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule') && steps.need.outputs.need == 'check' && steps.opencode.outputs.cache-hit != 'true'

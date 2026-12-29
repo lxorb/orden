@@ -1561,6 +1561,8 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 [[package]]
 name = "global-hotkey"
 version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c386b0a4a70cb2d39fffd74480f985b6f0bfbcb934b6a6b6b7e630e448f242e"
 dependencies = [
  "crossbeam-channel",
  "keyboard-types",
@@ -2968,7 +2970,6 @@ name = "orden"
 version = "0.16.0"
 dependencies = [
  "dirs",
- "global-hotkey",
  "libc",
  "objc2",
  "objc2-app-kit",
@@ -3012,6 +3013,7 @@ dependencies = [
  "tauri-utils",
  "tempfile",
  "windows 0.58.0",
+ "x11rb",
  "zbus 5.19.0",
 ]
 

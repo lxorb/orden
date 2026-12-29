@@ -1,7 +1,7 @@
 [workspace]
 members = ["crates/*"]
 default-members = [".", "crates/*"]
-exclude = ["patches/global-hotkey", "patches/tao", "patches/winit-win32"]
+exclude = ["patches/tao", "patches/winit-win32"]
 
 [workspace.package]
 edition = "2021"
@@ -102,7 +102,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
   "NSWindow",
   "NSWorkspace",
 ] }
-x11rb = { version = "0.13", default-features = false, features = ["cursor", "damage", "randr", "resource_manager", "screensaver", "shape", "shm", "xfixes", "xinput", "xtest"] }
+x11rb = { version = "0.13", default-features = false, features = ["cursor", "damage", "randr", "resource_manager", "screensaver", "shape", "shm", "xfixes", "xinput", "xkb", "xtest"] }
 windows-registry = "0.6"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
@@ -209,11 +209,11 @@ tauri = { version = "2", features = ["protocol-asset", "devtools"] }
 tauri-plugin-dialog.workspace = true
 tempfile.workspace = true
 tauri-plugin-updater.workspace = true
-tauri-plugin-global-shortcut = "~2.3"
 dirs.workspace = true
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
+tauri-plugin-global-shortcut = "~2.3"
 rfd = { version = "0.16", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -225,6 +225,7 @@ objc2-app-kit.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus.workspace = true
+x11rb.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true, features = [
@@ -271,7 +272,6 @@ tempfile.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus = { workspace = true, features = ["p2p"] }
-global-hotkey = "0.8"
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 windows = { workspace = true, features = [
@@ -288,6 +288,5 @@ panic = "abort"
 strip = true
 
 [patch.crates-io]
-global-hotkey = { path = "patches/global-hotkey" }
 tao = { path = "patches/tao" }
 

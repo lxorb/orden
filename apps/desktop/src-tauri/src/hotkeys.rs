@@ -1,7 +1,9 @@
 use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
+#[cfg(not(target_os = "linux"))]
+use std::sync::OnceLock;
 
 use serde::Serialize;
 use tauri::AppHandle;
@@ -10,8 +12,10 @@ use tauri::AppHandle;
 mod layout;
 #[cfg(target_os = "linux")]
 mod portal;
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 mod trigger;
+#[cfg(target_os = "linux")]
+mod x11;
 
 const GLOBAL_KEYS: Wire<()> = Wire::new("orden://global-keys");
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,7 +96,7 @@ pub fn hold(app: &AppHandle, which: Which, key: Option<String>) -> Option<String
     if orden_base::linux::wayland_session() {
         return by_portal(app, which, key);
     }
-    by_plugin(app, which, key)
+    by_system(app, which, key)
 }
 #[cfg(target_os = "linux")]
 fn by_portal(app: &AppHandle, which: Which, key: Option<String>) -> Option<String> {
@@ -112,9 +116,7 @@ fn by_portal(app: &AppHandle, which: Which, key: Option<String>) -> Option<Strin
     }
     with_state(|held| held.held.get(&which).cloned())
 }
-fn by_plugin(app: &AppHandle, which: Which, key: Option<String>) -> Option<String> {
-    use tauri_plugin_global_shortcut::GlobalShortcutExt as _;
-
+fn by_system(app: &AppHandle, which: Which, key: Option<String>) -> Option<String> {
     #[cfg(target_os = "macos")]
     watch_layout(app);
     let old = with_state(|held| held.held.get(&which).cloned());
@@ -123,7 +125,7 @@ fn by_plugin(app: &AppHandle, which: Which, key: Option<String>) -> Option<Strin
     }
     let asked = key.is_some();
     if let Some(old) = with_state(|held| held.placed.remove(&which)) {
-        let _ = app.global_shortcut().unregister(old.as_str());
+        let_go(app, which, &old);
     }
     let now = key.filter(|key| put(app, which, placed_here(key)));
     with_state(|held| settled(held, which, asked, now.clone()));
@@ -131,21 +133,38 @@ fn by_plugin(app: &AppHandle, which: Which, key: Option<String>) -> Option<Strin
     now
 }
 fn put(app: &AppHandle, which: Which, placed: String) -> bool {
-    use tauri_plugin_global_shortcut::{GlobalShortcutExt as _, ShortcutState};
-
-    let held = plugin_added(app)
-        && app
-            .global_shortcut()
-            .on_shortcut(placed.as_str(), move |app, _, event| {
-                if event.state == ShortcutState::Pressed {
-                    pressed(app, which);
-                }
-            })
-            .is_ok();
+    #[cfg(target_os = "linux")]
+    let held = x11::hold(app, which, &placed);
+    #[cfg(not(target_os = "linux"))]
+    let held = by_plugin(app, which, &placed);
     if held {
         with_state(|state| state.placed.insert(which, placed));
     }
     held
+}
+#[cfg(not(target_os = "linux"))]
+fn by_plugin(app: &AppHandle, which: Which, placed: &str) -> bool {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt as _, ShortcutState};
+
+    plugin_added(app)
+        && app
+            .global_shortcut()
+            .on_shortcut(placed, move |app, _, event| {
+                if event.state == ShortcutState::Pressed {
+                    pressed(app, which);
+                }
+            })
+            .is_ok()
+}
+#[cfg(target_os = "linux")]
+fn let_go(_: &AppHandle, which: Which, _: &str) {
+    x11::let_go(which);
+}
+#[cfg(not(target_os = "linux"))]
+fn let_go(app: &AppHandle, _: Which, placed: &str) {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt as _;
+
+    let _ = app.global_shortcut().unregister(placed);
 }
 #[cfg(any(target_os = "macos", test))]
 fn moved(state: &State, place: impl Fn(&str) -> String) -> Vec<(Which, String, String)> {
@@ -178,10 +197,8 @@ fn watch_layout(app: &AppHandle) {
 }
 #[cfg(target_os = "macos")]
 fn layout_changed(app: &AppHandle) {
-    use tauri_plugin_global_shortcut::GlobalShortcutExt as _;
-
     for (which, old, new) in with_state(|state| moved(state, placed_here)) {
-        let _ = app.global_shortcut().unregister(old.as_str());
+        let_go(app, which, &old);
         with_state(|state| state.placed.remove(&which));
         if !put(app, which, new) {
             with_state(|state| settled(state, which, true, None));
@@ -219,6 +236,7 @@ fn allowed(accelerator: &str, mac: bool) -> bool {
             .contains(&part.trim().to_ascii_lowercase().as_str())
     })
 }
+#[cfg(not(target_os = "linux"))]
 fn plugin_added(app: &AppHandle) -> bool {
     static READY: OnceLock<bool> = OnceLock::new();
     *READY.get_or_init(|| app.plugin(tauri_plugin_global_shortcut::Builder::new().build()).is_ok())
@@ -402,27 +420,6 @@ mod tests {
             moved(&state, str::to_owned),
             [(Which::QuickAdd, "Control+Alt+KeyF".to_owned(), "Control+Alt+T".to_owned())]
         );
-    }
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn a_layout_without_latin_letters_holds_a_key_where_its_letter_sits_on_a_us_board() {
-        use global_hotkey::hotkey::Code;
-        use global_hotkey::x11_place::keycode_in;
-
-        let cyrillic: Vec<u32> =
-            (8..=255_u32).flat_map(|code| [0x6c0 + code % 32, 0x6e0 + code % 32]).collect();
-        assert_eq!(keycode_in(&cyrillic, 2, 8, 0x54, Code::KeyT), Some(28));
-        assert_eq!(keycode_in(&cyrillic, 2, 8, 0x4b, Code::KeyK), Some(45));
-        let mut colemak = cyrillic.clone();
-        colemak[(41 - 8) * 2] = 0x74;
-        colemak[(41 - 8) * 2 + 1] = 0x54;
-        assert_eq!(keycode_in(&colemak, 2, 8, 0x54, Code::KeyT), Some(41));
-        let mut us_and_cyrillic: Vec<u32> =
-            (8..=255_u32).flat_map(|code| [0, 0, 0x6c0 + code % 32, 0x6e0 + code % 32]).collect();
-        us_and_cyrillic[(28 - 8) * 4] = 0x74;
-        us_and_cyrillic[(28 - 8) * 4 + 1] = 0x54;
-        assert_eq!(keycode_in(&us_and_cyrillic, 4, 8, 0x54, Code::KeyT), Some(28));
-        assert_eq!(keycode_in(&cyrillic, 2, 8, 0xffc2, Code::F5), None);
     }
     #[test]
     fn the_page_knows_each_key_by_the_registry_id() {

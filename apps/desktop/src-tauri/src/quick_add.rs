@@ -136,6 +136,7 @@ mod tests {
         assert_eq!(key_allowed(asked, probe.clone(), true), probe);
         assert_eq!(key_allowed(None, probe, true), None);
     }
+    #[cfg(not(target_os = "linux"))]
     #[test]
     fn the_probe_key_is_the_id_the_probe_presses() {
         use std::str::FromStr as _;

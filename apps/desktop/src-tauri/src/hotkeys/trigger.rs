@@ -1,65 +1,82 @@
-pub fn preferred(accelerator: &str) -> Option<String> {
-    let mut parts: Vec<&str> = accelerator.split('+').collect();
-    let key = xkb(parts.pop()?)?;
-    let mut said: Vec<String> = parts
-        .into_iter()
-        .map(|modifier| match modifier {
-            "Control" | "Ctrl" | "CommandOrControl" | "CmdOrCtrl" => Some("CTRL"),
-            "Alt" | "Option" => Some("ALT"),
-            "Shift" => Some("SHIFT"),
-            "Super" | "Meta" | "Command" | "Cmd" => Some("LOGO"),
-            _ => None,
-        })
-        .map(|modifier| modifier.map(str::to_owned))
-        .collect::<Option<_>>()?;
-    said.push(key);
-    Some(said.join("+"))
+pub struct Key {
+    name: String,
+    pub keysym: u32,
+    pub place: Option<u8>,
 }
-fn xkb(key: &str) -> Option<String> {
-    if let Some(digit) = key.strip_prefix("Digit") {
-        return (digit.len() == 1 && digit.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| digit.to_owned());
+pub struct Combination {
+    pub held: [bool; 4],
+    pub key: Key,
+}
+const MODIFIERS: [(&str, &str); 4] =
+    [("Control", "CTRL"), ("Super", "LOGO"), ("Alt", "ALT"), ("Shift", "SHIFT")];
+pub fn read(accelerator: &str) -> Option<Combination> {
+    let mut parts = accelerator.split('+');
+    let key = key(parts.next_back()?)?;
+    let mut held = [false; 4];
+    for part in parts {
+        held[MODIFIERS.iter().position(|(said, _)| *said == part)?] = true;
     }
-    if key.len() == 1 && key.bytes().all(|b| b.is_ascii_alphanumeric()) {
-        return Some(key.to_ascii_lowercase());
-    }
-    let number = key.strip_prefix('F').unwrap_or_default();
-    if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) {
-        return Some(key.to_owned());
-    }
-    let named = match key {
-        "Space" => "space",
-        "Enter" => "Return",
-        "Escape" => "Escape",
-        "Tab" => "Tab",
-        "Backspace" => "BackSpace",
-        "Delete" => "Delete",
-        "Insert" => "Insert",
-        "Pause" => "Pause",
-        "ScrollLock" => "Scroll_Lock",
-        "PrintScreen" => "Print",
-        "Home" => "Home",
-        "End" => "End",
-        "PageUp" => "Page_Up",
-        "PageDown" => "Page_Down",
-        "ArrowUp" => "Up",
-        "ArrowDown" => "Down",
-        "ArrowLeft" => "Left",
-        "ArrowRight" => "Right",
-        "Minus" => "minus",
-        "Equal" => "equal",
-        "Comma" => "comma",
-        "Period" => "period",
-        "Slash" => "slash",
-        "Semicolon" => "semicolon",
-        "Quote" => "apostrophe",
-        "BracketLeft" => "bracketleft",
-        "BracketRight" => "bracketright",
-        "Backslash" => "backslash",
-        "Backquote" => "grave",
-        _ => return None,
+    Some(Combination { held, key })
+}
+pub fn preferred(accelerator: &str) -> Option<String> {
+    let Combination { held, key } = read(accelerator)?;
+    let modifiers =
+        MODIFIERS.iter().zip(held).filter(|(_, held)| *held).map(|((_, name), _)| *name);
+    Some(modifiers.chain([key.name.as_str()]).collect::<Vec<_>>().join("+"))
+}
+const ROWS: [(u8, &str); 4] =
+    [(2, "1234567890-="), (16, "QWERTYUIOP[]"), (30, "ASDFGHJKL;'`"), (43, r"\ZXCVBNM,./")];
+const NAMED: [(&str, &str, u32); 29] = [
+    ("Space", "space", 0x20),
+    ("Quote", "apostrophe", 0x27),
+    ("Comma", "comma", 0x2c),
+    ("Minus", "minus", 0x2d),
+    ("Period", "period", 0x2e),
+    ("Slash", "slash", 0x2f),
+    ("Semicolon", "semicolon", 0x3b),
+    ("Equal", "equal", 0x3d),
+    ("BracketLeft", "bracketleft", 0x5b),
+    ("Backslash", "backslash", 0x5c),
+    ("BracketRight", "bracketright", 0x5d),
+    ("Backquote", "grave", 0x60),
+    ("Backspace", "BackSpace", 0xff08),
+    ("Tab", "Tab", 0xff09),
+    ("Enter", "Return", 0xff0d),
+    ("Pause", "Pause", 0xff13),
+    ("ScrollLock", "Scroll_Lock", 0xff14),
+    ("Escape", "Escape", 0xff1b),
+    ("Home", "Home", 0xff50),
+    ("ArrowLeft", "Left", 0xff51),
+    ("ArrowUp", "Up", 0xff52),
+    ("ArrowRight", "Right", 0xff53),
+    ("ArrowDown", "Down", 0xff54),
+    ("PageUp", "Page_Up", 0xff55),
+    ("PageDown", "Page_Down", 0xff56),
+    ("End", "End", 0xff57),
+    ("PrintScreen", "Print", 0xff61),
+    ("Insert", "Insert", 0xff63),
+    ("Delete", "Delete", 0xffff),
+];
+const F1: u32 = 0xffbe;
+fn key(said: &str) -> Option<Key> {
+    let number =
+        || said.strip_prefix('F')?.parse::<u32>().ok().filter(|one| (1..=24).contains(one));
+    let (name, keysym) = if let [one] = said.strip_prefix("Digit").unwrap_or(said).as_bytes() {
+        let one = Some(*one).filter(u8::is_ascii_alphanumeric)?;
+        (char::from(one.to_ascii_lowercase()).to_string(), u32::from(one.to_ascii_uppercase()))
+    } else if let Some(number) = number() {
+        (said.to_owned(), F1 + number - 1)
+    } else {
+        let (_, name, keysym) = NAMED.into_iter().find(|(one, ..)| *one == said)?;
+        (name.to_owned(), keysym)
     };
-    Some(named.to_owned())
+    Some(Key { name, keysym, place: place(keysym) })
+}
+fn place(keysym: u32) -> Option<u8> {
+    ROWS.into_iter().find_map(|(first, row)| {
+        let at = row.bytes().position(|one| u32::from(one) == keysym)?;
+        Some(first + u8::try_from(at).ok()?)
+    })
 }
 #[cfg(test)]
 mod tests {
