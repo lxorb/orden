@@ -10,7 +10,7 @@ interface Embedded extends WebContents {
 const { create } = webContents as unknown as { create(options: WebPreferences & { type: 'webview' }): Embedded }
 
 run({
-  name: 'C2. Electron, patched',
+  name: 'Electron, patched',
   patches: ['Alert, confirm and prompt of a page are replaced by a script that asks the interface'],
   prefs: { webviewTag: true },
   clear: false,
