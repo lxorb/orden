@@ -48,10 +48,36 @@ jobs:
         run: |
           export LAB_DATA="$(cygpath -w "$PWD/proof")"
           taskkill //F //IM WWAHost.exe //IM CloudExperienceHost.exe //IM UserOOBEBroker.exe || true
-          sleep 3
+          sleep 12
+          taskkill //F //IM StartMenuExperienceHost.exe //IM ShellExperienceHost.exe || true
+          sleep 2
           out/web-lab-system/web-lab-system.exe &
           for i in $(seq 1 150); do [ -f proof/result.json ] && break; sleep 1; done
           cat proof/result.json || { cat proof/log.txt; exit 1; }
+      - name: Tour
+        if: always()
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force proof/tour | Out-Null
+          $env:LAB_DATA = "$PWD/proof/tour"
+          $app = Start-Process out/web-lab-system/web-lab-system.exe -PassThru
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size)
+            $p.Save("$PWD/proof/tour/$name.png")
+          }
+          function Press($keys, $name) { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep 2; Shot $name }
+          Start-Sleep 9
+          Shot '1-start'
+          Press '^k' '2-palette'
+          Press '{ESC}' '3-after'
+          Press '^+e' '4-overview'
+          Press '{ESC}' '5-back'
+          Press '^b' '6-side'
+          Stop-Process $app
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -61,6 +87,51 @@ jobs:
         if: always()
         with:
           name: proof-${{ matrix.os }}
+          path: |
+            proof/*.json
+            proof/*.png
+            proof/log.txt
+            proof/tour/*.png
+            proof/tour/log.txt
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Interface
+        working-directory: lab
+        run: npm ci && node ui/build.mjs system && node shells/system/proof/build.mjs
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gir1.2-webkit-6.0 python3-gi gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-gl xdotool imagemagick ffmpeg xvfb
+      - name: Put together
+        run: |
+          mkdir -p out/web-lab-system
+          cp lab/shells/system/linux/main.py out/web-lab-system/
+          cp -r lab/shells/system/dist/ui out/web-lab-system/ui
+      - name: Proof
+        timeout-minutes: 5
+        env:
+          LAB_START: proof/index.html
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          mkdir -p proof
+          LAB_DATA="$PWD/proof" timeout 170 xvfb-run -a -s "-screen 0 960x640x24" /usr/bin/python3 out/web-lab-system/main.py > proof/log.txt 2>&1 || true
+          cat proof/result.json || { cat proof/log.txt; exit 1; }
+          rm -f proof/film.raw
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-lab-system-linux
+          path: out/web-lab-system
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-linux
           path: |
             proof/*.json
             proof/*.png

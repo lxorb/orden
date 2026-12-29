@@ -21,7 +21,11 @@ func memory(_ id: pid_t) -> UInt64 { usage(id).ri_phys_footprint }
 func cpu(_ ids: [pid_t]) -> Double {
     var base = mach_timebase_info_data_t()
     mach_timebase_info(&base)
-    let ticks = ids.map { let u = usage($0); return Double(u.ri_user_time + u.ri_system_time) }.reduce(0, +)
+    var ticks: Double = 0
+    for id in ids {
+        let used = usage(id)
+        ticks += Double(used.ri_user_time) + Double(used.ri_system_time)
+    }
     return ticks * Double(base.numer) / Double(base.denom) / 1_000_000
 }
 

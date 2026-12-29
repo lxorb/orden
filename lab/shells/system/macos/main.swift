@@ -412,7 +412,7 @@ final class App: NSObject, NSApplicationDelegate {
         let ids = processes()
         let sorted = probes.sorted()
         let part = { (q: Double) -> Double in sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * q))] }
-        return ["processes": ids.count, "memory": ids.map(memory).reduce(0, +), "probes": [Double(sorted.count), part(0.5), part(0.95), sorted.last ?? 0]]
+        return ["processes": ids.count, "memory": ids.reduce(UInt64(0)) { $0 + memory($1) },"probes": [Double(sorted.count), part(0.5), part(0.95), sorted.last ?? 0]]
     }
 }
 
