@@ -1,0 +1,116 @@
+name: web-lab-electron engine for one processor
+
+on:
+  workflow_call:
+    inputs:
+      cpu: { type: string, required: true }
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CPU: ${{ inputs.cpu }}
+  BUILD_UNTIL_MINUTE: '300'
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  part-1:
+    name: Part 1
+    runs-on: windows-2025
+    timeout-minutes: 360
+    env: { PART: '1', BEFORE: '' }
+    outputs: { status: '${{ steps.build.outputs.status }}' }
+    steps: &steps
+      - run: echo "JOB_START=$(date +%s)" >>"$GITHUB_ENV"
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: bash lab/shells/electron-embed/engine/engine.sh prepare
+      - if: env.BEFORE == ''
+        run: bash lab/shells/electron-embed/engine/engine.sh fetch
+      - if: env.BEFORE != ''
+        uses: actions/download-artifact@v5
+        with:
+          name: engine-state-${{ inputs.cpu }}-${{ env.BEFORE }}
+          path: ${{ runner.temp }}/state
+      - if: env.BEFORE != ''
+        run: bash lab/shells/electron-embed/engine/engine.sh restore
+      - id: build
+        run: bash lab/shells/electron-embed/engine/engine.sh build
+      - if: steps.build.outputs.status == 'finished'
+        uses: actions/upload-artifact@v5
+        with:
+          name: electron-patched-windows-${{ inputs.cpu }}
+          path: ${{ runner.temp }}/engine/dist.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 90
+      - if: steps.build.outputs.status == 'running'
+        run: bash lab/shells/electron-embed/engine/engine.sh save
+      - if: steps.build.outputs.status == 'running'
+        uses: actions/upload-artifact@v5
+        with:
+          name: engine-state-${{ inputs.cpu }}-${{ env.PART }}
+          path: ${{ runner.temp }}/state
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
+      - if: env.BEFORE != ''
+        run: bash lab/shells/electron-embed/engine/engine.sh drop "engine-state-$CPU-$BEFORE"
+      - if: steps.build.outputs.status == 'running' && env.PART == '6'
+        run: exit 1
+
+  part-2:
+    name: Part 2
+    needs: part-1
+    if: needs.part-1.outputs.status == 'running'
+    runs-on: windows-2025
+    timeout-minutes: 360
+    env: { PART: '2', BEFORE: '1' }
+    outputs: { status: '${{ steps.build.outputs.status }}' }
+    steps: *steps
+
+  part-3:
+    name: Part 3
+    needs: part-2
+    if: needs.part-2.outputs.status == 'running'
+    runs-on: windows-2025
+    timeout-minutes: 360
+    env: { PART: '3', BEFORE: '2' }
+    outputs: { status: '${{ steps.build.outputs.status }}' }
+    steps: *steps
+
+  part-4:
+    name: Part 4
+    needs: part-3
+    if: needs.part-3.outputs.status == 'running'
+    runs-on: windows-2025
+    timeout-minutes: 360
+    env: { PART: '4', BEFORE: '3' }
+    outputs: { status: '${{ steps.build.outputs.status }}' }
+    steps: *steps
+
+  part-5:
+    name: Part 5
+    needs: part-4
+    if: needs.part-4.outputs.status == 'running'
+    runs-on: windows-2025
+    timeout-minutes: 360
+    env: { PART: '5', BEFORE: '4' }
+    outputs: { status: '${{ steps.build.outputs.status }}' }
+    steps: *steps
+
+  part-6:
+    name: Part 6
+    needs: part-5
+    if: needs.part-5.outputs.status == 'running'
+    runs-on: windows-2025
+    timeout-minutes: 360
+    env: { PART: '6', BEFORE: '5' }
+    outputs: { status: '${{ steps.build.outputs.status }}' }
+    steps: *steps

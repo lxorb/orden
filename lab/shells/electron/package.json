@@ -1,0 +1,16 @@
+{
+  "name": "web-lab-electron",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "check": "tsc -p .",
+    "webview": "node build.mjs electron-webview && electron ../electron-webview/dist/app",
+    "view": "node build.mjs electron-view && electron ../electron-view/dist/app"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "esbuild": "0.28.2",
+    "typescript": "^5.9.0"
+  }
+}

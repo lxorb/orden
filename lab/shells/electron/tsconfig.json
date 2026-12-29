@@ -1,0 +1,26 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node"
+    ],
+    "typeRoots": [
+      "./node_modules/@types"
+    ],
+    "paths": {
+      "electron": [
+        "./node_modules/electron/electron.d.ts"
+      ]
+    }
+  },
+  "include": [
+    ".",
+    "../electron-webview",
+    "../electron-embed",
+    "../electron-view"
+  ],
+  "exclude": [
+    "node_modules",
+    "../*/dist"
+  ]
+}

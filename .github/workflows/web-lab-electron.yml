@@ -1,0 +1,131 @@
+name: web-lab-electron
+
+on:
+  push:
+    branches: [web-lab-c]
+    paths:
+      - .github/workflows/web-lab-electron.yml
+      - lab/ui/**
+      - lab/check/**
+      - lab/shells/electron/**
+      - lab/shells/electron-webview/**
+      - lab/shells/electron-view/**
+
+concurrency:
+  group: web-lab-electron-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, windows-11-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 70
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: lab
+      - run: npm ci && node node_modules/electron/install.js
+        working-directory: lab/shells/electron
+      - run: npm run check
+        working-directory: lab/shells/electron
+      - run: |
+          for shell in electron-webview electron-view; do
+            node build.mjs $shell
+            node pack.mjs $shell
+          done
+        working-directory: lab/shells/electron
+      - name: Probe
+        working-directory: lab/shells/electron
+        timeout-minutes: 6
+        run: |
+          export PROBE_OUT="$PWD/probe.json"
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get install -y xvfb > /dev/null
+            xvfb-run -a -s '-screen 0 1400x940x24' node_modules/.bin/electron --no-sandbox probe/main.cjs
+          else
+            node_modules/.bin/electron probe/main.cjs
+          fi
+          cat probe.json
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: probe-${{ matrix.os }}
+          path: lab/shells/electron/probe.json
+      - name: Archive
+        run: |
+          for shell in electron-webview electron-view; do
+            cd "$GITHUB_WORKSPACE/lab/shells/$shell/dist/packed"
+            if [ "$RUNNER_OS" = Windows ]; then 7z a -tzip -mx7 -bso0 "../$shell.zip" .; else zip -qry9 "../$shell.zip" .; fi
+            ls -l "../$shell.zip"
+          done
+      - uses: actions/upload-artifact@v5
+        with:
+          name: electron-webview-${{ matrix.os }}
+          path: lab/shells/electron-webview/dist/electron-webview.zip
+          compression-level: 0
+      - uses: actions/upload-artifact@v5
+        with:
+          name: electron-view-${{ matrix.os }}
+          path: lab/shells/electron-view/dist/electron-view.zip
+          compression-level: 0
+      - name: Commands
+        id: at
+        run: |
+          for shell in webview view; do
+            name="web-lab-electron-$shell"
+            packed="shells/electron-$shell/dist/packed/$name"
+            case "$RUNNER_OS" in
+              Windows) program="$packed/$name.exe" ;;
+              macOS) program="$packed/$name.app/Contents/MacOS/Electron" ;;
+              *) program="$packed/$name" ;;
+            esac
+            size=$(wc -c < "$GITHUB_WORKSPACE/lab/shells/electron-$shell/dist/electron-$shell.zip")
+            echo "$shell=$program" >> "$GITHUB_OUTPUT"
+            echo "${shell}size=$((size / 1000000))" >> "$GITHUB_OUTPUT"
+          done
+      - uses: ./lab/check
+        if: "!cancelled()"
+        continue-on-error: true
+        timeout-minutes: 15
+        with:
+          name: electron-webview-${{ matrix.os }}
+          command: ${{ steps.at.outputs.webview }}
+          size: ${{ steps.at.outputs.webviewsize }}
+      - uses: ./lab/check
+        if: "!cancelled()"
+        continue-on-error: true
+        timeout-minutes: 15
+        with:
+          name: electron-view-${{ matrix.os }}
+          command: ${{ steps.at.outputs.view }}
+          size: ${{ steps.at.outputs.viewsize }}
+      - uses: ./lab/check
+        if: "!cancelled() && runner.os == 'Linux'"
+        continue-on-error: true
+        timeout-minutes: 15
+        with:
+          name: electron-webview-wayland
+          command: ${{ steps.at.outputs.webview }}
+          size: ${{ steps.at.outputs.webviewsize }}
+          wayland: 'true'
+      - uses: ./lab/check
+        if: "!cancelled() && runner.os == 'Linux'"
+        continue-on-error: true
+        timeout-minutes: 15
+        with:
+          name: electron-view-wayland
+          command: ${{ steps.at.outputs.view }}
+          size: ${{ steps.at.outputs.viewsize }}
+          wayland: 'true'

@@ -1,0 +1,21 @@
+name: web-lab-electron-engine
+
+on:
+  push:
+    branches: [web-lab-c]
+    paths:
+      - lab/shells/electron-embed/engine/ROUND
+
+concurrency:
+  group: web-lab-electron-engine
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  x64:
+    uses: ./.github/workflows/web-lab-electron-engine-part.yml
+    with:
+      cpu: x64
