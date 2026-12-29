@@ -43,25 +43,26 @@ vi.mock('../src/lib/platform/src/tauri', () => ({
 const { workspace } = await import('../src/lib/workspace/src/api')
 const { links } = await import('../src/lib/link-index/src/api')
 const { startup } = await import('../src/lib/launch/src/api')
-async function settle() {
-  for (let round = 0; round < 12; round++) await new Promise((done) => setTimeout(done, 0))
-}
 const first = (command: string) => sent.find((one) => one.command === command)
 const order = (...commands: string[]) => commands.map((one) => sent.findIndex(({ command }) => command === one))
+const scanned = (root: string) =>
+  vi.waitFor(() => expect([first('scan_links')?.command, links.rootOf()]).toEqual(['scan_links', root]), {
+    interval: 1,
+  })
 
 test('a launch paints the list before it reads one note, and scans the space for links after that', async () => {
   await workspace.restore()
-  await settle()
+  await startup.turn('right')
+  await scanned('/space')
   expect(sent.filter((one) => one.frames === 0).map((one) => one.command)).toEqual(['list_spaces', 'read_tree'])
   expect(first('read_note')).toMatchObject({ listed: true, frames: 2 })
   expect(sent.filter((one) => one.command === 'read_note')).toHaveLength(1)
   expect(first('scan_links')?.listed).toBe(true)
   const at = order('read_tree', 'read_note', 'scan_links')
   expect(at).toEqual([...at].sort((a, b) => a - b))
-  expect([links.rootOf(), startup.reached('rooms'), workspace.tree?.children.length]).toEqual(['/space', true, 40])
+  expect([startup.reached('rooms'), workspace.tree?.children.length]).toEqual([true, 40])
   sent.length = 0
   await workspace.showSpace(workspace.spaces.find((one) => one.root === '/other')?.id ?? '')
-  await settle()
+  await scanned('/other')
   expect(first('scan_links')?.frames).toBeGreaterThan(first('read_tree')?.frames ?? Infinity)
-  expect(links.rootOf()).toBe('/other')
 })

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import type { Tab } from '../../documents/src/api'
 
 interface Call {
@@ -132,9 +133,6 @@ async function hearing(name: string): Promise<(said: unknown) => void> {
     },
     { timeout: 10_000 },
   )
-}
-async function settle(): Promise<void> {
-  for (let turns = 0; turns < 5; turns += 1) await turn()
 }
 function commands(): string[] {
   return calls.map((one) => one.command)
@@ -1866,7 +1864,7 @@ describe('each command answering late', () => {
     let seen
     do {
       seen = calls.length
-      for (let turns = 0; turns < 20; turns += 1) await turn()
+      await settle()
     } while (seen !== calls.length)
   }
   async function opened(): Promise<void> {

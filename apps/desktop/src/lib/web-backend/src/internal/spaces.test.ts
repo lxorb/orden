@@ -177,9 +177,7 @@ describe('a new space', () => {
     await disk.during(slowly, async () => {
       const saving = put(`${kept('Plans')}/Plan.md`, 'two')
       const renaming = call('rename_space', { from: kept('Plans'), name: 'Goals' })
-      for (let turn = 0; turn < 50 && !disk.dirs.has('/spaces/.orden/Goals'); turn += 1) {
-        await new Promise((later) => setTimeout(later, 0))
-      }
+      await vi.waitFor(() => expect(disk.dirs).toContain('/spaces/.orden/Goals'), { interval: 1 })
       release()
       await Promise.all([saving, renaming])
     })

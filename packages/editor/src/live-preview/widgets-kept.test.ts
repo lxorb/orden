@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ensureSyntaxTree, foldEffect, unfoldEffect } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import '@orden/markdown/eager'
 import { createEditor } from '../editor'
 import { keptViews } from '../../test/views'
@@ -113,9 +113,7 @@ describe('a widget kept through typing above still acts where it now stands', ()
       if (!field) throw new Error('no field to type the language into')
       field.value = 'python'
       field.dispatchEvent(new FocusEvent('blur'))
-      await Promise.resolve()
-      await Promise.resolve()
-      expect(view.state.doc.toString()).toContain('```python\nconst a = 1\n```')
+      await vi.waitFor(() => expect(view.state.doc.toString()).toContain('```python\nconst a = 1\n```'))
     },
   )
 })

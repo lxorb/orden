@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import type { EditorView } from '@orden/editor'
 
 const said = vi.hoisted(() => ({
@@ -44,9 +45,6 @@ const KEY = 'orden:modes'
 type Modes = typeof import('../src/api').modes
 const hearing: ((event: { key: string }) => void)[] = []
 const heard = (event: { key: string }) => hearing.forEach((one) => one(event))
-const settled = async () => {
-  for (let at = 0; at < 3; at++) await vi.dynamicImportSettled()
-}
 async function started(): Promise<Modes> {
   vi.resetModules()
   const { modes } = await import('../src/api')
@@ -55,7 +53,7 @@ async function started(): Promise<Modes> {
     dispatch: () => undefined,
     requestMeasure: () => said.told.push('requestMeasure'),
   } as unknown as EditorView)
-  await settled()
+  await settle()
   return modes
 }
 const stored = () => JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>
@@ -131,7 +129,7 @@ beforeEach(() => {
 async function during(done: () => unknown): Promise<string[]> {
   said.told.length = 0
   await done()
-  await settled()
+  await settle()
   return [...said.told].sort()
 }
 describe('every setting', () => {

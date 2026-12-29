@@ -2,7 +2,7 @@
 import { forceParsing } from '@codemirror/language'
 import type { StateEffectType, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { carryIntoEditors, createEditor } from '../editor'
 import { SharedDoc, undoEdit } from '../shared'
 import { insertTableToEdit } from './keymap'
@@ -56,10 +56,9 @@ describe('undo in a table cell', () => {
       cell.dispatchEvent(new InputEvent('input', { bubbles: true }))
     }
     press(cell)
-    for (let round = 0; round < 3; round++) await Promise.resolve()
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('TD'))
     expect(view.state.doc.toString()).toBe(doc)
     expect(view.dom.querySelector('table')).not.toBeNull()
-    expect(document.activeElement?.tagName).toBe('TD')
   })
   test('takes back what was typed there, in a note shared between views', () => {
     const shared = new SharedDoc(TABLE)
@@ -182,7 +181,6 @@ test('an undo that takes away a table just made gives the focus back to the note
   const cell = document.activeElement
   if (!(cell instanceof HTMLElement) || cell.tagName !== 'TH') throw new Error('no header cell')
   press(cell)
-  for (let round = 0; round < 3; round++) await Promise.resolve()
+  await vi.waitFor(() => expect(document.activeElement).toBe(view.contentDOM))
   expect(view.state.doc.toString()).toBe('words\n\nend')
-  expect(document.activeElement).toBe(view.contentDOM)
 })

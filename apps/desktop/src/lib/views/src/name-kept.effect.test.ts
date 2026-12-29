@@ -1,7 +1,7 @@
 import { type Base, readBase } from '@orden/bases'
 import { HERE } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { kitFor } from './kit'
 import { LiveView } from './live.svelte'
 import ViewHead from './ViewHead.svelte'
@@ -32,10 +32,8 @@ test('a name typed into a panel is kept when a press elsewhere closes the panel'
   live.panel = null
   flushSync()
   field.dispatchEvent(new Event('change', { bubbles: true }))
-  await Promise.resolve()
-  await Promise.resolve()
   expect(field.isConnected).toBe(true)
-  expect(file.properties.status?.displayName).toBe('State')
+  await vi.waitFor(() => expect(file.properties.status?.displayName).toBe('State'))
   void unmount(shown)
   target.remove()
 })

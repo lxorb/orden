@@ -49,13 +49,24 @@ function filesAt(drag: number) {
   return event
 }
 const preventedOf = (event: DragEvent) => prevented.get(event)
-async function settled() {
-  for (let round = 0; round < 20; round++) await new Promise((done) => setTimeout(done, 0))
-}
 const told = () => calls.filter((one) => one.command.startsWith('page_carry'))
+const heard = (count: number) => vi.waitFor(() => expect(told()).toHaveLength(count), { interval: 1 })
+async function carried(path: string) {
+  carryToPages([path], look)
+  await heard(1)
+}
+async function allTold() {
+  await new Promise<void>((reached) => {
+    const isFolder = () => {
+      reached()
+      return true
+    }
+    carryToPages(['/s/Last'], { ...look, isFolder })
+  })
+  return told()
+}
 beforeEach(async () => {
-  carriedToPages()
-  await settled()
+  await allTold()
   calls.length = 0
   engineTells = true
   given = 0
@@ -72,8 +83,7 @@ describe('what a drag of rows hands a page', () => {
   test('the rows are carried at the start and let go of at the end, in that order', async () => {
     carryToPages(['/s/Idea.md'], look)
     carriedToPages()
-    await settled()
-    expect(told()).toEqual([
+    expect(await allTold()).toEqual([
       { command: 'page_carry', args: { files: ['/s/Idea.md'], addresses: [] } },
       { command: 'page_carry_end', args: { rows: 1 } },
     ])
@@ -82,78 +92,81 @@ describe('what a drag of rows hands a page', () => {
     carryToPages(['/s/Idea.md'], look)
     carriedToPages()
     carryToPages(['/s/Paper.pdf'], look)
-    await settled()
+    await heard(3)
     overPage('a', hole, dragAt(300, 250), 1)
-    await settled()
-    expect(told().map((one) => [one.command, one.args.rows ?? one.args.drag])).toEqual([
+    await heard(4)
+    expect((await allTold()).map((one) => [one.command, one.args.rows ?? one.args.drag])).toEqual([
       ['page_carry', undefined],
       ['page_carry_end', 1],
       ['page_carry', undefined],
       ['page_carry_over', { rows: 2 }],
+      ['page_carry_end', 2],
     ])
   })
   test('a drag of folders alone carries nothing', async () => {
     carryToPages(['/s/Folder'], look)
-    await settled()
-    expect(told()).toEqual([])
+    expect(await allTold()).toEqual([])
   })
 })
 describe('a page the shell tells of the drag itself', () => {
   test('hears it enter at its own point, move, and drop, once each step is answered', async () => {
-    carryToPages(['/s/Idea.md'], look)
-    await settled()
+    await carried('/s/Idea.md')
     const over = dragAt(300, 250)
     overPage('a', hole, over, 2)
     expect(preventedOf(over)).toHaveBeenCalled()
     expect(over.dataTransfer?.dropEffect).toBe('copy')
-    await settled()
+    await heard(2)
     overPage('a', hole, dragAt(310, 250), 2)
     overPage('a', hole, dragAt(320, 250), 2)
-    await settled()
+    await heard(3)
     const drop = dragAt(320, 250)
     droppedOnPage('a', hole, drop, 2)
     expect(preventedOf(drop)).toHaveBeenCalled()
-    await settled()
-    expect(told().slice(1)).toEqual([
+    expect((await allTold()).slice(1)).toEqual([
       { command: 'page_carry_over', args: { drag: { rows: 1 }, tab: 'a', x: 100, y: 100, phase: 'over' } },
       { command: 'page_carry_over', args: { drag: { rows: 1 }, tab: 'a', x: 110, y: 100, phase: 'over' } },
       { command: 'page_carry_over', args: { drag: { rows: 1 }, tab: 'a', phase: 'drop', x: 110, y: 100 } },
+      { command: 'page_carry_end', args: { rows: 1 } },
     ])
   })
   test('hears it leave, and only once it was over the page', async () => {
-    carryToPages(['/s/Idea.md'], look)
-    await settled()
+    await carried('/s/Idea.md')
     leftPage('a')
     overPage('a', hole, dragAt(300, 250), 1)
-    await settled()
+    await heard(2)
     leftPage('a')
     leftPage('a')
-    await settled()
-    expect(told().map((one) => one.args.phase)).toEqual([undefined, 'over', 'leave'])
+    expect((await allTold()).map((one) => one.args.phase ?? one.command)).toEqual([
+      'page_carry',
+      'over',
+      'leave',
+      'page_carry_end',
+    ])
   })
   test('leaves the pane its edges, where the row splits it', async () => {
     vi.spyOn(workspace, 'canLand').mockReturnValue(true)
-    carryToPages(['/s/Idea.md'], look)
-    await settled()
+    await carried('/s/Idea.md')
     const edge = dragAt(BOX.left + 4, 300)
     overPage('a', hole, edge, 1)
     droppedOnPage('a', hole, edge, 1)
-    await settled()
     expect(preventedOf(edge)).not.toHaveBeenCalled()
-    expect(told().slice(1)).toEqual([])
+    expect((await allTold()).slice(1)).toEqual([{ command: 'page_carry_end', args: { rows: 1 } }])
   })
   test('takes rows of the file explorer as it takes rows of the file list', async () => {
-    carryToPages(['/home/me/Downloads/scan.pdf'], look)
-    await settled()
+    await carried('/home/me/Downloads/scan.pdf')
     const rows = dragAt(300, 250, ['text/orden-explorer', 'text/plain'])
     overPage('a', hole, rows, 1)
     expect(preventedOf(rows)).toHaveBeenCalled()
-    await settled()
+    await heard(2)
     const drop = dragAt(300, 250, ['text/orden-explorer', 'text/plain'])
     droppedOnPage('a', hole, drop, 1)
     expect(preventedOf(drop)).toHaveBeenCalled()
-    await settled()
-    expect(told().map((one) => one.args.phase)).toEqual([undefined, 'over', 'drop'])
+    expect((await allTold()).map((one) => one.args.phase ?? one.command)).toEqual([
+      'page_carry',
+      'over',
+      'drop',
+      'page_carry_end',
+    ])
   })
   test('takes files of the system, each drag by its own number, and never ends what the shell carries', async () => {
     let answer: (said: unknown) => void = vi.fn()
@@ -163,22 +176,20 @@ describe('a page the shell tells of the drag itself', () => {
     const files = filesAt(7)
     overPage('a', hole, files, 1)
     expect(preventedOf(files)).toHaveBeenCalled()
-    await settled()
+    await heard(1)
     leftPage('a')
     carriedToPages()
     overPage('a', hole, filesAt(8), 1)
     droppedOnPage('a', hole, filesAt(8), 1)
     answer(undefined)
-    await settled()
-    expect(told().map((one) => [one.command, one.args.phase, one.args.drag])).toEqual([
+    expect((await allTold()).map((one) => [one.command, one.args.phase, one.args.drag])).toEqual([
       ['page_carry_over', 'over', { system: 7 }],
       ['page_carry_over', 'leave', { system: 7 }],
       ['page_carry_over', 'drop', { system: 8 }],
     ])
   })
   test('takes nothing but rows of the file list', async () => {
-    carryToPages(['/s/Idea.md'], look)
-    await settled()
+    await carried('/s/Idea.md')
     const words = dragAt(300, 250, ['text/plain'])
     overPage('a', hole, words, 1)
     expect(preventedOf(words)).not.toHaveBeenCalled()
@@ -187,13 +198,11 @@ describe('a page the shell tells of the drag itself', () => {
 describe('a page the system hands the drag', () => {
   test('is never told of it by the shell', async () => {
     engineTells = false
-    carryToPages(['/s/Idea.md'], look)
-    await settled()
+    await carried('/s/Idea.md')
     const over = dragAt(300, 250)
     overPage('a', hole, over, 1)
     droppedOnPage('a', hole, over, 1)
-    await settled()
     expect(preventedOf(over)).not.toHaveBeenCalled()
-    expect(told().map((one) => one.command)).toEqual(['page_carry'])
+    expect((await allTold()).map((one) => one.command)).toEqual(['page_carry'])
   })
 })

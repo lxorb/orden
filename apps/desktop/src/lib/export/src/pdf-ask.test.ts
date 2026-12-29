@@ -50,27 +50,24 @@ const { busy } = await import('../../ui-kit/src/api')
 const { previewOf } = await import('./pdf-preview')
 
 const pdf = () => exportCommands().find((one) => one.id === 'export-pdf')
-async function settled() {
-  for (let round = 0; round < 20; round += 1) await new Promise((resolve) => setTimeout(resolve, 0))
-}
 describe('exporting a note as PDF', () => {
   test('asks first, and Cancel writes nothing', async () => {
     workspace.openBlank('Plan.md', '# Plan\n')
     ran.length = 0
-    pdf()?.run()
+    const going = pdf()?.run()
     expect(pdfAsk.open).toBe(true)
     pdfAsk.answer(false)
-    await settled()
+    await going
     expect(pdfAsk.open).toBe(false)
     expect(ran).toEqual([])
   })
   test('goes on with the page chosen in the dialog, and keeps it', async () => {
     workspace.openBlank('Plan.md', '# Plan\n')
     ran.length = 0
-    pdf()?.run()
+    const going = pdf()?.run()
     choices.setPage({ paper: 'Letter', orientation: 'landscape', header: '${title}' })
     pdfAsk.answer(true)
-    await settled()
+    await going
     expect(ran).toEqual([{ id: 'pdf', page: expect.objectContaining({ paper: 'Letter', orientation: 'landscape' }) }])
     expect(JSON.parse(localStorage.getItem('orden:page') ?? '{}')).toMatchObject({
       paper: 'Letter',
@@ -80,10 +77,9 @@ describe('exporting a note as PDF', () => {
   test('asks nothing for the other formats', async () => {
     workspace.openBlank('Plan.md', '# Plan\n')
     ran.length = 0
-    exportCommands()
+    await exportCommands()
       .find((one) => one.id === 'export-docx')
       ?.run()
-    await settled()
     expect(pdfAsk.open).toBe(false)
     expect(ran.map((one) => one.id)).toEqual(['docx'])
   })

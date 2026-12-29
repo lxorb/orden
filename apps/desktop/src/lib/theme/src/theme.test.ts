@@ -2,6 +2,7 @@ import { glassCss } from '@orden/themes/glass'
 import { graphiteCss } from '@orden/themes/graphite'
 import { wallpaperCss } from '@orden/themes/wallpaper'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { memoryStorage } from '../../../../test/storage'
 import '../../theme-ports'
 
@@ -65,10 +66,10 @@ function stubs(storage = memoryStorage()) {
     },
     addEventListener: () => undefined,
     querySelector: () => null,
-    getElementById: () => null,
+    getElementById: (id: string) => (style?.id === id ? style : null),
     createElement: (tag: string) => {
       if (tag !== 'style') return { dataset: {}, style: {}, remove: () => undefined }
-      style = { id: '', textContent: '', remove: () => undefined }
+      style = { id: '', textContent: '', remove: () => (style = null) }
       return style
     },
     head: { append: () => undefined, insertBefore: () => undefined },
@@ -173,12 +174,7 @@ function relaunch() {
   stubs(kept)
   theme.init()
 }
-const settled = async (done?: () => boolean) => {
-  for (let turn = 0; turn < 400; turn++) {
-    await new Promise((next) => setTimeout(next, 1))
-    if (!done || done()) return
-  }
-}
+const settled = (done: () => boolean) => vi.waitFor(() => expect(done()).toBe(true), { interval: 1 })
 beforeEach(async () => {
   vi.unstubAllGlobals()
   stubs()
@@ -223,8 +219,9 @@ describe('a second window', () => {
     expect(theme.accent).toBe(second)
   })
   test('reads the folder again for a theme it has not listed', async () => {
+    installed('warm', 'Warm', ONLY_LIGHT)
     theme.init()
-    await settled()
+    await settled(() => ids().includes('file:warm'))
     installed('rose', 'Rose', '[data-theme="dark"] { --bg: #200; }')
     writtenElsewhere({ 'orden:theme': 'file:rose' })
     await settled(() => theme.active.id === 'file:rose')
@@ -297,7 +294,7 @@ describe('the system turning light or dark while the app runs', () => {
     systemTurns('light')
     systemPrefers(true)
     shown.scheme = 'dark'
-    await settled()
+    await settle()
     expect(shown.told).toEqual([null, 'light'])
     theme.select('default')
     await settled(() => shown.told.length > 2)
@@ -420,7 +417,8 @@ describe('a theme changed again before its sheet has come', () => {
     theme.select('graphite')
     theme.select('glass')
     theme.select('graphite')
-    await settled(() => injected() !== graphiteCss)
+    await settled(() => theme.all.find((one) => one.id === 'glass')?.css !== undefined)
+    await settle()
     expect(injected()).toBe(graphiteCss)
   })
   test('two unread files picked A, B, A leave A worn, the reads coming back last first', async () => {
@@ -438,7 +436,7 @@ describe('a theme changed again before its sheet has come', () => {
     const reads = gates.splice(0).reverse()
     for (const read of reads) {
       read()
-      await settled(() => injected().includes('#b00'))
+      await settle()
       expect(injected()).toContain('#a00')
     }
   })
@@ -862,24 +860,22 @@ describe('the settings a theme offers', () => {
     theme.init()
     theme.setAccent('teal')
     theme.select('contrast')
-    await settled()
-    expect(settingIds()).toEqual([])
+    await settled(() => settingIds().length === 0)
     expect(theme.accentIsTheme).toBe(true)
     expect(painted).toEqual({})
     theme.select('default')
-    await settled()
+    await settled(() => painted['--accent'] === '#33c7ba')
     expect(theme.accent).toBe('teal')
-    expect(painted['--accent']).toBe('#33c7ba')
   })
   test('leave the inverse accent to a theme that brings an accent of its own, or states the inverse itself', async () => {
     theme.init()
     theme.setAccent('teal')
     await chosen('red', 'Red', `${PAIR}\n:root { --accent: #c01c28; }`)
-    await settled()
+    await settled(() => injected().includes('#c01c28'))
     expect(theme.accentIsTheme).toBe(true)
     expect(painted['--accent-inverse']).toBeUndefined()
     await chosen('quiet', 'Quiet', `${PAIR}\n:root { --accent-inverse: #444444; }`)
-    await settled()
+    await settled(() => injected().includes('#444444'))
     expect(theme.accentIsTheme).toBe(true)
     expect(painted['--accent-inverse']).toBeUndefined()
   })
@@ -890,8 +886,7 @@ describe('the settings a theme offers', () => {
     expect(painted['--orden-warmth']).toBe('40%')
     theme.set('warmth', 75)
     theme.select('default')
-    await settled()
-    expect(painted['--orden-warmth']).toBeUndefined()
+    await settled(() => painted['--orden-warmth'] === undefined)
     theme.select('file:warm')
     await settled(() => theme.settings.length > 1)
     expect(theme.values.warmth).toBe(75)

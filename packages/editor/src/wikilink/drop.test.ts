@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { createEditor } from '../editor'
 import { HeldState } from '../held'
 import { SharedDoc } from '../shared'
@@ -21,8 +21,6 @@ test('a note dropped just before the pane moves to another note is linked in its
   HeldState.left(first, view)
   view.destroy()
   open.push(createEditor({ parent: document.body, shared: second }))
-  await import('./note-links')
-  for (let round = 0; round < 5; round++) await Promise.resolve()
+  await vi.waitFor(() => expect(first.text.toString()).toContain('Plan'))
   expect(second.text.toString()).toBe('theirs ')
-  expect(first.text.toString()).toContain('Plan')
 })

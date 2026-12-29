@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 
 type Tell = (news: unknown) => void
 const watching = vi.hoisted(() => ({ roots: [] as string[][], tell: (_news: unknown): void => undefined }))
@@ -23,9 +24,7 @@ const { fakeLocks } = await import('../../../../test/fake-locks')
 const { workspace } = await import('./workspace.svelte')
 const { TheWatch, hearOutside, heardNews } = await import('./outside.svelte')
 const { links } = await import('../../link-index/src/api')
-const settle = async () => {
-  for (let turn = 0; turn < 5; turn++) await new Promise((go) => setTimeout(go, 0))
-}
+const armed = (...roots: string[][]) => vi.waitFor(() => expect(watching.roots).toEqual(roots), { interval: 1 })
 beforeEach(() => {
   watching.roots.length = 0
   vi.stubGlobal('navigator', { locks: fakeLocks() })
@@ -51,27 +50,24 @@ describe('the watch of the spaces', () => {
     const watch = new TheWatch()
     watch.follow()
     watch.follow()
-    await settle()
-    expect(watching.roots).toEqual([['/s']])
+    await armed(['/s'])
     workspace.changeSpaces((was) => [
       ...was,
       { id: 'T', name: 't', root: '/t' },
       { id: 'K', name: 'K', root: '/n/.orden/K/K' },
     ])
     watch.follow()
-    await settle()
-    expect(watching.roots).toEqual([['/s'], ['/s', '/t']])
+    await armed(['/s'], ['/s', '/t'])
   })
   test('goes to the window whose engine hears it, stays there without one, and no other window arms it', async () => {
     const opened = windowsApart()
     const [first, second] = [opened(), opened()]
     first.follow()
     second.follow()
-    await settle()
-    expect(watching.roots).toHaveLength(1)
+    await armed(['/s'])
     const heard = vi.fn()
     const stop = second.heardBy(heard)
-    await settle()
+    await armed(['/s'], ['/s'], ['/s'])
     watching.tell(NEWS)
     const third = opened()
     third.follow()
@@ -80,14 +76,11 @@ describe('the watch of the spaces', () => {
     watching.tell(NEWS)
     expect(heard.mock.calls).toEqual([[NEWS], [NEWS]])
     stop()
-    const armed = watching.roots.length
     workspace.changeSpaces(() => [{ id: 'T', name: 't', root: '/t' }])
     first.follow()
     await settle()
-    expect(watching.roots).toHaveLength(armed)
     second.follow()
-    await settle()
-    expect(watching.roots.at(-1)).toEqual(['/t'])
+    await armed(['/s'], ['/s'], ['/s'], ['/t'])
     watching.tell({ ...NEWS, root: '/t' })
     expect(heard).toHaveBeenCalledTimes(2)
   })
@@ -104,13 +97,13 @@ describe('the link index of a watched space', () => {
     hearOutside()
     await heardNews({ root: '/s', changes: [], scan: true, gone: false })
     focus.dispatchEvent(new Event('focus'))
-    await settle()
+    await armed(['/s'])
     await heardNews({ root: '/t', changes: [], scan: false, gone: false, unwatched: 'folders' })
     focus.dispatchEvent(new Event('focus'))
     expect(caught).toEqual(['/s', '/t'])
     workspace.changeSpaces(() => [{ id: 'U', name: 'u', root: '/u' }])
     focus.dispatchEvent(new Event('focus'))
-    await settle()
+    await armed(['/s'], ['/u'])
     focus.dispatchEvent(new Event('focus'))
     expect(caught).toEqual(['/s', '/t'])
     catchUp.mockRestore()

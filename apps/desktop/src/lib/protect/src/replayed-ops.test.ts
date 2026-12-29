@@ -54,7 +54,7 @@ test('a note renamed onto a deleted note’s name while its lock is still being 
   protection.set(ROOT, DIARY, 'password')
   protection.set(ROOT, PLANS, 'device')
   const going = protection.gone(DIARY, ROOT, 'trash-1')
-  for (let at = 0; at < 20 && !rehomes.length; at++) await new Promise((go) => setTimeout(go, 0))
+  await vi.waitFor(() => expect(rehomes).toHaveLength(1))
   protection.moved(PLANS, DIARY, ROOT)
   rehomes.shift()?.()
   await going

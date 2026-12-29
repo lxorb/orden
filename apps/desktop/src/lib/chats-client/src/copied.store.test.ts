@@ -276,9 +276,9 @@ async function carried(path: string, folder: string, answer: string | null) {
     () => true,
     () => false,
   )
-  for (let turn = 0; turn < 100 && !prompt.open; turn += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  }
+  let over = false
+  void done.then(() => (over = true))
+  await vi.waitFor(() => expect(prompt.open || over).toBe(true), { interval: 1 })
   if (prompt.open) {
     asked = prompt.title
     if (answer === null) prompt.dismiss()

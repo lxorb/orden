@@ -1,5 +1,6 @@
 import { ChangedSince, type Read } from '@orden/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../../test/effects/settle'
 import type { SpaceChange, SpaceNews } from '../../../crate/src/api'
 import { sha256 } from '../../../platform/src/api'
 import { InternalFolder } from './folder'
@@ -216,10 +217,9 @@ async function store(bytes = new MemoryBytes(), foldsCase = false) {
   return folder
 }
 async function idle(mirror: Mirror) {
-  for (let turn = 0; turn < 6; turn += 1) {
-    await new Promise((later) => setTimeout(later, 0))
-    await mirror.settled()
-  }
+  await mirror.settled()
+  await settle()
+  await mirror.settled()
 }
 async function started(folder: InternalFolder, disk = new Disk()) {
   const mirror = new Mirror(folder, disk)

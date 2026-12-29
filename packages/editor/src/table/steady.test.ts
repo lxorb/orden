@@ -84,8 +84,7 @@ test('a redraw while typing gives the cell its focus back without scrolling', as
   const from = focused.length
   const at = view.state.doc.toString().indexOf(' 3 ')
   view.dispatch({ changes: { from: at, to: at + 3, insert: ' 3y' } })
-  for (let round = 0; round < 3; round++) await Promise.resolve()
-  expect(document.activeElement?.textContent).toBe('monx')
+  await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('monx'))
   expect(focused.slice(from)).toEqual([{ preventScroll: true }])
 })
 test('a row made by Enter in the last row takes the focus and scrolls to it', async () => {
@@ -95,8 +94,7 @@ test('a row made by Enter in the last row takes the focus and scrolls to it', as
   last.focus()
   const from = focused.length
   last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-  for (let round = 0; round < 3; round++) await Promise.resolve()
-  expect((document.activeElement as HTMLElement | null)?.dataset.row).toBe('2')
+  await vi.waitFor(() => expect((document.activeElement as HTMLElement | null)?.dataset.row).toBe('2'))
   expect(focused.slice(from)).toEqual([{ preventScroll: false }])
 })
 test('a table drawn anew while typing gives the cell its focus back without scrolling', async () => {
@@ -105,9 +103,8 @@ test('a table drawn anew while typing gives the cell its focus back without scro
   type(cell)
   const from = focused.length
   shared.replace(shared.text.toString().replace('# Gym', '# Gym!').replace('end', 'end!'))
-  for (let round = 0; round < 3; round++) await Promise.resolve()
+  await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('monx'))
   expect(view.dom.contains(cell)).toBe(false)
-  expect(document.activeElement?.textContent).toBe('monx')
   expect(focused.slice(from)).toEqual([{ preventScroll: true }])
 })
 test.each([

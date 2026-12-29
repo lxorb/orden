@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 
 const order: string[] = []
 vi.stubGlobal('window', {})
@@ -23,7 +24,7 @@ vi.mock('../../windows/src/api', () => ({
 const { pages } = await import('./pages.svelte')
 test('the first page is asked for only once the window hears where pages get to', async () => {
   const shown = pages.show('a', 'http://127.0.0.1:8765/', { x: 0, y: 0, width: 800, height: 600 })
-  for (let turn = 0; turn < 20; turn += 1) await new Promise<void>((go) => setTimeout(go, 0))
+  await settle()
   expect(order).not.toContain('web_open')
   release()
   await shown

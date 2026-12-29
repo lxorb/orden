@@ -72,11 +72,7 @@ function surface(): PlaneSurface {
   }
 }
 async function until(what: () => boolean, said: string): Promise<void> {
-  for (let tries = 0; tries < 2000; tries++) {
-    if (what()) return
-    await new Promise((resolve) => setTimeout(resolve, 1))
-  }
-  throw new Error(`gave up waiting for ${said}`)
+  await vi.waitFor(() => expect(what(), said).toBe(true), { interval: 1 })
 }
 function carry(socket: Socket, server: Server) {
   for (const message of socket.take()) {
