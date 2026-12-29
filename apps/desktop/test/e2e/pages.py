@@ -100,6 +100,11 @@ def scrolling(page) -> None:
     ck.fingers(page, (ck.middle(page, 0, -150), ck.middle(page, 0, 150)))
     now = ck.still(DRIVE, page)
     DRIVE.check(now["y"] > was["y"] + 200, f"a finger did not scroll the notebook back up: {was} to {now}")
+    page.locator(THUMB).first.click()
+    was = ck.still(DRIVE, page)
+    ck.fingers(page, (ck.middle(page, 0, 50), ck.middle(page)), rest=10)
+    now = ck.still(DRIVE, page)
+    DRIVE.check(was["y"] - now["y"] > 20, f"pages moved a little by a finger did not stay there: {was} to {now}")
     ways = []
     for flicks in (1, 2):
         page.locator(THUMB).first.click()
