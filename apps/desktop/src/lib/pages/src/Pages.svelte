@@ -525,7 +525,6 @@
     return { clientX: one.clientX + x / 2, clientY: one.clientY + y / 2, apart: Math.hypot(x, y) }
   }
   function ontouchstart(event: TouchEvent) {
-    scrolls ??= camera
     const at = between(event)
     pinched = at && !gesture ? { point: pointing.planeAt(at), apart: at.apart, scale: camera.scale } : null
   }
