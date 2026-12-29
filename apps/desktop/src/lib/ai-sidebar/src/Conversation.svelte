@@ -12,6 +12,7 @@
   import { enlarge } from './enlarge'
   import type { ThreadHead, Turn } from '../../ai-providers/src/api'
   import { askingUnder, beside, ordered } from '../../ai-providers/src/api'
+  import { hasChatMenu } from './chat-menu'
   import { asksIn, chat, sourcesFor } from './chat-parts'
   import ChatRow from './ChatRow.svelte'
   import ChatWindow from './ChatWindow.svelte'
@@ -222,7 +223,11 @@
         </p>
       {/if}
       {#if parent}
-        <button class="orden-row is-short up" onclick={() => void chat.openThread(parent.id)}>
+        <button
+          class="orden-row is-short up"
+          {@attach hasChatMenu(parent.id)}
+          onclick={() => void chat.openThread(parent.id)}
+        >
           <span class="orden-row-label">↰ {parent.title || 'Untitled'}</span>
         </button>
       {/if}

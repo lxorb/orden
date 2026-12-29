@@ -36,7 +36,7 @@ export interface Panel extends ReviewPanel {
   newThread(): void
   showThreads(query?: string): void
   rename(name?: string, id?: string): Promise<void>
-  branch(name?: string): void
+  branch(name?: string): Promise<void>
   exportThread(): Promise<void>
   noteFrom(text: string): Promise<void>
   archive(): Promise<void>

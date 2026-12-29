@@ -91,7 +91,7 @@
   function moreMenu(event: MouseEvent) {
     menu.show('chat', event, [
       ...(answered ? [{ label: 'Save as a note', icon: FileDown, run: () => void chat.noteFrom(asNote) }] : []),
-      { label: 'Branch', icon: GitBranch, run: () => chat.branch(undefined, turn.id) },
+      { label: 'Branch', icon: GitBranch, run: () => void chat.branch(undefined, turn.id) },
     ])
   }
   const failed = $derived(turn.parts.some((part) => part.kind === 'notice' && part.code === 'error'))

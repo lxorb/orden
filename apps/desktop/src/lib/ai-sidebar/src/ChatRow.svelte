@@ -10,6 +10,7 @@
   import { region } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { ai, providerBrand, stateOf, type ThreadHead } from '../../ai-providers/src/api'
+  import { hasChatMenu, showChatMenu } from './chat-menu'
   import { chat } from './chat-parts'
   import Mark from './Mark.svelte'
   import { rowName } from './marks'
@@ -21,11 +22,11 @@
     head: ThreadHead
     lit: boolean
     role?: 'option'
-    onmenu?: (event: MouseEvent) => void
+    more?: boolean
     onpoint: () => void
     place: Place
   }
-  const { head, lit, role, onmenu, onpoint, place }: Props = $props()
+  const { head, lit, role, more = false, onpoint, place }: Props = $props()
   const state = $derived(chat.states.get(head.id) ?? stateOf(head))
   const unread = $derived(chat.unread.has(head.id))
   const brand = $derived(providerBrand(ai.provider(head.provider)?.kind, head.model))
@@ -33,7 +34,7 @@
   const archived = $derived(state === 'archived')
 </script>
 
-<li {...place.row} class="item" class:has-menu={!!onmenu} role="presentation">
+<li {...place.row} class="item" role="presentation">
   <button
     class="row"
     class:lit
@@ -47,7 +48,7 @@
     draggable="true"
     ondragstart={(event) => chatDrag.carry(event.dataTransfer, { id: head.id, title: head.title })}
     onclick={() => void chat.openThread(head.id)}
-    oncontextmenu={onmenu}
+    {@attach hasChatMenu(head.id)}
   >
     <span class="main">
       <span class="logo" aria-hidden="true"
@@ -75,8 +76,8 @@
           small
           onpress={() => void chat.archive(head.id, !archived)}
         />
-        {#if onmenu}
-          <Tool label="More" path={MORE} small menu onpress={onmenu} />
+        {#if more}
+          <Tool label="More" path={MORE} small menu onpress={(event: MouseEvent) => showChatMenu(event, head.id)} />
         {/if}
       </span>
     </span>

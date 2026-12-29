@@ -13,9 +13,9 @@ export function listChanges(thread: Thread | null): void {
 export function editMessage(thread: Thread, turn: string, text: string, panel: ReviewPanel): Promise<void> {
   return review.edit(thread, turn, text, panel)
 }
-export function following(thread: Thread): boolean {
+export function following(thread: Pick<Thread, 'id'>): boolean {
   return review.following.has(thread.id)
 }
-export function toggleFollow(thread: Thread): void {
+export function toggleFollow(thread: Pick<Thread, 'id'>): void {
   review.toggleFollow(thread)
 }

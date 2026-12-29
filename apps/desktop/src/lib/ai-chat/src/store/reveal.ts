@@ -7,9 +7,9 @@ export function revealChat(): void {
   if (tab) workspace.activate(tab.id)
   else if (workspace.openOn(workspace.sideOf('ask')) !== 'ask') revealPanel('ask')
 }
-export function chatToTab(): void {
-  const head = chat.head
-  workspace.openChat(head?.kept ? head.id : undefined, head?.kept ? head.title || 'Untitled' : undefined)
+const openHead = () => (chat.head?.kept ? chat.head : undefined)
+export function chatToTab(head: { id: string; title: string } | undefined = openHead()): void {
+  workspace.openChat(head?.id, head && (head.title || 'Untitled'))
   const side = workspace.sideOf('ask')
   if (workspace.openOn(side) === 'ask') workspace.closePanel(side)
 }

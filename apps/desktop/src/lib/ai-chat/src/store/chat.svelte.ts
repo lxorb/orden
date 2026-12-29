@@ -344,6 +344,7 @@ class Chat implements Panel {
     this.live.set(thread.id, isHere(thread))
     if (open) {
       this.listing = false
+      agentMarks.open = null
       this.show(thread)
     }
     this.list.again()
@@ -995,8 +996,8 @@ class Chat implements Panel {
     thread.title = named.trim()
     unawaited(this.changedHead(thread))
   }
-  branch(name?: string, from?: string): void {
-    const thread = this.open
+  async branch(name?: string, from?: string, id = this.open?.id): Promise<void> {
+    const thread = await this.held(id)
     const last = from ? thread?.turns.find((one) => one.id === from) : thread?.turns.at(-1)
     if (!thread || !last || (this.answers(thread) && last === thread.turns.at(-1))) return
     this.adopt(branchThread(thread, last.id, name ?? thread.title), true)
@@ -1016,13 +1017,12 @@ class Chat implements Panel {
     }
     return this.live.get(id) ?? null
   }
-  async exportThread(): Promise<void> {
-    const thread = this.open
+  async exportThread(id = this.open?.id): Promise<void> {
+    const thread = await this.held(id)
     if (!thread?.turns.length) return
-    await this.noteFrom(threadMarkdown(thread, 'Untitled'))
+    await this.noteFrom(threadMarkdown(thread, 'Untitled'), thread)
   }
-  async noteFrom(text: string): Promise<void> {
-    const thread = this.open
+  async noteFrom(text: string, thread = this.open): Promise<void> {
     if (!thread) return
     const root = spaceOfThread(thread)?.root
     const path = root ? await workspace.noteFrom(text, root) : null
@@ -1031,6 +1031,7 @@ class Chat implements Panel {
       return
     }
     const why = root ? 'you can only read this space' : 'no such space'
+    if (thread !== this.open) await this.openThread(thread.id)
     this.line(thread, `Save as a note: ${why}`)
   }
   async archive(id = this.open?.id, on = true): Promise<void> {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hasChatMenu } from './chat-menu'
   import { chat } from './chat-parts'
   import StateMark from './StateMark.svelte'
 
@@ -18,7 +19,7 @@
   <ul class="spawned">
     {#each shown as one (one.id)}
       <li>
-        <button class="orden-row is-short" onclick={() => void chat.openThread(one.id)}>
+        <button class="orden-row is-short" {@attach hasChatMenu(one.id)} onclick={() => void chat.openThread(one.id)}>
           <span class="orden-row-label">{one.title || 'Untitled'}</span>
           {#if chat.states.get(one.id) === 'needs-input'}<StateMark state="needs-input" />
           {:else if chat.states.get(one.id) === 'running'}<span class="dot"></span>{:else}<span class="orden-row-meta"

@@ -1,17 +1,11 @@
 <script lang="ts">
   import { sought } from '@orden/markdown/words'
-  import Archive from 'lucide/dist/esm/icons/archive.mjs'
-  import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
-  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
-  import Pin from 'lucide/dist/esm/icons/pin.mjs'
-  import PinOff from 'lucide/dist/esm/icons/pin-off.mjs'
-  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { deletesTyped } from './typed-delete'
   import { untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { agentMarks } from '../../workspace/src/api'
   import { Lit } from '../../ui-controls/src/api'
-  import { menu, scrollbar, Unloaded, viewport } from '../../ui-kit/src/api'
+  import { scrollbar, Unloaded, viewport } from '../../ui-kit/src/api'
   import { fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -67,22 +61,6 @@
   $effect(() => {
     if (!rail && !untrack(() => quiet)) requestAnimationFrame(() => field?.focus())
   })
-  function rowMenu(event: MouseEvent, one: ThreadHead) {
-    menu.show('chat', event, [
-      { label: 'Rename', icon: Pencil, asks: true, run: () => void chat.rename(undefined, one.id) },
-      {
-        label: one.pinned ? 'Unpin' : 'Pin',
-        icon: one.pinned ? PinOff : Pin,
-        run: () => void chat.pin(one.id, !one.pinned),
-      },
-      {
-        label: one.archived ? 'Unarchive' : 'Archive',
-        icon: one.archived ? ArchiveRestore : Archive,
-        run: () => void chat.archive(one.id, !one.archived),
-      },
-      { label: 'Delete', icon: Trash2, danger: true, run: () => void chat.remove(one.id) },
-    ])
-  }
   function onKey(event: KeyboardEvent) {
     const one = lit.row
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -106,14 +84,7 @@
 </script>
 
 {#snippet chatRow(one: ThreadHead, index: number, place: Place)}
-  <ChatRow
-    {place}
-    head={one}
-    lit={index === lit.at}
-    role="option"
-    onpoint={() => lit.set(index)}
-    onmenu={(event: MouseEvent) => rowMenu(event, one)}
-  />
+  <ChatRow {place} head={one} lit={index === lit.at} role="option" more onpoint={() => lit.set(index)} />
 {/snippet}
 
 <div class="threads" data-rows={viewport.touch ? undefined : 'input'} in:fly={rise(rail ? 0 : -6)}>

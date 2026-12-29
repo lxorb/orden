@@ -3,23 +3,17 @@
 </script>
 
 <script lang="ts">
-  import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
-  import Archive from 'lucide/dist/esm/icons/archive.mjs'
-  import Bell from 'lucide/dist/esm/icons/bell.mjs'
-  import FileDown from 'lucide/dist/esm/icons/file-down.mjs'
-  import GitBranch from 'lucide/dist/esm/icons/git-branch.mjs'
-  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
-  import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { onMount, untrack } from 'svelte'
-  import { carriesFiles, dropOver, filesCarried, isTreeDrag, menu, Unloaded } from '../../ui-kit/src/api'
+  import { carriesFiles, dropOver, filesCarried, isTreeDrag, Unloaded } from '../../ui-kit/src/api'
   import { fly } from '../../platform/src/api'
   import { hearAgain, shortcuts } from '../../shortcuts/src/api'
   import { ai } from '../../ai-providers/src/api'
   import { agentMarks, type Tab, workspace } from '../../workspace/src/api'
   import { agentSession } from '../../surfaces/src/api'
-  import { following, toggleFollow, chat, side, railOpen, crateAnswers } from './chat-parts'
+  import { chat, side, railOpen, crateAnswers } from './chat-parts'
   import { answerByKeys } from './review/asked-keys'
-  import { rememberRail, chatToTab } from './chat-parts'
+  import { rememberRail } from './chat-parts'
+  import { hasChatMenu, showChatMenu } from './chat-menu'
   import Composer from './Composer.svelte'
   import Conversation from './Conversation.svelte'
   import QuickQuestion from './QuickQuestion.svelte'
@@ -88,18 +82,6 @@
   function toggleRail() {
     railed = !railed
     rememberRail(railed)
-  }
-  function titleMenu(event: MouseEvent) {
-    const thread = chat.thread
-    menu.show('chat', event, [
-      { label: 'Rename', icon: Pencil, asks: true, run: () => void chat.rename() },
-      ...(thread ? [{ label: 'Follow', icon: Bell, checked: following(thread), run: () => toggleFollow(thread) }] : []),
-      { label: 'Branch', icon: GitBranch, run: () => chat.branch() },
-      { label: 'Save as a note', icon: FileDown, run: () => void chat.exportThread() },
-      ...(wide ? [] : [{ label: 'Open in new tab', icon: AppWindow, run: chatToTab }]),
-      { label: 'Archive', icon: Archive, run: () => void chat.archive() },
-      { label: 'Delete', icon: Trash2, danger: true, run: () => void chat.remove() },
-    ])
   }
   function answerKeys(event: KeyboardEvent) {
     const view = event.target instanceof Element ? event.target.closest('[data-chat-view]') : null
@@ -201,7 +183,12 @@
             {@render glyph('Back', 'Back', () => chat.newThread(), BACK)}
           {/if}
           {#if head?.kept && !listing && session === null}
-            <button class="orden-glyph is-worded title" onclick={titleMenu} aria-haspopup="menu">
+            <button
+              class="orden-glyph is-worded title"
+              {@attach hasChatMenu(head.id)}
+              onclick={(event) => showChatMenu(event, head.id)}
+              aria-haspopup="menu"
+            >
               <span class="orden-one-line">{head.title || 'Untitled'}</span>
               <Mark path={CARET} />
             </button>

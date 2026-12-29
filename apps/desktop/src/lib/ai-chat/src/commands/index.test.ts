@@ -47,7 +47,10 @@ function fakePanel(thread: Thread) {
       log('rename')(...args)
       return Promise.resolve()
     },
-    branch: log('branch'),
+    branch: (name?: string) => {
+      log('branch')(name)
+      return Promise.resolve()
+    },
     exportThread: () => Promise.resolve(),
     noteFrom: (text: string) => {
       log('noteFrom')(text)
