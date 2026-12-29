@@ -25,7 +25,7 @@ fn attaching() -> Ask {
     });
     ("Target.setAutoAttach", asked)
 }
-fn bindings() -> [Ask; 7] {
+fn bindings() -> Vec<Ask> {
     [
         crate::web_opens::BINDING,
         crate::web_swipe::BINDING,
@@ -34,13 +34,17 @@ fn bindings() -> [Ask; 7] {
         crate::web_pass::BINDING,
         crate::web_typed::BINDING,
         crate::web_sound::BINDING,
+        #[cfg(target_os = "linux")]
+        crate::page_lift::BINDING,
     ]
+    .into_iter()
     .map(|name| ("Runtime.addBinding", json!({ "name": name, "executionContextName": WORLD })))
+    .collect()
 }
 fn attached<'a>(event: &'a Value, scripts: &str) -> Option<(&'a str, Vec<Ask>)> {
     let session = event["sessionId"].as_str()?;
     if event["targetInfo"]["type"] == "iframe" {
-        let mut asks = Vec::from(bindings());
+        let mut asks = bindings();
         asks.extend([("Page.enable", json!({})), registering(scripts), sounding(), attaching()]);
         asks.push((LET_GO, json!({})));
         return Some((session, asks));
@@ -86,6 +90,10 @@ pub fn asking(view: &Webview, app: &tauri::AppHandle, window: &str) {
                 return crate::web_sound::heard(&page, session, params);
             }
             Some(crate::web_typed::BINDING) => return crate::web_typed::heard(page.label()),
+            #[cfg(target_os = "linux")]
+            Some(crate::page_lift::BINDING) => {
+                return crate::page_lift::heard(page.label(), payload);
+            }
             _ => return,
         };
         heard(&app, &window, &tab, payload);
@@ -105,6 +113,8 @@ pub fn sent(view: &Webview, scripts: &str, go_on: impl FnOnce()) -> Sent {
     for binding in bindings() {
         let _ = called(view, binding);
     }
+    #[cfg(target_os = "linux")]
+    let _ = called(view, (crate::page_lift::ON, json!({ "enabled": true })));
     let ours = enabled && called(view, registering(scripts));
     let frames = following(view, scripts);
     let _ = called(view, (ON_EVERY_PAGE, json!({ "source": crate::web_opens::PAGE_SCRIPT })));
@@ -122,7 +132,7 @@ fn following(view: &Webview, scripts: &str) -> bool {
         "Page.frameNavigated" => {
             crate::web_typed::arrived(telling.label(), session, params);
             crate::web_sound::arrived(&telling, session, params);
-            devtools::tell(&telling, session, bindings().into());
+            devtools::tell(&telling, session, bindings());
         }
         "Target.attachedToTarget" => {
             if let Some((session, asks)) = attached(params, &scripts) {
@@ -130,6 +140,8 @@ fn following(view: &Webview, scripts: &str) -> bool {
                 devtools::tell(&telling, Some(session), asks);
             }
         }
+        #[cfg(target_os = "linux")]
+        "Input.dragIntercepted" => crate::page_lift::began(&telling, &params["data"]),
         "Target.detachedFromTarget" => {
             crate::web_sound::left(&telling, params["sessionId"].as_str().unwrap_or_default());
         }
@@ -192,7 +204,7 @@ mod tests {
         });
         let (session, asks) = attached(&frame, "(function () {})()").expect("a frame");
         assert_eq!(session, "S1");
-        let (bound, rest) = asks.split_at(7);
+        let (bound, rest) = asks.split_at(bindings().len());
         assert_eq!(bound, bindings());
         assert!(bound.iter().all(|(_, params)| params["executionContextName"] == WORLD));
         let script = registering("(function () {})()");

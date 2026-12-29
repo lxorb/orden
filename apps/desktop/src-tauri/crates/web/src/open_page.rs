@@ -19,6 +19,8 @@ pub struct Shown {
     pub cut: crate::web_cut::Given,
     pub drawing: crate::web_drawing::Watching,
     pub sounds: crate::web_sound::Sounds,
+    #[cfg(target_os = "linux")]
+    pub lift: crate::page_lift::Said,
 }
 static PAGES: Mutex<BTreeMap<String, OpenPage>> = Mutex::new(BTreeMap::new());
 pub fn built(label: &str) {

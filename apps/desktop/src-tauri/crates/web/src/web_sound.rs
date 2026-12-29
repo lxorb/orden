@@ -29,6 +29,10 @@ fn changed(view: &Webview, change: impl FnOnce(&mut Sounds)) {
         crate::web_page::sounds(view, playing);
     }
 }
+pub fn frames(view: &Webview) -> Vec<String> {
+    crate::open_page::of(view.label(), |page| page.shown.sounds.tops.keys().cloned().collect())
+        .unwrap_or_default()
+}
 pub fn heard(view: &Webview, session: Option<&str>, called: &Value) {
     let Some(context) = called["executionContextId"].as_i64() else {
         return;

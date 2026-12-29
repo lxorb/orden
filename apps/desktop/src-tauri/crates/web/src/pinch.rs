@@ -41,11 +41,15 @@ fn pinched(wparam: usize, lparam: isize, ctrl_held: bool) -> Option<(f64, (i32, 
 }
 #[cfg(any(target_os = "linux", windows))]
 fn page_ratio(view: &tauri::Webview) -> f64 {
+    measured(view, "devicePixelRatio")
+}
+#[cfg(any(target_os = "linux", windows))]
+pub(crate) fn measured(view: &tauri::Webview, what: &str) -> f64 {
     crate::engine::devtools::call(
         view,
         None,
         "Runtime.evaluate",
-        &json!({ "expression": "devicePixelRatio", "returnByValue": true }),
+        &json!({ "expression": what, "returnByValue": true }),
         PATIENCE,
     )
     .ok()

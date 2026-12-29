@@ -168,6 +168,7 @@ export type PassingPieceIn = { claim: string; write: number; from: number; size:
 export type PastedIn = { kind: string; host?: string | null | undefined }
 export type PathsTakenIn = 'next' | 'refuse'
 export type PdfPageIn = { width: number; height: number; margin: number; landscape: boolean }
+export type PhaseIn = 'over' | 'leave' | 'drop'
 export type PickIn = { source: string; name: string }
 export type PictureFromIn = { 'file': string } | { 'url': string } | { 'held': number }
 export type PlaceKind = 'home' | 'desktop' | 'documents' | 'downloads' | 'pictures' | 'music' | 'videos' | 'spaces' | 'root' | 'disk'
@@ -483,7 +484,7 @@ export interface Commands {
   owner_check: { args: { reason: string }; gives: boolean }
   page_carry: { args: { files: readonly string[]; addresses: readonly string[] }; gives: boolean }
   page_carry_end: { args: {  }; gives: undefined }
-  page_carry_over: { args: { tab: string; phase: string; x: number; y: number }; gives: boolean }
+  page_carry_over: { args: { tab: string; phase: PhaseIn; x: number; y: number }; gives: boolean }
   page_ready: { args: {  }; gives: undefined }
   page_scale_seen: { args: { ratio: number }; gives: undefined }
   pass_stretch: { args: { secret: string; salt: string; m: number; t: number; p: number }; gives: string }

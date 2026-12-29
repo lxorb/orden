@@ -121,25 +121,20 @@ pub async fn page_carry(
 #[tauri::command]
 pub async fn page_carry_end() {
     let carried = CARRYING.held().take();
-    orden_base::lane::off_the_runtime(move || {
-        shown::forget();
-        drop_untaken(carried);
-    })
-    .await;
+    orden_base::lane::off_the_runtime(move || drop_untaken(carried)).await;
 }
-mod shown {
-    use orden_base::Slow;
+pub(crate) mod shown {
     use std::time::Duration;
 
     use serde_json::{json, Value};
+    use tauri::Webview;
 
     use super::Carried;
+    use crate::engine::devtools;
 
     const PATIENCE: Duration = Duration::from_secs(2);
-    static OVER: Slow<Option<String>> = Slow::new(None);
-    pub(super) fn forget() {
-        *OVER.slowly() = None;
-    }
+    const STEP: &str = "Input.dispatchDragEvent";
+    const OUTSIDE: (f64, f64) = (-10.0, -10.0);
     pub(super) fn data_of(carried: &Carried) -> Value {
         let mut items = Vec::new();
         if let Some(text) = &carried.text {
@@ -154,46 +149,41 @@ mod shown {
             carried.files.iter().map(|one| one.to_string_lossy().into_owned()).collect();
         json!({ "items": items, "files": files, "dragOperationsMask": 1 })
     }
-    pub(super) fn steps(was: Option<&str>, tab: &str, phase: &str) -> Vec<&'static str> {
-        let entered = was == Some(tab);
-        match phase {
-            "over" if entered => vec!["dragOver"],
-            "over" => vec!["dragEnter", "dragOver"],
-            "drop" if entered => vec!["dragOver", "drop"],
-            "drop" => vec!["dragEnter", "dragOver", "drop"],
-            "leave" if entered => vec!["dragCancel"],
-            _ => Vec::new(),
+    fn step(kind: &str, (x, y): (f64, f64), data: &Value) -> Value {
+        json!({ "type": kind, "x": x, "y": y, "data": data })
+    }
+    fn everywhere(view: &Webview, kind: &str, data: &Value) {
+        devtools::tell(view, None, vec![(STEP, step(kind, OUTSIDE, data))]);
+        for frame in crate::web_sound::frames(view) {
+            devtools::tell(view, Some(&frame), vec![(STEP, step(kind, OUTSIDE, data))]);
         }
     }
-    pub(super) fn tell(
-        view: &tauri::Webview,
-        tab: &str,
-        carried: &Carried,
-        phase: &str,
-        x: f64,
-        y: f64,
-    ) -> Result<bool, String> {
-        let mut over = OVER.slowly();
-        let steps = steps(over.as_deref(), tab, phase);
-        *over = (phase == "over").then(|| tab.to_string());
-        let data = data_of(carried);
-        for step in &steps {
-            crate::engine::devtools::call(
-                view,
-                None,
-                "Input.dispatchDragEvent",
-                &json!({ "type": step, "x": x, "y": y, "data": data }),
-                PATIENCE,
-            )?;
-        }
-        Ok(steps.contains(&"drop"))
+    pub(crate) fn over(view: &Webview, at: (f64, f64), data: &Value) -> Result<(), String> {
+        devtools::call(view, None, STEP, &step("dragEnter", at, data), PATIENCE).map(drop)
     }
+    pub(crate) fn dropped(view: &Webview, at: (f64, f64), data: &Value) -> Result<(), String> {
+        devtools::call(view, None, STEP, &step("drop", at, data), PATIENCE).map(drop)
+    }
+    pub(crate) fn left(view: &Webview, data: &Value) {
+        everywhere(view, "dragOver", data);
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn ended(view: &Webview, data: &Value) {
+        everywhere(view, "dragCancel", data);
+    }
+}
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    Over,
+    Leave,
+    Drop,
 }
 #[tauri::command]
 pub async fn page_carry_over(
     app: AppHandle,
     tab: String,
-    phase: String,
+    phase: Phase,
     x: f64,
     y: f64,
 ) -> Result<bool, String> {
@@ -201,13 +191,21 @@ pub async fn page_carry_over(
         return Ok(false);
     };
     let view = crate::web_tabs::found(&app, &tab)?;
-    let dropped =
-        orden_base::lane::off_the_runtime(move || shown::tell(&view, &tab, &carried, &phase, x, y))
-            .await?;
-    if dropped {
-        taken();
-    }
-    Ok(dropped)
+    orden_base::lane::off_the_runtime(move || {
+        let data = shown::data_of(&carried);
+        match phase {
+            Phase::Over => shown::over(&view, (x, y), &data)?,
+            Phase::Leave => shown::left(&view, &data),
+            Phase::Drop => {
+                shown::over(&view, (x, y), &data)?;
+                shown::dropped(&view, (x, y), &data)?;
+                taken();
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    })
+    .await
 }
 #[cfg(test)]
 mod tests {
@@ -334,17 +332,6 @@ mod tests {
         std::fs::create_dir_all(root.join("new")).unwrap();
         prune(&root, SystemTime::now());
         assert!(root.join("new").is_dir());
-    }
-    #[test]
-    fn a_page_is_told_the_drag_entered_once_and_its_drop_after_it_moved() {
-        use super::shown::steps;
-        assert_eq!(steps(None, "a", "over"), ["dragEnter", "dragOver"]);
-        assert_eq!(steps(Some("a"), "a", "over"), ["dragOver"]);
-        assert_eq!(steps(Some("b"), "a", "over"), ["dragEnter", "dragOver"]);
-        assert_eq!(steps(Some("a"), "a", "drop"), ["dragOver", "drop"]);
-        assert_eq!(steps(None, "a", "drop"), ["dragEnter", "dragOver", "drop"]);
-        assert_eq!(steps(Some("a"), "a", "leave"), ["dragCancel"]);
-        assert!(steps(None, "a", "leave").is_empty());
     }
     #[test]
     fn a_page_is_handed_the_file_its_words_and_its_address() {

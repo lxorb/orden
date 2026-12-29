@@ -411,6 +411,8 @@ fn opening(place: Option<Place>, url: &str, pass: bool) -> String {
         crate::web_typed::SCRIPT,
         crate::web_sound::SCRIPT,
     ];
+    #[cfg(target_os = "linux")]
+    scripts.push(crate::page_lift::SCRIPT);
     #[cfg(windows)]
     scripts.push(BARS);
     if pass {

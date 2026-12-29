@@ -11,6 +11,8 @@ pub mod open_page;
 pub mod page_carry;
 pub mod page_drag;
 pub mod page_hide;
+#[cfg(target_os = "linux")]
+pub mod page_lift;
 pub mod page_scale;
 pub mod page_style;
 pub mod pinch;
