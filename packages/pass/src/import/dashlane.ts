@@ -1,6 +1,18 @@
 import { yearMonthOf } from '../card'
 import type { Content, IdentityKey } from '../types'
-import { Collector, cardOf, fieldsOf, identityOf, joined, loginOf, noteOf, pick, textOf, type Files } from './build'
+import {
+  Collector,
+  cardOf,
+  fieldsOf,
+  identityOf,
+  joined,
+  loginOf,
+  notCsvOf,
+  noteOf,
+  pick,
+  textOf,
+  type Files,
+} from './build'
 import { csvHeader, csvRecords } from './csv'
 import type { Imported } from './types'
 
@@ -103,7 +115,8 @@ export function parseDashlane(data: string | Files): Imported {
     if (!name.toLowerCase().endsWith('.csv')) continue
     const text = typeof held === 'string' ? held : textOf(held)
     const read = readerFor(csvHeader(text))
-    if (!read) into.skip('Orden does not know this Dashlane file.', typeof data === 'string' ? 'Dashlane' : name)
+    if (!read && typeof data === 'string') throw notCsvOf('Dashlane')
+    if (!read) into.skip('Orden does not know this Dashlane file.', name)
     else
       for (const row of csvRecords(text)) {
         const cell: Cell = (...names) => pick(row, ...names)

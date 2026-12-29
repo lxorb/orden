@@ -125,7 +125,7 @@ function csvFieldsOf(text: string): Field[] {
   })
 }
 function parseBitwardenCsv(text: string): Imported {
-  const read: Parameters<typeof fromCsv>[2] = ({ cell }, into) => {
+  return fromCsv('bitwarden', text, NAME, ({ cell }, into) => {
     const [type, title, note, fields] = [cell('type'), cell('name'), cell('notes'), csvFieldsOf(cell('fields'))]
     const person = { username: cell('login_username'), password: cell('login_password'), totp: cell('login_totp') }
     const urls = cell('login_uri').split(/,|\r?\n/)
@@ -135,6 +135,5 @@ function parseBitwardenCsv(text: string): Imported {
     }
     const around = { pinned: cell('favorite') === '1', folder: cell('folder') }
     into.add(content, around, cell('collections').split(',')[0])
-  }
-  return fromCsv(text, NAME, read, 'login_password')
+  })
 }

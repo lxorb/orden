@@ -10,7 +10,7 @@ import { parseLastPass } from './lastpass'
 import { parseOnePassword } from './onepassword'
 import { parseOrden } from './orden'
 import { parseProton } from './proton'
-import { extensionOf, needsZip, type SourceId } from './sources'
+import { COLUMNS, type CsvSource, extensionOf, hasColumns, needsZip, type SourceId } from './sources'
 import type { Imported } from './types'
 
 export type { Imported } from './types'
@@ -61,27 +61,19 @@ function jsonSource(text: string): SourceId | null {
   if (has('accounts')) return 'onepassword'
   return null
 }
+const DASHLANE = ['username username2 password', 'cc_number', 'account_holder', 'place_of_issue']
 function csvSource(name: string, header: readonly string[]): SourceId | null {
-  const names = new Set(header.map((one) => one.trim().toLowerCase()))
-  const all = (...wanted: string[]): boolean => wanted.every((one) => names.has(one))
-  if (all('folder', 'favorite', 'type', 'name', 'login_uri')) return 'bitwarden'
-  if (all('url', 'username', 'password', 'extra', 'name', 'grouping')) return 'lastpass'
-  if (all('url', 'username', 'password', 'httprealm')) return 'firefox'
-  if (all('group', 'title', 'username', 'password', 'url', 'notes')) return 'keepassxc'
-  if (all('username', 'username2', 'password')) return 'dashlane'
-  if (all('type', 'name', 'url', 'email', 'username', 'password', 'vault')) return 'proton'
-  if (all('title', 'url', 'username', 'password', 'otpauth')) {
-    return names.has('archived') || names.has('favorite') || names.has('tags') ? 'onepassword' : 'safari'
-  }
-  if (all('cc_number') || all('account_holder') || all('place_of_issue')) return 'dashlane'
-  if (all('name', 'url', 'username', 'password') && names.size <= 5) {
+  const has = (columns: string): boolean => hasColumns(header, columns)
+  const told = (Object.keys(COLUMNS) as CsvSource[]).find(
+    (id) => has(COLUMNS[id].needs) && COLUMNS[id].toldBy.some(has),
+  )
+  if (told) return told
+  if (DASHLANE.some(has)) return 'dashlane'
+  if (has(COLUMNS.chrome.needs) && header.length <= 5) {
     const lower = name.toLowerCase()
-    if (lower.includes('edge')) return 'edge'
-    if (lower.includes('brave')) return 'brave'
-    return 'chrome'
+    return (['edge', 'brave'] as const).find((one) => lower.includes(one)) ?? 'chrome'
   }
-  if (csvLooksLike(header)) return 'csv'
-  return null
+  return csvLooksLike(header) ? 'csv' : null
 }
 export function guessSource(name: string, text: string): SourceId | null {
   const extension = extensionOf(name)

@@ -96,6 +96,10 @@ describe('the export of an app without a reader of its own', () => {
   })
 })
 describe('importFile', () => {
+  const foreign = ['', 'just some words\nand more', '{"a":1}', '{\n"a":1}', 'colour,size\nred,4\n', 'colour,size\n']
+  it.each(SOURCES.map((one) => one.id))('%s refuses a file of something else', (id) => {
+    for (const text of foreign) expect(() => importFile(id, 'x', utf8(text)), text).toThrow(/^(This|The|Orden) /)
+  })
   it('reads bytes as UTF-8 without the BOM', () => {
     const bytes = utf8('﻿name,url,username,password,note\nÄ,https://a.com,u,p,\n')
     const result = importFile('chrome', 'x.csv', bytes)

@@ -201,7 +201,7 @@ function addPux(into: Collector, raw: Fields, vault: unknown): void {
 function parse1pif(text: string): Imported {
   const lines = text.split(/\r?\n/).map((line) => line.trim())
   const records = lines.filter((line) => line !== '' && !SEPARATOR.test(line)).map((line) => recordOf(jsonOf(line)))
-  if (records.length === 0) throw new ImportError('This is not a 1Password 1PIF export.')
+  if (!records.some((one) => 'typeName' in one)) throw new ImportError('This is not a 1Password 1PIF export.')
   const folders = records.filter((one) => one.typeName === 'system.folder.Regular')
   const paths = folderPaths(folders, 'uuid', 'title', 'folderUuid')
   const into = new Collector(NAME)
@@ -302,7 +302,7 @@ one-time password,favorite,archived,tags,notes,notesplain,type`.split(/,\n?/),
 )
 function parseOnePasswordCsv(text: string): Imported {
   const flag = (value: string): boolean => ['true', '1', 'yes'].includes(value.toLowerCase())
-  const read: Parameters<typeof fromCsv>[2] = ({ cell, others }, into) => {
+  return fromCsv('onepassword', text, NAME, ({ cell, others }, into) => {
     const content = loginOf({
       title: cell('title', 'name'),
       note: cell('notes', 'notesPlain'),
@@ -314,6 +314,5 @@ function parseOnePasswordCsv(text: string): Imported {
     })
     const [folder] = cell('tags').split(/[,;]/)
     into.add(content, { pinned: flag(cell('favorite')), trashed: flag(cell('archived')), folder })
-  }
-  return fromCsv(text, NAME, read, 'password')
+  })
 }

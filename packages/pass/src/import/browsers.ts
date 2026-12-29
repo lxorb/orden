@@ -1,17 +1,18 @@
 import { fromCsv, loginOf, loginOrNoteOf, urlsIn } from './build'
+import type { CsvSource } from './sources'
 import type { Imported } from './types'
 
-function parseChromium(text: string, app: string): Imported {
-  return fromCsv(text, app, ({ cell }, into) => {
+function parseChromium(source: CsvSource, text: string, app: string): Imported {
+  return fromCsv(source, text, app, ({ cell }, into) => {
     const [title, note, urls] = [cell('name'), cell('note', 'notes'), [cell('url')]]
     into.add(loginOf({ title, note, urls, username: cell('username'), password: cell('password') }))
   })
 }
-export const parseChrome = (text: string): Imported => parseChromium(text, 'Chrome')
-export const parseEdge = (text: string): Imported => parseChromium(text, 'Edge')
-export const parseBrave = (text: string): Imported => parseChromium(text, 'Brave')
+export const parseChrome = (text: string): Imported => parseChromium('chrome', text, 'Chrome')
+export const parseEdge = (text: string): Imported => parseChromium('edge', text, 'Edge')
+export const parseBrave = (text: string): Imported => parseChromium('brave', text, 'Brave')
 export function parseFirefox(text: string): Imported {
-  return fromCsv(text, 'Firefox', ({ cell }, into) => {
+  return fromCsv('firefox', text, 'Firefox', ({ cell }, into) => {
     const action = cell('formActionOrigin')
     const urls = [cell('url'), action === '.' ? '' : action]
     if (/^chrome:\/\//i.test(cell('url'))) return
@@ -20,7 +21,7 @@ export function parseFirefox(text: string): Imported {
   })
 }
 export function parseSafari(text: string): Imported {
-  return fromCsv(text, 'Safari', ({ cell }, into) => {
+  return fromCsv('safari', text, 'Safari', ({ cell }, into) => {
     const login = {
       title: cell('Title'),
       urls: urlsIn(cell('URL', 'Website')),
@@ -33,7 +34,7 @@ export function parseSafari(text: string): Imported {
   })
 }
 export function parseKeePassXC(text: string): Imported {
-  return fromCsv(text, 'KeePassXC', ({ cell }, into) => {
+  return fromCsv('keepassxc', text, 'KeePassXC', ({ cell }, into) => {
     const [, top, ...under] = cell('Group').split('/')
     const trashed = top === 'Recycle Bin'
     const folder = (trashed ? under : [top, ...under]).join('/')

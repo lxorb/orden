@@ -38,9 +38,8 @@ export function csvLooksLike(header: readonly string[]): boolean {
   return columns.password !== undefined || (columns.title !== undefined && columns.note !== undefined)
 }
 export function parseCsv(text: string): Imported {
-  const [head, ...rows] = csvRows(text)
+  const [head = [], ...rows] = csvRows(text)
   const into = new Collector('Imported')
-  if (!head) return into.result()
   if (!csvLooksLike(head)) throw new ImportError('Orden could not tell which column holds the passwords.')
   const columns = columnsOf(head)
   const used = Object.values(columns)

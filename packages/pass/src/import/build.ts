@@ -24,7 +24,8 @@ import type {
   WifiSecurity,
 } from '../types'
 import { hostOf, normalizeUrl } from '../urls'
-import { csvRecords, type CsvRecord } from './csv'
+import { csvHeader, csvRecords, type CsvRecord } from './csv'
+import { COLUMNS, type CsvSource, hasColumns } from './sources'
 import type { Imported, ImportedItem, Skipped } from './types'
 
 export type Files = Record<string, Uint8Array>
@@ -298,18 +299,15 @@ function rowOf(record: CsvRecord): Row {
     others: (known) => cells.filter(([key, value]) => !known.has(key.toLowerCase()) && value !== ''),
   }
 }
+export const notCsvOf = (app: string) => new ImportError(`This is not a ${app} CSV export.`)
 export function fromCsv(
+  source: CsvSource,
   text: string,
   app: string,
   read: (row: Row, into: Collector) => void,
-  ...needed: string[]
 ): Imported {
-  const rows = csvRecords(text)
-  const header = Object.keys(rows[0] ?? {}).map((name) => name.toLowerCase())
-  if (rows.length > 0 && !needed.every((name) => header.includes(name))) {
-    throw new ImportError(`This is not a ${app} CSV export.`)
-  }
+  if (!hasColumns(csvHeader(text), COLUMNS[source].needs)) throw notCsvOf(app)
   const into = new Collector(app)
-  for (const row of rows) read(rowOf(row), into)
+  for (const row of csvRecords(text)) read(rowOf(row), into)
   return into.result()
 }

@@ -33,3 +33,21 @@ const ZIPPED: Partial<Record<SourceId, readonly string[]>> = {
 export function needsZip(source: SourceId, fileName: string): boolean {
   return ZIPPED[source]?.includes(extensionOf(fileName)) ?? false
 }
+export type CsvSource = Exclude<SourceId, 'keepass' | 'dashlane' | 'orden' | 'csv'>
+const BROWSER = { needs: 'name url username password', toldBy: [] }
+export const COLUMNS: Record<CsvSource, { needs: string; toldBy: readonly string[] }> = {
+  bitwarden: { needs: 'login_password', toldBy: ['folder favorite type name login_uri'] },
+  lastpass: { needs: 'url password extra', toldBy: ['username name grouping'] },
+  firefox: { needs: 'url username password', toldBy: ['httprealm'] },
+  keepassxc: { needs: 'group title password', toldBy: ['username url notes'] },
+  proton: { needs: 'name password', toldBy: ['type url email username vault'] },
+  onepassword: { needs: 'password', toldBy: ['otpauth archived', 'otpauth favorite', 'otpauth tags'] },
+  safari: { needs: 'title password', toldBy: ['url username otpauth'] },
+  chrome: BROWSER,
+  edge: BROWSER,
+  brave: BROWSER,
+}
+export function hasColumns(header: readonly string[], columns: string): boolean {
+  const names = header.map((one) => one.toLowerCase())
+  return columns.split(' ').every((one) => names.includes(one))
+}
