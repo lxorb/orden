@@ -131,33 +131,6 @@ async function holdsItsName(env: Env, hash: string, size: number, type: string):
   if (type !== BYTES && object.httpMetadata?.contentType === BYTES) return false
   return (await hashOf(object)) === hash
 }
-const MISNAMED_PAGE = 100
-const MISNAMED_AT_MOST = 1000
-export async function sweepMisnamed(env: Env): Promise<number> {
-  let after = ''
-  let gone = 0
-  for (let read = 0; read < MISNAMED_AT_MOST; read += MISNAMED_PAGE) {
-    const { results } = await env.DB.prepare(
-      `select distinct hash from blobs
-        where type = 'image/svg+xml' and hash > ?
-          and hash in (select hash from blobs where type != 'image/svg+xml')
-        order by hash limit ?`,
-    )
-      .bind(after, MISNAMED_PAGE)
-      .all<{ hash: string }>()
-    for (const { hash } of results) {
-      const object = await env.NOTES.get(blobKey(hash))
-      if (object && (await hashOf(object)) === hash) continue
-      await env.NOTES.delete(blobKey(hash))
-      await env.DB.prepare('delete from blobs where hash = ?').bind(hash).run()
-      gone++
-    }
-    const last = results.at(-1)
-    if (!last || results.length < MISNAMED_PAGE) break
-    after = last.hash
-  }
-  return gone
-}
 export const v2Blobs = new Hono<App>()
 type Writing = { space: Reached | null; owner: string } | { refused: string; status: 400 | 403 | 404 }
 async function writingTo(env: Env, who: Variables['who'], asked: string | undefined): Promise<Writing> {

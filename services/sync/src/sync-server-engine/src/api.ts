@@ -48,7 +48,6 @@ export {
   NO_SUCH_FILE,
   spellsADiagramName,
   storeBlob,
-  sweepMisnamed,
   v2Blobs,
   v2Files,
   WRONG_BYTES,

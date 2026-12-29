@@ -53,7 +53,6 @@ import {
   hubDoor,
   v2Docs,
   v2Spaces,
-  sweepMisnamed,
   v2Blobs,
   v2Files,
   sweepTreeOps,
@@ -367,7 +366,6 @@ const SELDOM: readonly Job[] = [
   sweepLeftovers,
   sweepLeaving,
   finishErasing,
-  sweepMisnamed,
   fillFronts,
 ]
 function scheduled(event: ScheduledEvent, given: Env, context: ExecutionContext) {

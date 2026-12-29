@@ -1679,7 +1679,7 @@
   "services/sync/test/sync.test.ts": 1,
   "services/sync/test/sync2-account.ts": 3,
   "services/sync/test/sync2-admin.test.ts": 1,
-  "services/sync/test/sync2-files.test.ts": 2,
+  "services/sync/test/sync2-files.test.ts": 1,
   "services/sync/test/sync2-kind.test.ts": 1,
   "services/sync/test/sync2-mend.test.ts": 2,
   "services/sync/test/sync2-migrate.test.ts": 2,

@@ -311,28 +311,6 @@ describe('a copy kept under a hash it is not the bytes of', () => {
     expect((await upload(data, 'audio/webm')).status).toBe(201)
     expect((await env.NOTES.get(`blobs/${hash}`))?.httpMetadata?.contentType).toBe('image/png')
   })
-  test('kept before this, is taken away by the nightly sweep, rows and all', async () => {
-    const data = bytes(5000, 14)
-    const hash = await hashOf(data)
-    await plant(hash)
-    const mine = (await call(env, '/v1/me', { token })).json.user.id
-    env.db
-      .prepare(
-        "insert into blobs (hash, user_id, size, type, created_at) values (?, ?, 5000, 'application/octet-stream', 1)",
-      )
-      .run(hash, mine)
-    const diagram = 'a'.repeat(64)
-    await plant(diagram)
-    const { sweepMisnamed } = await import('../src/sync-server-engine/src/sync2/files')
-    expect(await sweepMisnamed(env)).toBe(1)
-    expect(await env.NOTES.get(`blobs/${hash}`)).toBeNull()
-    expect(env.db.prepare('select count(*) as many from blobs where hash = ?').get(hash)).toEqual({
-      many: 0,
-    })
-    expect(await env.NOTES.get(`blobs/${diagram}`)).not.toBeNull()
-    expect((await upload(data)).status).toBe(201)
-    expect((await env.NOTES.get(`blobs/${hash}`))?.size).toBe(5000)
-  })
 })
 describe('the quota', () => {
   function shortBy(bytes: number) {
