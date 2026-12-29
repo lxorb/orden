@@ -1,5 +1,6 @@
 pub type Switch = (String, Option<String>);
-pub const DISABLED_FEATURES: [&str; 4] = [
+pub const DISABLED_FEATURES: [&str; 5] = [
+    "AdTagging",
     "TouchpadOverscrollHistoryNavigation",
     "HideCursorWhileTyping",
     "OmniboxOnDeviceHeadProviderIncognito",
