@@ -244,7 +244,7 @@ export function notice(key: string, text: string, options: { name?: IconName; pa
   }
   box.replaceChildren(
     icon(options.name ?? 'info'),
-    h('span', { class: 'cut', title: text }, text),
+    h('span', { class: 'cut', 'data-tip': text }, text),
     h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Dismiss', onclick: gone }, icon('cross')),
   )
   if (options.part !== undefined) box.append(h('i', { class: 'part', style: `scale: ${options.part} 1` }))

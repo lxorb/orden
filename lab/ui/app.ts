@@ -262,7 +262,19 @@ function pageMenu(id: PageId, said: Extract<HostEvent, { on: 'menu' }>['menu']) 
   menu(items.filter((one): one is Item => !!one), { x: slot.x + said.x, y: slot.y + said.y })
 }
 
-const WANTS: Record<string, string> = { geolocation: 'your location', media: 'your camera or microphone', notifications: 'to show notifications', clipboard: 'your clipboard' }
+const WANTS: [RegExp, string][] = [
+  [/video.*audio|audio.*video/, 'your camera and microphone'],
+  [/video/, 'your camera'],
+  [/audio/, 'your microphone'],
+  [/media/, 'your camera or microphone'],
+  [/location/, 'your location'],
+  [/notification/, 'to show notifications'],
+  [/clipboard/, 'your clipboard'],
+  [/storage/, 'to keep its data on this computer'],
+  [/midi/, 'your music devices'],
+  [/display|capture/, 'to see your screen'],
+]
+const wantsOf = (wants: string) => WANTS.find(([one]) => one.test(wants))?.[1] ?? 'more than a page may do by itself'
 const asks: Extract<HostEvent, { on: 'ask' }>[] = []
 function nextAsk() {
   const [one] = asks
@@ -270,7 +282,7 @@ function nextAsk() {
   const { what } = one
   const from = tabOf(state, one.id)?.title ?? 'A page'
   dialog({
-    title: what.kind === 'permission' ? `${what.origin} asks for ${WANTS[what.wants] ?? what.wants}` : what.kind === 'leave' ? 'Leave this page?' : from,
+    title: what.kind === 'permission' ? `${what.origin.replace(/^https?:\/\/|\/$/g, '')} asks for ${wantsOf(what.wants)}` : what.kind === 'leave' ? 'Leave this page?' : from,
     text: what.kind === 'permission' ? undefined : what.text || (what.kind === 'leave' ? 'What you entered may be lost.' : undefined),
     value: what.kind === 'prompt' ? what.value : undefined,
     yes: { alert: 'OK', confirm: 'OK', prompt: 'OK', leave: 'Leave', permission: 'Allow' }[what.kind],

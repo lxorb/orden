@@ -38,6 +38,7 @@ runs:
       run: |
         New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE | Out-Null
         Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE DisablePrivacyExperience 1 -Type DWord
+        netsh advfirewall set allprofiles settings inboundusernotification disable
         Stop-Process -Name WWAHost, UserOOBEBroker, WebExperienceHostApp -Force -ErrorAction SilentlyContinue
         exit 0
     - if: runner.os == 'Windows'

@@ -1,0 +1,95 @@
+name: web-lab-system
+on:
+  push:
+    branches: [web-lab-d]
+    paths: ['lab/shells/system/**', 'lab/ui/**', 'lab/check/**', '.github/workflows/web-lab-system.yml']
+permissions:
+  contents: read
+concurrency:
+  group: web-lab-system-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, zip: windows-x64 }
+          - { os: windows-11-arm, zip: windows-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Interface
+        working-directory: lab
+        run: npm ci && node ui/build.mjs system && node shells/system/proof/build.mjs
+      - uses: actions/cache@v4
+        with:
+          path: lab/shells/system/windows/target
+          key: lab-system-${{ matrix.os }}-${{ hashFiles('lab/shells/system/windows/Cargo.toml') }}
+      - name: Shell
+        working-directory: lab/shells/system/windows
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release
+      - name: Put together
+        id: pack
+        run: |
+          mkdir -p out/web-lab-system
+          cp lab/shells/system/windows/target/release/web-lab-system.exe out/web-lab-system/
+          cp -r lab/shells/system/dist/ui out/web-lab-system/ui
+          cp -r out/web-lab-system out/zip
+          mv out/zip/web-lab-system.exe "out/zip/System web view.exe"
+          cp "lab/shells/system/windows/Measure frames.cmd" out/zip/
+          du -sh out/web-lab-system out/web-lab-system/web-lab-system.exe out/web-lab-system/ui/*
+          tar -czf packed.tgz --exclude=samples out/web-lab-system
+          echo "mb=$(du -m packed.tgz | cut -f1)" >> "$GITHUB_OUTPUT"
+      - name: Proof
+        timeout-minutes: 5
+        env:
+          LAB_START: proof/index.html
+          LAB_ARGS: --autoplay-policy=no-user-gesture-required
+        run: |
+          export LAB_DATA="$(cygpath -w "$PWD/proof")"
+          taskkill //F //IM WWAHost.exe //IM CloudExperienceHost.exe //IM UserOOBEBroker.exe || true
+          sleep 12
+          taskkill //F //IM StartMenuExperienceHost.exe //IM ShellExperienceHost.exe || true
+          sleep 2
+          out/web-lab-system/web-lab-system.exe &
+          for i in $(seq 1 150); do [ -f proof/result.json ] && break; sleep 1; done
+          cat proof/result.json || { cat proof/log.txt; exit 1; }
+      - name: Measure
+        if: always()
+        timeout-minutes: 2
+        run: |
+          export LAB_DATA="$(cygpath -w "$PWD/proof")"
+          LAB_START='proof/index.html?motion' "out/zip/System web view.exe" &
+          for i in $(seq 1 60); do [ -f proof/motion.png ] && break; sleep 1; done
+          sleep 1
+          taskkill //F //IM "System web view.exe" || true
+      - uses: ./lab/check
+        if: always()
+        timeout-minutes: 8
+        with:
+          name: system-${{ matrix.os }}
+          command: ../out/web-lab-system/web-lab-system.exe
+          size: ${{ steps.pack.outputs.mb }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: system-web-view-${{ matrix.zip }}
+          path: out/zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-${{ matrix.os }}
+          path: |
+            proof/*.json
+            proof/*.png
+            proof/log.txt
