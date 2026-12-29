@@ -1,5 +1,5 @@
 import { type Assigned, isLevel, type Lesson, type Level, levelIn, priorityAsk, type Said } from '@orden/chats/priority'
-import { forget, isNumber, isRecord, isString, Kept, parsed, stored } from '../../platform/src/api'
+import { isNumber, isRecord, isString, Kept, parsed, stored } from '../../platform/src/api'
 import { KeptByAccount } from './kept-by-account'
 
 const KEY = 'orden:chat-priorities'
@@ -56,10 +56,6 @@ export class Priorities {
   private readonly turnedOn = new Kept(KEY, wasOn, {
     form: { read: parsed, text: (on) => written(on, prioritiesOf(stored(KEY))) },
   })
-  constructor() {
-    if (stored(`${KEY}-on`) === true) this.turnedOn.change(() => true)
-    forget(`${KEY}-on`)
-  }
   get on(): boolean {
     return this.turnedOn.value
   }

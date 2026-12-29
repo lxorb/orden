@@ -1,5 +1,5 @@
 import { account } from '../../accounts/src/api'
-import { forget, isRecord, Kept, type KeyWith, parsed, stored, without } from '../../platform/src/api'
+import { isRecord, Kept, type KeyWith, parsed, without } from '../../platform/src/api'
 
 export class KeptByAccount<T> {
   private readonly here: Kept<T | null>
@@ -15,15 +15,6 @@ export class KeptByAccount<T> {
         Object.entries(isRecord(saved) ? saved : {}).map(([who, one]) => [who, read(one) ?? this.first]),
       ),
     )
-    const saved = stored(key)
-    if (isRecord(saved) && isRecord(saved.by)) {
-      const { by } = saved
-      this.away.change((all) => ({
-        ...Object.fromEntries(Object.entries(by).map(([who, one]) => [who, read(one) ?? this.first])),
-        ...all,
-      }))
-      forget(key)
-    }
     this.here = new Kept(key, (one) => (one === null ? null : read(one)), { form: { read: parsed, text } })
     account.forgetWithSession((how, user, here) => {
       const one = here ? this.here.now : null

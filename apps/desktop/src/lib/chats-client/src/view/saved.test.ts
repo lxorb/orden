@@ -65,12 +65,3 @@ test('a window still on the account that left neither shows nor changes what the
   expect(JSON.parse(held.get(KEY) ?? 'null')).toEqual([one('Of Ben', 2)])
   expect(JSON.parse(held.get(`${KEY}:away`) ?? 'null')).toEqual({ ada: [one('Late', 3), one('Of Ada', 1)] })
 })
-test('the lists by account that builds of unstable wrote are given to their accounts (lxorb/orden-issues#2594)', async () => {
-  held.set(KEY, JSON.stringify({ by: { ada: [one('Of Ada', 1)], ben: [one('Of Ben', 2)] } }))
-  const { account, signIn, lines } = await started()
-  signIn('ada')
-  expect(lines()).toEqual(['Of Ada'])
-  await account.signOut('expired')
-  signIn('ben')
-  expect(lines()).toEqual(['Of Ben'])
-})

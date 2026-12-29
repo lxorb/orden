@@ -11,7 +11,7 @@ import { type Prepared, prepared } from './prepare'
 import { store } from './source.svelte'
 
 const hashOf = async (file: Blob) => sha256(await file.arrayBuffer())
-export async function described(ready: Prepared): Promise<Pick<HeldFile, 'ref' | 'blob' | 'preview'>> {
+async function described(ready: Prepared): Promise<Pick<HeldFile, 'ref' | 'blob' | 'preview'>> {
   const { blob, preview } = ready
   const ref: FileRef = {
     hash: await hashOf(blob),

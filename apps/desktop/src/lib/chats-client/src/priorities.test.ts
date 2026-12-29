@@ -86,10 +86,4 @@ describe('chat priorities', () => {
     again.setOn(true)
     expect(kept()).toMatchObject({ on: true, lessons })
   })
-  test('the switch that builds of unstable kept apart is taken over once (lxorb/orden-issues#2594)', () => {
-    localStorage.setItem('orden:chat-priorities-on', 'true')
-    expect(new Priorities().on).toBe(true)
-    new Priorities().setOn(false)
-    expect(new Priorities().on).toBe(false)
-  })
 })

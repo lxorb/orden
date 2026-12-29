@@ -15,7 +15,6 @@ import {
   loadChatsPanel,
   loadChatTab,
   loadKept,
-  takeOldShares,
   wakeChats,
 } from './lib/chats-client/src/api'
 import { hub } from './lib/hub/src/api'
@@ -34,7 +33,7 @@ async function load() {
     loadBlocked(),
     chatsOnAccount(),
     loadKept(),
-    takeOldShares().then(wakeChats),
+    wakeChats(),
   ])
   const writes = (space: string) => account.spaces.some((one) => one.id === space && one.role !== 'read')
   hostChats(

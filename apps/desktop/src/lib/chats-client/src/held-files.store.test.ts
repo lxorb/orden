@@ -285,37 +285,3 @@ test('a voice message the page died with is a file of its draft at the next star
   expect(await found('d4')).toEqual([1, 'one two '])
   expect(await found('d3')).toEqual([0, undefined])
 })
-test('shares an earlier version left on the phone go out once with their files, each as its own account, and stay where they were when they cannot be read', async () => {
-  const { takeOldShares } = await import('./api')
-  const held = async () => (await indexedDB.databases()).some((one) => one.name === 'orden-chat-shares')
-  const file = { name: 'a.txt', type: 'text/plain', bytes: new Uint8Array([1]) }
-  const share = (at: number, account: string, files: unknown) => ({
-    id: `01JZ000000000000000000000${String(at)}`,
-    account,
-    chat: CHAT,
-    body: account,
-    files,
-  })
-  const left = async (...shares: object[]) => {
-    const opening = indexedDB.open('orden-chat-shares', 1)
-    opening.onupgradeneeded = () => {
-      const parcels = opening.result.createObjectStore('parcels', { keyPath: 'id' })
-      for (const one of shares) parcels.add(one)
-    }
-    await new Promise((done) => (opening.onsuccess = done))
-    opening.result.close()
-  }
-  await takeOldShares()
-  expect(await held()).toBe(false)
-  await left(share(1, 'ana', [file]), share(2, 'bo', null))
-  await takeOldShares()
-  expect(await held()).toBe(true)
-  indexedDB.deleteDatabase('orden-chat-shares')
-  await left(share(1, 'ana', [file]), share(2, 'bo', []))
-  await takeOldShares()
-  await vi.waitFor(async () => expect(await held()).toBe(false))
-  await begun()
-  await vi.waitFor(() => expect(server.sent).toHaveLength(1))
-  expect(server.sent).toMatchObject([{ body: 'ana', files: [{ name: 'a.txt', size: 1 }] }])
-  expect(server.up).toHaveLength(1)
-})
