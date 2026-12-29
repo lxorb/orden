@@ -402,7 +402,7 @@
   const overPicked = $derived.by(() => {
     const box = caught ?? pickedBox(canvas, pickedThings)
     if (!box || gesture || (store.editing !== null && store.editing !== lone?.id) || !writable) return null
-    return barOver(camera, { width, height }, box, lone ? leanOf(lone) : undefined)
+    return barOver(camera, { width, height }, store.asWritten(box), lone ? leanOf(lone) : undefined)
   })
   const pickedColour = $derived.by(() => {
     const card = cards.find((one) => store.isPicked(one.id))

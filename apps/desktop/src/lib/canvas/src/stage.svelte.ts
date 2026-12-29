@@ -1,5 +1,5 @@
 import { untrack } from 'svelte'
-import { type Camera, intoSight, screenPoint } from '../../camera/src/api'
+import { type Camera, graphPoint, intoSight, screenPoint } from '../../camera/src/api'
 import { rooms } from '../../collab/src/api'
 import { views } from '../../panes/src/api'
 import { type Box, type Palette, readPalette } from '../../plane/src/api'
@@ -103,7 +103,8 @@ export class Stage {
         if (viewport.touch) store.comesNear?.(node)
         const caret = store.camera === was ? caretIn(on) : null
         if (!caret) return
-        const under = barOver(was, size, node).below ? UNDER_WORDS : BAR_ROOM
+        store.foot = graphPoint(was, size.width, size.height, caret.left, caret.bottom).y
+        const under = barOver(was, size, store.asWritten(node)).below ? UNDER_WORDS : BAR_ROOM
         const x = intoSight(caret.left, caret.right, size.width, CARD_MARGIN)
         const y = intoSight(caret.top, caret.bottom + under, room + CARD_MARGIN, CARD_MARGIN)
         if (x || y) store.pan(-x, -y)

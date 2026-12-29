@@ -637,7 +637,7 @@
   const overPicked = $derived.by(() => {
     const box = pickedSpan
     if (!box || gesture || (store.editing !== null && store.editing !== lone?.id) || !store.picked.length) return null
-    return barOver(camera, { width, height }, box, lone ? leanOf(lone) : undefined)
+    return barOver(camera, { width, height }, store.asWritten(box), lone ? leanOf(lone) : undefined)
   })
   function overOf(found: Hit): Over {
     if (found.handle) return found.handle

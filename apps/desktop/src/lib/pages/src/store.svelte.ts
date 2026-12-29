@@ -101,7 +101,10 @@ export class PagesStore extends CanvasStore {
     return columnHeight(this.pages)
   }
   private readonly reach = $derived.by(() =>
-    this.canvas.nodes.reduce((most, node) => (isPage(node) ? most : Math.max(most, node.y + node.height)), 0),
+    this.canvas.nodes.reduce(
+      (most, node) => (isPage(node) ? most : Math.max(most, node.y + node.height)),
+      this.foot ?? 0,
+    ),
   )
   get widest(): number {
     return this.pages.reduce((most, page) => Math.max(most, page.width), 0)

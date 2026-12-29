@@ -46,8 +46,13 @@ export class CanvasStore {
     const was = this.#editing
     if (next === was) return
     this.caret = null
+    this.foot = null
     this.#editing = next
     if (was !== null) this.left(was)
+  }
+  foot = $state<number | null>(null)
+  asWritten(box: Box): Box {
+    return { ...box, height: Math.max(box.height, (this.foot ?? box.y) - box.y) }
   }
   wordsSize: ((node: TextNode) => WordsSize) | null = null
   size: { readonly width: number; readonly height: number } | null = null
