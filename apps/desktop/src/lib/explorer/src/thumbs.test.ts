@@ -18,9 +18,11 @@ function held() {
     return new Promise((done) => waiting.set(path, () => done({ bytes: new Uint8Array([1]), cut: false })))
   }
   const thumbs = new Thumbs(read, (name) => Promise.resolve(`small:${name}`))
-  const answer = async (path: string) => {
-    waiting.get(path)?.()
-    waiting.delete(path)
+  const answer = async (...paths: string[]) => {
+    for (const path of paths) {
+      waiting.get(path)?.()
+      waiting.delete(path)
+    }
     await settle()
   }
   return { thumbs, asked, answer }
@@ -59,10 +61,7 @@ test('only so many small pictures are kept, never those still drawn', async () =
   const { thumbs, asked, answer } = held()
   for (let from = 0; from < 1000; from += 50) {
     thumbs.want('/f', pictures(from, from + 50))
-    while (asked.length > 0) {
-      const one = asked.shift()
-      if (one) await answer(one)
-    }
+    while (asked.length > 0) await answer(...asked.splice(0))
   }
   expect(thumbs.shown.size).toBeLessThanOrEqual(400)
   for (const one of pictures(950, 1000)) expect(thumbs.shown.has(one.path)).toBe(true)

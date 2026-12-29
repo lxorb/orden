@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { settle } from '../../../../test/effects/settle'
+import { elapse, settle } from '../../../../test/effects/settle'
 import { disk, machine } from '../../../../test/machine'
 import { withLook } from '../../../../test/look'
 
@@ -172,18 +172,24 @@ test('typed words go into their file and not into the session too, unless the fi
   await workspace.open(path)
   const note = workspace.active!.note
   const put = vi.spyOn(localStorage, 'setItem')
-  const slow = performance.now() + 1_500
-  held.gate = vi.waitFor(() => expect(performance.now()).toBeGreaterThan(slow), { timeout: 3000 })
+  vi.useFakeTimers()
+  let answer: () => void = () => undefined
+  held.gate = new Promise((go) => (answer = go))
   held.stopOn = 'write_note'
   note.replace('ANSWERED\n', true)
-  await vi.waitFor(() => expect(disk.files.get(path)).toBe('ANSWERED\n'), { timeout: 3000 })
+  await elapse(1500)
+  answer()
+  await elapse(1500)
+  expect(disk.files.get(path)).toBe('ANSWERED\n')
   expect(put.mock.calls.filter(([, text]) => text.includes('ANSWERED'))).toEqual([])
   held.gate = new Promise(() => undefined)
   held.stuck = path
   note.replace('UNANSWERED\n', true)
-  await vi.waitFor(() => expect(session()).toContain('UNANSWERED'), { timeout: 4000 })
+  await elapse(4000)
+  expect(session()).toContain('UNANSWERED')
   held.stuck = null
-}, 10_000)
+  vi.useRealTimers()
+})
 describe('a persist while the session is coming back', () => {
   test('changes nothing before the session is read', async () => {
     freshRound()

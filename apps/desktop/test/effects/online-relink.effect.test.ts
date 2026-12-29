@@ -221,7 +221,8 @@ async function live() {
   const tab = workspace.openUnsaved('terminal', '{"v":1,"machine":"m_1","session":"s_1"}\n', 'Terminal')
   const session = sessionOf(tab)
   void session.attach(place, false)
-  await vi.waitFor(() => expect(session.live).toBe(true), { timeout: 10_000 })
+  for (let turn = 0; turn < 200 && !session.live; turn++) await elapse(50)
+  expect(session.live).toBe(true)
   return session
 }
 const line = (session: Awaited<ReturnType<typeof live>>) => (session.status ? statusLine(session.status) : null)
