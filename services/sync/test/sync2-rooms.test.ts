@@ -276,19 +276,21 @@ describe('a room between its document and the row that names it', () => {
     expect([row(id).version, counted(id)]).toEqual([version + 1, versions + 1])
     expect(await documentSays(id)).toBe(await says(id))
   })
-  const soon = (work: Promise<unknown>) => Promise.race([work, new Promise((done) => setTimeout(done, 30))])
   test('that is asked to save again meanwhile does it after, and the document is never the older one', async () => {
     const asked: Promise<unknown>[] = []
     const { id, device } = await typedThen(() => Promise.resolve())
+    const other = new Device(await made('Other.md', 'one\n'), 'one\n', 'laptop')
+    const closes = (one: string) => rooms.of(one).room.webSocketClose(new FakeSocket() as unknown as WebSocket)
     const put = env.NOTES.put.bind(env.NOTES)
     env.NOTES.put = (async (...sent: Parameters<typeof put>) => {
-      if (!sent[0].startsWith('crdt/')) return await put(...sent)
+      if (sent[0] !== `crdt/${id}`) return await put(...sent)
       env.NOTES.put = put
       device.seq = 2
       await device.push(device.type(8, 'three\n'))
-      const { room } = rooms.of(id)
-      asked.push(room.webSocketClose(new FakeSocket() as unknown as WebSocket))
-      await soon(Promise.all(asked))
+      asked.push(closes(id))
+      await other.push(other.type(4, 'two\n'))
+      await closes(other.id)
+      expect(await says(other.id)).toBe('one\ntwo\n')
       return await put(...sent)
     }) as typeof put
     await rooms.settle()
@@ -306,9 +308,12 @@ describe('a room between its document and the row that names it', () => {
   })
   test('that finds the note purged writes nothing into it, and its document goes with the rest', async () => {
     let purging: Promise<unknown> | undefined
+    const other = await made('Other.md', 'one\n')
+    await call(env, `/v1/notes/${other}`, { method: 'DELETE', token })
+    const purge = (one: string) => call(env, `/v1/trash/notes/${one}`, { method: 'DELETE', token })
     const { id } = await typedThen(async (one) => {
-      purging = call(env, `/v1/trash/notes/${one}`, { method: 'DELETE', token })
-      await soon(purging)
+      purging = purge(one)
+      await purge(other)
       await env.NOTES.put(`crdt/${one}`, 'kept while it was purged')
     }, true)
     await rooms.settle()
