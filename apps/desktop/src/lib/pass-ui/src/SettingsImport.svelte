@@ -15,77 +15,74 @@
   } from '../../pass-sync/src/api'
   import { secret } from './secret'
 
-  let source = $state<SourceId>('proton')
+  interface Step {
+    source: SourceId
+    file?: { name: string; bytes?: Uint8Array }
+    imported?: Imported
+    done?: Awaited<ReturnType<typeof pass.importItems>>
+    wrong?: string
+    busy?: true
+  }
+  let step = $state.raw<Step>({ source: 'proton' })
   let asked = $state(false)
-  let file = $state.raw<{ name: string; bytes: Uint8Array } | null>(null)
   let passphrase = $state('')
-  let imported = $state.raw<Imported | null>(null)
   let into = $state('new')
-  let wrong = $state('')
-  let busy = $state(false)
-  let done = $state.raw<{ added: number; skipped: Imported['skipped'] } | null>(null)
-  const shown = $derived(SOURCES.find((one) => one.id === source))
-  let latest = 0
-  function pick(id: SourceId) {
-    source = id
+  const shown = $derived(SOURCES.find((one) => one.id === step.source))
+  const { file, imported, done, wrong, busy = false } = $derived(step)
+  const sealed = $derived(file?.bytes !== undefined && isSealed(step.source, file.bytes))
+  const ready = $derived(imported?.vaults.reduce((sum, one) => sum + one.items.length, 0) ?? 0)
+  async function goes(from: Step, work: () => Promise<Step>, refusal: string): Promise<boolean> {
+    const mine: Step = { ...from, busy: true }
+    step = mine
+    const next = await work().catch((error: unknown): Step => ({ ...from, wrong: message(error, refusal) }))
+    if (step !== mine) return false
+    step = next
+    return true
+  }
+  function pick(source: SourceId) {
+    step = { source }
     asked = true
-    latest++
     passphrase = ''
-    took(null)
     choose()
   }
-  function took(next: typeof file) {
-    file = next
-    busy = false
-    imported = null
-    done = null
-    wrong = ''
-  }
   function choose() {
-    const accept = SOURCES.find((one) => one.id === source)?.accept.join(',')
+    const accept = shown?.accept.join(',')
     void chooseFiles(accept ? { accept } : {}).then((files) => chosen(files[0]))
   }
-  const sealed = $derived(file !== null && isSealed(source, file.bytes))
-  const ready = $derived(imported?.vaults.reduce((sum, one) => sum + one.items.length, 0) ?? 0)
   async function chosen(picked: File | undefined) {
     if (!picked) return
-    const turn = ++latest
-    const bytes = new Uint8Array(await picked.arrayBuffer())
-    if (turn !== latest) return
-    const guessed = guessSource(picked.name, new TextDecoder().decode(bytes.slice(0, 4096)))
-    if (guessed) source = guessed
-    took({ name: picked.name, bytes })
-    if (!isSealed(source, bytes)) await read()
+    const { name } = picked
+    const { source } = step
+    const opened = await goes(
+      { source, file: { name } },
+      async () => {
+        const bytes = new Uint8Array(await picked.arrayBuffer())
+        const guessed = guessSource(name, new TextDecoder().decode(bytes.slice(0, 4096)))
+        return { source: guessed ?? source, file: { name, bytes } }
+      },
+      'This file could not be read.',
+    )
+    if (opened && !sealed) await read()
   }
   async function read() {
-    const reading = file
-    if (!reading) return
-    busy = true
-    wrong = ''
-    try {
-      const found = await importedFrom(source, reading.name, reading.bytes, passphrase)
-      if (file === reading) imported = found
-    } catch (error) {
-      if (file !== reading) return
-      imported = null
-      wrong = message(error, 'This file could not be read.')
-    } finally {
-      if (file === reading) busy = false
-    }
+    const { source } = step
+    if (!file?.bytes) return
+    const { name, bytes } = file
+    const from = { source, file }
+    await goes(
+      from,
+      async () => ({ ...from, imported: await importedFrom(source, name, bytes, passphrase) }),
+      'This file could not be read.',
+    )
   }
   async function brought() {
-    if (!imported) return
-    busy = true
-    wrong = ''
-    try {
-      done = await pass.importItems(imported, into)
-      imported = null
-      file = null
-    } catch (error) {
-      wrong = message(error, 'The items could not be imported.')
-    } finally {
-      busy = false
-    }
+    const { source } = step
+    if (!file || !imported) return
+    await goes(
+      { source, file, imported },
+      async () => ({ source, done: await pass.importItems(imported, into) }),
+      'The items could not be imported.',
+    )
   }
 </script>
 
@@ -96,8 +93,8 @@
     <button
       type="button"
       class="source"
-      class:on={asked && source === one.id}
-      aria-pressed={asked && source === one.id}
+      class:on={asked && step.source === one.id}
+      aria-pressed={asked && step.source === one.id}
       data-source={one.id}
       onclick={() => pick(one.id)}
     >
