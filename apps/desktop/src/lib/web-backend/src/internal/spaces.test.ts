@@ -30,7 +30,6 @@ const { exportSpace, exportSpaceTo } = await import('./export')
 const { clearOwed, workingPath } = await import('../api')
 const { convertAll, convertSpace } = await import('./convert')
 const { busy } = await import('../../../ui-kit/src/api')
-const { addSpace } = await import('../../../workspace/src/space-changes')
 providePort('backend.internal', { invoke: internalInvoke })
 type Args = Record<string, unknown>
 type Kept = Parameters<typeof import('../api').openKept>[0]
@@ -653,6 +652,7 @@ describe('a folder moved in as a kept space', () => {
     expect(await convertSpace(ws, 's0')).toBe(false)
   })
   test('leaves its old folder, whose name an import then goes beside as a new space does', async () => {
+    const { addSpace } = await (await import('../../../workspace/src/api')).spaceChanges()
     const half = '/spaces/.orden/.import.orden.tmp/.import.orden.tmp'
     disk.fill('/spaces/Vault', { 'A.md': 'a' })
     disk.put('/spaces/U\u0308bung', null)
