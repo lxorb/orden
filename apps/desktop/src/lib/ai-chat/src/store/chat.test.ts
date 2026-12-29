@@ -1703,6 +1703,22 @@ describe('a chat whose provider changed under it', () => {
     await sends('go on')
     expect(engine.send.mock.calls[0]?.[0].model).toBe('m')
   })
+  test.each([
+    ['Sonnet', { model: 'claude-sonnet-5-6', effort: 'high' }],
+    ['nothing like it', { model: 'm', effort: 'high' }],
+  ])('is sent a command that names the model %s with the model that means', async (name, meant) => {
+    const { chat, thread } = await asked()
+    const listed = { window: 1_000, efforts: ['auto', 'high'], images: false, fast: false }
+    const models = [
+      { id: 'm', name: 'M', ...listed },
+      { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', ...listed },
+    ]
+    engine.models = () => Promise.resolve(models)
+    const held = holds()
+    chat.send('go on', thread, { model: name, effort: 'high' })
+    await sends('go on')
+    expect(held.thread).toMatchObject(meant)
+  })
   test('is asked again with another provider through retryWith, its models listed or not', async () => {
     const { chat } = await asked()
     chat.send('go on')

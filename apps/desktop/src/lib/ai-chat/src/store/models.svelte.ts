@@ -1,4 +1,3 @@
-import { sought } from '@orden/markdown/words'
 import {
   ai,
   type Effort,
@@ -15,6 +14,7 @@ import { until } from '../chat/stopping'
 import { chosenIn } from '../chat/thread-file'
 import { putFields } from '../chat/threads'
 import { noUsage } from '../chat/usage'
+import { modelNamed } from '../helpers/route'
 import { effortFor, modelFor, rememberEffort, rememberModel } from './prefs'
 import { engineOf } from './setup'
 
@@ -34,13 +34,11 @@ export class Models {
     return provider && (this.listed({ provider: provider.id, model: one.model }) ?? unlisted(provider, one.model))
   }
   named(provider: string, name: string): ModelInfo | undefined {
-    const list = this.by[provider] ?? []
-    const want = sought(name)
-    const names = ({ id, name: said }: ModelInfo) => [sought(id), sought(said)]
-    return (
-      list.find((one) => names(one).includes(want)) ??
-      list.find((one) => names(one).some((said) => said.includes(want)))
-    )
+    return modelNamed(name, [this.by[provider] ?? []])?.model
+  }
+  async meant(provider: Provider, name: string): Promise<string | undefined> {
+    const listed = await this.load(provider)
+    return listed.length ? this.named(provider.id, name)?.id : name
   }
   async load(provider: Provider): Promise<ModelInfo[]> {
     const { id, kind } = provider
