@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "files.h"
+#include "include/base/cef_callback.h"
 #include "include/cef_browser.h"
 #include "include/cef_client.h"
 #include "include/cef_command_ids.h"
@@ -20,6 +21,7 @@
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_fill_layout.h"
 #include "include/views/cef_window.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
 #if defined(LAB_PROBE)
@@ -75,6 +77,11 @@ class Lab {
   void NewWindow();
   void Hear(Ui* ui, Dict message);
   void Gone(Ui* ui);
+  void Quit() {
+    for (const auto& ui : uis_) {
+      ui->window->Close();
+    }
+  }
 
   Page* Find(const std::string& id) {
     auto found = pages_.find(id);
@@ -327,6 +334,35 @@ class PageClient : public CefClient,
     Ask(browser, what, [callback](bool yes, CefString said) { callback->Continue(yes, said); });
     return true;
   }
+  bool GetAuthCredentials(CefRefPtr<CefBrowser> browser,
+                          const CefString&,
+                          bool,
+                          const CefString& host,
+                          int,
+                          const CefString&,
+                          const CefString&,
+                          CefRefPtr<CefAuthCallback> callback) override {
+    CefPostTask(TID_UI, base::BindOnce(&PageClient::LogIn, browser, host.ToString(), callback));
+    return true;
+  }
+  static void LogIn(CefRefPtr<CefBrowser> browser, const std::string& host, CefRefPtr<CefAuthCallback> callback) {
+    const auto ask = [browser, host](const char* wants, std::function<void(bool, CefString)> done) {
+      auto what = Make();
+      what->SetString("kind", "prompt");
+      what->SetString("text", host + " wants a " + wants);
+      what->SetString("value", "");
+      Ask(browser, what, std::move(done));
+    };
+    ask("name", [ask, callback](bool yes, CefString name) {
+      if (!yes) {
+        callback->Cancel();
+        return;
+      }
+      ask("password", [callback, name](bool yes, CefString password) {
+        yes ? callback->Continue(name, password) : callback->Cancel();
+      });
+    });
+  }
   bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser,
                             const CefString&,
                             bool,
@@ -512,7 +548,7 @@ class UiWindow : public CefWindowDelegate {
   UiWindow(Ui* ui, CefRefPtr<CefBrowserView> view) : ui_(ui), view_(view) {}
   void OnWindowCreated(CefRefPtr<CefWindow> window) override {
     ui_->window = window;
-    window->SetTitle("Web Lab: CEF, pages as elements");
+    window->SetTitle("Web Lab: B. CEF, clean");
     window->SetToFillLayout();
     window->AddChildView(view_);
     window->Show();
@@ -786,7 +822,7 @@ bool Lab::Claimed(const CefKeyEvent& event, Dict& key) {
 
 Dict Lab::Start(Ui* ui) {
   auto info = Make();
-  info->SetString("name", "CEF, pages as elements");
+  info->SetString("name", "B. CEF, clean");
   cef_version_info_t version = {};
   version.size = sizeof(version);
   cef_version_info_all(&version);
@@ -796,7 +832,14 @@ Dict Lab::Start(Ui* ui) {
                                 std::to_string(version.chrome_version_build) + "." +
                                 std::to_string(version.chrome_version_patch));
   const std::vector<std::string> said = {
-      "CEF is built with a change of its own: a browser may show other browsers in embed elements, about 120 lines.",
+#if defined(LAB_PROBE)
+      "The official CEF, opened in place. Only for tests.",
+#else
+      "CEF: a browser may show other browsers in embed elements. 210 lines of ours.",
+      "Chromium: a page shown small keeps its layout. 6 lines of ours.",
+      "Chromium: a page that loses the focus gives the keys back to the interface. 17 lines of ours.",
+      "Chromium: a pinch enlarges the page. Its own change of October 2026, brought to version 156.",
+#endif
       "Each page belongs to a window that is never shown, because CEF makes no browser without one.",
   };
   auto patches = CefListValue::Create();
@@ -808,6 +851,7 @@ Dict Lab::Start(Ui* ui) {
   const char* check = std::getenv("LAB_CHECK");
   check ? info->SetString("check", check) : info->SetNull("check");
   info->SetString("window", ui->id);
+  info->SetBool("first", ui->id == "window-1");
   info->SetBool("first", ui->id == "window-1");
   return info;
 }
@@ -917,6 +961,17 @@ class App : public CefApp, public CefBrowserProcessHandler, public CefRenderProc
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
 
+  // Chrome would show its own windows for these over the hidden window of the page.
+  void OnBeforeCommandLineProcessing(const CefString& process, CefRefPtr<CefCommandLine> line) override {
+    if (process.empty()) {
+      line->AppendSwitch("disable-print-preview");
+      line->AppendSwitch("disable-chrome-login-prompt");
+#if defined(OS_MAC)
+      // An app signed for one machine only would be asked for the keychain at every start.
+      line->AppendSwitch("use-mock-keychain");
+#endif
+    }
+  }
   void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override {
     registrar->AddCustomScheme("lab", CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE |
                                           CEF_SCHEME_OPTION_CORS_ENABLED | CEF_SCHEME_OPTION_FETCH_ENABLED);
@@ -953,4 +1008,8 @@ class App : public CefApp, public CefBrowserProcessHandler, public CefRenderProc
 
 CefRefPtr<CefApp> MakeApp(const std::string& root) {
   return new App(root);
+}
+
+void Quit() {
+  lab->Quit();
 }

@@ -154,6 +154,34 @@ EDITS = [
         '#include "cef/libcef/browser/surface_embed.h"\n#include "cef/libcef/browser/prefs/',
     ),
     (
+        BROWSER + ".h",
+        "  void CleanupOnUIThread() override;\n",
+        "  void CleanupOnUIThread() override;\n"
+        "  bool IsFullscreenAllowedForUnfocusedWebContents(\n"
+        "      content::WebContents* unfocused_web_contents) override;\n",
+    ),
+    (
+        BROWSER + ".cc",
+        "void ChromeContentBrowserClientCef::CleanupOnUIThread() {\n",
+        "// Another page of the same window may have the focus. Without this a page that\n"
+        "// asks a moment after a click ends the program.\n"
+        "bool ChromeContentBrowserClientCef::IsFullscreenAllowedForUnfocusedWebContents(\n"
+        "    content::WebContents* unfocused_web_contents) {\n"
+        "  return surface_embed::SurfaceEmbedHandle::FromWebContents(\n"
+        "             unfocused_web_contents) ||\n"
+        "         ChromeContentBrowserClient::IsFullscreenAllowedForUnfocusedWebContents(\n"
+        "             unfocused_web_contents);\n"
+        "}\n"
+        "\n"
+        "void ChromeContentBrowserClientCef::CleanupOnUIThread() {\n",
+    ),
+    (
+        BROWSER + ".cc",
+        '#include "cef/libcef/browser/surface_embed.h"\n',
+        '#include "cef/libcef/browser/surface_embed.h"\n'
+        '#include "components/surface_embed/browser/surface_embed_handle.h"\n',
+    ),
+    (
         RENDERER + ".h",
         "  void DevToolsAgentAttached() override;\n",
         "  bool OverrideCreatePlugin(content::RenderFrame* render_frame,\n"

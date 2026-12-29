@@ -1,12 +1,15 @@
 // Stands in for include/cef_surface_embed.h on the engine that probe.py opened.
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 
 #include "include/capi/cef_app_capi.h"
 #include "offsets.h"
 
 #if defined(_WIN32)
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
 #else
 #include <dlfcn.h>
 #endif
@@ -16,6 +19,13 @@ namespace {
 char* Base() {
 #if defined(_WIN32)
   return reinterpret_cast<char*>(GetModuleHandleW(L"libcef.dll"));
+#elif defined(__APPLE__)
+  for (uint32_t at = 0; at < _dyld_image_count(); at++) {
+    if (std::strstr(_dyld_get_image_name(at), "/Chromium Embedded Framework.framework/")) {
+      return reinterpret_cast<char*>(const_cast<mach_header*>(_dyld_get_image_header(at)));
+    }
+  }
+  return nullptr;
 #else
   Dl_info info;
   dladdr(reinterpret_cast<void*>(&cef_initialize), &info);
