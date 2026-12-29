@@ -69,7 +69,7 @@ describe('a question', () => {
       server(HERE),
       'http://localhost:11434/v1/chat/completions',
       { authorization: 'Bearer k' },
-      { model: 'm', stream: true, messages },
+      { model: 'm', stream: true, stream_options: { include_usage: true }, messages },
       { choices: [{ delta: { content: 'Herons' } }] },
     ],
     [

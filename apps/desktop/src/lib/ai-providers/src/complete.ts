@@ -3,7 +3,17 @@ import { providerFetch } from './fetching'
 import { readKey } from './keys'
 import { isLocal } from './kinds'
 import type { Spent } from './local/heard'
-import { bodyFor, conversationUrl, cutShort, deltaIn, endIn, headersFor, LOGIN, type Message } from './providers'
+import {
+  bodyFor,
+  conversationUrl,
+  counting,
+  cutShort,
+  deltaIn,
+  endIn,
+  headersFor,
+  LOGIN,
+  type Message,
+} from './providers'
 import { modelsIn, modelsUrl, type Provider, reachable, type SignedIn, talkable, troubleIn, usable } from './providers'
 import { record } from './read'
 import { ai } from './store.svelte'
@@ -42,14 +52,21 @@ async function completed(ask: Ask & { signal: AbortSignal }): Promise<string> {
   const done = () => {
     end ||= 'stop'
   }
-  for await (const event of response.body ? sseEvents(response.body, done) : []) {
-    const said = troubleIn(event)
-    if (said) throw new Error((await planSaid(provider, 0, record(event).response ?? event)) ?? said)
-    end = endIn(provider.kind, event) || end
-    const piece = deltaIn(provider.kind, event)
-    if (!piece) continue
-    answer += piece
-    ask.stream?.(piece)
+  const count = counting(provider.kind)
+  try {
+    for await (const event of response.body ? sseEvents(response.body, done) : []) {
+      count.heard(event)
+      const said = troubleIn(event)
+      if (said) throw new Error((await planSaid(provider, 0, record(event).response ?? event)) ?? said)
+      end = endIn(provider.kind, event) || end
+      const piece = deltaIn(provider.kind, event)
+      if (!piece) continue
+      answer += piece
+      ask.stream?.(piece)
+    }
+  } finally {
+    const spent = count.spent()
+    if (spent) ask.spent?.(spent)
   }
   const cut = cutShort(end)
   if (cut) throw new Error(cut)

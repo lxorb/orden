@@ -1,16 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import {
-  anthropicUsage,
-  compactionSpent,
-  compactsAt,
-  completionsUsage,
-  estimate,
-  estimateText,
-  filled,
-  responsesUsage,
-  shouldCompact,
-  spend,
-} from './usage'
+import { usageIn } from '../../../ai-providers/src/api'
+import { compactionSpent, compactsAt, estimate, estimateText, filled, shouldCompact, spend } from './usage'
 
 test('a goal is charged what each answer took fresh, and nothing for a compaction', () => {
   const goal = { condition: 'c', state: 'pursuing' as const, started: 0, turns: 1, tokens: 0, budget: { turns: 9 } }
@@ -23,7 +13,8 @@ test('a goal is charged what each answer took fresh, and nothing for a compactio
 describe('the providers’ counts', () => {
   test('Claude’s input is its uncached, cache-read and cache-written tokens together', () => {
     expect(
-      anthropicUsage(
+      usageIn(
+        'anthropic',
         {
           input_tokens: 10,
           cache_read_input_tokens: 900,
@@ -47,7 +38,8 @@ describe('the providers’ counts', () => {
   })
   test('OpenAI’s shapes, cached and reasoning tokens included', () => {
     expect(
-      responsesUsage(
+      usageIn(
+        'responses',
         {
           input_tokens: 129,
           input_tokens_details: { cached_tokens: 64 },
@@ -57,7 +49,7 @@ describe('the providers’ counts', () => {
         null,
       ),
     ).toEqual({ input: 129, cached: 64, output: 20, reasoning: 8, window: null })
-    expect(completionsUsage({ prompt_tokens: 51, completion_tokens: 47 }, 8_192)).toEqual({
+    expect(usageIn('completions', { prompt_tokens: 51, completion_tokens: 47 }, 8_192)).toEqual({
       input: 51,
       cached: 0,
       output: 47,

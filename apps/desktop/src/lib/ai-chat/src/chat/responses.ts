@@ -1,8 +1,7 @@
-import { conversationUrl, jsonOf, type Part } from '../../../ai-providers/src/api'
+import { conversationUrl, jsonOf, type Part, usageIn } from '../../../ai-providers/src/api'
 import { wireEffort } from './effort'
 import { learnt } from './learned'
 import { type Call, textOf } from './transcript'
-import { responsesUsage } from './usage'
 import {
   type Answer,
   argsOf,
@@ -120,12 +119,12 @@ class ResponsesReader extends PartsReader {
         output.forEach((one, at) => {
           if (!this.items.has(at)) this.items.set(at, record(one))
         })
-        return { usage: responsesUsage(response.usage, this.window), model: text(response.model) }
+        return { usage: usageIn('responses', response.usage, this.window), model: text(response.model) }
       }
       case 'response.failed':
       case 'error': {
         const { usage } = response
-        return { trouble: said, ...(usage ? { usage: responsesUsage(usage, this.window) } : {}) }
+        return { trouble: said, ...(usage ? { usage: usageIn('responses', usage, this.window) } : {}) }
       }
       default:
         return {}

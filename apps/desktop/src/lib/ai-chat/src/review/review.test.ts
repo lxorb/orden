@@ -3,7 +3,7 @@ import { reviewMarks, reviewMarksOf } from '@orden/editor/review'
 import { providePort, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { NoteDoc } from '../../../documents/src/api'
-import type { Thread, Turn } from '../../../ai-providers/src/chat/types'
+import type { Thread, Turn } from '../../../ai-providers/src/api'
 
 providePort('shell.notice', { say: () => undefined })
 const fake = vi.hoisted(() => ({
@@ -27,6 +27,7 @@ const fake = vi.hoisted(() => ({
   shared: new Set<string>(),
   arriving: new Map<string, string>(),
   rewound: [] as string[],
+  summed: [] as string[],
   held: new Map<string, Thread>(),
 }))
 vi.mock('../store/setup', () => ({
@@ -124,7 +125,14 @@ vi.mock('../chat/sends', () => ({
   onSent: () => () => undefined,
 }))
 vi.mock('../../../agent-docs/src/presence', () => ({ showAgent: () => undefined }))
-vi.mock('./summary', () => ({ summarized: () => Promise.resolve({ kind: 'summary', model: 'm', summary: 'summary' }) }))
+vi.mock('../../../ai-providers/src/keys', () => ({ readKey: () => Promise.resolve('') }))
+vi.stubGlobal('fetch', (_url: string, { body }: { body: string }) => {
+  fake.summed.push((JSON.parse(body) as { messages: [{ content: string }] }).messages[0].content)
+  const said = { choices: [{ delta: { content: 'summary' }, finish_reason: 'stop' }] }
+  const counted = { choices: [], usage: { prompt_tokens: 5, completion_tokens: 1 } }
+  return Promise.resolve(new Response([said, counted].map((one) => `data: ${JSON.stringify(one)}\n\n`).join('')))
+})
+const LOCAL = { id: 'p', kind: 'compatible', model: 'm', name: 'P', baseUrl: 'http://localhost:1' } as const
 vi.mock('../../../file-writes/src/api', () => ({
   writeIfAbsent: (path: string, words: string) => {
     if (fake.unwritable.has(path)) return Promise.reject(new Error('the disk is full'))
@@ -140,6 +148,7 @@ const { deskWith } = await import('../../../agent-docs/src/test-desk')
 const { editNote } = await import('../../../agent-docs/src/edit')
 const { review, switchBranch } = await import('./review.svelte')
 const { COMPACTED, compactionIn, readOutside, toldTurn } = await import('../chat/transcript')
+const { estimateText } = await import('../chat/usage')
 const { busy } = await import('../../../ui-kit/src/busy.svelte')
 const { ai } = await import('../../../ai-providers/src/api')
 class Viewer {
@@ -297,9 +306,24 @@ describe('a rewind', () => {
       ],
     )
     expect(readOutside(thread.turns)).toBe(true)
+    vi.spyOn(ai, 'provider').mockReturnValue(LOCAL)
     await review.rewind(thread, 'second', 'summarize-from', panelOf())
     expect(thread.turns.some((one) => one.id === 'second-answer')).toBe(false)
     expect(readOutside(thread.turns)).toBe(true)
+  })
+  test('a summary of a long part is asked for in pieces that fit the model, and counted', async () => {
+    const thread = aThread()
+    const words = ['one', 'two', 'three', 'four'].map((one) => `${one} ${'heron '.repeat(5_000)}`)
+    for (const one of words) await message(thread, one, [], [])
+    thread.usage.window = 20_000
+    fake.summed = []
+    vi.spyOn(ai, 'provider').mockReturnValue(LOCAL)
+    await review.rewind(thread, words[3] ?? '', 'summarize-to', panelOf())
+    const sizes = fake.summed.map(estimateText)
+    expect(Math.max(...sizes)).toBeLessThan(20_000)
+    expect(words.slice(0, 3).every((one) => fake.summed.some((asked) => asked.includes(one.trim())))).toBe(true)
+    expect(thread.spent).toMatchObject({ input: 5 * sizes.length, output: sizes.length })
+    expect(compactionIn(thread.turns)?.summary).toBe('summary')
   })
   test('Redo brings back the compaction the turns it brings back held up', async () => {
     fake.desk = deskWith({ 'A.md': 'a' })

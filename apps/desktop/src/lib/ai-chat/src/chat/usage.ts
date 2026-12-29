@@ -1,58 +1,25 @@
-import { type AutoCompact, type Draft, list, record, type Thread, type Usage } from '../../../ai-providers/src/api'
+import {
+  type AutoCompact,
+  type Draft,
+  list,
+  record,
+  type Thread,
+  type Usage,
+  usageIn,
+} from '../../../ai-providers/src/api'
 
 export function noUsage(window: number | null): Usage {
   return { input: 0, cached: 0, output: 0, reasoning: 0, window }
-}
-function count(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
-}
-export function anthropicUsage(said: unknown, window: number | null): Usage {
-  const usage = record(said)
-  const read = count(usage.cache_read_input_tokens)
-  const input = count(usage.input_tokens) + read + count(usage.cache_creation_input_tokens)
-  return { input, cached: read, output: count(usage.output_tokens), reasoning: 0, window }
 }
 export function compactionSpent(said: unknown): Spent {
   const spent = { input: 0, cached: 0, output: 0 }
   for (const one of list(record(said).iterations).map(record)) {
     if (one.type !== 'compaction') continue
-    spent.input += count(one.input_tokens)
-    spent.output += count(one.output_tokens)
+    const { input, output } = usageIn('anthropic', one)
+    spent.input += input
+    spent.output += output
   }
   return spent
-}
-export function responsesUsage(said: unknown, window: number | null): Usage {
-  const usage = record(said)
-  return {
-    input: count(usage.input_tokens),
-    cached: count(record(usage.input_tokens_details).cached_tokens),
-    output: count(usage.output_tokens),
-    reasoning: count(record(usage.output_tokens_details).reasoning_tokens),
-    window,
-  }
-}
-export function geminiUsage(said: unknown, window: number | null): Usage {
-  const usage = record(said)
-  const thoughts = count(usage.thoughtsTokenCount)
-  return {
-    input: count(usage.promptTokenCount) + count(usage.toolUsePromptTokenCount),
-    cached: count(usage.cachedContentTokenCount),
-    output: count(usage.candidatesTokenCount) + thoughts,
-    reasoning: thoughts,
-    window,
-  }
-}
-export function completionsUsage(said: unknown, window: number | null): Usage {
-  const usage = record(said)
-  const cost = usage.cost
-  return {
-    input: count(usage.prompt_tokens),
-    cached: count(record(usage.prompt_tokens_details).cached_tokens),
-    output: count(usage.completion_tokens),
-    reasoning: count(record(usage.completion_tokens_details).reasoning_tokens),
-    window,
-    ...(typeof cost === 'number' && Number.isFinite(cost) ? { cost } : {}),
-  }
 }
 export function added(before: Usage, after: Usage): Usage {
   const cost = (before.cost ?? 0) + (after.cost ?? 0)

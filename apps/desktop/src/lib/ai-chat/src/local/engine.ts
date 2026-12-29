@@ -2,7 +2,7 @@ import { unawaited } from '@orden/contracts'
 import { helperCalled } from '../chat/asks'
 import { reachOf } from '../chat/reach'
 import { ending, until } from '../chat/stopping'
-import { COMPACTED, compactionIn, compactThread, type Step, summaryPrompt, summed, userStep } from '../chat/transcript'
+import { COMPACTED, compactionIn, compactThread, type Step, summed, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
 import { limitOf, windowOf } from '../chat/window'
 import { type End, goesOn, type Pen, type Sent, type Setup, standingFor, written } from '../chat/writing'
@@ -17,7 +17,6 @@ import {
   type Turn,
   type Usage,
   ai,
-  complete,
   type Heard,
   type Level,
   type LocalKind,
@@ -28,7 +27,7 @@ import {
   type Session,
   steers,
 } from '../../../ai-providers/src/api'
-import { messagesOf, picturesOf, sizeOf, summing } from './summing'
+import { messagesOf, picturesOf, sizeOf, summarized } from './summing'
 
 const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf } = localCli
 type Asked = Pick<Extract<Step, { role: 'user' }>, 'text' | 'images'>
@@ -161,11 +160,10 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     }
   }
   function summarize(thread: Thread, turns: Turn[], focus: string | undefined, signal: AbortSignal) {
-    const provider = providerOf(thread)
-    const { model } = thread
-    const spent = (tokens: Parameters<typeof spend>[1]) => spend(thread, tokens, 'compaction')
-    const ask = (messages: Message[]) => complete({ provider, model, messages, signal, spent })
-    return until(signal, summing({ ...thread, turns }, windowFor(thread), summaryPrompt(focus), ask))
+    return until(
+      signal,
+      summarized({ provider: providerOf(thread), thread, turns, window: windowFor(thread), focus }, signal),
+    )
   }
   async function seeded({ thread, signal }: Sent, before: Turn[], step: Asked, keep: (made: Compacted) => void) {
     const instructions = await until(signal, standingFor(setup, thread))

@@ -1,8 +1,7 @@
-import { conversationUrl, jsonOf, type Usage } from '../../../ai-providers/src/api'
+import { conversationUrl, jsonOf, type Usage, usageIn } from '../../../ai-providers/src/api'
 import { wireEffort } from './effort'
 import { learnt } from './learned'
 import { outputText, type Call } from './transcript'
-import { completionsUsage } from './usage'
 import {
   type Answer,
   argsOf,
@@ -81,7 +80,7 @@ class CompletionsReader extends PartsReader {
     if (said.error) return { trouble: said }
     const changed: number[] = []
     const model = text(said.model)
-    if (said.usage) this.usage = completionsUsage(said.usage, this.window)
+    if (said.usage) this.usage = usageIn('completions', said.usage, this.window)
     const choice = record(Array.isArray(said.choices) ? said.choices[0] : null)
     const delta = record(choice.delta)
     this.finish = text(choice.finish_reason) || this.finish
