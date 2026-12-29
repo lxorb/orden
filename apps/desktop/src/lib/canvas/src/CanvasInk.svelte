@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { type Camera, turnOf } from '../../camera/src/api'
   import type { CanvasNode, InkPoint, InkStroke } from '@orden/markdown/canvas'
-  import { inkOnPaper, liveOnPaper, type Palette, paperInk, type View } from '../../plane/src/api'
+  import { inkOnPaper, liveOnPaper, type Palette, paperInk, type Point, type View } from '../../plane/src/api'
   import { InkTiles, wantedBy } from './tiles'
   import { LiveTiles } from './live-tiles'
   import { TileShelf } from './shelf'
@@ -18,6 +18,7 @@
     camera,
     width,
     height,
+    origin,
     picked,
     palette,
   }: {
@@ -28,6 +29,7 @@
     camera: Camera
     width: number
     height: number
+    origin?: Point
     picked: ReadonlySet<string>
     palette: Palette
   } = $props()
@@ -63,9 +65,9 @@
         return made
       }),
   )
+  const zero = $derived(origin ?? { x: width / 2 - camera.x * camera.scale, y: height / 2 - camera.y * camera.scale })
   function place(shelf: TileShelf) {
-    const { x, y, scale } = camera
-    shelf.move(width / 2 - x * scale, height / 2 - y * scale, (scale * ratio) / shelf.scale)
+    shelf.move(zero.x, zero.y, (camera.scale * ratio) / shelf.scale)
   }
   let pending = false
   let held = ''
@@ -162,7 +164,7 @@
     const one = live
     const guessed = ahead
     const into = above
-    const at = `${camera.x} ${camera.y} ${camera.scale} ${width} ${height} ${ratio} ${repaints.now}`
+    const at = `${zero.x} ${zero.y} ${camera.scale} ${ratio} ${repaints.now}`
     if (!one || !into || !paints()) {
       if (!wet?.ink.stroke) return
       untrack(() => rasterise(levelNow()))
