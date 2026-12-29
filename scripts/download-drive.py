@@ -32,7 +32,7 @@ def send(to):
             OWN.append(made)
             return
         OWN.append(tab())
-    run(f"window.__TAURI_INTERNALS__.invoke('web_navigate', {{ tab: {json.dumps(OWN[0])}, url: {json.dumps(to)} }}).then(() => 'sent')")
+    run(f"orden.pages.go({json.dumps(OWN[0])}, {json.dumps(to)}).then(() => 'sent')")
 def served():
     try:
         return SERVED.read_text()
