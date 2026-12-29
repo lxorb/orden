@@ -9,10 +9,10 @@ MARKS = {"version": 1, "highlights": [
     {"id": "m", "page": 1, "text": "Go to", "quads": [[40, 794, 240, 794, 240, 778, 40, 778]], "colour": 0, "created": 1},
 ]}
 SPAN = """(words) => {
-  const span = [...document.querySelectorAll('.pages .sheet .words span')]
+  const line = [...document.querySelectorAll('.pages .sheet .words > div')]
     .find((one) => one.getClientRects().length && one.textContent.startsWith(words))
-  if (!span) return null
-  const box = span.getBoundingClientRect()
+  if (!line) return null
+  const box = line.getBoundingClientRect()
   return { x: box.x, y: box.y, width: box.width, height: box.height }
 }"""
 CHOSEN = "() => String(getSelection())"

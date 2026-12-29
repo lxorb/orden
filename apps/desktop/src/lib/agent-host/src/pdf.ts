@@ -2,6 +2,7 @@ import { shownPath } from '@orden/markdown/shown'
 import { isPdfTarget } from '@orden/markdown/links'
 import type { Reached } from '../../platform/src/api'
 import {
+  byWord,
   COLOURS,
   frozen,
   type Held,
@@ -49,7 +50,7 @@ const opened = (path: Reached) => openDocument(path).catch(unread)
 type Paper = Awaited<ReturnType<typeof openBytes>>['doc']
 async function runsOn(doc: Paper, number: number): Promise<Run[]> {
   const page = await doc.getPage(number)
-  const runs = runsOf((await page.getTextContent()).items)
+  const runs = runsOf(byWord((await page.getTextContent()).items))
   page.cleanup()
   return runs
 }

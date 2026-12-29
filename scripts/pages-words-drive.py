@@ -9,9 +9,9 @@ from native_app import Driven, Hand, Point, run, to_screen
 
 SPAN = """
 (() => {
-  const span = [...document.querySelectorAll('.pages .sheet .words span')].find((one) => one.textContent.startsWith(%s))
-  if (!span) return null
-  const box = span.getBoundingClientRect()
+  const line = [...document.querySelectorAll('.pages .sheet .words > div')].find((one) => one.textContent.startsWith(%s))
+  if (!line) return null
+  const box = line.getBoundingClientRect()
   return { x: box.x, y: box.y, width: box.width, height: box.height }
 })()
 """
@@ -36,15 +36,15 @@ ZOOM_IN = """
 UNDER = """
 (() => {
   const host = document.querySelector('.pages').getBoundingClientRect()
-  const spans = [...document.querySelectorAll('.pages .sheet .words span')]
-  for (const span of spans) {
-    const box = span.getBoundingClientRect()
+  const lines = [...document.querySelectorAll('.pages .sheet .words > div')]
+  for (const line of lines) {
+    const box = line.getBoundingClientRect()
     const top = Math.max(box.top, host.top + 40)
     const bottom = Math.min(box.bottom, host.bottom - 40)
     const left = Math.max(box.left + 1, host.left + 40)
     const right = Math.min(box.right - 1, host.right - 40)
-    if (span.textContent.length > 10 && bottom - top > 4 && right - left > 80) {
-      return { text: span.textContent, y: (top + bottom) / 2, left, right }
+    if (line.textContent.length > 10 && bottom - top > 4 && right - left > 80) {
+      return { text: line.textContent, y: (top + bottom) / 2, left, right }
     }
   }
   return null

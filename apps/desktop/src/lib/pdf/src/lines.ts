@@ -20,6 +20,23 @@ interface Line {
   box: HTMLElement
   runs: Run[]
 }
+export const byWord = (items: TextContent['items']): TextContent['items'] =>
+  items.flatMap((item): TextContent['items'] => {
+    if (!('str' in item)) return [item]
+    const { words = [] } = item as { words?: number[] }
+    const parts = item.str.split(/( )/)
+    if (words.length !== parts.length + 1) return [item]
+    const [a, b, c, d, x, y] = item.transform as unknown as Transform
+    const along = Math.hypot(a, b) || 1
+    return parts.map((part, at) => {
+      const from = words[at] ?? 0
+      const to = words[at + 1] ?? from
+      const moved = [a, b, c, d, x + (a / along) * from, y + (b / along) * from]
+      const ends = item.hasEOL && at === parts.length - 1
+      return { ...item, str: part, width: to - from, transform: moved, hasEOL: ends }
+    })
+  })
+const LETTER = /\P{M}/gu
 export function layLines(content: TextContent, view: Transform, scale: number, into: HTMLElement): HTMLElement[] {
   const [va, vb, vc, vd, ve, vf] = view.map((one) => one * FINE) as unknown as Transform
   const ruler = document.createElement('canvas').getContext('2d')
@@ -81,7 +98,7 @@ export function layLines(content: TextContent, view: Transform, scale: number, i
       fonts.set(font, { wide: wide + (sum?.wide ?? 0), natural: natural + (sum?.natural ?? 0) })
     }
     let end = runs[0]?.x ?? 0
-    for (const { span, font, x, natural } of runs) {
+    for (const { span, font, x, wide, natural } of runs) {
       const fit = fonts.get(font)
       const size = fit ? fit.wide / fit.natural : tall
       span.style.fontSize = `${size.toFixed(2)}px`
@@ -89,7 +106,9 @@ export function layLines(content: TextContent, view: Transform, scale: number, i
         span.style.marginLeft = `${(x - end).toFixed(2)}px`
         end = x
       }
-      end += natural * size
+      const letters = span.dir === 'ltr' ? (span.textContent.match(LETTER)?.length ?? 0) : 0
+      if (letters) span.style.letterSpacing = `${((wide - natural * size) / letters).toFixed(3)}px`
+      end += letters ? wide : natural * size
     }
   }
   into.style.width = into.style.height = `${FINE * 100}%`

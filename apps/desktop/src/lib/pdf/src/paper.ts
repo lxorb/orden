@@ -2,7 +2,7 @@ import { type Into, pathOf, type Reach, reachOf, unawaited } from '@orden/contra
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { lentRewritten, type OpenPdf, openBytes, openDocument, unreadable } from './document'
 import { matrixOf, type Transform } from './highlights'
-import { layLines } from './lines'
+import { byWord, layLines } from './lines'
 import { type PaperLink, paperOfDest, placed, pointingIn } from './links'
 import { type PdfHeading, readOutline } from './outline'
 import { inEveryWindow } from './sheets.svelte'
@@ -461,8 +461,12 @@ export const wordsInto = (
   readingPage(at, number, null, async (page) => {
     const content = await page.getTextContent()
     if (signal.aborted) return null
+    const items = byWord(content.items)
     const view = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
-    return { runs: runsOfItems(content.items), divs: layLines(content, matrixOf(view.transform), view.scale, into) }
+    return {
+      runs: runsOfItems(items),
+      divs: layLines({ ...content, items }, matrixOf(view.transform), view.scale, into),
+    }
   })
 export function holdPaper(at: PaperAt): () => void {
   const key = keyOf(at)

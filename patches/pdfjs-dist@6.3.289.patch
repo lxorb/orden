@@ -1,0 +1,60 @@
+diff --git a/legacy/build/pdf.worker.mjs b/legacy/build/pdf.worker.mjs
+index c4b622a..9e9d6cd 100644
+--- a/legacy/build/pdf.worker.mjs
++++ b/legacy/build/pdf.worker.mjs
+@@ -41861,6 +41861,7 @@ class PartialEvaluator {
+     const textContentItem = {
+       initialized: false,
+       str: [],
++      words: [],
+       totalWidth: 0,
+       totalHeight: 0,
+       width: 0,
+@@ -42009,8 +42010,10 @@ class PartialEvaluator {
+         text = normalizeUnicode(text);
+       }
+       const bidiResult = bidi(text, -1, textChunk.vertical);
++      const inOrder = bidiResult.str === text && !textChunk.vertical && textChunk.totalWidth > 0;
+       return {
+         str: bidiResult.str,
++        words: inOrder ? textChunk.words : [],
+         dir: bidiResult.dir,
+         width: Math.abs(textChunk.totalWidth),
+         height: Math.abs(textChunk.totalHeight),
+@@ -42227,6 +42230,7 @@ class PartialEvaluator {
+           continue;
+         }
+         const textChunk = ensureTextContentItem();
++        let wordStart = 0;
+         if (category.isZeroWidthDiacritic) {
+           scaledDim = 0;
+         }
+@@ -42234,6 +42238,7 @@ class PartialEvaluator {
+           scaledDim *= textState.textHScale;
+           intersector?.addGlyph(getCurrentTextTransform(), scaledDim, 0, glyph.unicode);
+           textState.translateTextMatrix(scaledDim, 0);
++          wordStart = textChunk.totalWidth + textChunk.width * textChunk.textAdvanceScale;
+           textChunk.width += scaledDim;
+         } else {
+           intersector?.addGlyph(getCurrentTextTransform(), 0, scaledDim, glyph.unicode);
+@@ -42251,6 +42256,12 @@ class PartialEvaluator {
+           intersector?.addExtraChar(" ");
+         }
+         if (!intersector) {
++          const wordEnd = textChunk.totalWidth + textChunk.width * textChunk.textAdvanceScale;
++          if ((textChunk.str.at(-1) ?? " ") === " ") {
++            textChunk.words.push(wordStart, wordEnd);
++          } else {
++            textChunk.words[textChunk.words.length - 1] = wordEnd;
++          }
+           textChunk.str.push(glyphUnicode);
+         }
+         if (charSpacing) {
+@@ -42317,6 +42328,7 @@ class PartialEvaluator {
+       textContent.items.push(runBidiTransform(textContentItem));
+       textContentItem.initialized = false;
+       textContentItem.str.length = 0;
++      textContentItem.words = [];
+     }
+     function closePendingMarkedContentItems(level = 0) {
+       if (!includeMarkedContent || markedContentLevel <= level) {

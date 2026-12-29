@@ -1,5 +1,16 @@
 import { countIn } from '@orden/scan/search/find'
+import type { Box } from '../../plane/src/api'
 
+export function sideBySide(boxes: readonly Box[]): Box[] {
+  const out: Box[] = []
+  for (const { x, y, width, height } of boxes) {
+    const last = out.at(-1)
+    const same = last && Math.abs(last.y - y) < 1 && Math.abs(last.height - height) < 1
+    if (same && Math.abs(last.x + last.width - x) < 1) last.width = x + width - last.x
+    else out.push({ x, y, width, height })
+  }
+  return out
+}
 export class PageText {
   #term = ''
   #count = 0

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { layLines } from './api'
+import { byWord, layLines } from './api'
 
 type Content = Parameters<typeof layLines>[0]
 const FINE = 4
@@ -46,6 +46,24 @@ test('a word begins where the paper has it, and a line is as wide as on the pape
     [40, 92, 10, 12].map((one) => one * FINE),
   )
   expect(spans.map((one) => Number.parseFloat(one.style.marginLeft))).toEqual([Number.NaN, 8 * FINE])
+})
+test('each word of a run stands where the paper has it and is as wide as there, whatever the widths of its letters here', () => {
+  const run = word('abc de f', 40, 700, 80, { words: [0, 30, 34, 60, 70, 80], hasEOL: true })
+  const parts = byWord([run])
+  expect(parts.map((one) => 'str' in one && [one.str, one.transform[4], one.width, one.hasEOL])).toEqual([
+    ['abc', 40, 30, false],
+    [' ', 70, 4, false],
+    ['de', 74, 26, false],
+    [' ', 100, 10, false],
+    ['f', 110, 10, true],
+  ])
+  const { spans } = laid(...parts)
+  const wide = spans.map(({ style, textContent }) => {
+    const [size, apart] = [style.fontSize, style.letterSpacing].map(Number.parseFloat) as [number, number]
+    return Math.round((textContent.length * ((size * WIDE) / 100 + apart)) / FINE)
+  })
+  expect(wide).toEqual([30, 4, 26, 10, 10])
+  expect(byWord([word('no places', 0, 0, 9)])).toHaveLength(1)
 })
 test('a gap between two columns, a space or not, parts them, and does not stretch the words beside it', () => {
   const { spans, lines } = laid(word('ab', 0, 700, 10), word(' ', 10, 700, 300), word('cd', 310, 700, 10))

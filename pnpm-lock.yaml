@@ -34,6 +34,9 @@ patchedDependencies:
   knip@6.44.1:
     hash: a8e34d0aec1f986637e502d0e6586e9830bcb9f3be8d10fa4a5967f72160c39b
     path: patches/knip@6.44.1.patch
+  pdfjs-dist@6.3.289:
+    hash: 7c63e345549d177864f4306dae16f618a94ebe97599e07a9b58995e4b733b8da
+    path: patches/pdfjs-dist@6.3.289.patch
   style-mod@4.1.3:
     hash: 9bd7b503353269b4b53eb5c263d11325b11038bca50e388890668f7383e20d50
     path: patches/style-mod@4.1.3.patch
@@ -187,7 +190,7 @@ importers:
         version: 1.17.1
       pdfjs-dist:
         specifier: ^6.3.289
-        version: 6.3.289
+        version: 6.3.289(patch_hash=7c63e345549d177864f4306dae16f618a94ebe97599e07a9b58995e4b733b8da)
       perfect-freehand:
         specifier: ^1.2.3
         version: 1.2.3
@@ -6150,7 +6153,7 @@ snapshots:
       pako: 1.0.11
       tslib: 1.14.1
 
-  pdfjs-dist@6.3.289:
+  pdfjs-dist@6.3.289(patch_hash=7c63e345549d177864f4306dae16f618a94ebe97599e07a9b58995e4b733b8da):
     optionalDependencies:
       '@napi-rs/canvas': 1.0.8
 

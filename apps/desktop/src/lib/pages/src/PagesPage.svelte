@@ -21,6 +21,7 @@
     wordsInto,
     wordsOfRuns,
   } from '../../pdf/src/api'
+  import { sideBySide } from './page-hits'
   import { wordsEnd } from './words-end'
   import { pixelRatio } from '../../ui-controls/src/api'
 
@@ -112,20 +113,22 @@
     if (!said || !layer || !sought.length) return []
     const whole = layer.getBoundingClientRect()
     if (!whole.width || !whole.height) return []
-    return sought.flatMap((one, nth) =>
-      spansOver(marking || nth === current ? said.pieces : [], one.at, one.length).flatMap(({ node, from, to }) => {
+    return sought.flatMap((one, nth) => {
+      const spans = spansOver(marking || nth === current ? said.pieces : [], one.at, one.length)
+      const boxes = spans.flatMap(({ node, from, to }) => {
         const range = document.createRange()
         range.setStart(node, from)
         range.setEnd(node, to)
-        return [...range.getClientRects()].map((box) => ({
-          current: nth === current,
-          x: (box.left - whole.left) / whole.width,
-          y: (box.top - whole.top) / whole.height,
-          width: box.width / whole.width,
-          height: box.height / whole.height,
-        }))
-      }),
-    )
+        return [...range.getClientRects()]
+      })
+      return sideBySide(boxes).map((box) => ({
+        current: nth === current,
+        x: (box.x - whole.left) / whole.width,
+        y: (box.y - whole.top) / whole.height,
+        width: box.width / whole.width,
+        height: box.height / whole.height,
+      }))
+    })
   })
   $effect(() => {
     const shown = hits.find((one) => one.current)
@@ -205,7 +208,9 @@
     position: absolute;
     background-color: var(--surface);
     background-repeat: repeat;
-    border: calc(1px * var(--unit)) solid var(--line);
+    isolation: isolate;
+    outline: calc(1px * var(--unit)) solid var(--line);
+    outline-offset: calc(-1px * var(--unit));
     border-radius: calc(2px * var(--unit));
     box-shadow: 0 calc(1px * var(--unit)) calc(3px * var(--unit)) rgb(0 0 0 / 0.08);
     pointer-events: none;
