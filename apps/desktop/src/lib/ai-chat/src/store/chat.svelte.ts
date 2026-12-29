@@ -641,7 +641,9 @@ class Chat implements Panel {
     await kept
   }
   private async ask(thread: Thread, { id, text, chips, around, once }: Word, on: Running): Promise<Ended> {
-    lend(thread, present({ mode: once?.mode, model: once?.model, effort: once?.effort }))
+    const provider = ai.provider(thread.provider)
+    const model = once?.model && provider ? await until(on.signal, this.known.meant(provider, once.model)) : undefined
+    lend(thread, present({ mode: once?.mode, model, effort: once?.effort }))
     const { front, selection, picked = null } = around
     const gathered = draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
     return this.sendDraft(thread, { id, ...(await until(on.signal, gathered)) }, on)

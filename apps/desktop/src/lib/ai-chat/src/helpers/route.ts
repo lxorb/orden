@@ -12,22 +12,23 @@ function parentFirst(offered: readonly Offered[], parent: Provider | null): Offe
   const mine = offered.filter((one) => one.provider.id === parent.id)
   return [...mine, ...offered.filter((one) => one.provider.id !== parent.id)]
 }
+export function modelNamed(name: string, lists: readonly (readonly ModelInfo[])[]) {
+  const want = sought(name.trim())
+  const all = lists.flatMap((models, at) => models.map((model) => ({ at, model })))
+  const said = ({ model }: (typeof all)[number]) => [sought(model.id), sought(model.name)]
+  return all.find((one) => said(one).includes(want)) ?? all.find((one) => said(one).some((word) => word.includes(want)))
+}
 export function routed(want: string, offered: readonly Offered[], parent: Provider | null): Routed {
-  const asked = sought(want.trim())
   const order = parentFirst(offered, parent)
-  if (!asked) {
+  if (!want.trim()) {
     const provider = parent ?? order[0]?.provider
     if (!provider) return { refused: 'there is no AI provider set up' }
     return { provider, model: isLocal(provider.kind) ? '' : provider.model }
   }
-  const is = (one: ModelInfo) => sought(one.id) === asked || sought(one.name) === asked
-  const holds = (one: ModelInfo) => sought(one.id).includes(asked) || sought(one.name).includes(asked)
-  for (const test of [is, holds]) {
-    for (const { provider, models } of order) {
-      const found = models.find(test)
-      if (found) return { provider, model: found.id }
-    }
-  }
+  const lists = order.map((one) => one.models)
+  const found = modelNamed(want, lists)
+  const provider = found && order[found.at]?.provider
+  if (provider) return { provider, model: found.model.id }
   const names = order.flatMap(({ models }) => models.map((one) => one.id)).slice(0, NAMED)
   return {
     refused: names.length
