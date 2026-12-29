@@ -9,9 +9,9 @@ const draw = () => {
 draw()
 setInterval(draw, 1000)
 
-export const told = new URLSearchParams(location.search).get('told')
+const told = new URLSearchParams(location.search).get('told')
 const load = Math.random().toString(36).slice(2)
 export function tell(what) {
-  if (told) fetch('/told', { method: 'POST', body: JSON.stringify({ page: told, load, ...what }) }).catch(() => {})
+  if (told) fetch(told, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ load, ...what }) }).catch(() => {})
 }
 tell({ loaded: true })

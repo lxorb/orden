@@ -597,6 +597,9 @@ body[data-full='page'] .bar {
   overflow-y: auto;
   padding: 4px;
 }
+.found .row:hover:not([aria-selected='true']) {
+  background: none;
+}
 .nothing {
   padding: 16px;
   text-align: center;

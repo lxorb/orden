@@ -204,7 +204,7 @@ export function hideTip() {
   tip?.remove()
   tip = null
 }
-function showTip(from: HTMLElement) {
+export function showTip(from: HTMLElement) {
   hideTip()
   const text = from.dataset.tip
   if (!text || !from.isConnected || from.hasAttribute('data-open')) return

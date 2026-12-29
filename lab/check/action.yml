@@ -1,0 +1,54 @@
+name: Web Lab check
+description: Measures one shell and keeps the report as an artifact
+
+inputs:
+  name:
+    description: The name of the report, one per shell and system
+    required: true
+  command:
+    description: The program and its words, from the folder lab
+    required: true
+  size:
+    description: The size of the packed download in MB
+    default: '0'
+  also:
+    description: Parts of process names that belong to the app and are not its children, separated by spaces
+    default: ''
+  wayland:
+    description: Run on Wayland (Linux only)
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -yq xvfb openbox dbus-x11 weston
+        python3 -m venv "$RUNNER_TEMP/check"
+        echo "CHECK_PYTHON=$RUNNER_TEMP/check/bin/python" >>"$GITHUB_ENV"
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/check"
+        echo "CHECK_PYTHON=$RUNNER_TEMP/check/bin/python" >>"$GITHUB_ENV"
+    - if: runner.os == 'Windows'
+      shell: bash
+      run: echo "CHECK_PYTHON=python" >>"$GITHUB_ENV"
+    - shell: bash
+      run: '"$CHECK_PYTHON" -m pip install -q -r lab/check/requirements.txt'
+    - shell: bash
+      working-directory: lab
+      env:
+        NAME: ${{ inputs.name }}
+        COMMAND: ${{ inputs.command }}
+        SIZE: ${{ inputs.size }}
+        ALSO: ${{ inputs.also }}
+        WAYLAND: ${{ inputs.wayland }}
+      run: bash check/run.sh
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: report-${{ inputs.name }}
+        path: lab/check/out

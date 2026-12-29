@@ -5,7 +5,7 @@ import { glide, h, iconButton, keyed, place, say, set } from './dom'
 import type { Act, HostEvent, Info, Key, PageId } from './host'
 import { icon } from './icons'
 import type { IconName } from './icons'
-import { closeLayer, dialog, isOpen, menu, notice, palette, useFocus } from './layers'
+import { closeLayer, dialog, isOpen, menu, notice, palette, showTip, useFocus } from './layers'
 import type { Item } from './layers'
 import { layout, splitAt } from './layout'
 import { addressOf, SAMPLES, SITES } from './places'
@@ -78,6 +78,7 @@ function open(url: string, options: { profile?: string; pane?: PaneIndex; after?
   host.create(id, url, options.profile ?? '')
   host.mount(id, slotOf(id))
   if (!options.behind) host.act(id, { do: 'focus' })
+  return id
 }
 
 function addNew(profile = '') {
@@ -288,7 +289,7 @@ function hear(event: HostEvent) {
       press(event.key)
       return
     case 'open':
-      return open(event.url, { profile: tabOf(state, event.id)?.profile, after: event.id })
+      return void open(event.url, { profile: tabOf(state, event.id)?.profile, after: event.id })
     case 'menu':
       return pageMenu(event.id, event.menu)
     case 'ask':
@@ -717,12 +718,12 @@ if (info.check) {
     state: () => state,
     change,
     open,
-    openPlace,
     slotOf,
-    command: (name: string) => COMMANDS[name]!.run(),
+    command: (name) => COMMANDS[name]!.run(),
     closeLayer,
-    toWindow: host.toWindow,
-    stats: host.stats,
+    tip: showTip,
+    peek: (out) => side.classList.toggle('peek', out),
+    host,
   })
 } else if (info.first) {
   openPlace(SAMPLES[0]!)

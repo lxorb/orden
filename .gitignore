@@ -1,3 +1,7 @@
 node_modules/
 dist/
 target/
+__pycache__/
+lab/check/out/
+lab/check/chrome-mac
+lab/package-lock.json
