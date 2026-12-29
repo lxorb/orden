@@ -70,31 +70,49 @@ function copyOf(pane: HTMLElement, offsets: Offsets) {
   return { copy, scrolls }
 }
 const INHERITED = ['color', 'font-family', 'font-size', 'font-weight', 'line-height']
-export function tabCopyOf(id: string, inherited: Map<Element, string>): HTMLElement | null {
+interface InStrip {
+  box: DOMRect
+  copy: HTMLElement
+}
+function inStrip(id: string, inherited: Map<Element, string>): InStrip | null {
   const tab = marked('box', id)
-  const box = tab?.getBoundingClientRect()
-  const parent = tab?.parentElement
-  if (!tab || !box || !parent || box.width <= 0) return null
-  if (!inherited.has(parent)) {
-    const style = getComputedStyle(parent)
+  const lane = tab?.parentElement
+  const strip = tab?.closest<HTMLElement>('[data-strip]')
+  const around = strip?.parentElement
+  if (!tab || !lane || !strip || !around) return null
+  const [box, whole] = [tab.getBoundingClientRect(), strip.getBoundingClientRect()]
+  if (box.width <= 0 || box.left < whole.left - 1 || box.right > whole.right + 1) return null
+  if (!inherited.has(strip)) {
+    const style = getComputedStyle(around)
     const names = [...[...style].filter((name) => name.startsWith('--')), ...INHERITED]
-    inherited.set(parent, names.map((name) => `${name}:${style.getPropertyValue(name)};`).join(''))
+    inherited.set(strip, names.map((name) => `${name}:${style.getPropertyValue(name)};`).join(''))
   }
-  const copy = tab.cloneNode(true) as HTMLElement
-  copy.removeAttribute('data-box')
-  copy.classList.remove('away')
+  const copy = strip.cloneNode(false) as HTMLElement
+  const track = lane.cloneNode(false) as HTMLElement
+  const inner = tab.cloneNode(true) as HTMLElement
+  inner.removeAttribute('data-box')
+  inner.classList.remove('away')
+  for (const one of inner.querySelectorAll('[id]')) one.removeAttribute('id')
+  track.style.translate = `${-strip.scrollLeft}px 0`
+  track.append(inner)
+  copy.append(track)
+  for (const name of ['data-strip', 'data-region', 'data-tauri-drag-region']) copy.removeAttribute(name)
   copy.setAttribute('inert', '')
-  for (const one of copy.querySelectorAll('[id]')) one.removeAttribute('id')
-  copy.style.cssText = `${inherited.get(parent) ?? ''}${copy.style.cssText}`
+  copy.style.cssText = `${inherited.get(strip) ?? ''}${copy.style.cssText}`
   Object.assign(copy.style, {
     position: 'absolute',
-    left: '0',
-    top: '0',
-    transform: 'none',
-    width: `${box.width}px`,
-    height: `${box.height}px`,
+    left: `${whole.x - box.x}px`,
+    top: `${whole.y - box.y}px`,
+    width: `${whole.width}px`,
+    height: `${whole.height}px`,
+    overflow: 'clip',
+    transition: 'none',
   })
-  return copy
+  return { box, copy }
+}
+export function tabsInStrips(tabs: readonly { id: string }[]): ReadonlyMap<string, InStrip | null> {
+  const inherited = new Map<Element, string>()
+  return new Map(tabs.map(({ id }) => [id, inStrip(id, inherited)]))
 }
 interface Snapshot {
   html: string

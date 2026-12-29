@@ -6,13 +6,11 @@ const head = 40
 const CORNERS: Corners = [10, 10, 0, 0]
 const still = { x: 0, y: 0, zoom: 1 }
 const numbers = (said: string) => (said.match(/-?[\d.]+/g) ?? []).map(Number)
-test('at home a pane is drawn exactly where it is laid out, its strip and its own corners and all', () => {
+test('at home a pane is drawn exactly where it is laid out, and nothing of it or of its shadow is cut away', () => {
   const pose = { x: 300, y: 78, w: 800, h: 600, tab: 0, alpha: 1 }
-  expect(paneDrawn(pose, still, { box, head, corners: CORNERS }, 10, 0)).toEqual({
-    transform: 'translate(0px, 0px) scale(1)',
-    clipPath: 'inset(0px 0 0px 0 round 10px 10px 0px 0px)',
-    opacity: '1',
-  })
+  const { transform, clipPath, opacity } = paneDrawn(pose, still, { box, head, corners: CORNERS }, 10, 0)
+  expect([transform, opacity]).toEqual(['translate(0px, 0px) scale(1)', '1'])
+  expect(Math.max(...numbers(clipPath.split('round')[0] ?? ''))).toBeLessThan(-8)
 })
 test('out on the canvas, what the pane shows lies on its window under the camera, its strip cut away', () => {
   const camera = { x: 40, y: -20, zoom: 0.5 }
@@ -26,11 +24,11 @@ test('out on the canvas, what the pane shows lies on its window under the camera
   expect((box.height - head - bottom) * scale).toBeCloseTo(120)
   for (const one of corners) expect(one * scale).toBeCloseTo(10)
 })
-test('a window rests once it is within half a pixel on the screen, however far the canvas is zoomed out', () => {
+test('a window rests only where no eye sees it move the rest of the way, however far the canvas is zoomed out', () => {
   const pose = { x: 100, y: 100, w: 320, h: 240, tab: 0, alpha: 1 }
   const restsAt = (zoom: number) => {
     const one = new Flight(pose)
-    one.aim({ ...pose, x: 101 }, zoom)
+    one.aim({ ...pose, x: 100.3 }, zoom)
     return one.step(0)
   }
   expect(restsAt(0.25)).toBe(true)

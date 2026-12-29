@@ -66,6 +66,14 @@
     draw(kept)
     return { update: draw }
   }
+  function pictured(node: HTMLElement, first: string) {
+    const root = node.attachShadow({ mode: 'open' })
+    const draw = (svg: string) => {
+      root.innerHTML = `<style>:host > svg { display: block; width: 100%; height: 100% }</style>${svg}`
+    }
+    draw(first)
+    return { update: draw }
+  }
   function decoded(node: HTMLImageElement, first: string) {
     const decode = (one: string) => {
       if (typeof node.decode !== 'function') decodedShot = one
@@ -105,8 +113,7 @@
       <article class="page orden-write">{@html made.now}</article>
     </div>
   {:else if how === 'picture' && made.now}
-    <!-- eslint-disable-next-line svelte/no-at-html-tags -- the drawing as the plane module pictures it for embeds, its words escaped there -->
-    <div class="picture">{@html made.now}</div>
+    <div class="picture" use:pictured={made.now}></div>
   {:else if how === 'scrollback' && made.now}
     <pre class="screen">{made.now}</pre>
   {:else if how === 'photograph' && shot.now}
@@ -151,11 +158,6 @@
     mask-image: linear-gradient(to bottom, #000 calc(100% - var(--space-7)), transparent);
   }
   .picture {
-    height: 100%;
-  }
-  .picture > :global(svg) {
-    display: block;
-    width: 100%;
     height: 100%;
   }
   .title {

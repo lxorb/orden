@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick as laidOut, untrack } from 'svelte'
   import { chorded, layer, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
-  import { resting as sprung, SHARE, land, spring, step } from '../../springs/src/api'
+  import { resting as sprung, land, spring, step } from '../../springs/src/api'
   import { stillness, keep, storedText } from '../../platform/src/api'
   import { Motion } from '../../camera/src/api'
   import { trap } from '../../ui-controls/src/api'
@@ -32,7 +32,7 @@
   import Cells from './Cells.svelte'
   import { sizeOf as faceSize } from './faces'
   import { faces } from './faces.svelte'
-  import { drawn, Flight, type Laid, paneDrawn, type Pose } from './flight'
+  import { drawn, FINEST_SHARE, Flight, type Laid, paneDrawn, type Pose } from './flight'
   import { readsBefore, roomFor, settled, stripLanding, stripPlace } from './free'
   import { forgetLater, holdLater, later, laterFirst, letLaterGo } from './later'
   import {
@@ -49,7 +49,7 @@
     type Slot,
     WIDEST,
   } from './layout'
-  import { marked, shownBox, tabCopyOf } from './mirror'
+  import { marked, shownBox, tabsInStrips } from './mirror'
   import { boundsOf, boxOutline, holds, middleOf, moved as shifted, type Outline } from './outline'
   import { inRows, meets, packed, pushedAside } from './pack'
   import { places, showsAllAtFirst } from './places.svelte'
@@ -69,11 +69,10 @@
     Math.max(0, document.querySelector('header[data-chrome="top"]')?.getBoundingClientRect().bottom ?? 0)
   let panes = $state.raw<Record<string, Size>>({})
   interface AsWindow extends Laid {
-    pane: string
     node: HTMLElement
   }
   let asWindows = $state.raw<Readonly<Record<string, AsWindow>>>({})
-  let copies = $state.raw<Readonly<Record<string, HTMLElement>>>({})
+  let strip = $state.raw<ReturnType<typeof tabsInStrips>>(new Map())
   const screenRoom = $derived.by((): Box => {
     const y = (barBottom > 0 ? barBottom : ROW) + MARGIN / 2
     return { x: MARGIN, y, w: Math.max(width - 2 * MARGIN, 200), h: Math.max(height - y - MARGIN, 160) }
@@ -426,7 +425,10 @@
       },
     }
   }
-  const holding = (node: HTMLElement, copy: HTMLElement) => node.replaceChildren(copy)
+  function holding(node: HTMLElement, copy: HTMLElement) {
+    node.replaceChildren(copy)
+    return { update: (next: HTMLElement) => node.replaceChildren(next) }
+  }
   function insideOf(key: string): Box[] {
     const own = slots.filter((slot) => cellOf.get(slot.id) === key)
     if (own.length)
@@ -445,12 +447,6 @@
     const boxes = [...held.ids].flatMap((id) => cards.get(id)?.flight?.pose ?? []).map(captioned)
     return { key: held.landing ?? held.from, boxes }
   }
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read before the overview is drawn, never rendered
-  const stripRead = new Map<string, DOMRect>()
-  function stripBox(id: string): DOMRect | null {
-    const box = phase === 'waiting' ? stripRead.get(id) : marked('box', id)?.getBoundingClientRect()
-    return box && box.width > 0 ? box : null
-  }
   const belowHead = ({ box, head }: Laid) => new DOMRect(box.x, box.y + head, box.width, box.height - head)
   const onCanvas = ({ x, y, width: w, height: h }: DOMRect, tab: number): Pose => ({
     ...boxToCanvas(camera, { x, y, w, h }),
@@ -463,17 +459,14 @@
     return { x: x + (w * (1 - less)) / 2, y: y + (h * (1 - less)) / 2, w: w * less, h: h * less, tab: 0, alpha: 0 }
   }
   function homeOf(tab: Tab, slot: Slot): Pick<Card, 'home' | 'rider'> {
-    const chip = stripBox(tab.id)
-    if (workspace.panes.at(tab.paneId)?.activeTabId === tab.id) {
-      const one = asWindows[tab.id]
-      const box = one ? belowHead(one) : shownBox(tab.paneId)
-      if (box && box.width > 0) {
-        const rider = chip && { dx: chip.x - box.x, dy: chip.y - box.y, width: box.width }
-        return { home: onCanvas(box, 0), rider }
-      }
+    const chip = strip.get(tab.id)?.box
+    const one = asWindows[tab.id]
+    if (!one) return { home: chip ? onCanvas(chip, 1) : lifted(slot), rider: null }
+    const box = belowHead(one)
+    return {
+      home: onCanvas(box, 0),
+      rider: chip ? { dx: chip.x - box.x, dy: chip.y - box.y, width: box.width } : null,
     }
-    const near = chip && chip.right > 0 && chip.left < width
-    return { home: near ? onCanvas(chip, 1) : lifted(slot), rider: null }
   }
 
   let at = $state<string | null>(null)
@@ -482,7 +475,7 @@
   let standsBy = 0
   let frameAsked = 0
   let last = 0
-  const opening = spring(0, SHARE)
+  const opening = spring(0, FINEST_SHARE)
   let bubbles = $state<{ wake: () => void }>()
   function run() {
     if (stillness()) {
@@ -529,7 +522,6 @@
       return
     }
     if (phase === 'flying') phase = 'still'
-    for (const [id, one] of Object.entries(asWindows)) if (!cards.has(id)) putBack(one.node)
     if (!out) gone()
   }
   function begin() {
@@ -543,24 +535,21 @@
       ),
     ]
     slides = [...document.querySelectorAll<HTMLElement>("[data-chrome='start'], [data-chrome='end']")]
-    bar = document.querySelector<HTMLElement>("header[data-chrome='top']")
   }
   let canvasNode = $state<HTMLElement>()
   let top = $state<HTMLElement>()
   let under = $state<HTMLElement>()
   let blank = $state<HTMLElement>()
-  let bar: HTMLElement | null = null
   let dimmed: HTMLElement[] = []
   let slides: HTMLElement[] = []
   function dress(at: number | null) {
-    const open = at === null ? null : Math.round(at * 1000) / 1000
+    const open = at === null ? null : Math.round(at / FINEST_SHARE) * FINEST_SHARE
     const value = open === null ? null : String(open)
     for (const one of dimmed) one.style.setProperty('--overview-open', value)
     for (const one of slides) {
       const way = one.dataset.chrome === 'end' ? 100 : -100
       one.style.setProperty('translate', open === null ? null : `${way * open}% 0`)
     }
-    bar?.style.setProperty('--overview-bar', value)
     if (open === null || value === null) return
     if (under) under.style.opacity = value
     if (blank) blank.style.opacity = value
@@ -568,23 +557,11 @@
     top.style.opacity = value
     top.style.translate = `-50% calc(-50% + ${(1 - open) * -8}px)`
   }
-  const NEAR = 14
   const offBy = (a: Box, b: Box) =>
     Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.w - b.w) + Math.abs(a.h - b.h)
-  function awayOf({ home, flight }: Card): number {
-    if (phase === 'waiting') return 0
-    if (out || !home || !flight || home.alpha < 0.5) return 1
-    return Math.min(1, (offBy(flight.pose, home) * camera.zoom) / NEAR)
-  }
   function awayFromStrip() {
-    const away = [...cards].filter(([, card]) => awayOf(card) >= 1)
-    const bare = away.flatMap(([id, { home }]) => {
-      const pane = byId.get(id)?.paneId
-      return pane && home && home.alpha > 0.5 && home.tab < 0.5 && !movesAsWindow(id) ? [pane] : []
-    })
-    const ids = away.map(([id]) => id)
+    const ids = [...cards.keys()]
     if (ids.join(' ') !== tabOverview.out.join(' ')) tabOverview.out = ids
-    if (bare.join(' ') !== tabOverview.lifted.join(' ')) tabOverview.lifted = bare
   }
   let corner = 0
   const CAPTION_NEAR = 60
@@ -597,18 +574,18 @@
     if (!frame || !face || !chip || !ring) return
     const { pose } = card.flight
     const styles = drawn(pose, slot, corner, camera)
-    const away = awayOf(card)
-    Object.assign(frame.style, styles.window, { opacity: String(Number(styles.window.opacity) * away) })
+    const drawnYet = phase === 'waiting' ? 0 : 1
+    Object.assign(frame.style, styles.window, { opacity: String(Number(styles.window.opacity) * drawnYet) })
     Object.assign(face.style, styles.face)
     Object.assign(chip.style, styles.chip)
     const tab = byId.get(id)
     const lift = opening.at
-    if (tab && movesAsWindow(id) && readsUp(tab)) face.style.opacity = String(Number(styles.face.opacity) * lift)
+    if (tab && id in asWindows && readsUp(tab)) face.style.opacity = String(Number(styles.face.opacity) * lift)
     frame.style.boxShadow = heldIds.has(id) ? '' : `0 ${24 * lift}px ${64 * lift}px ${-12 * lift}px rgb(0 0 0 / 0.26)`
     ring.style.setProperty('--overview-open', String(lift))
     ring.style.setProperty('--flight-x', String(slot.w / Math.max(pose.w, 1)))
     ring.style.setProperty('--flight-y', String(slot.h / Math.max(pose.h, 1)))
-    paintRider(card, pose, slot, away)
+    paintRider(card, pose, slot, drawnYet)
     if (phase !== 'waiting') movePane(id, pose)
     const near = Math.max(0, 1 - offBy(pose, slot) / CAPTION_NEAR) * Math.max(0, 1 - pose.tab * 3) * pose.alpha
     if (caption) caption.style.opacity = String(near)
@@ -619,7 +596,7 @@
     closer.style.visibility = cornerY < barBottom ? 'hidden' : ''
     closer.style.pointerEvents = near < CLOSER_NEAR ? 'none' : ''
   }
-  function paintRider({ nodes, rider, home }: Card, pose: Pose, slot: Slot, away: number) {
+  function paintRider({ nodes, rider, home }: Card, pose: Pose, slot: Slot, drawnYet: number) {
     const node = nodes.rider
     if (!node) return
     if (!rider || !home) {
@@ -632,11 +609,7 @@
     const span = home.w - slot.w
     const down = Math.abs(span) > 1 ? (home.w - pose.w) / span : opening.at
     node.style.transform = `translate(${x}px, ${y}px) scale(${by})`
-    node.style.opacity = String(Math.min(1, Math.max(0, 1 - down / 0.6)) * pose.alpha * away)
-  }
-  function movesAsWindow(id: string): boolean {
-    const pane = byId.get(id)?.paneId
-    return id in asWindows && !!pane && workspace.panes.at(pane)?.activeTabId === id
+    node.style.opacity = String(Math.min(1, Math.max(0, 1 - down / 0.6)) * pose.alpha * drawnYet)
   }
   function stackOf(id: string): string {
     if (heldIds.has(id)) return 'calc(var(--z-bar) - 1)'
@@ -645,7 +618,6 @@
   function movePane(id: string, pose: Pose) {
     const one = asWindows[id]
     if (!one) return
-    if (!movesAsWindow(id)) return putBack(one.node)
     Object.assign(one.node.style, paneDrawn(pose, camera, one, corner, opening.at), {
       transformOrigin: '0 0',
       zIndex: stackOf(id),
@@ -659,35 +631,37 @@
   $effect(() => {
     if (camera.zoom > 0) untrack(() => [...cards.keys()].forEach(paint))
   })
-  function frontsNow(): string[] {
-    const moved: string[] = []
-    const now = Object.entries(asWindows).map(([id, one]) => {
-      const front = workspace.panes.at(one.pane)?.activeTabId
-      if (!front || front === id || front in asWindows || !cards.has(front)) return [id, one] as const
-      moved.push(id, front)
-      return [front, one] as const
-    })
-    if (moved.length) asWindows = Object.fromEntries(now)
-    return moved
+  const frontsNow = () => workspace.panes.all.map((one) => `${one.id} ${one.activeTabId}`).join()
+  let fronts = ''
+  function measurePanes() {
+    for (const { node } of Object.values(asWindows)) putBack(node)
+    asWindows = Object.fromEntries(
+      workspace.panes.all.flatMap(({ id, activeTabId }) => {
+        const one = activeTabId && byId.has(activeTabId) ? framed(id) : null
+        return one && activeTabId ? [[activeTabId, one] as const] : []
+      }),
+    )
+    fronts = frontsNow()
   }
   function aim(windows: readonly { slot: Slot; tab: Tab }[], open: boolean) {
-    const fronts = frontsNow()
+    const measured = !open || fronts !== frontsNow()
+    if (measured) measurePanes()
+    if (!open || windows.some(({ tab }) => !strip.has(tab.id))) strip = tabsInStrips(workspace.tabs)
     for (const { slot, tab } of windows) {
       const card = cards.get(tab.id)
       if (!card) continue
+      if (!open || !card.flight) Object.assign(card, homeOf(tab, slot))
       if (!card.flight) {
-        if (open) Object.assign(card, homeOf(tab, slot))
         card.flight = new Flight(card.home ?? lying(slot))
         paint(tab.id)
       }
       if (heldIds.has(tab.id)) continue
       const key = cellOf.get(tab.id) ?? ''
-      if (!open) Object.assign(card, homeOf(tab, slot))
       const to = open ? lying(slot, leaving.includes(key) ? 0 : 1) : card.home
       if (to) card.flight.aim(to, camera.zoom)
       if (open && aside[key]) card.flight.land()
     }
-    fronts.forEach(paint)
+    if (measured) Object.keys(asWindows).forEach(paint)
     run()
   }
   $effect(() => {
@@ -716,10 +690,6 @@
       .sort((a, b) => b.w * b.h - a.w * a.h)
     return { w: Math.round(widest?.w ?? 1200), h: Math.round(widest?.h ?? 800) }
   })
-  function copyTab(id: string, inherited: Map<Element, string>) {
-    const copy = tabCopyOf(id, inherited)
-    if (copy) copies = { ...copies, [id]: copy }
-  }
   function framed(pane: string): AsWindow | null {
     const node = marked('pane', pane)
     const box = node?.getBoundingClientRect()
@@ -727,7 +697,6 @@
     const style = getComputedStyle(node)
     const of = (one: string) => parseFloat(one) || 0
     return {
-      pane,
       node,
       box,
       head: node.querySelector(':scope > .head')?.getBoundingClientRect().height ?? 0,
@@ -750,11 +719,8 @@
     corner = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--card-radius')) || 0
     barBottom = barOf()
     nameFont = fontOfNames()
-    stripRead.clear()
-    for (const { id } of workspace.tabs) {
-      const box = marked('box', id)?.getBoundingClientRect()
-      if (box) stripRead.set(id, box)
-    }
+    strip = tabsInStrips(workspace.tabs)
+    measurePanes()
     places.recall(workspace.tabs)
     void faces.read()
     panes = Object.fromEntries(
@@ -767,25 +733,16 @@
     lookAtAll()
     unmoved = true
     later(deckOne)
-    const moving: Record<string, AsWindow> = {}
-    for (const { id, activeTabId } of workspace.panes.all) {
-      const tab = byId.get(activeTabId ?? '')
-      const one = tab && framed(id)
-      if (!one) continue
-      moving[tab.id] = one
-      later(() => faces.take(id, tab, belowHead(one)))
+    for (const [id, one] of Object.entries(asWindows)) {
+      const tab = byId.get(id)
+      if (tab) later(() => faces.take(tab.paneId, tab, belowHead(one)))
     }
-    asWindows = moving
     faced = atOnce(
       windows.map(({ tab }) => {
         const face = faces.of(tab.id)
-        return moving[tab.id] && !readsUp(tab) ? 0 : costOf(tab, face ? faceSize(face) : 0)
+        return tab.id in asWindows && !readsUp(tab) ? 0 : costOf(tab, face ? faceSize(face) : 0)
       }),
     )
-    const inherited = new Map<Element, string>()
-    for (const { id } of workspace.tabs)
-      if (moving[id]) copyTab(id, inherited)
-      else later(() => copyTab(id, inherited))
     at = workspace.activeTabId
     phase = 'waiting'
   }
@@ -808,13 +765,11 @@
     for (const card of cards.values()) Object.assign(card, UNSEEN)
     for (const { node } of Object.values(asWindows)) putBack(node)
     asWindows = {}
-    copies = {}
+    strip = new Map()
     tabOverview.out = []
-    tabOverview.lifted = []
     delete document.documentElement.dataset.overview
     void webPages().letGo()
     dress(null)
-    bar = null
     dimmed = []
     slides = []
   }
@@ -1119,9 +1074,8 @@
 
     {#each windows as { slot, tab }, index (tab.id)}
       {@const face = faceOf(slot, tab)}
-      {@const live = movesAsWindow(tab.id)}
-      {@const rider = tab.id in asWindows}
-      {@const copy = copies[tab.id]}
+      {@const live = tab.id in asWindows}
+      {@const copy = strip.get(tab.id)?.copy}
       <button
         class="window"
         class:is-at={at === tab.id}
@@ -1129,6 +1083,7 @@
         style:width="{slot.w}px"
         style:height="{slot.h}px"
         aria-label={tab.shown}
+        data-captioned
         aria-current={tab.id === workspace.activeTabId ? 'page' : undefined}
         class:is-front={tab.id === workspace.activeTabId}
         class:is-held={heldIds.has(tab.id)}
@@ -1151,11 +1106,9 @@
             />
           {/if}
         </span>
-        <span class="chip" class:is-copy={copy && !rider} aria-hidden="true" use:part={[tab.id, 'chip']}>
-          {#if copy && !rider}
+        <span class="chip" aria-hidden="true" use:part={[tab.id, 'chip']}>
+          {#if copy && !live}
             <span class="chip-copy" use:holding={copy}></span>
-          {:else}
-            <span class="chip-inner"><TabMark {tab} /><span class="chip-name">{tab.shown}</span></span>
           {/if}
         </span>
         <span class="ring" style:--overview-line={1 / restZoom} aria-hidden="true" use:part={[tab.id, 'ring']}></span>
@@ -1176,7 +1129,7 @@
           <Cross />
         </button>
       {/if}
-      {#if copy && rider}
+      {#if copy && live}
         <span
           class="rider"
           class:is-front={tab.id === workspace.activeTabId}
@@ -1199,11 +1152,6 @@
 {/if}
 
 <style>
-  @property --overview-bar {
-    syntax: '<number>';
-    inherits: false;
-    initial-value: 0;
-  }
   :global(
     html[data-overview]
       :is(header[data-chrome='top'] :is(button, [role='button']), [data-side-toggle]):not(
@@ -1350,24 +1298,8 @@
     height: 100%;
   }
   .chip {
-    display: flex;
-    align-items: center;
-    background: var(--tab-active, var(--surface));
     pointer-events: none;
   }
-  .chip.is-copy {
-    background: none;
-  }
-  .chip-inner {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    padding: 0 var(--space-3);
-    color: var(--text);
-    white-space: nowrap;
-  }
-  .chip-name,
   .caption-name {
     overflow: hidden;
     text-overflow: ellipsis;
