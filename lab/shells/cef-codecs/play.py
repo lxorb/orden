@@ -133,6 +133,9 @@ def main():
     if case not in ("official", "flags"):
         replace(root, case, work)
     app = sample(root)
+    if "PLAY_NO_SYSTEM" in os.environ:  # As on a Linux without FFmpeg: empty files are found first.
+        for one in range(58, 64):
+            (app.parent / f"libavcodec.so.{one}").touch()
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=HERE / "page")
     handler.func.log_message = lambda *_: None
@@ -146,7 +149,11 @@ def main():
                *(FLAGS if case == "flags" else []), *os.environ.get("PLAY_FLAGS", "").split()]
     if sys.platform == "linux":
         app.chmod(0o755)
-        command += ["--no-sandbox", "--ozone-platform=x11"]
+        command += ["--ozone-platform=x11"]
+        if "CHROME_DEVEL_SANDBOX" in os.environ:  # The path of a chrome-sandbox that belongs to root.
+            (app.parent / "chrome-sandbox").unlink(missing_ok=True)
+        else:
+            command += ["--no-sandbox"]
     print(*command)
     env = {**os.environ, "LD_LIBRARY_PATH": str(app.parent)}
     log = open(out / "app.log", "wb")
@@ -184,7 +191,7 @@ def main():
     if "GITHUB_STEP_SUMMARY" in os.environ:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
             summary.write(line + "\n")
-    if case == "flags":  # Only a question: these switches are nothing to ship.
+    if case == "flags" or "PLAY_NO_SYSTEM" in os.environ:  # Only questions, nothing to ship.
         return
     sys.exit(0 if webm and plays == (case != "official") else "not as expected")
 
