@@ -198,6 +198,10 @@ body[data-full='page'] .sheet {
   border-radius: 0;
   box-shadow: none;
 }
+body:is([data-full='window'], [data-full='page']) .side {
+  transition: none;
+}
+body[data-full='page'] #board,
 body[data-full='page'] .bar {
   display: none;
 }

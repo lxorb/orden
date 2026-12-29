@@ -13,7 +13,7 @@ elif [ "${WAYLAND:-false}" = true ]; then
   export LAB_WAYLAND=1
   xvfb-run -a -s '-screen 0 1400x900x24' dbus-run-session -- bash -c '
     openbox & sleep 1
-    weston --backend=x11 --shell=kiosk --socket=lab --width=1060 --height=720 --idle-time=0 & sleep 3
+    weston --backend=x11 --shell=kiosk --socket=lab --width=1000 --height=700 --idle-time=0 & sleep 3
     exec "$0" "$@"' "${run[@]}" -- env WAYLAND_DISPLAY=lab XDG_SESSION_TYPE=wayland "${command[@]}"
 else
   xvfb-run -a -s '-screen 0 1400x900x24' dbus-run-session -- bash -c 'openbox & sleep 1; exec "$0" "$@"' "${run[@]}" -- "${command[@]}"

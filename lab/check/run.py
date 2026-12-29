@@ -25,7 +25,7 @@ OFF = 1.5
 BLANK = 0.02
 FROZEN = 8
 MOST = 400
-WIDTH, HEIGHT = 1060, 720
+WIDTH, HEIGHT = 1000, 700
 
 
 class Line:
@@ -194,6 +194,7 @@ class Check:
             hands.place(self.handle, 0, 0, WIDTH, HEIGHT)
             hands.front(self.handle)
         self.settle(1)
+        hands.clear()
         self.calibrate()
 
     def calibrate(self):
@@ -345,6 +346,7 @@ class Check:
         return found
 
     def scene(self, name, run):
+        hands.clear()
         try:
             self.results[name] = run()
         except (Fault, psutil.Error, OSError, IndexError, TypeError, KeyError) as fault:

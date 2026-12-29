@@ -1,4 +1,5 @@
 import ctypes
+import subprocess
 import os
 import sys
 import time
@@ -141,6 +142,11 @@ else:
         event = protocol.event.ClientMessage(window=handle, client_type=screen.intern_atom("_NET_ACTIVE_WINDOW"), data=(32, [2, X.CurrentTime, 0, 0, 0]))
         screen.screen().root.send_event(event, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
         screen.sync()
+
+
+def clear():
+    if SYSTEM == "macos" and "CI" in os.environ:
+        subprocess.run(["killall", "UserNotificationCenter"], capture_output=True, check=False)
 
 
 def chord(*names):

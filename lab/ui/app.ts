@@ -672,6 +672,7 @@ function render() {
     element.hidden = !rect
     if (rect) place(element, rect)
     all.hidden = pane === 0 && isSplit(state)
+    all.disabled = state.tabs.length === 0
     draw(tabsOf(state, pane))
   }
   set(strips[0].element, 'data-side', sideRoom > 0)
