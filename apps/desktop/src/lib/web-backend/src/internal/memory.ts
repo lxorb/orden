@@ -250,6 +250,23 @@ export class MemoryCrate {
         if (!this.dirs.has(root)) throw new Error(`${root} is not a folder`)
         return this.tree(root, (args.options as { showHidden?: boolean }).showHidden === true)
       }
+      case 'kept_spaces': {
+        const home = `${this.root}/.orden`
+        const ask = async (command: string, args: Args) => this.invoke(command, args)
+        const look = (path: string) => ask('look_note', { path }).catch(() => ({ kind: 'unread' }))
+        return (async () => {
+          if (!this.has(home)) return { folders: [], retired: { kind: 'gone' } }
+          const tree = (await ask('read_tree', { root: home, options: { every: true } })) as Node
+          if (tree.unlisted) throw new Error(`${home} could not be read`)
+          const folders = tree.children.filter((one) => one.is_dir)
+          const read = folders.map(async (folder) => ({
+            folder,
+            converting: this.has(`${folder.path}/.converting`),
+            from: await look(`${folder.path}/.from`),
+          }))
+          return { folders: await Promise.all(read), retired: await look(`${home}/.retired`) }
+        })()
+      }
       case 'write_note':
       case 'write_bytes':
         named(path, was)

@@ -1,7 +1,7 @@
 import type { Entry } from '@orden/contracts'
-import { spacesAhead } from './ahead'
+import { keptAhead, spacesAhead } from './ahead'
 import { account } from '../../accounts/src/api'
-import { identifier, samePath, invoke, isDesktop, isNative, stored } from '../../platform/src/api'
+import { identifier, samePath, invoke, isNative, stored } from '../../platform/src/api'
 import { homeOf, leftByAnother } from '../../left-spaces/src/api'
 import { listedWith } from '../../web-backend/src/api'
 import type { Space } from './workspace.svelte'
@@ -30,17 +30,18 @@ export function isAnothers(root: string): boolean {
   const who = account.accountId
   return !isNative && who !== null && leftByAnother(root, who)
 }
-async function withKept(ahead: { name: string; path: string }[]): Promise<{ name: string; path: string }[] | null> {
-  if (!isDesktop) return ahead
-  return await listedWith(ahead).catch(() => null)
+async function aheadAs(listed: readonly Space[]): Promise<{ name: string; path: string }[] | null> {
+  const ahead = await spacesAhead()
+  const found = ahead && (await listedWith(ahead, await keptAhead()).catch(() => null))
+  const roots = new Set(listed.map((one) => one.root))
+  return found?.length === roots.size && found.every((one) => roots.has(one.path)) ? found : null
 }
 export async function loadSpaces(ws: HoldsSpaces) {
   let found: { name: string; path: string }[] | null = null
   let before = ws.spaces
   for (let round = 0; round < 3; round += 1) {
     before = ws.spaces
-    const ahead = await spacesAhead()
-    found = ahead ? await withKept(ahead) : await invoke('list_spaces').catch(() => null)
+    found = (await aheadAs(before)) ?? (await invoke('list_spaces').catch(() => null))
     if (!found) return
     if (ws.spaces === before) break
   }

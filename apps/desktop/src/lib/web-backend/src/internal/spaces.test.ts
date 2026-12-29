@@ -32,6 +32,7 @@ const { convertAll, convertSpace } = await import('./convert')
 const { busy } = await import('../../../ui-kit/src/api')
 providePort('backend.internal', { invoke: internalInvoke })
 type Args = Record<string, unknown>
+type Kept = Parameters<typeof import('../api').openKept>[0]
 const short = inShort(internalInvoke)
 const call = <T>(command: string, args: Args = {}) => short<T>(command, args)
 const read = (path: string) => call('read_note', { path })
@@ -133,7 +134,7 @@ describe('a new space', () => {
     let all = (): void => undefined
     const every = new Promise<void>((done) => (all = done))
     const together = (command: string, args: Args) => {
-      if (command !== 'file_stamp' || !String(args.path).endsWith('.converting')) return undefined
+      if (command !== 'read_file' || !String(args.path).endsWith('.index.log')) return undefined
       asked.push(String(args.path))
       if (asked.length === 3) all()
       return every
@@ -142,6 +143,22 @@ describe('a new space', () => {
     const [listed] = await disk.during(together, () => Promise.all([list(), list()]))
     expect(asked).toHaveLength(3)
     expect(listed.map((one) => one.name)).toEqual(['A', 'B', 'C'])
+  })
+  test('is known from one question, and from none where the host read it ahead', async () => {
+    const { listedWith, openKept } = await import('../api')
+    for (const name of ['A', 'B']) earlier(name, [indexOf(1, 'A.md')])
+    disk.put('/spaces/.orden/B/.from', '/spaces/Old\n')
+    disk.put('/spaces/.orden/.retired', '/spaces/Gone\n')
+    disk.put('/spaces/.orden/Half/.converting', '/elsewhere/Half\n')
+    const ahead = (await disk.invoke('kept_spaces')) as Kept
+    disk.calls.length = 0
+    await openKept(ahead)
+    const folders = ['Gone', 'New', 'Old'].map((name) => ({ name, path: `/spaces/${name}` }))
+    expect((await listedWith(folders, ahead)).map((one) => one.path)).toEqual([kept('A'), kept('B'), '/spaces/New'])
+    const told = disk.calls.filter(({ args }) => !/\.index\.|\/([AB])\/\1$/.test(String(args.path)))
+    expect(told.map((one) => one.command)).toEqual([])
+    await openKept(null)
+    expect(disk.calls.map((one) => one.command)).toContain('kept_spaces')
   })
   test('takes a free name beside one that is still half moved in', async () => {
     disk.put('/spaces/.orden/Plans/.converting', '/elsewhere/Plans\n')

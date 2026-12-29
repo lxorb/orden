@@ -182,6 +182,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'interface_zoom_choose',
     'interface_zoom_chosen',
     'kept_left',
+    'kept_spaces',
     'keyboard_into',
     'keyboard_wants',
     'launch_ahead',

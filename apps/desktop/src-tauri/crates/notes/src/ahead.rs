@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
-use crate::spaces::{list_spaces, Space};
+use crate::spaces::{kept, list_spaces, KeptSpaces, Space};
 use crate::tree::{read_tree, Entry, TreeOptions};
 use orden_base::paths::{config_dir, made, openable, write_atomically};
 use orden_base::Held as _;
@@ -29,6 +29,7 @@ pub struct Plan {
 pub struct Answer {
     plan: Plan,
     spaces: Option<Vec<Space>>,
+    kept: Option<KeptSpaces>,
     tree: Option<Entry>,
     notes: BTreeMap<String, String>,
 }
@@ -54,6 +55,7 @@ pub fn start(app: &AppHandle) {
 }
 fn read(app: &AppHandle, plan: Plan) -> Answer {
     let spaces = list_spaces(app.clone()).ok();
+    let kept = kept(app).ok();
     orden_base::trace::mark("read ahead: spaces");
     let tree = plan.root.as_ref().and_then(|root| {
         let options = serde_json::from_value::<TreeOptions>(plan.options.clone()).ok();
@@ -62,7 +64,7 @@ fn read(app: &AppHandle, plan: Plan) -> Answer {
     orden_base::trace::mark("read ahead: tree");
     let notes = notes_of(app, &plan.notes);
     orden_base::trace::mark(&format!("read ahead: {} notes", notes.len()));
-    Answer { plan, spaces, tree, notes }
+    Answer { plan, spaces, kept, tree, notes }
 }
 fn notes_of(app: &AppHandle, paths: &[String]) -> BTreeMap<String, String> {
     let mut notes = BTreeMap::new();

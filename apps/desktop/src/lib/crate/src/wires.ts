@@ -3,7 +3,7 @@ import type { Channel } from './native'
 export type Account = { email: string | null }
 export type After = { lines: unknown[]; to: number; fresh: boolean }
 export type AgentTab = { id: string; url: string; title: string; loading: boolean; store: VerbsStore; parked: boolean }
-export type AheadAnswer = { plan: AheadPlan; spaces: SpacesSpace[] | null; tree: TreeEntry | null; notes: Record<string, string> }
+export type AheadAnswer = { plan: AheadPlan; spaces: SpacesSpace[] | null; kept: KeptSpaces | null; tree: TreeEntry | null; notes: Record<string, string> }
 export type AheadPlan = { root: string | null; options: unknown; notes: string[] }
 export type AheadPlanIn = { root?: string | null | undefined; options?: unknown | undefined; notes?: readonly string[] | undefined }
 export type AiAccountsKept = { text: string | null; stamp: string }
@@ -111,6 +111,8 @@ export type JobsFound = { within: string } & (ListingEntry)
 export type JobsMoved = { from: string; to: string; stayed?: boolean }
 export type JobsPairIn = { from: string; to: string }
 export type KeptKept = { values: Record<string, string>; gone: string[]; written: Record<string, number> }
+export type KeptSpace = { folder: TreeEntry; converting: boolean; from: NotesLook }
+export type KeptSpaces = { folders: KeptSpace[]; retired: NotesLook }
 export type KeyboardLeft = { tab: string; next: boolean }
 export type Keys = { reach: HotkeysReach; change: boolean; held: Record<string, string>; refused: string[]; run: string }
 export type Label = { shell: string; name?: string; folder?: string }
@@ -420,6 +422,7 @@ export interface Commands {
   interface_zoom_chosen: { args: {  }; gives: number }
   keep_after_move: { args: { text: string }; gives: undefined }
   kept_left: { args: {  }; gives: KeptKept | null }
+  kept_spaces: { args: {  }; gives: KeptSpaces }
   kept_taken: { args: {  }; gives: undefined }
   keyboard_into: { args: { tab: string; last: boolean }; gives: boolean }
   keyboard_wants: { args: { tab?: string | null | undefined; layers: number; said: number; press?: number | null | undefined }; gives: undefined }

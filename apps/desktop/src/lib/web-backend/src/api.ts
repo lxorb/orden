@@ -6,6 +6,7 @@ import type * as Watch from './internal/watch'
 import type * as Client from './web/search-client'
 import type { meta } from './web/store'
 
+export type Kept = Spaces.Kept
 type Space = Parameters<typeof Spaces.listedWith>[0][number]
 const absent = (): Promise<never> => Promise.reject(new Error('this phone build carries no web backend'))
 const NOTHING_KEPT: typeof Watch = {
@@ -42,8 +43,9 @@ export async function internalInvoke<T>(command: string, args?: Record<string, u
 }
 export const keptMounts = (): Promise<typeof Watch> =>
   __WEB_BACKEND__ ? import('./internal/watch') : Promise.resolve(NOTHING_KEPT)
-export const openKept = async () => await (await spaces())?.keptSpaces()
-export const listedWith = async (folders: readonly Space[]) => (await spaces())?.listedWith(folders) ?? [...folders]
+export const openKept = async (ahead: Kept | null) => await (await spaces())?.keptSpaces(ahead)
+export const listedWith = async (folders: readonly Space[], ahead?: Kept | null) =>
+  (await spaces())?.listedWith(folders, ahead) ?? [...folders]
 export const keptCameFrom = async () => (await spaces())?.keptCameFrom() ?? []
 export const keptFolder = async (root: string) => (await spaces())?.keptFolder(root) ?? null
 export const convertAll = async (ws: HoldsSpaces): Promise<void> =>

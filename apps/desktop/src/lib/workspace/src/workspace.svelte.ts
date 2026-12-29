@@ -920,7 +920,7 @@ class Workspace {
     }
   }
   private async readSitting() {
-    if (isDesktop) unawaited(openKept().catch(unfetched))
+    if (isDesktop) unawaited(ahead.keptAhead().then(openKept).catch(unfetched))
     if (!isNative) {
       try {
         if (await seed(() => services().beginSetup())) (await import('./first-visit.svelte')).firstVisit.seeded()

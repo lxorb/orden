@@ -13,6 +13,7 @@ const TREE = { name: 'Work', path: ROOT, is_dir: true, modified: 0, created: 0, 
 const READ = {
   plan: { root: ROOT, options: { showHidden: false }, notes: [`${ROOT}\\Plan.md`] },
   spaces: [{ name: 'Work', path: ROOT }],
+  kept: { folders: [], retired: { kind: 'gone' } },
   tree: TREE,
   notes: { [`${ROOT}\\Plan.md`]: '# Plan' },
 }
@@ -30,6 +31,7 @@ describe('what was read ahead', () => {
     const ahead = await fresh()
     expect(await ahead.spacesAhead()).toEqual(READ.spaces)
     expect(await ahead.spacesAhead()).toBeNull()
+    expect(await ahead.keptAhead()).toEqual(READ.kept)
     expect(await ahead.treeAhead(ROOT, { showHidden: false })).toEqual(TREE)
     expect(await ahead.treeAhead(ROOT, { showHidden: false })).toBeNull()
     expect(await ahead.noteAheadPeek(`${ROOT}\\Plan.md`)).toBe('# Plan')
@@ -48,6 +50,7 @@ describe('what was read ahead', () => {
     arrived(READ)
     const ahead = await fresh()
     ahead.forgetAhead()
+    expect(await ahead.keptAhead()).toBeNull()
     expect(await ahead.treeAhead(ROOT, { showHidden: false })).toBeNull()
     expect(await ahead.noteAhead(`${ROOT}\\Plan.md`)).toBeNull()
   })

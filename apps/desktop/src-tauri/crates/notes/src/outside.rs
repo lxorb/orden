@@ -7,6 +7,8 @@ use std::{fs, io};
 use tauri::AppHandle;
 
 use crate::notes::icloud;
+use crate::space_watch::KEPT;
+use crate::spaces::{CONVERTING, FROM, RETIRED};
 use orden_base::carry::{
     copy_whole_by, delete, entries_of, remove_empty, rename_new, room_in, things_in,
 };
@@ -19,10 +21,6 @@ use orden_base::rebased::rebase_spaces_home;
 
 const TAKEN: &str = "spaces-taken-in";
 const COMING: &str = "Spaces.coming";
-const KEPT: &str = ".orden";
-const FROM: &str = ".from";
-const RETIRED: &str = ".retired";
-const CONVERTING: &str = ".converting";
 const MAX_TRIES: usize = 500;
 const SPARE: u64 = 1 << 30;
 type Room = fn(&Path) -> io::Result<u64>;

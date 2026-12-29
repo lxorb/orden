@@ -1,13 +1,18 @@
 use serde::Serialize;
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
-use crate::notes::{move_entry, respelled};
+use crate::notes::{looked_in, move_entry, respelled, stamp_of, there_or_unsure, Look};
+use crate::space_watch::KEPT;
+use crate::tree::{read_tree, Entry, TreeOptions};
 use orden_base::letters::within;
 use orden_base::paths::{self, is_reserved, judged_space, same_entry};
 use orden_base::trees::trees_of;
 
+pub(crate) const FROM: &str = ".from";
+pub(crate) const RETIRED: &str = ".retired";
+pub(crate) const CONVERTING: &str = ".converting";
 const MAX_NAME: usize = 64;
 const MOST_NAME_BYTES: usize = 200;
 #[derive(Serialize)]
@@ -28,6 +33,48 @@ pub(crate) fn listed(dir: &Path) -> Result<Vec<Space>, String> {
         orden_base::real::space_roots(dir)?.iter().map(|path| space_at(path)).collect();
     spaces.sort_by_key(|space| space.name.to_lowercase());
     Ok(spaces)
+}
+#[derive(Serialize)]
+pub struct KeptSpace {
+    folder: Entry,
+    converting: bool,
+    from: Look,
+}
+#[derive(Serialize)]
+pub struct KeptSpaces {
+    folders: Vec<KeptSpace>,
+    retired: Look,
+}
+#[tauri::command]
+pub async fn kept_spaces(app: AppHandle) -> Result<KeptSpaces, String> {
+    orden_base::lane::off_the_runtime(move || kept(&app)).await
+}
+pub(crate) fn kept(app: &AppHandle) -> Result<KeptSpaces, String> {
+    let home = paths::spaces_root(app)?.join(KEPT);
+    let options = TreeOptions { every: true, ..TreeOptions::default() };
+    let tree = read_tree(app.clone(), home.to_string_lossy().into(), Some(options));
+    kept_in(&home, tree, |path| {
+        looked_in(app, &path.to_string_lossy()).unwrap_or(Look::Unread { token: None })
+    })
+}
+fn kept_in(
+    home: &Path,
+    tree: Result<Entry, String>,
+    look: impl Fn(PathBuf) -> Look,
+) -> Result<KeptSpaces, String> {
+    let children = match tree {
+        Ok(tree) if tree.unlisted => return Err(format!("{} could not be read", home.display())),
+        Ok(tree) => tree.children,
+        Err(error) if there_or_unsure(home) => return Err(error),
+        Err(_) => Vec::new(),
+    };
+    let folders = children.into_iter().filter(|one| one.is_dir).map(|folder| {
+        let at = Path::new(&folder.path);
+        let converting = !matches!(stamp_of(&at.join(CONVERTING)), Ok(None));
+        let from = look(at.join(FROM));
+        KeptSpace { folder, converting, from }
+    });
+    Ok(KeptSpaces { folders: folders.collect(), retired: look(home.join(RETIRED)) })
 }
 #[tauri::command(async)]
 pub fn create_space(app: AppHandle, name: String) -> Result<Space, String> {
@@ -86,8 +133,48 @@ pub(crate) fn folder_name(input: &str) -> Option<String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::folder_name;
+    use super::{folder_name, kept_in};
+    use crate::notes::looked;
+    use crate::tree::{tree_at, TreeOptions};
+    use orden_base::paths::put;
     use std::collections::BTreeMap;
+    use std::fs;
+
+    #[test]
+    fn the_spaces_kept_are_told_whole_and_a_home_that_will_not_read_is_never_none() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let home = dir.path().join(".orden");
+        let told = |tree| kept_in(&home, tree, |path| looked(&path));
+        let read = || {
+            let options = TreeOptions { every: true, ..TreeOptions::default() };
+            tree_at(&home, &home, &options, 100)
+        };
+        let none = serde_json::to_value(told(read()).expect("no home yet")).expect("said");
+        assert_eq!(none, serde_json::json!({ "folders": [], "retired": { "kind": "gone" } }));
+        for name in ["Half", "Plans", ".work"] {
+            fs::create_dir_all(home.join(name)).expect("made");
+        }
+        for (at, words) in [
+            ("Plans/Plans", ""),
+            ("Plans/.from", "/old\n"),
+            ("Half/.converting", ""),
+            (".retired", "/gone\n"),
+        ] {
+            put(home.join(at), words).expect("written");
+        }
+        let said = serde_json::to_value(told(read()).expect("read")).expect("said");
+        assert_eq!(said["retired"]["text"], "/gone\n");
+        let [half, plans] = said["folders"].as_array().expect("a list").as_slice() else {
+            panic!("two spaces, not {said}");
+        };
+        assert_eq!((&half["converting"], &half["from"]["kind"]), (&true.into(), &"gone".into()));
+        assert_eq!(
+            (&plans["converting"], &plans["from"]["text"]),
+            (&false.into(), &"/old\n".into())
+        );
+        assert_eq!(plans["folder"]["children"][0]["name"], "Plans");
+        assert!(told(Err("in use".into())).is_err());
+    }
 
     #[test]
     fn a_space_is_called_what_the_table_the_browser_is_held_to_says() {

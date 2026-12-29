@@ -1,9 +1,10 @@
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
 const held = vi.hoisted(() => ({
   listing: [] as { name: string; path: string }[],
   refuse: false,
+  asked: 0,
   gate: null as Promise<void> | null,
   making: null as Promise<void> | null,
 }))
@@ -11,6 +12,7 @@ vi.mock('../../platform/src/tauri', () =>
   machine({
     invoke: async (command: string, args?: Record<string, unknown>) => {
       if (command === 'list_spaces') {
+        held.asked += 1
         if (held.refuse) throw new Error('the folder would not list')
         const listed = [...held.listing]
         if (held.gate) await held.gate
@@ -69,4 +71,21 @@ test('a listing that sees a space being made first is the one space, with one id
   const made = await making
   expect(workspace.spaces.filter((one) => one.name === 'Third')).toHaveLength(1)
   expect(workspace.activeSpaceId).toBe(made?.id)
+})
+test.each([
+  ['the list as it is', [ONE], ['One'], 0],
+  ['a space another window has made since', [], ['One'], 1],
+  ['a space another window has deleted since', [ONE, { name: 'Two', path: '/spaces/Two' }], ['One'], 1],
+])('what was read ahead can confirm the list and never change it: %s', async (_, spaces, names, asked) => {
+  vi.resetModules()
+  const kept = { folders: [], retired: { kind: 'gone' } }
+  const ordenEarly = Promise.resolve({ plan: { root: null, options: {}, notes: [] }, spaces, kept })
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { ordenEarly }))
+  onTestFinished(() => void vi.unstubAllGlobals())
+  const { workspace: again } = await import('./api')
+  again.changeSpaces(() => [{ id: 'one', name: 'One', root: ONE.path }])
+  held.asked = 0
+  await again.loadSpaces()
+  expect(again.spaces.map((one) => one.name)).toEqual(names)
+  expect(held.asked).toBe(asked)
 })

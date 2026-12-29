@@ -91,6 +91,7 @@ macro_rules! commands {
             logs::read_log,
             orden_notes::spaces::spaces_root,
             orden_notes::spaces::list_spaces,
+            orden_notes::spaces::kept_spaces,
             orden_notes::spaces::create_space,
             orden_notes::spaces::rename_space,
             orden_notes::trash::trash_item,
@@ -966,7 +967,7 @@ mod space_locks {
         "space_scan",
         "working_scan",
     ];
-    const READ_A_SPACE: [&str; 26] = [
+    const READ_A_SPACE: [&str; 27] = [
         "held_at",
         "read_asset",
         "same_pdf",
@@ -987,6 +988,7 @@ mod space_locks {
         "root_identity",
         "spaces_root",
         "list_spaces",
+        "kept_spaces",
         "read_tree",
         "list_files",
         "read_words",

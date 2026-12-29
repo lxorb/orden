@@ -1,6 +1,6 @@
-import type { Entry, Took } from '@orden/contracts'
+import type { Entry, Read, Took } from '@orden/contracts'
 import { freeName as freeWhole } from '@orden/markdown/paths'
-import { invoke as crate } from '../../../crate/src/api'
+import { type Gives, invoke as crate } from '../../../crate/src/api'
 import {
   binned,
   folderOf,
@@ -14,7 +14,6 @@ import {
   onePerKey,
   parsed,
   platform,
-  readDisk,
   safeName,
 } from '../../../platform/src/api'
 import type { Listing } from '../web/store'
@@ -31,9 +30,10 @@ const same = (one: string, other: string) => spelled(one) === spelled(other)
 async function home(): Promise<string> {
   return joinPath(await crate('spaces_root'), KEPT_HOME)
 }
+export type Kept = Gives<'kept_spaces'>
 let finding: Promise<Space[]> | null = null
-export function keptSpaces(): Promise<Space[]> {
-  finding ??= find().finally(() => {
+export function keptSpaces(ahead: Kept | null = null): Promise<Space[]> {
+  finding ??= find(ahead).finally(() => {
     finding = null
   })
   return finding
@@ -43,8 +43,8 @@ const fromUnread = new Set<string>()
 const FROM = '.from'
 const RETIRED = '.retired'
 export const CONVERTING = '.converting'
-async function lines(name: string): Promise<string[] | null> {
-  const read = await lookThrough(crate, joinPath(await home(), name))
+async function lines(name: string, ahead?: Read): Promise<string[] | null> {
+  const read = ahead ?? (await lookThrough(crate, joinPath(await home(), name)))
   return read.kind === 'unread' ? null : read.kind === 'text' ? read.text.split('\n').filter(Boolean) : []
 }
 async function addLine(name: string, line: string): Promise<void> {
@@ -61,24 +61,22 @@ async function listed(path: string): Promise<Entry[]> {
   if (tree?.unlisted) throw new Error(`${path} could not be read`)
   return tree?.children ?? []
 }
-export const keptFolders = async (): Promise<Entry[]> => (await listed(await home())).filter((one) => one.is_dir)
-async function find(): Promise<Space[]> {
-  const folders = await keptFolders()
+export const keptFolders = async (): Promise<Entry[]> => (await crate('kept_spaces')).folders.map((one) => one.folder)
+async function find(ahead: Kept | null): Promise<Space[]> {
+  const { folders } = ahead ?? (await crate('kept_spaces'))
   fromUnread.clear()
   const found = await Promise.all(folders.map(foundIn))
   return found.filter((one) => one !== null)
 }
-async function foundIn(one: Entry): Promise<Space | null> {
-  const converting = joinPath(one.path, CONVERTING)
-  if ((await readDisk('file_stamp', { path: converting }, crate)).kind !== 'gone') return null
+async function foundIn({ folder: one, converting, from }: Kept['folders'][number]): Promise<Space | null> {
+  if (converting) return null
   const root = joinPath(one.path, one.name)
   if (!one.children.some((child) => !child.is_dir && child.name === one.name)) {
     await keepOwn(crate, root, '').catch(() => undefined)
   }
   await mounted(root, one.path)
-  const was = await lookThrough(crate, joinPath(one.path, FROM))
-  if (was.kind === 'text' && was.text.trim()) fromOf.set(root, was.text.trim())
-  if (was.kind === 'unread') fromUnread.add(root)
+  if (from.kind === 'text' && from.text.trim()) fromOf.set(root, from.text.trim())
+  if (from.kind === 'unread') fromUnread.add(root)
   return { name: one.name, path: root }
 }
 const keptOnes = (retired: readonly string[]) => [...fromOf.values(), ...retired]
@@ -96,9 +94,9 @@ export async function keptCameFrom(): Promise<{ root: string; from: string }[]> 
 }
 export const keptFolder = (root: string): Pick<Mounted['folder'], 'name' | 'readText' | 'read'> | null =>
   rootAt(root)?.folder ?? null
-export async function listedWith(folders: readonly Space[]): Promise<Space[]> {
-  const kept = await keptSpaces()
-  const gone = new Set(keptOnes((await lines(RETIRED)) ?? []))
+export async function listedWith(folders: readonly Space[], ahead: Kept | null = null): Promise<Space[]> {
+  const kept = await keptSpaces(ahead)
+  const gone = new Set(keptOnes((await lines(RETIRED, ahead?.retired)) ?? []))
   return [...folders.filter((one) => !gone.has(one.path)), ...kept].sort((a, b) =>
     a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1,
   )

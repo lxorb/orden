@@ -1,5 +1,6 @@
 import type { Entry } from '@orden/contracts'
 import { asRead, sameSpelling, isRecord, isString, internal, invoke, isDesktop } from '../../platform/src/api'
+import type { Kept } from '../../web-backend/src/api'
 import type { TreeOptions } from './workspace.svelte'
 
 export interface Plan {
@@ -10,6 +11,7 @@ export interface Plan {
 interface Answer {
   plan: Plan
   spaces: { name: string; path: string }[] | null
+  kept: Kept | null
   tree: Entry | null
   notes: Map<string, string>
 }
@@ -24,6 +26,7 @@ function answerOf(value: unknown): Answer | null {
       notes: Array.isArray(notes) ? notes.filter(isString) : [],
     },
     spaces: Array.isArray(value.spaces) ? (value.spaces as Answer['spaces']) : null,
+    kept: isRecord(value.kept) ? (value.kept as unknown as Kept) : null,
     tree: isRecord(value.tree) ? (value.tree as unknown as Entry) : null,
     notes: new Map(
       Object.entries(words).flatMap(([path, text]) => (isString(text) ? [[path, asRead(path, text)]] : [])),
@@ -45,6 +48,10 @@ export async function spacesAhead(): Promise<{ name: string; path: string }[] | 
   const spaces = got?.spaces ?? null
   if (got) got.spaces = null
   return spaces
+}
+export async function keptAhead(): Promise<Kept | null> {
+  if (!asked()) return null
+  return (await received())?.kept ?? null
 }
 export async function treeAhead(root: string, options: TreeOptions): Promise<Entry | null> {
   if (!asked()) return null

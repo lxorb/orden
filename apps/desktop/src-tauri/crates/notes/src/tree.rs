@@ -17,15 +17,15 @@ pub const MAX_ENTRIES: usize = 100_000;
 #[allow(clippy::struct_excessive_bools)]
 pub struct Entry {
     name: String,
-    path: String,
-    is_dir: bool,
+    pub(crate) path: String,
+    pub(crate) is_dir: bool,
     modified: u64,
     created: u64,
-    children: Vec<Entry>,
+    pub(crate) children: Vec<Entry>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     evicted: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    unlisted: bool,
+    pub(crate) unlisted: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     paper: bool,
     #[serde(skip_serializing_if = "Option::is_none")]

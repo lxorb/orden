@@ -64,15 +64,15 @@ pub enum Look {
 }
 #[tauri::command]
 pub async fn look_note(app: AppHandle, path: String) -> Result<Look, String> {
-    orden_base::lane::off_the_runtime(move || -> Result<Look, String> {
-        let target = openable(&app, &path)?;
-        #[cfg(target_os = "macos")]
-        if icloud::fetched(&app, &target).is_err() {
-            return Ok(unopened(&target));
-        }
-        Ok(looked(&target))
-    })
-    .await
+    orden_base::lane::off_the_runtime(move || looked_in(&app, &path)).await
+}
+pub(crate) fn looked_in(app: &AppHandle, path: &str) -> Result<Look, String> {
+    let target = openable(app, path)?;
+    #[cfg(target_os = "macos")]
+    if icloud::fetched(app, &target).is_err() {
+        return Ok(unopened(&target));
+    }
+    Ok(looked(&target))
 }
 #[tauri::command]
 pub async fn put_back_note(app: AppHandle, path: String) -> Result<(), String> {
