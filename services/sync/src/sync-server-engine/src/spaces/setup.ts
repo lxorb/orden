@@ -38,6 +38,8 @@ import {
   tintsOf,
   writeColumns,
 } from './columns'
+import { NOTHING } from '../hub/told'
+import { asRows } from './placed'
 import { atLeast, spaceOf } from './space'
 
 type Asked = Context<App>
@@ -83,7 +85,13 @@ function column<T>(
   keep: (sent: unknown) => T,
   read: (raw: string) => T,
   tooMuch: string,
-  linesFor?: (context: Asked, kept: T) => Promise<Telling>,
+  {
+    linesFor,
+    settledIn,
+  }: {
+    linesFor?: (context: Asked, kept: T) => Promise<Telling>
+    settledIn?: (context: Asked, kept: T, held: T) => Promise<T>
+  } = {},
 ) {
   setup.put(`/:id/${name}`, atLeast('write'), async (context) => {
     const body = await objectBody(context)
@@ -91,8 +99,14 @@ function column<T>(
     const problem = wrong(body[name])
     if (problem) return context.json({ error: problem }, 400)
     const kept = keep(body[name])
-    const written = JSON.stringify(kept)
-    if (!fits(written, name)) return context.json({ error: tooMuch }, 413)
+    if (!fits(JSON.stringify(kept), name)) return context.json({ error: tooMuch }, 413)
+    const held = read(spaceOf(context)[name])
+    const settled = settledIn ? await settledIn(context, kept, held) : kept
+    if (settled === held) {
+      context.set('changed', NOTHING)
+      return context.json({ [name]: kept })
+    }
+    const written = JSON.stringify(settled)
     const seen = (space: Reached) => ({ [name]: read(space[name]) })
     const lines = await linesFor?.(context, kept)
     return (await keptOver(context, body.was, { [name]: written }, seen, lines)) ?? context.json({ [name]: kept })
@@ -106,6 +120,7 @@ column(
   arrangedOf,
   readArranged,
   'that is more arranged folders than a space holds',
+  { settledIn: (context, sent, held) => asRows(context.env, spaceOf(context), sent, held) },
 )
 column(
   'archived',
@@ -113,7 +128,7 @@ column(
   archivedOf,
   readArchived,
   'that is more archived paths than a space holds',
-  archivedLines,
+  { linesFor: archivedLines },
 )
 async function archivedLines(context: Asked, after: Record<string, number>): Promise<Telling> {
   const space = spaceOf(context)

@@ -128,6 +128,7 @@ export const UNTOLD = {
 const untold = new Set<string>(Object.values(UNTOLD).flat())
 const READS = ['GET', 'HEAD', 'OPTIONS']
 export const MINE = '*'
+export const NOTHING = ''
 export const told: MiddlewareHandler<App> = async (context, next) => {
   await next()
   const { method } = context.req
@@ -143,6 +144,7 @@ async function telling(context: Context<App>): Promise<void> {
   const who = 'who' in held ? held.who : null
   const from = who ? await deviceOf(context) : ''
   const space = held.changed ?? ('space' in held ? held.space.id : MINE)
+  if (space === NOTHING) return
   if (space !== MINE) await pokeNow(env, space, 0, from)
   else if (who) {
     await askHub(env, whoIs(who), 'poke', { 'x-orden-space': MINE, 'x-orden-seq': '0', 'x-orden-from': from })

@@ -1,6 +1,15 @@
 import { LONGEST_PATH, staysInside } from '@orden/markdown/paths'
 import { isIcon, isName } from '@orden/sync-core'
-import { byteLength, type Env, isObject, listIn, now, objectIn, type Reached } from '../../../sync-server/src/api'
+import {
+  byteLength,
+  type Env,
+  isObject,
+  isWebNote,
+  listIn,
+  now,
+  objectIn,
+  type Reached,
+} from '../../../sync-server/src/api'
 import { type Telling, UNTOLD } from '../activity'
 
 export const MOST_BYTES = {
@@ -57,12 +66,14 @@ function onceEach(sent: unknown, most: number, fine: (one: unknown) => one is st
 
 export const MOST_ARRANGED = 200
 const MOST_NAMES = 500
-export const arrangedOf = (sent: unknown) =>
+const everybodySees = (name: unknown): name is string => isName(name) && !isWebNote({ path: name })
+const ordersOf = (sent: unknown, fine: (name: unknown) => name is string) =>
   mapOf(sent, MOST_ARRANGED, (names) => {
-    const kept = onceEach(names, MOST_NAMES, isName)
+    const kept = onceEach(names, MOST_NAMES, fine)
     return kept.length ? kept : null
   })
-export const readArranged = (raw: string) => arrangedOf(objectIn(raw))
+export const arrangedOf = (sent: unknown) => ordersOf(sent, isName)
+export const readArranged = (raw: string) => ordersOf(objectIn(raw), everybodySees)
 
 export const MOST_ARCHIVED = 1000
 export const archivedOf = (sent: unknown) =>

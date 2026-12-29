@@ -253,7 +253,7 @@ test.each([
   ['tints', { a: 'teal' }, { b: 'violet' }],
 ] as const)('a change to the %s made from an older list writes over nothing', async (field, one, other) => {
   const based = async () => ({ ...(field === 'tints' ? { icons: {} } : {}), [field]: await listed(field) })
-  const first = await based()
+  const [first, empty] = [await based(), await listed(field)]
   expect((await put(field, one, { was: first })).status).toBe(200)
   const late = await put(field, other, { was: first })
   expect([late.status, late.json[field]]).toEqual([409, one])
@@ -263,12 +263,12 @@ test.each([
   const writes = field === 'bookmarks' ? 'insert into space_bookmarks' : 'update spaces set'
   const table = field === 'bookmarks' ? 'space_bookmarks' : 'spaces'
   vi.spyOn(DB, 'prepare').mockImplementation((sql) => {
-    if (sql.startsWith(writes)) at.env.db.prepare(`update ${table} set ${field} = ?`).run(JSON.stringify(other))
+    if (sql.startsWith(writes)) at.env.db.prepare(`update ${table} set ${field} = ?`).run(JSON.stringify(empty))
     return prepare(sql)
   })
-  const between = await put(field, one, { was })
-  expect([between.status, between.json[field]]).toEqual([409, other])
-  expect(await listed(field)).toEqual(other)
+  const between = await put(field, other, { was })
+  expect([between.status, between.json[field]]).toEqual([409, empty])
+  expect(await listed(field)).toEqual(empty)
 })
 test('a change says what it was made from in any order, and only of what it writes', async () => {
   await put('graph', { filter: 'a', arrows: true })
