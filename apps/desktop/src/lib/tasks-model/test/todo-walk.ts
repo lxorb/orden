@@ -854,10 +854,13 @@ class Walk {
     for (const [what, { value, by, day }] of this.written) {
       const [id = '', key = ''] = what.split(' ')
       const held = last.get(id)
-      if (['start', 'deadline', 'repeat'].includes(key) && this.everDone.has(day)) continue
+      if (MOVED.some((one) => one === key) && this.everDone.has(day)) continue
       if (key === 'created' && this.everDone.has(id)) continue
-      const settled = held?.done && this.everDone.has(`${id}-${String(occurrenceOf(held))}`)
-      if (settled && ['done', 'doneAt'].includes(key)) continue
+      if (held?.done && ['done', 'doneAt'].includes(key)) {
+        const byHand = MOVED.some((one) => this.written.get(`${id} ${one}`)?.day === '')
+        const stood = byHand ? this.written.get(`${id} done`)?.day : `${id}-${String(occurrenceOf(held))}`
+        if (this.everDone.has(stood ?? '')) continue
+      }
       if (id === 'board') {
         const now = JSON.stringify(store.board.columns[key as Grouping])
         if (now !== value) this.wrong(`the board has ${now} for ${key}, ${by} left ${value}`)
