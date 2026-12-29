@@ -73,7 +73,9 @@ impl Drop {
         if let Some((comp, p)) = self.view(&target, at) {
             unsafe {
                 if fresh {
-                    comp.DragEnter(self.data.borrow().as_ref(), keys, p, &mut out)?;
+                    let entered = comp.DragEnter(self.data.borrow().as_ref(), keys, p, &mut out);
+                    eprintln!("drag enters {target:?} at {p:?}, allowed {allowed:?}, says {out} {entered:?}");
+                    entered?;
                     *self.over.borrow_mut() = Some(target);
                 } else {
                     comp.DragOver(keys, p, &mut out)?;
@@ -96,6 +98,7 @@ impl IDropTarget_Impl for Drop_Impl {
     }
 
     fn DragLeave(&self) -> Result<()> {
+        eprintln!("drag leaves");
         self.leave_old();
         self.data.borrow_mut().take();
         Ok(())
@@ -107,7 +110,9 @@ impl IDropTarget_Impl for Drop_Impl {
         if let Some((comp, p)) = self.view(&target, at) {
             unsafe {
                 let mut out = (*effect).0;
-                comp.Drop(data.as_ref(), keys.0, p, &mut out)?;
+                let dropped = comp.Drop(data.as_ref(), keys.0, p, &mut out);
+                eprintln!("dropped on {target:?} at {p:?}, says {out} {dropped:?}");
+                dropped?;
                 *effect = DROPEFFECT(out);
             }
         }

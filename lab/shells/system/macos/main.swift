@@ -127,7 +127,10 @@ final class App: NSObject, NSApplicationDelegate {
             self?.port = port
             _ = self?.openWindow()
         }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]) { [weak self] in self?.route($0) ?? $0 }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: following.union([.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown])) { [weak self] event in
+            guard let self else { return event }
+            return self.route(event)
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -172,11 +175,19 @@ final class App: NSObject, NSApplicationDelegate {
         event(from: page, ["on": "ask", "id": page.id, "ask": "ask\(next)", "what": what])
     }
 
+    let following: NSEvent.EventTypeMask = [.leftMouseUp, .rightMouseUp, .otherMouseUp, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+    func follows(_ event: NSEvent) -> Bool { following.contains(NSEvent.EventTypeMask(rawValue: 1 << event.type.rawValue)) }
+
     func windowOf(_ event: NSEvent) -> Window? { windows.values.first { $0.window === event.window } }
 
     func route(_ event: NSEvent) -> NSEvent? {
         guard let home = windowOf(event) else { return event }
         if event.type == .keyDown { return claimed(event, home) ? nil : event }
+        if follows(event) {
+            if home.held.isEmpty { return event }
+            home.held.append(event)
+            return nil
+        }
         guard NSPointInRect(home.root.convert(event.locationInWindow, from: nil), home.root.bounds) else { return event }
         if event.type == .scrollWheel && (event.phase == .changed || event.phase == .ended || !event.momentumPhase.isEmpty) && home.held.isEmpty { return event }
         if event.type == .mouseMoved, let last = home.held.last, last.type == .mouseMoved, home.held.count > (home.asked == nil ? 0 : 1) {
@@ -189,7 +200,12 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     func serve(_ home: Window) {
-        guard home.asked == nil, let first = home.held.first else { return }
+        guard home.asked == nil else { return }
+        while let next = home.held.first, follows(next) {
+            home.held.removeFirst()
+            home.window.sendEvent(next)
+        }
+        guard let first = home.held.first else { return }
         next += 1
         home.asked = next
         probeAt = Date()
@@ -377,7 +393,7 @@ final class App: NSObject, NSApplicationDelegate {
         case "picture": pages[id]?.takeSnapshot(with: nil) { image, _ in reply(image?.tiffRepresentation?.count ?? 0) }
         case "extension":
             if #available(macOS 15.4, *) {
-                Task { @MainActor in reply(await self.add(m["path"] as? String ?? "")) }
+                add(m["path"] as? String ?? "") { reply($0) }
             } else { reply(["error": "needs macOS 15.4"]) }
         case "done":
             NSLog("done")
@@ -388,16 +404,19 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     @available(macOS 15.4, *)
-    @MainActor
-    func add(_ path: String) async -> Message {
-        do {
-            let made = try await WKWebExtension(resourceBaseURL: Bundle.main.resourceURL!.appendingPathComponent("ui/\(path)"))
+    func add(_ path: String, _ done: @escaping (Message) -> Void) {
+        let ready: @convention(block) (WKWebExtension?, NSError?) -> Void = { [weak self] made, error in
+            guard let self, let made else { return done(["error": "\(String(describing: error))"]) }
             let context = WKWebExtensionContext(for: made)
             for permission in made.requestedPermissions { context.setPermissionStatus(.grantedExplicitly, for: permission) }
             for pattern in made.allRequestedMatchPatterns { context.setPermissionStatus(.grantedExplicitly, for: pattern) }
-            try controller().load(context)
-            return ["id": context.uniqueIdentifier, "name": made.displayName ?? "", "errors": made.errors.map { "\($0)" }]
-        } catch { return ["error": "\(error)"] }
+            do {
+                try self.controller().load(context)
+                done(["id": context.uniqueIdentifier, "name": made.displayName ?? "", "errors": made.errors.map { "\($0)" }])
+            } catch { done(["error": "\(error)"]) }
+        }
+        let folder = Bundle.main.resourceURL!.appendingPathComponent("ui/\(path)", isDirectory: true)
+        _ = (WKWebExtension.self as AnyObject).perform(NSSelectorFromString("extensionWithResourceBaseURL:completionHandler:"), with: folder, with: ready)
     }
 
     func move(_ id: String, _ to: String?) -> Bool {
