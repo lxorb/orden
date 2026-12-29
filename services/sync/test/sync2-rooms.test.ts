@@ -8,7 +8,7 @@ import { sweepLeftovers } from '../src/sync-server-engine/src/api'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
 import { call, revOf, signIn, type TestEnv, testEnv, rpc, toolSays } from './harness'
 import { hubs } from './hub-fakes'
-import { join, say } from './room'
+import { FakeSocket, join, say } from './room'
 import { framed, type Live, live } from './sync2'
 
 let env: TestEnv
@@ -245,6 +245,11 @@ describe('a room between its document and the row that names it', () => {
     return { id, device }
   }
   const says = async (id: string) => (await call(env, `/v1/notes/${id}`, { token })).json.content
+  const documentSays = async (id: string) => {
+    const doc = new Y.Doc()
+    Y.applyUpdateV2(doc, await snapshotOf(id))
+    return doc.getText(TEXT).toJSON()
+  }
   const counted = (id: string) =>
     (env.db.prepare('select count(*) as n from note_versions where note_id = ?').get(id) as { n: number }).n
   test.each(['alarm', 'next words'])('that dies there brings the row after it at its %s, once', async (wakes) => {
@@ -269,9 +274,28 @@ describe('a room between its document and the row that names it', () => {
     await rooms.settle()
     expect(await says(id)).toBe(wakes === 'alarm' ? 'one\ntwo\n' : 'one\ntwo\nthree\n')
     expect([row(id).version, counted(id)]).toEqual([version + 1, versions + 1])
-    const merged = new Y.Doc()
-    Y.applyUpdateV2(merged, await snapshotOf(id))
-    expect(merged.getText(TEXT).toJSON()).toBe(await says(id))
+    expect(await documentSays(id)).toBe(await says(id))
+  })
+  const soon = (work: Promise<unknown>) => Promise.race([work, new Promise((done) => setTimeout(done, 30))])
+  test('that is asked to save again meanwhile does it after, and the document is never the older one', async () => {
+    const asked: Promise<unknown>[] = []
+    const { id, device } = await typedThen(() => Promise.resolve())
+    const put = env.NOTES.put.bind(env.NOTES)
+    env.NOTES.put = (async (...sent: Parameters<typeof put>) => {
+      if (!sent[0].startsWith('crdt/')) return await put(...sent)
+      env.NOTES.put = put
+      device.seq = 2
+      await device.push(device.type(8, 'three\n'))
+      const { room } = rooms.of(id)
+      asked.push(room.webSocketClose(new FakeSocket() as unknown as WebSocket))
+      await soon(Promise.all(asked))
+      return await put(...sent)
+    }) as typeof put
+    await rooms.settle()
+    await Promise.all(asked)
+    await rooms.settle()
+    expect(asked).toHaveLength(1)
+    expect([await says(id), await documentSays(id)]).toEqual(Array(2).fill('one\ntwo\nthree\n'))
   })
   test('that finds the note deleted keeps the words in it, and it comes back with them', async () => {
     const phone = await signIn(env, 'rooms@example.com')
@@ -281,11 +305,14 @@ describe('a room between its document and the row that names it', () => {
     expect([row(id).deleted, await says(id)]).toEqual([0, 'one\ntwo\n'])
   })
   test('that finds the note purged writes nothing into it, and its document goes with the rest', async () => {
+    let purging: Promise<unknown> | undefined
     const { id } = await typedThen(async (one) => {
-      await call(env, `/v1/trash/notes/${one}`, { method: 'DELETE', token })
+      purging = call(env, `/v1/trash/notes/${one}`, { method: 'DELETE', token })
+      await soon(purging)
       await env.NOTES.put(`crdt/${one}`, 'kept while it was purged')
     }, true)
     await rooms.settle()
+    await purging
     expect(row(id)).toMatchObject({ deleted: 1, hash: '' })
     await sweepLeftovers(env)
     const left = await Promise.all([`crdt/${id}`, `spaces/${space}/${id}`].map((key) => env.NOTES.head(key)))

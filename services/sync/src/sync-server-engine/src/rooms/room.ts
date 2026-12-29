@@ -47,6 +47,7 @@ import {
   picturesOf,
   sha256,
   steadyEnv,
+  turns,
   WRITTEN_HEADER,
 } from '../../../sync-server/src/api'
 import { MAX_NOTE_BYTES, noteBeside, noteById, saveNote, toldAgain, UNREADABLE } from '../notes'
@@ -213,6 +214,7 @@ export class NoteRoom implements DurableObject {
   private opened: Promise<void> | null = null
   private held: Held | null = null
   private readonly attendance: Attendance
+  private readonly inTurn = turns()
   private settleAt: number | null = null
   private settling = ''
   private settlingDevice: string | undefined = undefined
@@ -267,7 +269,7 @@ export class NoteRoom implements DurableObject {
     })
   }
   async fetch(request: Request): Promise<Response> {
-    if (request.headers.get('x-orden-erase')) return await this.erase()
+    if (request.headers.get('x-orden-erase')) return await this.inTurn(() => this.erased())
     const openOf = request.headers.get(OPEN_HEADER)
     if (openOf) return openAnswer(this.attendance.holds(openOf))
     const revoked = request.headers.get('x-orden-revoked')
@@ -356,7 +358,10 @@ export class NoteRoom implements DurableObject {
   }
   private async crossed(held: Held, wanted: RoomKind): Promise<void> {
     await this.open(held)
-    if ((await this.carried(held)) !== null && !(await this.settle(true))) {
+    await this.inTurn(() => this.crossedOver(held, wanted))
+  }
+  private async crossedOver(held: Held, wanted: RoomKind): Promise<void> {
+    if ((await this.carried(held)) !== null && !(await this.settleOnce(true))) {
       throw new Error(`this room still holds the ${held.kind} its file was`)
     }
     await this.attendance.forget()
@@ -374,7 +379,7 @@ export class NoteRoom implements DurableObject {
     }
     return new Response(null, { status: 204 })
   }
-  private async erase(): Promise<Response> {
+  private async erased(): Promise<Response> {
     for (const socket of this.ctx.getWebSockets()) this.shut(socket, ...NOT_IN_SPACE)
     this.held = null
     this.opened = null
@@ -513,7 +518,9 @@ export class NoteRoom implements DurableObject {
     await this.woken()
     const held = this.held
     if (!held || (held.epoch ?? 0) >= 1) return
-    await this.alone(() => this.caughtUp(held))
+    await this.inTurn(async () => {
+      if (this.held === held) await this.alone(() => this.caughtUp(held))
+    })
   }
   private async caughtUp(held: Held): Promise<void> {
     if (held.version === undefined || held.hash === undefined) return
@@ -658,7 +665,10 @@ export class NoteRoom implements DurableObject {
       .slice(-MOST_ANNOUNCED)
     attach(origin, { clients })
   }
-  private async settle(crossing = false): Promise<boolean> {
+  private settle(): Promise<boolean> {
+    return this.inTurn(() => this.settleOnce())
+  }
+  private async settleOnce(crossing = false): Promise<boolean> {
     const held = this.held
     if (!held) return false
     await this.state.flush()
@@ -683,6 +693,7 @@ export class NoteRoom implements DurableObject {
     await this.loadPlanted()
     this.scan()
     const settled = this.written(held)
+    const { seq } = this.state
     const planted = [...(this.planted ?? [])]
     const writers = await this.takeWriters()
     const size = byteLength(settled)
@@ -736,7 +747,10 @@ export class NoteRoom implements DurableObject {
     } else if (!document) return file.hash === held.hash
     if (document) await this.acked(held, words ?? (await this.documentKept(held)))
     else await this.ctx.storage.put('note', held)
-    this.settling = ''
+    if (this.state.seq === seq) {
+      this.settling = ''
+      this.settlingDevice = undefined
+    }
     return true
   }
   private async documentKept(held: Held): Promise<Kept> {
@@ -760,7 +774,6 @@ export class NoteRoom implements DurableObject {
     held.snapshot = seq
     await this.ctx.storage.put('note', held)
     this.send(ack, null, speaksV2)
-    this.settlingDevice = undefined
   }
   private acking(): Uint8Array {
     const { doc, seq } = this.state
@@ -773,10 +786,12 @@ export class NoteRoom implements DurableObject {
   private async caughtUpWithEpoch(said: number | undefined): Promise<void> {
     const held = this.held
     if (!held || said === undefined || said <= (held.epoch ?? 0)) return
-    const row = await noteById(this.env, held.noteId)
-    if (!row || (row.epoch ?? 0) <= (held.epoch ?? 0)) return
-    await this.alone(async () => {
-      await this.startEpoch(held, row, await this.carried(held))
+    await this.inTurn(async () => {
+      const row = await noteById(this.env, held.noteId)
+      if (this.held !== held || !row || (row.epoch ?? 0) <= (held.epoch ?? 0)) return
+      await this.alone(async () => {
+        await this.startEpoch(held, row, await this.carried(held))
+      })
     })
   }
   private async carried(held: Held): Promise<string | null> {
