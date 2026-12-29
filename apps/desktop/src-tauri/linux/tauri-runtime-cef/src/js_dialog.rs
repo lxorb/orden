@@ -30,24 +30,59 @@ pub type JsDialogHandler = dyn Fn(JsDialogEvent) -> bool + Send + Sync + 'static
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+enum Answering {
+  Script(JsdialogCallback),
+  SignIn { from: SignIn, requests: Vec<AuthCallback> },
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct SignIn {
+  pub origin: Option<String>,
+  pub realm: String,
+}
+
 struct Waiting {
   browser: i32,
   window: WindowId,
   handler: Arc<JsDialogHandler>,
-  callback: JsdialogCallback,
+  answering: Answering,
+}
+
+impl Waiting {
+  fn answer(self, ok: bool, text: Option<&str>, user: Option<&str>) {
+    let text = CefString::from(text.unwrap_or_default());
+    match (self.answering, user.filter(|_| ok)) {
+      (Answering::Script(callback), _) => callback.cont(c_int::from(ok), Some(&text)),
+      (Answering::SignIn { requests, .. }, Some(user)) => {
+        let user = CefString::from(user);
+        requests.iter().for_each(|one| one.cont(Some(&user), Some(&text)));
+      }
+      (Answering::SignIn { requests, .. }, None) => requests.iter().for_each(AuthCallback::cancel),
+    }
+  }
 }
 
 thread_local! {
   static ASKED: RefCell<HashMap<u64, Waiting>> = RefCell::new(HashMap::new());
+  static REFUSED: RefCell<Vec<(i32, SignIn)>> = const { RefCell::new(Vec::new()) };
 }
 
-pub fn answer_js_dialog(id: u64, ok: bool, text: Option<&str>) -> bool {
+pub fn answer_js_dialog(id: u64, ok: bool, text: Option<&str>, user: Option<&str>) -> bool {
   let Some(waiting) = ASKED.with_borrow_mut(|all| all.remove(&id)) else {
     return false;
   };
-  let text = CefString::from(text.unwrap_or_default());
-  waiting.callback.cont(c_int::from(ok), Some(&text));
+  if let Answering::SignIn { from, .. } = &waiting.answering
+    && !ok
+  {
+    REFUSED.with_borrow_mut(|all| all.push((waiting.browser, from.clone())));
+  }
+  waiting.answer(ok, text, user);
   true
+}
+
+pub(crate) fn page_goes_on(browser: i32) {
+  REFUSED.with_borrow_mut(|all| all.retain(|(one, _)| *one != browser));
+  drop_if(|one| one.browser == browser && matches!(one.answering, Answering::SignIn { .. }));
 }
 
 pub(crate) fn kind_of(kind: JsdialogType) -> &'static str {
@@ -78,38 +113,87 @@ pub(crate) fn asked(
   let (Some(browser), Some(callback)) = (browser, callback) else {
     return false;
   };
-  let id = NEXT.fetch_add(1, Ordering::Relaxed);
   let dialog = JsDialog {
-    id,
+    id: NEXT.fetch_add(1, Ordering::Relaxed),
     kind,
     message: text(message).unwrap_or_default(),
     default: (kind == "prompt").then(|| text(default).unwrap_or_default()),
     origin: text(origin),
     reload,
   };
-  ASKED.with_borrow_mut(|all| {
-    all.insert(
-      id,
-      Waiting {
-        browser: browser.identifier(),
-        window,
-        handler: handler.clone(),
-        callback: callback.clone(),
-      },
-    )
-  });
-  if handler(JsDialogEvent::Asked(dialog)) {
-    return true;
+  told(handler, window, browser, dialog, Answering::Script(callback.clone()))
+}
+
+fn told(
+  handler: &Arc<JsDialogHandler>,
+  window: WindowId,
+  browser: &Browser,
+  dialog: JsDialog,
+  answering: Answering,
+) -> bool {
+  let id = dialog.id;
+  let (browser, handler) = (browser.identifier(), handler.clone());
+  let waiting = Waiting { browser, window, handler: handler.clone(), answering };
+  ASKED.with_borrow_mut(|all| all.insert(id, waiting));
+  handler(JsDialogEvent::Asked(dialog)) || {
+    ASKED.with_borrow_mut(|all| all.remove(&id));
+    false
   }
-  ASKED.with_borrow_mut(|all| all.remove(&id));
-  false
+}
+
+wrap_task! {
+  pub(crate) struct SignInAsked {
+    handler: Arc<JsDialogHandler>,
+    window: WindowId,
+    browser: Browser,
+    from: SignIn,
+    request: AuthCallback,
+  }
+
+  impl Task {
+    fn execute(&self) {
+      if self.browser.is_valid() == 0 {
+        return;
+      }
+      let page = self.browser.identifier();
+      if REFUSED.with_borrow(|all| all.iter().any(|(one, from)| *one == page && *from == self.from)) {
+        return;
+      }
+      let joined = ASKED.with_borrow_mut(|all| {
+        all.values_mut().any(|one| match &mut one.answering {
+          Answering::SignIn { from, requests } if one.browser == page && *from == self.from => {
+            requests.push(self.request.clone());
+            true
+          }
+          _ => false,
+        })
+      });
+      if joined {
+        return;
+      }
+      let dialog = JsDialog {
+        id: NEXT.fetch_add(1, Ordering::Relaxed),
+        kind: "sign-in",
+        message: self.from.realm.clone(),
+        default: None,
+        origin: self.from.origin.clone(),
+        reload: false,
+      };
+      let answering = Answering::SignIn { from: self.from.clone(), requests: vec![self.request.clone()] };
+      told(&self.handler, self.window, &self.browser, dialog, answering);
+    }
+  }
 }
 
 pub(crate) fn drop_where(gone: impl Fn(i32, WindowId) -> bool) {
+  drop_if(|one| gone(one.browser, one.window));
+}
+
+fn drop_if(gone: impl Fn(&Waiting) -> bool) {
   let dropped: Vec<(u64, Waiting)> = ASKED.with_borrow_mut(|all| {
     let ids: Vec<u64> = all
       .iter()
-      .filter(|(_, one)| gone(one.browser, one.window))
+      .filter(|(_, one)| gone(one))
       .map(|(id, _)| *id)
       .collect();
     ids
@@ -118,8 +202,9 @@ pub(crate) fn drop_where(gone: impl Fn(i32, WindowId) -> bool) {
       .collect()
   });
   for (id, waiting) in dropped {
-    waiting.callback.cont(0, None);
-    (waiting.handler)(JsDialogEvent::Gone(id));
+    let handler = waiting.handler.clone();
+    waiting.answer(false, None, None);
+    handler(JsDialogEvent::Gone(id));
   }
 }
 
@@ -143,6 +228,6 @@ mod tests {
         "origin": "https://a.example", "reload": false } })
     );
     assert_eq!(serde_json::to_value(JsDialogEvent::Gone(3)).unwrap(), serde_json::json!({ "gone": 3 }));
-    assert!(!answer_js_dialog(u64::MAX, true, None));
+    assert!(!answer_js_dialog(u64::MAX, true, None, None));
   }
 }

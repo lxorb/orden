@@ -3227,7 +3227,8 @@ impl<T: UserEvent> CefRuntime<T> {
     #[allow(unused_mut)]
     let mut internal_command_line_args: Vec<(String, Option<String>)> = Vec::new();
     #[allow(unused_mut)]
-    let mut browser_command_line_args: Vec<(String, Option<String>)> = Vec::new();
+    let mut browser_command_line_args: Vec<(String, Option<String>)> =
+      vec![("--disable-chrome-login-prompt".to_string(), None)];
 
     // `os_crypt` only ever runs in the browser process, so these are browser-only
     // switches. See `SecretStorage` for what each one costs.

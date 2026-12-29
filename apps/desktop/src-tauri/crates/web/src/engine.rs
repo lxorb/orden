@@ -41,7 +41,7 @@ pub struct Engine {
     pub unfill: fn(&Webview) -> Result<(), String>,
     pub asks: fn(Page, Asks) -> Page,
     pub menu_pick: fn(u64, Option<i32>) -> bool,
-    pub dialog_answer: fn(u64, bool, Option<String>) -> bool,
+    pub dialog_answer: fn(u64, bool, Option<String>, Option<String>) -> bool,
     pub permission_answer: fn(u64, bool) -> bool,
     pub loads: fn(Page, Loads) -> Page,
     pub stop: fn(&Webview) -> Result<(), String>,

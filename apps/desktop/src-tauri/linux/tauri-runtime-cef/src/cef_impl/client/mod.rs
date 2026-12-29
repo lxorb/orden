@@ -161,6 +161,7 @@ wrap_with_args! {
           page_end: self.handlers.page_end(),
           certificate_errors: self.context.certificate_errors,
           own_page: self.own_page.clone(),
+          js_dialog_handler: self.handlers.js_dialog_handler.clone(),
         },
       ))
     }
