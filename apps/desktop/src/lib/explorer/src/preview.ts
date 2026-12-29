@@ -1,9 +1,9 @@
-import { mimeOfPath, tried } from '../../platform/src/api'
+import { drawable, mimeOfPath, tried } from '../../platform/src/api'
 import { endingOf } from './order'
 
 export type Media = 'picture' | 'sound' | 'film'
 const ENDINGS: Record<Media, readonly string[]> = {
-  picture: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg'],
+  picture: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg', 'heic', 'heif'],
   sound: ['mp3', 'm4a', 'wav', 'ogg', 'oga', 'flac', 'opus'],
   film: ['mp4', 'm4v', 'webm', 'mov'],
 }
@@ -14,9 +14,9 @@ export function shownAs(name: string, size: number): Media | 'text' | null {
   const known = KINDS.find((one) => ENDINGS[one].includes(endingOf(name)))
   return !known ? 'text' : size <= MOST_MEDIA ? known : null
 }
-export function mediaBlob(name: string, read: { bytes: Uint8Array; cut: boolean }): Blob | null {
+export async function mediaBlob(name: string, read: { bytes: Uint8Array; cut: boolean }): Promise<Blob | null> {
   const type = mimeOfPath(`file.${endingOf(name)}`) ?? 'video/mp4'
-  return read.cut ? null : new Blob([read.bytes.slice().buffer], { type })
+  return read.cut ? null : drawable(new Blob([read.bytes.slice().buffer], { type }))
 }
 export function textOf(bytes: Uint8Array): string | null {
   if (bytes.includes(0)) return null

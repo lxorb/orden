@@ -1,6 +1,7 @@
 import { unawaited } from '@orden/contracts'
 import { stemOf } from '@orden/markdown/shown'
 import { pictureCleaning } from '../../../accounts/src/api'
+import { drawable } from '../../../platform/src/api'
 import { barsOf } from './media'
 
 export interface Prepared {
@@ -18,7 +19,8 @@ const WEBP_MOVES = 0x02
 const WEBP_SIDE = 16_383
 const CANVAS_PIXELS = 4096 * 4096
 const PICTURES = new Set(['image/gif', 'image/jpeg', 'image/png', 'image/webp'])
-export async function prepared(file: File): Promise<Prepared> {
+export async function prepared(given: File): Promise<Prepared> {
+  const file = await drawable(given)
   if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null)
     if (bitmap) return picture(file, bitmap)

@@ -16,7 +16,7 @@ export interface Wanted {
 type Read = (path: string, most: number) => Promise<Peek>
 type Shrink = (name: string, read: Peek) => Promise<string | null>
 async function shrunk(name: string, read: Peek): Promise<string | null> {
-  const blob = mediaBlob(name, read)
+  const blob = await mediaBlob(name, read)
   if (!blob) return null
   try {
     const picture = await createImageBitmap(blob)

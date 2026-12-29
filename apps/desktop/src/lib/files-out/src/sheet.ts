@@ -3,6 +3,7 @@ import { busy } from '../../ui-kit/src/api'
 import {
   asked,
   assetPath,
+  drawable,
   fileBytes,
   foldedPath,
   invoke,
@@ -59,7 +60,7 @@ export async function readPicture(src: string, resolve: Resolve): Promise<Blob |
   const path = await resolve(src)
   if (path === null) return null
   const bytes = await fileBytes(path).catch(quietly)
-  return bytes?.length ? new Blob([bytes.slice()], { type: mimeOfPath(src) ?? '' }) : undefined
+  return bytes?.length ? drawable(new Blob([bytes.slice()], { type: mimeOfPath(src) ?? '' })) : undefined
 }
 export interface Sheet {
   html: string

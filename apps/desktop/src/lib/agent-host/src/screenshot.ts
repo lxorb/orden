@@ -117,7 +117,8 @@ async function pictureShot(call: Call, path: string) {
   const place = placeOf(call)
   const relative = judged(place, path)
   const bytes = await bytesAt(await readable(call, onDisk(place, relative), relative))
-  const file = (await picturesFound()).pictureFile(bytes, relative)
+  const { pictureFile } = await picturesFound()
+  const file = await pictureFile(bytes, relative)
   if (typeof file === 'string') throw new Refused('failed', file)
   const { picture } = await cut(call, await pictureLoaded(file, relative)).catch((why: unknown) => {
     throw why instanceof Refused ? why : undrawn(relative)

@@ -5,7 +5,8 @@ use orden_base::paths::{at_most, data_dir, lies_in, MOST_PICTURE};
 use orden_base::real::{real_inside, real_spelling};
 
 const WORK_FOLDERS: [&str; 2] = ["opencode", "ai"];
-const PICTURES: [&str; 9] = ["png", "apng", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"];
+const PICTURES: [&str; 11] =
+    ["png", "apng", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg", "heic", "heif"];
 #[tauri::command(async)]
 pub fn agent_work_picture(app: AppHandle, target: String) -> Result<tauri::ipc::Response, String> {
     let local = data_dir(&app)?;

@@ -28,7 +28,7 @@ async function foundPicture(place: Place, note: string | null, target: string): 
 }
 async function fileOf(bytes: Uint8Array, name: string): Promise<File> {
   const { pictureFile } = await picturesFound()
-  const file = pictureFile(bytes, name)
+  const file = await pictureFile(bytes, name)
   if (typeof file === 'string') throw new Refused('bad_arguments', file)
   return file
 }
@@ -58,7 +58,8 @@ async function carriedOne(place: Place, note: string | null, target: string, car
     const address = target.includes('/i/') ? target : keptAddress(source.hash, target)
     const shown = await pictureBytes(address)
     if (!shown) return false
-    const file = (await picturesFound()).pictureFile(new Uint8Array(await shown.arrayBuffer()), pictureName(address))
+    const { pictureFile } = await picturesFound()
+    const file = await pictureFile(new Uint8Array(await shown.arrayBuffer()), pictureName(address))
     if (uploadsPictures() && typeof file !== 'string') {
       const stored = await keepPicture(file, note).catch(() => null)
       if (stored && !stored.uploaded) carried.waiting.push(address)

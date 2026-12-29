@@ -1,14 +1,9 @@
-import {
-  ASSET_PLACE,
-  assetPath,
-  assetUrl,
-  mimeOfPath,
-  nameAssetsBy,
-  normalise,
-  onePerKey,
-  sha256,
-  UNKNOWN_TYPE,
-} from '../../../platform/src/api'
+import { ASSET_PLACE, assetType } from './asset-route'
+import { sha256 } from './bytes'
+import { drawable } from './mime'
+import { assetPath, assetUrl, nameAssetsBy } from './tauri'
+import { onePerKey } from './timing'
+import { normalise } from './web-paths'
 
 const TAGS = ['img', 'audio', 'video', 'source']
 const SHOWN = TAGS.join(',')
@@ -26,10 +21,8 @@ const turn = onePerKey()
 const missed = new WeakSet<Element>()
 let read: (path: string) => Promise<Bytes> = () => Promise.resolve(null)
 async function hold(path: string, bytes: Uint8Array, sum?: string): Promise<Held> {
-  const one = {
-    url: URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeOfPath(path) ?? UNKNOWN_TYPE })),
-    sum: sum ?? (await sha256(bytes)),
-  }
+  const file = await drawable(new File([bytes as Uint8Array<ArrayBuffer>], path, { type: assetType(path) }))
+  const one = { url: URL.createObjectURL(file), sum: sum ?? (await sha256(bytes)) }
   named.set(one.url, path)
   held.set(path, one)
   return one

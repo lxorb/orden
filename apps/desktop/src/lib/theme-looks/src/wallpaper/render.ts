@@ -1,4 +1,4 @@
-import { quietly } from '../../../platform/src/api'
+import { drawable, quietly } from '../../../platform/src/api'
 import { hexOf, type Span } from '../../../theme/src/api'
 import type { Held } from './held'
 import { blurred, fitted, measured, sideFor, toned } from './pixels'
@@ -9,7 +9,8 @@ export interface Drawable {
   width: number
   height: number
 }
-export async function decode(picture: Blob): Promise<Drawable> {
+export async function decode(given: Blob): Promise<Drawable> {
+  const picture = await drawable(given)
   try {
     const bitmap = await createImageBitmap(picture)
     return { image: bitmap, width: bitmap.width, height: bitmap.height }

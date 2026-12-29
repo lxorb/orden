@@ -12,7 +12,6 @@ import { nameOf } from '../../platform/src/api'
 const ENTRY = /(^|\/)entries\/[^/]+\.html?$/i
 const RESOURCE = /(^|\/)resources\/[^/]+$/i
 const INDEX = /(^|\/)index\.html?$/i
-const HEIC = /\.(heic|heif)$/i
 const DAY = /(\d{4}-\d{2}-\d{2})/
 const MEDIA = 'img[src], video[src], audio[src], source[src]'
 const DRAWN = /assetType_(stateOfMind|motionActivity|genericMap|multiPinMap)\b/i
@@ -27,7 +26,6 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
   const names = new Names()
   const entries = new Map<string, Entry>()
   let drawn = 0
-  let heic = 0
   let missing = 0
   const skipped: string[] = []
   const held = new Set(sources.filter((one) => RESOURCE.test(one.path)).map((one) => nameOf(one.path).toLowerCase()))
@@ -57,13 +55,10 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
         return { to: null }
       }
       if (/\.json$/i.test(source.path)) return { to: null }
-      const name = nameOf(source.path)
-      if (HEIC.test(name)) heic += 1
-      return { to: names.free(`assets/${safeParts(name)}`) }
+      return { to: names.free(`assets/${safeParts(nameOf(source.path))}`) }
     },
   })
   plan.lost.push(
-    ...lostLine(heic, 'picture', 'pictures', ' came as HEIC, which nothing but Apple shows'),
     ...lostLine(
       drawn,
       'mood or activity card is a drawing, so only its',

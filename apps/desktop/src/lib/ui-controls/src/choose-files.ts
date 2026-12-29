@@ -1,6 +1,6 @@
 import { isMobile, mimeOfPath } from '../../platform/src/api'
 
-export const PICTURES = 'image/*,.png,.jpg,.jpeg,.gif,.webp,.avif,.svg,.bmp'
+export const PICTURES = 'image/*,.png,.jpg,.jpeg,.gif,.webp,.avif,.svg,.bmp,.heic,.heif'
 const WRITTEN: Readonly<Record<string, string>> = {
   json: 'application/json',
   md: 'text/markdown',
@@ -19,7 +19,9 @@ export function typesOf(accept: string): string | undefined {
     if (!type) return undefined
     types.add(type)
   }
-  return types.size ? [...types].join(',') : undefined
+  const any = 'image/*'
+  const asked = [...types].filter((one) => one === any || !types.has(any) || !one.startsWith('image/'))
+  return asked.length ? asked.join(',') : undefined
 }
 const SAME_ASKING = 1000
 interface Asking {

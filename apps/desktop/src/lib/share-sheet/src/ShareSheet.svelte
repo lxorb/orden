@@ -64,7 +64,7 @@
   const last = untrack(() => lastShared(app))
   const count = untrack(() => (bytes && arrived.items.length > 1 ? countOf(arrived) : ''))
   const thumb = untrack(() => (bytes ? pictureUrl(arrived, bytes) : null))
-  onDestroy(() => thumb && URL.revokeObjectURL(thumb))
+  onDestroy(() => void thumb?.then((url) => url && URL.revokeObjectURL(url)))
   const lines = $derived(quotes ? linesOf(arrived) : '')
   let title = $state(untrack(() => words))
   let picked = $state<string | null>(null)
@@ -123,9 +123,11 @@
   <form class="share" onsubmit={saved} data-share-sheet>
     <h2 class="heading">{heading}</h2>
     <div class="what">
-      {#if thumb}
-        <img class="thumb" src={thumb} alt="" draggable="false" data-share-thumb />
-      {/if}
+      {#await thumb then url}
+        {#if url}
+          <img class="thumb" src={url} alt="" draggable="false" data-share-thumb />
+        {/if}
+      {/await}
       <div class="about">
         {#if title !== null}
           <input

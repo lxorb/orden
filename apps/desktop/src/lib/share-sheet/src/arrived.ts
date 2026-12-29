@@ -1,5 +1,5 @@
 import type { Arrived, SharedItem } from '@orden/contracts'
-import { isNumber, isPicturePath, isRecord, isString, parsed } from '../../platform/src/api'
+import { drawable, isNumber,isPicturePath, isRecord, isString, parsed } from '../../platform/src/api'
 
 export function arrivedFrom(json: string): Arrived | null {
   const held = parsed(json)
@@ -42,9 +42,9 @@ export function countOf(arrived: Arrived): string {
     .map(([one, many]) => `${String(many)} ${one}${many === 1 ? '' : 's'}`)
     .join(', ')
 }
-export function pictureUrl(arrived: Arrived, bytes: ReadonlyMap<number, Uint8Array>): string | null {
+export async function pictureUrl(arrived: Arrived, bytes: ReadonlyMap<number, Uint8Array>): Promise<string | null> {
   const at = arrived.items.findIndex(isPicture)
   const [held, item] = [bytes.get(at), arrived.items[at]]
   if (!held?.length || !item || typeof URL.createObjectURL !== 'function') return null
-  return URL.createObjectURL(new Blob([new Uint8Array(held)], { type: item.mime || 'image/png' }))
+  return URL.createObjectURL(await drawable(new Blob([new Uint8Array(held)], { type: item.mime || 'image/png' })))
 }

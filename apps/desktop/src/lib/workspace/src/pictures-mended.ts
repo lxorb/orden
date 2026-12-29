@@ -32,7 +32,7 @@ async function mended(root: string, path: string, before: string): Promise<Chang
     if (moved.has(link.target) || !toMend(path, { kind, target })) continue
     const found = await findPicture(root, path, target, (name) => links.fileFor(name, path))
     if (!found || (found.inside !== null && !uploadsPictures())) continue
-    const file = pictureFile(found.bytes, pictureName(target))
+    const file = await pictureFile(found.bytes, pictureName(target))
     if (typeof file === 'string') continue
     const address = await storeImage(file, path).catch(() => null)
     if (address) moved.set(link.target, address)

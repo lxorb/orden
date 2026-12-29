@@ -1,4 +1,4 @@
-import { quietly } from '../../platform/src/api'
+import { isPictureFile, quietly } from '../../platform/src/api'
 
 export const MOST_PICTURES = 4
 export const MOST_PICTURE_BYTES = 1_000_000
@@ -22,10 +22,10 @@ export function fitWithin(width: number, height: number, edge: number): { width:
   }
 }
 export function writtenAs(type: string): PictureType {
-  return type === 'image/jpeg' || type === 'image/heic' || type === 'image/heif' ? 'image/jpeg' : 'image/png'
+  return type === 'image/jpeg' ? 'image/jpeg' : 'image/png'
 }
 export function picturesAmong(files: Iterable<File>): File[] {
-  return [...files].filter((file) => file.type.startsWith('image/'))
+  return [...files].filter(isPictureFile)
 }
 function tries(type: PictureType): { edge: number; type: PictureType; quality: number }[] {
   return [

@@ -156,7 +156,8 @@ export function notePath(named: string): string | null {
   if (ending !== null && !/^\.\d+$/.test(ending)) return null
   return `${named}.md`
 }
-export const isPicturePath = (path: string) => /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i.test(path)
+export const isPicturePath = (path: string) => /\.(png|jpe?g|gif|webp|avif|svg|bmp|hei[cf])$/i.test(path)
+export const isPictureFile = ({ type, name }: File) => type.startsWith('image/') || isPicturePath(name)
 export function relativePath(fromFolder: string, to: string): string {
   const here = fromFolder ? fromFolder.split('/') : []
   const there = to.split('/')

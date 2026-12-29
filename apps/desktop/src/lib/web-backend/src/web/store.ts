@@ -1,5 +1,6 @@
 import {
   assetType,
+  assetWritten,
   basename,
   fromBase64,
   isCanvas,
@@ -13,6 +14,7 @@ import {
   nameOf,
   parent,
   parsed,
+  showAssets,
   spaceOf,
   under,
   utf8Of,
@@ -29,7 +31,6 @@ import {
   versionOf,
 } from '../../../held-database/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
-import { assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
 import { rehomed } from '../rehomed'
 import { type FileRow, KEEP, MARK, type Reads, type StatRow, unmarked } from './reads'

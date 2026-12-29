@@ -36,10 +36,8 @@
     if (as === 'text') read(peekAt(at, MOST_TEXT), ({ bytes }) => (words = textOf(bytes)))
     const look = () => {
       if (!shown || !as || as === 'text') return
-      read(peekAt(at, MOST_MEDIA), (found) => {
-        const blob = mediaBlob(shown.name, found)
-        if (blob) media = { as, url: URL.createObjectURL(blob) }
-      })
+      const drawn = peekAt(at, MOST_MEDIA).then((found) => mediaBlob(shown.name, found))
+      read(drawn, (blob) => blob && (media = { as, url: URL.createObjectURL(blob) }))
     }
     const waiting = setTimeout(look, SETTLED_MS)
     return () => {

@@ -25,11 +25,11 @@ export async function pictureLoaded(file: Blob, name: string): Promise<HTMLImage
 }
 type Shown = { picture: { mime: string; data: string } } | { text: string; truncated: boolean }
 export async function fileShown(path: string, held: number): Promise<Shown | null> {
-  if (/\.hei[cf]$/i.test(path)) throw undrawn(path)
   const bytes = await crateBytes({ caller: READER }, { held }).catch(() => null)
   if (!bytes) return null
   if (new TextDecoder().decode(bytes.subarray(0, 5)) === '%PDF-') return (await import('./pdf')).paperShown(bytes)
-  const file = (await picturesFound()).pictureFile(bytes, pictureName(path))
+  const { pictureFile } = await picturesFound()
+  const file = await pictureFile(bytes, pictureName(path))
   if (typeof file === 'string') return null
   await pictureLoaded(file, path)
   const drawn = await pictureOf(file).catch(() => null)

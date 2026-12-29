@@ -2,6 +2,7 @@ import { needPort } from '@orden/contracts'
 import type { SpaceLinks } from '@orden/scan/note'
 import type { Command, Gives, Sent } from '../../crate/src/api'
 import { assetPlace, placedAsset } from './asset-route'
+import { normalise } from './web-paths'
 
 interface Host {
   __TAURI_INTERNALS__?: {
@@ -127,16 +128,23 @@ let named: (url: string) => string | null = () => null
 export function nameAssetsBy(name: typeof named): void {
   named = name
 }
+let watched: Promise<void> | null = null
 export function assetUrl(path: string): string {
-  if (!isNative) return assetPlace(path)
+  if (!isNative) return assetPlace(normalise(path))
+  if (/\.hei[cf]$/i.test(path)) {
+    watched ??= Promise.all([import('./asset-blobs'), import('./bytes')]).then(([{ showAssets }, { fileBytes }]) =>
+      showAssets(fileBytes),
+    )
+    return assetPlace(path)
+  }
   const file = internal.file?.(path) ?? path
   return host().__TAURI_INTERNALS__?.convertFileSrc?.(file) ?? file
 }
 const INLINED = /^(?:data|blob):/i
 const WEB = 'https://orden.so'
 export function assetPath(url: string): string | null {
-  if (!isNative) return placedAsset(url) ?? named(url)
-  if (INLINED.test(url) || !URL.canParse(url, WEB)) return null
+  if (!isNative || INLINED.test(url)) return placedAsset(url) ?? named(url)
+  if (!URL.canParse(url, WEB)) return null
   const { protocol, hostname, href } = new URL(url, WEB)
   if (protocol !== 'asset:' && hostname !== 'asset.localhost') return null
   const path = href.replace(/^[^/]*\/\/[^/]*\//, '').split(/[?#]/)[0] ?? ''

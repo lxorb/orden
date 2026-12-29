@@ -1,5 +1,14 @@
 import { pictureName } from '@orden/markdown/pictures-written'
-import { fileBytes, folderOf, imagePath, invoke, joinPath, onDisk, withinSpace } from '../../platform/src/api'
+import {
+  drawable,
+  fileBytes,
+  folderOf,
+  imagePath,
+  invoke,
+  joinPath,
+  onDisk,
+  withinSpace,
+} from '../../platform/src/api'
 
 export interface FoundPicture {
   bytes: Uint8Array
@@ -30,12 +39,14 @@ function ascii(bytes: Uint8Array, from: number, to: number): string {
 export function pictureType(bytes: Uint8Array): string | null {
   return SNIFFED.find(([, is]) => is(bytes))?.[0] ?? null
 }
-export function pictureFile(bytes: Uint8Array, name: string): File | string {
+export async function pictureFile(given: Uint8Array, name: string): Promise<File | string> {
+  const file = await drawable(new File([given.slice().buffer], name))
+  const bytes = new Uint8Array(await file.arrayBuffer())
   const type = pictureType(bytes)
   if (type === null) return `${name} is not a picture`
   if (bytes.byteLength > MOST_PICTURE_BYTES) return `${name} is larger than 24 MB`
   const stem = name.replace(/\.[a-z\d]{1,5}$/i, '') || 'picture'
-  return new File([bytes.slice().buffer], `${stem}.${EXTENSIONS[type] ?? 'png'}`, { type })
+  return new File([bytes], `${stem}.${EXTENSIONS[type] ?? 'png'}`, { type })
 }
 const ABSOLUTE = /^(?:[a-z]:[\\/]|[\\/])/i
 type FileFor = (name: string, note: string | null) => string | null

@@ -1,5 +1,5 @@
 import { BASE, account, usage } from '../../accounts/src/api'
-import { asked, isPicturePath, log, sha256, spaceRelative } from '../../platform/src/api'
+import { asked, drawable, isPictureFile, isPicturePath, log, sha256, spaceRelative } from '../../platform/src/api'
 import { editedInPlace, saveAsset } from '../../file-writes/src/api'
 import { links } from '../../link-index/src/api'
 import { ASSETS } from '../../tree/src/api'
@@ -18,7 +18,8 @@ const UNSAVED = 'Save it first to add files to it.'
 const NOT_KEPT = 'That file could not be kept.'
 export const uploadsPictures = (): boolean => !!account.me && !!account.user?.id
 const fits = (size: number): boolean => !usage.full && (usage.limit <= 0 || usage.used + size <= usage.limit)
-export async function storeImage(file: File, notePath: string | null): Promise<string | null> {
+export async function storeImage(given: File, notePath: string | null): Promise<string | null> {
+  const file = await drawable(given)
   const bytes = await file.arrayBuffer()
   const hash = await sha256(bytes)
   const kept = await inAccount(file, bytes, hash, notePath)
@@ -78,7 +79,7 @@ async function storedFor(
 export const imageInto = (file: File, tab: Tab): Promise<string | null> =>
   storedFor(tab, 'Storing the image', 'That image does not fit in your storage.', (path) => storeImage(file, path))
 export const fileInto = (file: File, tab: Tab): Promise<string | null> =>
-  file.type.startsWith('image/')
+  isPictureFile(file)
     ? imageInto(file, tab)
     : storedFor(tab, 'Storing the file', NOT_KEPT, (path) => storeAttachment(file, path))
 const MOST_BYTES = 24 * 1024 * 1024
@@ -98,7 +99,7 @@ export const storeBeside = (bytes: ArrayBuffer, notePath: string, name: string):
   kept(bytes, notePath, name).catch(() => null)
 async function kept(bytes: ArrayBuffer, notePath: string, name: string): Promise<string | null> {
   const { pictureFile } = await import('./pictures-found')
-  const picture = isPicturePath(name) ? pictureFile(new Uint8Array(bytes), name) : null
+  const picture = isPicturePath(name) ? await pictureFile(new Uint8Array(bytes), name) : null
   const drawn = picture instanceof File ? await storeImage(picture, notePath).catch(() => null) : null
   return drawn ?? besideNote(bytes, notePath, name)
 }

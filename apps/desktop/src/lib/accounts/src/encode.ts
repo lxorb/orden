@@ -1,3 +1,4 @@
+import { drawable } from '../../platform/src/api'
 import { withoutMetadata } from './without-metadata'
 
 const SMALL = 96
@@ -16,8 +17,8 @@ export interface Square {
 export function turned(width: number, height: number, turns: number): [number, number] {
   return turns % 2 === 0 ? [width, height] : [height, width]
 }
-export function decode(file: Blob): Promise<ImageBitmap> {
-  return createImageBitmap(file, { imageOrientation: 'from-image' })
+export async function decode(file: Blob): Promise<ImageBitmap> {
+  return createImageBitmap(await drawable(file), { imageOrientation: 'from-image' })
 }
 function blank(width: number, height: number) {
   const canvas = Object.assign(document.createElement('canvas'), { width, height })

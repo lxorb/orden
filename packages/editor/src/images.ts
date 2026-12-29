@@ -1,6 +1,6 @@
 import { type Extension, Facet } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { embedKind, encodeTarget, formatWikilink } from '@orden/markdown/links'
+import { embedKind, encodeTarget, formatWikilink, isImageTarget } from '@orden/markdown/links'
 import { given } from './given'
 import type { DocView } from './shared'
 import { fileLinkName, type NoteIndex, noteIndex, spacePathOf } from './wikilink/notes'
@@ -20,7 +20,7 @@ export interface ImageNotes {
   heard: (listener: () => void) => () => void
 }
 export const imageNotes = given<ImageNotes | null>(null)
-const isImage = (file: File): boolean => file.type.startsWith('image/')
+const isImage = (file: File): boolean => file.type.startsWith('image/') || isImageTarget(file.name)
 const isKept = (file: File): boolean => isImage(file) || embedKind(file.name) !== null
 function markdownFor(file: File, path: string, index: NoteIndex): string {
   if (isImage(file)) return `![](${encodeTarget(path)})`

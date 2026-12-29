@@ -1,6 +1,7 @@
 import { frontMatter } from '@orden/markdown/front-matter'
 import { createSubscriber } from 'svelte/reactivity'
 import { decodeTarget } from '@orden/markdown/links'
+import { drawable } from './mime'
 import { folderOf } from './space-paths'
 import { assetUrl, joinPath } from './tauri'
 import { fetchInTime } from './timing'
@@ -112,6 +113,7 @@ function fetched({ fetch, asked }: Source, key: string): Promise<Blob | null> {
   asked.set(key, one)
   one.due = false
   one.going = fetch(key)
+    .then((bytes) => bytes && drawable(bytes))
     .catch(() => null)
     .then((bytes) => {
       if (bytes) {

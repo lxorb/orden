@@ -106,6 +106,7 @@ import { shortcuts } from '../../shortcuts/src/api'
 import { accountAddress, storeImage, openHref, workspace } from '../../workspace/src/api'
 import { chooseFiles, PICTURES } from '../../ui-controls/src/api'
 import {
+  drawable,
   folderOf,
   insideSpace,
   isPicturePath,
@@ -215,13 +216,14 @@ export const run = {
       pickOn(store.note, all)
     })
   },
-  dropImage: placing(async (store, file: File, where: Where) => {
+  dropImage: placing(async (store, given: File, where: Where) => {
     if (store.readOnly) return []
     const label = 'Storing the image'
     const notePath = store.path ?? (await workspace.savedFirst(store.tab))
-    const stored = await busy.run(label, () => storeImage(file, notePath)).catch(failing(label))
+    const picture = drawable(given)
+    const stored = await busy.run(label, async () => storeImage(await picture, notePath)).catch(failing(label))
     const relative = stored && storedFile(store, notePath, stored)
-    return relative ? [fileCard(relative, stacked(where)(await pictureSize(file)))] : []
+    return relative ? [fileCard(relative, stacked(where)(await pictureSize(await picture)))] : []
   }),
   crop(store: CanvasStore, card: { id: string; file: string }, drawn: HTMLImageElement, path: string) {
     return cropPicture(drawn, path, (stored, size) => {
@@ -529,7 +531,9 @@ function ownShape(width: number, height: number): Size {
 function sizeOf(path: string, file: string): Promise<Size> {
   const picture = isPicturePath(file)
   const size = picture
-    ? fileBytes(path).then((bytes) => pictureSize(new Blob([bytes as Uint8Array<ArrayBuffer>])))
+    ? fileBytes(path)
+        .then((bytes) => drawable(new Blob([bytes as Uint8Array<ArrayBuffer>])))
+        .then(pictureSize)
     : /\.pdf$/i.test(file)
       ? paperSize(path)
       : Promise.resolve(ownSize('file'))
