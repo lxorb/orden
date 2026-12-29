@@ -232,10 +232,10 @@ final class App: NSObject, NSApplicationDelegate {
         let special: [UInt16: String] = [53: "Escape", 48: "Tab", 36: "Enter", 123: "ArrowLeft", 124: "ArrowRight", 125: "ArrowDown", 126: "ArrowUp"]
         let name = special[event.keyCode] ?? typed
         let flags = event.modifierFlags
-        let hit = claims.first {
-            let wants = { (k: String) in $0[k] as? Bool ?? false }
+        let hit = claims.first { claim in
+            let wants = { (k: String) in claim[k] as? Bool ?? false }
             let mod = flags.contains(.command) || (name == "Tab" && flags.contains(.control))
-            return ($0["key"] as? String)?.lowercased() == name.lowercased() && wants("mod") == mod && wants("shift") == flags.contains(.shift) && wants("alt") == flags.contains(.option)
+            return (claim["key"] as? String)?.lowercased() == name.lowercased() && wants("mod") == mod && wants("shift") == flags.contains(.shift) && wants("alt") == flags.contains(.option)
         }
         guard let hit else { return false }
         page.say("key", ["key": hit])
@@ -382,6 +382,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     @available(macOS 15.4, *)
+    @MainActor
     func add(_ path: String) async -> Message {
         do {
             let made = try await WKWebExtension(resourceBaseURL: Bundle.main.resourceURL!.appendingPathComponent("ui/\(path)"))
