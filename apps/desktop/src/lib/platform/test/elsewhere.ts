@@ -53,6 +53,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'sync_store_write',
     'terminal_history_forget',
     'terminal_history_write',
+    'trash_follows',
     'web_clear',
     'web_copy',
     'web_drop',

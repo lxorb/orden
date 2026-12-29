@@ -13,7 +13,7 @@
   "apps/desktop/src/lib/web-backend/src/internal/memory.ts": 4,
   "apps/desktop/src/lib/web-backend/src/internal/roots.ts": 1,
   "apps/desktop/src/lib/web-backend/src/internal/work.ts": 1,
-  "apps/desktop/src/lib/web-backend/src/web/store.ts": 3,
+  "apps/desktop/src/lib/web-backend/src/web/store.ts": 2,
   "apps/desktop/src/lib/workspace/src/copying.ts": 1,
   "apps/desktop/src/lib/workspace/src/leaving-space.ts": 1,
   "apps/desktop/src/lib/workspace/src/moved.ts": 1

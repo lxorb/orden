@@ -25,7 +25,6 @@ export type FileStep =
       path: string
       content: string
       trashId?: string
-      trashedAt?: { path: string; root: string }
       back?: string
       folder?: boolean
       notes?: { path: string; content: string; id?: string }[]

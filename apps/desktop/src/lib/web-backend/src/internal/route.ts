@@ -1,5 +1,16 @@
 import type { Entry, Took } from '@orden/contracts'
-import { folderOf, joinPath, mustRead, nameOf, normalise } from '../../../platform/src/api'
+import { freePath } from '@orden/markdown/paths'
+import {
+  folderOf,
+  joinPath,
+  log,
+  movedTo,
+  mustRead,
+  nameOf,
+  normalise,
+  placed,
+  samePath,
+} from '../../../platform/src/api'
 import type { Invoke } from '../../../crate/src/api'
 import type { Listing, Trashed } from '../web/store'
 import type { Piece } from './folder'
@@ -28,17 +39,47 @@ function treeOut(mount: Mounted, entry: Entry): Entry {
   }
 }
 const outOfAny = (path: string) => mounts().reduce((at, mount) => outOf(mount, at), path)
+async function movedIn(): Promise<(path: string) => string | undefined> {
+  const { keptCameFrom } = await import('./spaces')
+  const came = await keptCameFrom()
+  return (path) => came.flatMap(({ root, from }) => (samePath(path, from) ? [] : (movedTo(path, from, root) ?? [])))[0]
+}
+async function whereKept(entries: readonly Trashed[]): Promise<Trashed[]> {
+  const [home, now] = await Promise.all([crate<string>('spaces_root'), movedIn()])
+  return entries.map((one) => ({
+    ...one,
+    from: now(placed(one.from) ? one.from : joinPath(home, one.from)) ?? one.from,
+  }))
+}
+async function putBack(args: Record<string, unknown>): Promise<string> {
+  const now = await movedIn()
+  const from = await crate<string>('restore_trash', args)
+  const lay = now(from)
+  if (!lay) return from
+  const to = freePath(lay, (path) => {
+    const at = mountOf(path)
+    return !!at?.mount.folder.atNow(at.inside)
+  })
+  const { across } = await import('./across')
+  return across('rename_note', { from, to }).then(
+    () => to,
+    (error: unknown) => {
+      log('warn', `${from} is back, and not in the space Orden keeps - ${String(error)}`)
+      return from
+    },
+  )
+}
 async function trash<T>(command: string, args: Record<string, unknown>): Promise<T> {
   const kept = (await web<Trashed[]>('list_trash')).map((one) => ({ ...one, from: outOfAny(one.from) }))
   if (command === 'list_trash') {
-    const all = [...((await mustRead('list_trash', undefined, crate as Invoke)) ?? []), ...kept]
+    const all = [...(await whereKept((await mustRead('list_trash', undefined, crate as Invoke)) ?? [])), ...kept]
     return all.sort((a, b) => b.trashedAt - a.trashedAt) as T
   }
   if (command !== 'restore_trash') {
     await Promise.all([crate(command, args), web(command, args)])
     return undefined as T
   }
-  if (!kept.some((one) => one.id === args.id)) return crate<T>(command, args)
+  if (!kept.some((one) => one.id === args.id)) return (await putBack(args)) as T
   const answer = await web<unknown>(command, args)
   return (typeof answer === 'string' ? outOfAny(answer) : answer) as T
 }

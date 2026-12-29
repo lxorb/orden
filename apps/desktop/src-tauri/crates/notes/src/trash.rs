@@ -211,14 +211,24 @@ fn manifest_place(base: &Path, source: &Path) -> Result<(String, String), String
         .ok_or("that has no name")?;
     Ok((from, name))
 }
-pub(crate) fn space_renamed(base: &Path, from: &Path, to: &Path) {
-    let (Some(from), Some(to)) = (from.file_name(), to.file_name()) else {
+#[tauri::command]
+pub async fn trash_follows(app: AppHandle, from: String, to: String) -> Result<(), String> {
+    trees_of(&app, &[&from, &to])
+        .held_off(move || -> Result<(), String> {
+            folder_moved(&spaces_dir(&app)?, Path::new(&from), Path::new(&to));
+            Ok(())
+        })
+        .await
+}
+pub(crate) fn folder_moved(base: &Path, from: &Path, to: &Path) {
+    let (Some(from), Some(now)) = (below(base, from), below(base, to)) else {
         return;
     };
-    let moved = trash_in(base)
-        .and_then(|dir| follows(&dir, &from.to_string_lossy(), &to.to_string_lossy()));
-    if let Err(error) = moved {
-        eprintln!("orden: the trash did not follow a space's new name: {error}");
+    if !to.is_dir() {
+        return;
+    }
+    if let Err(error) = follows(&base.join(TRASH), &slashed(from), &slashed(now)) {
+        eprintln!("orden: the trash did not follow a folder to its new place: {error}");
     }
 }
 fn follows(dir: &Path, from: &str, to: &str) -> Result<(), String> {
@@ -229,7 +239,8 @@ fn follows(dir: &Path, from: &str, to: &str) -> Result<(), String> {
     ENTRIES.update(dir, |entries| {
         let gone = entries
             .iter()
-            .filter(|entry| entry.kind == "space" && entry.from == from && in_slot(dir, entry))
+            .filter(|entry| entry.kind != "note" && in_slot(dir, entry))
+            .filter(|entry| below(Path::new(&entry.from), Path::new(from)).is_some())
             .map(|entry| entry.trashed_at)
             .max();
         for entry in entries.iter_mut().filter(|entry| gone.is_none_or(|at| entry.trashed_at > at))
@@ -554,27 +565,31 @@ pub(crate) mod tests {
         assert!(!entries[0].arrived);
     }
     #[test]
-    fn what_was_deleted_before_its_space_stays_with_that_space() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let at = |one: TrashEntry, when: u64, kind: &str| TrashEntry {
-            trashed_at: when,
-            kind: kind.into(),
-            ..one
-        };
-        write_manifest(
-            dir.path(),
-            &[
-                at(entry("a", "old.md", "Work/old.md"), 1, "note"),
-                at(entry("b", "Work", "Work"), 2, "space"),
-                at(entry("c", "new.md", "Work/new.md"), 3, "note"),
-                at(entry("d", "Work", "Work"), 4, "space"),
-            ],
-        )
-        .expect("written");
-        std::fs::create_dir_all(dir.path().join("b/Work")).expect("a space in its slot");
-        follows(dir.path(), "Work", "Job").expect("followed");
-        let from: Vec<String> = read_manifest(dir.path()).into_iter().map(|one| one.from).collect();
-        assert_eq!(from, ["Work/old.md", "Work", "Job/new.md", "Work"]);
+    fn what_was_deleted_before_its_folder_or_one_above_stays_with_that_folder() {
+        for (folder, to) in [("Work", "Job"), ("Work/In", "Work/Out")] {
+            let dir = tempfile::tempdir().expect("a folder");
+            let at = |one: TrashEntry, when: u64, kind: &str| TrashEntry {
+                trashed_at: when,
+                kind: kind.into(),
+                ..one
+            };
+            let [old, new] = ["old.md", "new.md"].map(|name| format!("{folder}/{name}"));
+            write_manifest(
+                dir.path(),
+                &[
+                    at(entry("a", "old.md", &old), 1, "note"),
+                    at(entry("b", "Work", "Work"), 2, "folder"),
+                    at(entry("c", "new.md", &new), 3, "note"),
+                    at(entry("d", "Work", "Work"), 4, "space"),
+                ],
+            )
+            .expect("written");
+            std::fs::create_dir_all(dir.path().join("b/Work")).expect("a folder in its slot");
+            follows(dir.path(), folder, to).expect("followed");
+            let from: Vec<String> =
+                read_manifest(dir.path()).into_iter().map(|one| one.from).collect();
+            assert_eq!(from, [old, "Work".into(), format!("{to}/new.md"), "Work".into()]);
+        }
     }
     #[test]
     fn only_a_folder_the_trash_named_itself_is_one() {

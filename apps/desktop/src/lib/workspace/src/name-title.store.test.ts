@@ -284,6 +284,11 @@ const comesBack = {
     await workspace.remove('/s/Box/In/Plan.md', false)
     return () => workspace.undoFileAction()
   },
+  'a deletion the account holds undone': () => {
+    disk.files.delete('/s/Box/In/Plan.md')
+    workspace.undone.record({ kind: 'delete', path: '/s/Box/In/Plan.md', content: 'Words\n' })
+    return Promise.resolve(() => workspace.undoFileAction())
+  },
   'a new note made again': async () => {
     workspace.undone.record({ kind: 'create', path: '/s/Box/In/Plan.md' })
     await workspace.undoFileAction()

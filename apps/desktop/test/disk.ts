@@ -84,6 +84,15 @@ export class Disk {
     this.files.set(`${folder}/${name}${path.slice(fresh.length)}`, words)
     return `${name}${path.slice(fresh.length)}`
   }
+  private trashFollows(from: string, to: string) {
+    const now = (one: string) => (one.startsWith(`${from}/`) ? to + one.slice(from.length) : one)
+    for (const [id, { path, files, folders }] of this.trash)
+      this.trash.set(id, {
+        path: now(path),
+        files: files.map(([one, words]) => [now(one), words]),
+        folders: folders.map(now),
+      })
+  }
   private holdsUnder(path: string): boolean {
     return [...this.files.keys(), ...this.folders].some((one) => this.under(one, path))
   }
@@ -140,6 +149,7 @@ export class Disk {
           this.folders.delete(one)
           this.folders.add(to + one.slice(from.length))
         }
+        this.trashFollows(from, to)
         return undefined
       }
       case 'copy_path': {
@@ -173,6 +183,9 @@ export class Disk {
         for (const one of folders) this.folders.delete(one)
         return whole ? null : { id }
       }
+      case 'trash_follows':
+        this.trashFollows(text(args.from), text(args.to))
+        return undefined
       case 'list_trash':
         return [...this.trash].map(([id, kept]) => ({ id, from: kept.path }))
       case 'restore_trash': {

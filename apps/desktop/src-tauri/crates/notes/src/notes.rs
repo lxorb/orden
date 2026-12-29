@@ -594,6 +594,7 @@ pub async fn rename_note(
             let source = below_spaces(&app, &from)?;
             let target = below_spaces(&app, &to)?;
             renamed_as(
+                &spaces_dir(&app)?,
                 &source,
                 &target,
                 hold == Some(true),
@@ -605,9 +606,10 @@ pub async fn rename_note(
 }
 #[cfg(test)]
 fn renamed(source: &Path, target: &Path, hold: bool, alone: bool) -> Result<(), String> {
-    renamed_as(source, target, hold, alone, false)
+    renamed_as(Path::new(""), source, target, hold, alone, false)
 }
 pub(crate) fn renamed_as(
+    base: &Path,
     source: &Path,
     target: &Path,
     hold: bool,
@@ -626,6 +628,7 @@ pub(crate) fn renamed_as(
         return Err(format!("{} is already there", there.display()));
     }
     move_entry(source, target, respelling)?;
+    crate::trash::folder_moved(base, source, target);
     if alone {
         move_paper(source, target);
     } else {
@@ -1220,7 +1223,8 @@ mod tests {
             assert!(!super::may_arrive(Some(true)));
         } else {
             assert!(super::may_arrive(Some(true)));
-            super::renamed_as(&from, &to, false, false, true).expect("it arrived under that name");
+            super::renamed_as(dir.path(), &from, &to, false, false, true)
+                .expect("it arrived under that name");
             assert!(to.exists());
         }
     }

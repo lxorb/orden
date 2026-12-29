@@ -31,6 +31,7 @@ import {
 import { PDF_SIDECAR } from '@orden/markdown/links'
 import { assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
+import { rehomed } from '../rehomed'
 import { type FileRow, KEEP, MARK, type Reads, type StatRow, unmarked } from './reads'
 import { scans } from './scans'
 import { allBelow, below } from './slices'
@@ -213,17 +214,6 @@ function* heldIn(stats: IDBObjectStore, paths: string | readonly string[]): Step
   const keys = [paths].flat().flatMap((path) => [stats.getKey(path), stats.getKey(inside(path))])
   return (yield* askedAll(keys)).some((key) => key !== undefined)
 }
-function rehomed(all: readonly Trashed[], from: string, to: string): Trashed[] {
-  const gone = all.reduce(
-    (last, one) => (one.kind === 'space' && one.from === from ? Math.max(last, one.trashedAt) : last),
-    -Infinity,
-  )
-  return all.map((one) =>
-    one.from.startsWith(`${from}/`) && one.trashedAt > gone
-      ? { ...one, from: `${to}${one.from.slice(from.length)}` }
-      : one,
-  )
-}
 class Change {
   private readonly told = new Map<string, boolean>()
   readonly at = Date.now()
@@ -404,7 +394,7 @@ const OWN: Rows = {
     }),
   move: (from, to, beside) =>
     Change.over(function* (change) {
-      if (parent(from) === '/') yield* change.binned((all) => rehomed(all, from, to))
+      if (!(yield* change.stat(from))) yield* change.binned((all) => rehomed(all, from, to))
       return yield* change.carryAll(from, to, beside)
     }),
   copy: (from, to, beside) => Change.over((change) => change.carryAll(from, to, beside, true)),

@@ -106,7 +106,7 @@ pub(crate) fn renamed(base: &Path, from: &str, wanted: &str) -> Result<Space, St
             return Err("a space with that name already exists".into());
         }
         move_entry(&source, &target, respelling)?;
-        crate::trash::space_renamed(base, &source, &target);
+        crate::trash::folder_moved(base, &source, &target);
     }
     Ok(space_at(&target))
 }

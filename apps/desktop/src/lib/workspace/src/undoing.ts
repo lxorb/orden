@@ -1,11 +1,9 @@
 import { oneEdit } from '@orden/markdown/edits'
 import { pairOf } from '@orden/markdown/pages'
 import { mergedOn } from '@orden/sync-core'
-import { freePath } from '@orden/markdown/paths'
 import {
   movedTo,
   fileHash,
-  takenOnDisk,
   fileThere,
   folderOf,
   isMarkdownPath,
@@ -14,7 +12,6 @@ import {
   invoke,
   log,
   look,
-  nameOf,
   oneWriteAt,
   quietly,
   readText,
@@ -262,11 +259,7 @@ export async function putBack(
   return action.path
 }
 async function follows(action: FileStep & { path: string }, path: string): Promise<void> {
-  if (samePath(action.path, path)) return
-  let [from, to] = [action.path, path]
-  while (from !== to && nameOf(from) === nameOf(to)) [from, to] = [folderOf(from), folderOf(to)]
-  const { rewritten } = await fileUndo()
-  rewritten(action, from, to)
+  if (!samePath(action.path, path)) (await fileUndo()).rewritten(action, action.path, path)
 }
 async function writtenBack(action: Extract<FileAction, { kind: 'delete' }>): Promise<string> {
   if (!action.trashId && action.notes) {
@@ -296,7 +289,7 @@ async function writtenBack(action: Extract<FileAction, { kind: 'delete' }>): Pro
     return writeBeside(action.path, action.content)
   }
   const restored = await invoke('restore_trash', { id: action.trashId }).catch(quietly)
-  if (restored !== undefined) return action.trashedAt ? cameOver(action, restored) : restored || action.path
+  if (restored !== undefined) return restored || action.path
   if (!action.content) throw new Error('the deleted note is no longer in the trash')
   return writeBeside(action.path, action.content)
 }
@@ -305,35 +298,10 @@ async function backAt(id: string): Promise<string | null> {
   const there = sync.pathOf(id)
   return there !== null && (await sync.broughtBack(id, there)) ? there : null
 }
-async function cameOver(action: Extract<FileAction, { kind: 'delete' }>, restored: string) {
-  const left = action.trashedAt
-  const from = restored || left?.path
-  if (!left || !from) return action.path
-  if (samePath(from, action.path)) {
-    delete action.trashedAt
-    return from
-  }
-  const to = await freeBeside(action.path)
-  await invoke('create_folder', { path: folderOf(to) }).catch(quietly)
-  await invoke('rename_note', { from, to })
-  for (let up = folderOf(from); within(left.root, up) !== null; up = folderOf(up)) {
-    await invoke('remove_empty_folder', { path: up }).catch(quietly)
-  }
-  delete action.trashedAt
-  return to
-}
 async function writeBeside(path: string, content: string): Promise<string> {
   const at = await oneWriteAt(path, (turn) => turn.write(() => writeNoteNew(path, content, 'next')))
   if (at === null) throw new Error(`${path} could not be put back`)
   return at
-}
-async function freeBeside(path: string): Promise<string> {
-  const found: string[] = []
-  for (;;) {
-    const at = freePath(path, (candidate) => found.includes(candidate))
-    if (!(await takenOnDisk(at))) return at
-    found.push(at)
-  }
 }
 async function stillSaying(ws: PutsBack, path: string, words: string): Promise<Read | null> {
   const read = await look(path)

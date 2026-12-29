@@ -468,14 +468,29 @@
       ["restore_trash", { "id": "binned" }, { "refused": true }],
       ["trash_item", { "path": "Work/b.pdf", "kind": "note" }, { "kind": "note", "name": "b.pdf" }],
       ["rename_note", { "from": "Work", "to": "Away" }],
-      ["restore_trash", { "id": "binned" }, "Work/b.pdf"]
+      ["rename_note", { "from": "Away/a.md", "to": "Work/a.md" }],
+      ["restore_trash", { "id": "binned" }, "Away/b.pdf"]
     ],
     "after": {
-      "Away/a.md": "new",
+      "Work/a.md": "new",
       "Away/a 2.md": "one",
-      "Work/b.pdf": "two",
-      "Work/b.pdf.highlights.json": "[2]"
+      "Away/b.pdf": "two",
+      "Away/b.pdf.highlights.json": "[2]"
     }
+  },
+  {
+    "name": "what is put back goes into its folder wherever that has gone, and under its old name once it is gone",
+    "given": { "Work/In/a.md": "one", "Work/b.md": "two", "Workshop/c.md": "three" },
+    "steps": [
+      ["trash_item", { "path": "Work/In/a.md", "kind": "note" }, { "kind": "note", "name": "a.md" }],
+      ["rename_note", { "from": "Work", "to": "Up/Job" }],
+      ["rename_note", { "from": "Up/Job/In", "to": "Up/Out" }],
+      ["restore_trash", { "id": "binned" }, "Up/Out/a.md"],
+      ["trash_item", { "path": "Up/Out/a.md", "kind": "note" }, { "kind": "note", "name": "a.md" }],
+      ["remove_empty_folder", { "path": "Up/Out" }],
+      ["restore_trash", { "id": "binned" }, "Up/Out/a.md"]
+    ],
+    "after": { "Up/Out/a.md": "one", "Up/Job/b.md": "two", "Workshop/c.md": "three" }
   },
   {
     "name": "words can be kept in the trash without a file of theirs",

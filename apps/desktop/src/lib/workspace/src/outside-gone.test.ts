@@ -78,6 +78,17 @@ test('a move the watch saw is said to every window as one seen outside, and here
   expect(said.mock.calls.filter(([kind]) => kind === 'file-op')).toEqual([['file-op', { op: seen }]])
   expect(ops).toEqual([{ ...seen, heard: true, watched: true }])
 })
+test('a folder another program renamed takes along what was deleted from it (lxorb/orden-issues#3348)', async () => {
+  await opened()
+  d.folders.add('/s/Work')
+  d.files.set('/s/Work/Plan.md', 'plan\n')
+  await d.invoke('trash_item', { path: '/s/Work/Plan.md' })
+  d.folders.delete('/s/Work')
+  d.folders.add('/s/Job')
+  const renamed = { kind: 'renamed', from: '/s/Work', path: '/s/Job', size: 0, mtime: 1, id: 'w', dir: true } as const
+  await heardNews({ root: ROOT, scan: false, gone: false, changes: [renamed] })
+  expect(await d.invoke('list_trash')).toEqual([{ id: 'trash-1', from: '/s/Job/Plan.md' }])
+})
 test.each(['modified', 'renamed'] as const)(
   'what another program wrote is told signed in too, seen as %s',
   async (kind) => {

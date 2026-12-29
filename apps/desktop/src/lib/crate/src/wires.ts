@@ -604,6 +604,7 @@ export interface Commands {
   time_sense: { args: {  }; gives: Sensed }
   touchpad_pan: { args: { on: boolean }; gives: undefined }
   trace_startup: { args: { origin: number; steps: readonly TraceSaidIn[]; facts?: string | null | undefined }; gives: undefined }
+  trash_follows: { args: { from: string; to: string }; gives: undefined }
   trash_item: { args: { path: string; kind: string; alone?: boolean | null | undefined; arrived?: boolean | null | undefined; was?: WasIn | null | undefined; held?: Record<string, number> | null | undefined }; gives: Took<TrashEntry> }
   trash_words: { args: { path: string; content: string }; gives: TrashEntry }
   tray_keep: { args: { on: boolean }; gives: undefined }

@@ -2,8 +2,10 @@ import { untrack } from 'svelte'
 import { links, readsWords } from '../../link-index/src/api'
 import {
   heldUntilTaken,
+  invoke,
   keptShaped,
   log,
+  quietly,
   samePath,
   fileThere,
   type Missing,
@@ -90,6 +92,7 @@ async function moved(from: string, to: string, dir: boolean) {
     lockedAlike(from, to)
     return
   }
+  if (dir) await invoke('trash_follows', { from, to }).catch(quietly)
   await told({
     op: 'moved',
     from,

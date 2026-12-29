@@ -96,6 +96,7 @@ macro_rules! commands {
             orden_notes::spaces::rename_space,
             orden_notes::trash::trash_item,
             orden_notes::trash::trash_words,
+            orden_notes::trash::trash_follows,
             orden_notes::trash::list_trash,
             orden_notes::trash::restore_trash,
             orden_notes::trash::purge_trash,
@@ -939,7 +940,7 @@ mod tests {
 }
 #[cfg(test)]
 mod space_locks {
-    const WRITE_A_SPACE: [&str; 27] = [
+    const WRITE_A_SPACE: [&str; 28] = [
         "write_note",
         "write_bytes",
         "write_own",
@@ -957,6 +958,7 @@ mod space_locks {
         "set_file_times",
         "trash_item",
         "trash_words",
+        "trash_follows",
         "restore_trash",
         "purge_trash",
         "purge_trash_older_than",

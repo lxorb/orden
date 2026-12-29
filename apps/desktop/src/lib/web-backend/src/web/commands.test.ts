@@ -302,6 +302,17 @@ describe('spaces', () => {
     await expect(webInvoke('rename_space', { from: '/Notes', name: 'Plans' })).rejects.toThrow('not a space')
     expect([await restore(old.id), await restore(now.id)]).toEqual(['/Notes/Old.md', '/Ideas/New.md'])
   })
+  test('and a folder too, unless it or one above it was deleted since (lxorb/orden-issues#3348)', async () => {
+    await write('/Notes/Work/In/Old.md', 'old')
+    const old = await trash('/Notes/Work/In/Old.md')
+    await trash('/Notes/Work', 'folder')
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2)
+    await write('/Notes/Work/In/New.md', 'new')
+    const now = await trash('/Notes/Work/In/New.md')
+    await webInvoke('create_folder', { path: '/Notes/Work/In' })
+    await rename('/Notes/Work/In', '/Notes/Work/Out')
+    expect([await restore(old.id), await restore(now.id)]).toEqual(['/Notes/Work/In/Old.md', '/Notes/Work/Out/New.md'])
+  })
   test.each<[string, () => Promise<unknown>]>([
     ['trashed', () => trash('/Notes/In/Read me.md')],
     ['deleted', () => overRead(webInvoke, 'delete_note', { path: '/Notes/In/Read me.md' })],

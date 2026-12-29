@@ -4,6 +4,7 @@ import { nameKey } from '@orden/sync-core'
 import type { Listing, Trashed } from '../web/store'
 import { changesBetween, idOf, type InternalEntry, type Named, parentsOf } from './difference'
 import { type Kept, lineOf, type Log, NOTHING, readLog, slotOf, stoodOf, type Told } from './log'
+import { rehomed } from '../rehomed'
 
 interface Under extends Named {
   key: string
@@ -502,8 +503,11 @@ export class InternalFolder {
         landed.push({ path, entry: await this.ended(path, was.entry, wrote) })
       }
       this.folders(to, this.world.now())
+      const was = this.spelled(from)
+      const folder = !this.atNow(from)?.key
       this.forget(moving)
       for (const { path, entry } of landed) this.place(path, entry)
+      if (folder) this.trashed = rehomed(this.trashed, was, this.spelled(to))
       return true
     })
   }

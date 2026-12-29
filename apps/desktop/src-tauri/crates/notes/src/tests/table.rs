@@ -148,7 +148,9 @@ fn asked(
             told(notes::answered_over(&path, was, said))
         }
         "delete_note" => told(notes::deleted(&path, was.ok_or(BLIND)?)),
-        "rename_note" => told(notes::renamed_as(&from, &to, false, args.alone, args.arrived)?),
+        "rename_note" => {
+            told(notes::renamed_as(base, &from, &to, false, args.alone, args.arrived)?)
+        }
         "copy_path" => told(notes::copied(&from, &to)?),
         "create_folder" => told(notes::folder_made(&path)?),
         "fresh_folder" => told(notes::fresh_folder_at(&path)?),

@@ -26,9 +26,6 @@ export function rewritten(action: FileAction, from: string, to: string) {
       for (const one of action.wrote ?? []) one.path = at(one.path)
       break
     case 'delete':
-      if (action.trashId && at(action.path) !== action.path) {
-        action.trashedAt ??= { path: action.path, root: from }
-      }
       action.path = at(action.path)
       for (const note of action.notes ?? []) note.path = at(note.path)
       if (action.folders) action.folders = action.folders.map(at)
