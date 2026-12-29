@@ -3,7 +3,8 @@ name: web-lab-e build CEF
 # The lab's engine: CEF from source that plays H.264 and AAC with the decoders of the system
 # (lab/shells/cef-codecs/build/system-decoders.py) and shows a page as an element of another
 # one (lab/shells/cef-embed/engine). On GitHub's free runners; each platform is a chain of
-# jobs of its own, and the result is the artifact cef-distrib-<platform>.
+# jobs of its own, and the result is the artifact cef-distrib-<platform>. Linux is built
+# elsewhere for now, and macOS follows alone, as few of its runners are free at once.
 on:
   push:
     branches: [web-lab-e]

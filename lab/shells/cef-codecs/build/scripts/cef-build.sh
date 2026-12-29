@@ -280,7 +280,7 @@ try_patched() {
     cef/libcef/browser/chrome/chrome_content_browser_client_cef.cc
     cef/libcef/renderer/chrome/chrome_content_renderer_client_cef.cc"
   if [[ "$CEF_DECODERS" == system ]]; then
-    files="$files media/ffmpeg/ffmpeg_common.cc"
+    files="$files media/ffmpeg/ffmpeg_common.cc media/base/supported_types.cc"
     case "$PLATFORM" in
       linux*) files="$files third_party/ffmpeg/libavcodec/systemdec.c" ;;
       windows*) files="$files media/filters/win/media_foundation_audio_decoder.cc" ;;

@@ -48,6 +48,47 @@ EDITS = {
             "    // macOS doesn't provide a default target loudness.",
         ),
     ],
+    # Pages ask what plays and take another codec, as YouTube does, so the answer must be true:
+    # what the GPU process found, or on Linux whether systemdec.c has loaded its library.
+    "media/base/supported_types.cc": [
+        (
+            '#include "ui/gfx/hdr_metadata.h"\n',
+            '#include "ui/gfx/hdr_metadata.h"\n\n#if BUILDFLAG(IS_LINUX)\n#include <dlfcn.h>\n#endif\n',
+        ),
+        (
+            "bool IsDefaultDecoderSupportedVideoType(const VideoType& type) {\n",
+            """static bool SystemDecodes(const VideoType* type) {
+#if BUILDFLAG(IS_LINUX)
+  static const bool loaded = [] {
+    for (const char* name :
+         {"libavcodec.so.62", "libavcodec.so.61", "libavcodec.so.60",
+          "libavcodec.so.59", "libavcodec.so.58"}) {
+      if (dlopen(name, RTLD_LAZY | RTLD_NOLOAD)) {
+        return true;
+      }
+    }
+    return false;
+  }();
+  return loaded;
+#else
+  return !type || type->profile == VIDEO_CODEC_PROFILE_UNKNOWN ||
+         GetSupplementalDecoderVideoProfileCache()->IsProfileSupported(
+             type->profile);
+#endif
+}
+
+bool IsDefaultDecoderSupportedVideoType(const VideoType& type) {
+""",
+        ),
+        (
+            "    case VideoCodec::kH264:\n      return true;\n    case VideoCodec::kVP8:\n",
+            "    case VideoCodec::kH264:\n      return SystemDecodes(&type);\n    case VideoCodec::kVP8:\n",
+        ),
+        (
+            "      return IsDecoderAACSupported(type);\n",
+            "      return SystemDecodes(nullptr) && IsDecoderAACSupported(type);\n",
+        ),
+    ],
     # The system's own software decoder where the hardware has none, as on Intel Macs.
     "media/gpu/mac/video_toolbox_h264_accelerator.cc": [(
         "      /*allow_software_decoding=*/false,\n#endif  // defined(ARCH_CPU_X86_FAMILY)\n",
