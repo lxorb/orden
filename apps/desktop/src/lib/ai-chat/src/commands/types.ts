@@ -51,6 +51,7 @@ export interface Panel extends ReviewPanel {
   openContext(): void
   toggleFolded(): void
   text: string
+  readonly root: string | null
   readonly provider: Provider | null
   ensure(): Thread
   voice(on?: boolean): void

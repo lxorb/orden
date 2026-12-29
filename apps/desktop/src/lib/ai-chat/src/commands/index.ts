@@ -5,7 +5,7 @@ import type { Mode, Provider, ProviderKind, Thread } from '../../../ai-providers
 import { sign, doctor, status, usage } from './account'
 import { catchup, reply } from './chats'
 import { autocompact, copy, exportThread, listJobs, recap } from './conversation'
-import { foundNow, fromOthers } from './found'
+import { found, fromOthers } from './found'
 import { batch, fork, research, subtask } from './helpers'
 import { expand, type NoteCommand } from './notes'
 import { goal, loop } from './running'
@@ -14,7 +14,6 @@ import { planPrompt, showTasks } from './todos'
 import type { CommandContext, Panel, PanelCommand, Way } from './types'
 import { explainPrompt, reviewPrompt, rewrite, summarizePrompt } from './words'
 import { message } from '../../../ui-kit/src/api'
-import { workspace } from '../../../workspace/src/api'
 
 interface Asked extends CommandContext {
   here: () => Thread
@@ -181,7 +180,7 @@ const noteRow = (note: NoteCommand, panel: Panel): PanelCommand => ({
   },
 })
 export function commands(panel: Panel): readonly PanelCommand[] {
-  const builtIn = ROWS.map(({ name, synonyms, args, description, run }): PanelCommand => ({
+  return ROWS.map(({ name, synonyms, args, description, run }): PanelCommand => ({
     name,
     synonyms,
     ...present({ args }),
@@ -197,6 +196,8 @@ export function commands(panel: Panel): readonly PanelCommand[] {
       }
     },
   }))
-  const own = foundNow(workspace.activeSpace?.root).filter((one) => one.kind === 'command' && !TAKEN.has(one.name))
-  return [...builtIn, ...own.map((one) => noteRow(one, panel))]
+}
+export async function ownCommands(panel: Panel, root: string | null): Promise<readonly PanelCommand[]> {
+  const notes = await found(root)
+  return notes.filter((one) => one.kind === 'command' && !TAKEN.has(one.name)).map((one) => noteRow(one, panel))
 }

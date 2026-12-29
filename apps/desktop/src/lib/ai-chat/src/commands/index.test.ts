@@ -6,8 +6,7 @@ import type { Ended, Panel, PanelCommand } from '../commands/types'
 
 const notes: NoteCommand[] = []
 vi.mock('../commands/found', () => ({
-  foundNow: () => notes,
-  found: () => Promise.resolve(notes),
+  found: (root: string | null) => Promise.resolve(root === '/space' ? notes : []),
   foundNamed: (kind: string, name: string) =>
     Promise.resolve(notes.find((one) => one.kind === kind && one.name === name) ?? null),
   fromOthers: (path: string) => Promise.resolve(path.startsWith('team/')),
@@ -25,7 +24,7 @@ const signIn = vi.fn(() => Promise.resolve('p'))
 const signOut = vi.fn(() => Promise.resolve())
 const { ai } = await import('../../../ai-providers/src/api')
 const { passageAttachments } = await import('../store/citations')
-const { commands } = await import('./index')
+const { commands, ownCommands } = await import('./index')
 const { effortNamed } = await import('../chat/effort')
 const { tasks } = await import('../commands/tasks.svelte')
 const ended: Ended = { stop: 'end', turn: null }
@@ -39,6 +38,7 @@ function fakePanel(thread: Thread) {
     }
   const panel = {
     text: '',
+    root: '/space',
     provider: null,
     send: log('send'),
     newThread: log('newThread'),
@@ -217,12 +217,11 @@ describe('the menu', () => {
       { ...base, kind: 'agent', name: 'researcher', body: 'Cite.' },
     )
     const { panel, calls } = fakePanel(thread)
-    const rows = commands(panel)
-    const own = rows.filter((one) => one.source !== 'orden')
+    const own = await ownCommands(panel, panel.root)
     expect(own.map((one) => one.name)).toEqual(['greet', 'plain'])
     expect(own[0]?.args).toBe('<who>')
-    await run(rows, 'greet', 'Ada', panel)
-    await run(rows, 'plain', '', panel)
+    await run(own, 'greet', 'Ada', panel)
+    await run(own, 'plain', '', panel)
     expect(calls).toEqual(['send("Say hello to Ada.",open,{"effort":"low","mode":"full"})', 'send("Plain.",open)'])
   })
   test('chooses an agent profile and an output style for the thread', async () => {
@@ -255,7 +254,7 @@ describe('the menu', () => {
     )
     expect(thread.mode).toBe('approve')
     const { panel, calls } = fakePanel(thread)
-    const rows = commands(panel)
+    const rows = await ownCommands(panel, panel.root)
     await run(rows, 'weekly', '', panel)
     await run(rows, 'look', '', panel)
     await run(rows, 'mine', '', panel)

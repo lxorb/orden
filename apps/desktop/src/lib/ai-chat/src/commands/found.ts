@@ -32,7 +32,7 @@ async function ask(root: string, version: number): Promise<NoteCommand[]> {
 }
 const readable = (all: NoteCommand[]): NoteCommand[] =>
   protection.any ? all.filter((one) => protection.agentsMay(one.path)) : all
-export function foundNow(root: string | undefined): NoteCommand[] {
+export async function found(root: string | null | undefined): Promise<NoteCommand[]> {
   if (!root) return []
   const version = samePath(root, workspace.activeSpace?.root) ? links.version : -1
   const kept = held.get(root)
@@ -44,13 +44,7 @@ export function foundNow(root: string | undefined): NoteCommand[] {
         .finally(() => asking.delete(root)),
     )
   }
-  return readable(kept?.found ?? [])
-}
-export async function found(root: string | undefined): Promise<NoteCommand[]> {
-  if (!root) return []
-  const now = foundNow(root)
-  const asked = asking.get(root)
-  return asked ? readable(await asked) : now
+  return readable((await asking.get(root)) ?? kept?.found ?? [])
 }
 export async function foundNamed(kind: NoteKind, name: string, root: string): Promise<NoteCommand | null> {
   const wanted = name.trim().toLowerCase()
