@@ -135,6 +135,32 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     await passes(there, { ...here, engine })
     expect(await here.disk.read(full(here, 'Plan.md'))).toContain('mk99z')
   })
+  test('a note that arrives while its folder is restored keeps its file, though the restored one lies elsewhere now (lxorb/orden-issues#3284)', async () => {
+    const { account, here, there } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    await move(here, 'Plan.md', 'Work/Plan.md')
+    await passes(here, there)
+    await move(there, 'Work/Plan.md', 'Plan.md')
+    await passes(there)
+    const restore = await bin(here, 'Work')
+    await passes(here, there)
+    const words = String(await there.disk.read(full(there, 'Plan.md')))
+    const space = here.space()
+    const changes = space.changes.bind(space)
+    vi.spyOn(space, 'changes').mockImplementationOnce(async (...what) => {
+      await passes(here, there)
+      await there.disk.typed(full(there, 'Work/Plan.md'), words)
+      await there.engine.created(full(there, 'Work/Plan.md'), false, words)
+      await passes(there, here)
+      return await changes(...what)
+    })
+    await restore('Work 2')
+    await passes(here, there)
+    expect(Object.values((await account.view()).texts).filter((one) => one === words)).toHaveLength(2)
+    for (const one of [here, there])
+      for (const path of ['Plan.md', 'Work/Plan.md']) expect(await one.disk.read(full(one, path))).toBe(words)
+  })
   test.each(['mk77z', 'mk88z'])(
     'a note joined with one of its name from elsewhere leaves its words %s and nothing else when its folder is deleted and restored meanwhile (lxorb/orden-issues#3203)',
     async (words) => {

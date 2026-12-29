@@ -408,7 +408,9 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     const seen = folder ? null : await space.disk.look(full(at))
     if (seen && seen.kind !== 'gone') {
       await space
-        .changes(entry.id, { t: 'remove', from: at }, (disk) => disk.removeCopy(full(at), seen, full(entry.local_path)))
+        .changes(entry.id, { t: 'remove', from: at }, async (disk) => {
+          if (!space.heldAt(at)) await disk.removeCopy(full(at), seen, full(entry.local_path))
+        })
         .catch(() => undefined)
     }
     await leftBehind(space, folder ? at : folderOf(at))
