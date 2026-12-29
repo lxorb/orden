@@ -103,6 +103,7 @@ export class CellDrawing {
     return this.links.get(element) ?? null
   }
   moved(table: HTMLElement) {
+    this.redraw((source) => source.includes('orden://person/'))
     for (const anchor of table.querySelectorAll('a[data-note]')) this.markLink(anchor)
     for (const media of table.querySelectorAll<HTMLMediaElement>('audio, video')) this.address(media)
   }
@@ -122,6 +123,7 @@ export class CellDrawing {
     const made = cellRenderer({
       escapeHtml: !trusted,
       tagHref: (tag) => `#${tag}`,
+      person: (id) => this.editor.state.facet(noteIndex).people?.ids.includes(id) ?? false,
       resolveLink: (link) => this.reached(link),
       resolvePicture: (src, wikilink) => {
         this.written.set(attributeUrl(src).replace(/&amp;/g, '&'), { src, wikilink })
@@ -137,7 +139,7 @@ export class CellDrawing {
   }
   private readLink(anchor: Element, source: string) {
     const href = anchor.getAttribute('href')
-    if (!href || anchor.closest('.tag, .embed-web, .footnote-ref')) return
+    if (!href || anchor.closest('.tag, .embed-web, .footnote-ref, .mention')) return
     const place = placeIn(anchor.previousSibling) ?? { from: 0, to: 0 }
     const raw = source.slice(place.from, place.to)
     const embed = raw.startsWith('!')

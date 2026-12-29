@@ -1,0 +1,5 @@
+{
+  "name": "mentions",
+  "layer": "shell",
+  "dependsOn": ["contracts", "accounts", "accounts-ui", "editor", "faces", "platform", "profiles", "sync-store"]
+}

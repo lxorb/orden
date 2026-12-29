@@ -15,6 +15,7 @@ import { plain } from '@orden/markdown/words'
 import { emojiCompletions } from './emoji'
 import { svgOf } from './icon'
 import { once } from './once'
+import { peopleCompletions, type PersonRow } from './people'
 import { isSlash, listScrollbar, SLASH_TYPED, slashCompletions, slashShape } from './slash'
 import { snippetCompletions } from './snippets'
 import { tagCompletions } from './tags'
@@ -23,12 +24,21 @@ import { type NoteRow, wikilinkCompletions } from './wikilink/complete'
 const PROSE_PAIRS = Prec.lowest(
   EditorState.languageData.of(() => [{ closeBrackets: { brackets: ['(', '[', '{', '"'] } }]),
 )
-const SOURCES = [slashCompletions, emojiCompletions, snippetCompletions, wikilinkCompletions, tagCompletions]
+const SOURCES = [
+  slashCompletions,
+  emojiCompletions,
+  snippetCompletions,
+  wikilinkCompletions,
+  tagCompletions,
+  peopleCompletions,
+]
 function together(found: readonly Found[]): Found {
   const first = found.reduce((least, one) => (one && (!least || one.from < least.from) ? one : least), null)
   return first ? { ...first, options: found.flatMap((one) => (one?.from === first.from ? one.options : [])) } : null
 }
-const rowKey = (row: Completion | NoteRow) => [row.label, row.detail, 'path' in row && row.path].join('\n')
+const personIn = (row: Completion | PersonRow) => ('person' in row ? row.person : null)
+const rowKey = (row: Completion | NoteRow) =>
+  [row.label, row.detail, 'path' in row && row.path, personIn(row)?.id].join('\n')
 type Found = CompletionResult | null
 const isHere = (found: readonly (Found | Promise<Found>)[]): found is readonly Found[] =>
   !found.some((one) => one instanceof Promise)
@@ -58,6 +68,8 @@ const popupKeys = completionKeymap
     },
   }))
 function iconOf(completion: Completion): Node | null {
+  const person = personIn(completion)
+  if (person) return person.face()
   const shape = slashShape(completion)
   if (shape === undefined) return null
   return svgOf({ class: 'orden-slash-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, shape ?? [])

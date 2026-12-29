@@ -33,6 +33,7 @@ import {
   type PictureResolver,
   wikilinks,
 } from './wikilinks'
+import { personOf } from './links'
 import { collectAbbreviations, constructs } from './extensions'
 import { cellWords, placed } from './cell'
 
@@ -50,6 +51,7 @@ export interface RenderOptions {
   tagHref?: TagHref
   resolveEmbed?: EmbedResolver
   resolvePicture?: PictureResolver
+  person?: (id: string) => boolean
   locale?: string
   headings?: Heading[]
   lines?: boolean
@@ -154,6 +156,8 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds): 
     table: tableDrawn,
     link(token, draw) {
       const body = draw.words(token.tokens)
+      const person = options.person ? personOf(token.href) : null
+      if (person && options.person?.(person)) return `<a class="mention" href="${attributeUrl(token.href)}">${body}</a>`
       const from = options.from
       const nested = from && options.resolveNoteFrom ? localLink(token.href) : null
       const there = nested && from ? (options.resolveNoteFrom?.(nested.target, from) ?? null) : null
@@ -297,7 +301,7 @@ export interface Defined {
   links: Links
   abbreviations: Map<string, string>
 }
-export type CellOptions = Pick<RenderOptions, 'escapeHtml' | 'resolveLink' | 'resolvePicture' | 'tagHref'>
+export type CellOptions = Pick<RenderOptions, 'escapeHtml' | 'person' | 'resolveLink' | 'resolvePicture' | 'tagHref'>
 export function cellRenderer(options: CellOptions): (source: string, defined?: Defined) => string {
   const draw = renderer(options, [], embedSink())
   return (source, defined) => {

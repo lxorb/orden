@@ -460,17 +460,6 @@
     overflow-x: auto;
     font-size: var(--text-sm);
   }
-  .body :global(.mention) {
-    padding: 0 2px;
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: var(--weight-strong);
-  }
-  .body :global(.mention.is-me) {
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
   .body.big {
     font-size: 2.4em;
     line-height: 1.2;

@@ -11,6 +11,7 @@ import {
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { pickedLink } from '../../link-format/src/api'
 import { links, notePicture } from '../../link-index/src/api'
+import { withPeople } from '../../mentions/src/api'
 import { modes } from '../../modes/src/api'
 import { canWriteWordsAt, trustsHtmlAt } from '../../sharing/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
@@ -21,6 +22,7 @@ export async function mountPreview(host: HTMLElement, note: PreviewNote, from: I
   const root = workspace.rootAround(from)
   if (root === null) return null
   const path = insideSpace(root, note.path)
+  const index = () => withPeople(links.index(path), root)
   const glance = await workspace.glance(path)
   if (!glance) return null
   const { live } = glance.note
@@ -29,7 +31,7 @@ export async function mountPreview(host: HTMLElement, note: PreviewNote, from: I
     parent: host,
     shared: live,
     selection: { anchor: caretFor({ ...note, text: live.text.toString() }) },
-    notes: links.index(path),
+    notes: index(),
     writeLink: pickedLink,
     shortcuts: shortcuts.forEditor,
     trustedMarkup: trustsHtmlAt(path),
@@ -43,7 +45,7 @@ export async function mountPreview(host: HTMLElement, note: PreviewNote, from: I
   })
   scrollTo(view, note.at)
   const unfollow = $effect.root(() => {
-    $effect(() => view.dispatch({ effects: noteIndexEffect(links.index(path)) }))
+    $effect(() => view.dispatch({ effects: noteIndexEffect(index()) }))
   })
   return () => {
     unfollow()

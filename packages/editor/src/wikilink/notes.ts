@@ -40,12 +40,23 @@ export interface SpaceBlock {
   text: string
   id: string | null
 }
+export interface PersonOffered {
+  id: string
+  name: string
+  face: () => Node
+}
+export interface PeopleHere {
+  ids: readonly string[]
+  offered: () => readonly PersonOffered[] | Promise<readonly PersonOffered[]>
+  show: (id: string, at: Element) => void
+}
 export interface NoteIndex {
   notes: readonly NoteRef[]
   files: readonly string[]
   path: string | null
   dueReads?: 'deadline'
   tags?: readonly SpaceTag[] | undefined
+  people?: PeopleHere | undefined
   searchBlocks?: ((text: string, most: number) => Promise<readonly SpaceBlock[]>) | undefined
   read: (path: string) => Promise<string | null>
   locked?: ((path: string) => boolean) | undefined

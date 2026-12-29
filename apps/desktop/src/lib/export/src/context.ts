@@ -1,5 +1,6 @@
 import { diskName } from '@orden/markdown/disk-names'
 import { attributeText } from '@orden/markdown/html'
+import { namesOnly } from '@orden/markdown/links'
 import { protection } from '../../protect/src/api'
 import type { Into, Reach } from '@orden/contracts'
 import { links, pictureBeside, picturePath, picturesOf, picturesWrittenOut } from '../../link-index/src/api'
@@ -29,7 +30,7 @@ export function openTarget(): OpenTarget {
   if (frontShut()) throw new Error('Protected')
   workspace.wordsNow()
   const tab = workspace.active
-  const source = tab?.doc ?? ''
+  const source = namesOnly(tab?.doc ?? '')
   const path = workspace.placeInFront
   return {
     kind: tab?.kind ?? 'note',

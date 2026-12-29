@@ -51,6 +51,14 @@ describe('a published note', () => {
     const page = await open('/p/trip-a1')
     expect(page.text).not.toContain('Ada Lovelace')
   })
+  test('names the people it mentions and says nobody’s id, in code and in the title too', async () => {
+    const mira = '[@Mira](orden://person/ab-12)'
+    const words = `---\ndescription: By ${mira}\n---\n\n# With ${mira}\n\nAsk ${mira}, \`${mira}\`\n\n\`\`\`\n${mira}\n\`\`\`\n`
+    publish(await addNote('Ask.md', words), 'ask-a1')
+    const page = await open('/p/ask-a1')
+    expect(page.text).toContain('<p>Ask @Mira, <code>@Mira</code></p>')
+    expect(page.text).not.toContain('ab-12')
+  })
   test('takes its name as its title when it has no heading', async () => {
     publish(await addNote('Plans/Garden.md', 'Dig.\n'), 'garden-a1')
     expect((await open('/p/garden-a1')).text).toContain('<h1>Garden</h1>')

@@ -4,6 +4,7 @@ import { attributeText, attributeUrl, escapeAll } from '@orden/markdown/html'
 import { decodeTarget } from '@orden/markdown/links'
 import { mapSources } from '@orden/markdown/sources'
 import type { TagHref } from '@orden/markdown/tags'
+import { peopleIn } from '../../mentions/src/api'
 import { keptCoverOf } from '../../workspace/src/api'
 import { links, notePicture, picturesOf, queryRowsHtml } from '../../link-index/src/api'
 import { assetUrl } from '../../platform/src/api'
@@ -51,6 +52,7 @@ export async function readingHtml(note: Note, scheme: Scheme, trusted: boolean, 
       code: fence,
       resolveLink: pointer(note),
       resolveNoteFrom: noteFrom,
+      person: (id) => peopleIn(root)?.ids.includes(id) ?? false,
       ...(embed ? { resolveEmbed: embed } : {}),
       resolvePicture: picturesOf(note.path, note.text, drawing),
       ...(tagHref ? { tagHref } : {}),
