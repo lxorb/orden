@@ -232,12 +232,14 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
   })
 }
 const FRAME_CLOSED = /<\/iframe\s*>/i
-function frameOverLines(text: string): string | null {
+export function closedFrame(text: string): number | null {
   const closed = FRAME_CLOSED.exec(text)
-  const end = closed ? closed.index + closed[0].length : text.length
+  return closed && closed.index + closed[0].length
+}
+function frameOverLines(text: string): string | null {
+  const end = closedFrame(text) ?? text.length
   const frame = text.slice(0, end)
-  if (!frame.includes('\n') || text.slice(end).trim()) return null
-  return iframeCard(closed ? frame : text)
+  return frame.includes('\n') && !text.slice(end).trim() ? iframeCard(frame) : null
 }
 function chosenFor(state: EditorState, reveals: boolean, spans: readonly Span[]) {
   const wholeNoteParsed = syntaxTree(state).length === state.doc.length

@@ -12,7 +12,7 @@ import {
 import type { SyntaxNode } from '@lezer/common'
 import { askingAt, asksMoved } from '../ai/run'
 import { concealable, hide, meta } from './conceal'
-import { blockDecorations, equationsOf, settingsChanged } from './blocks'
+import { blockDecorations, closedFrame, equationsOf, settingsChanged } from './blocks'
 import { dragging } from './dragging'
 import { blockMarkRevealed, caretTaken, lineRevealed, overlaps, quietMarks, revealed } from './reveal'
 import { MathWidget, RENDERED_LANGUAGES } from './render'
@@ -341,10 +341,7 @@ class Decorator {
   }
   private iframeEnd(node: SyntaxNode): number {
     const text = this.state.doc.sliceString(node.from, node.to)
-    const closed = /<\/iframe\s*>/i.exec(text)
-    if (closed) return node.from + closed.index + closed[0].length
-    const tag = /^<iframe\b[^>]*>/i.exec(text)
-    return tag ? node.from + tag[0].length : node.to
+    return node.from + (closedFrame(text) ?? /^<iframe\b[^>]*>/i.exec(text)?.[0].length ?? text.length)
   }
   private inlineWidget(node: Span, widget: WidgetType, show: boolean) {
     if (show || node.from >= node.to || this.isClaimed(node.from, node.to)) return
