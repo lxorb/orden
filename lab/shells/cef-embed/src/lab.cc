@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "files.h"
+#include "include/base/cef_callback.h"
 #include "include/cef_browser.h"
 #include "include/cef_client.h"
 #include "include/cef_command_ids.h"
@@ -20,6 +21,7 @@
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_fill_layout.h"
 #include "include/views/cef_window.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
 #if defined(LAB_PROBE)
@@ -331,6 +333,35 @@ class PageClient : public CefClient,
     what->SetString("value", value);
     Ask(browser, what, [callback](bool yes, CefString said) { callback->Continue(yes, said); });
     return true;
+  }
+  bool GetAuthCredentials(CefRefPtr<CefBrowser> browser,
+                          const CefString&,
+                          bool,
+                          const CefString& host,
+                          int,
+                          const CefString&,
+                          const CefString&,
+                          CefRefPtr<CefAuthCallback> callback) override {
+    CefPostTask(TID_UI, base::BindOnce(&PageClient::LogIn, browser, host.ToString(), callback));
+    return true;
+  }
+  static void LogIn(CefRefPtr<CefBrowser> browser, const std::string& host, CefRefPtr<CefAuthCallback> callback) {
+    const auto ask = [browser, host](const char* wants, std::function<void(bool, CefString)> done) {
+      auto what = Make();
+      what->SetString("kind", "prompt");
+      what->SetString("text", host + " wants a " + wants);
+      what->SetString("value", "");
+      Ask(browser, what, std::move(done));
+    };
+    ask("name", [ask, callback](bool yes, CefString name) {
+      if (!yes) {
+        callback->Cancel();
+        return;
+      }
+      ask("password", [callback, name](bool yes, CefString password) {
+        yes ? callback->Continue(name, password) : callback->Cancel();
+      });
+    });
   }
   bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser,
                             const CefString&,
@@ -814,6 +845,7 @@ Dict Lab::Start(Ui* ui) {
   check ? info->SetString("check", check) : info->SetNull("check");
   info->SetString("window", ui->id);
   info->SetBool("first", ui->id == "window-1");
+  info->SetBool("first", ui->id == "window-1");
   return info;
 }
 
@@ -922,6 +954,13 @@ class App : public CefApp, public CefBrowserProcessHandler, public CefRenderProc
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
 
+  // Chrome would show its own windows for these over the hidden window of the page.
+  void OnBeforeCommandLineProcessing(const CefString& process, CefRefPtr<CefCommandLine> line) override {
+    if (process.empty()) {
+      line->AppendSwitch("disable-print-preview");
+      line->AppendSwitch("disable-chrome-login-prompt");
+    }
+  }
   void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override {
     registrar->AddCustomScheme("lab", CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE |
                                           CEF_SCHEME_OPTION_CORS_ENABLED | CEF_SCHEME_OPTION_FETCH_ENABLED);
