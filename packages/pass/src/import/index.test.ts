@@ -55,22 +55,14 @@ describe('guessSource', () => {
       'keepassxc',
     ],
     ['credentials.csv', 'username,username2,username3,title,password,note,url,category,otpSecret\n', 'dashlane'],
-    ['rf.csv', 'Name,Url,MatchUrl,Login,Pwd,Note,Folder,RfFieldsV2\n', 'roboform'],
-    [
-      'np.csv',
-      'name,url,additional_urls,username,password,note,cardholdername,cardnumber,cvc,expirydate,zipcode,folder,full_name,phone_number,email,address1,address2,city,country,state,type,custom_fields\n',
-      'nordpass',
-    ],
+    ['rf.csv', 'Name,Url,MatchUrl,Login,Pwd,Note,Folder,RfFieldsV2\n', 'csv'],
     ['pp.csv', 'type,name,url,email,username,password,note,totp,createTime,modifyTime,vault\n', 'proton'],
     ['other.csv', 'Site,User,Pass\n', 'csv'],
     ['bw.json', '{"encrypted":false,"folders":[],"items":[]}', 'bitwarden'],
     ['data.json', '{"version":"1.0","userId":"u","encrypted":false,"vaults":{}}', 'proton'],
     ['data.pgp', '-----BEGIN PGP MESSAGE-----\n', 'proton'],
-    ['keeper.json', '{"shared_folders":[],"records":[]}', 'keeper'],
-    ['enpass.json', '{"folders":[],"items":[{"category":"login","template_type":"login.default"}]}', 'enpass'],
     ['orden.json', '{"format":"orden-pass","version":1,"vaults":[]}', 'orden'],
     ['kp.xml', '<?xml version="1.0"?>\n<KeePassFile><Root/></KeePassFile>', 'keepass'],
-    ['kaspersky.txt', 'Websites\n\nWebsite name: x\nLogin: y\n---\n', 'kaspersky'],
     ['x.1pif', '{"title":"x"}\n***5642bee8-a5ff-11dc-8314-0800200c9a66***\n', 'onepassword'],
     ['x.1pux', '', 'onepassword'],
     ['Dashlane export.zip', '', 'dashlane'],
@@ -82,6 +74,25 @@ describe('guessSource', () => {
     expect(guessSource('x.csv', 'a,b\n')).toBeNull()
     expect(guessSource('x.xml', '<html/>')).toBeNull()
     expect(guessSource('x.json', '{"a":1}')).toBeNull()
+  })
+})
+describe('the export of an app without a reader of its own', () => {
+  it('comes in as CSV with every cell, those past its header too', () => {
+    const csv = 'Name,Url,MatchUrl,Login,Pwd,Fields\nMail,https://m.example,,bob,pw,a,"pin,1234"\n'
+    const [item] = importFile(guessSource('x.csv', csv) ?? 'chrome', 'x.csv', utf8(csv)).vaults[0]?.items ?? []
+    expect(item?.content).toMatchObject({
+      ...{ title: 'Mail', username: 'bob', password: 'pw' },
+      fields: [
+        { name: 'Fields', kind: 'text', value: 'a' },
+        { name: '', kind: 'hidden', value: 'pin,1234' },
+      ],
+    })
+  })
+  it('is refused as JSON, never read as Bitwarden without its passwords', () => {
+    const json =
+      '{"folders":[],"items":[{"title":"Mail","category":"login","fields":[{"type":"password","value":"pw"}]}]}'
+    expect(guessSource('x.json', json)).toBeNull()
+    expect(() => importFile('bitwarden', 'x.json', utf8(json))).toThrow('This is not a Bitwarden export.')
   })
 })
 describe('importFile', () => {

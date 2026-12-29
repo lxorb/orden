@@ -98,7 +98,7 @@
           y="12"
           dy="0.36em"
           text-anchor="middle"
-          fill={mark.ink}
+          fill="white"
           font-size={mark.letters.length > 2 ? 7.5 : mark.letters.length > 1 ? 10 : 13}>{mark.letters}</text
         >
       </svg>

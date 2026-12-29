@@ -98,7 +98,9 @@ const namesOf = (raw: unknown): Map<unknown, unknown> => new Map(recordsOf(raw).
 function parseBitwardenJson(text: string): Imported {
   const root = recordOf(jsonOf(text))
   if (root.encrypted === true) return skippedOnly(NAME, ENCRYPTED)
-  if (!Array.isArray(root.items)) throw new ImportError('This is not a Bitwarden export.')
+  if (!Array.isArray(root.items) || recordsOf(root.items).some((item) => !('type' in item))) {
+    throw new ImportError('This is not a Bitwarden export.')
+  }
   const folders = namesOf(root.folders)
   const collections = namesOf(root.collections)
   const into = new Collector(NAME)
