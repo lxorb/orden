@@ -41,8 +41,9 @@ def flags(name):
         said = report.get(name)
         if not said or NONE in said:
             return NONE
-        wrong = [key for key, value in said.items() if value is not True]
-        return "right" if not wrong else "not: " + ", ".join(wrong)
+        tries = said.get("tries", 1)
+        wrong = [key for key, value in said.items() if key != "tries" and value is not True]
+        return ("right" if not wrong else "not: " + ", ".join(wrong)) + (f", {tries} tries" if tries > 1 else "")
 
     return read
 
