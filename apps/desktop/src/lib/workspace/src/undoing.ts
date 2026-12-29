@@ -1,9 +1,7 @@
 import { oneEdit } from '@orden/markdown/edits'
-import { pairOf } from '@orden/markdown/pages'
 import { mergedOn } from '@orden/sync-core'
 import {
   movedTo,
-  fileHash,
   fileThere,
   folderOf,
   isMarkdownPath,
@@ -123,7 +121,6 @@ function writesOf(action: FileStep): string[] {
     case 'replace':
       return action.notes.map((one) => one.path)
     case 'import':
-      return action.paths
     case 'copy':
       return [action.path]
     case 'outside':
@@ -190,8 +187,6 @@ async function undoOne(ws: PutsBack, action: Inside): Promise<FileStep | null> {
       case 'replace':
         return await putWordsBack(ws, action)
       case 'import':
-        await unimport(ws, action)
-        break
       case 'copy':
         await binMade(ws, action)
         break
@@ -215,33 +210,10 @@ export async function bookmarksTurned(
   const { moving } = await import('./list-landing.svelte')
   moving(() => ws.bookmarks.turn(root, from, to))
 }
-export async function takeBack(ws: PutsBack, action: Extract<FileAction, { kind: 'import' }>): Promise<void> {
-  if ((await undoOne(ws, action)) === null) ws.undone.giveUp(action)
-  else if (ws.undone.last === action) stayed(ws.undone, 'last', (step) => ws.undoFileAction(step))
-}
 async function binMade(ws: PutsBack, { path, folder }: Copied) {
   if (!(await fileThere(path))) return
   const kept = await ws.bin(path, folder, { madeHere: true })
   await ws.fileGone(path, folder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
-}
-async function unimport(ws: PutsBack, { paths, wrote }: Extract<FileAction, { kind: 'import' }>) {
-  await ws.savedUnder(paths)
-  const asLanded = async (path: string) => {
-    const hash = await fileHash(path).catch(() => null)
-    return hash && (wrote[path] ?? []).includes(hash)
-  }
-  const left: string[] = []
-  for (const path of paths) {
-    const pair = pairOf(path)
-    const landed = await asLanded(path)
-    if (landed === null && (await fileThere(path))) left.push(path)
-    if (!landed || (pair !== null && (await asLanded(pair)) === false)) continue
-    await binMade(ws, { path, folder: false }).catch((error: unknown) => {
-      log('warn', `undo: ${path} is still there - ${String(error)}`)
-      left.push(path)
-    })
-  }
-  if (left.length) throw new Error(`${left.join(', ')} would not read or go`)
 }
 export async function putBack(
   ws: Pick<PutsBack, 'puttingBack' | 'fileCame'>,

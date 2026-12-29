@@ -293,6 +293,24 @@
     "after": { "Notes/a.md": "one", "Nest/In/": null }
   },
   {
+    "name": "a half copy goes whole or gets its name whole, one that is not there is done, and no other folder goes",
+    "only": "store",
+    "given": {
+      ".a.orden.tmp/In/a.md": "one",
+      ".a.orden.tmp/b.png": "two",
+      ".a.orden.tmp/Empty/": null,
+      "Trip/c.md": "3"
+    },
+    "steps": [
+      ["copy_path", { "from": ".a.orden.tmp", "to": ".b.orden.tmp" }],
+      ["delete_folder", { "path": ".a.orden.tmp" }],
+      ["delete_folder", { "path": ".a.orden.tmp" }],
+      ["rename_note", { "from": ".b.orden.tmp", "to": "Notion 2" }],
+      ["delete_folder", { "path": "Trip" }, { "refused": true }]
+    ],
+    "after": { "Notion 2/In/a.md": "one", "Notion 2/b.png": "two", "Notion 2/Empty/": null, "Trip/c.md": "3" }
+  },
+  {
     "name": "a file is no folder: an empty folder's delete does not take it",
     "given": { "a.md": "one", "b.png": "two" },
     "steps": [["remove_empty_folder", { "path": "a.md" }]],

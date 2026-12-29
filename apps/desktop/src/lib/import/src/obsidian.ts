@@ -1,6 +1,9 @@
 import type { LinkFormat } from '../../link-format/src/api'
-import { isRecord, parsed, quietly } from '../../platform/src/api'
+import { asRecord, parsed, quietly } from '../../platform/src/api'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
+import { rowsOf } from '@orden/markdown/links'
+import { changedTask } from '@orden/markdown/task-edits'
+import { readTask } from '@orden/markdown/task-line'
 import { isHidden } from './names'
 import type { Source } from './sources'
 import { counted } from './counted'
@@ -25,22 +28,24 @@ export function lostInVault(sources: readonly Source[]): string[] {
   return [counted(away, 'file is', 'files are') + ' in iCloud rather than on this Mac']
 }
 export const obsidianLinks = async (sources: readonly Source[]): Promise<LinkFormat> =>
-  linksFromAppJson((await settingsIn(atVaultTop(sources), 'app.json')) ?? {})
-export async function vaultMark(sources: readonly Source[]): Promise<string | null> {
-  const vault = atVaultTop(sources)
-  if (!vault.some((one) => one.path.startsWith('.obsidian/'))) return null
-  const templates = await settingsIn(vault, 'templates.json')
-  const folder = isRecord(templates) ? templates.folder : undefined
-  return JSON.stringify({ folder })
-}
-const settingsIn = async (vault: readonly Source[], name: string): Promise<unknown> =>
-  vault
-    .find((one) => one.path === `.obsidian/${name}`)
-    ?.text()
-    .then((words) => parsed(words))
-    .catch(quietly)
+  linksFromAppJson(
+    await atVaultTop(sources)
+      .find((one) => one.path === '.obsidian/app.json')
+      ?.text()
+      .then((words) => parsed(words))
+      .catch(quietly),
+  )
+export const dueAsDeadlines = (text: string): string =>
+  rowsOf(text)
+    .map(({ text: line, code, matter }) => {
+      const task = code || matter ? null : readTask(line.trimEnd())
+      if (!task?.due || task.start || task.deadline) return line
+      const said = line.trimEnd()
+      return changedTask(said, { due: null, deadline: task.due }) + line.slice(said.length)
+    })
+    .join('\n')
 export function linksFromAppJson(said: unknown): LinkFormat {
-  const app = said !== null && typeof said === 'object' ? (said as Record<string, unknown>) : {}
+  const app = asRecord(said)
   return linkFormatOf(app.useMarkdownLinks, app.newLinkFormat)
 }
 function linkFormatOf(markdown: unknown, format: unknown): LinkFormat {

@@ -1,23 +1,17 @@
 import type { Trouble } from './plan'
 
-export type Phase = 'reading' | 'writing' | 'checking' | 'review' | 'failed' | 'interrupted'
+export type Phase = 'reading' | 'writing' | 'done' | 'failed'
 export type RowKind = 'notes' | 'files' | 'skipped' | 'failed'
 export interface Row {
   kind: RowKind
   path: string
   why?: string
 }
-const SHARES: Readonly<Record<'reading' | 'writing' | 'checking', readonly [number, number]>> = {
-  reading: [0, 0.4],
-  writing: [0.4, 0.9],
-  checking: [0.9, 1],
-}
+const READING = 0.4
 export function overall(phase: Phase, done: number, total: number): number {
-  if (phase === 'review') return 1
-  if (phase === 'failed' || phase === 'interrupted') return 0
-  const [from, to] = SHARES[phase]
-  const part = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0
-  return from + (to - from) * part
+  const part = total > 0 ? Math.min(1, done / total) : 0
+  if (phase === 'reading') return READING * part
+  return phase === 'writing' ? READING + (1 - READING) * part : phase === 'done' ? 1 : 0
 }
 export function timeLeft(elapsed: number, fraction: number): string | null {
   if (fraction < 0.05 || elapsed < 1500 || fraction >= 1) return null
@@ -41,11 +35,6 @@ export function tallied(rows: readonly Row[]): Tally {
   for (const row of rows) tally[row.kind] += 1
   return tally
 }
-export function failing(rows: Row[], path: string, why: string): Row[] {
-  const at = rows.findIndex((row) => row.path === path && (row.kind === 'notes' || row.kind === 'files'))
-  const failed: Row = { kind: 'failed', path, why }
-  return at < 0 ? [...rows, failed] : rows.map((row, index) => (index === at ? failed : row))
-}
 export const failedRows = (troubles: readonly Trouble[]): Row[] => troubles.map((one) => ({ kind: 'failed', ...one }))
 export const skippedRows = (paths: readonly string[]): Row[] => paths.map((path) => ({ kind: 'skipped', path }))
 export const lostRows = (lost: readonly string[]): Row[] =>
@@ -53,7 +42,7 @@ export const lostRows = (lost: readonly string[]): Row[] =>
 export interface Asked {
   from: string
   where: string | null
-  space: string
+  into: string
   rows: readonly Row[]
 }
 const plural = (count: number, one: string, many = `${one}s`) => `${String(count)} ${count === 1 ? one : many}`
@@ -68,7 +57,7 @@ export function fixPrompt(asked: Asked): string {
     failed.length ? `${String(failed.length)} failed` : '',
   ].filter(Boolean)
   const lines = [
-    `I am importing ${asked.from}${where} into the space “${asked.space}” in Orden.`,
+    `I am importing ${asked.from}${where} into “${asked.into}” in Orden.`,
     `${plural(tally.notes, 'note')} and ${plural(tally.files, 'other file')} were imported. ${lost.join(' and ')}.`,
   ]
   if (failed.length) lines.push('', 'These files failed:', ...failed.map(listed))
@@ -77,8 +66,7 @@ export function fixPrompt(asked: Asked): string {
   return lines.join('\n')
 }
 export function tabName(phase: Phase, fraction: number, failed: number): string {
-  if (phase === 'review') return failed ? `${String(failed)} failed` : 'Import ready'
+  if (phase === 'done') return failed ? `${String(failed)} failed` : 'Import finished'
   if (phase === 'failed') return 'Import failed'
-  if (phase === 'interrupted') return 'Import'
   return `Importing ${String(Math.round(fraction * 100))}%`
 }

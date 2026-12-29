@@ -32,6 +32,7 @@ export const WRITES: Readonly<Record<string, Named>> = {
   copy_path: at('to'),
   create_folder: at('path'),
   fresh_folder: at('path'),
+  delete_folder: at('path'),
   remove_empty_folder: at('path'),
   set_file_times: at('path'),
   save_asset: at('notePath'),

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest'
-import { counts } from './plan'
 import { readAs } from './read'
 import { readPlain } from './plain'
 import { sourceOf } from './sources'
@@ -12,8 +11,11 @@ describe('a folder of markdown', () => {
       file('Lists/Kit.md', '# Kit\n\n![](../Pictures/tent.png)\n'),
       file('Pictures/tent.png', 'PNG'),
     ])
-    expect(counts(plan)).toEqual({ notes: 2, files: 1 })
-    expect(plan.files.map((one) => one.path)).toEqual(['Plans/Trip.md', 'Lists/Kit.md', 'Pictures/tent.png'])
+    expect(plan.files.map((one) => `${one.kind} ${one.path}`)).toEqual([
+      'note Plans/Trip.md',
+      'note Lists/Kit.md',
+      'file Pictures/tent.png',
+    ])
   })
   test('a link to another note becomes a wikilink, however it was written', async () => {
     const plan = await readPlain([

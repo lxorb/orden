@@ -12,10 +12,10 @@
 
 <span class="mark" aria-hidden="true">
   <svg viewBox="0 0 14 14">
-    {#if phase === 'review' && !failed}
+    {#if phase === 'done' && !failed}
       <circle cx="7" cy="7" r="6" class="good" />
       <path d="M4.3 7.2l1.8 1.8 3.6-3.7" class="ink" />
-    {:else if phase === 'review' || phase === 'failed'}
+    {:else if phase === 'done' || phase === 'failed'}
       <circle cx="7" cy="7" r="6" class="bad" />
       <path d="M7 4v3.4" class="ink" />
       <circle cx="7" cy="9.9" r=".8" class="dot" />

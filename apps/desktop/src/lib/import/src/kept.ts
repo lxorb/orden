@@ -2,22 +2,11 @@ import { asRecord, isString, parsed } from '../../platform/src/api'
 
 export interface Kept {
   id: string
-  space: string
-  from: string | null
   label: string
   finished: boolean
-  made: boolean
 }
 export const keptText = (kept: Kept): string => JSON.stringify(kept)
 export function readKept(text: string): Kept | null {
-  const one = asRecord(parsed(text))
-  if (!isString(one.id) || !isString(one.space) || !isString(one.label)) return null
-  return {
-    id: one.id,
-    space: one.space,
-    label: one.label,
-    from: isString(one.from) ? one.from : null,
-    finished: one.finished === true,
-    made: one.made !== false,
-  }
+  const { id, label, finished } = asRecord(parsed(text))
+  return isString(id) && isString(label) ? { id, label, finished: finished === true } : null
 }

@@ -1,33 +1,18 @@
 <script lang="ts">
   import { dropOver, viewport } from '../../ui-kit/src/api'
-  import { droppedFiles, Facts, pickFiles, Segmented, Sheet, SwitchRow } from '../../ui-controls/src/api'
+  import { droppedFiles, pickFiles, Sheet, SwitchRow } from '../../ui-controls/src/api'
   import { choices } from '../../modes/src/api'
-  import { dur, fade } from '../../platform/src/api'
   import { onMac } from './folder-name'
-  import { openAccess } from './browsers'
   import { importing } from './importing.svelte'
   import { FORMATS } from './plan'
-  import type { Rows } from './table'
 
-  const ROWS = [
-    { value: 'table', label: 'As a table' },
-    { value: 'notes', label: 'One note per row' },
-  ] as const
   let over = $state(false)
-  const plan = $derived(importing.plan)
-  const counts = $derived(importing.counts)
-  const said = $derived([
-    counts.notes === 1 ? '1 note' : `${counts.notes} notes`,
-    counts.files ? (counts.files === 1 ? '1 file' : `${counts.files} files`) : '',
-  ])
-  const target = $derived([importing.spaceName, importing.under].filter(Boolean).join(' / ') || 'This space')
-  const ready = $derived(importing.stage === 'ready' && !!plan?.files.length && !!importing.root && !importing.error)
   let token = $state('')
   let withDone = $state(false)
   async function readTodoist() {
     const pasted = token
     token = ''
-    await importing.readTodoist(pasted, withDone)
+    await importing.todoist(pasted, withDone)
   }
   async function choose() {
     await importing.take(await pickFiles())
@@ -44,11 +29,18 @@
     <p class="wrong">{importing.error}</p>
   {/if}
 
-  {#if importing.stage === 'waiting' || importing.stage === 'reading'}
+  {#if importing.pandoc}
+    {#if choices.pandoc}
+      <p class="note">Pandoc reads this one, from the file on your disk.</p>
+      <button class="orden-button" onclick={() => void importing.readWithPandoc()}> Read it with pandoc </button>
+    {:else}
+      <p class="note">Only pandoc reads this one, and it is not installed on this machine.</p>
+    {/if}
+  {:else}
     <button
       class="drop"
       class:over
-      class:busy={importing.stage === 'reading'}
+      class:busy={importing.reading}
       use:dropOver={(event) => {
         event.preventDefault()
         over = true
@@ -56,14 +48,14 @@
       ondragleave={() => (over = false)}
       ondrop={(event) => void drop(event)}
       onclick={() => void choose()}
-      disabled={importing.stage === 'reading'}
+      disabled={importing.reading}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 3v10m0 0 3.5-3.5M12 13 8.5 9.5" />
         <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
       </svg>
       <span class="name">
-        {importing.stage === 'reading' ? 'Reading' : viewport.touch ? 'Choose an export' : 'Drop an export here'}
+        {importing.reading ? 'Reading' : viewport.touch ? 'Choose an export' : 'Drop an export here'}
       </span>
       <span class="hint">A zip, a folder, or a file another app wrote</span>
     </button>
@@ -72,14 +64,10 @@
       <div class="card">
         <div class="row">
           <span class="name">{FORMATS['apple-notes'].name}</span>
-          <button class="orden-chip" onclick={() => void importing.readMac()} disabled={importing.stage === 'reading'}>
+          <button class="orden-chip" onclick={() => void importing.appleNotes()} disabled={importing.reading}>
             Read them from this Mac
           </button>
         </div>
-        {#if importing.noAccess}
-          <p class="hint">Turn Orden on under Full Disk Access, then ask again.</p>
-          <button class="orden-chip" onclick={() => void openAccess()}> Open the setting </button>
-        {/if}
       </div>
     {/if}
 
@@ -97,11 +85,7 @@
             if (event.key === 'Enter') void readTodoist()
           }}
         />
-        <button
-          class="orden-chip"
-          onclick={() => void readTodoist()}
-          disabled={!token.trim() || importing.stage === 'reading'}
-        >
+        <button class="orden-chip" onclick={() => void readTodoist()} disabled={!token.trim() || importing.reading}>
           Read
         </button>
       </div>
@@ -112,53 +96,6 @@
       Apple Journal exports itself: Journal, Settings, Export. Apple Notes has no export, so away from the Mac it is on,
       what to drop is a folder an exporter wrote.
     </p>
-  {:else}
-    <div class="card" in:fade={{ duration: dur(130) }}>
-      <div class="row">
-        <span class="name">{importing.format ? FORMATS[importing.format].name : ''}</span>
-        <span class="hint"><Facts parts={said} /></span>
-      </div>
-    </div>
-
-    {#if importing.needsPandoc}
-      {#if choices.pandoc}
-        <p class="note">Pandoc reads this one, from the file on your disk.</p>
-        <button class="orden-button" onclick={() => void importing.readWithPandoc()}> Read it with pandoc </button>
-      {:else}
-        <p class="note">Only pandoc reads this one, and it is not installed on this machine.</p>
-      {/if}
-    {:else}
-      {#if importing.format === 'table'}
-        <Segmented
-          label="Rows"
-          options={ROWS}
-          value={importing.rows}
-          onpick={(rows: Rows) => importing.setRows(rows)}
-        />
-      {/if}
-
-      <div class="card">
-        <div class="row">
-          <span class="name">Into</span>
-          <button class="orden-chip" onclick={() => void importing.chooseTarget()}>{target}</button>
-        </div>
-        <div class="row">
-          <span class="name">Under</span>
-          <input class="field" bind:value={importing.folder} aria-label="Under" spellcheck="false" />
-        </div>
-      </div>
-
-      {#if plan?.lost.length}
-        <div class="card">
-          <h3>Worth knowing</h3>
-          {#each plan.lost as line (line)}
-            <p class="hint">{line}</p>
-          {/each}
-        </div>
-      {/if}
-
-      <button class="orden-button" disabled={!ready} onclick={() => void importing.run()}>Import</button>
-    {/if}
   {/if}
 </Sheet>
 

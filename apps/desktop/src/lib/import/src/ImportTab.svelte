@@ -14,7 +14,7 @@
   import type { RowKind } from './progress'
   import { readKept } from './kept'
   import { openAccess } from './browsers'
-  import { kept, removed, runs } from './run.svelte'
+  import { runs } from './run.svelte'
 
   const { tab }: { tab: Tab } = $props()
   const saved = untrack(() => readKept(tab.doc))
@@ -23,59 +23,50 @@
   let shown = $state<Shown | null>(null)
   let asking = $state(false)
   const phase = $derived(run?.phase ?? 'interrupted')
-  const working = $derived(phase === 'reading' || phase === 'writing' || phase === 'checking')
+  const working = $derived(phase === 'reading' || phase === 'writing')
   const tally = $derived(run?.tally ?? { notes: 0, files: 0, skipped: 0, failed: 0 })
   const troubled = $derived(!!run?.rows.some((row) => row.kind === 'failed' || (row.kind === 'skipped' && row.path)))
   const checked = $derived(run ? !('land' in run.bring) : false)
   const called = $derived(checked ? 'files' : (run?.bring.words?.notes ?? 'files'))
-  const spaceName = $derived(run?.space?.name ?? workspace.spaces.find((one) => one.id === saved?.space)?.name ?? '')
+  const finished = $derived(phase === 'done' || (phase === 'interrupted' && !!saved?.finished))
   const slug = $derived(run?.bring.slug ?? (run?.format ? FORMATS[run.format].brand : null) ?? null)
   const mood = $derived(
-    phase === 'review'
-      ? tally.failed
+    phase === 'failed'
+      ? 'crying'
+      : tally.failed || (phase === 'interrupted' && !finished)
         ? 'unsure'
-        : 'happy'
-      : phase === 'failed'
-        ? 'crying'
-        : phase === 'interrupted' && !saved?.finished
-          ? 'unsure'
+        : run
+          ? 'happy'
           : null,
   )
   const percent = $derived(Math.round((run?.fraction ?? 0) * 100))
   $effect(() => {
-    if (phase === 'review' && tally.failed && untrack(() => shown) === null) untrack(() => (shown = 'failed'))
+    if (phase === 'done' && tally.failed && untrack(() => shown) === null) untrack(() => (shown = 'failed'))
   })
   const title = $derived(
-    working
-      ? `Importing “${spaceName}”`
-      : phase === 'review'
-        ? 'Ready to Import'
-        : phase === 'failed'
-          ? 'Import Failed'
-          : saved?.finished
-            ? 'Import Finished'
-            : 'Import Interrupted',
+    working ? 'Importing' : finished ? 'Import Finished' : phase === 'failed' ? 'Import Failed' : 'Import Interrupted',
   )
   const doing = $derived.by(() => {
     if (!run) return ''
     const at = run.current
     if (run.phase === 'reading') return at ? `Reading ${at}` : 'Reading…'
-    if (run.phase === 'writing') return at ? `Importing ${at}` : 'Importing…'
-    return at ? `Checking ${at}` : 'Checking…'
+    return at ? `Importing ${at}` : 'Importing…'
   })
   const counted = $derived(run?.total ? `${String(run.done)} of ${String(run.total)} files` : '')
   const said = $derived.by(() => {
-    if (phase === 'review' && run) {
+    if (phase === 'done' && run) {
       const { failed } = tally
-      const ok = String(tally.notes + tally.files)
+      const ok = tally.notes + tally.files
+      const [one, all] = failed
+        ? ['The other one', `The other ${String(ok)}`]
+        : [`The ${called.replace(/s$/, '')}`, `All ${String(ok)} ${called}`]
       return {
         head: failed ? `${String(failed)} ${failed === 1 ? 'file' : 'files'} could not be imported` : 'No problems',
-        text: `${failed ? `The other ${ok}` : `All ${ok} ${called}`} are in “${spaceName}”${checked ? ', checked against the source' : ''}.`,
+        text: `${ok === 1 ? `${one} is` : `${all} are`} in “${run.name}”${checked ? ', checked against the source' : ''}.`,
       }
     }
     if (phase === 'failed') return { head: 'Nothing could be imported', text: run?.error ?? '' }
-    if (phase === 'interrupted')
-      return saved?.finished ? null : { head: 'Orden closed before the import finished', text: '' }
+    if (phase === 'interrupted' && !finished) return { head: 'Orden closed before the import finished', text: '' }
     return null
   })
   const rows = $derived(run?.rows.filter((row) => row.kind === shown) ?? [])
@@ -116,7 +107,7 @@
       <span class="arrow"><Icon icon={null} fallback={ArrowRight} /></span>
       <div class="end">
         <img class="own" src="/icon-256.png" alt="" draggable="false" />
-        <span class="said orden-one-line">{spaceName}</span>
+        <span class="said orden-one-line">{run?.name}</span>
       </div>
     </div>
 
@@ -167,7 +158,7 @@
       {/if}
     {/if}
 
-    {#if phase === 'review' && troubled}
+    {#if phase === 'done' && troubled}
       <button type="button" class="ask" aria-expanded={asking} onclick={() => (asking = !asking)}>
         <span class="spark"><Icon icon={null} fallback={Sparkle} /></span>No worries, daddy AI can fix this
       </button>
@@ -185,16 +176,14 @@
     <div class="actions">
       {#if working && run}
         {@render press('Cancel', () => run.cancel(), true)}
-      {:else if phase === 'review' && run}
-        {@render press('Cancel Import', () => run.cancel(), true)}
-        {@render press('Complete Import', () => run.complete())}
+      {:else if phase === 'done' && run}
+        {@render press('Open', () => run.show())}
       {:else if phase === 'failed' && run}
         {#if run.noAccess}{@render press('Open Settings', openAccess, true)}{/if}
         {@render press('Close', () => run.cancel(), true)}
         {@render press('Try Again', () => run.again())}
       {:else}
-        {#if saved?.made}{@render press('Cancel Import', () => removed(saved.space, saved.from), true)}{/if}
-        {@render press(saved?.finished ? 'Complete Import' : 'Keep What Came In', () => kept(tab))}
+        {@render press('Close', () => workspace.close(tab.id, false))}
       {/if}
     </div>
   </div>

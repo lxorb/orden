@@ -178,38 +178,11 @@ test('a replacement puts the old words back in every note it can, and keeps only
   expect([...disk.values()]).toEqual([one.content, one.content])
   expect(ws.undone.stack).toEqual([])
 })
-describe('an import taken back', () => {
-  const landed = async (files: Record<string, string>) => {
-    const { sha256 } = await import('../../platform/src/bytes')
-    const wrote: Record<string, string[]> = {}
-    for (const [path, words] of Object.entries(files)) {
-      disk.set(path, words)
-      wrote[path] = [await sha256(words)]
-    }
-    return store({ kind: 'import', paths: Object.keys(files), wrote })
-  }
-  test('steps over the one file that will not go, sends the rest to the trash, and tries that one again', async () => {
-    refused.add('bin /s/b.md')
-    const ws = await landed({ '/s/a.md': '# a', '/s/b.md': '# b', '/s/paper.pdf': '%PDF' })
-    await undoLastFileAction(ws)
-    expect(told).toEqual(['binned /s/a.md', 'gone /s/a.md', 'binned /s/paper.pdf', 'gone /s/paper.pdf'])
-    expect(backs).toEqual(['t-/s/a.md', 't-/s/paper.pdf'])
-    expect(ws.undone.last?.kind).toBe('import')
-    refused.clear()
-    await undoLastFileAction(ws)
-    expect(told.slice(4)).toEqual(['binned /s/b.md', 'gone /s/b.md'])
-    expect(ws.undone.stack).toEqual([])
-  })
-  test('and keeps what has been written in since: a note, a paper, and a notebook with the paper it is drawn on', async () => {
-    const paper = { '/s/Notes.pages': '{}', '/s/Notes.pages.pdf': '%PDF' }
-    const ws = await landed({ '/s/a.md': '# a', '/s/b.md': '# b', '/s/c.pdf': '%PDF', ...paper })
-    disk.set('/s/b.md', '# b\n\na week of notes')
-    disk.set('/s/c.pdf', '%PDF highlighted')
-    disk.set('/s/Notes.pages', '{"ink":[]}')
-    await undoLastFileAction(ws)
-    expect(told).toEqual(['binned /s/a.md', 'gone /s/a.md'])
-    expect(ws.undone.stack).toEqual([])
-  })
+test('an import taken back sends its folder to the trash, as one thing, and is not done again', async () => {
+  const ws = store({ kind: 'import', path: '/s/Notion 2', folder: true })
+  await undoLastFileAction(ws)
+  expect(told).toEqual(['binned folder /s/Notion 2', 'gone /s/Notion 2'])
+  expect([ws.undone.stack, ws.undone.ahead]).toEqual([[], []])
 })
 describe('a copy taken back', () => {
   test('sends what it made to the trash, a folder as a folder, and tells the index', async () => {
@@ -264,7 +237,7 @@ describe('an undo or a redo where the gate refuses to write', () => {
     { kind: 'merge', from: '/s/a.md', ...merged, relinks: [] },
     { kind: 'split', from: '/s/a.md', ...carved, relinks: [] },
     { kind: 'replace', notes: [{ path: '/ro/a.md', content: 'a', after: 'b', edits: [] }] },
-    { kind: 'import', paths: ['/ro/a.md'], wrote: {} },
+    { kind: 'import', path: '/ro/a.md', folder: false },
     { kind: 'copy', path: '/ro/a.md', folder: false, from: '/s/a.md' },
     { kind: 'archive', root: '/ro', archived: ['/ro/a.md'], restored: [], closed: [] },
     { kind: 'keep', root: '/ro', before: [], after: [] },

@@ -24,11 +24,10 @@ export const FORMATS = formats({
   markdown: { name: 'Markdown files', folder: IMPORTED },
   pandoc: { name: 'A document', folder: IMPORTED },
   'pdf-pages': { name: 'A PDF, as pages to write on', folder: 'Papers' },
-  todoist: { name: 'Todoist', folder: '', brand: 'todoist' },
+  todoist: { name: 'Todoist', brand: 'todoist' },
 })
 export type FormatId = keyof typeof FORMATS
 export const folderOfFormat = (format: FormatId): string => FORMATS[format].folder ?? FORMATS[format].name
-export const isUnnamed = (format: FormatId): boolean => FORMATS[format].folder === IMPORTED
 
 export type Planned = (
   | { kind: 'note'; path: string; text: string }
@@ -44,12 +43,4 @@ export interface ImportPlan {
   lost: string[]
   failed?: Trouble[]
   skipped?: string[]
-}
-export interface Counts {
-  notes: number
-  files: number
-}
-export function counts({ files }: ImportPlan): Counts {
-  const notes = files.filter((one) => one.kind === 'note').length
-  return { notes, files: files.length - notes }
 }

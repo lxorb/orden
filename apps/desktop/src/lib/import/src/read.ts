@@ -4,9 +4,8 @@ import { isHousekeeping } from '@orden/markdown/housekeeping'
 import type { LinkFormat } from '../../link-format/src/api'
 import { asRecord, isRecord, nameOf, parsed } from '../../platform/src/api'
 import { hasNotionId, HTML, isHidden, isNoteFile, looksLikePapers } from './names'
-import { atVaultTop, lostInVault, obsidianLinks } from './obsidian'
+import { atVaultTop, dueAsDeadlines, lostInVault, obsidianLinks } from './obsidian'
 import { ownSources } from './own'
-import type { Rows } from './table'
 
 const PEEK = 20
 const CLOSED_TAG = /(^|[\s(])#[^\s#`[\]\n](?:[^#`[\]\n]{0,58}[^\s#`[\]\n])?#(?![\w#])/m
@@ -96,18 +95,15 @@ export async function recognised(sources: readonly Source[]): Promise<FormatId> 
   const lost = format ? (await readAs(format, sources)).lost : []
   throw new Error([NOTHING, ...lost].join(' '))
 }
-export interface ReadOptions {
-  rows?: Rows
-}
-type Read = (sources: readonly Source[], options: ReadOptions & { links?: LinkFormat }) => Promise<ImportPlan>
+type Read = (sources: readonly Source[], options: { links?: LinkFormat }) => Promise<ImportPlan>
 interface Importer {
   reads?: RegExp
   load: () => Promise<Read>
 }
-const plain = (format: FormatId, asTheyAre = false): Importer => ({
+const plain = (format: FormatId, vault?: { asTheyAre: true; words: (text: string) => string }): Importer => ({
   load: async () => {
     const { readPlain } = await import('./plain')
-    return (sources, { links }) => readPlain(sources, { format, asTheyAre, links })
+    return (sources, { links }) => readPlain(sources, { format, links, ...vault })
   },
 })
 const IMPORTERS: Readonly<Record<FormatId, Importer>> = {
@@ -117,18 +113,12 @@ const IMPORTERS: Readonly<Record<FormatId, Importer>> = {
   bear: { load: async () => (await import('./bear')).readBear },
   logseq: { load: async () => (await import('./logseq')).readLogseq },
   roam: { reads: /\.json$/i, load: async () => (await import('./roam')).readRoam },
-  table: {
-    reads: /\.(csv|tsv)$/i,
-    load: async () => {
-      const { readTable } = await import('./table')
-      return (sources, { rows }) => readTable(sources, rows)
-    },
-  },
+  table: { reads: /\.(csv|tsv)$/i, load: async () => (await import('./table')).readTable },
   tomboy: { reads: /\.note$/i, load: async () => (await import('./tomboy')).readTomboy },
   journal: { load: async () => (await import('./journal')).readJournal },
   todoist: { reads: /\.csv$/i, load: async () => (await import('./todoist')).readTodoistFiles },
   'pdf-pages': { load: async () => (await import('./pdf-pages')).readPdfPages },
-  obsidian: plain('obsidian', true),
+  obsidian: plain('obsidian', { asTheyAre: true, words: dueAsDeadlines }),
   craft: plain('craft'),
   onenote: plain('onenote'),
   'apple-notes': plain('apple-notes'),
@@ -136,17 +126,13 @@ const IMPORTERS: Readonly<Record<FormatId, Importer>> = {
   pandoc: { load: () => Promise.resolve(() => Promise.resolve({ format: 'pandoc', files: [], lost: [] })) },
 }
 export const readers = () => Promise.all([import('jszip'), ...Object.values(IMPORTERS).map(({ load }) => load())])
-export async function readAs(
-  format: FormatId,
-  given: readonly Source[],
-  options: ReadOptions = {},
-): Promise<ImportPlan> {
+export async function readAs(format: FormatId, given: readonly Source[]): Promise<ImportPlan> {
   const vault = format === 'obsidian'
   const own = await ownSources(format, vault ? atVaultTop(given) : given)
   const { reads, load } = IMPORTERS[format]
   const its = (one: Source) => reads?.test(one.path) ?? true
   const read = await load()
-  const plan = await read(own.filter(its), vault ? { links: await obsidianLinks(given) } : options)
+  const plan = await read(own.filter(its), vault ? { links: await obsidianLinks(given) } : {})
   const left = own.filter((one) => !its(one) && !isHidden(one.path)).map((one) => one.path)
   return {
     ...plan,

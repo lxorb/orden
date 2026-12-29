@@ -90,7 +90,6 @@ def imported(page) -> None:
     with page.expect_file_chooser() as asked:
         page.locator("button.drop").click()
     asked.value.set_files({"name": "Lecture.pdf", "mimeType": "application/pdf", "buffer": kit.pdf([["One"], ["Two"]])})
-    page.get_by_role("button", name="Import", exact=True).click()
     DRIVE.wait_for(page, f"({LISTED})().includes('Lecture.pages')", "the notebook in the list")
     names = page.evaluate(LISTED)
     DRIVE.check(not any(one.endswith(".pdf") for one in names), f"the import left a PDF beside its notebook: {names}")

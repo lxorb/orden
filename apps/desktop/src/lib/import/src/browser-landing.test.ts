@@ -51,11 +51,11 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 vi.mock('./apply', () => ({
   UNWRITABLE: 'unwritable',
-  applyImport: (plan: { files: Planned[] }, target: { root: string }) => {
-    written.push({ root: target.root, files: plan.files })
-    return Promise.resolve(
-      plan.files.map((file) => ({ from: file.path, file, path: `${target.root}/${file.path}`, wrote: [] })),
-    )
+  writeable: () => (path: string) => path,
+  arrived: () => Promise.resolve(),
+  written: (files: Planned[], root: string) => {
+    written.push({ root, files })
+    return Promise.resolve(files)
   },
 }))
 providePort('web.pages', {
@@ -97,7 +97,7 @@ const ENGINES = {
   engines: [{ id: 'ddg', _name: 'DuckDuckGo', _isConfigEngine: true, _metaData: {} }],
   metaData: { appDefaultEngineId: 'google', defaultEngineId: 'ddg' },
 }
-const arriving = (): Arriving => ({ made: [], mine: [], landed: [], failed: [], lost: [] })
+const arriving = (): Arriving => ({ landed: [], failed: [], lost: [] })
 let told = arriving()
 const FIREFOX: BrowserProfile = {
   browser: 'firefox',

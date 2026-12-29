@@ -1,192 +1,75 @@
-import { askSheet, onceLoaded, type PandocPicture, type PickedFile, unawaited, pressLoaded } from '@orden/contracts'
-import { joinPath, quietly, relativeTo, rootedAt } from '../../platform/src/api'
-import { canWriteAt } from '../../sharing/src/api'
-import { busy, message, prompt } from '../../ui-kit/src/api'
-import { moveTargets } from '../../tree/src/api'
+import { askSheet, onceLoaded, type PandocPicture, type PickedFile, pressLoaded, unawaited } from '@orden/contracts'
+import { joinPath, spaceHolding } from '../../platform/src/api'
+import { busy, message } from '../../ui-kit/src/api'
 import { storeBeside, workspace } from '../../workspace/src/api'
 import { importDocument } from './document'
-import { folderNameFor } from './folder-name'
 import { keepPictures } from './pandoc-pictures'
-import { counts, type Counts, folderOfFormat, type FormatId, type ImportPlan, isUnnamed } from './plan'
-import { readAs, recognised } from './read'
-import { insideFolder, sourcesFrom, type Source } from './sources'
-import { safeName } from './names'
-import type { Rows } from './table'
+import { detect } from './read'
+import { insideFolder, sourcesFrom } from './sources'
 
-const macNotes = onceLoaded(() => import('./apple'))
+const bringing = onceLoaded(() => import('./migrating.svelte'))
 const running = onceLoaded(() => import('./run.svelte'))
-export type Stage = 'waiting' | 'reading' | 'ready'
-interface Read {
-  plan: ImportPlan
-  folder?: string
-  sources?: Source[]
-}
-interface Fault {
-  said: string
-  noAccess?: boolean
-}
-const unreadable = (error: unknown): Fault => ({ said: message(error, 'That export could not be read.') })
-const named = (plan: ImportPlan): Read => ({ plan, folder: folderOfFormat(plan.format), sources: [] })
 class Importing {
   open = $state(false)
-  stage = $state<Stage>('waiting')
-  format = $state<FormatId | null>(null)
-  plan = $state.raw<ImportPlan | null>(null)
+  reading = $state(false)
+  pandoc = $state(false)
   error = $state<string | null>(null)
-  root = $state<string | null>(null)
-  folder = $state('')
-  under = $state('')
-  rows = $state<Rows>('table')
-  noAccess = $state(false)
-  private sources: Source[] = []
-  private turn: object | null = null
-  readonly counts = $derived<Counts>(this.plan ? counts(this.plan) : { notes: 0, files: 0 })
-  readonly spaceName = $derived(rootedAt(workspace.spaces, this.root)?.name ?? '')
   show() {
     void askSheet('import')
     this.open = true
-    if (this.stage === 'waiting') this.root = landing()
   }
   close() {
     this.open = false
-    if (this.stage === 'reading') this.forget()
-  }
-  forget() {
-    this.turn = null
-    this.stage = 'waiting'
-    this.noAccess = false
-    this.sources = []
-    this.plan = null
-    this.format = null
+    this.pandoc = false
     this.error = null
-    this.folder = ''
-    this.rows = 'table'
-  }
-  private async reading(read: () => Promise<Read>, fault: (error: unknown) => Fault): Promise<void> {
-    const turn = (this.turn = {})
-    this.stage = 'reading'
-    this.error = null
-    this.noAccess = false
-    try {
-      const { plan, folder, sources } = await read()
-      if (this.turn !== turn) return
-      this.plan = plan
-      this.format = plan.format
-      if (folder !== undefined) this.folder = folder
-      if (sources) this.sources = sources
-      this.stage = 'ready'
-    } catch (error) {
-      if (this.turn !== turn) return
-      const { said, noAccess } = fault(error)
-      this.stage = 'waiting'
-      this.error = said
-      this.noAccess = noAccess === true
-    }
   }
   async take(picked: readonly PickedFile[]) {
-    if (!picked.length) return
-    this.root ??= landing()
-    await this.reading(async () => {
+    if (!picked.length || this.reading) return
+    this.reading = true
+    this.error = null
+    try {
       const sources = await sourcesFrom(insideFolder(picked))
-      const format = await recognised(sources)
-      const plan = await readAs(format, sources, { rows: this.rows })
-      return { plan, folder: folderNameFor(picked, format), sources }
-    }, unreadable)
+      const format = await detect(sources)
+      if (!this.open) return
+      this.pandoc = format === 'pandoc'
+      if (this.pandoc) return
+      const { migrating } = await pressLoaded(bringing)
+      this.close()
+      unawaited(migrating.picked(picked, sources))
+    } catch (error) {
+      if (this.open) this.error = message(error, 'That export could not be read.')
+    } finally {
+      this.reading = false
+    }
   }
-  async readMac() {
-    const apple = await pressLoaded(macNotes)
-    await this.reading(async () => named(await apple.readMacNotes()), apple.notesFault)
+  async appleNotes() {
+    this.close()
+    await (await pressLoaded(bringing)).migrating.appleNotes()
   }
-  async readTodoist(token: string, completed: boolean) {
-    const said = token.trim()
-    if (!said) return
-    await this.reading(
-      async () => {
-        const todoist = await import('./todoist')
-        return named(todoist.planOf(await todoist.readTodoistAccount(fetch, said, { completed })))
-      },
-      (error) => ({ said: message(error, 'Todoist could not be reached.') }),
-    )
+  async todoist(token: string, completed: boolean) {
+    if (!token.trim()) return
+    this.close()
+    await (await pressLoaded(bringing)).migrating.todoist(token.trim(), completed)
   }
-  readonly needsPandoc = $derived(this.format === 'pandoc')
   async readWithPandoc() {
     const imported = await importDocument()
     if (!imported) return
-    const root = await this.pandocRoot()
-    const home = rootedAt(workspace.spaces, root)?.id ?? null
-    if (root === null && imported.pictures.length) busy.failed('That picture could not be read.')
-    const markdown =
-      root === null ? imported.markdown : await this.withPictures(imported, joinPath(root, imported.name))
-    workspace.openWords(imported.name, markdown, home)
-    this.open = false
-    this.forget()
-  }
-  private async pandocRoot(): Promise<string | null> {
-    const asked = this.root
-    const known = rootedAt(workspace.spaces, asked) !== undefined
-    if (asked !== null && known && canWriteAt(asked)) return asked
-    const found = landing()
-    if (found !== null || workspace.spaces.length) return found
-    const made = await workspace.adoptSpace('Notes').catch(quietly)
-    return made !== undefined && canWriteAt(made) ? made : null
-  }
-  private async withPictures(
-    imported: { markdown: string; pictures: PandocPicture[] },
-    notePath: string,
-  ): Promise<string> {
-    if (!imported.pictures.length) return imported.markdown
-    const { markdown, lost } = await keepPictures(imported.markdown, imported.pictures, (bytes, name) =>
-      storeBeside(bytes.slice().buffer, notePath, name),
-    )
-    unawaited(workspace.loadTree())
-    if (lost) busy.failed('That picture could not be read.')
-    return markdown
-  }
-  setRows(rows: Rows) {
-    if (this.rows === rows) return
-    this.rows = rows
-    void this.reading(async () => ({ plan: await readAs('table', this.sources, { rows }) }), unreadable)
-  }
-  async chooseTarget() {
-    const targets = moveTargets({
-      moving: '',
-      tree: workspace.tree,
-      spaces: workspace.spaces,
-      here: workspace.activeSpace?.root ?? null,
-    }).filter((target) => canWriteAt(target.id))
-    const into = await prompt.find('outside', { title: 'Import into', options: [...targets] })
-    if (!into) return
-    const space = workspace.spaces.find((one) => into === one.root || into.startsWith(`${one.root}/`))
-    this.root = space?.root ?? this.root
-    this.under = space && into !== space.root ? relativeTo(space.root, into) : ''
-  }
-  async run() {
-    const plan = this.plan
-    const root = this.root
-    if (!plan || !root) return
-    const folder = [this.under, this.folder.trim() && safeName(this.folder)].filter(Boolean).join('/')
-    if (!canWriteAt(folder ? joinPath(root, folder) : root)) {
-      this.error = 'That import could not be written.'
-      return
-    }
-    const app = folderOfFormat(plan.format) || 'Todoist'
-    const own = !isUnnamed(plan.format)
-    const label = plan.format === 'todoist' ? 'my Todoist account' : own ? `my ${app} export` : 'the files I picked'
-    this.open = false
-    this.forget()
-    const { startImport } = await pressLoaded(running)
-    await startImport({
-      name: app,
-      label,
-      title: own ? app : 'Files',
-      into: { root, folder, kept: this.under },
-      read: () => Promise.resolve({ plan }),
-    })
+    const root = await (await pressLoaded(running)).importRoot()
+    const markdown = await withPictures(imported, joinPath(root, imported.name))
+    workspace.openWords(imported.name, markdown, spaceHolding(workspace.spaces, root)?.id ?? null)
+    this.close()
   }
 }
-function landing(): string | null {
-  const open = workspace.activeSpace?.root ?? null
-  if (open !== null && canWriteAt(open)) return open
-  return workspace.spaces.find((space) => canWriteAt(space.root))?.root ?? null
+async function withPictures(
+  imported: { markdown: string; pictures: PandocPicture[] },
+  notePath: string,
+): Promise<string> {
+  if (!imported.pictures.length) return imported.markdown
+  const { markdown, lost } = await keepPictures(imported.markdown, imported.pictures, (bytes, name) =>
+    storeBeside(bytes.slice().buffer, notePath, name),
+  )
+  unawaited(workspace.loadTree())
+  if (lost) busy.failed('That picture could not be read.')
+  return markdown
 }
 export const importing = new Importing()
