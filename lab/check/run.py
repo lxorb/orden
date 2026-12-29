@@ -190,7 +190,12 @@ class Check:
         self.settle(1)
         hands.clear(True)
         self.settle(1)
-        found = hands.windows({one.pid for one in self.tree()} | {self.root.pid})
+        found = []
+        for _ in range(20):
+            found = hands.windows({one.pid for one in self.tree()} | {self.root.pid})
+            if found:
+                break
+            self.settle(0.5)
         self.handle = found[0] if found else None
         if self.handle is not None:
             hands.place(self.handle, 0, 0, WIDTH, HEIGHT)
