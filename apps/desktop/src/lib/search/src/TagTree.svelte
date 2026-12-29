@@ -13,7 +13,7 @@
 
   const { nodes, depth = 0 }: { nodes: TagNode[]; depth?: number } = $props()
   function showMenu(event: MouseEvent, node: TagNode) {
-    const label = workspace.undoLabel
+    const label = workspace.undone.label
     const edits: MenuEntry[] = [
       { label: 'Rename tag', icon: Pencil, run: () => void renameTag(node) },
       { label: 'Delete tag', icon: Trash2, danger: true, run: () => void removeTag(node) },

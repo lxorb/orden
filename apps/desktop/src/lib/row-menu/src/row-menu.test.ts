@@ -65,8 +65,8 @@ describe('every row', () => {
     viewport.device = 'phone'
     try {
       for (const entry of rows) expect(labels(entry), entry.path).toContain('Move')
-      workspace.select('/s/loose.md')
-      workspace.toggleSelect('/s/paper.pdf')
+      workspace.picked.select('/s/loose.md')
+      workspace.picked.toggle('/s/paper.pdf')
       expect(labels(loose)).toContain('Move')
     } finally {
       viewport.device = 'desktop'
@@ -154,8 +154,8 @@ describe('a file the account could share', () => {
 })
 describe('a row that is part of a selection of several', () => {
   test('stands for the lot, and offers only what makes sense for a lot', () => {
-    workspace.select('/s/loose.md')
-    workspace.toggleSelect('/s/paper.pdf')
+    workspace.picked.select('/s/loose.md')
+    workspace.picked.toggle('/s/paper.pdf')
     expect(labels(loose)).toEqual(['Open all', 'Archive', 'Delete 2 items'])
   })
   test('and a tab menu bookmarks the lot, or takes the lot out once all are in', () => {
@@ -171,7 +171,7 @@ describe('a row that is part of a selection of several', () => {
     expect(workspace.bookmarks.list).toEqual([])
   })
   test('while a selection of one is an ordinary row', () => {
-    workspace.select('/s/loose.md')
+    workspace.picked.select('/s/loose.md')
     expect(labels(loose)).not.toContain('Open all')
   })
 })
@@ -203,8 +203,8 @@ describe('a space shared to be read', () => {
   })
   test('nor does a selection of several', () => {
     theirs.add('/s')
-    workspace.select('/s/loose.md')
-    workspace.toggleSelect('/s/paper.pdf')
+    workspace.picked.select('/s/loose.md')
+    workspace.picked.toggle('/s/paper.pdf')
     expect(labels(loose)).toEqual(['Open all'])
   })
 })
@@ -221,8 +221,8 @@ describe('the archive', () => {
   })
   test('and a selection counts only the rows that can go', async () => {
     workspace.archive.change('/s', ['Projects/plan.md'], [])
-    workspace.select('/s/loose.md')
-    workspace.toggleSelect('/s/Projects')
+    workspace.picked.select('/s/loose.md')
+    workspace.picked.toggle('/s/Projects')
     expect(labels(loose)).toContain('Delete 1 item')
   })
 })
@@ -279,10 +279,10 @@ describe('search', () => {
 })
 describe('the undo', () => {
   test('is not in a row’s menu, nor a selection’s', () => {
-    const undo = vi.spyOn(workspace, 'undoLabel', 'get').mockReturnValue('Undo deleting plan')
+    const undo = vi.spyOn(workspace.undone, 'label', 'get').mockReturnValue('Undo deleting plan')
     expect(labels(loose).at(-1)).toBe('Delete')
-    workspace.select('/s/loose.md')
-    workspace.toggleSelect('/s/paper.pdf')
+    workspace.picked.select('/s/loose.md')
+    workspace.picked.toggle('/s/paper.pdf')
     expect(labels(loose).at(-1)).toBe('Delete 2 items')
     undo.mockRestore()
   })

@@ -719,7 +719,7 @@ class Drive:
             " const box = root + sep + 'Box'; await orden.invoke('create_folder', { path: box });"
             " for (const name of ['Inside', 'Also']) await ws.noteFrom(`# ${name}\\n\\nKept in a box.\\n`, box);"
             " await ws.loadTree(); const row = [...document.querySelectorAll('.row[data-path]')].find((one) => /[\\\\/]Box$/.test(one.dataset.path));"
-            " const path = row ? row.dataset.path : box; if (!ws.isExpanded(path)) ws.toggleFolder(path); return path })()"
+            " const path = row ? row.dataset.path : box; if (!ws.device.isExpanded(path)) ws.device.toggleFolder(path); return path })()"
         )
         print(f"the folder for the dialog: {said}", flush=True)
         time.sleep(0.5)

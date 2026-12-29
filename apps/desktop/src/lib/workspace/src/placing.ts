@@ -29,7 +29,7 @@ export type Places = HoldsOpen &
     | 'showEntry'
     | 'freshEntry'
     | 'loadTree'
-    | 'remember'
+    | 'device'
     | 'scheduleSession'
     | 'spaceOf'
     | 'isOpen'
@@ -59,7 +59,7 @@ async function landsOn(
     if (at === null) return null
     note.path = at
     note.name = nameOf(at)
-    ws.remember(at)
+    ws.device.remember(at)
     if (!over) ws.showEntry(ws.freshEntry(at, false))
     await ws.loadTree()
     return note

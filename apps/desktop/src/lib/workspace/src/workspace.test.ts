@@ -467,43 +467,43 @@ describe('selecting several rows', () => {
     workspace.clearSelection()
   })
   test('a plain pick replaces, ctrl toggles', () => {
-    workspace.select('/space/a.md')
-    workspace.toggleSelect('/space/d.md')
-    expect(workspace.selection).toEqual(['/space/a.md', '/space/d.md'])
-    workspace.toggleSelect('/space/a.md')
-    expect(workspace.selection).toEqual(['/space/d.md'])
-    workspace.select('/space/f')
-    expect(workspace.selection).toEqual(['/space/f'])
+    workspace.picked.select('/space/a.md')
+    workspace.picked.toggle('/space/d.md')
+    expect(workspace.picked.paths).toEqual(['/space/a.md', '/space/d.md'])
+    workspace.picked.toggle('/space/a.md')
+    expect(workspace.picked.paths).toEqual(['/space/d.md'])
+    workspace.picked.select('/space/f')
+    expect(workspace.picked.paths).toEqual(['/space/f'])
   })
   test('shift takes everything shown between the anchor and the row', () => {
-    workspace.select('/space/f')
+    workspace.picked.select('/space/f')
     workspace.selectRange('/space/a.md')
-    expect(workspace.selection).toEqual(['/space/f', '/space/f/b.md', '/space/f/c.md', '/space/a.md'])
+    expect(workspace.picked.paths).toEqual(['/space/f', '/space/f/b.md', '/space/f/c.md', '/space/a.md'])
     workspace.selectRange('/space/f/b.md')
-    expect(workspace.selection).toEqual(['/space/f', '/space/f/b.md'])
+    expect(workspace.picked.paths).toEqual(['/space/f', '/space/f/b.md'])
   })
   test('shift without an anchor picks the row alone', () => {
     workspace.selectRange('/space/d.md')
-    expect(workspace.selection).toEqual(['/space/d.md'])
+    expect(workspace.picked.paths).toEqual(['/space/d.md'])
   })
   test('select all and clear', () => {
     workspace.selectAll()
-    expect(workspace.selection).toHaveLength(5)
+    expect(workspace.picked.paths).toHaveLength(5)
     workspace.clearSelection()
-    expect(workspace.selection).toEqual([])
+    expect(workspace.picked.paths).toEqual([])
   })
   test('a key or a drag means the selection only when it is on a selected row', () => {
-    workspace.select('/space/a.md')
-    workspace.toggleSelect('/space/d.md')
-    expect(workspace.rowsMeant('/space/a.md')).toEqual(['/space/a.md', '/space/d.md'])
-    expect(workspace.rowsMeant('/space/f')).toEqual(['/space/f'])
+    workspace.picked.select('/space/a.md')
+    workspace.picked.toggle('/space/d.md')
+    expect(workspace.picked.meant('/space/a.md')).toEqual(['/space/a.md', '/space/d.md'])
+    expect(workspace.picked.meant('/space/f')).toEqual(['/space/f'])
   })
   test('moving several skips what a moving folder already takes along', async () => {
     const moved: string[] = []
     const spy = vi.spyOn(workspace, 'move').mockImplementation(async (from: string) => void moved.push(from))
     await workspace.moveMany(['/space/f', '/space/f/b.md', '/space/a.md'], '/space/elsewhere', false, true)
     expect(moved).toEqual(['/space/f', '/space/a.md'])
-    expect(workspace.selection).toEqual([])
+    expect(workspace.picked.paths).toEqual([])
     spy.mockRestore()
   })
   test('deleting several knows which are folders', async () => {
@@ -529,7 +529,7 @@ describe('selecting several rows', () => {
         { kind: 'delete', path: '/space/d.md' },
       ],
     })
-    expect(workspace.undoLabel).toBe('Undo the deletion')
+    expect(workspace.undone.label).toBe('Undo the deletion')
   })
   test('every picked row goes at once, waiting on saving once, even past one that will not go', async () => {
     const { failed } = await import('./notices.svelte')
@@ -546,15 +546,15 @@ describe('selecting several rows', () => {
       await held
       throw new Error('locked')
     })
-    workspace.select('/space/a.md')
-    workspace.toggleSelect('/space/f')
-    workspace.toggleSelect('/space/d.md')
-    const going = workspace.removeMany([...workspace.selection], true)
+    workspace.picked.select('/space/a.md')
+    workspace.picked.toggle('/space/f')
+    workspace.picked.toggle('/space/d.md')
+    const going = workspace.removeMany([...workspace.picked.paths], true)
     await vi.waitFor(() => expect(binned).toEqual(['/space/a.md']))
     expect(workspace.entryAt('/space/a.md')).toBeNull()
     expect(workspace.entryAt('/space/f')).toBeNull()
     expect(workspace.entryAt('/space/d.md')).toBeNull()
-    expect(workspace.selection).toEqual([])
+    expect(workspace.picked.paths).toEqual([])
     letGo()
     await going
     expect(binned).toEqual(['/space/a.md', '/space/f', '/space/d.md'])
@@ -565,9 +565,9 @@ describe('selecting several rows', () => {
     told.mockRestore()
   })
   test('the selection empties with the space', async () => {
-    workspace.select('/space/a.md')
+    workspace.picked.select('/space/a.md')
     workspace.activeSpaceId = 'two'
-    expect(workspace.selection).toEqual([])
+    expect(workspace.picked.paths).toEqual([])
     workspace.activeSpaceId = 'one'
   })
 })
@@ -580,7 +580,7 @@ describe('nesting a note in a note', () => {
   })
   test('a drop that nests opens the folder in one step, and undoing it takes the folder away', async () => {
     await workspace.moveMany(['/space/d.md'], '/space/a')
-    expect(workspace.isExpanded('/space/a')).toBe(true)
+    expect(workspace.device.isExpanded('/space/a')).toBe(true)
     expect(workspace.undone.last).toMatchObject({
       kind: 'many',
       steps: [
@@ -732,7 +732,7 @@ describe('whether the file list has anything to fold', () => {
     await workspace.loadTree()
     expect(workspace.device.expanded).toEqual({ '/space/work/plans': true })
     expect(workspace.unfolded).toBe(false)
-    workspace.toggleFolder('/space/work')
+    workspace.device.toggleFolder('/space/work')
     expect(workspace.visibleRows()).toContain('/space/work/plans/q3.md')
   })
 })
@@ -2306,7 +2306,7 @@ describe('what a tab s own menu does to the strip', () => {
     const id = await opened('/space/f/b.md')
     ops.renameFromTab(id('/space/f/b.md'))
     expect(workspace.openOn(workspace.sideOf('tree'))).toBe('tree')
-    expect(workspace.isExpanded('/space/f')).toBe(true)
+    expect(workspace.device.isExpanded('/space/f')).toBe(true)
     expect(workspace.naming?.path).toBe('/space/f/b.md')
     workspace.leaveNaming()
   })

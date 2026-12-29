@@ -129,8 +129,8 @@ test('the space in the header wears its mark in front of its name', () => {
     { id: 'work', name: 'Work', root: '/work' },
     { id: 'play', name: 'Play', root: '/play' },
   ])
-  workspace.applyIcon('/work', '📓')
-  workspace.applyIcon('/play', '🚀')
+  workspace.device.applyIcon('/work', '📓')
+  workspace.device.applyIcon('/play', '🚀')
   workspace.activeSpaceId = 'work'
   const html = drawn('tree')
   expect(html).toMatch(/class="orden-badge[^"]*"[^>]*>[\s\S]{0,300}📓/)

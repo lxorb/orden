@@ -199,7 +199,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     if (!pair) continue
     const root = workspace.spaces.find((one) => samePath(one.root, pair.root))?.root ?? pair.root
     const chosen = owes !== null && (await settle(token, owes, 'icon', remote.id)).size
-    const unsaid = chosen ? null : workspace.applyIcon(root, remote.icon ?? null, remote.tint)
+    const unsaid = chosen ? null : workspace.device.applyIcon(root, remote.icon ?? null, remote.tint)
     if (unsaid && remote.role === 'owner') {
       await api.setSpaceIcon(token, remote.id, remote.icon ?? null, unsaid).catch(quietly)
       await account.loadSpaces().catch(quietly)

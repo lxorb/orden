@@ -368,7 +368,7 @@ describe('signed out', () => {
     action.content = ''
     await workspace.undoFileAction()
     expect(workspace.undone.stack).toHaveLength(1)
-    expect(workspace.undoLabel).toBe('Undo deleting Idea')
+    expect(workspace.undone.label).toBe('Undo deleting Idea')
   })
   test('purging takes it away for good rather than putting it back', async () => {
     const only = await deletedNote()

@@ -79,9 +79,9 @@ def where(note: str, root: str) -> str:
         "const crate = window.__TAURI_INTERNALS__.invoke; const note = %s, root = %s;"
         " const work = await orden.working(note);"
         " const asked = async (path) => crate('path_taken', { path }).then((one) => String(one), (e) => 'error ' + e);"
-        " const carried = await crate('page_carry', { files: orden.workspace.rowsMeant(note), addresses: [] }).then((one) => 'carried ' + one, (e) => 'refused ' + e);"
+        " const carried = await crate('page_carry', { files: orden.workspace.picked.meant(note), addresses: [] }).then((one) => 'carried ' + one, (e) => 'refused ' + e);"
         " await crate('page_carry_end').catch(() => undefined);"
-        " return { note: await asked(note), work, worked: await asked(work), payload: orden.workspace.rowsMeant(note), carried }"
+        " return { note: await asked(note), work, worked: await asked(work), payload: orden.workspace.picked.meant(note), carried }"
         % (json.dumps(note), json.dumps(root))
     )
 def wrong_drop(said: dict[str, Any]) -> list[str]:

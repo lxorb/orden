@@ -17,19 +17,19 @@ export const ownTree: TreeHost = {
     return workspace.active?.path ?? null
   },
   get selection() {
-    return workspace.selection
+    return workspace.picked.paths
   },
-  isExpanded: (path) => workspace.isExpanded(path),
-  toggleFolder: (path) => workspace.toggleFolder(path),
+  isExpanded: (path) => workspace.device.isExpanded(path),
+  toggleFolder: (path) => workspace.device.toggleFolder(path),
   openRow: (path, how) => workspace.openRow(path, how),
   rootHolding: (path) => workspace.rootHolding(path),
   listAt: (root) => workspace.device.listAt(root),
   setListAt: (root, top) => workspace.device.setListAt(root, top),
   showMenu: (event, entry, title) =>
     void pressLoaded(rowMenus).then(({ rowMenu }) => menu.show('names', event, rowMenu(entry), { title })),
-  isSelected: (path) => workspace.isSelected(path),
-  select: (path) => workspace.select(path),
-  toggleSelect: (path) => workspace.toggleSelect(path),
+  isSelected: (path) => workspace.picked.has(path),
+  select: (path) => workspace.picked.select(path),
+  toggleSelect: (path) => workspace.picked.toggle(path),
   selectRange: (path) => workspace.selectRange(path),
   extendSelection: (from, to) => workspace.extendSelection(from, to),
   clearSelection: () => workspace.clearSelection(),

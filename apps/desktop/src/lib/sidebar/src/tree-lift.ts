@@ -94,7 +94,7 @@ export function aimAt(held: Held, { row }: Place, over: Over): boolean {
     aimNowhere()
     return true
   }
-  const into = aimFor(entry.path, entry.is_dir, row.along, entry.is_dir && workspace.isExpanded(entry.path))
+  const into = aimFor(entry.path, entry.is_dir, row.along, entry.is_dir && workspace.device.isExpanded(entry.path))
   if (over.paths.includes(entry.path) || (over.paths.length && !landsIn(over.paths, into, over.how))) return false
   workspace.arranged.unshow()
   dropTarget.over(into)
@@ -110,7 +110,7 @@ function dwellOver(path: string | null, folder: boolean): void {
   dwellOn = path
   if (dwelling !== null) clearTimeout(dwelling)
   dwelling = null
-  if (path === null || !folder || workspace.isExpanded(path)) return
+  if (path === null || !folder || workspace.device.isExpanded(path)) return
   dwelling = setTimeout(() => {
     dwelling = null
     if (dwellOn === path) workspace.device.expand(path)

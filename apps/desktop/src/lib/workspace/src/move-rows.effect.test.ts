@@ -19,7 +19,8 @@ const { flatRows } = await import('../../tree/src/api')
 const { seen } = await import('../test/seen.svelte')
 const ROOT = '/spaces/Work'
 const at = (name: string) => `${ROOT}/${name}`
-const rows = () => flatRows(workspace.shownTree, (path) => workspace.isExpanded(path)).map((row) => row.entry.path)
+const rows = () =>
+  flatRows(workspace.shownTree, (path) => workspace.device.isExpanded(path)).map((row) => row.entry.path)
 async function watched(names: readonly string[], run: () => Promise<unknown>) {
   const watching = seen(() => {
     const now = rows()
@@ -55,7 +56,7 @@ describe('a renamed row', () => {
     expect(once(spots)).toEqual([`${String(start)} -1`, `-1 ${String(start)}`])
   })
   test('of an open folder keeps the folder open and its notes listed', async () => {
-    workspace.toggleFolder(at('Box'))
+    workspace.device.toggleFolder(at('Box'))
     flushSync()
     const spots = await watched(['Box/Inner.md', 'Crate/Inner.md'], () => workspace.rename(at('Box'), 'Crate'))
     expect(spots.every((one) => one.split(' ').some((spot) => spot !== '-1'))).toBe(true)
@@ -91,14 +92,14 @@ describe('a row renamed on another device while the space is read stays chosen, 
   }
   const kept = (note: string, folder: string) => {
     flushSync()
-    expect(workspace.selection).toEqual([at(note), at('Delta.md')])
-    expect(workspace.isExpanded(at(folder))).toBe(true)
+    expect(workspace.picked.paths).toEqual([at(note), at('Delta.md')])
+    expect(workspace.device.isExpanded(at(folder))).toBe(true)
     expect(rows()).toContain(at(`${folder}/Inner.md`))
   }
   beforeEach(() => {
-    workspace.select(at('Charlie.md'))
-    workspace.toggleSelect(at('Delta.md'))
-    if (!workspace.isExpanded(at('Box'))) workspace.toggleFolder(at('Box'))
+    workspace.picked.select(at('Charlie.md'))
+    workspace.picked.toggle(at('Delta.md'))
+    if (!workspace.device.isExpanded(at('Box'))) workspace.device.toggleFolder(at('Box'))
     flushSync()
   })
   test('when the new name is read before it is told', async () => {
@@ -120,7 +121,7 @@ describe('a row renamed on another device while the space is read stays chosen, 
   test('when the disk refuses the name it was shown under', async () => {
     const back = workspace.showsMove(at('Charlie.md'), at('Charlie2.md'))
     flushSync()
-    expect(workspace.selection).toEqual([at('Charlie2.md'), at('Delta.md')])
+    expect(workspace.picked.paths).toEqual([at('Charlie2.md'), at('Delta.md')])
     back()
     kept('Charlie.md', 'Box')
   })
@@ -139,11 +140,11 @@ test('rows chosen where an undo shows them, before the disk has it, stay chosen,
     await workspace.moveMany(names.map(at), at('Box'), false, true)
     held.refuse = refuse
     const undoing = workspace.undoFileAction()
-    workspace.select(at('Alpha.md'))
-    workspace.toggleSelect(at('Bravo.md'))
+    workspace.picked.select(at('Alpha.md'))
+    workspace.picked.toggle(at('Bravo.md'))
     await undoing
     flushSync()
-    return workspace.selection
+    return workspace.picked.paths
   }
   expect(await undone(false)).toEqual(names.map(at))
   expect(await undone(true)).toEqual(names.map((name) => at(`Box/${name}`)))
@@ -159,13 +160,13 @@ test('a row an undo shows stays there and chosen when the folder it left is rena
     return asked(...paths)
   })
   const undoing = workspace.undoFileAction()
-  workspace.select(at('Alpha.md'))
+  workspace.picked.select(at('Alpha.md'))
   await undoing
   spy.mockRestore()
   flushSync()
   expect(disk.files.has(at('Alpha.md'))).toBe(true)
   expect(rows()).toContain(at('Alpha.md'))
-  expect(workspace.selection).toEqual([at('Alpha.md')])
+  expect(workspace.picked.paths).toEqual([at('Alpha.md')])
 })
 test('a listing asked for before a row came and answered late neither takes the row away nor its choice', async () => {
   const slowly = async () => {
@@ -179,9 +180,9 @@ test('a listing asked for before a row came and answered late neither takes the 
   const early = await slowly()
   await disk.invoke('write_note', { path: at('Echo.md'), content: '# Echo\n', was: 'none' })
   workspace.showEntry(workspace.freshEntry(at('Echo.md'), false))
-  workspace.select(at('Echo.md'))
+  workspace.picked.select(at('Echo.md'))
   await early()
-  expect(workspace.selection).toEqual([at('Echo.md')])
+  expect(workspace.picked.paths).toEqual([at('Echo.md')])
   const older = await slowly()
   await disk.invoke('write_note', { path: at('Foxtrot.md'), content: '# Foxtrot\n', was: 'none' })
   await workspace.loadTree()
@@ -189,9 +190,9 @@ test('a listing asked for before a row came and answered late neither takes the 
   expect(rows()).toContain(at('Foxtrot.md'))
 })
 test('a row deleted by another program is not chosen', async () => {
-  workspace.select(at('Charlie.md'))
-  workspace.toggleSelect(at('Delta.md'))
+  workspace.picked.select(at('Charlie.md'))
+  workspace.picked.toggle(at('Delta.md'))
   disk.files.delete(at('Charlie.md'))
   await workspace.loadTree()
-  expect(workspace.selection).toEqual([at('Delta.md')])
+  expect(workspace.picked.paths).toEqual([at('Delta.md')])
 })

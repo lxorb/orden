@@ -77,7 +77,7 @@ describe('a tile dragged into the list', () => {
       kind: 'many',
       steps: [{ kind: 'keep' }, { kind: 'move', from: '/space/a.md', to: '/space/Work/a.md', folder: false }],
     })
-    expect(workspace.isExpanded('/space/Work')).toBe(true)
+    expect(workspace.device.isExpanded('/space/Work')).toBe(true)
     sent.length = 0
     await workspace.undoFileAction()
     expect(kept()).toEqual(['a.md'])

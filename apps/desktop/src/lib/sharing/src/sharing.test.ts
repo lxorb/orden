@@ -177,7 +177,7 @@ vi.mock('../../workspace/src/api', () => ({
     restored: true,
     spacesKnown: () => Promise.resolve(),
     adoptSpace: (name: string) => Promise.resolve(name),
-    applyIcon: () => null,
+    device: { applyIcon: () => null, remember: () => undefined },
     applySpaceOrder: () => false,
     bookmarks: { adopt: () => null },
   },

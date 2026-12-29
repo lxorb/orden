@@ -665,7 +665,7 @@ class Workspace {
     const root = this.activeSpace?.root
     return root === undefined ? [] : this.leftOutOf(root)
   }
-  private readonly picked = new PickedRows((path) => !this.diskTree || this.listed.has(path))
+  readonly picked = new PickedRows((path) => !this.diskTree || this.listed.has(path))
   private readonly saving = new Saving(this)
   private readonly session = afterQuiet(
     async () => {
@@ -1641,7 +1641,7 @@ class Workspace {
   }
   born(path: string) {
     this.showEntry(this.freshEntry(path, false))
-    this.remember(path)
+    this.device.remember(path)
   }
   touched(path: string) {
     if (this.entryAt(path)) return
@@ -1729,7 +1729,7 @@ class Workspace {
     const file = this.document({ kind: kind ?? 'view', path, name, text: words, dirty: false })
     const tab = new Tab(file, this.panes.focusedId)
     this.arrive(tab, how)
-    if (path !== null) this.remember(path)
+    if (path !== null) this.device.remember(path)
     return tab
   }
   openGraph() {
@@ -1816,7 +1816,7 @@ class Workspace {
     const tab = new Tab(this.document({ kind, path, name: nameOf(path), text, dirty: false }), this.panes.focusedId)
     dress?.(tab)
     this.arrive(tab, how)
-    this.remember(path)
+    this.device.remember(path)
     return tab.note
   }
   private async paperText(path: string): Promise<string | null> {
@@ -1874,7 +1874,7 @@ class Workspace {
     if (note.path === null) return tab
     this.walked(tab, note.path)
     this.turnTo(tab, note, note.path)
-    this.remember(note.path)
+    this.device.remember(note.path)
     return tab
   }
   private arrive(tab: Tab, how: OpenHow = {}, opener = this.openedFrom(how, tab.paneId)): Tab {
@@ -1946,7 +1946,7 @@ class Workspace {
       await this.open(path, how)
       return
     }
-    this.remember(path)
+    this.device.remember(path)
     if (!isDesktop || this.openPage(url, how.activate === false ? 'behind' : 'plain') === null) await openExternal(url)
   }
   private async handedOut(path: string): Promise<boolean> {
@@ -1955,7 +1955,7 @@ class Workspace {
     const said = readWebFile(path, text)
     if (!said) return false
     await openExternal(said.url)
-    this.remember(path)
+    this.device.remember(path)
     return true
   }
   private async openSite(opening: string, how: OpenHow): Promise<() => NoteDoc | null> {
@@ -1965,7 +1965,7 @@ class Workspace {
     if (!isDesktop && (said || viewport.touch)) {
       return () => {
         if (said) unawaited(openExternal(said.url))
-        this.remember(opening)
+        this.device.remember(opening)
         return null
       }
     }
@@ -2449,7 +2449,7 @@ class Workspace {
     this.turnTo(tab, note, path)
     if (was) this.saving.closed(was)
     else this.arrive(tab, options)
-    this.remember(path)
+    this.device.remember(path)
     this.scheduleSession()
     return note
   }
@@ -2516,7 +2516,7 @@ class Workspace {
     tab.at = to
     tab.reading = false
     this.activeTabId = tab.id
-    this.remember(path)
+    this.device.remember(path)
     this.scheduleSession()
   }
   private async stepped(tab: Tab, asked: string, path: string): Promise<() => NoteDoc | null> {
@@ -2729,9 +2729,6 @@ class Workspace {
       (path) => !isChatTarget(path) && !this.outside(path) && !(this.archive.any && this.archive.has(path)),
     )
   }
-  remember(path: string) {
-    this.device.remember(path)
-  }
   iconFor(spaceId: string | null): string | null {
     const space = this.spaceById(spaceId)
     return space ? this.device.iconOf(space.root) : null
@@ -2739,9 +2736,6 @@ class Workspace {
   tintFor(spaceId: string | null): string | null {
     const space = this.spaceById(spaceId)
     return space ? this.device.tintOf(space.root) : null
-  }
-  applyIcon(root: string, name: string | null, tint?: string | null): string | null {
-    return this.device.applyIcon(root, name, tint)
   }
   setFolderIcon(path: string, value: string | null, tint: string | null = null) {
     this.folderIcons.set(path, value, value === null ? null : readTint(tint))
@@ -2752,18 +2746,6 @@ class Workspace {
     const colour = name === null ? null : readTint(tint)
     this.device.setIcon(space.root, name, colour)
     void import('../../sync-store/src/api').then(({ sync }) => sync.pushIcon(space.root, name, colour))
-  }
-  get selection(): string[] {
-    return this.picked.paths
-  }
-  isSelected(path: string): boolean {
-    return this.picked.has(path)
-  }
-  select(path: string) {
-    this.picked.select(path)
-  }
-  toggleSelect(path: string) {
-    this.picked.toggle(path)
   }
   selectRange(path: string) {
     this.picked.range(path, this.visibleRows())
@@ -2778,17 +2760,14 @@ class Workspace {
     this.picked.clear()
   }
   visibleTree(): TreeRow[] {
-    return flatRows(this.shownTree, (path) => this.isExpanded(path)).map(({ entry }) => ({
+    return flatRows(this.shownTree, (path) => this.device.isExpanded(path)).map(({ entry }) => ({
       path: entry.path,
       folder: entry.is_dir,
-      open: standsOpen(entry, (path) => this.isExpanded(path)),
+      open: standsOpen(entry, (path) => this.device.isExpanded(path)),
     }))
   }
   visibleRows(): string[] {
     return this.visibleTree().map((row) => row.path)
-  }
-  rowsMeant(here: string | null): string[] {
-    return this.picked.meant(here)
   }
   carriedNotes(transfer: DataTransfer | null): readonly string[] {
     const root = this.activeSpace?.root
@@ -3037,12 +3016,6 @@ class Workspace {
     const at = Date.now()
     return { name: nameOf(path), path, is_dir: isFolder, modified: at, created: at, children: [] }
   }
-  isExpanded(path: string): boolean {
-    return this.device.isExpanded(path)
-  }
-  toggleFolder(path: string) {
-    this.device.toggleFolder(path)
-  }
   async openAtBlock(target: string, how: OpenHow = {}) {
     const [relative = '', ...rest] = target.split('#')
     const said = rest.join('#')
@@ -3104,7 +3077,7 @@ class Workspace {
     if (root !== undefined) this.device.foldUnder(root)
   }
   get unfolded(): boolean {
-    return anyOpen(this.shownTree, (path) => this.isExpanded(path))
+    return anyOpen(this.shownTree, (path) => this.device.isExpanded(path))
   }
   async retagNotes(from: string, to: string | null): Promise<number> {
     return text.retagNotes(this, from, to)
@@ -3499,15 +3472,6 @@ class Workspace {
     if (!dir || !(await this.takesWritesAt(dir))) return
     const name = await this.freeNameOnDisk(dir, `${noteId()}.md`)
     await this.made(dir, 'note', name, '', true)
-  }
-  get undoLabel(): string | null {
-    return this.undone.label
-  }
-  get canRedo(): boolean {
-    return this.undone.canRedo
-  }
-  async duplicate(path: string) {
-    await this.duplicateMany([path])
   }
   private get sides(): Sides {
     return {

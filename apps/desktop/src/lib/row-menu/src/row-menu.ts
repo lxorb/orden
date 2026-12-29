@@ -59,7 +59,7 @@ export function rowMenu(entry: Entry): MenuEntry[] {
             label: 'Duplicate',
             icon: CopyPlus,
             hint: shortcuts.hint('tree.duplicate'),
-            run: () => void workspace.duplicate(path),
+            run: () => void workspace.duplicateMany([path]),
           },
           DIVIDER,
           { label: 'Delete', icon: Trash, danger: true, run: () => void removeRow(entry, inside) },
@@ -85,7 +85,7 @@ function wallpaperEntry(entry: Entry): MenuEntry[] {
   ]
 }
 function selectionMenu(entry: Entry): MenuEntry[] | null {
-  const paths = workspace.rowsMeant(entry.path)
+  const paths = workspace.picked.meant(entry.path)
   if (paths.length < 2) return null
   const open = { label: 'Open all', icon: Files, run: () => void openAll(paths) }
   if (!paths.every((path) => canWriteAt(path))) return [open]

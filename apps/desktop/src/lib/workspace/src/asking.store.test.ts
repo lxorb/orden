@@ -101,8 +101,8 @@ describe('changing several files at once', () => {
   })
   test('changes nothing and keeps what was picked when it is cancelled', async () => {
     answers(null)
-    workspace.select(A)
-    workspace.toggleSelect(B)
+    workspace.picked.select(A)
+    workspace.picked.toggle(B)
     expect(await workspace.moveMany([A, B], BOX)).toBe(false)
     await workspace.removeMany([A, B])
     await workspace.copyMany([A, B], BOX)
@@ -116,7 +116,7 @@ describe('changing several files at once', () => {
       'Copy 2 files to Box?',
     ])
     expect(held()).toEqual([...START].sort())
-    expect(workspace.selection).toEqual([A, B])
+    expect(workspace.picked.paths).toEqual([A, B])
     expect(workspace.undone.last).toBeUndefined()
   })
   test('deletes with a red button the keyboard starts on', async () => {
@@ -137,7 +137,7 @@ describe('changing several files at once', () => {
   })
   test('counts a folder as the files in it', async () => {
     await workspace.moveMany([`${ROOT}/Full`], BOX)
-    await workspace.duplicate(`${BOX}/Full`)
+    await workspace.duplicateMany([`${BOX}/Full`])
     await workspace.removeMany([`${BOX}/Full`, B])
     expect(asked).toEqual([
       'Move Full with 2 files from Notes to Box?',

@@ -212,7 +212,7 @@
     },
     { on: ['tree.extend-down'], needs: 'row', run: ({ here }) => stretch(here, 1) },
     { on: ['tree.extend-up'], needs: 'row', run: ({ here }) => stretch(here, -1) },
-    { on: ['tree.toggle'], needs: 'row', run: ({ here }) => workspace.toggleSelect(here) },
+    { on: ['tree.toggle'], needs: 'row', run: ({ here }) => workspace.picked.toggle(here) },
     { on: ['tree.rename'], needs: 'both', run: ({ here }) => workspace.startRenaming(here) },
     { on: ['tree.move-up'], needs: 'row', run: ({ here }) => inOrder(here, -1) },
     { on: ['tree.move-down'], needs: 'row', run: ({ here }) => inOrder(here, 1) },
@@ -228,7 +228,7 @@
     event.preventDefault()
     if (key.needs === 'both' ? !canWriteAt(here ?? '') : key.needs === 'writing' && !canWriteAt(into)) return
     staysOn(event.currentTarget)
-    void key.run({ here: here ?? '', rows: workspace.rowsMeant(here), into })
+    void key.run({ here: here ?? '', rows: workspace.picked.meant(here), into })
   }
   async function removeRows(going: string[]) {
     if (!going.length || !going.every((path) => canWriteAt(path))) return
@@ -283,7 +283,7 @@
   function startDrag(event: DragEvent, path: string) {
     if (!host.own) return
     workspace.panes.dragged({ tabId: null }, endDrag)
-    const paths = workspace.rowsMeant(path)
+    const paths = workspace.picked.meant(path)
     carry(event.dataTransfer, paths)
     const mine = (load = { path, paths })
     void lifting().then((one) => {
@@ -321,7 +321,7 @@
   const lifts = ({ path }: Entry): Lifting => ({
     upright: true,
     start: () => {
-      if (host.own) load = { path, paths: workspace.rowsMeant(path) }
+      if (host.own) load = { path, paths: workspace.picked.meant(path) }
       return load !== null
     },
     over: (x, y) => lift?.liftedOver(held, { x, y }, byFinger()),

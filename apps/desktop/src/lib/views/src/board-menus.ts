@@ -149,7 +149,7 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
       icon: CopyPlus,
       run: () => {
         if (row.task) void duplicateTask(row)
-        else void workspace.duplicate(path)
+        else void workspace.duplicateMany([path])
       },
     },
     {

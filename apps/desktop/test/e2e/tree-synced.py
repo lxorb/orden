@@ -18,7 +18,7 @@ TRIP = {
     "Lecture.pages": SHEET,
 }
 MANY = {f"Note {at:02d}.md": f"note {at}\n" for at in range(1, 61)}
-HELD = "(() => { const ws = window.ordenApp.workspace; return JSON.stringify([ws.selection, document.activeElement?.dataset?.path ?? null]) })()"
+HELD = "(() => { const ws = window.ordenApp.workspace; return JSON.stringify([ws.picked.paths, document.activeElement?.dataset?.path ?? null]) })()"
 ORDER = "window.ordenApp.workspace.shownTree.children.map((one) => one.name)"
 MOVE = """async ([names, from, into]) => {
   const ws = window.ordenApp.workspace
@@ -81,7 +81,7 @@ def live(browser) -> None:
         reader.mouse.wheel(0, 100)
         reader.wait_for_timeout(50)
     reader.mouse.move(800, 300)
-    reader.evaluate("() => window.ordenApp.workspace.select('/Live/Note 35.md')")
+    reader.evaluate("() => window.ordenApp.workspace.picked.select('/Live/Note 35.md')")
     row(reader, "Note 35.md").focus()
     top = row(reader, "Note 35.md").bounding_box()["y"]
     def changed(call: str, script: str, name: str) -> None:

@@ -98,7 +98,7 @@ vi.mock('../../workspace/src/api', () => ({
       world.local.push({ id: name, name, root: `/${name}` })
       return Promise.resolve(`/${name}`)
     },
-    applyIcon: () => null,
+    device: { applyIcon: () => null },
     bookmarks: {
       adopt: (root: string, _theirs: unknown, who: string) => {
         world.adopted.push([root, who])

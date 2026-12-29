@@ -44,8 +44,8 @@ async function fresh() {
   workspace.tabs = []
   workspace.itemMeta.forget('/space')
   workspace.folderIcons.forget('/space')
-  workspace.applyIcon('/space', 'site:a.dev', null)
-  workspace.applyIcon('/other', 'site:gone.dev', null)
+  workspace.device.applyIcon('/space', 'site:a.dev', null)
+  workspace.device.applyIcon('/other', 'site:gone.dev', null)
   workspace.itemMeta.set('/space/notes/Plan.md', { [ICON_KEY]: 'site:a.dev' })
   workspace.itemMeta.set('/space/notes/Kept.md', { [ICON_KEY]: 'anchor' })
   workspace.folderIcons.set('/space/Work', 'site:a.dev')
@@ -80,7 +80,7 @@ describe('web icons chosen before they were kept (#2257)', () => {
     expect(workspace.folderIcons.iconOf('/space/Home')).toBe('house')
   })
   test('are done once every site had a picture', async () => {
-    workspace.applyIcon('/other', null, null)
+    workspace.device.applyIcon('/other', null, null)
     notes.set('/space/Away.url', SHORTCUT)
     await scanned()
     expect(await keepWebIcons('/space', keep)).toBe(true)
@@ -89,8 +89,8 @@ describe('web icons chosen before they were kept (#2257)', () => {
     expect(asked).toEqual([])
   })
   test('are not done for a space no longer in sight, whose files were never read', async () => {
-    workspace.applyIcon('/space', null, null)
-    workspace.applyIcon('/other', null, null)
+    workspace.device.applyIcon('/space', null, null)
+    workspace.device.applyIcon('/other', null, null)
     workspace.itemMeta.forget('/space')
     workspace.folderIcons.forget('/space')
     put({ ...SPACE, '/space/Away.url': SHORTCUT })
@@ -104,8 +104,8 @@ describe('web icons chosen before they were kept (#2257)', () => {
     expect(JSON.parse(notes.get('/space/Team.chat') ?? '')).toEqual({ v: 1, chat: CHAT, icon: KEPT })
   })
   test('ask for no site at all where none is worn', async () => {
-    workspace.applyIcon('/space', null, null)
-    workspace.applyIcon('/other', null, null)
+    workspace.device.applyIcon('/space', null, null)
+    workspace.device.applyIcon('/other', null, null)
     workspace.itemMeta.forget('/space')
     workspace.folderIcons.forget('/space')
     put({ '/space/Starred.md': SPACE['/space/Starred.md'] ?? '' })

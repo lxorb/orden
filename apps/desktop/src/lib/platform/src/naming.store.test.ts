@@ -304,7 +304,7 @@ describe('making a note inside a note', () => {
     expect(files.has('/space/Beta/Beta.md')).toBe(true)
     expect(files.has('/space/Beta.md')).toBe(false)
     expect(workspace.naming?.path).toBe('/space/Beta/Untitled.md')
-    expect(workspace.isExpanded('/space/Beta')).toBe(true)
+    expect(workspace.device.isExpanded('/space/Beta')).toBe(true)
   })
   test('and the name that was typed makes the nested note', async () => {
     await workspace.createInside('/space/Beta.md')
@@ -520,13 +520,13 @@ describe('making a website', () => {
 })
 describe('duplicating a file', () => {
   test('puts the word beside the name and keeps the ending', async () => {
-    await workspace.duplicate('/space/Beta.md')
+    await workspace.duplicateMany(['/space/Beta.md'])
     expect(files.get('/space/Beta copy.md')).toBe('# Beta')
     expect([...files.keys()]).toContain('/space/Beta.md')
   })
   test('and a second copy is a second file rather than the first one over again', async () => {
-    await workspace.duplicate('/space/Beta.md')
-    await workspace.duplicate('/space/Beta.md')
+    await workspace.duplicateMany(['/space/Beta.md'])
+    await workspace.duplicateMany(['/space/Beta.md'])
     expect([...files.keys()].filter((one) => one.startsWith('/space/Beta copy'))).toEqual([
       '/space/Beta copy.md',
       '/space/Beta copy 2.md',
@@ -535,14 +535,14 @@ describe('duplicating a file', () => {
   test('and a name that is only an ending copies to a name', async () => {
     files.set('/space/.md', '# only an ending')
     await workspace.loadTree()
-    await workspace.duplicate('/space/.md')
+    await workspace.duplicateMany(['/space/.md'])
     expect([...files.keys()]).toContain('/space/copy.md')
     expect([...files.keys()]).not.toContain('/space/ copy.md')
   })
   test('and a canvas copies as a canvas', async () => {
     files.set('/space/Board.canvas', '{}')
     await workspace.loadTree()
-    await workspace.duplicate('/space/Board.canvas')
+    await workspace.duplicateMany(['/space/Board.canvas'])
     expect([...files.keys()]).toContain('/space/Board copy.canvas')
   })
 })
@@ -556,14 +556,14 @@ describe('copying rows', () => {
   })
   test('picks what arrived, so the next key acts on it', async () => {
     await workspace.copyMany(['/space/Beta.md'], '/space/Work')
-    expect(workspace.selection).toEqual(['/space/Work/Beta.md'])
+    expect(workspace.picked.paths).toEqual(['/space/Work/Beta.md'])
   })
   test('and a folder drawn as its note is still one', async () => {
     folders.add('/space/Trip')
     files.set('/space/Trip/Trip.md', '# Trip')
     files.set('/space/Trip/Day one.md', '# Day one')
     await workspace.loadTree()
-    await workspace.duplicate('/space/Trip')
+    await workspace.duplicateMany(['/space/Trip'])
     expect(files.get('/space/Trip copy/Trip copy.md')).toBe('# Trip')
     expect(files.get('/space/Trip copy/Day one.md')).toBe('# Day one')
     expect([...files.keys()]).not.toContain('/space/Trip copy/Trip.md')
@@ -574,15 +574,15 @@ describe('copying rows', () => {
   })
   test('is one undo however many rows it took, and one redo back', async () => {
     await workspace.copyMany(['/space/Beta.md', '/space/Work/Plan.md'], '/space/Work')
-    expect(workspace.undoLabel).toBe('Undo the copy')
+    expect(workspace.undone.label).toBe('Undo the copy')
     await workspace.undoFileAction()
     expect([...files.keys()]).not.toContain('/space/Work/Beta.md')
     expect([...files.keys()]).not.toContain('/space/Work/Plan copy.md')
-    expect(workspace.canRedo).toBe(true)
+    expect(workspace.undone.canRedo).toBe(true)
     await workspace.redoFileAction()
     expect(files.get('/space/Work/Beta.md')).toBe('# Beta')
     expect(files.get('/space/Work/Plan copy.md')).toBe('# Plan')
-    expect(workspace.canRedo).toBe(false)
+    expect(workspace.undone.canRedo).toBe(false)
   })
 })
 describe('doing a file operation again', () => {
@@ -590,17 +590,17 @@ describe('doing a file operation again', () => {
     await workspace.moveMany(['/space/Beta.md'], '/space/Work')
     await workspace.undoFileAction()
     expect(files.has('/space/Beta.md')).toBe(true)
-    expect(workspace.canRedo).toBe(true)
+    expect(workspace.undone.canRedo).toBe(true)
     await workspace.redoFileAction()
     expect(files.has('/space/Work/Beta.md')).toBe(true)
-    expect(workspace.undoLabel).toBe('Undo moving Beta')
+    expect(workspace.undone.label).toBe('Undo moving Beta')
   })
   test('and has nothing left to do once something new is done', async () => {
     await workspace.rename('/space/Beta.md', 'Gamma.md')
     await workspace.undoFileAction()
-    expect(workspace.canRedo).toBe(true)
-    await workspace.duplicate('/space/Beta.md')
-    expect(workspace.canRedo).toBe(false)
+    expect(workspace.undone.canRedo).toBe(true)
+    await workspace.duplicateMany(['/space/Beta.md'])
+    expect(workspace.undone.canRedo).toBe(false)
   })
 })
 describe('files dropped from outside', () => {
@@ -998,9 +998,9 @@ describe('the undo the palette offers', () => {
     files.set('/space/Sketch.pages', '{}')
     await workspace.loadTree()
     await workspace.rename('/space/Sketch.pages', 'Sketch drawing.pages')
-    expect(workspace.undoLabel).toBe('Undo renaming Sketch drawing')
+    expect(workspace.undone.label).toBe('Undo renaming Sketch drawing')
     await workspace.move('/space/Beta.md', '/space/Work')
-    expect(workspace.undoLabel).toBe('Undo moving Beta')
+    expect(workspace.undone.label).toBe('Undo moving Beta')
   })
 })
 describe('what the account is told about a file that moved', () => {
@@ -1059,7 +1059,7 @@ describe('signed in', () => {
     folders.add('/space/Trip')
     files.set('/space/Trip/Plan.md', '# Plan')
     await workspace.loadTree()
-    await workspace.duplicate('/space/Trip')
+    await workspace.duplicateMany(['/space/Trip'])
     files.set('/space/Trip copy/Plan.md', '# Plan\ntyped into the copy')
     sent.length = 0
     await workspace.undoFileAction()

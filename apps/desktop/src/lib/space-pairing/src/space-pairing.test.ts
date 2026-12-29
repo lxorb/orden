@@ -125,9 +125,11 @@ vi.mock('../../workspace/src/api', () => ({
       world.spaces.push({ id: root, name: `${name} 2`, root })
       return root
     },
-    applyIcon: (root: string) => {
-      world.icons.push(root)
-      return null
+    device: {
+      applyIcon: (root: string) => {
+        world.icons.push(root)
+        return null
+      },
     },
     bookmarks: { adopt: () => Promise.resolve() },
     applySpaceOrder: (roots: string[]) => {

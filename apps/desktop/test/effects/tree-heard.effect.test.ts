@@ -18,7 +18,7 @@ async function heardMove(from: string, to: string, read = false) {
 beforeEach(() => listed(ALPHA, BETA, GAMMA))
 test('a row renamed on another device is the same row, with the keyboard and the pick on it', async () => {
   const row = rowOf(BETA)!
-  workspace.select(BETA)
+  workspace.picked.select(BETA)
   row.focus()
   flushSync()
   await heardMove(BETA, ZETA)
@@ -34,12 +34,12 @@ test('a row renamed on another device is the same row, with the keyboard and the
   expect(picked()).toEqual([ZETA])
 })
 test('a row picked but not under the keyboard stays picked when its new name is read before the rename is told (lxorb/orden-issues#2601)', async () => {
-  workspace.select(BETA)
+  workspace.picked.select(BETA)
   rowOf(ALPHA)!.focus()
   flushSync()
   await heardMove(BETA, ZETA, true)
   expect(picked()).toEqual([ZETA])
-  expect(workspace.selection).toEqual([ZETA])
+  expect(workspace.picked.paths).toEqual([ZETA])
   expect(document.activeElement).toBe(rowOf(ALPHA))
 })
 test('the note being read, renamed elsewhere, stays picked where it went', async () => {

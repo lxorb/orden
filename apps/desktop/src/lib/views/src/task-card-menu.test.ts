@@ -13,8 +13,8 @@ vi.mock('../../workspace/src/api', () => ({
       removed.push(path)
       return Promise.resolve()
     },
-    duplicate: (path: string) => {
-      removed.push(`duplicate ${path}`)
+    duplicateMany: (paths: readonly string[]) => {
+      removed.push(`duplicate ${paths.join()}`)
       return Promise.resolve()
     },
   },

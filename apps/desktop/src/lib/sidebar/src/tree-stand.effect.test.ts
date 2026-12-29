@@ -41,22 +41,22 @@ async function relisted(gone: string[], ...names: string[]) {
 }
 test('rows deleted and put back before the list is drawn again leave what was picked since, and the keyboard stays on its row', async () => {
   for (const name of ['Alder', 'Birch']) rowIds.gone(at(name))
-  workspace.select(at('Alder'))
-  workspace.toggleSelect(at('Birch'))
+  workspace.picked.select(at('Alder'))
+  workspace.picked.toggle(at('Birch'))
   await relisted([], 'Aspen', 'Alder', 'Birch', 'Cedar')
-  expect(workspace.selection).toEqual([at('Alder'), at('Birch')])
+  expect(workspace.picked.paths).toEqual([at('Alder'), at('Birch')])
   expect(document.activeElement).toBe(row('Birch'))
 })
 test('the row under the keyboard deleted leaves the rows picked elsewhere picked', async () => {
-  workspace.select(at('Alder'))
+  workspace.picked.select(at('Alder'))
   await relisted(['Birch'], 'Alder', 'Cedar')
-  expect(workspace.selection).toEqual([at('Alder')])
+  expect(workspace.picked.paths).toEqual([at('Alder')])
   expect(document.activeElement).toBe(row('Cedar'))
 })
 test('the picked row deleted hands the pick and the keyboard to the row after it', async () => {
-  workspace.select(at('Birch'))
+  workspace.picked.select(at('Birch'))
   await relisted(['Birch'], 'Alder', 'Cedar')
-  expect(workspace.selection).toEqual([at('Cedar')])
+  expect(workspace.picked.paths).toEqual([at('Cedar')])
   expect(document.activeElement).toBe(row('Cedar'))
 })
 test('the row a drag holds stays in the page however far the list rolls, so the end of the drag is always heard', async () => {

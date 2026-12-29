@@ -89,7 +89,7 @@ test.each([
 ])('Delete takes %s', async (_, picks, left) => {
   modes.set('confirmDelete', false)
   onTestFinished(() => modes.set('confirmDelete', true))
-  for (const path of picks) workspace.toggleSelect(path)
+  for (const path of picks) workspace.picked.toggle(path)
   rowOf(ALPHA)!.focus()
   keyed('ArrowDown')
   await vi.waitFor(() => expect(focused()).toBe(BETA))

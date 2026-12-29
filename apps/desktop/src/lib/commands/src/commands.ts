@@ -462,11 +462,17 @@ export function appCommands(view?: EditorView): Command[] {
       disabled: viewport.touch,
       run: () => void runCommand('web.history'),
     }),
-    act(UNDO, 'undo-file', workspace.undoLabel ?? 'Undo the last file change', () => void workspace.undoFileAction(), {
-      disabled: !workspace.undoLabel,
-    }),
+    act(
+      UNDO,
+      'undo-file',
+      workspace.undone.label ?? 'Undo the last file change',
+      () => void workspace.undoFileAction(),
+      {
+        disabled: !workspace.undone.label,
+      },
+    ),
     act(UNDO, 'redo-file', 'Redo the last file change', () => void workspace.redoFileAction(), {
-      disabled: !workspace.canRedo,
+      disabled: !workspace.undone.canRedo,
     }),
     ...apps(VIEW, 'settings'),
     act(READER, 'feedback', 'Send feedback', showFeedback, { also: ['feedback', 'bug', 'report'] }),
