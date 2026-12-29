@@ -1,13 +1,15 @@
 import { unawaited } from '@orden/contracts'
-import type { Engine, ModelInfo, Thread, Turn } from '../../../ai-providers/src/api'
+import { type Engine, localCli, type ModelInfo, type Thread, type Turn } from '../../../ai-providers/src/api'
 import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf, wasAborted } from '../../../opencode-client/src/api'
 import { found, onePerKey } from '../../../platform/src/api'
 import { NOTHING_TO_COMPACT } from '../chat/notices'
 import { atMost, ending, until } from '../chat/stopping'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { errorText, summed, textOf, userStep } from '../chat/transcript'
+import { errorText, summed, textOf, toldIn, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
+import { limitOf, windowOf } from '../chat/window'
+import { partsOf } from '../local/summing'
 import { type End, type Pen, type Sent, type Setup, standingFor, written } from '../chat/writing'
 import { tellAsks } from './asks'
 import { openCodeSessions } from './sessions.svelte'
@@ -21,6 +23,7 @@ export interface Client {
   prompt(id: string, text: string, how: Asking): Promise<void>
   abort(id: string): Promise<unknown>
   busy(id: string): Promise<boolean>
+  tell(id: string, text: string): Promise<void>
   summarize(id: string, providerID: string, modelID: string): Promise<unknown>
   revert(id: string, message: string): Promise<unknown>
   providers(): Promise<Providers>
@@ -34,11 +37,17 @@ type Said = ReturnType<Feed['turns']>[number]
 const LOOK_EVERY = 5_000
 const LOOKS_FOR = 60_000
 const STOPS = { first: 500, most: 5_000 }
+const LANDS = { first: 50, most: 1_000 }
 const FAILED = 'OpenCode failed'
+const { promptFor } = localCli
 const after = <T>(ms: number, value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), ms))
 export function modelOf(model: string): { providerID?: string; modelID?: string } {
   const at = model.indexOf('/')
   return at > 0 ? { providerID: model.slice(0, at), modelID: model.slice(at + 1) } : {}
+}
+function entryIn(given: Providers, model: string) {
+  const { providerID, modelID = '' } = modelOf(model)
+  return given.all.find((one) => one.id === providerID)?.models[modelID]
 }
 const idleIn = (event: Event): boolean =>
   event.type === 'session.idle' || (event.type === 'session.status' && event.properties.status.type === 'idle')
@@ -72,13 +81,6 @@ export function createOpenCodeEngine(
         throw error
       })
     return following
-  }
-  async function sessionFor(thread: Thread): Promise<string> {
-    const held = openCodeSessions.of(thread.id)
-    if (held) return held
-    const made = await client.session(thread.title || undefined)
-    openCodeSessions.set(thread.id, made.id)
-    return made.id
   }
   async function load(session: string): Promise<string | null> {
     const [messages, ...asked] = await Promise.all([client.messages(session), client.permissions(), client.questions()])
@@ -128,41 +130,73 @@ export function createOpenCodeEngine(
     }
   }
   const inTurn = onePerKey()
-  const readied = (thread: Thread, preset: Preset): Promise<string> =>
+  const readied = (
+    thread: Thread,
+    turns: Turn[],
+    preset: Preset,
+    told: (session: string) => Promise<void>,
+  ): Promise<string> =>
     inTurn(thread.id, async () => {
       await wiring.ready(preset)
       await follow()
-      const id = await sessionFor(thread)
-      if (!loaded.has(id)) {
-        await client.ofChat(id, thread.id)
-        await load(id)
+      thread.model = await sendingModel(thread)
+      const held = openCodeSessions.of(thread.id)
+      const last = toldIn(turns)
+      const knows = held && openCodeSessions.told(thread.id) === last
+      const { id } = knows ? { id: held } : await client.session(thread.title || undefined)
+      if (!loaded.has(id)) await client.ofChat(id, thread.id)
+      if (!knows) {
+        await told(id)
+        openCodeSessions.set(thread.id, id, last)
       }
+      if (!loaded.has(id)) await load(id)
       return id
     })
-  function compacting(session: string, { providerID, modelID }: Required<ReturnType<typeof modelOf>>) {
-    const over = new AbortController()
-    const stop = () => halt(session, () => false, over.signal)
-    const run = async () => {
-      const before = feed.turns(session).at(-1)?.id
-      loaded.delete(session)
-      const wrong = await client.summarize(session, providerID, modelID).then(() => null, errorText)
-      over.abort()
-      const left = await load(session)
-      const last = feed.turns(session).at(-1)
-      if (last?.role !== 'model' || last.id === before) throw new Error(wrong ?? left ?? FAILED)
-      return last
+  async function tell(session: string, thread: Thread, turns: Turn[], signal: AbortSignal): Promise<void> {
+    if (!turns.length) return
+    const given = await until(signal, client.providers())
+    const window = windowOf(thread.usage.window, entryIn(given, thread.model)?.limit.context)
+    const parts = partsOf({ ...thread, turns }, limitOf(window))
+    for (const part of parts) {
+      const { length } = await until(signal, client.messages(session))
+      await until(signal, client.tell(session, promptFor(part)))
+      const landed = () => client.messages(session).then((all) => all.length > length || null)
+      if (!(await until(signal, found(landed, { waits: LANDS, within: LOOKS_FOR, signal })))) throw new Error(FAILED)
+      if (parts.length > 1) await until(signal, compacting(thread, session, signal)())
     }
-    return { run, stop }
   }
-  async function sendingModel(thread: Thread, session: string): Promise<string> {
+  function compacting(thread: Thread, session: string, signal: AbortSignal): () => Promise<Said> {
+    signal.throwIfAborted()
+    const { providerID, modelID } = modelOf(thread.model)
+    if (!providerID || !modelID) throw new Error(NOTHING_TO_COMPACT)
+    const over = new AbortController()
+    signal.addEventListener('abort', () => void halt(session, () => false, over.signal), { once: true })
+    return () => compacted(thread, session, { providerID, modelID }, () => over.abort())
+  }
+  async function compacted(
+    thread: Thread,
+    session: string,
+    { providerID, modelID }: Required<ReturnType<typeof modelOf>>,
+    over: () => void,
+  ): Promise<Said> {
+    const before = feed.turns(session).at(-1)?.id
+    loaded.delete(session)
+    const wrong = await client.summarize(session, providerID, modelID).then(() => null, errorText)
+    over()
+    const left = await load(session)
+    const last = feed.turns(session).at(-1)
+    if (last?.role !== 'model' || last.id === before) throw new Error(wrong ?? left ?? FAILED)
+    if (last.usage) spend(thread, last.usage, 'compaction')
+    return last
+  }
+  async function sendingModel(thread: Thread): Promise<string> {
     const asked = modelOf(thread.model)
-    if (feed.turns(session).length || keeping.shown) return thread.model
+    if (keeping.shown || (asked.modelID && thread.turns.some((one) => one.usage))) return thread.model
     if (asked.providerID && asked.providerID !== 'opencode') return thread.model
     const given = await client.providers()
     const hidden = (id: string): boolean => {
       const { providerID = '', modelID = '' } = modelOf(id)
-      const entry = given.all.find((one) => one.id === providerID)?.models[modelID]
-      return keepsOf(providerID, entry ?? { id: modelID }) !== null
+      return keepsOf(providerID, entryIn(given, id) ?? { id: modelID }) !== null
     }
     if (asked.modelID && !hidden(thread.model)) return thread.model
     const connected = given.all.filter((one) => given.connected.includes(one.id))
@@ -177,8 +211,12 @@ export function createOpenCodeEngine(
   }
   async function answer({ thread, message, signal }: Sent, pen: Pen): Promise<End> {
     const { mode } = thread
+    const turns = [...thread.turns]
     pen.open()
-    const session = await until(signal, readied(thread, mode))
+    const session = await until(
+      signal,
+      readied(thread, turns, mode, (session) => tell(session, thread, turns, signal)),
+    )
     const before = new Set(feed.turns(session).map((one) => one.id))
     const said = () => feed.turns(session).filter((one) => !before.has(one.id))
     const mine = new Map<string, { turn: Turn; seen: string[] }>()
@@ -218,11 +256,11 @@ export function createOpenCodeEngine(
     listening.add(listener)
     heard.set(session, listening)
     const over = new AbortController()
+    let landed = false as boolean
     const prompted = async (system: string): Promise<End> => {
-      thread.model = await until(signal, sendingModel(thread, session))
       const how = { agent: agentOf(thread), system, ...modelOf(thread.model) }
       signal.throwIfAborted()
-      let landed = false
+      openCodeSessions.set(thread.id, session)
       const asked = client.prompt(session, userStep(message).text, how).then(() => (landed = true))
       const begun = () => busy || !!mine.size
       const stopTaken = () => asked.then(() => halt(session, begun, over.signal))
@@ -241,6 +279,8 @@ export function createOpenCodeEngine(
       over.abort()
       listening.delete(listener)
       tellAsks(thread.id, [])
+      if (landed && openCodeSessions.of(thread.id) === session)
+        openCodeSessions.set(thread.id, session, toldIn(thread.turns))
       for (const { turn } of mine.values()) if (turn.usage) spend(thread, turn.usage, 'answer')
     }
   }
@@ -272,15 +312,13 @@ export function createOpenCodeEngine(
       return Promise.resolve(false)
     },
     async compact(thread, _focus, signal) {
-      const { model } = thread
-      const { providerID, modelID } = modelOf(model)
-      if (!openCodeSessions.of(thread.id) || !providerID || !modelID) throw new Error(NOTHING_TO_COMPACT)
-      const session = await until(signal, readied(thread, thread.mode))
-      signal.throwIfAborted()
-      const { run, stop } = compacting(session, { providerID, modelID })
-      signal.addEventListener('abort', () => void stop(), { once: true })
-      const { parts, usage } = await until(signal, inTurn(thread.id, run))
-      if (usage) spend(thread, usage, 'compaction')
+      const { model, turns } = thread
+      if (!openCodeSessions.of(thread.id)) throw new Error(NOTHING_TO_COMPACT)
+      const session = await until(
+        signal,
+        readied(thread, turns, thread.mode, (id) => tell(id, thread, turns, signal)),
+      )
+      const { parts } = await until(signal, inTurn(thread.id, compacting(thread, session, signal)))
       return summed(model, textOf(parts))
     },
   }

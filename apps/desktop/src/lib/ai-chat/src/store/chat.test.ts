@@ -1645,8 +1645,13 @@ describe('a running chat', () => {
   })
   test('deleted, stops its answer, its loop and its goal', async () => {
     const { chat, id, signals, stopped } = await running()
+    localStorage.setItem(
+      'orden:opencode-sessions',
+      JSON.stringify({ [id]: 'ses_1', [`${id}:told`]: 'x', other: 'ses_2' }),
+    )
     await chat.remove(id)
     await stopped()
+    await waitFor(() => expect(localStorage.getItem('orden:opencode-sessions')).toBe('{"other":"ses_2"}'))
     expect(signals[0]?.aborted).toBe(true)
   })
   test('stopped in another window, stops here what it runs here, its helpers too, and tells nobody again', async () => {
