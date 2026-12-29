@@ -19,6 +19,7 @@ const SECOND = 'second'
 const SIDE_MS = 210
 const MOVE_MS = 360
 const NARROW = 720
+const EMPTY_LASTS = 400
 const byId = (id: string) => document.getElementById(id)!
 const stage = byId('stage')
 const chrome = byId('chrome')
@@ -298,6 +299,9 @@ function nextAsk() {
 function hear(event: HostEvent) {
   change(event)
   switch (event.on) {
+    case 'depart':
+      if (!info.first) setTimeout(() => state.tabs.length || window.close(), EMPTY_LASTS)
+      return
     case 'arrive':
       host.mount(event.page.id, slotOf(event.page.id))
       host.act(event.page.id, { do: 'focus' })

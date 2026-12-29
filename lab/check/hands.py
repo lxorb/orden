@@ -153,7 +153,7 @@ def clear(first=False):
     if SYSTEM == "macos":
         subprocess.run(["killall", "UserNotificationCenter"], capture_output=True, check=False)
     if SYSTEM == "windows" and first:
-        names = ("wsl.exe", "WindowsTerminal.exe", "StartMenuExperienceHost.exe", "SearchHost.exe", "ShellExperienceHost.exe")
+        names = ("StartMenuExperienceHost.exe", "SearchHost.exe", "ShellExperienceHost.exe")
         subprocess.run(["taskkill", "/f", *(word for name in names for word in ("/im", name))], capture_output=True, check=False)
 
 
