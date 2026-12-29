@@ -37,6 +37,7 @@
       {#each answers as answer, index (index)}
         <label
           class="answer"
+          class:orden-press={open}
           class:is-mine={answer.mine}
           class:is-behind={ended && answer.who.length < most}
           class:is-ahead={ended && answer.who.length > 0 && answer.who.length === most}
@@ -129,23 +130,23 @@
     border-radius: var(--radius-md);
     background: var(--surface);
     overflow: clip;
-    transition: border-color var(--dur-fast) var(--ease-out);
   }
   .answer > :not(.fill) {
     position: relative;
   }
   .fill {
+    --veil: inherit;
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
-    background: var(--surface-3);
+    background: linear-gradient(var(--veil), var(--veil)) var(--surface-3);
     transition: width var(--dur-slow) var(--ease-out);
   }
   .is-mine {
     border-color: var(--accent);
   }
   .is-mine .fill {
-    background: var(--accent-soft);
+    background-color: var(--accent-soft);
   }
   .is-behind {
     color: var(--muted-strong);
@@ -153,9 +154,6 @@
   .is-ahead .words {
     color: var(--text-strong);
     font-weight: var(--weight-strong);
-  }
-  .answer:has(:enabled):active .fill {
-    opacity: 0.5;
   }
   :global(:root:not([data-pointing])) .answer:has(:focus-visible) {
     outline: var(--focus-ring);

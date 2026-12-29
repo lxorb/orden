@@ -97,10 +97,11 @@ LIB = r"""
   const within = (scope, what) => [...new Set(roots(scope).flatMap((root) => [...root.querySelectorAll(what)]))]
   const still = 'aria-disabled'
   const chosen = (el) => el.matches('[aria-current]:not([aria-current="false"]), [aria-selected="true"], [role="radio"][aria-checked="true"], .on, .is-on, .is-lit, .active, [data-opened]')
+  const framed = (el) => css(el).borderTopWidth !== '0px' || css(el).backgroundColor !== 'rgba(0, 0, 0, 0)'
   let kept = []
   const pick = (scope) => {
     const met = new Map()
-    for (const el of within(scope, PRESSED)) {
+    for (const el of [...within(scope, PRESSED), ...within(scope, 'label:has(:is([type="checkbox"], [type="radio"]):enabled)').filter(framed)]) {
       if (el.closest(PAPER) || el.disabled || el.getAttribute(still) === 'true' || el.closest('fieldset:disabled') || chosen(el) || !seen(el)) continue
       if (el.parentElement?.closest(PRESSED)) continue
       const name = `${made(el)} ${spelled(el)}`
@@ -597,6 +598,7 @@ def online(browser: Any) -> None:
     DRIVE.chats = True
     team.start()
     chat = team.chat("Talk")
+    team.says("Lucile", chat, "", poll={"question": "Where do we meet?", "answers": ["Library", "Mensa"], "several": False})
     for who, words in (("Emil", "Hello **team**, the draft is up"), ("Lucile", "Reading it tonight"), ("Mia", "https://example.com and a longer message that has to wrap over more than one line in a narrow chat")):
         if who != "Mia":
             team.says(who, chat, words)
