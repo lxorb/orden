@@ -7,10 +7,10 @@ export interface Accent {
   dark: string
   light: string
 }
-const VIOLET: Accent = { id: 'violet', name: 'Violet', dark: '#7c6bf5', light: '#5b4be0' }
+const VIOLET: Accent = { id: 'violet', name: 'Violet', dark: '#8474f6', light: '#5b4be0' }
 export const ACCENTS: Accent[] = [
   VIOLET,
-  { id: 'blue', name: 'Blue', dark: '#3584e4', light: '#1b6ed3' },
+  { id: 'blue', name: 'Blue', dark: '#3986e5', light: '#1b6ed3' },
   { id: 'teal', name: 'Teal', dark: '#33c7ba', light: '#0d7d73' },
   { id: 'green', name: 'Green', dark: '#3fcf8e', light: '#177f52' },
   { id: 'yellow', name: 'Yellow', dark: '#e5b23c', light: '#986507' },

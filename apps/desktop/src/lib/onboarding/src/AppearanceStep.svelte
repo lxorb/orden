@@ -109,7 +109,7 @@
     background: #2f3641;
   }
   .dark .m i:first-child {
-    background: #7c6bf5;
+    background: #8474f6;
     width: 45%;
   }
   .mini.auto {

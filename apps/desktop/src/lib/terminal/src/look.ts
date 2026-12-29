@@ -26,7 +26,7 @@ function seeThrough(style: CSSStyleDeclaration): boolean {
 export function terminalContrast(root: Element = document.documentElement): number {
   return seeThrough(getComputedStyle(root)) ? TERMINAL_CONTRAST : 4.5
 }
-const VIOLET: Rgb = [124, 107, 245]
+const VIOLET: Rgb = [132, 116, 246]
 const clear = (colour: string) => `rgba(${(rgbOf(colour) ?? VIOLET).join(', ')}, 0)`
 export function terminalGround(theme: ITheme): string | null {
   const ground = theme.background?.trim()
@@ -133,7 +133,7 @@ export function terminalTheme(root: Element = document.documentElement, fixed = 
   const light = root.getAttribute('data-theme') === 'light'
   const background = token('--bg', light ? '#ffffff' : '#0e1013')
   const foreground = token('--text', light ? '#1b1f24' : '#dde2ea')
-  const accent = token('--accent', '#7c6bf5')
+  const accent = token('--accent', '#8474f6')
   const muted = token('--muted', '#878f9d')
   const own: Partial<Record<Own, string>> = {}
   for (const name of OWN) {
@@ -149,7 +149,7 @@ export function terminalTheme(root: Element = document.documentElement, fixed = 
     accent,
     ground: token('--surface-3', background),
     surface: token('--surface-2', background),
-    selection: token('--selection', 'rgba(124, 107, 245, 0.28)'),
+    selection: token('--selection', 'rgba(132, 116, 246, 0.28)'),
     hues: Object.fromEntries(
       Object.entries(ANSI).map(([name, variable]) => [name, token(variable, foreground)]),
     ) as TerminalTokens['hues'],
@@ -170,7 +170,7 @@ export function findColours(root: Element = document.documentElement): { match: 
   const style = getComputedStyle(root)
   const resolve = resolver()
   const token = (name: string, fallback: string) => rgbOf(resolve(style.getPropertyValue(name), fallback))
-  const here = token('--accent', '#7c6bf5') ?? VIOLET
+  const here = token('--accent', '#8474f6') ?? VIOLET
   const ground = token('--bg', '#0e1013') ?? [14, 16, 19]
   return { match: hexOf(over(here, 0.3, ground)), here: hexOf(here) }
 }

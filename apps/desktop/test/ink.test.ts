@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { ACCENTS, accentTokens } from '../src/lib/theme/src/accents'
+import { ACCENTS, accentTokens, DEFAULT_ACCENT } from '../src/lib/theme/src/accents'
 import { ROOT } from './files'
 
 type Palette = Record<string, string>
@@ -43,16 +43,15 @@ test.each(THEMES)('words can be read on every ground and fill of $sheet, $scheme
   expect(tooFaint(colours, inks, colours, ['--bg', '--surface', '--surface-2', '--surface-3'])).toEqual([])
   expect(tooFaint(colours, ['--accent-ink'], colours, [...FILLS, '--danger'])).toEqual([])
 })
-const OWED: Record<string, string[]> = {
-  'violet graphite.css dark': ['--accent on --bg 4.47', '--accent on --surface 4.16'],
-  'blue graphite.css dark': ['--accent on --surface 4.39'],
-}
+test.each(['dark', 'light'] as const)('tokens.css starts with the default accent, %s', (scheme) => {
+  expect(palette('tokens.css', scheme)['--accent']).toBe(accentTokens(DEFAULT_ACCENT, scheme)['--accent'])
+})
 test.each(THEMES)('every accent can be read as words and written on in $sheet, $scheme', (theme) => {
   const { sheet, scheme, colours } = theme
   for (const { id } of ACCENTS) {
     const accent = accentTokens(id, scheme)
     const name = `${id} ${sheet} ${scheme}`
-    expect(tooFaint(accent, ['--accent'], colours, ['--bg', '--surface']), name).toEqual(OWED[name] ?? [])
+    expect(tooFaint(accent, ['--accent'], colours, ['--bg', '--surface']), name).toEqual([])
     expect(tooFaint(accent, ['--accent-inverse'], colours, ['--text-strong']), name).toEqual([])
     if (sheet === 'tokens.css') expect(tooFaint(colours, ['--accent-ink'], accent, FILLS), name).toEqual([])
   }

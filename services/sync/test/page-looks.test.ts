@@ -65,7 +65,7 @@ describe('the theme check', () => {
   test('reads its colours and radii from the themes package', () => {
     const sets = themeSets()
     expect(sets.colors.has('#5b4be0')).toBe(true)
-    expect(sets.colors.has('#7c6bf526')).toBe(true)
+    expect(sets.colors.has('#8474f626')).toBe(true)
     expect(sets.radii.has('9px')).toBe(true)
   })
   test('finds a page drawn by hand', () => {

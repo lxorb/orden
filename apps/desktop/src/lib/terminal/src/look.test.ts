@@ -23,7 +23,7 @@ function tokensOf(theme: Record<string, string>, light: boolean): TerminalTokens
     foreground: plain(theme['--text']),
     strong: plain(theme['--text-strong']),
     muted: plain(theme['--muted']),
-    accent: plain(theme['--accent'] ?? '#7c6bf5'),
+    accent: plain(theme['--accent']),
     ground: plain(theme['--surface-3']),
     surface: plain(theme['--surface-2']),
     selection: theme['--selection'] ?? '',

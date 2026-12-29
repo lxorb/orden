@@ -65,7 +65,7 @@
     font-weight: 400;
   }
   .p {
-    color: #7c6bf5;
+    color: #8474f6;
   }
   .ok {
     color: #34c759;
