@@ -4,7 +4,6 @@
   import type { CanvasNode, InkStroke } from '@orden/markdown/canvas'
   import { inkOnPaper, liveOnPaper, type Palette, paperInk, type Point, type View } from '../../plane/src/api'
   import { InkTiles, wantedBy } from './tiles'
-  import { LiveTiles } from './live-tiles'
   import { TileShelf } from './shelf'
   import { repaints } from '../../repaints/src/api'
   import { pixelRatio } from '../../ui-controls/src/api'
@@ -43,8 +42,7 @@
   const MOVING_TIME = 3
   const NEAREST = 0.4
   const FURTHEST = 3
-  let below = $state<HTMLElement>()
-  let above = $state<HTMLElement>()
+  let holder = $state<HTMLElement>()
   const ratio = $derived(Math.min(3, pixelRatio.now))
   const turned = $derived(turnOf(camera) !== 0)
   let able: boolean | null = null
@@ -55,7 +53,7 @@
   const tiles = untrack(
     () =>
       new InkTiles((scale) => {
-        const made: TileShelf = new TileShelf(below ?? document.createElement('div'), ratio, scale, () => {
+        const made: TileShelf = new TileShelf(holder ?? document.createElement('div'), ratio, scale, () => {
           shelves.delete(made)
         })
         shelves.add(made)
@@ -70,7 +68,7 @@
   let pending = false
   let held = ''
   function reach(scale: number, view: View): string {
-    const wanted = wantedBy(view, scale)
+    const wanted = wantedBy(view, scale, beyond())
     const ends = (pick: (one: { across: number; down: number }) => number) => {
       const all = wanted.map(pick)
       const low = all.reduce((least, one) => Math.min(least, one), Infinity)
@@ -79,15 +77,16 @@
     }
     return `${scale} ${ends((one) => one.across)} ${ends((one) => one.down)}`
   }
-  const viewNow = (): View => {
-    const margin = still ? MARGIN : 0
-    return { camera, width: width + 2 * margin, height: height + 2 * margin, ratio }
+  const viewNow = (): View => ({ camera, width, height, ratio })
+  const beyond = (): Point => {
+    const side = still ? MARGIN : 0
+    return { x: side, y: origin ? height : side }
   }
   function rasterise(scale: number) {
     untrack(() => {
-      if (!below || !width || !height || !paints()) return
+      if (!holder || !width || !height || !paints()) return
       const view = viewNow()
-      pending = tiles.paint(ink, view, palette, picked, scale, still ? undefined : MOVING_TIME)
+      pending = tiles.paint(ink, view, palette, picked, scale, still ? undefined : MOVING_TIME, beyond())
       held = reach(scale, view)
       for (const shelf of shelves) place(shelf)
       if (pending) filling ||= requestAnimationFrame(fill)
@@ -156,43 +155,27 @@
       if (level !== tiles.wanted || reach(level, viewNow()) !== held) filling ||= requestAnimationFrame(fill)
     })
   })
-  let wet: LiveTiles | null = null
-  let wetAt = ''
+  let writing = false
   $effect(() => {
     const one = live
-    const into = above
-    const at = `${zero.x} ${zero.y} ${camera.scale} ${ratio} ${repaints.now}`
-    if (!one || !into || !paints()) {
-      if (!wet?.drawing) return
-      untrack(() => rasterise(levelNow()))
-      wet.clear()
+    if (!paints() || (!one && !writing)) return
+    writing = one !== null
+    if (one) {
+      tiles.write(one)
       return
     }
-    if (wet && wetAt !== at) {
-      wet.remove()
-      wet = null
-    }
-    wetAt = at
-    if (!wet) {
-      const scale = camera.scale * ratio
-      const shelf = new TileShelf(into, ratio, scale)
-      place(shelf)
-      wet = new LiveTiles(shelf, scale)
-    }
-    wet.draw(one, palette)
+    untrack(() => tiles.lift(ink))
+    rasterise(levelNow())
   })
   $effect(() => () => {
     resting()
     cancelAnimationFrame(filling)
     edited.cancel()
     tiles.remove()
-    wet?.remove()
   })
 </script>
 
-<div class="ink settled" class:turned bind:this={below} aria-hidden="true"></div>
-
-<div class="ink live" class:turned bind:this={above} aria-hidden="true"></div>
+<div class="ink" class:turned bind:this={holder} aria-hidden="true"></div>
 
 <style>
   .ink {

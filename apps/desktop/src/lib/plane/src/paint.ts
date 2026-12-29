@@ -106,8 +106,14 @@ function batched(
   const rank = ({ stroke }: { stroke: InkStroke }) => order.get(inkKind(stroke)) ?? order.size
   return [...batches.values()].sort((one, other) => rank(one) - rank(other))
 }
-export function fillInk(ctx: Paintable, strokes: Iterable<InkStroke>, palette: Palette, order: Order) {
-  const batches = batched(strokes, order, inkKind, (path, stroke) => path.addPath(pathOf(stroke)))
+export function fillInk(
+  ctx: Paintable,
+  strokes: Iterable<InkStroke>,
+  palette: Palette,
+  order: Order,
+  shape: (stroke: InkStroke) => Path2D = pathOf,
+) {
+  const batches = batched(strokes, order, inkKind, (path, stroke) => path.addPath(shape(stroke)))
   for (const { stroke, path } of batches) paintLive(ctx, stroke, path, palette)
 }
 function sketch(path: Path2D, stroke: InkStroke, step: number) {

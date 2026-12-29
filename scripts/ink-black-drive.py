@@ -96,10 +96,10 @@ class Drive:
         print(
             f"{label}: backing "
             + json.dumps(self.app.eval(
-                "(() => { const live = [...document.querySelectorAll('canvas.ink.live')].find((one) => one.getClientRects().length)?.getContext('2d')?.getContextAttributes?.() ?? null;"
+                "(() => { const ink = [...document.querySelectorAll('.ink > .level > canvas')].find((one) => one.getClientRects().length)?.getContext('2d')?.getContextAttributes?.() ?? null;"
                 " const gl = document.createElement('canvas').getContext('webgl');"
                 " const info = gl?.getExtension('WEBGL_debug_renderer_info');"
-                " return { live, renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null } })()"
+                " return { ink, renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null } })()"
             )),
             flush=True,
         )

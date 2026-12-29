@@ -31,10 +31,10 @@ vi.mock('../../plane/src/api', async (original) => {
   const paint = await original<typeof import('../../plane/src/api')>()
   return {
     fillInk: (...args: Parameters<typeof paint.fillInk>) => {
-      const [ctx, strokes, palette, order] = args
+      const [ctx, strokes, palette, order, shape] = args
       filling.strokes = [...strokes]
       filling.sum += filling.strokes.length
-      paint.fillInk(ctx, filling.strokes, palette, order)
+      paint.fillInk(ctx, filling.strokes, palette, order, shape)
     },
   }
 })
@@ -339,12 +339,84 @@ describe('ink arriving', () => {
     const { tiles, made } = painted(strokes, at)
     const more = [...strokes, ...[0, 1, 2, 3, 4].map((one) => drawn(`new${one}`, 800 + one * 45, 600 + one * 30))]
     ticking(tick, () => {
-      settle(() => {
-        const owed = tiles.paint(more, at, {})
-        check(made, more, at)
-        return owed
-      }, 100)
+      settle(() => tiles.paint(more, at, {}), 100)
+      check(made, more, at)
     })
+  })
+})
+describe('the stroke being written', () => {
+  const long = line('wet', 40, (step) => ({ x: 700 + step * 12, y: 660 }))
+  const upTo = (count: number): InkStroke => ({ ...long, points: long.points.slice(0, count) })
+  const at = view(1000, 600)
+  test.each(['pen', 'highlighter'] as const)(
+    'of a %s shows at once, is the same when it lands, and costs what it crosses',
+    (tool) => {
+      const strokes = plane(400, 20)
+      const { tiles, made } = painted(strokes, at)
+      for (let count = 1; count <= 40; count++) {
+        const before = strokesFilled()
+        tiles.write({ ...upTo(count), tool })
+        expect(strokesFilled() - before).toBeLessThan(12)
+        if (count % 5 === 0) check(made, [...strokes, { ...upTo(count), tool }], at)
+      }
+      check(made, [...strokes, { ...long, tool }], at)
+    },
+  )
+  test.each(['the lift', 'the paint'])(
+    'lands where it is and nothing is painted again, when %s is heard first',
+    (first) => {
+      const strokes = plane(400, 20)
+      const { tiles, made, paint } = painted(strokes, at)
+      tiles.write(long)
+      const marks = () => sum(made.map((one) => one.marks.length))
+      const before = marks()
+      const landed = [...strokes, { ...long }]
+      if (first === 'the paint') paint(landed)
+      tiles.lift(landed)
+      paint(landed)
+      expect(marks()).toBe(before)
+      check(made, landed, at)
+      paint(strokes)
+      check(made, strokes, at, [long])
+    },
+  )
+  test('that is broken off, or lands as another shape, leaves nothing behind', () => {
+    const strokes = plane(400, 20)
+    const { tiles, made, paint } = painted(strokes, at)
+    tiles.write(long)
+    tiles.lift(strokes)
+    paint(strokes)
+    check(made, strokes, at, [long])
+    tiles.write(long)
+    const shaped = [...strokes, drawn('shape', 700, 400)]
+    tiles.lift(shaped)
+    paint(shaped)
+    check(made, shaped, at, [long])
+    tiles.write(long)
+    tiles.lift(strokes)
+    paint(strokes)
+    check(made, strokes, at, [long])
+  })
+  test('shows on plane without any ink, and beyond what was painted, where the ink around it comes after', () => {
+    const { tiles, made } = painted([], at)
+    tiles.write(long)
+    check(made, [long], at)
+    const strokes = plane(400, 20)
+    const other = painted(strokes, view(5000, 5000))
+    other.tiles.write(long)
+    other.paint(strokes, at)
+    check(other.made, [...strokes, long], at)
+  })
+  test('shows on the picture in sight and on the one being prepared while a zoom is still being painted', () => {
+    const strokes = plane(3_000)
+    const closer = view(6000, 6000, 0.08)
+    const { tiles, shelves, paint } = painted(strokes, whole)
+    tiles.paint(strokes, closer, {})
+    const wide = line('wet', 40, (step) => ({ x: 5000 + step * 50, y: 6000 }))
+    tiles.write(wide)
+    check(shelves[0]?.made ?? [], [...strokes, wide], whole)
+    paint(strokes, closer)
+    check(shelves[1]?.made ?? [], [...strokes, wide], closer)
   })
 })
 describe('moving over a plane already painted', () => {

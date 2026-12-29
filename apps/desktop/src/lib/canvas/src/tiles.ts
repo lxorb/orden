@@ -12,7 +12,9 @@ import {
   keyOf,
   outlined,
   outlinePicked,
+  overlaps,
   PICKED_REACH,
+  type Point,
   type Paintable,
   type Palette,
   pathOf,
@@ -22,6 +24,7 @@ import {
   type View,
   wipe,
 } from '../../plane/src/api'
+import { LiveInk } from './live-ink'
 
 export const TILE = 512
 export const BLEED = 1
@@ -53,10 +56,11 @@ interface Tile extends Spot {
   surface: Surface | null
   stale: boolean
   patches: Box[]
-  adds: InkStroke[]
   used: number
 }
 const NONE: ReadonlySet<string> = new Set()
+const NOTHING: Point = { x: 0, y: 0 }
+const ROOM = 2
 const WHOLE: Box = { x: 0, y: 0, width: SIDE, height: SIDE }
 const ACROSS = 4
 const PIECES = Array.from({ length: ACROSS * ACROSS }, (_, at) => {
@@ -67,7 +71,7 @@ const PIECES = Array.from({ length: ACROSS * ACROSS }, (_, at) => {
   const [across, down] = [at % ACROSS, Math.floor(at / ACROSS)]
   return rectBetween(corner(across, down), corner(across + 1, down + 1))
 })
-export function patchOn({ across, down }: Spot, scale: number, box: Box, room = 1): Box | null {
+function patchOn({ across, down }: Spot, scale: number, box: Box, room = 1): Box | null {
   const [x, y] = [across * TILE - BLEED, down * TILE - BLEED]
   const left = Math.max(0, Math.floor(box.x * scale - x) - room)
   const top = Math.max(0, Math.floor(box.y * scale - y) - room)
@@ -75,7 +79,18 @@ export function patchOn({ across, down }: Spot, scale: number, box: Box, room = 
   const height = Math.min(SIDE, Math.ceil((box.y + box.height) * scale - y) + room) - top
   return width > 0 && height > 0 ? { x: left, y: top, width, height } : null
 }
-export class Surfaces {
+const onPlane = ({ across, down }: Spot, scale: number, patch: Box): Box => ({
+  x: (across * TILE + patch.x - BLEED - 1) / scale,
+  y: (down * TILE + patch.y - BLEED - 1) / scale,
+  width: (patch.width + 2) / scale,
+  height: (patch.height + 2) / scale,
+})
+const holds = (outer: Box, inner: Box): boolean =>
+  outer.x <= inner.x &&
+  outer.y <= inner.y &&
+  outer.x + outer.width >= inner.x + inner.width &&
+  outer.y + outer.height >= inner.y + inner.height
+class Surfaces {
   readonly #spare: Surface[] = []
   constructor(readonly shelf: Shelf) {}
   take({ across, down }: Spot): Surface | null {
@@ -137,6 +152,7 @@ export class InkTiles {
   #order = firstSeen([])
   #palette: Palette = {}
   #picked = NONE
+  readonly #live = new LiveInk()
   #shown: Level | null = null
   #next: Level | null = null
   #repaints = 0
@@ -156,6 +172,7 @@ export class InkTiles {
     picked = NONE,
     scale = view.camera.scale * view.ratio,
     budget = FRAME_TIME,
+    beyond: Point = NOTHING,
   ): boolean {
     this.#repaints++
     const level = this.#at(scale, view.ratio)
@@ -165,11 +182,29 @@ export class InkTiles {
     if (picked !== this.#picked) this.#pick(picked)
     const filed = this.#index.file(FILLED_A_FRAME / FILE_WEIGHT)
     if (this.#index.waiting) return true
-    const wanted = wantedBy(view, level.scale)
+    const wanted = wantedBy(view, level.scale, beyond)
     const pending = this.#fill(level, wanted, budget, filed * FILE_WEIGHT)
-    if (level === this.#next) this.#swap(level, wanted, view)
+    if (level === this.#next) this.#swap(level, view)
     this.#letGo(level, wanted)
     return pending
+  }
+  write(stroke: InkStroke) {
+    const changed = this.#live.follow(stroke)
+    if (!changed) return
+    for (const level of this.#levels()) {
+      cellsUnder(grown(changed, (ROOM + BLEED) / level.scale), TILE / level.scale).each((across, down) => {
+        const patch = patchOn({ across, down }, level.scale, changed, ROOM)
+        if (!patch) return
+        const tile = level.tile({ across, down }) ?? this.#begun(level, { across, down })
+        this.#repair(level, tile, patch, this.#members(level, tile, patch))
+      })
+    }
+  }
+  lift(strokes: readonly InkStroke[]) {
+    if (strokes !== this.#strokes) this.#follow(strokes)
+    const { stroke } = this.#live
+    const box = this.#live.follow(null)
+    if (box && !(stroke && strokes.includes(stroke))) this.#owe(box)
   }
   remove() {
     for (const level of this.#levels()) level.shelf.remove()
@@ -193,8 +228,13 @@ export class InkTiles {
     else this.#shown = made
     return made
   }
-  #swap(level: Level, wanted: readonly Spot[], view: View) {
-    if (wanted.some((spot) => owes(level.tile(spot)))) {
+  #begun(level: Level, { across, down }: Spot): Tile {
+    const tile = { across, down, surface: null, used: this.#repaints, stale: false, patches: [...PIECES] }
+    level.tiles.set(keyOf(across, down), tile)
+    return tile
+  }
+  #swap(level: Level, view: View) {
+    if (wantedBy(view, level.scale).some((spot) => owes(level.tile(spot)))) {
       if (this.#shown) this.#mend(this.#shown, wantedBy(view, this.#shown.scale))
       return
     }
@@ -209,29 +249,26 @@ export class InkTiles {
       if (!tile) continue
       for (const patch of tile.patches) this.#repair(level, tile, patch, this.#members(level, tile, patch))
       tile.patches = []
-      tile.adds = []
     }
   }
-  #members(level: Level, { across, down }: Spot, patch: Box): readonly InkStroke[] {
-    const { scale, line } = level
-    const box = {
-      x: (across * TILE + patch.x - BLEED - 1) / scale,
-      y: (down * TILE + patch.y - BLEED - 1) / scale,
-      width: (patch.width + 2) / scale,
-      height: (patch.height + 2) / scale,
-    }
-    return this.#index.near(this.#strokes, this.#picked.size ? grown(box, line * PICKED_REACH) : box)
+  #members({ scale, line }: Level, tile: Spot, patch: Box): readonly InkStroke[] {
+    const box = onPlane(tile, scale, patch)
+    const near = this.#index.near(this.#strokes, this.#picked.size ? grown(box, line * PICKED_REACH) : box)
+    const { stroke, box: written } = this.#live
+    return stroke && written && overlaps(written, box) && !near.includes(stroke) ? [...near, stroke] : near
   }
-  #mark(stroke: InkStroke, adds: boolean, ringed = this.#picked.has(stroke.id)) {
+  #mark(stroke: InkStroke, ringed = this.#picked.has(stroke.id)) {
+    this.#owe(strokeBox(stroke), ringed ? PICKED_REACH : 0)
+  }
+  #owe(changed: Box, ring = 0) {
     for (const level of this.#levels()) {
-      const box = ringed ? grown(strokeBox(stroke), level.line * PICKED_REACH) : strokeBox(stroke)
+      const box = grown(changed, level.line * ring)
       for (const tile of level.under(box)) {
         const patch = patchOn(tile, level.scale, box)
         if (!patch) continue
-        tile.patches.push(patch)
+        tile.patches = [...tile.patches.filter((one) => !holds(patch, one)), patch]
         const whole = tile.patches.length > MOST_PATCHES && bounds(tile.patches)
         if (whole) tile.patches = [whole]
-        if (adds) tile.adds.push(stroke)
       }
     }
   }
@@ -240,7 +277,7 @@ export class InkTiles {
     this.#picked = picked
     if (!was.size && !picked.size) return
     for (const stroke of this.#strokes) {
-      if (was.has(stroke.id) !== picked.has(stroke.id)) this.#mark(stroke, false, true)
+      if (was.has(stroke.id) !== picked.has(stroke.id)) this.#mark(stroke, true)
     }
   }
   #follow(strokes: readonly InkStroke[]) {
@@ -250,15 +287,17 @@ export class InkTiles {
     if (!sameOrder(this.#order, order)) this.#stale()
     this.#order = order
     if (!this.#levels().some((level) => level.tiles.size)) return
-    for (const stroke of gone) this.#mark(stroke, false)
-    for (const stroke of added) this.#mark(stroke, true)
+    for (const stroke of [...gone, ...added]) {
+      if (this.#live.goesOnIn(stroke)) this.write(stroke)
+      else this.#mark(stroke)
+    }
   }
   #fill(level: Level, wanted: readonly Spot[], budget: number, spent: number): boolean {
     const started = performance.now()
     const affords = (cost: number) => !spent || (spent + cost <= FILLED_A_FRAME && performance.now() - started < budget)
     const painted = (tile: Tile, patch: Box, members: readonly InkStroke[]): boolean => {
       for (const stroke of members) {
-        if (outlined(stroke)) continue
+        if (stroke === this.#live.stroke || outlined(stroke)) continue
         if (!affords(OUTLINE_WEIGHT)) return false
         pathOf(stroke)
         spent += OUTLINE_WEIGHT
@@ -274,30 +313,27 @@ export class InkTiles {
       if (tile?.patches.length) {
         const left = tile.patches.findIndex((patch) => !painted(tile, patch, this.#members(level, tile, patch)))
         tile.patches = left < 0 ? [] : tile.patches.slice(left)
-        if (left < 0) tile.adds = []
       } else if (!tile || tile.stale) {
         const members = this.#members(level, spot, WHOLE)
         const crowded = members.length > FILLED_A_FRAME / 2
-        const begun = { ...spot, surface: tile?.surface ?? null, used: this.#repaints, stale: false, adds: [] }
+        const begun = { ...spot, surface: tile?.surface ?? null, used: this.#repaints, stale: false }
         const made: Tile = { ...begun, patches: crowded ? [...PIECES] : [] }
         if (crowded || painted(made, WHOLE, members)) level.tiles.set(keyOf(spot.across, spot.down), made)
       }
     }
-    for (const spot of wanted) {
-      const tile = level.tile(spot)
-      if (tile?.adds.length) this.#layOver(level, tile)
-    }
     return wanted.some((spot) => owes(level.tile(spot)))
   }
-  #ink(ctx: Paintable, level: Level, tile: Tile, patches: readonly Box[], members: readonly InkStroke[]) {
-    const { scale, line } = level
+  #ink(ctx: Paintable, { scale, line }: Level, tile: Tile, patch: Box, members: readonly InkStroke[]) {
+    const box = onPlane(tile, scale, patch)
     ctx.save()
     ctx.beginPath()
-    for (const { x, y, width, height } of patches) ctx.rect(x, y, width, height)
+    ctx.rect(patch.x, patch.y, patch.width, patch.height)
     ctx.clip()
     ctx.setTransform(scale, 0, 0, scale, BLEED - tile.across * TILE, BLEED - tile.down * TILE)
     outlinePicked(ctx, members, this.#picked, line, this.#palette)
-    fillInk(ctx, members, this.#palette, this.#order)
+    fillInk(ctx, members, this.#palette, this.#order, (stroke) =>
+      stroke === this.#live.stroke ? this.#live.over(box) : pathOf(stroke),
+    )
     ctx.restore()
     plain(ctx)
   }
@@ -310,12 +346,7 @@ export class InkTiles {
     if (!ctx) return
     plain(ctx)
     ctx.clearRect(patch.x, patch.y, patch.width, patch.height)
-    if (members.length) this.#ink(ctx, level, tile, [patch], members)
-  }
-  #layOver(level: Level, tile: Tile) {
-    const ctx = level.paints(tile)
-    if (ctx) this.#ink(ctx, level, tile, tile.patches, tile.adds)
-    tile.adds = []
+    if (members.length) this.#ink(ctx, level, tile, patch, members)
   }
   #letGo(level: Level, wanted: readonly Spot[]) {
     for (const spot of wanted) {
@@ -333,8 +364,8 @@ export class InkTiles {
     }
   }
 }
-export function wantedBy(view: View, scale: number): Spot[] {
-  const box = seen(view)
+export function wantedBy(view: View, scale: number, beyond: Point = NOTHING): Spot[] {
+  const box = seen({ ...view, width: view.width + 2 * beyond.x, height: view.height + 2 * beyond.y })
   const left = Math.floor((box.x * scale) / TILE)
   const right = Math.ceil(((box.x + box.width) * scale) / TILE) - 1
   const top = Math.floor((box.y * scale) / TILE)
