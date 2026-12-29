@@ -156,7 +156,6 @@ export interface Engine {
   send(thread: Thread, message: Draft, on: (event: EngineEvent) => void, signal: AbortSignal): Promise<void>
   steer(thread: Thread, text: string): Promise<boolean>
   compact(thread: Thread, focus: string | undefined, signal: AbortSignal): Promise<Compacted>
-  rewound?(thread: Thread): void
   release?(thread: Thread): void
 }
 /** @public */
