@@ -148,22 +148,25 @@ class Blocks {
     const out: Block[] = []
     let raw = ''
     let text = ''
+    let blank = true
     const close = () => {
       const said = text.replace(/\n$/, '')
-      if (raw.trim()) out.push({ type, raw, from: start, text: said, tokens: this.inline(said) })
+      if (!blank) out.push({ type, raw, from: start, text: said, tokens: this.inline(said) })
       raw = ''
       text = ''
+      blank = true
     }
     let at = from
     let start = from
     for (const line of words.split(/(?<=\n)/)) {
       const mark = this.nameAt(at)
       const here = at
-      if (!raw.trim()) start = here
+      if (blank) start = here
       at = this.src.indexOf('\n', at) + 1
       const own = ownLine(line, this.reading.toc === true)
       if (!own) {
         raw += line
+        blank &&= !line.trim()
         text += mark ? line.replace(/\n?$/, (end) => mark + end) : line
         continue
       }

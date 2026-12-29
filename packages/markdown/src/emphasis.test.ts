@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { linearly, spent } from '../../../scripts/growth'
+import { linearly } from '../../../scripts/growth'
 import { renderMarkdown } from './index'
 
 describe('emphasis nothing closes', () => {
@@ -49,20 +49,9 @@ describe('emphasis that closes, again and again', () => {
     expect(kept).toBeLessThan(100)
   })
 })
-describe('a long paragraph rendered again', () => {
-  test('takes about as long as the first time, not a look through all of it at each emphasis', () => {
-    const lines = Array.from({ length: 20_000 }, (_, at) => `foo ${at} some *word* here\n`).join('')
-    const timed = (text: string) => spent(() => renderMarkdown(text))
-    let first = Infinity
-    let again = Infinity
-    for (let round = 0; round < 4; round++) {
-      const text = `${round} ${lines}`
-      first = Math.min(first, timed(text))
-      again = Math.min(again, timed(text.split('').join('')))
-    }
-    expect(again).toBeLessThan(first * 2)
-  }, 60_000)
-})
+test('a paragraph of thousands of lines renders in linear time', () => {
+  linearly((n) => renderMarkdown('some *word* here\n'.repeat(n)), 40_000)
+}, 60_000)
 test('emphasis that closes: reads as marked reads it', () => {
   expect(renderMarkdown('*a* **b** ***c*** _d_ __e__')).toBe(
     '<p><em>a</em> <strong>b</strong> <em><strong>c</strong></em> <em>d</em> <strong>e</strong></p>\n',
