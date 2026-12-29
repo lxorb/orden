@@ -692,9 +692,7 @@ export class SpaceState {
           if (going.has(one.id) || one.parent === null || !going.has(one.parent) || one.seq === null) continue
           going.add(one.id)
           more = true
-          if (one.deleted) continue
-          this.put(one, { deleted: true })
-          this.unsure.add(one.id)
+          this.guessed(one, true)
         }
       }
     } else if (op.t === 'meta') {
@@ -702,16 +700,22 @@ export class SpaceState {
     } else if ('parent' in result) {
       this.heardPos(op.id, positionAfter(op, this.positions.get(op.id), entry.parent, result.parent))
       this.put(entry, { parent: result.parent, name: result.name, deleted: false })
+      this.unsure.delete(entry.id)
       const passed = new Set<string>()
       for (let at = result.parent; at !== null && !passed.has(at);) {
         passed.add(at)
         const folder = this.entries.get(at)
         if (!folder) break
-        if (folder.deleted && folder.seq !== null) this.put(folder, { deleted: false })
+        if (folder.seq !== null) this.guessed(folder, false)
         at = folder.parent
       }
     }
     this.put(entry, { seq: entry.seq ?? 0 })
+  }
+  private guessed(entry: EntryRow, deleted: boolean): void {
+    if (entry.deleted === deleted) return
+    this.put(entry, { deleted })
+    if (!this.unsure.delete(entry.id)) this.unsure.add(entry.id)
   }
 }
 function positionAfter(op: Op, had: string | undefined, before: string | null, after: string | null) {

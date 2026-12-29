@@ -560,6 +560,42 @@ describe('a folder deleted here after another device moved a folder out of it, u
     },
   )
 })
+test.each([false, true])(
+  'a folder deleted elsewhere stays deleted when something is restored here in a folder that a third device moved out of it, with the feed read from its start: %s (lxorb/orden-issues#3203)',
+  async (whole) => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const feed = { on: true }
+    const here = await freshDevice(account, 'here', {}, (route) => (route === 'feed' && !feed.on ? null : undefined))
+    const [there, third] = [await freshDevice(account, 'there'), await freshDevice(account, 'third')]
+    for (const one of [here, there, third]) expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+    await passes(here, there, third)
+    for (const folder of ['Work', 'Work/Old', 'Work/Old/Sub']) {
+      await here.disk.mkdir(full(here, folder))
+      await here.engine.created(full(here, folder), true)
+    }
+    await move(here, 'Plan.md', 'Work/Old/Sub/Plan.md')
+    await passes(here, there, third)
+    const restore = await bin(here, 'Work/Old/Sub')
+    await passes(here, there)
+    await bin(there, 'Work')
+    await passes(there, here)
+    await move(third, 'Work/Old', 'Old')
+    await passes(third)
+    await restore('Work/Old/Sub 2')
+    feed.on = false
+    await here.engine.pass('sim')
+    feed.on = true
+    if (whole) here.engine.core.filesHeard.delete('sim')
+    await passes(here, there, third)
+    const names = (await account.view()).entries.map((one) => one.name).sort()
+    expect(names).toEqual(['Ideas.md', 'Old', 'Plan.md', 'Sub'])
+    for (const one of [here, there, third]) {
+      const live = [...one.space().shown().entries.values()].filter((entry) => !entry.deleted)
+      expect(live.map((entry) => entry.name).sort()).toEqual(names)
+      expect(one.disk.folders.has(full(one, 'Work'))).toBe(false)
+    }
+  },
+)
 describe('a link or note made on two devices with the same words, binned, put back and renamed before its first pass (lxorb/orden-issues#2112, lxorb/orden-issues#2113)', () => {
   const cases = [
     ['Site.url', 'Later.url', 'Ideas.md'],

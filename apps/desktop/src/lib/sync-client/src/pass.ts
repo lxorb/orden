@@ -389,7 +389,6 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
       const item =
         read.owns && said.kind === 'url' && !said.deleted && said.own !== true ? { ...said, deleted: true } : said
       heard?.(item)
-      space.unsure.delete(item.id)
       core.by.set(item.id, item.by)
       const had = space.entries.get(item.id)
       if (had && had.seq !== null && had.seq >= item.seq) {
@@ -399,6 +398,7 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
         continue
       }
       const { id, kind, parent, name, deleted, seq, size, at } = item
+      space.unsure.delete(id)
       const heardNow = {
         ...{ kind, parent, name, deleted, seq },
         ...(kind === 'file' ? { file_key: item.hash || null } : {}),
@@ -434,7 +434,7 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
 function sure(space: SpaceState): void {
   for (const id of space.unsure) {
     const entry = space.entries.get(id)
-    if (entry?.deleted) space.put(entry, { deleted: false })
+    if (entry) space.put(entry, { deleted: !entry.deleted })
   }
   space.unsure.clear()
 }
