@@ -97,6 +97,7 @@ class Lab {
   }
   Page* Adopt(Page* opener);
   void Born(const std::string& id, CefRefPtr<CefBrowser> browser);
+  void Embed(const std::string& id);
   void Died(CefRefPtr<CefBrowser> browser);
 
   void Tell(Ui* ui, Dict message);
@@ -628,8 +629,14 @@ void Lab::Born(const std::string& id, CefRefPtr<CefBrowser> browser) {
     return;
   }
   page->browser = browser;
+  // Not now: the hidden window is still taking the page in, and would keep it.
+  CefPostTask(TID_UI, base::BindOnce([](const std::string& id) { lab->Embed(id); }, id));
+}
+
+void Lab::Embed(const std::string& id) {
+  auto* page = Find(id);
   char content[33];
-  if (!cef_surface_embed_id(browser->GetIdentifier(), content)) {
+  if (!page || !page->browser || !cef_surface_embed_id(page->browser->GetIdentifier(), content)) {
     return;
   }
   auto message = Make();
