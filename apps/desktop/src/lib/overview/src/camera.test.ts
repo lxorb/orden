@@ -31,14 +31,20 @@ test('what is looked at is centred and fills the room, never drawn larger than i
 })
 test('what would get too small is looked at in part, from edge to edge, with the window in front in view', () => {
   const room = { x: 20, y: 50, w: 350, h: 700 }
-  const long = { x: 0, y: 0, w: 350, h: 3000 }
-  const at = (y: number) => {
-    const camera = lookingAt(long, room, 0.9, { x: 0, y, w: 100, h: 80 })
-    return { all: boxOnScreen(camera, long), front: boxOnScreen(camera, { x: 0, y, w: 100, h: 80 }) }
-  }
-  for (const y of [0, 1400, 2920]) {
-    const { all, front } = at(y)
+  const long = { x: 0, y: 0, w: 900, h: 3000 }
+  for (const [x, y] of [
+    [0, 0],
+    [350, 1400],
+    [800, 2920],
+  ] as const) {
+    const first = { x, y, w: 100, h: 80 }
+    const camera = lookingAt(long, room, 0.9, first)
+    const [all, front] = [boxOnScreen(camera, long), boxOnScreen(camera, first)]
     expect(all.h).toBeCloseTo(2700)
+    expect(front.x).toBeGreaterThanOrEqual(room.x - 0.01)
+    expect(front.x + front.w).toBeLessThanOrEqual(room.x + room.w + 0.01)
+    expect(all.x).toBeLessThanOrEqual(room.x + 0.01)
+    expect(all.x + all.w).toBeGreaterThanOrEqual(room.x + room.w - 0.01)
     expect(front.y).toBeGreaterThanOrEqual(room.y - 0.01)
     expect(front.y + front.h).toBeLessThanOrEqual(room.y + room.h + 0.01)
     expect(all.y).toBeLessThanOrEqual(room.y + 0.01)

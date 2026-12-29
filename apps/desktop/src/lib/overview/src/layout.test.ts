@@ -67,7 +67,7 @@ test('on a narrow screen two windows lie side by side, wider than tall, and use 
   }
   expect(windowOf({ w: 400, h: 860 }, 1280)).toEqual({ w: 400, h: 860 })
 })
-test('with many tabs the page gets longer and no window gets smaller, until they fit the screen', () => {
+test('with many tabs the page gets longer and no window is laid smaller, until they fit the screen', () => {
   const ids = (count: number) => Array.from({ length: count }, (_, i) => `${i}`)
   const page = (count: number, screen: { w: number; h: number }) => {
     const size = windowOf({ w: screen.w, h: screen.h }, screen.w)

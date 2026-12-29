@@ -1,4 +1,4 @@
-import { type Box, least, most } from './layout'
+import { around, type Box, least, most } from './layout'
 import { at, boundsOf, boxOutline, joined, middleOf, moved, N, type Outline, outlined, TAU, WAYS } from './outline'
 
 export const PAD = 16
@@ -36,7 +36,11 @@ const roundOf = (box: Box): Outline => {
   return outlined((x, y) => cx * x + cy * y + (Math.abs(a * x) ** DUAL + Math.abs(b * y) ** DUAL) ** (1 / DUAL))
 }
 export function restingOf(boxes: readonly Box[]): Outline {
-  const round = joined(boxes.map(roundOf))
+  const all = around(boxes) ?? { x: 0, y: 0, w: 0, h: 0 }
+  const share = Math.max(0, 1 - all.w / Math.max(all.h, 1))
+  const lifts = boxes.map(({ y, h }) => (y + h / 2 - all.y - all.h / 2) * share)
+  const long = most(lifts.map(Math.abs))
+  const round = joined(boxes.map((box, i) => roundOf({ ...box, y: box.y - (lifts[i] ?? 0) })))
   const { x, y } = middleOf(round)
   const own = moved(round, -x, -y)
   const soft = outlined((_x, _y, i) => {
@@ -44,12 +48,8 @@ export function restingOf(boxes: readonly Box[]): Outline {
     for (let k = -SOFT; k <= SOFT; k++) sum += at(own, i + k) * (SOFTNESS[k + SOFT] ?? 0)
     return sum / SOFT_SUM
   })
-  const short = Math.max(0, most(WAYS.map((_, i) => at(own, i) - at(soft, i))))
-  return moved(
-    soft.map((one) => one + short),
-    x,
-    y,
-  )
+  const lacking = Math.max(0, most(WAYS.map((_, i) => at(own, i) - at(soft, i))))
+  return outlined((wx, wy, i) => at(soft, i) + lacking + Math.abs(wy) * long + x * wx + y * wy)
 }
 export function outlineOf(boxes: readonly Box[], above = 0, wide = 0): Outline {
   const bubble = restingOf(boxes)

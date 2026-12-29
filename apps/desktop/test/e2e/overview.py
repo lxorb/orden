@@ -331,11 +331,10 @@ def windows_and_spaces_on_the_canvas(page: Page) -> None:
     )
 @DRIVE.part(viewport={"width": 390, "height": 844}, has_touch=True)
 def a_finger_moves_the_overview_of_a_phone(page: Page) -> None:
-    page.evaluate(f"() => {{ for (let n = 0; n < 16; n++) {WS}.openBlank(`Sheet ${{n}}`, `# Sheet ${{n}}`) }}")
+    more = f"() => {{ for (let n = 0; n < 16; n++) {WS}.openBlank(`Sheet ${{n}}`, `# Sheet ${{n}}`) }}"
+    page.evaluate(more)
     shown(page)
     one, two = place(page, window("Sheet 9")), place(page, window("Sheet 8"))
-    wide = page.locator(window("Sheet 9")).bounding_box()
-    DRIVE.check(bool(wide) and wide["width"] > 85, f"with many tabs a window on a phone is {wide} small")
     ck.fingers(page, (one, (one[0], one[1] - 150)))
     DRIVE.check(page.evaluate(f"() => {OPEN}"), "a finger moved over the overview opened a tab")
     went = [place(page, window(name))[1] - was[1] for name, was in (("Sheet 9", one), ("Sheet 8", two))]
@@ -349,4 +348,10 @@ def a_finger_moves_the_overview_of_a_phone(page: Page) -> None:
     held = place(page, window("Sheet 9"))[1] - one[1]
     ck.touch(page, "touchEnd")
     DRIVE.check(held > 40, f"a window under a held finger did not come along: {held}")
+    shown(page, False)
+    page.evaluate(more)
+    shown(page)
+    place(page, window("Sheet 9"))
+    wide = page.evaluate("() => document.querySelector('.canvas .window').getBoundingClientRect().width")
+    DRIVE.check(wide > 95, f"with many tabs, one of them moved by hand, a window on a phone is {wide} px wide")
 raise SystemExit(DRIVE.play("the overview opens over anything, and what is moved in it is never lost"))

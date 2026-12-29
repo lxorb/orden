@@ -39,6 +39,7 @@
     around,
     type Box,
     lay,
+    most,
     pageFor,
     paneSizes,
     type Point,
@@ -80,7 +81,7 @@
   const roomAt = ({ x, y }: Point): Box => ({ x, y, w: screenRoom.w, h: page.h })
   const ORIGIN = { x: 0, y: 0 }
   const spaceKey = $derived(workspace.activeSpaceId ?? 'global')
-  const placeOf = (key: string): Box => places.at(key) ?? places.at(spaceKey) ?? roomAt(ORIGIN)
+  const placeOf = (key: string): Box => roomAt(places.at(key) ?? places.at(spaceKey) ?? ORIGIN)
 
   let camera = $state.raw<Camera>({ x: 0, y: 0, zoom: 1 })
   const NOBODY: readonly string[] = []
@@ -212,7 +213,16 @@
   )
   const scale = $derived(page.scale)
   const SMALLEST_SEEN = 96
-  const smallest = $derived(SMALLEST_SEEN / Math.max(page.window, 1))
+  const tidied = $derived.by(() => {
+    const room = roomAt(ORIGIN)
+    return new Map(frames.map(({ key, frame }) => [key, outlineFor(key, lay(frame, room, laying, scale), room)]))
+  })
+  const smallest = $derived(
+    Math.min(
+      SMALLEST_SEEN / Math.max(page.window, 1),
+      screenRoom.w / most([...tidied.values()].map((one) => boundsOf(one).w)),
+    ),
+  )
   const grids = $derived(
     frames.map(({ key, frame }) => ({ key, frame, slots: lay(frame, placeOf(key), laying, scale) })),
   )
@@ -311,13 +321,9 @@
       : [],
   )
 
-  function outlineAlone(key: string): Outline | null {
-    const frame = frameOf(key)
-    return frame && outlineFor(key, lay(frame, roomAt(ORIGIN), laying, scale), roomAt(ORIGIN))
-  }
   function placeNew(keys: readonly string[]) {
     const fresh = keys.flatMap((key) => {
-      const outline = places.at(key) ? null : outlineAlone(key)
+      const outline = places.at(key) ? null : tidied.get(key)
       return outline ? [{ key, outline }] : []
     })
     if (!fresh.length) return
@@ -334,7 +340,7 @@
     const boxes = [...keys]
       .sort((a, b) => rank(a) - rank(b))
       .flatMap((key) => {
-        const outline = outlineAlone(key)
+        const outline = tidied.get(key)
         return outline ? [{ key, ...boundsOf(outline) }] : []
       })
     const spots = inRows(boxes, CELLS_APART, screenRoom, smallest)
@@ -343,8 +349,9 @@
     )
   }
   function arrange(keys: readonly string[]) {
-    if (places.byHand) placeNew(keys)
-    else places.tidy(sortedPlaces(keys))
+    if (!places.byHand) return places.tidy(sortedPlaces(keys))
+    placeNew(keys)
+    partSpaces(spaceKey)
   }
   function tidy() {
     places.tidy(sortedPlaces(shownKeys))
@@ -372,7 +379,6 @@
     untrack(() => {
       const before = shown ? places.at(spaceKey) : null
       if (shown || places.byHand) arrange(keys)
-      if (places.byHand) partSpaces(spaceKey)
       const after = places.at(spaceKey)
       if (before && after) {
         const [dx, dy] = [before.x - after.x, before.y - after.y]

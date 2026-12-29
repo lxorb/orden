@@ -93,6 +93,17 @@ test('wherever its windows lie it holds every one of them, hugs them, and is rou
     expect(crownOf(one?.points ?? []).y).toBeLessThan(top - CLEAR / 2)
   }
 })
+test('round a long list it holds every window and is hardly wider than round a short one', () => {
+  const list = (rows: number) =>
+    Array.from({ length: rows * 2 }, (_, i) => box((i % 2) * 440, (i >> 1) * 450, 400, 400))
+  const wide = (rows: number) => {
+    const poly = bubblesOf([list(rows)]).flatMap(walked)
+    expect(encloses(poly, list(rows), CLEAR / 2)).toBe(true)
+    expect(tightest(poly)).toBeGreaterThan(40)
+    return most(poly.map(([x]) => x)) - least(poly.map(([x]) => x))
+  }
+  for (const rows of [7, 50]) expect(wide(rows)).toBeLessThan(1.1 * wide(2))
+})
 test('round rows of windows it has no long straight edge', () => {
   const row = (count: number, y: number, x = 0) =>
     Array.from({ length: count }, (_, i) => box(x + i * 440, y, 400, 260))
