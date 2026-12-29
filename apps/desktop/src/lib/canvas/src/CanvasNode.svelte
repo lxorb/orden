@@ -494,7 +494,7 @@
     font-size: var(--card-size, 16px);
   }
   .node.grows {
-    min-width: calc(14px + var(--card-size, 16px) / 2);
+    min-width: 22px;
     contain: layout style;
     overflow: visible;
   }

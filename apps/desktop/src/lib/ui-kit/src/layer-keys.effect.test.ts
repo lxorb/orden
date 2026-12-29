@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest'
 
 const { keyElsewhere, tabKeys } = await import('./layer-keys')
-const { overlays } = await import('./overlays')
+const { overlays } = await import('./api')
 afterEach(() => {
   document.body.replaceChildren()
 })

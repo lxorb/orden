@@ -207,7 +207,7 @@ const ONLY_IN: Law[] = [
     pattern: /(?:\bmount\b[^}]*\} from|import\()\s*'svelte'[^]*\bmount\((?!\w[\w.]*, \{\s*target: document\.body\b)/,
     only: [
       'lib/back-swipe/src/swipes.ts',
-      'lib/canvas/src/text-height.ts',
+      'lib/canvas/src/words-size.ts',
       'lib/pages/src/laid.ts',
       'lib/phone-app/src/start.ts',
       'lib/platform/src/tab-room.ts',
