@@ -1,13 +1,12 @@
 import { findLinks } from '@orden/markdown/links'
-import { afterEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { exportOf, rewriteLinks } from '../src/lib/import/src/rewrite'
-import { formatLink, LINK_FORMATS, linkTo, linkWriting, setLinkWriting } from '../src/lib/link-format/src/api'
+import { formatLink, LINK_FORMATS, type LinkFormat } from '../src/lib/link-format/src/api'
 
 type Target = Parameters<typeof formatLink>[0]
 const DEEP: Target = { name: 'Deep note', path: 'ideas/deep/Deep note.md', from: 'journal/2026/Monday.md' }
 const PLAN: Target = { name: 'Plan', path: 'ideas/Plan.md', from: 'journal/Monday.md' }
 const HERE: Target = { name: '', path: null, from: 'journal/Monday.md' }
-afterEach(() => setLinkWriting('wikilink'))
 
 test.each<[string, Target, string, string, string, string]>([
   [
@@ -71,14 +70,13 @@ test('an embed stays one where a wikilink cannot name the note', () => {
   expect(formatLink({ ...PLAN, embed: true }, 'wikilink')).toBe('![[Plan]]')
   expect(formatLink({ name: 'C# basics', embed: true }, 'wikilink')).toBe('![C# basics](C%23%20basics.md)')
 })
-test('every writer in the app, an import too, follows the setting, which is a wikilink until told otherwise', () => {
-  const all = exportOf([{ source: { path: 'old/Plan.md' }, to: 'ideas/Plan.md' }], 'obsidian')
-  const imported = () =>
-    rewriteLinks('[the plan](old/Plan.md) [[old/Plan]]', { was: 'old/Monday.md', now: 'journal/Monday.md' }, all)
-  expect(linkWriting()).toBe('wikilink')
-  expect(linkTo('Plan')).toBe('[[Plan]]')
+test('an import writes links in the form it is given, a wikilink unless told otherwise', () => {
+  const imported = (links?: LinkFormat) =>
+    rewriteLinks(
+      '[the plan](old/Plan.md) [[old/Plan]]',
+      { was: 'old/Monday.md', now: 'journal/Monday.md' },
+      exportOf([{ source: { path: 'old/Plan.md' }, to: 'ideas/Plan.md' }], 'obsidian', links),
+    )
   expect(imported()).toBe('[[Plan|the plan]] [[ideas/Plan]]')
-  setLinkWriting('relative')
-  expect(linkTo('Plan', null, PLAN)).toBe('[Plan](../ideas/Plan.md)')
-  expect(imported()).toBe('[the plan](../ideas/Plan.md) [Plan](../ideas/Plan.md)')
+  expect(imported('relative')).toBe('[the plan](../ideas/Plan.md) [Plan](../ideas/Plan.md)')
 })

@@ -1,10 +1,11 @@
 import type { FormatId, ImportPlan } from './plan'
 import type { Source } from './sources'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
+import type { LinkFormat } from '../../link-format/src/api'
 import { asRecord, isRecord, nameOf, parsed } from '../../platform/src/api'
 import { isNoteFile } from './folder'
 import { hasNotionId, isHidden, looksLikePapers } from './names'
-import { atVaultTop, lostInVault } from './obsidian'
+import { atVaultTop, lostInVault, obsidianLinks } from './obsidian'
 import { ownSources } from './own'
 import type { Rows } from './table'
 
@@ -90,15 +91,22 @@ async function looksLikeTodoist(sources: readonly Source[]): Promise<boolean> {
   const { isTodoistCsv } = await import('./todoist')
   return anySays(sources, /\.csv$/i, isTodoistCsv)
 }
+export const NOTHING = 'Nothing in there can be read as notes.'
+export async function recognised(sources: readonly Source[]): Promise<FormatId> {
+  const format = await detect(sources)
+  if (format && sources.some((one) => !isHousekeeping(one.path) && !isHidden(one.path))) return format
+  const lost = format ? (await readAs(format, sources)).lost : []
+  throw new Error([NOTHING, ...lost].join(' '))
+}
 export interface ReadOptions {
   rows?: Rows
 }
 interface Importer {
   reads?: RegExp
-  read: (sources: readonly Source[], options: ReadOptions) => Promise<ImportPlan>
+  read: (sources: readonly Source[], options: ReadOptions & { links?: LinkFormat }) => Promise<ImportPlan>
 }
 const plain = (format: FormatId, asTheyAre = false): Importer => ({
-  read: async (sources) => (await import('./plain')).readPlain(sources, { format, asTheyAre }),
+  read: async (sources, { links }) => (await import('./plain')).readPlain(sources, { format, asTheyAre, links }),
 })
 const IMPORTERS: Readonly<Record<FormatId, Importer>> = {
   notion: { read: async (sources) => (await import('./notion')).readNotion(sources) },
@@ -147,7 +155,7 @@ export async function readAs(
   const own = await ownSources(format, vault ? atVaultTop(given) : given)
   const { reads, read } = IMPORTERS[format]
   const its = (one: Source) => reads?.test(one.path) ?? true
-  const plan = await read(own.filter(its), options)
+  const plan = await read(own.filter(its), vault ? { links: await obsidianLinks(given) } : options)
   const left = own.filter((one) => !its(one) && !isHidden(one.path)).map((one) => one.path)
   return {
     ...plan,

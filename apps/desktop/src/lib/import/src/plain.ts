@@ -2,6 +2,7 @@ import { plainWords } from '@orden/markdown/escapes'
 import { bareOf, headingMark } from '@orden/markdown/lead'
 import { rowsOf } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
+import type { LinkFormat } from '../../link-format/src/api'
 import { htmlLine } from './counted'
 import { folderPlan, isNoteFile } from './folder'
 import type { Meta } from './meta'
@@ -38,6 +39,7 @@ export interface PlainOptions {
   words?: (text: string, source: Source) => string
   meta?: (source: Source) => Meta | undefined
   asTheyAre?: boolean
+  links?: LinkFormat | undefined
 }
 export async function readPlain(sources: readonly Source[], options: PlainOptions = {}): Promise<ImportPlan> {
   const names = new Names()
@@ -57,6 +59,7 @@ export async function readPlain(sources: readonly Source[], options: PlainOption
   }
   const plan = await folderPlan(sources, {
     format: options.format ?? 'markdown',
+    links: options.links,
     place: (source) => {
       const path = target(source)
       if (path === null) return { to: null }

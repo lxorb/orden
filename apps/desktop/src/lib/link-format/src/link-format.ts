@@ -4,11 +4,6 @@ import { folderOf, nameOf, relativePath } from '../../platform/src/api'
 
 export type LinkFormat = 'wikilink' | 'shortest' | 'relative' | 'absolute'
 export const LINK_FORMATS: readonly LinkFormat[] = ['wikilink', 'shortest', 'relative', 'absolute']
-let writing: LinkFormat = 'wikilink'
-export function setLinkWriting(format: LinkFormat) {
-  writing = format
-}
-export const linkWriting = (): LinkFormat => writing
 export interface LinkTarget {
   name: string
   markdown?: string | null
@@ -55,12 +50,8 @@ function markdownFragment(fragment: string): string {
   if (fragment.startsWith('^') || /^page=\d+$/i.test(fragment)) return fragment
   return slugify(fragment)
 }
-export const linkTo = (
-  name: string,
-  shown?: string | null,
-  about: Omit<LinkTarget, 'name' | 'shown'> = {},
-  format: LinkFormat = linkWriting(),
-): string => formatLink({ ...about, name, ...(shown ? { shown } : {}) }, format)
+export const linkTo = (name: string, shown?: string | null, about: Omit<LinkTarget, 'name' | 'shown'> = {}): string =>
+  formatLink({ ...about, name, ...(shown ? { shown } : {}) }, 'wikilink')
 export const pickedLink = (target: LinkWrite): string =>
   linkTo(target.name, target.shown ?? null, {
     markdown: target.markdown ?? null,

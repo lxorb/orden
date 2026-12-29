@@ -1,5 +1,4 @@
 import { SvelteMap } from 'svelte/reactivity'
-import { isHousekeeping } from '@orden/markdown/housekeeping'
 import {
   every,
   identifier,
@@ -19,8 +18,7 @@ import { deleteSpace } from '../../spaces/src/api'
 import { applyImport, type Imported, type Landed, UNWRITABLE } from './apply'
 import { arrive } from './arrive'
 import { type Kept, keptText } from './kept'
-import { isHidden } from './names'
-import { obsidianLinks, vaultMark } from './obsidian'
+import { vaultMark } from './obsidian'
 import type { FormatId, ImportPlan, Trouble } from './plan'
 import {
   failedRows,
@@ -35,9 +33,8 @@ import {
   tallied,
   timeLeft,
 } from './progress'
-import { detect, readAs } from './read'
+import { NOTHING, readAs, recognised } from './read'
 import type { Source } from './sources'
-import { spelledAs } from './spelled'
 import { handedOn, isEmpty, takenBack } from './taken-back'
 import { verified } from './verify'
 
@@ -69,7 +66,6 @@ export interface Landing extends Told {
   land: (arriving: Arriving) => Promise<Space>
 }
 export type Brought = Bring | Landing
-const NOTHING = 'Nothing in there can be read as notes.'
 const SHORTCUT = /\.url$/i
 export class ImportRun {
   readonly id = identifier()
@@ -144,16 +140,11 @@ export class ImportRun {
   }
   private async run(bring: Bring) {
     const read = await bring.read()
-    const format = 'plan' in read ? read.plan.format : await detect(read.sources)
+    const format = 'plan' in read ? read.plan.format : await recognised(read.sources)
     this.format = format
-    if ('sources' in read && read.sources.every((one) => isHousekeeping(one.path) || isHidden(one.path))) {
-      const lost = format ? (await readAs(format, read.sources)).lost : []
-      throw new Error([NOTHING, ...lost].join(' '))
-    }
     const named = bring.name
     if (bring.into) await this.join(bring.into)
-    else await this.land(typeof named === 'string' ? named : named(format ?? 'markdown'))
-    if (!format) throw new Error(NOTHING)
+    else await this.land(typeof named === 'string' ? named : named(format))
     if ('sources' in read && format === 'obsidian' && !bring.into) await this.marked(read.sources)
     const plan = 'plan' in read ? read.plan : await this.planned(format, read.sources)
     if (this.halted()) return
@@ -199,7 +190,6 @@ export class ImportRun {
     this.tab = workspace.openUnsaved('import', keptText(this.kept()), tabName('reading', 0, 0))
   }
   private async planned(format: FormatId, sources: Source[]): Promise<ImportPlan> {
-    const links = format === 'obsidian' ? await obsidianLinks(sources) : undefined
     this.total = sources.length
     const counted = sources.map((source) => {
       let read = false
@@ -216,7 +206,7 @@ export class ImportRun {
         bytes: () => unless() ?? source.bytes().then((bytes) => (mark(), bytes)),
       }
     })
-    return spelledAs(links, () => readAs(format, counted))
+    return readAs(format, counted)
   }
   private async marked(sources: readonly Source[]) {
     const mark = await vaultMark(sources)

@@ -1,7 +1,6 @@
 import type { PickedFile } from '@orden/contracts'
 import JSZip from 'jszip'
 import { describe, expect, test, vi } from 'vitest'
-import { setLinkWriting } from '../../link-format/src/api'
 import { linksFromAppJson, obsidianLinks, vaultMark } from './obsidian'
 import { detect, readAs } from './read'
 import { insideFolder, sourceOf, sourcesFrom, type Source } from './sources'
@@ -314,18 +313,20 @@ const AS_MARKDOWN: Linked[] = [
   ['an escaped wikilink', 'P/Plan.md', 'H.md', 'Write \\[[Plan]] to link.\n'],
 ]
 describe('a link in a vault still means what it meant, whatever it is near or named', () => {
-  const landed = (files: string, at: string, body: string) =>
-    noteFrom(at, ...files.split('|').map((path) => file(path)), file(at, body))
+  const landed = async (app: string, files: string, at: string, body: string) =>
+    textIn(
+      await readAs('obsidian', [
+        file('.obsidian/app.json', app),
+        ...files.split('|').map((path) => file(path)),
+        file(at, body),
+      ]),
+      at,
+    )
   test.each(LINKED)('%s', async (_, files, at, body, out = body) => {
-    expect(await landed(files, at, body)).toBe(out)
+    expect(await landed('{}', files, at, body)).toBe(out)
   })
-  test.each(AS_MARKDOWN)('%s, when the Links setting writes markdown', async (_, files, at, body, out = body) => {
-    setLinkWriting('shortest')
-    try {
-      expect(await landed(files, at, body)).toBe(out)
-    } finally {
-      setLinkWriting('wikilink')
-    }
+  test.each(AS_MARKDOWN)('%s, when the vault writes markdown links', async (_, files, at, body, out = body) => {
+    expect(await landed('{"useMarkdownLinks":true}', files, at, body)).toBe(out)
   })
   test('each of two notes whose names differ only in case', async () => {
     const plan = await vault(file('Home.md', 'See [[todo]] and [[TODO]]\n'), file('TODO.md'), file('todo.md'))

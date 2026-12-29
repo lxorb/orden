@@ -3,7 +3,7 @@ import { ordenPath } from '@orden/markdown/disk-names'
 import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { embedSize, endsAs, findLinks, foldName } from '@orden/markdown/links'
-import { type LinkFormat, linkTo, linkWriting } from '../../link-format/src/api'
+import { formatLink, type LinkFormat } from '../../link-format/src/api'
 import { grouped, type Paths, type Written } from '../../link-index/src/api'
 import { aboutIn, inTableRow, pathsAs, reachedIn, retargetLinks } from '../../link-index/src/late'
 import { folderOf, isMarkdownPath, nameOf, parsed, tried, withoutExtension } from '../../platform/src/api'
@@ -15,10 +15,15 @@ export interface Export {
   here: Paths
   landed: ReadonlyMap<string, string>
   called: ReadonlyMap<string, Paths['notes']>
+  links: LinkFormat
 }
 const calledAs = (path: string) => foldName(nameOf(withoutExtension(path)))
 const noteOf = (path: string) => path.replace(/\.textbundle\/text\.[^./]+$/i, '.md')
-export function exportOf(placed: readonly { source: { path: string }; to: string }[], format: FormatId): Export {
+export function exportOf(
+  placed: readonly { source: { path: string }; to: string }[],
+  format: FormatId,
+  links: LinkFormat = 'wikilink',
+): Export {
   const landed = new Map(placed.map(({ source, to }) => [noteOf(source.path), to]))
   for (const { source, to } of placed) {
     const path = noteOf(source.path)
@@ -28,7 +33,7 @@ export function exportOf(placed: readonly { source: { path: string }; to: string
   const there = pathsAs([...landed.keys()])
   const spelled = format === 'markdown' ? [] : there.notes
   const called = grouped(spelled, ({ path }) => [calledAs(path)])
-  return { there, here: pathsAs(placed.map(({ to }) => to)), landed, called }
+  return { there, here: pathsAs(placed.map(({ to }) => to)), landed, called, links }
 }
 const partsOf = (target: string) => target.split('/').filter((part) => part && !/^\.{1,2}$/.test(part))
 function meantBy(all: Export, from: string, { kind, target }: Written): string | null {
@@ -71,11 +76,11 @@ export function rewriteLinks(text: string, { was, now }: { was: string; now: str
     },
     true,
   )
-  return styled(followed ?? text, now, here)
+  return styled(followed ?? text, now, all)
 }
-function styled(text: string, from: string, here: Paths): string {
+function styled(text: string, from: string, { here, links }: Export): string {
   const body = frontMatterBlock(text)?.close ?? 0
-  const wiki = linkWriting() === 'wikilink'
+  const wiki = links === 'wikilink'
   const edits: TextEdit[] = []
   for (const link of findLinks(text)) {
     const path = link.from < body || !link.target ? null : reachedIn(here, from, link)
@@ -88,8 +93,8 @@ function styled(text: string, from: string, here: Paths): string {
     const about = isMarkdownPath(path) ? aboutIn(here, from, path) : { name: target }
     const name = foldName(about.name) === foldName(target) ? target : about.name
     const fragment = block === null ? heading : `^${block}`
-    const write = (format?: LinkFormat) =>
-      linkTo(name, words.replace(/\\\|/g, '|'), { ...about, path, from, fragment, embed }, format)
+    const write = (format: LinkFormat = links) =>
+      formatLink({ ...about, name, shown: words.replace(/\\\|/g, '|'), path, from, fragment, embed }, format)
     const [made] = findLinks(write())
     const right = made && (made.kind === 'wikilink') === wiki && reachedIn(here, from, made) === path
     if (!said && (!right || name.startsWith('/'))) continue
