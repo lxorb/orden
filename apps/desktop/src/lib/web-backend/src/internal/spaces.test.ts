@@ -424,6 +424,16 @@ describe('a space written out as Markdown and folders', () => {
     })
     expect(disk.files.get('/picked/Disk/Old.md')).toEqual(latin)
   })
+  test('names the people its notes, canvases and pages mention, and says nobody’s id', async () => {
+    const said = (mira: string) => ({
+      'Ask.md': `Ask ${mira}`,
+      'Board.canvas': `{"text":"${mira}"}`,
+      'Pad.pages': mira,
+    })
+    disk.fill('/spaces/Disk', said('[@Mira](orden://person/ab-12)'))
+    await exportSpaceTo('/spaces/Disk', 'Disk', '/picked')
+    expect(disk.inside('/picked/Disk')).toEqual(said('@Mira'))
+  })
   test('says which folder it could not read, once all the rest is written', async () => {
     disk.fill('/spaces/Disk', { 'Deep/Far.md': 'far down', 'Work/Plan.md': 'ship it' })
     disk.shut.add('/spaces/Disk/Deep')
