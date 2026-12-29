@@ -142,7 +142,8 @@ function ofRun(chat: Chat, run: number, event: RunEvent): Chat {
       if (!up && turn.at !== 'stopping') return chat
       const open = mark(chat, (one) => one.at === 'sent' && !event.ids.includes(one.id), 'steering')
       const refused = up && open.words.some((one) => one.at === 'going' && !isProgram(one))
-      const left = handBack(refused ? hold(open) : open, refused || !up ? 'back' : 'next')
+      const held = refused ? mark(workless(open), (one) => isQueued(one) && !isProgram(one), 'back') : open
+      const left = handBack(held, refused || !up ? 'back' : 'next')
       return { ...left, turn: { at: 'ending', run, until: event.until } }
     }
     case 'settled': {

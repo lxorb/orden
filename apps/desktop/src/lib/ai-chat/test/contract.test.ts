@@ -307,6 +307,9 @@ function stepsOf(world: World): Step[] {
         law(!now.chat.words.some((word) => isQueued(word) && word.settle), 'a program hears of Stop at once')
         law(now.chat.turn.at !== 'waiting', 'nothing waits on its own after Stop')
       }
+      const programs = ({ words }: Chat) => ids(words.filter((one) => one.at === 'next' && one.settle && !one.work))
+      const isOn = programs(before).every((id) => programs(now.chat).includes(id))
+      law(event.type !== 'end' || isOn, 'a program still goes when an answer before it is refused')
       const isOver = 'run' in before.turn && !('run' in now.chat.turn)
       law(!isOver || ENDS.includes(event.type), 'a turn is over only once its run says so')
       law(

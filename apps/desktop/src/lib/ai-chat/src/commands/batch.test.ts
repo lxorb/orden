@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { Matcher } from '@orden/scan/search/match'
 import { answerOf, type Query } from '@orden/scan/search/query'
 import { newThread } from '../chat/threads'
-import type { Thread } from '../../../ai-providers/src/chat/types'
+import type { Thread } from '../../../ai-providers/src/api'
 import type { Ended, Panel } from '../commands/types'
 
 const ROOT = '/vault'
@@ -36,6 +36,7 @@ vi.mock('../../../search/src/api', () => ({
   },
 }))
 const { batch } = await import('./helpers')
+const { tasks } = await import('./tasks.svelte')
 async function batched(instruction: string, space = 'space'): Promise<string[]> {
   const asked: string[] = []
   const ended: Ended = { stop: 'end', turn: null }
@@ -74,6 +75,16 @@ test('/batch over a search that did not finish says so under its count', async (
   ended = 'unread'
   await batch(host, newThread('space', 'p', 'm'), 'fix Data/').finally(() => (ended = 'whole'))
   expect(line.mock.calls[0]?.[1]).toBe('↳ fix Data/\n\n✓ 0/1\n\nThat file could not be read')
+})
+test('/batch stopped while it looks for its notes starts no helper and says it was stopped', async () => {
+  const line = vi.fn()
+  const turn = vi.fn()
+  const parent = newThread('space', 'p', 'm')
+  const batching = batch({ turn, touched: vi.fn(), line } as unknown as Panel, parent, 'fix Data/')
+  tasks.stop(parent.id)
+  await batching
+  expect(turn).not.toHaveBeenCalled()
+  expect(line.mock.calls[0]?.[1]).toBe('↳ fix Data/\n\n✓ 0/1\n\nStopped')
 })
 test('/batch runs helpers of the thread, which its line opens (#1062)', async () => {
   const adopted: Thread[] = []

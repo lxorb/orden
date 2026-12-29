@@ -117,7 +117,7 @@ export async function batch(panel: Panel, parent: Thread, instruction: string): 
       const found = await batchNotes(root, targets)
       const left = found.notes.values()
       await Promise.all(Array.from({ length: AT_ONCE }, () => worker(left, signal)))
-      return found
+      return signal.aborted ? { ...found, unfinished: 'Stopped' } : found
     },
   )
   const said = [`↳ ${instruction}`, `✓ ${done}/${notes.length}`, ...(unfinished === null ? [] : [unfinished])]
