@@ -2,7 +2,6 @@
   import type { Member } from '@orden/pass/wire'
   import UserMinus from 'lucide/dist/esm/icons/user-minus.mjs'
   import { account } from '../../accounts/src/api'
-  import { unawaited } from '@orden/contracts'
   import { message, prompt, said } from '../../ui-kit/src/api'
   import { Select, Sheet } from '../../ui-controls/src/api'
   import {
@@ -21,6 +20,7 @@
   } from '../../pass-sync/src/api'
   import { Doing } from './doing.svelte'
   import Act from './Act.svelte'
+  import SafetyCode from './SafetyCode.svelte'
   import SwitchRow from './SwitchRow.svelte'
   import VaultMark from './VaultMark.svelte'
 
@@ -34,8 +34,7 @@
     reading = $state(false)
     email = $state('')
     role = $state<InvitedRole>('viewer')
-    person = $state.raw<Person | undefined>(undefined)
-    codes = $state.raw<Record<string, Person>>({})
+    codes = $state.raw<readonly string[]>([])
     readonly doing = new Doing()
     constructor(sheet: typeof asked) {
       this.vault = sheet?.vault ?? null
@@ -43,6 +42,7 @@
   }
   const now = $derived(new Opening(asked))
   const doing = $derived(now.doing)
+  const email = $derived(now.email.trim())
   const vault = $derived(pass.vaults.find((one) => one.id === now.vault) ?? null)
   const signedIn = $derived(account.user !== null)
   const me = $derived(emailOf(account.user?.email ?? ''))
@@ -54,6 +54,7 @@
   )
   const nameOf = (member: Member) => member.name || member.email
   const changeable = (member: Member) => managing && member.role !== 'owner' && member.email !== me
+  const waiting = (member: Member) => managing && member.state === 'confirm'
   async function reread(here: Opening, id: string) {
     here.reading = true
     try {
@@ -67,24 +68,11 @@
   $effect(() => {
     if (now.vault !== null && signedIn) void reread(now, now.vault)
   })
+  let settled = $state('')
   $effect(() => {
-    const here = now
-    const typed = here.email.trim()
-    here.person = undefined
-    if (!signedIn || !EMAIL.test(typed)) return
-    let current = true
-    const timer = setTimeout(() => {
-      pass
-        .person(typed)
-        .then((found) => {
-          if (current) here.person = found
-        })
-        .catch(() => undefined)
-    }, SETTLE)
-    return () => {
-      current = false
-      clearTimeout(timer)
-    }
+    const typed = email
+    const timer = setTimeout(() => (settled = typed), SETTLE)
+    return () => clearTimeout(timer)
   })
   async function acted(here: Opening, run: (id: string) => Promise<void>, fallback: string) {
     const id = here.vault
@@ -97,41 +85,26 @@
   function invited(event: SubmitEvent) {
     event.preventDefault()
     const here = now
-    const { role } = here
-    const to = here.email.trim()
+    const [to, { role }] = [email, here]
     if (!EMAIL.test(to)) return
     const invite = async (id: string) => {
-      const person = here.person?.email === emailOf(to) ? here.person : await pass.person(to)
-      here.person = person
-      await pass.invite(id, person, role)
+      await pass.invite(id, await pass.person(to), role)
       here.email = ''
       said.say(`Invitation sent to ${to}`)
     }
     void acted(here, invite, 'The invitation could not be sent.')
   }
-  async function matched(here: Opening, found: Person) {
-    try {
-      const sure = await pass.codesMatch(found)
-      if (here.person?.email === sure.email) here.person = sure
-      if (sure.email in here.codes) here.codes = { ...here.codes, [sure.email]: sure }
-      return sure
-    } catch (error) {
-      here.doing.wrong = message(error, 'The safety code could not be kept.')
-      return null
-    }
+  function confirmed(here: Opening, member: Member, sure: Person) {
+    void acted(here, (id) => pass.confirmMember(id, sure, member.role), 'They could not be confirmed.')
   }
-  async function confirmed(here: Opening, member: Member) {
-    const found = here.codes[member.email] ?? (await pass.memberPerson(member).catch(() => null))
-    if (!found) return
-    if (found.known !== 'confirmed') {
-      here.codes = { ...here.codes, [member.email]: found }
-      return
-    }
-    unawaited(acted(here, (id) => pass.confirmMember(id, found, member.role), 'They could not be confirmed.'))
+  async function confirm(member: Member) {
+    const here = now
+    const found = await pass.memberPerson(member).catch(() => null)
+    if (found?.known === 'confirmed') confirmed(here, member, found)
+    else if (!here.codes.includes(member.email)) here.codes = [...here.codes, member.email]
   }
-  async function matchedMember(here: Opening, member: Member, found: Person) {
-    const sure = await matched(here, found)
-    if (sure && member.state === 'confirm') await confirmed(here, member)
+  function shownCode({ email }: Member) {
+    now.codes = now.codes.includes(email) ? now.codes.filter((one) => one !== email) : [...now.codes, email]
   }
   function roleChanged(member: Member, next: InvitedRole) {
     void acted(now, (id) => pass.setRole(id, member.email, next), 'The role could not be changed.')
@@ -144,19 +117,6 @@
       confirmLabel: 'Remove',
     })
     if (agreed) await acted(here, (id) => pass.removeMember(id, member.email), 'They could not be removed.')
-  }
-  async function shownCode(member: Member) {
-    const here = now
-    if (member.email in here.codes) {
-      here.codes = Object.fromEntries(Object.entries(here.codes).filter(([one]) => one !== member.email))
-      return
-    }
-    try {
-      const found = await pass.memberPerson(member)
-      here.codes = { ...here.codes, [member.email]: found }
-    } catch (error) {
-      here.doing.wrong = message(error, 'The safety code could not be read.')
-    }
   }
   async function handedOn() {
     const [here, able] = [now, heirs]
@@ -195,29 +155,6 @@
   }
 </script>
 
-{#snippet safety(found: Person | undefined, match: (found: Person) => void)}
-  {#if found?.code === null}
-    <p class="orden-quiet" data-safety>They have not set up Pass yet. Confirm them here once they have.</p>
-  {:else if found}
-    {#if found.known === 'changed'}
-      <p class="orden-wrong" role="alert" data-changed>
-        Their key is not the one this device knew. Check their safety code with them again.
-      </p>
-    {/if}
-    <p class="safety" data-safety>
-      <span class="orden-quiet">Safety code</span>
-      <code dir="ltr">{found.code}</code>
-      {#if found.known === 'confirmed'}
-        <span class="orden-quiet" data-matched>Checked</span>
-      {:else}
-        <button class="orden-button is-soft" type="button" disabled={doing.busy} onclick={() => match(found)}
-          >Codes match</button
-        >
-      {/if}
-    </p>
-  {/if}
-{/snippet}
-
 <Sheet source="pass" open={asked !== null} title={vault ? `Share ${vault.name}` : 'Share'} onclose={ui.close}>
   {#snippet mark()}
     {#if vault}<VaultMark color={vault.color} icon={vault.icon} mark={vault.mark} />{/if}
@@ -243,17 +180,22 @@
             options={roles}
             onchange={(next: string) => (now.role = next as InvitedRole)}
           />
-          <button class="orden-button" type="submit" disabled={doing.busy || !EMAIL.test(now.email.trim())}
-            >Invite</button
-          >
+          <button class="orden-button" type="submit" disabled={doing.busy || !EMAIL.test(email)}>Invite</button>
         </form>
-        {@render safety(now.person, (found) => void matched(now, found))}
-        {#if now.person?.code}
-          <p class="orden-quiet">
-            {now.person.known === 'confirmed'
-              ? 'Pass gives them the vault’s key when you invite them.'
-              : 'Read it to them. Only once you press Codes match does Pass give them the vault’s key.'}
-          </p>
+        {#if email === settled && EMAIL.test(email)}
+          <SafetyCode
+            read={() => pass.person(email).catch(() => undefined)}
+            disabled={doing.busy}
+            onwrong={(words: string) => (doing.wrong = words)}
+          >
+            {#snippet children(person: Person)}
+              <p class="orden-quiet">
+                {person.known === 'confirmed'
+                  ? 'Pass gives them the vault’s key when you invite them.'
+                  : 'Read it to them. Only once you press Codes match does Pass give them the vault’s key.'}
+              </p>
+            {/snippet}
+          </SafetyCode>
         {/if}
       {/if}
 
@@ -280,20 +222,17 @@
               {:else}
                 <span class="text role">{roleName(member.role)}</span>
               {/if}
-              {#if member.state === 'confirm' && managing}
-                <button
-                  class="orden-chip"
-                  type="button"
-                  disabled={doing.busy}
-                  onclick={() => void confirmed(now, member)}>Confirm</button
+              {#if waiting(member)}
+                <button class="orden-chip" type="button" disabled={doing.busy} onclick={() => void confirm(member)}
+                  >Confirm</button
                 >
               {/if}
               {#if member.pub !== null && member.email !== me}
                 <button
                   class="orden-chip"
                   type="button"
-                  aria-pressed={member.email in now.codes}
-                  onclick={() => void shownCode(member)}>Safety code</button
+                  aria-pressed={now.codes.includes(member.email)}
+                  onclick={() => shownCode(member)}>Safety code</button
                 >
               {/if}
               {#if changeable(member)}
@@ -305,9 +244,16 @@
                 />
               {/if}
             </div>
-            {#if member.email in now.codes}
+            {#if now.codes.includes(member.email)}
               <div class="code">
-                {@render safety(now.codes[member.email], (found) => void matchedMember(now, member, found))}
+                <SafetyCode
+                  read={() => pass.memberPerson(member)}
+                  disabled={doing.busy}
+                  onmatch={(sure: Person) => {
+                    if (waiting(member)) confirmed(now, member, sure)
+                  }}
+                  onwrong={(words: string) => (doing.wrong = words)}
+                />
               </div>
             {/if}
           </div>
@@ -402,14 +348,14 @@
   .code {
     padding: 0 var(--space-3) var(--space-2);
   }
-  .safety {
+  .share :global(.safety) {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
     align-items: baseline;
     margin: 0;
   }
-  .safety code {
+  .share :global(.safety code) {
     font-family: var(--font-mono);
     letter-spacing: 0.04em;
     -webkit-user-select: all;
