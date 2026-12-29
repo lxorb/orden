@@ -15,6 +15,7 @@ moves.post('/items/:vault/:id/move', async (context) => {
   const body = await readBody(context)
   const to = body.text('to', 64)
   const sent = sealedIn(body)
+  const staysOut = body.flag('trashed') === false
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!sent || sent.rev < 1 || !isPassId(id) || !isPassId(to) || to === vault) {
     return context.json({ error: NOT_AN_ITEM }, 400)
@@ -36,8 +37,14 @@ moves.post('/items/:vault/:id/move', async (context) => {
     [
       itemWritten(db, to, id, sent, at),
       bump(db),
-      ...itemGone(db, vault, id, at),
       db.prepare('update pass_file_parts set vault_id = ? where vault_id = ? and item_id = ?').bind(to, vault, id),
+      db
+        .prepare(
+          `update pass_links set vault_id = ?, held_at = null
+            where vault_id = ? and item_id = ? and user_id = ? and ?`,
+        )
+        .bind(to, vault, id, context.get('user').id, staysOut ? 1 : 0),
+      ...itemGone(db, vault, id, at),
     ],
   )
   if (done instanceof Response) return done

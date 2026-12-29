@@ -117,6 +117,43 @@ describe('a secure link', () => {
     await passCall(env, ada, 'DELETE', `/items/${vault}/${item}?rev=1`)
     expect((await open(link.id)).status).toBe(404)
   })
+  describe('when its item moves to another vault (lxorb/orden-issues#3292)', () => {
+    let to: string
+    const sent = { key: sealed(), body: sealed(120), keyVersion: 1 }
+    const move = (rev: number, trashed?: boolean, from = vault, into = to) =>
+      passCall(env, ada, 'POST', `/items/${from}/${item}/move`, { ...sent, to: into, rev, trashed })
+    beforeEach(async () => {
+      to = anId()
+      await api.vault(ada, to)
+    })
+    test('goes along with the one who made it, and ends when somebody else moves it', async () => {
+      const bob = await person(env, 'bob@example.com')
+      vault = await sharedVault(env, ada, bob, 'editor')
+      item = anId()
+      await api.item(ada, vault, item)
+      const mine = (await makeLink(ada)).json.link!
+      const theirs = (await makeLink(bob)).json.link!
+      expect((await move(7, false)).status).toBe(409)
+      expect((await open(theirs.id)).status).toBe(200)
+      expect((await move(1, false)).status).toBe(200)
+      expect((await open(mine.id)).status).toBe(200)
+      expect((await open(theirs.id)).status).toBe(404)
+      const listed = await passCall<{ links: LinkRow[] }>(env, ada, 'GET', '/links')
+      expect(listed.json.links).toEqual([{ ...mine, vault: to, seen: 1 }])
+    })
+    test('opens again if it rested and the item comes out of the trash as it moves', async () => {
+      const link = (await makeLink(ada)).json.link!
+      await passCall(env, ada, 'PUT', `/items/${vault}/${item}`, { ...sent, rev: 1, trashed: true })
+      expect((await open(link.id)).status).toBe(410)
+      expect((await move(2, false)).status).toBe(200)
+      expect((await open(link.id)).status).toBe(200)
+    })
+    test.each([true, undefined])('ends unless the item is said to be out of the trash: %s', async (trashed) => {
+      const link = (await makeLink(ada)).json.link!
+      expect((await move(1, trashed)).status).toBe(200)
+      expect((await open(link.id)).status).toBe(404)
+    })
+  })
   test('rests while its item is in the trash, whoever put it there, and opens again once it is back', async () => {
     const bob = await person(env, 'bob@example.com')
     vault = await sharedVault(env, ada, bob, 'editor')

@@ -384,8 +384,10 @@ interface Leaving {
 }
 async function pushedMove(world: Exchange, left: Leaving, to: ItemRow): Promise<Sent> {
   const { row: from, rev, isLast } = left
+  const also = await sentWith(world, to, true)
+  if (typeof also === 'string') return also
   const write = await asking(world, to)
-  const answer = await world.api.moveItem(from.vault, from.id, { ...write, to: to.vault, rev })
+  const answer = await world.api.moveItem(from.vault, from.id, { ...write, to: to.vault, rev, trashed: also.trashed })
   if (answer.ok) return await settledItem(world, to, answer.value, left)
   if (answer.error === ROTATED || answer.status === 404) return 'again'
   if (answer.error === NOT_YOUR_ROLE) {

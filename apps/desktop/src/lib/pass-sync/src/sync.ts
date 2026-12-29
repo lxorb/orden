@@ -120,7 +120,7 @@ export class PassApi {
   moveItem(
     vault: string,
     id: string,
-    sent: { to: string; rev: number; key: string; body: string; keyVersion: number },
+    sent: { to: string; rev: number; key: string; body: string; keyVersion: number; trashed: boolean | undefined },
   ): Promise<Answer<Landed>> {
     const path = `/items/${encodeURIComponent(vault)}/${encodeURIComponent(id)}/move`
     return this.wrote(path, 'POST', sent)

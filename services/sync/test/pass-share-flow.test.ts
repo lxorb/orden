@@ -178,7 +178,7 @@ describe('sharing a vault', () => {
     flow.tamper = async ({ method, url }, answer) => {
       if (method !== 'PUT' || !url.includes(id)) return answer
       flow.tamper = null
-      await apiOf(ada).moveItem(own, id, { to: vault, rev, key, body, keyVersion })
+      await apiOf(ada).moveItem(own, id, { to: vault, rev, key, body, keyVersion, trashed: false })
       return answer
     }
     expect(await synced(b, bob)).toBe('synced')
@@ -975,6 +975,16 @@ describe('a secure link', () => {
     expect((await opened(made.link.id)).status).toBe(410)
     expect(await apiOf(ada).removeExpired()).toBe(1)
     expect(await apiOf(ada).links()).toEqual([])
+    expect((await opened(made.link.id)).status).toBe(404)
+  })
+  test('goes along to another vault, but not with an item in the trash (lxorb/orden-issues#3292)', async () => {
+    const { a, id, made } = await linked(null)
+    await a.move(id, await a.makeVault('Work'))
+    await synced(a, ada)
+    expect((await opened(made.link.id)).status).toBe(200)
+    await a.change(id, (envelope) => ({ ...envelope, trashed: Date.now() }))
+    await a.move(id, await a.makeVault('Old'))
+    await synced(a, ada)
     expect((await opened(made.link.id)).status).toBe(404)
   })
   test('rests while its item is in the trash, and opens again once the item is restored', async () => {

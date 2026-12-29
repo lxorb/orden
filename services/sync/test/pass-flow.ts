@@ -72,7 +72,7 @@ export interface Api {
   moveItem(
     vault: string,
     id: string,
-    write: { to: string } & Pick<ItemRow, 'rev' | 'key' | 'body' | 'keyVersion'>,
+    write: { to: string; trashed: boolean | undefined } & Pick<ItemRow, 'rev' | 'key' | 'body' | 'keyVersion'>,
   ): Promise<unknown>
   links(): Promise<LinkRow[]>
   removeLink(id: string): Promise<void>
