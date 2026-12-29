@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Breach, breachedAccount, compromisedOf } from '@orden/pass/breach'
-  import { activeLogins, type Flag, report } from '@orden/pass/monitor'
+  import { activeLogins, type Flag } from '@orden/pass/monitor'
   import type { IconNode } from 'lucide'
   import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs'
   import CircleCheck from 'lucide/dist/esm/icons/circle-check.mjs'
@@ -17,7 +17,7 @@
   import { secret } from './secret'
 
   const { ui }: { ui: PassUi } = $props()
-  const found = $derived(report(pass.items, ui.compromised))
+  const found = $derived(ui.report)
   let checking = $state(false)
   let checked = $state(false)
   let wrong = $state('')
