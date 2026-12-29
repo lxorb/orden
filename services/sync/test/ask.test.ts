@@ -156,9 +156,17 @@ describe('what the microphone heard', () => {
   })
   test('leans on the words hoped for, and on no more than 300 characters of them', async () => {
     const near = workersAi({ [TURBO]: { text: 'next' } })
-    await heard(wav(1), { query: '?like=next%2C%20back%2C%20close' })
-    await heard(wav(1), { query: `?like=${'x'.repeat(900)}` })
-    expect(near.map((one) => one.input.initial_prompt)).toEqual(['next, back, close', 'x'.repeat(300)])
+    const piece = (like: string) => {
+      const form = new FormData()
+      form.append('wav', new Blob([new Uint8Array(wav(1))], { type: 'audio/wav' }))
+      form.append('like', like)
+      return call(env, '/v1/ask/heard', { method: 'POST', token, raw: form })
+    }
+    expect((await piece('next, back, close')).status).toBe(200)
+    await piece('x'.repeat(900))
+    await heard(wav(1), { query: '?piece=1&like=an%20older%20app' })
+    expect(near.map((one) => one.input.initial_prompt)).toEqual(['next, back, close', 'x'.repeat(300), 'an older app'])
+    expect(near[0]?.input.audio).toBe(near[2]?.input.audio)
   })
   test('is refused unheard when it is silence, too long, too large, too often or from nobody', async () => {
     const near = workersAi({ [TURBO]: { text: 'heard' } })

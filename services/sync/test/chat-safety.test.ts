@@ -316,9 +316,9 @@ describe('blocking and reporting in chats', () => {
       await says(owner, postOf('tonight then'))
       await says(reader, postOf('tonight works'))
       const find = async (token: string) =>
-        (await call<{ hits: { body: string }[] }>(env, `/v2/chats/${chat}/search?q=tonight`, { token })).json.hits.map(
-          (one) => one.body,
-        )
+        (
+          await call<{ hits: { body: string }[] }>(env, `/v2/chats/${chat}/search`, { token, body: { q: 'tonight' } })
+        ).json.hits.map((one) => one.body)
       expect(await find(writer)).toEqual(['tonight works'])
       expect((await find(reader)).sort()).toEqual(['tonight then', 'tonight works'])
     })

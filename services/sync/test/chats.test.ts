@@ -1071,9 +1071,9 @@ describe('chats', () => {
   })
   describe('search', () => {
     const find = async (chat: string, q: string) =>
-      (
-        await ask<{ hits: { body: string }[] }>('reader', `/v2/chats/${chat}/search?q=${encodeURIComponent(q)}`)
-      ).json.hits.map((hit) => hit.body)
+      (await ask<{ hits: { body: string }[] }>('reader', `/v2/chats/${chat}/search`, { q })).json.hits.map(
+        (hit) => hit.body,
+      )
     test('words as prefixes and modifiers, in one chat and across them, newest first', async () => {
       await ask('writer', '/v1/me', { name: 'Lucile' }, 'PATCH')
       const thesis = await newChat()
@@ -1088,7 +1088,9 @@ describe('chats', () => {
       expect(await find(thesis, 'has:link')).toEqual([linking])
       expect(await find(thesis, 'tonight -reading')).toEqual([])
       const across = async (who: Key) =>
-        (await ask<{ hits: { chat: string }[] }>(who, '/v2/chats/search?q=tonight')).json.hits.map((hit) => hit.chat)
+        (await ask<{ hits: { chat: string }[] }>(who, '/v2/chats/search', { q: 'tonight' })).json.hits.map(
+          (hit) => hit.chat,
+        )
       at(201_000)
       for (let made = 0; made < 60; made++) await newChat()
       expect(await across('linkReader')).toEqual([other, thesis])

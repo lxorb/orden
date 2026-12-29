@@ -9,6 +9,7 @@ import {
   headsFolder,
   holdsFile,
   holdsFolder,
+  IN_WORDS,
   NO_SUCH_NOTE,
   NOT_A_PATH,
   type Note,
@@ -18,6 +19,7 @@ import {
   shownBy,
   type Whoever,
   whoIs,
+  wordsOf,
 } from '../../../sync-server/src/api'
 import { cleanPath, MAX_NOTE_BYTES, noteInto, presentNote, reachedNote } from '../notes'
 import { fileAnswer } from '../sync2/file-answer'
@@ -103,12 +105,12 @@ async function fileFor(
   return null
 }
 export const sharedBelow = new Hono<App>()
-sharedBelow.get('/:noteId/file', async (context) => {
+sharedBelow.on(IN_WORDS, '/:noteId/file', async (context) => {
   const who = context.get('who')
   const found = await reachedNote(context.env, who, context.req.param('noteId').slice(0, ID_LIMIT))
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
-  const { src = '', plain } = context.req.query()
-  const file = await fileFor(context.env, who, found, src, plain === '1')
+  const words = await wordsOf(context)
+  const file = await fileFor(context.env, who, found, words('src') ?? '', words('plain') === '1')
   return (file ? await fileAnswer(context, file.hash) : null) ?? context.json({ error: NO_SUCH_FILE }, 404)
 })
 sharedBelow.post('/:noteId/notes', async (context) => {

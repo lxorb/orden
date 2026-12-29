@@ -56,7 +56,7 @@ export {
   sendCodeMail,
 } from './email'
 export { type Letter, nextTry, sendLetter, sendLetters, TOKEN, withLetter } from './letters'
-export { failed, note } from './failed'
+export { failed, note, record } from './failed'
 export {
   claimGuest,
   expireGuests,
@@ -210,3 +210,4 @@ export {
   whoseAt,
   whoIs,
 } from './web-notes'
+export { IN_WORDS, wordsOf } from './words'

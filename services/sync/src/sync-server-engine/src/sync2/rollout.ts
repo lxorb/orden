@@ -1,4 +1,4 @@
-import { type Env, now } from '../../../sync-server/src/api'
+import { type Env, now, record } from '../../../sync-server/src/api'
 import { accountBy, minimum, move, NEEDS_MIN, standing } from './gate'
 
 export type Mode = 'off' | 'new' | 'all'
@@ -98,7 +98,7 @@ export async function everyoneBack(env: Env, dry: boolean): Promise<number> {
     env.DB.prepare('update users set sync_version = 1 where sync_version = 2'),
   ])
   const count = (moved as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 0
-  console.warn(`[sync-version] everyone 2 -> 1: ${count} accounts, rollout off`)
+  record('sync version', { accounts: count, from: 2, to: 1, why: 'everyone' })
   return count
 }
 export async function rolloutView(env: Env) {

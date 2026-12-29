@@ -74,7 +74,7 @@ const personKeyIn = orNull(
 const part = encodeURIComponent
 export class ShareApi extends PassApi {
   async personKey(email: string): Promise<PersonKey | null> {
-    const said = fieldsOf(await this.ask(`/people/key?email=${part(email)}`))
+    const said = fieldsOf(await this.ask('/people/key', 'POST', { email }))
     return (said.pub ?? null) === null ? null : readable(personKeyIn(said))
   }
   async members(vault: string): Promise<Member[]> {

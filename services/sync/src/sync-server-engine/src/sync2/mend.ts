@@ -5,10 +5,12 @@ import {
   keepVersionNow,
   newId,
   type Note,
+  note,
   now,
   objectIn,
   protectLikewise,
   type Reached,
+  record,
   sha256,
 } from '../../../sync-server/src/api'
 import { ingestInto } from '../rooms'
@@ -273,12 +275,16 @@ export async function mendedSpace(env: Env, space: Reached): Promise<void> {
   try {
     const done = await mendSpace(env, space)
     if (done) {
-      console.warn(
-        `mend ${space.id}: ${String(done.pairs.length)} pairs merged, ${String(done.moved.length)} moved, ${String(done.versions)} kept as versions, ${String(done.protected)} protected`,
-      )
+      record('mend', {
+        space: space.id,
+        merged: done.pairs.length,
+        moved: done.moved.length,
+        versions: done.versions,
+        protected: done.protected,
+      })
     }
   } catch (error) {
     await env.DB.prepare('update spaces set mended_at = null where id = ?').bind(space.id).run()
-    console.error(`mend ${space.id}: ${String(error)}`)
+    note(`mend ${space.id}`, error, null)
   }
 }

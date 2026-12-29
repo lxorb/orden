@@ -112,7 +112,7 @@ function foldersFor(tree: Tree, folders: readonly string[], context: OpContext, 
     }
     const id = fresh()
     const made = tree.apply({ op: fresh(), t: 'mkdir', id, parent, name, seen: SAW_EVERYTHING }, context)
-    if (!('id' in made)) throw new Error(`a folder could not be made for ${name}`)
+    if (!('id' in made)) throw new Error('a folder could not be made')
     parent = id
   }
   return parent
@@ -120,7 +120,7 @@ function foldersFor(tree: Tree, folders: readonly string[], context: OpContext, 
 function split(path: string): { folders: string[]; name: string } {
   const folders = path.split('/')
   const name = folders.pop() ?? path
-  if (![...folders, name].every(isName)) throw new Error(`not a place for a note: ${path}`)
+  if (![...folders, name].every(isName)) throw new Error('not a place for a note')
   return { folders, name }
 }
 function noteAtPath(tree: Tree, folders: readonly string[], name: string): string | null {

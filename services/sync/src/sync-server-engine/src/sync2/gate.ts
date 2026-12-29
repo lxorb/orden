@@ -1,4 +1,4 @@
-import { type Env, now } from '../../../sync-server/src/api'
+import { type Env, now, record } from '../../../sync-server/src/api'
 
 const FIRST_V2_APP = '0.12.0'
 export const NEEDS_MIN = 'min: the oldest app allowed on v2'
@@ -141,6 +141,6 @@ export async function move(env: Env, account: Account, to: 1 | 2, why: Mover, mi
   )
     .bind(account.id, now(), account.version, to, why, to === 2 ? min : null)
     .run()
-  console.warn(`[sync-version] ${account.id} ${account.version} -> ${to} (${why}, min ${min})`)
+  record('sync version', { account: account.id, from: account.version, to, why, min })
   return true
 }

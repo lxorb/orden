@@ -11,13 +11,9 @@ import {
   rolloutView,
   setRollout,
   type Account,
-  type Standing,
 } from '../../sync-server-engine/src/api'
 import { adminOnly } from './machines/admin'
 
-function view(account: Account, min: string, judged: Standing) {
-  return { email: account.email, version: account.version, min, ...judged }
-}
 export const syncAdmin = new Hono<App>()
 syncAdmin.use('*', adminOnly)
 const judge = async (context: Context<App>, account: Account, min: string, allow: Iterable<string>) =>
@@ -27,15 +23,6 @@ const judge = async (context: Context<App>, account: Account, min: string, allow
     asker: await sessionIn(context.req.header('authorization')),
     deviceless: 'hold',
   })
-syncAdmin.get('/sync-version', async (context) => {
-  const email = context.req.query('email') ?? ''
-  const judged = minimum(context.req.query('min'))
-  if ('error' in judged) return context.json({ error: judged.error }, 400)
-  const account = await accountBy(context.env, 'email', email)
-  if (!account) return context.json({ error: 'no such account' }, 404)
-  const found = await judge(context, account, judged.min, context.req.queries('allow') ?? [])
-  return context.json(view(account, judged.min, found))
-})
 syncAdmin.post('/sync-version', async (context) => {
   const body = await readBody(context)
   const email = body.text('email', 320)
@@ -44,14 +31,17 @@ syncAdmin.post('/sync-version', async (context) => {
   const allowed = body.texts('allow', 50, 100)
   const dry = body.flag('dry') === true
   if (body.problem) return context.json({ error: body.problem }, 400)
-  if (!email || (to !== 1 && to !== 2)) return context.json({ error: 'email and to (1 or 2)' }, 400)
+  if (!email || (to !== undefined && to !== 1 && to !== 2)) {
+    return context.json({ error: 'email and to (1 or 2)' }, 400)
+  }
   if (to === 2 && !given) return context.json({ error: NEEDS_MIN }, 400)
   const judged = minimum(given)
   if ('error' in judged) return context.json({ error: judged.error }, 400)
   const account = await accountBy(context.env, 'email', email)
   if (!account) return context.json({ error: 'no such account' }, 404)
   const found = await judge(context, account, judged.min, allowed ?? [])
-  const shown = view(account, judged.min, found)
+  const shown = { email: account.email, version: account.version, min: judged.min, ...found }
+  if (to === undefined) return context.json(shown)
   if (to === 2 && found.blockers.length > 0) {
     return context.json({ error: 'a device of this account runs an older app', ...shown }, 409)
   }

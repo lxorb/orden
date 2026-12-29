@@ -76,7 +76,7 @@ describe('a keyring', () => {
 describe('somebody’s public key', () => {
   test('is there once they have a keyring, and null before', async () => {
     const bob = await person(env, 'bob@example.com')
-    const lookup = () => passCall<{ pub: string | null }>(env, ada, 'GET', '/people/key?email=Bob@Example.com')
+    const lookup = () => passCall<{ pub: string | null }>(env, ada, 'POST', '/people/key', { email: 'Bob@Example.com' })
     expect((await lookup()).json).toEqual({ pub: null, signPub: null })
     const keyring = aKeyring(1)
     await api.keyring(bob, 0, keyring)
@@ -87,7 +87,7 @@ describe('somebody’s public key', () => {
       pub: null,
       signPub: null,
     })
-    expect((await passCall(env, ada, 'GET', '/people/key?email=nope')).status).toBe(400)
+    expect((await passCall(env, ada, 'POST', '/people/key', { email: 'nope' })).status).toBe(400)
   })
   test('is looked up only so often', async () => {
     let status = 200

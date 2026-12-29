@@ -1,4 +1,4 @@
-import { type Env, now, oneLine } from '../../sync-server/src/api'
+import { type Env, note, now, oneLine } from '../../sync-server/src/api'
 import { ISSUES } from '../../sync-server-engine/src/api'
 
 const API = 'https://api.github.com'
@@ -197,7 +197,7 @@ export async function openIssue(env: Env, id: string, at = now()): Promise<void>
     }
     await putOnBoard(env, id, issue.node_id, at)
   } catch (error) {
-    console.warn(`feedback ${id}: no issue yet (${String(error)})`)
+    note(`feedback ${id} to its issue`, error, null)
   }
 }
 export async function openWaitingIssues(env: Env, at = now()): Promise<void> {
@@ -308,7 +308,7 @@ async function putOnBoard(env: Env, id: string, node: string, at: number): Promi
     )
     await env.DB.prepare('update feedback set board_at = ?2 where id = ?1').bind(id, at).run()
   } catch (error) {
-    console.warn(`feedback ${id}: not on the board yet (${String(error)})`)
+    note(`feedback ${id} to the board`, error, null)
     await env.DB.prepare(
       `update feedback set board_tries = board_tries + 1, board_next_at = ?2 + ${waitAfter('board_tries')} where id = ?1`,
     )
@@ -333,9 +333,9 @@ export async function withdrawIssues(env: Env, numbers: readonly number[]): Prom
         body: JSON.stringify(WITHDRAWN),
       })
       if (response.ok || response.status === 404 || response.status === 410) done.push(number)
-      else console.warn(`issue ${String(number)}: not withdrawn yet (${String(response.status)})`)
+      else throw new Error(`GitHub answered ${String(response.status)}`)
     } catch (error) {
-      console.warn(`issue ${String(number)}: not withdrawn yet (${String(error)})`)
+      note(`issue ${String(number)} withdrawn`, error, null)
     }
   }
   return done

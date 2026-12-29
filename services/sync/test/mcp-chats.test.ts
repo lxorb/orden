@@ -213,12 +213,14 @@ describe('chats through the connector', () => {
     await fire(logs.of(chat))
     env.db.prepare("update users set zone = 'Asia/Tokyo'").run()
     const query = 'late chapter on:2026-10-08'
-    const app = await call<{ hits: unknown[] }>(
-      env,
-      `/v2/chats/search?q=${encodeURIComponent(query)}&zone=Asia%2FTokyo&today=2026-10-08`,
-      { token: owner, method: 'GET' },
-    )
-    expect(app.json.hits).toHaveLength(1)
+    const asked = { q: query, zone: 'Asia/Tokyo', today: '2026-10-08' }
+    for (const [path, sent] of [
+      ['/v2/chats/search', { body: asked }],
+      [`/v2/chats/search?${new URLSearchParams(asked).toString()}`, { method: 'GET' }],
+    ] as const) {
+      const app = await call<{ hits: unknown[] }>(env, path, { token: owner, ...sent })
+      expect(app.json.hits).toHaveLength(1)
+    }
     const key = await connector(owner)
     expect(await tool(key, 'search_chats', { query })).toContain('Late chapter notes')
     expect(await tool(key, 'search_chats', { query: 'late chapter on:today' })).toContain('Late chapter notes')

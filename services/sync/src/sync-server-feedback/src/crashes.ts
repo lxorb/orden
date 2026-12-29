@@ -87,9 +87,9 @@ async function groupsOf(env: Env, which: string, ...given: (string | number)[]) 
   }))
 }
 crashes.get('/groups', reader, async (context) => {
-  const { since, limit } = context.req.query()
+  const since = cursorIn(context.req.query('since'))
   const which = 'where g.last_at >= ? order by g.last_at desc limit ?'
-  return context.json({ groups: await groupsOf(context.env, which, cursorIn(since), limitIn(limit)) })
+  return context.json({ groups: await groupsOf(context.env, which, since, limitIn(context.req.query('limit'))) })
 })
 crashes.post('/groups/:signature/issue', reader, async (context) => {
   const signature = context.req.param('signature')
@@ -111,12 +111,12 @@ crashes.post('/groups/:signature/issue', reader, async (context) => {
   return context.json({ ok: true })
 })
 crashes.get('/', reader, async (context) => {
-  const { group, limit } = context.req.query()
+  const group = context.req.query('group')
   const { results } = await context.env.DB.prepare(
     `select ${REPORT} from crash_reports
        ${group ? 'where signature = ?2' : ''} order by created_at desc limit ?1`,
   )
-    .bind(limitIn(limit), ...(group ? [group] : []))
+    .bind(limitIn(context.req.query('limit')), ...(group ? [group] : []))
     .all()
   return context.json({ reports: results })
 })

@@ -21,6 +21,7 @@ const PATHS: readonly (readonly [string, string])[] = [
   ['GET', '/v2/pass/changes'],
   ['PUT', '/v2/pass/keyring'],
   ['GET', '/v2/pass/people/key'],
+  ['POST', '/v2/pass/people/key'],
   ['PUT', '/v2/pass/vaults/abcdefgh'],
   ['DELETE', '/v2/pass/vaults/abcdefgh'],
   ['GET', '/v2/pass/vaults/abcdefgh/items'],

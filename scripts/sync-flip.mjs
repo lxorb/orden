@@ -116,21 +116,13 @@ async function main() {
       showRollout(answer.json)
       return
     }
-    let answer
-    if (what === 'status') {
-      const query = new URLSearchParams({ email })
-      if (flags.min) query.set('min', flags.min)
-      for (const id of allow) query.append('allow', id)
-      answer = await ask(`/v2/admin/sync-version?${query}`, token)
-    } else {
-      answer = await ask('/v2/admin/sync-version', token, {
-        email,
-        to: what === 'to2' ? 2 : 1,
-        ...(flags.min ? { min: flags.min } : {}),
-        ...(allow.length ? { allow } : {}),
-        ...(flags.dry ? { dry: true } : {}),
-      })
-    }
+    const answer = await ask('/v2/admin/sync-version', token, {
+      email,
+      ...(what === 'status' ? {} : { to: what === 'to2' ? 2 : 1 }),
+      ...(flags.min ? { min: flags.min } : {}),
+      ...(allow.length ? { allow } : {}),
+      ...(flags.dry ? { dry: true } : {}),
+    })
     show(answer, what)
     if (answer.status === 409 && answer.json.blockers?.length) {
       say('update those apps, or name what may stay on v1 with --allow <id>')

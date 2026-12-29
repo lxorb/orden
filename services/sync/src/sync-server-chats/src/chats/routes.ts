@@ -7,6 +7,7 @@ import {
   A_DAY,
   askHub,
   guestIsIn,
+  IN_WORDS,
   inRounds,
   isHash,
   newId,
@@ -14,6 +15,7 @@ import {
   objectBody,
   personOf,
   within,
+  wordsOf,
   NO_SUCH_SPACE,
   type App,
   type Env,
@@ -393,13 +395,13 @@ interface Searchable extends Reached {
 export async function searched(
   env: Env,
   who: Whoever,
-  query: (name: string) => string | undefined,
+  words: (name: 'q' | 'zone' | 'today') => string | undefined,
   picked: readonly Searchable[],
 ): Promise<{ chat: string; message: Message }[]> {
-  const dayOf = dayIn(query('zone'))
-  const said = query('q') ?? ''
+  const dayOf = dayIn(words('zone'))
+  const said = words('q') ?? ''
   if (said.length > LONGEST_SEARCH) return []
-  const asked = parseSearch(said, query('today') ?? dayOf(Date.now()))
+  const asked = parseSearch(said, words('today') ?? dayOf(Date.now()))
   const me = personOf(who)
   const wanted = {
     words: [...asked.words, ...asked.phrases],
@@ -452,17 +454,17 @@ export async function searchable(env: Env, who: Whoever): Promise<Searchable[]> 
   const rows = await listed(env, who, null)
   return rows.map(({ id, space, role, name }) => ({ ...asker, chat: id, space, role, name: name ?? '' }))
 }
-chats.get('/search', async (context) => {
+chats.on(IN_WORDS, '/search', async (context) => {
   const who = context.get('who')
   const picked = await searchable(context.env, who)
-  return context.json({ hits: await searched(context.env, who, context.req.query.bind(context.req), picked) })
+  return context.json({ hits: await searched(context.env, who, await wordsOf(context), picked) })
 })
 const searchOne = inChat(async (context, reached) => {
   const picked = [{ ...reached, name: await chatName(context.env, reached.chat) }]
-  const hits = await searched(context.env, context.get('who'), context.req.query.bind(context.req), picked)
+  const hits = await searched(context.env, context.get('who'), await wordsOf(context), picked)
   return context.json({ hits: hits.map((one) => one.message) })
 })
-chats.get('/:chat/search', searchOne)
+chats.on(IN_WORDS, '/:chat/search', searchOne)
 const chatFile = inChat(async (context, reached) => {
   const env = context.env
   const hash = (context.req.param('hash') ?? '').toLowerCase()

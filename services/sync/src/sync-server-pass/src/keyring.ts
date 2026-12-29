@@ -2,12 +2,14 @@ import { keyringIn } from '@orden/pass/keyring'
 import { isCount, MOST_KEYRING_BYTES } from '@orden/pass/wire'
 import { Hono } from 'hono'
 import {
+  IN_WORDS,
   objectBody,
   objectIn,
   isEmail,
   normaliseEmail,
   now,
   within,
+  wordsOf,
   NOT_AN_EMAIL,
   NOT_AN_OBJECT,
   TRY_IN_AN_HOUR,
@@ -108,9 +110,10 @@ keyrings.put('/keyring', async (context) => {
   await tell(context)
   return context.json({ rev: rev + 1 })
 })
-keyrings.get('/people/key', async (context) => {
+keyrings.on(IN_WORDS, '/people/key', async (context) => {
   const user = context.get('user')
-  const email = normaliseEmail(context.req.query('email') ?? '')
+  const words = await wordsOf(context)
+  const email = normaliseEmail(words('email') ?? '')
   if (!isEmail(email)) return context.json({ error: NOT_AN_EMAIL }, 400)
   if (!(await within(context.env, 'pass-people', user.id))) {
     return context.json({ error: TRY_IN_AN_HOUR }, 429)

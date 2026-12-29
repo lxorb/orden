@@ -120,12 +120,8 @@ export async function scheduledOf(chat: string): Promise<Scheduled[] | null> {
   })
 }
 export async function searchOnAccount(query: string, chat?: string): Promise<Hit[] | null> {
-  const params = new URLSearchParams({
-    q: query,
-    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  })
-  const path = chat ? `${chatPath(chat)}/search` : '/v2/chats/search'
-  const said = await ask(`${path}?${params.toString()}`)
+  const body = { q: query, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+  const said = await ask(chat ? `${chatPath(chat)}/search` : '/v2/chats/search', { body })
   if (!isRecord(said) || !Array.isArray(said.hits)) return null
   return said.hits.flatMap((one): Hit[] => {
     if (chat) {

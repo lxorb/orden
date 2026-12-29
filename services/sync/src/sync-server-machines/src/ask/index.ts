@@ -30,17 +30,28 @@ ask.put('/key', async (context) => {
 ask.delete('/key', async (context) => {
   return context.json(await forgetKey(context.env, context.get('user').id))
 })
+async function pieceIn(sent: Request, words: string): Promise<{ wav: ArrayBuffer | null; like: string }> {
+  const wav = await bytesAtMost(sent, MOST_WAV)
+  const type = sent.headers.get('content-type') ?? ''
+  if (!wav || !type.startsWith('multipart/form-data')) return { wav, like: words }
+  const form = await new Response(wav, { headers: { 'content-type': type } }).formData().catch(() => null)
+  const [piece, like] = [form?.get('wav'), form?.get('like')]
+  return {
+    wav: piece instanceof Blob ? await piece.arrayBuffer() : new ArrayBuffer(0),
+    like: typeof like === 'string' ? like : '',
+  }
+}
 ask.post('/heard', async (context) => {
   const user = context.get('user')
-  const wav = await bytesAtMost(context.req.raw, MOST_WAV)
+  const untilTheNextAppRelease = context.req.query('like') ?? ''
+  const { wav, like } = await pieceIn(context.req.raw, untilTheNextAppRelease)
   if (!wav) return context.json({ error: 'that is too much audio' }, 413)
   if (!wav.byteLength) return context.json({ error: 'send some audio' }, 400)
   if (!shortEnough(wav, PIECE_SECONDS)) return context.json({ error: 'that piece is too long' }, 413)
   if (!(await within(context.env, 'said', user.id))) {
     return context.json({ error: 'that is a lot of listening - try again later' }, 429)
   }
-  const like = (context.req.query('like') ?? '').slice(0, MOST_LIKE)
   const key = await keyFor(context.env, user.id)
-  const answer = await heard(context.env, wav, key, like)
+  const answer = await heard(context.env, wav, key, like.slice(0, MOST_LIKE))
   return answer ? context.json(answer) : context.json({}, 503)
 })

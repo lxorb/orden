@@ -12,6 +12,10 @@ export const UNTOLD = {
     'POST /v2/docs/pull',
     'POST /v2/blobs/have',
     'POST /v1/account/left',
+    'POST /v1/shared/:noteId/file',
+    'POST /v2/chats/search',
+    'POST /v2/chats/:chat/search',
+    'POST /v2/pass/people/key',
   ],
   'tells of itself, with its place in the feed': [
     'POST /v1/spaces/:spaceId/notes',

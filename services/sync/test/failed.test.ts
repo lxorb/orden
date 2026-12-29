@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { note } from '../src/sync-server/src/failed'
 import type { EmailSender } from '../src/sync-server/src/types'
 import { call, signIn, testEnv, type TestEnv, logged } from './harness'
 
@@ -59,5 +60,24 @@ describe('what is never written down', () => {
     expect(lines[0]).not.toContain('someone@example.com')
     expect(lines[0]).toContain('<address>')
     expect(lines[0]).toContain('550 no mailbox')
+  })
+  test('names the route and not what was asked of it', async () => {
+    const token = await signIn(env, 'a@b.dev')
+    env.db.exec('drop table notes')
+    const lines = await logged(() => call(env, '/v1/shared/of-ada/file', { token, body: { src: 'Diagnosis.pdf' } }))
+    expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ failed: 'POST /v1/shared/:noteId/file' })
+    expect(lines[0]).not.toMatch(/of-ada|Diagnosis/)
+  })
+  test.each([
+    ['Unexpected token \'D\', "Dear "Ada", I" is not valid JSON', "Unexpected token 'D', <words> is not valid JSON"],
+    ['could not reach https://example.com/a?b=c now', 'could not reach <link> now'],
+    ['refused 203.0.113.7 and 2001:db8::8a2e:370:7334', 'refused <ip> and <ip>'],
+    ['mend stopped at 12:30:05, version 0.13.1', 'mend stopped at 12:30:05, version 0.13.1'],
+  ])('%s', async (said, written) => {
+    const [line] = await logged(async () => {
+      await Promise.resolve()
+      note('test', new Error(said), null)
+    })
+    expect(JSON.parse(line ?? '{}')).toMatchObject({ said: written })
   })
 })

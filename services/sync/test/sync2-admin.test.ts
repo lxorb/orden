@@ -74,7 +74,7 @@ describe('the version order', () => {
 describe('the door', () => {
   test('is a 404 for anybody but the admin', async () => {
     expect((await flip({ email: MOVER, to: 2, min: '0.14.0' }, mover)).status).toBe(404)
-    expect((await call(env, `/v2/admin/sync-version?email=${MOVER}`, { token: mover })).status).toBe(404)
+    expect((await flip({ email: MOVER }, mover)).status).toBe(404)
     expect(versionOf(MOVER)).toBe(1)
   })
   test('is closed to a program token, even the admin’s own', async () => {
@@ -175,9 +175,7 @@ describe('reading', () => {
   test('the status says the version, the devices and what holds a flip back', async () => {
     const [session] = sessionsOf(MOVER)
     device('phone', MOVER, session ?? null, '0.13.1-57')
-    const answer = await call<Flip & { min: string }>(env, `/v2/admin/sync-version?email=${MOVER}&min=0.13.1-60`, {
-      token: admin,
-    })
+    const answer = await flip({ email: MOVER, min: '0.13.1-60' })
     expect(answer.status).toBe(200)
     expect(answer.json).toMatchObject({ version: 1, min: '0.13.1-60' })
     expect(answer.json.blockers).toEqual([expect.objectContaining({ id: 'phone', why: 'older' })])

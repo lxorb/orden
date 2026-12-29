@@ -293,12 +293,10 @@ export const routes = {
   saveSettings,
   removeAskKey: (token: By) => drop<KeyState>('/v1/ask/key', token),
   askPiece: through(async (token, wav: Uint8Array<ArrayBuffer>, like?: string) => {
-    const query = `?piece=1${like ? `&like=${encodeURIComponent(like.slice(0, 300))}` : ''}`
-    const heard = await answered(`/v1/ask/heard${query}`, token, {
-      method: 'POST',
-      headers: { 'content-type': 'audio/wav' },
-      body: wav,
-    })
+    const body = new FormData()
+    body.append('wav', new Blob([wav], { type: 'audio/wav' }))
+    if (like) body.append('like', like.slice(0, 300))
+    const heard = await answered('/v1/ask/heard', token, { method: 'POST', body })
     return parsed(await heard.text()) as { said: string | null; language: string }
   }),
   putBlob: through(
@@ -362,8 +360,12 @@ export const routes = {
   shared: (token: By) => get<{ shared: SharedItem[] }>('/v1/shared', token),
   sharedTree: (token: By, noteId: string) => get<SharedTree>(`/v1/shared/${encodeURIComponent(noteId)}/tree`, token),
   sharedFile: through(async (token, noteId: string, src: string, plain: boolean) => {
-    const from = `?src=${encodeURIComponent(src)}${plain ? '&plain=1' : ''}`
-    const file = await answered(`/v1/shared/${encodeURIComponent(noteId)}/file${from}`, token, {}, BYTES_WITHIN)
+    const asked = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ src, ...(plain ? { plain: '1' } : {}) }),
+    }
+    const file = await answered(`/v1/shared/${encodeURIComponent(noteId)}/file`, token, asked, BYTES_WITHIN)
     return new Uint8Array(await file.arrayBuffer())
   }),
   makeShared: (token: By, noteId: string, path: string, content: string) =>
