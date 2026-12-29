@@ -360,6 +360,21 @@ describe('tree operations', () => {
     expect(await one(op('move', { id: 'n', parent: 'f', name: 'm.md' }, cursor), other)).toMatchObject({ ok: true })
     expect(row('n')).toMatchObject({ deleted: 0, path: 'Work/m.md' })
   })
+  test('bring back for a move only what its device had not heard was deleted, whatever was renamed since (lxorb/orden-issues#3300)', async () => {
+    const { cursor } = await ops([
+      op('mkdir', { id: 'f', parent: null, name: 'Work' }),
+      op('mkdir', { id: 'g', parent: null, name: 'Later' }),
+      op('create', { id: 'n', kind: 'note', parent: 'f', name: 'n.md' }),
+      op('create', { id: 'm', kind: 'note', parent: 'f', name: 'm.md' }),
+    ])
+    await one(op('delete', { id: 'f' }, cursor))
+    const { cursor: heard } = await ops([op('restore', { id: 'n' })], other)
+    await one(op('rename', { id: 'f', name: 'Job' }, heard), other)
+    await one(op('move', { id: 'f', parent: 'g' }, heard))
+    expect([row('n').deleted, row('m').deleted]).toEqual([0, 1])
+    await one(op('move', { id: 'f', parent: null }, cursor), other)
+    expect(row('m')).toMatchObject({ deleted: 0, path: 'Job/m.md' })
+  })
   test('refuse the delete of a note another device wrote in since the deleting one looked', async () => {
     const id = await made('Plan.md', 'first\n')
     const before = (await feed()).cursor

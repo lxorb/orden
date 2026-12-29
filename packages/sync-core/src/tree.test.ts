@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { linearly } from '../../../scripts/growth'
-import { applyOp, kindOfName, nameKey, type OpContext, type TreeState, treeState } from './tree'
+import { applyOp, contentChanged, kindOfName, nameKey, type OpContext, type TreeState, treeState } from './tree'
 import type { Op } from './wire'
 
 const OWNER = { role: 'owner' as const, device: 'laptop' }
@@ -224,6 +224,67 @@ describe('tree', () => {
       expect(applyOp(state, { op: opId(), t: 'restore', id: 'n', seen }, OWNER)).toMatchObject({ name: 'Plan.md' })
     },
   )
+  test('a folder one device deletes, one moves and one writes in is whole in its new place, whoever is first (lxorb/orden-issues#3300)', () => {
+    const ends = (first: number, second: number) => {
+      const state = treeState()
+      for (const id of ['f', 'g']) mkdir(state, id, id)
+      for (const id of ['n', 'm']) create(state, id, `${id}.md`, 'f')
+      const seen = state.cursor
+      const done = [
+        () => applyOp(state, { op: opId(), t: 'delete', id: 'f', seen }, OWNER),
+        () => applyOp(state, { op: opId(), t: 'move', id: 'f', parent: 'g', seen }, PHONE),
+        () => contentChanged(state, 'n', 'tablet'),
+      ]
+      for (const one of [first, second, 3 - first - second]) done[one]?.()
+      return [...state.entries.values()].map(({ id, parent, deleted }) => ({ id, parent, deleted }))
+    }
+    const whole = [
+      { id: 'f', parent: 'g', deleted: false },
+      { id: 'g', parent: null, deleted: false },
+      { id: 'n', parent: 'f', deleted: false },
+      { id: 'm', parent: 'f', deleted: false },
+    ]
+    for (const first of [0, 1, 2])
+      for (const second of [0, 1, 2]) if (first !== second) expect(ends(first, second)).toEqual(whole)
+  })
+  test('a moved folder brings back nothing its device knew was deleted, and nothing deleted on its own (lxorb/orden-issues#3300)', () => {
+    const state = treeState()
+    for (const id of ['f', 'g']) mkdir(state, id, id)
+    for (const id of ['n', 'm', 'o']) create(state, id, `${id}.md`, 'f')
+    const before = state.cursor
+    applyOp(state, { op: opId(), t: 'delete', id: 'o', seen: before }, OWNER)
+    applyOp(state, { op: opId(), t: 'delete', id: 'f', seen: before }, OWNER)
+    contentChanged(state, 'n', 'tablet')
+    applyOp(state, { op: opId(), t: 'move', id: 'f', parent: 'g', seen: state.cursor }, PHONE)
+    expect(state.entries.get('m')?.deleted).toBe(true)
+    applyOp(state, { op: opId(), t: 'move', id: 'f', parent: null, seen: before }, PHONE)
+    expect(state.entries.get('m')?.deleted).toBe(false)
+    expect(state.entries.get('o')?.deleted).toBe(true)
+  })
+  test('a move by a device that heard half of a deletion brings back all of it (lxorb/orden-issues#3300)', () => {
+    for (const half of [1, 2, 3]) {
+      const state = treeState()
+      for (const id of ['f', 'g']) mkdir(state, id, id)
+      for (const id of ['n', 'm', 'o']) create(state, id, `${id}.md`, 'f')
+      const before = state.cursor
+      applyOp(state, { op: opId(), t: 'delete', id: 'f', seen: before }, OWNER)
+      applyOp(state, { op: opId(), t: 'move', id: 'f', parent: 'g', seen: before + half }, PHONE)
+      expect([...state.entries.values()].filter((one) => one.deleted)).toEqual([])
+    }
+  })
+  test('a moved folder leaves a folder deleted later deleted, with all that is in it (lxorb/orden-issues#3300)', () => {
+    const state = treeState()
+    for (const id of ['f', 'g']) mkdir(state, id, id)
+    mkdir(state, 's', 's', 'f')
+    for (const id of ['n', 'm']) create(state, id, `${id}.md`, 's')
+    create(state, 'o', 'o.md', 'f')
+    const before = state.cursor
+    applyOp(state, { op: opId(), t: 'delete', id: 'f', seen: before }, OWNER)
+    contentChanged(state, 'n', 'tablet')
+    applyOp(state, { op: opId(), t: 'delete', id: 's', seen: state.cursor }, OWNER)
+    applyOp(state, { op: opId(), t: 'move', id: 'f', parent: 'g', seen: before }, PHONE)
+    expect([...state.entries.values()].filter((one) => one.deleted).map((one) => one.id)).toEqual(['s', 'n', 'm'])
+  })
   test('a new position in the list is nobody’s word against a delete, and everybody hears of it (lxorb/orden-issues#3033)', () => {
     const state = treeState()
     create(state, 'n', 'Plan.md')

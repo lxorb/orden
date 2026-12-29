@@ -198,8 +198,8 @@ function put(
   entry: TreeEntry,
   to: Pick<TreeEntry, 'parent' | 'name' | 'pos'>,
   device: string | undefined,
+  along: readonly TreeEntry[] = comesBackWith(state, entry.id),
 ) {
-  const along = comesBackWith(state, entry.id)
   openUp(state, to.parent, device)
   set(state, entry, to, device)
   for (const one of along) set(state, one, one, device)
@@ -213,9 +213,15 @@ function placement(op: Op, entry: TreeEntry): OpResult {
 }
 export function comesBackWith(state: TreeState, id: string): TreeEntry[] {
   const entry = state.entries.get(id)
-  const batch = entry?.deleted ? entry.deletedIn : undefined
-  if (entry?.kind !== 'folder' || batch === undefined) return []
-  return under(state, id).filter((one) => one.deleted && one.deletedIn === batch)
+  return entry?.deleted ? wentWith(state, entry) : []
+}
+function wentWith(state: TreeState, { id, kind, deletedIn }: TreeEntry): TreeEntry[] {
+  if (kind !== 'folder' || deletedIn === undefined) return []
+  const stays = new Set<string | null>()
+  return under(state, id).filter((one) => {
+    if (one.deleted && (one.deletedIn !== deletedIn || stays.has(one.parent))) stays.add(one.id)
+    return one.deleted && !stays.has(one.id)
+  })
 }
 function under(state: TreeState, folder: string): TreeEntry[] {
   const children = new Map<string, TreeEntry[]>()
@@ -307,7 +313,9 @@ class Rules {
       return { op: op.op, refused: 'cycle' }
     }
     const pos = op.pos ?? (op.parent === entry.parent ? entry.pos : undefined)
-    put(state, entry, { parent: op.parent, name: op.name ?? entry.name, ...(pos === undefined ? {} : { pos }) }, device)
+    const unheard = entry.deleted || (op.parent !== entry.parent && (entry.deletedIn ?? 0) > op.seen)
+    const to = { parent: op.parent, name: op.name ?? entry.name, ...(pos === undefined ? {} : { pos }) }
+    put(state, entry, to, device, unheard ? wentWith(state, entry) : [])
     return placement(op, entry)
   }
   placed(op: Op & { t: 'place' }): OpResult {
