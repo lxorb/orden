@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { sweepLeftovers } from '../src/sync-server-engine/src/api'
 import { forgetBodies, sha256, sweepVersions, versionKey } from '../src/sync-server/src/api'
-import { call, signIn, type TestEnv, testEnv } from './harness'
+import { asBeforeTheTree, call, signIn, type TestEnv, testEnv } from './harness'
 import { live } from './sync2'
 
 const FORTY_DAYS = 40 * 24 * 60 * 60 * 1000
@@ -12,6 +12,7 @@ beforeEach(async () => {
   env = testEnv()
   token = await signIn(env, 'a@b.dev')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Work' } })).json.space.id
+  asBeforeTheTree(env)
 })
 async function whileRefusing<T>(prefix: string, work: () => Promise<T>): Promise<T> {
   const put = env.NOTES.put.bind(env.NOTES)

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, test } from 'vitest'
 import type { FeedPage, OpResult, OpsResponse } from '@orden/sync-core'
 import { awaitedGrowth, GROWS_AT_MOST, spent } from '../../../scripts/growth'
-import { call, signIn, type TestEnv, testEnv } from './harness'
+import { asBeforeTheTree, call, signIn, type TestEnv, testEnv } from './harness'
 import { framed, invited, live } from './sync2'
 
 let env: TestEnv
@@ -15,6 +15,7 @@ beforeEach(async () => {
   token = await signIn(env, 'tree@example.com')
   other = await signIn(env, 'tree@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Tree' } })).json.space.id
+  asBeforeTheTree(env)
 })
 interface Row {
   id: string
@@ -129,6 +130,7 @@ describe('preparing a space', () => {
     )
     const placed = async (count: number) => {
       space = (await call(env, '/v1/spaces', { token, body: { name: 'Many' } })).json.space.id
+      asBeforeTheTree(env)
       const seed = await made('F0/S0/seed.md')
       const picked = columns.map((one) =>
         one === 'id'

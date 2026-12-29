@@ -4,7 +4,8 @@ import { diagramKey, isDiagram } from '@orden/markdown/diagrams'
 import { frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
 import { decodeTarget, foldName, isNoteTarget, isPdfTarget, withoutBlockIds } from '@orden/markdown/links'
 import { metaFromText } from '@orden/sync-core'
-import { now } from './crypto'
+import { now, sha256 } from './crypto'
+import { NAMES_REV } from './site/front'
 import type { Env } from './types'
 
 export const RESTAMP = 'on conflict(user_id, hash) do update set since = max(since, excluded.since)'
@@ -197,6 +198,11 @@ export async function keepPictures(
         `delete from vouched_pictures
           where note_id = ?1 and hash not in (select value from json_each(?2))`,
       ).bind(note.id, named),
+      env.DB.prepare('update notes set front_rev = ?3 where id = ?1 and hash = ?2 and front_rev < ?3').bind(
+        note.id,
+        await sha256(content),
+        NAMES_REV,
+      ),
       ...(vouched.length
         ? [
             env.DB.prepare(

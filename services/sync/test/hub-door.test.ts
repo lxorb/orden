@@ -33,6 +33,7 @@ describe('the hub door', () => {
   afterEach(() => vi.useRealTimers())
   async function session(email: string): Promise<string> {
     const token = await signIn(env, email)
+    door.asked.length = 0
     vi.setSystemTime(Date.now() + 31_000)
     return token
   }

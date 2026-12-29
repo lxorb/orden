@@ -5,7 +5,7 @@ import { pushPlane, readPlane } from '@orden/rooms/plane'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { call, signIn, type TestEnv, testEnv } from './harness'
+import { asBeforeTheTree, call, signIn, type TestEnv, testEnv } from './harness'
 import { FakeSocket, join, say } from './room'
 import { type Live, live } from './sync2'
 
@@ -18,6 +18,7 @@ beforeEach(async () => {
   rooms = live(env)
   token = await signIn(env, 'former@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Former' } })).json.space.id
+  asBeforeTheTree(env)
 })
 interface App {
   id: string

@@ -8,10 +8,16 @@ import { eraseAccount } from '../src/sync-server-engine/src/api'
 import { newGuest } from '../src/sync-server/src/guests'
 import type { Env } from '../src/sync-server/src/types'
 import { UNTIL_THE_NEXT_APP_RELEASE } from '../src/sync-server/src/under'
-import { type TestEnv, testEnv } from '../src/sync-server/test/fakes'
+import { type TestEnv, testEnv as bareEnv } from '../src/sync-server/test/fakes'
+import { running } from './room'
 import { type Shut, shutOf } from './upgrades'
 
-export { type TestEnv, testEnv }
+export { type TestEnv }
+export function testEnv(overrides: Partial<Env> = {}): TestEnv {
+  const env = bareEnv(overrides)
+  if (!('ROOMS' in overrides)) env.ROOMS = running(env).ROOMS
+  return env
+}
 export const revOf = (text: string): string => wholeText(text).rev
 interface UserView {
   id: string
@@ -403,4 +409,7 @@ export async function joined(
 export async function eraseNow(env: TestEnv, { id, email }: { id: string; email: string }): Promise<void> {
   env.db.prepare('update users set delete_after = 1 where id = ?').run(id)
   await eraseAccount(env, { id, email, name: null, created_at: 1 })
+}
+export function asBeforeTheTree(env: TestEnv): void {
+  env.db.exec('update spaces set prepared_at = null')
 }

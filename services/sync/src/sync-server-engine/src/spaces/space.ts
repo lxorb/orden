@@ -62,8 +62,8 @@ export function spaceMade(
   icon: string | null = null,
 ): D1PreparedStatement {
   return env.DB.prepare(
-    `insert into spaces (id, user_id, name, position, icon, created_at, updated_at)
-     select ?1, ?2, ?3, coalesce(max(position), -1) + 1, ?4, ?5, ?5
+    `insert into spaces (id, user_id, name, position, icon, created_at, updated_at, prepared_at)
+     select ?1, ?2, ?3, coalesce(max(position), -1) + 1, ?4, ?5, ?5, ?5
        from spaces where user_id = ?2 and deleted = 0 having count(*) < ?6
      on conflict (id) do nothing
      returning *`,

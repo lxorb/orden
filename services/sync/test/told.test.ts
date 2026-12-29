@@ -22,7 +22,7 @@ test('a row takes its place in the feed only where everybody is told of it', () 
     const taken = text.match(/\btakeSeq\((?!env: )|(into|update) space_cursor\b/g)
     return taken ? [`${name.split('/').slice(2).join('/')} ${String(taken.length)}`] : []
   })
-  expect(places.sort()).toEqual(['guests.ts 1', 'notes.ts 2', 'spaces/first.ts 1', 'sync2/tree.ts 2', 'trash.ts 2'])
+  expect(places.sort()).toEqual(['guests.ts 1', 'notes.ts 2', 'sync2/tree.ts 2', 'trash.ts 2'])
 })
 describe('a change of a space or of the list of them', () => {
   let env: TestEnv

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { addNote as makeNote, saveNote } from '../src/sync-server-engine/src/notes'
-import { call, signIn, testEnv, type TestEnv } from './harness'
+import { asBeforeTheTree, call, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
 let token: string
@@ -483,6 +483,7 @@ describe('notes', () => {
     expect(row.version).toBe(2)
   })
   test('a save that lost the race is answered with what is held', async () => {
+    asBeforeTheTree(env)
     const created = await addNote('a.md', 'one')
     const id = created.json.note.id
     const claimed = env.losing(/update notes set seq/)

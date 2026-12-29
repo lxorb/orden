@@ -30,6 +30,11 @@ describe('a new account', () => {
     const { json } = await call(env, '/v1/spaces', { token })
     expect(json.spaces.map((one) => [one.name, one.icon, one.role])).toEqual([['Notes', 'NotebookPen', 'owner']])
   })
+  test('owns a space that has its tree from the first moment, and a note whose pictures are written down', async () => {
+    await signIn(env, 'a@b.dev')
+    expect(env.db.prepare('select prepared_at = created_at as born from spaces').all()).toEqual([{ born: 1 }])
+    expect(env.db.prepare('select epoch, front_rev > 0 as read from notes').all()).toEqual([{ epoch: 1, read: 1 }])
+  })
   test('holds one note in it, at the path the browser build also seeds', async () => {
     const token = await signIn(env, 'a@b.dev')
     const { note, content } = await firstNote(token)

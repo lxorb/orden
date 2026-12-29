@@ -102,15 +102,21 @@ export async function atNextSeq(
   if (changes) await pokeSpace(env, spaceId, seq, device ?? undefined)
   return { seq, changes }
 }
-export async function noteMade(
+export async function addNote(
   env: Env,
   spaceId: string,
   path: string,
   content: string,
   by = '',
+  device?: string,
   meta?: ItemMeta,
   maker: string | null = null,
-): Promise<{ note: Note; insert: D1PreparedStatement; version: D1PreparedStatement }> {
+  vouch = false,
+): Promise<Note> {
+  const space = await env.DB.prepare('select prepared_at from spaces where id = ?')
+    .bind(spaceId)
+    .first<{ prepared_at: number | null }>()
+  if (space?.prepared_at) return await placeNote(env, spaceId, path, content, by, device, meta, maker, vouch)
   const note: Note = {
     id: newId(),
     space_id: spaceId,
@@ -143,25 +149,9 @@ export async function noteMade(
     note.meta,
     maker,
   )
-  return { note, insert, version: versionOf(env, note, content, by, null) }
-}
-export async function addNote(
-  env: Env,
-  spaceId: string,
-  path: string,
-  content: string,
-  by = '',
-  device?: string,
-  meta?: ItemMeta,
-  maker: string | null = null,
-  vouch = false,
-): Promise<Note> {
-  const space = await env.DB.prepare('select prepared_at from spaces where id = ?')
-    .bind(spaceId)
-    .first<{ prepared_at: number | null }>()
-  if (space?.prepared_at) return await placeNote(env, spaceId, path, content, by, device, meta, maker, vouch)
-  const { note, insert, version } = await noteMade(env, spaceId, path, content, by, meta, maker)
-  const made = await storedFirst(env, note.hash, content, () => atNextSeq(env, spaceId, device, insert, [version]))
+  const made = await storedFirst(env, note.hash, content, () =>
+    atNextSeq(env, spaceId, device, insert, [versionOf(env, note, content, by, null)]),
+  )
   if (made) note.seq = made.seq
   await keepBeside(env, note, content, { vouches: vouch, writers: maker ? [maker] : [] })
   return note

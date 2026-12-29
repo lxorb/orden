@@ -20,7 +20,17 @@ import { roomsRevoked } from '../src/sync-server-engine/src/rooms'
 import { MOST_DOCUMENT_BYTES, TOO_LARGE_IN_A_ROOM } from '../src/sync-server-engine/src/rooms/state'
 import { writesOf } from '../src/sync-server-engine/src/rooms/kind'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
-import { call, signIn, type ShareView, type TestEnv, testEnv, pastGuest, logged, deleteAccount } from './harness'
+import {
+  asBeforeTheTree,
+  call,
+  signIn,
+  type ShareView,
+  type TestEnv,
+  testEnv,
+  pastGuest,
+  logged,
+  deleteAccount,
+} from './harness'
 import { doorway, FakeSocket, type FakeState, join, room, running, say } from './room'
 
 const OPENING = '# Together\n'
@@ -77,6 +87,7 @@ describe('a room', () => {
     token = await signIn(env, 'writer@example.com')
     const space = await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })
     spaceId = space.json.space.id
+    asBeforeTheTree(env)
     const note = await call(env, `/v1/spaces/${spaceId}/notes`, {
       token,
       body: { path: 'together.md', content: '# Together\n' },
@@ -663,6 +674,7 @@ describe('a reader in a room', () => {
     const token = await signIn(env, 'owner@example.com')
     const space = await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })
     spaceId = space.json.space.id
+    asBeforeTheTree(env)
     const note = await call(env, `/v1/spaces/${spaceId}/notes`, {
       token,
       body: { path: 'together.md', content: OPENING },
@@ -1113,6 +1125,7 @@ describe('a canvas in a room', () => {
     token = await signIn(env, 'drawer@example.com')
     const space = await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })
     spaceId = space.json.space.id
+    asBeforeTheTree(env)
     const note = await call(env, `/v1/spaces/${spaceId}/notes`, {
       token,
       body: { path: 'Board.canvas', content: writeCanvas(DRAWN) },
@@ -1878,7 +1891,7 @@ describe('a file that changed which kind of room it is', () => {
     const { room: made, state } = room(env)
     const drawing = await onPlane(made, state, { id: boardId, spaceId })
     await made.alarm()
-    env.db.prepare("update notes set path = 'Board.md' where id = ?").run(boardId)
+    env.db.prepare("update notes set path = 'Board.md', kind = 'note' where id = ?").run(boardId)
     await expect(join(made, { id: boardId, spaceId, kind: 'words' })).rejects.toThrow()
     expect(drawing.socket.closed).toBe(true)
     expect(drawing.socket.closedWith?.code).toBe(1012)
@@ -1893,7 +1906,7 @@ describe('a file that changed which kind of room it is', () => {
     const { room: made, state } = room(env)
     const one = await arrive(made, state, { id: noteId, spaceId })
     await say(made, state, one.socket, one.type(7, 'typed on\n'))
-    env.db.prepare("update notes set path = 'plan.canvas' where id = ?").run(noteId)
+    env.db.prepare("update notes set path = 'plan.canvas', kind = 'canvas' where id = ?").run(noteId)
     const lines = await logged(() => made.alarm())
     expect(await contentOf(noteId)).toBe('# Plan\n')
     expect(lines).toHaveLength(1)
@@ -1902,6 +1915,7 @@ describe('a file that changed which kind of room it is', () => {
     expect(String(written.said)).toContain('plane')
   })
   test('never writes nothing over a file that has something in it', async () => {
+    asBeforeTheTree(env)
     const boardId = await fileAt('Board.canvas', writeCanvas(DRAWN))
     const { room: made, state } = room(env)
     await onPlane(made, state, { id: boardId, spaceId })
@@ -1963,6 +1977,7 @@ describe('a room whose document has reached its ceiling', () => {
     token = await signIn(env, 'writer@example.com')
     const space = await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })
     spaceId = space.json.space.id
+    asBeforeTheTree(env)
     const note = await call(env, `/v1/spaces/${spaceId}/notes`, {
       token,
       body: { path: 'together.md', content: OPENING },

@@ -3,7 +3,7 @@ import { feedPageOf, isName, opsResponseOf, type FeedItem } from '@orden/sync-co
 import { sha256 } from '../src/sync-server/src/crypto'
 import { cleanPath, noteBeside } from '../src/sync-server-engine/src/notes'
 import type { Note } from '../src/sync-server/src/types'
-import { call, signIn, type TestEnv, testEnv, rpc } from './harness'
+import { asBeforeTheTree, call, signIn, type TestEnv, testEnv, rpc } from './harness'
 
 let env: TestEnv
 let token: string
@@ -162,6 +162,7 @@ test('an answer to a change of such a note is read, and names it as the feed doe
 })
 test('two names one letter apart at the limit are told apart within it when a space is prepared', async () => {
   const other = (await call(env, '/v1/spaces', { token, body: { name: 'Twins' } })).json.space.id
+  asBeforeTheTree(env)
   for (const path of [`${'x'.repeat(252)}.md`, `X${'x'.repeat(251)}.md`]) {
     await call(env, `/v1/spaces/${other}/notes`, { token, body: { path, content: path } })
   }
@@ -175,6 +176,7 @@ test('two names one letter apart at the limit are told apart within it when a sp
 })
 test('notes of one folder named past the limit stay together in one folder when a space is prepared', async () => {
   const other = (await call(env, '/v1/spaces', { token, body: { name: 'Legacy' } })).json.space.id
+  asBeforeTheTree(env)
   const folders = ['L'.repeat(300), '']
   for (const folder of folders) {
     for (const name of ['a.md', 'b.md', 'c.md']) {

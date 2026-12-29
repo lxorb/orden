@@ -6,7 +6,7 @@ import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { sweepLeftovers } from '../src/sync-server-engine/src/api'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
-import { call, revOf, signIn, type TestEnv, testEnv, rpc, toolSays } from './harness'
+import { asBeforeTheTree, call, revOf, signIn, type TestEnv, testEnv, rpc, toolSays } from './harness'
 import { hubs } from './hub-fakes'
 import { FakeSocket, join, say } from './room'
 import { framed, type Live, live } from './sync2'
@@ -20,6 +20,7 @@ beforeEach(async () => {
   rooms = live(env)
   token = await signIn(env, 'rooms@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Rooms' } })).json.space.id
+  asBeforeTheTree(env)
 })
 afterEach(() => vi.useRealTimers())
 async function made(path: string, content: string): Promise<string> {

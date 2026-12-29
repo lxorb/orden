@@ -3,7 +3,7 @@ import { seedUpdate, type PushResponse } from '@orden/sync-core'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { call, revOf, signIn, type TestEnv, testEnv, rpc } from './harness'
+import { asBeforeTheTree, call, revOf, signIn, type TestEnv, testEnv, rpc } from './harness'
 import { join, say } from './room'
 import { framed, type Live, live } from './sync2'
 
@@ -18,6 +18,7 @@ beforeEach(async () => {
   rooms = live(env)
   token = await signIn(env, 'rooms@example.com')
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Rooms' } })).json.space.id
+  asBeforeTheTree(env)
   connector = (await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })).json.token
 })
 async function made(path: string, content: string): Promise<string> {
