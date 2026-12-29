@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { answeringAt, onSend, watching } from './sends'
+import { account } from '../../../accounts/src/api'
 import type { Engine, Thread } from '../../../ai-providers/src/chat/types'
 
 function fakeEngine(): Engine {
@@ -11,6 +12,23 @@ function fakeEngine(): Engine {
   }
 }
 const thread = (id: string, provider: string) => ({ id, provider }) as Thread
+test('signing out ends what any engine sends or compacts', async () => {
+  const signals: AbortSignal[] = []
+  const held = (signal: AbortSignal) => {
+    signals.push(signal)
+    return new Promise<never>(() => undefined)
+  }
+  const engine = watching({
+    ...fakeEngine(),
+    send: (_thread, _message, _on, signal) => held(signal),
+    compact: (_thread, _focus, signal) => held(signal),
+  })
+  const { signal } = new AbortController()
+  void engine.send(thread('t1', 'own'), { text: '', attachments: [] }, () => undefined, signal)
+  void engine.compact(thread('t1', 'own'), undefined, signal)
+  await account.signOut()
+  expect(signals.map((one) => one.aborted)).toEqual([true, true])
+})
 describe('which thread was answering when', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: 1_000_000 })

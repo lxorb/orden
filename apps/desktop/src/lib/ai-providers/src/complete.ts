@@ -8,6 +8,7 @@ import { modelsIn, modelsUrl, type Provider, reachable, type SignedIn, talkable,
 import { record } from './read'
 import { ai } from './store.svelte'
 import { sseEvents, sseJson } from './stream'
+import { whileSignedIn } from './while-signed-in'
 
 export interface Ask {
   provider: Provider
@@ -18,7 +19,9 @@ export interface Ask {
   spent?: (tokens: Spent) => void
   signal?: AbortSignal
 }
-export async function complete(ask: Ask): Promise<string> {
+export const complete = (ask: Ask): Promise<string> =>
+  whileSignedIn(ask.signal, (signal) => completed({ ...ask, signal }))
+async function completed(ask: Ask & { signal: AbortSignal }): Promise<string> {
   if (isLocal(ask.provider.kind)) {
     const { askLocal } = await import('./local/ask')
     return await askLocal({ ...ask, provider: { ...ask.provider, kind: ask.provider.kind } })
@@ -31,7 +34,7 @@ export async function complete(ask: Ask): Promise<string> {
     method: 'POST',
     headers: headersFor(provider, apiKey),
     body: bodyFor(provider, ask.messages),
-    ...(ask.signal ? { signal: ask.signal } : {}),
+    signal: ask.signal,
   })
   ask.named?.(provider.model)
   let answer = ''

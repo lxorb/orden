@@ -13,12 +13,16 @@ import { type Heard as Said, openSession, started } from './session'
 import { plans } from './status.svelte'
 import { type Ending, troubleOf } from './trouble'
 
+type LocalAsk = Ask & { provider: { kind: LocalKind }; signal: AbortSignal }
 interface Asking {
   stop(): Promise<unknown>
   close(): Promise<unknown>
 }
 const stopped = () => new DOMException('The question was stopped.', 'AbortError')
-async function asked(ask: Ask, kind: LocalKind, login: string, hear: (said: Said) => void): Promise<Asking> {
+function goesOn(signal: AbortSignal): void {
+  if (signal.aborted) throw stopped()
+}
+async function asked(ask: LocalAsk, kind: LocalKind, login: string, hear: (said: Said) => void): Promise<Asking> {
   const prompt = unbroken(promptFor(ask.messages))
   const model = ask.model.trim() || null
   if (kind === 'claude-code') {
@@ -30,18 +34,21 @@ async function asked(ask: Ask, kind: LocalKind, login: string, hear: (said: Said
   const { id, name } = ask.provider
   const session = await openSession({ tool: kind, login, agent: { id, name }, mode: null, model, effort: null }, hear)
   const close = () => session.close()
-  await session.say({ kind: 'turn', text: prompt, images: [] }).catch((error: unknown) => {
+  try {
+    goesOn(ask.signal)
+    await session.say({ kind: 'turn', text: prompt, images: [] })
+  } catch (error) {
     unawaited(close())
     throw error
-  })
+  }
   return { stop: () => session.say({ kind: 'interrupt' }), close }
 }
-export async function askLocal(ask: Ask & { provider: { kind: LocalKind } }): Promise<string> {
+export async function askLocal(ask: LocalAsk): Promise<string> {
   const { signal } = ask
   const { kind } = ask.provider
   if (!isDesktop) throw new Error('Only in the desktop app.')
-  if (signal?.aborted) throw stopped()
   const login = await ai.login(ask.provider.id)
+  goesOn(ask.signal)
   const read = PROGRAMS[kind].reader()
   const heard: Heard = {}
   let answer = ''
@@ -65,18 +72,18 @@ export async function askLocal(ask: Ask & { provider: { kind: LocalKind } }): Pr
     else if (said.error) line({ trouble: said.error, ended: 'error' })
   })
   const stop = () => void asking.stop().catch(quietly)
-  signal?.addEventListener('abort', stop, { once: true })
+  signal.addEventListener('abort', stop, { once: true })
   try {
-    if (signal?.aborted) stop()
+    if (signal.aborted) stop()
     const end = await ended
     if (heard.total) ask.spent?.(heard.total)
-    if (end.stopped || signal?.aborted) throw stopped()
+    if (end.stopped || signal.aborted) throw stopped()
     if (heard.signedOut) plans.signedOut(login)
     const trouble = troubleOf(kind, heard, end, !!answer) ?? (heard.ended === 'end' ? null : cutShort(''))
     if (trouble) throw new Error(trouble)
     return answer
   } finally {
-    signal?.removeEventListener('abort', stop)
+    signal.removeEventListener('abort', stop)
     unawaited(asking.close())
   }
 }

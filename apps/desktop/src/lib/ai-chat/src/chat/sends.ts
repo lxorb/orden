@@ -1,4 +1,4 @@
-import type { Engine, Thread } from '../../../ai-providers/src/api'
+import { type Engine, type Thread, whileSignedIn } from '../../../ai-providers/src/api'
 
 interface Send {
   thread: string
@@ -55,10 +55,13 @@ export function watching(engine: Engine): Engine {
     async send(...[thread, message, on, signal]: Parameters<Engine['send']>) {
       const ended = began(thread)
       try {
-        await engine.send(thread, message, on, signal)
+        await whileSignedIn(signal, (until) => engine.send(thread, message, on, until))
       } finally {
         ended()
       }
+    },
+    compact(...[thread, focus, signal]: Parameters<Engine['compact']>) {
+      return whileSignedIn(signal, (until) => engine.compact(thread, focus, until))
     },
   })
 }

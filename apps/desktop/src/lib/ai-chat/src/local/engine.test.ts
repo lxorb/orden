@@ -691,10 +691,10 @@ describe('a Codex thread', () => {
 })
 describe('a question put to Codex', () => {
   test('is a thread with no tool, answered and closed', async () => {
-    const { askLocal } = await import('../../../ai-providers/src/local/ask')
+    const { complete } = await import('../../../ai-providers/src/complete')
     answer = (_, said) => (said.kind === 'turn' ? codexTurn('Herons wait.') : [])
     const pieces: string[] = []
-    const answered = await askLocal({
+    const answered = await complete({
       provider: CODEX,
       model: '',
       messages: [{ role: 'user', content: 'What waits?' }],
@@ -711,7 +711,7 @@ describe('a question put to Codex', () => {
     await vi.waitFor(() => expect(opened[0]?.closed).toBe(true))
   })
   test('at the plan’s limit says so in Orden’s words', async () => {
-    const { askLocal } = await import('../../../ai-providers/src/local/ask')
+    const { complete } = await import('../../../ai-providers/src/complete')
     answer = () => [
       JSON.stringify({
         method: 'turn/completed',
@@ -728,7 +728,7 @@ describe('a question put to Codex', () => {
         },
       }),
     ]
-    const asking = askLocal({
+    const asking = complete({
       provider: CODEX,
       model: '',
       messages: [{ role: 'user', content: 'hi' }],

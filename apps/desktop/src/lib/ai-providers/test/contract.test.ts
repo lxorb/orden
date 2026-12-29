@@ -214,6 +214,38 @@ describe('a request to a provider', () => {
     await expect(providerFetch('http://localhost:1/v1/models')).rejects.toBeInstanceOf(TypeError)
     road.desktop = false
   })
+  test('ends as the account is left, keeps what was said, and one still on its way to ask never does', async () => {
+    road.desktop = true
+    answering(200, [said(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Herons' } }] })}\n\n`)])
+    const heard: string[] = []
+    const { signal } = new AbortController()
+    const asking = () =>
+      complete({ provider: local, model: 'llama', messages: [], signal, stream: (piece) => heard.push(piece) }).catch(
+        wasStopped,
+      )
+    const first = asking()
+    await vi.waitFor(() => expect(heard).toEqual(['Herons']))
+    const second = asking()
+    await signOut()
+    expect(await Promise.all([first, second])).toEqual([true, true])
+    expect(fetchAsked()).toHaveLength(1)
+    expect(heard).toEqual(['Herons'])
+  })
+  test('starts an answer nowhere but in the engines the chats are given and in `complete`', () => {
+    const root = join(import.meta.dirname, '../..')
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter(
+      (one) => /\.(ts|svelte)$/.test(one) && !/\.test\.ts$|\.drive\.ts$|^ai-providers\/|\/test\//.test(one),
+    )
+    const holding = (what: RegExp) => files.filter((one) => what.test(readFileSync(join(root, one), 'utf8'))).sort()
+    expect(holding(/\bproviderFetch\b/)).toEqual([
+      'ai-chat/src/chat/request.ts',
+      'dictation/src/recorder/transcribe.ts',
+    ])
+    expect(holding(/\bopenSession\b/)).toEqual(['ai-chat/src/local/engine.ts'])
+    expect(holding(/'ai_cli_(ask|open)'/)).toEqual([])
+    expect(holding(/import.*\bcreate(Api|Local|OpenCode)Engine\b|\/engine'\)/)).toEqual(['ai-chat/src/store/setup.ts'])
+    expect(holding(/from '.*\/request'/).every((one) => one.startsWith('ai-chat/src/chat/'))).toBe(true)
+  })
   test('is never the page’s own fetch anywhere in the module but the one road', () => {
     const root = join(import.meta.dirname, '../src')
     const files = (readdirSync(root, { recursive: true }) as string[]).filter(

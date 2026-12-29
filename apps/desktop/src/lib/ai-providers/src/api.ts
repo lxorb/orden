@@ -26,6 +26,7 @@ export { type SessionState, stateOf, STATES, statesOf, topIn } from './session-s
 export { ai, FEATURES } from './store.svelte'
 export { sseEvents, sseJson, sseLines } from './stream'
 export { accountRows, canTranscribe, transcriberNow } from './switching'
+export { whileSignedIn } from './while-signed-in'
 export { usage, USAGE_EVERY, type Weekly } from './usage.svelte'
 export { signOut } from './vault/leaving'
 export { vault } from './vault/start.svelte'
