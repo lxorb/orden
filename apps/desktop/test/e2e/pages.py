@@ -108,6 +108,17 @@ def scrolling(page) -> None:
             flick_up(page)
         ways.append(was["y"] - ck.still(DRIVE, page)["y"])
     DRIVE.check(ways[1] > ways[0] * 2, f"a second flick did not add to the speed of the first: {ways} px")
+    page.locator(THUMB).first.click()
+    ck.still(DRIVE, page)
+    ck.surface(page).focus()
+    flick_up(page)
+    page.keyboard.press("d")
+    ck.pen(page, ck.middle(page, -80, 0), ck.middle(page, 80, 0))
+    ck.keeps(
+        DRIVE, page,
+        "((at) => at.at(-6) - at[0] > 100 && Math.abs(at.at(-5) - at[1]) < 2)(plane.orden.ink[0].points)",
+        "a straight line under a pen that lands while the pages glide",
+    )
     page.set_viewport_size({"width": 900, "height": 620})
     ck.still(DRIVE, page)
     sheet, whole = page.locator(".pages:visible .sheet").first.bounding_box(), ck.surface(page).bounding_box()

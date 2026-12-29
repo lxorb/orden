@@ -67,14 +67,14 @@ function freshen(scroller: HTMLElement, host: HTMLElement | null) {
   freshening.set(scroller, { scroller, host: host ?? freshening.get(scroller)?.host ?? null })
   frame()
 }
-export interface Surface {
+interface Surface {
   content(): number
   visible(): number
   at(): number
   to(at: number): void
 }
 type Placed = Record<'top' | 'height' | 'end' | 'slack', number>
-function barOn(host: HTMLElement, surface: Surface, placed: () => Placed, over = host, ear = host) {
+function barOn(host: HTMLElement, surface: Surface, placed: () => Placed, over: HTMLElement, ear: HTMLElement) {
   const bar = document.createElement('div')
   bar.className = 'orden-scrollbar'
   const thumb = document.createElement('div')
@@ -213,10 +213,6 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed, over =
       bar.remove()
     },
   }
-}
-export function surfaceScrollbar(host: HTMLElement, surface: Surface): { moved(): void; stop(): void } {
-  const bar = barOn(host, surface, () => ({ top: 0, height: surface.visible(), end: 0, slack: 0 }))
-  return { moved: bar.scrolled, stop: bar.stop }
 }
 export function overlayScrollbar(scroller: HTMLElement, host: HTMLElement, ear = host): OverlayScrollbar {
   scroller.classList.add('orden-scrolls')

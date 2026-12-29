@@ -129,7 +129,7 @@ describe('the view held to the column', () => {
     store.camera = store.held({ ...store.camera, y: 10_000 })
     const below = belowPaper(store)
     expect(below).toBeCloseTo(GUTTER + PEEK / store.camera.scale, 6)
-    expect(store.camera.y).toBeCloseTo(store.range.last, 6)
+    expect(store.room.at.top + store.pane.height).toBeCloseTo(store.room.height, 6)
   })
   test('and stops at the paper in a note nobody may write in', () => {
     const { store } = ofPages(3)
@@ -309,7 +309,6 @@ describe('writing on a small screen', () => {
     viewport.typing = false
     store.camera = { ...store.camera, y: 400 }
     expect(store.camera.y).toBe(400)
-    store.scrollBy({ x: 0, y: 900 }, true)
     store.editing = null
     expect(store.camera).toEqual(was)
     store.measured(390, 700)
@@ -349,41 +348,51 @@ describe('turning to a page', () => {
   })
 })
 describe('a scroll that comes to rest', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    localStorage.clear()
-  })
-  function resting(by: number) {
-    vi.stubGlobal('requestAnimationFrame', undefined)
+  test.each([
+    [30, 1, true],
+    [-30, 1, true],
+    [200, 1, false],
+    [30, 4, true],
+    [60, 4, false],
+  ])('%s px from the top of a page, at a zoom of %s, settles on it: %s', (by, zoom, settles) => {
     const { store } = ofPages(3)
+    store.zoomTo(zoom)
     store.turnTo(2)
-    const aligned = store.top
-    store.camera = store.held({ ...store.camera, y: store.camera.y + by / store.camera.scale })
-    return { store, aligned }
-  }
-  test.each([30, -30])('%s px from the top of a page settles on it', (by) => {
-    const { store, aligned } = resting(by)
-    expect(store.snapToPage()).toBe(true)
-    expect(store.top).toBeCloseTo(aligned, 3)
-    expect(store.showing).toBe(2)
+    const { left, top } = store.room.at
+    store.scrolled(left, top + by)
+    store.snapToPage()
+    expect(store.glides).toBe(settles)
+    expect(store.room.at.top).toBeCloseTo(settles ? top : top + by, 3)
   })
-  test('far from any page edge stays where it came to rest', () => {
-    const { store } = resting(200)
-    const top = store.top
-    expect(store.snapToPage()).toBe(false)
-    expect(store.top).toBe(top)
-  })
-  test('is measured on the screen, so a close zoom snaps only as near', () => {
-    vi.stubGlobal('requestAnimationFrame', undefined)
+})
+describe('the scroll position is where the view stands', () => {
+  test('a view set and read back through the scroller is the same view, at both ends too', () => {
     const { store } = ofPages(3)
-    store.zoomTo(4)
-    store.turnTo(2)
-    const aligned = store.top
-    store.camera = store.held({ ...store.camera, y: store.camera.y + 30 / 4 })
-    expect(store.snapToPage()).toBe(true)
-    expect(store.top).toBeCloseTo(aligned, 3)
-    store.camera = store.held({ ...store.camera, y: store.camera.y + 60 / 4 })
-    expect(store.snapToPage()).toBe(false)
+    store.zoomTo(2.5)
+    for (const y of [-1e6, 900, 1e6]) {
+      store.look({ x: 60, y, scale: 2.5 })
+      const { at, width, height } = store.room
+      const { camera } = store
+      expect(at.top).toBeGreaterThanOrEqual(0)
+      expect(at.top).toBeLessThanOrEqual(height - store.pane.height + 1e-6)
+      expect(at.left).toBeLessThanOrEqual(width - store.pane.width + 1e-6)
+      store.scrolled(at.left, at.top > 500 ? at.top - 300 : at.top + 300)
+      expect(store.camera).not.toEqual(camera)
+      store.scrolled(at.left, at.top)
+      expect(store.camera.y).toBeCloseTo(camera.y, 6)
+      expect(store.camera.x).toBeCloseTo(camera.x, 6)
+    }
+  })
+  test('the closest zoom keeps a long notebook inside what an engine scrolls exactly', () => {
+    const { store } = opened()
+    store.edit((canvas) => {
+      let made = canvas
+      for (let at = 1; at < 500; at++) made = added(made, null).canvas
+      return made
+    })
+    store.zoomTo(32)
+    expect(store.camera.scale).toBeGreaterThan(13)
+    expect(store.room.height).toBeLessThan(8_010_000)
   })
 })
 function played() {
@@ -413,95 +422,6 @@ function unplayed() {
   vi.unstubAllGlobals()
   localStorage.clear()
 }
-describe('a step of a mouse wheel', () => {
-  function gliding() {
-    const clock = played()
-    const { store } = ofPages(6)
-    store.turnTo(2)
-    const frames = (count: number) => {
-      for (let one = 0; one < count; one++) clock.frame()
-    }
-    return { store, top: store.top, step: 120 / store.camera.scale, frames }
-  }
-  afterEach(unplayed)
-  test('glides, most of the way at once, and is there soon', () => {
-    const { store, top, step, frames } = gliding()
-    store.scrollBy({ x: 0, y: 120 }, true)
-    frames(3)
-    expect(store.top).toBeGreaterThan(top + step / 2)
-    expect(store.top).toBeLessThan(top + step)
-    frames(15)
-    expect(store.top).toBeCloseTo(top + step, 6)
-  })
-  test('adds to the steps before it that still glide', () => {
-    const { store, top, step, frames } = gliding()
-    for (let turn = 0; turn < 5; turn++) {
-      store.scrollBy({ x: 0, y: 120 }, true)
-      frames(2)
-    }
-    frames(24)
-    expect(store.top).toBeCloseTo(top + 5 * step, 6)
-  })
-  test('goes on from where the page stands when it cuts off a turn to a page', () => {
-    const { store, step, frames } = gliding()
-    store.glideTo(6)
-    frames(6)
-    const { top } = store
-    store.scrollBy({ x: 0, y: 120 }, true)
-    frames(24)
-    expect(store.top).toBeCloseTo(top + step, 6)
-  })
-  test('that ends near the top of a page settles on it, even when the look comes before the glide is over', () => {
-    const { store, top, frames } = gliding()
-    store.scrollBy({ x: 0, y: -170 }, false)
-    store.scrollBy({ x: 0, y: 200 }, true)
-    frames(2)
-    expect(store.snapToPage()).toBe(true)
-    frames(24)
-    expect(store.top).toBeCloseTo(top, 6)
-  })
-})
-describe('a glide to a page that is still going', () => {
-  function frames() {
-    const waiting = new Map<number, FrameRequestCallback>()
-    let next = 0
-    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
-      next += 1
-      waiting.set(next, run)
-      return next
-    })
-    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
-      waiting.delete(id)
-    })
-    return () => {
-      for (let round = 0; round < 100 && waiting.size; round++) {
-        const due = [...waiting.entries()]
-        waiting.clear()
-        for (const [, run] of due) run(0)
-      }
-    }
-  }
-  test.each([
-    ['a page turned to', (store: InstanceType<typeof PagesStore>) => store.turnTo(2), 2],
-    ['a page fitted', (store: InstanceType<typeof PagesStore>) => store.fitPage(), 1],
-    ['a zoom', (store: InstanceType<typeof PagesStore>) => store.zoomBy(1.5), 1],
-  ])('gives way to %s', (_name, move, page) => {
-    vi.useFakeTimers()
-    const settle = frames()
-    const { store } = ofPages(6)
-    store.glideTo(6)
-    vi.advanceTimersByTime(100)
-    move(store)
-    const after = store.camera
-    vi.advanceTimersByTime(1000)
-    settle()
-    expect(store.camera).toEqual(after)
-    expect(store.showing).toBe(page)
-    vi.useRealTimers()
-    vi.unstubAllGlobals()
-    localStorage.clear()
-  })
-})
 describe('a notebook zooms smoothly', () => {
   afterEach(unplayed)
   const under = (store: InstanceType<typeof PagesStore>, at: { x: number; y: number }) =>

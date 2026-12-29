@@ -69,7 +69,8 @@ def camera(page: Any) -> dict[str, float]:
           const plane = [...document.querySelectorAll('.canvas .plane, .pages .column')]
             .find((one) => one.getClientRects().length)
           const turned = new DOMMatrix(getComputedStyle(plane).transform)
-          return { x: turned.e, y: turned.f, scale: turned.a }
+          const { scrollLeft = 0, scrollTop = 0 } = plane.closest('.glass') ?? {}
+          return { x: turned.e - scrollLeft, y: turned.f - scrollTop, scale: turned.a }
         }"""
     )
     return {name: round(value, 4) for name, value in drawn.items()}
@@ -79,7 +80,7 @@ def still(drive: Drive, page: Any) -> dict[str, float]:
         """async () => {
           const look = () => [...document.querySelectorAll('.canvas .plane, .pages .column')]
             .filter((one) => one.getClientRects().length)
-            .map((one) => one.style.transform).join()
+            .map((one) => one.style.transform + one.closest('.glass')?.scrollTop).join()
           const was = look()
           await new Promise((done) => setTimeout(done, 300))
           return look() === was

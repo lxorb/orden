@@ -2,7 +2,6 @@ export { nudged, pictureSize, putWords, run, sections, toolPressed, writeText } 
 export { copyPicked, clips, pasteText, typing } from './clip'
 export { arriving, atRest } from './each-frame'
 export { matches } from './find'
-export { freeScroll } from './free-scroll'
 export { hand } from './hand.svelte'
 export const handwriting = () => import('./handwrite')
 export { middleDrag } from './middle-drag'

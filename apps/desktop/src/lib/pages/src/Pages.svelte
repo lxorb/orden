@@ -13,7 +13,7 @@
   import Scan from 'lucide/dist/esm/icons/scan.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import ZoomIn from 'lucide/dist/esm/icons/zoom-in.mjs'
-  import { frontTakes, said, surfaceScrollbar, tabKeys, viewport, menu, type MenuEntry } from '../../ui-kit/src/api'
+  import { frontTakes, hear, menu, type MenuEntry, said, scrollbar, tabKeys, viewport } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import {
     arriving,
@@ -32,7 +32,7 @@
     clips,
     copyPicked,
     atRest,
-    freeScroll,
+    hand,
     matches,
     middleDrag,
     nudged,
@@ -63,6 +63,7 @@
     type Box,
     bounds,
     DEFAULT_INK,
+    fingerInks,
     grown,
     movedBy,
     pickedBox,
@@ -77,7 +78,7 @@
   import type { Canvas, PageNode, Pattern, Spacing } from '@orden/markdown/canvas'
   import { copyText, tick } from '../../ui-controls/src/api'
   import { pageAt, reshaped } from '@orden/markdown/pages'
-  import { forReader, samePath } from '../../platform/src/api'
+  import { forReader, samePath, stillness } from '../../platform/src/api'
   import {
     loadHighlights,
     marksFromOutside,
@@ -92,7 +93,7 @@
   } from '../../pdf/src/api'
   import { caretAt, type Chosen, chooseTo, chosenIn, letGo, wordAround } from './choose'
   import { inSight } from './sight'
-  import { PagesStore } from './store.svelte'
+  import { PagesStore, stands } from './store.svelte'
   import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -109,9 +110,12 @@
   const PAPER_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['select', 'hand', 'draw', 'erase', 'lasso', 'words'])
   const follows = (_value: unknown) => undefined
   let host = $state<HTMLElement>()
-  let paper = $state<HTMLElement>()
+  let glass = $state<HTMLElement>()
   let width = $state(0)
   let height = $state(0)
+  let penNear = $state(false)
+  const pans = $derived(!penNear && !fingerInks(tools.which, hand))
+  const room = $derived(store.room)
   const pages = $derived(store.pages)
   const canvas = $derived(store.canvas)
   const camera = $derived(store.camera)
@@ -128,10 +132,16 @@
   const sheetsOfPaper = $derived(pages.filter(isPaper))
   const STILL = 250
   let still = $state(true)
+  let zooms = $state(false)
+  let drawnAt = untrack(() => camera.scale)
   $effect(() => {
-    follows(camera)
+    if (camera.scale !== drawnAt) zooms = true
+    drawnAt = camera.scale
     still = false
-    return atRest(STILL, () => (still = true))
+    return atRest(STILL, () => {
+      still = true
+      zooms = false
+    })
   })
   const seen = $derived.by(() => {
     const across = width / camera.scale / 2
@@ -178,9 +188,10 @@
   const pointing: Pointing = new Pointing({
     store,
     host: () => host,
-    paper: () => paper,
+    paper: () => glass,
     size: () => ({ width, height }),
     sheet: () => [camera.x, camera.y, camera.scale].join(' '),
+    scrolls: () => pans,
     inkBox: () => (writable ? pickedInk : null),
     aspect: () => false,
     hit: hitFor,
@@ -199,6 +210,7 @@
   })
   const palette = $derived(stage.palette)
   const gesture = $derived(pointing.gesture)
+  const inks = $derived(['draw', 'erase', 'lasso'].includes(gesture?.kind ?? ''))
   const root = $derived(workspace.rootAround(placeOf(tab.note)))
   const backing = $derived(pages.find((one) => one.file)?.file ?? null)
   const backed = $derived(backing === null ? null : store.paperAt(backing, root))
@@ -381,7 +393,7 @@
   function onpointerdown(event: PointerEvent) {
     const { target } = event
     if (target instanceof Element && target.closest('.orden-scrollbar')) return
-    stopSnapping()
+    onscroll()
     if (!pointing.down(event)) return
     if (target instanceof Element && target.closest('.words.live')) event.preventDefault()
     if (pointing.gesture?.kind !== 'choose') letGo(host)
@@ -473,66 +485,58 @@
     tick()
     said.say(`Page ${number}`)
   }
-  let bar: { moved(): void; stop(): void } | null = null
   $effect(() => {
     const element = host
-    if (!element) return
-    const one = untrack(() =>
-      surfaceScrollbar(element, {
-        content: () => (store.range.last - store.range.first) * store.camera.scale + store.pane.height,
-        visible: () => store.pane.height,
-        at: () => (store.camera.y - store.range.first) * store.camera.scale,
-        to: (at) => store.look({ ...store.camera, y: store.range.first + at / store.camera.scale }),
-      }),
-    )
-    bar = one
-    return () => {
-      one.stop()
-      if (bar === one) bar = null
-    }
-  })
-  const scrolled = $derived([camera.y, camera.scale, store.pane.height, store.tall].join(' '))
-  $effect(() => {
-    if (scrolled) bar?.moved()
+    if (element) return heldGestures(element, (at, by) => store.zoomAt(pointing.screenAt(at), by))
   })
   $effect(() => {
-    const element = host
-    if (!element) return
-    return heldGestures(element, (at, by) => {
-      stopSnapping()
-      store.zoomAt(pointing.screenAt(at), by)
-    })
+    const { left, top } = room.at
+    if (!glass || !height) return
+    const behavior = store.glides && !stillness() ? 'smooth' : 'instant'
+    store.glides = false
+    if (!stands({ left, top }, { left: glass.scrollLeft, top: glass.scrollTop }))
+      glass.scrollTo({ left, top, behavior })
   })
-  const SCROLL_STILL = 160
-  const UNWHEELED = { x: 0, y: 0, stop: (): void => undefined }
-  let wheeled = UNWHEELED
-  function stopSnapping() {
-    wheeled.stop()
-    wheeled = UNWHEELED
+  let scrolls: typeof camera | null = null
+  function onscroll() {
+    if (!glass || !height) return
+    if (inks) glass.scrollTo({ ...room.at, behavior: 'instant' })
+    else store.scrolled(glass.scrollLeft, glass.scrollTop)
   }
-  $effect(() => stopSnapping)
-  function scrolledBy(by: { x: number; y: number }) {
-    wheeled.stop()
-    const x = wheeled.x + Math.abs(by.x)
-    const y = wheeled.y + Math.abs(by.y)
-    const stop = atRest(SCROLL_STILL, () => {
-      stopSnapping()
-      if (y > x && !gesture) store.snapToPage()
-    })
-    wheeled = { x, y, stop }
+  function onscrollend() {
+    const from = scrolls
+    scrolls = null
+    if (from && !gesture && Math.abs(camera.y - from.y) > Math.abs(camera.x - from.x)) store.snapToPage()
   }
   function onwheel(event: WheelEvent) {
-    event.preventDefault()
-    if (event.ctrlKey || event.metaKey) {
-      stopSnapping()
-      if (!pinching()) store.glideAt(pointing.screenAt(event), ctrlWheelZoom(event), wheelEase(event))
+    if (!event.ctrlKey && !event.metaKey) {
+      scrolls ??= camera
       return
     }
-    const notched = freeScroll.notched(event)
-    const by = freeScroll.wheel(event)
-    store.scrollBy(by, notched)
-    scrolledBy(by)
+    event.preventDefault()
+    if (!pinching()) store.glideAt(pointing.screenAt(event), ctrlWheelZoom(event), wheelEase(event))
   }
+  let pinched: { point: Point; apart: number; scale: number } | null = null
+  function between({ touches: [one, other] }: TouchEvent) {
+    if (!one || !other) return null
+    const [x, y] = [other.clientX - one.clientX, other.clientY - one.clientY]
+    return { clientX: one.clientX + x / 2, clientY: one.clientY + y / 2, apart: Math.hypot(x, y) }
+  }
+  function ontouchstart(event: TouchEvent) {
+    scrolls ??= camera
+    const at = between(event)
+    pinched = at && !gesture ? { point: pointing.planeAt(at), apart: at.apart, scale: camera.scale } : null
+  }
+  function ontouchmove(event: TouchEvent) {
+    if (event.cancelable && gesture?.kind !== 'pan') event.preventDefault()
+    const at = between(event)
+    if (!pinched || !at || gesture || pinching()) return
+    scrolls = null
+    store.pinch(pinched.point, pointing.screenAt(at), (pinched.scale * at.apart) / pinched.apart)
+  }
+  $effect(() => {
+    if (glass) return hear(glass, { touchstart: ontouchstart, touchmove: ontouchmove }, { passive: false })
+  })
   function onpaste(event: ClipboardEvent) {
     if (!writable || !clips(store, event)) return
     const { at: hand } = pointing
@@ -621,6 +625,8 @@
   onpointermove={pointing.move}
   onpointerup={pointing.up}
   onpointercancel={pointing.cancel}
+  onpointerover={({ pointerType }) => (penNear ||= pointerType === 'pen')}
+  onpointerout={({ pointerType, buttons }) => (penNear &&= pointerType !== 'pen' || buttons !== 0)}
   onpointerleave={(event) => pointing.gone(event.pointerType === 'mouse')}
   {onwheel}
   {@attach tabKeys(
@@ -637,92 +643,108 @@
   style:cursor={!viewport.touch && tools.which === 'lasso' ? 'crosshair' : undefined}
 >
   <div
-    class="column"
-    class:moving={!still}
-    bind:this={paper}
-    style:transform="translate({width / 2 - camera.x * camera.scale}px, {height / 2 - camera.y * camera.scale}px) scale({camera.scale})"
+    class="glass"
+    bind:this={glass}
+    use:scrollbar
+    {onscroll}
+    {onscrollend}
+    style:touch-action={pans ? 'pan-x pan-y' : 'none'}
+    style:overflow={inks ? 'hidden' : undefined}
   >
-    {#each near as page, at (page.id)}
-      <PagesPage
-        {page}
-        number={sight.from + at + 1}
-        {unit}
-        note={placeOf(tab.note)}
-        {root}
-        {seen}
-        {still}
-        selectable={tools.which === 'select'}
-        following={tools.which === 'select' || tools.which === 'hand'}
-        sought={sought.filter((hit) => hit.paper === paperOf(page))}
-        current={shownHit && shownHit.paper === paperOf(page) ? shownHit.at : null}
-        onfound={foundAt}
-        marks={store.marks.filter((mark) => mark.page === paperOf(page))}
-      />
-    {/each}
+    <div class="room" style:width="{room.width}px" style:height="{room.height}px">
+      <div
+        class="column"
+        class:zooms
+        style:transform="translate({room.origin.x}px, {room.origin.y}px) scale({camera.scale})"
+      >
+        {#each near as page, at (page.id)}
+          <PagesPage
+            {page}
+            number={sight.from + at + 1}
+            {unit}
+            note={placeOf(tab.note)}
+            {root}
+            {seen}
+            {still}
+            selectable={tools.which === 'select'}
+            following={tools.which === 'select' || tools.which === 'hand'}
+            sought={sought.filter((hit) => hit.paper === paperOf(page))}
+            current={shownHit && shownHit.paper === paperOf(page) ? shownHit.at : null}
+            onfound={foundAt}
+            marks={store.marks.filter((mark) => mark.page === paperOf(page))}
+          />
+        {/each}
 
-    {#if slot}
-      <PagesSlot box={slot} {unit} />
-    {/if}
+        {#if slot}
+          <PagesSlot box={slot} {unit} />
+        {/if}
 
-    {#if pointing.lasso.length > 1}
-      <CanvasLasso points={pointing.lasso} {unit} />
-    {/if}
+        {#if pointing.lasso.length > 1}
+          <CanvasLasso points={pointing.lasso} {unit} />
+        {/if}
 
-    {#if pointing.eraser}
-      <CanvasRubbing {...pointing.eraser} {unit} />
-    {/if}
+        {#if pointing.eraser}
+          <CanvasRubbing {...pointing.eraser} {unit} />
+        {/if}
 
-    {#each cards as node (node.id)}
-      <CanvasNode
-        {node}
-        canvasPath={placeOf(tab.note)}
-        {trusted}
-        {root}
-        picked={store.isPicked(node.id)}
-        paper={onPaper(node, sheetsOfPaper)}
-        editing={store.editing === node.id}
-        caret={store.caret?.id === node.id ? store.caret : null}
-        readOnly={store.readOnly}
-        offset={store.isPicked(node.id) ? dragging : STAYS}
-        scale={camera.scale}
-        {seen}
-        ontext={(text: string) => store.write(node.id, text)}
-        onleave={() => (store.editing = null)}
-      />
-    {/each}
+        {#each cards as node (node.id)}
+          <CanvasNode
+            {node}
+            canvasPath={placeOf(tab.note)}
+            {trusted}
+            {root}
+            picked={store.isPicked(node.id)}
+            paper={onPaper(node, sheetsOfPaper)}
+            editing={store.editing === node.id}
+            caret={store.caret?.id === node.id ? store.caret : null}
+            readOnly={store.readOnly}
+            offset={store.isPicked(node.id) ? dragging : STAYS}
+            scale={camera.scale}
+            {seen}
+            ontext={(text: string) => store.write(node.id, text)}
+            onleave={() => (store.editing = null)}
+          />
+        {/each}
 
-    {#if lone && !gesture}
-      <TextGrips {store} node={lone} {unit} />
-    {/if}
+        {#if lone && !gesture}
+          <TextGrips {store} node={lone} {unit} />
+        {/if}
 
-    {#if gesture?.kind === 'pull' && !tapped([gesture.from, gesture.to], camera.scale)}
-      <div class="pulling" style={boxStyle(rectBetween(gesture.from, gesture.to))} style:border-width="{unit}px"></div>
-    {/if}
+        {#if gesture?.kind === 'pull' && !tapped([gesture.from, gesture.to], camera.scale)}
+          <div
+            class="pulling"
+            style={boxStyle(rectBetween(gesture.from, gesture.to))}
+            style:border-width="{unit}px"
+          ></div>
+        {/if}
 
-    {#if store.plane.hands.length}
-      <CanvasHands
-        hands={store.plane.hands}
-        {unit}
-        {palette}
+        {#if store.plane.hands.length}
+          <CanvasHands
+            hands={store.plane.hands}
+            {unit}
+            {palette}
+            {camera}
+            {width}
+            {height}
+            ongo={(at: { x: number; y: number }) => store.look({ ...camera, x: at.x, y: at.y })}
+          />
+        {/if}
+      </div>
+
+      <CanvasInk
+        ink={sketched(canvas).ink}
+        live={pointing.live}
+        papers={sheetsOfPaper}
+        ahead={pointing.ahead}
         {camera}
         {width}
         {height}
-        ongo={(at: { x: number; y: number }) => store.look({ ...camera, x: at.x, y: at.y })}
+        origin={room.origin}
+        picked={store.pickedSet}
+        {palette}
       />
-    {/if}
+    </div>
   </div>
-
-  <CanvasInk
-    ink={sketched(canvas).ink}
-    live={pointing.live}
-    papers={sheetsOfPaper}
-    ahead={pointing.ahead}
-    {camera}
-    {width}
-    {height}
-    picked={store.pickedSet}
-    {palette}
-  />
 
   <PagesZoom zoom={camera.scale} />
 
@@ -785,12 +807,25 @@
     -webkit-tap-highlight-color: transparent;
     outline: none;
   }
-  .column {
+  .glass {
     position: absolute;
     inset: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .room {
+    position: relative;
+    overflow: clip;
+  }
+  .column {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
     transform-origin: 0 0;
   }
-  .column.moving {
+  .column.zooms {
     will-change: transform;
   }
   .pulling {

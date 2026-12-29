@@ -10,9 +10,7 @@ const CARRIED = 200
 const LEAST = 0.1
 const MOST = 8
 const BRAKE = 0.001
-const GLIDE_EASE = 0.05
 const LONGEST_FRAME = 1 / 30
-const THERE = 0.5
 const ZOOMED = 0.003
 interface Camera {
   x: number
@@ -47,10 +45,7 @@ interface Held {
   since: number
   seen: readonly Seen[]
 }
-type Going<At> =
-  | { is: 'coast'; speed: Speed }
-  | { is: 'glide'; to: number; adds: boolean }
-  | { is: 'zoom'; at: At; owed: number; ease: number }
+type Going<At> = { is: 'coast'; speed: Speed } | { is: 'zoom'; at: At; owed: number; ease: number }
 type Resting = { is: 'rest' } | Held
 type State<At> = Resting | Going<At>
 type Finger = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY' | 'timeStamp'>
@@ -89,8 +84,8 @@ function slowed(speed: Speed, ms: number): { speed: Speed; went: Speed } {
   const left = Math.max(0, root - BRAKE * ms)
   return { speed: times(speed, left ** 2 / fast), went: times(speed, (root ** 3 - left ** 3) / (3 * BRAKE * fast)) }
 }
-const eased = (gap: number, seconds: number, ease: number, there: number): number =>
-  Math.abs(gap) < there ? gap : gap * (1 - Math.exp(-seconds / ease))
+const eased = (gap: number, seconds: number, ease: number): number =>
+  Math.abs(gap) < ZOOMED ? gap : gap * (1 - Math.exp(-seconds / ease))
 export class Motion<At = never> {
   readonly #view: Moved<At>
   #state: State<At> = REST
@@ -123,17 +118,6 @@ export class Motion<At = never> {
   }
   stop() {
     this.#rest()
-  }
-  get goal(): number | null {
-    const now = this.#now()
-    return now.is === 'glide' && now.adds ? now.to : null
-  }
-  glide(to: number, adds = false) {
-    const { y, scale } = this.#view.camera()
-    if (this.#view.still?.() || !this.#go({ is: 'glide', to, adds })) {
-      this.#rest()
-      this.#view.pan?.(0, (y - to) * scale)
-    }
   }
   get scaleGoal(): number {
     const now = this.#now()
@@ -187,14 +171,8 @@ export class Motion<At = never> {
         view.pan?.(went.x, went.y)
         return (speed.x || speed.y) && !sameSpot(before, view.camera()) ? { ...one, speed } : REST
       }
-      case 'glide': {
-        const gap = (one.to - before.y) * before.scale
-        const by = eased(gap, seconds, GLIDE_EASE, THERE)
-        view.pan?.(0, -by)
-        return by !== gap && !sameSpot(before, view.camera()) ? one : REST
-      }
       case 'zoom': {
-        const by = eased(one.owed, seconds, one.ease, ZOOMED)
+        const by = eased(one.owed, seconds, one.ease)
         view.zoom?.(one.at, Math.exp(by))
         const { scale } = view.camera()
         const owed = one.owed - Math.log(scale / before.scale)
