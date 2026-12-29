@@ -94,6 +94,7 @@ macro_rules! commands {
             orden_notes::spaces::kept_spaces,
             orden_notes::spaces::create_space,
             orden_notes::spaces::rename_space,
+            orden_notes::spaces::space_from,
             orden_notes::trash::trash_item,
             orden_notes::trash::trash_words,
             orden_notes::trash::trash_follows,
@@ -942,7 +943,7 @@ mod tests {
 }
 #[cfg(test)]
 mod space_locks {
-    const WRITE_A_SPACE: [&str; 28] = [
+    const WRITE_A_SPACE: [&str; 29] = [
         "write_note",
         "write_bytes",
         "write_own",
@@ -966,6 +967,7 @@ mod space_locks {
         "purge_trash_older_than",
         "save_asset",
         "rename_space",
+        "space_from",
         "print_pdf",
         "run_pandoc",
         "put_back_note",

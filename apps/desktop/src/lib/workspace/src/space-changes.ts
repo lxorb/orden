@@ -1,7 +1,7 @@
 import { needPort, sayNotice, type SpaceDropped, type SpaceLook } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
-import { binned, identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
+import { binned, identifier, log, isDesktop, isRecord, nameOf, samePath, invoke, windows } from '../../platform/src/api'
 import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftBy, leftByAnother, leftGone, leftMoved, meetsByName } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
@@ -30,7 +30,7 @@ export type HoldsSpaces = Pick<
   | 'showSpace'
   | 'loadTree'
 >
-function refused(error: unknown): null {
+export function refused(error: unknown): null {
   sayNotice(error instanceof Error ? error.message : String(error))
   return null
 }
@@ -57,10 +57,12 @@ export function applySpaceOrder(ws: HoldsSpaces, roots: string[]): boolean {
 export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, home?: string): Promise<string> {
   const who = account.accountId
   const isOwn = (root: string) => home !== undefined && !leftByAnother(root, who) && homeOf(root, who) === home
-  const fits = (root: string) => (fresh ? isOwn(root) : meetsByName(root, who))
+  const hidden = (root: string) => ws.heldSpaces.some((one) => one.removed !== undefined && samePath(one.root, root))
+  const fits = (root: string) => !hidden(root) && (fresh ? isOwn(root) : meetsByName(root, who))
   const existing = fresh ? undefined : ws.spaces.find((space) => space.name === name && fits(space.root))
   if (existing) return existing.root
-  const created = (await keptFolder(name.trim(), fits)) ?? (await invoke('create_space', { name: name.trim() }))
+  const created =
+    (await keptFolder(name.trim(), fits)) ?? (await invoke('create_space', { name: await freeName(ws, name) }))
   if (!ws.spaces.some((space) => samePath(space.root, created.path))) {
     const asked = name.trim()
     const shown = !sameName(created.name, asked) && (await heldByAnother(asked)) ? asked : created.name
@@ -69,6 +71,15 @@ export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, h
     if (!ws.activeSpaceId) await ws.showSpace(space.id)
   }
   return created.path
+}
+export async function freeName(ws: HoldsSpaces, name: string): Promise<string> {
+  const asked = name.trim()
+  if (!isDesktop) return asked
+  const onDisk = (await invoke('list_spaces')).map((one) => one.path)
+  const held = [...onDisk, ...ws.heldSpaces.map((one) => one.root)].map(nameOf)
+  let free = asked
+  for (let next = 2; held.some((one) => sameName(one, free)); next += 1) free = `${asked} ${next}`
+  return free
 }
 function listedAt(ws: HoldsSpaces, name: string, root: string): Space {
   const made = { id: identifier(), name, root }
@@ -89,9 +100,9 @@ async function keptFolder(
 }
 export async function addSpace(ws: HoldsSpaces, name: string) {
   if (!name.trim()) return
-  const created = await invoke('create_space', {
-    name: name.trim(),
-  }).catch(refused)
+  const created = await freeName(ws, name)
+    .then((free) => invoke('create_space', { name: free }))
+    .catch(refused)
   if (!created) return
   forgetHome(created.path)
   const space = listedAt(ws, created.name, created.path)
@@ -102,6 +113,10 @@ export async function addSpace(ws: HoldsSpaces, name: string) {
 export async function renameSpace(ws: HoldsSpaces, id: string, name: string, refuse = refused) {
   const space = ws.spaces.find((entry) => entry.id === id)
   if (!space || !name.trim()) return
+  if (isDesktop && ws.heldSpaces.some((one) => one.id !== id && sameName(nameOf(one.root), name.trim()))) {
+    refuse(new Error('a space with that name already exists'))
+    return
+  }
   const done = { moved: false }
   await ws.holdingUnder(space.root, async () => {
     const renamed = await invoke('rename_space', {
@@ -109,16 +124,7 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string, ref
       name: name.trim(),
     }).catch(refuse)
     if (!renamed) return
-    const from = space.root
-    ws.changeSpaces((all) =>
-      all.map((one) => (one.id === id ? { ...one, name: renamed.name, root: renamed.path } : one)),
-    )
-    if (ws.archivedSpaces.has(from)) {
-      ws.archivedSpaces.set(from, false)
-      ws.archivedSpaces.set(renamed.path, true)
-    }
-    leftMoved(from, renamed.path)
-    await ws.fileMoved(from, renamed.path, 'space')
+    await livesAt(ws, space, renamed)
     done.moved = true
   })
   if (!done.moved) {
@@ -126,6 +132,19 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string, ref
     return
   }
   if (ws.activeSpaceId === id) await ws.loadTree()
+}
+export async function livesAt(
+  ws: HoldsSpaces,
+  { id, root: from }: Space,
+  { name, path }: { name: string; path: string },
+) {
+  ws.changeSpaces((all) => all.map((one) => (one.id === id ? { id, name, root: path } : one)))
+  if (ws.archivedSpaces.has(from)) {
+    ws.archivedSpaces.set(from, false)
+    ws.archivedSpaces.set(path, true)
+  }
+  leftMoved(from, path)
+  await ws.fileMoved(from, path, 'space')
 }
 export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false, ended?: () => void): Promise<boolean> {
   const space = ws.spaces.find((entry) => entry.id === id)
@@ -169,12 +188,28 @@ export async function dropSpace(ws: HoldsSpaces, root: string, look: SpaceLook):
   }
 }
 async function spaceGone(ws: HoldsSpaces, space: Space, back?: string, ended?: () => void, owe?: () => void) {
-  const id = space.id
-  await ws.fileGone(space.root, 'space', back)
-  owe?.()
-  ws.changeSpaces((all) => all.filter((entry) => entry.id !== id))
-  spaceDeleted(space.root, back)
-  ws.archivedSpaces.set(space.root, false)
+  await leavesList(
+    ws,
+    space,
+    () => {
+      owe?.()
+      ws.changeSpaces((all) => all.filter((entry) => entry.id !== space.id))
+      spaceDeleted(space.root, back)
+      ws.archivedSpaces.set(space.root, false)
+    },
+    back,
+    ended,
+  )
+}
+export async function leavesList(
+  ws: HoldsSpaces,
+  { id, root }: Space,
+  write: () => void,
+  back?: string,
+  ended?: () => void,
+) {
+  await ws.fileGone(root, 'space', back)
+  write()
   if (ws.activeSpaceId === id) {
     ws.activeSpaceId = firstShown(ws)
     ws.tree = null

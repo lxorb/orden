@@ -71,6 +71,9 @@ export class RootDisk implements Required<Omit<Disk, 'keep' | 'exists' | 'goneFr
     await stands()
     return await act().finally(stands)
   }
+  async missing(): Promise<boolean> {
+    return !(await this.bare.disk.exists(this.space.row.root))
+  }
   lookedAt<T>(
     look: (disk: Looks, now: RootId) => Promise<T | null>,
   ): Promise<{ now: RootId; disk: Looks; seen: T } | null> {

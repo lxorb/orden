@@ -78,6 +78,9 @@ vi.mock('../../workspace/src/api', () => ({
     get spaces() {
       return world.local
     },
+    get heldSpaces() {
+      return world.local
+    },
     spacesKnown: () => Promise.resolve(),
     loadSpaces: () => Promise.resolve(),
     deleteSpace: (id: string, keep: boolean) => {

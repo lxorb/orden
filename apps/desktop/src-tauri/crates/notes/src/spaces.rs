@@ -85,6 +85,31 @@ pub(crate) fn created(dir: &Path, name: &str) -> Result<Space, String> {
     paths::claimed(&dir.join(wanted), None, |_| false).map(|path| space_at(&path))
 }
 #[tauri::command]
+pub async fn space_from(
+    app: AppHandle,
+    path: String,
+    name: String,
+    from: String,
+) -> Result<Space, String> {
+    let (place, source) = (paths::a_space(&app, &path)?, paths::chosen(&app, &from)?);
+    trees_of(&app, &[&path]).held_off(move || brought(&source, &place, &name)).await
+}
+pub(crate) fn brought(source: &Path, place: &Path, name: &str) -> Result<Space, String> {
+    if !source.is_dir() {
+        return Err(format!("{} is not a folder", source.display()));
+    }
+    if paths::same_path(source, place) {
+        return Ok(space_at(place));
+    }
+    let other = folder_name(name).ok_or("that name cannot be used for a folder")?;
+    let is_free =
+        orden_base::carry::remove_empty(place).is_ok() || orden_base::gone::is_gone(place);
+    let wanted = if is_free { place.to_owned() } else { place.with_file_name(other) };
+    let target = paths::free_spot(&wanted, false);
+    orden_base::carry::copy_whole(source, &target)?;
+    Ok(space_at(&target))
+}
+#[tauri::command]
 pub async fn rename_space(app: AppHandle, from: String, name: String) -> Result<Space, String> {
     let wanted = folder_name(&name).ok_or("that name cannot be used for a folder")?;
     let to = Path::new(&from).with_file_name(&wanted).to_string_lossy().into_owned();
@@ -133,13 +158,30 @@ pub(crate) fn folder_name(input: &str) -> Option<String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{folder_name, kept_in};
+    use super::{brought, folder_name, kept_in};
     use crate::notes::looked;
     use crate::tree::{tree_at, TreeOptions};
     use orden_base::paths::put;
     use std::collections::BTreeMap;
     use std::fs;
+    use std::path::Path;
 
+    #[test]
+    fn a_folder_chosen_for_a_space_is_copied_beside_what_is_there_or_is_the_space_s_own() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (place, chosen) = (dir.path().join("Work"), dir.path().join("else/Mine"));
+        fs::create_dir_all(chosen.join("In")).expect("the chosen folder");
+        put(chosen.join("In/a.md"), b"one").expect("a note in it");
+        let into = |from: &Path| brought(from, &place, "Work 3").map(|space| space.name);
+        assert!(into(&dir.path().join("none")).is_err());
+        fs::create_dir(&place).expect("an empty folder in its place");
+        assert_eq!(into(&chosen), Ok("Work".to_owned()));
+        assert_eq!(into(&chosen), Ok("Work 3".to_owned()));
+        assert_eq!(into(&place), Ok("Work".to_owned()));
+        for at in ["Work/In/a.md", "Work 3/In/a.md", "else/Mine/In/a.md"] {
+            assert_eq!(fs::read(dir.path().join(at)).expect("the note"), b"one");
+        }
+    }
     #[test]
     fn the_spaces_kept_are_told_whole_and_a_home_that_will_not_read_is_never_none() {
         let dir = tempfile::tempdir().expect("a folder");

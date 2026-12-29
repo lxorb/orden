@@ -34,6 +34,7 @@ export const spaceMoving = () => import('./moving-space')
 export const spaceSets = () => import('./sets.svelte')
 export const essentials = onceLoaded(() => import('./essentials.svelte'))
 export const spaceChanges = () => import('./space-changes')
+export const spaceFolder = () => import('./space-folder')
 export const fileUndoing = () => import('./undoing')
 export { failed, unread } from './notices.svelte'
 export const firstVisiting = () => import('./first-visit.svelte')

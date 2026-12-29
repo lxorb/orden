@@ -2,9 +2,9 @@ import '../../sync-ports'
 import { describe, expect, test, vi } from 'vitest'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { providePort } from '@orden/contracts'
-import { rootIdentity } from '../../platform/src/api'
+import { CHOSEN_ROOT, rootIdentity } from '../../platform/src/api'
 import { keptOf, noneKept, removes } from '../test/early-acts'
-import { firstPass, freshDevice, leftFrom, restarted, type LeftKnown } from '../test/sim-device'
+import { firstPass, freshDevice, leftFrom, restarted, saidIn, type LeftKnown } from '../test/sim-device'
 import { hearing } from '../test/hearing'
 
 interface Drive {
@@ -82,7 +82,7 @@ async function space(names: readonly string[]) {
   ]
   here.world.drives = true
   here.world.rootIdentity = rootIdentity
-  const { say } = await hearing({ engine })
+  const { say, look } = await hearing({ engine })
   const pass = async () => {
     await say({ scan: true })
     for (let round = 0; round < 3; round += 1) await engine.pass('sim')
@@ -92,7 +92,7 @@ async function space(names: readonly string[]) {
       .filter((one) => one.kind !== 'folder')
       .map((one) => one.name)
       .sort()
-  return { here, engine, core, disk, root, driveOf, mount, pass, names: live, first: () => drive }
+  return { account, here, engine, core, disk, root, driveOf, mount, pass, look, names: live, first: () => drive }
 }
 async function started(names: readonly string[]) {
   const made = await space(names)
@@ -206,6 +206,80 @@ describe('a root that is not the one its files were last seen in', () => {
     await pass()
     expect(await names()).toEqual(NAMES.slice(0, 8))
     expect(disk.files.size).toBe(8)
+  })
+})
+describe('a space whose folder is not there (lxorb/orden-issues#2218)', () => {
+  const gone = async (names: readonly string[]) => {
+    const made = await started(names)
+    const { core, disk, engine, here, look, mount, driveOf, pass, root } = made
+    const heard: boolean[] = []
+    engine.on('folder', (event) => heard.push(event.gone))
+    const without = async () => {
+      mount(driveOf(null))
+      disk.folders.delete(root)
+      await pass()
+    }
+    const choose = async (held: Readonly<Record<string, string>>, id = 'chosen') => {
+      mount(driveOf(id))
+      for (const [name, text] of Object.entries(held)) disk.files.set(`${root}/${name}`, text)
+      core.rootSeen(here.space(), { rootId: CHOSEN_ROOT, left: undefined })
+      look(root)
+      await pass()
+      await pass()
+    }
+    return { ...made, heard, without, choose }
+  }
+  test('is said once, and no more once the folder is back; one that only cannot be read is not', async () => {
+    const { heard, here, driveOf, drive, mount, pass, without, names } = await gone(NAMES)
+    mount(driveOf(null))
+    await pass()
+    expect(heard).toEqual([])
+    mount(drive)
+    await without()
+    await pass()
+    expect(heard).toEqual([true])
+    mount(drive)
+    await pass()
+    expect(heard).toEqual([true, false])
+    mount(driveOf('another drive', ['Their.md']))
+    await pass()
+    expect([heard, here.space().folderGone]).toEqual([[true, false, true], true])
+    expect(await names()).toEqual(NAMES)
+  })
+  test('is said before its first pass too, and no more once the folder is there', async () => {
+    const { driveOf, disk, engine, here, mount, root } = await space(NAMES)
+    mount(driveOf(null))
+    disk.folders.delete(root)
+    await engine.rooted(here.space())
+    expect(here.space().folderGone).toBe(true)
+    mount(driveOf('drive'))
+    await engine.rooted(here.space())
+    expect(here.space().folderGone).toBe(false)
+  })
+  test('is brought down whole into an empty folder that is chosen', async () => {
+    const { choose, disk, names, root, without, heard } = await gone(NAMES)
+    await without()
+    await choose({})
+    expect(await names()).toEqual(NAMES)
+    expect([...disk.files.keys()].sort()).toEqual(NAMES.map((name) => `${root}/${name}`))
+    expect(heard).toEqual([true, false])
+  })
+  test('takes a wrong folder that is chosen as notes more, and none of its own as deleted', async () => {
+    const { choose, disk, names, root, without } = await gone(NAMES)
+    await without()
+    await choose({ 'Their.md': 'theirs\n', [nameOf(1)]: words(nameOf(1)) })
+    expect(await names()).toEqual([...NAMES, 'Their.md'])
+    expect([...disk.files.keys()].sort()).toEqual([...NAMES, 'Their.md'].map((name) => `${root}/${name}`))
+  })
+  test('keeps both when a note of the chosen folder says something else', async () => {
+    const { account, choose, core, disk, here, names, root, without } = await gone(NAMES.slice(0, 3))
+    here.world.said = saidIn(account)
+    await without()
+    await choose({ [nameOf(0)]: 'something else\n', [nameOf(1)]: words(nameOf(1)) })
+    expect(await names()).toEqual(NAMES.slice(0, 3))
+    expect(disk.files.get(`${root}/${nameOf(0)}`)).toBe('something else\n')
+    expect((await account.view()).texts.n0).toBe(words(nameOf(0)))
+    expect([...core.held.keys()]).toEqual(['n0'])
   })
 })
 test('a space that was empty at its first pass has the deletes of what came later sent', async () => {

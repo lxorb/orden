@@ -35,6 +35,7 @@ vi.mock('./app-world', async () => {
   return {
     appWorld: () => {
       const disk = new MemoryDisk()
+      disk.folders.add('/Spaces/Notes')
       for (const [path, words] of Object.entries(folder.holds)) disk.files.set(path, words)
       folder.files = disk.files
       folder.typed = (path, words) => void disk.typed(path, words)

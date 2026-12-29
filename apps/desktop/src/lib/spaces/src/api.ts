@@ -147,6 +147,7 @@ export const soundMark = held(() => import('./SoundMark.svelte'))
 export const loadSpaceMenu = () => import('./SpaceMenu.svelte')
 export const loadSharedSidebar = () => import('./SharedSidebar.svelte')
 export const loadSharedFolder = () => import('./SharedFolder.svelte')
+export const folderGone = () => import('./FolderGone.svelte').then((one) => one.default)
 export const loadSharedSection = /* @__PURE__ */ retried(() => import('./SharedSection.svelte'))
 export { treeView } from './tree-view.svelte'
 export const loadSpacePicker = () => import('./SpacePicker.svelte')

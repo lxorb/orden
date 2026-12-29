@@ -85,6 +85,7 @@ export class Engine implements AskedEngine {
     free: new Set(),
     placed: new Set(),
     due: new Set(),
+    folder: new Set(),
   }
   private constructor(
     readonly core: Core,
@@ -789,10 +790,20 @@ export class Engine implements AskedEngine {
     const elsewhere = new Set(others.flatMap((one) => [...one.entries.values()].map((of) => of.written_hash)))
     return new Set(files.map((entry) => entry.written_hash).filter((hash) => !elsewhere.has(hash)))
   }
+  private folderIs(space: SpaceState, gone: boolean): boolean {
+    if (gone !== space.folderGone) {
+      space.folderGone = gone
+      this.emit('folder', { gone })
+    }
+    return !gone
+  }
   private async takenUp(space: SpaceState, scanning = false): Promise<First> {
     const isUnknown = space.rootId === UNTOLD_ROOT || (space.rootId === null && !this.core.world.lazy)
-    if (!(scanning && isUnknown) && (await space.disk.here())) return true
-    if (!this.core.firsts.has(space.id)) return false
+    if (!(scanning && isUnknown) && (await space.disk.here())) return this.folderIs(space, false)
+    if (!this.core.firsts.has(space.id)) {
+      this.folderIs(space, await space.disk.missing())
+      return false
+    }
     const { root } = space.row
     const full = (entry: EntryRow) => this.core.world.join(root, entry.local_path)
     const known = [...space.entries.values()].filter(
@@ -831,7 +842,12 @@ export class Engine implements AskedEngine {
       return { mark, missing, standing: seen.filter(({ entry, same }) => same && missing.has(entry)) }
     })
     const mark = sayRoot(root, look?.seen.mark ?? 'unread')
-    if (!look || !isRoot(mark)) return mark === 'stranger' ? mark : false
+    if (!look || !isRoot(mark)) {
+      const isOther = mark === 'away' && look?.now !== UNTOLD_ROOT
+      if (isOther || (await space.disk.missing())) this.folderIs(space, true)
+      return mark === 'stranger' ? mark : false
+    }
+    this.folderIs(space, false)
     const { missing, standing } = look.seen
     if (mark.absent) return true
     for (const entry of missing) space.put(entry, { local_path: '' })

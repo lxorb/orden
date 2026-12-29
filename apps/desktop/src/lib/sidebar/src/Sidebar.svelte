@@ -45,8 +45,9 @@
   import { on } from 'svelte/events'
   import { landsIn, dropTarget } from '../../tree/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
+  import { sync } from '../../sync-store/src/api'
   import { HERE, onceLoaded, searching, sidebarPart, pressLoaded } from '@orden/contracts'
-  import { chatsShownIn, chatsUnreadIn, loadSharedSection, newSpace } from '../../spaces/src/api'
+  import { chatsShownIn, chatsUnreadIn, folderGone, loadSharedSection, newSpace } from '../../spaces/src/api'
   import { panels, type Panel, type PanelSide } from '../../session/src/api'
   import {
     archiveSection,
@@ -563,7 +564,9 @@
             {#await quietly(syncNotice()) then notice}
               <notice.default />
             {/await}
-            {#if listing}
+            {#if workspace.activeSpace && sync.folderGone(workspace.activeSpace.root)}
+              {@render part(folderGone, { space: workspace.activeSpace })}
+            {:else if listing}
               <Bookmarks
                 onsearch={(text: string) => searching()?.show(text)}
                 nameOf={headingName}

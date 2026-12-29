@@ -1,5 +1,7 @@
 import { untrack } from 'svelte'
+import { createSubscriber } from 'svelte/reactivity'
 import {
+  CHOSEN_ROOT,
   passing,
   log,
   onDisk,
@@ -471,7 +473,14 @@ class Runner {
       tell: (news) => workspace().heardOutside(news),
     })
     this.watched = watched
+    this.foldersTold()
+    const heard = engine.on('folder', () => {
+      this.foldersTold()
+      this.sayRows()
+      this.treeStale()
+    })
     this.stops.push(() => {
+      heard()
       watched.stop()
       this.watched = null
     })
@@ -822,6 +831,7 @@ class Runner {
         async (id) => {
           const space = engine.core.spaces.get(id)
           if (!space || account.lockedSpaces.includes(id)) return true
+          if (!engine.core.firsts.has(id) && !(await engine.rooted(space)) && space.folderGone) return true
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
             if (!(await engine.core.use(() => localFirst(engine.core, space, carried), space))) {
@@ -1368,6 +1378,27 @@ class Runner {
     if (keptAway.at(path)) return true
     return !!this.engine && (await accountHolds(this.engine, path, how))
   }
+  folderGone(root: string): boolean {
+    this.followsFolders()
+    const engine = this.current
+    if (!engine) return this.seen.spaces.some((one) => one.gone && samePath(one.root, root))
+    return spaceRooted(engine.core.spaces.values(), root)?.folderGone ?? false
+  }
+  async folderChosen(root: string): Promise<void> {
+    const engine = this.current
+    if (!engine) {
+      await this.ask('folder-chosen', { root })
+      return
+    }
+    const space = spaceRooted(engine.core.spaces.values(), root)
+    if (!space) return
+    await engine.core.use(() => {
+      engine.core.rootSeen(space, { rootId: CHOSEN_ROOT, left: undefined })
+      return engine.core.commit()
+    }, space)
+    this.watched?.look(root)
+    this.push({ space: space.id })
+  }
   async forget(root: string): Promise<void> {
     if (!this.current && this.accountId) {
       await this.ask('forget', { root })
@@ -1385,6 +1416,10 @@ class Runner {
   private nameOf(device: string | null): Promise<string> {
     return this.names.of(this.accountId, device)
   }
+  private foldersTold = (): void => undefined
+  private readonly followsFolders = createSubscriber((update) => {
+    this.foldersTold = update
+  })
   private seen = $state.raw<Rows>({ spaces: [], notes: [] })
   private seenAt = $state.raw(new Map<string, { id: string; version: number; hash: string }>())
   private readonly relay = new LiveRelay((kind, what) => this.say(kind, what))
@@ -1707,6 +1742,7 @@ class Runner {
     if (said.what === 'live-meet' && typeof said.from === 'string') {
       return await this.liveMeet(said.from, said.args)
     }
+    if (said.what === 'folder-chosen') await this.folderChosen(args.root ?? '')
     if (said.what === 'forget') {
       await this.forget(args.root ?? '')
       this.sayRows()
@@ -1755,7 +1791,7 @@ class Runner {
     const rows: Rows = { spaces: [], notes: [] }
     for (const space of engine.core.spaces.values()) {
       const { root, role } = space.row
-      rows.spaces.push({ id: space.id, root, role, done: engine.core.firsts.has(space.id) })
+      rows.spaces.push({ id: space.id, root, role, done: engine.core.firsts.has(space.id), gone: space.folderGone })
       for (const entry of space.entries.values()) {
         if (entry.seq === null || !entry.local_path || !space.isLive(entry.id)) continue
         rows.notes.push({
@@ -2023,7 +2059,7 @@ class Runner {
   }
 }
 interface Rows {
-  spaces: { id: string; root: string; role: string | null; done: boolean }[]
+  spaces: { id: string; root: string; role: string | null; done: boolean; gone: boolean }[]
   notes: { path: string; id: string; version: number; hash: string }[]
 }
 function spaceRooted<T extends { row: { root: string } }>(

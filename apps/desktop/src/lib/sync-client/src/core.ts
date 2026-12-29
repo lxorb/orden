@@ -397,7 +397,7 @@ export class Core {
     this.owe('meta', ASIDES + spaceId, () => ({ key: ASIDES + spaceId, value: 1 }))
     return this.commit()
   }
-  rootSeen(space: SpaceState, { rootId, left }: RootMark): void {
+  rootSeen(space: SpaceState, { rootId, left }: Pick<RootMark, 'rootId' | 'left'>): void {
     Object.assign(space, { rootId, left })
     this.owe('meta', rootKey(space.id), () => rootRow(space.id, { rootId, left }))
   }

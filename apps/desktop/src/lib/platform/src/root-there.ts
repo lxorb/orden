@@ -8,6 +8,7 @@ import { invokeArriving } from './writes'
 export const fileThere = (path: string): Promise<boolean> => invokeArriving('file_there', { path }).catch(() => true)
 export type RootId = string
 export const UNTOLD_ROOT: RootId = '?'
+export const CHOSEN_ROOT: RootId = '!'
 export const rootIdOf = (said: string): RootId => said || UNTOLD_ROOT
 export class RootLeft extends Error {}
 export const rootIdentity = (root: string): Promise<RootId | null> =>
@@ -106,7 +107,7 @@ export function judgeRoot(
   if (now === null) return 'unread'
   const same = known === now
   const back = now === left
-  if (!same && !back) {
+  if (!same && !back && known !== CHOSEN_ROOT) {
     const seen = !tracked || found > 0
     if (known && (!seen || now === UNTOLD_ROOT)) return 'away'
     if (!known && !seen && proof === 'unread') return 'unread'

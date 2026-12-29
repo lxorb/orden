@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
   spaces: [] as { id: string; name: string; root: string }[],
+  aside: [] as { id: string; root: string; removed: string }[],
   made: [] as string[],
   asked: [] as string[],
   takesIds: false,
@@ -86,6 +87,12 @@ vi.mock('../../workspace/src/api', () => ({
   workspace: {
     get spaces() {
       return world.spaces
+    },
+    get heldSpaces() {
+      return [...world.spaces, ...world.aside]
+    },
+    changeSpaces: (make: (all: typeof world.aside) => typeof world.aside) => {
+      world.aside = make(world.aside)
     },
     get restored() {
       return world.restored
@@ -463,6 +470,31 @@ describe('a paired space whose folder is not there (lxorb/orden-issues#2223)', (
   })
   test('with nothing unsent is let go of and brought down again, as before', async () => {
     expect(await awayWith(false)).toEqual({ unpaired: ['/Work'], pairs: ['u1-Work /Work 2'], adopted: ['Work'] })
+  })
+})
+describe('a space removed from this device (lxorb/orden-issues#2218)', () => {
+  test('goes from it once nothing is unsent, and no space of its name is taken for it', async () => {
+    signedIn('u1', ['Work'])
+    world.spaces = [{ id: '1', name: 'Work', root: '/Work' }]
+    const { pairs, pairing: held } = pairing()
+    let unsent = true
+    const round = () =>
+      pairSpaces('token-u1', { ...held, unpair: () => void pairs.splice(0, 1), unsent: () => Promise.resolve(unsent) })
+    await round()
+    world.spaces = []
+    world.aside = [{ id: '1', root: '/Work', removed: 'u1-Work' }]
+    await round()
+    expect(pairs.map((one) => one.root)).toEqual(['/Work'])
+    unsent = false
+    await round()
+    expect([pairs, world.adopted]).toEqual([[], []])
+    world.spaces = [{ id: '2', name: 'Work', root: '/Work 2' }]
+    await round()
+    expect(pairs.map((one) => one.spaceId)).not.toContain('u1-Work')
+    expect([world.adopted, world.aside.length]).toEqual([[], 1])
+    account.deletedSpaces = ['u1-Work']
+    await round()
+    expect(world.aside).toEqual([])
   })
 })
 describe('a round of pairing that starts before the window has read its spaces', () => {

@@ -36,6 +36,9 @@ export async function hearing(how: Partial<Watching> & Pick<Watching, 'engine'>)
     follow: () => {
       watched.follow()
     },
+    look: (root: string) => {
+      watched.look(root)
+    },
     caughtUp: (space: string) => {
       watched.caughtUp(space)
     },

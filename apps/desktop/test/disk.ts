@@ -230,7 +230,7 @@ export class Disk {
       case 'root_there':
         return !this.files.has(this.spelled(path) ?? '') && this.holdsUnder(path)
       case 'root_identity':
-        return this.holdsUnder(path) ? this.drive : null
+        return !this.files.has(path) && this.holdsUnder(path) ? this.drive : null
       case 'web_downloads':
         return []
       default:

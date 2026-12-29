@@ -3,12 +3,13 @@
   import { Mascot } from '../../mascot/src/api'
   import { dur, slide } from '../../platform/src/api'
   import { roleOf } from '../../sharing/src/api'
-  import { type Space, workspace } from '../../workspace/src/api'
+  import { type Space, spaceFolder, workspace } from '../../workspace/src/api'
   import { deleteSpace } from './api'
   import SpaceBadge from './SpaceBadge.svelte'
   import { archivedSpaces, unarchiveSpace } from './space-archive'
 
   const archived = $derived(archivedSpaces())
+  const removed = $derived(workspace.heldSpaces.filter((one) => one.removed !== undefined))
   let busy = $state(false)
   async function held(run: () => Promise<void>) {
     busy = true
@@ -42,13 +43,25 @@
         </button>
       </span>
     </div>
-  {:else}
+  {/each}
+  {#each removed as space (space.id)}
+    <div class="orden-setting row" transition:slide={{ duration: dur(180), easing: cubicOut }}>
+      <span class="name"><span class="title orden-one-line">{space.name}</span></span>
+      <button
+        class="orden-chip"
+        disabled={busy}
+        onclick={() => void held(async () => (await spaceFolder()).chooseFolder(workspace, space))}
+        >Choose folder</button
+      >
+    </div>
+  {/each}
+  {#if !archived.length && !removed.length}
     <div class="empty">
       <Mascot mood="bored" size={40} />
       <p class="said">No archived spaces</p>
       <p class="hint">Archive a space from its menu to put it away without deleting it.</p>
     </div>
-  {/each}
+  {/if}
 </div>
 
 <style>

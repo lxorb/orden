@@ -94,6 +94,11 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   const owes = holder()
   const ending = owes === null ? new Set<string>() : await endsSettled(token, owes)
   const kept = new Set(mirrors.map((one) => one.spaceId))
+  for (const { id, root, removed } of workspace.heldSpaces) {
+    if (!removed || !account.deletedSpaces.includes(removed)) continue
+    forgetHome(root)
+    workspace.changeSpaces((all) => all.filter((one) => one.id !== id))
+  }
   for (const space of workspace.spaces) {
     if (theirs(space.root) || meetsByName(space.root, who)) continue
     const asked = askedOf(space.root, who)
@@ -124,6 +129,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     }),
     apart: local.flatMap(({ root }) => (meetsByName(root, who) ? [] : [root])),
     deleted: account.deletedSpaces,
+    removed: workspace.heldSpaces.flatMap((one) => one.removed ?? []),
     untouched,
   })
   for (const root of plan.remove) {

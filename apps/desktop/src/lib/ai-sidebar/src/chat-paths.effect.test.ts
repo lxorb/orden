@@ -30,7 +30,7 @@ const press = (node: Element | null | undefined, type: 'click' | 'contextmenu') 
   node?.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: type === 'click' ? 0 : 2 }))
 test('a path in an AI answer is marked, opens as a tab or in the file manager, and has a menu (#2217)', async () => {
   panel.root = ROOT
-  workspace.changeSpaces(() => [{ root: ROOT, name: 'Work' } as never])
+  workspace.changeSpaces(() => [{ id: 'w', root: ROOT, name: 'Work' }])
   const text = 'Open `Plans/Roadmap.md`, then see /Users/me/Downloads/report.zip and Herons.'
   const { target } = draw(Reply, { turn: model('t1', { kind: 'text', text }), sources: [], last: true, live: false })
   const paths = [...target.querySelectorAll<HTMLElement>('.words .chat-path')]

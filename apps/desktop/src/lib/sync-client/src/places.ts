@@ -193,6 +193,7 @@ export class SpaceState {
     this.owe('meta', unsureKey(this.id), () => unsureRow(this.id, this.unsure)),
   )
   readonly rootId: RootId | null = null
+  folderGone = false
   readonly left: RootId | undefined
   readonly settling = new Map<string, Promise<unknown>>()
   private readonly ending = new Map<string, Promise<void>>()

@@ -34,7 +34,7 @@ class Sync {
   spaceIdKept(root: string): string | null {
     return homeFollowed(root, account.who)
   }
-  private local: Runner | null = null
+  private local = $state.raw<Runner | null>(null)
   private generation = 0
   get status(): Runner['status'] {
     return this.engine?.status ?? 'off'
@@ -198,6 +198,16 @@ class Sync {
       this.untilEngine((runner) => {
         runner.mergeable(path)
       })
+  }
+  folderGone(root: string): boolean {
+    return (this.engine ?? this.local)?.folderGone(root) ?? false
+  }
+  async folderChosen(root: string): Promise<void> {
+    await (this.engine ?? this.local)?.folderChosen(root)
+  }
+  async spaceRemoved(root: string): Promise<void> {
+    await this.local?.forget(root)
+    this.nudge('everywhere')
   }
   nudge(where: SyncWhere) {
     this.engine?.nudge(where)

@@ -192,6 +192,7 @@ interface Listed {
   id: string
   name: string
   root: string
+  removed?: string
 }
 export const SPACES_KEY = 'orden:spaces'
 export const GONE_KEY = 'orden:spaces-gone'
@@ -209,9 +210,13 @@ function listedIn(saved: unknown, alike: (one: Gone, held: Gone) => boolean): Go
   const out: Gone[] = []
   for (const one of saved) {
     if (!isRecord(one)) continue
-    const { id, name, root, who } = one
+    const { id, name, root, who, removed } = one
     if (typeof id !== 'string' || typeof name !== 'string' || typeof root !== 'string') continue
-    const read = { id, name, root, ...(typeof who === 'string' ? { who } : {}) }
+    const read = {
+      ...{ id, name, root },
+      ...(typeof who === 'string' ? { who } : {}),
+      ...(typeof removed === 'string' ? { removed } : {}),
+    }
     if (!out.some((held) => held.id === id || (samePath(held.root, root) && alike(read, held)))) out.push(read)
   }
   return out

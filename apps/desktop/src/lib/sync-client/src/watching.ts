@@ -52,6 +52,7 @@ export interface Watching {
 export interface Watched {
   follow(): void
   caughtUp(spaceId: string): void
+  look(root: string): void
   stop(): void
 }
 function spaceAt(engine: Engine, root: string) {
@@ -115,8 +116,12 @@ export async function watchFolders(how: Watching): Promise<Watched> {
   }
   const heard = (news: SpaceNews) => {
     if (news.unwatched === 'limit') void limitReached()
-    if (news.gone) return
-    if (!spaceAt(how.engine, news.root)) {
+    const space = spaceAt(how.engine, news.root)
+    if (news.gone) {
+      if (space) void how.engine.rooted(space).catch((error: unknown) => owes(news.root, error))
+      return
+    }
+    if (!space) {
       how.tell(news)
       return
     }
@@ -211,6 +216,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
   follow()
   return {
     follow,
+    look: looksAt,
     caughtUp: (spaceId) => {
       const root = how.engine.core.spaces.get(spaceId)?.row.root
       if (missed.delete(spaceId) && root !== undefined) looksAt(root)

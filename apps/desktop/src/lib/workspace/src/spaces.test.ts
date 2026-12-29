@@ -7,9 +7,14 @@ let listed: { name: string; path: string }[] = []
 let refuses = false
 let reading: (() => void) | null = null
 let filtering: (() => void) | null = null
-const who = vi.hoisted(() => ({ user: null as { id: string } | null }))
+let copied: (() => Promise<void>) | null = null
+const who = vi.hoisted(() => ({ user: null as { id: string } | null, desktop: false, picks: null as string | null }))
+const heard: string[] = []
 vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
+  get isDesktop() {
+    return who.desktop
+  },
   invoke: withTook((command: string, args?: Record<string, unknown>) => {
     sent.push({ command, args: args ?? {} })
     if (command === 'list_spaces') {
@@ -18,6 +23,10 @@ vi.mock('../../platform/src/tauri', () => ({
       return Promise.resolve(shown)
     }
     if (refuses) return Promise.reject(new Error('the disk said no'))
+    if (command === 'space_from') {
+      listed.push({ name: 'Found', path: '/spaces/Found' })
+      return Promise.resolve(copied?.()).then(() => ({ name: 'Found', path: '/spaces/Found' }))
+    }
     if (command === 'create_space') {
       const wanted = typeof args?.name === 'string' ? args.name : ''
       let name = wanted
@@ -47,8 +56,14 @@ vi.mock('../../accounts/src/account.svelte', () => ({
 }))
 vi.mock('../../sharing/src/api', () => ({ roleAsked: () => Promise.resolve('owner') }))
 vi.mock('../../sync-store/src/api', () => ({
-  sync: { ending: () => Promise.resolve({ owe: () => undefined, tell: () => Promise.resolve() }) },
+  sync: {
+    ending: () => Promise.resolve({ owe: () => undefined, tell: () => Promise.resolve() }),
+    remoteIdFor: () => null,
+    folderChosen: (root: string) => Promise.resolve(heard.push(`chosen ${root}`)),
+    spaceRemoved: (root: string) => Promise.resolve(heard.push(`removed ${root}`)),
+  },
 }))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: () => Promise.resolve(who.picks) }))
 vi.mock('../../left-spaces/src/api', () => ({
   leftByAnother: () => {
     const now = filtering
@@ -58,20 +73,26 @@ vi.mock('../../left-spaces/src/api', () => ({
   },
 }))
 const { loadSpaces } = await import('./spaces.svelte')
+const { spacesFrom } = await import('../../platform/src/api')
 const { forgetAccount, keepApart, keepHomes, leaveSpaces } = await import('../../left-spaces/src/api')
 const { addSpace, adoptSpace, applySpaceOrder, deleteSpace, moveSpace, renameSpace } = await import('./space-changes')
+const { chooseFolder, removeSpace } = await import('./space-folder')
 const { ArchivedSpaces } = await import('../../space-kept/src/api')
-type HoldsSpaces = import('./space-changes').HoldsSpaces
+type HoldsSpaces = Parameters<typeof addSpace>[0]
 type Space = import('./workspace.svelte').Space
+const isRemoved = (one: Space) => one.removed !== undefined
 function store(spaces: Space[]) {
   const told: string[] = []
+  let held = spaces.map((one) => ({ ...one }))
   const ws = {
-    spaces: spaces.map((one) => ({ ...one })),
     get heldSpaces(): Space[] {
-      return ws.spaces
+      return held
+    },
+    get spaces(): Space[] {
+      return held.some(isRemoved) ? held.filter((one) => !isRemoved(one)) : held
     },
     changeSpaces(make: (all: Space[]) => Space[]) {
-      ws.spaces = make(ws.spaces)
+      held = spacesFrom(make(held))
     },
     activeSpaceId: spaces[0]?.id ?? null,
     tree: null,
@@ -103,6 +124,9 @@ beforeEach(() => {
   reading = null
   filtering = null
   who.user = null
+  who.desktop = false
+  copied = null
+  heard.length = 0
   localStorage.clear()
 })
 describe('reading the spaces folder', () => {
@@ -150,6 +174,54 @@ describe('reading the spaces folder', () => {
     await loadSpaces(ws)
     expect(ws.spaces).toEqual([])
     expect(ws.activeSpaceId).toBeNull()
+  })
+})
+describe('a space whose folder is not there (lxorb/orden-issues#2218)', () => {
+  const chosen = { path: '/spaces/Work', name: 'Work 2', from: '/elsewhere/Work' }
+  const FOUND = { id: 'w', name: 'Work', root: '/spaces/Found' }
+  beforeEach(() => {
+    who.desktop = true
+    who.user = { id: 'emil' }
+    who.picks = '/elsewhere/Work'
+  })
+  test('stays in the list and open, and no other space is made or renamed into its place', async () => {
+    const { ws } = store([WORK, HOME])
+    listed = [{ name: 'Home', path: '/spaces/Home' }]
+    await loadSpaces(ws)
+    expect([ws.spaces.map((one) => one.id), ws.activeSpaceId]).toEqual([['w', 'h'], 'w'])
+    await renameSpace(ws, 'h', 'work', () => null)
+    expect(sent.map((one) => one.command)).not.toContain('rename_space')
+    await addSpace(ws, 'Work')
+    expect(ws.spaces.map((one) => one.root)).toEqual(['/spaces/Work', '/spaces/Home', '/spaces/Work 2'])
+  })
+  test('goes on in the folder that is chosen, though the list is read before that is written', async () => {
+    const { ws, told } = store([WORK])
+    who.picks = null
+    await chooseFolder(ws, WORK)
+    expect([sent, heard]).toEqual([[], []])
+    who.picks = chosen.from
+    copied = () => loadSpaces(ws)
+    await chooseFolder(ws, WORK)
+    expect(sent.filter((one) => one.command === 'space_from').map((one) => one.args)).toEqual([chosen])
+    await loadSpaces(ws)
+    expect(ws.heldSpaces).toEqual([FOUND])
+    expect([heard, told]).toEqual([['chosen /spaces/Found'], ['moved space /spaces/Work -> /spaces/Found']])
+  })
+  test('is off this device once removed, whatever stands in its place, and is had back with a folder', async () => {
+    const { homeOf } = await import('../../left-spaces/src/api')
+    const { ws } = store([WORK, HOME])
+    ws.archivedSpaces.set(WORK.root, true)
+    keepHomes('emil', [{ root: WORK.root, spaceId: 's1' }])
+    await removeSpace(ws, WORK)
+    expect([ws.activeSpaceId, heard]).toEqual(['h', ['removed /spaces/Work']])
+    listed = [WORK, HOME].map(({ name, root }) => ({ name, path: root }))
+    await loadSpaces(ws)
+    expect(await adoptSpace(ws, 'Work')).toBe('/spaces/Work 2')
+    expect(ws.spaces.map((one) => one.root)).toEqual(['/spaces/Home', '/spaces/Work 2'])
+    const [gone] = ws.heldSpaces
+    expect([gone, ws.archivedSpaces.has(WORK.root)]).toEqual([{ ...WORK, removed: 's1' }, true])
+    await chooseFolder(ws, gone!)
+    expect([ws.spaces[0], ws.activeSpaceId, homeOf(FOUND.root, 'emil')]).toEqual([FOUND, 'w', 's1'])
   })
 })
 describe('the spaces folder read while a space comes or goes', () => {

@@ -30,6 +30,7 @@ export function isAnothers(root: string): boolean {
   const who = account.accountId
   return !isNative && who !== null && leftByAnother(root, who)
 }
+export const isAside = ({ root, removed }: Space): boolean => removed !== undefined || isAnothers(root)
 async function aheadAs(listed: readonly Space[]): Promise<{ name: string; path: string }[] | null> {
   const ahead = await spacesAhead()
   const found = ahead && (await listedWith(ahead, await keptAhead()).catch(() => null))
@@ -65,11 +66,11 @@ export async function loadSpaces(ws: HoldsSpaces) {
     root: entry.path,
   }))
   ws.changeSpaces((all) => {
-    const kept = all.filter(({ root }) => at(listed, root) ?? !at(before, root))
+    const kept = all.filter(({ root }) => isDesktop || (at(listed, root) ?? !at(before, root)))
     const made = listed.filter(({ root }) => !at(all, root) && !at(before, root))
     return [
       ...kept.map((space) => {
-        const name = at(listed, space.root)?.name ?? space.name
+        const name = (isDesktop ? undefined : at(listed, space.root)?.name) ?? space.name
         return name === space.name ? space : { ...space, name }
       }),
       ...made,

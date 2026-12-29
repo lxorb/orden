@@ -242,6 +242,7 @@ export interface Space {
   id: string
   name: string
   root: string
+  removed?: string
 }
 export type { NoteDoc, Tab, TabKind } from '../../documents/src/api'
 export type { Entry } from '@orden/contracts'
@@ -385,7 +386,7 @@ class Workspace {
   })
   private readonly mine = $derived.by((): Space[] => {
     const all = this.heldSpaces
-    return all.some((one) => spaces.isAnothers(one.root)) ? all.filter((one) => !spaces.isAnothers(one.root)) : all
+    return all.some(spaces.isAside) ? all.filter((one) => !spaces.isAside(one)) : all
   })
   get heldSpaces(): Space[] {
     return this.sharedSpaces.value
@@ -396,7 +397,7 @@ class Workspace {
   changeSpaces(make: (all: Space[]) => Space[]): void {
     this.sharedSpaces.reread()
     const before = this.heldSpaces
-    this.sharedSpaces.change(make)
+    this.sharedSpaces.change((all) => spacesFrom(make(all)))
     this.scheduleSession()
     const left = before.filter((one) => !this.heldSpaces.some((kept) => kept.id === one.id))
     const gone = left.map((one) => ({ ...one, who: leftBy(one.root) ?? account.accountId ?? undefined }))

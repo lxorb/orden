@@ -35,6 +35,7 @@ export const fetched = () =>
     import('./sets.svelte'),
     import('./shared-twins'),
     import('./space-changes'),
+    import('./space-folder'),
     import('./space-deleted'),
     import('./tag-edits'),
     import('./titles-moved'),
