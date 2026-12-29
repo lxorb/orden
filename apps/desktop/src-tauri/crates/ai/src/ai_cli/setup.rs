@@ -169,7 +169,8 @@ impl Start {
         let Land { spaces, roots, own, home, settings } = land;
         let named = [spaces.join(orden_base::paths::TRASH), settings];
         let mut shut = real_too(self.kept.iter().cloned().chain(named));
-        let beside = FOLDER.map(|one| spaces.join(one));
+        let beside = FOLDER.map(|one| spaces.join(one)).into_iter();
+        let beside = beside.filter(|one| one.is_file() || one.ends_with(".claude"));
         let open = real_too(self.open.iter().cloned().chain(beside));
         let all = real_too([spaces]);
         shut.extend(all.iter().flat_map(|one| around(one, &open)));
@@ -362,6 +363,7 @@ mod tests {
             "spaces/B/Dear.md",
             "spaces/Plain/p.md",
             "spaces/CLAUDE.md",
+            "spaces/CLAUDE.local.md/Dear.md",
             "spaces/.claude/settings.json",
             "data/secrets.json",
             "data/ai/homes/one/settings.json",
@@ -395,6 +397,7 @@ mod tests {
         let in_user = [
             "spaces/.trash",
             "spaces/B",
+            "spaces/CLAUDE.local.md",
             "spaces/.orden/A",
             "spaces/.orden/.work/B-2",
             "data/secrets.json",
