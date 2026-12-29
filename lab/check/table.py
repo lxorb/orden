@@ -9,7 +9,7 @@ NONE = "not measured"
 
 def motion(report, name):
     page, note = report.get(f"page: {name}"), report.get(f"note: {name}")
-    if not page or NONE in page:
+    if not page or NONE in page or page["no ring"] > page["frames"] / 2:
         return NONE
     said = f"{page['wrong']} of {page['frames']} frames off, up to {page['furthest px']:g} px"
     if page["wrong"]:
@@ -99,8 +99,8 @@ ROWS = [
 
 
 def main():
-    found = sorted(path for root in sys.argv[1:] for path in pathlib.Path(root).rglob("report.json"))
-    reports = [(path.parent.name.removeprefix("report-"), json.loads(path.read_text(encoding="utf-8"))) for path in found]
+    found = {path.parent.name.removeprefix("report-"): path for root in sys.argv[1:] for path in pathlib.Path(root).rglob("report.json")}
+    reports = [(name, json.loads(path.read_text(encoding="utf-8"))) for name, path in sorted(found.items())]
     print("| | " + " | ".join(name for name, _ in reports) + " |")
     print("|---" * (len(reports) + 1) + "|")
     for title, read in ROWS:

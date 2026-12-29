@@ -25,6 +25,7 @@ jobs:
           - { runner: ubuntu-24.04, name: plain-linux }
           - { runner: ubuntu-24.04, name: plain-wayland, wayland: 'true' }
           - { runner: windows-latest, name: plain-windows }
+          - { runner: windows-11-arm, name: plain-windows-arm }
           - { runner: macos-latest, name: plain-macos }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
