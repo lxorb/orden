@@ -509,8 +509,8 @@ select option {
   flex: 1 1 0;
   min-inline-size: min(9rem, 100%) !important;
 }
-.orden-setting > .name + * {
-  margin-inline-start: auto;
+.orden-setting:has(> .name) {
+  justify-content: flex-end;
 }
 .orden-setting > .name ~ * {
   max-inline-size: 100%;

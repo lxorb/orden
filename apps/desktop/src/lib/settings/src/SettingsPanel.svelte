@@ -768,10 +768,12 @@
   {/if}
 {/snippet}
 
-{#snippet revert(disabled: boolean, reset: () => void)}
-  <button class="orden-glyph revert" {disabled} title="Reset" aria-label="Reset" onclick={reset}>
-    <svg viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5M4.4 2.6v2.6h2.6" /></svg>
-  </button>
+{#snippet revert(changed: boolean, reset: () => void)}
+  {#if changed}
+    <button class="orden-glyph" title="Reset" aria-label="Reset" onclick={reset}>
+      <svg viewBox="0 0 16 16"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5M4.4 2.6v2.6h2.6" /></svg>
+    </button>
+  {/if}
 {/snippet}
 
 {#snippet clashOf(ids: readonly string[])}
@@ -820,6 +822,7 @@
               mark={held}
               {@attach resettable(() => sharedDefault(keys, row))}
             >
+              {@render revert(!row.locked && way !== row.initial, () => keys.give(row, null))}
               <Segmented
                 label={row.keys}
                 options={OWNERS.map(([value, label]) => ({
@@ -831,7 +834,6 @@
                 value={way}
                 onpick={(value: 'app' | 'shell') => keys.give(row, value)}
               />
-              {@render revert(row.locked || way === row.initial, () => keys.give(row, null))}
             </Setting>
           {/each}
           <Setting label="Ask the first time">
@@ -893,6 +895,7 @@
               {#if entry.scope === 'fixed'}
                 <span class="key held">{shown(key) ?? '–'}</span>
               {:else}
+                {@render revert(shortcuts.changed(entry.id), () => rebind.reset(entry.id))}
                 <button
                   class="orden-press key"
                   class:listening={rebind.listening === entry.id}
@@ -904,7 +907,6 @@
                 >
                   {rebind.listening === entry.id ? 'Press a key…' : (shown(key) ?? 'Not set')}
                 </button>
-                {@render revert(!shortcuts.changed(entry.id), () => rebind.reset(entry.id))}
               {/if}
             </div>
 
@@ -1323,9 +1325,6 @@
     background: none;
     color: var(--muted);
   }
-  .revert:disabled {
-    visibility: hidden;
-  }
   .clash {
     display: flex;
     align-items: center;
@@ -1346,9 +1345,6 @@
     min-width: 8rem;
     padding-inline-start: 0;
     text-align: start;
-  }
-  .conflicts :global(.shortcut) {
-    gap: var(--space-3);
   }
   .conflicts .is-link {
     margin-inline-start: var(--space-2);
@@ -1598,6 +1594,7 @@
   .sheet.phone .key {
     min-width: 5.5rem;
     min-height: var(--touch-target);
+    align-content: center;
     padding: var(--space-2) var(--space-3);
     font-size: var(--text-sm);
   }
