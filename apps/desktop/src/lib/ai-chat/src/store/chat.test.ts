@@ -1689,6 +1689,16 @@ describe('a chat whose provider changed under it', () => {
     await sends('go on')
     expect(engine.send.mock.calls[0]?.[0].model).toBe('m')
   })
+  test('goes on with the usual model of its provider where the one picked last is gone, and so does a new chat', async () => {
+    const { chat, thread } = await asked()
+    await chat.chooseModel('p', 'gone/m')
+    const listed = { window: 1_000, efforts: ['auto' as const], images: false, fast: false }
+    engine.models = () => Promise.resolve(['a', 'm'].map((id) => ({ id, name: id, ...listed })))
+    chat.send('go on', thread)
+    await sends('go on')
+    expect(engine.send.mock.calls[0]?.[0].model).toBe('m')
+    expect((await opened()).head?.model).toBe('m')
+  })
   test.each([
     ['Sonnet', { model: 'claude-sonnet-5-6', effort: 'high' }],
     ['nothing like it', { model: 'm', effort: 'high' }],

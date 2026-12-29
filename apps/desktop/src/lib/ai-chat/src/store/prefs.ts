@@ -1,7 +1,7 @@
 import { FIRST_MODE, lastMove, modeIn, movedKeys, movesAfter } from '../../../ai-providers/src/api'
 import type { Effort, Mode, Provider } from '../../../ai-providers/src/api'
 import { isEffort } from '../chat/effort'
-import { asRecord, isNumber, isString, Kept } from '../../../platform/src/api'
+import { asRecord, isNumber, isString, Kept, without } from '../../../platform/src/api'
 import { untrack } from 'svelte'
 
 const FIRST_TASK_MODE: Mode = 'auto'
@@ -93,6 +93,9 @@ export function modelFor(provider: Provider): string {
 }
 export function rememberModel(provider: string, model: string): void {
   remember(({ models }) => ({ models: { ...models, [provider]: model } }))
+}
+export function forgetModel(provider: string): void {
+  remember(({ models }) => ({ models: without(models, provider) }))
 }
 export function lastOpen(): { last: string | null; before: readonly string[] } {
   const prefs = held()

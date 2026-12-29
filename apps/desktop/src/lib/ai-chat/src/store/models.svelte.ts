@@ -15,7 +15,7 @@ import { chosenIn } from '../chat/thread-file'
 import { putFields } from '../chat/threads'
 import { noUsage } from '../chat/usage'
 import { modelNamed } from '../helpers/route'
-import { effortFor, modelFor, rememberEffort, rememberModel } from './prefs'
+import { effortFor, forgetModel, modelFor, rememberEffort, rememberModel } from './prefs'
 import { engineOf } from './setup'
 
 type Of = Pick<Thread, 'provider' | 'model'>
@@ -75,6 +75,7 @@ export class Models {
   async replaceGone(thread: Thread, provider: Provider, signal: AbortSignal): Promise<void> {
     const known = await until(signal, this.load(provider)).catch(() => [])
     if (known.some((one) => one.id === thread.model)) return
+    if (known.length && !known.some((one) => one.id === modelFor(provider))) forgetModel(provider.id)
     const usual = modelFor(provider)
     const model = known.find((one) => one.id === usual) ?? known[0]
     if (!model) return
