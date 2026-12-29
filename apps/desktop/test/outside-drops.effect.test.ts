@@ -45,7 +45,7 @@ afterEach(() => {
   stop()
   document.body.replaceChildren()
 })
-const position = { x: 40, y: 60 }
+const at = { drag: 1, x: 40, y: 60 }
 const drops = () =>
   new OutsideDrops({
     read: (path) => {
@@ -72,8 +72,8 @@ function place(takes: (transfer: Transfer) => boolean = () => false) {
 }
 async function dropped(...paths: string[]) {
   const outside = drops()
-  outside.entered({ paths, position })
-  await outside.dropped({ position })
+  outside.entered({ paths, ...at })
+  await outside.dropped({ paths, ...at })
 }
 
 test('files dropped where nothing takes them open by their paths, unread, and only the kinds that open', async () => {
@@ -112,9 +112,9 @@ test('a note, which takes pictures, is handed a picture with its bytes, and a PD
 test('a drag that moves on or leaves the window says so to what it was over', () => {
   const one = place()
   const outside = drops()
-  outside.entered({ paths: ['/far/paper.pdf'], position })
+  outside.entered({ paths: ['/far/paper.pdf'], ...at })
   const two = place()
-  outside.moved({ position: { x: 80, y: 60 } })
+  outside.moved({ x: 80, y: 60 })
   expect(one.heard.at(-1)).toBe('dragleave 40,30')
   expect(two.heard[0]).toBe('dragenter 40,30')
   outside.left()

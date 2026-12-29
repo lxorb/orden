@@ -43,6 +43,7 @@ export const pageDrag = ownDrag<{ note: string; page: string }>('page')
 export const chatDrag = ownDrag<{ id: string; title: string }>('ai-chat')
 export const todoDrag = ownDrag<string>('todo')
 export const columnDrag = ownDrag<string>('todo-column')
+export const systemDrag = ownDrag<number>('system')
 export function carry(transfer: DataTransfer | null, paths: string[]) {
   const [first] = paths
   if (!transfer || !first) return
@@ -69,6 +70,10 @@ export function carryOutside(transfer: DataTransfer, paths: readonly string[]) {
   transfer.setData(EXPLORER, JSON.stringify(paths))
   transfer.effectAllowed = 'copy'
   carrying = [...paths]
+}
+export function carryFromSystem(transfer: DataTransfer, paths: readonly string[], drag: number) {
+  systemDrag.carry(transfer, drag)
+  carryOutside(transfer, paths)
 }
 export function isExplorerDrag(transfer: DataTransfer | null): boolean {
   return has(transfer, EXPLORER)

@@ -1,7 +1,8 @@
 import { protection } from '../../protect/src/api'
 import { isWebTarget } from '@orden/markdown/links'
 import { readWebFile } from '@orden/scan/shortcut'
-import { isExplorerDrag, isTreeDrag } from '../../ui-kit/src/api'
+import type { CarryIdIn } from '../../crate/src/api'
+import { isExplorerDrag, isTreeDrag, systemDrag } from '../../ui-kit/src/api'
 import { invoke, isDesktop, readText } from '../../platform/src/api'
 import { diskPathOf } from '../../web-backend/src/api'
 import { landingOver, workspace } from '../../workspace/src/api'
@@ -35,48 +36,48 @@ const looking: Looking = {
   read: (path) => readText(path),
 }
 let line: Promise<unknown> = Promise.resolve()
-let told = false
-let waiting: { tab: string; x: number; y: number } | null = null
-let overOn: string | null = null
+let carrying: { rows: number | null } | null = null
+let waiting: { drag: CarryIdIn; tab: string; x: number; y: number } | null = null
+let overOn: { drag: CarryIdIn; tab: string } | null = null
 function next(step: () => Promise<unknown>): void {
   line = line.then(step).catch(() => undefined)
 }
 export function carryToPages(paths: readonly string[], look: Looking = looking): void {
   if (!isDesktop) return
-  told = false
+  carriedToPages()
+  const mine: typeof carrying = { rows: null }
+  carrying = mine
   next(async () => {
-    const carrying = await carryingOf(paths, look)
-    if (!carrying.files.length && !carrying.addresses.length) return
-    carrying.files = await Promise.all(carrying.files.map(diskPathOf))
-    told = await invoke('page_carry', { ...carrying })
+    const { files, addresses } = await carryingOf(paths, look)
+    if (!files.length && !addresses.length) return
+    mine.rows = await invoke('page_carry', { files: await Promise.all(files.map(diskPathOf)), addresses })
   })
 }
 export function carriedToPages(): void {
-  if (!isDesktop) return
+  const mine = carrying
+  if (!mine) return
+  carrying = null
   waiting = null
   overOn = null
   next(async () => {
-    told = false
-    await invoke('page_carry_end')
+    if (mine.rows !== null) await invoke('page_carry_end', { rows: mine.rows })
   })
 }
-function tell(tab: string, phase: 'over' | 'leave' | 'drop', x: number, y: number): void {
-  overOn = phase === 'over' ? tab : null
+function tell(drag: CarryIdIn, tab: string, phase: 'over' | 'leave' | 'drop', x: number, y: number): void {
+  overOn = phase === 'over' ? { drag, tab } : null
   if (phase === 'over') {
     const queued = waiting !== null
-    waiting = { tab, x, y }
+    waiting = { drag, tab, x, y }
     if (queued) return
     next(async () => {
       const at = waiting
       waiting = null
-      if (at && told) await invoke('page_carry_over', { ...at, phase })
+      if (at) await invoke('page_carry_over', { ...at, phase })
     })
     return
   }
   waiting = null
-  next(async () => {
-    if (told) await invoke('page_carry_over', { tab, phase, x, y })
-  })
+  next(() => invoke('page_carry_over', { drag, tab, phase, x, y }))
 }
 function inMiddle(hole: HTMLElement, event: DragEvent): boolean {
   return (landingOver(hole, event, null)?.zone ?? 'middle') === 'middle'
@@ -86,26 +87,34 @@ function pointOf(hole: HTMLElement, event: DragEvent, zoom: number) {
   const by = zoom > 0 ? zoom : 1
   return { x: (event.clientX - box.left) / by, y: (event.clientY - box.top) / by }
 }
-function carried(event: DragEvent): boolean {
+function rows(event: DragEvent): boolean {
   return isDesktop && (isTreeDrag(event.dataTransfer) || isExplorerDrag(event.dataTransfer))
 }
+function dragOf(event: DragEvent): CarryIdIn | null {
+  const system = systemDrag.of(event.dataTransfer)
+  if (system !== null) return { system }
+  const rows = carrying?.rows ?? null
+  return rows === null ? null : { rows }
+}
 export function overPage(tab: string, hole: HTMLElement, event: DragEvent, zoom: number): void {
-  if (!carried(event)) return
-  if (!told || !inMiddle(hole, event)) {
+  if (!rows(event)) return
+  const drag = dragOf(event)
+  if (!drag || !inMiddle(hole, event)) {
     leftPage(tab)
     return
   }
   event.preventDefault()
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
   const at = pointOf(hole, event, zoom)
-  tell(tab, 'over', at.x, at.y)
+  tell(drag, tab, 'over', at.x, at.y)
 }
 export function leftPage(tab: string): void {
-  if (overOn === tab) tell(tab, 'leave', 0, 0)
+  if (overOn?.tab === tab) tell(overOn.drag, tab, 'leave', 0, 0)
 }
 export function droppedOnPage(tab: string, hole: HTMLElement, event: DragEvent, zoom: number): void {
-  if (!carried(event) || !told || !inMiddle(hole, event)) return
+  const drag = rows(event) ? dragOf(event) : null
+  if (!drag || !inMiddle(hole, event)) return
   event.preventDefault()
   const at = pointOf(hole, event, zoom)
-  tell(tab, 'drop', at.x, at.y)
+  tell(drag, tab, 'drop', at.x, at.y)
 }

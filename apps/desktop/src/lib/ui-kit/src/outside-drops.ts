@@ -1,12 +1,17 @@
 import { every, fileBytes, mimeOfPath, UNKNOWN_TYPE, nameOf } from '../../platform/src/api'
-import { carriedNothing, carryOutside } from './drag-paths'
-import { together } from './hear'
+import { hearHere } from '../../windows/src/api'
+import { carriedNothing, carryFromSystem } from './drag-paths'
 
-export interface Said {
-  paths?: string[] | null
-  position?: { x: number; y: number } | null
+interface At {
+  x: number
+  y: number
+}
+interface Said extends At {
+  drag: number
+  paths: string[]
 }
 interface Held {
+  drag: number
   paths: readonly string[]
   target: Element | null
   x: number
@@ -24,13 +29,13 @@ function typeOf(path: string): string {
   return mimeOfPath(path) ?? UNKNOWN_TYPE
 }
 type Holding = 'hover' | 'paths' | readonly File[]
-function holding(paths: readonly string[], what: Holding, effect: DataTransfer['dropEffect'] = 'none'): DataTransfer {
+function holding({ drag, paths }: Held, what: Holding, effect: DataTransfer['dropEffect'] = 'none'): DataTransfer {
   const transfer = new DataTransfer()
   Object.defineProperties(transfer, {
     effectAllowed: { value: 'copy', writable: true },
     dropEffect: { value: effect, writable: true },
   })
-  if (typeof what === 'string') carryOutside(transfer, paths)
+  if (typeof what === 'string') carryFromSystem(transfer, paths, drag)
   if (what === 'hover') {
     for (const path of paths) {
       transfer.items.add(new File([], nameOf(path), { type: typeOf(path) }))
@@ -66,20 +71,18 @@ export class OutsideDrops {
   constructor(private readonly engine: Engine = here) {}
   entered(event: Said) {
     this.left()
-    const paths = (event.paths ?? []).filter((one) => one.length > 0)
+    const paths = event.paths.filter((one) => one.length > 0)
     if (!paths.length) return
     const rest = every(() => this.step(), AT_REST)
-    this.held = { paths, target: null, x: 0, y: 0, taken: false, rest }
+    this.held = { drag: event.drag, paths, target: null, x: 0, y: 0, taken: false, rest }
     this.moved(event)
   }
-  moved(event: Said) {
+  moved({ x, y }: At) {
     const held = this.held
     if (!held) return
-    if (event.position) {
-      const ratio = this.engine.ratio()
-      held.x = event.position.x / ratio
-      held.y = event.position.y / ratio
-    }
+    const ratio = this.engine.ratio()
+    held.x = x / ratio
+    held.y = y / ratio
     this.step()
   }
   left() {
@@ -87,11 +90,11 @@ export class OutsideDrops {
     if (!held) return
     this.held = null
     held.rest()
-    if (held.target) said('dragleave', held.target, holding(held.paths, 'hover'), held)
+    if (held.target) said('dragleave', held.target, holding(held, 'hover'), held)
     carriedNothing()
   }
   async dropped(event: Said): Promise<void> {
-    if (!this.held && event.paths?.length) this.entered(event)
+    if (!this.held) this.entered(event)
     else this.moved(event)
     const held = this.held
     if (!held) return
@@ -101,12 +104,12 @@ export class OutsideDrops {
     try {
       if (!target) return
       if (!held.taken) {
-        said('dragleave', target, holding(paths, 'hover'), held)
+        said('dragleave', target, holding(held, 'hover'), held)
         return
       }
-      if (!said('drop', target, holding(paths, 'paths'), held)) return
+      if (!said('drop', target, holding(held, 'paths'), held)) return
       const files = await filesAt(paths, this.engine.read)
-      if (files.length && target.isConnected) said('drop', target, holding(paths, files), held)
+      if (files.length && target.isConnected) said('drop', target, holding(held, files), held)
     } finally {
       carriedNothing()
     }
@@ -115,7 +118,7 @@ export class OutsideDrops {
     const held = this.held
     if (!held) return
     const under = document.elementFromPoint(held.x, held.y)
-    const transfer = holding(held.paths, 'hover')
+    const transfer = holding(held, 'hover')
     if (under !== held.target) {
       const was = held.target
       if (under) said('dragenter', under, transfer, held, was)
@@ -126,7 +129,7 @@ export class OutsideDrops {
       held.taken = false
       return
     }
-    const over = holding(held.paths, 'hover', 'copy')
+    const over = holding(held, 'hover', 'copy')
     held.taken = !said('dragover', under, over, held) && over.dropEffect !== 'none'
   }
 }
@@ -143,14 +146,15 @@ export async function filesAt(
   return files.filter((one): one is File => one !== null)
 }
 export async function hearOutsideDrops(): Promise<() => void> {
-  const { getCurrentWindow } = await import('@tauri-apps/api/window')
-  const own = getCurrentWindow()
   const drops = new OutsideDrops()
-  const deaf = await Promise.all([
-    own.listen<Said>('tauri://drag-enter', (event) => drops.entered(event.payload)),
-    own.listen<Said>('tauri://drag-over', (event) => drops.moved(event.payload)),
-    own.listen<Said>('tauri://drag-drop', (event) => void drops.dropped(event.payload)),
-    own.listen('tauri://drag-leave', () => drops.left()),
-  ])
-  return together(() => drops.left(), ...deaf)
+  const deaf = await hearHere('orden://system-drag', (said) => {
+    if (said.phase === 'enter') drops.entered(said)
+    else if (said.phase === 'over') drops.moved(said)
+    else if (said.phase === 'drop') void drops.dropped(said)
+    else drops.left()
+  })
+  return () => {
+    drops.left()
+    deaf()
+  }
 }

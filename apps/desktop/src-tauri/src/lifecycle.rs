@@ -47,10 +47,12 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             orden_reminders::notices::clear_all(app);
             start_again(app);
         }
-        RunEvent::WindowEvent {
-            event: WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }),
-            ..
-        } => orden_documents::dropped_paths::dropped(app, &paths),
+        RunEvent::WindowEvent { label, event: WindowEvent::DragDrop(said), .. } => {
+            if let tauri::DragDropEvent::Drop { paths, .. } = &said {
+                orden_documents::dropped_paths::dropped(app, paths);
+            }
+            orden_web::page_carry::from_the_system(app, &label, &said);
+        }
         RunEvent::WindowEvent { label, event: WindowEvent::Focused(true), .. } => {
             orden_web::keyboard::window_came_back(app, &label);
         }

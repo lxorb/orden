@@ -29,6 +29,7 @@ export type BrowserProfilesProfile = { name: string; path: string; files: string
 export type BuiltinIn = { id: string; name: string }
 export type ByIn = 'reader' | { 'call': ApprovalsCallIn }
 export type CaptureAsIn = 'clip' | 'screenshot' | 'pdf'
+export type CarryIdIn = { 'rows': number } | { 'system': number }
 export type Category = 'paying' | 'sending' | 'publishing' | 'deleting' | 'signing_in' | 'settings' | 'terminal' | 'files' | 'writing' | 'trashing' | 'unread' | 'showing' | 'takeover' | 'pairing' | 'tools'
 export type CategoryIn = 'paying' | 'sending' | 'publishing' | 'deleting' | 'signing_in' | 'settings' | 'terminal' | 'files' | 'writing' | 'trashing' | 'unread' | 'showing' | 'takeover' | 'pairing' | 'tools'
 export type Certificate = { secure: boolean; separately: boolean; chain: WebCertificateLink[] }
@@ -59,6 +60,7 @@ export type DictationOpened = { pace: number }
 export type Done = ExtensionsShown | { name: string; asks: Gaps }
 export type DownloadsDownload = { id: number; tab: string; url: string; name: string; state: DownloadsState; received: number; total: number | null; path: string }
 export type DownloadsState = 'going' | 'done' | 'failed' | 'cancelled'
+export type Dragged = { phase: 'enter'; drag: number; paths: string[]; x: number; y: number } | { phase: 'over'; x: number; y: number } | { phase: 'drop'; drag: number; paths: string[]; x: number; y: number } | { phase: 'leave' }
 export type Drawing = { on: boolean; line: string | null }
 export type Drew = { tab: string; picture: string }
 export type EffortIn = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
@@ -482,9 +484,9 @@ export interface Commands {
   own_place: { args: { which: OwnPlaceIn }; gives: string }
   owner_can: { args: {  }; gives: boolean }
   owner_check: { args: { reason: string }; gives: boolean }
-  page_carry: { args: { files: readonly string[]; addresses: readonly string[] }; gives: boolean }
-  page_carry_end: { args: {  }; gives: undefined }
-  page_carry_over: { args: { tab: string; phase: PhaseIn; x: number; y: number }; gives: boolean }
+  page_carry: { args: { files: readonly string[]; addresses: readonly string[] }; gives: number | null }
+  page_carry_end: { args: { rows: number }; gives: undefined }
+  page_carry_over: { args: { drag: CarryIdIn; tab: string; phase: PhaseIn; x: number; y: number }; gives: boolean }
   page_ready: { args: {  }; gives: undefined }
   page_scale_seen: { args: { ratio: number }; gives: undefined }
   pass_stretch: { args: { secret: string; salt: string; m: number; t: number; p: number }; gives: string }
@@ -689,6 +691,7 @@ export interface Wires {
   'orden://quit-hold': null
   'orden://reminder': null
   'orden://shortcuts-added': null
+  'orden://system-drag': Dragged
   'orden://touchpad': Fingers
   'orden://touchpad-pan': Pan
   'orden://update-settle': null

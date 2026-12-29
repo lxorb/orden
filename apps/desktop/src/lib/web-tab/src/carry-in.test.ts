@@ -2,15 +2,20 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const calls: { command: string; args: Record<string, unknown> }[] = []
 let engineTells = true
+let given = 0
+let answering: Promise<unknown> = Promise.resolve()
 vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: async (command: string, args?: Record<string, unknown>) => {
     calls.push({ command, args: args ?? {} })
-    return Promise.resolve(command === 'page_carry' ? engineTells : undefined)
+    if (command === 'page_carry') return engineTells ? ++given : null
+    await answering
+    return undefined
   },
 }))
 const { workspace } = await import('../../workspace/src/api')
 await import('../../web-backend/src/internal/work')
+const { systemDrag } = await import('../../ui-kit/src/api')
 const { carriedToPages, carryToPages, carryingOf, droppedOnPage, leftPage, overPage } = await import('./carry-in')
 const SHORTCUT = '[InternetShortcut]\nURL=https://example.com/a\n'
 const look = {
@@ -36,6 +41,13 @@ function dragAt(x: number, y: number, types = ['text/orden-path', 'text/orden-pa
   prevented.set(event, prevent)
   return event
 }
+function filesAt(drag: number) {
+  const types = ['text/orden-explorer', 'Files']
+  const event = dragAt(300, 250, types)
+  Object.assign(event.dataTransfer ?? {}, { setData: (type: string) => types.push(type) })
+  systemDrag.carry(event.dataTransfer, drag)
+  return event
+}
 const preventedOf = (event: DragEvent) => prevented.get(event)
 async function settled() {
   for (let round = 0; round < 20; round++) await new Promise((done) => setTimeout(done, 0))
@@ -46,6 +58,7 @@ beforeEach(async () => {
   await settled()
   calls.length = 0
   engineTells = true
+  given = 0
   vi.restoreAllMocks()
 })
 describe('what a drag of rows hands a page', () => {
@@ -62,7 +75,21 @@ describe('what a drag of rows hands a page', () => {
     await settled()
     expect(told()).toEqual([
       { command: 'page_carry', args: { files: ['/s/Idea.md'], addresses: [] } },
-      { command: 'page_carry_end', args: {} },
+      { command: 'page_carry_end', args: { rows: 1 } },
+    ])
+  })
+  test('a drag that begins before the last has ended is let go of by its own number', async () => {
+    carryToPages(['/s/Idea.md'], look)
+    carriedToPages()
+    carryToPages(['/s/Paper.pdf'], look)
+    await settled()
+    overPage('a', hole, dragAt(300, 250), 1)
+    await settled()
+    expect(told().map((one) => [one.command, one.args.rows ?? one.args.drag])).toEqual([
+      ['page_carry', undefined],
+      ['page_carry_end', 1],
+      ['page_carry', undefined],
+      ['page_carry_over', { rows: 2 }],
     ])
   })
   test('a drag of folders alone carries nothing', async () => {
@@ -88,9 +115,9 @@ describe('a page the shell tells of the drag itself', () => {
     expect(preventedOf(drop)).toHaveBeenCalled()
     await settled()
     expect(told().slice(1)).toEqual([
-      { command: 'page_carry_over', args: { tab: 'a', x: 100, y: 100, phase: 'over' } },
-      { command: 'page_carry_over', args: { tab: 'a', x: 110, y: 100, phase: 'over' } },
-      { command: 'page_carry_over', args: { tab: 'a', phase: 'drop', x: 110, y: 100 } },
+      { command: 'page_carry_over', args: { drag: { rows: 1 }, tab: 'a', x: 100, y: 100, phase: 'over' } },
+      { command: 'page_carry_over', args: { drag: { rows: 1 }, tab: 'a', x: 110, y: 100, phase: 'over' } },
+      { command: 'page_carry_over', args: { drag: { rows: 1 }, tab: 'a', phase: 'drop', x: 110, y: 100 } },
     ])
   })
   test('hears it leave, and only once it was over the page', async () => {
@@ -127,6 +154,27 @@ describe('a page the shell tells of the drag itself', () => {
     expect(preventedOf(drop)).toHaveBeenCalled()
     await settled()
     expect(told().map((one) => one.args.phase)).toEqual([undefined, 'over', 'drop'])
+  })
+  test('takes files of the system, each drag by its own number, and never ends what the shell carries', async () => {
+    let answer: (said: unknown) => void = vi.fn()
+    answering = new Promise((done) => {
+      answer = done
+    })
+    const files = filesAt(7)
+    overPage('a', hole, files, 1)
+    expect(preventedOf(files)).toHaveBeenCalled()
+    await settled()
+    leftPage('a')
+    carriedToPages()
+    overPage('a', hole, filesAt(8), 1)
+    droppedOnPage('a', hole, filesAt(8), 1)
+    answer(undefined)
+    await settled()
+    expect(told().map((one) => [one.command, one.args.phase, one.args.drag])).toEqual([
+      ['page_carry_over', 'over', { system: 7 }],
+      ['page_carry_over', 'leave', { system: 7 }],
+      ['page_carry_over', 'drop', { system: 8 }],
+    ])
   })
   test('takes nothing but rows of the file list', async () => {
     carryToPages(['/s/Idea.md'], look)

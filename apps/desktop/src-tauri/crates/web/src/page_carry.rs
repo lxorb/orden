@@ -1,9 +1,28 @@
+use orden_base::wire::Wire;
 use orden_base::Held as _;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tauri::AppHandle;
+use tauri::{AppHandle, DragDropEvent};
+
+const DRAGGED: Wire<Dragged> = Wire::new("orden://system-drag");
+#[derive(serde::Serialize)]
+#[serde(tag = "phase", rename_all = "lowercase")]
+enum Dragged<'a> {
+    Enter { drag: u64, paths: &'a [PathBuf], x: f64, y: f64 },
+    Over { x: f64, y: f64 },
+    Drop { drag: u64, paths: &'a [PathBuf], x: f64, y: f64 },
+    Leave,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CarryId {
+    Rows(u64),
+    System(u64),
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Carried {
@@ -13,14 +32,44 @@ pub struct Carried {
     folder: Option<PathBuf>,
     taken: bool,
 }
-static CARRYING: Mutex<Option<Carried>> = Mutex::new(None);
-pub fn carrying() -> Option<Carried> {
-    CARRYING.held().clone()
+static CARRYING: Mutex<BTreeMap<CarryId, Carried>> = Mutex::new(BTreeMap::new());
+static NEXT: AtomicU64 = AtomicU64::new(1);
+fn begun(drag: fn(u64) -> CarryId, carried: Carried) -> u64 {
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    CARRYING.held().insert(drag(number), carried);
+    number
 }
-pub fn taken() {
-    if let Some(carried) = CARRYING.held().as_mut() {
+fn carrying(drag: CarryId) -> Option<Carried> {
+    CARRYING.held().get(&drag).cloned()
+}
+fn taken(drag: CarryId) {
+    if let Some(carried) = CARRYING.held().get_mut(&drag) {
         carried.taken = true;
     }
+}
+fn system_began(files: &[PathBuf]) -> u64 {
+    CARRYING.held().retain(|drag, _| matches!(drag, CarryId::Rows(_)));
+    begun(CarryId::System, Carried { files: files.to_vec(), ..Carried::default() })
+}
+fn system_now() -> Option<u64> {
+    CARRYING.held().keys().find_map(|drag| match drag {
+        CarryId::System(number) => Some(*number),
+        CarryId::Rows(_) => None,
+    })
+}
+pub fn from_the_system(app: &AppHandle, window: &str, said: &DragDropEvent) {
+    let said = match said {
+        DragDropEvent::Enter { paths, position: at } => {
+            Dragged::Enter { drag: system_began(paths), paths, x: at.x, y: at.y }
+        }
+        DragDropEvent::Over { position: at } => Dragged::Over { x: at.x, y: at.y },
+        DragDropEvent::Drop { paths, position: at } => {
+            let drag = system_now().unwrap_or_else(|| system_began(paths));
+            Dragged::Drop { drag, paths, x: at.x, y: at.y }
+        }
+        _ => Dragged::Leave,
+    };
+    let _ = DRAGGED.tell(app, window, &said);
 }
 fn root(app: &AppHandle) -> Result<PathBuf, String> {
     orden_base::cache::folder(app, "carried")
@@ -91,8 +140,14 @@ fn made_in(
         taken: false,
     }))
 }
-fn drop_untaken(carried: Option<Carried>) {
-    if let Some(Carried { folder: Some(folder), taken: false, .. }) = carried {
+fn rows_ended(rows: u64) {
+    let carried = CARRYING.held().remove(&CarryId::Rows(rows));
+    if let Some(carried) = carried {
+        drop_untaken(carried);
+    }
+}
+fn drop_untaken(carried: Carried) {
+    if let Carried { folder: Some(folder), taken: false, .. } = carried {
         let _ = orden_base::carry::delete(folder);
     }
 }
@@ -101,7 +156,7 @@ pub async fn page_carry(
     app: AppHandle,
     files: Vec<String>,
     addresses: Vec<String>,
-) -> Result<bool, String> {
+) -> Result<Option<u64>, String> {
     let root = root(&app)?;
     let sources = files
         .iter()
@@ -113,15 +168,13 @@ pub async fn page_carry(
     let addresses: Vec<String> = addresses.into_iter().filter(|one| is_address(one)).collect();
     orden_base::lane::off_the_runtime(move || {
         let made = made_in(&root, &sources, addresses, SystemTime::now())?;
-        drop_untaken(std::mem::replace(&mut *CARRYING.held(), made));
-        Ok(true)
+        Ok(made.map(|carried| begun(CarryId::Rows, carried)))
     })
     .await
 }
 #[tauri::command]
-pub async fn page_carry_end() {
-    let carried = CARRYING.held().take();
-    orden_base::lane::off_the_runtime(move || drop_untaken(carried)).await;
+pub async fn page_carry_end(rows: u64) {
+    orden_base::lane::off_the_runtime(move || rows_ended(rows)).await;
 }
 pub(crate) mod shown {
     use std::time::Duration;
@@ -182,12 +235,13 @@ pub enum Phase {
 #[tauri::command]
 pub async fn page_carry_over(
     app: AppHandle,
+    drag: CarryId,
     tab: String,
     phase: Phase,
     x: f64,
     y: f64,
 ) -> Result<bool, String> {
-    let Some(carried) = carrying() else {
+    let Some(carried) = carrying(drag) else {
         return Ok(false);
     };
     let view = crate::web_tabs::found(&app, &tab)?;
@@ -199,7 +253,7 @@ pub async fn page_carry_over(
             Phase::Drop => {
                 shown::over(&view, (x, y), &data)?;
                 shown::dropped(&view, (x, y), &data)?;
-                taken();
+                taken(drag);
                 return Ok(true);
             }
         }
@@ -312,14 +366,14 @@ mod tests {
             .unwrap()
             .unwrap();
         let folder_left = left.files[0].parent().unwrap().to_path_buf();
-        drop_untaken(Some(left));
+        drop_untaken(left);
         assert!(!folder_left.exists());
         let mut dropped = made_in(&root, &[space.join("Idea.md")], Vec::new(), SystemTime::now())
             .unwrap()
             .unwrap();
         dropped.taken = true;
         let folder_dropped = dropped.files[0].parent().unwrap().to_path_buf();
-        drop_untaken(Some(dropped));
+        drop_untaken(dropped);
         assert!(folder_dropped.is_dir());
     }
     #[test]
@@ -332,6 +386,23 @@ mod tests {
         std::fs::create_dir_all(root.join("new")).unwrap();
         prune(&root, SystemTime::now());
         assert!(root.join("new").is_dir());
+    }
+    #[test]
+    fn a_drag_s_end_reaches_no_other_drag_and_only_the_system_ends_its_own() {
+        use super::{begun, carrying, rows_ended, system_began, Carried, CarryId};
+        let first = begun(CarryId::Rows, Carried::default());
+        let second = begun(CarryId::Rows, Carried::default());
+        let system = system_began(&["/x/a.pdf".into()]);
+        for ended in [first, system] {
+            rows_ended(ended);
+        }
+        assert!(carrying(CarryId::Rows(first)).is_none());
+        assert!(carrying(CarryId::Rows(second)).is_some());
+        assert_eq!(carrying(CarryId::System(system)).unwrap().files[0].to_str(), Some("/x/a.pdf"));
+        let again = system_began(&["/x/b.pdf".into()]);
+        assert!(carrying(CarryId::System(system)).is_none());
+        assert!(carrying(CarryId::System(again)).is_some());
+        assert!(carrying(CarryId::Rows(second)).is_some());
     }
     #[test]
     fn a_page_is_handed_the_file_its_words_and_its_address() {
