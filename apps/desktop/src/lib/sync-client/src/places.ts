@@ -194,7 +194,7 @@ export class SpaceState {
   )
   readonly rootId: RootId | null = null
   folderGone = false
-  readonly returning = new Set<string>()
+  readonly returning = new Map<string, string | null>()
   readonly left: RootId | undefined
   readonly settling = new Map<string, Promise<unknown>>()
   private readonly ending = new Map<string, Promise<void>>()
@@ -276,6 +276,9 @@ export class SpaceState {
   put(entry: EntryRow, to: Partial<EntryRow>): void {
     const was = { ...entry }
     Object.assign(entry, to, to.local_path === '' ? { mark: '' } : {})
+    if (to.local_path && !was.local_path && this.returning.has(entry.id)) {
+      this.returning.set(entry.id, entry.written_hash)
+    }
     if (this.rows.get(entry.id) === entry) this.placed(entry.id, was, entry)
   }
   leftOver(): [string, Doing][] {

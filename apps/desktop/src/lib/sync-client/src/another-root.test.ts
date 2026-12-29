@@ -92,7 +92,7 @@ async function space(names: readonly string[]) {
       .filter((one) => one.kind !== 'folder')
       .map((one) => one.name)
       .sort()
-  return { account, here, engine, core, disk, root, driveOf, mount, pass, look, names: live, first: () => drive }
+  return { say, account, here, engine, core, disk, root, driveOf, mount, pass, look, names: live, first: () => drive }
 }
 async function started(names: readonly string[]) {
   const made = await space(names)
@@ -144,8 +144,8 @@ describe('a root that is not the one its files were last seen in', () => {
     await pass()
     expect(await names()).toEqual(left.slice(9))
   })
-  test('says which came back, and names those not changed since to be deleted everywhere', async () => {
-    const { engine, disk, pass, names, root } = await started(NAMES)
+  test('says which came back, and names those not changed since to be deleted everywhere, though a pass broke off', async () => {
+    const { here, engine, disk, pass, say, names, root } = await started(NAMES)
     const told: number[] = []
     let unchanged = () => Promise.resolve<string[]>([])
     engine.on('returned', (event) => {
@@ -153,17 +153,34 @@ describe('a root that is not the one its files were last seen in', () => {
       unchanged = () => event.unchanged(event.files)
     })
     const lost = NAMES.slice(0, 12).map((name) => `${root}/${name}`)
+    const changed = async (name: string, text: string) => {
+      const path = `${root}/${name}`
+      await disk.typed(path, text)
+      await say({ changes: [{ kind: 'modified', path, dir: false, size: text.length, mtime: 5, id: null }] })
+    }
     for (const path of lost) disk.files.delete(path)
-    await pass()
+    await changed(nameOf(13), 'waits to be sent\n')
+    const { account } = here.world
+    const asked = account.ask.bind(account)
+    const line = vi
+      .spyOn(account, 'ask')
+      .mockImplementation((route, body, space) =>
+        route === 'feed' ? asked(route, body, space) : Promise.reject(new Error('the line is dead')),
+      )
+    await say({ scan: true })
+    await expect(engine.pass('sim')).rejects.toThrow('the line is dead')
+    expect(told).toEqual([])
+    await changed(nameOf(2), 'written before it was said\n')
+    line.mockRestore()
     await pass()
     expect(told).toEqual([lost.length])
     expect([...disk.files.keys()]).toEqual(expect.arrayContaining(lost))
     await disk.typed(`${root}/${nameOf(1)}`, 'written since\n')
     const going = await unchanged()
-    expect(going).toEqual(lost.filter((_, at) => at !== 1))
+    expect(going).toEqual(lost.filter((_, at) => at !== 1 && at !== 2))
     for (const path of going) await engine.removing(path, () => disk.remove(path))
     await pass()
-    expect(await names()).toEqual(NAMES.filter((_, at) => at === 1 || at > 11))
+    expect(await names()).toEqual(NAMES.filter((_, at) => at === 1 || at === 2 || at > 11))
   })
   test('is told for a drive mounted inside the space too: away it has nothing deleted or written, back it has its deletes sent', async () => {
     const { disk, engine, pass, names, root } = await started(['Stays.md'])

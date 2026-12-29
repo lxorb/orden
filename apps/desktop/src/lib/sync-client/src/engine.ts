@@ -784,17 +784,16 @@ export class Engine implements AskedEngine {
     for (const one of lost) {
       if (one.kind === 'file' && one.seq === null) continue
       space.put(one, { local_path: '' })
-      if (one.kind !== 'folder') space.returning.add(one.id)
+      if (one.kind !== 'folder') space.returning.set(one.id, null)
     }
     await this.settle(space)
   }
   private tellReturned(space: SpaceState): void {
     const files = new Map<string, string | null>()
-    for (const id of space.returning) {
-      const { local_path, written_hash } = space.entries.get(id) ?? {}
-      if (!local_path || !written_hash) continue
+    for (const [id, hash] of space.returning) {
+      if (!space.entries.get(id)?.local_path) continue
       space.returning.delete(id)
-      files.set(id, space.row.role === 'read' ? null : written_hash)
+      files.set(id, space.row.role === 'read' ? null : hash)
     }
     if (files.size) this.emit('returned', { files, unchanged: (all) => this.unchanged(all) })
   }
