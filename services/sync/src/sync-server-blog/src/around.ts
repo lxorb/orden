@@ -3,6 +3,7 @@ import { decodeTarget, isPdfTarget, namesOnly } from '@orden/markdown/links'
 import { type Env, type Note, type Shut, type Space, type SpaceFile } from '../../sync-server/src/api'
 import {
   against,
+  blobKey,
   fileNamed,
   filesByName,
   named,
@@ -32,8 +33,11 @@ export interface Drawn {
   date?: string | undefined
   wide?: boolean
 }
-export const publicText = async (...note: Parameters<typeof noteText>): Promise<string> =>
-  namesOnly(await noteText(...note))
+export async function publicText(env: Env, spaceId: string, note: Pick<Note, 'id' | 'hash' | 'kind'>): Promise<string> {
+  if (note.kind !== 'file') return namesOnly(await noteText(env, spaceId, note))
+  const object = await env.NOTES.get(blobKey(note.hash))
+  return object ? namesOnly(await object.text()) : ''
+}
 export function nameOf(path: string): string {
   return withoutMarkdown(path.replace(/\\/g, '/')).toLowerCase()
 }
