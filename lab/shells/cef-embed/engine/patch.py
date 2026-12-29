@@ -4,7 +4,7 @@ tools/gclient_hook.py has applied CEF's own patches, before gn and ninja.
 
 embed   A browser may show other browsers in <embed> elements (cef_surface_embed.h).
 scale   A transform on the element or a parent scales the page and does not resize it.
-webium  CEF can open Chromium's own HTML browser window (feature Webium).
+focus   An element that loses the focus to nothing takes the keys back from its page (Chromium's TODO 508638062).
 """
 import pathlib
 import shutil
@@ -13,13 +13,14 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 SRC = pathlib.Path(sys.argv[1])
 
-FEATURES = "chrome/browser/ui/browser_window/internal/browser_window_features.cc"
 BROWSER = "cef/libcef/browser/chrome/chrome_content_browser_client_cef"
 PLUGIN = "components/surface_embed/renderer/surface_embed_web_plugin.cc"
 CONTAINER = "third_party/blink/public/web/web_plugin_container.h"
 CONTAINER_IMPL = "third_party/blink/renderer/core/exported/web_plugin_container_impl.h"
+CONNECTOR = "content/public/browser/surface_embed_connector.h"
+CONNECTOR_IMPL = "content/browser/surface_embed/surface_embed_connector_impl"
+HOST = "components/surface_embed/browser/surface_embed_host.cc"
 RENDERER = "cef/libcef/renderer/chrome/chrome_content_renderer_client_cef"
-NEEDS = "  auto* browser_view = BrowserView::GetBrowserViewForBrowser(interface);\n  CHECK(browser_view);\n\n"
 
 FILES = {
     "cef_surface_embed.h": "cef/include/cef_surface_embed.h",
@@ -49,15 +50,40 @@ EDITS = [
         "  pending_visual_properties.local_frame_size = container_->LocalSize();\n",
     ),
     (
-        FEATURES,
-        NEEDS + "  auto* browser = browser_view->browser();\n",
-        NEEDS.replace("CHECK(browser_view);", "if (!browser_view) {\n    return;\n  }")
-        + "  auto* browser = browser_view->browser();\n",
+        CONNECTOR,
+        "  // Gets the FrameSinkId of the child's view.\n",
+        "  // Gives the keyboard focus back to the parent if the child has it.\n"
+        "  virtual void FocusParent() = 0;\n"
+        "\n"
+        "  // Gets the FrameSinkId of the child's view.\n",
     ),
     (
-        FEATURES,
-        NEEDS + "  if (auto cef_delegate = browser_view->browser()->cef_delegate()) {\n",
-        "  if (auto* cef_delegate = interface->cef_delegate()) {\n",
+        CONNECTOR_IMPL + ".h",
+        "  SurfaceEmbedConnector::Delegate* GetDelegate() override;\n",
+        "  SurfaceEmbedConnector::Delegate* GetDelegate() override;\n"
+        "  void FocusParent() override;\n",
+    ),
+    (
+        CONNECTOR_IMPL + ".cc",
+        "void SurfaceEmbedConnectorImpl::SetFocusedFrameTree(\n",
+        "void SurfaceEmbedConnectorImpl::FocusParent() {\n"
+        "  if (parent_web_contents_ &&\n"
+        "      ContainsOrIsFocusedWebContents(child_web_contents())) {\n"
+        "    parent_web_contents()->SetAsFocusedWebContentsIfNecessary();\n"
+        "  }\n"
+        "}\n"
+        "\n"
+        "void SurfaceEmbedConnectorImpl::SetFocusedFrameTree(\n",
+    ),
+    (
+        HOST,
+        "    // TODO(crbug.com/508638062): the <embed> element in the parent frame lost\n"
+        "    // focus. Should we remove the page focus from the embedded page?\n"
+        "    return;\n",
+        "    if (focus_type != blink::mojom::FocusType::kPage && GetConnector()) {\n"
+        "      GetConnector()->FocusParent();\n"
+        "    }\n"
+        "    return;\n",
     ),
     (
         "cef/cef_paths2.gypi",

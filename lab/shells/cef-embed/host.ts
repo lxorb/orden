@@ -43,8 +43,14 @@ globalThis.told = (message) => {
     contents.set(message.embed, message.content)
     show(message.embed)
   } else {
-    if (message.event.on === 'depart') forget(message.event.id)
-    hear(message.event)
+    const { event } = message
+    if (event.on === 'depart') forget(event.id)
+    if (event.on === 'menu') {
+      const { x, y } = elements.get(event.id)!.getBoundingClientRect()
+      event.menu.x -= x
+      event.menu.y -= y
+    }
+    hear(event)
   }
 }
 

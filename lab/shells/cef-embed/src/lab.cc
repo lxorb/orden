@@ -22,6 +22,10 @@
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
 
+#if defined(LAB_PROBE)
+void ProbeFocus(int browser_id);
+#endif
+
 namespace {
 
 using Dict = CefRefPtr<CefDictionaryValue>;
@@ -840,6 +844,10 @@ void Lab::Hear(Ui* ui, Dict message) {
     }
   } else if (what == "toWindow") {
     answer->SetBool(Move(id, message->GetString("window")));
+#if defined(LAB_PROBE)
+  } else if (what == "focus") {
+    ProbeFocus(ui->browser->GetIdentifier());
+#endif
   } else if (what == "newWindow") {
     NewWindow();
   } else if (what == "fullWindow") {
