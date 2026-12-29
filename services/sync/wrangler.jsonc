@@ -32,10 +32,7 @@
     { "tag": "v5", "new_sqlite_classes": ["AppRelay"] },
   ],
 
-  "r2_buckets": [
-    { "binding": "NOTES", "bucket_name": "orden-notes" },
-    { "binding": "NOTES_EU", "bucket_name": "orden-notes-eu", "jurisdiction": "eu" },
-  ],
+  "r2_buckets": [{ "binding": "NOTES", "bucket_name": "orden-notes-eu", "jurisdiction": "eu" }],
 
   "ai": { "binding": "AI" },
 
@@ -49,7 +46,6 @@
   "send_email": [{ "name": "EMAIL" }],
 
   "vars": {
-    "NOTES_HOME": "eu",
     "CF_ZONE_ID": "46c1a42759c6af60043e590f581544c0",
     "APP_ORIGIN": "https://app.orden.so",
     "OTHER_ORIGINS": "https://orden.so,https://nibeditor.com",

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { steadyDb, steadyEnv } from '../src/sync-server/src/steady'
+import { steadyDb } from '../src/sync-server/src/steady'
 import { call, signIn, sources, testEnv } from './harness'
 
 function failing(times: number, said: string) {
@@ -64,41 +64,7 @@ describe('the database a request reads', () => {
     await expect(stuck.db.prepare('select 1').all()).rejects.toThrow('SQLITE_BUSY')
     expect(stuck.asked).toHaveLength(4)
   })
-})
-describe('the bucket notes and files are kept in', () => {
-  async function written(home: string | undefined): Promise<{ old: string[]; moved: string[]; read: number }> {
-    const eu = testEnv()
-    const env = testEnv({ NOTES_EU: eu.NOTES, ...(home === undefined ? {} : { NOTES_HOME: home }) })
-    const token = await signIn(env, 'moving@example.com')
-    const before = { old: env.keys().length, moved: eu.keys().length }
-    const space = (await call(env, '/v1/spaces', { token, body: { name: 'Moved' } })).json.space.id
-    const made = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path: 'kept.md', content: 'kept\n' } })
-    const read = await call(env, `/v1/notes/${made.json.note.id}`, { token })
-    return {
-      old: env.keys().slice(before.old),
-      moved: eu.keys().slice(before.moved),
-      read: read.status,
-    }
-  }
-  test.each([undefined, 'enam', 'EU', ''])('is the first one while NOTES_HOME says %s', async (home) => {
-    const { old, moved, read } = await written(home)
-    expect(old.length).toBeGreaterThan(0)
-    expect(moved).toEqual([])
-    expect(read).toBe(200)
-  })
-  test('is the EU one once NOTES_HOME says eu, for every write and read, and the first is left alone', async () => {
-    const { old, moved, read } = await written('eu')
-    expect(moved.length).toBeGreaterThan(0)
-    expect(old).toEqual([])
-    expect(read).toBe(200)
-  })
-  test('is refused aloud when NOTES_HOME says eu and no EU bucket is bound, rather than written to the old one', () => {
-    const env = testEnv({ NOTES_HOME: 'eu' })
-    const held = steadyEnv(env, undefined)
-    expect(() => held.NOTES).toThrow('no NOTES_EU bucket is bound')
-    expect(held.DB).toBeDefined()
-  })
-  test('every Durable Object and the nightly job read their bucket the same way', () => {
+  test('is asked the same way by every Durable Object and the nightly job', () => {
     const files = sources()
     const objects = files.filter(({ text }) => /implements DurableObject\b/.test(text))
     expect(objects.length).toBeGreaterThanOrEqual(5)
