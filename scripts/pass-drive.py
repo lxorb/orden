@@ -278,13 +278,12 @@ def pass_set_up():
         "(() => { const ws = orden.workspace; for (const one of ws.tabs.filter((tab) => tab.kind === 'pass')) ws.close(one.id);"
         f" ws.openUnsaved('pass', {json.dumps(json.dumps(settings))}, 'Pass'); return 'opened' }})()"
     )
-    label = "Sign in automatically"
-    row = f"[...document.querySelectorAll('button[role=switch]')].find((one) => one.textContent.trim() === '{label}' && one.getClientRects().length)"
-    on = f"{row}?.getAttribute('aria-checked') === 'true'"
-    if not until(lambda: app(f"!!({row})"), 20):
-        raise SystemExit(f"Pass's settings show no {label}")
-    if not app(on):
-        press(linux_app.APP, "button[role=switch]", on, words=label)
+    switch = "[role=switch][aria-label='Sign in automatically']"
+    on = f"document.querySelector(\"{switch}\")?.getAttribute('aria-checked')"
+    if not until(lambda: app(on), 20):
+        raise SystemExit("Pass's settings show no Sign in automatically")
+    if app(on) != "true":
+        press(linux_app.APP, switch, f"{on} === 'true'")
     note("Sign in automatically turned on in Pass's settings")
     return True
 def nothing_in_page_world(port):
