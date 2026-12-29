@@ -5,7 +5,7 @@ use tauri::Webview;
 
 use super::cdp;
 
-pub const KEPT_FOR: f64 = 400.0 * 24.0 * 60.0 * 60.0;
+const KEPT_FOR: f64 = 400.0 * 24.0 * 60.0 * 60.0;
 const SET: [&str; 10] = [
     "name",
     "value",

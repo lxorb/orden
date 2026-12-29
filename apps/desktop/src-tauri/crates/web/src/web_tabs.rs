@@ -520,7 +520,7 @@ pub async fn web_open(
     let builder = builder.incognito(private);
     let builder = windows_asked(builder, &app, &label, webview.window().label());
     let builder = crate::downloads::saving(builder, &app, &label);
-    let builder = reporting(builder, &app, &label, private);
+    let builder = reporting(builder, &app, &label);
     let builder = crate::web_asks::asking(builder, &app, &label, webview.window().label());
     let stepping = (app.clone(), label.clone());
     let builder = crate::engine::zooms(
@@ -582,7 +582,6 @@ fn reporting(
     builder: WebviewBuilder<orden_base::Engine>,
     app: &AppHandle,
     label: &str,
-    private: bool,
 ) -> WebviewBuilder<orden_base::Engine> {
     let sending = app.clone();
     let seen = std::sync::Arc::new(Mutex::new(String::new()));
@@ -596,9 +595,6 @@ fn reporting(
         }
         say(&sending, &view, payload.url().as_str(), None);
         crate::page_style::worn(&view);
-        if !private {
-            crate::web_cookies::keep(&view, || ());
-        }
         orden_base::lane::aside(move || {
             let declaring = crate::web_worlds::value(&view, crate::web_icons::ASK)
                 .and_then(|said| serde_json::from_value(said).ok())

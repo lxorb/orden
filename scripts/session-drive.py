@@ -46,7 +46,7 @@ def cookies():
     found = []
     for store in (CONFIG / "chromium").rglob("Cookies"):
         with sqlite3.connect(f"file:{store}?mode=ro", uri=True) as db:
-            found += [tuple(row) for row in db.execute("select name, is_persistent from cookies")]
+            found += [name for (name,) in db.execute("select name from cookies")]
     return found
 def counted(found, wanted_pages=None, wanted_windows=None):
     seen, shown = len(found), windows()
@@ -82,10 +82,10 @@ elif STEP == "again":
         raise SystemExit("::error::again: the private page came back")
     on_disk = cookies()
     print(f"session: on the disk: {on_disk}")
-    if any(name == "hidden" for name, _ in on_disk):
+    if "hidden" in on_disk:
         raise SystemExit("::error::again: the private tab's cookie is on the disk")
-    if ("signed", 1) not in on_disk:
-        raise SystemExit("::error::again: the session cookie was not written to last")
+    if "signed" not in on_disk:
+        raise SystemExit("::error::again: the session cookie was not written")
 elif STEP == "killed":
     found = titled("a session cookie kept")
     counted(found, sys.argv[3], sys.argv[4])

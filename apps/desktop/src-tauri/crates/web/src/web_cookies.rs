@@ -1,23 +1,4 @@
-use crate::web_state::cookies::{ends, listed, now, settable, KEPT_FOR};
 use orden_base::Held as _;
-
-pub fn keep(view: &tauri::Webview, done: impl FnOnce() + Send + 'static) {
-    use serde_json::json;
-
-    use crate::engine::devtools::call;
-
-    let view = view.clone();
-    orden_base::lane::aside(move || {
-        if let Ok(said) = call(&view, None, "Network.getAllCookies", &json!({}), PATIENCE) {
-            let until = Some(now() + KEPT_FOR);
-            for one in listed(said).iter().filter(|one| ends(one).is_none()) {
-                let params = settable(one, until);
-                let _ = call(&view, None, "Network.setCookie", &params, PATIENCE);
-            }
-        }
-        done();
-    });
-}
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(2);
 static LEAVING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 pub fn leaving(window: &tauri::Window, event: &tauri::WindowEvent) {
@@ -75,12 +56,10 @@ pub fn kept(window: &tauri::Window, then: impl FnOnce() + Send + 'static) {
                 go(&going);
             }
         };
-        let kept = page.clone();
-        keep(&page, move || {
-            if let Ok(engine) = crate::engine::engine() {
-                (engine.save_cookies)(&kept, Box::new(answered));
-            }
-        });
+        match crate::engine::engine() {
+            Ok(engine) => (engine.save_cookies)(&page, Box::new(answered)),
+            Err(_) => answered(),
+        }
     }
     orden_base::lane::aside(move || {
         std::thread::sleep(PATIENCE);

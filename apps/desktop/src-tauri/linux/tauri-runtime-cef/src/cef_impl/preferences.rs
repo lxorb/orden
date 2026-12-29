@@ -212,6 +212,15 @@ pub(crate) fn apply_app_webview_preferences(
   }
 }
 
+/// Called once a browser of the profile is open, after which nothing is restored any more:
+/// with `1` Chrome drops the session cookies neither when the last browser closes nor when
+/// the profile opens the next time. A profile without a folder keeps nothing.
+pub(crate) fn keep_session_cookies(request_context: &RequestContext) {
+  if !CefString::from(&request_context.cache_path()).to_string().is_empty() {
+    let _ = set_preference(request_context, SESSION_RESTORE_ON_STARTUP.0, &1.into());
+  }
+}
+
 /// Applies the application's default content settings to `request_context`.
 ///
 /// A null URL pair is how CEF spells "the default for every origin", which is the

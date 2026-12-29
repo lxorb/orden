@@ -1007,6 +1007,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         log::error!("CEF browser for webview {label:?} has no host");
         return None;
       };
+      crate::cef_impl::preferences::keep_session_cookies(&request_context);
       let browser_id = browser.identifier();
 
       {
