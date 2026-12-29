@@ -128,7 +128,7 @@ export class Protection {
     return Object.values(this.spaces).some((one) => Object.keys(one.ways).length > 0)
   }
   get seen(): string {
-    return `${String(this.revision)}:${String(unlocks.revision)}`
+    return this.any ? `${String(this.revision)}:${String(unlocks.revision)}` : ''
   }
   private readonly shut = $derived(
     Object.keys(this.spaces)

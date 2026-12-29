@@ -5,6 +5,7 @@ import { type Entry, workspace } from '../../workspace/src/api'
 import { isTile } from '../../space-kept/src/api'
 
 const MOST = 5
+const follows = (_value: unknown) => undefined
 export interface WidgetRow {
   name: string
   path: string
@@ -49,8 +50,10 @@ export function watchWidgets(): () => void {
   void read()
   const stop = $effect.root(() => {
     $effect(() => {
-      const held = __ORDEN_APP__ === 'orden' && todos.todos
-      if (held && workspace.protection.seen) reread()
+      follows(workspace.protection.seen)
+      if (__ORDEN_APP__ !== 'orden') return
+      follows(todos.todos)
+      reread()
     })
     $effect(() => tell(widgetState(today)))
   })

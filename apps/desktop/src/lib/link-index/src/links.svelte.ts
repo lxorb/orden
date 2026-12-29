@@ -298,9 +298,8 @@ class Links {
     }))
   })
   private readonly seen = $derived.by((): readonly ScannedNote[] => {
-    this.locksSeen()
     const root = this.root
-    if (root === null) return this.notes
+    if (!this.locksSeen() || root === null) return this.notes
     return this.notes.map((note) =>
       this.lockedAt(insideSpace(root, note.path))
         ? { ...note, headings: [], blocks: [], aliases: [], tags: [], links: [] }
@@ -686,7 +685,7 @@ class Links {
   private offered(refs: NoteRef[], root: string | null, locks: string): NoteRef[] {
     const held = this.offeredHeld.get(refs)
     if (held?.locks === locks) return held.offered
-    const shut = (ref: NoteRef) => root !== null && this.lockedAt(insideSpace(root, ref.path))
+    const shut = (ref: NoteRef) => locks !== '' && root !== null && this.lockedAt(insideSpace(root, ref.path))
     const offered = refs.some(shut)
       ? refs.map((ref) => (shut(ref) ? { ...ref, headings: [], blocks: [], aliases: [] } : ref))
       : refs
