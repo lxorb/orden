@@ -31,6 +31,8 @@ pub use dialog::{
 pub use environment::DebugEnvironment;
 mod frame_navigation;
 mod keys;
+#[cfg(target_os = "linux")]
+pub use keys::{AskedHook, hear_asked};
 pub use keys::{FocusHook, GoneHook, KeyHook, TookHook, hear_focus_taken, hear_gone, hear_keys};
 #[cfg(target_os = "macos")]
 pub use keys::{PressHook, hear_presses};

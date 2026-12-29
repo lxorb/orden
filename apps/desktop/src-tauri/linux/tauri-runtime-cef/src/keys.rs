@@ -27,6 +27,25 @@ pub(crate) fn took(label: &str) {
   }
 }
 
+#[cfg(target_os = "linux")]
+mod asks {
+  pub type AskedHook = fn(&str, u32) -> bool;
+
+  static ASKED: std::sync::OnceLock<AskedHook> = std::sync::OnceLock::new();
+
+  pub fn hear_asked(asked: AskedHook) {
+    let _ = ASKED.set(asked);
+  }
+
+  pub(crate) fn asked(window: &str, time: u32) -> bool {
+    ASKED.get().is_some_and(|asked| asked(window, time))
+  }
+}
+#[cfg(target_os = "linux")]
+pub(crate) use asks::asked;
+#[cfg(target_os = "linux")]
+pub use asks::{AskedHook, hear_asked};
+
 pub type GoneHook = fn(&str);
 
 static GONE: OnceLock<GoneHook> = OnceLock::new();

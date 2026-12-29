@@ -332,7 +332,9 @@ pub fn listen(_webview: &tauri::webview::PlatformWebview, _app: tauri::AppHandle
 #[cfg(not(target_os = "linux"))]
 pub fn follow(_webview: &tauri::webview::PlatformWebview, _app: &tauri::AppHandle) {}
 #[cfg(not(target_os = "linux"))]
-pub fn focus_to(_page: u32) {}
+pub fn focus_to(_page: u32, _time: u32) -> bool {
+    true
+}
 #[cfg(target_os = "linux")]
 mod grabbed {
     use orden_base::Held as _;
@@ -726,13 +728,14 @@ mod grabbed {
         };
         asked().is_some_and(|said| said.mask.intersects(buttons))
     }
-    pub fn focus_to(page: u32) {
-        if let Some(Some(grabs)) = GRABS.get() {
-            let tree = grabs.x.query_tree(page).ok().and_then(|asked| asked.reply().ok());
-            let typed_in = tree.and_then(|tree| tree.children.last().copied()).unwrap_or(page);
-            let _ = grabs.x.set_input_focus(InputFocus::PARENT, typed_in, x11rb::CURRENT_TIME);
-            let _ = grabs.x.flush();
-        }
+    pub fn focus_to(page: u32, time: u32) -> bool {
+        let Some(Some(grabs)) = GRABS.get() else {
+            return false;
+        };
+        let tree = grabs.x.query_tree(page).ok().and_then(|asked| asked.reply().ok());
+        let typed_in = tree.and_then(|tree| tree.children.last().copied()).unwrap_or(page);
+        let given = grabs.x.set_input_focus(InputFocus::PARENT, typed_in, time);
+        given.is_ok_and(|given| given.check().is_ok())
     }
     pub fn listen(webview: &tauri::webview::PlatformWebview, app: AppHandle, window: String) {
         let Some(page) = crate::host::x11_page(webview) else {

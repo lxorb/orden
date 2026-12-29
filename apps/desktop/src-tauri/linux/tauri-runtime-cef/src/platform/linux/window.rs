@@ -35,6 +35,7 @@ use super::{taskbar, utils::set_wm_state};
 ///     - CEF webview
 ///     - CEF webview
 pub(crate) struct CefX11Host {
+  asked: Option<gtk::glib::SignalHandlerId>,
   default_vbox: gtk::Box,
   xid: c_ulong,
   unseen: c_ulong,
@@ -56,7 +57,7 @@ struct HostGeometry {
 }
 
 impl CefX11Host {
-  pub(crate) fn new(window: &dyn winit::window::Window) -> Option<Self> {
+  pub(crate) fn new(window: &dyn winit::window::Window, label: &str) -> Option<Self> {
     use gtk::prelude::*;
 
     let gtk_window = window.gtk_window()?;
@@ -75,8 +76,8 @@ impl CefX11Host {
     // The X server keeps no order between two connections, and a window made under one
     // it does not have yet is never made. GTK, this host and Chromium each have their
     // own, so each window is with the server before the next one is made under it.
-    gtk::prelude::WidgetExt::display(&gtk_window).sync();
-    keep_keyboard_out_of_gtk(parent_xid);
+    let display = gtk::prelude::WidgetExt::display(&gtk_window);
+    display.sync();
     let initial_size = window.surface_size();
     let (xid, unseen, colormap) = create_cef_container(parent_xid, initial_size)?;
 
@@ -106,6 +107,7 @@ impl CefX11Host {
     }
 
     Some(Self {
+      asked: Some(hand_keyboard_on(&display, parent_xid, label.to_owned())),
       default_vbox,
       xid,
       unseen,
@@ -159,6 +161,10 @@ impl CefX11Host {
 
 impl Drop for CefX11Host {
   fn drop(&mut self) {
+    if let Some(asked) = self.asked.take() {
+      use gtk::prelude::ObjectExt;
+      gtk::prelude::WidgetExt::display(&self.default_vbox).disconnect(asked);
+    }
     if let Some(provider) = self.background_color_provider.borrow_mut().take() {
       gtk::style_context_remove_provider_for_display(
         &gtk::prelude::WidgetExt::display(&self.default_vbox),
@@ -295,22 +301,60 @@ fn window_xid(window: &dyn winit::window::Window) -> Option<c_ulong> {
   super::webview::known(xid)
 }
 
-/// A window manager that gives a window the keyboard also asks one that takes part in
-/// `WM_TAKE_FOCUS` to put it where it belongs, and GTK's answer is a hidden window of its own,
-/// where no page hears a key. A window that does not take part keeps the keyboard itself, and
-/// the server hands its keys to the page under the pointer until the page has it. GTK writes
-/// the list once, as it makes the window.
-fn keep_keyboard_out_of_gtk(window: c_ulong) {
-  super::utils::with_x11((), |xlib, display| unsafe {
-    let take_focus = super::utils::atom(xlib, display, "WM_TAKE_FOCUS");
-    let (mut asked, mut count) = (std::ptr::null_mut(), 0);
-    if (xlib.XGetWMProtocols)(display, window, &mut asked, &mut count) == 0 {
-      return;
+/// A window manager gives the keyboard to a window that says it takes `input`. The page pressed
+/// has it from there a moment later, and Chromium takes that as a loss of it and closes the list
+/// the press just opened. A window that says it takes none is asked with `WM_TAKE_FOCUS`, and
+/// gives the keyboard to its page in one step. GTK says `input` each time it writes its hints,
+/// and would answer with a hidden window of its own, where no page hears a key.
+fn hand_keyboard_on(
+  display: &gtk::gdk::Display,
+  window: c_ulong,
+  label: String,
+) -> gtk::glib::SignalHandlerId {
+  use gtk::{glib, prelude::*};
+  use x11_dl::xlib::*;
+
+  let (protocols, take_focus) = super::utils::with_x11((0, 0), |xlib, display| {
+    let atom = |name| super::utils::atom(xlib, display, name);
+    (atom("WM_PROTOCOLS"), atom("WM_TAKE_FOCUS"))
+  });
+  take_no_input(window);
+  display.connect_local("xevent", false, move |said| {
+    let event = said[1].get::<glib::Pointer>().ok()? as *const XEvent;
+    let (asked, hinted) = unsafe { ((*event).client_message, (*event).property) };
+    let ours = asked.window == window;
+    if ours && hinted.type_ == PropertyNotify && hinted.atom == XA_WM_HINTS {
+      take_no_input(window);
     }
-    let mut kept: Vec<_> = std::slice::from_raw_parts(asked, count as usize).to_vec();
-    (xlib.XFree)(asked.cast());
-    kept.retain(|one| *one != take_focus);
-    (xlib.XSetWMProtocols)(display, window, kept.as_mut_ptr(), kept.len() as i32);
+    let taken = ours
+      && asked.type_ == ClientMessage
+      && asked.message_type == protocols
+      && asked.data.get_long(0) as c_ulong == take_focus;
+    if taken {
+      let time = asked.data.get_long(1) as c_ulong;
+      if !crate::keys::asked(&label, time as u32) {
+        super::utils::with_x11((), |xlib, display| unsafe {
+          (xlib.XSetInputFocus)(display, window, RevertToParent, time);
+        });
+      }
+    }
+    Some(taken.to_value())
+  })
+}
+
+fn take_no_input(window: c_ulong) {
+  use x11_dl::xlib::InputHint;
+
+  super::utils::with_x11((), |xlib, display| unsafe {
+    let Some(hints) = (xlib.XGetWMHints)(display, window).as_mut() else {
+      return;
+    };
+    if hints.flags & InputHint == 0 || hints.input != 0 {
+      hints.flags |= InputHint;
+      hints.input = 0;
+      (xlib.XSetWMHints)(display, window, hints);
+    }
+    (xlib.XFree)((hints as *mut x11_dl::xlib::XWMHints).cast());
   });
 }
 

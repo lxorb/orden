@@ -75,8 +75,15 @@ fn settle_now(app: &AppHandle, window: &str) {
         && native::in_front(window)
         && (due == window || !on_app || !native::pressing())
     {
-        native::take(app, &due);
+        native::take(app, &due, 0);
     }
+}
+#[cfg(target_os = "linux")]
+pub fn x11_asked(window: &str, time: u32) -> bool {
+    let (due, on_app) = keyboard(window, |one| (one.home(window).to_string(), one.on_app));
+    let due = if on_app && native::pressing() { window } else { &due };
+    let holds = native::holding(window).as_deref() == Some(due);
+    holds || APP.get().is_some_and(|app| native::take(app, due, time))
 }
 pub fn page_pressed(app: &AppHandle, window: &str, page: &str) {
     let chosen = keyboard(window, |one| one.pressed(page, tab_of(page)));
@@ -441,16 +448,15 @@ mod native {
         let found = system::holder(&ours().map(|(_, _, page)| *page).collect::<Vec<_>>())?;
         ours().find(|(_, _, page)| *page == found).map(|(label, _, _)| label.clone())
     }
-    pub fn hand_over(label: &str) -> bool {
-        seen(label, |one| u32::try_from(one).map(crate::web_keys::focus_to).is_ok())
+    pub fn hand_over(label: &str, time: u32) -> bool {
+        seen(label, |one| {
+            u32::try_from(one).is_ok_and(|page| crate::web_keys::focus_to(page, time))
+        })
     }
-    pub fn take(app: &AppHandle, label: &str) -> bool {
-        let took = orden_placement::placement::away().is_none()
-            && app.get_webview(label).is_some_and(|page| page.set_focus().is_ok());
-        if took {
-            hand_over(label);
-        }
-        took
+    pub fn take(app: &AppHandle, label: &str, time: u32) -> bool {
+        orden_placement::placement::away().is_none()
+            && app.get_webview(label).is_some_and(|page| page.set_focus().is_ok())
+            && hand_over(label, time)
     }
 }
 #[cfg(target_os = "macos")]

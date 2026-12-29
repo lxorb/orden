@@ -757,7 +757,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       target_os = "netbsd",
       target_os = "openbsd"
     ))]
-    let cef_host = crate::platform::linux::CefX11Host::new(window.as_ref()).ok_or_else(|| {
+    let cef_host = crate::platform::linux::CefX11Host::new(window.as_ref(), &pending.label).ok_or_else(|| {
       Error::CreateWindow("failed to create the X11 host for the CEF browser".into())
     })?;
 
