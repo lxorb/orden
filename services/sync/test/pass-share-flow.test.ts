@@ -614,6 +614,18 @@ describe('removing a member', () => {
     expect(await historyOf(b, mine.vault, mine.id)).toEqual(['one'])
     expect((await apiOf(ada).allVaultItems(vault)).map((one) => one.id).sort()).toEqual([id, kept].sort())
   })
+  test('words refused to a viewer outlast an item others delete (lxorb/orden-issues#3281)', async () => {
+    const { a, vault, id } = await family()
+    const b = await joined(a, vault, bob, 'editor')
+    await apiOf(ada).setRole(vault, bob.email, 'viewer')
+    await b.change(id, (one) => ({ ...one, content: { ...one.content, password: 'mine' } as Login }))
+    await synced(b, bob)
+    expect(content(b, id).password).toBe('one')
+    await a.remove(id)
+    await synced(a, ada)
+    await synced(b, bob)
+    expect(b.items.map((one) => (one.content as Login).password)).toEqual(['mine'])
+  })
   test('gives back what they had moved in, whole, and what was refused, but not what others wrote since', async () => {
     const { a, vault, id } = await family()
     const b = await joined(a, vault, bob, 'editor')

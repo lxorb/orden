@@ -12,7 +12,7 @@ import { accountHolds, mergedRow } from './one-place'
 import { keptAnew, keptUnsent } from './own-vault'
 import { mergedMeta } from './pull'
 import { itemsBack } from './removed'
-import { holdsAll, type Kept, openedRow, openedVault, replacedIn, tombstoneOf, versionsOf } from './rows'
+import { endedIds, holdsAll, type Kept, openedRow, openedVault, replacedIn, tombstoneOf, versionsOf } from './rows'
 import type { HeldVaults } from './rows'
 import type { Landed } from './sync'
 import { NO_SUCH_ITEM, NOT_YOUR_ROLE, OWNER_STAYS, ROTATED, saidOf, STALE, TAKEN } from './sync'
@@ -153,7 +153,8 @@ async function itemGivenBack(world: Exchange, sent: ItemRow, moved?: ItemRow): P
     const mine = key && (await openedRow(key, last))
     if (!base) {
       if (!mine) return { answer: 'stuck' }
-      const { change, waiting } = await keptUnsent(world, held, new Set([sent.vault, last.vault]), [last])
+      const lasting = new Set(endedIds(held, [sent, last]).length ? [] : [last.id])
+      const { change, waiting } = await keptUnsent(world, held, new Set([sent.vault, last.vault]), [last], lasting)
       const items = [{ ...tombstoneOf(last, Date.now()), pending: false }, ...(change.items ?? [])]
       const files = await forgottenItemFiles(rows, [], waiting)
       return { change: { ...change, items, meta: [...files.meta, readAgain(world)] }, answer: 'again' }

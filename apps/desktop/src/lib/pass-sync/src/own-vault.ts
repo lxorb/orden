@@ -130,10 +130,10 @@ export async function keptUnsent(
   held: Held,
   gone: ReadonlySet<string>,
   unsent: readonly ItemRow[],
+  lasting: ReadonlySet<string>,
 ): Promise<{ change: Change; waiting: FileWaiting[] }> {
   const moved: Moved[] = []
   const copies: Copy[] = []
-  const lasting = new Set([...held.places.values()].flatMap(({ row }) => (gone.has(row.vault) ? [] : [row.id])))
   for (const row of unsent) {
     const key = held.vaults.get(row.vault)?.key
     if (!key) continue

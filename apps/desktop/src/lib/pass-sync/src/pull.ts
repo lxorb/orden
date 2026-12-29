@@ -109,7 +109,7 @@ async function goneRows(
   change.items.push(...inside.map((one) => ({ ...tombstoneOf(one, at), rev: one.rev, pending: false })))
   replaced.push(...all.filter((one) => !one.deleted && !one.pending))
   if (!held) return []
-  const kept = await keptUnsent(world, held, gone, unsent)
+  const kept = await keptUnsent(world, held, gone, unsent, lasting)
   change.vaults.push(...(kept.change.vaults ?? []))
   change.items.push(...(kept.change.items ?? []))
   change.versions.push(...(kept.change.versions ?? []))

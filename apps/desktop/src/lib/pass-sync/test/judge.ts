@@ -118,6 +118,10 @@ export async function judged(run: Run): Promise<string[]> {
   for (const { token, device, kept, item } of written.values()) {
     const here = shown.find((one) => one.at.device === device)
     if (!kept || !landed.has(token) || !here?.places.some((one) => one.id === item)) continue
+    const isOut = ({ vault }: { vault: string }) =>
+      world.closed.some((one) => one.vault === vault) ||
+      world.outs.some((one) => one.vault === vault && one.email === device.person.email)
+    if (landed.get(token)?.some((one) => one.id !== item && isOut(one))) continue
     if (here.history.has(token) || here.places.some((one) => one.tokens.includes(token))) continue
     if (!ended.some((end) => end.tokens.has(token))) faults.push(`forgot ${token} of ${device.name}`)
   }
