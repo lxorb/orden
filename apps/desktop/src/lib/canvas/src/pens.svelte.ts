@@ -109,11 +109,12 @@ class Pens {
   keep(changed: Partial<Drawing>) {
     this.kept.change((held) => readPens({ ...held, ...changed }))
   }
-  set(changed: Partial<Nib>) {
-    const { at } = this.held
+  set(changed: Partial<Nib>, kept = true) {
+    const { at, recent } = this.held
     const next = { ...this.current, ...changed }
-    if (JSON.stringify(next) === JSON.stringify(this.current)) return
-    const mixed = changed.colour?.startsWith('#') ? [changed.colour] : []
+    const mixed = kept && changed.colour?.startsWith('#') ? [changed.colour] : []
+    const known = mixed.every((one) => recent.includes(one))
+    if (known && JSON.stringify(next) === JSON.stringify(this.current)) return
     this.kept.change((held) =>
       readPens({
         ...held,

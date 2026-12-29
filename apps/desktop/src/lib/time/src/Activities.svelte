@@ -5,7 +5,6 @@
   import { cubicOut } from 'svelte/easing'
   import { dur, fly } from '../../platform/src/api'
   import { iconChoosing } from '@orden/contracts'
-  import { ownColour } from '../../theme/src/api'
   import { Reorder, Sheet, Swatches, writeField } from '../../ui-controls/src/api'
   import { DIVIDER, hang, menu, layer, prompt, Twist } from '../../ui-kit/src/api'
   import { archiving, GOALS, moves, named } from './activity-acts'
@@ -214,7 +213,6 @@
       own
       onchoose={(tint: string) => {
         if (colouring) time.changeActivity(colouring.id, { tint })
-        if (!ownColour(tint)) colouring = null
       }}
     />
   </div>

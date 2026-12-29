@@ -42,7 +42,7 @@ export function tabKeys(front: () => boolean, pressed: Hears, released?: Hears):
     const nowhere = ({ target }: Event) => target !== host && target instanceof Node && target.contains(host)
     const stops = [
       on(host, 'keydown', (event) => {
-        if (!keyElsewhere(event, host)) pressed(event)
+        if (!keyElsewhere(event, host) && !(event.key === 'Escape' && overlays.layers)) pressed(event)
       }),
       on(window, 'keydown', (event) => {
         if (nowhere(event) && front() && !event.defaultPrevented && !overlays.depth) pressed(event)

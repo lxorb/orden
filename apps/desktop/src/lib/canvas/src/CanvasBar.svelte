@@ -204,7 +204,7 @@
             colour={nib.colour === DEFAULT_INK ? null : nib.colour}
             recent={pens.held.recent}
             bare={{ css: 'var(--text-strong)', title: 'The ink of the page' }}
-            oncolour={(colour: string | null) => pens.set({ colour: colour ?? DEFAULT_INK })}
+            oncolour={(colour: string | null, kept: boolean) => pens.set({ colour: colour ?? DEFAULT_INK }, kept)}
           />
         {/if}
       </div>

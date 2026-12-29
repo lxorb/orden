@@ -14,12 +14,12 @@
     recent?: readonly string[]
     bare?: { css: string; title: string }
     wheel?: boolean
-    oncolour: (colour: string | null) => void
+    oncolour: (colour: string | null, kept: boolean) => void
   } = $props()
   let picking = $state(false)
   function choose(next: string | null) {
     tick()
-    oncolour(next)
+    oncolour(next, true)
   }
 </script>
 
@@ -58,7 +58,11 @@
 
   {#if wheel && picking}
     <div class="own">
-      <ColourPicker colour={colour?.startsWith('#') ? colour : '#7c5cff'} onchange={(hex: string) => choose(hex)} />
+      <ColourPicker
+        colour={colour?.startsWith('#') ? colour : '#7c5cff'}
+        oninput={(hex: string) => oncolour(hex, false)}
+        onchange={(hex: string) => choose(hex)}
+      />
     </div>
   {/if}
 </div>
@@ -90,8 +94,10 @@
       scale var(--dur-fast) var(--ease-spring),
       box-shadow var(--dur-fast) var(--ease-out);
   }
-  .dot:hover::after {
-    scale: 1.12;
+  @media (hover: hover) {
+    .dot:hover::after {
+      scale: 1.12;
+    }
   }
   .dot:active::after {
     scale: 1.04;

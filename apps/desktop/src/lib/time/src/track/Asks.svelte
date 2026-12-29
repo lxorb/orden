@@ -1,6 +1,5 @@
 <script lang="ts">
   import { pad } from '@orden/markdown/days'
-  import { ownColour } from '../../../theme/src/api'
   import { BottomSheet, Swatches, Wheel } from '../../../ui-controls/src/api'
   import { GOALS } from '../activity-acts'
   import { HOUR, MINUTE } from '../days'
@@ -41,10 +40,7 @@
         label="Colour"
         chosen={colouring.tint ?? ''}
         own
-        onchoose={(tint: string) => {
-          time.changeActivity(colouring.id, { tint })
-          if (!ownColour(tint)) asks.colour = null
-        }}
+        onchoose={(tint: string) => time.changeActivity(colouring.id, { tint })}
       />
     </div>
   {/if}

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest'
 
 const { keyElsewhere, tabKeys } = await import('./layer-keys')
+const { overlays } = await import('./overlays')
 afterEach(() => {
   document.body.replaceChildren()
 })
@@ -136,5 +137,19 @@ describe('a view in front', () => {
     struck(document.body, 'z', { ctrlKey: true })
     if (stop) stop()
     expect(heard).toEqual(['host', 'row', 'pane', ''])
+  })
+  test('leaves Escape to what is open over it, and has it back once that is shut', () => {
+    const at = built('<div class="host" tabindex="-1"></div>')
+    const heard: string[] = []
+    const stop = tabKeys(
+      () => true,
+      (event) => heard.push(event.key),
+    )(at('.host') as HTMLElement)
+    const shut = overlays.show(() => undefined)
+    for (const key of ['Escape', 'z']) struck(at('.host'), key)
+    shut()
+    struck(at('.host'), 'Escape')
+    if (stop) stop()
+    expect(heard).toEqual(['z', 'Escape'])
   })
 })

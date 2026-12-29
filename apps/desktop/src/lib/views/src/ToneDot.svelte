@@ -30,14 +30,7 @@
   ></button>
   {#if open}
     <span class="pick orden-layer">
-      <CanvasColours
-        colour={tone ?? null}
-        wheel={false}
-        oncolour={(next: string | null) => {
-          open = false
-          ontone(next)
-        }}
-      />
+      <CanvasColours colour={tone ?? null} wheel={false} oncolour={ontone} />
     </span>
   {/if}
 </span>
@@ -62,8 +55,10 @@
     background: none;
     box-shadow: inset 0 0 0 1.5px var(--muted);
   }
-  .dot:hover {
-    scale: 1.12;
+  @media (hover: hover) {
+    .dot:hover {
+      scale: 1.12;
+    }
   }
   .pick {
     position: absolute;

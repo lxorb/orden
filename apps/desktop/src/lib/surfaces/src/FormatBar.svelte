@@ -85,7 +85,6 @@
   }
   function pick(colour: HighlightColour) {
     modes.set('highlightTone', colour.tone)
-    colouring = false
     if (view) runHere(view, toggleHighlight(colour))
   }
 </script>
