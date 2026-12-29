@@ -244,12 +244,7 @@ def back_on_a_phone(browser) -> None:
 
 
 def comes(page, selector: str, words: str = "") -> None:
-    def there() -> bool:
-        page.evaluate("() => window.dispatchEvent(new Event('focus'))")
-        page.wait_for_timeout(1000)
-        return page.locator(selector, has_text=words).count() > 0
-
-    WORKER.until(page, there, f"{selector} {words}")
+    page.locator(selector, has_text=words).first.wait_for(timeout=SLOW)
 
 
 @DRIVE.part(bare=True)
