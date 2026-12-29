@@ -404,11 +404,21 @@ const sheets = new Map<PageId, HTMLElement>()
 const slotOf = (id: PageId) => sheets.get(id)!.querySelector<HTMLElement>('.slot')!
 const address = (id: PageId) => sheets.get(id)?.querySelector<HTMLInputElement>('.address')
 
-const NOTE = `<h1>A note beside the page</h1>
-<p>This is the interface's own text. The page next to it should feel the same: it moves in the same frame, a menu covers both alike, and its corners are as round.</p>
-<p>Drop words, a picture or a file from a page here, or drag words from here into a page.</p>
-<h2>To try</h2>
-<ul><li>Play a video, then open a menu, the palette and a dialog over it.</li><li>Drag the line between the two sides back and forth.</li><li>Close the side bar and let it peek in from the left edge.</li><li>Show all tabs while the video plays.</li><li>Move the tab to the other side and to a new window. The page shows how long it has been open.</li></ul>`
+const NOTE = `<h1>Five things to try</h1>
+<ol>
+<li>Turn the sound of the video on. Does it play smoothly?</li>
+<li>Open Moving pictures on the left, then the GIFs in a chat of WhatsApp Web.</li>
+<li>While the video plays, open the menu with the three dots above it. It should lie over the page, and the video should go on.</li>
+<li>Drag the tab of the video out of the window. The page says how long it has been open, and that should not start again.</li>
+<li>Drag the line between the two sides, then the edge of the window. The page should stay in its frame.</li>
+</ol>
+<h2>If you have more time</h2>
+<ul>
+<li>Show all tabs with the button at the top right.</li>
+<li>Close the side bar, then touch the left edge of the window.</li>
+<li>Drag words, a picture or a file from Drag and drop into this note, and words from here into the page.</li>
+<li>Press ${MAC ? '⌘K' : 'Ctrl+K'} after a click into the page.</li>
+</ul>`
 
 function makeSheet(tab: Tab) {
   const now = () => tabOf(state, tab.id) ?? tab
@@ -672,6 +682,7 @@ function render() {
     element.hidden = !rect
     if (rect) place(element, rect)
     all.hidden = pane === 0 && isSplit(state)
+    all.disabled = state.tabs.length === 0
     draw(tabsOf(state, pane))
   }
   set(strips[0].element, 'data-side', sideRoom > 0)
@@ -738,6 +749,6 @@ if (info.check) {
 } else if (info.first) {
   openPlace(SAMPLES[0]!)
   const page = state.tabs[0]!.id
-  change({ do: 'add', tab: { id: newId(), kind: 'note', title: 'Note' }, pane: 1 })
+  change({ do: 'add', tab: { id: newId(), kind: 'note', title: 'Five things to try' }, pane: 1 })
   change({ do: 'show', id: page })
 }
