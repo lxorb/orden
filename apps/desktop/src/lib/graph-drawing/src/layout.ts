@@ -9,7 +9,9 @@ const TICKS = 300
 const COOLING = 1 - Math.pow(COLD, 1 / TICKS)
 const SETTLING_TICKS = 4
 const DRAG_WARMTH = 0.3
-const CARRIED_WARMTH = 0.1
+const CARRIED_WARMTH = 0.3
+const CARRIED_TICKS = 40
+const CARRIED_COOLING = 1 - Math.pow(COLD / CARRIED_WARMTH, 1 / CARRIED_TICKS)
 const THETA_SQUARED = 0.81
 const NEAREST_SQUARED = 1
 const DEEPEST = 24
@@ -25,13 +27,17 @@ function random(seed: number): () => number {
     return ((z ^ (z >>> 14)) >>> 0) / 4294967296
   }
 }
+export interface Left {
+  places: ReadonlyMap<string, { x: number; y: number }>
+  warmth: number
+}
 export interface LayoutOptions {
   seed?: number
   spread?: number
   gather?: boolean
   distance?: number
   push?: number
-  from?: ReadonlyMap<string, { x: number; y: number }> | undefined
+  from?: (Left & { changed: boolean }) | undefined
 }
 export class Layout {
   readonly x: Float64Array
@@ -47,10 +53,14 @@ export class Layout {
   private readonly bias: Float64Array
   private readonly count: number
   private warmth = 1
+  private cooling = COOLING
   private readonly repulsion: number
   private readonly gravity: number
   private readonly distance: number
-  constructor(graph: NoteGraph, options: LayoutOptions = {}) {
+  constructor(
+    private readonly graph: NoteGraph,
+    options: LayoutOptions = {},
+  ) {
     const count = graph.nodes.length
     this.count = count
     this.repulsion = -Math.abs(options.push ?? -REPULSION) * (options.spread ?? 1)
@@ -70,7 +80,7 @@ export class Layout {
       this.x[one] = radius * Math.cos(angle)
       this.y[one] = radius * Math.sin(angle)
     }
-    if (options.from?.size) this.carry(graph, options.from, next)
+    if (options.from) this.carry(graph, options.from, next)
     const edges = graph.edges.length
     this.from = new Int32Array(edges)
     this.to = new Int32Array(edges)
@@ -91,10 +101,10 @@ export class Layout {
     this.scratch = new Int32Array(count)
     this.growCells(Math.max(8, 4 * Math.ceil(count / IN_A_LEAF) + 8))
   }
-  private carry(graph: NoteGraph, from: ReadonlyMap<string, { x: number; y: number }>, next: () => number) {
+  private carry(graph: NoteGraph, { places, warmth, changed }: Left & { changed: boolean }, next: () => number) {
     const known = new Uint8Array(this.count)
     for (const [one, node] of graph.nodes.entries()) {
-      const was = from.get(node.id)
+      const was = places.get(node.id)
       if (!was) continue
       this.x[one] = was.x
       this.y[one] = was.y
@@ -113,14 +123,21 @@ export class Layout {
         known[one] = 1
       }
     }
+    this.warmth = warmth
+    if (!changed || warmth > CARRIED_WARMTH) return
     this.warmth = CARRIED_WARMTH
+    this.cooling = CARRIED_COOLING
+  }
+  left(): Left {
+    const at = (one: number) => ({ x: this.x[one] ?? 0, y: this.y[one] ?? 0 })
+    return { places: new Map(this.graph.nodes.map((node, one) => [node.id, at(one)])), warmth: this.warmth }
   }
   get settled(): boolean {
     return this.warmth < COLD || this.count === 0
   }
   tick(times = 1) {
     for (let step = 0; step < times && !this.settled; step++) {
-      this.warmth -= this.warmth * COOLING
+      this.warmth -= this.warmth * this.cooling
       this.spring(this.warmth)
       this.push(this.warmth)
       this.gather(this.warmth)
@@ -139,6 +156,7 @@ export class Layout {
     this.heldY[node] = y
     this.x[node] = x
     this.y[node] = y
+    this.cooling = COOLING
     if (this.warmth < DRAG_WARMTH) this.warmth = DRAG_WARMTH
   }
   private spring(warmth: number) {

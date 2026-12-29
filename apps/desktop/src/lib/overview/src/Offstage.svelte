@@ -85,6 +85,7 @@
           {#await quietly(tabSurfaces.graph()) then Graph}<Graph
               graph={without(links.pictureOf(workspace.graphSettings.here.attachments), workspace.leftOut)}
               whole
+              space={links.rootOf()}
               current={workspace.relativeNote}
               onopen={() => undefined}
               onescape={() => undefined}

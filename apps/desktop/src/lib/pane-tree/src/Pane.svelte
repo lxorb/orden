@@ -425,6 +425,7 @@
       <Graph
         graph={picture}
         whole
+        space={links.rootOf()}
         current={workspace.relativeNote}
         focused={here && inUse}
         onopen={(path: string, how: OpenHow) => workspace.openRelative(path, how, HERE)}

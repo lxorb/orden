@@ -220,7 +220,7 @@ describe('a note or link that arrives while the graph is laid out', () => {
   const after = graph(41, [...Array.from({ length: 39 }, (_, one): [number, number] => [one, one + 1]), [40, 20]])
   const old = new Layout(before)
   rested(old)
-  const placed = new Map(before.nodes.map((node, one) => [node.id, { x: old.x[one] ?? 0, y: old.y[one] ?? 0 }]))
+  const placed = { ...old.left(), changed: true }
   const drift = (layout: Layout) =>
     Math.max(
       ...before.nodes.map((_, one) =>
@@ -232,13 +232,23 @@ describe('a note or link that arrives while the graph is laid out', () => {
     rested(layout)
     expect(drift(layout)).toBeLessThan(30)
   })
+  test('follows a link that changed ends in a short run, and does not move where nothing changed', () => {
+    const chain = Array.from({ length: 38 }, (_, one): [number, number] => [one + 1, one + 2])
+    const layout = new Layout(graph(40, [[0, 39], ...chain]), { from: placed })
+    expect(layout.settled).toBe(false)
+    layout.tick(41)
+    expect(layout.settled).toBe(true)
+    expect(away(layout, 0, 39)).toBeLessThan(away(old, 0, 39) / 2)
+    const same = new Layout(before, { from: { ...placed, changed: false } })
+    expect([same.settled, positions(same)]).toEqual([true, positions(old)])
+  })
   test('puts the new note beside the note it links to', () => {
     const layout = new Layout(after, { from: placed, seed: 9 })
     rested(layout)
     expect(away(layout, 40, 20)).toBeLessThan(120)
   })
   test('and lays everything out afresh when nothing was placed before', () => {
-    const layout = new Layout(after, { from: new Map(), seed: 9 })
+    const layout = new Layout(after, { from: { ...new Layout(graph(0, [])).left(), changed: true }, seed: 9 })
     rested(layout)
     expect(drift(layout)).toBeGreaterThan(30)
   })

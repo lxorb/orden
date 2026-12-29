@@ -2,6 +2,7 @@
   import type { OpenHow } from '@orden/contracts'
   import { onDestroy, untrack } from 'svelte'
   import GraphControls from './GraphControls.svelte'
+  import { type Arranged, spaces } from './arranged'
   import { neighbours, type NoteGraph, signature } from '../../graph/src/api'
   import { Fingers } from './fingers'
   import { graphFilter, type Keeps } from './filter'
@@ -21,6 +22,7 @@
     graph,
     current = null,
     whole = false,
+    space = null,
     focused = true,
     onopen,
     onescape,
@@ -28,6 +30,7 @@
     graph: NoteGraph
     current?: string | null
     whole?: boolean
+    space?: string | null
     focused?: boolean
     onopen?: ((path: string, how: OpenHow) => void) | undefined
     onescape?: (() => void) | undefined
@@ -141,25 +144,29 @@
     if (canvas) return hear(canvas, { wheel: onWheel }, { passive: false })
   })
   onDestroy(() => {
+    keep()
     motion.stop()
     if (frame) cancelAnimationFrame(frame)
   })
-  let laidOut: { graph: NoteGraph; by: string } | null = null
-  function placed(): Map<string, { x: number; y: number }> | undefined {
-    const was = laidOut
-    const held = layout
-    if (!was || !held || was.by !== pushedBy) return undefined
-    return new Map(was.graph.nodes.map((node, one) => [node.id, { x: held.x[one] ?? 0, y: held.y[one] ?? 0 }]))
+  let laid: { space: string | null; by: string; shape: number } | null = null
+  const left = (): Arranged | undefined => (laid && layout ? { ...laid, ...layout.left() } : undefined)
+  function keep() {
+    const now = left()
+    if (now?.places.size && laid?.space) spaces.set(laid.space, now)
   }
   function rebuild() {
-    const from = placed()
+    keep()
     const { spread, gather, distance, push } = settings
+    const held = space === null ? left() : spaces.get(space)
+    const many = graph.nodes.length
+    const fits = held && (space === null || (many <= held.places.size * 2 && held.places.size <= many * 2))
+    const from = fits && held.by === pushedBy ? { ...held, changed: held.shape !== shape } : undefined
+    if (!from || laid?.space !== space) touched = false
     layout = new Layout(graph, { spread, gather, distance, push, from })
-    laidOut = { graph, by: pushedBy }
+    laid = { space, by: pushedBy, shape }
     lit = new Uint8Array(graph.nodes.length)
     hovered = -1
     settling = stillness()
-    if (!from) touched = false
     if (!touched) frameGraph()
     schedule()
   }
@@ -198,12 +205,18 @@
         return
       }
       settling = false
+      keep()
       if (!touched) frameGraph()
       draw()
       return
     }
     const until = performance.now() + A_FRAME
-    while (!arrangement.settled && performance.now() < until) arrangement.tick()
+    let ticked = false
+    while (!arrangement.settled && performance.now() < until) {
+      arrangement.tick()
+      ticked = true
+    }
+    if (ticked && arrangement.settled) keep()
     if (playing) step(playing)
     if (!arrangement.settled || playing) schedule()
     if (!touched) frameGraph()

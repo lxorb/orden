@@ -39,6 +39,7 @@ interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
     graph: NoteGraph
     current?: string | null
     whole?: boolean
+    space?: string | null
     focused?: boolean
     onopen?: ((path: string, how: OpenHow) => void) | undefined
     onescape?: (() => void) | undefined

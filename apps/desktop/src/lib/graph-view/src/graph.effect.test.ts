@@ -5,10 +5,10 @@ import { elapse } from '../../../../test/effects/settle'
 import type { NoteGraph } from '../../graph/src/api'
 import { SpaceGraphSettings } from '../../space-kept/src/api'
 
-const drawn = vi.hoisted(() => [] as { tint: number[]; shown: number[] }[])
+const drawn = vi.hoisted(() => [] as { tint: number[]; shown: number[]; x: Float64Array }[])
 vi.mock('../../graph-drawing/src/api', () => ({
-  paint: (_context: unknown, { tint, shown }: { tint: Int8Array; shown: Uint8Array }) =>
-    void drawn.push({ tint: [...tint], shown: [...shown] }),
+  paint: (_context: unknown, { tint, shown, x }: { tint: Int8Array; shown: Uint8Array; x: Float64Array }) =>
+    void drawn.push({ tint: [...tint], shown: [...shown], x }),
 }))
 vi.mock('../../workspace/src/api', () => ({
   howFor: vi.fn(),
@@ -46,12 +46,31 @@ test('a note whose tags change is coloured and filtered by the new ones, with no
     await elapse(10_000)
     return drawn.at(-1)
   }
-  expect(await last()).toEqual({ tint: [-1], shown: [1] })
+  expect(await last()).toMatchObject({ tint: [-1], shown: [1] })
   given.set('graph', tagged('work'))
-  expect(await last()).toEqual({ tint: [1], shown: [1] })
+  expect(await last()).toMatchObject({ tint: [1], shown: [1] })
   given.set('graph', tagged('gone'))
-  expect(await last()).toEqual({ tint: [-1], shown: [0] })
+  expect(await last()).toMatchObject({ tint: [-1], shown: [0] })
   await unmount(app)
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+test('a graph opened again in the same space lies as it was left, and another space has its own', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect: vi.fn() } as never)
+  const opened = async (space: string, moved?: number) => {
+    const app = mount(Graph, { target: document.body, props: { whole: true, space, graph: tagged() } })
+    flushSync()
+    await elapse(10_000)
+    const x = drawn.at(-1)?.x ?? new Float64Array()
+    const at = [...x]
+    if (moved !== undefined) x.fill(moved)
+    await unmount(app)
+    return at
+  }
+  await opened('/one', 123)
+  expect(await opened('/one')).toEqual([123])
+  expect(await opened('/two')).not.toEqual([123])
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
