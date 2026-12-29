@@ -3,7 +3,7 @@ import { ai, type AutoCompact, complete, type Message, present, type Thread } fr
 import { textOf } from '../chat/transcript'
 import { compactsAt } from '../chat/usage'
 import { threadMarkdown } from '../store/export'
-import { tokens } from './account'
+import { tokens } from '../store/numbers'
 import { shown } from './evaluate'
 import { tasks, type TaskKind } from './tasks.svelte'
 import type { Panel } from './types'

@@ -1,3 +1,5 @@
+import { region } from '../../../platform/src/api'
+
 const made = new Map<string, Intl.NumberFormat>()
 function formatter(language: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
   const key = `${language} ${JSON.stringify(options)}`
@@ -12,7 +14,7 @@ function formatter(language: string, options: Intl.NumberFormatOptions): Intl.Nu
   made.set(key, format)
   return format
 }
-export function tokens(count: number, language: string): string {
+export function tokens(count: number, language = region()): string {
   const leading = count >= 1_000_000 ? count / 1_000_000 : count / 1_000
   return formatter(language, {
     notation: 'compact',
