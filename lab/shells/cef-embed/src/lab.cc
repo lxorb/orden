@@ -75,6 +75,11 @@ class Lab {
   void NewWindow();
   void Hear(Ui* ui, Dict message);
   void Gone(Ui* ui);
+  void Quit() {
+    for (const auto& ui : uis_) {
+      ui->window->Close();
+    }
+  }
 
   Page* Find(const std::string& id) {
     auto found = pages_.find(id);
@@ -953,4 +958,8 @@ class App : public CefApp, public CefBrowserProcessHandler, public CefRenderProc
 
 CefRefPtr<CefApp> MakeApp(const std::string& root) {
   return new App(root);
+}
+
+void Quit() {
+  lab->Quit();
 }
