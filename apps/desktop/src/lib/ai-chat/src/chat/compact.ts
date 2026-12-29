@@ -1,11 +1,11 @@
-import { compactUrl, jsonOf, type SignedIn, sseJson } from '../../../ai-providers/src/api'
+import { compactUrl, jsonOf, type SignedIn, sseJson, usageIn } from '../../../ai-providers/src/api'
 import { ANTHROPIC_COMPACT_BETA } from './catalogue'
 import { request } from './request'
 import { round } from './round'
 import { until } from './stopping'
 import { type Step, stepsOf, summaryPrompt, summed, textOf } from './transcript'
 import type { Api, Compacted, ModelInfo, Thread } from '../../../ai-providers/src/api'
-import { compactionSpent, responsesUsage, spend } from './usage'
+import { compactionSpent, spend } from './usage'
 import { responses } from './responses'
 import { type Ask, record, text, type ToolDef, type Wire } from './wire'
 import { fitSteps, tokensIn, windowOf } from './window'
@@ -98,7 +98,7 @@ async function responsesCompaction(job: Compacting, signal: AbortSignal): Promis
     signal,
   )
   const { output, usage } = record(sseJson(await until(signal, response.text())))
-  spend(job.thread, responsesUsage(usage, null), 'compaction')
+  spend(job.thread, usageIn('responses', usage), 'compaction')
   if (!Array.isArray(output) || !output.length) return null
   return { kind: 'responses', provider: job.provider.id, model: job.model.id, summary: '', block: output }
 }

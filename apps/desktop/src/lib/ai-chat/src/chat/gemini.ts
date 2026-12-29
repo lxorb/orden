@@ -1,8 +1,7 @@
-import { conversationUrl, type Usage } from '../../../ai-providers/src/api'
+import { conversationUrl, type Usage, usageIn } from '../../../ai-providers/src/api'
 import { wireEffort } from './effort'
 import { learnt } from './learned'
 import type { Call } from './transcript'
-import { geminiUsage } from './usage'
 import { type Answer, type Ending, endingOf, type Heard, PartsReader, record, saying, text, type Wire } from './wire'
 
 type Piece = Record<string, unknown>
@@ -82,7 +81,7 @@ class GeminiReader extends PartsReader {
   heard(event: unknown): Heard {
     const said = record(event)
     if (said.error) return { trouble: said }
-    if (said.usageMetadata) this.usage = geminiUsage(said.usageMetadata, this.window)
+    if (said.usageMetadata) this.usage = usageIn('gemini', said.usageMetadata, this.window)
     this.blocked = text(record(said.promptFeedback).blockReason) || this.blocked
     const candidate = record(Array.isArray(said.candidates) ? said.candidates[0] : null)
     this.finish = text(candidate.finishReason) || this.finish

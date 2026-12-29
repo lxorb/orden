@@ -69,3 +69,27 @@ test.each([
   const asking = complete({ provider: { ...OWN, kind }, model: 'm', messages })
   await (trouble === null ? expect(asking).resolves.toBe('') : expect(asking).rejects.toThrow(trouble))
 })
+test.each([
+  [
+    'anthropic',
+    [
+      { type: 'message_start', message: { usage: { input_tokens: 700, output_tokens: 1 } } },
+      { type: 'message_delta', delta: { stop_reason: 'max_tokens' }, usage: { output_tokens: 9 } },
+    ],
+  ],
+  ['openai', [{ type: 'response.incomplete', response: { usage: { input_tokens: 700, output_tokens: 9 } } }]],
+  [
+    'compatible',
+    [{ choices: [{ finish_reason: 'length' }] }, { choices: [], usage: { prompt_tokens: 700, completion_tokens: 9 } }],
+  ],
+  [
+    'gemini',
+    [{ candidates: [{ finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 700, candidatesTokenCount: 9 } }],
+  ],
+] as const)('says what an answer of %s cost, whole or cut', async (kind, events) => {
+  key = 'sk-test'
+  answer = events.map(line).join('\n')
+  const spent = vi.fn()
+  await complete({ provider: { ...OWN, kind }, model: 'm', messages, spent }).catch(() => undefined)
+  expect(spent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ input: 700, output: 9 }))
+})

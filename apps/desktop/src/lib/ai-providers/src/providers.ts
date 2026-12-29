@@ -1,4 +1,5 @@
 import type { Api } from './chat/types'
+import { usageIn } from './chat/usage'
 import { isLocal, KINDS, type ProviderKind } from './kinds'
 import { jsonOf, list, record, text } from './read'
 
@@ -22,6 +23,7 @@ interface Wire {
   body(model: string, messages: readonly Message[]): object
   words(event: Record<string, unknown>): string
   ended(event: Record<string, unknown>): string
+  usage(event: Record<string, unknown>): unknown
 }
 const MOST_TOKENS = 32_000
 const system = (messages: readonly Message[]) =>
@@ -48,6 +50,7 @@ const WIRES: Record<Api, Wire> = {
     }),
     words: ({ type, delta }) => (type === 'content_block_delta' ? text(record(delta).text) : ''),
     ended: ({ type, delta }) => (type === 'message_delta' ? text(record(delta).stop_reason) : ''),
+    usage: ({ message, usage }) => usage ?? record(message).usage,
   },
   responses: {
     path: () => '/responses',
@@ -64,13 +67,15 @@ const WIRES: Record<Api, Wire> = {
       /^response\.(?:completed|done|incomplete)$/.test(text(type))
         ? text(record(record(response).incomplete_details).reason) || 'stop'
         : '',
+    usage: ({ response }) => record(response).usage,
   },
   completions: {
     path: () => '/chat/completions',
     key: bearer,
-    body: (model, messages) => ({ model, stream: true, messages }),
+    body: (model, messages) => ({ model, stream: true, stream_options: { include_usage: true }, messages }),
     words: ({ choices }) => text(record(record(list(choices)[0]).delta).content),
     ended: ({ choices }) => text(record(list(choices)[0]).finish_reason),
+    usage: ({ usage }) => usage,
   },
   gemini: {
     path: (model) => `/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
@@ -89,6 +94,7 @@ const WIRES: Record<Api, Wire> = {
         .join(''),
     ended: ({ candidates, promptFeedback }) =>
       text(record(promptFeedback).blockReason) ? 'SAFETY' : text(record(list(candidates)[0]).finishReason),
+    usage: ({ usageMetadata }) => usageMetadata,
   },
 }
 function wireOf(kind: ProviderKind): Wire {
@@ -137,6 +143,17 @@ export function deltaIn(kind: ProviderKind, event: unknown): string {
 }
 export function endIn(kind: ProviderKind, event: unknown): string {
   return wireOf(kind).ended(record(event))
+}
+export function counting(kind: ProviderKind) {
+  const wire = wireOf(kind)
+  let said: Record<string, unknown> | null = null
+  return {
+    heard(event: unknown): void {
+      const now = Object.entries(record(wire.usage(record(event)))).filter(([, value]) => value != null)
+      if (now.length) said = { ...said, ...Object.fromEntries(now) }
+    },
+    spent: () => said && usageIn(KINDS[kind].api ?? 'completions', said),
+  }
 }
 const TOO_LONG = /^(?:max_tokens|model_context_window_exceeded|max_output_tokens|length|MAX_TOKENS)$/
 const DECLINED = /^(?:refusal|content_filter|SAFETY|RECITATION|BLOCKLIST|PROHIBITED_CONTENT|SPII|LANGUAGE)$/

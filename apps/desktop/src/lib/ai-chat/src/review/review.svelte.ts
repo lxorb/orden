@@ -9,7 +9,7 @@ import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
 import { answeringAt, heldThread, onSend, onSent } from '../chat/sends'
 import { compactThread, readOutside, SUMMED_OUTSIDE, toldTurn } from '../chat/transcript'
-import { ai, present, type Thread, type Turn } from '../../../ai-providers/src/api'
+import { ai, type Compacted, present, type Thread, type Turn } from '../../../ai-providers/src/api'
 import { cutForEdit, switchBranch as switchTail } from './branches'
 import {
   agentOf,
@@ -28,7 +28,8 @@ import {
 import { redoFile, undoFile } from './file-ops'
 import { type FileChange, fileChangesOf, type FileStep } from './files'
 import { type Choice, planFor, type Plan, type Step } from './plan'
-import { summarized } from './summary'
+import { summarized } from '../local/summing'
+import { windowOf } from '../chat/window'
 import { engineOf } from '../store/setup'
 
 export interface ReviewPanel {
@@ -289,14 +290,14 @@ class Review {
       unawaited(this.cut(thread, panel))
     } else if (choice === 'summarize-from') {
       const gone = thread.turns.slice(place)
-      const { summary } = await summarized(thread, gone, signal)
+      const { summary } = await summedUp(thread, gone, signal)
       const outside = readOutside(gone) ? SUMMED_OUTSIDE : ''
       const told = toldTurn({ kind: 'notice', code: 'compacted', text: outside }, { kind: 'text', text: summary })
       thread.turns.splice(place, gone.length, told)
       panel.fill(thread, wordsOf(plan.turn))
       unawaited(this.cut(thread, panel))
     } else if (choice === 'summarize-to') {
-      const made = await summarized(thread, thread.turns.slice(0, place), signal)
+      const made = await summedUp(thread, thread.turns.slice(0, place), signal)
       compactThread(thread, made, {
         upTo: thread.turns[place - 1]?.id,
         say: (notice) => thread.turns.splice(place, 0, toldTurn(notice)),
@@ -408,6 +409,11 @@ async function alone(
       return 'end'
     }))
   )
+}
+async function summedUp(thread: Thread, turns: Turn[], signal: AbortSignal): Promise<Compacted> {
+  const provider = ai.provider(thread.provider)
+  if (!provider) throw new Error('That provider is not set up yet.')
+  return await summarized({ provider, thread, turns, window: windowOf(thread.usage.window) }, signal)
 }
 async function rewound(thread: Thread): Promise<void> {
   const provider = ai.provider(thread.provider)

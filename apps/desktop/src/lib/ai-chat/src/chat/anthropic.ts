@@ -1,8 +1,7 @@
-import { conversationUrl, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
+import { conversationUrl, type ToolOutput, type Usage, usageIn } from '../../../ai-providers/src/api'
 import { ANTHROPIC_COMPACT_BETA } from './catalogue'
 import { wireEffort } from './effort'
 import type { Call } from './transcript'
-import { anthropicUsage } from './usage'
 import {
   type Answer,
   argsOf,
@@ -154,7 +153,7 @@ class AnthropicReader extends PartsReader {
   private count(usage: unknown): Usage {
     const given = Object.entries(record(usage)).filter(([, value]) => value != null)
     this.counted = { ...this.counted, ...Object.fromEntries(given) }
-    return anthropicUsage(this.counted, this.window)
+    return usageIn('anthropic', this.counted, this.window)
   }
   private started(index: number, block: Block): Heard {
     const open: Open = { block: { ...block }, part: null, json: '', started: Date.now() }

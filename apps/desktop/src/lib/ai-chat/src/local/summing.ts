@@ -1,6 +1,15 @@
-import type { Compacted, Message, Thread } from '../../../ai-providers/src/api'
-import { outputText, readOutside, type Step, stepsOf, summaryOf, summed } from '../chat/transcript'
-import { estimateText, PICTURE } from '../chat/usage'
+import {
+  type Compacted,
+  complete,
+  isLocal,
+  localCli,
+  type Message,
+  type Provider,
+  type Thread,
+  type Turn,
+} from '../../../ai-providers/src/api'
+import { outputText, readOutside, type Step, stepsOf, summaryOf, summaryPrompt, summed } from '../chat/transcript'
+import { estimateText, PICTURE, spend } from '../chat/usage'
 import { cutToFit, limitOf } from '../chat/window'
 
 const PER_MESSAGE = 8
@@ -23,13 +32,19 @@ function saidIn(step: Step): Message[] {
 const stepsIn = (thread: Thread) => stepsOf(thread, 'completions', '')
 export const messagesOf = (thread: Thread): Message[] => stepsIn(thread).flatMap(saidIn)
 export const picturesOf = (thread: Thread) => stepsIn(thread).flatMap((one) => (one.role === 'user' ? one.images : []))
-export async function summing(
-  thread: Thread,
-  window: number,
-  prompt: string,
-  ask: (messages: Message[]) => Promise<string>,
-): Promise<Compacted> {
-  const asked: Message = { role: 'user', content: prompt }
+interface Summing {
+  provider: Provider
+  thread: Thread
+  turns: Turn[]
+  window: number
+  focus?: string | undefined
+}
+export async function summarized(of: Summing, signal: AbortSignal): Promise<Compacted> {
+  const { provider, window } = of
+  const thread = { ...of.thread, turns: of.turns }
+  const { model } = thread
+  const spent = (tokens: Parameters<typeof spend>[1]) => spend(of.thread, tokens, 'compaction')
+  const asked: Message = { role: 'user', content: summaryPrompt(of.focus) }
   const most = limitOf(window) - sizeOf([asked])
   let left = cutToFit(stepsIn(thread), (all) => sizeOf(all.flatMap(saidIn)), most).flatMap(saidIn)
   for (let least = 1; ; least = 2) {
@@ -40,7 +55,9 @@ export async function summing(
       if (room < 0 && part.length >= least) break
       part.push(one)
     }
-    const made = summed(thread.model, await ask([...part, asked]))
+    const all = [...part, asked]
+    const messages: Message[] = isLocal(provider.kind) ? all : [{ role: 'user', content: localCli.promptFor(all) }]
+    const made = summed(model, await complete({ provider, model, messages, signal, spent }))
     if (part.length === left.length) return made
     left = [{ role: 'user', content: summaryOf(made, readOutside(thread.turns)) ?? '' }, ...left.slice(part.length)]
   }
