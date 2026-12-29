@@ -295,7 +295,9 @@ class Decorator {
     const person = personOf(target)
     if (person) {
       const here = this.state.facet(noteIndex).people?.ids.includes(person)
-      const spec = here ? { class: 'mention', attributes: { 'data-person': person } } : { class: 'mention-gone' }
+      const spec = here
+        ? { class: 'mention is-link', attributes: { 'data-person': person } }
+        : { class: 'mention-gone' }
       this.marks.push(Decoration.mark(spec).range(from, to))
       return
     }

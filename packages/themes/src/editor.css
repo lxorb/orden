@@ -179,7 +179,6 @@
   :is(.mention[data-person], #write a.mention):hover {
     background: color-mix(in srgb, var(--accent) 24%, transparent);
     color: var(--accent-press);
-    cursor: pointer;
   }
 }
 :is(.mention[data-person], #write a.mention):active {

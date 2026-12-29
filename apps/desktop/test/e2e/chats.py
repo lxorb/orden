@@ -265,7 +265,9 @@ def named_in_a_note(browser: Any) -> None:
     DRIVE.waited(emil, f"orden.state.doc.toString().includes({json.dumps(written)})", "Lucile to be written")
     card = emil.locator(".card[role=dialog]")
     for name in ("Lucile", "Mia"):
-        emil.locator("#write .mention", has_text=f"@{name}").click()
+        there = emil.locator("#write .mention", has_text=f"@{name}")
+        DRIVE.check(there.evaluate("(one) => getComputedStyle(one).cursor") == "pointer", f"{name} shows no hand")
+        there.click()
         card.locator(".name", has_text=name).wait_for()
         emil.keyboard.press("Escape")
         card.wait_for(state="detached")

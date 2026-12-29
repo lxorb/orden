@@ -157,7 +157,8 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds): 
     link(token, draw) {
       const body = draw.words(token.tokens)
       const person = options.person ? personOf(token.href) : null
-      if (person && options.person?.(person)) return `<a class="mention" href="${attributeUrl(token.href)}">${body}</a>`
+      if (person && options.person?.(person))
+        return `<a class="mention is-link" href="${attributeUrl(token.href)}">${body}</a>`
       const from = options.from
       const nested = from && options.resolveNoteFrom ? localLink(token.href) : null
       const there = nested && from ? (options.resolveNoteFrom?.(nested.target, from) ?? null) : null
