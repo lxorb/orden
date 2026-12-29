@@ -9,10 +9,9 @@ const counted = () =>
     Object.entries(day.onboarding).filter(([step]) => step.startsWith('heard-')),
   )
 function press(...words: string[]) {
-  setup.begin(true)
-  setup.next('appearance')
   const target = document.createElement('div')
   const shown = mount(HeardStep, { target, intro: false })
+  const picked = target.querySelector('[aria-checked=true]')?.textContent.trim()
   for (const word of words) {
     flushSync()
     const button = [...target.querySelectorAll('button')].find((one) => one.textContent.trim() === word)
@@ -20,16 +19,32 @@ function press(...words: string[]) {
     button?.click()
   }
   void unmount(shown)
+  return picked
 }
-test('the answer is counted once, a skipped question is not, and nothing is where usage data is off', () => {
+function start() {
+  setup.begin(true)
+  setup.next('appearance')
+}
+test('a finished setup counts the one answer it ends with, and none that was skipped or while usage data is off', () => {
   vi.useFakeTimers()
   usageChoice.setHelping(true)
-  press('Search', 'Skip')
+  start()
+  press('Search', 'Continue', 'Continue')
+  setup.back()
+  expect(press('Skip')).toBe('Search')
+  setup.finish()
   expect(counted()).toEqual([])
-  press('Search', 'Social media', 'Continue', 'Continue')
+  start()
+  press('Search', 'Continue')
+  setup.back()
+  press('Social media', 'Continue')
+  expect(counted()).toEqual([])
+  setup.finish()
   expect(counted()).toEqual([['heard-social', 1]])
   usageChoice.setHelping(false)
+  start()
   press('Search', 'Continue')
+  setup.finish()
   expect(counted()).toEqual([])
   vi.useRealTimers()
 })

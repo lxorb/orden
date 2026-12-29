@@ -14,7 +14,7 @@ const reach = (here: ReadonlySet<Importer>): Reach => ({
   mcpFound: false,
   linux: false,
 })
-const answers = { browser: 'chrome', notes: null, code: null }
+const answers = { heard: null, browser: 'chrome', notes: null, code: null }
 describe('what the setup asks of import', () => {
   test('finds and brings nothing while no module lends the import', async () => {
     expect([...(await bringing().here())]).toEqual([])

@@ -1,4 +1,5 @@
 import { isRecord } from '../../platform/src/api'
+import { HEARD } from './catalog'
 import { type Answers, isStep, type Step } from './flow'
 
 export interface Progress {
@@ -14,7 +15,12 @@ export function progressIn(kept: unknown): Progress | null {
   const text = (value: unknown) => (typeof value === 'string' ? value : null)
   const code = answers.code === 'yes' || answers.code === 'no' ? answers.code : null
   return {
-    answers: { browser: text(answers.browser), notes: text(answers.notes), code },
+    answers: {
+      heard: HEARD.find((one) => one.id === answers.heard)?.id ?? null,
+      browser: text(answers.browser),
+      notes: text(answers.notes),
+      code,
+    },
     trail,
     signedIn: kept.signedIn === true,
   }

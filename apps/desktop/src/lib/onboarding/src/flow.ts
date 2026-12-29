@@ -1,4 +1,5 @@
 import { sought } from '@orden/markdown/words'
+import type { Heard } from './catalog'
 import { systemOf, type Visitor } from '../../showcase/src/api'
 
 export const STEPS = [
@@ -16,6 +17,7 @@ export const STEPS = [
 export type Step = (typeof STEPS)[number]
 export type Coding = 'yes' | 'no' | null
 export interface Answers {
+  heard: Heard | null
   browser: string | null
   notes: string | null
   code: Coding

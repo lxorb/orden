@@ -17,8 +17,9 @@ import { stepped } from '../../usage/src/api'
 
 const importerOf = (browser: string | null): Importer | null =>
   BROWSERS.find((one) => one.id === browser)?.importer ?? null
+const UNASKED: Answers = { heard: null, browser: null, notes: null, code: null }
 class Setup {
-  answers = $state<Answers>({ browser: null, notes: null, code: null })
+  answers = $state.raw(UNASKED)
   forward = $state(true)
   issues = $state.raw<readonly string[]>([])
   signedIn = $state(false)
@@ -35,7 +36,7 @@ class Setup {
     if (kept) this.begin(kept.signedIn, kept.answers, kept.trail)
     else this.begin(account.signedIn)
   }
-  begin(signedIn: boolean, answers: Answers = { browser: null, notes: null, code: null }, trail?: readonly Step[]) {
+  begin(signedIn: boolean, answers = UNASKED, trail?: readonly Step[]) {
     this.signedIn = signedIn
     this.answers = answers
     if (this.linux && answers.code === null) this.code(true)
@@ -98,6 +99,7 @@ class Setup {
   finish() {
     gate.finish()
     stepped('setup-finished')
+    if (this.answers.heard) stepped(`heard-${this.answers.heard}`)
   }
   showAround() {
     this.finish()

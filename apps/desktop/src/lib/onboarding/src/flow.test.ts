@@ -15,7 +15,7 @@ import {
 import { progressIn } from './kept'
 
 function walk(given: Partial<Answers> = {}, at: Partial<Reach> = {}): Step[] {
-  const answers = { browser: null, notes: null, code: null, ...given }
+  const answers = { heard: null, browser: null, notes: null, code: null, ...given }
   const reach = { signedIn: false, importable: () => true, signIns: true, mcpFound: true, linux: false, ...at }
   const seen = [stepAfter(null, answers, reach)]
   while (seen.at(-1) !== 'welcome') seen.push(stepAfter(seen.at(-1) ?? null, answers, reach))
@@ -69,7 +69,14 @@ test('a list is searched by any part of a name, and what is not in it is named a
 })
 test('of a kept setup, the steps and answers that can be read are taken, and nothing where there is no step', () => {
   expect(
-    progressIn({ trail: ['account', 'nowhere', 'ai'], answers: { browser: 4, notes: 'bear', code: 'maybe' } }),
-  ).toEqual({ trail: ['account', 'ai'], answers: { browser: null, notes: 'bear', code: null }, signedIn: false })
+    progressIn({
+      trail: ['account', 'nowhere', 'ai'],
+      answers: { heard: 'a word of mine', browser: 4, notes: 'bear', code: 'maybe' },
+    }),
+  ).toEqual({
+    trail: ['account', 'ai'],
+    answers: { heard: null, browser: null, notes: 'bear', code: null },
+    signedIn: false,
+  })
   for (const none of ['done', null, { trail: ['nowhere'] }]) expect(progressIn(none)).toBeNull()
 })

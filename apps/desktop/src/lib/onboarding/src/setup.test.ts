@@ -104,7 +104,7 @@ describe('the answer to whether one writes code', () => {
     const { setup, holds } = await answering()
     setup.code(false)
     setup.linux = true
-    setup.begin(true, { browser: null, notes: null, code: null }, ['heard'])
+    setup.begin(true, { heard: null, browser: null, notes: null, code: null }, ['heard'])
     expect(holds()).toEqual(['yes', [], false])
   })
 })
