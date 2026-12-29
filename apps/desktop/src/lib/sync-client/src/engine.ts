@@ -783,13 +783,19 @@ export class Engine implements AskedEngine {
     return true
   }
   restored(path: string, back: string): Promise<boolean> {
-    return this.at(path, async () => {
-      const placed = this.placed(path)
-      if (!placed) return false
-      const done = await restored(this.core, placed.space, back, placed.path)
-      await (done ? this.settle(placed.space) : this.core.commit())
-      return done
-    })
+    return this.at(path, () => this.putBack(path, back))
+  }
+  private async putBack(path: string, back: string): Promise<boolean> {
+    const placed = this.placed(path)
+    if (!placed) return false
+    if (await restored(this.core, placed.space, back, placed.path)) {
+      await this.settle(placed.space)
+      return true
+    }
+    const at = await this.standing(path)
+    if (at !== null && at !== path) return this.putBack(at, back)
+    await this.core.commit()
+    return false
   }
   private async remove(path: string, by: 'person' | Absent, back?: string): Promise<void> {
     const placed = this.placed(path)

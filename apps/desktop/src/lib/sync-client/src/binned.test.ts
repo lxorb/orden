@@ -7,7 +7,7 @@ import { type FreshDevice, freshDevice, restarted } from '../test/sim-device'
 import { HERE } from './docs'
 import { Engine } from './engine'
 import { firstPass } from './migrate'
-import { nameOf } from './places'
+import { folderOf, nameOf } from './places'
 
 async function two() {
   const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -1138,5 +1138,77 @@ describe('a note brought back from Recently deleted that does not read as words 
     const latinNote = view.entries.find((one) => one.name === 'Latin.md')
     expect(latinNote?.id).toBe(id)
     expect(view.texts[latinNote?.id ?? '']).toBe('# Latin, saved again as words\n')
+  })
+})
+describe('a note put back while a folder it is in gets another name here (lxorb/orden-issues#3331)', () => {
+  async function thrown(path: string, sent: boolean, elsewhere: boolean) {
+    const { account, here, there } = await two()
+    for (const folder of ['Work', 'Work/In']) {
+      await here.disk.mkdir(full(here, folder))
+      await here.engine.created(full(here, folder), true)
+    }
+    const at = full(here, path)
+    const make = async () => {
+      await here.disk.typed(at, 'mk31z')
+      await here.engine.created(at, false, 'mk31z')
+    }
+    if (sent) await make()
+    await passes(here, there)
+    if (elsewhere) await move(there, 'Work', 'Old')
+    await passes(there)
+    if (!sent) await make()
+    const id = here.engine.entryAt(at)?.id
+    await bin(here, path)
+    const putBack = async () => {
+      const to = here.disk.folderAt(folderOf(at)) ? at : full(here, nameOf(at))
+      await here.disk.typed(to, 'mk31z')
+      return here.engine.restored(to, path)
+    }
+    const kept = async () => {
+      await passes(here, there)
+      const { entries, texts } = await account.view()
+      return entries.filter((one) => texts[one.id] === 'mk31z').map((one) => one.id)
+    }
+    return { here, id, putBack, kept }
+  }
+  async function crossed(path: string, sent: boolean, elsewhere: boolean, backFirst: boolean, gap: number) {
+    const { here, id, putBack, kept } = await thrown(path, sent, elsewhere)
+    let [calls, back, renamed]: [number, Promise<boolean> | null, Promise<unknown> | null] = [0, null, null]
+    const restores = () => (back ??= putBack())
+    const [was, now] = [full(here, 'Work'), full(here, 'Old')]
+    const byHand = async () => {
+      for (let looked = 0; looked < 12; looked += 1) await here.disk.exists(was)
+      await here.disk.move(was, now)
+    }
+    const renames = () => (renamed ??= elsewhere ? here.engine.pass('sim') : here.engine.moving(was, now, byHand))
+    const [first, second] = backFirst ? [restores, renames] : [renames, restores]
+    for (const act of ['look', 'exists', 'folder', 'holds', 'move'] as const) {
+      const plain = here.disk[act].bind(here.disk) as (...asked: unknown[]) => Promise<unknown>
+      const counted = (...asked: unknown[]) => {
+        calls += 1
+        if (calls === gap) void second()
+        return plain(...asked)
+      }
+      Object.assign(here.disk, { [act]: counted })
+    }
+    await first()
+    await second()
+    const done = await restores()
+    return { calls, said: { gap, done, kept: await kept() }, wanted: { gap, done: true, kept: [id] } }
+  }
+  const either = [true, false]
+  const cases = ['Work/New.md', 'Work/In/New.md'].flatMap((path) =>
+    either.flatMap((sent) =>
+      either.flatMap((elsewhere) => either.map((backFirst) => [path, sent, elsewhere, backFirst] as const)),
+    ),
+  )
+  test.each(cases)('%s, on the account: %s, renamed elsewhere: %s, put back first: %s', async (...asked) => {
+    let gap = 0
+    for (let calls = 1; gap <= calls; gap += 1) {
+      const one = await crossed(...asked, gap)
+      calls = Math.max(calls, one.calls)
+      expect(one.said).toEqual(one.wanted)
+    }
+    expect(gap).toBeGreaterThan(3)
   })
 })
