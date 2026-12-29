@@ -10,7 +10,7 @@ import { readFeed } from './pass'
 import { fileOfUpdates, holdsDocument, Said, seedOf, shapeOf, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
 import { merges } from './rejoin'
-import { absentFrom, isRoot, judgeRoot, missedBy, rootBy, sayRoot } from '../../platform/src/api'
+import { absentFrom, CHOSEN_ROOT, isRoot, judgeRoot, missedBy, rootBy, sayRoot } from '../../platform/src/api'
 import { wrote } from './project'
 import type { EntryRow } from './store'
 import type { FeedItem } from '@orden/sync-core'
@@ -21,7 +21,7 @@ import { type InList, wordsToKeep } from './world'
 export type LeftKnown = Omit<LeftSpace, 'spaceId' | 'root' | 'shared'> & {
   readonly elsewhere?: ReadonlySet<string>
 }
-export type First = boolean | 'stranger'
+export type First = boolean | 'stranger' | 'away'
 interface Matched {
   entry: EntryRow
   item: FeedItem
@@ -88,7 +88,15 @@ async function attempt(
       const holding = holdsDocuments(seen.everything.flatMap((one) => (one.dir ? [] : [one.path])))
       const hashes = new Set(tracked.flatMap(([, { hash }]) => (record?.elsewhere?.has(hash) ? [] : [hash])))
       const said = await rootBy(
-        (proof) => judgeRoot(record ?? {}, now, tracked.length, found.length, holding, proof),
+        (proof) =>
+          judgeRoot(
+            space.rootId === CHOSEN_ROOT ? space : (record ?? {}),
+            now,
+            tracked.length,
+            found.length,
+            holding,
+            proof,
+          ),
         () => proofIn(core, space, disk, hashes),
       )
       return { ...seen, said }
@@ -99,7 +107,7 @@ async function attempt(
     return isRoot(mark) ? { ...look.seen, mark } : mark
   }
   const first = await lookNow()
-  if (first === 'stranger') return first
+  if (first === 'stranger' || first === 'away') return first
   if (first === null || typeof first === 'string') return false
   await turn.ask('prepare', {}, () => true)
   for (const { id, seq, kind, local_path } of space.entries.values()) {
@@ -222,7 +230,8 @@ async function attempt(
     Object.keys(record?.notes ?? {}).filter((path) => !touched(path)).length,
     unknown,
   )
-  const absent = Object.keys(record?.drives ?? {}).length ? null : absentFrom(record?.rootId, mark.rootId, missed)
+  const absent =
+    replaced || Object.keys(record?.drives ?? {}).length ? null : absentFrom(record?.rootId, mark.rootId, missed)
   const unshown = new Map<string, Promise<ReadonlySet<string> | null>>()
   const wordsUnshown = async (folder: string) => {
     const files = await space.disk.unshown(folder)

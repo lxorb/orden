@@ -246,15 +246,35 @@ describe('a space whose folder is not there (lxorb/orden-issues#2218)', () => {
     expect([heard, here.space().folderGone]).toEqual([[true, false, true], true])
     expect(await names()).toEqual(NAMES)
   })
-  test('is said before its first pass too, and no more once the folder is there', async () => {
-    const { driveOf, disk, engine, here, mount, root } = await space(NAMES)
-    mount(driveOf(null))
-    disk.folders.delete(root)
-    await engine.rooted(here.space())
-    expect(here.space().folderGone).toBe(true)
-    mount(driveOf('drive'))
-    await engine.rooted(here.space())
-    expect(here.space().folderGone).toBe(false)
+  test('is said of any folder there that is not the one it knew, and nothing in it is changed (lxorb/orden-issues#3121)', async () => {
+    const { disk, driveOf, drive, here, mount, names, pass } = await gone(NAMES)
+    const renamed = driveOf('copy')
+    for (const name of NAMES) renamed.files.set(`${here.space().row.root}/Moved ${name}`, words(name))
+    for (const other of [
+      driveOf('made anew'),
+      driveOf('made anew', ['Their.md']),
+      driveOf('', NAMES.slice(1)),
+      renamed,
+    ]) {
+      mount(other)
+      const held = [...disk.files]
+      await pass()
+      await pass()
+      expect([here.space().folderGone, [...disk.files], await names()]).toEqual([true, held, NAMES])
+      mount(drive)
+      await pass()
+      expect(here.space().folderGone).toBe(false)
+    }
+  })
+  test('takes the very folder in its place where a person chooses it: a note that has another name there is still that note, not a second one (lxorb/orden-issues#3121)', async () => {
+    const { choose, disk, driveOf, mount, names, pass, root } = await gone(NAMES)
+    mount(driveOf('copy', ['Their.md']))
+    await pass()
+    const moved = Object.fromEntries(NAMES.map((name) => [`Moved ${name}`, words(name)]))
+    await choose({ ...moved, 'Their.md': words('Their.md') }, 'copy')
+    const all = [...NAMES, 'Their.md']
+    expect(await names()).toEqual(all)
+    expect([...disk.files.keys()].sort()).toEqual(all.map((name) => `${root}/${name}`))
   })
   test('is brought down whole into an empty folder that is chosen', async () => {
     const { choose, disk, names, root, without, heard } = await gone(NAMES)
@@ -313,7 +333,7 @@ describe('a first pass over what v1 knew', () => {
       for (const other of [driveOf('mount point', ['Their.md'], ['Work']), ...empty]) {
         mount(other)
         here.routes.length = 0
-        expect(await run()).toBe(rootId ? false : 'stranger')
+        expect(await run()).toBe(rootId ? 'away' : 'stranger')
         expect(here.routes).toEqual([])
         expect(here.space().rootId).toBe(null)
       }

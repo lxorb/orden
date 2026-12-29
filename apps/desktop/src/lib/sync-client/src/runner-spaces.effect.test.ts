@@ -21,7 +21,12 @@ vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
 }))
 vi.mock('./watching', () => ({
-  watchFolders: () => ({ stop: () => undefined, follow: () => undefined, caughtUp: () => undefined }),
+  watchFolders: () => ({
+    stop: () => undefined,
+    follow: () => undefined,
+    caughtUp: () => undefined,
+    look: () => undefined,
+  }),
 }))
 vi.mock('./app-world', () => ({ appWorld: () => at.world() }))
 at.world = () => testWorld(new MemoryDisk())
@@ -333,6 +338,76 @@ describe('a folder nothing shows to be the one its space was in', () => {
     await comes()
     await parted()
     expect(placedApart).toHaveBeenCalledTimes(1)
+  })
+})
+describe('a folder that is not the one its space was in at the sign-out (lxorb/orden-issues#3121)', () => {
+  const AT = '/Spaces/Notes'
+  const online = { yes: true }
+  async function signedIn() {
+    const notes = { 'Plan.md': { id: 'n0', version: 1, hash: sha256('plan\n') } }
+    const mirror = { spaceId: 'sim', root: AT, cursor: 0, notes, rootId: 'former', offered: {}, files: {} }
+    const mirrors = { [AT]: { ...mirror, dropped: false, shared: false } }
+    keep('orden:left-record', JSON.stringify({ account: 'u1', seen: true, mirrors }))
+    const server = new ReferenceAccount(new Clock(), [{ id: 'n0', name: 'Plan.md', text: 'plan\n' }])
+    const disk = new MemoryDisk()
+    disk.folders.add(AT)
+    await disk.typed(`${AT}/Mine.md`, 'mine\n')
+    at.world = () =>
+      testWorld(disk, {
+        account: {
+          ask: async (route, ...asked) => {
+            if (!online.yes) throw new TypeError('Failed to fetch')
+            return route === 'prepare' ? {} : through(server, 'here').ask(route, ...asked)
+          },
+        },
+        list: listing(disk),
+        rootIdentity: (path) => Promise.resolve(disk.folders.has(path) ? 'made anew' : null),
+        drives: true,
+      })
+    Object.assign(account, { user: { id: 'u1' } })
+    await runner.start()
+    runner.engine!.core.addSpace('sim', AT, 'owner')
+    await runner.engine!.core.commit()
+    const names = async () => (await server.view()).entries.map((one) => one.name).sort()
+    return { disk, names }
+  }
+  afterEach(async () => {
+    online.yes = true
+    await runner.stop()
+    crate.reset()
+    localStorage.clear()
+    Object.assign(account, { user: null })
+  })
+  test('is told as not found, once, and nothing in it is changed; chosen, it is synced and nothing is deleted', async () => {
+    const { disk, names } = await signedIn()
+    const told: boolean[] = []
+    runner.engine!.on('folder', ({ gone }) => told.push(gone))
+    for (let round = 0; round < 3; round += 1) await runner.passNow()
+    expect([told, runner.folderGone(AT), runner.status]).toEqual([[true], true, 'idle'])
+    expect([Object.fromEntries(disk.files), await names()]).toEqual([{ [`${AT}/Mine.md`]: 'mine\n' }, ['Plan.md']])
+    online.yes = false
+    await runner.folderChosen(AT)
+    await runner.passNow()
+    online.yes = true
+    await vi.waitFor(async () => {
+      await runner.passNow()
+      expect(await names()).toEqual(['Mine.md', 'Plan.md'])
+      expect(Object.fromEntries(disk.files)).toEqual({ [`${AT}/Mine.md`]: 'mine\n', [`${AT}/Plan.md`]: 'plan\n' })
+    }, 4000)
+    expect([told, runner.folderGone(AT)]).toEqual([[true, false], false])
+  })
+  test('is told as not found while it is not there, and no more once the folder it knew is back', async () => {
+    const { disk } = await signedIn()
+    disk.folders.delete(AT)
+    disk.files.clear()
+    await runner.passNow()
+    expect(runner.folderGone(AT)).toBe(true)
+    disk.folders.add(AT)
+    await disk.typed(`${AT}/Plan.md`, 'plan\n')
+    await vi.waitFor(async () => {
+      await runner.passNow()
+      expect([runner.folderGone(AT), runner.engine!.core.firsts.has('sim')]).toEqual([false, true])
+    }, 4000)
   })
 })
 describe('an account back on a device where another one was since (lxorb/orden-issues#3275)', () => {

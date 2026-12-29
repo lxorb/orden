@@ -832,10 +832,15 @@ class Runner {
         async (id) => {
           const space = engine.core.spaces.get(id)
           if (!space || account.lockedSpaces.includes(id)) return true
-          if (!engine.core.firsts.has(id) && !(await engine.rooted(space)) && space.folderGone) return true
+          if (!engine.core.firsts.has(id) && (await space.disk.missing())) {
+            engine.folderIs(space, true)
+            return true
+          }
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
-            if (!(await engine.core.use(() => localFirst(engine.core, space, carried), space))) {
+            const first = await engine.core.use(() => localFirst(engine.core, space, carried), space)
+            engine.folderIs(space, false)
+            if (!first) {
               offline = true
               return false
             }
@@ -849,6 +854,8 @@ class Runner {
             const listed = () => workspace().listedSpaceAt(engine.core.spaces.get(id)?.row.root ?? '')
             const early = async () => earlyOf(await listed())
             const first = await engine.core.use(() => firstPass(engine.core, space, left, carried, early), space)
+            engine.folderIs(engine.core.spaces.get(id) ?? space, first === 'away')
+            if (first === 'away') return true
             if (first !== true) {
               offline = true
               engine.core.startOver(id)

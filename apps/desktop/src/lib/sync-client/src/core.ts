@@ -64,7 +64,7 @@ import {
   type SpaceRow,
   type SyncStore,
 } from './store'
-import { log, onePerKey, type RootMark, type SeenRoot } from '../../platform/src/api'
+import { CHOSEN_ROOT, log, onePerKey, type RootMark, type SeenRoot } from '../../platform/src/api'
 import type { Diskless } from './root-disk'
 import type { World } from './world'
 
@@ -377,10 +377,14 @@ export class Core {
     for (const key of [orderKey, goneKey, unsureKey, keepKey, rootKey]) this.owe('meta', key(spaceId))
   }
   startOver(spaceId: string): void {
-    const row = this.spaces.get(spaceId)?.row
-    if (!row) return
+    const was = this.spaces.get(spaceId)
+    if (!was) return
     this.forgetSpace(spaceId)
-    this.addSpace(spaceId, row.root, row.role)
+    this.addSpace(spaceId, was.row.root, was.row.role)
+    const now = this.spaces.get(spaceId)
+    if (!now) return
+    now.folderGone = was.folderGone
+    if (was.rootId === CHOSEN_ROOT) this.rootSeen(now, { rootId: CHOSEN_ROOT, left: undefined })
   }
   firstDone(spaceId: string): void {
     this.firsts.add(spaceId)

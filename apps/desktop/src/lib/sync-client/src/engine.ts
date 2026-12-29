@@ -790,7 +790,7 @@ export class Engine implements AskedEngine {
     const elsewhere = new Set(others.flatMap((one) => [...one.entries.values()].map((of) => of.written_hash)))
     return new Set(files.map((entry) => entry.written_hash).filter((hash) => !elsewhere.has(hash)))
   }
-  private folderIs(space: SpaceState, gone: boolean): boolean {
+  folderIs(space: SpaceState, gone: boolean): boolean {
     if (gone !== space.folderGone) {
       space.folderGone = gone
       this.emit('folder', { gone })
@@ -801,7 +801,7 @@ export class Engine implements AskedEngine {
     const isUnknown = space.rootId === UNTOLD_ROOT || (space.rootId === null && !this.core.world.lazy)
     if (!(scanning && isUnknown) && (await space.disk.here())) return this.folderIs(space, false)
     if (!this.core.firsts.has(space.id)) {
-      this.folderIs(space, await space.disk.missing())
+      if (await space.disk.missing()) this.folderIs(space, true)
       return false
     }
     const { root } = space.row
@@ -843,8 +843,7 @@ export class Engine implements AskedEngine {
     })
     const mark = sayRoot(root, look?.seen.mark ?? 'unread')
     if (!look || !isRoot(mark)) {
-      const isOther = mark === 'away' && look?.now !== UNTOLD_ROOT
-      if (isOther || (await space.disk.missing())) this.folderIs(space, true)
+      if (mark === 'away' || (await space.disk.missing())) this.folderIs(space, true)
       return mark === 'stranger' ? mark : false
     }
     this.folderIs(space, false)
