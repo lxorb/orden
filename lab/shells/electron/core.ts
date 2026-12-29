@@ -299,10 +299,14 @@ export function open(near?: Shown): Shown {
   view.webContents.on('will-navigate', (event) => event.preventDefault())
   view.webContents.on('page-title-updated', (_event, title) => window.setTitle(title))
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  const contents = view.webContents
+  contents.on('destroyed', () => {
+    if (!window.isDestroyed()) window.close()
+  })
   window.on('closed', () => {
     for (const held of [...pages.values()]) if (held.shown === one) drop(held)
     shown.delete(one.id)
-    if (!view.webContents.isDestroyed()) view.webContents.close()
+    if (!contents.isDestroyed()) contents.close()
   })
   made.opened(one)
   void view.webContents.loadURL(`http://localhost:${port}/index.html`)

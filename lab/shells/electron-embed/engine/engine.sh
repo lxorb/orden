@@ -38,7 +38,8 @@ fetch() {
   sync sync --no-history --shallow --nohooks -j 8 || sync sync --no-history --shallow --nohooks -j 4
   platform_after_checkout
   sync runhooks
-  bash "$ROOT/patches/apply.sh" "$SRC"
+  git -C src/electron apply --whitespace=nowarn "$ROOT/patches/electron.patch"
+  git -C src apply --whitespace=nowarn "$ROOT/patches/chromium.patch"
   mkdir -p "$OUT"
   cp "$ROOT/args.gn" "$OUT/args.gn"
   echo "target_cpu = \"$WINDOWS_CPU\"" >>"$OUT/args.gn"

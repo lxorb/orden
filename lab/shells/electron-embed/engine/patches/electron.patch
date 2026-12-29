@@ -1,0 +1,239 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index fbe29f2..7785169 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -687,9 +687,13 @@ source_set("electron_lib") {
+     "//components/os_crypt/async/browser",
+     "//components/os_crypt/async/browser:key_provider_interface",
+     "//components/os_crypt/sync",
++    "//components/guest_contents/browser",
+     "//components/pref_registry",
+     "//components/prefs",
+     "//components/security_state/content",
++    "//components/surface_embed/browser",
++    "//components/surface_embed/common",
++    "//components/surface_embed/renderer",
+     "//components/tracing:tracing_metrics",
+     "//components/upload_list",
+     "//components/user_prefs",
+diff --git a/shell/browser/api/electron_api_web_contents.cc b/shell/browser/api/electron_api_web_contents.cc
+index c6e6cb1..42c2482 100644
+--- a/shell/browser/api/electron_api_web_contents.cc
++++ b/shell/browser/api/electron_api_web_contents.cc
+@@ -50,6 +50,7 @@
+ #include "components/prefs/scoped_user_pref_update.h"
+ #include "components/security_state/content/content_utils.h"
+ #include "components/security_state/core/security_state.h"
++#include "components/surface_embed/browser/surface_embed_handle.h"
+ #include "content/browser/renderer_host/frame_tree_node.h"  // nogncheck
+ #include "content/browser/renderer_host/navigation_controller_impl.h"  // nogncheck
+ #include "content/browser/renderer_host/render_frame_host_impl.h"  // nogncheck
+@@ -1087,7 +1088,7 @@ WebContents::WebContents(v8::Isolate* isolate,
+   DCHECK(browser_context != nullptr);
+ 
+   std::unique_ptr<content::WebContents> web_contents;
+-  if (is_guest()) {
++  if (is_guest() && embedder_) {
+     scoped_refptr<content::SiteInstance> site_instance =
+         content::SiteInstance::CreateForURL(browser_context,
+                                             GURL("chrome-guest://fake-host"));
+@@ -4939,6 +4940,12 @@ content::WebContents* WebContents::HostWebContents() const {
+   return embedder_->web_contents();
+ }
+ 
++std::string WebContents::GetEmbedToken() {
++  return surface_embed::SurfaceEmbedHandle::CreateForWebContents(web_contents())
++      ->id()
++      .ToString();
++}
++
+ void WebContents::SetEmbedder(const WebContents* embedder) {
+   if (embedder) {
+     NativeWindow* owner_window = nullptr;
+@@ -5929,6 +5936,7 @@ void WebContents::FillObjectTemplate(v8::Isolate* isolate,
+       .SetMethod<&WebContents::EndFrameSubscription>("endFrameSubscription")
+       .SetMethod<&WebContents::StartDrag>("startDrag")
+       .SetMethod<&WebContents::AttachToIframe>("attachToIframe")
++      .SetMethod<&WebContents::GetEmbedToken>("getEmbedToken")
+       .SetMethod<&WebContents::DetachFromOuterFrame>("detachFromOuterFrame")
+       .SetMethod<&WebContents::IsOffScreen>("isOffscreen")
+       .SetMethod<&WebContents::StartPainting>("startPainting")
+diff --git a/shell/browser/api/electron_api_web_contents.h b/shell/browser/api/electron_api_web_contents.h
+index 8615c7c..2956345 100644
+--- a/shell/browser/api/electron_api_web_contents.h
++++ b/shell/browser/api/electron_api_web_contents.h
+@@ -352,6 +352,7 @@ class WebContents final : public ExclusiveAccessContext,
+   void AttachToIframe(content::WebContents* embedder_web_contents,
+                       std::string embedder_frame_token);
+   void DetachFromOuterFrame();
++  std::string GetEmbedToken();
+ 
+   // Methods for offscreen rendering
+   bool IsOffScreen() const;
+diff --git a/shell/browser/electron_browser_client.cc b/shell/browser/electron_browser_client.cc
+index 0a0b7f4..5575bed 100644
+--- a/shell/browser/electron_browser_client.cc
++++ b/shell/browser/electron_browser_client.cc
+@@ -35,6 +35,8 @@
+ #include "components/embedder_support/user_agent_utils.h"
+ #include "components/net_log/chrome_net_log.h"
+ #include "components/network_hints/common/network_hints.mojom.h"
++#include "components/surface_embed/browser/surface_embed_host.h"
++#include "components/surface_embed/common/surface_embed.mojom.h"
+ #include "content/browser/keyboard_lock/keyboard_lock_service_impl.h"  // nogncheck
+ #include "content/browser/web_contents/web_contents_impl.h"  // nogncheck
+ #include "content/public/browser/browser_thread.h"
+@@ -1921,6 +1923,24 @@ void ElectronBrowserClient::
+     }
+   }
+ 
++  associated_registry.AddInterface<surface_embed::mojom::SurfaceEmbedHost>(
++      base::BindRepeating(
++          [](content::RenderFrameHost* render_frame_host,
++             mojo::PendingAssociatedReceiver<
++                 surface_embed::mojom::SurfaceEmbedHost> receiver) {
++            auto* web_contents =
++                content::WebContents::FromRenderFrameHost(render_frame_host);
++            auto* prefs = web_contents
++                              ? WebContentsPreferences::From(web_contents)
++                              : nullptr;
++            if (!prefs || !prefs->IsWebviewTagEnabled() ||
++                !render_frame_host->IsInPrimaryMainFrame())
++              return;
++            surface_embed::SurfaceEmbedHost::Create(render_frame_host,
++                                                    std::move(receiver));
++          },
++          &render_frame_host));
++
+   associated_registry.AddInterface<mojom::ElectronWebContentsUtility>(
+       base::BindRepeating(
+           [](content::RenderFrameHost* render_frame_host,
+@@ -2263,7 +2283,8 @@ void ElectronBrowserClient::GetAdditionalMappedFilesForChildProcess(
+ bool ElectronBrowserClient::IsFullscreenAllowedForUnfocusedWebContents(
+     content::WebContents* unfocused_web_contents) {
+   return static_cast<content::WebContentsImpl*>(unfocused_web_contents)
+-      ->IsGuest();
++             ->IsGuest() ||
++         unfocused_web_contents->GetSurfaceEmbedConnector();
+ }
+ 
+ std::unique_ptr<content::LoginDelegate>
+diff --git a/shell/browser/extensions/electron_extension_loader.cc b/shell/browser/extensions/electron_extension_loader.cc
+index 4aceea8..1e2df90 100644
+--- a/shell/browser/extensions/electron_extension_loader.cc
++++ b/shell/browser/extensions/electron_extension_loader.cc
+@@ -23,6 +23,7 @@
+ #include "content/public/browser/browser_context.h"
+ #include "content/public/browser/service_worker_context.h"
+ #include "content/public/browser/storage_partition.h"
++#include "extensions/browser/api/declarative_net_request/install_index_helper.h"
+ #include "extensions/browser/extension_file_task_runner.h"
+ #include "extensions/browser/extension_pref_names.h"
+ #include "extensions/browser/extension_prefs.h"
+@@ -156,6 +157,26 @@ void ElectronExtensionLoader::FinishExtensionLoad(
+       &ElectronExtensionLoader::AddLoadedExtension, weak_factory_.GetWeakPtr(),
+       std::move(cb), extension, result.second);
+ 
++  if (extension) {
++    add_extension = base::BindOnce(
++        [](scoped_refptr<const Extension> extension,
++           base::OnceCallback<void(RulesetParseResult)> store) {
++          GetExtensionFileTaskRunner()->PostTaskAndReplyWithResult(
++              FROM_HERE,
++              base::BindOnce(
++                  [](scoped_refptr<const Extension> extension) {
++                    return declarative_net_request::InstallIndexHelper::
++                        IndexAndPersistRulesOnInstall(*extension);
++                  },
++                  extension),
++              std::move(store));
++        },
++        extension,
++        base::BindOnce(&ElectronExtensionLoader::StoreStaticRules,
++                       weak_factory_.GetWeakPtr(), extension,
++                       std::move(add_extension)));
++  }
++
+   // A worker registered by a previous launch keeps running the script it was
+   // registered with, and the extension's files can change between launches
+   // without its version changing. Unregister it so the worker is registered
+@@ -178,6 +199,21 @@ void ElectronExtensionLoader::FinishExtensionLoad(
+   std::move(add_extension).Run();
+ }
+ 
++void ElectronExtensionLoader::StoreStaticRules(
++    scoped_refptr<const Extension> extension,
++    base::OnceClosure next,
++    RulesetParseResult rules) {
++  if (rules.error) {
++    LOG(WARNING) << *rules.error;
++  } else {
++    ExtensionPrefs::Get(browser_context_)
++        ->UpdateExtensionPref(extension->id(),
++                              ExtensionPrefs::kDNRStaticRulesetPref,
++                              base::Value(std::move(rules.ruleset_install_prefs)));
++  }
++  std::move(next).Run();
++}
++
+ void ElectronExtensionLoader::AddLoadedExtension(
+     base::OnceCallback<void(const Extension*, const std::string&)> cb,
+     scoped_refptr<const Extension> extension,
+diff --git a/shell/browser/extensions/electron_extension_loader.h b/shell/browser/extensions/electron_extension_loader.h
+index 8f632fc..af55fcd 100644
+--- a/shell/browser/extensions/electron_extension_loader.h
++++ b/shell/browser/extensions/electron_extension_loader.h
+@@ -12,6 +12,7 @@
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "extensions/browser/extension_registrar.h"
++#include "extensions/browser/ruleset_parse_result.h"
+ #include "extensions/common/extension_id.h"
+ 
+ namespace base {
+@@ -72,6 +73,9 @@ class ElectronExtensionLoader : public ExtensionRegistrar::Delegate {
+   void FinishExtensionLoad(
+       base::OnceCallback<void(const Extension*, const std::string&)> cb,
+       std::pair<scoped_refptr<const Extension>, std::string> result);
++  void StoreStaticRules(scoped_refptr<const Extension> extension,
++                        base::OnceClosure next,
++                        RulesetParseResult rules);
+   void AddLoadedExtension(
+       base::OnceCallback<void(const Extension*, const std::string&)> cb,
+       scoped_refptr<const Extension> extension,
+diff --git a/shell/browser/web_contents_preferences.h b/shell/browser/web_contents_preferences.h
+index 41aa8b7..bd77d2d 100644
+--- a/shell/browser/web_contents_preferences.h
++++ b/shell/browser/web_contents_preferences.h
+@@ -97,6 +97,7 @@ class WebContentsPreferences
+   const base::Value* last_preference() const { return &last_web_preferences_; }
+ 
+   bool IsOffscreen() const { return renderer_.offscreen; }
++  bool IsWebviewTagEnabled() const { return webview_tag_; }
+   std::optional<SkColor> GetBackgroundColor() const {
+     return background_color_;
+   }
+diff --git a/shell/renderer/renderer_client_base.cc b/shell/renderer/renderer_client_base.cc
+index e4e9750..2f38d05 100644
+--- a/shell/renderer/renderer_client_base.cc
++++ b/shell/renderer/renderer_client_base.cc
+@@ -13,6 +13,7 @@
+ #include "base/functional/callback_helpers.h"
+ #include "base/strings/string_split.h"
+ #include "components/network_hints/renderer/web_prescient_networking_impl.h"
++#include "components/surface_embed/renderer/create_plugin.h"
+ #include "content/common/buildflags.h"
+ #include "content/public/common/content_constants.h"
+ #include "content/public/common/content_switches.h"
+@@ -452,6 +453,11 @@ bool RendererClientBase::OverrideCreatePlugin(
+   }
+ #endif  // BUILDFLAG(ENABLE_PDF_VIEWER)
+ 
++  if (render_frame->GetBlinkPreferences().webview_tag &&
++      render_frame->IsMainFrame() &&
++      surface_embed::MaybeCreatePlugin(render_frame, params, plugin))
++    return true;
++
+   if (params.mime_type.Utf8() == content::kBrowserPluginMimeType ||
+       render_frame->GetBlinkPreferences().enable_plugins)
+     return false;
