@@ -32,6 +32,25 @@ function saidIn(step: Step): Message[] {
 const stepsIn = (thread: Thread) => stepsOf(thread, 'completions', '')
 export const messagesOf = (thread: Thread): Message[] => stepsIn(thread).flatMap(saidIn)
 export const picturesOf = (thread: Thread) => stepsIn(thread).flatMap((one) => (one.role === 'user' ? one.images : []))
+const fitting = (thread: Thread, most: number): Message[] =>
+  cutToFit(stepsIn(thread), (all) => sizeOf(all.flatMap(saidIn)), most).flatMap(saidIn)
+function firstPart(left: readonly Message[], most: number, least = 1): Message[] {
+  const part: Message[] = []
+  let room = most
+  for (const one of left) {
+    room -= sizeOf([one])
+    if (room < 0 && part.length >= least) break
+    part.push(one)
+  }
+  return part
+}
+export function partsOf(thread: Thread, most: number): Message[][] {
+  const parts: Message[][] = []
+  for (let left = fitting(thread, most); left.length; left = left.slice(parts.at(-1)?.length)) {
+    parts.push(firstPart(left, most))
+  }
+  return parts
+}
 interface Summing {
   provider: Provider
   thread: Thread
@@ -46,15 +65,9 @@ export async function summarized(of: Summing, signal: AbortSignal): Promise<Comp
   const spent = (tokens: Parameters<typeof spend>[1]) => spend(of.thread, tokens, 'compaction')
   const asked: Message = { role: 'user', content: summaryPrompt(of.focus) }
   const most = limitOf(window) - sizeOf([asked])
-  let left = cutToFit(stepsIn(thread), (all) => sizeOf(all.flatMap(saidIn)), most).flatMap(saidIn)
+  let left = fitting(thread, most)
   for (let least = 1; ; least = 2) {
-    const part: Message[] = []
-    let room = most
-    for (const one of left) {
-      room -= sizeOf([one])
-      if (room < 0 && part.length >= least) break
-      part.push(one)
-    }
+    const part = firstPart(left, most, least)
     const all = [...part, asked]
     const messages: Message[] = isLocal(provider.kind) ? all : [{ role: 'user', content: localCli.promptFor(all) }]
     const made = summed(model, await complete({ provider, model, messages, signal, spent }))

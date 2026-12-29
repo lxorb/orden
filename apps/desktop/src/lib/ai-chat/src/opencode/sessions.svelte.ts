@@ -1,13 +1,31 @@
 import { isString, amend, Kept, recordOf, stored } from '../../../platform/src/api'
 
 const SINCE = 'orden:opencode-since'
+const TOLD = ':told'
+const without = (held: Record<string, string>, thread: string) =>
+  Object.fromEntries(Object.entries(held).filter(([key]) => key !== thread && key !== thread + TOLD))
 class OpenCodeSessions {
-  private readonly held = new Kept('orden:opencode-sessions', (saved) => recordOf(saved, isString))
+  private readonly held = new Kept('orden:opencode-sessions', (saved) => {
+    const all = recordOf(saved, isString)
+    return Object.fromEntries(
+      Object.entries(all).filter(([key]) => !key.endsWith(TOLD) || key.slice(0, -TOLD.length) in all),
+    )
+  })
   of(thread: string): string | undefined {
     return this.held.value[thread]
   }
-  set(thread: string, session: string): void {
-    this.held.change((held) => ({ ...held, [thread]: session }))
+  told(thread: string): string | undefined {
+    return this.held.value[thread + TOLD]
+  }
+  set(thread: string, session: string, told?: string): void {
+    this.held.change((held) => ({
+      ...without(held, thread),
+      [thread]: session,
+      ...(told === undefined ? {} : { [thread + TOLD]: told }),
+    }))
+  }
+  forget(thread: string): void {
+    this.held.change((held) => without(held, thread))
   }
   since(): number {
     const value = stored(SINCE)

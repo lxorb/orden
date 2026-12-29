@@ -63,6 +63,9 @@ export class OpenCode {
       ...model,
     })
   }
+  tell(id: string, text: string): Promise<void> {
+    return this.asked('POST', `/session/${id}/prompt_async`, { noReply: true, parts: [{ type: 'text', text }] })
+  }
   summarize(id: string, providerID: string, modelID: string): Promise<boolean> {
     return this.asked('POST', `/session/${id}/summarize`, { providerID, modelID })
   }

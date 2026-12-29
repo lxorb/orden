@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import type { EngineEvent, Thread } from '../../../ai-providers/src/api'
+import type { EngineEvent, Thread, Turn } from '../../../ai-providers/src/api'
 import { keeping, type Event, type Message, type Providers } from '../../../opencode-client/src/api'
 import { windows } from '../../../platform/src/api'
 import { agentMarks } from '../../../workspace/src/api'
 import { openCodeAsks } from '../api'
+import { openCodeSessions } from '../late'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
 import { createOpenCodeEngine, modelOf, type Client, type Wiring } from './engine'
 
@@ -26,6 +27,10 @@ const text = (said: string): Event => ({
 })
 const busy: Event = { type: 'session.status', properties: { sessionID: S, status: { type: 'busy' } } }
 const idle: Event = { type: 'session.idle', properties: { sessionID: S } }
+const heardOnce = {
+  info: { id: 'msg_u', sessionID: S, role: 'user', time: { created: 1 } },
+  parts: [],
+} as unknown as Message
 function thread(more: Partial<Thread> = {}): Thread {
   return {
     id: `t-${String(Math.random())}`,
@@ -48,7 +53,8 @@ function wired(script: (hear: (event: Event) => void) => void | Promise<void>, m
   const wiring: Client & Wiring = {
     session: (title) => (calls.push(['session', title]), Promise.resolve({ id: S })),
     ofChat: (id, chat) => (calls.push(['ofChat', id, chat]), Promise.resolve()),
-    messages: () => Promise.resolve([]),
+    messages: (id) =>
+      Promise.resolve(calls.filter((call) => call[0] === 'tell' && call[1] === id).map(() => heardOnce)),
     permissions: () => Promise.resolve([]),
     questions: () => Promise.resolve([]),
     prompt: async (...args) => {
@@ -58,6 +64,7 @@ function wired(script: (hear: (event: Event) => void) => void | Promise<void>, m
     },
     abort: (id) => (calls.push(['abort', id]), Promise.resolve(true)),
     busy: () => Promise.resolve(true),
+    tell: (...args) => (calls.push(['tell', ...args]), Promise.resolve()),
     summarize: () => Promise.resolve(true),
     revert: (id, message) => (calls.push(['revert', id, message]), Promise.resolve()),
     providers: () =>
@@ -177,7 +184,10 @@ describe('models that may keep or train on your data (lxorb/orden-issues#1868)',
   test('a chat already on one keeps it after the switch is turned off', async () => {
     const answered = (hear: (event: Event) => void) => {
       hear(busy)
-      hear({ type: 'message.updated', properties: { info: answer } } as Event)
+      hear({
+        type: 'message.updated',
+        properties: { info: { ...answer, providerID: 'opencode', modelID: 'big-pickle' } },
+      } as Event)
       hear(idle)
     }
     const { engine, calls } = wired(answered, { providers: () => Promise.resolve(zen) })
@@ -191,6 +201,15 @@ describe('models that may keep or train on your data (lxorb/orden-issues#1868)',
       expect.objectContaining({ providerID: 'opencode', modelID: 'big-pickle' }),
       expect.objectContaining({ providerID: 'opencode', modelID: 'big-pickle' }),
     ])
+  })
+  test('a chat another program answered does not go on with one while the switch is off', async () => {
+    const { engine, calls } = wired(quiet, { providers: () => Promise.resolve(zen) })
+    const usage = { input: 1, cached: 0, output: 1, reasoning: 0, window: null }
+    const turns: Turn[] = [
+      { id: 'a', role: 'model', at: 1, model: 'sonnet', usage, parts: [{ kind: 'text', text: 'Noted.' }] },
+    ]
+    await sent(engine, thread({ model: 'opencode/big-pickle', turns }))
+    expect(asked(calls)).toEqual([expect.objectContaining({ providerID: 'anthropic', modelID: 'claude' })])
   })
 })
 describe('the OpenCode engine (#2470)', () => {
@@ -311,6 +330,67 @@ describe('the OpenCode engine (#2470)', () => {
     await sent(engine, one)
     await sent(engine, one)
     expect(calls.filter((call) => call[0] === 'session')).toHaveLength(1)
+  })
+  const you = (id: string, text: string): Turn => ({
+    id,
+    role: 'you',
+    at: 1,
+    parts: [],
+    draft: { text, attachments: [] },
+  })
+  const said = (id: string, text: string): Turn => ({ id, role: 'model', at: 1, parts: [{ kind: 'text', text }] })
+  test('a chat OpenCode was not told to its end is told anew, once (lxorb/orden-issues#3350)', async () => {
+    let made = 0
+    const over = (hear: (event: Event) => void) => {
+      const sessionID = String(calls.at(-1)?.[1])
+      for (const one of [busy, idle]) hear({ ...one, properties: { ...one.properties, sessionID } } as Event)
+    }
+    const { engine, calls } = wired(over, {
+      session: () => (calls.push(['session']), Promise.resolve({ id: `ses_${String(made++)}` })),
+    })
+    const asks = () => calls.splice(0).filter(([name]) => name !== 'ready' && name !== 'ofChat')
+    const one = thread({ turns: [you('a', 'My cat is Miso'), said('b', 'Noted.')] })
+    openCodeSessions.set(one.id, 'ses_from_before')
+    await sent(engine, one)
+    const [, told, prompt] = asks()
+    expect(told).toEqual(['tell', 'ses_0', expect.stringMatching(/My cat is Miso[^]*Noted\./)])
+    expect(prompt?.slice(0, 3)).toEqual(['prompt', 'ses_0', 'How do herons hunt?'])
+    await sent(engine, one)
+    expect(asks().map((call) => call.slice(0, 2))).toEqual([['prompt', 'ses_0']])
+    one.turns.splice(1)
+    await sent(engine, one)
+    const again = asks()
+    expect(again.map((call) => call.slice(0, 2))).toEqual([['session'], ['tell', 'ses_1'], ['prompt', 'ses_1']])
+    expect(again[1]?.[2]).not.toContain('Noted.')
+    one.turns = []
+    await sent(engine, one)
+    expect(asks().map((call) => call.slice(0, 2))).toEqual([['session'], ['prompt', 'ses_2']])
+  })
+  test('a chat longer than the model reads is told in parts, each summed up before the next', async () => {
+    const summary = (at: number) =>
+      ({ info: { ...answer, id: `msg_${String(at)}`, finish: 'stop' }, parts: [] }) as unknown as Message
+    const { engine, calls } = wired(quiet, {
+      messages: () =>
+        Promise.resolve(calls.flatMap(([name], at) => (name === 'tell' || name === 'summarize' ? [summary(at)] : []))),
+      summarize: (...args) => (calls.push(['summarize', ...args]), Promise.resolve(true)),
+    })
+    const words = ['one', 'two', 'three'].map((one) => `${one} ${'heron '.repeat(100_000)}`)
+    await sent(engine, thread({ turns: words.map((one) => you(one.slice(0, 3), one)) }))
+    const names = calls
+      .map(([name]) => name)
+      .filter((name) => name === 'tell' || name === 'summarize' || name === 'prompt')
+    expect(names).toEqual(['tell', 'summarize', 'tell', 'summarize', 'tell', 'summarize', 'prompt'])
+  })
+  test('what OpenCode was told is unknown while it is asked, so a crash there tells it anew', async () => {
+    const one = thread()
+    const told: (string | undefined)[] = []
+    const { engine } = wired((hear) => {
+      told.push(openCodeSessions.told(one.id))
+      quiet(hear)
+    })
+    await sent(engine, one)
+    expect(told).toEqual([undefined])
+    expect(openCodeSessions.told(one.id)).toContain(one.turns[0]?.id)
   })
   test('offers the models of the connected providers only, named by provider and model', async () => {
     const { engine } = wired(() => undefined)
