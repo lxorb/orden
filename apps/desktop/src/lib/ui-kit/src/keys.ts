@@ -233,17 +233,3 @@ export function replay(one: PressedKey): void {
   played.add(event)
   document.body.dispatchEvent(event)
 }
-export interface Taken {
-  code: string
-  ctrl: boolean
-  shift: boolean
-  alt: boolean
-}
-export function takenOf(key: string | null, platform: Platform): Taken | null {
-  const combination = key === null ? null : parseCombination(key, platform)
-  if (!combination || combination.meta || combination.ctrl === combination.alt) return null
-  const { ctrl, shift, alt, key: letter } = combination
-  const code = /^[a-z\d]$/.test(letter) && CODES[letter]
-  if (!code) return null
-  return { code, ctrl, shift, alt }
-}

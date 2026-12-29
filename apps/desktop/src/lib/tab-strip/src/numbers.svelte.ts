@@ -2,8 +2,8 @@ import { mount } from 'svelte'
 import { pressLoaded } from '@orden/contracts'
 import { shortcuts } from '../../shortcuts/src/api'
 import { essentials, tabOverview, workspace } from '../../workspace/src/api'
-import { invoke, isDesktop, quietly } from '../../platform/src/api'
-import { takenOf, type Taken, viewport } from '../../ui-kit/src/api'
+import { isDesktop } from '../../platform/src/api'
+import { viewport } from '../../ui-kit/src/api'
 import { letterOf } from './letters'
 import { essentialLetters } from './letters.svelte'
 import { AltHold, numerals } from './numbers'
@@ -15,11 +15,11 @@ export interface Worn {
   x: number
   y: number
 }
+const pageTells = isDesktop && shortcuts.platform === 'linux'
 class Numbers {
   worn = $state.raw<Worn[]>([])
   private readonly hold = new AltHold()
   private frame = 0
-  private pageTells = isDesktop && shortcuts.platform === 'win'
   constructor() {
     const options = { capture: true, passive: true }
     addEventListener('keydown', (event) => this.down(event), { capture: true })
@@ -30,30 +30,10 @@ class Numbers {
     addEventListener(
       'blur',
       (event) => {
-        if (!(event.target instanceof Element) && !this.pageTells) this.released()
+        if (!(event.target instanceof Element) && !pageTells) this.released()
       },
       options,
     )
-    $effect.root(() => {
-      if (isDesktop) {
-        $effect(() => {
-          const letters = Object.values(essentialLetters.given).map((letter): Taken => ({
-            code: `Key${letter}`,
-            ctrl: false,
-            shift: false,
-            alt: true,
-          }))
-          const panes = PAGE_TAKES.flatMap((id) => {
-            const one = takenOf(shortcuts.keyFor(id), shortcuts.platform)
-            return one ? [one] : []
-          })
-          const chords = [...letters, ...panes]
-          void invoke('web_keys_take', { chords })
-            .then((tells) => (this.pageTells = tells))
-            .catch(quietly)
-        })
-      }
-    })
     document.addEventListener('visibilitychange', () => this.released())
     if (isDesktop) {
       void import('@tauri-apps/api/window').then(({ getCurrentWindow }) =>
@@ -137,5 +117,4 @@ class Numbers {
     })
   }
 }
-const PAGE_TAKES = ['pane.focus-left', 'pane.focus-down', 'pane.focus-up', 'pane.focus-right']
 export const numbers = new Numbers()

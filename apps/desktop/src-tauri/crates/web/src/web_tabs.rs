@@ -646,7 +646,6 @@ fn listening(app: &AppHandle, view: Webview, address: Url, scripts: String) {
     let (named, asking) = (label.clone(), app.clone());
     let _ = on_the_page(app, &label, move |view| {
         let _ = crate::engine::with_platform!(view, move |platform| {
-            crate::web_keys::listen(&platform, asking.clone(), window.clone());
             crate::keyboard::page(&asking, &platform, &named, &window);
         });
     });

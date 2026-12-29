@@ -264,7 +264,6 @@ export type WebCertificateLink = { to: Party; by: Party; from: number; until: nu
 export type WebFindFound = { tab: string; count: number; at: number }
 export type WebFindLookIn = 'fresh' | 'next' | 'previous'
 export type WebFollowFrameIn = { window: ExtentIn; area: BoundsIn; pane: BoundsIn }
-export type WebKeysAskedIn = { code: string } & (WebKeysHeldIn)
 export type WebKeysHeld = { ctrl: boolean; shift: boolean; alt: boolean }
 export type WebKeysHeldIn = { ctrl?: boolean | undefined; shift?: boolean | undefined; alt?: boolean | undefined }
 export type WebKeysPressed = { key: string; code: string; meta: boolean; repeat: boolean; down: boolean } & (WebKeysHeld)
@@ -610,7 +609,6 @@ export interface Commands {
   web_find_stop: { args: { tab: string }; gives: undefined }
   web_ground: { args: { ground: string }; gives: undefined }
   web_keys_app: { args: { keys: readonly AppKeyIn[] }; gives: undefined }
-  web_keys_take: { args: { chords: readonly WebKeysAskedIn[] }; gives: boolean }
   web_look: { args: { tab: string }; gives: WebTabsLook }
   web_menu_pick: { args: { id: number; command?: number | null | undefined }; gives: undefined }
   web_merge: { args: { from: string; origins: readonly string[] }; gives: undefined }

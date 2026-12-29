@@ -186,6 +186,11 @@ pub fn pressed(label: &str, press: crate::web_keys::Press, unused: bool) -> bool
         return false;
     };
     let Some(said) = crate::web_keys::app_key(&window, press, unused) else {
+        if cfg!(target_os = "linux") && !unused {
+            if let Some(said) = crate::web_keys::told(press) {
+                let _ = crate::web_keys::PRESSED.tell(&app, &window, &said);
+            }
+        }
         return !unused && extension_pressed(app, window, label, press);
     };
     let telling = app.clone();
@@ -278,6 +283,7 @@ mod native {
         let _ = super::APP.set(app.clone());
         #[cfg(windows)]
         system::hear();
+        crate::web_keys::follow(platform, app);
         let Some(native) = crate::host::page_id(platform) else {
             return;
         };
@@ -294,7 +300,6 @@ mod native {
         };
         let (app, label, window) = (app.clone(), label.to_string(), window.to_string());
         let _ = own.with_webview(move |platform| {
-            crate::web_keys::follow(&platform, &app);
             page(&app, &platform, &label, &window);
         });
     }

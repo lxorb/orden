@@ -173,7 +173,10 @@ fn pressed(label: &str, event: &cef::KeyEvent, unused: bool) -> bool {
         return false;
     };
     let down = kind(Kind::KEYEVENT_RAWKEYDOWN) || kind(Kind::KEYEVENT_KEYDOWN);
-    down && orden_web::keyboard::pressed(
+    if !down && !kind(Kind::KEYEVENT_KEYUP) {
+        return false;
+    }
+    orden_web::keyboard::pressed(
         label,
         orden_web::web_keys::Press {
             vk,
@@ -185,6 +188,7 @@ fn pressed(label: &str, event: &cef::KeyEvent, unused: bool) -> bool {
             meta: held(Flag::EVENTFLAG_COMMAND_DOWN),
             altgr: held(Flag::EVENTFLAG_ALTGR_DOWN),
             repeat: held(Flag::EVENTFLAG_IS_REPEAT),
+            down,
         },
         unused,
     )

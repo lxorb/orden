@@ -314,7 +314,6 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'web_find_stop',
     'web_ground',
     'web_keys_app',
-    'web_keys_take',
     'web_look',
     'web_menu_pick',
     'web_mute',
