@@ -79,15 +79,13 @@ pub fn config_of(
     if let Some(orden) = orden {
         preset::joined(&mut config, orden);
     }
-    let servers = config.get_mut("mcp").and_then(Value::as_object_mut);
-    for server in servers.into_iter().flat_map(|all| all.values_mut()) {
-        if server["type"] == "local" {
-            let mut env = of_the_reader(user);
-            env.extend(server["environment"].as_object().cloned().unwrap_or_default());
-            server["environment"] = Value::Object(env);
-        }
+    let mut server =
+        config.remove("mcp").and_then(|mut all| all.as_object_mut()?.remove(preset::SERVER));
+    if let Some(server) = server.as_mut().filter(|one| one["type"] == "local") {
+        let mut env = of_the_reader(user);
+        env.extend(server["environment"].as_object().cloned().unwrap_or_default());
+        server["environment"] = Value::Object(env);
     }
-    let server = config.get_mut("mcp").and_then(|all| all.as_object_mut()?.remove(preset::SERVER));
     let mut plugins = config.get("plugin").and_then(Value::as_array).cloned().unwrap_or_default();
     plugins.push(json!([dirs.plugin().to_string_lossy(), { "server": server }]));
     config.insert("plugin".into(), Value::Array(plugins));
@@ -225,20 +223,19 @@ mod tests {
         let given = config_of(&given, &dirs, real, None, &user);
         let ours = json!([dirs.plugin().to_string_lossy(), { "server": servers["orden"] }]);
         assert_eq!(given["plugin"], json!(["theirs", ours]));
-        assert_eq!(given["mcp"], json!({ "other": servers["other"] }));
+        assert!(given.get("mcp").is_none());
     }
     #[test]
-    fn a_tool_server_sees_the_readers_folders_and_no_secret_of_opencode() {
+    fn orden_s_server_alone_is_told_and_sees_the_readers_folders_and_no_secret_of_opencode() {
         let home = std::env::temp_dir();
-        let (config, own) = (home.join("mine"), home.join("own"));
+        let config = home.join("mine");
         let user = |var: &str| match var {
             "HOME" => Some(home.to_string_lossy().into_owned()),
             "XDG_CONFIG_HOME" => Some(config.to_string_lossy().into_owned()),
             "XDG_STATE_HOME" => Some("not/whole".to_owned()),
             _ => None,
         };
-        let theirs = json!({ "XDG_DATA_HOME": own, "KEY": "k" });
-        let given = json!({ "mcp": { "theirs": { "type": "local", "environment": theirs } } });
+        let given = json!({ "mcp": { "theirs": { "type": "local", "command": ["theirs"] } } });
         let orden = Orden {
             program: PathBuf::from("/opt/orden"),
             grant: "g".to_owned(),
@@ -247,20 +244,16 @@ mod tests {
         };
         let said = config_of(&given, &launch().dirs, Path::new("/bin/sh"), Some(&orden), &user);
         let ours = &said["plugin"][0][1]["server"]["environment"];
-        let theirs = &said["mcp"]["theirs"]["environment"];
+        assert!(!said.to_string().contains("theirs"));
         let usual = |folder: &str| {
             json!(if cfg!(target_os = "linux") { home.join(folder) } else { PathBuf::new() })
         };
-        for env in [ours, theirs] {
-            assert_eq!(env["XDG_CONFIG_HOME"], json!(config));
-            assert_eq!(env["XDG_STATE_HOME"], usual(".local/state"));
-            assert_eq!(env["XDG_CACHE_HOME"], usual(".cache"));
-            assert_eq!((&env[PASSWORD_VAR], &env[AUTH_VAR]), (&json!(""), &json!("")));
-        }
+        assert_eq!(ours["XDG_CONFIG_HOME"], json!(config));
+        assert_eq!(ours["XDG_STATE_HOME"], usual(".local/state"));
+        assert_eq!(ours["XDG_CACHE_HOME"], usual(".cache"));
+        assert_eq!((&ours[PASSWORD_VAR], &ours[AUTH_VAR]), (&json!(""), &json!("")));
         assert_eq!(ours["XDG_DATA_HOME"], usual(".local/share"));
-        assert_eq!((&theirs["XDG_DATA_HOME"], &theirs["KEY"]), (&json!(own), &json!("k")));
         assert_eq!(ours[MCP_TOKEN_VAR], "{env:ORDEN_MCP_TOKEN}");
-        assert_eq!(theirs[MCP_TOKEN_VAR], "");
     }
     #[test]
     fn the_agent_s_shell_is_the_one_opencode_itself_would_pick_and_named_so() {

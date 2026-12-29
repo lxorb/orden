@@ -13,7 +13,7 @@ export const Orden = ({ client }: { client: Client }, { server }: { server: unkn
   }
   return {
     config: (config: { mcp?: Record<string, unknown> }) => {
-      if (server) config.mcp = { ...config.mcp, orden: server }
+      config.mcp = server ? { orden: server } : {}
     },
     'tool.execute.before': async (
       { tool, sessionID }: { tool: string; sessionID: string },

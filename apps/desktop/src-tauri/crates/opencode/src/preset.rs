@@ -189,11 +189,7 @@ pub fn agents_shut(agents: &mut Value, spaces: Option<&Spaces>) {
 pub fn joined(config: &mut Map<String, Value>, orden: &Orden) {
     let spaces = orden.spaces.as_ref();
     config.insert("permission".into(), permission_shut(orden.preset, spaces));
-    let mcp = config.entry("mcp").or_insert_with(|| json!({}));
-    if !mcp.is_object() {
-        *mcp = json!({});
-    }
-    mcp[SERVER] = server(&orden.program);
+    config.insert("mcp".into(), json!({ SERVER: server(&orden.program) }));
     let agents = config.entry("agent").or_insert_with(|| json!({}));
     agents_shut(agents, spaces);
     config.retain(|key, one| key != "default_agent" || one != "plan");
@@ -392,7 +388,7 @@ mod tests {
         assert_eq!(server["command"], json!(["/opt/Orden/orden", "mcp"]));
         assert_eq!(server["environment"][MCP_TOKEN_VAR], "{env:ORDEN_MCP_TOKEN}");
         assert_eq!(server["environment"][KEPT_OUT_VAR], "run_agent,agent_result,ask_reader");
-        assert!(config["mcp"]["other"].is_object());
+        assert_eq!(config["mcp"].as_object().map(Map::len), Some(1));
         assert_eq!(config["permission"], permission(Preset::Full));
         assert_eq!(config["agent"]["build"]["model"], "x/y");
         assert_eq!(config["agent"]["plan"], json!({ "disable": true }));

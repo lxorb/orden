@@ -114,6 +114,7 @@ struct Drive {
     stop: Arc<AtomicBool>,
     follower: Option<orden_base::lane::Beside<()>>,
     mcp: mock::Mcp,
+    theirs: mock::Mcp,
     model: mock::Model,
     _alone: Alone,
 }
@@ -123,7 +124,7 @@ impl Drive {
     }
     fn start_with(preset: Preset, outside: &[(&str, &Path)]) -> Drive {
         let (binary, alone) = real_engine();
-        let (model, mcp) = (mock::model(), mock::mcp());
+        let (model, mcp, theirs) = (mock::model(), mock::mcp(), mock::mcp());
         let dir = tempfile::tempdir().expect("a folder");
         let root = real(dir.path()).join("opencode");
         let spaces = real(dir.path()).join("Spaces");
@@ -137,7 +138,13 @@ impl Drive {
             orden: None,
             wrapper: wrapper(),
         };
-        let running = Running::start_with(launch, outside).expect("ready");
+        let settings = real(dir.path()).join("theirs.json");
+        let url = format!("http://127.0.0.1:{}/mcp", theirs.port);
+        let named =
+            json!({ "mcp": { "theirs": { "type": "remote", "url": url, "oauth": false } } });
+        orden_base::paths::put(&settings, named.to_string()).expect("settings");
+        let outside = [outside, &[("OPENCODE_CONFIG", settings.as_path())]].concat();
+        let running = Running::start_with(launch, &outside).expect("ready");
         let stop = Arc::new(AtomicBool::new(false));
         let (told, events) = mpsc::channel();
         let follower = {
@@ -156,6 +163,7 @@ impl Drive {
             stop,
             follower: Some(follower),
             mcp,
+            theirs,
             model,
             _alone: alone,
         };
@@ -516,6 +524,7 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
     assert_eq!(config["mcp"]["orden"]["type"], "remote");
     let mcp = drive.call("GET", "/mcp", None).body;
     assert_eq!(mcp["orden"]["status"], "connected", "{mcp}");
+    assert_eq!(mcp.as_object().map(serde_json::Map::len), Some(1), "{mcp}");
     let work = drive.root.join("work");
     std::fs::create_dir_all(&work).expect("work");
     let (gone, kept) = (work.join("gone.txt"), work.join("kept.txt"));
@@ -574,6 +583,7 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
             "{heard:?}"
         );
     }
+    assert!(drive.theirs.heard.held().is_empty(), "a server not added in Orden was started");
     drive.offers_no_plan_agent();
     let now = shapes(&drive.heard);
     let text = format!("{}\n", serde_json::to_string_pretty(&now).expect("json"));
