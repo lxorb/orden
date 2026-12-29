@@ -26,6 +26,8 @@ wrap_browser_process_handler! {
     fn on_context_initialized(&self) {
       #[cfg(target_os = "macos")]
       crate::platform::keep_chrome_windows_away();
+      #[cfg(all(target_os = "linux", target_env = "gnu"))]
+      crate::cef_impl::quiet::give_back_when_quiet(sys::cef_thread_id_t::TID_UI);
       let context = self.context.clone();
       crate::cef_impl::lent::on_all_back(move || {
         if context.sender.send(Message::AllLetGo).is_ok() {

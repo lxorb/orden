@@ -116,6 +116,11 @@ wrap_render_process_handler! {
   pub struct TauriRenderProcessHandler;
 
   impl RenderProcessHandler {
+    fn on_web_kit_initialized(&self) {
+      #[cfg(all(target_os = "linux", target_env = "gnu"))]
+      super::quiet::give_back_when_quiet(sys::cef_thread_id_t::TID_RENDERER);
+    }
+
     fn on_context_created(
       &self,
       _browser: Option<&mut Browser>,

@@ -8,5 +8,7 @@ pub(crate) mod given;
 pub(crate) mod ipc;
 pub(crate) mod lent;
 pub(crate) mod preferences;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub(crate) mod quiet;
 pub(crate) mod request_context;
 pub(crate) mod request_handler;
