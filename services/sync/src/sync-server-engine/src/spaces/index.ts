@@ -30,7 +30,7 @@ import {
   notesAmong,
   onceSharedAmong,
   presentListed,
-  presentSetup,
+  presentSetups,
   presentSpace,
   ONLY_THOSE_WHO_MANAGE,
   SETUP,
@@ -108,10 +108,11 @@ spaces.get('/', async (context) => {
   const gone = await reachable<{ id: string }>(context.env, who, 1, 'sp.id')
   const held = await notesAmong(context.env, every)
   const marks = await ownBookmarks(context.env, who, every)
+  const setups = whole ? await presentSetups(context.env, who, results as (Listed & Setup)[]) : []
   return context.json({
-    spaces: results.map((one) => {
+    spaces: results.map((one, at) => {
       return {
-        ...(whole ? presentSetup(one as Setup) : {}),
+        ...setups[at],
         ...presentListed(
           one,
           one.role,
@@ -142,11 +143,11 @@ spaces.post('/', async (context) => {
   if (!label) return context.json({ error: 'give the space a name' }, 400)
   if (!SPACE_ID.test(id)) return context.json({ error: NOT_A_NEW_ID }, 400)
   const made = await spaceMade(context.env, id, user.id, label).first<Space>()
-  if (made) return context.json({ space: presentSpace(made) }, 201)
+  if (made) return context.json({ space: await presentSpace(context.env, context.get('who'), made) }, 201)
   const held = await context.env.DB.prepare('select * from spaces where id = ?').bind(id).first<Space>()
   if (!held) return context.json({ error: TOO_MANY_SPACES }, 409)
   if (held.user_id !== user.id || held.deleted) return context.json({ error: NOT_A_NEW_ID }, 400)
-  return context.json({ space: presentSpace(held) })
+  return context.json({ space: await presentSpace(context.env, context.get('who'), held) })
 })
 spaces.put('/order', async (context) => {
   const user = context.get('user')
@@ -165,9 +166,10 @@ spaces.put('/order', async (context) => {
     .run()
   return context.json({ ok: true })
 })
-spaces.get('/:id/setup', atLeast('read'), (context) => {
+spaces.get('/:id/setup', atLeast('read'), async (context) => {
   const space = spaceOf(context)
-  return context.json({ ...presentSetup(space), updatedAt: space.updated_at })
+  const [setup] = await presentSetups(context.env, context.get('who'), [space])
+  return context.json({ ...setup, updatedAt: space.updated_at })
 })
 spaces.patch('/:id', atLeast('write'), async (context) => {
   const space = spaceOf(context)
@@ -197,7 +199,9 @@ spaces.patch('/:id', atLeast('write'), async (context) => {
     .first<{ name: string; icon: string | null; tint: string | null }>()
   const held = written ?? { name: space.name, icon: space.icon, tint: space.tint }
   return context.json({
-    space: presentSpace(
+    space: await presentSpace(
+      context.env,
+      context.get('who'),
       { ...space, ...held },
       space.role,
       false,

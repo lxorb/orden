@@ -27,6 +27,7 @@ import {
   sha256,
   type Space,
   type User,
+  type Whoever,
   webNoteIn,
   within,
   withLetter,
@@ -94,8 +95,8 @@ async function tokenLeadsTo(env: Env, token: string): Promise<Leads | null> {
   const { role, email, item, path } = invite
   return { kind: 'invite', space: invite, role, email, hash, item, path }
 }
-async function landedOn(env: Env, { space, item, path, role: offered }: Leads, role: Given | 'owner') {
-  if (!item || path === null) return { space: presentSpace(space, role, true) }
+async function landedOn(env: Env, who: Whoever, { space, item, path, role: offered }: Leads, role: Given | 'owner') {
+  if (!item || path === null) return { space: await presentSpace(env, who, space, role, true) }
   const owner = await ownerOf(env, space)
   const width = env.DB.prepare('select shares_folder = folder_id as folder from notes where id = ?').bind(item)
   return {
@@ -247,7 +248,7 @@ async function redeemInvitation(context: Reply, found: Invite) {
 }
 async function asAnAccount(context: Reply, found: Leads, user: User) {
   const { env } = context
-  const landed = async (role: Given | 'owner') => context.json(await landedOn(env, found, role))
+  const landed = async (role: Given | 'owner') => context.json(await landedOn(env, { kind: 'user', user }, found, role))
   const asked = await objectBody(context)
   const guest = typeof asked?.guest === 'string' ? await guestForToken(env, asked.guest) : null
   if (guest) await claimGuest(env, guest.id, user)
@@ -292,7 +293,8 @@ async function asAGuest(context: Reply, found: Link, guest: Guest) {
   const place = placeOf(found, guest.id)
   const said = presentGuest(guest)
   const standing = await seatAt(env, 'guest_members', place)
-  if (standing?.joined_at) return context.json({ guest: said, ...(await landedOn(env, found, standing.role)) })
+  if (standing?.joined_at)
+    return context.json({ guest: said, ...(await landedOn(env, { kind: 'guest', guest }, found, standing.role)) })
   if (standing) return context.json({ guest: said, [standing.declined_at ? 'declined' : 'waiting']: true })
   if ((await objectBody(context))?.again === true) return context.json({ error: NO_LONGER_WAITING }, 410)
   if (!(await roomForAGuest(env, found))) return linkIsBusy(context)
@@ -302,7 +304,7 @@ async function asAGuest(context: Reply, found: Link, guest: Guest) {
   if (!(await writeGuestMember(env, place, found.role, asks, letter))) {
     return asks ? tooManyWaiting(context) : await noSeat(context, place)
   }
-  if (!asks) return context.json({ guest: said, ...(await landedOn(env, found, found.role)) })
+  if (!asks) return context.json({ guest: said, ...(await landedOn(env, { kind: 'guest', guest }, found, found.role)) })
   return context.json({ guest: said, waiting: true })
 }
 async function asNobody(context: Reply, found: Link) {
@@ -331,6 +333,6 @@ async function asNobody(context: Reply, found: Link) {
     return asks ? tooManyWaiting(context) : await noSeat(context, place)
   }
   const made = { token, guest: presentGuest(guest) }
-  if (!asks) return context.json({ ...made, ...(await landedOn(env, found, found.role)) })
+  if (!asks) return context.json({ ...made, ...(await landedOn(env, { kind: 'guest', guest }, found, found.role)) })
   return context.json({ ...made, waiting: true })
 }

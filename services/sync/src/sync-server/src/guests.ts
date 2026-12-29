@@ -151,8 +151,8 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
         where notes.id = mine.id`,
     ).bind(guestId, user.id),
     env.DB.prepare(
-      `update or ignore space_bookmarks set holder = 'user:' || ?2
-        where holder = 'guest:' || ?1 and space_id in (select space_id from space_members where email = ?3)`,
+      `update or ignore space_bookmarks set holder = 'user:' || ?2 || substr(holder, length('guest:' || ?1) + 1)
+        where holder in ('guest:' || ?1, 'guest:' || ?1 || '/lists') and space_id in (select space_id from space_members where email = ?3)`,
     ).bind(guestId, user.id, user.email),
     ...seatsGone(env, 'guest_id = ?1 and (joined_at is not null or declined_at is null)', guestId),
   ])
@@ -161,7 +161,11 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
   }
 }
 const guestsEnded = (ids: string): [table: string, sql: string][] => [
-  ['space_bookmarks', `delete from space_bookmarks where holder in (select 'guest:' || guest_id from (${ids}))`],
+  [
+    'space_bookmarks',
+    `delete from space_bookmarks where holder in (
+       select 'guest:' || guest_id || value from (${ids}), json_each('["", "/lists"]'))`,
+  ],
   ['guests', `delete from guests where id in (${ids})`],
 ]
 export const seatsEnded = (which: string): [table: string, sql: string][] => [

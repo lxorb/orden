@@ -15,6 +15,7 @@ import {
 import { reachedNote } from '../notes'
 import { opensFolder } from './below'
 import { readArranged } from './columns'
+import { listsOf } from './lists'
 import { asRows } from './placed'
 import { PERSON, seatsOf, takeOut } from './seats'
 import { ID_LIMIT, itemName, personName } from './share'
@@ -110,7 +111,8 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
       !shut?.(space.id, one.path) &&
       (one.id === root.id || treeRow(inside(one.path), one.kind, paths)),
   )
-  const looks = await looksOf(env, space.id, shown, space.icons, space.tints)
+  const [lists] = await listsOf(env, who, [space])
+  const looks = await looksOf(env, space.id, shown, lists ?? { icons: {}, tints: {} })
   const file = inside(own.path)
   const within = <T>(entries: Iterable<readonly [string, T]>) =>
     Object.fromEntries(

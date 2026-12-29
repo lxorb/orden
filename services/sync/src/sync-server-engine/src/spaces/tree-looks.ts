@@ -3,7 +3,7 @@ import { saysNothing } from '@orden/scan/note'
 import { type Env, FRONT_REV, readFront, writeFront } from '../../../sync-server/src/api'
 import { isMarkdown, withoutMarkdown } from '../listed-notes'
 import { noteText } from '../text'
-import { readIcons, readTints } from './columns'
+import type { Lists } from './lists'
 
 const MOST_READ = 100
 export interface Looked {
@@ -39,11 +39,8 @@ export async function looksOf(
   env: Env,
   space: string,
   rows: readonly Looked[],
-  spaceIcons: string | null,
-  spaceTints: string | null,
+  { icons, tints }: Pick<Lists, 'icons' | 'tints'>,
 ): Promise<{ notes: Map<string, Look>; folders: Map<string, Look> }> {
-  const icons = readIcons(spaceIcons ?? '{}')
-  const tints = readTints(spaceTints ?? '{}')
   const fresh = await fronts(env, space, rows)
   const notes = new Map<string, Look>()
   const paths = new Set<string>()

@@ -205,5 +205,7 @@ export {
   WEB_NOTE_UNSHARED,
   webNoteIn,
   webNotesKeptFrom,
+  type Whose,
+  whoseAt,
   whoIs,
 } from './web-notes'

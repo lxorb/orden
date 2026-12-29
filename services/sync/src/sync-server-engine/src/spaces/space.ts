@@ -18,7 +18,8 @@ import {
 } from '../../../sync-server/src/api'
 import { spaceSeen } from './seen'
 import type { Bookmark } from './bookmarks'
-import { readArchived, readArranged, readExcluded, readGraph, readIcons, readSort, readTints } from './columns'
+import { readArranged, readGraph, readSort } from './columns'
+import { listsOf } from './lists'
 
 export const LISTED = [
   'id',
@@ -33,7 +34,7 @@ export const LISTED = [
 ] as const
 export const SETUP = ['icons', 'tints', 'graph', 'excluded', 'arranged', 'archived', 'sort', 'vault'] as const
 export type Listed = Pick<Space, (typeof LISTED)[number]>
-export type Setup = Pick<Space, (typeof SETUP)[number]>
+export type Setup = Pick<Space, 'id' | (typeof SETUP)[number]>
 const NO_BLOG = {
   enabled: false,
   subdomain: null,
@@ -260,19 +261,19 @@ export async function notesAmong(env: Env, spaceIds: readonly string[]): Promise
   )
   return new Map(found.map((row) => [row.space_id, row.notes]))
 }
-export const presentSetup = (space: Setup) => ({
-  icons: readIcons(space.icons),
-  tints: readTints(space.tints),
-  graph: readGraph(space.graph),
-  excluded: readExcluded(space.excluded),
-  arranged: readArranged(space.arranged),
-  archived: readArchived(space.archived),
-  sort: readSort(space.sort),
-  vault: space.vault ?? null,
-})
-export const presentSpace = (space: Listed & Setup, ...said: Said) => ({
+export async function presentSetups(env: Env, who: Whoever, spaces: readonly Setup[]) {
+  const lists = await listsOf(env, who, spaces)
+  return spaces.map((space, at) => ({
+    ...lists[at],
+    graph: readGraph(space.graph),
+    arranged: readArranged(space.arranged),
+    sort: readSort(space.sort),
+    vault: space.vault ?? null,
+  }))
+}
+export const presentSpace = async (env: Env, who: Whoever, space: Listed & Setup, ...said: Said) => ({
   ...presentListed(space, ...said),
-  ...presentSetup(space),
+  ...(await presentSetups(env, who, [space]))[0],
 })
 type Said = Parameters<typeof presentListed> extends [Listed, ...infer Rest] ? Rest : never
 export function presentListed(

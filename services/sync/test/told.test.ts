@@ -76,7 +76,7 @@ describe('a change of a space or of the list of them', () => {
   test('reaches everybody who is in the space, and not the device that made it', async () => {
     for (const [method, path, body] of [
       ['PATCH', '', { name: 'Garden' }],
-      ['PUT', '/icons', { icons: {} }],
+      ['PUT', '/icons', { icons: { Work: 'star' } }],
       ['PUT', '/share/link', { role: 'read', mode: 'open' }],
       ['DELETE', '', undefined],
     ] as const) {

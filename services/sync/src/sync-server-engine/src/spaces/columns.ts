@@ -1,16 +1,6 @@
 import { LONGEST_PATH, staysInside } from '@orden/markdown/paths'
 import { isIcon, isName } from '@orden/sync-core'
-import {
-  byteLength,
-  type Env,
-  isObject,
-  isWebNote,
-  listIn,
-  now,
-  objectIn,
-  type Reached,
-} from '../../../sync-server/src/api'
-import { type Telling, UNTOLD } from '../activity'
+import { byteLength, type Env, isObject, isWebNote, now, objectIn, type Reached } from '../../../sync-server/src/api'
 
 export const MOST_BYTES = {
   sort: 32,
@@ -25,21 +15,21 @@ export function fits(written: string, column: keyof typeof MOST_BYTES): boolean 
   return byteLength(written) <= MOST_BYTES[column]
 }
 export const stamped = (at: string): string => `updated_at = max(updated_at + 1, ${at})`
-type Column = 'archived' | 'arranged' | 'excluded' | 'files' | 'graph' | 'icons' | 'sort' | 'tints'
+type Column = 'arranged' | 'files' | 'graph' | 'sort'
 export async function writeColumns(
   env: Env,
   space: Reached,
   written: Partial<Record<Column, string>>,
   onlyOver = false,
-  { ahead, behind }: Telling = UNTOLD,
 ): Promise<boolean> {
   const columns = Object.keys(written) as Column[]
-  const write = env.DB.prepare(
+  const { meta } = await env.DB.prepare(
     `update spaces set ${columns.map((one) => `${one} = ?`).join(', ')}, ${stamped('?')}
       where id = ?${onlyOver ? columns.map((one) => ` and ${one} = ?`).join('') : ''}`,
-  ).bind(...Object.values(written), now(), space.id, ...(onlyOver ? columns.map((one) => space[one]) : []))
-  const done = await env.DB.batch([...ahead, write, ...behind])
-  return !!done[ahead.length]?.meta.changes
+  )
+    .bind(...Object.values(written), now(), space.id, ...(onlyOver ? columns.map((one) => space[one]) : []))
+    .run()
+  return !!meta.changes
 }
 export const CHANGED_SINCE = 'that has changed since'
 const sorted = (_: string, one: unknown) =>
@@ -78,12 +68,10 @@ export const readArranged = (raw: string) => ordersOf(objectIn(raw), everybodySe
 export const MOST_ARCHIVED = 1000
 export const archivedOf = (sent: unknown) =>
   mapOf(sent, MOST_ARCHIVED, (when, path) => (path && when && Number.isSafeInteger(when) ? (when as number) : null))
-export const readArchived = (raw: string) => archivedOf(objectIn(raw))
 
 export const MOST_EXCLUDED = 200
 export const excludedOf = (sent: unknown) =>
   onceEach(sent, MOST_EXCLUDED, (path): path is string => !!path && isPlace(path))
-export const readExcluded = (raw: string) => excludedOf(listIn(raw))
 
 export const MOST_DRESSED = 400
 export const isTint = (value: string) => /^[a-z][a-z-]{0,31}$/.test(value)
@@ -91,8 +79,6 @@ export const iconsOf = (sent: unknown) =>
   mapOf(sent, MOST_DRESSED, (icon, path) => (path && typeof icon === 'string' && isIcon(icon) ? icon : null))
 export const tintsOf = (sent: unknown) =>
   mapOf(sent, MOST_DRESSED, (tint, path) => (path && typeof tint === 'string' && isTint(tint) ? tint : null))
-export const readIcons = (raw: string) => iconsOf(objectIn(raw))
-export const readTints = (raw: string) => tintsOf(objectIn(raw))
 
 export const SORTS = ['name', 'name-desc', 'modified-desc', 'modified-asc', 'created-desc', 'created-asc', 'manual']
 export const readSort = (raw: string) => (SORTS.includes(raw) ? raw : 'name')

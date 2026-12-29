@@ -388,7 +388,9 @@ trash.post('/spaces/:id/restore', async (context) => {
     .first<Space>()
   if (!back) return context.json({ error: TOO_MANY_SPACES }, 409)
   return context.json({
-    space: presentSpace(
+    space: await presentSpace(
+      env,
+      context.get('who'),
       back,
       'owner',
       false,

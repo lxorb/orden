@@ -215,7 +215,11 @@ describe('files under a shared folder note', () => {
     expect(listed.arranged).toEqual({ '': ['C', 'Grundlagen1.pages', 'B.md'], C: ['C.md'] })
     env.db.prepare("update notes set pos = 'a' where space_id = ? and name = 'B.md'").run(space)
     env.db.prepare("update folders set pos = 'b' where space_id = ? and name = 'C'").run(space)
-    expect((await treeOf(holders.guest, ROOT)).arranged).toEqual({ '': ['B.md', 'C'], C: ['C.md'] })
+    const icons = { 'A/C': 'rocket', 'A/Kept.url': 'star' }
+    env.db.prepare('update spaces set icons = ? where id = ?').run(JSON.stringify(icons), space)
+    const again = await treeOf(holders.guest, ROOT)
+    expect(again.arranged).toEqual({ '': ['B.md', 'C'], C: ['C.md'] })
+    expect((again as { folders?: unknown }).folders).toEqual({ C: { icon: 'rocket' } })
   })
   test('the shared tree lists the files in the folder and none beyond it', async () => {
     const listed = async (token: string, via: string) =>

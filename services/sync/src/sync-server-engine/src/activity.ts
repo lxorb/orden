@@ -42,6 +42,8 @@ function rowsOf(done: readonly Done[]): string[] {
 }
 export const told = (env: Env, done: readonly Done[]): D1PreparedStatement[] =>
   rowsOf(done).map((rows) => env.DB.prepare(LINES).bind(rows))
+export const toldAfter = (env: Env, done: readonly Done[]): D1PreparedStatement[] =>
+  rowsOf(done).map((rows) => env.DB.prepare(`${LINES} where changes() > 0`).bind(rows))
 export interface Telling {
   ahead: readonly D1PreparedStatement[]
   behind: readonly D1PreparedStatement[]
