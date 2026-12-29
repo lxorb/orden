@@ -75,7 +75,7 @@ export class TodoStore {
   todos = $state.raw<readonly Todo[]>([])
   board = $state<Board>(boardOf(null))
   private open = $state.raw<Open | null>(null)
-  private moved: readonly Moved[] = []
+  private moved = $state.raw<readonly Moved[]>([])
   private owner: string | null | undefined = undefined
   private server: TodoServer | null = null
   private opening: Promise<void> = Promise.resolve()
@@ -186,10 +186,21 @@ export class TodoStore {
   todo(id: string): Todo | null {
     return this.todos.find((one) => one.id === id) ?? null
   }
-  ticked(id: string, seen?: string | null): boolean | null {
-    if (!this.todo(id)) return null
-    const onDay = (one: Todo) => one.id.startsWith(`${id}-`) && (seen === undefined || occurrenceOf(one) === seen)
-    return this.todos.some((one) => one.done && (one.id === id || onDay(one)))
+  private onDate(id: string, seen: string | null | undefined): Todo | null {
+    const own = this.todo(id)
+    if (!own || seen === undefined || occurrenceOf(own) === seen) return own
+    const copy = this.todos.find((one) => one.id.startsWith(`${id}-`) && occurrenceOf(one) === seen)
+    return copy ?? (own.repeat === null ? own : null)
+  }
+  ticked(id: string, seen: string | null | undefined): boolean | null {
+    const on = this.onDate(id, seen)
+    return on && (on.done || (seen === undefined && this.moved.some((one) => one.was.id === id)))
+  }
+  async tick(id: string, seen: string | null | undefined, done: boolean): Promise<Result<Todo>> {
+    const on = this.onDate(id, seen)
+    if (!on) return missing(`no todo ${id} on that date`)
+    const last = !done && !this.todo(id)?.done && this.moved.some((one) => one.copy === on.id)
+    return on.id === id || last ? this.change(BY_HAND, id, { done }, seen) : this.change(BY_HAND, on.id, { done })
   }
   async add(from: TodoList | null, patch: TodoPatch & { title: string }, id = newId()): Promise<Result<Todo>> {
     const made = await this.made(patch, id)
@@ -261,8 +272,7 @@ export class TodoStore {
     const back = this.moved.find((one) => one.was.id === id)
     const only = Object.keys(patch).length === 1
     const byTick = !was.done || records.together(id, MOVED_BY_TICK)
-    const same = seen === undefined || (back && seen === occurrenceOf(back.was))
-    if (only && patch.done === false && byTick && back && same) return this.moveBack(records, was, back)
+    if (only && patch.done === false && byTick && back) return this.moveBack(records, was, back)
     const fields = fieldsOf(patch)
     if (patch.done === was.done) delete fields.done
     else if (patch.done !== undefined) fields.doneAt = patch.done ? this.world.now() : null

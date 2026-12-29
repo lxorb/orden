@@ -49,7 +49,7 @@ test.each([
   ['', 'Pay rent', (said: string) => said],
   [', also from a list kept from before lists named the date', 'Pay water', older],
 ])(
-  'a list from before a repeating todo moved on shows its own date ticked, and takes back only that%s',
+  'a list from before a repeating todo moved on shows and changes its own date, and no other%s',
   async (_, title, kept) => {
     const made = await addTask(title, { typed: false })
     if (!made) throw new Error('no todo')
@@ -63,10 +63,27 @@ test.each([
     after?.click()
     await vi.waitFor(() => expect(checked(after)).toBe('true'))
     before?.click()
-    await vi.waitFor(() => expect(todos.todo(made.id)?.deadline).toBe('2100-01-15'))
-    expect(checked(before)).toBe('true')
+    await vi.waitFor(() => expect([checked(before), checked(after)]).toEqual(['false', 'true']))
+    expect(todos.todo(made.id)?.deadline).toBe('2100-01-15')
+    before?.click()
+    await vi.waitFor(() => expect(checked(before)).toBe('true'))
     after?.click()
     await vi.waitFor(() => expect(checked(after)).toBe('false'))
     expect(todos.todo(made.id)?.deadline).toBe('2099-12-15')
   },
 )
+test('a list from before the last date of a repeating todo opens its own date again, not the last one', async () => {
+  const made = await addTask('Pay fee', { typed: false })
+  if (!made) throw new Error('no todo')
+  await todos.change(BY_HAND, made.id, { deadline: '2099-11-15', repeat: 'every month until 2099-12-20' })
+  const box = boxOf(JSON.stringify(await listed()), 'Pay fee')
+  for (const done of [true, true]) await todos.change(BY_HAND, made.id, { done })
+  await vi.waitFor(() => expect(checked(box)).toBe('true'))
+  box?.click()
+  await vi.waitFor(() => expect(checked(box)).toBe('false'))
+  const now = todos.todos.filter((one) => one.title === 'Pay fee').map((one) => [one.deadline, one.done])
+  expect(now.sort()).toEqual([
+    ['2099-11-15', false],
+    ['2099-12-15', true],
+  ])
+})

@@ -37,12 +37,8 @@
   const isDone = (one: Task) =>
     model?.todos.ticked(one.at, model.occurrenceSeen(one.occurrence)) ?? one.status?.toLowerCase() === 'x'
   function tick(one: Task) {
-    const change = { done: !isDone(one) }
-    unawaited(
-      opening.then(({ BY_HAND, occurrenceSeen, todos }) =>
-        todos.change(BY_HAND, one.at, change, occurrenceSeen(one.occurrence)),
-      ),
-    )
+    const done = !isDone(one)
+    unawaited(opening.then(({ occurrenceSeen, todos }) => todos.tick(one.at, occurrenceSeen(one.occurrence), done)))
   }
   const when = (one: Task) => [one.due, one.time].filter(Boolean).join(' ')
 </script>
