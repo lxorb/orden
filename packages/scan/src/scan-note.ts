@@ -1,5 +1,5 @@
 import { COVER_KEY } from '@orden/markdown/cover'
-import { frontMatterList, frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
+import { frontMatterList, frontMatterValue, matterOf, stripFrontMatter } from '@orden/markdown/front-matter'
 import { isHeading } from '@orden/markdown/lead'
 import { blockIds, findLinks, headingsOf, headingText, type LinkKind, type Row, rowsOf } from '@orden/markdown/links'
 import type { ScannedTask, Stamp } from '@orden/bases/scan'
@@ -48,19 +48,20 @@ const BASE_FENCE = /(?:^|\n)[ \t>]*(?:`{3,}|~{3,})[ \t]*base(?:\s|$)/
 const CONTEXT = 200
 export function scanNote(path: string, content: string, rows = rowsOf(content)): ScannedNote {
   const name = (path.split('/').pop() ?? path).replace(MARKDOWN, '')
+  const matter = matterOf(content)
   return {
     path,
     name,
     headings: headingsOf(rows),
     blocks: blockIds(rows).map((one) => one.id),
     tags: noteTags(content, rows),
-    icon: frontMatterValue(content, ICON_KEY),
-    iconColor: frontMatterValue(content, ICON_COLOUR_KEY),
-    aliases: frontMatterList(content, 'aliases'),
-    url: frontMatterValue(content, 'url'),
+    icon: frontMatterValue(matter, ICON_KEY),
+    iconColor: frontMatterValue(matter, ICON_COLOUR_KEY),
+    aliases: frontMatterList(matter, 'aliases'),
+    url: frontMatterValue(matter, 'url'),
     favicon: null,
     address: null,
-    cover: frontMatterValue(content, COVER_KEY),
+    cover: frontMatterValue(matter, COVER_KEY),
     bare: saysNothing(content, name),
     ...(BASE_FENCE.test(content) ? { bases: true } : {}),
     links: findLinks(rows).map((link) => ({

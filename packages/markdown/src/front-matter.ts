@@ -50,11 +50,19 @@ export function stripFrontMatter(source: string): string {
   const block = frontMatterBlock(source)
   return block ? source.slice(block.to) : source
 }
-export function frontMatterList(source: string, key: string): string[] {
+export interface Matter {
+  source: string
+  block: FrontMatterBlock | null
+  lines: readonly KeyLine[]
+}
+export function matterOf(source: string): Matter {
   const block = frontMatterBlock(source)
-  if (!block) return []
-  const line = keyLine(source, block, key)
-  if (!line) return []
+  return { source, block, lines: block ? Array.from(keyLines(source, block)) : [] }
+}
+export function frontMatterList(note: string | Matter, key: string): string[] {
+  const { source, block, lines } = typeof note === 'string' ? matterOf(note) : note
+  const line = keyNamed(lines, key)
+  if (!block || !line) return []
   const value = source.slice(line.value.from, line.value.to).trim()
   if (line.ends > line.to) {
     const joined = source
@@ -77,18 +85,12 @@ export function frontMatterList(source: string, key: string): string[] {
   }
   return out.filter(Boolean)
 }
-export function frontMatterValue(source: string, key: string): string | null {
-  const block = frontMatterBlock(source)
-  if (!block) return null
-  const line = keyLine(source, block, key)
-  if (!line) return null
-  const value = source.slice(line.value.from, line.value.to).trim()
-  return unquoted(value) || null
+export function frontMatterValue(note: string | Matter, key: string): string | null {
+  const { source, lines } = typeof note === 'string' ? matterOf(note) : note
+  const line = keyNamed(lines, key)
+  return line ? unquoted(source.slice(line.value.from, line.value.to).trim()) || null : null
 }
-export function frontMatterKeys(source: string): string[] {
-  const block = frontMatterBlock(source)
-  return block ? Array.from(keyLines(source, block), (line) => line.name) : []
-}
+export const frontMatterKeys = (source: string): string[] => matterOf(source).lines.map((line) => line.name)
 const MOST_UNCLOSED = 50
 export function* keyLines(source: string, block: FrontMatterBlock): Generator<KeyLine> {
   let unclosed = 0
@@ -110,9 +112,11 @@ export function* keyLines(source: string, block: FrontMatterBlock): Generator<Ke
     yield { name: unquoted(found[1] ?? ''), from: line, to: stop, ends, value: { from, to } }
   }
 }
-function keyLine(source: string, block: FrontMatterBlock, key: string): KeyLine | null {
+const keyLine = (source: string, block: FrontMatterBlock, key: string): KeyLine | null =>
+  keyNamed(keyLines(source, block), key)
+function keyNamed(lines: Iterable<KeyLine>, key: string): KeyLine | null {
   let other: KeyLine | null = null
-  for (const line of keyLines(source, block)) {
+  for (const line of lines) {
     if (line.name === key) return line
     if (line.name.toLowerCase() === key.toLowerCase()) other ??= line
   }

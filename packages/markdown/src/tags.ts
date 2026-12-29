@@ -1,56 +1,32 @@
 import { closingTicks } from './fences'
 import { attributeUrl, escapeAll } from './html'
 
-const PUNCTUATION = /[!-/:-@[-`{-~]/
-const TICKS = /`+/y
-function ticksAt(text: string, at: number): string {
-  TICKS.lastIndex = at
-  return TICKS.exec(text)?.[0] ?? ''
+const TICKS = /\\[!-/:-@[-`{-~]|`+/g
+export function codeSpans(text: string): [number, number][] {
+  const out: [number, number][] = []
+  TICKS.lastIndex = text.includes('`') ? 0 : text.length
+  for (let found = TICKS.exec(text); found; found = TICKS.exec(text)) {
+    const run = found[0].length
+    const close = found[0].startsWith('`') ? closingTicks(text, TICKS.lastIndex, run) : -1
+    if (close === -1) continue
+    TICKS.lastIndex = close + run
+    out.push([found.index, close + run])
+  }
+  return out
 }
 export function codeAndWords(text: string): { code: boolean; text: string }[] {
-  const out: { code: boolean; text: string }[] = []
-  let words = ''
   let at = 0
-  while (at < text.length) {
-    const char = text.charAt(at)
-    if (char === '\\' && PUNCTUATION.test(text.charAt(at + 1))) {
-      words += text.slice(at, at + 2)
-      at += 2
-      continue
-    }
-    if (char !== '`') {
-      words += char
-      at += 1
-      continue
-    }
-    const run = ticksAt(text, at)
-    const close = closingTicks(text, at + run.length, run.length)
-    if (close === -1) {
-      words += run
-      at += run.length
-      continue
-    }
-    if (words) out.push({ code: false, text: words })
-    words = ''
-    out.push({ code: true, text: text.slice(at, close + run.length) })
-    at = close + run.length
-  }
-  if (words) out.push({ code: false, text: words })
-  return out
+  const spans = codeSpans(text).flatMap(([from, to]) => {
+    const words = { code: false, text: text.slice(at, from) }
+    at = to
+    return [words, { code: true, text: text.slice(from, to) }]
+  })
+  return [...spans, { code: false, text: text.slice(at) }].filter((one) => one.text)
 }
 export const wordsOnly = (text: string, change: (words: string) => string): string =>
   codeAndWords(text)
     .map((one) => (one.code ? one.text : change(one.text)))
     .join('')
-export function codeSpans(text: string): [number, number][] {
-  const out: [number, number][] = []
-  let at = 0
-  for (const one of codeAndWords(text)) {
-    if (one.code) out.push([at, at + one.text.length])
-    at += one.text.length
-  }
-  return out
-}
 export function inCode(code: readonly [number, number][], at: number): boolean {
   let low = 0
   let high = code.length
