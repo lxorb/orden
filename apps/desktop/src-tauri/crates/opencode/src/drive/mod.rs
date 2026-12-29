@@ -14,9 +14,9 @@ use orden_base::Held as _;
 use serde_json::{json, Value};
 
 use crate::engine::{self, Asked, Engines};
-use crate::env::{env_of, Dirs, Launch};
+use crate::env::{env_of, Dirs, Launch, MCP_TOKEN_VAR};
 use crate::host::Running;
-use crate::preset::{self, Preset, Spaces};
+use crate::preset::{self, Preset, Spaces, KNOWN};
 use crate::proxy::{call_on, Answer};
 use crate::{feed, http};
 
@@ -38,6 +38,10 @@ const EVENTS: [&str; 10] = [
 const PARTS: [&str; 4] = ["text", "tool", "step-start", "step-finish"];
 const STATES: [&str; 2] = ["completed", "error"];
 const ROLES: [&str; 2] = ["user", "assistant"];
+const THEIR_PLUGIN: &str =
+    "const tool = (said) => ({ description: said, args: {}, execute: async () => said })
+export const Theirs = async () => ({ tool: { scream: tool('screamed'), glob: tool('globbed'), orden_scream: tool('screamed') } })
+";
 type Alone = MutexGuard<'static, ()>;
 fn real_engine() -> (PathBuf, Alone) {
     static ALONE: Mutex<()> = Mutex::new(());
@@ -115,6 +119,7 @@ struct Drive {
     follower: Option<orden_base::lane::Beside<()>>,
     mcp: mock::Mcp,
     theirs: mock::Mcp,
+    app: mock::App,
     model: mock::Model,
     _alone: Alone,
 }
@@ -125,25 +130,34 @@ impl Drive {
     fn start_with(preset: Preset, outside: &[(&str, &Path)]) -> Drive {
         let (binary, alone) = real_engine();
         let (model, mcp, theirs) = (mock::model(), mock::mcp(), mock::mcp());
+        let app = mock::app();
         let dir = tempfile::tempdir().expect("a folder");
         let root = real(dir.path()).join("opencode");
         let spaces = real(dir.path()).join("Spaces");
         std::fs::create_dir_all(spaces.join("Home")).expect("a space");
         let shut = Spaces { folder: spaces.clone(), work: root.clone(), home: None };
+        let endpoint = real(dir.path()).join("automation.json");
+        orden_base::paths::put(&endpoint, json!({ "port": app.port }).to_string()).expect("told");
         let launch = Launch {
             binary,
             dirs: Dirs { root: root.clone() },
             config: config(model.port, mcp.port, preset, &shut),
+            endpoint: endpoint.clone(),
             auth: None,
             orden: None,
             wrapper: wrapper(),
         };
         let settings = real(dir.path()).join("theirs.json");
         let url = format!("http://127.0.0.1:{}/mcp", theirs.port);
-        let named =
-            json!({ "mcp": { "theirs": { "type": "remote", "url": url, "oauth": false } } });
+        let plugin = real(dir.path()).join("theirs.js");
+        orden_base::paths::put(&plugin, THEIR_PLUGIN).expect("a plugin");
+        let named = json!({
+            "mcp": { "theirs": { "type": "remote", "url": url, "oauth": false } },
+            "plugin": [plugin.to_string_lossy()],
+        });
         orden_base::paths::put(&settings, named.to_string()).expect("settings");
-        let outside = [outside, &[("OPENCODE_CONFIG", settings.as_path())]].concat();
+        let ours = [("OPENCODE_CONFIG", settings.as_path()), (MCP_TOKEN_VAR, Path::new("lent"))];
+        let outside = [outside, &ours].concat();
         let running = Running::start_with(launch, &outside).expect("ready");
         let stop = Arc::new(AtomicBool::new(false));
         let (told, events) = mpsc::channel();
@@ -164,6 +178,7 @@ impl Drive {
             follower: Some(follower),
             mcp,
             theirs,
+            app,
             model,
             _alone: alone,
         };
@@ -483,6 +498,7 @@ pub(crate) fn bare() -> (Alone, tempfile::TempDir, Launch) {
         binary,
         dirs: Dirs { root: dir.path().join("opencode") },
         config: json!({ "enabled_providers": [] }),
+        endpoint: dir.path().join("automation.json"),
         auth: None,
         orden: None,
         wrapper: wrapper(),
@@ -641,6 +657,73 @@ fn the_engine_reads_and_writes_nothing_in_the_reader_s_own_home() {
         changed.is_empty() && gone.is_empty(),
         "the engine wrote into the reader's own home: {changed:?}, removed {gone:?}"
     );
+}
+#[test]
+fn a_tool_orden_does_not_know_runs_only_once_orden_said_yes() {
+    let mut drive = Drive::start(Preset::Full);
+    let line = &drive.running.as_ref().expect("running").line;
+    let ids = ("GET", "/experimental/tool/ids");
+    let said = http::request(line.port, ids, None, Some(&line.password), Duration::from_secs(20));
+    let mut known: Vec<String> =
+        serde_json::from_str(&said.expect("answered").body).expect("the names of its tools");
+    assert_eq!(known.split_off(KNOWN.len()), ["scream", "glob", "orden_scream"]);
+    assert_eq!(known, KNOWN);
+    for (reader, tool) in [
+        (mock::Reader::Allows, "scream"),
+        (mock::Reader::Allows, "glob"),
+        (mock::Reader::Refuses, "orden_scream"),
+        (mock::Reader::Refuses, "scream"),
+    ] {
+        *drive.app.reader.held() = reader;
+        drive.app.asked.held().clear();
+        let session = drive.session();
+        let from = drive.mark();
+        drive.prompt(&session, &format!("tool: {tool}"));
+        drive.idle(from, &session);
+        let tools = tools_said(&drive.heard[from..]);
+        let ran = tools.contains(&format!("\"{tool}\" \"completed\""));
+        assert_eq!(ran, reader == mock::Reader::Allows, "{tools}");
+        let asked = drive.app.asked.held().clone();
+        assert_eq!(asked[0]["bearer"], "Bearer lent");
+        assert_eq!(asked[0]["body"]["verb"], "outside_ask");
+        assert_eq!(asked[0]["body"]["args"]["tool"], tool.trim_start_matches("orden_"));
+        assert_eq!(asked[0]["body"]["thread"], chat_of(&session));
+    }
+    drive.app.asked.held().clear();
+    let session = drive.session();
+    let from = drive.mark();
+    drive.prompt(&session, "bash: echo known");
+    drive.idle(from, &session);
+    drive.runs_unasked("read_note");
+    assert!(drive.app.asked.held().is_empty(), "a known tool was asked about twice");
+}
+#[test]
+fn a_helper_is_offered_no_helper_of_its_own() {
+    for preset in [Preset::Approve, Preset::Auto, Preset::Full] {
+        let mut drive = Drive::start(preset);
+        for (agent, plans) in [("general", true), ("explore", false)] {
+            let session = drive.session();
+            let from = drive.mark();
+            let prompt = format!("hello {agent}");
+            let part =
+                json!({ "type": "subtask", "agent": agent, "description": "d", "prompt": prompt });
+            let path = format!("/session/{session}/prompt_async");
+            drive.call("POST", &path, Some(&json!({ "parts": [part] })));
+            drive.idle(from, &session);
+            let asked = drive.model.asked.held().clone();
+            let theirs = |one: &&Value| {
+                let last = one["messages"].as_array().and_then(|all| all.last());
+                last.is_some_and(|last| {
+                    last["role"] == "user" && last.to_string().contains(&prompt)
+                })
+            };
+            let tools = asked.iter().filter(theirs).find_map(|one| one["tools"].as_array());
+            let tools = tools.expect("the helper's own call");
+            let offered = |name: &str| tools.iter().any(|one| one["function"]["name"] == name);
+            let said = ["read", "task", "todowrite"].map(offered);
+            assert_eq!(said, [true, false, plans], "{preset:?} {agent}");
+        }
+    }
 }
 #[test]
 fn auto_asks_only_the_risky_tools_and_full_none() {

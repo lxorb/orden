@@ -12,6 +12,7 @@ fn the_server_lives_in_ordens_folder_and_says_its_state_plainly() {
         binary: PathBuf::from("/opt/opencode"),
         dirs: Dirs { root: root.clone() },
         config: json!({}),
+        endpoint: PathBuf::from("/config/automation.json"),
         auth: None,
         orden: None,
         wrapper: None,

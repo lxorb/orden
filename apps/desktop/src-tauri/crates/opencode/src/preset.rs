@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use orden_agents::tools::OUTSIDE;
 use orden_ai::ai_agent::{Mode, ENGINE_KEPT_OUT};
 use orden_ai::mcp::host::{hints, Hint, KEPT_OUT_VAR};
 use serde::Deserialize;
@@ -8,6 +9,24 @@ use serde_json::{json, Map, Value};
 use crate::env::MCP_TOKEN_VAR;
 
 pub const SERVER: &str = "orden";
+pub const KNOWN: [&str; 14] = [
+    "invalid",
+    "question",
+    "bash",
+    "read",
+    "glob",
+    "grep",
+    "edit",
+    "write",
+    "task",
+    "webfetch",
+    "todowrite",
+    "websearch",
+    "skill",
+    "apply_patch",
+];
+const FREE: [&str; 9] =
+    ["read", "glob", "grep", "tas?", "todowrit?", "websearch", "skill", "question", "doom_loop"];
 const TOOL_MS: u64 = 600_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -121,7 +140,7 @@ fn with_shut(mut rules: Value, spaces: Option<&Spaces>) -> Value {
 pub fn permission(preset: Preset) -> Value {
     let mut pairs: Vec<(String, Value)> = match preset {
         Preset::Approve => vec![
-            ("*".into(), json!("allow")),
+            ("*".into(), json!("ask")),
             ("edit".into(), json!("ask")),
             (
                 "bash".into(),
@@ -131,7 +150,9 @@ pub fn permission(preset: Preset) -> Value {
             ("external_directory".into(), json!("ask")),
         ],
         Preset::Auto => vec![
-            ("*".into(), json!("allow")),
+            ("*".into(), json!("ask")),
+            ("edit".into(), json!("allow")),
+            ("webfetch".into(), json!("allow")),
             (
                 "bash".into(),
                 json!({ "*": "allow", "rm *": "ask", "sudo *": "ask", "git push*": "ask", "git reset --hard*": "ask", "curl *| *sh*": "ask" }),
@@ -140,6 +161,10 @@ pub fn permission(preset: Preset) -> Value {
         ],
         Preset::Full => vec![("*".into(), json!("allow"))],
     };
+    if preset != Preset::Full {
+        pairs.extend(FREE.map(|one| (one.to_owned(), json!("allow"))));
+        pairs.push((named(&format!("{OUTSIDE}*")), json!("allow")));
+    }
     for tool in offered() {
         let action = match preset {
             _ if tool.reads_only => "allow",
@@ -364,6 +389,23 @@ mod tests {
         assert_eq!((action(&full, write), action(&full, risky)), (json!("allow"), json!("allow")));
         assert_eq!(approve["edit"], "ask");
         assert_eq!(auto["bash"]["rm *"], "ask");
+    }
+    #[test]
+    fn what_no_rule_names_is_asked_about_unless_on_full() {
+        for (preset, unnamed) in
+            [(Preset::Approve, "ask"), (Preset::Auto, "ask"), (Preset::Full, "allow")]
+        {
+            let config = configured(preset);
+            for agent in ["build", "general", "explore"] {
+                let said = |permission: &str| decided(&config, agent, permission, "*");
+                for unknown in ["theirs_add_task", "orden_no_such", "scream"] {
+                    assert_eq!(said(unknown), unnamed, "{preset:?} {agent} {unknown}");
+                }
+                for free in FREE.into_iter().chain(["task", "todowrite", "orden_mcp__fake__echo"]) {
+                    assert_eq!(said(free), "allow", "{preset:?} {agent} {free}");
+                }
+            }
+        }
     }
     #[test]
     fn orden_is_one_local_server_told_its_token_by_reference_and_overrides_what_the_settings_said()

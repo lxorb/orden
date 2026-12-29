@@ -11,7 +11,9 @@ test('the engine ends with Orden, and a call carries the chat of its session and
     get: ({ path }: { path: { id: string } }) => Promise.resolve({ data: SESSIONS[path.id as 'chat'] }),
   }
   const heard = vi.spyOn(process.stdin, 'once').mockReturnValue({ resume: vi.fn() } as never)
-  const before = Orden({ client: { session } }, { server: null })['tool.execute.before']
+  const tool = { ids: () => Promise.resolve({ data: ['bash'] }) }
+  const told = { server: null, endpoint: '', known: ['bash'] }
+  const before = Orden({ client: { session, tool } }, told)['tool.execute.before']
   const exit = vi.spyOn(process, 'exit').mockReturnValue(undefined as never)
   heard.mock.calls.find(([name]) => name === 'end')?.[1]()
   expect(exit).toHaveBeenCalledOnce()

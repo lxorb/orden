@@ -217,3 +217,39 @@ pub fn mcp() -> Mcp {
     });
     Mcp { port, heard }
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Reader {
+    Allows,
+    Refuses,
+}
+pub struct App {
+    pub port: u16,
+    pub reader: Arc<Mutex<Reader>>,
+    pub asked: Arc<Mutex<Vec<Value>>>,
+}
+pub fn app() -> App {
+    let (reader, asked) = (Arc::new(Mutex::new(Reader::Allows)), Arc::new(Mutex::new(Vec::new())));
+    let (says, kept) = (reader.clone(), asked.clone());
+    let answered = AtomicUsize::new(0);
+    let port = serve(move |one, stream| {
+        let looked = one.body["verb"] == "approval_status";
+        let said = match answered.fetch_add(1, Ordering::Relaxed) % 4 {
+            0 if !looked => json!({ "ok": true, "status": "needs_approval", "approval": "q1" }),
+            1 if looked => {
+                json!({ "status": "ok", "result": { "approval": { "answer": "pending" } } })
+            }
+            2 if looked && *says.held() == Reader::Refuses => {
+                answered.store(0, Ordering::Relaxed);
+                json!({ "status": "ok", "result": { "approval": { "answer": "denied" } } })
+            }
+            2 if looked => {
+                json!({ "status": "ok", "result": { "approval": { "answer": "allowed" } } })
+            }
+            3 if !looked => json!({ "ok": true, "status": "ok", "result": {} }),
+            _ => json!({ "status": "error", "message": "out of turn" }),
+        };
+        kept.held().push(json!({ "bearer": one.header("authorization"), "body": one.body }));
+        reply(stream, "200 OK", &said.to_string());
+    });
+    App { port, reader, asked }
+}

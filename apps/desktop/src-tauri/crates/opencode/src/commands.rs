@@ -70,6 +70,7 @@ fn launch(app: &AppHandle, config: Value, preset: Preset) -> Result<Launch, Fail
         binary: binary(app)?,
         dirs: Dirs { root: work },
         config,
+        endpoint: orden_base::paths::config_dir(app)?.join("automation.json"),
         auth: keys::auth(app)?,
         orden: Some(orden),
         wrapper: wrapper(),

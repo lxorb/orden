@@ -52,6 +52,7 @@ pub struct Launch {
     pub binary: PathBuf,
     pub dirs: Dirs,
     pub config: Value,
+    pub endpoint: PathBuf,
     pub auth: Option<Value>,
     pub orden: Option<Orden>,
     pub wrapper: Option<PathBuf>,
@@ -68,6 +69,7 @@ fn of_the_reader(user: &impl Fn(&str) -> Option<String>) -> Map<String, Value> {
 pub fn config_of(
     given: &Value,
     dirs: &Dirs,
+    endpoint: &Path,
     real: &Path,
     orden: Option<&Orden>,
     user: &impl Fn(&str) -> Option<String>,
@@ -87,7 +89,8 @@ pub fn config_of(
         server["environment"] = Value::Object(env);
     }
     let mut plugins = config.get("plugin").and_then(Value::as_array).cloned().unwrap_or_default();
-    plugins.push(json!([dirs.plugin().to_string_lossy(), { "server": server }]));
+    let told = json!({ "server": server, "endpoint": endpoint, "known": preset::KNOWN });
+    plugins.push(json!([dirs.plugin().to_string_lossy(), told]));
     config.insert("plugin".into(), Value::Array(plugins));
     Value::Object(config)
 }
@@ -131,7 +134,8 @@ pub fn env_of(
     let mut env = vec![
         (
             CONFIG_VAR.to_owned(),
-            config_of(&launch.config, dirs, real, launch.orden.as_ref(), &user).to_string(),
+            config_of(&launch.config, dirs, &launch.endpoint, real, launch.orden.as_ref(), &user)
+                .to_string(),
         ),
         (PASSWORD_VAR.to_owned(), password.to_owned()),
         (USERNAME_VAR.to_owned(), USERNAME.to_owned()),
@@ -160,6 +164,7 @@ mod tests {
             binary: PathBuf::from("/opt/opencode"),
             dirs: Dirs { root: PathBuf::from("/data/opencode") },
             config: json!({ "enabled_providers": ["anthropic"], "share": "manual", "autoupdate": true }),
+            endpoint: PathBuf::from("/config/automation.json"),
             auth: Some(json!({ "anthropic": { "type": "api", "key": "sk-1" } })),
             orden: None,
             wrapper: None,
@@ -216,12 +221,12 @@ mod tests {
         assert!(named(&bare, AUTH_VAR).is_none());
         let dirs = launch().dirs;
         let real = Path::new("/bin/zsh");
-        let said = config_of(&json!("nonsense"), &dirs, real, None, &user);
+        let said = config_of(&json!("nonsense"), &dirs, Path::new("/e"), real, None, &user);
         assert_eq!(said["shell"], dirs.shell(real).to_string_lossy().as_ref());
         let servers = json!({ "orden": { "type": "remote" }, "other": { "type": "remote" } });
         let given = json!({ "plugin": ["theirs"], "mcp": servers });
-        let given = config_of(&given, &dirs, real, None, &user);
-        let ours = json!([dirs.plugin().to_string_lossy(), { "server": servers["orden"] }]);
+        let given = config_of(&given, &dirs, Path::new("/e"), real, None, &user);
+        let ours = json!([dirs.plugin().to_string_lossy(), { "server": servers["orden"], "endpoint": "/e", "known": preset::KNOWN }]);
         assert_eq!(given["plugin"], json!(["theirs", ours]));
         assert!(given.get("mcp").is_none());
     }
@@ -242,7 +247,8 @@ mod tests {
             preset: crate::preset::Preset::Approve,
             spaces: None,
         };
-        let said = config_of(&given, &launch().dirs, Path::new("/bin/sh"), Some(&orden), &user);
+        let (dirs, sh) = (launch().dirs, Path::new("/bin/sh"));
+        let said = config_of(&given, &dirs, Path::new("/e"), sh, Some(&orden), &user);
         let ours = &said["plugin"][0][1]["server"]["environment"];
         assert!(!said.to_string().contains("theirs"));
         let usual = |folder: &str| {
