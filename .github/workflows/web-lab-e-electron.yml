@@ -1,0 +1,90 @@
+name: web-lab-e electron, system decoders
+
+# A stock Electron with its own FFmpeg, with Electron's FFmpeg without the codecs, and on
+# Windows with a library before that one which hands H.264 and AAC to Windows.
+on:
+  push:
+    branches: [web-lab-e]
+    paths:
+      - "lab/shells/electron-system-codecs/**"
+      - ".github/workflows/web-lab-e-electron.yml"
+
+permissions:
+  contents: read
+
+env:
+  ELECTRON: 44.12.2
+  FFMPEG: 2b68d2babae73714846961fb0ee47e3b3d2e39a9 # in that Electron's Chromium
+  GOT: https://github.com/electron/electron/releases/download/v44.12.2
+  SHIM: https://github.com/HonkBoard-App/patent-free-ffmpeg/releases/download/electron-v44.12.2-2/electron-ffmpeg-mf-v44.12.2-win32-x64.zip
+
+jobs:
+  media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - run: bash lab/shells/cef-codecs/media.sh media
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: media, path: media, retention-days: 30 }
+
+  play:
+    needs: media
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: win32-x64, runner: windows-2025, library: ffmpeg.dll }
+          - { target: linux-x64, runner: ubuntu-24.04, library: libffmpeg.so }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, library: libffmpeg.so }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: media, path: lab/shells/cef-codecs/page/media }
+      - name: Get Electron and the libraries
+        run: |
+          curl -fsSLO "$GOT/electron-v$ELECTRON-${{ matrix.target }}.zip"
+          curl -fsSLO "$GOT/ffmpeg-v$ELECTRON-${{ matrix.target }}.zip"
+          curl -fsSL "$GOT/SHASUMS256.txt" | tr -d '*' | grep -E " (electron|ffmpeg)-v$ELECTRON-${{ matrix.target }}\.zip$" | sha256sum -c -
+          7z x -y -oown "electron-v$ELECTRON-${{ matrix.target }}.zip" >/dev/null
+          cp -r own free
+          7z x -y -ofree "ffmpeg-v$ELECTRON-${{ matrix.target }}.zip" >/dev/null
+          if [ "${{ matrix.target }}" = win32-x64 ]; then
+            curl -fsSL -o shim.zip "$SHIM"
+            cp -r own system
+            7z x -y -osystem shim.zip >/dev/null
+          fi
+          ls -l own/${{ matrix.library }} free/${{ matrix.library }} system/*ffmpeg* || true
+      # ffmpeg brings the system's libavcodec; the sysctl lets Electron's sandbox work.
+      - name: Put the shim before the library
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg patchelf xvfb libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libgbm1 libasound2t64 libgtk-3-0t64
+          cp -r free system
+          bash lab/shells/electron-system-codecs/linux/build.sh system "$FFMPEG"
+      - name: Play
+        run: |
+          for one in own free system; do
+            [ -d $one ] || continue
+            if [ "$RUNNER_OS" = Linux ]; then
+              CASE=$one OUT=$PWD/out/$one timeout 90 xvfb-run -a $one/electron lab/shells/electron-system-codecs/main.cjs || echo "$one: exit $?"
+            else
+              CASE=$one OUT=$PWD/out/$one timeout 180 $one/electron.exe lab/shells/electron-system-codecs/main.cjs || echo "$one: exit $?"
+            fi
+          done
+          if [ "${{ matrix.target }}" = linux-x64 ]; then
+            bash lab/shells/electron-system-codecs/linux/distros.sh
+          fi
+          python3 lab/shells/electron-system-codecs/say.py out || python lab/shells/electron-system-codecs/say.py out
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "electron-${{ matrix.target }}", path: out, retention-days: 30 }

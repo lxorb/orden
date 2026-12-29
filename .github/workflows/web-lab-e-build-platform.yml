@@ -1,0 +1,336 @@
+name: web-lab-e CEF for one platform
+
+# Builds the CEF minimal distribution of one platform with the proprietary
+# codecs. Called by web-lab-e-build.yml once per platform.
+#
+# From https://github.com/monorepo-labs/dray-cef, itself from
+# https://github.com/KodeinKoders/BoCEFwPC (MIT, see lab/shells/cef-codecs/build/LICENSE).
+#
+# Chromium takes most of a day to build on a GitHub-hosted runner, and a job may
+# run for six hours. So the build is a chain of jobs: each one builds for about
+# five hours, packs the whole tree (sources, toolchains, the half-built output)
+# into an artifact, and the next one unpacks it and lets ninja carry on where it
+# stopped. The job that finishes checks the codecs, makes the distribution and
+# uploads it as the artifact cef-distrib-<platform>; the jobs after it are
+# skipped. The work itself is in scripts/cef-build.sh.
+#
+# The job that finishes also saves its objects (cef-objects-<platform>-<branch>,
+# kept for 90 days), and the first job of the next build of the platform starts
+# from them: ninja only rebuilds what changed between the two versions.
+#
+# A job that fails (a lost runner, a network error) can be run again alone with
+# "Re-run failed jobs": the tree of the job before it stays until the next one
+# has uploaded its own.
+
+on:
+  workflow_call:
+    inputs:
+      platform: { type: string, required: true }
+      runner: { type: string, required: true }
+      cef_version: { type: string, default: "" }
+      gn_defines: { type: string, default: "" }
+      pgo: { type: boolean, default: true }
+      # Variables of the platforms' scripts, NAME=value separated by spaces
+      # (XCODE_VERSION=26.5), set in every job.
+      variables: { type: string, default: "" }
+      # Instead of checking out, the first job unpacks the build tree
+      # cef-state-<platform>-<resume_part> of the run resume_run, which a failed
+      # job left (the trees are kept for seven days).
+      resume_run: { type: string, default: "" }
+      resume_part: { type: string, default: "" }
+      # Builds everything, without the objects of the previous build.
+      clean: { type: boolean, default: false }
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PLATFORM: ${{ inputs.platform }}
+  CEF_VERSION: ${{ inputs.cef_version }}
+  GN_DEFINES_EXTRA: ${{ inputs.gn_defines }}
+  CEF_PGO: ${{ inputs.pgo }}
+  # A job may run for 360 minutes. The build stops 300 minutes after the job
+  # started, which leaves time to pack and upload the tree.
+  BUILD_UNTIL_MINUTE: "300"
+  # The number of the last build job below. It fails when the build is still
+  # not done; add jobs if that happens.
+  LAST_PART: "08"
+
+jobs:
+  build-01:
+    name: Check out and build 01
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env:
+      PART: "01"
+      PREVIOUS: ""
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - &clock
+        name: Note when the job started
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - &variables
+        name: Set the variables asked for
+        if: inputs.variables != ''
+        env:
+          VARIABLES: ${{ inputs.variables }}
+        run: |
+          for variable in $VARIABLES; do
+            if [[ ! "$variable" =~ ^[A-Z_][A-Z0-9_]*=[^[:space:]]*$ ]]; then
+              echo "::error::Not NAME=value: $variable"
+              exit 1
+            fi
+            echo "$variable" >> "$GITHUB_ENV"
+          done
+
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # For automate-git.py and depot_tools: the image's default Python can be
+      # newer than they support.
+      - &python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+
+      - &config
+        name: Print what is built
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh print-config
+
+      - &prepare
+        name: Prepare the runner (toolchain, disk space)
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh prepare
+
+      - name: Look for the objects of the previous build
+        id: objects
+        if: inputs.resume_run == '' && !inputs.clean
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh find-objects
+
+      # A failure here only costs build time: fetch builds everything when the
+      # objects are not there.
+      - name: Download them
+        if: steps.objects.outputs.run != ''
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ steps.objects.outputs.name }}
+          path: ${{ runner.temp }}/cef-objects
+          run-id: ${{ steps.objects.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Check out CEF and Chromium, patch and configure
+        if: inputs.resume_run == ''
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh fetch
+
+      - name: Download the build tree to carry on from
+        if: inputs.resume_run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cef-state-${{ inputs.platform }}-${{ inputs.resume_part }}
+          path: ${{ runner.temp }}/cef-state
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+
+      - name: Unpack it
+        if: inputs.resume_run != ''
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh restore
+
+      - &build
+        name: Build
+        id: build
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh build
+
+      - &check-codecs
+        name: Check the codecs
+        if: steps.build.outputs.status == 'finished'
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh check-codecs
+
+      - &distrib
+        name: Make the minimal distribution
+        if: steps.build.outputs.status == 'finished'
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh distrib
+
+      - &upload-distrib
+        name: Upload the distribution
+        if: steps.build.outputs.status == 'finished'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cef-distrib-${{ inputs.platform }}
+          path: ${{ runner.temp }}/cef-distrib/
+          if-no-files-found: error
+          retention-days: 30
+
+      # The objects of the build, for the next one to start from. Last, as save-objects
+      # deletes the output directory as it packs it; a failure costs the next
+      # build its time, not this one its distribution.
+      - &save-objects
+        name: Pack the objects for the next build
+        id: save-objects
+        if: steps.build.outputs.status == 'finished'
+        continue-on-error: true
+        # It starts a few minutes after the build stopped at the latest (minute
+        # 300): the job ends by minute 345 or so.
+        timeout-minutes: 30
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh save-objects
+
+      - &upload-objects
+        name: Upload the objects
+        id: upload-objects
+        if: steps.save-objects.outputs.saved == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.save-objects.outputs.name }}
+          path: ${{ runner.temp }}/cef-objects/
+          # Already compressed with zstd.
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 90
+
+      - &drop-objects
+        name: Delete the objects of the previous builds
+        if: steps.upload-objects.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh drop-objects
+
+      - &save
+        name: Pack the build tree for the next job
+        if: steps.build.outputs.status == 'running'
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh save
+
+      - &upload-state
+        name: Upload the build tree
+        if: steps.build.outputs.status == 'running'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cef-state-${{ inputs.platform }}-${{ env.PART }}
+          path: ${{ runner.temp }}/cef-state/
+          # Already compressed with zstd.
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
+
+      - &drop-previous
+        name: Delete the build tree of the job before
+        if: steps.build.outputs.status == 'running' && env.PREVIOUS != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh drop-artifacts "cef-state-$PLATFORM-$PREVIOUS"
+
+      - &out-of-jobs
+        name: Give up when no job is left
+        if: steps.build.outputs.status == 'running' && env.PART == env.LAST_PART
+        run: |
+          echo "::error::Not done after $LAST_PART jobs. Add build jobs to this workflow; the tree is in the artifact cef-state-$PLATFORM-$PART."
+          exit 1
+
+  build-02:
+    name: Build 02
+    needs: build-01
+    if: needs.build-01.outputs.status == 'running'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env:
+      PART: "02"
+      PREVIOUS: "01"
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps: &resume
+      - *clock
+      - *variables
+      - *checkout
+      - *python
+      - *config
+      - *prepare
+      - name: Download the build tree of the job before
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cef-state-${{ inputs.platform }}-${{ env.PREVIOUS }}
+          path: ${{ runner.temp }}/cef-state
+      - name: Unpack it
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh restore
+      - *build
+      - *check-codecs
+      - *distrib
+      - *upload-distrib
+      - *save-objects
+      - *upload-objects
+      - *drop-objects
+      - *save
+      - *upload-state
+      - *drop-previous
+      - *out-of-jobs
+
+  # The same as build-02, each one after the one before.
+
+  build-03:
+    name: Build 03
+    needs: build-02
+    if: needs.build-02.outputs.status == 'running'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env: { PART: "03", PREVIOUS: "02" }
+    outputs: { status: "${{ steps.build.outputs.status }}" }
+    steps: *resume
+
+  build-04:
+    name: Build 04
+    needs: build-03
+    if: needs.build-03.outputs.status == 'running'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env: { PART: "04", PREVIOUS: "03" }
+    outputs: { status: "${{ steps.build.outputs.status }}" }
+    steps: *resume
+
+  build-05:
+    name: Build 05
+    needs: build-04
+    if: needs.build-04.outputs.status == 'running'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env: { PART: "05", PREVIOUS: "04" }
+    outputs: { status: "${{ steps.build.outputs.status }}" }
+    steps: *resume
+
+  build-06:
+    name: Build 06
+    needs: build-05
+    if: needs.build-05.outputs.status == 'running'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env: { PART: "06", PREVIOUS: "05" }
+    outputs: { status: "${{ steps.build.outputs.status }}" }
+    steps: *resume
+
+  build-07:
+    name: Build 07
+    needs: build-06
+    if: needs.build-06.outputs.status == 'running'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env: { PART: "07", PREVIOUS: "06" }
+    outputs: { status: "${{ steps.build.outputs.status }}" }
+    steps: *resume
+
+  build-08:
+    name: Build 08
+    needs: build-07
+    if: needs.build-07.outputs.status == 'running'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env: { PART: "08", PREVIOUS: "07" }
+    outputs: { status: "${{ steps.build.outputs.status }}" }
+    steps: *resume
