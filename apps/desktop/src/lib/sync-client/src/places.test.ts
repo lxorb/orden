@@ -10,8 +10,8 @@ const row = (id: string, kind: string, parent: string | null, name: string, loca
 type EntryRow = ReturnType<typeof row>
 const looks =
   (disk: MemoryDisk, root = '/r') =>
-  (one: EntryRow) =>
-    disk.look(`${root}/${one.local_path}`)
+  (one: EntryRow | string) =>
+    disk.look(`${root}/${typeof one === 'string' ? one : one.local_path}`)
 describe('a folder renamed while a note was moved into it', () => {
   test.each(['the note first', 'the folder first'])(
     'goes to its new name whole, with the note in it, listed %s',
@@ -363,8 +363,10 @@ test.each([
       join: (a: string, b: string) => `${a}/${b}`,
     } as never)
     for (const one of thought) space.emptied.add(one)
+    space.keeping.going.set(`${thought.at(-1)}/n.md`, 'hash')
     await settle(space, { keeps: () => false, judged: looks(disk), forget: () => undefined })
     expect([folder.local_path, [...disk.folders], [...space.emptied]]).toEqual(['A', ['/r', '/r/A'], []])
+    expect(space.keeping.going.size).toBe(0)
   },
 )
 test.each([true, false])(

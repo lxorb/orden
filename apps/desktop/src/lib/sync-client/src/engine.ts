@@ -28,7 +28,7 @@ import { holdsDocument } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
 import { claimed, restNoLonger, waitsForBytes, waitsForRight } from './files'
 import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
-import { away, awayUnder, type LettingGo, stillGoing, trim, used } from './keeping'
+import { away, awayUnder, goes, type LettingGo, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
 import { hiddenPath, nameOf, norm, type Saved, type SpaceState } from './places'
 import { handing, pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
@@ -904,7 +904,7 @@ export class Engine implements AskedEngine {
     return this.heldAt(path) === entry
   }
   private async met({ space, path }: Placed, full: string, folder: boolean, settled: boolean): Promise<boolean> {
-    if (space.leavesOut(path)) return true
+    if (space.leavesOut(path) || (folder && space.emptied.has(path))) return true
     if (space.heldAt(path)) return false
     if (!this.core.firsts.has(space.id)) return true
     const awaited = space.wantedAt(path).flatMap((id) => space.entries.get(id) ?? [])
@@ -916,7 +916,7 @@ export class Engine implements AskedEngine {
     const document = !folder && holdsDocument(kindOfName(path))
     if (!folder && (isPictureCopy(path) || (!document && !this.core.world.blobs))) return true
     const words = document ? await wordsToKeep(space.disk, full) : (await space.disk.lies(full)) && {}
-    if (!words || (words.text !== undefined && (await stillGoing(this.core, space, path, words.text)))) return true
+    if (!words || (await goes(this.core, space, path))) return true
     const free = () => !this.core.hands.size && !space.changing(path) && !space.heldAt(path) && !space.unjudged(path)
     const held = { same: true }
     const id = await this.make(full, folder, words.text, undefined, (ready) => {

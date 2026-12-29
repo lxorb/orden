@@ -9,7 +9,7 @@ import { UNREAD } from './world'
 
 export interface Settling {
   keeps: (id: string) => boolean
-  judged: (entry: EntryRow) => Promise<Read | null>
+  judged: (entry: EntryRow | string) => Promise<Read | null>
   forget: (id: string) => void
   busy?: (id: string) => boolean
 }
@@ -18,17 +18,10 @@ const ownHidden = (path: string) => path.split(/[\\/]/).some((name) => hiddenNam
 const madeByAnother = (entry: EntryRow) => entry.kind === 'url' && entry.deleted && entry.name === entry.id
 const told = new WeakMap<EntryRow, string>()
 
-const emptiedIn = (space: SpaceState, folder: string) =>
-  [...space.emptied].filter((path) => space.key(`${path}/`).startsWith(space.key(`${folder}/`)))
-
 export function carry(space: SpaceState, from: string, to: string, moved: Set<EntryRow>, entry?: EntryRow) {
   const rows = new Set([...(entry && entry.kind !== 'folder' ? [] : space.inside(from)), ...(entry ? [entry] : [])])
   space.carries([...rows], from, to)
   for (const one of rows) moved.add(one)
-  for (const path of emptiedIn(space, from)) {
-    space.emptied.delete(path)
-    space.emptied.add(`${to}${path.slice(from.length)}`)
-  }
 }
 export async function settle(space: SpaceState, how: Settling): Promise<EntryRow[]> {
   const { disk, entries } = space
@@ -73,7 +66,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   }
   const goneWithAll = (path: string) => {
     for (const one of space.inside(path)) gone(one)
-    for (const one of emptiedIn(space, path)) space.emptied.delete(one)
+    space.strays(path)
   }
   const adoptsAny = async () => {
     const missing = new Map<string, string>()
@@ -133,6 +126,12 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       if (space.heldAt(path)) space.emptied.delete(path)
       else folderAt(path)
     }
+    for (const path of space.keeping.going.keys()) {
+      const row = space.knownAt(path)
+      if (row && (row.local_path || busy(row.id))) continue
+      layout.lies(`?${key(path)}`, { in: folderAt(folderOf(path)), name: nameOf(path), folder: false })
+      layout.wants(`?${key(path)}`, 'bin')
+    }
     for (const [id, one] of strangers) if (one.in === null || on.has(one.in)) layout.lies(id, one)
     const shown = space.shown().entries
     for (const entry of entries.values()) {
@@ -158,9 +157,10 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   }
   const tries = async (step: Step, entry: EntryRow | undefined, from: string, to: string) => {
     const [path, into] = [space.full(from), space.full(to)]
-    const folder = entry?.kind === 'folder' || !entry
-    const was = step.do !== 'bin' || folder ? null : madeByAnother(entry) ? UNREAD : await how.judged(entry)
-    if (step.do === 'bin' && !folder && (!was || how.keeps(entry.id))) return 'not read, or not sent yet'
+    const folder = layout.on.get(step.id)?.folder ?? true
+    const was =
+      step.do !== 'bin' || folder ? null : entry && madeByAnother(entry) ? UNREAD : await how.judged(entry ?? from)
+    if (step.do === 'bin' && !folder && (!was || (entry && how.keeps(entry.id)))) return 'not read, or not sent yet'
     if (step.do === 'carry' && layout.wanted.get(step.id) === 'bin' && (await holdsOthers(from)))
       return 'holds files that are not known here'
     const doing = async (hands: RootDisk) => {
@@ -172,7 +172,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       if (step.do === 'bin') {
         if (entry) gone(entry)
         else layout.lies(step.id)
-        space.emptied.delete(from)
+        space.strays(from)
       } else {
         if (step.do === 'carry') carry(space, from, to, moved, entry)
         else if (entry) adopts(entry, to)
@@ -230,7 +230,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     }
   }
   paths = space.paths()
-  if (!space.emptied.size && [...entries.values()].every(isHome)) return []
+  if (!space.emptied.size && !space.keeping.going.size && [...entries.values()].every(isHome)) return []
   for (;;) {
     if (!asLooked()) {
       looks()

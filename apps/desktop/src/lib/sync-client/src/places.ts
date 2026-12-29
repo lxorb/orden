@@ -368,6 +368,16 @@ export class SpaceState {
     const file = rows.some((one) => one.kind !== 'folder' && one.local_path === from)
     if (!file) this.went.push({ from: this.full(from), to: this.full(to) })
     for (const one of rows) this.put(one, { local_path: `${to}${one.local_path.slice(from.length)}` })
+    this.strays(from, to)
+  }
+  strays(from: string, to?: string): void {
+    const { going } = this.keeping
+    const under = (path: string) => this.key(`${path}/`).startsWith(this.key(`${from}/`))
+    const now = (path: string) => `${to}${path.slice(from.length)}`
+    for (const path of [...this.emptied].filter(under))
+      if (this.emptied.delete(path) && to !== undefined) this.emptied.add(now(path))
+    for (const [path, hash] of [...going].filter(([path]) => under(path)))
+      if (going.delete(path) && to !== undefined) going.set(now(path), hash)
   }
   drop(id: string): void {
     const had = this.rows.get(id)

@@ -253,6 +253,18 @@ test.each<[string, (cut: Awaited<ReturnType<typeof letGoCut>>) => Promise<unknow
     expect(space.keeping.going.size).toBe(0)
   },
 )
+test('a file the browser is letting go of is left to it by a pass (lxorb/orden-issues#3304)', async () => {
+  const { here, disk } = await listedOnly()
+  expect(await here.engine.fetch(PLAN)).toBe(true)
+  await here.engine.pass('sim')
+  const drop = vi.fn(async (path: string) => {
+    await here.engine.pass('sim')
+    expect(disk.files.has(path)).toBe(true)
+    await disk.remove(path)
+  })
+  expect(await here.engine.trim(0, { drop })).toBe(1)
+  expect(drop).toHaveBeenCalledOnce()
+})
 test('words nobody told of at the place of a file still to be let go are not dropped with it (lxorb/orden-issues#3068)', async () => {
   const { disk, engine } = await letGoCut()
   await disk.typed(PLAN, 'new words')

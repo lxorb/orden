@@ -39,7 +39,7 @@ import { fileOfUpdates, holdsDocument, shapeOf, unixLines } from './kinds'
 import { deleted, dropUnmade, makes, queue, type Ready, readied, unstackedNames } from './create'
 import { wordsThere } from './early'
 import { hiddenPath, opIn, type Outboxed, type Queued, type SpaceState } from './places'
-import { keptHere, listedOnly } from './keeping'
+import { goes, keptHere, listedOnly } from './keeping'
 import { notWritten, project, projected, setAside, staysHere, trouble } from './project'
 import { madeBy, type OpRecord, withBase } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
@@ -446,6 +446,7 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
       core.isHeld(id) ||
       (sending && core.touched.has(id) && space.entries.get(id)?.deleted === true),
     judged: async (entry) => {
+      if (typeof entry === 'string') return await goes(core, space, entry)
       const heard = sending && entry.deleted
       const same = heard && !holdsDocument(entry.kind) ? await still(core, space, entry, entry.written_hash) : 'large'
       if (same !== 'large') return same

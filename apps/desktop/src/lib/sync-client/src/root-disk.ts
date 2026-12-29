@@ -16,7 +16,7 @@ import {
 import type { Blobs } from './files'
 import { folderOf } from './places'
 import type { EntryRow } from './store'
-import { ChangedSince, type Disk, type FileKind, type InList, type Kept, type World } from './world'
+import { type Disk, type FileKind, type InList, type Kept, type World } from './world'
 
 export const LEFT: Read = { kind: 'unread' }
 export type Bare = Pick<World, 'disk' | 'blobs' | 'list' | 'drives' | 'rootIdentity' | 'left' | 'unshownIn'>
@@ -32,7 +32,7 @@ interface Place {
   known: RootId | null
   now: RootId | null
 }
-export type Looks = Omit<RootDisk, 'write' | 'writeBytes' | 'move' | 'remove' | 'removeCopy' | 'mkdir'>
+export type Looks = Omit<RootDisk, 'write' | 'writeBytes' | 'move' | 'remove' | 'mkdir'>
 export class RootDisk implements Required<Omit<Disk, 'keep' | 'exists' | 'goneFrom'>> {
   constructor(
     private readonly bare: Bare,
@@ -183,12 +183,6 @@ export class RootDisk implements Required<Omit<Disk, 'keep' | 'exists' | 'goneFr
   }
   remove(path: string, was: Read): Promise<void> {
     return this.does([path], () => this.bare.disk.remove(path, was))
-  }
-  removeCopy(path: string, was: Read, of: string): Promise<void> {
-    return this.does([path, of], async () => {
-      if (!(await this.there(of)) || (await this.folder(of))) throw new ChangedSince(of)
-      await this.bare.disk.remove(path, was)
-    })
   }
   rmdir(folder: string): Promise<void> {
     return this.does([folder], () => this.bare.disk.rmdir(folder))

@@ -1,4 +1,4 @@
-import type { Read } from '@orden/contracts'
+import { contentsOf, type Read } from '@orden/contracts'
 import type { Core } from './core'
 import { holdsDocument, unixLines } from './kinds'
 import type { SpaceState } from './places'
@@ -71,7 +71,6 @@ export async function trim(core: Core, budget: number, how: LettingGo): Promise<
   let total = 0
   for (const space of core.spaces.values()) {
     if (!space.keepsFew) continue
-    await finishGoing(core, space, how)
     for (const entry of space.entries.values()) {
       const here = core.hasDoc(entry.id) && entry.local_path
       if (!FEW.has(entry.kind) || !(here || core.binned.has(entry.id))) continue
@@ -102,7 +101,7 @@ async function letGo(core: Core, space: SpaceState, entry: EntryRow, how: Lettin
   }
   const full = space.full(entry.local_path)
   const run = (turn: Writes) => lettingGo(core, space, entry, how, full, turn)
-  return how.turn ? await how.turn(full, run) : await run(atOnce)
+  return space.placing([entry.id], () => (how.turn ? how.turn(full, run) : run(atOnce)))
 }
 async function lettingGo(
   core: Core,
@@ -136,24 +135,26 @@ async function lettingGo(
     const numbers = core.numbers.get(entry.id)
     core.forget(entry.id)
     core.wanted(space.id).set(entry.id, { docSeq: numbers?.pulled ?? 0, epoch: core.epochs.get(entry.id) ?? 1 })
-    if (text !== null) space.keeping.going.set(entry.local_path, entry.written_hash ?? '')
+    const path = entry.local_path
+    if (text !== null) space.keeping.going.set(path, entry.written_hash ?? '')
     space.keeping.used.delete(entry.id)
     space.put(entry, { local_path: '', written_hash: null })
     await core.commit()
-    await finishGoing(core, space, how)
+    const was = await goes(core, space, path)
+    if (was) await how.drop(full, was)
+    space.keeping.going.delete(path)
+    await core.commit()
     return true
   })
 }
-export async function stillGoing(core: Core, space: SpaceState, path: string, text: string): Promise<boolean> {
-  const hash = space.keeping.going.get(path)
-  return !!hash && (await core.world.digest(unixLines(text))) === hash
-}
-async function finishGoing(core: Core, space: SpaceState, how: LettingGo) {
-  for (const path of [...space.keeping.going.keys()]) {
-    const seen = await space.disk.look(space.full(path))
-    if (seen.kind === 'unread') continue
-    if (seen.kind === 'text' && (await stillGoing(core, space, path, seen.text))) await how.drop(space.full(path), seen)
-    space.keeping.going.delete(path)
-  }
-  await core.commit()
+export async function goes(core: Core, space: SpaceState, path: string): Promise<Read | null> {
+  const { going } = space.keeping
+  const hash = going.get(path)
+  if (hash === undefined) return null
+  const seen = await space.disk.look(space.full(path))
+  const digest = (words: string) => core.world.digest(words)
+  if (hash === (await contentsOf(seen, digest))) return seen
+  if (seen.kind === 'text' && hash === (await digest(unixLines(seen.text)))) return seen
+  if (seen.kind !== 'unread') going.delete(path)
+  return null
 }

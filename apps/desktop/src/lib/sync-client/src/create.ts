@@ -1,4 +1,3 @@
-import { contentsOf } from '@orden/contracts'
 import { folderBeside, isOwnFile as carriedOwn } from '@orden/sync-core'
 import { freeName, freePath, unstacked } from '@orden/markdown/paths'
 import { fileMade } from './files'
@@ -36,13 +35,6 @@ export function deleted(
   heard = seen,
 ): void {
   core.queue(space, { t: 'op', op: { op: core.nextId('o'), t: 'delete', id, seen } }, heard)
-}
-async function leftBehind(space: SpaceState, folder: string) {
-  const { disk } = space
-  for (let at = folder; at && !space.heldAt(at); at = folderOf(at)) {
-    if ((await disk.holds(space.full(at)))?.length !== 0) return
-    await disk.rmdir(space.full(at)).catch(() => undefined)
-  }
 }
 function queueFolder(
   core: Core,
@@ -320,16 +312,13 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
   if (!went || !(await space.disk.here())) return false
   const { id, paths: was, hashes } = went
   const top = space.entries.get(id)
-  if (!top) return false
-  if (heldByAnother(space, path, top)) return false
+  if (!top || heldByAnother(space, path, top)) return false
   const back: { entry: EntryRow; at: string }[] = []
   const from = was.get(id)
   if (from !== undefined) {
     for (const [one, at] of was) {
       const entry = space.entries.get(one)
-      if (entry) {
-        back.push({ entry, at: `${path}${at.slice(from.length)}` })
-      }
+      if (entry) back.push({ entry, at: `${path}${at.slice(from.length)}` })
     }
     back.sort((a, b) => a.at.split(SEP).length - b.at.split(SEP).length)
   } else if (here(top)) {
@@ -345,78 +334,35 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     }
     walk(top, path, 0)
   }
-  const queueBack = ({ id }: EntryRow) => queue(core, space, { t: 'restore', id })
-  const full = (at: string) => space.full(at)
-  const copies: { entry: EntryRow; at: string }[] = []
-  const takenUp = async ({ entry, at }: { entry: EntryRow; at: string }): Promise<'done' | 'nowhere' | 'fold'> => {
-    if (here(entry)) {
-      if (!space.heldAt(at)) copies.push({ entry, at })
-      queueBack(entry)
-      return 'done'
-    }
-    if (!(await space.disk.lies(full(at)))) return 'nowhere'
-    const kept = holdsDocument(entry.kind) ? await wordsToKeep(space.disk, full(at)) : {}
-    const found = unixLines(kept?.text ?? '')
-    const digest = await core.world.digest(found)
-    const never = entry.seq === null && !space.makes(entry.id)
-    if (never && kept === null) return 'done'
-    const text = kept?.text
-    const anew = never && !(core.binned.has(entry.id) && text !== undefined)
-    const what = { path: at, folder: entry.kind === 'folder', id: entry.id, kind: entry.kind as EntryKind }
-    const ready = anew ? await readied(core, space, text === undefined ? what : { ...what, text }) : null
-    if (heldByAnother(space, at, entry)) return 'nowhere'
-    if (anew) {
-      if (ready) makes(core, space, ready)
-      return 'done'
-    }
-    const unmade = space.makes(entry.id, true)
-    const shape = unmade && !core.hasDoc(entry.id) && !core.binned.has(entry.id) ? shapeOf(entry.kind) : null
-    const asLeft = core.binned.has(entry.id) && (hashes.get(entry.id) ?? entry.written_hash) === entry.written_hash
-    if (asLeft || !holdsDocument(entry.kind)) space.put(entry, { local_path: at })
-    else if (text === undefined) space.put(entry, { local_path: at, written_hash: UNPROVEN })
-    else wroteNow(core, space, entry, found, digest, at)
-    if (entry.kind === 'file') core.touched.add(entry.id)
-    const folded = unmade && unsent(space, entry.id)
-    if (folded) itself(space, entry.id, nameOf(at))
-    const deleting = space.ops().some(({ op }) => op.t === 'delete')
-    if (never) {
-      space.put(entry, { parent: folderFor(core, space, folderOf(at)), name: nameOf(at) })
-      queue(core, space, creating(entry))
-    } else if (!folded || deleting || space.shown().entries.get(entry.id)?.deleted !== false) queueBack(entry)
-    if (shape) {
-      worded(core, space, entry, shape, found, digest)
-      return 'done'
-    }
-    return 'fold'
-  }
   const above = space.heldAt(folderOf(path))
   const still = [...(above ? [above.id] : []), ...back.map(({ entry }) => entry.id)]
   const folds = await space.placing(still, async () => {
+    const found = new Map<EntryRow, Ready | null | undefined>()
+    const stands = new Set<EntryRow>()
+    for (const { entry, at } of back) {
+      const own = space.full(entry.local_path)
+      if (here(entry) && (await space.disk.lies(own)) && !(await space.disk.folder(own))) stands.add(entry)
+      found.set(entry, await lying(core, space, entry, at))
+    }
+    const free = (entry: EntryRow, at: string) => found.get(entry) !== undefined && !heldByAnother(space, at, entry)
+    if (!here(top) && !free(top, path)) return null
     const taken: EntryRow[] = []
-    for (const one of back) {
-      const took = await takenUp(one)
-      if (took === 'nowhere' && one.entry === top) return null
-      if (took === 'fold' && holdsDocument(one.entry.kind)) taken.push(one.entry)
-    }
-    for (const { entry, at } of copies) {
-      const folder = entry.kind === 'folder'
-      const seen = folder ? null : await space.disk.look(full(at))
-      const text = seen?.kind === 'text' && holdsDocument(entry.kind) ? unixLines(seen.text) : undefined
-      const digest = (words: string) => core.world.digest(words)
-      const hash = text === undefined ? seen && (await contentsOf(seen, digest)) : await digest(text)
-      if (seen && hash && hash === hashes.get(entry.id)) {
-        await space
-          .changes(entry.id, { t: 'remove', from: at }, async (disk) => {
-            if (!space.heldAt(at)) await disk.removeCopy(full(at), seen, full(entry.local_path))
-          })
-          .catch(() => undefined)
-      } else if (hash) {
-        const what = { path: at, folder: false, kind: entry.kind as EntryKind }
-        const ready = await readied(core, space, text === undefined ? what : { ...what, text })
-        if (ready && !space.heldAt(at)) makes(core, space, ready)
+    for (const { entry, at } of back) {
+      const ready = free(entry, at) ? found.get(entry) : undefined
+      if (!here(entry)) {
+        if (ready !== undefined && takenUp(core, space, entry, at, ready, hashes.get(entry.id))) taken.push(entry)
+        continue
       }
-      await leftBehind(space, folder ? at : folderOf(at))
+      queue(core, space, { t: 'restore', id: entry.id })
+      if (!ready || space.heldAt(at)) continue
+      const hash = ready.bytes?.written_hash ?? ready.digest
+      if (entry.kind === 'folder') space.emptied.add(at)
+      else if (stands.has(entry) && hash === hashes.get(entry.id)) space.keeping.going.set(at, hash)
+      else makes(core, space, ready)
     }
+    for (let up = folderOf(path); up && !space.heldAt(up); up = folderOf(up)) space.emptied.add(up)
+    if (space.gone.delete(key)) space.goneChanged()
+    untied(core, space, was.keys())
     return taken
   })
   if (!folds) return false
@@ -424,9 +370,52 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     if (await core.doc(entry.id)) await foldedOut(core, space, entry)
     else core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
   }
-  if (space.gone.delete(key)) space.goneChanged()
-  untied(core, space, was.keys())
   return true
+}
+async function lying(core: Core, space: SpaceState, entry: EntryRow, path: string): Promise<Ready | null | undefined> {
+  const [full, kind] = [space.full(path), entry.kind as EntryKind]
+  const kept = holdsDocument(kind) ? await wordsToKeep(space.disk, full) : (await space.disk.lies(full)) && {}
+  if (!kept) return undefined
+  if (kind === 'file' && entry.seq !== null && !here(entry)) return null
+  return await readied(core, space, {
+    path,
+    folder: kind === 'folder',
+    kind,
+    ...(here(entry) ? {} : { id: entry.id }),
+    ...(kept.text === undefined ? {} : { text: kept.text }),
+  })
+}
+function takenUp(
+  core: Core,
+  space: SpaceState,
+  entry: EntryRow,
+  at: string,
+  ready: Ready | null,
+  left = entry.written_hash,
+): boolean {
+  const { id } = entry
+  const document = holdsDocument(entry.kind)
+  const never = entry.seq === null && !space.makes(id)
+  if (never && !(core.binned.has(id) && ready?.what.text !== undefined)) {
+    if (ready) makes(core, space, ready)
+    return false
+  }
+  if (left === entry.written_hash) space.put(entry, { local_path: at })
+  else if (ready?.digest === left) wroteNow(core, space, entry, ready.text, left, at)
+  else space.put(entry, { local_path: at, written_hash: UNPROVEN })
+  if (entry.kind === 'file') core.touched.add(id)
+  const unmade = space.makes(id, true)
+  const shape = unmade && !core.hasDoc(id) ? shapeOf(entry.kind) : null
+  const folded = unmade && unsent(space, id)
+  if (folded) itself(space, id, nameOf(at))
+  const deleting = space.ops().some(({ op }) => op.t === 'delete')
+  if (never) {
+    space.put(entry, { parent: folderFor(core, space, folderOf(at)), name: nameOf(at) })
+    queue(core, space, creating(entry))
+  } else if (!folded || deleting || space.shown().entries.get(id)?.deleted !== false)
+    queue(core, space, { t: 'restore', id })
+  if (shape && ready) worded(core, space, entry, shape, ready.text, ready.digest)
+  return document && !shape
 }
 const naming = ({ op, sent }: Queued) => !sent && 'name' in op
 export function unstackedNames(core: Core, space: SpaceState): void {

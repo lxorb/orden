@@ -473,24 +473,16 @@ describe('a browser that keeps only the words it uses', () => {
     await writing
     expect(browser.disk.files.get(at)).toBe(later)
   })
-  test('a let-go cut short drops the rest of the row at the next trim', async () => {
+  test('a let-go cut short drops the rest of the row at the next pass', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const browser = await fresh(account, 'b')
     await browser.engine.pass(SPACE)
     await browser.engine.fetch(`${ROOT}/Plan.md`)
-    let cut = true
-    const how = {
-      drop: (path: string) => {
-        if (cut) return Promise.reject(new Error('the tab closed'))
-        browser.disk.files.delete(path)
-        return Promise.resolve()
-      },
-    }
+    const how = { drop: () => Promise.reject(new Error('the tab closed')) }
     await expect(browser.engine.trim(0, how)).rejects.toThrow('the tab closed')
     expect(browser.disk.files.has(`${ROOT}/Plan.md`)).toBe(true)
     expect(browser.engine.awayFiles().map((one) => one.path)).toContain(`${ROOT}/Plan.md`)
-    cut = false
-    await browser.engine.trim(0, how)
+    await browser.engine.pass(SPACE)
     expect(browser.disk.files.has(`${ROOT}/Plan.md`)).toBe(false)
     expect(await browser.engine.fetch(`${ROOT}/Plan.md`)).toBe(true)
     expect(browser.disk.files.get(`${ROOT}/Plan.md`)).toBe(SEEDED[0]?.text)
