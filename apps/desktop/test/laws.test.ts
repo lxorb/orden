@@ -266,6 +266,12 @@ const ONLY_IN: Law[] = [
     only: ['lib/platform/src/reload.ts', 'lib/ui-kit/src/reloading.svelte.ts', 'lib/updates/src/updater.ts', 'main.ts'],
   },
   {
+    law: 'a write that may answer that it was refused is asked for only where that answer is read',
+    pattern:
+      /(?<!(?:tookOr|mustTake|landedAt)\((?:[^()]*, )?await )\b(?:invoke|crate|send)(?:<[^()]*>)?\(\s*'(?:write_note|write_bytes|delete_note|trash_item)'/,
+    wrong: ["await crate('trash_item', { path, kind })", "invoke('delete_note', one).catch(() => undefined)"],
+  },
+  {
     law: 'bytes cross to the crate raw, never as base64 or an array of numbers',
     pattern:
       /\(\s*'[a-z][a-z0-9_]*'\s*,\s*\{[^{}]*(?:\bbase64\s*[:,}]|toBase64\(|\[\.\.\.\s*(?:new Uint8Array|bytes\b)|Array\.from\(\s*(?:new Uint8Array|bytes\b))/,

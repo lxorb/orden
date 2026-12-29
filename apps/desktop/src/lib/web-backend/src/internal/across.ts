@@ -7,6 +7,7 @@ import {
   mustRead,
   nameOf,
   normalise,
+  quietly,
   refusedOnDisk,
   samePath,
   withinSpace,
@@ -26,6 +27,11 @@ interface Side {
   empty(rest: string): Promise<unknown>
   bring(coming: readonly Coming[]): Promise<void>
 }
+interface Brought {
+  path: string
+  was: ReturnType<typeof overOwn>
+}
+const undone = async (one: Brought) => tookOr(await crate('delete_note', one))
 function keptSide({ mount: { folder }, inside, web }: At): Side {
   const at = (rest: string) => `${web}${rest}`
   return {
@@ -71,7 +77,7 @@ function diskSide(path: string): Side {
       if (refused) throw refused
       const folder = !coming[0]?.take
       const top = folder ? joinPath(folderOf(path), `.${crypto.randomUUID()}.orden.tmp`) : path
-      const mine: { path: string; was: ReturnType<typeof overOwn> }[] = []
+      const mine: Brought[] = []
       try {
         for (const { rest, take } of folder ? coming : [...coming].reverse()) {
           const one = under(top, rest)
@@ -91,7 +97,7 @@ function diskSide(path: string): Side {
         if (folder) await crate('rename_note', { from: top, to: path })
       } catch (error) {
         if (folder) await crate('delete_folder', { path: top }).catch(() => undefined)
-        else for (const one of mine) await crate('delete_note', one).catch(() => undefined)
+        else for (const one of mine) await undone(one).catch(quietly)
         throw error
       }
     },

@@ -172,7 +172,7 @@ describe('a new space', () => {
     async function binnedInUse() {
       await made('Plans')
       const was = await working('Plans')
-      disk.put(`${was}/Old.md`, 'one')
+      disk.fill(was, { 'Old.md': 'one', 'In/Kept.md': 'kept', '.DS_Store': 'x', 'In/.DS_Store': 'x' })
       const refused = failing((command, path) => command === 'trash_item' && path === was)
       const binned = await disk.during(refused, () =>
         call<{ id: string }>('trash_item', { path: kept('Plans'), kind: 'space' }),
@@ -188,9 +188,9 @@ describe('a new space', () => {
       expect([disk.has(was), disk.has(now), disk.inside('/spaces/.orden/.work.gone')]).toEqual([false, true, {}])
       expect(disk.trash.map(({ name }) => name)).toEqual(['Plans'])
     })
-    test('goes to Recently deleted with what was written into it since', async () => {
+    test.each(['New.md', '.git'])('goes to Recently deleted with a %s written into it since', async (name) => {
       const { was } = await binnedInUse()
-      disk.put(`${was}/New.md`, 'two')
+      disk.put(`${was}/${name}`, 'two')
       await clearOwed()
       expect([disk.has(was), disk.trash.map(({ name }) => name)]).toEqual([false, ['Plans', was.split('/').pop()]])
     })
@@ -199,7 +199,7 @@ describe('a new space', () => {
       await call('restore_trash', { id: binned.id })
       await clearOwed()
       expect([await working('Plans'), disk.has(was)]).toEqual([was, true])
-      expect(await keeps('Plans')).toEqual({ 'Old.md': 'one' })
+      expect(await keeps('Plans')).toEqual({ In: null, 'In/Kept.md': 'kept', 'Old.md': 'one' })
     })
   })
   test('goes on in the working folder an earlier version named after it, and in no other of its name', async () => {

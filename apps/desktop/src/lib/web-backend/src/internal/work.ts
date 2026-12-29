@@ -1,4 +1,5 @@
 import { diskPath, endedWith, ordenPath } from '@orden/markdown/disk-names'
+import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { numbered } from '@orden/markdown/paths'
 import { ASIDE, ChangedSince, contentsOf, outOfSight, type Read, sameFile, wasOf } from '@orden/contracts'
 import {
@@ -567,6 +568,17 @@ export async function ownWork(folder: InternalFolder, at = folder.name): Promise
   const id = await folder.identity()
   if (!id) throw new Error(`${folder.name} has no identity to name its working folder by`)
   return joinPath(joinPath(folderOf(at), WORK), endedWith(nameOf(at), `-${id.slice(0, 8)}`))
+}
+export async function withLitter(working: string, held: Listing): Promise<Listing> {
+  const folders = ['', ...Object.keys(held).filter((one) => one.endsWith('/'))]
+  const litter = folders.map(async (above) => {
+    const files = await crate('unshown_in', { path: above ? joinPath(working, above.slice(0, -1)) : working }).catch(
+      () => [],
+    )
+    const left = files.filter(({ name }) => name !== '.git' && isHousekeeping(name))
+    return left.map(({ name, mtime }) => [above + name, mtime] as const)
+  })
+  return { ...held, ...Object.fromEntries((await Promise.all(litter)).flat()) }
 }
 async function workOf(folder: InternalFolder): Promise<string> {
   const own = await ownWork(folder)

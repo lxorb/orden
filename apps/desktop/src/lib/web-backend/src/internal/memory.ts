@@ -1,6 +1,6 @@
 import { unmarked } from '../web/reads'
 import { shaped } from '../web/store'
-import { nameOf, utf8Of as words } from '../../../platform/src/api'
+import { nameOf, saysTook, utf8Of as words } from '../../../platform/src/api'
 import { parentsOf } from './difference'
 import type { At, InternalBytes, InternalFolder, InternalWorld, Piece, Stood } from './folder'
 import { stoodOf } from './log'
@@ -149,7 +149,12 @@ export class MemoryCrate {
   constructor(private readonly root: string) {}
   readonly invoke = async (command: string, args: Args = {}): Promise<unknown> => {
     this.calls.push({ command, args })
-    return this.answer(command, ((await this.before?.(command, args)) as Args | undefined) ?? args)
+    try {
+      return this.answer(command, ((await this.before?.(command, args)) as Args | undefined) ?? args)
+    } catch (error) {
+      if (!saysTook(command)) throw error
+      return { took: null, now: this.now(String(args.path)), why: (error as Error).message }
+    }
   }
   async during<T>(before: NonNullable<MemoryCrate['before']>, run: () => Promise<T>): Promise<T> {
     this.before = before
@@ -300,6 +305,10 @@ export class MemoryCrate {
         ;(args.listing as { onmessage: (said: unknown) => void }).onmessage({ listed, done: true })
         break
       }
+      case 'unshown_in':
+        return this.children(path)
+          .filter((one) => this.files.has(one) && nameOf(one).startsWith('.'))
+          .map((one) => ({ name: nameOf(one), size: 0, mtime: this.changed(one), hidden: true }))
       case 'path_taken':
       case 'file_there':
         return this.has(path)

@@ -1,7 +1,8 @@
-import { type Entry, mustTake, type Took } from '@orden/contracts'
+import type { Entry, Took } from '@orden/contracts'
 import { freeName as freeWhole } from '@orden/markdown/paths'
 import { invoke as crate } from '../../../crate/src/api'
 import {
+  binned,
   folderOf,
   isRecord,
   joinPath,
@@ -190,7 +191,7 @@ export async function removeKept(root: string, listing?: Listing): Promise<Took<
   const { gone, working, held } = await handedOver(mount, async (working) => {
     const held = working ? await carriedFrom(mount.folder, working) : {}
     if (!listing || !(await mount.folder.holdsOnly(listing)))
-      return { gone: mustTake<unknown>(path, await crate('trash_item', { path, kind: 'space' })), working, held }
+      return { gone: await binned(crate, path, { kind: 'space' }), working, held }
     await crate('delete_folder', { path })
     return { gone: { took: true, now: { kind: 'gone' } } as const, working, held }
   })
@@ -204,7 +205,9 @@ async function clearWorking(path: string, held: Listing): Promise<void> {
   const said = (error: unknown) => log('warn', `the working folder ${path} was not deleted: ${String(error)}`)
   await keepOwn(crate, owing, JSON.stringify(held)).catch(said)
   try {
-    if (await crate('path_taken', { path })) await crate('trash_item', { path, kind: 'space', held })
+    const { withLitter } = await work()
+    if (await crate('path_taken', { path }))
+      await binned(crate, path, { kind: 'space', held: await withLitter(path, held) })
     await crate('delete_own', { path: owing })
   } catch (error) {
     said(error)

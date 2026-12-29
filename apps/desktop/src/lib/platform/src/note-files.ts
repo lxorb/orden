@@ -94,6 +94,8 @@ export async function writeBytesOver(send: Invoke, path: string, bytes: Uint8Arr
 export const keepOwn = (send: Invoke, path: string, words: string): Promise<unknown> =>
   send('write_own', { path, bytes: new TextEncoder().encode(words) })
 export const deletedOver = (send: Invoke, path: string, was: Was) => over(send, 'delete_note', { path }, was)
+export const binned = (send: Invoke, path: string, how: How<'trash_item'>) =>
+  over(send, 'trash_item', { path, ...how }, undefined)
 export async function writeArrivedOver(path: string, content: string, was: Was, how: NoteHow = {}): Promise<Read> {
   if (was === 'none') await folderFor(invokeArriving, path, { arrived: true })
   return noteOver(invokeArriving, path, content, was, { ...how, arrived: true })
