@@ -24,6 +24,7 @@ jobs:
         include:
           - { platform: linux64, runner: ubuntu-24.04 }
           - { platform: windows64, runner: windows-2025 }
+          - { platform: windowsarm64, runner: windows-2025 }
     uses: ./.github/workflows/web-lab-e-build-platform.yml
     with:
       platform: ${{ matrix.platform }}
