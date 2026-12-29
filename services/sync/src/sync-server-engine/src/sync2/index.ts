@@ -5,10 +5,8 @@ import {
   type App,
   cursorIn,
   KEPT_FROM_TOKENS,
-  laterOf,
   NO_SUCH_NOTE,
   OUT_OF_SPACE,
-  pokeSpace,
   programKeptFrom,
   ROOM_AWAY,
   TOO_MANY_CHANGES,
@@ -44,9 +42,6 @@ v2Spaces.post('/:space/ops', atLeast('read', 'space'), async (context) => {
   const who = context.get('who')
   const asker = who.kind === 'user' ? who.user.id : null
   const done = await applyOps(context.env, space, asker, device, request.ops, whoIs(who))
-  if (done.changed) {
-    await pokeSpace(context.env, laterOf(context), space.id, done.cursor, device)
-  }
   return answer(context, { results: done.value.map(heldNamed), cursor: done.cursor })
 })
 function heldNamed(result: OpResult): OpResult {
@@ -58,7 +53,7 @@ v2Spaces.get('/:space/feed', atLeast('read', 'space'), async (context) => {
     return context.json({ error: KEPT_FROM_TOKENS }, 403)
   }
   await preparedSpace(context.env, space)
-  if (space.role === 'owner') await mendedSpace(context.env, space, laterOf(context))
+  if (space.role === 'owner') await mendedSpace(context.env, space)
   const page = await feedPage(context.env, space.id, cursorIn(context.req.query('since')), whoIs(context.get('who')))
   return answer(context, { ...page, device: await deviceOf(context) })
 })

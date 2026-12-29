@@ -45,7 +45,6 @@ import {
   OPEN_HEADER,
   openAnswer,
   picturesOf,
-  pokeSpace,
   sha256,
   steadyEnv,
   WRITTEN_HEADER,
@@ -225,7 +224,7 @@ export class NoteRoom implements DurableObject {
     private readonly ctx: DurableObjectState,
     env: Env,
   ) {
-    this.env = steadyEnv(env)
+    this.env = steadyEnv(env, ctx)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(BEAT, BEAT_ANSWER))
     this.state = new RoomState(ctx.storage)
     this.awareness = new Awareness(this.state.doc)
@@ -496,12 +495,11 @@ export class NoteRoom implements DurableObject {
     }
     held.lines = linesOf(file)
     await this.keepDocument(held)
-    const { seq, changes } = await toldAgain(this.env, row)
+    const { changes } = await toldAgain(this.env, row)
     if (!changes) return
     held.version = row.version + 1
     held.hash = row.hash
     await this.ctx.storage.put('note', held)
-    await pokeSpace(this.env, this.ctx, held.spaceId, seq)
   }
   private async alone(work: () => Promise<void>): Promise<void> {
     const ended = await this.ctx.blockConcurrencyWhile(() => Promise.allSettled([work()]))
@@ -694,8 +692,7 @@ export class NoteRoom implements DurableObject {
       return false
     }
     if (crossing || (await sha256(settled)) !== held.hash) {
-      const back = document && !!file.deleted
-      if (back) {
+      if (document && file.deleted) {
         const by = this.settling || null
         await revive(this.env, held.spaceId, this.settlingDevice, held.noteId, by, this.state.changedAt)
         file = await kept()
@@ -730,9 +727,6 @@ export class NoteRoom implements DurableObject {
       await this.writersHeard(writers)
       held.version = saved.version
       held.hash = saved.hash
-      if (document && saved !== file) {
-        await pokeSpace(this.env, this.ctx, held.spaceId, saved.seq, back ? undefined : this.settlingDevice)
-      }
     } else if (!document) return file.hash === held.hash
     if (document) await this.keepDocument(held)
     else await this.ctx.storage.put('note', held)

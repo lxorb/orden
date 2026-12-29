@@ -6,7 +6,6 @@ import {
   now,
   picturesOf,
   picturesOfVersion,
-  pokeNow,
   under,
   versionKey,
 } from '../../sync-server/src/api'
@@ -337,8 +336,6 @@ async function freedAssets(env: Env, userId: string, hash: string): Promise<bool
     .all<{ id: string; space_id: string }>()
   for (const one of results) {
     await deleteById(env, one.space_id, ASSETS_FREED, one.id)
-    const row = await env.DB.prepare('select seq from notes where id = ?').bind(one.id).first<{ seq: number }>()
-    if (row) await pokeNow(env, one.space_id, row.seq, ASSETS_FREED)
   }
   return results.length > 0
 }

@@ -369,13 +369,13 @@ const SELDOM: readonly Job[] = [
   fillFronts,
 ]
 function scheduled(event: ScheduledEvent, given: Env, context: ExecutionContext) {
-  const env = steadyEnv(given)
+  const env = steadyEnv(given, context)
   const at = Date.now()
   for (const job of event.cron === EVERY_MINUTE ? MINUTELY : SELDOM) context.waitUntil(job(env, at))
 }
 function serve(request: Request, env: Env, context?: ExecutionContext) {
   if (isMachineHost(new URL(request.url).hostname, machineDomain(env))) return fetch(request)
-  return app.fetch(request, steadyEnv(env), context)
+  return app.fetch(request, steadyEnv(env, context), context)
 }
 export default { fetch: serve, scheduled }
 export { NoteRoom } from './sync-server-engine/src/api'

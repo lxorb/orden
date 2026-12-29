@@ -7,7 +7,7 @@ export class AppRelay implements DurableObject {
     private readonly ctx: DurableObjectState,
     env: Env,
   ) {
-    this.env = steadyEnv(env)
+    this.env = steadyEnv(env, ctx)
   }
   fetch(): Response {
     return new Response('applications are not hosted here any more', { status: 404 })

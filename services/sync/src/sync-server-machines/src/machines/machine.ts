@@ -177,7 +177,7 @@ export class Machine implements DurableObject {
     env: Env,
     host?: MachineHost,
   ) {
-    this.env = steadyEnv(env)
+    this.env = steadyEnv(env, ctx)
     this.host = host ?? hostOf(ctx, this.env)
     this.lock = new SocketLock<Viewer>({
       ctx,

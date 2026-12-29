@@ -7,7 +7,6 @@ import { sought } from '@orden/markdown/words'
 import type { ItemMeta } from '@orden/sync-core'
 import {
   byteLength,
-  pokeNow,
   fits,
   isObject,
   PROTECTED,
@@ -359,12 +358,10 @@ export async function putNote(
     if (saved === null) return `${path} could not be written just now. Try again.`
     if (saved === MOVED) return MOVED
     if (saved === UNREADABLE) return notACanvas(path)
-    if ((saved.epoch ?? 0) < 1) await pokeNow(env, space.id, saved.seq, device)
     return { path: saved.path }
   }
   try {
     const made = await addNote(env, space.id, path, untitled(path, content), maker ?? '', device, meta, maker)
-    await pokeNow(env, space.id, made.seq, device)
     return { path: made.path }
   } catch (error) {
     if (await wordsNoteAt(env, space.id, path)) return MOVED

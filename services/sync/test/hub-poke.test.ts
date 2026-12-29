@@ -3,13 +3,6 @@ import { pokeSpace } from '../src/sync-server/src/hub/poke'
 import { pastGuest, type TestEnv, testEnv } from './harness'
 import { type Computer, computer, connect, type Hubs, hubs } from './hub-fakes'
 
-function later(): { waitUntil(work: Promise<unknown>): void; done(): Promise<unknown[]> } {
-  const pending: Promise<unknown>[] = []
-  return {
-    waitUntil: (work) => pending.push(work),
-    done: () => Promise.all(pending),
-  }
-}
 describe('a poke', () => {
   let env: TestEnv
   let running: Hubs
@@ -48,9 +41,7 @@ describe('a poke', () => {
       who: 'guest-1',
       guest: true,
     })
-    const work = later()
-    await expect(pokeSpace(env, work, space, 7, laptop.id)).resolves.toBeUndefined()
-    await work.done()
+    await expect(pokeSpace(env, space, 7, laptop.id)).resolves.toBeUndefined()
     const poke = { t: 'poke', space, seq: 7 }
     expect(desktop.socket.take()).toEqual([poke])
     expect(member.socket.take()).toEqual([poke])
@@ -66,24 +57,18 @@ describe('a poke', () => {
          values (?, 'guest-2', '', 'read', 1)`,
       )
       .run(space)
-    const work = later()
-    await pokeSpace(env, work, space, 1)
-    await work.done()
+    await pokeSpace(env, space, 1)
     expect(running.asked.map((one) => one.id)).not.toContain('guest-2')
     expect(laptop.socket.take()).toEqual([{ t: 'poke', space, seq: 1 }])
   })
   test('reaches no guest of the whole space, who has to sign in first (lxorb/orden-issues#1973)', async () => {
     const guest = await pastGuest(env, space)
-    const work = later()
-    await pokeSpace(env, work, space, 1)
-    await work.done()
+    await pokeSpace(env, space, 1)
     expect(running.asked.map((one) => one.id)).not.toContain(guest.id)
   })
   test('is one request per account, with nothing stored to make it', async () => {
     const before = new Map(running.of(laptop.user).state.kept)
-    const work = later()
-    await pokeSpace(env, work, space, 3, laptop.id)
-    await work.done()
+    await pokeSpace(env, space, 3, laptop.id)
     expect(running.asked.filter((one) => one.ask === 'poke').map((one) => one.id)).toEqual([laptop.user])
     expect(running.of(laptop.user).state.kept).toEqual(before)
   })
@@ -97,15 +82,12 @@ describe('a poke', () => {
     env.DB.prepare = () => {
       throw new Error('the database is unwell')
     }
-    const work = later()
-    await expect(pokeSpace(env, work, space, 1)).resolves.toBeUndefined()
-    await expect(work.done()).resolves.toBeDefined()
+    await expect(pokeSpace(env, space, 1)).resolves.toBeUndefined()
     quiet.mockRestore()
   })
   test('is nothing at all where there are no hubs', async () => {
     delete env.HUB
-    const work = later()
-    await pokeSpace(env, work, space, 1)
-    expect(await work.done()).toEqual([])
+    await pokeSpace(env, space, 1)
+    expect(running.asked).toEqual([])
   })
 })

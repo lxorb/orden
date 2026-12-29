@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { wholeText } from '@orden/contracts'
 import { vi } from 'vitest'
 import app from '../src'
@@ -243,7 +245,7 @@ export interface CallOptions {
   token?: string
   host?: string
   cf?: Record<string, unknown>
-  later?: Promise<unknown>[]
+  settles?: true
 }
 export interface Answer<T> {
   status: number
@@ -251,6 +253,16 @@ export interface Answer<T> {
   text: string
   headers: Headers
   shut: Shut | null
+}
+export function sources(): { name: string; text: string }[] {
+  const root = fileURLToPath(new URL('../src/', import.meta.url))
+  const under = (folder: string): string[] =>
+    readdirSync(root + folder).flatMap((name) =>
+      statSync(root + folder + name).isDirectory() ? under(`${folder}${name}/`) : [folder + name],
+    )
+  return under('')
+    .filter((name) => name.endsWith('.ts') && !name.includes('/test/'))
+    .map((name) => ({ name, text: readFileSync(root + name, 'utf8') }))
 }
 export async function stored(env: Env, hash: string): Promise<number> {
   return (await env.NOTES.head(`blobs/${hash}`)) ? 200 : 404
@@ -265,9 +277,11 @@ export async function call<T = Reply>(env: Env, path: string, options: CallOptio
   const body = options.raw ?? (options.body === undefined ? null : JSON.stringify(options.body))
   const request = new Request(`https://${host}${path}`, { method, headers, body })
   if (options.cf) Object.defineProperty(request, 'cf', { value: options.cf })
-  const { later } = options
-  const context = later && ({ waitUntil: (work: Promise<unknown>) => later.push(work) } as unknown as ExecutionContext)
+  const later: Promise<unknown>[] = []
+  const context =
+    options.settles && ({ waitUntil: (work: Promise<unknown>) => later.push(work) } as unknown as ExecutionContext)
   const response = await app.fetch(request, env, context)
+  for (const work of later) await work
   const text = await response.text()
   let json: unknown = null
   try {

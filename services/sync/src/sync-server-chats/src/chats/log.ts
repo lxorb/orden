@@ -143,7 +143,7 @@ export class ChatLog implements DurableObject {
     private readonly ctx: DurableObjectState,
     env: Env,
   ) {
-    this.env = steadyEnv(env)
+    this.env = steadyEnv(env, ctx)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(BEAT, BEAT_ANSWER))
     if (this.started()) this.sql.exec(SCHEMA)
     this.attendance = new Attendance({

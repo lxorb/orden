@@ -5,6 +5,7 @@ export interface Env {
   NOTES_HOME?: string
   ROOMS?: DurableObjectNamespace
   HUB?: DurableObjectNamespace
+  LATER?: Pick<ExecutionContext, 'waitUntil'>
   CHATS?: DurableObjectNamespace
   APPS?: DurableObjectNamespace
   TURN_KEY_ID?: string

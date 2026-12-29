@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { app } from '../src/index'
 import { told, UNTOLD } from '../src/sync-server-engine/src/api'
-import { call, type CallOptions, type Reply, type TestEnv, testEnv, type TrashView } from './harness'
+import { claimGuest, type User } from '../src/sync-server/src/api'
+import { call, type CallOptions, type Reply, sources, type TestEnv, testEnv, type TrashView } from './harness'
 import { type Computer, computer, type Hubs, hubs } from './hub-fakes'
 
 const APART = 5_000
@@ -15,6 +16,13 @@ test('every route that writes is told of, or stands in the one list that says wh
   expect(silent.map((one) => one.name).filter((name) => !said.includes(name))).toEqual([])
   expect(said.filter((name) => !writes.some((one) => one.name === name))).toEqual([])
   expect(new Set(said).size).toBe(said.length)
+})
+test('a row takes its place in the feed only where everybody is told of it', () => {
+  const places = sources().flatMap(({ name, text }) => {
+    const taken = text.match(/\btakeSeq\((?!env: )|(into|update) space_cursor\b/g)
+    return taken ? [`${name.split('/').slice(2).join('/')} ${String(taken.length)}`] : []
+  })
+  expect(places.sort()).toEqual(['guests.ts 1', 'notes.ts 2', 'spaces/first.ts 1', 'sync2/tree.ts 2', 'trash.ts 2'])
 })
 describe('a change of a space or of the list of them', () => {
   let env: TestEnv
@@ -61,17 +69,8 @@ describe('a change of a space or of the list of them', () => {
     await passes(APART)
     heard()
   }
-  const writes = async <T = Reply>(path: string, options: CallOptions, by = laptop) => {
-    const later: Promise<unknown>[] = []
-    const answer = await call<T>(env, path, {
-      token: by.token,
-      headers: { 'x-orden-device-id': by.id },
-      later,
-      ...options,
-    })
-    await Promise.all(later)
-    return answer
-  }
+  const writes = <T = Reply>(path: string, options: CallOptions, by = laptop) =>
+    call<T>(env, path, { token: by.token, headers: { 'x-orden-device-id': by.id }, settles: true, ...options })
   const all = () => [`desktop ${space} 0`, `member ${space} 0`]
   test('reaches everybody who is in the space, and not the device that made it', async () => {
     for (const [method, path, body] of [
@@ -123,13 +122,31 @@ describe('a change of a space or of the list of them', () => {
   test('a note brought back reaches everybody who is in its space', async () => {
     const made = await writes(`/v1/spaces/${space}/notes`, { method: 'POST', body: { path: 'a.md', content: 'a' } })
     const { id } = made.json.note
+    const itsPlace = () => {
+      const { seq } = env.db.prepare('select seq from notes where id = ?').get(id) as { seq: number }
+      return ['desktop', 'member'].map((name) => `${name} ${space} ${seq}`)
+    }
+    await rested()
     await writes(`/v1/notes/${id}`, { method: 'DELETE' })
+    expect(heard()).toEqual(itsPlace())
     await rested()
     expect((await call<TrashView>(env, '/v1/trash', { token: laptop.token })).json.notes.map((one) => one.id)).toEqual([
       id,
     ])
     expect((await writes(`/v1/trash/notes/${id}/restore`, { method: 'POST' })).status).toBe(200)
-    expect(heard()).toEqual(all())
+    expect(heard()).toEqual(itsPlace())
+  })
+  test('that a guest’s notes are an account’s now reaches everybody who is in the space', async () => {
+    env.db.prepare(`insert into guests (id, name, created_at) values ('g1', 'Owl', 1)`).run()
+    env.db
+      .prepare(
+        `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)
+         values (?, 'g1', '', 'write', 1, 1)`,
+      )
+      .run(space)
+    env.db.prepare(`update notes set made_by = 'g1' where space_id = ?`).run(space)
+    await claimGuest(env, 'g1', env.db.prepare('select * from users where id = ?').get(stranger.user) as User)
+    expect(heard()).toEqual(['laptop', 'desktop', 'member', 'stranger'].map((name) => `${name} ${space} 0`))
   })
   test('made ten times in a row is told twice: at once, and once more for the rest', async () => {
     for (let at = 0; at < 10; at += 1) {

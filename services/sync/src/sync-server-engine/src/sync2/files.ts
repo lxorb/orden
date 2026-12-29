@@ -9,7 +9,6 @@ import {
   fitsSql,
   hexOf,
   isHash,
-  laterOf,
   NO_SUCH_SPACE,
   NOT_A_HASH,
   type Note,
@@ -18,7 +17,6 @@ import {
   OUT_OF_SPACE,
   putOwed,
   type Reached,
-  pokeSpace,
   sha256,
   type Variables,
   whoIs,
@@ -225,6 +223,7 @@ v2Files.put('/:space/:id', atLeast('write', 'space'), async (context) => {
   const { seq, changes } = await atNextSeq(
     context.env,
     space.id,
+    device,
     context.env.DB.prepare(
       `update notes set hash = ?2, size = ?3, seq = ${TAKEN_SEQ}, doc_seq = ${TAKEN_SEQ},
                         doc_by = ?4, updated_by = ?4, version = version + 1, updated_at = ?5,
@@ -238,6 +237,5 @@ v2Files.put('/:space/:id', atLeast('write', 'space'), async (context) => {
       moved: { hash: current?.hash ?? '', size: current?.size ?? 0, at: current?.updated_at ?? 0 },
     })
   }
-  await pokeSpace(context.env, laterOf(context), space.id, seq, device)
   return context.json({ ok: true, seq })
 })

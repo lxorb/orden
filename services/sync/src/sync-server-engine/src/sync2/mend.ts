@@ -3,12 +3,10 @@ import { nameKey, metaFromText, type Op } from '@orden/sync-core'
 import {
   type Env,
   keepVersionNow,
-  laterOf,
   newId,
   type Note,
   now,
   objectIn,
-  pokeSpace,
   protectLikewise,
   type Reached,
   sha256,
@@ -54,7 +52,6 @@ function nameFrom(name: string): string {
   const extension = dot > 0 ? name.slice(dot) : ''
   return `${uncounted(stem)}${extension}`
 }
-type Later = ReturnType<typeof laterOf>
 type Row = Omit<Item, 'folder'> & { folder: number }
 async function liveItems(env: Env, spaceId: string): Promise<Item[]> {
   const notes = await env.DB.prepare(
@@ -226,7 +223,7 @@ class Mender {
     if (Object.keys(patch).length) this.op({ t: 'meta', id: keep.id, meta: patch })
   }
 }
-async function mendSpace(env: Env, space: Reached, later: Later): Promise<Mending | null> {
+async function mendSpace(env: Env, space: Reached): Promise<Mending | null> {
   const items = await liveItems(env, space.id)
   const places = new Places(items)
   const copies = copiesIn(places, await madeInBatches(env, space.id))
@@ -263,21 +260,18 @@ async function mendSpace(env: Env, space: Reached, later: Later): Promise<Mendin
     return mender.done
   }
   const owner = { ...space, role: 'owner' as const, manages: true }
-  const done = await applyOps(env, owner, space.user_id, MENDER, mender.ops)
-  if (done.changed) {
-    await pokeSpace(env, later, space.id, done.cursor, MENDER)
-  }
+  await applyOps(env, owner, space.user_id, MENDER, mender.ops)
   await env.NOTES.put(`${backup}.done.json`, JSON.stringify(mender.done))
   return mender.done
 }
-export async function mendedSpace(env: Env, space: Reached, later: Later): Promise<void> {
+export async function mendedSpace(env: Env, space: Reached): Promise<void> {
   if (space.mended_at) return
   const claimed = await env.DB.prepare('update spaces set mended_at = ? where id = ? and mended_at is null')
     .bind(now(), space.id)
     .run()
   if (!claimed.meta.changes) return
   try {
-    const done = await mendSpace(env, space, later)
+    const done = await mendSpace(env, space)
     if (done) {
       console.warn(
         `mend ${space.id}: ${String(done.pairs.length)} pairs merged, ${String(done.moved.length)} moved, ${String(done.versions)} kept as versions, ${String(done.protected)} protected`,

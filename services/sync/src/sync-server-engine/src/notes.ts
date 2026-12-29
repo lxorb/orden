@@ -11,8 +11,6 @@ import {
   keepPictures,
   NAMES_REV,
   picturesOf,
-  pokeNow,
-  laterOf,
   madeByAnother,
   makerOf,
   newId,
@@ -89,6 +87,7 @@ export function takeSeq(env: Env, spaceId: string): D1PreparedStatement {
 export async function atNextSeq(
   env: Env,
   spaceId: string,
+  device: string | null | undefined,
   write: D1PreparedStatement,
   after: readonly D1PreparedStatement[] = [],
 ): Promise<{ seq: number; changes: number }> {
@@ -99,7 +98,9 @@ export async function atNextSeq(
     ...after,
   ])
   const seq = (taken?.results[0] as { seq?: number } | undefined)?.seq ?? 1
-  return { seq, changes: written?.meta.changes ?? 0 }
+  const changes = written?.meta.changes ?? 0
+  if (changes) await pokeSpace(env, spaceId, seq, device ?? undefined)
+  return { seq, changes }
 }
 export async function noteMade(
   env: Env,
@@ -160,7 +161,7 @@ export async function addNote(
     .first<{ prepared_at: number | null }>()
   if (space?.prepared_at) return await placeNote(env, spaceId, path, content, by, device, meta, maker, vouch)
   const { note, insert, version } = await noteMade(env, spaceId, path, content, by, meta, maker)
-  const made = await storedFirst(env, note.hash, content, () => atNextSeq(env, spaceId, insert, [version]))
+  const made = await storedFirst(env, note.hash, content, () => atNextSeq(env, spaceId, device, insert, [version]))
   if (made) note.seq = made.seq
   await keepBeside(env, note, content, { vouches: vouch, writers: maker ? [maker] : [] })
   return note
@@ -304,7 +305,7 @@ export async function saveNote(
   )
   const written = await storedFirst(env, updated.hash, content, async () => {
     const version = versionOf(env, updated, content, by, versionDevice(saving))
-    const done = await atNextSeq(env, note.space_id, update, [version])
+    const done = await atNextSeq(env, note.space_id, device, update, [version])
     return done.changes ? done : null
   })
   if (!written) return null
@@ -321,7 +322,7 @@ export async function toldAgain(env: Env, note: Note): Promise<{ seq: number; ch
                       ${PLACED_ON_WORDS}
       where id = ?2 and version = ?3 and epoch = ?4`,
   ).bind(note.space_id, note.id, note.version, note.epoch ?? 0)
-  return await atNextSeq(env, note.space_id, update)
+  return await atNextSeq(env, note.space_id, undefined, update)
 }
 export function presentNote(note: Note) {
   return {
@@ -397,7 +398,6 @@ export async function noteInto(
     if (!won || (await madeByAnother(env, won, who))) throw error
     return there(won)
   }
-  await pokeSpace(env, laterOf(context), space.id, note.seq, device)
   return { made: true, note }
 }
 async function alreadyThere(context: Context<{ Bindings: Env; Variables: Variables }>, note: Note): Promise<Response> {
@@ -553,7 +553,6 @@ notes.put('/notes/:id', async (context) => {
     await moveByPath(context.env, note.space_id, device, note.id, path, whoIs(context.get('who')))
     saved = (await noteById(context.env, note.id)) ?? saved
   }
-  await pokeSpace(context.env, laterOf(context), note.space_id, saved.seq, device)
   return context.json({ note: presentNote(saved) })
 })
 async function conflict(context: Context<{ Bindings: Env; Variables: Variables }>, noteId: string): Promise<Response> {
@@ -575,9 +574,7 @@ notes.delete('/notes/:id', async (context) => {
     return context.json({ error: 'this note was shared with you, not its folder' }, 403)
   }
   const { note } = found
-  const device = await deviceOf(context)
-  await deleteById(context.env, note.space_id, device, note.id)
-  await pokeSpace(context.env, laterOf(context), note.space_id, note.seq, device)
+  await deleteById(context.env, note.space_id, await deviceOf(context), note.id)
   return context.json({ ok: true })
 })
 export function noteById(env: Env, id: string): Promise<Note | null> {
@@ -658,8 +655,6 @@ export async function keepAssets(
     .all<{ id: string }>()
   for (const one of results) {
     await revive(env, note.space_id, undefined, one.id, null).catch(() => undefined)
-    const row = await env.DB.prepare('select seq from notes where id = ?').bind(one.id).first<{ seq: number }>()
-    if (row) await pokeNow(env, note.space_id, row.seq).catch(() => undefined)
   }
   return true
 }

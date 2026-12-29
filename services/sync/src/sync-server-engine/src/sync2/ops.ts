@@ -253,7 +253,7 @@ export async function revive(
   await changeTree(
     env,
     spaceId,
-    device,
+    undefined,
     async (tree) => {
       const entry = tree.entry(id)
       if (!entry?.deleted) return

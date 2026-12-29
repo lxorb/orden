@@ -164,7 +164,7 @@ describe('a room holding a note on sync v2', () => {
     expect(row(id).deleted).toBe(0)
     expect(await body(id)).toBe('one\nkept\n')
     const pokes = running.asked.filter((one) => one.ask === 'changed')
-    expect(pokes.map((one) => one.headers.get('x-orden-from'))).toEqual([''])
+    expect(pokes.map((one) => one.headers.get('x-orden-from'))).toEqual(['', expect.stringMatching(/^session:/)])
   })
   test('comes back only for words another device wrote after the delete, in every order of words, delete and settle, and keeps every word (lxorb/orden-issues#2519)', async () => {
     const phone = await signIn(env, 'rooms@example.com')
@@ -326,7 +326,7 @@ describe('an epoch starting', () => {
     Y.applyUpdateV2(merged, await snapshotOf(id))
     expect(merged.getText(TEXT).toJSON()).toBe('one\nunsettled\n')
   })
-  async function startedOver(saved: string): Promise<{ words: string; paths: string[] }> {
+  async function startedOver(saved: string) {
     const id = await made('Plan.md', 'one\n')
     const { room, state } = rooms.of(id)
     const socket = await join(room, { id, spaceId: space })
@@ -345,14 +345,19 @@ describe('an epoch starting', () => {
     })
     expect(put.status, put.text).toBe(200)
     await prepare()
+    const { HUB, asked } = hubs(env)
+    env.HUB = HUB
     await room.alarm()
     await state.idle()
     await rooms.settle()
     expect(socket.closedWith?.code).toBe(1012)
     const paths = env.db
-      .prepare('select path from notes where space_id = ? and deleted = 0 order by path')
-      .all(space) as { path: string }[]
-    return { words: await body(id), paths: paths.map((one) => one.path) }
+      .prepare('select path, seq from notes where space_id = ? and deleted = 0 order by path')
+      .all(space) as { path: string; seq: number }[]
+    const told = asked.flatMap(({ ask, headers }) =>
+      ask === 'changed' && headers.get('x-orden-from') === '' ? [Number(headers.get('x-orden-seq'))] : [],
+    )
+    return { words: await body(id), paths: paths.map((one) => one.path), copy: paths[0]?.seq, told }
   }
   test('keeps no copy of words the note already holds, which is Orden’s own echo', async () => {
     const after = await startedOver('one\nunsettled\nand more from the same hand\n')
@@ -364,10 +369,11 @@ describe('an epoch starting', () => {
     expect(after.paths).toEqual(['Plan.md'])
     expect(after.words).toBe('one\nunsettled\n')
   })
-  test('keeps the room’s words beside the note where the two really parted', async () => {
+  test('keeps the room’s words beside the note where the two really parted, and tells everybody of the copy', async () => {
     const after = await startedOver('two\n')
     expect(after.paths).toHaveLength(2)
     expect(after.words).toBe('two\n')
+    expect(after.told).toContain(after.copy)
   })
   test.each([
     ['goes on with the history R2 holds', true, 1],

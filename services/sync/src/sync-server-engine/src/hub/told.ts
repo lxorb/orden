@@ -1,6 +1,6 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import { matchedRoutes } from 'hono/route'
-import { type App, askHub, laterOf, note, pokeNow, whoIs } from '../../../sync-server/src/api'
+import { type App, askHub, note, pokeSpace, whoIs } from '../../../sync-server/src/api'
 import { deviceOf } from '../sync2/device'
 
 export const UNTOLD = {
@@ -18,6 +18,8 @@ export const UNTOLD = {
     'PUT /v1/notes/:id',
     'DELETE /v1/notes/:id',
     'POST /v1/shared/:noteId/notes',
+    'POST /v1/trash/notes/:id/restore',
+    'POST /v1/trash/folders/:id/restore',
     'POST /v2/spaces/:space/ops',
     'PUT /v2/files/:space/:id',
     'POST /v2/docs/push',
@@ -139,13 +141,20 @@ export const told: MiddlewareHandler<App> = async (context, next) => {
     telling(context).catch((error: unknown) => note(`told ${method} ${route.path}`, error, null)),
   )
 }
+function laterOf(context: Context): Pick<ExecutionContext, 'waitUntil'> {
+  try {
+    return context.executionCtx
+  } catch {
+    return { waitUntil: (work) => void work }
+  }
+}
 async function telling(context: Context<App>): Promise<void> {
   const { env, var: held } = context
   const who = 'who' in held ? held.who : null
   const from = who ? await deviceOf(context) : ''
   const space = held.changed ?? ('space' in held ? held.space.id : MINE)
   if (space === NOTHING) return
-  if (space !== MINE) await pokeNow(env, space, 0, from)
+  if (space !== MINE) await pokeSpace(env, space, 0, from)
   else if (who) {
     await askHub(env, whoIs(who), 'changed', { 'x-orden-space': MINE, 'x-orden-seq': '0', 'x-orden-from': from })
   }

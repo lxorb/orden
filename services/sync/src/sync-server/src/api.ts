@@ -81,7 +81,7 @@ export {
   passHost,
   siteOrigin,
 } from './hosts'
-export { laterOf, pokeFor, pokeNow, pokeSpace } from './hub/poke'
+export { pokeFor, pokeSpace } from './hub/poke'
 export { askHub, eraseHubs, HUB_AWAY, tellHubs } from './hub/reach'
 export { machineOf, mailCeilings, once, within } from './limits'
 export { deviceName } from './locks/device-name'

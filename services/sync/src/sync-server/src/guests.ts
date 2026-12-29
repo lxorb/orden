@@ -1,5 +1,5 @@
 import { answered, arrived } from './arrived'
-import { askHub } from './hub/reach'
+import { pokeSpace } from './hub/poke'
 import { cleanPersonName, NAME_LIMIT, newId, now, randomToken, sha256 } from './crypto'
 import type { Env, Guest, User } from './types'
 
@@ -122,7 +122,7 @@ export function guestMayReach(method: string, path: string): boolean {
   return OPEN_TO_GUESTS.some((one) => one.method === method && one.path.test(path))
 }
 export async function claimGuest(env: Env, guestId: string, user: User): Promise<void> {
-  const [seated] = await env.DB.batch<{ space_id: string }>([
+  const written = await env.DB.batch<{ space_id: string }>([
     env.DB.prepare(
       `insert into space_members (space_id, email, item, role, joined_at, created_at)
        select g.space_id, ?2, g.item, g.role, ?4, ?4 from guest_members g
@@ -142,7 +142,8 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
     env.DB.prepare(
       `update space_cursor set next = next + mine.many
          from (select space_id, count(*) as many from notes where made_by = ?1 group by space_id) as mine
-        where space_cursor.space_id = mine.space_id`,
+        where space_cursor.space_id = mine.space_id
+       returning space_id`,
     ).bind(guestId),
     env.DB.prepare(
       `update notes set made_by = ?2, seq = mine.seq
@@ -156,9 +157,8 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
     ).bind(guestId, user.id, user.email),
     ...seatsGone(env, 'guest_id = ?1 and (joined_at is not null or declined_at is null)', guestId),
   ])
-  for (const space of new Set(seated?.results.map((one) => one.space_id))) {
-    await askHub(env, user.id, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' })
-  }
+  const spaces = written.flatMap(({ results }) => results.map((one) => one.space_id))
+  for (const space of new Set(spaces)) await pokeSpace(env, space, 0)
 }
 const guestsEnded = (ids: string): [table: string, sql: string][] => [
   [

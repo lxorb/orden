@@ -26,6 +26,7 @@ import {
   now,
   objectIn,
   picturesOfMeta,
+  pokeSpace,
   webNoteIn,
 } from '../../../sync-server/src/api'
 import { type Done, told } from '../activity'
@@ -711,7 +712,9 @@ export async function changeTree<T>(
     try {
       await env.DB.batch(batch)
       if (tree.somethingLeft) await sharedTreeMoved(env, spaceId).catch(() => undefined)
-      return { value, cursor, changed: cursor >= tree.next, tree }
+      const changed = cursor >= tree.next
+      if (changed) await pokeSpace(env, spaceId, cursor, device)
+      return { value, cursor, changed, tree }
     } catch (error) {
       if (reaching && String(error).includes('UNIQUE constraint failed')) {
         reaching = undefined

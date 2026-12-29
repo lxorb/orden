@@ -37,9 +37,8 @@ const note = (id: string, parent: string | null, name: string, pos: string | nul
     .run(id, space, parent, id, name, name, pos)
 const put = async (by: Computer, arranged: object, was?: object) => {
   const body = { arranged, ...(was && { was: { arranged: was } }) }
-  const later: Promise<unknown>[] = []
-  const answer = await call(env, `/v1/spaces/${space}/arranged`, { token: by.token, method: 'PUT', body, later })
-  await Promise.all(later)
+  const path = `/v1/spaces/${space}/arranged`
+  const answer = await call(env, path, { token: by.token, method: 'PUT', body, settles: true })
   expect(answer.status).toBe(200)
   expect(answer.json).toEqual({ arranged })
 }
@@ -75,6 +74,8 @@ describe('the order of a space whose rows have places', () => {
       Work: ['b.md', 'Deep_ one', 'a.md'],
       'Work/Deep_ one': ['in.md'],
     }
+    await call(env, `/v2/spaces/${space}/prepare`, { token: owner.token, method: 'POST' })
+    pokes()
     await put(owner, windows)
     expect(held()).toEqual(rows)
     expect(pokes()).toBe(1)

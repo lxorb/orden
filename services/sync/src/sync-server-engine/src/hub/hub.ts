@@ -44,7 +44,7 @@ export class AccountHub implements DurableObject {
     private readonly ctx: DurableObjectState,
     env: Env,
   ) {
-    this.env = steadyEnv(env)
+    this.env = steadyEnv(env, ctx)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(BEAT, BEAT_ANSWER))
   }
   async fetch({ headers }: Request): Promise<Response> {

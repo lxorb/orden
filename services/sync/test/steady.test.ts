@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { steadyDb, steadyEnv } from '../src/sync-server/src/steady'
-import { call, signIn, testEnv } from './harness'
+import { call, signIn, sources, testEnv } from './harness'
 
 function failing(times: number, said: string) {
   const asked: string[] = []
@@ -94,25 +94,18 @@ describe('the bucket notes and files are kept in', () => {
   })
   test('is refused aloud when NOTES_HOME says eu and no EU bucket is bound, rather than written to the old one', () => {
     const env = testEnv({ NOTES_HOME: 'eu' })
-    const held = steadyEnv(env)
+    const held = steadyEnv(env, undefined)
     expect(() => held.NOTES).toThrow('no NOTES_EU bucket is bound')
     expect(held.DB).toBeDefined()
   })
-  test('every Durable Object and the nightly job read their bucket the same way', async () => {
-    const { readdirSync, readFileSync, statSync } = await import('node:fs')
-    const { fileURLToPath } = await import('node:url')
-    const root = fileURLToPath(new URL('../src/', import.meta.url))
-    const under = (folder: string): string[] =>
-      readdirSync(root + folder).flatMap((name) =>
-        statSync(root + folder + name).isDirectory() ? under(`${folder}${name}/`) : [folder + name],
-      )
-    const files = under('').filter((name) => name.endsWith('.ts') && !name.includes('/test/'))
-    const objects = files.filter((name) => /implements DurableObject\b/.test(readFileSync(root + name, 'utf8')))
+  test('every Durable Object and the nightly job read their bucket the same way', () => {
+    const files = sources()
+    const objects = files.filter(({ text }) => /implements DurableObject\b/.test(text))
     expect(objects.length).toBeGreaterThanOrEqual(5)
-    const bare = objects.filter((name) => !readFileSync(root + name, 'utf8').includes('this.env = steadyEnv(env)'))
-    expect(bare).toEqual([])
-    const index = readFileSync(`${root}index.ts`, 'utf8')
-    expect(index).toContain('const env = steadyEnv(given)')
-    expect(index).toContain('app.fetch(request, steadyEnv(env), context)')
+    const bare = objects.filter(({ text }) => !text.includes('this.env = steadyEnv(env, ctx)'))
+    expect(bare.map((one) => one.name)).toEqual([])
+    const index = files.find((one) => one.name === 'index.ts')?.text
+    expect(index).toContain('const env = steadyEnv(given, context)')
+    expect(index).toContain('app.fetch(request, steadyEnv(env, context), context)')
   })
 })
