@@ -90,7 +90,9 @@ async function staged<T>(stage: string, make: (stage: string) => Promise<T>): Pr
   const freed = await holdWhenFree('orden:import')
   const cleared = (path: string) => invoke('delete_folder', { path })
   try {
-    for (const path of new Set([await spaceStage(), stage])) await cleared(path)
+    const inSpaces = workspace.spaces.filter(({ root }) => canWriteAt(root)).map(({ root }) => joinPath(root, STAGE))
+    for (const path of [await spaceStage(), ...inSpaces]) await cleared(path).catch(quietly)
+    await cleared(stage)
     return await make(stage)
   } finally {
     await cleared(stage).catch(quietly)

@@ -76,9 +76,11 @@ describe('an import', () => {
     expect(await under('/Mine')).toEqual(['/Mine/Old.md'])
     expect(await disk.invoke('list_spaces', {})).toHaveLength(3)
   })
-  test('takes away the half another one left when the app was killed, in the space and beside the spaces', async () => {
-    for (const at of ['', '/Mine']) await put(`${at}/.import.orden.tmp/Left.md`, 'half')
-    expect(await disk.invoke('list_spaces', {})).toHaveLength(1)
+  test('takes away the half another one left when the app was killed, in any space and beside the spaces', async () => {
+    desk.spaces = [MINE, { id: 'other', name: 'Other', root: '/Other' }]
+    await disk.invoke('create_space', { name: 'Other' })
+    for (const at of ['', '/Mine', '/Other']) await put(`${at}/.import.orden.tmp/Left.md`, 'half')
+    expect(await disk.invoke('list_spaces', {})).toHaveLength(2)
     await brought([file('A.md')])
     expect(await under('/')).toEqual(['/Mine/Brain/A.md', '/Mine/Old.md'])
   })

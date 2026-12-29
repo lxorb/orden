@@ -233,6 +233,7 @@
     display: flex;
     align-items: flex-start;
     gap: var(--space-3);
+    max-width: 100%;
     margin: var(--space-6) 0;
   }
   .end {

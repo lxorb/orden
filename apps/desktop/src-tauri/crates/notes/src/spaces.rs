@@ -133,10 +133,15 @@ pub async fn rename_space(app: AppHandle, from: String, name: String) -> Result<
         .await
 }
 pub(crate) fn renamed(base: &Path, from: &str, wanted: &str) -> Result<Space, String> {
-    let source = judged_space(base, from).or_else(|_| paths::judged_half_space(base, from))?;
-    let target = source.with_file_name(wanted);
+    let half = paths::judged_half_space(base, from);
+    let is_half = half.is_ok();
+    let source = judged_space(base, from).or(half)?;
     if !source.is_dir() {
         return Err(format!("{from} is not a space"));
+    }
+    let mut target = source.with_file_name(wanted);
+    if is_half {
+        target = paths::first_spot(&target, false, |one| !there_or_unsure(one));
     }
     if source != target {
         let respelling = respelled(&source, &target, same_entry);

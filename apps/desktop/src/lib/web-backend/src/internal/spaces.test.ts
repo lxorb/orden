@@ -678,6 +678,27 @@ describe('a folder moved in as a kept space', () => {
     expect(await keeps('Notes 2')).toEqual({ ...all, 日本語: null })
     expect(await convertSpace(ws, 's0')).toBe(false)
   })
+  test('leaves its old folder, and an import goes beside that name and beside a space whose folder is missing', async () => {
+    const { addSpace } = await (await import('../../../workspace/src/api')).spaceChanges()
+    const half = '/spaces/.orden/.import.orden.tmp/.import.orden.tmp'
+    disk.fill('/spaces/Vault', { 'A.md': 'a' })
+    disk.put('/spaces/U\u0308bung', null)
+    const { ws } = workspace('Vault')
+    expect(await convertSpace(ws, 's0')).toBe(true)
+    await call('rename_space', { from: kept('Vault'), name: 'Diary' })
+    const heldSpaces = [{ id: 'gone', name: 'Trip', root: kept('Trip') }]
+    const holder = Object.assign(ws, { heldSpaces, showSpace: () => Promise.resolve() }) as never
+    for (const [wanted, given] of [
+      ['Trip', 'Trip 2'],
+      ['Vault', 'Vault 2'],
+      ['\u00dcbung', '\u00dcbung 2'],
+    ] as const) {
+      await call('create_folder', { path: half })
+      await put(`${half}/Plan.md`, 'ship it')
+      expect(await addSpace(holder, wanted, half)).toMatchObject({ name: given, root: kept(given) })
+      expect(await read(`${kept(given)}/Plan.md`)).toBe('ship it')
+    }
+  })
   const spoilt = (spoil: (args: Args) => Args) => {
     let written = 0
     const before = (command: string, args: Args) => (landing(command, args) && ++written > 1 ? spoil(args) : args)

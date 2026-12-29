@@ -663,13 +663,12 @@
     "given": { "home/a.md": "one", ".in.orden.tmp/Deep/d.md": "four", "home/.in.orden.tmp/e.md": "five" },
     "steps": [
       ["list_spaces", {}, [{ "name": "home" }]],
-      ["rename_space", { "from": ".in.orden.tmp", "name": "home" }, { "refused": true }],
       ["rename_space", { "from": "home/.in.orden.tmp", "name": "Vault" }, { "refused": true }],
-      ["rename_space", { "from": ".in.orden.tmp", "name": "Vault" }, { "name": "Vault" }],
-      ["list_spaces", {}, [{ "name": "home" }, { "name": "Vault" }]],
+      ["rename_space", { "from": ".in.orden.tmp", "name": "home" }, { "name": "home 2" }],
+      ["list_spaces", {}, [{ "name": "home" }, { "name": "home 2" }]],
       ["rename_space", { "from": ".in.orden.tmp", "name": "Late" }, { "refused": true }]
     ],
-    "after": { "home/a.md": "one", "home/.in.orden.tmp/e.md": "five", "Vault/Deep/d.md": "four" }
+    "after": { "home/a.md": "one", "home/.in.orden.tmp/e.md": "five", "home 2/Deep/d.md": "four" }
   },
   {
     "name": "a space is made, listed, renamed and deleted by its name, and nothing in or above a space is one",
