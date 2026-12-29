@@ -313,16 +313,14 @@ describe('what another window does at any moment', () => {
         const { files, id, during, engine, lies } = await leading([])
         await seen(engine, id)
         const act = () =>
-          other.holder(
-            () => '/s/Plan.md',
-            (from) => {
-              expect(other.tracked(from)?.id).toBe(id)
-              if (from !== '/s/Plan.md') expect(followed).toHaveBeenCalledWith('/s/Plan.md', from, 'file')
-              return what === 'a rename'
-                ? other.doer({ ...moved, from, to: '/s/Mine.md' }, () => files.move(from, '/s/Mine.md'))
-                : other.doer({ ...removed, path: from }, () => files.remove(from))
-            },
-          )
+          other.holder([() => '/s/Plan.md'], ([from]) => {
+            if (!from) throw new Error('the note is gone')
+            expect(other.tracked(from)?.id).toBe(id)
+            if (from !== '/s/Plan.md') expect(followed).toHaveBeenCalledWith('/s/Plan.md', from, 'file')
+            return what === 'a rename'
+              ? other.doer({ ...moved, from, to: '/s/Mine.md' }, () => files.move(from, '/s/Mine.md'))
+              : other.doer({ ...removed, path: from }, () => files.remove(from))
+          })
         let acting: Promise<void> | undefined
         steps = await during(works['rename from another device'], (now) => {
           if (now === at) acting = act()
@@ -348,14 +346,30 @@ describe('what another window does at any moment', () => {
     locks.busy('orden:window:echo')
     const { engine, files, id, lies } = await leading([])
     await seen(engine, id)
+    await other.holder([() => '/s/Plan.md'], async ([at]) => {
+      await engine.renamed('/s/Plan.md', '/s/Later.md')
+      expect([at, lies(), [...files.files.keys()]]).toEqual(['/s/Plan.md', 'Plan.md', ['/s/Plan.md']])
+    })
+    await vi.waitFor(() => expect([lies(), [...files.files.keys()]]).toEqual(['Later.md', ['/s/Later.md']]))
+  })
+  test('several notes another window acts on at once are all left where they are, for one turn of that window (lxorb/orden-issues#3374)', async () => {
+    locks.busy('orden:window:echo')
+    const { engine, files, id, lies } = await leading(['/s/Other.md'])
+    await seen(engine, id)
+    const lying = () => [...files.files.keys()].sort()
+    const paths = ['/s/Plan.md', '/s/Other.md']
     await other.holder(
-      () => '/s/Plan.md',
-      async (at) => {
+      [...paths, null].map((path) => () => path),
+      async (ats) => {
         await engine.renamed('/s/Plan.md', '/s/Later.md')
-        expect([at, lies(), [...files.files.keys()]]).toEqual(['/s/Plan.md', 'Plan.md', ['/s/Plan.md']])
+        await engine.renamed('/s/Other.md', '/s/Another.md')
+        expect([ats, lies(), lying()]).toEqual([[...paths, null], 'Plan.md', [...paths].sort()])
+        const { held = [], pending = [] } = await navigator.locks.query()
+        const turns = [held, pending].map((all) => all.filter(({ name }) => name?.startsWith('orden:changing:a:')))
+        expect(turns.map((all) => all.length)).toEqual([1, 1])
       },
     )
-    await vi.waitFor(() => expect([lies(), [...files.files.keys()]]).toEqual(['Later.md', ['/s/Later.md']]))
+    await vi.waitFor(() => expect(lying()).toEqual(['/s/Another.md', '/s/Later.md']))
   })
   test.each(['removed', 'moved'] as const)('a note not %s after all stays as it is', async (name) => {
     const { engine, id, lies } = await leading([])
@@ -369,12 +383,8 @@ describe('what another window does at any moment', () => {
     const { engine, id } = await leading([])
     await seen(engine, id)
     let now = '/s/Plan.md'
-    const done: string[] = []
-    const act = () =>
-      other.holder(
-        () => now,
-        (at) => Promise.resolve(void done.push(at)),
-      )
+    const done: (string | null)[] = []
+    const act = () => other.holder([() => now], (ats) => Promise.resolve(void done.push(...ats)))
     const holds = vi.spyOn(engine, 'holding')
     holds.mockImplementationOnce(() => {
       now = '/s/Goals.md'

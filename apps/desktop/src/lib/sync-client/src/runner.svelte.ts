@@ -71,6 +71,7 @@ import type { Found } from '@orden/scan/search/walk'
 import { type Leadership, leadSync } from './lead'
 import { forgetMadeDeviceId, hubDeviceOf, madeDeviceId } from './made-device'
 import { changeOver, changesDone, changing } from './changing'
+import { heldEach } from '../../file-ops/src/api'
 import { actOf, doing, earlyOf, earlyOver } from './early'
 import { acting, leaves, leftBy, owedBy, owedSync, type Owing, takeOwed } from './owed'
 import { DeviceNames } from './device-names'
@@ -1088,33 +1089,38 @@ class Runner {
     const space = spaceRooted(engine.core.spaces.values(), root)
     return space !== undefined && engine.core.firsts.has(space.id)
   }
-  private async heldBy(engine: Engine, ...[where, run]: Parameters<SyncFileHolder>): Promise<void> {
-    await engine
-      .holding(where, (at) => run(at))
-      .finally(() => {
-        if (!engine.core.inHand.size) this.cadence.hastens()
-      })
-  }
-  readonly holder: SyncFileHolder = async (where, run) => {
-    if (this.current) return this.heldBy(this.current, where, run)
+  readonly holder: SyncFileHolder = async (wheres, run) => {
+    const { current: engine } = this
     const key = crypto.randomUUID()
-    await changing(this.accountId, key, async () => {
-      for (let asked = 0; asked < HOLD_ASKS; asked += 1) {
-        if (this.current) return this.heldBy(this.current, where, run)
-        const path = where()
-        if (path === null) return
-        if (!this.accountId || !this.leaderId) return run(path)
-        const seen = this.seenAt.get(pathKey(path))
-        const said = await this.ask('hold', { key, path, id: seen?.id }, undefined, HOLD_WAITS)
-        if (!isHeldAt(said)) continue
-        const { at, kind } = said
-        if (at === null) return
-        if (at !== path && seen) this.seenAt = new Map([...this.seenAt, [pathKey(at), seen]])
-        if (at !== path && where() === path) await this.telling.moved(path, at, kind)
-        return run(at)
-      }
-      throw new Error('the window that syncs did not answer')
+    const all = engine
+      ? heldEach((where, goesOn) => engine.holding(where, (at) => goesOn(at)), wheres, run)
+      : changing(this.accountId, key, () => heldEach((where, goesOn) => this.heldAway(key, where, goesOn), wheres, run))
+    await all.finally(() => {
+      if (this.current && !this.current.core.inHand.size) this.cadence.hastens()
     })
+  }
+  private async heldAway(key: string, where: () => string | null, run: (at: string) => Promise<void>): Promise<void> {
+    for (let asked = 0; asked < HOLD_ASKS; asked += 1) {
+      if (this.current) return this.current.holding(where, (at) => run(at))
+      const path = where()
+      if (path === null) return
+      if (!this.accountId || !this.leaderId) return run(path)
+      const seen = this.seenAt.get(pathKey(path))
+      const said = await this.ask('hold', { key, path, id: seen?.id }, undefined, HOLD_WAITS)
+      if (!isHeldAt(said)) continue
+      const { at, kind } = said
+      if (at === null) return
+      if (at !== path && seen) this.seenAt = new Map([...this.seenAt, [pathKey(at), seen]])
+      if (at !== path && where() === path) await this.telling.moved(path, at, kind)
+      return run(at)
+    }
+    throw new Error('the window that syncs did not answer')
+  }
+  private readonly turnsAway = new Map<string, Promise<void>>()
+  private turnAway(accountId: string | null, key: string): Promise<void> {
+    const over = this.turnsAway.get(key) ?? changeOver(accountId, key).finally(() => this.turnsAway.delete(key))
+    this.turnsAway.set(key, over)
+    return over
   }
   private holdsFor(key: string, path: string, id?: string): Promise<HeldAt | null> {
     const { current: engine, accountId } = this
@@ -1123,7 +1129,7 @@ class Runner {
     return new Promise((resolve) => {
       const held = engine.holding(where, async (at) => {
         resolve({ at, kind: engine.entryAt(at)?.kind === 'folder' ? 'folder' : 'file' })
-        await changeOver(accountId, key)
+        await this.turnAway(accountId, key)
       })
       held.then(
         () => resolve({ at: null, kind: 'file' }),

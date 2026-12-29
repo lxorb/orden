@@ -52,7 +52,10 @@ const settled = async () => {
 }
 const { faultSaid, nameOf } = await import('../../platform/src/api')
 const { failed, titleOf } = await import('./api')
+const { heldEach } = await import('../../file-ops/src/api')
 const { notice } = await import('../../ui-kit/src/api')
+const holdsBy = (one: (where: () => string | null, run: (at: string) => Promise<void>) => Promise<void>) =>
+  vi.spyOn(workspace.fileOps, 'holdingAll').mockImplementation((wheres, run) => heldEach(one, wheres, run))
 describe('a note is named only by its path, and its words never rename it', () => {
   test('a heading typed in the text, the same as the name or not, leaves the name alone', async () => {
     await fresh({ '/s/Plan.md': '# Plan\n\nWords\n' })
@@ -231,7 +234,7 @@ test.each([
   async (_, act, left) => {
     await fresh({ '/s/Plan.md': 'Words\n', '/s/Box/In.md': 'In\n' })
     let moves = true
-    const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(async (where, run) => {
+    const holding = holdsBy(async (where, run) => {
       if (where() === '/s/Plan.md' && moves) {
         moves = false
         await disk.invoke('rename_note', { from: '/s/Plan.md', to: '/s/Goals.md' })
@@ -248,7 +251,7 @@ test.each([
 test('a note goes into the folder it was put in, though sync renames that folder first (lxorb/orden-issues#3327)', async () => {
   await fresh({ '/s/Plan.md': 'Words\n', '/s/Box/In.md': 'In\n' })
   let moves = true
-  const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(async (where, run) => {
+  const holding = holdsBy(async (where, run) => {
     if (where() === '/s/Box' && moves) {
       moves = false
       await disk.invoke('rename_note', { from: '/s/Box', to: '/s/Case' })
@@ -265,7 +268,7 @@ test('undo gives the former name to the note where sync says it is (lxorb/orden-
   await fresh({ '/s/Plan.md': 'Words\n' })
   await workspace.rename('/s/Plan.md', 'Road.md')
   let moves = true
-  const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(async (where, run) => {
+  const holding = holdsBy(async (where, run) => {
     if (moves) {
       moves = false
       await disk.invoke('rename_note', { from: '/s/Road.md', to: '/s/Goals.md' })
@@ -305,7 +308,7 @@ test.each(
     await fresh({ '/s/Box/In/Plan.md': 'Words\n', '/s/Box/In/Other.md': 'Other\n' })
     disk.folders.add('/s/Box')
     const back = await comesBack[what]()
-    const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(async (where, run) => {
+    const holding = holdsBy(async (where, run) => {
       const free = nameOf(where() ?? '')
       expect([where(), free === 'Plan.md']).toEqual([`/s/Box/In/${free}`, false])
       await disk.invoke('rename_note', { from: '/s/Box', to: '/s/Case' })
@@ -327,7 +330,7 @@ test('a new note made again keeps its name, though sync renames the note that ha
   await fresh({ '/s/Box/In/Plan.md': 'Words\n' })
   const redo = await comesBack['a new note made again']()
   disk.files.set('/s/Box/In/Plan.md', 'Another\n')
-  const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(async (where, run) => {
+  const holding = holdsBy(async (where, run) => {
     const [from, to] = ['/s/Box/In/Plan.md', '/s/Box/In/Goals.md']
     await disk.invoke('rename_note', { from, to })
     await workspace.fileMoved(from, to, 'file')
@@ -341,7 +344,7 @@ test('a new note made again keeps its name, though sync renames the note that ha
 test('an undo whose note is gone by then is told as not done, and stays to be tried again (lxorb/orden-issues#3327)', async () => {
   await fresh({ '/s/Plan.md': 'Words\n' })
   await workspace.rename('/s/Plan.md', 'Road.md')
-  const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(() => Promise.resolve())
+  const holding = holdsBy(() => Promise.resolve())
   await workspace.undoFileAction()
   holding.mockRestore()
   expect([failed.now?.words, workspace.undone.last?.kind, files()]).toEqual(['Not undone', 'rename', ['/s/Road.md']])

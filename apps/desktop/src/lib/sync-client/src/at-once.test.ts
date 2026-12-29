@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'vitest'
 import type { Read } from '@orden/contracts'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { tableHeard } from '../../../../test/effects/settle'
-import { FileOps } from '../../file-ops/src/api'
+import { heldEach } from '../../file-ops/src/api'
 import { folderOf, nameOf } from '../../platform/src/api'
 import { firstPass, form, type FreshDevice, freshDevice } from '../test/sim-device'
 
@@ -276,8 +276,7 @@ test('two acts that hold the same rows in opposite order both go on, each with o
   const both = new Promise<void>((done) => (met = done))
   const ran: (readonly (string | null)[])[] = []
   const act = (ids: readonly string[]) => {
-    const ops = new FileOps()
-    ops.holding = (where, run) =>
+    const holds = (where: () => string | null, run: (at: string) => Promise<void>) =>
       here.engine.holding(where, async (at) => {
         first += 1
         if (first === 2) met()
@@ -285,7 +284,7 @@ test('two acts that hold the same rows in opposite order both go on, each with o
         await run(at)
       })
     const wheres = ids.map((id) => () => here.engine.placeOf(id))
-    return ops.holdingAll(wheres, (ats) => Promise.resolve(void ran.push(ats)))
+    return heldEach(holds, wheres, (ats) => Promise.resolve(void ran.push(ats)))
   }
   await Promise.all([act(rows), act([...rows].reverse()), here.engine.pass('sim')])
   const [note, other] = [full(here, 'Note.md'), full(here, 'Other.md')]
@@ -299,14 +298,27 @@ test('two acts that hold the same rows in opposite order both go on, each with o
   await passes(here)
   expect(lies().sort()).toEqual(['Their Note.md', 'Their Other.md'])
 })
+test('an act holds any number of rows, also when nobody else is asked for them (lxorb/orden-issues#3374)', async () => {
+  const paths = Array.from({ length: 20_000 }, (_, at) => (at % 3 ? `/s/${at}.md` : null))
+  const wheres = paths.map((path) => () => path)
+  const holds = async (where: () => string | null, run: (at: string) => Promise<void>) => {
+    const at = where()
+    if (at !== null) await run(at)
+  }
+  let had: readonly (string | null)[] = []
+  await heldEach(holds, wheres, async (ats) => {
+    had = ats
+  })
+  expect(had).toEqual(paths)
+})
 test('sync moves no row of an act while the act runs, and all it put off when the last of them is let go (lxorb/orden-issues#3337)', async () => {
   const { here, rows, renames, lies } = await twoNotes()
   const seen: string[][] = []
   const looks = () => seen.push(lies().sort())
-  const ops = new FileOps()
-  ops.holding = (where, run) => here.engine.holding(where, (at) => run(at)).finally(looks)
+  const holds = (where: () => string | null, run: (at: string) => Promise<void>) =>
+    here.engine.holding(where, (at) => run(at)).finally(looks)
   const wheres = rows.map((id) => () => here.engine.placeOf(id))
-  await ops.holdingAll(wheres, async () => {
+  await heldEach(holds, wheres, async () => {
     await renames()
     await passes(here)
     looks()

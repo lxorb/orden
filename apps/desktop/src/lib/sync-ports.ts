@@ -11,10 +11,10 @@ workspace.fileOps.doneBy(async (op, run) => {
   const client = await import('./sync-client/src/api').catch(() => null)
   await (client ? client.runner.doer(op, run) : run())
 })
-const { holding } = workspace.fileOps
-workspace.fileOps.holding = async (where, run) => {
+const { holdingAll } = workspace.fileOps
+workspace.fileOps.holdingAll = async (wheres, run) => {
   const client = await import('./sync-client/src/api').catch(() => null)
-  await (client ? client.runner.holder : holding)(where, run)
+  await (client ? client.runner.holder : holdingAll)(wheres, run)
 }
 protection.seesFiles((path) =>
   workspace.files.filter((one) => within(folderOf(path), one.path) !== null).map((one) => one.path),
