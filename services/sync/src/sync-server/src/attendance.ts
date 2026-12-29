@@ -57,7 +57,8 @@ export class Attendance {
       this.turnedAway(who, socket)
       throw error
     }
-    return !(await this.judge([socket])).has(socket)
+    await this.judge([socket])
+    return socket.deserializeAttachment() !== null
   }
   private turnedAway(who: string, socket: WebSocket): void {
     this.end(socket, 1011, 'try again')
@@ -127,7 +128,7 @@ export class Attendance {
     await this.judge(theirs, told === 'write' || told === 'read' ? told : 'none')
     if (!theirs.length) await this.forget(who)
   }
-  private async judge(sockets: readonly WebSocket[], told?: May): Promise<ReadonlySet<WebSocket>> {
+  private async judge(sockets: readonly WebSocket[], told?: May): Promise<void> {
     const { host } = this
     const closed = new Set<WebSocket>()
     const gone = new Set<string>()
@@ -155,6 +156,5 @@ export class Attendance {
       else if (!host.keeps(socket, may)) end(socket, NOW_READS, 'may do something else here now')
     }
     await this.left(gone, closed)
-    return closed
   }
 }
