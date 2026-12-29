@@ -1,7 +1,6 @@
 import { NoteLines, stripLine } from './comments'
 import { languageIn } from './code'
 import { appliedEdits } from './edits'
-import { escapeText } from './escapes'
 import { belowIn, CODE, HELD, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
 import { bareOf, columnOf, HEADING_LINE, headingMark, indentOf, isHeading, LIST_ITEM } from './lead'
@@ -867,7 +866,6 @@ export function withoutBlockIds(text: string, names?: Map<number, string>): stri
 const firstWords = (line: string): string => bareOf(line.replace(BLOCK_ID, '')).trim().slice(0, BLOCK_LABEL)
 const PERSON = /^orden:\/\/person\/([\w-]+)$/i
 export const personOf = (href: string): string | null => PERSON.exec(href.trim())?.[1] ?? null
-export const mentionOf = (name: string, id: string): string => `[@${escapeText(name)}](orden://person/${id})`
 export const namesOnly = (text: string): string =>
   text
     .replace(/\[((?:\\+[^\\\n]|[^[\]\\\n])*)\]\(<?orden:\/\/person\/[^()"\n]*\)/gi, '$1')

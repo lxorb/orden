@@ -123,6 +123,17 @@ export function typedAddress(typed: string): string | null {
   }
   return null
 }
+export interface Upgrade {
+  tried: string
+  fallback: string
+}
+const SECURE = 'https://'
+export function upgradeOf(typed: string, url: string): Upgrade | null {
+  const said = typed.trim()
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(said) || typedAddress(said) === null) return null
+  if (!url.startsWith(SECURE)) return null
+  return { tried: url, fallback: `http://${url.slice(SECURE.length)}` }
+}
 export function webAddress(typed: string, engine = SEARCH): string | null {
   const said = typed.trim()
   if (!said) return null

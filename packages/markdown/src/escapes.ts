@@ -116,6 +116,7 @@ export function escapeText(text: string, { addresses = false }: { addresses?: bo
   const plain = [line, `${line} x`, `${line.replace(/[^|]/g, 'x')}\n${line}`].every(isWords)
   return plain ? out : out.replace(/^\s*\d*/, '$&\\')
 }
+export const mentionOf = (name: string, id: string): string => `[@${escapeText(name)}](orden://person/${id})`
 export function plainWords(text: string): string {
   let listOpen = false
   let blankBefore = true

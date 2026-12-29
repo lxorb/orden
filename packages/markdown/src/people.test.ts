@@ -1,13 +1,15 @@
 import { expect, test } from 'vitest'
+import { mentionOf } from './escapes'
 import { renderMarkdown } from './index'
-import { mentionOf, namesOnly, personOf } from './links'
+import { namesOnly, personOf } from './links'
 
 const MIRA = mentionOf('Mira [Lab]_x_', 'ab-12')
 test('a mention is a link that reads as the name and still says who it is', () => {
   const target = /\]\((.*)\)$/.exec(MIRA)?.[1] ?? ''
   expect(personOf(target)).toBe('ab-12')
   expect(renderMarkdown(MIRA)).toBe('<p>@Mira [Lab]_x_</p>\n')
-  expect(renderMarkdown(MIRA, { person: () => true })).toContain('<a class="mention" href="orden://person/ab-12">')
+  const drawn = renderMarkdown(MIRA, { person: () => true })
+  expect(drawn).toContain('<a class="mention is-link" href="orden://person/ab-12">')
 })
 test.each([
   [`Ask ${MIRA} today`],

@@ -44,8 +44,8 @@ import {
   type Watch,
   watchOf,
 } from './placing'
-import { settled, type Upgrade } from './upgrade'
-import type { HalfTyped } from '@orden/scan/typed'
+import { settled } from './upgrade'
+import type { HalfTyped, Upgrade } from '@orden/scan/typed'
 
 const history = door(() => import('./visited').then((module) => module.visited))
 const stores = door(() => import('./web-data.svelte'))

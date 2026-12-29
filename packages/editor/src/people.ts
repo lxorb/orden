@@ -1,6 +1,6 @@
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import type { EditorView } from '@codemirror/view'
-import { mentionOf } from '@orden/markdown/links'
+import { mentionOf } from '@orden/markdown/escapes'
 import { NOT_PROSE } from './code'
 import { enclosingNamed, nodeAt } from './nodes'
 import { noteIndex, type PersonOffered } from './wikilink/notes'

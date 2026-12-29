@@ -1,6 +1,6 @@
 import type { PaletteVisits } from '@orden/contracts'
+import { upgradeOf } from '@orden/scan/typed'
 import { pages } from './pages.svelte'
-import { upgradeOf } from './upgrade'
 import { visited } from './visited'
 
 export const visits: PaletteVisits = {

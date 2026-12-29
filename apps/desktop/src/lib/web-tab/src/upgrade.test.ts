@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { webAddress } from '@orden/scan/typed'
-import { settled, upgradeOf } from './upgrade'
+import { upgradeOf, webAddress } from '@orden/scan/typed'
+import { settled } from './upgrade'
 
 const typed = (said: string) => upgradeOf(said, webAddress(said) ?? '')
 test('a host typed with no scheme, given https, may fall back to http', () => {
