@@ -1,7 +1,7 @@
 import { abreast, log } from '../../platform/src/api'
 import { failed } from './notices.svelte'
 
-export const TOGETHER = 8
+export const TOGETHER = 32
 export interface Ended<Done, T = Done> {
   went: Done[]
   left: T[]

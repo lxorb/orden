@@ -1,7 +1,7 @@
 import type { SpaceChange } from '../../../crate/src/api'
 import { abreast, stands, type Windows } from '../../../platform/src/api'
 import { nameKey } from '@orden/sync-core'
-import type { Listing, Trashed } from '../web/store'
+import type { Listing, Spots, Trashed } from '../web/store'
 import { changesBetween, idOf, type InternalEntry, type Named, parentsOf } from './difference'
 import { type Kept, lineOf, type Log, NOTHING, readLog, slotOf, stoodOf, type Told } from './log'
 import { rehomed } from '../rehomed'
@@ -222,8 +222,7 @@ export class InternalFolder {
     return mine.changed
   }
   private async together(): Promise<void> {
-    const other = this.waiting.findIndex((one) => !one.begin)
-    const all = this.waiting.splice(0, other < 0 ? this.waiting.length : Math.max(other, 1))
+    const all = this.waiting.splice(0)
     const wrote = new Set<string>()
     let spare: Iterable<string> = wrote
     const landed = async (): Promise<boolean> => {
@@ -245,6 +244,7 @@ export class InternalFolder {
             one.changed = await one.change(wrote)
           } catch (error) {
             one.failed = { error }
+            break
           }
         if (left.some((one) => one.failed)) return false
         if (changed()) spare = []
@@ -367,6 +367,8 @@ export class InternalFolder {
   private under(path: string, beside: readonly string[] = []): Under[] {
     return ['', ...beside].flatMap((end) => {
       const own = this.keyOf(`${path}${end}`)
+      const file = this.paths.get(own)
+      if (file?.entry.key) return [{ ...file, key: own, rest: end }]
       const depth = own.split('/').length
       return [...this.paths].flatMap(([key, { path, entry }]) => {
         if (key !== own && !key.startsWith(`${own}/`)) return []
@@ -410,8 +412,25 @@ export class InternalFolder {
       return this.paths.size > size
     })
   }
-  async write(path: string, what: string | Uint8Array, was?: number | null | Check): Promise<InternalEntry | null> {
+  private ahead<T>(path: string, reads: (there: Named | undefined, wrote: Set<string>) => Promise<T | null>) {
     const own = this.keyOf(path)
+    const above = own.slice(0, Math.max(own.lastIndexOf('/'), 0))
+    const stands = () => [this.paths.get(own), this.paths.get(above)] as const
+    let seen = stands()
+    let next: Promise<T | null> = Promise.resolve(null)
+    const begin = (wrote: Set<string>) => {
+      seen = stands()
+      const fresh = reads(seen[0], wrote)
+      next = Promise.allSettled([next, fresh]).then(() => fresh)
+      next.catch(() => undefined)
+    }
+    const now = (wrote: Set<string>) => {
+      if (stands().some((one, at) => one !== seen[at])) begin(wrote)
+      return next
+    }
+    return { begin, now }
+  }
+  async write(path: string, what: string | Uint8Array, was?: number | null | Check): Promise<InternalEntry | null> {
     const made = async (there: Named | undefined, wrote: Set<string>) => {
       if (was !== undefined && !(await still(there?.entry ?? null, was))) return null
       if (there && !there.entry.key) throw new Error(`${path} is a folder`)
@@ -421,28 +440,21 @@ export class InternalFolder {
       wrote.add(key)
       const rewrote = from && typeof what === 'string' ? await this.bytes.rewrite(from, key, what) : undefined
       const size = rewrote ?? (await this.keep(key, what))
-      return { entry: { made: at, ...there?.entry, key, modified: at, size }, aside: rewrote === null }
+      return { there, entry: { made: at, ...there?.entry, key, modified: at, size }, aside: rewrote === null }
     }
-    let there: Named | undefined
-    let next: ReturnType<typeof made> = Promise.resolve(null)
-    const begin = (wrote: Set<string>) => {
-      there = this.paths.get(own)
-      next = made(there, wrote)
-      next.catch(() => undefined)
-    }
+    let landed: InternalEntry | null = null
+    const { begin, now } = this.ahead(path, made)
     const written = async (wrote: Set<string>) => {
-      let now = await next
-      if (!now || this.paths.get(own) !== there) {
-        begin(wrote)
-        now = await next
-      }
-      if (!now) return false
-      this.folders(path, now.entry.modified)
-      this.place(there?.path ?? path, now.entry)
-      if (there && now.aside) this.trashed.push(this.setAside(there, now.entry.modified))
+      const next = await now(wrote)
+      if (!next) return false
+      const { there, entry, aside } = next
+      this.folders(path, entry.modified)
+      this.place(there?.path ?? path, entry)
+      if (there && aside) this.trashed.push(this.setAside(there, entry.modified))
+      landed = entry
       return true
     }
-    return (await this.change(written, begin)) ? ((await next)?.entry ?? null) : null
+    return (await this.change(written, begin)) ? landed : null
   }
   private setAside({ path, entry }: Named, trashedAt: number): InternalTrashed {
     const name = path.slice(path.lastIndexOf('/') + 1)
@@ -604,15 +616,18 @@ export class InternalFolder {
     beside: readonly string[] = [],
     was?: Check,
   ): Promise<boolean> {
-    return this.change(async () => {
-      const there = this.atNow(path)
-      if (!there || (was && !(await was(there)))) return false
+    const asRead = async (there: Named | undefined) =>
+      there && (was === undefined || (await was(there.entry))) ? there : null
+    const { begin, now } = this.ahead(path, asRead)
+    const taken = async (wrote: Set<string>) => {
+      const there = await now(wrote)
+      if (!there) return false
       const going = this.under(path, beside)
-      const from = this.spelled(path)
       this.forget(going)
-      this.trashed.push({ ...item, from, held: going.map((one) => [one.rest, one.entry]) })
+      this.trashed.push({ ...item, from: there.path, held: going.map((one) => [one.rest, one.entry]) })
       return true
-    })
+    }
+    return this.change(taken, begin)
   }
   async wordsToTrash(from: string, text: string, item: Omit<InternalTrashed, 'held' | 'from'>): Promise<void> {
     await this.change(async (wrote) => {
@@ -624,16 +639,23 @@ export class InternalFolder {
       return true
     })
   }
-  async fromTrash(id: string, to: string): Promise<void> {
+  async fromTrash(id: string, spots: Spots): Promise<string> {
+    let to = ''
     await this.change(() => {
       const item = this.trashed.find((one) => one.id === id)
       if (!item) throw new Error('nothing to restore')
-      if (this.atNow(to)) throw new Error(`something is at ${to} already`)
-      const held = item.held.map(([rest, entry]) => ({ path: `${to}${rest}`, entry }))
-      this.land(held.sort((a, b) => a.path.length - b.path.length))
-      this.trashed = this.trashed.filter((one) => one !== item)
-      return true
+      for (let counter = 1; ; counter += 1) {
+        const spot = spots(counter)
+        if (!spot) continue
+        const held = item.held.map(([rest, entry]) => ({ path: `${spot.path}${rest}`, entry }))
+        if ([...spot.clear, ...held.map(({ path }) => path)].some((one) => this.atNow(one))) continue
+        this.land(held.sort((a, b) => a.path.length - b.path.length))
+        this.trashed = this.trashed.filter((one) => one !== item)
+        to = spot.path
+        return true
+      }
     })
+    return to
   }
   async purge(id: string): Promise<void> {
     await this.change(() => {

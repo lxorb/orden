@@ -36,3 +36,30 @@ describe('a row id', () => {
     expect(ids.idOf('/s/f/a.md')).not.toBe(was)
   })
 })
+test('a row keeps its id through any moves, as a look at every row would have it (lxorb/orden-issues#3244)', () => {
+  let seed = 5
+  const pick = <T>(all: readonly T[]) => all[(seed = (seed * 48271) % 2147483647) % all.length] as T
+  const every = ['A', 'B', 'A/In', 'B/In', 'A/a.md', 'A/In/a.md', 'B/a.md', 'B/In/b.md', 'Ab', 'Ab/a.md'].map(
+    (one) => `/s/${one}`,
+  )
+  const ids = new RowIds()
+  let looked = new Map<string, string>()
+  for (let turn = 0; turn < 2000; turn++) {
+    const [from, to] = [pick(every), pick(every)]
+    const lies = (path: string) => path === from || path.startsWith(`${from}/`)
+    const rows = [...looked]
+    if (turn % 3 === 0) looked.set(from, ids.idOf(from))
+    else if (turn % 7 === 0) {
+      ids.gone(from)
+      looked = new Map(rows.filter(([path]) => !lies(path)))
+    } else {
+      ids.moved(from, to)
+      const landed = rows
+        .filter(([path]) => lies(path))
+        .map(([path, id]) => [to + path.slice(from.length), id] as const)
+      looked = new Map([...rows.filter(([path]) => !lies(path)), ...landed])
+    }
+    const known = every.map((path) => ids.peek(path))
+    expect([turn, known]).toEqual([turn, every.map((path) => looked.get(path))])
+  }
+})

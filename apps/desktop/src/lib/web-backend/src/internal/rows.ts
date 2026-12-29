@@ -129,9 +129,12 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
         return { ...item, from: normalise(path) }
       },
       list: async () => (await folder.trash()).map(listed),
-      async restore(id, to) {
-        await folder.fromTrash(id, inSpace(to))
-        return true
+      async restore(id, spots) {
+        const back = await folder.fromTrash(id, (counter) => {
+          const spot = spots(counter)
+          return spot && { path: inSpace(spot.path), clear: spot.clear.map(inSpace) }
+        })
+        return address(back)
       },
       purge: (id) => folder.purge(id),
     },

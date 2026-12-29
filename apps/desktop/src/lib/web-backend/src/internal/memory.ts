@@ -128,6 +128,10 @@ interface Node {
   children: Node[]
 }
 const under = (root: string, path: string) => path === root || path.startsWith(`${root}/`)
+export const spotsAt = (path: string) => (counter: number) => ({
+  path: counter === 1 ? path : `${path} ${String(counter)}`,
+  clear: [],
+})
 export async function insideOf(folder: InternalFolder): Promise<Record<string, string | null>> {
   const all = await folder.list()
   const text = async (path: string) => new TextDecoder().decode((await folder.read(path)) ?? undefined)

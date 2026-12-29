@@ -336,6 +336,7 @@ class Change {
 }
 export type Item = Omit<Trashed, 'from'>
 export type Listing = Readonly<Record<string, number>>
+export type Spots = (counter: number) => { path: string; clear: readonly string[] } | null
 export interface Rows extends Reads {
   scans: NonNullable<Reads['scans']>
   at(path: string): Promise<Row | undefined>
@@ -352,7 +353,7 @@ export interface Rows extends Reads {
     take(path: string, item: Item, beside: readonly string[], seen?: Held): Promise<Trashed | null>
     words(path: string, content: string, item: Item): Promise<Trashed>
     list(): Promise<Trashed[]>
-    restore(id: string, to: string): Promise<boolean>
+    restore(id: string, spots: Spots): Promise<string | null>
     purge(id: string): Promise<void>
   }
 }
@@ -459,16 +460,19 @@ const OWN: Rows = {
         const held = yield* askedAll(all.map((one) => stats.getKey(inside(`${TRASH}/${one.id}`))))
         return all.filter((_, at) => held[at] !== undefined)
       }),
-    restore: (id, to) =>
+    restore: (id, spots) =>
       Change.over(function* (change) {
         const item = (yield* change.bin()).find((one) => one.id === id)
-        if (!item) return false
+        if (!item) return null
         const held = yield* change.under(`${TRASH}/${id}`)
-        const back = (path: string) => `${to}${path.slice(`${TRASH}/${id}/${item.name}`.length)}`
-        if (yield* change.holds(held.map(({ path }) => back(path)))) throw new Error(TAKEN)
-        yield* change.carry(held, back)
-        yield* change.binned((all) => all.filter((one) => one.id !== id))
-        return held.length > 0
+        const rests = held.map(({ path }) => path.slice(`${TRASH}/${id}/${item.name}`.length))
+        for (let counter = 1; ; counter++) {
+          const spot = spots(counter)
+          if (!spot || (yield* change.holds([...spot.clear, ...rests.map((rest) => `${spot.path}${rest}`)]))) continue
+          yield* change.carry(held, (path) => `${spot.path}${path.slice(`${TRASH}/${id}/${item.name}`.length)}`)
+          yield* change.binned((all) => all.filter((one) => one.id !== id))
+          return held.length ? spot.path : null
+        }
       }),
     purge: async (id) => {
       await Change.over(function* (change) {

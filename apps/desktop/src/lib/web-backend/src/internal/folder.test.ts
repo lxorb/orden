@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { brokeAsMeant } from '../../../../../test/invariants'
 import { type InternalBytes, InternalFolder, type InternalWorld } from './folder'
-import { MemoryBytes, sharedWindows } from './memory'
+import { MemoryBytes, sharedWindows, spotsAt } from './memory'
 
 function world(over: Partial<InternalWorld> = {}): InternalWorld {
   let keys = 0
@@ -107,7 +107,7 @@ describe('a folder Orden keeps', () => {
       (folder) => folder.write('Work/Plan.md', 'new'),
       (folder) => folder.move('Work', 'work'),
       (folder) => folder.toTrash('Work', { id: 't', kind: 'folder', name: 'Work', trashedAt: 1 }),
-      (folder) => folder.fromTrash('old', 'Back.md'),
+      (folder) => folder.fromTrash('old', spotsAt('Back.md')),
     ]
     const said = async (bytes: MemoryBytes) => {
       const folder = await opened(bytes)
@@ -314,7 +314,7 @@ describe('a folder Orden keeps', () => {
       const last = await opened(bytes)
       const trash = await last.trash()
       expect(trash.map((one) => one.from)).toEqual(['Both.md'])
-      await last.fromTrash(trash[0]?.id ?? '', 'Both 2.md')
+      await last.fromTrash(trash[0]?.id ?? '', spotsAt('Both 2.md'))
       expect(await last.readText('Both 2.md')).toBe('here')
       await last.remove('Both 2.md')
       expect(await listed(bytes)).toEqual(['Both.md', 'Lost.md', 'Mine.md', 'Same.pdf'])
@@ -450,6 +450,44 @@ describe('a folder Orden keeps', () => {
     expect(await after.readText('New/b.md')).toBe('b')
     expect(bytes.blobs.size).toBe(names.length + 4)
   })
+  test('moves, deletions and returns asked for together land as one, and one that cannot be made fails alone (lxorb/orden-issues#3244)', async () => {
+    const bytes = new MemoryBytes()
+    const folder = await opened(bytes)
+    const names = Array.from({ length: 50 }, (_, at) => `Note ${String(at)}.md`)
+    for (const name of [...names, 'Taken.md', 'Said.md', 'Mine.md']) await folder.write(name, name)
+    const land = bytes.land.bind(bytes)
+    let landings = 0
+    bytes.land = (...line) => {
+      landings += 1
+      return land(...line)
+    }
+    const once = async (act: (name: string) => Promise<unknown>, ...beside: Promise<unknown>[]) => {
+      landings = 0
+      await Promise.all([...names.map(act), ...beside])
+      expect(landings).toBe(1)
+    }
+    const item = (name: string) => ({ id: name, kind: 'note', name, trashedAt: 1 })
+    const words = (name: string, said: string) => async (there: { key: string | null } | null) =>
+      (await bytes.readText(there?.key ?? '')) === said && name !== ''
+    await once(
+      (name) => folder.move(name, `Into/${name}`),
+      expect(folder.move('Mine.md', 'Taken.md')).rejects.toThrow('already'),
+    )
+    expect((await folder.list()).filter(({ path }) => path.startsWith('Into/'))).toHaveLength(names.length)
+    const stale = folder.toTrash('Said.md', item('Said.md'), [], words('Said.md', 'something else'))
+    await once(
+      (name) => folder.toTrash(`Into/${name}`, item(name), [], words(name, name)),
+      expect(stale).resolves.toBe(false),
+    )
+    expect([(await folder.trash()).length, await folder.readText('Said.md')]).toEqual([names.length, 'Said.md'])
+    await once(
+      (name) => folder.fromTrash(name, spotsAt(name)),
+      expect(folder.fromTrash('Said.md', spotsAt('Said 2.md'))).rejects.toThrow('nothing to restore'),
+    )
+    const after = await opened(bytes)
+    for (const name of [...names, 'Taken.md', 'Said.md', 'Mine.md']) expect(await after.readText(name)).toBe(name)
+    expect([await after.trash(), after.atNow('Into')?.key]).toEqual([[], null])
+  })
   test('a folder that is handed over ends the write under way and takes no change after it', async () => {
     const bytes = new MemoryBytes()
     const folder = await opened(bytes)
@@ -504,6 +542,67 @@ describe('a folder Orden keeps', () => {
     await folder.move('B.md', 'b.md')
     expect((await folder.list()).map((one) => one.path)).toEqual(['b.md'])
   })
+  test('what is asked for together ends as it does one after another (lxorb/orden-issues#3244)', async () => {
+    const bytes = new MemoryBytes()
+    const folder = await opened(bytes)
+    await folder.mkdir('Away')
+    await folder.mkdir('Gone')
+    await folder.write('Mine.md', 'mine')
+    const unread = { rest: '', take: () => Promise.reject(new Error('cannot be read')) }
+    const inGone = async () => folder.atNow('Gone') !== null
+    const asked = [
+      folder.move('Away', 'There'),
+      folder.write('Away', 'words'),
+      folder.removeFolder('Gone', { '': 1 }),
+      folder.write('Gone/New.md', 'new', inGone),
+      expect(folder.bring('Brought.md', [unread], ['Mine.md'])).rejects.toThrow('cannot be read'),
+      folder.move('Mine.md', 'Kept.md'),
+      folder.write('Twice.md', 'one'),
+      folder.write('Twice.md', 'two'),
+    ]
+    await Promise.all(asked)
+    const all = await folder.list()
+    expect(all.map(({ path }) => path)).toEqual(['Away', 'Kept.md', 'There', 'Twice.md'])
+    for (const [path, words] of Object.entries({ Away: 'words', 'Kept.md': 'mine', 'Twice.md': 'two' }))
+      expect(await folder.readText(path)).toBe(words)
+    expect([...bytes.blobs.keys()].sort()).toEqual(all.flatMap(({ entry }) => entry.key ?? []).sort())
+  })
+  test('lands nothing while bytes nobody wants any more are still being written, and leaves none of them (lxorb/orden-issues#3244)', async () => {
+    const bytes = new MemoryBytes()
+    const folder = await opened(bytes)
+    await folder.mkdir('Gone')
+    const [land, write] = [bytes.land.bind(bytes), bytes.write.bind(bytes)]
+    let open = (): void => undefined
+    const gate = new Promise<void>((done) => (open = done))
+    let landings = 0
+    bytes.land = (...line) => {
+      landings += 1
+      return land(...line)
+    }
+    bytes.write = async (...one) => {
+      await gate
+      await write(...one)
+    }
+    const asks: boolean[] = []
+    const inGone = async () => asks.push(folder.atNow('Gone') !== null) > 0 && asks.at(-1) === true
+    const both = Promise.all([folder.removeFolder('Gone', { '': 1 }), folder.write('Gone/New.md', 'new', inGone)])
+    await vi.waitFor(() => expect(asks).toEqual([true, false]))
+    expect(landings).toBe(0)
+    open()
+    await both
+    expect([landings, bytes.blobs.size]).toEqual([1, 0])
+  })
+  test('a folder made and removed in one landing takes nothing written into it (lxorb/orden-issues#3244)', async () => {
+    const folder = await opened(new MemoryBytes())
+    const [, , , wrote] = await Promise.all([
+      folder.mkdir('Brief'),
+      folder.write('Other.md', 'other'),
+      folder.removeFolder('Brief', { '': 1 }),
+      folder.write('Brief/New.md', 'new', async () => folder.atNow('Brief') !== null),
+    ])
+    expect(wrote).toBeNull()
+    expect((await folder.list()).map(({ path }) => path)).toEqual(['Other.md'])
+  })
   test('reads its index back as it was written, and the newer slot where one was cut short', async () => {
     const bytes = new MemoryBytes()
     const first = await opened(bytes)
@@ -531,11 +630,13 @@ describe('a folder Orden keeps', () => {
     expect(await folder.list()).toEqual([])
     expect(bytes.blobs.has('k1.pdf')).toBe(true)
     await folder.write('Taken.pdf.highlights.json', 'theirs')
-    await expect(folder.fromTrash('internal-1', 'Taken.pdf')).rejects.toThrow('already')
-    expect(await folder.readText('Taken.pdf.highlights.json')).toBe('theirs')
-    await folder.remove('Taken.pdf.highlights.json')
     heard.splice(2)
-    await folder.fromTrash('internal-1', 'Back/Paper 2.pdf')
+    const spots = (counter: number) => ({
+      path: ['Taken.pdf', 'Back/Paper 2.pdf'][counter - 1] ?? 'Late.pdf',
+      clear: [],
+    })
+    expect(await folder.fromTrash('internal-1', spots)).toBe('Back/Paper 2.pdf')
+    expect(await folder.readText('Taken.pdf.highlights.json')).toBe('theirs')
     expect(heard).toEqual([
       'removed Paper.pdf',
       'removed Paper.pdf.highlights.json',
@@ -548,6 +649,7 @@ describe('a folder Orden keeps', () => {
     expect(await folder.trash()).toEqual([])
     await folder.toTrash('Back', { ...item, id: 'internal-2', kind: 'folder', name: 'Back' })
     await folder.purge('internal-2')
+    await folder.remove('Taken.pdf.highlights.json')
     expect(bytes.blobs.size).toBe(0)
   })
   test('puts a note whose bytes cannot take new words into its trash by name, and writes them beside it', async () => {
@@ -560,7 +662,7 @@ describe('a folder Orden keeps', () => {
     expect(await again.readText('Work/Old.md')).toBe('words')
     const [binned] = await again.trash()
     expect(binned).toMatchObject({ name: 'Old.md', from: 'Work/Old.md' })
-    await again.fromTrash(binned?.id ?? '', 'Work/Old 2.md')
+    await again.fromTrash(binned?.id ?? '', spotsAt('Work/Old 2.md'))
     expect(await again.read('Work/Old 2.md')).toEqual(latin)
     expect(await again.readText('Work/Old.md')).toBe('words')
   })

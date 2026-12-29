@@ -192,18 +192,25 @@ async function copyPath(from: string, to: string) {
   if (!(await keptAway.bringBackUnder(source))) throw new Error(NOT_HERE)
   if (!(await rowsOf(source, target).copy(source, target, besideOf(source)))) throw new Error('nothing to copy')
 }
+const counted = (path: string, isFile: boolean, counter: number) =>
+  isFile ? numbered(path, counter) : counter === 1 ? path : `${path} ${counter}`
 async function firstSpot(path: string, isFile: boolean, fits: (one: string) => Promise<boolean>): Promise<string> {
   for (let counter = 1; ; counter++) {
-    const candidate = isFile ? numbered(path, counter) : counter === 1 ? path : `${path} ${counter}`
+    const candidate = counted(path, isFile, counter)
     if (await fits(candidate)) return candidate
   }
 }
+const pairOf = (path: string) => holderOf(path) ?? (isPages(path) ? paperOf(path) : null)
+function claimed(path: string, apart = false): string[] {
+  const pair = pairOf(path)
+  return [path, ...(pair === null ? [] : [pair]), ...(isPdf(path) && !apart ? [sidecarOf(path)] : [])]
+}
 async function taken(path: string): Promise<boolean> {
-  if ((await held(path)) || (await pairedTaken(path))) return true
-  return isPdf(path) && (await held(sidecarOf(path)))
+  for (const one of claimed(path)) if (await held(one)) return true
+  return false
 }
 async function pairedTaken(path: string): Promise<boolean> {
-  const pair = holderOf(path) ?? (isPages(path) ? paperOf(path) : null)
+  const pair = pairOf(path)
   return pair !== null && (await held(pair))
 }
 export function inASpace(path: string): string {
@@ -265,21 +272,19 @@ async function restoreTrash(id: string): Promise<string> {
   for (const { trash } of everyRows()) {
     const entry = (await trash.list()).find((one) => one.id === id)
     if (!entry) continue
-    const target =
-      entry.apart && (await rejoinsHighlights(entry.from))
-        ? entry.from
-        : await firstSpot(
-            entry.from,
-            entry.kind === 'note',
-            async (one) => !(await (entry.kind === 'space' ? spaceTaken(one) : taken(one))),
-          )
-    if (await trash.restore(id, target)) return target
+    const { from, kind, apart } = entry
+    const spaces = kind === 'space' ? await spaceList() : []
+    const back = await trash.restore(id, (counter) => {
+      const path = counted(from, kind === 'note', counter)
+      const clear = kind === 'space' ? [path] : claimed(path, apart && counter === 1)
+      const elsewhere =
+        clear.some((one) => keptAway.under(one).length) || spaces.some((one) => samePath(one.path, path))
+      return elsewhere ? null : { path, clear }
+    })
+    if (back !== null) return back
     throw new Error('it is already gone')
   }
   throw new Error('nothing to restore')
-}
-async function rejoinsHighlights(pdf: string): Promise<boolean> {
-  return isPdf(pdf) && (await held(sidecarOf(pdf))) && !(await held(pdf)) && !(await pairedTaken(pdf))
 }
 async function purgeTrash(which: (entry: Trashed) => boolean) {
   for (const { trash } of everyRows()) {

@@ -224,6 +224,7 @@ function wentWith(state: TreeState, { id, kind, deletedIn }: TreeEntry): TreeEnt
   })
 }
 function under(state: TreeState, folder: string): TreeEntry[] {
+  if (state.entries.get(folder)?.kind !== 'folder') return []
   const children = new Map<string, TreeEntry[]>()
   for (const entry of state.entries.values()) {
     if (entry.parent === null) continue

@@ -86,7 +86,12 @@ const USERS: [string, string, () => Promise<unknown>, () => Promise<unknown>][] 
     () => rows.write('/s/a.md', { content: 'a' }),
     () => rows.trash.take('/s/a.md', binned, []),
   ],
-  ['a note brought back', 'orden', () => Promise.resolve(), () => rows.trash.restore('bin', '/s/a.md')],
+  [
+    'a note brought back',
+    'orden',
+    () => Promise.resolve(),
+    () => rows.trash.restore('bin', () => ({ path: '/s/a.md', clear: [] })),
+  ],
   [
     'a space let go',
     'orden',

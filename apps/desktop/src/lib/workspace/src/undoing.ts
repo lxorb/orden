@@ -43,7 +43,7 @@ import {
 } from '../../file-undo/src/api'
 import { type LeftTab, tabMoved } from '../../session/src/api'
 import { asOne, noted, saidBesideLinks, turnBack } from './halves'
-import { each, type Ended } from './left'
+import { each, type Ended, TOGETHER } from './left'
 import { failed } from './notices.svelte'
 import { services } from './services'
 import type { Goer } from './relocating'
@@ -98,6 +98,7 @@ export async function undoLastFileAction(ws: PutsBack, only?: FileAction): Promi
         (step) => undoOne(ws, step),
         services().undoOutside,
         (some) => putNames(ws, some),
+        (some) => putBacks(ws, some),
       )
     : steps
   ws.undone.drop(left.reverse())
@@ -145,6 +146,7 @@ export async function eachStep(
   inside: (step: Inside) => Promise<FileStep | null>,
   outside: (steps: readonly Outside[]) => Promise<Outside[]>,
   names?: (steps: readonly Named[]) => Promise<FileStep[]>,
+  backs?: (steps: readonly Deleted[]) => Promise<FileStep[]>,
 ): Promise<FileStep[]> {
   const left: FileStep[] = []
   for (const some of runsBy(steps, (step) => step.kind)) {
@@ -152,6 +154,7 @@ export async function eachStep(
     else if (some.every((step) => step.kind === 'outside')) left.push(...(await outside(some)))
     else if (names && some.every((step): step is Named => step.kind === 'move' || step.kind === 'rename'))
       for (const run of apart(some)) left.push(...(left.length ? run : await names(run)))
+    else if (backs && some.every((step) => step.kind === 'delete')) left.push(...(await backs(some)))
     else
       for (const step of some) {
         const goes = step.kind !== 'outside' && (!left.length || APART.includes(step.kind))
@@ -164,12 +167,8 @@ export async function eachStep(
 async function undoOne(ws: PutsBack, action: Inside): Promise<FileStep | null> {
   try {
     switch (action.kind) {
-      case 'delete': {
-        const was = action.path
-        await putBack(ws, action)
-        await ws.tabsBack((action.tabs ?? []).map((one) => tabMoved(one, was, action.path)))
-        break
-      }
+      case 'delete':
+        return (await putBacks(ws, [action]))[0] ?? null
       case 'create': {
         if (action.folder) {
           const said = await invoke('remove_empty_folder', { path: action.path })
@@ -228,6 +227,18 @@ async function binMade(ws: PutsBack, { path, folder }: Copied) {
   if (!(await fileThere(path))) return
   const kept = await ws.bin(path, folder, { madeHere: true })
   await ws.fileGone(path, folder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
+}
+async function putBacks(ws: PutsBack, actions: readonly Deleted[]): Promise<FileStep[]> {
+  const put = async (action: Deleted) => {
+    const was = action.path
+    await putBack(ws, action)
+    return { action, was }
+  }
+  const files = await each(actions, put, TOGETHER)
+  const tabs = await each(files.went, ({ action: { tabs = [], path }, was }) =>
+    ws.tabsBack(tabs.map((one) => tabMoved(one, was, path))),
+  )
+  return [...files.left, ...tabs.left.map(({ action }) => action)]
 }
 export async function putBack(
   ws: Pick<PutsBack, 'puttingBack' | 'fileCame'>,
@@ -394,6 +405,7 @@ export function undoOf(changes: readonly Rewrote[]): Replaced {
   return { kind: 'replace', notes: edits }
 }
 type Named = Extract<FileAction, { kind: 'move' | 'rename' }>
+type Deleted = Extract<FileAction, { kind: 'delete' }>
 type Went = Goer & { action: Named; chatsBack?: () => Promise<void> }
 function apart(steps: readonly Named[]): Named[][] {
   const runs: Named[][] = []

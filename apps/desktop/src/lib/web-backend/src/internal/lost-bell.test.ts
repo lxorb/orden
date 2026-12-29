@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import type { SpaceChange } from '../../../crate/src/api'
 import { idOf } from './difference'
 import { InternalFolder, type InternalWorld } from './folder'
-import { MemoryBytes, sharedWindows } from './memory'
+import { MemoryBytes, sharedWindows, spotsAt } from './memory'
 
 const opened = (bytes: MemoryBytes, windows: ReturnType<typeof sharedWindows>) =>
   InternalFolder.open('one', bytes, {
@@ -104,7 +104,7 @@ test.each(Array.from({ length: 20 }, (_, at) => at + 1))(
         },
         async () => {
           const id = trashed.shift()
-          if (id) await folder.fromTrash(id, name())
+          if (id) await folder.fromTrash(id, spotsAt(name()))
         },
         () => windows.settled(),
         () => windows.lost(),

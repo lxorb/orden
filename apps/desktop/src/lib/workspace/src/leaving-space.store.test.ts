@@ -178,7 +178,7 @@ test('of a hundred notes the power went out on, the next start finishes each tha
   await linksRead('/s/Lists.md', 'Work/n0.md')
   power.cut = 'rename_note'
   void before.moveMany(all, '/s/Into', false, true)
-  await vi.waitFor(() => expect(power.held).toBe(8))
+  await vi.waitFor(() => expect(power.held).toBe(32))
   expect(JSON.parse(localStorage.getItem('orden:moving') ?? '')).toEqual(
     all.map((from) => ({ from, to: into(from), kind: 'file', words: [] })),
   )

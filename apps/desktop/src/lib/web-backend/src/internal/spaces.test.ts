@@ -259,6 +259,23 @@ describe('a new space', () => {
     expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: kept('Plans') }])
     expect(await keeps('Plans')).toEqual({ 'Plan.md': 'ship it' })
   })
+  test('gives back all that is asked for at once, each under a name of its own (lxorb/orden-issues#3244)', async () => {
+    const root = await made('Plans')
+    const first = { 'a.md': 'one', 'a 2.md': 'two', 'F/x.md': 'three', 'F 2/y.md': 'four' }
+    for (const [path, words] of Object.entries(first)) await put(`${root}/${path}`, words)
+    const gone: string[] = []
+    for (const [path, kind] of Object.entries({ 'a.md': 'note', 'a 2.md': 'note', F: 'folder', 'F 2': 'folder' }))
+      gone.unshift((await call<{ id: string }>('trash_item', { path: `${root}/${path}`, kind })).id)
+    await put(`${root}/a.md`, 'since')
+    await put(`${root}/F/z.md`, 'since')
+    const back = await Promise.all(gone.map((id) => call('restore_trash', { id })))
+    expect(back).toEqual(['F 2', 'F 3', 'a 2.md', 'a 3.md'].map((path) => `${root}/${path}`))
+    expect(await call('list_trash')).toEqual([])
+    expect(await keeps('Plans')).toEqual({
+      ...{ F: null, 'F/z.md': 'since', 'F 2': null, 'F 2/y.md': 'four', 'F 3': null, 'F 3/x.md': 'three' },
+      ...{ 'a.md': 'since', 'a 2.md': 'two', 'a 3.md': 'one' },
+    })
+  })
   test('the disk would not delete is still open, its notes read and written', async () => {
     await made('Stays')
     await put(`${kept('Stays')}/Plan.md`, 'ship it')

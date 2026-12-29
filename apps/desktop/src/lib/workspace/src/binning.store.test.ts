@@ -72,7 +72,7 @@ describe('several rows at once', () => {
       if (command === 'rehome_snapshots') return (args.moves as unknown[]).length
       if (command === 'rename_note' && seen.turned) await lastFirst()
       if (command === 'rename_note') seen.journal ||= localStorage.getItem('orden:moving') ?? ''
-      const refused = [args.path, args.from].includes(seen.refuses) && /^(rename|trash)_/.test(command)
+      const refused = [args.path, args.from, args.id].includes(seen.refuses) && /^(rename|trash|restore)_/.test(command)
       if (refused) throw new Error('is held')
       return answers(command, args)
     })
@@ -159,8 +159,18 @@ describe('several rows at once', () => {
     expect(lying('Work').sort()).toEqual(['Work/b.md', 'Work/stays.md'])
     expect(times('read_tree')).toBeLessThan(NAMES.length)
     expect(workspace.undone.stack).toHaveLength(1)
+    const went = workspace.undone.stack.flatMap(stepsOf).filter((step) => step.kind === 'delete')
+    const refused = went.find(({ path }) => path === at('Work/c.md'))
+    expect(refused?.trashId).toBeTruthy()
+    Object.assign(refused ?? {}, { content: '' })
+    Object.assign(seen, { refuses: refused?.trashId, asked: [] })
     await workspace.undoFileAction()
-    expect(lying('Work').sort()).toEqual([...NAMES, 'Work/stays.md'])
+    expect(lying('Work').sort()).toEqual([...NAMES.filter((name) => name !== 'Work/c.md'), 'Work/stays.md'])
+    expect(workspace.undone.stack.flatMap(stepsOf)).toMatchObject([{ kind: 'delete', path: at('Work/c.md') }])
+    expect(times('read_tree')).toBeLessThan(NAMES.length)
+    seen.refuses = null
+    await workspace.undoFileAction()
+    expect([lying('Work').sort(), workspace.undone.stack]).toEqual([[...NAMES, 'Work/stays.md'], []])
   })
   test('of two notes of one name that go into one folder the first goes and the other is named, both with what they are (lxorb/orden-issues#3337)', async () => {
     disk.folders.add(at('More'))

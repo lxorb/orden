@@ -153,6 +153,15 @@ describe('every act on the files is one step', () => {
     await Promise.all([restore(one.id), restore(two.id)])
     expect(await held()).toEqual({ '/Notes/One.md': 'one', '/Notes/Two.md': 'two' })
   })
+  test('two of one name come back at once, each under a name of its own (lxorb/orden-issues#3244)', async () => {
+    await write('/Notes/One.md', 'one')
+    const one = await trash('/Notes/One.md')
+    await write('/Notes/One.md', 'two')
+    const two = await trash('/Notes/One.md')
+    const back = await Promise.all([restore(one.id), restore(two.id)])
+    expect(back).toEqual(['/Notes/One.md', '/Notes/One 2.md'])
+    expect([await held(), await binned()]).toEqual([{ '/Notes/One.md': 'one', '/Notes/One 2.md': 'two' }, []])
+  })
 })
 describe('a note', () => {
   test('has the browser asked to keep it with the first one a person writes, and not for one that arrived', async () => {

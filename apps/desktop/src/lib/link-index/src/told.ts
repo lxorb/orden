@@ -70,10 +70,30 @@ const FILES: Kind<string> = {
 class Shelf<Item> {
   private listed: readonly Item[] | null = null
   private readonly held = new Map<string, { item: Item; at: number }>()
+  private readonly lying = new Map<string, Set<string>>()
   constructor(
     private readonly keyOf: (path: string) => string,
     private readonly kind: Kind<Item>,
   ) {}
+  private lies(key: string, one: { item: Item } | undefined, there: boolean): void {
+    if (!one) return
+    const [, ...over] = above(this.kind.pathOf(one.item))
+    for (const about of over) {
+      const under = this.lying.get(about) ?? new Set()
+      if (there) this.lying.set(about, under.add(key))
+      else if (under.delete(key) && !under.size) this.lying.delete(about)
+    }
+  }
+  private hold(key: string, one: { item: Item; at: number }): void {
+    const was = this.held.get(key)
+    this.held.set(key, one)
+    if (was && this.kind.pathOf(was.item) === this.kind.pathOf(one.item)) return
+    this.lies(key, was, false)
+    this.lies(key, one, true)
+  }
+  holdsUnder(about: string): boolean {
+    return this.lying.has(about)
+  }
   list(): readonly Item[] {
     return (this.listed ??= this.kind.list(Array.from(this.held.values(), (one) => one.item)))
   }
@@ -85,20 +105,26 @@ class Shelf<Item> {
     const known = this.held.get(key)
     if (known && known.at > at) return
     const same = known !== undefined && this.kind.same(known.item, item)
-    this.held.set(key, { item: same ? known.item : item, at })
+    this.hold(key, { item: same ? known.item : item, at })
     if (!same) this.listed = null
   }
-  carry(to: Carry, until = Infinity): void {
-    const going = [...this.held].filter(
-      ([, { item, at }]) => at <= until && to(this.kind.pathOf(item)) !== this.kind.pathOf(item),
-    )
-    for (const [key] of going) this.held.delete(key)
+  carry(places: readonly string[], to: Carry, until = Infinity): void {
+    const near = new Set(places.flatMap((one) => [this.keyOf(one), ...(this.lying.get(one) ?? [])]))
+    const going = [...near].flatMap((key) => {
+      const one = this.held.get(key)
+      const path = one && this.kind.pathOf(one.item)
+      return one && path !== undefined && one.at <= until && to(path) !== path ? [[key, one] as const] : []
+    })
+    for (const [key, one] of going) {
+      this.held.delete(key)
+      this.lies(key, one, false)
+    }
     for (const [, { item, at }] of going) {
       const now = to(this.kind.pathOf(item))
       if (now === null) continue
       const there = this.held.get(this.keyOf(now))
       const put = there ? { ...there, item: this.kind.onto(there.item, item) } : { item: this.kind.at(item, now), at }
-      this.held.set(this.keyOf(now), put)
+      this.hold(this.keyOf(now), put)
     }
     if (going.length) this.listed = null
   }
@@ -164,7 +190,7 @@ export class Told {
   knows(path: string): boolean {
     if ([...this.asked.values()].some((one) => covers(one, path) || covers(path, one))) return false
     if (this.notes.get(path)?.path === path || this.files.get(path) === path) return true
-    return [...this.notes.list().map((note) => note.path), ...this.files.list()].some((one) => covers(path, one))
+    return this.notes.holdsUnder(path) || this.files.holdsUnder(path)
   }
   private touch(places: Iterable<string>, at: number, among = this.touched): void {
     if (this.asked.size) for (const one of places) among.set(one, Math.max(at, among.get(one) ?? 0))
@@ -183,8 +209,8 @@ export class Told {
     this.touch(places, ++this.now)
     this.touch(places, this.now, this.shifted)
     this.forgetAway((path) => to(path) !== path)
-    this.notes.carry(to)
-    this.files.carry(to)
+    this.notes.carry([was], to)
+    this.files.carry([was], to)
   }
   say({ notes = [], files = [], gone = [], away = [] }: Found, at = ++this.now): void {
     const stands = (path: string) => this.stands(path, at)
@@ -193,9 +219,9 @@ export class Told {
     this.touch([...lost, ...led], at)
     for (const path of led) this.away.add(path)
     if (lost.size)
-      for (const shelf of [this.notes, this.files]) shelf.carry((path) => (lost.has(path) ? null : path), at)
+      for (const shelf of [this.notes, this.files]) shelf.carry([...lost], (path) => (lost.has(path) ? null : path), at)
     if (led.length)
-      for (const shelf of [this.notes, this.files]) shelf.carry((path) => (this.leadsAway(path) ? null : path))
+      for (const shelf of [this.notes, this.files]) shelf.carry(led, (path) => (this.leadsAway(path) ? null : path))
     for (const note of notes) if (stands(note.path) && !this.leadsAway(note.path)) this.notes.put(note, at)
     for (const path of files)
       if (path && !isChatTarget(path) && stands(path) && !this.leadsAway(path)) this.files.put(path, at)

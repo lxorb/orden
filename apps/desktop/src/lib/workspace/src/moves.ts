@@ -11,6 +11,7 @@ import {
   movedTo,
   onDisk,
   parsed,
+  pathKey,
   type Recorded,
   recorded,
   samePath,
@@ -45,15 +46,10 @@ function movesIn(saved: unknown): readonly Move[] {
 export const MOVING = 'orden:moving'
 export const movingToo = (text: string, move: Move): string => JSON.stringify([move, ...movesIn(parsed(text))])
 const under = new Kept(MOVING, movesIn, { form: UNLESS_EMPTY })
-const same = (one: Move, { from, to, ended, home }: Move) =>
-  samePath(one.from, from) && samePath(one.to, to) && one.ended === ended && one.home === home
+const keyOf = ({ from, to, ended, home }: Move) => JSON.stringify([pathKey(from), pathKey(to), ended, home])
 const but = (all: readonly Move[], moves: readonly Move[]) => {
-  const going = [...moves]
-  return all.filter((one) => {
-    const at = going.findIndex((move) => same(one, move))
-    if (at >= 0) going.splice(at, 1)
-    return at < 0
-  })
+  const going = new Set(moves.map(keyOf))
+  return all.filter((one) => !going.delete(keyOf(one)))
 }
 const newestHome = (all: readonly Move[]): readonly Move[] => {
   let over = all.filter(({ home }) => home).length - MOST_GONE
@@ -85,14 +81,13 @@ export const moveBegins = (
       drops(left)
     }
   })
-export const owes = (moves: readonly Pick<Move, 'from' | 'to'>[], owed: readonly string[]): void =>
+const wayOf = (from: string, to: string) => JSON.stringify([pathKey(from), pathKey(to)])
+export function owes(moves: readonly Pick<Move, 'from' | 'to'>[], owed: readonly string[]): void {
+  const ways = new Set(moves.map(({ from, to }) => wayOf(from, to)))
   under.change((all) =>
-    all.flatMap((one, at) => {
-      const now = placeNow(all, at, one)
-      const goes = moves.some(({ from, to }) => samePath(one.from, from) && samePath(now, to))
-      return goes ? owedBy(one, owed) : one
-    }),
+    all.flatMap((one, at) => (ways.has(wayOf(one.from, placeNow(all, at, one))) ? owedBy(one, owed) : one)),
   )
+}
 function placeNow(all: readonly Move[], at: number, { to }: Move): string {
   const later = all.slice(at + 1).filter((one) => one.ended)
   return later.reduce((place, one) => movedTo(place, one.from, one.to) ?? place, to)
@@ -100,27 +95,38 @@ function placeNow(all: readonly Move[], at: number, { to }: Move): string {
 function owedBy({ owed: _was, ...move }: Move, owed: readonly string[]): Move[] {
   return owed.length ? [{ ...move, owed }] : move.home ? [] : [move]
 }
-const homeAfter = (all: readonly Move[], move: Move): readonly Move[] => {
-  const { from, to, kind, owed = [] } = move
-  const after = (path: string) => movedTo(path, from, to) ?? path
+function homeAfter(home: Move, moves: readonly Move[]): readonly Move[] {
+  let now = home
+  for (const { from, to, kind } of moves) {
+    const after = (path: string) => movedTo(path, from, to) ?? path
+    now = { ...now, to: after(now.to), owed: now.owed?.map(after) ?? [] }
+    if (kind === 'space') now.from = after(now.from)
+    if (now.from === now.to) return []
+  }
+  return [now]
+}
+function homesAfter(all: readonly Move[], moves: readonly Move[]): readonly Move[] {
+  const turns = new Map(moves.map((move, at) => [keyOf(move), at]))
   return all.flatMap((one) => {
-    if (same(one, move)) return owed.length ? { from, to, kind, home: true, owed } : []
-    if (!one.home) return one
-    const now = { ...one, to: after(one.to), owed: one.owed?.map(after) ?? [] }
-    if (kind === 'space') now.from = after(one.from)
-    return now.from === now.to ? [] : now
+    if (one.home) return homeAfter(one, moves)
+    const at = turns.get(keyOf(one))
+    if (at === undefined) return one
+    const { from, to, kind, owed = [] } = one
+    return owed.length ? homeAfter({ from, to, kind, home: true, owed }, moves.slice(at + 1)) : []
   })
 }
 export async function moveEnds(moves: readonly Move[]): Promise<void> {
   under.change((all) => {
-    const now = [...all]
-    for (const move of moves) {
-      const { from, to, kind } = move
-      const at = now.findIndex((one) => same(one, move))
-      const { owed } = now[at] ?? {}
-      now.splice(at < 0 ? now.length : at, 1, { from, to, kind, ended: true, ...(owed && { owed }) })
-    }
-    return now
+    const begun = new Map(
+      moves.map(({ from, to, kind, ...how }) => [keyOf({ from, to, kind, ...how }), { from, to, kind }]),
+    )
+    const now = all.map((one) => {
+      const key = keyOf(one)
+      const move = begun.get(key)
+      begun.delete(key)
+      return move ? { ...move, ended: true, ...(one.owed && { owed: one.owed }) } : one
+    })
+    return [...now, ...[...begun.values()].map((move) => ({ ...move, ended: true }))]
   })
   await versionsFollow()
 }
@@ -142,7 +148,7 @@ async function rehomes(): Promise<void> {
     log('error', `the versions of ${ended.length} moves are not where they went yet - ${String(error)}`)
     return 0
   })
-  under.change((all) => newestHome(ended.slice(0, went).reduce(homeAfter, all)))
+  under.change((all) => newestHome(homesAfter(all, ended.slice(0, went))))
 }
 export async function finishMoves(finish: (move: Move) => Promise<void>): Promise<void> {
   const finishes = (all: readonly Move[], at: number, move: Move) =>
