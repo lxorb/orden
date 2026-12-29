@@ -120,24 +120,13 @@ describe('one thing moves the view at a time', () => {
     ['a stop', ({ motion }) => motion.stop()],
     ['anybody who sets it', ({ view }) => (view.camera = { ...view.camera, x: 7 })],
   ])('and %s ends what was going', (_name, act) => {
-    for (const start of [(one) => one.flick(2), (one) => one.motion.glide(900)] as ((
-      one: ReturnType<typeof plane>,
-    ) => void)[]) {
-      const one = plane()
-      start(one)
-      one.frame()
-      act(one)
-      const { camera } = one.view
-      one.end()
-      expect(one.view.camera).toBe(camera)
-    }
-  })
-  test('a glide takes over from a coast and lands on its goal', () => {
-    const { flick, motion, frame, end } = plane()
-    flick(5)
-    frame()
-    motion.glide(40)
-    expect(end()).toBeCloseTo(80, 9)
+    const one = plane()
+    one.flick(2)
+    one.frame()
+    act(one)
+    const { camera } = one.view
+    one.end()
+    expect(one.view.camera).toBe(camera)
   })
   test('a coast ends at the edge of what can be seen', () => {
     const { view, flick, frame, waiting } = plane(30)

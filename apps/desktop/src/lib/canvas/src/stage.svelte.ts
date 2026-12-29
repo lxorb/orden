@@ -5,7 +5,6 @@ import { type Box, type Palette, readPalette } from '../../plane/src/api'
 import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { viewport } from '../../ui-kit/src/api'
-import { holdFreeScroll } from './free-scroll'
 import type { Pointing } from './pointing.svelte'
 import type { CanvasStore } from './store.svelte'
 import { textHeight } from './text-height'
@@ -68,7 +67,6 @@ export class Stage {
       }
     })
     $effect(() => store.plane.shared?.hand(pointing.at, pointing.live))
-    $effect(() => holdFreeScroll())
     $effect(() => {
       const id = store.editing
       const { width, height } = on.size()

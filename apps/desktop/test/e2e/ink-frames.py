@@ -53,8 +53,9 @@ ROLL = """async ([count, step, zoom]) => {
   watching.observe(host, { childList: true, subtree: true })
   for (let at = 0; at < count; at += 1) {
     await new Promise(requestAnimationFrame)
-    host.dispatchEvent(new WheelEvent('wheel', {
-      deltaY: zoom && at % 20 < 10 ? -step : step, ctrlKey: zoom, bubbles: true, cancelable: true,
+    if (!zoom) host.querySelector('.glass').scrollBy(0, step)
+    else host.dispatchEvent(new WheelEvent('wheel', {
+      deltaY: at % 20 < 10 ? -step : step, ctrlKey: true, bubbles: true, cancelable: true,
       clientX: box.x + box.width / 2, clientY: box.y + box.height / 2,
     }))
     seen.sheets = Math.max(seen.sheets, host.querySelectorAll('.sheet').length)

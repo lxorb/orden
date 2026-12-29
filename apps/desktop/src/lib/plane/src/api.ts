@@ -77,6 +77,7 @@ export {
 export {
   type Asked,
   type Effect,
+  fingerInks,
   gestureStart,
   gestureStep,
   grasp,

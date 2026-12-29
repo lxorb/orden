@@ -207,6 +207,8 @@ function takesOver(kind: string, since: number, now: number): boolean {
 }
 const inks = (pointer: PointerKind, glass: { penSeen: boolean; fingerDraws: boolean }): boolean =>
   pointer !== 'touch' || !glass.penSeen || glass.fingerDraws
+export const fingerInks = (tool: Tool, glass: { penSeen: boolean; fingerDraws: boolean }): boolean =>
+  INK.has(tool) && inks('touch', glass)
 type Face = 'cards' | 'pages'
 type Grasp = 'own' | 'carry' | 'write' | 'pan'
 export function grasp(

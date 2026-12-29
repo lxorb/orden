@@ -98,7 +98,7 @@
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
-  import { freeScroll } from './free-scroll'
+  import { freeScroll, holdFreeScroll } from './free-scroll'
 
   const { tab, focused }: { tab: Tab; focused: boolean } = $props()
   const store = untrack(() => new CanvasStore(tab))
@@ -469,6 +469,7 @@
         break
     }
   }
+  $effect(() => holdFreeScroll())
   function onWheel(event: WheelEvent) {
     event.preventDefault()
     const held = event.ctrlKey || event.metaKey

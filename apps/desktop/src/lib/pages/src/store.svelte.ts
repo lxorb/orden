@@ -15,6 +15,13 @@ export const READING = 1.15
 export const MOST_OF_A_PAGE = 0.6
 export const PEEK = 88
 const SNAP_REACH = 40
+const TALLEST = 8_000_000
+interface Scroll {
+  left: number
+  top: number
+}
+export const stands = (one: Scroll, other: Scroll): boolean =>
+  Math.abs(one.left - other.left) < 1 && Math.abs(one.top - other.top) < 1
 const NOTEBOOK: PlaneKind = {
   parse: (text) => settled(CANVAS.parse(text)),
   print: (canvas) => CANVAS.print(settled(canvas)),
@@ -114,20 +121,37 @@ export class PagesStore extends CanvasStore {
     return pageShowing(this.pages, this.top, this.pane.height / this.camera.scale)
   }
   protected override get closest(): number {
-    return PAPER_CLOSEST
+    return Math.min(PAPER_CLOSEST, TALLEST / Math.max(1, this.tall))
   }
   override held(next: Camera): Camera {
-    const scale = clampScale(next.scale, PAPER_CLOSEST)
-    const beyond = (this.widest - this.pane.width / scale) / 2
-    const aside = (dock: BarRoom['dock']) => Math.max(0, beyond + this.clear(dock) / scale)
-    const x = Math.min(Math.max(next.x, -aside('left')), aside('right'))
-    const { first, last } = this.limits(scale)
-    return { x, y: Math.min(Math.max(next.y, first), last), scale }
+    const scale = clampScale(next.scale, this.closest)
+    const { left, right, first, last } = this.limits(scale)
+    return { x: Math.min(Math.max(next.x, left), right), y: Math.min(Math.max(next.y, first), last), scale }
+  }
+  get room() {
+    const { width, height } = this.pane
+    const { x, y, scale } = this.camera
+    const { left, right, first, last } = this.limits(scale)
+    return {
+      width: (right - left) * scale + width,
+      height: (last - first) * scale + height,
+      origin: { x: width / 2 - left * scale, y: height / 2 - first * scale },
+      at: { left: (x - left) * scale, top: (y - first) * scale },
+    }
+  }
+  scrolled(left: number, top: number) {
+    const { at } = this.room
+    const { x, y, scale } = this.camera
+    if (!stands(at, { left, top }))
+      this.camera = { x: x + (left - at.left) / scale, y: y + (top - at.top) / scale, scale }
   }
   private clear(dock: BarRoom['dock']): number {
     return MARGIN + (this.bar?.dock === dock ? this.bar.thick : 0)
   }
-  private limits(scale: number): { first: number; last: number } {
+  private limits(scale: number) {
+    const beyond = (this.widest - this.pane.width / scale) / 2
+    const left = -Math.max(0, beyond + this.clear('left') / scale)
+    const right = Math.max(0, beyond + this.clear('right') / scale)
     const half = this.pane.height / scale / 2
     const over = this.clear('top') / scale
     const under = this.clear('bottom') / scale
@@ -135,10 +159,7 @@ export class PagesStore extends CanvasStore {
     const first = half - over
     const last = this.tall + below - half
     const middle = (this.tall + under - over) / 2
-    return last < first ? { first: middle, last: middle } : { first, last }
-  }
-  get range(): { first: number; last: number } {
-    return this.limits(this.camera.scale)
+    return last < first ? { left, right, first: middle, last: middle } : { left, right, first, last }
   }
   turnToPaper(paper: number) {
     const at = this.pages.findIndex((one) => one.page === paper)
@@ -156,7 +177,12 @@ export class PagesStore extends CanvasStore {
   glideTo(number: number) {
     this.onPaper()
     const y = this.atPage(number)
-    if (y !== null) this.motion.glide(this.held({ ...this.camera, y }).y)
+    if (y !== null) this.glide(y)
+  }
+  glides = false
+  private glide(y: number) {
+    this.look({ ...this.camera, y })
+    this.glides = true
   }
   open(keepTop = true) {
     this.fitTo(this.opening, keepTop)
@@ -186,6 +212,12 @@ export class PagesStore extends CanvasStore {
     this.motion.stop()
     this.zoomNow({ ...at, ...this.pane }, by)
   }
+  pinch(point: { x: number; y: number }, at: { x: number; y: number }, wanted: number) {
+    this.chose()
+    const scale = clampScale(wanted, this.closest)
+    const { width, height } = this.pane
+    this.look({ x: point.x - (at.x - width / 2) / scale, y: point.y - (at.y - height / 2) / scale, scale })
+  }
   get fitted(): number {
     const widest = this.widest
     if (!widest || !this.pane.width) return 0
@@ -210,7 +242,7 @@ export class PagesStore extends CanvasStore {
   zoomTo(scale: number) {
     if (!this.pane.height) return
     this.chose()
-    const wanted = clampScale(scale, PAPER_CLOSEST)
+    const wanted = clampScale(scale, this.closest)
     this.look({ ...this.camera, y: this.top + this.pane.height / wanted / 2, scale: wanted })
   }
   fitAgain() {
@@ -222,20 +254,10 @@ export class PagesStore extends CanvasStore {
     const made = this.make((canvas) => added(canvas, after))
     return pagesOf(this.canvas).findIndex((one) => one.id === made?.id) + 1
   }
-  snapToPage(): boolean {
-    const scale = this.camera.scale
-    if (!this.pane.height || !scale) return false
-    const rest = this.motion.goal ?? this.camera.y
-    const at = this.top + rest - this.camera.y + MARGIN / scale
+  snapToPage() {
+    const { y, scale } = this.camera
+    const at = this.top + MARGIN / scale
     const [by] = this.pages.map((page) => page.y - at).sort((one, other) => Math.abs(one) - Math.abs(other))
-    if (!by || Math.abs(by) * scale > SNAP_REACH) return false
-    this.motion.glide(this.held({ ...this.camera, y: rest + by }).y)
-    return true
-  }
-  scrollBy(by: { x: number; y: number }, glides: boolean) {
-    const { x, y, scale } = this.camera
-    const to = this.held({ x: x + by.x / scale, y: (this.motion.goal ?? y) + by.y / scale, scale })
-    if (glides) this.motion.glide(to.y, true)
-    else this.look(to)
+    if (by && Math.abs(by) * scale <= SNAP_REACH) this.glide(y + by)
   }
 }
