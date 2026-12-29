@@ -222,7 +222,7 @@
   let texts = $state.raw<readonly PageText[]>([])
   let unread = $state(false)
   let looking = $state.raw<PageHit | string | null>(null)
-  let centring = false
+  let turnedTo: typeof camera | null = null
   const searching = $derived(finding !== null)
   $effect(() => {
     if (!searching || !backed) return
@@ -258,8 +258,8 @@
   function pickFound(hit: PageHit | string) {
     looking = hit
     if (typeof hit !== 'string') {
-      centring = true
       store.turnTo(pages.findIndex((one) => one.id === hit.page) + 1)
+      turnedTo = store.camera
       return
     }
     const node = canvas.nodes.find((one) => one.id === hit)
@@ -270,10 +270,8 @@
   function centre({ x, y, width, height }: Box) {
     store.look({ ...camera, x: x + width / 2, y: y + height / 2 })
   }
-  function foundAt(box: Box) {
-    if (!centring) return
-    centring = false
-    centre(box)
+  function foundAt(hit: PageHit, box: Box) {
+    if (hit === looking && camera === turnedTo) centre(box)
   }
   function seek(said: string) {
     if (said === term) return
@@ -671,7 +669,7 @@
             following={tools.which === 'select' || tools.which === 'hand'}
             term={paperOf(page) ? wanted : ''}
             {marking}
-            current={typeof here === 'object' && here.page === page.id ? here.nth : null}
+            current={typeof here === 'object' && here.page === page.id ? here : null}
             onfound={foundAt}
             marks={store.marks.filter((mark) => mark.page === paperOf(page))}
           />

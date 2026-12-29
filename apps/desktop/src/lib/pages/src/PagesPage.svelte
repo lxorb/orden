@@ -21,7 +21,7 @@
     wordsInto,
     wordsOfRuns,
   } from '../../pdf/src/api'
-  import { sideBySide } from './page-hits'
+  import { type PageHit, sideBySide } from './page-hits'
   import { wordsEnd } from './words-end'
   import { pixelRatio } from '../../ui-controls/src/api'
 
@@ -53,8 +53,8 @@
     following?: boolean
     term?: string
     marking?: boolean
-    current?: number | null
-    onfound?: (box: Box) => void
+    current?: PageHit | null
+    onfound?: (hit: PageHit, box: Box) => void
   } = $props()
   const paperFile = $derived(page.file)
   const paperNumber = $derived(page.page)
@@ -108,13 +108,14 @@
   })
   const said = $derived(read && wordsOfRuns(read.runs, read.divs))
   const sought = $derived(said && term ? placesOnPaper(said.text, term) : [])
+  const chosen = $derived(current?.nth)
   const hits = $derived.by(() => {
     const layer = words
     if (!said || !layer || !sought.length) return []
     const whole = layer.getBoundingClientRect()
     if (!whole.width || !whole.height) return []
     return sought.flatMap((one, nth) => {
-      const spans = spansOver(marking || nth === current ? said.pieces : [], one.at, one.length)
+      const spans = spansOver(marking || nth === chosen ? said.pieces : [], one.at, one.length)
       const boxes = spans.flatMap(({ node, from, to }) => {
         const range = document.createRange()
         range.setStart(node, from)
@@ -122,7 +123,7 @@
         return [...range.getClientRects()]
       })
       return sideBySide(boxes).map((box) => ({
-        current: nth === current,
+        current: nth === chosen,
         x: (box.x - whole.left) / whole.width,
         y: (box.y - whole.top) / whole.height,
         width: box.width / whole.width,
@@ -132,8 +133,8 @@
   })
   $effect(() => {
     const shown = hits.find((one) => one.current)
-    if (!shown) return
-    onfound?.({
+    if (!shown || !current) return
+    onfound?.(current, {
       x: page.x + shown.x * page.width,
       y: page.y + shown.y * page.height,
       width: shown.width * page.width,

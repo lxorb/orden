@@ -57,7 +57,8 @@
   const tally = $derived.by(() => {
     if (!query) return ''
     if (slow) return UNFINISHED.slow
-    if (!count) return unread ? '' : 'No matches'
+    if (unread) return count ? `${count}+` : 'Searching…'
+    if (!count) return 'No matches'
     return `${current < 0 ? 1 : current + 1} of ${count}${capped ? '+' : ''}`
   })
   const keyed = (enter: (event: KeyboardEvent) => void) => (event: KeyboardEvent) => {
@@ -120,9 +121,7 @@
     </div>
 
     <span class="acts">
-      {#if tally}
-        <span class="tally" aria-live="polite">{tally}</span>
-      {/if}
+      <span class="tally" aria-live="polite">{tally}</span>
 
       {#each STEPS as [name, command, by, transform] (name)}
         <button
@@ -216,6 +215,9 @@
     position: relative;
     min-width: 0;
   }
+  .floating .box {
+    flex-basis: 10rem;
+  }
   .query {
     padding-inline-start: calc(var(--row-pad) + var(--icon-md) + var(--row-gap));
   }
@@ -240,7 +242,9 @@
   }
   .tally {
     flex: none;
+    min-width: 13ch;
     padding: 0 var(--space-1);
+    text-align: end;
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);

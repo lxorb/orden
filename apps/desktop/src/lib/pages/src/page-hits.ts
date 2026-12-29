@@ -1,13 +1,16 @@
 import { countIn } from '@orden/scan/search/find'
-import type { Box } from '../../plane/src/api'
+import { type Box, union } from '../../plane/src/api'
 
+const SPARE = 1.1
+const area = ({ width, height }: Box) => width * height
 export function sideBySide(boxes: readonly Box[]): Box[] {
   const out: Box[] = []
   for (const { x, y, width, height } of boxes) {
+    const box = { x, y, width, height }
     const last = out.at(-1)
-    const same = last && Math.abs(last.y - y) < 1 && Math.abs(last.height - height) < 1
-    if (same && Math.abs(last.x + last.width - x) < 1) last.width = x + width - last.x
-    else out.push({ x, y, width, height })
+    const both = last && union(last, box)
+    if (both && area(both) <= (area(last) + area(box)) * SPARE) out[out.length - 1] = both
+    else out.push(box)
   }
   return out
 }
