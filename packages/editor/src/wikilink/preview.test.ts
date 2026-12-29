@@ -1,8 +1,9 @@
 import { EditorState } from '@codemirror/state'
-import { describe, expect, test } from 'vitest'
+import { parseWikilink } from '@orden/markdown/links'
+import { describe, expect, test, vi } from 'vitest'
 import { imageResolver } from '../images'
 import { type PlacedIndex, noteIndexExtension } from './notes'
-import { renderNote } from './preview'
+import { fillFrom, renderNote } from './preview'
 
 const EMPTY: PlacedIndex = {
   notes: [],
@@ -57,5 +58,44 @@ describe('a note the editor shows rather than edits', () => {
   test('shows the HTML in a note as characters where no app answers', async () => {
     const html = await renderNote('<u>u</u>\n', 'Today.md', state())
     expect(html).toContain('&lt;u&gt;')
+  })
+})
+describe('a card with a note in it', () => {
+  const link = { ...parseWikilink('Plan')!, kind: 'wikilink' as const, from: 0, to: 4 }
+  async function filled(gone: 'reading' | 'drawing' | null, source: string | null | Error): Promise<string[]> {
+    const said: string[] = []
+    let current = true
+    const step = <Value>(name: typeof gone, value: Value): Promise<Value> => {
+      if (gone === name) current = false
+      return Promise.resolve(value)
+    }
+    const read = async () => {
+      const words = await step('reading', source)
+      if (words instanceof Error) throw words
+      return words
+    }
+    const index = state({ read, render: (words) => step('drawing', `<p>${words}</p>`) })
+    let asked = false
+    fillFrom(index, 'Plan.md', link, {
+      most: 3,
+      current: () => {
+        asked = !current
+        return current
+      },
+      shown: (html) => said.push(html),
+      missing: (words) => said.push(words),
+    })
+    await vi.waitFor(() => expect(asked || said.length > 0).toBe(true))
+    return said
+  }
+  test('shows its first words, or says that there is no note', async () => {
+    expect(await filled(null, 'words')).toEqual(['<p>wor</p>'])
+    expect(await filled(null, null)).toEqual(['Note not found'])
+    expect(await filled(null, new Error('no disk'))).toEqual(['Note not found'])
+  })
+  test('is left alone by what comes after it is gone', async () => {
+    expect(await filled('drawing', 'words')).toEqual([])
+    expect(await filled('reading', null)).toEqual([])
+    expect(await filled('reading', new Error('no disk'))).toEqual([])
   })
 })

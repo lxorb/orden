@@ -8,7 +8,7 @@ import {
   type TooltipView,
 } from '@codemirror/view'
 import { showCard } from '@orden/contracts'
-import { isTabFile, linkTarget, sectionLine, sectionOf } from '@orden/markdown/links'
+import { isTabFile, linkTarget, sectionLine } from '@orden/markdown/links'
 import { element } from '../element'
 import { isExternal } from '../external'
 import { given } from '../given'
@@ -16,7 +16,7 @@ import { modifierHeld } from '../links'
 import { type LinkSpan, linkAt } from './at'
 import { noteIndex, resolveLink, shownTarget } from './notes'
 import { pointedAt, shownBeside } from './pointed'
-import { previewCard, renderNote } from './preview'
+import { fillFrom, previewCard } from './preview'
 
 const DELAY = 300
 const MOST_PREVIEWED = 4000
@@ -104,44 +104,30 @@ const cardFor =
       view.focus()
       close()
     })
-    if (path === null) {
-      body.textContent = 'Note not found'
-      return { dom }
-    }
-    if (view.state.facet(noteIndex).locked?.(path)) {
-      body.textContent = 'Protected'
-      return { dom }
-    }
+    const current = () => body.isConnected
+    const reads = fillFrom(view.state, path, link, {
+      most: MOST_PREVIEWED,
+      current,
+      shown: (html) => (body.innerHTML = html),
+      missing: (words) => (body.textContent = words),
+      mounts: async (source, section) => {
+        if (source.length > MOST_EDITED) return false
+        const host = element('div')
+        const mount = view.state.facet(previewEditor)
+        const mounted = await mount(host, previewNoteOf(view.state, path ?? '', source, section, link))
+        if (!mounted) return false
+        if (!current()) {
+          mounted()
+          return true
+        }
+        release = mounted
+        body.dataset.written = 'yes'
+        body.replaceChildren(host)
+        return true
+      },
+    })
+    if (!reads) return { dom }
     const uncover = showCard(view.state.facet(noteIndex).source(path), close)
-    const showing = () => body.isConnected
-    void view.state
-      .facet(noteIndex)
-      .read(path)
-      .then(async (source) => {
-        if (!showing()) return
-        const section = source === null ? null : sectionOf(source, link)
-        if (source === null || section === null) {
-          body.textContent = 'Note not found'
-          return
-        }
-        if (source.length <= MOST_EDITED) {
-          const host = element('div')
-          const mount = view.state.facet(previewEditor)
-          const mounted = await mount(host, previewNoteOf(view.state, path, source, section, link))
-          if (!showing()) return mounted?.()
-          release = mounted
-          if (release) {
-            body.dataset.written = 'yes'
-            body.replaceChildren(host)
-            return
-          }
-        }
-        const html = await renderNote(section.slice(0, MOST_PREVIEWED), path, view.state)
-        if (showing()) body.innerHTML = html
-      })
-      .catch(() => {
-        if (showing()) body.textContent = 'Note not found'
-      })
     return {
       dom,
       destroy: () => {

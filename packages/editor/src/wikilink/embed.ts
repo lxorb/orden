@@ -3,7 +3,7 @@ import type { EditorState, Line } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { DOCUMENT, PLANE } from '@orden/markdown/icons'
 import { calloutEnd, leadOf } from '@orden/markdown/lead'
-import { embedKind, embedSize, isTabFile, pageFragment, parseWikilink, sectionOf } from '@orden/markdown/links'
+import { embedKind, embedSize, isTabFile, pageFragment, parseWikilink } from '@orden/markdown/links'
 import { element } from '../element'
 import { iconElement } from '../icon'
 import { followAnchors } from '../links'
@@ -11,7 +11,7 @@ import { enclosing } from '../nodes'
 import { pressed } from '../press'
 import { BaseWidget } from '../live-preview/render'
 import { OrdenWidget, roomFor } from '../live-preview/widget'
-import { renderNote } from './preview'
+import { fillFrom } from './preview'
 import type { LinkSpan } from './at'
 import {
   type FileDrawing,
@@ -97,37 +97,13 @@ export class EmbedWidget extends OrdenWidget {
       frame.classList.remove('orden-embed-loading', 'orden-embed-missing')
       if (body.innerHTML !== html) body.innerHTML = html
     }
-    const missing = (words = 'Note not found') => {
+    const missing = (words: string) => {
       frame.classList.remove('orden-embed-loading')
       frame.classList.add('orden-embed-missing')
       body.textContent = words
     }
-    if (this.path === null) {
-      missing()
-      return
-    }
-    const path = this.path
-    const index = view.state.facet(noteIndex)
-    if (index.locked?.(path)) {
-      missing('Protected')
-      return
-    }
-    if (first) frame.classList.add('orden-embed-loading')
-    void index
-      .read(path)
-      .then(async (source) => {
-        if (first ? !body.isConnected : !current()) return
-        const section = source === null ? null : sectionOf(source, this.link)
-        if (section === null) {
-          missing()
-          return
-        }
-        const html = await renderNote(section.slice(0, MOST_EMBEDDED), path, view.state)
-        if (current()) shown(html)
-      })
-      .catch(() => {
-        if (current()) missing()
-      })
+    const reads = fillFrom(view.state, this.path, this.link, { most: MOST_EMBEDDED, current, shown, missing })
+    if (reads && first) frame.classList.add('orden-embed-loading')
   }
 }
 const filling = new WeakMap<HTMLElement, number>()
