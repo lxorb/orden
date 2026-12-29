@@ -30,8 +30,7 @@
 </script>
 
 {#snippet slider(label: string, value: number, range: { min: number; max: number }, set: (next: number) => void)}
-  <div class="dial">
-    <span class="name">{label}</span>
+  <Setting class="pass-row" {label}>
     <input
       class="orden-slider"
       type="range"
@@ -44,7 +43,7 @@
       oninput={(event) => set(Number(event.currentTarget.value))}
     />
     <span class="count">{value}</span>
-  </div>
+  </Setting>
 {/snippet}
 
 {#snippet foot()}
@@ -152,22 +151,6 @@
   }
   .card {
     overflow: hidden;
-  }
-  .card > :global(:not(:first-child)) {
-    border-top: 1px solid var(--line);
-  }
-  .dial {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: var(--row-height);
-    padding: var(--space-2) var(--space-3);
-    font-size: var(--text-row);
-    color: var(--text);
-  }
-  .name {
-    flex: none;
-    min-width: 6rem;
   }
   .orden-slider {
     flex: 1;
