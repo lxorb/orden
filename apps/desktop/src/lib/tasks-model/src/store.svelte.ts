@@ -186,6 +186,11 @@ export class TodoStore {
   todo(id: string): Todo | null {
     return this.todos.find((one) => one.id === id) ?? null
   }
+  ticked(id: string, seen?: string | null): boolean | null {
+    if (!this.todo(id)) return null
+    const onDay = (one: Todo) => one.id.startsWith(`${id}-`) && (seen === undefined || occurrenceOf(one) === seen)
+    return this.todos.some((one) => one.done && (one.id === id || onDay(one)))
+  }
   async add(from: TodoList | null, patch: TodoPatch & { title: string }, id = newId()): Promise<Result<Todo>> {
     const made = await this.made(patch, id)
     if (made.ok) from?.stay(made.value.id)()
@@ -256,7 +261,8 @@ export class TodoStore {
     const back = this.moved.find((one) => one.was.id === id)
     const only = Object.keys(patch).length === 1
     const byTick = !was.done || records.together(id, MOVED_BY_TICK)
-    if (only && patch.done === false && byTick && back) return this.moveBack(records, was, back)
+    const same = seen === undefined || (back && seen === occurrenceOf(back.was))
+    if (only && patch.done === false && byTick && back && same) return this.moveBack(records, was, back)
     const fields = fieldsOf(patch)
     if (patch.done === was.done) delete fields.done
     else if (patch.done !== undefined) fields.doneAt = patch.done ? this.world.now() : null

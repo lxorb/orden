@@ -29,27 +29,44 @@ test('a repeating todo with a start and no deadline is ticked from a list kept f
   const done = todos.todos.filter((one) => one.title === 'Water plants' && one.done)
   expect(done.map((one) => one.start)).toEqual(['2026-01-15'])
 })
+const checked = (box: Element | null | undefined) => {
+  flushSync()
+  return box?.getAttribute('aria-checked')
+}
+test('a todo ticked in the list is ticked when the list is drawn again, and unticked where it was unticked elsewhere (lxorb/orden-issues#3356)', async () => {
+  const made = await addTask('Call Ana', { typed: false })
+  if (!made) throw new Error('no todo')
+  const said = JSON.stringify(await listed())
+  const first = boxOf(said, 'Call Ana')
+  first?.click()
+  await vi.waitFor(() => expect(checked(first)).toBe('true'))
+  const again = boxOf(said, 'Call Ana')
+  await vi.waitFor(() => expect(checked(again)).toBe('true'))
+  await todos.change(BY_HAND, made.id, { done: false })
+  expect(checked(again)).toBe('false')
+})
 test.each([
   ['', 'Pay rent', (said: string) => said],
   [', also from a list kept from before lists named the date', 'Pay water', older],
 ])(
-  'a repeating todo ticked from a list shown before it moved on to its next date is not ticked again%s',
+  'a list from before a repeating todo moved on shows its own date ticked, and takes back only that%s',
   async (_, title, kept) => {
     const made = await addTask(title, { typed: false })
     if (!made) throw new Error('no todo')
     await todos.change(BY_HAND, made.id, { deadline: '2099-11-15', repeat: 'every month' })
-    const said = kept(JSON.stringify(await listed()))
-    await todos.change(BY_HAND, made.id, { done: true })
-    const box = boxOf(said, title)
-    box?.click()
-    flushSync()
-    expect(box?.getAttribute('aria-checked')).toBe('true')
-    await vi.waitFor(() => {
-      flushSync()
-      expect(box?.getAttribute('aria-checked')).toBe('false')
-    })
-    const done = todos.todos.filter((one) => one.title === title && one.done)
-    expect(done.map((one) => one.deadline)).toEqual(['2099-11-15'])
+    const [first, next] = [
+      kept(JSON.stringify(await listed())),
+      await todos.change(BY_HAND, made.id, { done: true }).then(async () => kept(JSON.stringify(await listed()))),
+    ]
+    const [before, after] = [boxOf(first, title), boxOf(next, title)]
+    await vi.waitFor(() => expect([checked(before), checked(after)]).toEqual(['true', 'false']))
+    after?.click()
+    await vi.waitFor(() => expect(checked(after)).toBe('true'))
+    before?.click()
+    await vi.waitFor(() => expect(todos.todo(made.id)?.deadline).toBe('2100-01-15'))
+    expect(checked(before)).toBe('true')
+    after?.click()
+    await vi.waitFor(() => expect(checked(after)).toBe('false'))
     expect(todos.todo(made.id)?.deadline).toBe('2099-12-15')
   },
 )

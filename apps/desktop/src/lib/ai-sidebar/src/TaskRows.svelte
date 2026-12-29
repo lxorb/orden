@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { runCommand } from '@orden/contracts'
+  import { runCommand, unawaited } from '@orden/contracts'
+  import { onMount } from 'svelte'
   import { fly } from '../../platform/src/api'
   import type { Listed } from './chat-parts'
   import { rise } from './motion'
@@ -27,19 +28,21 @@
     }
   }
   const listed = $derived(read(said))
-  const ticked = $state<Record<string, boolean>>({})
-  const isDone = (one: Task) => ticked[one.at] ?? one.status?.toLowerCase() === 'x'
+  const opening = import('../../tasks-model/src/api').then(async (model) => {
+    await model.todos.ready()
+    return model
+  })
+  let model = $state.raw<Awaited<typeof opening> | null>(null)
+  onMount(() => unawaited(opening.then((now) => (model = now))))
+  const isDone = (one: Task) =>
+    model?.todos.ticked(one.at, model.occurrenceSeen(one.occurrence)) ?? one.status?.toLowerCase() === 'x'
   function tick(one: Task) {
-    const done = !isDone(one)
-    ticked[one.at] = done
-    void import('../../tasks-model/src/api')
-      .then(({ BY_HAND, occurrenceSeen, todos }) =>
-        todos.change(BY_HAND, one.at, { done }, occurrenceSeen(one.occurrence)),
-      )
-      .catch(() => null)
-      .then((landed) => {
-        if (!landed?.ok && ticked[one.at] === done) ticked[one.at] = !done
-      })
+    const change = { done: !isDone(one) }
+    unawaited(
+      opening.then(({ BY_HAND, occurrenceSeen, todos }) =>
+        todos.change(BY_HAND, one.at, change, occurrenceSeen(one.occurrence)),
+      ),
+    )
   }
   const when = (one: Task) => [one.due, one.time].filter(Boolean).join(' ')
 </script>
