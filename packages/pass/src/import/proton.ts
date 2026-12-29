@@ -185,7 +185,7 @@ function parseProtonJson(text: string): Imported {
   return into.result()
 }
 function parseProtonCsv(text: string): Imported {
-  const read: Parameters<typeof fromCsv>[2] = ({ cell, has }, into) => {
+  return fromCsv('proton', text, NAME, ({ cell, has }, into) => {
     const [type, title, note] = [cell('type'), cell('name'), cell('note')]
     const [email, username] = [cell('email'), cell('username')]
     const inNote = recordIn(jsonIn(note)) ?? { note }
@@ -208,6 +208,5 @@ function parseProtonCsv(text: string): Imported {
       }
     }
     into.add(contentIn(), { created: cell('createTime'), modified: cell('modifyTime') }, cell('vault'))
-  }
-  return fromCsv(text, NAME, read, 'name', 'password')
+  })
 }

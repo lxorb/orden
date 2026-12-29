@@ -41,11 +41,10 @@ const UNUSED = ['Language', 'NoteType', 'Notes']
 const KEY = /^([A-Za-z][A-Za-z0-9 /'.#()&-]{0,48}):(.*)$/
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
 export function parseLastPass(text: string): Imported {
-  const read = ({ cell }: Row, into: Collector) => {
+  return fromCsv('lastpass', text, 'LastPass', ({ cell }, into) => {
     const folder = cell('grouping').trim().replace(/\\/g, '/')
     into.add(contentOf(cell, into), { pinned: cell('fav') === '1', folder: folder === '(none)' ? null : folder })
-  }
-  return fromCsv(text, 'LastPass', read, 'url', 'password', 'extra')
+  })
 }
 function goesOn(key: string, value: string): boolean {
   return key === 'Notes' || (value.includes('-----BEGIN') && !value.includes('-----END'))

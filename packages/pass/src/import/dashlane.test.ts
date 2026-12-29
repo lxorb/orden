@@ -88,6 +88,7 @@ describe('parseDashlane', () => {
     expect(items).toHaveLength(2)
   })
   it('says when a file is not one it knows', () => {
-    expect(parseDashlane('a,b\n1,2\n').skipped).toHaveLength(1)
+    expect(() => parseDashlane('a,b\n1,2\n')).toThrow('This is not a Dashlane CSV export.')
+    expect(parseDashlane({ 'more.csv': new TextEncoder().encode('a,b\n1,2\n') }).skipped).toHaveLength(1)
   })
 })
