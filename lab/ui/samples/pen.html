@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Pen and touch</title>
+  <link rel="stylesheet" href="page.css" />
+  <style>
+    canvas { display: block; width: 100%; height: 60vh; border-radius: 8px; background: var(--surface); touch-action: none; cursor: crosshair; }
+    .row { margin-top: 12px; }
+  </style>
+  <h1>Pen and touch</h1>
+  <canvas></canvas>
+  <div class="row"><button>Clear</button><output></output></div>
+  <script type="module">
+    import './page.js'
+    const canvas = document.querySelector('canvas')
+    const said = document.querySelector('output')
+    const paint = canvas.getContext('2d', { desynchronized: true })
+    const size = () => {
+      canvas.width = canvas.clientWidth * devicePixelRatio
+      canvas.height = canvas.clientHeight * devicePixelRatio
+      paint.scale(devicePixelRatio, devicePixelRatio)
+      paint.lineCap = 'round'
+      paint.strokeStyle = getComputedStyle(document.documentElement).color
+    }
+    size()
+    new ResizeObserver(size).observe(canvas)
+    document.querySelector('button').onclick = size
+    const last = new Map()
+    canvas.onpointerdown = (event) => {
+      canvas.setPointerCapture(event.pointerId)
+      last.set(event.pointerId, [event.offsetX, event.offsetY])
+    }
+    canvas.onpointermove = (event) => {
+      const from = last.get(event.pointerId)
+      if (!from) return
+      for (const one of event.getCoalescedEvents?.() ?? [event]) {
+        paint.lineWidth = event.pointerType === 'mouse' ? 2 : 1 + one.pressure * 7
+        paint.beginPath()
+        paint.moveTo(...from)
+        paint.lineTo(one.offsetX, one.offsetY)
+        paint.stroke()
+        from.splice(0, 2, one.offsetX, one.offsetY)
+      }
+      said.textContent = `${event.pointerType}, pressure ${event.pressure.toFixed(2)}, tilt ${event.tiltX} ${event.tiltY}, ${event.getCoalescedEvents?.().length ?? 1} points at once`
+    }
+    canvas.onpointerup = canvas.onpointercancel = (event) => last.delete(event.pointerId)
+  </script>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Video and sound</title>
+  <link rel="stylesheet" href="page.css" />
+  <h1>Video and sound</h1>
+  <video id="film" src="clip-h264-aac.mp4" controls loop muted autoplay playsinline></video>
+  <h2>What plays here</h2>
+  <table>
+    <thead><tr><th>Format</th><th>The engine says</th><th>Played</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <h2>Outside the page</h2>
+  <div class="row">
+    <button id="pip">Picture in picture</button>
+    <button id="full">Whole screen</button>
+    <output id="said"></output>
+  </div>
+  <script type="module">
+    import { tell } from './page.js'
+    const FORMATS = [
+      ['H.264 and AAC', 'clip-h264-aac.mp4', 'video/mp4; codecs="avc1.640028, mp4a.40.2"'],
+      ['H.264 without sound', 'gif.mp4', 'video/mp4; codecs="avc1.4d401f"'],
+      ['AAC', 'sound.m4a', 'audio/mp4; codecs="mp4a.40.2"'],
+      ['MP3', 'sound.mp3', 'audio/mpeg'],
+      ['VP9 and Opus', 'clip-vp9-opus.webm', 'video/webm; codecs="vp9, opus"'],
+      ['AV1 and Opus', 'clip-av1.mp4', 'video/mp4; codecs="av01.0.05M.08, opus"'],
+      ['HEVC and AAC', 'clip-hevc.mp4', 'video/mp4; codecs="hvc1.1.6.L93.B0, mp4a.40.2"'],
+    ]
+    const body = document.querySelector('tbody')
+    const results = await Promise.all(
+      FORMATS.map(async ([name, file, type]) => {
+        const row = body.insertRow()
+        const probe = document.createElement('video')
+        const says = probe.canPlayType(type) || 'no'
+        const mse = window.MediaSource?.isTypeSupported(type) ?? false
+        row.insertCell().textContent = name
+        row.insertCell().textContent = `${says}${mse ? ', also for streams' : ''}`
+        const cell = row.insertCell()
+        probe.muted = true
+        const played = await new Promise((done) => {
+          const seen = () => type.startsWith('audio') || probe.getVideoPlaybackQuality().totalVideoFrames > 0
+          probe.ontimeupdate = () => probe.currentTime > 0.2 && done(seen() ? 'yes' : 'no: sound without a picture')
+          probe.onerror = () => done(`no: ${probe.error?.message || `error ${probe.error?.code}`}`)
+          setTimeout(() => done('no: nothing moved in 8 s'), 8000)
+          probe.src = file
+          probe.play().catch(() => {})
+        })
+        probe.pause()
+        probe.removeAttribute('src')
+        cell.textContent = played
+        return { name, says, mse, played }
+      }),
+    )
+    tell({ formats: results })
+    const film = document.querySelector('#film')
+    const said = document.querySelector('#said')
+    document.querySelector('#pip').onclick = () => film.requestPictureInPicture().catch((fault) => (said.textContent = fault.message))
+    document.querySelector('#full').onclick = () => film.requestFullscreen().catch((fault) => (said.textContent = fault.message))
+  </script>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Long page</title>
+  <link rel="stylesheet" href="page.css" />
+  <style>
+    #lines { font-variant-numeric: tabular-nums; }
+    #lines p { padding: 10px 0; margin: 0; border-bottom: 1px solid var(--line); }
+    .wide { overflow-x: auto; display: flex; gap: 12px; padding-bottom: 8px; }
+    .wide i { flex: 0 0 160px; height: 90px; border-radius: 8px; background: hsl(calc(var(--at) * 14) 30% 50%); }
+  </style>
+  <h1>Long page</h1>
+  <p>For the wheel, the touchpad with its momentum, pinch to zoom, and finding words.</p>
+  <h2>Sideways</h2>
+  <div class="wide"></div>
+  <h2>Down</h2>
+  <div id="lines"></div>
+  <script type="module">
+    import './page.js'
+    const words = 'alder birch cedar dogwood elder fir gorse hazel ivy juniper larch maple oak pine rowan spruce thorn willow yew'.split(' ')
+    document.querySelector('.wide').append(...Array.from({ length: 24 }, (_, at) => Object.assign(document.createElement('i'), { style: `--at: ${at}` })))
+    document.querySelector('#lines').append(
+      ...Array.from({ length: 600 }, (_, at) => Object.assign(document.createElement('p'), { textContent: `${at + 1} ${words[at % 19]} ${words[(at * 7) % 19]} ${words[(at * 11 + 3) % 19]}` })),
+    )
+  </script>
+</html>

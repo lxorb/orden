@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Drag and drop</title>
+  <link rel="stylesheet" href="page.css" />
+  <style>
+    .drop { display: grid; place-items: center; min-height: 180px; padding: 16px; border: 2px dashed var(--line); border-radius: 10px; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .drop.over { border-color: var(--accent); background: var(--surface); }
+    .out { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+    .out > * { cursor: grab; padding: 10px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+    .out > *:hover { background: var(--hover); }
+    .out img { padding: 0; width: 96px; height: 96px; }
+  </style>
+  <h1>Drag and drop</h1>
+  <h2>Into the page</h2>
+  <div class="drop">Drop a file, words or a picture here</div>
+  <h2>Out of the page</h2>
+  <div class="out">
+    <span draggable="true" id="words">Some words</span>
+    <span draggable="true" id="file">A file</span>
+    <a href="https://example.com/">A link</a>
+    <img src="picture.svg" alt="A picture" />
+  </div>
+  <script type="module">
+    import './page.js'
+    const drop = document.querySelector('.drop')
+    const over = (on) => (event) => (event.preventDefault(), drop.classList.toggle('over', on))
+    drop.ondragenter = drop.ondragover = over(true)
+    drop.ondragleave = over(false)
+    drop.ondrop = (event) => {
+      over(false)(event)
+      const { files, types } = event.dataTransfer
+      const text = event.dataTransfer.getData('text/plain')
+      drop.textContent = [...[...files].map((file) => `${file.name}, ${file.size} bytes`), text, `Kinds: ${[...types].join(', ')}`].filter(Boolean).join('\n')
+    }
+    document.querySelector('#words').ondragstart = (event) => event.dataTransfer.setData('text/plain', 'Some words from the page')
+    document.querySelector('#file').ondragstart = (event) => {
+      event.dataTransfer.setData('DownloadURL', `text/plain:from the page.txt:${new URL('words.txt', location.href)}`)
+    }
+  </script>
+</html>

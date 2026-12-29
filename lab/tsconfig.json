@@ -3,13 +3,26 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": []
+    "types": [],
+    "paths": {
+      "lab-host": [
+        "./shells/plain/host.ts"
+      ]
+    }
   },
-  "include": ["ui", "shells/plain", "check"]
+  "include": [
+    "ui",
+    "shells/plain",
+    "check"
+  ]
 }

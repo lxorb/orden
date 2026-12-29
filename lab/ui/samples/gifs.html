@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Moving pictures</title>
+  <link rel="stylesheet" href="page.css" />
+  <style>
+    .grid video { aspect-ratio: 1; }
+    .grid video:hover { outline: 2px solid var(--accent); }
+  </style>
+  <h1>Moving pictures</h1>
+  <p>Messengers send such pictures as small H.264 films without sound. Twelve play at once.</p>
+  <div class="grid"></div>
+  <script type="module">
+    import './page.js'
+    const grid = document.querySelector('.grid')
+    for (let at = 0; at < 12; at++) {
+      const film = Object.assign(document.createElement('video'), { src: 'gif.mp4', loop: true, muted: true, autoplay: true, playsInline: true })
+      film.onloadedmetadata = () => (film.currentTime = (at * film.duration) / 12)
+      grid.append(film)
+    }
+  </script>
+</html>

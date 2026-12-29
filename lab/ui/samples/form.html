@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Form and questions</title>
+  <link rel="stylesheet" href="page.css" />
+  <h1>Form and questions</h1>
+  <form class="fields" onsubmit="return false">
+    <label>Name <input name="name" autocomplete="name" /></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" /></label>
+    <label>Notes, also with an input method for Chinese or Japanese <textarea name="notes" rows="3"></textarea></label>
+    <label>Fruit
+      <select name="fruit"><option>Apple</option><option>Pear</option><option>Quince</option><option>Plum</option><option>A fruit with a name that is rather long</option></select>
+    </label>
+    <label>Words to choose from <input list="words" name="word" /></label>
+    <datalist id="words"><option>Alder</option><option>Birch</option><option>Cedar</option><option>Dogwood</option></datalist>
+    <label>Day <input type="date" name="day" /></label>
+    <label>Colour <input type="color" name="colour" value="#456f90" /></label>
+    <label>File <input type="file" name="file" /></label>
+    <label class="line"><input type="checkbox" name="tick" /> A tick box</label>
+    <label class="line"><input type="range" name="range" /> A slider</label>
+  </form>
+  <h2>Questions to the browser</h2>
+  <div class="row">
+    <button data-ask="alert">Alert</button>
+    <button data-ask="confirm">Confirm</button>
+    <button data-ask="prompt">Prompt</button>
+    <button data-ask="place">Location</button>
+    <button data-ask="notes">Notifications</button>
+    <button data-ask="camera">Camera</button>
+    <button data-ask="copy">Copy</button>
+  </div>
+  <p><output id="said"></output></p>
+  <h2>Leaving</h2>
+  <div class="row">
+    <a href="long.html">A link</a>
+    <a href="long.html" target="_blank">A link in a new tab</a>
+    <button data-ask="open">A new window</button>
+    <a href="data.bin" download="a file from the page.bin">A download</a>
+  </div>
+  <script type="module">
+    import './page.js'
+    const said = document.querySelector('#said')
+    const say = (what) => (said.textContent = String(what))
+    const asks = {
+      alert: () => (alert('An alert from the page'), 'The alert is closed'),
+      confirm: () => (confirm('Is this a question?') ? 'Yes' : 'No'),
+      prompt: () => prompt('What is the word?', 'Alder') ?? 'No answer',
+      place: () => new Promise((done) => navigator.geolocation.getCurrentPosition((at) => done(`${at.coords.latitude}, ${at.coords.longitude}`), (fault) => done(fault.message))),
+      notes: async () => {
+        const answer = await Notification.requestPermission()
+        if (answer === 'granted') new Notification('A notification from the page')
+        return answer
+      },
+      camera: async () => {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true })
+        stream.getTracks().forEach((track) => track.stop())
+        return 'The camera answered'
+      },
+      copy: async () => (await navigator.clipboard.writeText('Copied from the page'), 'Copied'),
+      open: () => (open('long.html', '_blank', 'width=480,height=600') ? 'Opened' : 'Not opened'),
+    }
+    for (const button of document.querySelectorAll('[data-ask]')) {
+      button.onclick = async () => {
+        try { say(await asks[button.dataset.ask]()) } catch (fault) { say(fault.message) }
+      }
+    }
+  </script>
+</html>
