@@ -73,8 +73,9 @@ function judge(frames: Frame[], full: number) {
       x += n
     }
   }
-  const sum = (list: number[]) => ({ worst: list.reduce((m, v) => Math.max(m, Math.abs(v)), 0), wrong: list.filter((v) => Math.abs(v) > 1).length, list: list.slice(0, 60) })
-  return { frames: frames.length, changed, missing, blank, left: sum(left), right: sum(right) }
+  const sum = (list: number[]) => ({ worst: list.reduce((m, v) => Math.max(m, Math.abs(v)), 0), wrong: list.filter((v) => Math.abs(v) > 1).length, list: motion ? list : list.slice(0, 60) })
+  const gaps = frames.slice(1).map((one, i) => one.at - frames[i]!.at).sort((a, b) => a - b)
+  return { frames: frames.length, changed, missing, blank, every: gaps[gaps.length >> 1] ?? 0, left: sum(left), right: sum(right) }
 }
 
 async function record(y: number, full: (width: number) => number, run: () => Promise<void>) {
@@ -85,6 +86,23 @@ async function record(y: number, full: (width: number) => number, run: () => Pro
   if (!got?.frames) return got
   result.adapter = got.adapter
   return judge(got.frames, full(0))
+}
+
+const motion = new URLSearchParams(location.search).has('motion')
+
+function show() {
+  type Sum = { worst: number; wrong: number; list: number[] }
+  type Judged = { changed: number; every: number; error?: string; left: Sum; right: Sum }
+  const line = (name: string, side: 'left' | 'right') => {
+    const said = result[name.toLowerCase()] as Judged | string | undefined
+    if (!said || typeof said === 'string' || !said.changed) return `${name}: not measured (${JSON.stringify(said)})`
+    const apart = said[side].list.slice(1).map(Math.abs).filter((one) => one > 2)
+    return `${name}: apart in ${apart.length} of ${said[side].list.length} frames, at most ${Math.max(0, ...apart)} pixels, a frame every ${said.every.toFixed(1)} ms`
+  }
+  const lines = ['How far the page and the interface are apart while they move. 0 frames means they move as one.', line('Move', 'left'), line('Resize', 'right'), line('Scale', 'right'), `Graphics: ${result.adapter ?? 'unknown'}`]
+  const text = Object.assign(document.createElement('div'), { id: 'said' })
+  text.append(...lines.map((one) => Object.assign(document.createElement('p'), { textContent: one })))
+  document.body.append(text)
 }
 
 const mac = !(window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview
@@ -130,7 +148,7 @@ async function main() {
   host.mount('b', two.firstElementChild as HTMLElement)
   result.opened = await until(() => said.has('a') && said.has('b'))
   result.took = Math.round(performance.now())
-  result.video = await until(() => said.get('a')?.playing === true)
+  if (!motion) result.video = await until(() => said.get('a')?.playing === true)
   await wait(500)
   bar = (await run('a', 'innerWidth - document.documentElement.clientWidth')) as number
   await lab.ask({ t: 'shot', name: 'pages' })
@@ -157,6 +175,11 @@ async function main() {
       one.style.transform = `translate(20px) scale(${0.7 + 0.3 * Math.cos(i / 12)})`
     }
   }))
+  if (motion) {
+    one.style.visibility = 'hidden'
+    show()
+    return lab.tell({ t: 'shot', name: 'motion' })
+  }
   one.style.transform = 'translate(20px) scale(.45)'
   one.style.borderRadius = '24px'
   one.style.overflow = 'hidden'
@@ -238,5 +261,5 @@ async function main() {
   lab.tell({ t: 'done', result })
 }
 
-setTimeout(() => lab.tell({ t: 'done', result: { ...result, cut: true } }), 120000)
+if (!motion) setTimeout(() => lab.tell({ t: 'done', result: { ...result, cut: true } }), 120000)
 void main().catch((error) => lab.tell({ t: 'done', result: { ...result, error: String(error) } }))

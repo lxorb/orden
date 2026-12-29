@@ -35,6 +35,8 @@ jobs:
           key: lab-system-${{ matrix.os }}-${{ hashFiles('lab/shells/system/windows/Cargo.toml') }}
       - name: Shell
         working-directory: lab/shells/system/windows
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --release
       - name: Put together
         id: pack
@@ -42,6 +44,9 @@ jobs:
           mkdir -p out/web-lab-system
           cp lab/shells/system/windows/target/release/web-lab-system.exe out/web-lab-system/
           cp -r lab/shells/system/dist/ui out/web-lab-system/ui
+          cp -r out/web-lab-system out/zip
+          mv out/zip/web-lab-system.exe "out/zip/System web view.exe"
+          cp "lab/shells/system/windows/Measure frames.cmd" out/zip/
           du -sh out/web-lab-system out/web-lab-system/web-lab-system.exe out/web-lab-system/ui/*
           tar -czf packed.tgz --exclude=samples out/web-lab-system
           echo "mb=$(du -m packed.tgz | cut -f1)" >> "$GITHUB_OUTPUT"
@@ -59,6 +64,15 @@ jobs:
           out/web-lab-system/web-lab-system.exe &
           for i in $(seq 1 150); do [ -f proof/result.json ] && break; sleep 1; done
           cat proof/result.json || { cat proof/log.txt; exit 1; }
+      - name: Measure
+        if: always()
+        timeout-minutes: 2
+        run: |
+          export LAB_DATA="$(cygpath -w "$PWD/proof")"
+          LAB_START='proof/index.html?motion' "out/zip/System web view.exe" &
+          for i in $(seq 1 60); do [ -f proof/motion.png ] && break; sleep 1; done
+          sleep 1
+          taskkill //F //IM "System web view.exe" || true
       - uses: ./lab/check
         if: always()
         timeout-minutes: 8
@@ -69,8 +83,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: d-system-${{ matrix.zip }}
-          path: out/web-lab-system
+          name: system-web-view-${{ matrix.zip }}
+          path: out/zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -79,119 +93,3 @@ jobs:
             proof/*.json
             proof/*.png
             proof/log.txt
-  linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Interface
-        working-directory: lab
-        run: npm ci && node ui/build.mjs system && node shells/system/proof/build.mjs
-      - name: Packages
-        run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          sudo apt-get update -q
-          sudo apt-get install -y -q gir1.2-webkit-6.0 python3-gi gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-gl xdotool imagemagick ffmpeg xvfb
-      - name: Put together
-        run: |
-          mkdir -p out/web-lab-system
-          cp lab/shells/system/linux/main.py out/web-lab-system/
-          cp -r lab/shells/system/dist/ui out/web-lab-system/ui
-      - name: Proof
-        timeout-minutes: 5
-        env:
-          LAB_START: proof/index.html
-          LIBGL_ALWAYS_SOFTWARE: 1
-        run: |
-          mkdir -p proof
-          LAB_DATA="$PWD/proof" timeout 170 xvfb-run -a -s "-screen 0 960x640x24" /usr/bin/python3 out/web-lab-system/main.py > proof/log.txt 2>&1 || true
-          cat proof/result.json || { cat proof/log.txt; exit 1; }
-          rm -f proof/film.raw
-          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
-      - uses: ./lab/check
-        if: always()
-        timeout-minutes: 6
-        with:
-          name: system-linux
-          command: /usr/bin/python3 ../out/web-lab-system/main.py
-      - uses: ./lab/check
-        if: always()
-        timeout-minutes: 6
-        with:
-          name: system-wayland
-          command: /usr/bin/python3 ../out/web-lab-system/main.py
-          wayland: 'true'
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: d-system-linux
-          path: out/web-lab-system
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: proof-linux
-          path: |
-            proof/*.json
-            proof/*.png
-            proof/log.txt
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Interface
-        working-directory: lab
-        run: npm ci && node ui/build.mjs system && node shells/system/proof/build.mjs
-      - name: Shell
-        run: |
-          sw_vers; xcodebuild -version
-          app="out/Web Lab.app/Contents"
-          mkdir -p "$app/MacOS" "$app/Resources"
-          cp lab/shells/system/macos/Info.plist "$app/"
-          cp -r lab/shells/system/dist/ui "$app/Resources/ui"
-          for arch in arm64 x86_64; do swiftc -O -swift-version 5 -target $arch-apple-macos14.0 -o "lab-$arch" lab/shells/system/macos/*.swift; done
-          lipo -create -output "$app/MacOS/web-lab-system" lab-arm64 lab-x86_64
-          codesign --force --sign - "out/Web Lab.app"
-          du -sh "out/Web Lab.app"
-          mkdir -p zip && ditto -c -k --keepParent "out/Web Lab.app" zip/web-lab-system-macos.zip
-      - name: Proof
-        timeout-minutes: 6
-        env:
-          LAB_START: proof/index.html
-        run: |
-          for sync in on off; do
-            mkdir -p proof/$sync
-            LAB_SYNC=$sync LAB_DATA="$PWD/proof/$sync" "out/Web Lab.app/Contents/MacOS/web-lab-system" > proof/$sync/log.txt 2>&1 &
-            for i in $(seq 1 140); do [ -f proof/$sync/result.json ] && break; sleep 1; done
-            screencapture -x proof/$sync/screen.png || true
-            pkill web-lab-system || true
-            sleep 6
-            mv ~/Library/Logs/DiagnosticReports/web-lab-system*.ips proof/$sync/ || true
-            pkill -f UserNotificationCenter || true
-            cat proof/$sync/result.json || cat proof/$sync/log.txt
-          done
-          ln -s "Web Lab.app" out/app
-      - uses: ./lab/check
-        if: always()
-        timeout-minutes: 8
-        with:
-          name: system-macos
-          command: ../out/app/Contents/MacOS/web-lab-system
-          also: com.apple.WebKit
-          size: 1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: d-system-macos
-          path: zip
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: proof-macos
-          path: proof

@@ -394,7 +394,7 @@ class App:
         if kind == "start":
             version = ".".join(str(f()) for f in (WebKit.get_major_version, WebKit.get_minor_version, WebKit.get_micro_version))
             shown = type(Gdk.Display.get_default()).__name__
-            reply({"name": "D. The system's own engine", "engine": f"WebKitGTK {version}, GTK {Gtk.get_major_version()}.{Gtk.get_minor_version()}, {shown}", "patches": PATCHES, "samples": f"http://127.0.0.1:{self.port}/samples/", "check": os.environ.get("LAB_CHECK"), "window": win.name, "first": len(self.windows) == 1 and not win.started})
+            reply({"name": "System web view", "engine": f"WebKitGTK {version}, GTK {Gtk.get_major_version()}.{Gtk.get_minor_version()}, {shown}", "patches": PATCHES, "samples": f"http://127.0.0.1:{self.port}/samples/", "check": os.environ.get("LAB_CHECK"), "window": win.name, "first": len(self.windows) == 1 and not win.started})
             win.started = True
             for event in win.arrivals:
                 win.event(event)

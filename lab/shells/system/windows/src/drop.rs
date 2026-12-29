@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::Win32::{
@@ -15,10 +15,11 @@ struct Drop {
     win: String,
     data: RefCell<Option<IDataObject>>,
     over: RefCell<Option<Target>>,
+    said: Cell<u32>,
 }
 
 pub fn target(win: &str) -> IDropTarget {
-    Drop { win: win.into(), data: RefCell::new(None), over: RefCell::new(None) }.into()
+    Drop { win: win.into(), data: RefCell::new(None), over: RefCell::new(None), said: Cell::new(0) }.into()
 }
 
 impl Drop {
@@ -79,6 +80,9 @@ impl Drop {
                     *self.over.borrow_mut() = Some(target);
                 } else {
                     comp.DragOver(keys, p, &mut out)?;
+                    if self.said.replace(out) != out {
+                        eprintln!("over {target:?} at {p:?} it says {out}");
+                    }
                 }
             }
         }

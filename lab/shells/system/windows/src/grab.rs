@@ -46,16 +46,32 @@ impl Grab {
     }
 }
 
+fn output_at(at: POINT) -> Result<(IDXGIAdapter, IDXGIOutput1, POINT)> {
+    unsafe {
+        let factory: IDXGIFactory1 = CreateDXGIFactory1()?;
+        for a in 0.. {
+            let adapter = factory.EnumAdapters(a)?;
+            for o in 0.. {
+                let Ok(output) = adapter.EnumOutputs(o) else { break };
+                let place = output.GetDesc()?.DesktopCoordinates;
+                if place.left <= at.x && at.x < place.right && place.top <= at.y && at.y < place.bottom {
+                    return Ok((adapter, output.cast()?, POINT { x: place.left, y: place.top }));
+                }
+            }
+        }
+        Err(E_FAIL.into())
+    }
+}
+
 fn record(origin: POINT, width: i32, y: i32, stop: &AtomicBool, ready: &mpsc::Sender<()>) -> Result<Value> {
     unsafe {
+        let (adapter, output, corner) = output_at(origin)?;
         let (mut device, mut context) = (None, None);
-        D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut context))
-            .or_else(|_| D3D11CreateDevice(None, D3D_DRIVER_TYPE_WARP, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut context)))?;
+        D3D11CreateDevice(&adapter, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut context))?;
         let (device, context) = (device.expect("a device"), context.expect("a context"));
-        let adapter = device.cast::<IDXGIDevice>()?.GetAdapter()?;
         let name = String::from_utf16_lossy(&adapter.GetDesc()?.Description).trim_end_matches('\0').to_string();
-        let output: IDXGIOutput1 = adapter.EnumOutputs(0)?.cast()?;
         let screen = output.DuplicateOutput(&device)?;
+        let origin = POINT { x: origin.x - corner.x, y: origin.y - corner.y };
         let mut row = None;
         device.CreateTexture2D(
             &D3D11_TEXTURE2D_DESC {
