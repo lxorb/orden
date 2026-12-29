@@ -135,7 +135,7 @@ function placeUrl(one: Place) {
 
 const openPlace = (one: Place, options = {}) => open(placeUrl(one), { name: one.name, ...options })
 
-const COMMANDS: Record<string, { icon: IconName; text: string; key?: Key; run: () => void; off?: () => boolean }> = {
+const COMMANDS: Record<string, { icon: IconName; text: string; key?: Key; run: () => void; stays?: boolean }> = {
   palette: { icon: 'search', text: 'Find a page or a command', key: { key: 'k', mod: true }, run: showPalette },
   newTab: { icon: 'plus', text: 'New tab', key: { key: 't', mod: true }, run: () => addNew() },
   newPrivate: { icon: 'shield', text: 'New private tab', key: { key: 'n', mod: true, shift: true }, run: () => addNew(PRIVATE) },
@@ -149,9 +149,9 @@ const COMMANDS: Record<string, { icon: IconName; text: string; key?: Key; run: (
   address: { icon: 'globe', text: 'Edit the address', key: { key: 'l', mod: true }, run: () => withTab((tab) => address(tab.id)?.select()) },
   find: { icon: 'search', text: 'Find in page', key: { key: 'f', mod: true }, run: () => withTab(find) },
   reload: { icon: 'reload', text: 'Reload', key: { key: 'r', mod: true }, run: () => withTab((tab) => act(tab.id, { do: 'reload' })) },
-  zoomIn: { icon: 'zoomIn', text: 'Larger', key: { key: '+', mod: true }, run: () => withTab((tab) => zoom(tab, tab.zoom * 1.1)) },
-  zoomOut: { icon: 'zoomOut', text: 'Smaller', key: { key: '-', mod: true }, run: () => withTab((tab) => zoom(tab, tab.zoom / 1.1)) },
-  zoomOff: { icon: 'search', text: 'Actual size', key: { key: '0', mod: true }, run: () => withTab((tab) => zoom(tab, 1)) },
+  zoomIn: { icon: 'zoomIn', text: 'Larger', key: { key: '+', mod: true }, stays: true, run: () => withTab((tab) => zoom(tab, tab.zoom * 1.1)) },
+  zoomOut: { icon: 'zoomOut', text: 'Smaller', key: { key: '-', mod: true }, stays: true, run: () => withTab((tab) => zoom(tab, tab.zoom / 1.1)) },
+  zoomOff: { icon: 'actual', text: 'Actual size', key: { key: '0', mod: true }, stays: true, run: () => withTab((tab) => zoom(tab, 1)) },
   theme: { icon: 'sun', text: 'Light or dark', run: turnTheme },
   dialog: { icon: 'ask', text: 'Show a dialog', run: () => dialog({ title: 'A dialog over the page', text: 'The page behind goes on playing.', yes: 'Close', done: () => {} }) },
   notice: { icon: 'info', text: 'Show a notice', run: () => notice('sample', 'A notice over the page') },
@@ -160,8 +160,8 @@ const COMMANDS: Record<string, { icon: IconName; text: string; key?: Key; run: (
 }
 
 const item = (name: string): Item => {
-  const { icon: mark, text, key, run } = COMMANDS[name]!
-  return { icon: mark, text, hint: key && hintOf(key), run }
+  const { icon: mark, text, key, run, stays } = COMMANDS[name]!
+  return { icon: mark, text, hint: key && hintOf(key), run, stays }
 }
 
 function withTab(run: (tab: Tab) => void) {
@@ -548,7 +548,7 @@ const sideToggle = iconButton('panel', 'Side bar', turnSide)
 const side = h(
   'aside',
   { class: 'side', 'data-layer': true, 'aria-label': 'Side bar' },
-  h('header', {}, sideToggle, h('span', { class: 'cut name' }, 'Web Lab'), iconButton('sun', 'Light or dark', turnTheme)),
+  h('header', {}, sideToggle, iconButton('sun', 'Light or dark', turnTheme)),
   h('button', { type: 'button', class: 'row search', onclick: showPalette }, icon('search'), h('span', { class: 'cut' }, 'Find'), h('span', { class: 'hint' }, hintOf({ key: 'k', mod: true }))),
   h(
     'nav',
@@ -751,7 +751,7 @@ let started = false
 info = await host.start((event) => (started ? hear(event) : waiting.push(event)))
 started = true
 host.claim(Object.values(COMMANDS).flatMap((one) => (one.key ? [one.key, ...(one.key.key === '+' ? [{ ...one.key, key: '=' }] : [])] : [])))
-layers.append(board(host, info))
+sideToggle.after(...board(host, info))
 render()
 waiting.forEach(hear)
 if (info.check) {

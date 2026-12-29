@@ -205,7 +205,6 @@ body[data-full='page'] .sheet {
 body:is([data-full='window'], [data-full='page']) .side {
   transition: none;
 }
-body[data-full='page'] #board,
 body[data-full='page'] .bar {
   display: none;
 }
@@ -473,16 +472,11 @@ body[data-full='page'] .bar {
   height: max(38px, var(--row));
   flex: none;
 }
-.side header .name {
-  flex: 1;
-  font-weight: 600;
-  color: var(--text-strong);
-}
 .side .search {
   background: var(--bg);
   color: var(--muted);
 }
-.side .search:hover {
+.side .search:hover:not(:active) {
   background: var(--surface);
 }
 .side nav {
@@ -518,7 +512,7 @@ body[data-full='page'] .bar {
 .palette,
 .notice,
 .find-bar,
-#board {
+.facts {
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-box);
@@ -702,31 +696,36 @@ body[data-full='page'] .bar {
   outline-offset: -2px;
   pointer-events: none !important;
 }
-#board {
-  position: fixed;
-  right: 14px;
-  bottom: 14px;
-  max-width: 300px;
-  overflow: hidden;
-  font-size: 12px;
-}
-.board-name {
-  width: 100%;
-  min-height: var(--row);
-  padding: 0 10px;
-  text-align: start;
+.shell-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: var(--row);
+  margin-inline-end: auto;
+  padding: 0 6px;
+  border-radius: var(--radius);
   font-weight: 600;
+  color: var(--text-strong);
 }
-.board-name:hover {
+.shell-name .icon {
+  color: var(--muted);
+}
+.shell-name:hover {
   background: var(--hover);
 }
-.board-name:active {
+.shell-name:active,
+.shell-name[data-open] {
   background: var(--press);
 }
 .facts {
+  position: absolute;
+  z-index: 1;
+  inset: max(38px, var(--row)) 6px auto;
   padding: 10px 10px 6px;
   max-height: 60vh;
   overflow-y: auto;
+  font-size: 12px;
 }
 .fact {
   display: flex;

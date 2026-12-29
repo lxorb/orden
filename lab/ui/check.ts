@@ -21,7 +21,6 @@ const STYLE = `
 .sheet[data-mark] .bar { display: none; }
 .sheet[data-mark] .note { visibility: visible; background: #ff00ff; padding: 0; overflow: hidden; }
 .sheet[data-mark] .note > * { visibility: hidden; }
-#board { display: none; }
 #check-count { position: fixed; left: 8px; bottom: 6px; display: flex; z-index: 9; pointer-events: none; }
 #check-count i { width: 8px; height: 8px; background: #000; }
 #check-count i:first-child { background: #f00; }

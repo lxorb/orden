@@ -1,17 +1,18 @@
 import { h, say } from './dom'
+import { icon } from './icons'
 import type { Host, Info } from './host'
 
 const EVERY = 2000
 const SPAN = 1000
 
-export function board(host: Host, info: Info): HTMLElement {
+export function board(host: Host, info: Info): HTMLElement[] {
   const frame = h('b')
   const memory = h('b', {}, 'Not told')
   const processes = h('b', {}, 'Not told')
   const row = (name: string, value: HTMLElement) => h('div', { class: 'fact' }, h('span', {}, name), value)
   const more = h(
     'div',
-    { class: 'facts' },
+    { class: 'facts', role: 'region', 'aria-label': 'Facts' },
     row('Engine', h('b', {}, info.engine)),
     row('Frame', frame),
     row('Memory', memory),
@@ -50,12 +51,26 @@ export function board(host: Host, info: Info): HTMLElement {
   const show = (open: boolean) => {
     more.hidden = !open
     head.setAttribute('aria-expanded', String(open))
+    head.toggleAttribute('data-open', open)
     cancelAnimationFrame(run)
     clearInterval(asking)
     if (open) watch()
   }
-  const head = h('button', { type: 'button', class: 'board-name', onclick: () => show(more.hidden) }, info.name)
-  const made = h('div', { id: 'board', 'data-layer': true }, more, head)
+  const head = h(
+    'button',
+    {
+      type: 'button',
+      class: 'shell-name',
+      onclick: () => show(more.hidden),
+      onkeydown: (event: KeyboardEvent) => {
+        if (event.key !== 'Escape' || more.hidden) return
+        event.stopPropagation()
+        show(false)
+      },
+    },
+    h('span', { class: 'cut' }, info.name),
+    icon('down'),
+  )
   show(false)
-  return made
+  return [head, more]
 }
