@@ -229,7 +229,7 @@
     flex: none;
     width: 1em;
     margin-inline-start: var(--space-3);
-    color: var(--accent);
+    color: var(--accent-word);
     font-size: var(--text-sm);
     text-align: end;
   }

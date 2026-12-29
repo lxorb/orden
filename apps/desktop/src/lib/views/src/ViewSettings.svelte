@@ -174,9 +174,9 @@
   }
   .tick {
     margin-inline-start: auto;
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .danger .orden-row-label {
-    color: var(--danger);
+    color: var(--danger-word);
   }
 </style>

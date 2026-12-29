@@ -74,7 +74,7 @@ test('/batch over a search that did not finish says so under its count', async (
   } as unknown as Panel
   ended = 'unread'
   await batch(host, newThread('space', 'p', 'm'), 'fix Data/').finally(() => (ended = 'whole'))
-  expect(line.mock.calls[0]?.[1]).toBe('↳ fix Data/\n\n✓ 0/1\n\nThat file could not be read')
+  expect(line.mock.calls[0]?.[1]).toBe('↳ fix Data/\n\n✓ 0/1\n\nSome notes could not be read')
 })
 test('/batch stopped while it looks for its notes starts no helper and says it was stopped', async () => {
   const line = vi.fn()

@@ -484,9 +484,6 @@
     background: none;
     color: var(--muted);
     cursor: default;
-    transition:
-      color var(--dur-fast) var(--ease-out),
-      opacity var(--dur-fast) var(--ease-out);
   }
   .off :global(.orden-cross) {
     width: 8px;

@@ -198,7 +198,7 @@
   }
   .wrong {
     margin: var(--space-2) 0 0;
-    color: var(--danger);
+    color: var(--danger-word);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
   }

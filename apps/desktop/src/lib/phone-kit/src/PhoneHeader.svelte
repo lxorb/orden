@@ -64,7 +64,7 @@
     {#if onyou}
       <button
         type="button"
-        class="orden-shade you"
+        class="orden-dot you"
         aria-label={account.name ? `${account.name}, settings` : 'Settings'}
         data-phone-you
         onclick={onyou}
@@ -138,6 +138,5 @@
     border: none;
     background: none;
     -webkit-tap-highlight-color: transparent;
-    transition: transform var(--dur-fast) var(--ease-spring);
   }
 </style>

@@ -78,9 +78,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-spring);
   }
   @keyframes settle {
     from {

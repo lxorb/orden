@@ -235,7 +235,7 @@
     color: var(--muted);
   }
   .error {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .promise {
     display: flex;
@@ -249,7 +249,7 @@
   }
   .link {
     align-self: flex-start;
-    color: var(--accent);
+    color: var(--accent-word);
     font-size: var(--text-base);
     font-weight: var(--weight-strong);
     text-decoration: underline;

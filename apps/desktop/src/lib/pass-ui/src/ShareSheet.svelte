@@ -365,7 +365,7 @@
     padding: var(--space-2) var(--space-3);
   }
   .danger {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   @media (max-width: 520px) {
     .invite {

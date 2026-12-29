@@ -331,7 +331,7 @@
   }
   .arrow {
     margin-inline-start: 0.3em;
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .grip {
     position: absolute;

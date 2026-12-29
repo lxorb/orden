@@ -153,7 +153,7 @@
     font-size: 16px;
   }
   .skip {
-    color: var(--accent);
+    color: var(--accent-word);
     font-size: var(--text-base);
   }
   @container (max-height: 420px) {

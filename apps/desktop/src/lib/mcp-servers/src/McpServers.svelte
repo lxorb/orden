@@ -103,6 +103,6 @@
     width: 100%;
   }
   .mcp :global(.bad) {
-    color: var(--danger);
+    color: var(--danger-word);
   }
 </style>

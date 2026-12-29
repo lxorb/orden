@@ -265,7 +265,6 @@
     border-radius: var(--radius-md);
     background: color-mix(in srgb, var(--tint) 16%, transparent);
     cursor: default;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .naming {
     flex: 1;
@@ -294,7 +293,6 @@
     background: var(--tint);
     box-shadow: var(--ring-soft);
     cursor: default;
-    transition: transform var(--dur-fast) var(--ease-out);
   }
   .dot[aria-expanded='true'] {
     box-shadow:

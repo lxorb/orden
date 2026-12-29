@@ -204,7 +204,7 @@
     box-shadow: inset 0 0 0 1px var(--accent);
     border-radius: var(--radius-row);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-strong);
   }
   .tail {
     display: flex;
@@ -237,7 +237,6 @@
     background: none;
     color: var(--muted);
     cursor: default;
-    transition: color var(--dur-fast) var(--ease-out);
   }
   svg {
     width: var(--icon-sm);

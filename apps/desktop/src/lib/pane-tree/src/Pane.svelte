@@ -627,9 +627,6 @@
     font-size: var(--text-sm);
     cursor: pointer;
     text-align: start;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .spine .orden-row-label {
     display: block;

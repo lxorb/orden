@@ -300,7 +300,7 @@
     overflow-wrap: anywhere;
   }
   .soon {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .acts {
     flex-wrap: wrap;

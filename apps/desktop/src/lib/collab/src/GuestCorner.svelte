@@ -41,7 +41,7 @@
 
 <div class="guest-corner" data-covers bind:this={corner}>
   <button
-    class="orden-shade who"
+    class="orden-dot who"
     data-float
     title={name}
     aria-label={name}
@@ -109,23 +109,12 @@
     border-radius: 50%;
     font-size: calc(var(--face) * 0.44);
     box-shadow: var(--shadow-sm);
-    transition:
-      transform var(--dur-fast) var(--ease-spring),
-      box-shadow var(--dur-fast) var(--ease-out);
     animation: arrive var(--dur-base) var(--ease-out);
   }
   @keyframes arrive {
     from {
       opacity: 0;
     }
-  }
-  @media (hover: hover) {
-    .who:hover .face {
-      box-shadow: var(--shadow-md);
-    }
-  }
-  .who:active .face {
-    transform: scale(0.94);
   }
   .who:focus-visible {
     border-radius: 50%;
@@ -153,6 +142,6 @@
   }
   .error {
     margin: 0;
-    color: var(--danger);
+    color: var(--danger-word);
   }
 </style>

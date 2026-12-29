@@ -122,7 +122,7 @@
   }
   .danger {
     margin-inline-start: var(--space-2);
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .why {
     flex-basis: 100%;
@@ -162,7 +162,7 @@
   .said {
     margin: 0;
     padding: 0 var(--space-2);
-    color: var(--danger);
+    color: var(--danger-word);
     font-size: var(--text-xs);
   }
   .line {

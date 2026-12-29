@@ -146,7 +146,7 @@
     --radius-row: 0px;
   }
   .act.is-danger {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .mark {
     flex: none;

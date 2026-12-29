@@ -48,7 +48,7 @@
     opacity: 0.5;
   }
   .coming {
-    color: var(--accent);
+    color: var(--accent-word);
     animation: waiting calc(var(--dur-slower) * 2) ease-in-out infinite alternate;
   }
   @keyframes waiting {

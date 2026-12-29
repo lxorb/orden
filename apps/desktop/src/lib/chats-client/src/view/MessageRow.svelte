@@ -308,7 +308,6 @@
     font-family: var(--font-ui);
     font-size: calc(var(--text-row) + 1px);
     line-height: 1.45;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .message.head {
     padding-top: var(--space-3);
@@ -382,12 +381,12 @@
     font-variant-numeric: tabular-nums;
   }
   .via {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .pinned {
     --glyph-size: 12px;
     align-self: center;
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .pinned.corner {
     position: absolute;
@@ -481,12 +480,9 @@
     background: var(--surface-2);
     color: var(--text);
     text-decoration: none;
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out);
   }
   .file :global(svg) {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .file-name {
     flex: 1;
@@ -520,7 +516,7 @@
     font-size: var(--text-xs);
   }
   .preview strong {
-    color: var(--accent);
+    color: var(--accent-word);
     font-weight: var(--weight-strong);
   }
   .preview .text {

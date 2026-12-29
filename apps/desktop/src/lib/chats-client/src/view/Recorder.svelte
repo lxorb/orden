@@ -95,7 +95,7 @@
     <button type="button" class="orden-glyph" aria-label="Delete" onclick={cancel}><Glyph name="close" /></button>
     <button
       type="button"
-      class="orden-shade send"
+      class="orden-press is-sprung send"
       aria-label="Send"
       disabled={sending || !started}
       onclick={() => void send()}><Glyph name="send" /></button
@@ -137,7 +137,7 @@
   }
   .refused {
     flex: 1;
-    color: var(--danger);
+    color: var(--danger-word);
     font-size: var(--text-sm);
   }
   .send {
@@ -151,6 +151,5 @@
     border-radius: 50%;
     background: var(--accent);
     color: var(--accent-ink);
-    transition: transform var(--dur-fast) var(--ease-spring);
   }
 </style>

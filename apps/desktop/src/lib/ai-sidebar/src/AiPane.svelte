@@ -335,7 +335,7 @@
     gap: var(--space-2);
   }
   .hint.on {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .boxed > p.hint {
     padding-block: var(--space-2);

@@ -122,7 +122,7 @@
     font-size: var(--text-sm);
   }
   .heading > :global(svg) {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   ol {
     display: flex;
@@ -166,9 +166,6 @@
     line-height: 1.5;
     text-align: start;
     cursor: text;
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out);
   }
   .words {
     display: -webkit-box;

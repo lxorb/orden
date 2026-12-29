@@ -38,7 +38,7 @@
     height: var(--row-height-sm);
   }
   .tool.is-on {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .round {
     border-radius: 50%;

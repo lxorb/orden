@@ -161,12 +161,11 @@
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     font-weight: var(--weight-row);
-    transition: color var(--dur-fast) var(--ease-out);
   }
   .error {
     margin: var(--space-3) 0 0;
     font-size: var(--text-sm);
-    color: var(--danger);
+    color: var(--danger-word);
     text-align: center;
   }
 </style>

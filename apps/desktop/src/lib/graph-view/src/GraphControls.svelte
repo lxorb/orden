@@ -265,7 +265,6 @@
     background: var(--swatch);
     box-shadow: var(--ring-dot);
     cursor: default;
-    transition: scale var(--dur-fast) var(--ease-spring);
   }
   .tab,
   .drop,
@@ -283,12 +282,9 @@
     background: var(--surface-3);
     border: 1px solid var(--line-strong);
     box-shadow: var(--shadow-md);
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .tab.on {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   svg {
     width: var(--icon-md);

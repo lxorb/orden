@@ -984,7 +984,7 @@
     color: var(--muted);
   }
   .item.is-on .glyph {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .item .glyph {
     stroke-width: 1.3;
@@ -1022,7 +1022,7 @@
     line-height: 1.5;
   }
   :where(.body) :global(.hint.bad) {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   :where(.pane) :global(h3) {
     font-family: var(--font-ui);
@@ -1305,10 +1305,6 @@
     letter-spacing: 0.02em;
     text-align: center;
     cursor: default;
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   button.key:focus-visible {
     outline-offset: 2px;
@@ -1316,7 +1312,7 @@
   .key.listening {
     border-color: var(--accent);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-strong);
   }
   .key.none {
     color: var(--muted);
@@ -1357,7 +1353,7 @@
     color: var(--muted-strong);
   }
   small.warn {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .slider {
     width: 11rem;
@@ -1398,10 +1394,6 @@
     box-shadow: var(--ring-soft);
     cursor: default;
     touch-action: none;
-    transition:
-      translate var(--dur-fast) var(--ease-out),
-      scale var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
   }
   .current .thumb {
     box-shadow:
@@ -1431,7 +1423,6 @@
     border-radius: 50%;
     background: var(--surface-3);
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .picture:hover .drop,
   .drop:focus-visible {
@@ -1500,7 +1491,7 @@
   .sheet.phone .item .glyph {
     width: var(--touch-icon);
     height: var(--touch-icon);
-    color: var(--accent);
+    color: var(--accent-word);
     stroke-width: 1.2;
   }
   .sheet.phone .item .chevron {
@@ -1586,10 +1577,10 @@
   .sheet.phone :global(.orden-action) {
     position: relative;
     padding: var(--space-2) var(--touch-pad);
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .sheet.phone :global(.orden-action.is-danger) {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .sheet.phone .key {
     min-width: 5.5rem;

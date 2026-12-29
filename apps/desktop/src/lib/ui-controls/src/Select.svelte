@@ -260,7 +260,7 @@
     color: var(--text-strong);
   }
   li.danger {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   li.danger.cursor {
     background: var(--danger-soft);

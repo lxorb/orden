@@ -209,11 +209,11 @@
   }
   .is-bad .mark {
     background: color-mix(in srgb, var(--callout-warning) 20%, transparent);
-    color: var(--callout-warning);
+    color: color-mix(in srgb, var(--callout-warning) 40%, var(--text-strong));
   }
   .is-bad [data-flag='compromised'] .mark {
     background: color-mix(in srgb, var(--danger) 18%, transparent);
-    color: var(--danger);
+    color: var(--danger-strong);
   }
   .words {
     flex: 1;
@@ -238,7 +238,7 @@
     font-variant-numeric: tabular-nums;
   }
   .clear {
-    color: var(--success);
+    color: var(--success-word);
   }
   .press :global(.chevron) {
     color: var(--muted);
@@ -267,7 +267,7 @@
     font-weight: var(--weight-row);
   }
   .bad {
-    color: var(--danger);
+    color: var(--danger-word);
     font-size: var(--text-sm);
   }
   .buttons {

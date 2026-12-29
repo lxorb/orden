@@ -359,7 +359,7 @@
     color: var(--callout-warning);
   }
   .flag[data-flag='compromised'] :global(.glyph) {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .line {
     width: 100%;
@@ -373,7 +373,7 @@
     border-top: 1px solid var(--line);
   }
   .site {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .address {
     flex: 1;

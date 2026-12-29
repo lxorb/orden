@@ -128,10 +128,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-row);
     cursor: default;
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-out);
   }
   .card:global(.is-carried) {
     opacity: 0.35;

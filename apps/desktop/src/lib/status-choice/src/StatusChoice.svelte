@@ -68,6 +68,6 @@
   }
   .tick {
     flex: none;
-    color: var(--accent);
+    color: var(--accent-word);
   }
 </style>

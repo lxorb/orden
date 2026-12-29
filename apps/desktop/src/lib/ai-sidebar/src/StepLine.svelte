@@ -48,7 +48,6 @@
     color: var(--muted);
     font-size: var(--text-sm);
     text-align: start;
-    transition: color var(--dur-fast) var(--ease-out);
   }
   .line > :global(svg) {
     transition: transform var(--dur-fast) var(--ease-out);
@@ -96,6 +95,6 @@
     }
   }
   .failed .verb {
-    color: var(--danger);
+    color: var(--danger-word);
   }
 </style>

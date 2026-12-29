@@ -319,7 +319,7 @@
     stroke: var(--line-strong);
   }
   .quarter.open .glyph {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .quarter.open text {
     fill: var(--text-strong);
@@ -336,7 +336,7 @@
     stroke: color-mix(in srgb, var(--accent) 90%, transparent);
   }
   .option.picked .glyph {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .option.picked .key {
     fill: var(--accent);

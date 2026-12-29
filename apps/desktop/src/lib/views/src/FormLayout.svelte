@@ -153,7 +153,7 @@
   }
   .needed {
     margin-inline-start: 0.2em;
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .missing {
     animation: shake var(--dur-base) var(--ease-out);

@@ -462,7 +462,7 @@
     color: var(--muted);
   }
   .wrong {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   :global([data-touch]) .bubble,
   :global([data-touch]) .empty-text,

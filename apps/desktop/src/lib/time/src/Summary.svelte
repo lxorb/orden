@@ -210,9 +210,6 @@
     box-shadow: var(--shadow-sm);
   }
   .slice {
-    transition:
-      opacity var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out);
   }
   .slice.dim {
     opacity: 0.45;

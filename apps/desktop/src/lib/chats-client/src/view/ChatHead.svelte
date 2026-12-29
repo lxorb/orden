@@ -232,7 +232,7 @@
     outline: none;
   }
   .topic.empty {
-    opacity: 0.6;
+    color: var(--muted);
   }
   .grow {
     flex: 1;

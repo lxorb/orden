@@ -108,7 +108,7 @@
     opacity: 0.55;
   }
   .hint.bad {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .actions {
     display: flex;

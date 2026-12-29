@@ -232,9 +232,6 @@
     font-size: 22px;
     line-height: 1;
     cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-spring);
   }
   .cell.lit,
   .cell.on {

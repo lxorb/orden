@@ -94,9 +94,6 @@
     color: var(--text);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out);
   }
   .tile svg {
     width: var(--icon-lg);
@@ -112,7 +109,7 @@
     background: var(--accent-soft);
   }
   .tile.on svg {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   :global(.orden-setting.option) {
     margin: 0 var(--space-2);

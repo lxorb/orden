@@ -163,6 +163,6 @@
     font-size: var(--text-xs);
   }
   .trouble {
-    color: var(--danger);
+    color: var(--danger-word);
   }
 </style>

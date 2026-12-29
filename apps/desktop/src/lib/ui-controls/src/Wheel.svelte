@@ -122,7 +122,6 @@
     font-variant-numeric: tabular-nums;
     scroll-snap-align: center;
     -webkit-tap-highlight-color: transparent;
-    transition: color var(--dur-fast) var(--ease-out);
   }
   .word.on {
     color: var(--text-strong);

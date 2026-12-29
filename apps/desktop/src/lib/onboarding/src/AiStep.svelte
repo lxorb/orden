@@ -210,7 +210,7 @@
     justify-content: center;
   }
   .skip {
-    color: var(--accent);
+    color: var(--accent-word);
     font-size: var(--text-base);
   }
   @media (prefers-reduced-motion: reduce) {

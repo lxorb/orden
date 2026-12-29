@@ -117,7 +117,7 @@
     gap: var(--space-2);
   }
   .ask {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .spark {
     flex: none;
@@ -130,7 +130,7 @@
     font-family: var(--font-ui);
   }
   .note.bad {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .answer {
     display: flex;

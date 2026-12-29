@@ -165,7 +165,7 @@
   border: none;
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-strong);
   font-weight: var(--weight-strong);
 }
 :is(.mention, .mention-gone) * {
@@ -178,7 +178,6 @@
 @media (hover: hover) {
   :is(.mention[data-person], #write a.mention):hover {
     background: color-mix(in srgb, var(--accent) 24%, transparent);
-    color: var(--accent-press);
   }
 }
 :is(.mention[data-person], #write a.mention):active {
@@ -442,7 +441,7 @@
   transition:
     border-color var(--dur-fast) var(--ease-out),
     background var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-spring);
+    scale var(--dur-fast) var(--ease-spring);
 }
 .orden-checkbox.is-round {
   border-radius: 50%;
@@ -458,12 +457,12 @@
   .orden-checkbox:enabled:hover {
     cursor: pointer;
     border-color: var(--accent);
-    transform: scale(1.12);
+    scale: 1.12;
   }
 }
 .orden-checkbox:enabled:active {
   border-color: var(--accent);
-  transform: scale(0.94);
+  scale: 0.94;
 }
 .orden-checkbox:checked {
   background: var(--accent);
@@ -1873,7 +1872,7 @@
 }
 .orden-embed-name:hover {
   background: var(--surface-2);
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 .orden-embed-name:active {
   background: var(--press);
@@ -1921,7 +1920,7 @@
 }
 #write .orden-embed-file:hover {
   background: var(--surface-2);
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 #write .orden-embed-file:active {
   background: var(--press);

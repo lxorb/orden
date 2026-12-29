@@ -54,7 +54,13 @@
           <span class="name" dir="auto">{nameOf(running.activity, 'Not set')}</span>
           <span class="since">Since {clock(running.start)}</span>
         </div>
-        <button type="button" class="orden-shade stop" aria-label="Stop" data-track-stop onclick={() => time.stop()}>
+        <button
+          type="button"
+          class="orden-press is-sprung stop"
+          aria-label="Stop"
+          data-track-stop
+          onclick={() => time.stop()}
+        >
           <svg viewBox="0 0 13 13" aria-hidden="true"><path d={STOP_MARK} /></svg>
         </button>
         <span class="tick" role="timer" aria-label="Running for">{tickingText(now - running.start)}</span>
@@ -245,7 +251,6 @@
     color: var(--accent-ink);
     box-shadow: var(--shadow-sm);
     -webkit-tap-highlight-color: transparent;
-    transition: transform var(--dur-fast) var(--ease-spring);
   }
   .stop svg {
     width: var(--touch-icon);
@@ -281,10 +286,6 @@
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
-    transition:
-      transform var(--dur-fast) var(--ease-spring),
-      background-color var(--dur-base) var(--ease-out),
-      box-shadow var(--dur-base) var(--ease-out);
   }
   .label {
     display: -webkit-box;

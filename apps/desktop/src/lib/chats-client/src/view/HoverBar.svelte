@@ -80,9 +80,6 @@
     height: 28px;
     border-radius: var(--radius-sm);
     color: var(--muted-strong);
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-spring);
   }
   .emoji {
     font-size: 16px;

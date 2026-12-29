@@ -849,7 +849,7 @@
   }
   .tools button.active {
     background: var(--surface-selected);
-    color: var(--accent);
+    color: var(--accent-strong);
   }
   button:focus-visible {
     outline-offset: -1px;
@@ -906,9 +906,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-row);
     cursor: default;
-    transition:
-      border-color var(--dur-base) var(--ease-out),
-      color var(--dur-base) var(--ease-out);
   }
   svg {
     stroke-width: 1.35;

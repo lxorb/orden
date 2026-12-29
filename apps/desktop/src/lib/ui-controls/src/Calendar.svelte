@@ -163,9 +163,6 @@
     font: inherit;
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .day.outside {
     color: var(--muted);

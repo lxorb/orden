@@ -497,7 +497,7 @@
   .carrying .grip,
   .bar:active:not(:has(:global(button:active))) .grip {
     background-color: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .cluster > :global(.tab) {
     align-self: flex-start;

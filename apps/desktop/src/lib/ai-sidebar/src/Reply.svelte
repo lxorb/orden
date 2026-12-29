@@ -248,7 +248,7 @@
     white-space: pre-wrap;
   }
   .notice.wrong {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .sources,
   .acts {
@@ -264,9 +264,6 @@
     background: var(--ink-wash);
     color: var(--muted-strong);
     font-size: var(--text-xs);
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .acts {
     gap: 0;

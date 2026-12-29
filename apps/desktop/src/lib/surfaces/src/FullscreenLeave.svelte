@@ -33,10 +33,7 @@
     cursor: default;
     width: var(--leave-size);
     height: var(--leave-size);
-    transition:
-      opacity var(--dur-slow) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out);
+    --moves: opacity var(--dur-slow) var(--ease-out);
     animation: arrive var(--dur-base) var(--ease-out);
   }
   @keyframes arrive {

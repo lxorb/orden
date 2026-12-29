@@ -55,7 +55,6 @@
     color: var(--text);
     font: inherit;
     text-align: start;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .words {
     flex: 1;

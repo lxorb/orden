@@ -415,11 +415,6 @@
     font-family: var(--font-ui);
     text-align: start;
     cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      opacity var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
   }
   .card.is-on {
     background: var(--surface-hover);

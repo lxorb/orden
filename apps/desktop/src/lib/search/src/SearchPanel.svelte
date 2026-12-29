@@ -255,7 +255,7 @@
         autocorrect="off"
       />
 
-      <button class="orden-shade apply" disabled={!search.chosen.length} onclick={() => void search.replace()}>
+      <button class="orden-press apply" disabled={!search.chosen.length} onclick={() => void search.replace()}>
         Replace<span class="count">{search.chosen.length}</span>
       </button>
     </div>
@@ -349,7 +349,7 @@
   }
   .query {
     padding-inline-start: calc(var(--row-pad) + var(--icon-md) + var(--row-gap));
-    transition: padding-inline-end var(--dur-fast) var(--ease-out);
+    --moves: padding-inline-end var(--dur-fast) var(--ease-out);
   }
   .query.wide {
     padding-inline-end: 56px;
@@ -388,11 +388,6 @@
     background: none;
     color: var(--muted);
     cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-spring);
   }
   .star:focus-visible,
   .swap:focus-visible {
@@ -405,7 +400,7 @@
     border: none;
   }
   .star.on {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .star.on svg {
     fill: currentColor;
@@ -416,7 +411,7 @@
   .swap.active {
     border-color: var(--accent-line);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-strong);
   }
   .apply {
     flex: none;
@@ -432,9 +427,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-row);
     cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      opacity var(--dur-fast) var(--ease-out);
   }
   .apply .count {
     color: inherit;
@@ -449,7 +441,7 @@
   }
   .note {
     display: block;
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .guess {
     margin-inline-end: 3px;

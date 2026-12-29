@@ -236,7 +236,6 @@
   }
   .gone {
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .line:hover .gone,
   .line:focus-within .gone,

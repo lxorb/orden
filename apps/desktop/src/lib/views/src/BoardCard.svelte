@@ -136,10 +136,6 @@
     color: var(--text);
     font-family: var(--font-ui);
     font-size: var(--text-row);
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out),
-      opacity var(--dur-fast) var(--ease-out);
   }
   .face {
     box-sizing: border-box;
@@ -198,7 +194,7 @@
     text-overflow: ellipsis;
   }
   .late {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .tag {
     flex: 0 1 auto;
@@ -212,7 +208,7 @@
   }
   .tag.toned {
     background: color-mix(in srgb, var(--pill) 16%, transparent);
-    color: color-mix(in srgb, var(--pill) 62%, var(--text-strong));
+    color: color-mix(in srgb, var(--pill) 50%, var(--text-strong));
   }
   .more-count {
     flex: none;
@@ -223,7 +219,6 @@
     top: 3px;
     inset-inline-end: 3px;
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .card:hover .title,
   .card:focus-within .title,

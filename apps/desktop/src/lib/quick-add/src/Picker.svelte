@@ -113,7 +113,7 @@
   .tick {
     width: 1em;
     flex: none;
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .mark {
     flex: none;

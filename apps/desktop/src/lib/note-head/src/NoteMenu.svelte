@@ -228,7 +228,7 @@
   }
   .tick {
     margin-inline-start: auto;
-    color: var(--accent);
+    color: var(--accent-word);
     font-size: var(--text-sm);
   }
   .key {

@@ -124,7 +124,7 @@
   }
   .failed .file > :global(svg),
   .said {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .words {
     flex: 1;

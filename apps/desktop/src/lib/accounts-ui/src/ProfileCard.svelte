@@ -164,7 +164,7 @@
     overflow-wrap: anywhere;
   }
   .bio a {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .edit {
     margin-top: var(--space-1);

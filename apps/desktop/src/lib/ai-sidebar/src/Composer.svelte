@@ -599,7 +599,7 @@
   }
   .goal .mark {
     flex: none;
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .goal.paused .mark {
     color: var(--muted);

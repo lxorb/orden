@@ -55,7 +55,7 @@
     border-radius: var(--radius-md);
     background: var(--surface-3);
     box-shadow: var(--shadow-sm);
-    color: var(--danger);
+    color: var(--danger-strong);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     text-align: center;

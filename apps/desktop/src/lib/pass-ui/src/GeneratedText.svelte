@@ -27,9 +27,9 @@
     -webkit-user-select: all;
   }
   .digit {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .symbol {
-    color: var(--success);
+    color: var(--success-word);
   }
 </style>

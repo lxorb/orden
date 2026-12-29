@@ -291,7 +291,7 @@
       <button type="button" class="orden-glyph is-worded control" onclick={() => (pasted = [])}>Cancel</button>
       <span class="gap"></span>
       <button type="button" class="orden-glyph is-worded control" onclick={asOne}>One task</button>
-      <button type="button" class="orden-shade add" onclick={() => void sends(each())}>One per line</button>
+      <button type="button" class="orden-press add" onclick={() => void sends(each())}>One per line</button>
     </div>
   {:else}
     {@const { start, startTime, deadline, deadlineTime, repeat, priority } = fields}
@@ -327,7 +327,7 @@
       {#if speech?.canDictate()}
         <speech.DictateButton owner={voiceField} below />
       {/if}
-      <button type="button" class="orden-shade add" disabled={!read.title} onclick={() => void submit(false)}
+      <button type="button" class="orden-press add" disabled={!read.title} onclick={() => void submit(false)}
         >Add</button
       >
     </div>
@@ -399,7 +399,7 @@
     border: 1px solid transparent;
   }
   .control.set {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .add {
     margin-inline-start: var(--space-2);
@@ -408,6 +408,5 @@
     background: var(--accent);
     color: var(--accent-ink);
     font-weight: var(--weight-strong);
-    transition: opacity var(--dur-fast) var(--ease-out);
   }
 </style>

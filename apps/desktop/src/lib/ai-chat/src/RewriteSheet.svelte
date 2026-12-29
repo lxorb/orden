@@ -117,10 +117,10 @@
     text-decoration: none;
   }
   ins {
-    color: var(--success);
+    color: var(--success-word);
   }
   del {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .answers {
     align-items: center;

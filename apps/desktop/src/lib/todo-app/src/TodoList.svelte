@@ -135,7 +135,7 @@
     font-weight: var(--weight-strong);
   }
   .head.late {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .rows {
     display: flex;

@@ -156,7 +156,7 @@
     min-width: 0;
   }
   .is-gone {
-    color: var(--danger);
+    color: var(--danger-word);
     text-decoration: line-through;
   }
 </style>

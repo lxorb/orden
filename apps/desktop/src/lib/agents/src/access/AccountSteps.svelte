@@ -156,7 +156,7 @@
     height: 22px;
     border-radius: 50%;
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-strong);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);

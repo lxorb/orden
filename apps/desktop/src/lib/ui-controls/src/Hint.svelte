@@ -72,7 +72,6 @@
     border-radius: 50%;
     background: none;
     color: var(--muted);
-    transition: color var(--dur-fast) var(--ease-out);
   }
   button:focus-visible {
     outline-offset: 1px;

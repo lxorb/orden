@@ -289,6 +289,6 @@
   .said {
     margin: var(--space-1) 0 0;
     font: var(--text-sm) / 1.4 var(--font-ui);
-    color: var(--danger);
+    color: var(--danger-word);
   }
 </style>

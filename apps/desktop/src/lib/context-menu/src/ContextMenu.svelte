@@ -425,7 +425,7 @@
   }
   button.red:not(:disabled),
   button.red:not(:disabled) .mark {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .more {
     flex: none;
@@ -500,7 +500,7 @@
     flex: none;
     margin-inline-start: var(--space-3);
     font-size: var(--text-sm);
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .scrim {
     --scrim-z: var(--z-menu);
@@ -512,7 +512,7 @@
     z-index: var(--z-menu);
   }
   .touch button:global(.is-warning):not(:disabled) {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .touch hr {
     margin: var(--space-1) var(--space-3);

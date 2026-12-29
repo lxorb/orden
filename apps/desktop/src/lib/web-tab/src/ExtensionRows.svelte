@@ -121,7 +121,7 @@
     font-size: var(--text-xs);
   }
   .warn {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .details {
     display: flex;

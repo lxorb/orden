@@ -28,7 +28,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
-    transition: color var(--dur-fast) var(--ease-out);
   }
   .fold:focus-visible {
     outline-offset: 2px;

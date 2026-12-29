@@ -350,9 +350,6 @@
     background: none;
     color: var(--muted-strong);
     cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .controls svg {
     width: 10px;

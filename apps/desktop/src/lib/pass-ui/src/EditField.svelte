@@ -175,11 +175,11 @@
     font-weight: var(--weight-strong);
   }
   .is-invalid .pass-label {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .wrong {
     font-size: var(--text-xs);
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .field > :global(.orden-glyph) {
     color: var(--muted-strong);

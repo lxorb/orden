@@ -13,7 +13,7 @@
   </span>
 {/if}
 <button
-  class="orden-shade you"
+  class="orden-dot you"
   class:looking={account.restoring}
   data-phone-you
   aria-label={who ? `${who}, settings` : 'Settings'}
@@ -40,7 +40,6 @@
     background: none;
     color: var(--muted-strong);
     -webkit-tap-highlight-color: transparent;
-    transition: transform var(--dur-fast) var(--ease-out);
   }
   .looking {
     animation: looking 1.6s var(--ease-in-out) infinite;

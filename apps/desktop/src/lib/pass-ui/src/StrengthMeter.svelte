@@ -39,12 +39,12 @@
     color: var(--muted-strong);
   }
   .word[data-strength='vulnerable'] {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .word[data-strength='weak'] {
     color: var(--callout-warning);
   }
   .word[data-strength='strong'] {
-    color: var(--success);
+    color: var(--success-word);
   }
 </style>

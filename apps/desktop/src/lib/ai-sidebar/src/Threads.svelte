@@ -182,7 +182,6 @@
     color: var(--text);
     font-size: var(--text-row);
     text-align: start;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .find {
     margin-top: var(--space-half);

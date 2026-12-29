@@ -76,8 +76,8 @@
     border-radius: var(--radius-md);
     display: grid;
     place-items: center;
-    background: rgb(255 159 10 / 0.14);
-    color: #e08a00;
+    background: color-mix(in srgb, var(--callout-warning) 14%, transparent);
+    color: color-mix(in srgb, var(--callout-warning) 40%, var(--text-strong));
     flex: none;
   }
   .warn svg {

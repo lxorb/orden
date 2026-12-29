@@ -179,7 +179,7 @@
     line-height: 1.6;
   }
   .link {
-    color: var(--accent);
+    color: var(--accent-word);
     text-decoration: none;
   }
   .progress {

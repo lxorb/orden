@@ -168,7 +168,6 @@
     line-height: 1;
     color: var(--muted);
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .chip-off :global(svg) {
     width: 8px;

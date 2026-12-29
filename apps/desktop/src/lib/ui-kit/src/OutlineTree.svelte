@@ -144,7 +144,6 @@
   .heading {
     position: relative;
     padding-inline-start: calc(var(--row-pad) + var(--level) * var(--row-indent));
-    transition: transform var(--dur-fast) var(--ease-out);
   }
   .heading.top {
     color: var(--text);

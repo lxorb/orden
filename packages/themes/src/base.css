@@ -237,7 +237,7 @@ button {
   outline-offset: 2px;
 }
 .orden-text:where(.is-link) {
-  color: var(--accent);
+  color: var(--accent-word);
 }
 @media (hover: hover) {
   .orden-text:hover:not(:disabled, .is-quiet) {

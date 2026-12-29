@@ -74,7 +74,7 @@
     unicode-bidi: isolate;
   }
   .asking {
-    color: var(--accent);
+    color: var(--accent-word);
     font-size: var(--text-xs);
   }
   .asks {

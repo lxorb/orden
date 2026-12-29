@@ -68,7 +68,7 @@
   }
   .tag.toned {
     background: color-mix(in srgb, var(--pill) 22%, transparent);
-    color: color-mix(in srgb, var(--pill) 62%, var(--text-strong));
+    color: color-mix(in srgb, var(--pill) 50%, var(--text-strong));
   }
   .tag.muted {
     background: none;
@@ -87,7 +87,6 @@
     font: inherit;
     font-variant-numeric: tabular-nums;
     cursor: default;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .sum {
     margin-inline-start: var(--space-2);
@@ -98,7 +97,6 @@
   }
   .tool {
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .head:hover .tool,
   .head:focus-within .tool,

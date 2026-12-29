@@ -77,10 +77,6 @@
     border-radius: 50%;
   }
   .mic {
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
   }
   .mic svg {
     width: 14px;
@@ -94,7 +90,7 @@
   }
   .mic.finishing {
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-strong);
     animation: breathe calc(var(--dur-slow) * 3) var(--ease-in-out) infinite;
   }
   @keyframes breathe {

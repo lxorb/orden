@@ -106,7 +106,7 @@
     color: var(--text);
   }
   .failed .word {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .about {
     flex: 1;

@@ -103,7 +103,6 @@
     border-radius: 50%;
     background: var(--swatch);
     box-shadow: var(--ring-soft);
-    transition: transform var(--dur-fast) var(--ease-out);
   }
   .swatch.active {
     background: none;

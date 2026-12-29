@@ -114,9 +114,6 @@
     font: inherit;
     text-align: center;
     cursor: pointer;
-    transition:
-      border-color var(--dur-base) var(--ease-out),
-      background var(--dur-base) var(--ease-out);
   }
   .drop svg {
     width: 26px;

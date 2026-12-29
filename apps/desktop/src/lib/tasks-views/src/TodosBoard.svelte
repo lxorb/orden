@@ -272,7 +272,6 @@
   .plus {
     margin-inline-start: auto;
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .column:hover .plus,
   .plus:focus-visible,

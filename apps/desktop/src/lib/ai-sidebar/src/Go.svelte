@@ -14,12 +14,12 @@
 </script>
 
 {#if stops}
-  <button class="orden-shade go" title="Stop" aria-label="Stop" onclick={onstop}>
+  <button class="orden-press is-sprung is-inverse go" title="Stop" aria-label="Stop" onclick={onstop}>
     <svg viewBox="0 0 13 13" aria-hidden="true"><rect x="2.5" y="2.5" width="8" height="8" rx="1.4" /></svg>
   </button>
 {:else}
   <button
-    class="orden-shade go"
+    class="orden-press is-sprung is-inverse go"
     title={label}
     aria-label={label}
     {disabled}
@@ -47,10 +47,6 @@
     border-radius: 50%;
     background: var(--text-strong);
     color: var(--bg);
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      scale var(--dur-fast) var(--ease-out);
   }
   .go:disabled {
     background: var(--surface-hover);

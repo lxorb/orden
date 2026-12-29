@@ -124,7 +124,7 @@
   .plus {
     flex: none;
     width: 16px;
-    color: var(--accent);
+    color: var(--accent-word);
     text-align: center;
   }
 </style>

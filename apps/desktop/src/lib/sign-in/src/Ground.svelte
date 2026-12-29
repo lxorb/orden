@@ -77,7 +77,7 @@
   }
   .ground :global(.o-error) {
     margin: 0;
-    color: var(--danger);
+    color: var(--danger-word);
     font-size: 14px;
     text-align: center;
   }

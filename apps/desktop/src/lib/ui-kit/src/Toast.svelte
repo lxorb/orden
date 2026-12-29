@@ -135,11 +135,11 @@
     font-size: var(--text-sm);
   }
   .strong {
-    color: var(--accent);
+    color: var(--accent-strong);
     font-weight: var(--weight-strong);
   }
   .link {
-    color: var(--accent);
+    color: var(--accent-strong);
   }
   .quiet {
     color: var(--muted-strong);

@@ -110,7 +110,7 @@
   .sheet :global(.wrong) {
     margin: 0 var(--space-2);
     font-size: var(--text-sm);
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .sheet :global(h3) {
     margin: 0;
@@ -175,7 +175,7 @@
     line-height: 1.5;
   }
   .sheet :global(.hint.bad) {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .sheet :global(.note) {
     margin: 0 var(--space-2);
@@ -184,7 +184,7 @@
     line-height: 1.6;
   }
   .sheet :global(.note a) {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .sheet :global(input.field) {
     flex: 1;

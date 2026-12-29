@@ -112,7 +112,7 @@
     font-size: var(--text-xs);
   }
   .link {
-    color: var(--accent);
+    color: var(--accent-strong);
   }
   .missing .orden-row-label {
     color: var(--muted);

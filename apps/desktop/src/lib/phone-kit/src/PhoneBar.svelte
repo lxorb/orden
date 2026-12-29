@@ -20,7 +20,14 @@
 {#if !viewport.typing}
   <div class="foot" data-phone-bar>
     {#if add && onadd}
-      <button type="button" class="orden-shade add" aria-label={add} data-phone-add data-float onclick={onadd}>
+      <button
+        type="button"
+        class="orden-press is-sprung add"
+        aria-label={add}
+        data-phone-add
+        data-float
+        onclick={onadd}
+      >
         <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
       </button>
     {/if}
@@ -75,7 +82,6 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-row);
     -webkit-tap-highlight-color: transparent;
-    transition: color var(--dur-fast) var(--ease-out);
   }
   .tab.on {
     color: var(--text-strong);
@@ -88,16 +94,11 @@
     width: var(--touch-row);
     height: var(--space-6);
     border-radius: calc(var(--space-6) * var(--radius-third));
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-spring);
+    transition: background-color var(--dur-fast) var(--ease-out);
   }
   .tab.on .mark {
     background: var(--accent-soft);
-    color: var(--accent);
-  }
-  .tab:active .mark {
-    transform: scale(0.92);
+    color: var(--accent-strong);
   }
   .mark svg {
     width: var(--touch-icon);
@@ -132,7 +133,6 @@
     color: var(--accent-ink);
     box-shadow: var(--shadow-md);
     -webkit-tap-highlight-color: transparent;
-    transition: transform var(--dur-fast) var(--ease-spring);
   }
   .add svg {
     width: var(--touch-icon);

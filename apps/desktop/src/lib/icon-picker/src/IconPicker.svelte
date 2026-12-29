@@ -387,9 +387,6 @@
     border-radius: var(--radius-sm);
     background: none;
     color: var(--muted-strong);
-    transition:
-      background var(--dur-instant) var(--ease-out),
-      color var(--dur-instant) var(--ease-out);
   }
   .cell.at {
     box-shadow: inset 0 0 0 2px var(--accent);

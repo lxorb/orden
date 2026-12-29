@@ -217,7 +217,7 @@
   .chip {
     border-radius: var(--radius-sm);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-strong);
   }
   .offers {
     position: absolute;

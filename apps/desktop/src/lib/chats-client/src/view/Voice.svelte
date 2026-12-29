@@ -274,7 +274,7 @@
     gap: var(--space-2);
     max-width: 360px;
     margin: var(--space-1) 0 0;
-    color: var(--danger);
+    color: var(--danger-word);
     font-size: var(--text-sm);
   }
   @media (prefers-reduced-motion: reduce) {

@@ -53,7 +53,6 @@
     font-size: var(--text-base);
     font-weight: var(--weight-strong);
     cursor: default;
-    transition: border-color var(--dur-fast) var(--ease-out);
   }
   .start {
     border-color: var(--accent);

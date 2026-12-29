@@ -48,6 +48,6 @@
     color: var(--muted-strong);
   }
   .failed {
-    color: var(--danger);
+    color: var(--danger-word);
   }
 </style>

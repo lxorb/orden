@@ -66,7 +66,7 @@
   }
   .wrong {
     font-size: var(--text-sm);
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .ring {
     flex: none;

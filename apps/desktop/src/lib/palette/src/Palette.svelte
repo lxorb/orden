@@ -414,7 +414,6 @@
     border-bottom: 1px solid var(--line);
     border-radius: 0;
     background: none;
-    transition: border-color var(--dur-fast) var(--ease-out);
   }
   .field input {
     padding: var(--space-4);
@@ -460,7 +459,7 @@
   }
   .tick {
     min-width: 1em;
-    color: var(--accent);
+    color: var(--accent-word);
     stroke: none;
   }
   .orden-row-label {

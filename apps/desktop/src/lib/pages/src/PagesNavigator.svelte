@@ -226,9 +226,6 @@
     border-radius: var(--radius-sm);
     background: var(--surface);
     cursor: pointer;
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
   }
   .page > :global(canvas) {
     display: block;

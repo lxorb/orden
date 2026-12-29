@@ -46,12 +46,8 @@
     font-weight: 500;
     line-height: inherit;
   }
-  .card,
   .tile .ring {
     transition: 0.25s var(--ease-out);
-  }
-  .card {
-    transition-property: border-color, transform;
   }
   .card[aria-checked='true'] {
     border-color: var(--accent);

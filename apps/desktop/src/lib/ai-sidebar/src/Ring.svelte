@@ -111,10 +111,10 @@
   .knob {
     width: var(--row-height-sm);
     height: var(--row-height-sm);
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .knob.warn {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .knob svg {
     width: 15px;

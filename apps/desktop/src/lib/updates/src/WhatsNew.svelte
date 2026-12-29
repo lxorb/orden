@@ -102,7 +102,7 @@
     font-variant-numeric: tabular-nums;
   }
   .sum.is-lead strong {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .sum span {
     font-size: var(--text-sm);

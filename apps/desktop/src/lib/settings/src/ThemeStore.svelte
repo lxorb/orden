@@ -292,10 +292,6 @@
     text-align: start;
     cursor: default;
     overflow: hidden;
-    transition:
-      translate var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
   }
   .card:focus-visible {
     outline-offset: 2px;
@@ -381,9 +377,6 @@
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
     cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .side.at {
     background: var(--surface-selected);
@@ -425,7 +418,7 @@
     margin-top: var(--space-1);
   }
   .note.bad {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   :global([data-touch]) .sheet {
     height: min(90dvh, calc(100dvh - var(--keyboard) - var(--inset-top)));

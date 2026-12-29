@@ -92,9 +92,6 @@
   .more {
     --glyph-size: 15px;
     opacity: 0;
-    transition:
-      opacity var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   :global([data-touch]) .reaction {
     justify-content: center;

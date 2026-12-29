@@ -323,9 +323,6 @@
     font: inherit;
     font-size: var(--text-sm);
     cursor: default;
-    transition:
-      color var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out);
   }
   .tab.on {
     box-shadow: inset 0 -2px 0 var(--text-strong);
@@ -350,7 +347,7 @@
   }
   .lock.shake {
     animation: shake var(--dur-base) var(--ease-out);
-    color: var(--accent);
+    color: var(--accent-word);
   }
   @keyframes shake {
     20%,
@@ -369,7 +366,7 @@
     position: relative;
   }
   .orden-glyph.set {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .orden-glyph.open {
     background: var(--surface-press);

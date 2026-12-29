@@ -168,9 +168,6 @@
     font-size: var(--text-sm);
     text-align: start;
     cursor: default;
-    transition:
-      background var(--dur-instant) var(--ease-out),
-      color var(--dur-instant) var(--ease-out);
   }
   .space {
     color: var(--muted);

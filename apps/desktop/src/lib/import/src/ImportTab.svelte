@@ -333,7 +333,7 @@
   }
   .counts .bad,
   .counts .bad b {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .list {
     align-self: stretch;
@@ -362,7 +362,7 @@
     color: var(--muted);
   }
   .failed .why {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .none {
     padding: var(--space-5);
@@ -387,7 +387,7 @@
   .spark {
     width: var(--icon-sm);
     height: var(--icon-sm);
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .prompt {
     align-self: stretch;

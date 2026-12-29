@@ -84,7 +84,7 @@
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
   .kind.on {
-    color: var(--accent);
+    color: var(--accent-word);
   }
   .kind.on .sheet {
     box-shadow:

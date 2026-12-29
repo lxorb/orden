@@ -465,6 +465,16 @@
     .blocks:not(.phone) .word {
       display: none;
     }
+    .block {
+      position: relative;
+    }
+    .more {
+      position: absolute;
+      inset-inline-end: var(--space-1);
+    }
+    .blocks:not(.phone) .block:is(.on, :hover, :has(.more:focus-visible)) .long {
+      opacity: 0;
+    }
   }
   .empty {
     margin: var(--space-4) 0;
@@ -518,9 +528,6 @@
     background: var(--surface);
     box-shadow: var(--shadow-sm);
     cursor: default;
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
     .block:hover .more {
@@ -558,10 +565,12 @@
   .more {
     flex: none;
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .block.on .more {
     opacity: 1;
+  }
+  :global([data-touch]) .more {
+    display: none;
   }
   .unset {
     border: 1px dashed var(--line-strong);

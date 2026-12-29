@@ -54,6 +54,6 @@
     color: var(--muted);
   }
   .wrong {
-    color: var(--danger);
+    color: var(--danger-word);
   }
 </style>

@@ -1385,17 +1385,13 @@
     padding: 0;
     border: 1px solid var(--line);
     border-radius: 50%;
-    color: var(--danger);
+    color: var(--danger-word);
     background: var(--surface-2);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.22);
     transform: scale(1) translate(-50%, -50%);
     opacity: 0;
     pointer-events: none;
-    transition:
-      opacity var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-out);
+    --moves: transform var(--dur-fast) var(--ease-out);
   }
   .closer :global(.orden-cross) {
     width: 12px;

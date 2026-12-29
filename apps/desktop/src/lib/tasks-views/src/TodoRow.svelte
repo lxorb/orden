@@ -169,26 +169,19 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--todo-card, var(--surface));
-    transition:
-      translate var(--dur-base) var(--ease-out),
-      opacity var(--dur-base) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out);
+    --moves: translate var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
   }
   .swipe:global([data-swipe]) .todo {
     box-shadow: var(--shadow-md);
   }
   .swipe:global([data-dragging]) .todo {
-    transition: none;
+    --moves: translate 0s;
   }
   .swipe:global([data-settling]) .todo {
-    transition:
-      translate var(--dur-slow) var(--ease-spring),
-      box-shadow var(--dur-slow) var(--ease-out);
+    --moves: translate var(--dur-slow) var(--ease-spring);
   }
   .swipe:global([data-leaving]) .todo {
-    transition: translate var(--dur-base) cubic-bezier(0.55, 0, 1, 0.45);
+    --moves: translate var(--dur-base) cubic-bezier(0.55, 0, 1, 0.45);
   }
   .under {
     position: absolute;
@@ -361,9 +354,6 @@
   :global([data-touch]) .meta {
     font-size: var(--text-sm);
   }
-  :global([data-touch]) .priority {
-    color: color-mix(in srgb, var(--tone, var(--muted)) 50%, var(--text-strong));
-  }
   :global([data-touch]) .body {
     min-height: var(--touch-target);
   }
@@ -463,10 +453,10 @@
     stroke-width: 2;
   }
   .priority {
-    color: var(--tone, var(--muted));
+    color: color-mix(in srgb, var(--tone, var(--muted)) 40%, var(--text-strong));
   }
   .late {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .label {
     padding: 0 var(--space-and-half);
@@ -490,10 +480,6 @@
     padding: 0 var(--space-1);
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      opacity var(--dur-fast) var(--ease-out);
   }
   .act svg {
     width: 13px;

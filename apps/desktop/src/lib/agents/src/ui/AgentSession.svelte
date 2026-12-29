@@ -198,7 +198,7 @@
     unicode-bidi: isolate;
   }
   .failed .word {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .more {
     color: var(--muted);

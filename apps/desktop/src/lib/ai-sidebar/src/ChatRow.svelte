@@ -113,7 +113,6 @@
     color: var(--text);
     font-size: var(--text-row);
     text-align: start;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .main {
     grid-column: 1;

@@ -253,7 +253,6 @@
     font-size: var(--text-sm);
     text-align: start;
     cursor: default;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .updates button.active {
     background: var(--accent-soft);
@@ -353,7 +352,7 @@
   }
   del {
     background: color-mix(in srgb, var(--danger) 14%, transparent);
-    color: var(--danger);
+    color: var(--danger-strong);
     text-decoration: line-through;
   }
   :global([data-touch]) .view {

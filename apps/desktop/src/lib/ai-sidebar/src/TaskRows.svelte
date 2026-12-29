@@ -104,9 +104,6 @@
     border-radius: var(--radius-sm);
     background: transparent;
     cursor: pointer;
-    transition:
-      background var(--dur-instant) var(--ease-out),
-      border-color var(--dur-instant) var(--ease-out);
   }
   .box.p1 {
     border-color: var(--canvas-1);

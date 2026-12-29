@@ -123,7 +123,7 @@
     display: inline-grid;
     place-items: center;
     flex: none;
-    color: var(--success);
+    color: var(--success-word);
     font-size: var(--text-row);
     font-weight: var(--weight-strong);
     white-space: nowrap;

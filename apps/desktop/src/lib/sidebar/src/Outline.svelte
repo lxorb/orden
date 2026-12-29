@@ -162,7 +162,7 @@
   .note-id {
     align-self: start;
     margin-top: 0.3em;
-    color: var(--accent);
+    color: var(--accent-word);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }

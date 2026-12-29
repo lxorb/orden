@@ -111,9 +111,6 @@
     line-height: 1.5;
     text-align: start;
     cursor: default;
-    transition:
-      background var(--dur-instant) var(--ease-out),
-      color var(--dur-instant) var(--ease-out);
   }
   button.on {
     background: var(--accent-soft);
@@ -126,7 +123,6 @@
     margin-inline-start: var(--space-2);
     color: var(--muted);
   }
-  button:hover .aside,
   button.on .aside {
     color: var(--muted-strong);
   }
@@ -139,7 +135,7 @@
     font-size: var(--text-xs);
   }
   .matched {
-    color: var(--accent);
+    color: var(--accent-word);
     font-weight: var(--weight-strong);
   }
   :global([data-touch]) button {

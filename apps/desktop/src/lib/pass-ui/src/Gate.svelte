@@ -46,7 +46,7 @@
     margin-bottom: var(--space-2);
     border-radius: calc(56px * var(--radius-third));
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-strong);
   }
   .mark :global(.glyph) {
     width: 26px;

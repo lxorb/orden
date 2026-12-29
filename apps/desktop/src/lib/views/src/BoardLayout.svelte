@@ -724,9 +724,6 @@
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .add-column.field {
     padding: 0 var(--space-2);
@@ -785,7 +782,7 @@
   .tag.toned,
   .switch.toned.on {
     background: color-mix(in srgb, var(--pill) 22%, transparent);
-    color: color-mix(in srgb, var(--pill) 62%, var(--text-strong));
+    color: color-mix(in srgb, var(--pill) 50%, var(--text-strong));
   }
   .count {
     margin-inline-start: auto;

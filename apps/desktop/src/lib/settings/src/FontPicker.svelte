@@ -151,7 +151,7 @@
   }
   .missing {
     flex-basis: 100%;
-    color: var(--danger);
+    color: var(--danger-word);
     font-size: var(--text-xs);
     text-align: end;
   }

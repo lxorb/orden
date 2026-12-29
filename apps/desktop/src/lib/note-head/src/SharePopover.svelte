@@ -85,7 +85,7 @@
   }
   .share :global(.wrong) {
     margin: 0 0 var(--space-2);
-    color: var(--danger);
+    color: var(--danger-word);
     font-size: var(--text-sm);
   }
 </style>

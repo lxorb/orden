@@ -91,7 +91,7 @@
     border-radius: calc(var(--size) / 2);
     background: var(--surface-3);
     box-shadow: var(--shadow-md);
-    color: var(--accent);
+    color: var(--accent-strong);
     will-change: transform, opacity;
   }
   .arrow {

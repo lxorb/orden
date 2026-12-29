@@ -117,7 +117,6 @@
     cursor: default;
     border-radius: var(--radius-row);
     padding-inline: var(--space-1);
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .holder :global(.foot) {
     justify-content: flex-end;

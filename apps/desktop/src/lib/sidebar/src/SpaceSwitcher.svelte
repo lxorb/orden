@@ -86,7 +86,6 @@
     font-weight: var(--weight-strong);
     text-align: start;
     cursor: default;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .name.open {
     background: var(--surface-press);

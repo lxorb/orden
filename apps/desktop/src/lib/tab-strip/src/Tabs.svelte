@@ -914,11 +914,13 @@
     -webkit-user-select: none;
     --round: clamp(0px, (var(--w) - 6px - 2 * var(--tab-round)) / 3, var(--tab-round));
   }
-  .tabs.live .tab,
-  .tabs.live .new {
+  .tabs.live .tab {
     transition:
       transform var(--dur-base) var(--ease-out),
       width var(--dur-base) var(--ease-out);
+  }
+  .tabs.live .new {
+    --moves: transform var(--dur-base) var(--ease-out);
   }
   .tabs.live .tab.carried {
     transition: none;
@@ -1068,7 +1070,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-row);
     cursor: default;
-    transition: color var(--dur-fast) var(--ease-out);
   }
   .pick {
     position: absolute;
@@ -1202,9 +1203,6 @@
     flex: none;
     padding: 0;
     border-radius: 50%;
-    transition:
-      color var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out);
   }
   .shut::after {
     content: '';
@@ -1251,7 +1249,7 @@
     margin-inline-start: var(--space-1);
   }
   .link.on {
-    color: var(--accent);
+    color: var(--accent-strong);
     background: var(--surface-selected);
   }
 </style>

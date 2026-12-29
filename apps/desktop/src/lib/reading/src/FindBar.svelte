@@ -254,9 +254,6 @@
   }
   .act,
   .apply {
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   .flag {
     width: calc(var(--row-height) - 6px);
@@ -265,7 +262,7 @@
   .flag.on,
   .act.on {
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-strong);
   }
   .flag:focus-visible,
   .act:focus-visible {
@@ -277,7 +274,6 @@
   }
   .act {
     border: 1px solid transparent;
-    transition-property: background, border-color, color;
   }
   .act.on {
     border-color: var(--accent-line);

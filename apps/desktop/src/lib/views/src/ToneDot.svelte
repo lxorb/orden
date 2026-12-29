@@ -49,7 +49,6 @@
     border-radius: 50%;
     background: var(--dot);
     box-shadow: var(--ring-dot);
-    transition: scale var(--dur-fast) var(--ease-spring);
   }
   .dot.none {
     background: none;

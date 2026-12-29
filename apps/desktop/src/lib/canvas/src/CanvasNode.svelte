@@ -596,7 +596,7 @@
     max-width: 100%;
   }
   .card.page :global(a) {
-    color: var(--accent);
+    color: var(--accent-word);
     text-decoration: none;
   }
   .card.page :global(code) {

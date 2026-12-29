@@ -194,7 +194,7 @@
     margin-inline-end: auto;
   }
   .said {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .job {
     display: grid;

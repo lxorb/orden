@@ -79,9 +79,9 @@
   button.on {
     --surface-hover: color-mix(in srgb, var(--accent) 20%, transparent);
     --surface-press: color-mix(in srgb, var(--accent) 28%, transparent);
-    --lit: var(--accent);
+    --lit: var(--accent-strong);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-strong);
   }
   .deeper::before {
     content: '';
@@ -130,8 +130,8 @@
   .gone {
     --surface-hover: color-mix(in srgb, var(--danger) 10%, transparent);
     --surface-press: color-mix(in srgb, var(--danger) 20%, transparent);
-    --lit: var(--danger);
-    color: var(--danger);
+    --lit: var(--danger-word);
+    color: var(--danger-word);
   }
   :global([data-touch]) button {
     --mark: var(--touch-icon);

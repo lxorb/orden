@@ -306,7 +306,7 @@
     color: var(--text-strong);
   }
   .danger {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .pinned {
     flex: none;

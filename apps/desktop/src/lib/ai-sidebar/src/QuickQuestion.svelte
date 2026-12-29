@@ -272,7 +272,6 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface);
-    transition: border-color var(--dur-fast) var(--ease-out);
   }
   .field:last-child {
     margin-bottom: var(--quick-inset);
@@ -370,7 +369,7 @@
     padding: var(--space-4);
   }
   .wrong {
-    color: var(--danger);
+    color: var(--danger-word);
   }
   .side {
     --quick-inset: var(--space-2);

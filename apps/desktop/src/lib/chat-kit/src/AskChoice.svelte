@@ -23,9 +23,6 @@
     text-align: start;
     overflow-wrap: anywhere;
     cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out);
   }
   .choice[aria-pressed='true'] {
     border-color: var(--accent);
