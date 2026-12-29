@@ -37,6 +37,10 @@ NSMenuItem* Item(NSMenu* menu, NSString* title, SEL action, NSString* key) {
 
 }  // namespace
 
+std::string Resources() {
+  return NSBundle.mainBundle.resourcePath.fileSystemRepresentation;
+}
+
 void StartMac() {
   [LabApplication sharedApplication];
   NSMenu* bar = [[NSMenu alloc] init];

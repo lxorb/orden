@@ -1,7 +1,6 @@
 #include <filesystem>
 
 #include "include/cef_command_line.h"
-#include "include/cef_path_util.h"
 #include "lab.h"
 
 #if defined(OS_WIN)
@@ -21,9 +20,7 @@ fs::path Here() {
   GetModuleFileNameW(nullptr, path, MAX_PATH);
   return fs::path(path).parent_path();
 #elif defined(OS_MAC)
-  CefString path;
-  CefGetPath(PK_DIR_RESOURCES, path);
-  return path.ToString();
+  return Resources();
 #else
   return fs::read_symlink("/proc/self/exe").parent_path();
 #endif
