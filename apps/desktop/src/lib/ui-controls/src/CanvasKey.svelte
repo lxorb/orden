@@ -33,7 +33,7 @@
 
 <button
   type="button"
-  class={[`key-${kind}`, look, { on }]}
+  class={['orden-glyph', `key-${kind}`, look, { on }]}
   title={hint ? undefined : name}
   {@attach hint}
   aria-label={name}
@@ -46,28 +46,18 @@
   }}
 >
   {#if icon}<Glyph node={icon} />{/if}
-  {#if kind === 'row'}<span class="orden-one-line">{name}</span>{:else}{text}{/if}
+  {#if kind === 'row'}<span class="orden-one-line">{text ?? name}</span>{:else}{text}{/if}
 </button>
 
 <style>
   button {
     position: relative;
-    flex: none;
-    display: grid;
-    place-items: center;
+    width: auto;
+    height: auto;
     min-width: 32px;
     min-height: 32px;
-    padding: 0;
-    border: none;
     border-radius: var(--radius-md);
-    background: none;
     color: var(--muted-strong);
-    transition:
-      background var(--dur-instant) var(--ease-out),
-      color var(--dur-instant) var(--ease-out);
-  }
-  .key-bar,
-  .key-row {
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
@@ -86,21 +76,12 @@
     padding: 0 var(--space-2);
     text-align: start;
   }
-  button:active:not(:disabled, .on, .gone) {
-    background: var(--press);
-  }
   button.on {
+    --surface-hover: color-mix(in srgb, var(--accent) 20%, transparent);
+    --surface-press: color-mix(in srgb, var(--accent) 28%, transparent);
+    --lit: var(--accent);
     background: var(--accent-soft);
     color: var(--accent);
-  }
-  @media (hover: hover) {
-    .key-bar:hover:not(:disabled):not(.on) {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-  }
-  .key-bar:active:not(:disabled) {
-    background: var(--surface-press);
   }
   .deeper::before {
     content: '';
@@ -134,12 +115,6 @@
   .swatch.bare::after {
     box-shadow: var(--ring-none);
   }
-  .key-bar.swatch::after {
-    transition: scale var(--dur-fast) var(--ease-spring);
-  }
-  .key-bar.swatch:active::after {
-    scale: 1.08;
-  }
   .actual {
     min-width: 0;
     padding-inline: var(--space-2);
@@ -150,20 +125,19 @@
     min-width: 58px;
   }
   .size {
-    font: inherit;
-    font-size: var(--text-sm);
     font-weight: var(--weight-strong);
   }
   .gone {
+    --surface-hover: color-mix(in srgb, var(--danger) 10%, transparent);
+    --surface-press: color-mix(in srgb, var(--danger) 20%, transparent);
+    --lit: var(--danger);
     color: var(--danger);
-  }
-  .gone:active {
-    background: var(--danger-soft);
   }
   :global([data-touch]) button {
     --mark: var(--touch-icon);
     min-width: var(--touch-target);
     min-height: var(--touch-target);
+    font-size: var(--touch-text);
   }
   :global([data-touch]) .key-row {
     min-width: auto;
@@ -171,9 +145,6 @@
   :global([data-touch]) .key-over {
     width: var(--touch-target);
     min-width: 0;
-  }
-  :global([data-touch]) :is(.key-bar, .key-row) {
-    font-size: var(--touch-text);
   }
   :global([data-touch]) .swatch::after {
     width: var(--touch-icon);

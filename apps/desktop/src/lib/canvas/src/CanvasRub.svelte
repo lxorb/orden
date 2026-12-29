@@ -1,7 +1,8 @@
 <script lang="ts">
   import CanvasDial from './CanvasDial.svelte'
+  import { MARKS } from './glyphs'
   import { LEAST_RUB, MOST_RUB, pens } from './pens.svelte'
-  import { tick } from '../../ui-controls/src/api'
+  import { CanvasKey, tick } from '../../ui-controls/src/api'
 
   const { onerase }: { onerase: () => void } = $props()
   const WAYS = [
@@ -45,18 +46,14 @@
     />
   </div>
 
-  <button
-    type="button"
-    class="all"
-    title="Erase everything drawn"
-    aria-label="Erase everything drawn"
-    onclick={() => {
-      tick()
-      onerase()
-    }}
-  >
-    Everything
-  </button>
+  <CanvasKey
+    kind="row"
+    look="gone"
+    name="Erase everything drawn"
+    text="Everything"
+    icon={MARKS.bin}
+    onpress={onerase}
+  />
 </div>
 
 <style>
@@ -85,22 +82,5 @@
     transition:
       width var(--dur-fast) var(--ease-out),
       height var(--dur-fast) var(--ease-out);
-  }
-  .all {
-    min-height: 34px;
-    border: none;
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--danger) 10%, transparent);
-    color: var(--danger);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    cursor: default;
-  }
-  .all:active {
-    background: color-mix(in srgb, var(--danger) 20%, transparent);
-  }
-  :global([data-touch]) .all {
-    min-height: var(--touch-target);
-    font-size: var(--touch-text);
   }
 </style>

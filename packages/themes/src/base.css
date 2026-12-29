@@ -1058,12 +1058,12 @@ select option {
 @media (hover: hover) {
   .orden-glyph:hover:not(:disabled) {
     background: var(--surface-hover);
-    color: var(--text-strong);
+    color: var(--lit, var(--text-strong));
   }
 }
 .orden-glyph:active:not(:disabled) {
   background: var(--surface-press);
-  color: var(--text-strong);
+  color: var(--lit, var(--text-strong));
 }
 .orden-glyph:where(.is-worded) {
   flex: 0 1 auto;
@@ -1107,12 +1107,10 @@ select option {
 }
 :is(button, [role='button'], a)[data-opened][data-opened] {
   background: var(--surface-press);
-  color: var(--text-strong);
+  color: var(--lit, var(--text-strong));
 }
-@media (hover: hover) {
-  .orden-glyph.is-danger:hover:not(:disabled) {
-    color: var(--danger);
-  }
+.orden-glyph.is-danger {
+  --lit: var(--danger);
 }
 .is-wrong {
   box-shadow: inset 0 0 0 1px var(--danger);

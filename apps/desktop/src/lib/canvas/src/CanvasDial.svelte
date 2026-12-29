@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Glyph } from '../../ui-controls/src/api'
+  import { CanvasKey } from '../../ui-controls/src/api'
   import { MARKS } from './glyphs'
 
   const {
@@ -28,9 +28,7 @@
 <div class="dial">
   <span class="reading">{reading}</span>
 
-  <button type="button" title="Less" aria-label="Less" disabled={value <= least} onclick={() => by(-1)}>
-    <Glyph node={MARKS.zoomOut} />
-  </button>
+  <CanvasKey kind="bar" name="Less" icon={MARKS.zoomOut} disabled={value <= least} onpress={() => by(-1)} />
 
   <input
     class="orden-slider"
@@ -44,9 +42,7 @@
     oninput={(event) => onvalue(Number(event.currentTarget.value))}
   />
 
-  <button type="button" title="More" aria-label="More" disabled={value >= most} onclick={() => by(1)}>
-    <Glyph node={MARKS.zoomIn} />
-  </button>
+  <CanvasKey kind="bar" name="More" icon={MARKS.zoomIn} disabled={value >= most} onpress={() => by(1)} />
 </div>
 
 <style>
@@ -66,26 +62,5 @@
   input {
     flex: 1;
     min-width: 0;
-  }
-  button {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    border: none;
-    border-radius: var(--radius-md);
-    background: none;
-    color: var(--muted-strong);
-    cursor: default;
-    transition: background var(--dur-instant) var(--ease-out);
-  }
-  button:active:not(:disabled) {
-    background: var(--press);
-  }
-  :global([data-touch]) button {
-    width: var(--touch-target);
-    height: var(--touch-target);
   }
 </style>
