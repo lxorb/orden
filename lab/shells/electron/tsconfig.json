@@ -16,6 +16,7 @@
   "include": [
     ".",
     "../electron-webview",
+    "../electron-embed",
     "../electron-view"
   ],
   "exclude": [

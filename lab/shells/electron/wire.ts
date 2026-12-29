@@ -18,6 +18,7 @@ export type Input =
 export interface Calls {
   start: () => { info: Info; pages: Page[] }
   toWindow: (id: PageId, window: WindowId | null) => boolean
+  token: (id: PageId) => string
   windows: () => { id: WindowId; title: string }[]
   stats: () => { processes: number; memory: number }
 }

@@ -8,6 +8,7 @@ export interface Surface {
   close(id: PageId): void
   focus(id: PageId): void
   start(): void
+  element?(id: PageId): HTMLElement | undefined
 }
 
 export function hostOf(surface: Surface): Host {
@@ -17,6 +18,8 @@ export function hostOf(surface: Surface): Host {
       surface.start()
       lab.hear((event: HostEvent) => {
         if (event.on === 'depart') surface.close(event.id)
+        const from = event.on === 'menu' ? surface.element?.(event.id)?.getBoundingClientRect() : undefined
+        if (event.on === 'menu' && from) event.menu = { ...event.menu, x: event.menu.x - from.x, y: event.menu.y - from.y }
         hear(event)
       })
       for (const page of said.pages) hear({ on: 'arrive', page })

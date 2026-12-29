@@ -30,6 +30,7 @@ export interface Kind {
   clear: boolean
   created(held: Held): void
   closed(held: Held): void
+  token?(held: Held): string
   move(held: Held, to: Shown): Promise<boolean>
   opened(shown: Shown): void
   place(shown: Shown, places: Place[]): void
@@ -350,6 +351,10 @@ export function run(kind: Kind): void {
     toWindow: (_from, id, window) => {
       const held = pages.get(id)
       return held ? toWindow(held, window) : false
+    },
+    token: (_from, id) => {
+      const held = pages.get(id)
+      return (held && kind.token?.(held)) ?? ''
     },
     windows: () => [...shown.values()].map((one) => ({ id: one.id, title: one.window.getTitle() })),
     stats: () => stats(),

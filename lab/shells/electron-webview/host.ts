@@ -25,4 +25,5 @@ export const host = hostOf({
     tags.delete(id)
   },
   focus: (id) => tags.get(id)?.focus(),
+  element: (id) => tags.get(id),
 })
