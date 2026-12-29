@@ -188,13 +188,14 @@ class Check:
 
     def frame(self):
         self.settle(1)
+        hands.clear(True)
+        self.settle(1)
         found = hands.windows({one.pid for one in self.tree()} | {self.root.pid})
         self.handle = found[0] if found else None
         if self.handle is not None:
             hands.place(self.handle, 0, 0, WIDTH, HEIGHT)
             hands.front(self.handle)
         self.settle(1)
-        hands.clear()
         self.calibrate()
 
     def calibrate(self):
@@ -442,7 +443,7 @@ class Check:
             self.ask("side", on=False)
             self.settle(1)
         frames, said = self.film(lambda: self.ask("layer", name=name, on=True), 0.9)
-        x, y, width, height = self.ask("layerBox", name=name)
+        x, y, width, height = self.ask("layerBox", name=name) or said["box"]
         self.shot(f"layer-{name}")
         slot = self.ask("sheet", id=target)["slot"]
         left, top = max(x, slot[0]) + 3, max(y, slot[1]) + 3

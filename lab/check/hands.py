@@ -144,9 +144,14 @@ else:
         screen.sync()
 
 
-def clear():
-    if SYSTEM == "macos" and "CI" in os.environ:
+def clear(first=False):
+    if "CI" not in os.environ:
+        return
+    if SYSTEM == "macos":
         subprocess.run(["killall", "UserNotificationCenter"], capture_output=True, check=False)
+    if SYSTEM == "windows" and first:
+        names = ("StartMenuExperienceHost.exe", "SearchHost.exe", "ShellExperienceHost.exe")
+        subprocess.run(["taskkill", "/f", *(word for name in names for word in ("/im", name))], capture_output=True, check=False)
 
 
 def chord(*names):

@@ -68,6 +68,12 @@ export const activeTab = (state: State) => tabOf(state, state.shown[state.active
 export const isSplit = (state: State) => state.tabs.some((tab) => tab.pane === 1)
 export const isShown = (state: State, tab: Tab) => state.shown[tab.pane] === tab.id
 
+export function alone(state: State): State {
+  if (!isSplit(state)) return state
+  const tabs = [...tabsOf(state, 0), ...tabsOf(state, 1)].map((tab) => ({ ...tab, pane: 0 as const }))
+  return { ...state, tabs, shown: { 0: state.shown[state.active], 1: null }, active: 0 }
+}
+
 function settled(state: State, wanted: PageId | null = null): State {
   let { tabs } = state
   if (!tabs.some((tab) => tab.pane === 0)) tabs = tabs.map((tab) => ({ ...tab, pane: 0 }))
