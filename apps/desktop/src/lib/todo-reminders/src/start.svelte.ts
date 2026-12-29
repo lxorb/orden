@@ -44,7 +44,9 @@ const host: Host = {
   show: (one) => notify(one.title, one.body, `todo-reminder-${one.id}`, { to: 'todos' }),
   later,
 }
-export const answerPresses = answersPresses(todos, showTodos, () => invoke('reminders_quietly'))
+type TrayTold = () => Promise<unknown>
+export const answeringPresses = (trayTold: TrayTold) =>
+  answersPresses(todos, showTodos, () => trayTold().then(() => invoke('reminders_quietly')))
 function lead(): Promise<never> {
   const scheduler = new Scheduler(host)
   $effect.root(() => {
@@ -57,12 +59,13 @@ function lead(): Promise<never> {
   return new Promise<never>(() => undefined)
 }
 let started = false
-export function startTodoReminders(): void {
+export function startTodoReminders(trayTold: TrayTold): void {
   if (started) return
   started = true
   startTodos()
   heldForLife('orden:todo-reminders', lead)
   if (!isDesktop) return
+  const answerPresses = answeringPresses(trayTold)
   hearThenTake('orden://reminder', () => void answerPresses().catch(quietly)).catch((error: unknown) =>
     log('warn', `reminders are not heard: ${String(error)}`),
   )

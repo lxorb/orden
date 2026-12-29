@@ -58,7 +58,9 @@ function startRight(stops: Stops): void {
     .catch(quietly)
   if (__ORDEN_APP__ === 'orden') {
     void import('./tasks-model/src/api').then(({ startTodos }) => startTodos())
-    void import('./todo-reminders/src/api').then((one) => one.startTodoReminders())
+    void import('./todo-reminders/src/api').then((one) =>
+      one.startTodoReminders(() => import('./quitting/src/api').then(({ residency }) => residency.apply())),
+    )
     void import('./chats-client/src/api').then((one) => one.chatsAskedByNotes())
     void import('./explorer/src/api')
     void import('./terminal/src/api')

@@ -114,7 +114,7 @@ export function start(): () => void {
     })
   whenLoaded(
     () => import('./quitting/src/api'),
-    ({ residency }) => residency.apply(),
+    ({ residency }) => void residency.apply(),
   )
   whenLoaded(
     () => import('./trash/src/api'),

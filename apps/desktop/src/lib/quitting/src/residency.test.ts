@@ -27,7 +27,7 @@ async function started(stored: string | null) {
   host.kept = []
   vi.resetModules()
   const { residency } = await import('./residency.svelte')
-  residency.apply()
+  await residency.apply()
   return residency
 }
 describe('the tray', () => {
@@ -39,7 +39,7 @@ describe('the tray', () => {
   })
   test('is settled by the app as it starts', () => {
     const start = readFileSync(join(import.meta.dirname, '../../start.ts'), 'utf8')
-    expect(start).toMatch(/import\('\.\/quitting\/src\/api'\),\s*\(\{ residency \}\) => residency\.apply\(\)/)
+    expect(start).toMatch(/import\('\.\/quitting\/src\/api'\),\s*\(\{ residency \}\) => void residency\.apply\(\)/)
   })
   test('is not put up as the app starts when it is off or nothing asks for it', async () => {
     await started('off')

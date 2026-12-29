@@ -36,7 +36,9 @@ vi.mock('../../tasks-model/src/api', async (importOriginal) => {
 const { BY_HAND, NO_LIST, todos } = await import('../../tasks-model/src/api')
 const { modes } = await import('../../modes/src/api')
 const { startTodoReminders } = await import('./api')
-const { answerPresses } = await import('./start.svelte')
+const { answeringPresses } = await import('./start.svelte')
+let trayTold = () => Promise.resolve()
+const answerPresses = answeringPresses(() => trayTold())
 const tomorrow = new Date(Date.now() + 86_400_000)
 const DAY = [tomorrow.getFullYear(), tomorrow.getMonth() + 1, tomorrow.getDate()]
   .map((one) => String(one).padStart(2, '0'))
@@ -51,7 +53,7 @@ afterAll(() => modes.set('remindBefore', 0))
 describe('desktop todo reminders', () => {
   test('hand the system each todo reminder, and again on every change', async () => {
     modes.set('remindBefore', 0)
-    startTodoReminders()
+    startTodoReminders(trayTold)
     const made = await todos.add(NO_LIST, { title: 'Water the plants', deadline: DAY })
     if (!made.ok) throw new Error(made.error.message)
     await vi.waitFor(() =>
@@ -87,6 +89,13 @@ describe('desktop todo reminders', () => {
     await answerPresses()
     expect(todos.todo(made.value.id)?.done).toBe(true)
     expect(world.calls.at(-1)?.command).toBe('reminders_quietly')
+  })
+  test('ask whether a start for them alone is over only when the system has been told of the tray', async () => {
+    const asked: number[] = []
+    trayTold = () => Promise.resolve().then(() => void asked.push(world.calls.length))
+    world.presses.push({ act: 'done', space: '', path: 'gone', hash: '', line: 0 })
+    await answerPresses()
+    expect(world.calls.slice(asked[0]).map((one) => one.command)).toEqual(['reminders_quietly'])
   })
   test('take Done pressed twice on the reminder of a repeating todo as one tick of the date it reminded of', async () => {
     const made = await todos.add(NO_LIST, { title: 'Pay rent', deadline: DAY, repeat: 'every month' })

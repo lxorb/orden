@@ -11,6 +11,7 @@ class Residency {
   readonly #kept = new KeptText('orden.tray', choiceOf)
   #chats = $state(false)
   #applied: boolean | null = null
+  #told: Promise<unknown> = Promise.resolve()
   get choice(): Choice {
     return this.#kept.value
   }
@@ -19,7 +20,7 @@ class Residency {
   }
   set chats(any: boolean) {
     this.#chats = any
-    this.apply()
+    void this.apply()
   }
   get on(): boolean {
     if (!hasTray) return false
@@ -28,15 +29,16 @@ class Residency {
   }
   set(on: boolean) {
     this.#kept.change(() => (on ? 'on' : 'off'))
-    this.apply()
+    void this.apply()
   }
-  apply() {
+  apply(): Promise<unknown> {
     const on = this.on
-    if (on === this.#applied) return
-    this.#applied = on
-    keptInTray(on ? hide : null)
-    if (!hasTray) return
-    void invoke('tray_keep', { on })
+    if (on !== this.#applied) {
+      this.#applied = on
+      keptInTray(on ? hide : null)
+      if (hasTray) this.#told = invoke('tray_keep', { on })
+    }
+    return this.#told
   }
 }
 export const residency = new Residency()
