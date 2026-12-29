@@ -146,6 +146,7 @@ describe('sharing a vault', () => {
     expect(fake.pass.person).toHaveBeenCalledWith('Eve@Example.com')
     button('Codes match').click()
     await vi.waitFor(() => expect(target.querySelector('[data-matched]')).not.toBe(null))
+    fake.pass.person.mockResolvedValue(personAt('eve@example.com', 'confirmed'))
     button('Role').click()
     flushSync()
     const editor = [...document.querySelectorAll('[role="option"]')].find(
