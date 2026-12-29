@@ -2,6 +2,7 @@
   import { HEARD, type Heard } from './catalog'
   import Screen from './Screen.svelte'
   import { setup } from './setup-state.svelte'
+  import { stepped } from '../../usage/src/api'
 
   let picked = $state<Heard | null>(null)
   const ICONS: Record<Heard, string> = {
@@ -13,11 +14,15 @@
     other: 'M6 12h.01M12 12h.01M18 12h.01',
   }
   const done = () => setup.next('heard')
+  function answered() {
+    if (picked && setup.step === 'heard') stepped(`heard-${picked}`)
+    done()
+  }
 </script>
 
 <Screen
   title="How did you hear about Orden?"
-  primary={{ label: 'Continue', disabled: picked === null, onclick: done }}
+  primary={{ label: 'Continue', disabled: picked === null, onclick: answered }}
   quiet={{ label: 'Skip', onclick: done }}
 >
   <div class="o-list rise" role="radiogroup" aria-label="How did you hear about Orden?">
