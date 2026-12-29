@@ -1,4 +1,5 @@
 import { expiryOf, shortExpiry } from '@orden/pass/card'
+import { nameOf } from '@orden/pass/fields'
 import type { Card, Identity, Login } from '@orden/pass/types'
 import type { FieldRole, PassForm } from './channel'
 
@@ -39,7 +40,7 @@ export function identityValues(form: PassForm, { values: of }: Identity): Record
     'given-name': first(of.firstName),
     'additional-name': first(of.middleName),
     'family-name': first(of.lastName),
-    name: first(of.fullName, [of.firstName, of.middleName, of.lastName].filter(Boolean).join(' ')),
+    name: nameOf(of),
     email: first(of.email, of.workEmail),
     tel: first(of.phone, of.secondPhone, of.workPhone),
     'street-address': first(of.street),

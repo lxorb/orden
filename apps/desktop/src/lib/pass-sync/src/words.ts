@@ -2,17 +2,7 @@ import type { Separator } from '@orden/pass/generate'
 import type { Way } from '@orden/pass/keyring'
 import type { Flag } from '@orden/pass/monitor'
 import type { Strength } from '@orden/pass/strength'
-import type {
-  CardBrand,
-  FieldKind,
-  IdentityGroup,
-  IdentityKey,
-  MatchRule,
-  Role,
-  Vault,
-  VaultColor,
-  WifiSecurity,
-} from '@orden/pass/types'
+import type { CardBrand, FieldKind, MatchRule, Role, Vault, VaultColor, WifiSecurity } from '@orden/pass/types'
 import { ITEM_TOO_LONG, type LinkRow, type MemberState, TOO_MANY_ITEMS, TOO_MANY_VAULTS } from '@orden/pass/wire'
 import { NOT_YOUR_ROLE } from './sync'
 import type { FieldRole } from './channel'
@@ -184,46 +174,6 @@ export const separatorLabel = wordOf<Separator | 'none'>({
   underscore: 'Underscores',
   digit: 'Numbers',
   digitOrSymbol: 'Numbers and symbols',
-})
-export const identityGroupName = wordOf<IdentityGroup>({
-  personal: 'Personal details',
-  address: 'Address details',
-  contact: 'Contact details',
-  work: 'Work details',
-})
-export const identityFieldName = wordOf<IdentityKey>({
-  fullName: 'Full name',
-  email: 'Email',
-  phone: 'Phone number',
-  firstName: 'First name',
-  middleName: 'Middle name',
-  lastName: 'Last name',
-  birthdate: 'Birthdate',
-  gender: 'Gender',
-  organization: 'Organization',
-  street: 'Street address',
-  floor: 'Floor',
-  zip: 'ZIP or postal code',
-  city: 'City',
-  state: 'State or province',
-  country: 'Country or region',
-  county: 'County',
-  ssn: 'Social security number',
-  passport: 'Passport number',
-  license: 'License number',
-  website: 'Website',
-  x: 'X handle',
-  secondPhone: 'Second phone number',
-  linkedin: 'LinkedIn',
-  reddit: 'Reddit',
-  facebook: 'Facebook',
-  yahoo: 'Yahoo',
-  instagram: 'Instagram',
-  company: 'Company',
-  jobTitle: 'Job title',
-  personalWebsite: 'Personal website',
-  workPhone: 'Work phone number',
-  workEmail: 'Work email',
 })
 export const roleWord = wordOf<FieldRole>({
   username: 'Username',
