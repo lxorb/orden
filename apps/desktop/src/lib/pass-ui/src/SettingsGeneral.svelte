@@ -2,7 +2,7 @@
   import { hostOf } from '@orden/pass/urls'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import Act from './Act.svelte'
-  import { mayEdit, pauseWord, type Paused, PAUSES, pass } from '../../pass-sync/src/api'
+  import { mayEdit, pausedOn, pauseWord, PAUSES, pass } from '../../pass-sync/src/api'
   import SelectRow from './SelectRow.svelte'
   import SwitchRow from './SwitchRow.svelte'
 
@@ -18,14 +18,6 @@
   const settings = $derived(pass.settings)
   const sites = $derived(Object.entries(settings.paused).sort(([a], [b]) => a.localeCompare(b)))
   let typed = $state('')
-  function paused(site: string, change: Partial<Paused>) {
-    const was = settings.paused[site]
-    const blankPaused = Object.fromEntries(PAUSES.map((one) => [one, false])) as Paused
-    pass.setSetting('paused', {
-      ...settings.paused,
-      [site]: { ...(was ?? blankPaused), ...change },
-    })
-  }
   function unpaused(site: string) {
     pass.setSetting('paused', Object.fromEntries(Object.entries(settings.paused).filter(([one]) => one !== site)))
   }
@@ -33,7 +25,7 @@
     event.preventDefault()
     const site = hostOf(typed.includes('://') ? typed : `https://${typed}`)
     if (!site) return
-    paused(site, Object.fromEntries(PAUSES.map((one) => [one, true])))
+    pass.setSetting('paused', pausedOn(settings.paused, site))
     typed = ''
   }
 </script>
@@ -69,7 +61,7 @@
           <SwitchRow
             label={pauseWord(pause)}
             on={!pausedFor[pause]}
-            onchange={(on: boolean) => paused(site, { [pause]: !on })}
+            onchange={(on: boolean) => pass.setSetting('paused', pausedOn(settings.paused, site, { [pause]: !on }))}
           />
         {/each}
       </div>
