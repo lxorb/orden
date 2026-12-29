@@ -359,6 +359,34 @@ describe('blocking and reporting in chats', () => {
       expect(sent).not.toContain('writer@example.com')
       expect(sent).not.toContain('owner@example.com')
     })
+    test('is opened by its id for the admin alone, with whether the message is still there', async () => {
+      const bad = postOf('Something unkind')
+      const writtenAt = Date.now()
+      await says(owner, bad)
+      tick(5000)
+      const { id: made } = (await report(writer, { message: bad.message, reason: 'Harassment' })).json
+      const opened = (token: string, which = made) => call(env, `/v2/admin/chat-reports/${which}`, { token })
+      expect((await opened(reader)).status).toBe(404)
+      env.db.prepare("update online_service set value = ? where key = 'admin'").run(ids.reader)
+      const said = {
+        said: 'Something unkind',
+        reason: 'Harassment',
+        reported: who('owner'),
+        email: 'owner@example.com',
+      }
+      const at = { writtenAt, reportedAt: Date.now(), mailedAt: null }
+      expect((await opened(reader)).json).toMatchObject({
+        id: made,
+        reporter: ids.writer,
+        ...said,
+        ...at,
+        deleted: false,
+      })
+      await says(owner, { kind: 'delete', id: id(), target: bad.message })
+      expect((await opened(reader)).json).toMatchObject({ ...said, writtenAt, deleted: true })
+      expect((await opened(reader, 'none')).status).toBe(404)
+      expect((await opened(writer)).status).toBe(404)
+    })
     test('of a person needs no message', async () => {
       expect((await report(writer, { who: who('owner'), reason: 'Spam' })).status).toBe(201)
       expect(rows().map((one) => [one.message_id, one.reported, one.body])).toEqual([[null, who('owner'), '']])

@@ -98,12 +98,12 @@ async function main() {
   const mode = email
   const everybody = what === 'rollout' || what === 'everyone-to1'
   if (
-    !(everybody || (['status', 'to1', 'to2'].includes(what) && email)) ||
+    !(everybody || (['status', 'to1', 'to2', 'report'].includes(what) && email)) ||
     (what === 'rollout' && mode && !['off', 'new', 'all'].includes(mode))
   ) {
     throw new Error(
       'usage: sync-flip.mjs status|to1|to2 <email> [--min X] [--allow id]... [--dry] [--sign-in admin@email]\n' +
-        '       sync-flip.mjs rollout [off|new|all] [--min X] | everyone-to1 [--dry]',
+        '       sync-flip.mjs rollout [off|new|all] [--min X] | everyone-to1 [--dry] | report <id>',
     )
   }
   const signedIn = flags['sign-in'] ? await signIn(flags['sign-in']) : null
@@ -114,6 +114,12 @@ async function main() {
       const answer = await rollout(what, mode, flags, token)
       if (answer.status !== 200) throw new Error(answer.json.error ?? String(answer.status))
       showRollout(answer.json)
+      return
+    }
+    if (what === 'report') {
+      const answer = await ask(`/v2/admin/chat-reports/${encodeURIComponent(words[1])}`, token)
+      if (answer.status !== 200) throw new Error(answer.json.error ?? String(answer.status))
+      say(JSON.stringify(answer.json, null, 2))
       return
     }
     const answer = await ask('/v2/admin/sync-version', token, {

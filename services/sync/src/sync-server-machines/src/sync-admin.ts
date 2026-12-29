@@ -1,5 +1,6 @@
 import { type Context, Hono } from 'hono'
 import { type App, readBody, sessionIn } from '../../sync-server/src/api'
+import { reportOf } from '../../sync-server-chats/src/api'
 import {
   accountBy,
   minimum,
@@ -49,6 +50,10 @@ syncAdmin.post('/sync-version', async (context) => {
   const changed = await move(context.env, account, to, 'admin', judged.min)
   if (!changed) return context.json({ error: 'the account changed meanwhile; ask again' }, 409)
   return context.json({ ...shown, version: to, to, changed })
+})
+syncAdmin.get('/chat-reports/:id', async (context) => {
+  const report = await reportOf(context.env, context.req.param('id'))
+  return report ? context.json(report) : context.json({ error: 'no such report' }, 404)
 })
 syncAdmin.get('/sync-rollout', async (context) => context.json(await rolloutView(context.env)))
 syncAdmin.post('/sync-rollout', async (context) => {

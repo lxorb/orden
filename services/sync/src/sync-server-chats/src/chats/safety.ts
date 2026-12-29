@@ -73,6 +73,19 @@ async function messageIn(env: Env, chat: string, id: string): Promise<Message | 
   if (!answer?.ok) return null
   return messageOf((await answer.json<{ message?: unknown }>()).message)
 }
+export async function reportOf(env: Env, id: string) {
+  const report = await env.DB.prepare(
+    `select id, chat_id as chat, space_id as space, message_id as message, body as said, reason, reported,
+            (select email from users where 'user:' || id = reported) as email, reporter,
+            created_at as reportedAt, mailed_at as mailedAt
+       from chat_reports where id = ?`,
+  )
+    .bind(id)
+    .first<{ chat: string; message: string | null }>()
+  if (!report) return null
+  const message = report.message === null ? null : await messageIn(env, report.chat, report.message)
+  return { ...report, writtenAt: message?.at ?? null, deleted: message?.deleted ?? null }
+}
 async function reaches(env: Env, chat: string, who: Who): Promise<boolean> {
   return (await reaching(env, chat)).some((one) => one.who === who)
 }
@@ -84,6 +97,7 @@ function reportMail(reports: readonly Report[]) {
     `Reported: ${one.reported}`,
     `Chat: ${one.chat_id} in space ${one.space_id}`,
     `Message: ${one.message_id ?? 'none, the person is reported'}`,
+    `Open it with: node scripts/sync-flip.mjs report ${one.id} --sign-in admin@email`,
     '',
   ])
   const text = lines.join('\n')
