@@ -116,9 +116,9 @@ class Drive:
     def at(self, fx: float, fy: float, box: dict[str, float] | None = None) -> Point:
         box = box or self.box
         return self.spot(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy)
-    def shown(self, kind: str, sent: float, took: float, seconds: float = 1.5) -> float:
-        found = waited(lambda: [one["at"] - one["from"] for one in HEARD[:] if one["kind"] == f"shown {kind}" and ours(one) and one["got"] >= sent * 1000] or None, seconds, 0.02)
-        return round(took + min(found)) if found else 0
+    def shown(self, kind: str, sent: float, seconds: float = 1.5) -> float:
+        found = waited(lambda: [one["at"] for one in HEARD[:] if one["kind"] == f"shown {kind}" and ours(one) and one["from"] >= sent * 1000 - DRIFT] or None, seconds, 0.02)
+        return max(0, round(min(found) - sent * 1000)) if found else 0
     def heard(self, kind: str, sent: float, test: Any = None, seconds: float = 6) -> float | None:
         self.sends.append((kind, sent))
         found = waited(
@@ -165,7 +165,7 @@ class Drive:
         self.hand.press(False)
         self.note(scene, frame + "click", took)
         if not frame:
-            self.note(scene, "click drawn", self.shown("pointerdown", sent, took) if took is not None else None)
+            self.note(scene, "click drawn", self.shown("pointerdown", sent) if took is not None else None)
         time.sleep(0.15)
     def typed(self, scene: str, word: str, frame: str = "") -> None:
         for n in paced(len(word), 0.06):
@@ -175,7 +175,7 @@ class Drive:
             took = self.heard(frame + "keydown", sent, lambda one, letter=letter: one["key"] == letter)
             self.note(scene, frame + "key", took)
             if not frame:
-                self.note(scene, "key drawn", self.shown("keydown", sent, took, 0.3) if took is not None else None)
+                self.note(scene, "key drawn", self.shown("keydown", sent, 0.3) if took is not None else None)
     def scrolled(self, scene: str, notches: int) -> None:
         for _ in paced(notches, 0.08):
             sent = clock()
@@ -483,6 +483,8 @@ def scenes(app: Driven, args: argparse.Namespace, site: Site, drive: Drive, puls
     was["beat"] = app.eval(BEAT) or {}
 def measured(app: Driven, args: argparse.Namespace, drive: Drive, pulse: Pulse, was: dict[str, Any]) -> None:
     hung, stalled, beat, ending = was["hung"], was["stalls"], was["beat"], was["ending"]
+    first = {what: next((took for _, one, took in drive.rows if one == what), None) for what in ("key", "key drawn")}
+    print(f"the first key after the start: at the page after {first['key']} ms, drawn after {first['key drawn']} ms", flush=True)
     for scene in dict.fromkeys(one[0] for one in drive.rows):
         for what in dict.fromkeys(one[1] for one in drive.rows if one[0] == scene):
             took = [one[2] for one in drive.rows if one[0] == scene and one[1] == what]
