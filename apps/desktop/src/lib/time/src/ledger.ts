@@ -1,5 +1,8 @@
 import { unlike } from '@orden/contracts'
 import { timeChangeOf, type TimeChange, type TimeEntry } from '@orden/sync-core'
+import { Listed } from './listed.svelte'
+import { type Activity, activityOf, goalOf, ruleOf, type Span, spanOf } from './records'
+
 export type Value = Record<string, unknown> | null
 type Own = readonly (Value | undefined)[]
 export interface Row {
@@ -67,36 +70,63 @@ export function heard(was: Row | null, entry: Row, turnedAway = false): Row | nu
   const value = merged(was.value, was.own, entry.value, turnedAway)
   return settled({ ...entry, value, own: [entry.value], at: was.at })
 }
+const byStart = (one: Span, other: Span) => one.start - other.start || one.id.localeCompare(other.id)
+const byOrder = (one: Activity, other: Activity) => one.order - other.order || one.name.localeCompare(other.name)
+const byId = (one: { id: string }, other: { id: string }) => (one.id < other.id ? 1 : -1)
 export class Ledger {
+  readonly listed = {
+    activity: new Listed(activityOf, byOrder),
+    span: new Listed(spanOf, byStart),
+    rule: new Listed(ruleOf, byId),
+    goal: new Listed(goalOf, byId),
+    pref: new Listed((id, value) => ({ id, value }), byId),
+  }
   private readonly held = new Map<string, Row>()
   private readonly waiting = new Map<string, Row>()
   get(kind: string, id: string): Row | undefined {
-    const key = keyOf({ kind, id })
+    return this.at(keyOf({ kind, id }))
+  }
+  private at(key: string): Row | undefined {
     return this.waiting.get(key) ?? this.held.get(key)
+  }
+  value(kind: string, id: string): Value {
+    return this.get(kind, id)?.value ?? null
   }
   live(kind: string): { id: string; value: Record<string, unknown> }[] {
     return [...new Map([...this.held, ...this.waiting]).values()].flatMap(({ kind: its, id, value }) =>
       its === kind && value !== null ? [{ id, value }] : [],
     )
   }
-  read<One>(kind: string, of: (id: string, value: Record<string, unknown>) => One | null): One[] {
-    return this.live(kind)
-      .map(({ id, value }) => of(id, value))
-      .filter((one) => one !== null)
+  change(kind: string, id: string, value: Value, at: number): Row {
+    return changedFrom(this.get(kind, id)?.value, { kind, id, value, at })
   }
-  write(kind: string, id: string, value: Value, at: number): Row {
-    const row = changedFrom(this.get(kind, id)?.value, { kind, id, value, at })
-    this.waiting.set(keyOf(row), row)
-    return row
+  write(rows: readonly Row[]): void {
+    this.put(rows, (key, row) => this.waiting.set(key, row))
   }
   unanswered(): Row[] {
     return [...this.waiting.values()]
   }
   answered(rows: readonly Row[]): void {
-    for (const row of rows) if (this.waiting.get(keyOf(row)) === row) this.waiting.delete(keyOf(row))
+    this.put(rows, (key, row) => this.waiting.get(key) === row && this.waiting.delete(key))
   }
   take(onDisk: readonly Row[]): void {
-    for (const row of onDisk) this.held.set(keyOf(row), row)
+    this.put(onDisk, (key, row) => this.held.set(key, row))
+  }
+  private put(rows: readonly Row[], set: (key: string, row: Row) => unknown): void {
+    const moved = new Map<string, Map<string, Value>>()
+    for (const row of rows) {
+      const key = keyOf(row)
+      const was = this.at(key)?.value ?? null
+      set(key, row)
+      const now = this.at(key)?.value ?? null
+      if (was && now ? !unlike(was, now).length : was === now) continue
+      const values = moved.get(row.kind) ?? new Map<string, Value>()
+      moved.set(row.kind, values.set(row.id, now))
+    }
+    for (const [kind, listed] of Object.entries(this.listed)) {
+      const values = moved.get(kind)
+      if (values) listed.read(values)
+    }
   }
   pending(most: number): Row[] {
     const out: Row[] = []

@@ -8,18 +8,15 @@ import { carried, type Key, Ledger, type Row, written } from './ledger'
 import {
   type Activity,
   activityName,
-  activityOf,
   activityValue,
   type Goal,
   goalId,
-  goalOf,
   goalValue,
   iconOf,
   type Lane,
   type Per,
   recordingOf,
   type Rule,
-  ruleOf,
   ruleValue,
   type Span,
   spanOf,
@@ -42,7 +39,6 @@ const TRACKING = 'tracking'
 const REMINDERS = 'reminders'
 export const NOT_KEPT = 'Time records were not kept.'
 export const NOT_OPEN = 'time records did not open'
-const KINDS = ['activity', 'span', 'rule', 'goal', 'pref']
 export interface Opening {
   owner: string | null
   server: TimeServer | null
@@ -64,24 +60,30 @@ function close({ disk, follow }: Records): void {
   follow?.stop()
   if (typeof disk === 'object') disk.close()
 }
-const byStart = (one: Span, other: Span) => one.start - other.start || one.id.localeCompare(other.id)
-const byOrder = (one: Activity, other: Activity) => one.order - other.order || one.name.localeCompare(other.name)
 export class TimeStore {
-  activities = $state.raw<Activity[]>([])
+  private records = $state.raw(awaited())
+  private readonly listed = $derived(this.records.ledger.listed)
+  readonly activities = $derived(this.listed.activity.list)
   readonly live = $derived(this.activities.filter((one) => !one.archived))
   readonly archived = $derived(this.activities.filter((one) => one.archived))
-  spans = $state.raw<Span[]>([])
-  rules = $state.raw<Rule[]>([])
-  recording = $state(true)
-  goals = $state.raw<Goal[]>([])
-  reminding = $state(true)
-  private records = $state.raw(awaited())
+  readonly spans = $derived(this.listed.span.list)
+  private readonly allRules = $derived(this.listed.rule.list)
+  readonly rules = $derived(
+    Object.values(Object.fromEntries(this.allRules.map((one) => [ruleKey(one.lane, one.place), one]))),
+  )
+  readonly goals = $derived(
+    this.activities.flatMap(({ id }) => {
+      const its = this.listed.goal.list.filter((one) => one.activity === id)
+      return its.sort((one, other) => one.per.localeCompare(other.per))
+    }),
+  )
+  readonly recording = $derived(recordingOf(this.preferred(TRACKING)))
+  readonly reminding = $derived(this.preferred(REMINDERS)?.on !== false)
   readonly ready = $derived(typeof this.records.disk === 'object')
   readonly minutesRead = $derived(this.records.minutes)
   readonly running = $derived(this.spans.filter((span) => span.end === null))
   private undos = $state.raw<Step[]>([])
   private redos: Step[] = []
-  private step: Change[] | null = null
   readonly lastUsed = $derived(lastUsedOf(this.activities, this.spans))
   private keeping: Promise<unknown> = Promise.resolve()
   private refusals = 0
@@ -129,14 +131,13 @@ export class TimeStore {
     const early = this.ledger.unanswered()
     this.use(records)
     this.oneRuns()
-    this.written(early.map((row) => records.ledger.write(row.kind, row.id, row.value, row.at)))
+    this.written(early.map((row) => records.ledger.change(row.kind, row.id, row.value, row.at)))
     if (this.server) unawaited(this.exchange())
   }
   private use(records: Records): void {
     close(this.records)
     this.records = records
     this.undos = this.redos = []
-    this.shown()
   }
   private async carry(disk: TimeDisk): Promise<void> {
     const local = await this.open(null)
@@ -158,44 +159,12 @@ export class TimeStore {
       local.close()
     }
   }
-  private shown(): void {
-    this.activities = this.ledger.read('activity', activityOf).sort(byOrder)
-    this.spans = this.ledger.read('span', spanOf).sort(byStart)
-    this.rules = Object.values(Object.fromEntries(this.allRules().map((one) => [ruleKey(one.lane, one.place), one])))
-    this.recording = recordingOf(this.ledger.get('pref', TRACKING)?.value)
-    const place: Record<string, number> = Object.fromEntries(this.activities.map((one, index) => [one.id, index]))
-    const placeOf = (goal: Goal) => place[goal.activity] ?? 0
-    this.goals = this.ledger
-      .read('goal', goalOf)
-      .filter((one) => Object.hasOwn(place, one.activity))
-      .sort((one, other) => placeOf(one) - placeOf(other) || one.per.localeCompare(other.per))
-    this.reminding = this.ledger.get('pref', REMINDERS)?.value?.on !== false
-  }
-  private allRules(): Rule[] {
-    return this.ledger.read('rule', ruleOf).sort((one, other) => (one.id < other.id ? 1 : -1))
+  private preferred(id: string): Row['value'] {
+    return this.listed.pref.list.find((one) => one.id === id)?.value ?? null
   }
   private took(records: Records, onDisk: readonly Row[]): void {
     records.ledger.take(onDisk)
-    if (records === this.records) this.shownAfter(onDisk)
-  }
-  private shownAfter(rows: readonly Row[]): void {
-    if (!rows.length) return
-    this.show(rows)
-    this.oneRuns()
-  }
-  private show(rows: readonly Row[]): void {
-    if (rows.every((row) => row.kind === 'span')) this.spansChanged(rows)
-    else this.shown()
-  }
-  private spansChanged(rows: readonly Row[]): void {
-    const ids: Record<string, true> = Object.fromEntries(rows.map((row) => [row.id, true]))
-    const spans = this.spans.filter((one) => !Object.hasOwn(ids, one.id))
-    for (const id of Object.keys(ids)) {
-      const value = this.ledger.get('span', id)?.value
-      const span = value ? spanOf(id, value) : null
-      if (span) spans.push(span)
-    }
-    this.spans = spans.sort(byStart)
+    if (onDisk.length && records === this.records) this.oneRuns()
   }
   private oneRuns(): void {
     const newest = this.running.at(-1)
@@ -210,7 +179,8 @@ export class TimeStore {
   }
   private landed(rows: readonly Row[], unasked = false): Promise<boolean> {
     if (!rows.length) return Promise.resolve(true)
-    this.shownAfter(rows)
+    this.ledger.write(rows)
+    this.oneRuns()
     const kept = this.keep(rows, unasked)
     this.keeping = Promise.all([this.keeping, kept])
     return kept
@@ -225,7 +195,6 @@ export class TimeStore {
       ledger.answered(rows)
     } catch (error) {
       ledger.answered(rows)
-      if (records === this.records) this.show(rows)
       this.refused(error, unasked)
       return false
     }
@@ -251,17 +220,12 @@ export class TimeStore {
       if (!ok && records === this.records) back()
     })
   }
-  private write(kind: string, id: string, after: Row['value']): Row {
-    this.step?.push({ kind, id, before: this.ledger.get(kind, id)?.value ?? null, after })
-    return this.ledger.write(kind, id, after, Date.now())
+  private write(kind: string, id: string, value: Row['value']): Row {
+    return this.ledger.change(kind, id, value, Date.now())
   }
-  private did(rows: () => readonly Row[]): Step | null {
-    const step: Change[] = (this.step = [])
-    try {
-      this.unless(this.landed(rows()), () => (this.undos = this.undos.filter((one) => one !== step)))
-    } finally {
-      this.step = null
-    }
+  private did(rows: readonly Row[]): Step | null {
+    const step = rows.map(({ kind, id, value }) => ({ kind, id, before: this.ledger.value(kind, id), after: value }))
+    this.unless(this.landed(rows), () => (this.undos = this.undos.filter((one) => one !== step)))
     if (!step.some(({ before, after }) => unlike(before, after).length)) return null
     this.undos = [...this.undos, step].slice(-STEPS_KEPT)
     this.redos = []
@@ -316,9 +280,9 @@ export class TimeStore {
   removeActivity(id: string): void {
     const its = (one: { activity: string | null }) => one.activity === id
     const places = this.rules.filter(its).map((one) => ruleKey(one.lane, one.place))
-    this.did(() => [
+    this.did([
       this.write('activity', id, null),
-      ...this.allRules()
+      ...this.allRules
         .filter((one) => its(one) || places.includes(ruleKey(one.lane, one.place)))
         .map((rule) => this.write('rule', rule.id, null)),
       ...this.goals.filter(its).map((goal) => this.write('goal', goal.id, null)),
@@ -348,7 +312,7 @@ export class TimeStore {
     return span
   }
   private changed(id: string, change: SpanFields): Row[] {
-    const value = this.ledger.get('span', id)?.value
+    const value = this.ledger.value('span', id)
     const next = value && spanOf(id, { ...value, ...change })
     return next ? [this.writeSpan(next)] : []
   }
@@ -374,7 +338,7 @@ export class TimeStore {
     const found = this.activity(activity)
     if (!found || this.ledger.get('span', id)) return null
     const span = this.made({ id, start: at, activity, source: 'timer' })
-    this.did(() => [
+    this.did([
       ...(found.archived ? [this.write('activity', found.id, activityValue({ ...found, archived: false }))] : []),
       ...this.running.map((one) => this.ended(one, at)),
       this.writeSpan(span),
@@ -382,10 +346,10 @@ export class TimeStore {
     return span
   }
   stop(at = Date.now()): void {
-    this.did(() => this.running.map((span) => this.ended(span, at)))
+    this.did(this.running.map((span) => this.ended(span, at)))
   }
   schedule(writes: readonly Write[]): Step | null {
-    return this.did(() =>
+    return this.did(
       writes.flatMap((one) => {
         if (one.kind === 'add') return [this.writeSpan(this.made(one.span))]
         return one.kind === 'change' ? this.changed(one.id, one.change) : [this.write('span', one.id, null)]
@@ -417,7 +381,7 @@ export class TimeStore {
   private turn(step: Step): Promise<boolean> {
     return this.landed(
       step.flatMap(({ kind, id, before, after }) => {
-        const now = this.ledger.get(kind, id)?.value ?? null
+        const now = this.ledger.value(kind, id)
         const next = turned(now, before, after)
         const stays = !unlike(next, now).length || (kind === 'span' && next && !spanOf(id, next))
         return stays ? [] : [this.write(kind, id, next)]
@@ -448,11 +412,11 @@ export class TimeStore {
     this.written([this.write('goal', id, ms && ms > 0 ? goalValue(goal) : null)])
   }
   everything(): TimeRecord[] {
-    return KINDS.flatMap((kind) => this.ledger.live(kind).map((row) => ({ kind, ...row })))
+    return Object.keys(this.listed).flatMap((kind) => this.ledger.live(kind).map((row) => ({ kind, ...row })))
   }
   async bring(records: readonly TimeRecord[]): Promise<number> {
     const rows = records
-      .filter((one) => KINDS.includes(one.kind) && !this.ledger.get(one.kind, one.id)?.value)
+      .filter((one) => Object.hasOwn(this.listed, one.kind) && !this.ledger.value(one.kind, one.id))
       .map((one) => this.write(one.kind, one.id, one.value))
     return (await this.landed(rows)) ? rows.length : 0
   }
@@ -460,7 +424,7 @@ export class TimeStore {
     return this.rules.find((one) => one.lane === lane && one.place === place) ?? null
   }
   countAs(lane: Lane, place: string, activity: string | null): void {
-    const its = this.allRules().filter((one) => ruleKey(one.lane, one.place) === ruleKey(lane, place))
+    const its = this.allRules.filter((one) => ruleKey(one.lane, one.place) === ruleKey(lane, place))
     const id = its.at(-1)?.id ?? crypto.randomUUID()
     this.written([
       ...its.filter((one) => activity === null || one.id !== id).map((one) => this.write('rule', one.id, null)),
