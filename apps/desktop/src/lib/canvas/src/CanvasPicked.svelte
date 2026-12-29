@@ -38,8 +38,9 @@
   } = $props()
   const words = $derived(wordsLook(store.canvas, store.picked))
   const line = $derived(store.pickedInk[0])
-  const onwords = (change: WordsChange) => store.edit((canvas) => wordsChanged(canvas, store.picked, change))
-  let panel = $state<'colour' | null>(null)
+  const onwords = (change: WordsChange, during?: string) =>
+    store.edit((canvas) => wordsChanged(canvas, store.picked, change), during)
+  let panel = $state<'colour' | 'size' | null>(null)
   const SIZES = [
     { name: 'S', size: 13 },
     { name: 'M', size: 16 },
@@ -111,6 +112,19 @@
         />
       {/if}
     </div>
+  {:else if panel === 'size'}
+    <div class="panel sizes">
+      {#each SIZES as one (one.name)}
+        <CanvasKey
+          kind="over"
+          look="size"
+          name={one.name}
+          text={one.name}
+          on={words?.size === one.size}
+          onpress={() => onwords({ size: one.size }, opened)}
+        />
+      {/each}
+    </div>
   {/if}
 
   <div class="bar">
@@ -123,18 +137,13 @@
     />
 
     {#if words}
-      <span class="split"></span>
-      {#each SIZES as one (one.name)}
-        <CanvasKey
-          kind="over"
-          look="size"
-          name={one.name}
-          text={one.name}
-          on={words.size === one.size}
-          onpress={() => onwords({ size: one.size })}
-        />
-      {/each}
-      <span class="split"></span>
+      <CanvasKey
+        kind="over"
+        look="size deeper"
+        name="Size"
+        text={SIZES.find((one) => one.size === words.size)?.name ?? String(Math.round(words.size))}
+        onpress={() => toggle('size')}
+      />
       <CanvasKey
         kind="over"
         name={ALIGNS[aligned]?.label ?? ''}
@@ -243,6 +252,11 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
+  }
+  .sizes {
+    flex-direction: row;
+    gap: 1px;
+    padding: var(--space-1);
   }
   .split {
     width: 1px;

@@ -184,7 +184,7 @@ def beside(page, where: str) -> None:
     DRIVE.check(off < 0.6, f"{where}: a key stands {off}px off the middle of the bar")
     ends = keys[0]["x"] - bar["x"], bar["end"] - keys[-1]["end"]
     DRIVE.check(abs(ends[0] - ends[1]) < 0.6, f"{where}: the bar leaves {ends} at its ends")
-    DRIVE.check(abs(bar["middle"] - text["middle"]) < 1 or min(bar["x"], page.viewport_size["width"] - bar["end"]) < 8.6, f"{where}: the bar's middle is {bar['middle']}, the text's {text['middle']}")
+    DRIVE.check(abs(bar["x"] - text["x"]) < 1 or min(bar["x"], page.viewport_size["width"] - bar["end"]) < 8.6, f"{where}: the bar begins at {bar['x']}, the text at {text['x']}")
     DRIVE.check(abs(text["y"] - bar["foot"] - 8) < 1.6, f"{where}: {text['y'] - bar['foot']}px between the bar and the text")
     DRIVE.check(0 <= bar["y"] and bar["foot"] <= seen["foot"] and text["foot"] <= seen["foot"], f"{where}: the keyboard at {seen['foot']} covers {seen}")
 WORDS = "Photosynthesis turns light into sugar inside the green parts of a leaf"
@@ -194,24 +194,38 @@ def written(page, kind: str) -> None:
     (ck.board if kind == "canvas" else ck.notebook)(DRIVE, page)
     ck.still(DRIVE, page)
     page.keyboard.press("w")
-    page.mouse.click(*ck.middle(page, -200, -150))
+    page.mouse.click(*ck.middle(page, -420, -150))
     page.keyboard.type(f"{WORDS}, ")
     beside(page, f"writing on a {kind}")
     DRIVE.shot(page, kind)
-    key(page, "L")
+    key(page, "Size")
+    for size in ("XL", "S", "L"):
+        key(page, size)
+    key(page, "Size")
     key(page, "Bold")
     page.keyboard.type("every day")
     page.keyboard.press("Escape")
     ck.keeps(DRIVE, page, "plane.nodes.some((one) => one.text === '%s, **every day**')" % WORDS, "bold words after the key of the bar")
     beside(page, f"a picked text on a {kind}")
+    words = "plane.nodes.find((one) => one.text)"
+    tall = next(one["height"] for one in ck.saved(page)["nodes"] if one.get("text"))
     box = page.locator(".node:visible").first.bounding_box()
-    corner = box["x"] + box["width"], box["y"] + box["height"]
-    ck.drag(page, corner, (corner[0] + box["width"] / 2, corner[1]))
-    ck.keeps(DRIVE, page, "plane.nodes.some((one) => one.text && one.width === 360) && Object.values(plane.orden.sizes).includes(36)", "the text pulled larger by its corner")
+    side = box["x"] + box["width"], box["y"] + box["height"] / 2
+    ck.drag(page, side, (side[0] - box["width"] / 2, side[1]))
+    ck.keeps(DRIVE, page, f"!plane.orden.hug && {words}.height > {tall} && Object.values(plane.orden.sizes).join() === '24'", "the text broken into more lines by its side, as large as before")
+    page.keyboard.press("Control+z")
+    ck.keeps(DRIVE, page, f"plane.orden.hug[{words}.id] >= {words}.width", "a text as wide as its words again")
+    key(page, "Colour")
+    for tint in (1, 4, 5):
+        key(page, f"Colour {tint}")
+    page.keyboard.press("Escape")
+    ck.keeps(DRIVE, page, f"{words}.color === '5'", "the last colour tried")
+    page.keyboard.press("Control+z")
+    ck.keeps(DRIVE, page, f"!{words}.color", "the colour before the picker was opened")
     key(page, "Italic")
     page.keyboard.press("Escape")
     ck.keeps(DRIVE, page, "plane.nodes.some((one) => one.text?.startsWith('*Photo'))", "a picked text slanted whole")
-    DRIVE.shot(page, f"{kind}-corner")
+    DRIVE.shot(page, f"{kind}-picked")
 @DRIVE.part(**kit.DESK)
 def text_on_canvas(page) -> None:
     written(page, "canvas")
