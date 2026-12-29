@@ -350,6 +350,8 @@ class Check:
 
     def scene(self, name, run):
         hands.clear()
+        if self.handle is not None and hands.SYSTEM == "windows":
+            hands.front(self.handle)
         try:
             self.results[name] = run()
         except (Fault, psutil.Error, OSError, IndexError, TypeError, KeyError) as fault:
@@ -682,7 +684,7 @@ class Check:
                     kind.add("rss")
                 except psutil.Error:
                     pass
-        return {"processor %": round(cpu, 1), "memory MB": round(memory / 2**20), "counted as": sorted(kind), "processes": len(every)}
+        return {"processor %": round(max(0, cpu), 1), "memory MB": round(memory / 2**20), "counted as": sorted(kind), "processes": len(every)}
 
     def run(self):
         self.start()

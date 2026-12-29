@@ -44,6 +44,9 @@ if SYSTEM == "windows":
         user32.SetWindowPos(ctypes.c_void_p(handle), None, x, y, width, height, 0x0004)
 
     def front(handle):
+        user32.SetWindowPos(ctypes.c_void_p(handle), ctypes.c_void_p(-1), 0, 0, 0, 0, 0x0003)
+        if user32.GetForegroundWindow() == handle:
+            return
         user32.keybd_event(0x12, 0, 0, 0)
         user32.SetForegroundWindow(ctypes.c_void_p(handle))
         user32.keybd_event(0x12, 0, 2, 0)
@@ -150,7 +153,7 @@ def clear(first=False):
     if SYSTEM == "macos":
         subprocess.run(["killall", "UserNotificationCenter"], capture_output=True, check=False)
     if SYSTEM == "windows" and first:
-        names = ("StartMenuExperienceHost.exe", "SearchHost.exe", "ShellExperienceHost.exe")
+        names = ("wsl.exe", "WindowsTerminal.exe", "StartMenuExperienceHost.exe", "SearchHost.exe", "ShellExperienceHost.exe")
         subprocess.run(["taskkill", "/f", *(word for name in names for word in ("/im", name))], capture_output=True, check=False)
 
 
