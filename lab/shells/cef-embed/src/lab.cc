@@ -843,8 +843,11 @@ Dict Lab::Start(Ui* ui) {
       "The official CEF, opened in place. Only for tests.",
 #else
       "CEF: a browser may show other browsers in embed elements. 210 lines of ours.",
-      "Chromium: a page shown small keeps its layout. 6 lines of ours.",
-      "Chromium: a page that loses the focus gives the keys back to the interface. 17 lines of ours.",
+      "Chromium: a page shown small keeps its layout. 5 lines of ours.",
+      "Chromium: a page that loses the focus gives the keys back to the interface. 18 lines of ours.",
+#if defined(OS_LINUX)
+      "Chromium: the hidden window of a page does not hold the page as well. 7 lines of ours.",
+#endif
       "Chromium: a pinch enlarges the page. Its own change of October 2026, brought to version 156.",
 #endif
       "Each page belongs to a window that is never shown, because CEF makes no browser without one.",
