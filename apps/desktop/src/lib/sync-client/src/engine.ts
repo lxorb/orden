@@ -671,7 +671,8 @@ export class Engine implements AskedEngine {
       if (!missed) throw new Error(`${String(lost.size)} missing here may be in what could not be read`)
       if (tooMany(missed)) await this.comeBack(space, lost)
       const alone = new Alone()
-      for (const one of lost) {
+      const outermostFirst = [...lost].sort((a, b) => a.local_path.length - b.local_path.length)
+      for (const one of outermostFirst) {
         const path = space.full(one.local_path)
         await alone.judge([], async () => {
           const absent = one.local_path ? await space.disk.absent(path, missed) : null

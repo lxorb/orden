@@ -182,6 +182,22 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     expect(held[0]?.id).not.toBe('n1')
     for (const one of [here, there]) expect(await one.disk.read(full(one, 'Plan.md'))).toBe(words)
   })
+  test('a folder deleted just before a crash is one deletion after the start, not one for its note (lxorb/orden-issues#3299)', async () => {
+    const { here, there } = await two()
+    for (const name of ['Work', 'Later']) {
+      await here.disk.mkdir(full(here, name))
+      await here.engine.created(full(here, name), true)
+    }
+    await move(here, 'Plan.md', 'Work/Plan.md')
+    await passes(here, there)
+    await move(there, 'Work', 'Later/Work')
+    await passes(there)
+    await here.disk.remove(full(here, 'Work'))
+    const known = [...here.space().entries.values()].sort((a, b) => b.local_path.length - a.local_path.length)
+    await here.engine.missed(here.space(), known, known, [])
+    await passes(here, there)
+    for (const one of [here, there]) expect(await one.disk.read(full(one, 'Later/Work/Plan.md'))).not.toBeNull()
+  })
   test('a restored file with words its note never had stays, though the note stands elsewhere now (lxorb/orden-issues#3296)', async () => {
     const { account, here, there } = await two()
     await write(there, 'Plan.md', 'mk11z')
