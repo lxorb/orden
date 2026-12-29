@@ -1,13 +1,14 @@
 <script lang="ts">
   import { tried } from '../../platform/src/api'
-  import { groupName, type Row, isLink } from '@orden/bases'
+  import { groupName, type Row, isDate, isLink } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { notePicture } from '../../link-index/src/api'
+  import type { LongList } from '../../windows/src/api'
   import { notePath } from './act'
+  import CardLines from './CardLines.svelte'
   import { valueText } from './chips'
   import { draggable, droppable } from './drag.svelte'
   import type { Kit } from './kit'
-  import { rowKey } from './list-items'
   import { groupLabel, noteNames, propertyName } from './words'
 
   const { kit }: { kit: Kit } = $props()
@@ -24,6 +25,10 @@
       .filter((one) => one !== 'file.name' && one !== 'file.basename' && one !== 'task.text' && one !== image)
       .slice(0, 4),
   )
+  function propsOf(row: Row): number {
+    const said = shown.map((one) => live.value(row, one))
+    return said.filter((one) => typeof one === 'number' || isDate(one) || valueText(one, live.today)).length
+  }
   function coverOf(row: Row): { src: string } | { host: string } | null {
     if (image === null) return null
     const value = live.value(row, image)
@@ -44,52 +49,59 @@
         {groupLabel(property, group.key, live.today, names)}<span>{group.rows.length}</span>
       </p>
     {/if}
-    <div
-      class="grid"
-      use:droppable={(row, _at, _box, from) => {
-        if (property !== undefined) kit.drop(row, group.key, undefined, from)
-      }}
-    >
-      {#each group.rows as row (rowKey(row))}
-        {@const cover = coverOf(row)}
-        {@const title = row.file.basename}
-        {@const tone = live.colourOf(row)}
+    <CardLines rows={group.rows} props={propsOf}>
+      {#snippet children(long: LongList<Row>)}
         <div
-          class="card"
-          class:toned={tone !== null}
-          style:--row-tone={tone}
-          role="button"
-          tabindex="0"
-          use:draggable={{ row, label: title, from: { property, key: group.key } }}
-          onclick={(event) => kit.open(row, linkModifier(event))}
-          onkeydown={(event) => {
-            if (event.key === 'Enter') kit.open(row)
+          class="grid"
+          {@attach long.follow}
+          style:padding-block="{long.above}px {long.below}px"
+          use:droppable={(row, _at, _box, from) => {
+            if (property !== undefined) kit.drop(row, group.key, undefined, from)
           }}
         >
-          {#if image !== null}
-            <div class="cover" style:aspect-ratio={1 / ratio}>
-              {#if cover && 'src' in cover}
-                <img src={cover.src} alt="" style:object-fit={fit} loading="lazy" draggable="false" />
-              {:else if cover}
-                <span class="host">{cover.host}</span>
+          {#each long.drawn as { item: row, key, row: place } (key)}
+            {@const cover = coverOf(row)}
+            {@const title = row.file.basename}
+            {@const tone = live.colourOf(row)}
+            <div
+              {...place}
+              class="card"
+              class:toned={tone !== null}
+              style:--row-tone={tone}
+              role="button"
+              tabindex="0"
+              use:draggable={{ row, label: title, from: { property, key: group.key } }}
+              onclick={(event) => kit.open(row, linkModifier(event))}
+              onkeydown={(event) => {
+                if (event.key === 'Enter') kit.open(row)
+              }}
+            >
+              {#if image !== null}
+                <div class="cover" style:aspect-ratio={1 / ratio}>
+                  {#if cover && 'src' in cover}
+                    <img src={cover.src} alt="" style:object-fit={fit} loading="lazy" draggable="false" />
+                  {:else if cover}
+                    <span class="host">{cover.host}</span>
+                  {/if}
+                </div>
               {/if}
-            </div>
-          {/if}
-          <div class="title">
-            <span class="orden-one-line">{title}</span>
-          </div>
-          {#each shown as one (one)}
-            {@const value = valueText(live.value(row, one), live.today)}
-            {#if value}
-              <div class="prop">
-                <span class="key">{propertyName(one, live.base)}</span>
-                <span class="said orden-one-line">{value}</span>
+              <div class="title">
+                <span class="orden-one-line">{title}</span>
               </div>
-            {/if}
+              {#each shown as one (one)}
+                {@const value = valueText(live.value(row, one), live.today)}
+                {#if value}
+                  <div class="prop">
+                    <span class="key">{propertyName(one, live.base)}</span>
+                    <span class="said orden-one-line">{value}</span>
+                  </div>
+                {/if}
+              {/each}
+            </div>
           {/each}
         </div>
-      {/each}
-    </div>
+      {/snippet}
+    </CardLines>
   {/each}
 </div>
 
@@ -98,6 +110,7 @@
     padding: var(--space-3);
   }
   .grid {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(var(--card), 100%), 1fr));
     gap: var(--space-3);
@@ -148,6 +161,10 @@
   .host {
     color: var(--muted);
     font-size: var(--text-xs);
+  }
+  .title,
+  .prop {
+    line-height: round(1.3em, 1px);
   }
   .title {
     display: flex;

@@ -1,5 +1,6 @@
 import type { Row, Value } from '@orden/bases'
 import { drags, type Grip } from '../../ui-kit/src/api'
+import { rowKey } from './list-items'
 
 export interface Point {
   x: number
@@ -23,6 +24,10 @@ class Dragging {
   over = $state.raw<HTMLElement | null>(null)
 }
 export const dragging = new Dragging()
+export function carriedIn(rows: readonly Row[]): number {
+  const key = dragging.row && rowKey(dragging.row)
+  return key === null ? -1 : rows.findIndex((one) => rowKey(one) === key)
+}
 const ghosts: symbol[] = []
 let drawing = $state<symbol | null>(null)
 export function ghostOwner(): { mine: () => boolean; release: () => void } {

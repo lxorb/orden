@@ -33,3 +33,8 @@ test('the module stands on its own loads nothing with it, and the rest through d
   expect(typeof viewTabKind.open).toBe('function')
   expect(typeof viewTabKind.make).toBe('function')
 })
+test('every line of a card is as high whatever its glyphs, for the height of a line of cards is reckoned from one card (lxorb/orden-issues#3244)', () => {
+  const cards = readFileSync(join(SRC, 'CardsLayout.svelte'), 'utf8')
+  expect(cards).toContain('  .title,\n  .prop {\n    line-height: round(1.3em, 1px);\n  }\n')
+  expect(cards.match(/line-height:|\n\s+font:/g)).toHaveLength(1)
+})

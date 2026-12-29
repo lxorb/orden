@@ -2,7 +2,7 @@
   import type { Row } from '@orden/bases'
   import type { Snippet } from 'svelte'
   import { LongList } from '../../windows/src/api'
-  import { dragging } from './drag.svelte'
+  import { carriedIn } from './drag.svelte'
   import { rowKey } from './list-items'
 
   const {
@@ -14,17 +14,11 @@
     height: number
     card: Snippet<[Row, number]>
   } = $props()
-  const carried = $derived.by(() => {
-    const row = dragging.row
-    if (!row) return -1
-    const key = rowKey(row)
-    return rows.findIndex((one) => rowKey(one) === key)
-  })
   const long = new LongList({
     items: () => rows,
     key: rowKey,
     height: () => height,
-    stays: () => [carried],
+    stays: () => [carriedIn(rows)],
   })
   export const reveal = (index: number): void => long.reach(index)
 </script>

@@ -6,6 +6,7 @@
   import { instantAt, localDate } from '../../platform/src/api'
   import { Segmented } from '../../ui-controls/src/api'
   import { weekStart } from '../../week/src/api'
+  import { LongList } from '../../windows/src/api'
   import { changeOf } from './columns'
   import { inOne } from './drop'
   import { rowTitle } from './inline'
@@ -45,6 +46,13 @@
   const total = $derived((daysBetween(span.first, span.last) + 1) * width)
   const ROW = 32
   const NAMED = 80
+  let pulled = $state<string | null>(null)
+  const near = new LongList({
+    items: () => bars,
+    key: ({ row }) => rowKey(row),
+    height: () => ROW,
+    stays: () => [pulled === null ? -1 : bars.findIndex(({ row }) => rowKey(row) === pulled)],
+  })
   const x = (day: string) => daysBetween(span.first, day) * width
   const ticks = $derived.by(() => {
     const out: { day: string; label: string }[] = []
@@ -71,8 +79,10 @@
     hold: HOLD,
     lift(down, node) {
       const element = part === 'move' ? node : (node.parentElement ?? node)
+      pulled = rowKey(bar.row)
       const days = (to: PointerEvent) => Math.round((to.clientX - down.clientX) / width)
       const undone = () => {
+        pulled = null
         element.style.translate = ''
         element.style.marginInlineStart = ''
         element.style.marginInlineEnd = ''
@@ -115,11 +125,18 @@
   <div class="body">
     <div class="names">
       <div class="corner"></div>
-      {#each bars as bar (rowKey(bar.row))}
-        <button type="button" class="name orden-one-line" onclick={(event) => kit.open(bar.row, linkModifier(event))}>
-          {rowTitle(bar.row)}
-        </button>
-      {/each}
+      <div class="rows" {@attach near.follow} style:padding-block="{near.above}px {near.below}px">
+        {#each near.drawn as { item: bar, key, row } (key)}
+          <button
+            {...row}
+            type="button"
+            class="name orden-one-line"
+            onclick={(event) => kit.open(bar.row, linkModifier(event))}
+          >
+            {rowTitle(bar.row)}
+          </button>
+        {/each}
+      </div>
     </div>
     <div class="track">
       <div class="inner" style:width={`${total}px`}>
@@ -142,7 +159,7 @@
               />
             {/each}
           </svg>
-          {#each bars as bar, at (rowKey(bar.row))}
+          {#each near.drawn as { item: bar, at, key } (key)}
             {@const drawn = drawnOf(bar, span)}
             {@const long = (daysBetween(drawn.start, drawn.end) + 1) * width}
             {@const words = rowTitle(bar.row)}
@@ -200,6 +217,9 @@
     flex: none;
     width: 220px;
     border-inline-end: 1px solid var(--line);
+  }
+  .rows {
+    position: relative;
   }
   .corner {
     height: 28px;

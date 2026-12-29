@@ -170,3 +170,15 @@ test('the cell chosen is the task, not its line: it follows it, stays through ne
   rowsAre(tasks('bread', 'eggs'))
   expect(on()).toBeNull()
 })
+test.each([
+  ['cards', '.card .title'],
+  ['timeline', '.name'],
+  ['timeline', '.span'],
+])('of a thousand notes %s draws those near the view and no other (%s)', async (type, one) => {
+  const note = (at: number) => rowsIn(`/space/Note ${String(at)}.md`, '---\ndue: 2026-10-05\n---\n', 'note')
+  const many = Array.from({ length: 1000 }, (_, at) => note(at)).flat()
+  await shown(`views:\n  - type: ${type}\n    order: [note.due]\n    orden:\n      date: note.due\n`, many)
+  const drawn = target.querySelectorAll(one).length
+  expect(drawn).toBeGreaterThan(5)
+  expect(drawn).toBeLessThan(60)
+})
