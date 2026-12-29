@@ -17,15 +17,15 @@ function drawn(props: { label: string } | { tabs: true }) {
 }
 const onpick = vi.fn()
 test.each([
-  [{ label: 'Range' }, 'radiogroup', 'radio', 'aria-checked', 1],
-  [{ tabs: true as const, still: true, data: 'data-range' }, 'tablist', 'tab', 'aria-selected', 0],
-])('a row of choices says which one is on: %o', (props, role, each, state, thumbs) => {
+  [{ label: 'Range' }, 'radiogroup', 'radio', 'aria-checked'],
+  [{ tabs: true as const, data: 'data-range' }, 'tablist', 'tab', 'aria-selected'],
+])('a row of choices says which one is on: %o', (props, role, each, state) => {
   const row = drawn(props)
   expect(row.getAttribute('role')).toBe(role)
   const [day, week] = row.querySelectorAll<HTMLElement>(`button[role=${each}]`)
   expect([day?.getAttribute(state), week?.getAttribute(state)]).toEqual(['false', 'true'])
   expect(day?.getAttribute('data-range')).toBe('data' in props ? 'day' : null)
-  expect(row.querySelectorAll('.orden-segmented-thumb')).toHaveLength(thumbs)
+  expect(row.querySelectorAll('.orden-segmented-thumb')).toHaveLength(1)
   day?.click()
   expect(onpick).toHaveBeenLastCalledWith('day', day)
 })

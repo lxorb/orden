@@ -7,7 +7,7 @@
   import { onlyHere } from './here'
   import { host } from './host'
   import { Glyph } from '../../../chat-kit/src/api'
-  import { Segmented, Select } from '../../../ui-controls/src/api'
+  import { SearchField, Segmented, Select } from '../../../ui-controls/src/api'
   import { chatName } from './open'
   import type { ChatCategory } from '@orden/chats/wire'
   import {
@@ -225,15 +225,19 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="chats" class:phone={!!phone} oncontextmenu={emptyMenu} use:longPress={emptyMenu}>
-  <label class="orden-field find" class:phone>
-    <Glyph name={phone ? 'search' : 'hash'} />
-    <input bind:value={chatsView.query} type="search" aria-label="Search" placeholder="Search" enterkeyhint="search" />
-  </label>
+  <div class="find" class:phone>
+    <SearchField
+      value={chatsView.query}
+      aria-label="Search"
+      placeholder="Search"
+      enterkeyhint="search"
+      onvalue={(typed: string) => (chatsView.query = typed)}
+    />
+  </div>
 
   {#if showing === 'chats' && priorities.on}
     <div class="arranged">
       <Segmented
-        still
         label="Chats"
         options={[
           { value: 'all', label: 'All' },
@@ -246,21 +250,8 @@
   {/if}
 
   {#snippet ranked(one: { entry: ChatEntry; level: Level | null })}
-    {@const count = unreadCount(one.entry, now)}
-    <div class="ranked" class:unread={count > 0}>
-      {#if renames('chat', one.entry.id)}
-        {@render namer(one.entry.name ?? 'Chat', 'Rename')}
-      {:else}<button
-          type="button"
-          class="orden-row entry"
-          onclick={() => open(one.entry)}
-          oncontextmenu={(event) => rowMenu(event, one.entry)}
-          use:longPress={(event) => menu.show('chat', event, rowRows(one.entry), { title: one.entry.name ?? 'Chat' })}
-        >
-          <span class="orden-row-mark"><ChatMark path={one.entry.path} /></span>
-          <span class="orden-row-label">{one.entry.name ?? 'Chat'}</span>
-          {#if count}<span class="orden-row-meta count">{localNumber(count)}</span>{/if}
-        </button>{/if}
+    <div class="ranked">
+      {@render row(one.entry)}
       <span class="level">
         <Select
           plain
@@ -406,21 +397,13 @@
     padding-bottom: var(--space-4);
   }
   .find {
-    --glyph-size: 14px;
     margin: 0 0 var(--space-2);
-    color: var(--muted);
   }
   .phone :is(.orden-section, .head) > .is-add {
     margin-block: 0;
   }
   .find.phone {
-    width: auto;
-    --glyph-size: var(--touch-mark);
-    min-height: var(--touch-target);
     margin: var(--space-1) var(--space-2) var(--space-2);
-    border-color: transparent;
-    border-radius: var(--radius-md);
-    background: var(--surface);
   }
   .list {
     display: flex;
@@ -513,10 +496,6 @@
   .ranked .entry {
     flex: 1;
     min-width: 0;
-  }
-  .ranked.unread .entry {
-    color: var(--text-strong);
-    font-weight: var(--weight-strong);
   }
   .level {
     flex: none;

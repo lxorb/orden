@@ -74,17 +74,12 @@ describe('the bar under the note', () => {
   test('is drawn over a note, which is what it has something to say about', () => {
     expect(hasStatusBar('note')).toBe(true)
     expect(hasStatusBar('pdf')).toBe(true)
-    expect(hasStatusBar('web')).toBe(true)
   })
-  test('and left out over the two that have nothing to say', () => {
-    expect(hasStatusBar('graph')).toBe(false)
-    expect(hasStatusBar('canvas')).toBe(false)
+  test('and left out over everything that has no words or pages to count', () => {
+    for (const kind of [null, 'graph', 'canvas', 'web', 'terminal', 'channel', 'chat'] as const)
+      expect(hasStatusBar(kind), String(kind)).toBe(false)
   })
   test('and drawn over a notebook, which is where the page counter lives', () => {
     expect(hasStatusBar('pages')).toBe(true)
-  })
-  test('and stays where nothing is open', () => {
-    expect(hasStatusBar(null)).toBe(true)
-    expect(hasStatusBar(undefined)).toBe(true)
   })
 })

@@ -46,7 +46,6 @@
   <div class="join">
     <Segmented
       tabs
-      still
       options={[
         { value: 'and', label: 'All' },
         { value: 'or', label: 'Any of them' },

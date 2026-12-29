@@ -2,7 +2,7 @@
   import { sought } from '@orden/markdown/words'
   import { tick, untrack } from 'svelte'
   import ActivityMark from './ActivityMark.svelte'
-  import { Lit, writeField } from '../../ui-controls/src/api'
+  import { Lit, SearchField } from '../../ui-controls/src/api'
   import { activityName } from './records'
   import { time } from './time.svelte'
 
@@ -54,8 +54,7 @@
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      if (typed) writeField(field, '')
-      else onescape()
+      onescape()
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       lit.set(Math.max(0, Math.min(rows.length - 1, lit.at + (event.key === 'ArrowDown' ? 1 : -1))))
@@ -67,20 +66,22 @@
   }
 </script>
 
-<label class="orden-field search">
-  <svg class="orden-field-mark" viewBox="0 0 13 13" aria-hidden="true"
-    ><path d="M5.5 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM8.6 8.6l3 3" /></svg
-  >
-  <input
-    bind:this={field}
-    bind:value={typed}
-    type="search"
+<div class="search">
+  <SearchField
+    {@attach (node: HTMLInputElement) => {
+      field = node
+      return () => (field = null)
+    }}
+    value={typed}
     aria-label="Find an activity"
     {placeholder}
-    oninput={() => lit.set(0)}
+    onvalue={(now: string) => {
+      typed = now
+      lit.set(0)
+    }}
     {onkeydown}
   />
-</label>
+</div>
 {#each shown as one, index (one.id)}
   <button
     type="button"
@@ -88,7 +89,7 @@
     aria-selected={one.id === chosen}
     class="orden-row is-short"
     class:is-on={one.id === chosen}
-    class:lit={lit.row === one.id && (needle !== '' || focus)}
+    class:is-lit={lit.row === one.id && (needle !== '' || focus)}
     onpointermove={() => lit.set(index)}
     onclick={() => pick(one.id)}
   >
@@ -102,7 +103,7 @@
     role="option"
     aria-selected="false"
     class="orden-row is-short create"
-    class:lit={lit.row === NEW}
+    class:is-lit={lit.row === NEW}
     data-time-create
     onpointermove={() => lit.set(shown.length)}
     onclick={create}
@@ -117,14 +118,8 @@
     flex: none;
     margin-bottom: var(--space-1);
   }
-  .search input::-webkit-search-cancel-button {
-    display: none;
-  }
   .orden-row {
     flex: none;
-  }
-  .lit {
-    background: var(--surface-hover);
   }
   .plus {
     flex: none;

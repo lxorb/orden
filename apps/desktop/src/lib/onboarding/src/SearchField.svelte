@@ -1,45 +1,22 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { SearchField } from '../../ui-controls/src/api'
 
   const { of, label }: { of: { query: string }; label: string } = $props()
-  let field = $state<HTMLInputElement>()
+  let field = $state<HTMLInputElement | null>(null)
   onMount(() => {
     const focusing = setTimeout(() => field?.focus({ preventScroll: true }), 250)
     return () => clearTimeout(focusing)
   })
 </script>
 
-<label class="orden-field search">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
-  <input
-    bind:this={field}
-    bind:value={of.query}
-    type="search"
-    placeholder="Search"
-    autocomplete="off"
-    aria-label={label}
-  />
-</label>
-
-<style>
-  .search {
-    gap: var(--space-2);
-    height: 42px;
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-lg);
-    background: var(--card);
-    box-shadow: var(--shadow-sm);
-  }
-  svg {
-    width: 17px;
-    height: 17px;
-    flex: none;
-    fill: none;
-    stroke: var(--muted);
-    stroke-width: 2;
-    stroke-linecap: round;
-  }
-  input {
-    font-size: var(--text-base);
-  }
-</style>
+<SearchField
+  {@attach (node: HTMLInputElement) => {
+    field = node
+    return () => (field = null)
+  }}
+  value={of.query}
+  placeholder="Search"
+  aria-label={label}
+  onvalue={(typed: string) => (of.query = typed)}
+/>

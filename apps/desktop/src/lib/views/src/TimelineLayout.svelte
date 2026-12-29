@@ -98,7 +98,6 @@
   <div class="bar-head">
     <Segmented
       tabs
-      still
       options={SCALES.map((value) => ({ value, label: SCALE_NAMES[value] }))}
       value={scale}
       onpick={(one: Scale) => (scale = one)}

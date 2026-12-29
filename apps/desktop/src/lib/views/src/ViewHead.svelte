@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { LOCK_MARK, ORDER_MARK } from '../../ui-kit/src/api'
-  import { writeField } from '../../ui-controls/src/api'
+  import { SearchField } from '../../ui-controls/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import AutomationsBuilder from './AutomationsBuilder.svelte'
   import ButtonBuilder from './ButtonBuilder.svelte'
@@ -117,25 +117,14 @@
 {/snippet}
 {#snippet searchField()}
   {#if !kit.compact}
-    <label class="orden-field search">
-      <svg class="orden-field-mark" viewBox="0 0 13 13" aria-hidden="true"
-        ><path d="M5.5 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM8.6 8.6l3 3" /></svg
-      >
-      <input
-        type="search"
+    <div class="search">
+      <SearchField
         value={live.typed}
         aria-label="Search"
         placeholder="Search"
-        oninput={(event) => live.search(event.currentTarget.value)}
-        onkeydown={(event) => {
-          if (event.key === 'Escape' && live.typed) {
-            event.preventDefault()
-            event.stopPropagation()
-            writeField(event.currentTarget, '')
-          }
-        }}
+        onvalue={(typed: string) => live.search(typed)}
       />
-    </label>
+    </div>
   {/if}
 {/snippet}
 {#snippet arranger(tool: Tool)}
@@ -387,7 +376,6 @@
   }
   .search {
     width: 168px;
-    min-height: var(--row-height-sm);
   }
   :global([data-touch]) .search {
     display: none;

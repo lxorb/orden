@@ -29,7 +29,6 @@
   <div class="tabs">
     <Segmented
       tabs
-      still
       options={(Object.keys(TABS) as Tab[]).map((value) => ({ value, label: TABS[value] }))}
       value={tab}
       data="data-share-tab"

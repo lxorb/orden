@@ -25,7 +25,7 @@ export const answerOf = (ended: Ended, hits: Hit[]): Answer =>
   ended === 'whole' ? { ended, hits } : { ended, some: hits }
 export const UNFINISHED = {
   whole: null,
-  unread: 'That file could not be read',
+  unread: 'Some notes could not be read',
   slow: 'Pattern too slow to search',
 }
 export const toldOf = (ended: Ended, found: boolean): string | null =>

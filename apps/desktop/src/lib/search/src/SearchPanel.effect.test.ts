@@ -135,7 +135,7 @@ test('the arrows walk the values offered from either end, and the one reached st
 test.each([
   ['whole' as const, [], ['Nothing found']],
   ['whole' as const, [page(1)], []],
-  ['unread' as const, [], ['That file could not be read']],
+  ['unread' as const, [], ['Some notes could not be read']],
   ['unread' as const, [page(1)], []],
   ['slow' as const, [], ['Pattern too slow to search']],
   ['slow' as const, [page(1)], ['Pattern too slow to search']],

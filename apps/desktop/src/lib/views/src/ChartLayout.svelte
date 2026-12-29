@@ -46,7 +46,6 @@
   <div class="settings">
     <Segmented
       tabs
-      still
       options={CHART_KINDS.map((value) => ({ value, label: chartName(value) }))}
       value={settings?.kind ?? ''}
       onpick={(kind: string) => set('chart', kind)}

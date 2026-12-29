@@ -8,7 +8,6 @@
     value,
     tabs = false,
     fit,
-    still = false,
     data,
     after,
     onpick,
@@ -16,12 +15,10 @@
     options: readonly { label: string; value: Value; disabled?: boolean; title?: string }[]
     value: Value
     fit?: 'names' | 'tight'
-    still?: boolean
     data?: `data-${string}`
     after?: Snippet<[Value]>
     onpick: (value: Value, from: HTMLElement) => void
   } = $props()
-  const slides = (node: HTMLElement) => (still ? undefined : segmented(node))
 </script>
 
 <div
@@ -30,7 +27,7 @@
   class:is-tight={fit === 'tight'}
   role={tabs ? 'tablist' : 'radiogroup'}
   aria-label={label}
-  use:slides
+  use:segmented
 >
   {#each options as one (one.value)}
     {@const on = value === one.value}

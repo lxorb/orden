@@ -180,12 +180,10 @@
   {:else}
     <div class="tools">
       <SearchField
-        type="search"
         value={query}
         onvalue={(typed: string) => (query = typed)}
         placeholder="Search recently deleted"
         aria-label="Search recently deleted"
-        autocomplete="off"
       />
       {#if kinds.length > 1}
         <Segmented

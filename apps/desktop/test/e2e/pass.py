@@ -234,7 +234,7 @@ def back_on_a_phone(browser) -> None:
     column(page, "item")
     page.locator(".pass main").get_by_role("button", name="Back", exact=True).click()
     column(page, "list")
-    page.locator(".pass .column.list").get_by_role("button", name="Back", exact=True).click()
+    page.locator(".pass .column.list").get_by_role("button", name="Vaults", exact=True).click()
     column(page, "side")
     page.locator(".pass .column.side").get_by_role("button", name="Settings", exact=True).first.click()
     page.locator(".pass .settings").first.wait_for()

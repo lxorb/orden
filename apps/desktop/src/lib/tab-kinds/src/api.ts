@@ -4,7 +4,7 @@ export { isTabKind, type TabKind, type TabKindTraits, type TabPanel }
 const PLAIN = {
   words: false,
   extension: null,
-  statusBar: true,
+  statusBar: false,
   liveMark: false,
   editor: false,
   takesDrops: false,
@@ -22,12 +22,12 @@ const PLAIN = {
   turns: null,
 } as const
 const PAGED = ['outline', 'links'] as const
-const APART = { statusBar: false, fileDocument: false } as const
 export const TAB_KINDS = {
   note: {
     ...PLAIN,
     words: true,
     extension: '.md',
+    statusBar: true,
     mark: 'note',
     editor: true,
     takesKeys: true,
@@ -37,13 +37,12 @@ export const TAB_KINDS = {
     panels: PAGED,
     asksToMove: true,
   },
-  graph: { ...PLAIN, statusBar: false, mark: 'graph' },
-  pdf: { ...PLAIN, takesKeys: true, mark: 'pdf', exports: 'file', selection: 'page', panels: PAGED },
+  graph: { ...PLAIN, mark: 'graph' },
+  pdf: { ...PLAIN, statusBar: true, takesKeys: true, mark: 'pdf', exports: 'file', selection: 'page', panels: PAGED },
   canvas: {
     ...PLAIN,
     words: true,
     extension: '.canvas',
-    statusBar: false,
     mark: 'canvas',
     takesDrops: true,
     takesKeys: true,
@@ -59,6 +58,7 @@ export const TAB_KINDS = {
     ...PLAIN,
     words: true,
     extension: '.pages',
+    statusBar: true,
     mark: 'pages',
     takesKeys: true,
     ownBar: true,
@@ -84,12 +84,12 @@ export const TAB_KINDS = {
   view: { ...PLAIN, mark: 'base', fileDocument: false },
   chat: { ...PLAIN, mark: 'ask', takesDrops: true, asksToMove: true },
   channel: { ...PLAIN, mark: 'chat', takesDrops: true, fileDocument: false },
-  explorer: { ...PLAIN, ...APART, takesKeys: true, mark: 'folder', turns: 'terminal' },
-  pass: { ...PLAIN, ...APART, mark: 'key', preview: 'mark', single: true },
-  time: { ...PLAIN, ...APART, mark: 'time', single: true },
-  settings: { ...PLAIN, ...APART, mark: 'settings', single: true },
-  import: { ...PLAIN, ...APART, mark: 'import' },
-  waiting: { ...PLAIN, statusBar: false, mark: 'note', preview: 'mark' },
+  explorer: { ...PLAIN, fileDocument: false, takesKeys: true, mark: 'folder', turns: 'terminal' },
+  pass: { ...PLAIN, fileDocument: false, mark: 'key', preview: 'mark', single: true },
+  time: { ...PLAIN, fileDocument: false, mark: 'time', single: true },
+  settings: { ...PLAIN, fileDocument: false, mark: 'settings', single: true },
+  import: { ...PLAIN, fileDocument: false, mark: 'import' },
+  waiting: { ...PLAIN, mark: 'note', preview: 'mark' },
 } as const satisfies Record<TabKind, TabKindTraits>
 export const HEADED_KINDS: ReadonlySet<string> = new Set<TabKind>(['note', 'pages', 'canvas', 'view'])
 const KINDS = Object.keys(TAB_KINDS) as readonly TabKind[]

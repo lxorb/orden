@@ -18,5 +18,5 @@ export function stepRegion(present: readonly string[], from: string | null, dire
   return list[(at + direction + list.length) % list.length] ?? null
 }
 export function hasStatusBar(kind: TabKind | null | undefined): boolean {
-  return kind === null || kind === undefined || TAB_KINDS[kind].statusBar
+  return !!kind && TAB_KINDS[kind].statusBar
 }

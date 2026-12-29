@@ -1,6 +1,6 @@
 <script lang="ts">
   import { BackButton, keyElsewhere, menu } from '../../ui-kit/src/api'
-  import { writeField } from '../../ui-controls/src/api'
+  import { SearchField } from '../../ui-controls/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { blank } from '@orden/pass/envelope'
   import type { Item } from '@orden/pass/types'
@@ -14,7 +14,6 @@
   import Layers from 'lucide/dist/esm/icons/layers.mjs'
   import ListChecks from 'lucide/dist/esm/icons/list-checks.mjs'
   import ListFilter from 'lucide/dist/esm/icons/list-filter.mjs'
-  import Search from 'lucide/dist/esm/icons/search.mjs'
   import Act from './Act.svelte'
   import Glyph from './Glyph.svelte'
   import DeletedElsewhere from './DeletedElsewhere.svelte'
@@ -140,26 +139,21 @@
     {#if flagged}
       <BackButton title="Back"><Glyph icon={ArrowLeft} /></BackButton>
     {:else if stepped}
-      <Act icon={ArrowLeft} label="Back" onclick={() => (ui.column = 'side')} />
+      <Act icon={ArrowLeft} label="Vaults" onclick={() => (ui.column = 'side')} />
     {/if}
-    <label class="orden-field search">
-      <Glyph icon={Search} class="orden-field-mark" />
-      <input
-        type="search"
-        bind:this={ui.searchField}
-        bind:value={ui.query}
-        placeholder="Search in {title}"
-        aria-label="Search"
-        onkeydown={(event) => {
-          if (event.key === 'Escape' && ui.query) {
-            event.preventDefault()
-            writeField(event.currentTarget, '')
-          } else if (event.key === 'ArrowDown') {
-            stepTo(event)
-          }
-        }}
-      />
-    </label>
+    <SearchField
+      {@attach (node: HTMLInputElement) => {
+        ui.searchField = node
+        return () => (ui.searchField = null)
+      }}
+      value={ui.query}
+      placeholder="Search in {title}"
+      aria-label="Search"
+      onvalue={(typed: string) => (ui.query = typed)}
+      onkeydown={(event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
+        if (event.key === 'ArrowDown') stepTo(event)
+      }}
+    />
   </header>
 
   {#if picked !== null}
@@ -276,16 +270,6 @@
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-3) var(--space-3) var(--space-2);
-  }
-  .search {
-    flex: 1;
-    min-height: 34px;
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    border-color: transparent;
-  }
-  .search input::-webkit-search-cancel-button {
-    display: none;
   }
   .bar {
     flex: none;

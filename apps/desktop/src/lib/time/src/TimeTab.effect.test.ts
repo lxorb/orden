@@ -692,7 +692,7 @@ test('Enter takes the activity that is lit though another came above it, and not
   time.moveActivity(bake.id, 0)
   flushSync()
   expect(options()[0]?.textContent).toContain('Bake')
-  expect(document.querySelector('[data-time-activities] .lit')?.textContent).toContain('Read')
+  expect(document.querySelector('[data-time-activities] .is-lit')?.textContent).toContain('Read')
   time.removeActivity(read.id)
   flushSync()
   press('Enter')

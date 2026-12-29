@@ -176,7 +176,7 @@
           <main class="column item" class:is-wide={wide}>
             {#if wide && columns === 1}
               <div class="wide-column">
-                <Act icon={ArrowLeft} label="Back" onclick={() => (ui.column = 'side')} />
+                <Act icon={ArrowLeft} label="Vaults" onclick={() => (ui.column = 'side')} />
                 <div class="wide-body">{@render wideColumn()}</div>
               </div>
             {:else if wide}
