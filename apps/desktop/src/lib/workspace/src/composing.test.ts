@@ -419,7 +419,8 @@ describe('a step cut short by a quit', () => {
     const whole = { path: A, doc: TEXT }
     const undoes = {
       ...ws,
-      puttingBack: (_path: string, _kind: string, _back: string | null, run: () => Promise<string | null>) => run(),
+      puttingBack: (was: string, _: string, __: string | null, run: (path: string) => Promise<string | null>) =>
+        run(was),
       fileCame: () => Promise.resolve(),
       tabsBack: () => Promise.resolve(),
       takesWritesAt: () => Promise.resolve(true),

@@ -17,13 +17,14 @@ async function outOfTrash({ ref }: TrashItem): Promise<string | null> {
   return back
 }
 async function fileBack(item: TrashItem, kind: 'file' | 'folder'): Promise<void> {
-  await workspace.puttingBack(item.from ?? '', kind, item.ref, async () => {
+  const back = async () => {
     const at = await outOfTrash(item)
     if (at === null) return null
     await workspace.loadSpaces()
     await workspace.fileCame(at, kind, item.ref)
     return at
-  })
+  }
+  await workspace.undone.inTurn(() => workspace.puttingBack(item.from ?? '', kind, item.ref, back))
   await workspace.loadTree()
 }
 export async function restored(item: TrashItem, me: SignIn | null): Promise<void> {

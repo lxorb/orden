@@ -15,7 +15,14 @@ const fake = vi.hoisted(() => ({
   away: false,
   returning: false,
   moves: [] as string[][],
-  undone: { stack: [] as { kind: string; path: string; content: string; back: string }[] },
+  undone: {
+    stack: [] as { kind: string; path: string; content: string; back: string }[],
+    turns: 0,
+    inTurn<T>(work: () => Promise<T>) {
+      this.turns += 1
+      return work()
+    },
+  },
   unwritable: new Set<string>(),
   shared: new Set<string>(),
   arriving: new Map<string, string>(),
@@ -550,6 +557,7 @@ describe('a rewind over a thread that did things in any order', () => {
     fake.documents = []
     fake.removed = []
     fake.undone.stack = []
+    fake.undone.turns = 0
     fake.unwritable.clear()
     busy.troubles.only()
   })
@@ -575,6 +583,7 @@ describe('a rewind over a thread that did things in any order', () => {
     const thread = await editedThenTrashed(false)
     expect(files()).toEqual({})
     await review.rewind(thread, 'go', 'notes', panelOf())
+    expect(fake.undone.turns).toBe(1)
     expect(files()).toEqual({ 'A.md': 'original' })
     expect(busy.trouble).toBeNull()
   })

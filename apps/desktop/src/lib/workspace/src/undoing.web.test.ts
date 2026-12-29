@@ -27,8 +27,8 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 const { putBack } = await import('./undoing')
 const ws = {
-  puttingBack: async (_path: string, _kind: string, _back: string | null, run: () => Promise<unknown>) => {
-    await run()
+  puttingBack: async (was: string, _kind: string, _back: string | null, run: (path: string) => Promise<unknown>) => {
+    await run(was)
   },
   fileCame: () => Promise.resolve(),
 }

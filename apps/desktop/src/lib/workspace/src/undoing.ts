@@ -14,6 +14,7 @@ import {
   invoke,
   log,
   look,
+  nameOf,
   oneWriteAt,
   quietly,
   readText,
@@ -36,6 +37,7 @@ import {
   type FileStep,
   type Kept,
   type Outside,
+  parts as fileUndo,
   type Rewrote,
   runsBy,
   startsAs,
@@ -72,10 +74,10 @@ export interface PutsBack extends HoldsOpen, Takes {
     cause: Cause | null,
   ): Promise<void>
   puttingBack(
-    path: string,
+    was: string,
     kind: 'file' | 'folder',
     back: string | null,
-    run: () => Promise<string | null>,
+    run: (path: string) => Promise<string | null>,
   ): Promise<void>
   undoFileAction(only?: FileAction): Promise<void>
   renameOnDisk(from: string, to: string, kind: 'file' | 'folder'): Promise<void>
@@ -250,13 +252,21 @@ export async function putBack(
 ): Promise<string> {
   const kind = action.folder ? 'folder' : 'file'
   const back = action.back ?? action.trashId ?? null
-  await ws.puttingBack(action.path, kind, back, async () => {
+  await ws.puttingBack(action.path, kind, back, async (path) => {
+    await follows(action, path)
     action.path = await writtenBack(action)
     await ws.fileCame(action.path, kind, back, undefined, null)
     for (const path of action.restored ?? []) await ws.fileCame(path, 'file', null, undefined, null)
     return action.path
   })
   return action.path
+}
+async function follows(action: FileStep & { path: string }, path: string): Promise<void> {
+  if (samePath(action.path, path)) return
+  let [from, to] = [action.path, path]
+  while (from !== to && nameOf(from) === nameOf(to)) [from, to] = [folderOf(from), folderOf(to)]
+  const { rewritten } = await fileUndo()
+  rewritten(action, from, to)
 }
 async function writtenBack(action: Extract<FileAction, { kind: 'delete' }>): Promise<string> {
   if (!action.trashId && action.notes) {

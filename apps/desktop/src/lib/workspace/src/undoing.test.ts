@@ -85,9 +85,9 @@ function store(action: FileAction): PutsBack & DoesAgain & { loaded: number } {
       backs.push(back)
     },
     fileCame: async (path: string) => void told.push(`back ${path}`),
-    puttingBack: async (path: string, _kind: string, back: string | null, run: () => Promise<unknown>) => {
-      if (back) told.push(`held ${path} ${back}`)
-      await run()
+    puttingBack: async (was: string, _kind: string, back: string | null, run: (path: string) => Promise<unknown>) => {
+      if (back) told.push(`held ${was} ${back}`)
+      await run(was)
     },
     holdingUnder: (_path: string, run: () => Promise<void>) => run(),
     fileOps: new FileOps(),

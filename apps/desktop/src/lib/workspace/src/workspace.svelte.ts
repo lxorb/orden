@@ -3262,10 +3262,22 @@ class Workspace {
     const told = { ...(key ? { key } : {}), ...(back === null ? {} : { back }) }
     await this.fileOps.tell({ op: 'created', path, kind, root, ...told }, cause)
   }
-  puttingBack(path: string, kind: 'file' | 'folder', back: string | null, run: () => Promise<string | null>) {
-    const root = this.rootHolding(path)
-    return this.fileOps.doing({ op: 'created', path, kind, root }, () =>
-      this.protection.returning(back, root, path, kind, run),
+  puttingBack(
+    was: string,
+    kind: 'file' | 'folder',
+    back: string | null,
+    run: (path: string) => Promise<string | null>,
+  ): Promise<void> {
+    const [folder, free] = [rowIds.followed(folderOf(was)), crypto.randomUUID()]
+    return this.fileOps.holding(
+      () => joinPath(folder.path, free),
+      (held) => {
+        const path = joinPath(folderOf(held), nameOf(was))
+        const root = this.rootHolding(path)
+        return this.fileOps.doing({ op: 'created', path, kind, root }, () =>
+          this.protection.returning(back, root, path, kind, () => run(path)),
+        )
+      },
     )
   }
   rootHolding(path: string): string | null {

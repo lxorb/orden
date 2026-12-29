@@ -270,6 +270,18 @@ describe('signed out', () => {
       held.mockRestore()
     }
   })
+  test('a note comes back only once the move before it is over (lxorb/orden-issues#3332)', async () => {
+    const only = await deletedNote()
+    let moved: () => void = () => undefined
+    const moving = new Promise<void>((over) => (moved = over))
+    void workspace.undone.step(() => moving)
+    const restoring = trash.restore(only)
+    await vi.dynamicImportSettled()
+    expect(calls).not.toContain('restore_trash')
+    moved()
+    await restoring
+    expect(calls).toContain('restore_trash')
+  })
   test('restoring into a space that became shared to read since is told so, and nothing comes back', async () => {
     const only = await deletedNote()
     const said: string[] = []

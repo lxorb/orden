@@ -50,7 +50,7 @@ async function restore(change: FileStep, path: string): Promise<boolean> {
   const step = deletion(path)
   if (!step) return false
   const { putBack } = await fileUndoing()
-  const back = await putBack(workspace, step)
+  const back = await workspace.undone.inTurn(() => putBack(workspace, step))
   workspace.undone.stack = workspace.undone.stack.flatMap((one): FileAction[] =>
     one === step ? [] : one.kind === 'many' ? [{ ...one, steps: one.steps.filter((x) => x !== step) }] : [one],
   )

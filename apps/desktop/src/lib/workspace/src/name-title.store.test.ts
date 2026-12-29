@@ -50,7 +50,7 @@ const settled = async () => {
   await vi.waitFor(() => expect(workspace.writing).toBe(false))
   await workspace.writesSettled()
 }
-const { faultSaid } = await import('../../platform/src/api')
+const { faultSaid, nameOf } = await import('../../platform/src/api')
 const { failed, titleOf } = await import('./api')
 const { notice } = await import('../../ui-kit/src/api')
 describe('a note is named only by its path, and its words never rename it', () => {
@@ -278,6 +278,60 @@ test('undo gives the former name to the note where sync says it is (lxorb/orden-
   await workspace.undoFileAction()
   holding.mockRestore()
   expect([moves, files()]).toEqual([false, ['/s/Plan.md']])
+})
+const comesBack = {
+  'a deletion undone': async () => {
+    await workspace.remove('/s/Box/In/Plan.md', false)
+    return () => workspace.undoFileAction()
+  },
+  'a new note made again': async () => {
+    workspace.undone.record({ kind: 'create', path: '/s/Box/In/Plan.md' })
+    await workspace.undoFileAction()
+    return () => workspace.redoFileAction()
+  },
+}
+test.each(
+  (Object.keys(comesBack) as (keyof typeof comesBack)[]).flatMap((what) =>
+    [true, false].map((told) => [what, told] as const),
+  ),
+)(
+  '%s lands in its folder where sync says that is, the window told of the move before or not: %s (lxorb/orden-issues#3332)',
+  async (what, told) => {
+    await fresh({ '/s/Box/In/Plan.md': 'Words\n', '/s/Box/In/Other.md': 'Other\n' })
+    disk.folders.add('/s/Box')
+    const back = await comesBack[what]()
+    const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(async (where, run) => {
+      const free = nameOf(where() ?? '')
+      expect([where(), free === 'Plan.md']).toEqual([`/s/Box/In/${free}`, false])
+      await disk.invoke('rename_note', { from: '/s/Box', to: '/s/Case' })
+      if (told) {
+        await workspace.fileMoved('/s/Box', '/s/Case', 'folder')
+        await workspace.undone.moved('/s/Box', '/s/Case')
+        expect(where()).toBe(`/s/Case/In/${free}`)
+      }
+      await run(`/s/Case/In/${free}`)
+    })
+    await back()
+    expect(holding).toHaveBeenCalledOnce()
+    holding.mockRestore()
+    expect(files()).toEqual(['/s/Case/In/Other.md', '/s/Case/In/Plan.md'])
+    expect([...disk.folders].filter((path) => path.startsWith('/s/Box'))).toEqual([])
+  },
+)
+test('a new note made again keeps its name, though sync renames the note that has it by then (lxorb/orden-issues#3332)', async () => {
+  await fresh({ '/s/Box/In/Plan.md': 'Words\n' })
+  const redo = await comesBack['a new note made again']()
+  disk.files.set('/s/Box/In/Plan.md', 'Another\n')
+  const holding = vi.spyOn(workspace.fileOps, 'holding').mockImplementation(async (where, run) => {
+    const [from, to] = ['/s/Box/In/Plan.md', '/s/Box/In/Goals.md']
+    await disk.invoke('rename_note', { from, to })
+    await workspace.fileMoved(from, to, 'file')
+    await workspace.undone.moved(from, to)
+    await run(where() ?? '')
+  })
+  await redo()
+  holding.mockRestore()
+  expect(files()).toEqual(['/s/Box/In/Goals.md', '/s/Box/In/Plan.md'])
 })
 test('an undo whose note is gone by then is told as not done, and stays to be tried again (lxorb/orden-issues#3327)', async () => {
   await fresh({ '/s/Plan.md': 'Words\n' })
