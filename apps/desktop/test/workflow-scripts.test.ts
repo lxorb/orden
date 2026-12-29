@@ -128,7 +128,7 @@ const SIGN_STEPS = [
   /^name: Sign the updates\n\s+env:\n\s+TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY \}\}\n\s+TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''\n\s+run: node scripts\/updater-sign\.mjs sign bundles "[^"\n]+"$/,
   /^uses: actions\/upload-artifact@[0-9a-f]{40}\n\s+with:\n\s+name: signatures\n\s+if-no-files-found: error\n\s+path: bundles\/\*\*\/\*\.sig$/,
 ]
-test('the update signing key reaches only the sign job, on its own runner, which builds nothing and runs nothing but the signer (lxorb/orden-issues#2310)', () => {
+test('the update signing key reaches only the sign job, on its own runner, from the environment only a release may use, and it builds nothing and runs nothing but the signer (lxorb/orden-issues#2310)', () => {
   const keyed = readdirSync(WORKFLOWS)
     .filter((name) => name.endsWith('.yml'))
     .flatMap((name) =>
@@ -143,9 +143,14 @@ test('the update signing key reaches only the sign job, on its own runner, which
     'needs',
     'if',
     'runs-on',
+    'environment',
     'permissions',
     'steps',
   ])
+  expect(sign).toMatch(/^ {4}environment: update-signing$/m)
+  expect(sign).toMatch(
+    /^ {4}if: \$\{\{ !cancelled\(\) && \(github\.ref == 'refs\/heads\/unstable' \|\| startsWith\(github\.ref, 'refs\/tags\/v'\)\) && /m,
+  )
   const steps = sign.split(/\n {6}- /).slice(1)
   expect(steps.map((step) => SIGN_STEPS.findIndex((shape) => shape.test(step.trimEnd())))).toEqual([0, 1, 2, 3, 4, 5])
 })
