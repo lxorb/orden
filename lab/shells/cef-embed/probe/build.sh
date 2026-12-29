@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build.sh <linux64|windows64|windowsarm64>: the shell on the official engine that probe.py opens.
+# build.sh <linux64|windows64|windowsarm64|macosarm64>: the shell on the official engine that probe.py opens.
 set -euo pipefail
 target=$1
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,6 +19,7 @@ cat "$here/probe/probe.js" >>"$here/dist/ui/app.js"
 case "$target" in
   linux64) how=(-G Ninja -DCMAKE_BUILD_TYPE=Release) ;;
   windows64) how=(-A x64 -DUSE_SANDBOX=OFF) ;;
+  macosarm64) how=(-DPROJECT_ARCH=arm64 -DCMAKE_BUILD_TYPE=Release) ;;
   windowsarm64) how=(-A ARM64 -DPROJECT_ARCH=arm64 -DUSE_SANDBOX=OFF) ;;
 esac
 if command -v cygpath >/dev/null; then cef=$(cygpath -m "$cef"); fi

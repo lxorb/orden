@@ -36,6 +36,15 @@ TARGETS = {
             (0x8868AC0, "ff4306d1", ("e00301aae10302aae20303aa", 0xA003038)),
         ],
     },
+    "macosarm64": {
+        "file": "Release/Chromium Embedded Framework.framework/Chromium Embedded Framework",
+        "names": {"kGetBrowser": 0x3726D4, "kGetContents": 0x372C10, "kCreateHandle": 0xBC04A78, "kFocus": 0x5EBC890},
+        "bytes": [
+            (0x67D18D8, "000300b4", "10000014"),
+            (0x1E10CA0, "ff0301d1", "c0035fd6"),
+            (0xBC73238, "ff4305d1", ("e00301aae10302aae20303aa", 0xBCE2178)),
+        ],
+    },
 }
 
 
@@ -46,6 +55,8 @@ def places(data):
             kind, _, offset, address, _, length = struct.unpack_from("<IIQQQQ", data, at)
             if kind == 1:
                 yield address, length, offset
+    elif data[:4] == b"\xcf\xfa\xed\xfe":
+        yield 0, len(data), 0
     else:
         head = struct.unpack_from("<I", data, 0x3C)[0]
         count, optional = struct.unpack_from("<H", data, head + 6)[0], struct.unpack_from("<H", data, head + 20)[0]

@@ -512,7 +512,7 @@ class UiWindow : public CefWindowDelegate {
   UiWindow(Ui* ui, CefRefPtr<CefBrowserView> view) : ui_(ui), view_(view) {}
   void OnWindowCreated(CefRefPtr<CefWindow> window) override {
     ui_->window = window;
-    window->SetTitle("Web Lab: CEF, pages as elements");
+    window->SetTitle("Web Lab: B. CEF, clean");
     window->SetToFillLayout();
     window->AddChildView(view_);
     window->Show();
@@ -786,7 +786,7 @@ bool Lab::Claimed(const CefKeyEvent& event, Dict& key) {
 
 Dict Lab::Start(Ui* ui) {
   auto info = Make();
-  info->SetString("name", "CEF, pages as elements");
+  info->SetString("name", "B. CEF, clean");
   cef_version_info_t version = {};
   version.size = sizeof(version);
   cef_version_info_all(&version);

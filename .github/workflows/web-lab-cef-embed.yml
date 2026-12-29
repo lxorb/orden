@@ -26,6 +26,7 @@ jobs:
           - { runner: ubuntu-24.04, target: linux64, name: wayland, program: web-lab, wayland: 'true', words: --ozone-platform=wayland }
           - { runner: windows-latest, target: windows64, name: windows, program: web-lab.exe }
           - { runner: windows-11-arm, target: windowsarm64, name: windows-arm, program: web-lab.exe }
+          - { runner: macos-15, target: macosarm64, name: macos, program: web-lab.app/Contents/MacOS/web-lab }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
