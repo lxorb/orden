@@ -26,6 +26,7 @@ const STYLE = `
 #check-count i { width: 8px; height: 8px; background: #000; }
 #check-count i:first-child { background: #f00; }
 #check-count i:last-child { background: #00f; }
+#check-end { position: fixed; right: 8px; bottom: 6px; width: 8px; height: 8px; background: #0f0; z-index: 9; pointer-events: none; }
 #check-flip { position: fixed; left: 120px; bottom: 0; width: 24px; height: 24px; background: #000; z-index: 9; }
 #check-flip.on { background: #fff; }
 #check-find { position: fixed; left: 300px; top: 200px; width: 40px; height: 40px; background: #0ff; z-index: 9; }
@@ -36,7 +37,7 @@ export async function check(info: Info, app: App) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: STYLE }))
   const count = Object.assign(document.createElement('div'), { id: 'check-count', innerHTML: '<i></i>'.repeat(BITS + 2) })
   const cells = [...count.children].slice(1, -1) as HTMLElement[]
-  document.body.append(count)
+  document.body.append(count, Object.assign(document.createElement('div'), { id: 'check-end' }))
   let at = 0
   let counting = 0
   const step = () => {

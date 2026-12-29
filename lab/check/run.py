@@ -143,18 +143,9 @@ def spread(mask, least):
     return int(across[0]), int(down[0]), int(across[-1]) + 1, int(down[-1]) + 1
 
 
-def frame_of(image):
-    mask = cyan(image)
-    across = numpy.flatnonzero(mask.sum(0) >= 3)
-    if not len(across):
-        return None
-    runs = numpy.split(across, numpy.flatnonzero(numpy.diff(across) > 2 * RING) + 1)
-    longest = max(runs, key=lambda run: run[-1] - run[0])
-    if longest[-1] - longest[0] < 60:
-        return spread(mask, 6)
-    left, right = int(longest[0]), int(longest[-1]) + 1
-    box = spread(mask[:, left:right], 6)
-    return box and (box[0] + left, box[1], box[2] + left, box[3])
+def pure(line, channel):
+    others = [one for one in range(3) if one != channel]
+    return (line[:, channel] > 190) & (line[:, others[0]] < 130) & (line[:, others[1]] < 130)
 
 
 class Check:
@@ -300,12 +291,40 @@ class Check:
         return value
 
     def interface(self, image):
-        height = image.shape[0]
-        return self.number(image, (8 + CELL) * self.pixel, height - (6 + CELL) * self.pixel, CELL * self.pixel, BITS)
+        top = self.mark(image)
+        return None if top is None else self.number(image, (8 + CELL) * self.pixel, top[0], CELL * self.pixel, BITS)
+
+    def mark(self, image):
+        cell = CELL * self.pixel
+        column = image[:, round((8 + CELL / 2) * self.pixel)]
+        last = round(8 * self.pixel + (BITS + 1.5) * cell)
+        found = numpy.flatnonzero(pure(column, 2))
+        if last >= image.shape[1] or not len(found):
+            return None
+        for rows in reversed(numpy.split(found, numpy.flatnonzero(numpy.diff(found) > 1) + 1)):
+            middle = int(rows[len(rows) // 2])
+            if len(rows) >= cell * 0.6 and pure(image[middle : middle + 1, last], 0)[0]:
+                return int(rows[0]), int(rows[-1]) + 1
+        return None
+
+    def inside(self, image):
+        rows = self.mark(image)
+        if rows is None:
+            return None
+        ends = numpy.flatnonzero(pure(image[(rows[0] + rows[1]) // 2], 1))
+        if not len(ends):
+            return None
+        first, width = int(ends[0]), 1
+        while width < len(ends) and ends[width] == first + width:
+            width += 1
+        whole = CELL * self.pixel * 0.9
+        narrow, short = width < whole, rows[1] - rows[0] < whole
+        right = first + width + (0 if narrow else round(2 * self.pixel))
+        return image[: rows[1], :right], right if narrow else None, rows[1] if short else None
 
     def judge(self, frames, name, page=True):
         last, seen, wrong, blank, worst, frozen, still, count = None, 0, 0, 0, 0.0, 0, 0, None
-        lost, outside, unread, kept, stamps = 0, 0, 0, None, []
+        lost, cut, outside, unread, kept, stamps = 0, 0, 0, 0, None, []
         for at, image in frames:
             number = self.interface(image)
             if number == last:
@@ -313,7 +332,15 @@ class Check:
             last = number
             seen += 1
             stamps.append(at)
-            ring = frame_of(image)
+            whole = self.inside(image)
+            if whole is None:
+                lost += 1
+                continue
+            image, right, bottom = whole
+            ring = spread(cyan(image), 6)
+            if ring is not None and (ring[2] == right or ring[3] == bottom):
+                cut += 1
+                continue
             if ring is None or ring[2] - ring[0] < 60:
                 lost += 1
                 continue
@@ -342,7 +369,7 @@ class Check:
                 still = still + 1 if shown is not None and shown == count else 0
                 count = shown
                 frozen = max(frozen, still)
-        if seen - lost < max(5, seen * 0.5):
+        if seen - lost - cut < max(5, seen * 0.5):
             raise Fault(f"the frame of the page could not be seen in {lost} of {seen} pictures")
         if kept is not None:
             Image.fromarray(kept[..., ::-1]).save(self.out / f"{name}.png")
@@ -354,6 +381,7 @@ class Check:
             "outside its place": outside,
             "blank": blank,
             "no ring": lost,
+            "cut by the window": cut,
             **({"longest still": frozen, "content at another size": unread} if page else {}),
             "frame ms": round(float(numpy.median(gaps)), 1),
             "looks": self.looks,
@@ -429,6 +457,13 @@ class Check:
         def resize():
             if self.handle is None:
                 raise Fault("the window was not found")
+            sizes = []
+            for by in (40, 0):
+                hands.place(self.handle, 0, 0, WIDTH - by * 5, HEIGHT - by * 3)
+                self.settle()
+                sizes.append(self.ask("hello")["size"])
+            if sizes[1][0] - sizes[0][0] < 100:
+                raise Fault("the window did not change its size")
 
             def act():
                 for at in list(range(0, 41)) + list(range(40, -1, -1)):
