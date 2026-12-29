@@ -79,6 +79,7 @@ async function sentWhole(engine: Engine, look: SpaceLook): Promise<boolean> {
 export async function hearUnheard(engine: Engine): Promise<void> {
   for (const space of engine.core.spaces.values()) {
     if (!engine.core.firsts.has(space.id)) continue
+    if (space.rootId === null && !(await engine.rooted(space))) continue
     for (const { path, dir } of (await space.disk.list()) ?? []) {
       const full = space.full(path)
       if (!dir && kept(engine, full, false) && !space.heldAt(path)) await engine.foreign(full)

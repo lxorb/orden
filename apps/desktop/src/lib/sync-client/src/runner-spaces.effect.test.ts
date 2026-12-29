@@ -12,10 +12,12 @@ import { MemoryDisk } from './memory-disk'
 import { Refused } from './transport'
 import { crate, crateStore } from './memory-crate'
 
-const at = vi.hoisted((): { world: () => unknown } => ({ world: () => null }))
+const at = vi.hoisted((): { world: () => unknown; isDesktop: boolean } => ({ world: () => null, isDesktop: true }))
 vi.mock('./store', (original) => crateStore(original as never))
 vi.mock('../../platform/src/tauri', () => ({
-  isDesktop: true,
+  get isDesktop() {
+    return at.isDesktop
+  },
   isNative: true,
 }))
 vi.mock('./watching', () => ({
@@ -304,11 +306,13 @@ describe('an account back on a device where another one was since (lxorb/orden-i
     await cutOff()
     crate.reset()
     localStorage.clear()
+    at.isDesktop = true
   })
   test.each([
     ['a computer', true],
     ['a phone', false],
   ])('on %s keeps the notes the other one deleted, though its own sign-out was cut off', async (_, drives) => {
+    at.isDesktop = drives
     const disk = new MemoryDisk()
     const [mine, others] = [new ReferenceAccount(new Clock(), notes), new ReferenceAccount(new Clock(), notes)]
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ spaces: [], deleted: [] }))))
@@ -326,8 +330,8 @@ describe('an account back on a device where another one was since (lxorb/orden-i
     const space = core.spaces.get('of a')!
     const known = [...space.entries.values()]
     expect(known).toHaveLength(3)
-    await runner.engine!.rooted(space)
-    expect(space.rootId).toBe('1:1')
+    if (drives) await runner.engine!.rooted(space)
+    await vi.waitFor(() => expect(space.rootId).toBe('1:1'))
     const away = known.filter((one) => one.local_path === 'Two.md')
     await runner.engine!.missed(space, known, away, [])
     await passed()
