@@ -1308,6 +1308,7 @@ select option {
   height: 22px;
   border-radius: var(--radius-pill);
   background: var(--surface-3);
+  outline-offset: 2px;
   transition: background var(--dur-fast) var(--ease-out);
 }
 .orden-switch::after {
