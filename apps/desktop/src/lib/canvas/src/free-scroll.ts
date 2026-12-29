@@ -2,7 +2,7 @@ import { invoke, isDesktop, platform } from '../../platform/src/api'
 import { wheelPixels } from '../../ui-kit/src/api'
 
 const FRESH = 150
-const LEARNT = 1.5
+const KEPT = 0.5
 const STEADY = 0.3
 const GLIDE = 400
 const SLOWING = 2
@@ -19,15 +19,8 @@ export interface Wheeled {
   timeStamp: number
 }
 const STILL: Vector = { x: 0, y: 0 }
-const plus = (one: Vector, other: Vector): Vector => ({ x: one.x + other.x, y: one.y + other.y })
-const times = (one: Vector, by: number): Vector => ({ x: one.x * by, y: one.y * by })
-const axisOf = (one: Vector): 'x' | 'y' => (Math.abs(one.x) >= Math.abs(one.y) ? 'x' : 'y')
 export class FreeScroll {
-  private owed = STILL
-  private wheelSum = STILL
-  private rawSum = STILL
-  private heading: Vector | null = null
-  private ratio: number | null = null
+  private heading = STILL
   private touching = false
   private lastRaw = -Infinity
   private lastWheel = -Infinity
@@ -38,15 +31,11 @@ export class FreeScroll {
   flipped = false
   fingers(count: number): void {
     const touching = count === 2
-    if (touching && !this.touching) this.begin()
+    if (touching && !this.touching) this.heading = STILL
     this.touching = touching
   }
-  private begin(): void {
-    this.owed = this.wheelSum = this.rawSum = STILL
-    this.heading = null
-  }
   pan(dx: number, dy: number, now: number): void {
-    this.owed = plus(this.owed, { x: dx, y: dy })
+    this.heading = { x: this.heading.x * KEPT + dx, y: this.heading.y * KEPT + dy }
     this.lastRaw = now
   }
   notched(event: Wheeled): boolean {
@@ -69,36 +58,15 @@ export class FreeScroll {
   wheel(event: Wheeled): Vector {
     const now = event.timeStamp
     const asked = wheelPixels(event)
-    const since = now - this.lastWheel
     const size = Math.hypot(asked.x, asked.y)
-    const gliding = since < GLIDE && size <= this.lastSize * SLOWING
+    const gliding = now - this.lastWheel < GLIDE && size <= this.lastSize * SLOWING
     this.lastWheel = now
     this.lastSize = size
-    if (now - this.lastRaw < FRESH) {
-      if (since < FRESH) return this.led(asked)
-      this.begin()
-      return asked
-    }
-    if (!gliding) this.heading = null
-    if (this.touching || !this.heading) return asked
-    const axis = axisOf(asked)
-    const share = this.heading[axis]
-    return Math.abs(share) < STEADY ? asked : times(this.heading, asked[axis] / share)
-  }
-  private led(asked: Vector): Vector {
-    const { owed } = this
-    this.owed = STILL
-    this.wheelSum = plus(this.wheelSum, asked)
-    this.rawSum = plus(this.rawSum, owed)
-    const axis = axisOf(this.wheelSum)
-    const raw = this.rawSum[axis]
-    const wheel = this.wheelSum[axis]
-    if (Math.abs(raw) >= LEARNT && wheel !== 0) this.ratio = wheel / raw
-    if (this.ratio === null) return asked
-    const out = times(owed, this.ratio)
-    const length = Math.hypot(out.x, out.y)
-    if (length > 0) this.heading = times(out, 1 / length)
-    return out
+    if (!gliding && now - this.lastRaw >= FRESH) this.heading = STILL
+    const { heading } = this
+    const [held, free] = Math.abs(asked.x) >= Math.abs(asked.y) ? (['x', 'y'] as const) : (['y', 'x'] as const)
+    if (asked[free] || Math.abs(heading[held]) <= STEADY * Math.hypot(heading.x, heading.y)) return asked
+    return { ...asked, [free]: (asked[held] * heading[free]) / heading[held] }
   }
 }
 export const freeScroll = new FreeScroll()

@@ -4,49 +4,50 @@ import { FreeScroll } from './free-scroll'
 function rounded(one: { x: number; y: number }) {
   return { x: Math.round(one.x * 100) / 100, y: Math.round(one.y * 100) / 100 }
 }
+function learnt() {
+  const free = new FreeScroll()
+  free.fingers(2)
+  free.pan(3, 4, 20)
+  free.wheel({ deltaX: 0, deltaY: 40, timeStamp: 21 })
+  return free
+}
+const PACE = 1000 / 60
+const wheel = (deltaY: number, timeStamp: number) => ({ deltaX: 0, deltaY, timeStamp })
 describe('two fingers on a touchpad the engine holds to one axis', () => {
-  test('pan the way the fingers go, learning the size and the way round from the wheel', () => {
+  test('every step of a flick goes as far as the wheel says, under the fingers and after they lift', () => {
     const free = new FreeScroll()
     free.fingers(2)
-    free.pan(0, 1, 10)
-    expect(rounded(free.wheel({ deltaX: 0, deltaY: -12, timeStamp: 11 }))).toEqual({ x: 0, y: -12 })
-    free.pan(3, 4, 20)
-    expect(rounded(free.wheel({ deltaX: 0, deltaY: -48, timeStamp: 21 }))).toEqual({
-      x: -36,
-      y: -48,
+    const steps = Array.from({ length: 90 }, (_, at) => (at < 14 ? 24.5 : 24.5 * 0.955 ** (at - 14)))
+    const went = steps.map((deltaY, at) => {
+      if (at < 14 && at % 3) free.pan(0, -1.5, at * PACE - 4)
+      if (at === 14) free.fingers(0)
+      return free.wheel(wheel(deltaY, at * PACE)).y
     })
-    free.pan(-2, 2, 30)
-    expect(rounded(free.wheel({ deltaX: 0, deltaY: -24, timeStamp: 31 }))).toEqual({
-      x: 24,
-      y: -24,
-    })
+    expect(went).toEqual(steps)
   })
-  test('until the wheel has said enough, the wheel is followed as it is', () => {
+  test('pan the way the fingers go, whichever way round the wheel counts', () => {
     const free = new FreeScroll()
     free.fingers(2)
-    free.pan(0.5, 0.5, 10)
-    expect(free.wheel({ deltaX: 0, deltaY: 6, timeStamp: 11 })).toEqual({ x: 0, y: 6 })
+    free.pan(3, 4, 10)
+    expect(rounded(free.wheel(wheel(-48, 11)))).toEqual({ x: -36, y: -48 })
+    expect(rounded(free.wheel(wheel(-24, 21)))).toEqual({ x: -18, y: -24 })
+    free.fingers(0)
+    free.fingers(2)
+    free.pan(-2, 2, 30)
+    expect(rounded(free.wheel(wheel(-24, 31)))).toEqual({ x: 24, y: -24 })
+    expect(free.wheel({ deltaX: 5, deltaY: -24, timeStamp: 41 })).toEqual({ x: 5, y: -24 })
   })
   test('lifted, the glide the engine sends on keeps the way the fingers went', () => {
-    const free = new FreeScroll()
-    free.fingers(2)
-    free.pan(0, 2, 10)
-    free.wheel({ deltaX: 0, deltaY: 20, timeStamp: 11 })
-    free.pan(3, 4, 20)
-    free.wheel({ deltaX: 0, deltaY: 40, timeStamp: 21 })
+    const free = learnt()
     free.fingers(0)
-    expect(rounded(free.wheel({ deltaX: 0, deltaY: 8, timeStamp: 300 }))).toEqual({ x: 6, y: 8 })
-    expect(rounded(free.wheel({ deltaX: 0, deltaY: 4, timeStamp: 350 }))).toEqual({ x: 3, y: 4 })
+    expect(rounded(free.wheel(wheel(8, 300)))).toEqual({ x: 6, y: 8 })
+    expect(rounded(free.wheel(wheel(4, 350)))).toEqual({ x: 3, y: 4 })
   })
-  test('a glide nearly across the held axis is left as the engine sends it', () => {
+  test('fingers going nearly across the held axis are left as the engine sends them', () => {
     const free = new FreeScroll()
     free.fingers(2)
-    free.pan(0, 2, 10)
-    free.wheel({ deltaX: 0, deltaY: 20, timeStamp: 11 })
-    free.pan(10, 0.5, 20)
-    free.wheel({ deltaX: 0, deltaY: 5, timeStamp: 21 })
-    free.fingers(0)
-    expect(free.wheel({ deltaX: 0, deltaY: 3, timeStamp: 300 })).toEqual({ x: 0, y: 3 })
+    free.pan(10, 0.5, 10)
+    expect(free.wheel(wheel(5, 11))).toEqual({ x: 0, y: 5 })
   })
 })
 describe('anything else', () => {
@@ -56,26 +57,12 @@ describe('anything else', () => {
     expect(free.wheel({ deltaX: 40, deltaY: 0, timeStamp: 2 })).toEqual({ x: 40, y: 0 })
   })
   test('a wheel long after the fingers went is a wheel again', () => {
-    const free = new FreeScroll()
-    free.fingers(2)
-    free.pan(0, 2, 10)
-    free.wheel({ deltaX: 0, deltaY: 20, timeStamp: 11 })
-    free.pan(3, 4, 20)
-    free.wheel({ deltaX: 0, deltaY: 40, timeStamp: 21 })
+    const free = learnt()
     free.fingers(0)
     expect(free.wheel({ deltaX: 0, deltaY: 100, timeStamp: 5000 })).toEqual({ x: 0, y: 100 })
   })
 })
 describe('a mouse wheel beside the touchpad', () => {
-  function learnt() {
-    const free = new FreeScroll()
-    free.fingers(2)
-    free.pan(0, 2, 10)
-    free.wheel({ deltaX: 0, deltaY: 20, timeStamp: 11 })
-    free.pan(3, 4, 20)
-    free.wheel({ deltaX: 0, deltaY: 40, timeStamp: 21 })
-    return free
-  }
   test('scrolls while two fingers rest still on the touchpad', () => {
     const free = learnt()
     expect(free.wheel({ deltaX: 0, deltaY: 100, timeStamp: 1000 })).toEqual({ x: 0, y: 100 })
@@ -94,19 +81,6 @@ describe('a mouse wheel beside the touchpad', () => {
     for (let at = 350; at < 1200; at += 50) {
       expect(free.wheel({ deltaX: 0, deltaY: 100, timeStamp: at })).toEqual({ x: 0, y: 100 })
     }
-  })
-  test('takes up only what the fingers did just now, not what they scrolled elsewhere', () => {
-    const free = learnt()
-    for (let at = 30; at <= 1030; at += 10) free.pan(0, 10, at)
-    free.pan(0, 1, 1040)
-    expect(free.wheel({ deltaX: 0, deltaY: 10, timeStamp: 1041 })).toEqual({ x: 0, y: 10 })
-    free.pan(0, 1, 1050)
-    expect(free.wheel({ deltaX: 0, deltaY: 10, timeStamp: 1051 })).toEqual({ x: 0, y: 10 })
-    free.pan(3, 4, 1060)
-    expect(rounded(free.wheel({ deltaX: 0, deltaY: 40, timeStamp: 1061 }))).toEqual({
-      x: 30,
-      y: 40,
-    })
   })
 })
 test('a wheel that counts in lines or pages, as Firefox reports a mouse wheel moves as far as one that counts in pixels', () => {
