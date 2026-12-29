@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type Plugin, type Rolldown } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { everySurface } from '@orden/themes/write'
 import { emojiOutlines } from './emoji-outlines'
@@ -114,6 +114,7 @@ const doorsAskedOnce: Plugin = {
     },
   },
 }
+const MOST_FILES = 40
 const pageAhead: Plugin = {
   name: 'orden-page-ahead',
   apply: 'build',
@@ -130,6 +131,7 @@ const pageAhead: Plugin = {
         for (const one of held.viteMetadata?.importedCss ?? []) styles.add(one)
       }
       if (chunk?.isEntry) chunk.dynamicImports.forEach(take)
+      if (files.size > MOST_FILES) throw new Error(`a page begins with ${files.size} files, not with ${MOST_FILES}`)
       const link = (rel: string) => (file: string) => ({
         tag: 'link',
         attrs: { rel, crossorigin: true, href: `/${file}` },
@@ -152,6 +154,30 @@ const floor: Plugin = {
     filter: { id: /-worker\.ts(?:\?worker_file|$)/ },
     handler: (code) => ({ code: `import ${JSON.stringify(FLOOR)};\n${code}`, map: null }),
   },
+}
+const AWAITED = /\/web-backend\/src\/internal\/spaces\.ts$|\/@tauri-apps\/api\/window\.js$/
+const NONE = /(?!)/
+function startFiles(page: string, others: string[]): Rolldown.CodeSplittingNameFunction {
+  const files = new Map<string, string>()
+  return (id, all) => {
+    const late = (one: string) => all.getModuleInfo(one)?.dynamicallyImportedIds ?? []
+    const reached = (from: string[], along = NONE) => {
+      const met = new Set(from)
+      for (const one of met) {
+        for (const next of all.getModuleInfo(one)?.importedIds ?? []) met.add(next)
+        for (const next of late(one)) if (along.test(slashed(next))) met.add(next)
+      }
+      return met
+    }
+    const opening = (pages: string[]) => reached(pages.flatMap((one) => [one, slashed(one)]))
+    const opened = (pages: string[], along?: RegExp) => reached([...opening(pages)].flatMap(late), along)
+    if (!files.size) {
+      const elsewhere = opened(others)
+      for (const one of opened([page], AWAITED)) files.set(one, elsewhere.has(one) ? 'shared' : 'start')
+      for (const one of opening([page, ...others])) files.delete(one)
+    }
+    return files.get(id)
+  }
 }
 const startWhole: Plugin = {
   name: 'orden-start-whole',
@@ -214,6 +240,16 @@ export default defineConfig(({ command, mode }) => {
   const app = ordenApp()
   const left = leftOut(app)
   const names = left.join('|')
+  const page = resolve(import.meta.dirname, entryOf(app))
+  const others =
+    app === 'orden'
+      ? {
+          quickAdd: resolve(import.meta.dirname, 'quick-add.html'),
+          handoff: resolve(import.meta.dirname, 'handoff.html'),
+          passLink: resolve(import.meta.dirname, 'pass-link.html'),
+          pass: resolve(import.meta.dirname, 'pass.html'),
+        }
+      : {}
   return {
     plugins: [
       svelte(),
@@ -262,17 +298,16 @@ export default defineConfig(({ command, mode }) => {
       sourcemap: !!process.env.TAURI_ENV_DEBUG,
       rolldownOptions: {
         shimMissingExports: !ai || left.length > 0,
-        input:
-          app === 'orden'
-            ? {
-                main: resolve(import.meta.dirname, 'index.html'),
-                quickAdd: resolve(import.meta.dirname, 'quick-add.html'),
-                handoff: resolve(import.meta.dirname, 'handoff.html'),
-                passLink: resolve(import.meta.dirname, 'pass-link.html'),
-                pass: resolve(import.meta.dirname, 'pass.html'),
-              }
-            : { main: resolve(import.meta.dirname, entryOf(app)) },
-        output: { codeSplitting: { groups: [{ name: 'floor', test: (id) => id === FLOOR }] } },
+        input: { main: page, ...others },
+        output: {
+          strictExecutionOrder: true,
+          codeSplitting: {
+            groups: [
+              { name: 'floor', test: (id) => id === FLOOR },
+              { name: startFiles(page, Object.values(others)), includeDependenciesRecursively: false },
+            ],
+          },
+        },
       },
     },
   }

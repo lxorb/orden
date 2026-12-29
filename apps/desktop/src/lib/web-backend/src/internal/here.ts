@@ -8,7 +8,6 @@ import { type FileRow, type Reads, readWords, type StatRow } from '../web/reads'
 import { isWorded, scanned } from '../web/scan'
 import { searchRows } from '../web/search'
 import { space } from '../web/space-cache'
-import { mountOf } from './roots'
 
 interface Place {
   reads: Reads
@@ -44,6 +43,7 @@ async function onDisk(root: string): Promise<Place> {
 }
 async function placeOf(root: string): Promise<Place> {
   if (__WEB_BACKEND__) {
+    const { mountOf } = await import('./roots')
     const found = mountOf(root)
     if (found) {
       const { web, root: top } = found.mount
