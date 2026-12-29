@@ -281,6 +281,7 @@ macro_rules! desktop_commands {
             lifecycle::restart,
             lifecycle::update_install,
             lifecycle::update_settled,
+            lifecycle::window_end,
             own_page::page_ready,
             orden_system::document_window::show_document,
             orden_system::menu_bar::hand_to_keyboard,

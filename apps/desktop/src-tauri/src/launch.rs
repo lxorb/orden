@@ -135,7 +135,7 @@ pub fn take_startup(
     pending.shown(handed, shown);
     if crate::lifecycle::leaving(window.app_handle()) {
         if !pending.is_listening(window.label()) {
-            let _ = window.destroy();
+            orden_web::web_cookies::end(&window);
         }
         return None;
     }
@@ -336,7 +336,8 @@ fn opened(
     let window = orden_placement::placement::built(building)
         .map_err(|error| format!("could not open another window: {error}"))?;
     if crate::lifecycle::leaving(window.app_handle()) {
-        return window.destroy().map_err(|error| error.to_string());
+        orden_web::web_cookies::end(&window.as_ref().window());
+        return Ok(());
     }
     #[cfg(target_os = "macos")]
     {

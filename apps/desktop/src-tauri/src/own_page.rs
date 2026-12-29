@@ -60,7 +60,7 @@ pub fn ended(page: &Webview) {
         if again {
             ended(&page);
         } else {
-            let _ = page.window().destroy();
+            orden_web::web_cookies::end(&page.window());
         }
     });
 }

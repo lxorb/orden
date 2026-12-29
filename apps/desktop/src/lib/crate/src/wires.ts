@@ -652,6 +652,7 @@ export interface Commands {
   web_unfill: { args: { tab: string }; gives: undefined }
   web_watch_drawing: { args: { tab: string; on: boolean; width?: number | null | undefined }; gives: undefined }
   web_zoom: { args: { tab: string; factor: number }; gives: undefined }
+  window_end: { args: {  }; gives: undefined }
   window_frame: { args: {  }; gives: undefined }
   window_fullscreen: { args: { on: boolean }; gives: undefined }
   window_in_front: { args: {  }; gives: boolean }
