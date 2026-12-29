@@ -6,7 +6,6 @@ import os
 import pathlib
 import secrets
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -15,7 +14,7 @@ import time
 from typing import Any
 from devtools import Session, targets
 from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, quit_as_a_person, waited
+from native_app import App, config_of, endpoint, free_port, quit_as_a_person, waited
 
 KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm4E3EbEEMas0rGBZRWZoOyGu3Z/1Y22lP3fgQOsPwbaq9e8ON7honIRq3ElbT+VLAQOIGJbY4RjdYeUUW28wp4E7rqpINGjPbGX413t7tlgq9+ePjxIGJofzLkXwooA1c2daTlX/Gz1IZYJYhi59i4UWOfhc245xMs/XoUzBJOAzGK91qKKSjWSMxQAqZpxCxeMDsFGWJLKR1d6rWoGSO9/LjyigCaFTTB6OTWu8jalQ+z0LtbnIK20vHPmXe6LMsRX4Jz+pkQR8SdOQZ7R1JuhHmLrsqzGzgJTn7040vU1WjCDP5TpVeHP7PyWHbxrrjijUx8HxxVKF5jKPazGoCQIDAQAB"
 ID = "pdpohffpigmmcalppcomfihphbdjlckg"
@@ -119,10 +118,6 @@ class Site(http.server.BaseHTTPRequestHandler):
         self.send_header("content-length", str(len(PAGE)))
         self.end_headers()
         self.wfile.write(PAGE)
-def free_port() -> int:
-    with socket.socket() as one:
-        one.bind(("127.0.0.1", 0))
-        return int(one.getsockname()[1])
 def kept(config: pathlib.Path, background: str = BACKGROUND) -> None:
     library = config / "extensions"
     folder = library / ID / "1.0"

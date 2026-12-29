@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
-import ctypes
 import http.server
 import json
 import os
 import re
-import socketserver
 import subprocess
-import sys
 import threading
 import time
-from pathlib import Path
 from urllib.parse import unquote
 import native_app
 from linux_app import APP as DRIVEN, run
+from pressing_desk import DESK, OUT, press, window
+from sway_app import nodes, sway
 
-DESK, OUT, APP = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
-POINTER = OUT / "pointer.fifo"
 PAGES = 8770
 SITE = f"http://127.0.0.1:{PAGES}"
 CASES = {
@@ -127,48 +123,14 @@ class Pages(http.server.BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers.get("content-length", 0)))
         heard.append(f"POST {self.path}")
         self.reply(LANDED)
-class Serving(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    daemon_threads = True
-    allow_reuse_address = True
 if DESK == "sway":
-    def window():
-        def walk(node):
-            if str(node.get("pid")) == APP:
-                yield node
-            for child in node.get("nodes", []) + node.get("floating_nodes", []):
-                yield from walk(child)
-        tree = json.loads(subprocess.check_output(["swaymsg", "-r", "-t", "get_tree"]))
-        found = sorted(walk(tree), key=lambda n: n["rect"]["width"] * n["rect"]["height"])
-        rect = found[-1]["rect"]
-        return rect["x"], rect["y"]
-    def press(x, y):
-        with open(POINTER, "w") as pointer:
-            pointer.write(f"move {x} {y}\nclick\n")
     def shown():
-        def walk(node):
-            if node.get("pid") and node.get("type") in ("con", "floating_con"):
-                yield (node.get("window_properties") or {}).get("instance"), node.get("name") or ""
-            for child in node.get("nodes", []) + node.get("floating_nodes", []):
-                yield from walk(child)
-        return list(walk(json.loads(subprocess.check_output(["swaymsg", "-r", "-t", "get_tree"]))))
-    subprocess.run(["swaymsg", f"[pid={APP}] move container to output HEADLESS-2, focus"], check=False)
-    time.sleep(2)
+        return [
+            ((node.get("window_properties") or {}).get("instance"), node.get("name") or "")
+            for node, _ in nodes(sway("-t", "get_tree"))
+            if node.get("pid") and node.get("type") in ("con", "floating_con")
+        ]
 else:
-    X = ctypes.CDLL("libX11.so.6")
-    TEST = ctypes.CDLL("libXtst.so.6")
-    X.XOpenDisplay.restype = ctypes.c_void_p
-    X.XOpenDisplay.argtypes = [ctypes.c_char_p]
-    X.XFlush.argtypes = [ctypes.c_void_p]
-    TEST.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
-    TEST.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
-    SHOWN = X.XOpenDisplay(os.environ.get("DISPLAY", ":0").encode())
-    def window():
-        return 0, 0
-    def press(x, y):
-        TEST.XTestFakeMotionEvent(SHOWN, -1, int(x), int(y), 0)
-        TEST.XTestFakeButtonEvent(SHOWN, 1, 1, 0)
-        TEST.XTestFakeButtonEvent(SHOWN, 1, 0, 0)
-        X.XFlush(SHOWN)
     def shown():
         listed = subprocess.run(["xwininfo", "-root", "-children"], capture_output=True, text=True).stdout
         return [
@@ -197,7 +159,7 @@ def hole():
             return sent
         time.sleep(0.5)
     return None
-threading.Thread(target=Serving(("127.0.0.1", PAGES), Pages).serve_forever, daemon=True).start()
+threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PAGES), Pages).serve_forever, daemon=True).start()
 for _ in range(60):
     if run("1 + 1") == 2:
         break

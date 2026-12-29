@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from PIL import Image
 import linux_app
+from sway_app import hole, output_of, settled, sway, tabs, window_node
 import tab_press
 
 OUT = Path(sys.argv[1])
@@ -29,19 +30,6 @@ def run(code):
         print(f"eval said: {answer}")
         return None
     return answer.get("value")
-def sway(*words):
-    return json.loads(subprocess.check_output(["swaymsg", "-r", *words]))
-def window_node():
-    def walk(node):
-        if str(node.get("pid")) == APP:
-            yield node
-        for child in node.get("nodes", []) + node.get("floating_nodes", []):
-            yield from walk(child)
-    found = sorted(
-        walk(sway("-t", "get_tree")),
-        key=lambda node: node["rect"]["width"] * node["rect"]["height"],
-    )
-    return found[-1] if found else None
 RATIO = [1.0]
 def click(node, x, y):
     at = node["rect"]
@@ -56,15 +44,6 @@ def box(selector):
         " const r = one.getBoundingClientRect();"
         " return { x: r.x, y: r.y, width: r.width, height: r.height } })()" % json.dumps(selector)
     )
-def tabs():
-    return (
-        run(
-            "[...document.querySelectorAll('[data-strip] .pick[data-tab]')].map((one) => ("
-            "{ id: one.dataset.tab, web: orden.pages.each().some(([id]) => id === one.dataset.tab),"
-            " chosen: !!one.closest('.tab.active') }))"
-        )
-        or []
-    )
 def choose(node, tab):
     try:
         x, y = tab_press.tab_at(run, tab_press.pick(tab["id"]))
@@ -74,30 +53,11 @@ def choose(node, tab):
     click(node, x, y)
     for _ in range(20):
         time.sleep(0.25)
-        if any(one["id"] == tab["id"] and one["chosen"] for one in tabs()):
+        if any(one["id"] == tab["id"] and one["chosen"] for one in tabs(run)):
             return True
     return False
-def settled():
-    seen, same = None, 0
-    for _ in range(40):
-        now = [(one["id"], one["chosen"]) for one in tabs()]
-        same = same + 1 if now and now == seen else 0
-        if same >= 3:
-            return
-        seen = now
-        time.sleep(1)
 def web_tab():
-    return next((one for one in tabs() if one["web"]), None)
-def hole():
-    for _ in range(60):
-        sent = run(
-            "(() => { const all = orden.pages.each().map(([, page]) => page.sent)"
-            ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
-        )
-        if isinstance(sent, dict) and sent.get("width", 0) > 10:
-            return sent
-        time.sleep(0.5)
-    return None
+    return next((one for one in tabs(run) if one["web"]), None)
 def is_page(rgb):
     red, green, blue = rgb
     return red > 230 and blue > 230 and green < 40
@@ -153,14 +113,7 @@ def near(got, want, scale):
         abs(a - b) <= SLACK * max(1, scale) for a, b in zip(got, want)
     )
 def where_now():
-    def walk(node, output):
-        if node.get("type") == "output":
-            output = node["name"]
-        if str(node.get("pid")) == APP:
-            yield output
-        for child in node.get("nodes", []) + node.get("floating_nodes", []):
-            yield from walk(child, output)
-    return next(walk(sway("-t", "get_tree"), None), None) or sway("-t", "get_outputs")[0]["name"]
+    return output_of(APP) or sway("-t", "get_outputs")[0]["name"]
 def look(output, moved=True, tag=""):
     info = next(one for one in sway("-t", "get_outputs") if one["name"] == output)
     scale = info["scale"]
@@ -169,7 +122,7 @@ def look(output, moved=True, tag=""):
         subprocess.run(["swaymsg", f"[pid={APP}] move container to output {output}"], check=True)
         subprocess.run(["swaymsg", f"[pid={APP}] focus"], check=False)
         time.sleep(2.5)
-    node = window_node()
+    node = window_node(APP)
     if not node:
         fail(f"{output}: no window to look at")
         return
@@ -192,7 +145,7 @@ def look(output, moved=True, tag=""):
     if not web["chosen"] and not choose(node, web):
         fail(f"{output}: a click on the web tab in the strip did not choose it")
         return
-    pane = hole()
+    pane = hole(run)
     if not pane:
         fail(f"{output}: no hole to look at")
         return
@@ -210,7 +163,7 @@ def look(output, moved=True, tag=""):
     strip = box(".strip")
     strip_area = on_screen(strip) if isinstance(strip, dict) else None
     inked = ink(first, strip_area) if strip_area else 0
-    other = next((one for one in tabs() if not one["web"]), None)
+    other = next((one for one in tabs(run) if not one["web"]), None)
     if other is None:
         fail(f"{output}: no other tab in the strip to choose")
     elif not choose(node, other):
@@ -290,7 +243,7 @@ def look(output, moved=True, tag=""):
     else:
         time.sleep(0.8)
         card = box("[data-notices] > .toast") or card
-        under_card = hole()
+        under_card = hole(run)
         shot = shoot(output, f"{tag}toast", scale)
         covered = share(shot, on_screen(card, 4))
         under = share(shot, want)
@@ -325,8 +278,8 @@ def reloads(output):
     if not (OUT / "pointer.log").read_text().count("and a keyboard"):
         print("no keyboard to press with: the reloads are not driven here")
         return
-    node = window_node()
-    pane = hole()
+    node = window_node(APP)
+    pane = hole(run)
     if not node or not pane:
         fail(f"{output}: no page to reload")
         return
@@ -347,7 +300,7 @@ def reloads(output):
             print(f"{output}: {name} in the page reloads it ({times})")
         else:
             fail(f"{output}: {name} pressed in the page did not reload it (press {times})")
-settled()
+settled(run)
 if COLD:
     look(where_now(), moved=False)
 else:

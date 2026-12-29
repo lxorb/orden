@@ -6,34 +6,18 @@ import sys
 import time
 from pathlib import Path
 from carry_page import NOTE, PANE, TITLES, WORDS, field_of, heard, into_field, put_note, row_box, wrong_drop, zone_of
-from linux_app import run
+from linux_app import run, until
+from sway_app import carried, window_at
 
 OUT, APP = Path(sys.argv[1]), sys.argv[2]
 CARRIED = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / os.environ.get("DRIVEN_ID", "so.orden.Orden") / "carried"
 POINTER = OUT / "pointer.fifo"
 URL = "http://127.0.0.1:8765/carry.html"
-def until(code, seconds=30):
-    for _ in range(seconds * 4):
-        said = run(code)
-        if said:
-            return said
-        time.sleep(0.25)
-    return None
-def window():
-    def walk(node):
-        if str(node.get("pid")) == APP:
-            yield node
-        for child in node.get("nodes", []) + node.get("floating_nodes", []):
-            yield from walk(child)
-    tree = json.loads(subprocess.check_output(["swaymsg", "-r", "-t", "get_tree"]))
-    found = sorted(walk(tree), key=lambda n: n["rect"]["width"] * n["rect"]["height"])
-    rect = found[-1]["rect"]
-    return rect["x"], rect["y"]
 def tell(*lines):
     with open(POINTER, "w") as pointer:
         pointer.write("".join(line + "\n" for line in lines))
 def screen(css):
-    x, y = window()
+    x, y = window_at(APP)
     scale = run("devicePixelRatio") or 1
     return x + css[0] * scale, y + css[1] * scale
 def dragged(start, end):
@@ -57,23 +41,23 @@ failures = []
 def fail(what):
     print(f"::error::{what}", flush=True)
     failures.append(what)
-subprocess.run(["swaymsg", f"[pid={APP}] move container to output HEADLESS-2, focus"], check=False)
+carried(APP)
 time.sleep(2)
-root = until("orden.workspace.activeSpace && orden.workspace.activeSpace.root")
+root = until("orden.workspace.activeSpace && orden.workspace.activeSpace.root", 30)
 if not root:
     sys.exit("::error::no space is open")
 note = put_note(run, root)
 if not isinstance(note, str):
     sys.exit(f"::error::the app put no note in the space: {note}")
-if not until(f"void orden.workspace.loadTree(), !!orden.workspace.entryAt({json.dumps(note)})"):
+if not until(f"void orden.workspace.loadTree(), !!orden.workspace.entryAt({json.dumps(note)})", 30):
     sys.exit("::error::the file list never showed the note put in the space")
 run(f"orden.workspace.openPage({json.dumps(URL)}); true")
 if not until(f"({TITLES}) !== ''", 40):
     sys.exit("::error::the page never loaded")
 time.sleep(2)
 run("(document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), true)")
-pane = until(PANE)
-row = until(row_box(note))
+pane = until(PANE, 30)
+row = until(row_box(note), 30)
 if not isinstance(pane, dict) or not isinstance(row, dict):
     sys.exit(f"::error::no page or no row to drag: page {pane}, row {row}")
 print(f"carry: the row at {row}, the page at {pane}", flush=True)

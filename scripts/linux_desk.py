@@ -4,6 +4,7 @@ import sys
 import time
 from pathlib import Path
 from linux_app import run
+from sway_app import carried, window_at
 from tab_press import tab_at
 
 DESK, OUT, APP = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
@@ -28,22 +29,14 @@ def xdo(*words):
     return subprocess.run(["xdotool", *words], capture_output=True, text=True, check=False).stdout
 if DESK == "sway":
     def window():
-        def walk(node):
-            if str(node.get("pid")) == APP:
-                yield node
-            for child in node.get("nodes", []) + node.get("floating_nodes", []):
-                yield from walk(child)
-        tree = json.loads(subprocess.check_output(["swaymsg", "-r", "-t", "get_tree"]))
-        found = sorted(walk(tree), key=lambda n: n["rect"]["width"] * n["rect"]["height"])
-        rect = found[-1]["rect"]
-        return rect["x"], rect["y"]
+        return window_at(APP)
     def move(x, y):
         tell(f"move {x} {y}")
     def click():
         tell("click")
     def shoot(name):
         subprocess.run(["grim", str(OUT / f"{NAME}-{name}.png")], check=False)
-    subprocess.run(["swaymsg", f"[pid={APP}] move container to output HEADLESS-2, focus"], check=False)
+    carried(APP)
     time.sleep(2)
 else:
     def window():

@@ -3,7 +3,6 @@ import ctypes
 import http.server
 import json
 import os
-import socketserver
 import subprocess
 import sys
 import threading
@@ -22,9 +21,6 @@ class Pages(http.server.BaseHTTPRequestHandler):
         self.send_header("content-type", "text/html")
         self.end_headers()
         self.wfile.write(b"<!doctype html><title>magenta</title><body style='margin:0;height:100vh;background:#ff00ff'>")
-class Serving(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    daemon_threads = True
-    allow_reuse_address = True
 if DESK == "sway":
     def picture():
         subprocess.run(["swaymsg", f"[pid={APP}] move container to output HEADLESS-2, focus"], check=False)
@@ -63,7 +59,7 @@ else:
         return image.width, image.height, bytes(rgb)
 def near(colour, other, slack=40):
     return all(abs(one - two) <= slack for one, two in zip(colour, other))
-threading.Thread(target=Serving(("127.0.0.1", PAGES), Pages).serve_forever, daemon=True).start()
+threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PAGES), Pages).serve_forever, daemon=True).start()
 for _ in range(60):
     if run("1 + 1") == 2:
         break

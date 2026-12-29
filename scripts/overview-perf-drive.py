@@ -72,6 +72,21 @@ WORDS = (
 ).split()
 SPACES = (("Reading", 3, 1, False), ("Writing", 4, 1, False), ("Research", 6, 4, True))
 TRACED = ["devtools.timeline", "blink", "cc", "viz", "gpu", "disabled-by-default-devtools.timeline", "disabled-by-default-devtools.timeline.frame"]
+def ping(hwnd: int) -> float | None:
+    return None
+def handle(desk: Any) -> int:
+    return 0
+def calm() -> None:
+    pass
+def exes() -> dict[int, str]:
+    return {}
+def widened(width: int, height: int) -> str:
+    return "the screen is left as it is"
+class Gpu:
+    def __init__(self, seconds: float, out: pathlib.Path) -> None:
+        pass
+    def rows(self) -> list[tuple[float, int, str, float]] | None:
+        return None
 if sys.platform == "win32":
     hover = importlib.import_module("hover-drive")
     LINES = (
@@ -123,7 +138,7 @@ if sys.platform == "win32":
         said = hover.u32.ChangeDisplaySettingsW(ctypes.byref(mode), 0)
         hover.WIDE, hover.HIGH = hover.u32.GetSystemMetrics(0), hover.u32.GetSystemMetrics(1)
         return f"asked {width}x{height}: {said}, now {hover.WIDE}x{hover.HIGH}"
-    class Gpu:
+    class Gpu:  # type: ignore[no-redef]
         def __init__(self, seconds: float, out: pathlib.Path) -> None:
             self.path = (out / "gpu.tsv").resolve()
             self.path.write_text("", encoding="utf-8")
@@ -171,26 +186,11 @@ elif sys.platform == "darwin":
             if len(row) == 3 and int(row[0]) in pids:
                 found[int(row[0])] = (pathlib.Path(row[1]).name, row[2])
         return {pid: found.get(pid, ("?", "")) for pid in pids}
-    def ping(hwnd: int) -> float | None:
-        return None
     def screen() -> tuple[int, int]:
         bounds = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID())
         return int(bounds.size.width), int(bounds.size.height)
     def filled(desk: Any) -> None:
         desk.filled()
-    def handle(desk: Any) -> int:
-        return 0
-    def calm() -> None:
-        pass
-    def exes() -> dict[int, str]:
-        return {}
-    def widened(width: int, height: int) -> str:
-        return "the screen is left as it is"
-    class Gpu:  # type: ignore[no-redef]
-        def __init__(self, seconds: float, out: pathlib.Path) -> None:
-            pass
-        def rows(self) -> list[tuple[float, int, str, float]] | None:
-            return None
 else:
     def stat(pid: int) -> list[str]:
         try:
@@ -219,26 +219,11 @@ else:
             except OSError:
                 found[pid] = ("?", "")
         return found
-    def ping(hwnd: int) -> float | None:
-        return None
     def screen() -> tuple[int, int]:
         said = drive.xdo("getdisplaygeometry").split()
         return (int(said[0]), int(said[1])) if len(said) == 2 else (0, 0)
     def filled(desk: Any) -> None:
         drive.xdo("windowsize", desk.window, "100%", "100%")
-    def handle(desk: Any) -> int:
-        return 0
-    def calm() -> None:
-        pass
-    def exes() -> dict[int, str]:
-        return {}
-    def widened(width: int, height: int) -> str:
-        return "the screen is left as it is"
-    class Gpu:  # type: ignore[no-redef]
-        def __init__(self, seconds: float, out: pathlib.Path) -> None:
-            pass
-        def rows(self) -> list[tuple[float, int, str, float]] | None:
-            return None
 def point(x: int, y: int) -> None:
     (hover if sys.platform == "win32" else drive.HAND).move(x, y)
 def button(down: bool) -> None:

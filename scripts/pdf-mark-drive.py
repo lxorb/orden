@@ -6,16 +6,9 @@ import sys
 import time
 from pathlib import Path
 from heavy_paper import typed
-from linux_app import run
+from linux_app import run, until
 
 OUT = Path(sys.argv[1])
-def until(code, seconds=20):
-    for _ in range(seconds * 4):
-        said = run(code)
-        if said:
-            return said
-        time.sleep(0.25)
-    return None
 def mark(path):
     return run(
         f"(() => {{ const row = document.querySelector('.row[data-path=\"' + CSS.escape({json.dumps(path)}) + '\"]');"

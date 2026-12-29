@@ -5,6 +5,7 @@ import sys
 import time
 from pathlib import Path
 from linux_app import run
+from sway_app import sway
 
 DESK, OUT, APP = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 POINTER = OUT / "pointer.fifo"
@@ -14,8 +15,6 @@ def fail(what):
     print(f"::error::{what}")
     failures.append(what)
 if DESK == "sway":
-    def sway(*words):
-        return json.loads(subprocess.check_output(["swaymsg", "-r", *words]))
     def window():
         def walk(node):
             if str(node.get("pid")) == APP or (

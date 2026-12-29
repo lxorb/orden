@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import http.server
 import json
-import socketserver
 import sys
 import threading
 import time
@@ -23,9 +22,6 @@ class Pages(http.server.BaseHTTPRequestHandler):
         self.send_header("content-type", "text/html")
         self.end_headers()
         self.wfile.write(b"<!doctype html><title>plain</title><body>a page")
-class Serving(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    daemon_threads = True
-    allow_reuse_address = True
 def run(code, timeout=15.0):
     answer = linux_app.said(code, timeout, tries=1)
     return None if answer is None else answer.get("value") if answer.get("ok") else answer.get("error")
@@ -51,7 +47,7 @@ def shown_paths():
     return run(f"(() => {{ const fronts = {FRONTS}; return orden.workspace.tabs.filter((tab) => fronts.includes(tab.id)).map((tab) => tab.path) }})()") or []
 def described(found):
     return [f"{one['kind']} {one['name']!r}" + (f" at {Path(one['path']).name}" if one["path"] else "") for one in found]
-threading.Thread(target=Serving(("127.0.0.1", PORT_PAGES), Pages).serve_forever, daemon=True).start()
+threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PORT_PAGES), Pages).serve_forever, daemon=True).start()
 if not until("1 + 1 === 2", 60):
     fail("the window never answered")
 if not until("orden.workspace.restored", 60):

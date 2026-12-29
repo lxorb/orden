@@ -35,6 +35,7 @@ on:
       - scripts/quit-slow-drive.py
       - scripts/outside-drop-drive.py
       - scripts/pinch-drive.py
+      - scripts/touchpad.py
       - scripts/sign-in-drive.py
       - scripts/pane-follow-drive.py
       - scripts/web-input-drive.py

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import http.server
 import json
-import socketserver
 import sys
 import threading
 import time
@@ -30,14 +29,11 @@ class Pages(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(b"<!doctype html><title>plain</title><body>a page")
         except OSError:
             pass
-class Serving(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    daemon_threads = True
-    allow_reuse_address = True
 def run(code, timeout=10.0):
     answer = linux_app.said(code, timeout, tries=1)
     return None if answer is None else answer.get("value") if answer.get("ok") else answer.get("error")
 WEB_TABS = "orden.workspace.tabs.filter((tab) => tab.kind === 'web').length"
-threading.Thread(target=Serving(("127.0.0.1", PORT_PAGES), Pages).serve_forever, daemon=True).start()
+threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PORT_PAGES), Pages).serve_forever, daemon=True).start()
 for _ in range(60):
     if run("1 + 1") == 2:
         break

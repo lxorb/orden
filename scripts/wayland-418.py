@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 from PIL import Image
 import linux_app
+from sway_app import hole, output_of, settled, sway, tabs, window_node
 import tab_press
 
 OUT = Path(sys.argv[1])
@@ -28,39 +29,19 @@ def run(code):
         print(f"eval said: {answer}")
         return None
     return answer.get("value")
-def sway(*words):
-    return json.loads(subprocess.check_output(["swaymsg", "-r", *words]))
-def window_node():
-    def walk(node):
-        if str(node.get("pid")) == APP:
-            yield node
-        for child in node.get("nodes", []) + node.get("floating_nodes", []):
-            yield from walk(child)
-    every = sorted(
-        walk(sway("-t", "get_tree")),
-        key=lambda node: node["rect"]["width"] * node["rect"]["height"],
-    )
-    return every[-1] if every else None
 def output_of_window():
-    def walk(node, output):
-        if node.get("type") == "output":
-            output = node["name"]
-        if str(node.get("pid")) == APP:
-            yield output
-        for child in node.get("nodes", []) + node.get("floating_nodes", []):
-            yield from walk(child, output)
-    name = next(walk(sway("-t", "get_tree"), None), None)
+    name = output_of(APP)
     return next(one for one in sway("-t", "get_outputs") if one["name"] == name)
 def tell(line):
     with open(POINTER, "w") as pointer:
         pointer.write(line + "\n")
 def click(x, y):
-    at = window_node()["rect"]
+    at = window_node(APP)["rect"]
     tell(f"move {at['x'] + x} {at['y'] + y}\nclick")
     time.sleep(0.3)
 def shoot(name):
     output = output_of_window()
-    node = window_node()
+    node = window_node(APP)
     scale = output["scale"]
     path = OUT / f"418-{name}.png"
     subprocess.run(["grim", "-s", str(scale), "-o", output["name"], str(path)], check=True)
@@ -69,17 +50,8 @@ def shoot(name):
         node["rect"]["y"] - output["rect"]["y"],
     )
     return path, scale, origin
-def tabs():
-    return (
-        run(
-            "[...document.querySelectorAll('[data-strip] .pick[data-tab]')].map((one) => ("
-            "{ id: one.dataset.tab, web: orden.pages.each().some(([id]) => id === one.dataset.tab),"
-            " chosen: !!one.closest('.tab.active') }))"
-        )
-        or []
-    )
 def chosen():
-    return next((one["id"] for one in tabs() if one["chosen"]), None)
+    return next((one["id"] for one in tabs(run) if one["chosen"]), None)
 def choose(tab):
     click(*tab_press.tab_at(run, tab_press.pick(tab["id"])))
     for _ in range(20):
@@ -87,25 +59,6 @@ def choose(tab):
         if chosen() == tab["id"]:
             return True
     return False
-def hole():
-    for _ in range(60):
-        sent = run(
-            "(() => { const all = orden.pages.each().map(([, page]) => page.sent)"
-            ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
-        )
-        if isinstance(sent, dict) and sent.get("width", 0) > 10:
-            return sent
-        time.sleep(0.5)
-    return None
-def settled():
-    seen, same = None, 0
-    for _ in range(40):
-        now = [(one["id"], one["chosen"]) for one in tabs()]
-        same = same + 1 if now and now == seen else 0
-        if same >= 3:
-            return
-        seen = now
-        time.sleep(1)
 def is_page(rgb):
     red, green, blue = rgb[:3]
     return red > 230 and blue > 230 and green < 40
@@ -306,7 +259,7 @@ def search():
     time.sleep(0.8)
 def ctrl_tab():
     result = {}
-    every = tabs()
+    every = tabs(run)
     web = next((one for one in every if one["web"]), None)
     other = next((one for one in every if not one["web"]), None)
     if not web or not other:
@@ -323,7 +276,7 @@ def ctrl_tab():
     result["from_the_window"] = {"before": before, "after": after, "moved": before != after}
     choose(web)
     time.sleep(1.0)
-    pane = hole()
+    pane = hole(run)
     if pane:
         click(pane["x"] + pane["width"] / 2, pane["y"] + pane["height"] / 2)
         time.sleep(0.8)
@@ -336,7 +289,7 @@ def ctrl_tab():
     found["ctrl-tab"] = result
     print(f"ctrl-tab: {result}")
 def switch():
-    every = tabs()
+    every = tabs(run)
     web = next((one for one in every if one["web"]), None)
     other = next((one for one in every if not one["web"]), None)
     if not web or not other:
@@ -344,14 +297,14 @@ def switch():
         return
     choose(web)
     time.sleep(1.0)
-    pane = hole()
+    pane = hole(run)
     choose(other)
     time.sleep(1.0)
     if not pane:
         found["switch"] = {"error": "no hole"}
         return
     output = output_of_window()
-    node = window_node()
+    node = window_node(APP)
     scale = output["scale"]
     rect = node["rect"]
     spot = tab_press.tab_at(run, tab_press.pick(web["id"]))
@@ -431,7 +384,7 @@ def video():
         said.append(dict(urllib.parse.parse_qsl(query)))
     found["video"] = {"reports": said}
     print(f"video: {said}")
-settled()
+settled(run)
 for step in (launch, lambda: buttons("window"), search, ctrl_tab, switch, video):
     try:
         step()

@@ -9,13 +9,6 @@ import linux_app
 OUT = Path(sys.argv[1])
 def run(code):
     return linux_app.run(code, 20)
-def until(code, seconds=20):
-    for _ in range(seconds * 4):
-        said = run(code)
-        if said:
-            return said
-        time.sleep(0.25)
-    return None
 SAID = ".then(() => 'done', (error) => 'refused: ' + error)"
 def command(name, args):
     return run(f"orden.invoke({json.dumps(name)}, {json.dumps(args)}){SAID}")
@@ -25,7 +18,7 @@ def there(path):
     return run(f"orden.invoke('path_exists', {{ path: {json.dumps(str(path))} }})") is True
 def text_of(path):
     return run(f"orden.invoke('read_note', {{ path: {json.dumps(str(path))} }}).catch(() => null)")
-root = until("orden.workspace.activeSpace && orden.workspace.activeSpace.root")
+root = linux_app.until("orden.workspace.activeSpace && orden.workspace.activeSpace.root")
 if not root:
     sys.exit("::error::no space is open")
 folder = Path(root)
@@ -36,7 +29,7 @@ for path, words in ((plan, "# Plan\n"), (arrived, "came from elsewhere\n")):
     if put != "done":
         sys.exit(f"::error::the app put no {path.name} in the space: {put}")
 print(f"reserved: a note and one called aux.md put in {root}")
-disk = until(f"orden.working({json.dumps(root)})")
+disk = linux_app.until(f"orden.working({json.dumps(root)})")
 if not disk:
     sys.exit("::error::the space has no working folder on the disk")
 disk = Path(disk)

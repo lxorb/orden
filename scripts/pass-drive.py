@@ -5,7 +5,6 @@ import hmac
 import http.server
 import json
 import os
-import socketserver
 import struct
 import subprocess
 import sys
@@ -120,9 +119,6 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.moved("/done" if good else "/signin/code")
         else:
             self.answer(page("nothing", "nothing here"), 404)
-class Serving(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    daemon_threads = True
-    allow_reuse_address = True
 def run(code, timeout=15):
     return linux_app.run(code, timeout)
 def until(check, seconds=20, every=0.25):
@@ -404,7 +400,7 @@ def wrong_password():
     if count != 1:
         fail(f"a wrong password was sent {count} times")
 for port in PORTS.values():
-    threading.Thread(target=Serving(("127.0.0.1", port), Site).serve_forever, daemon=True).start()
+    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", port), Site).serve_forever, daemon=True).start()
 if not until(lambda: run("1 + 1") == 2, 60, 0.5):
     raise SystemExit("::error::pass: the app never answered")
 time.sleep(2)

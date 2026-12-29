@@ -3,21 +3,18 @@ import argparse
 import http.server
 import importlib
 import json
-import os
 import pathlib
-import secrets
 import shutil
-import socket
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from typing import Any
-from devtools import Session, targets
+from devtools import Session
+from extension_app import ExtensionApp, Stop
 from extension_button import pressed
 from fresh_app import ended, fresh
-from native_app import App, box, config_of, endpoint, forward, known, middle, press, quit_as_a_person, to_screen
+from native_app import box, forward, known, middle, press, quit_as_a_person, to_screen
 
 KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm4E3EbEEMas0rGBZRWZoOyGu3Z/1Y22lP3fgQOsPwbaq9e8ON7honIRq3ElbT+VLAQOIGJbY4RjdYeUUW28wp4E7rqpINGjPbGX413t7tlgq9+ePjxIGJofzLkXwooA1c2daTlX/Gz1IZYJYhi59i4UWOfhc245xMs/XoUzBJOAzGK91qKKSjWSMxQAqZpxCxeMDsFGWJLKR1d6rWoGSO9/LjyigCaFTTB6OTWu8jalQ+z0LtbnIK20vHPmXe6LMsRX4Jz+pkQR8SdOQZ7R1JuhHmLrsqzGzgJTn7040vU1WjCDP5TpVeHP7PyWHbxrrjijUx8HxxVKF5jKPazGoCQIDAQAB"
 ID = "pdpohffpigmmcalppcomfihphbdjlckg"
@@ -52,12 +49,6 @@ class Site(http.server.BaseHTTPRequestHandler):
         self.send_header("content-length", str(len(PAGE)))
         self.end_headers()
         self.wfile.write(PAGE)
-class Stop(Exception):
-    pass
-def free_port() -> int:
-    with socket.socket() as one:
-        one.bind(("127.0.0.1", 0))
-        return int(one.getsockname()[1])
 def kept(config: pathlib.Path) -> None:
     library = config / "extensions"
     folder = library / ID / "1.0"
@@ -92,39 +83,15 @@ def kept(config: pathlib.Path) -> None:
     entry = {"id": ID, "store": "chrome", "version": "1.0", "enabled": True, "pinned": True}
     (library / "library.json").write_text(json.dumps([entry]), encoding="utf-8")
     (library / ".preinstalled").write_text("none", encoding="utf-8")
-class Drive:
+class Drive(ExtensionApp):
     def __init__(self, exe: pathlib.Path, identifier: str, out: pathlib.Path) -> None:
-        self.exe, self.out = exe, out
-        self.config = config_of(identifier)
-        self.secret = secrets.token_hex(32)
-        self.debug = free_port()
-        self.spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-web-data-spaces-"))
-        self.process: subprocess.Popen[bytes] | None = None
-        self.app: App | None = None
-        self.after = "it started"
+        super().__init__(exe, identifier, out, ORDEN_CEF_ARGS="")
         self.read = 0
-        self.args = ""
-    def step(self, what: str) -> None:
-        self.after = what
-        print(f"step: {what}", flush=True)
-    def fail(self, what: str) -> None:
-        raise Stop(what)
-    def alive(self) -> None:
-        code = self.process.poll() if self.process else None
-        if code is not None:
-            self.process = None
-            self.fail(f"the app died after {self.after} (exit code {code})")
     def start(self, again: bool = False) -> None:
         if not again:
             fresh(self.config)
             kept(self.config)
-        (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": self.secret, "eval": True}), encoding="utf-8")
-        env = {**os.environ, "ORDEN_SPACES_DIR": str(self.spaces), "ORDEN_CEF_DEBUG_PORT": str(self.debug), "ORDEN_CEF_ARGS": self.args}
-        self.process = subprocess.Popen([str(self.exe)], env=env, cwd=str(self.exe.parent))
-        self.app = endpoint(self.config, self.process.pid, self.secret)
-        self.waited("!!orden.workspace", 90, "the app never showed its workspace")
-        forward(self.app, self.process.pid)
-        time.sleep(2)
+        super().start()
     def stopped(self) -> None:
         if self.process:
             self.logged()
@@ -144,25 +111,6 @@ class Drive:
             if "extensions:" in line:
                 print(f"log: {line[:600]}", flush=True)
         self.read = len(lines)
-    def eval(self, code: str, seconds: float | None = None) -> Any:
-        self.alive()
-        assert self.app is not None
-        return self.app.eval(code, seconds)
-    def waited(self, code: str, seconds: float, why: str) -> Any:
-        until = time.monotonic() + seconds
-        last: Any = None
-        while time.monotonic() < until:
-            last = self.eval(code)
-            if last not in (None, False, "", []) and not (isinstance(last, dict) and "error" in last):
-                return last
-            time.sleep(0.5)
-        self.fail(f"{why}: {last!r}")
-    def every(self) -> list[dict[str, Any]]:
-        self.alive()
-        try:
-            return list(targets(self.debug))
-        except (OSError, ValueError):
-            return []
     def opened(self, url: str) -> str:
         self.eval(f"orden.workspace.openPage({json.dumps(url)}, 'front'); return true")
         return str(self.waited(f"orden.workspace.tabs.find((tab) => (tab.address ?? '').startsWith({json.dumps(url)}))?.id ?? null", 40, f"no tab opened {url}"))
@@ -448,12 +396,12 @@ def left(it: Drive) -> None:
 def migrated(it: Drive, base: str) -> None:
     it.step("an older Orden handed the extension on the command line; this Orden starts three times: installed once more, then never again")
     it.stopped()
-    it.args = f"load-extension={it.config / 'extensions' / ID / '1.0'}"
+    it.more["ORDEN_CEF_ARGS"] = f"load-extension={it.config / 'extensions' / ID / '1.0'}"
     it.start()
     tab = it.opened(f"{base}/old")
     if not it.runs(tab, "/old", "old"):
         it.fail("the extension did not run when handed on the command line")
-    it.args = ""
+    it.more["ORDEN_CEF_ARGS"] = ""
     library = it.config / "extensions"
     (library / OFF / "1.0").mkdir(parents=True)
     (library / OFF / "1.0" / "manifest.json").write_text(json.dumps({"manifest_version": 3, "name": "Turned off", "version": "1.0"}), encoding="utf-8")

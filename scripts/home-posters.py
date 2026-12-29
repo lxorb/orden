@@ -3,7 +3,6 @@ import functools
 import http.server
 import io
 import re
-import socketserver
 import sys
 import threading
 from pathlib import Path
@@ -22,10 +21,7 @@ addEventListener('message', (event) => {
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
-class Serving(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    daemon_threads = True
-    allow_reuse_address = True
-server = Serving(("127.0.0.1", PORT), functools.partial(Quiet, directory=str(DIST)))
+server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(Quiet, directory=str(DIST)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as p:

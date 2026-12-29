@@ -16,13 +16,6 @@ def fail(what):
     failures.append(what)
 def run(code):
     return linux_app.run(code, 15)
-def until(code, seconds=20):
-    for _ in range(seconds * 4):
-        said = run(code)
-        if said:
-            return said
-        time.sleep(0.25)
-    return None
 def reports(seconds=30):
     found = {}
     for _ in range(seconds * 2):
@@ -47,7 +40,7 @@ for who in ("page", "frame"):
         fail(f"the {who} has the app's internals")
     if one.get("declared") != "1":
         fail(f"the {who}'s own `ipc` is {one.get('declared')}")
-kept = until("JSON.stringify(Object.getOwnPropertyDescriptor(window, 'ipc') ? { kind: typeof window.ipc } : { kind: 'none' })")
+kept = linux_app.until("JSON.stringify(Object.getOwnPropertyDescriptor(window, 'ipc') ? { kind: typeof window.ipc } : { kind: 'none' })")
 print(f"globals: the app's page holds {kept}")
 if kept != '{"kind":"object"}':
     fail(f"the app's page lost window.ipc: {kept}")
@@ -65,7 +58,7 @@ def hears(channel, kind):
     return f"window.__{name}"
 heard = hears("orden:windows", "hello")
 subprocess.run([APP, "--quick-add"], check=False, timeout=30, capture_output=True)
-if not until(heard):
+if not linux_app.until(heard):
     fail("the quick add window was never heard: it is not in the app's profile")
 answered = run(
     """new Promise((settle) => {

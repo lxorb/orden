@@ -27,3 +27,10 @@ def said(code, timeout=10, tries=6):
 def run(code, timeout=10):
     answer = said(code, timeout)
     return answer.get("value") if answer and answer.get("ok") else None
+def until(code, seconds=20):
+    for _ in range(seconds * 4):
+        said = run(code)
+        if said:
+            return said
+        time.sleep(0.25)
+    return None

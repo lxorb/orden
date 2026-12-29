@@ -3,24 +3,20 @@ import argparse
 import http.server
 import importlib
 import json
-import os
 import pathlib
 import re
-import secrets
 import shutil
-import socket
-import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
 from typing import Any
 from devtools import Session, targets
+from extension_app import ExtensionApp, Stop
 from extension_button import list_opened, pressed
-from fresh_app import ended, fresh
-from native_app import INNER, App, config_of, endpoint, forward, press
+from fresh_app import fresh
+from native_app import INNER, App, press
 
 ID = "ghmbeldphafepmbegfdlkpapadhbakde"
 NAME = "Proton Pass"
@@ -46,8 +42,6 @@ class Site(http.server.BaseHTTPRequestHandler):
         self.send_header("content-length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-class Stop(Exception):
-    pass
 SHOWN = (
     "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible);"
     " return all[0] ? { tab: all[0][0], url: all[0][1].url } : null })()"
@@ -91,10 +85,6 @@ MARKS = """(() => {
   }
   return [...found]
 })()"""
-def free_port() -> int:
-    with socket.socket() as one:
-        one.bind(("127.0.0.1", 0))
-        return int(one.getsockname()[1])
 def store_reachable() -> str:
     asked = urllib.request.Request(LINK, headers={"user-agent": AGENT})
     try:
@@ -102,29 +92,7 @@ def store_reachable() -> str:
             return f"{said.status} at {said.geturl()}"
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         raise Stop(f"the Chrome Web Store is unreachable from this machine, so nothing can be installed from it: {error}") from error
-class Drive:
-    def __init__(self, exe: pathlib.Path, identifier: str, out: pathlib.Path) -> None:
-        self.exe, self.out = exe, out
-        self.config = config_of(identifier)
-        self.secret = secrets.token_hex(32)
-        self.debug = free_port()
-        self.spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-store-spaces-"))
-        self.process: subprocess.Popen[bytes] | None = None
-        self.app: App | None = None
-        self.shots = 0
-        self.after = "it started"
-    def shot(self, name: str) -> None:
-        self.shots += 1
-        path = self.out / f"{self.shots:02d}-{name}.png"
-        try:
-            import mss
-            import mss.tools
-            with mss.mss() as screen:
-                grabbed = screen.grab(screen.monitors[0])
-                mss.tools.to_png(grabbed.rgb, grabbed.size, output=str(path))
-            print(f"screenshot: {path.name}", flush=True)
-        except Exception as error:  # noqa: BLE001 - a screenshot never decides the drive
-            print(f"::warning::no screenshot {path.name}: {error}", flush=True)
+class Drive(ExtensionApp):
     def kept_logs(self) -> None:
         for one in [*self.config.glob("*.log"), self.config / "chromium" / "cef.log"]:
             if one.is_file():
@@ -132,47 +100,13 @@ class Drive:
                 said = [line for line in one.read_text(errors="replace").splitlines() if re.search(r"extension|webstore|crx", line, re.I)]
                 for line in said[-15:]:
                     print(f"{one.name}: {line[:300]}", flush=True)
-    def fail(self, what: str) -> None:
-        raise Stop(what)
-    def alive(self) -> None:
-        code = self.process.poll() if self.process else None
-        if code is not None:
-            self.process = None
-            self.fail(f"the app died after {self.after} (exit code {code}, {code & 0xFFFFFFFF:#x})")
-    def step(self, what: str) -> None:
-        self.after = what
-        print(f"step: {what}", flush=True)
     def start(self, again: bool = False) -> App:
         if not again:
             fresh(self.config)
             old_extension(self.config / "extensions")
-        (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": self.secret, "eval": True}), encoding="utf-8")
-        env = {**os.environ, "ORDEN_SPACES_DIR": str(self.spaces), "ORDEN_CEF_DEBUG_PORT": str(self.debug)}
-        self.process = subprocess.Popen([str(self.exe)], env=env, cwd=str(self.exe.parent))
-        self.app = endpoint(self.config, self.process.pid, self.secret)
-        self.waited("!!orden.workspace", 90, "the app never showed its workspace")
-        forward(self.app, self.process.pid)
-        time.sleep(2)
-        return self.app
-    def stopped(self) -> None:
-        if self.process:
-            ended(self.process, gentle=True)
-            self.process = None
-    def eval(self, code: str, seconds: float | None = None) -> Any:
-        self.alive()
+        super().start()
         assert self.app is not None
-        return self.app.eval(code, seconds)
-    def waited(self, code: str, seconds: float, why: str) -> Any:
-        until = time.monotonic() + seconds
-        last: Any = None
-        while time.monotonic() < until:
-            self.alive()
-            assert self.app is not None
-            last = self.app.eval(code)
-            if last not in (None, False, "", []) and not (isinstance(last, dict) and "error" in last):
-                return last
-            time.sleep(0.5)
-        self.fail(f"{why}: {last!r}")
+        return self.app
     def listed(self) -> dict[str, Any] | None:
         said = self.eval(LISTED, 40)
         try:
@@ -183,12 +117,6 @@ class Drive:
         self.alive()
         try:
             return [one for one in targets(self.debug) if one.get("type") == "page"]
-        except (OSError, ValueError):
-            return []
-    def every(self) -> list[dict[str, Any]]:
-        self.alive()
-        try:
-            return list(targets(self.debug))
         except (OSError, ValueError):
             return []
     def page_at(self, wanted: re.Pattern[str]) -> dict[str, Any] | None:

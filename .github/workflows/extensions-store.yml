@@ -30,6 +30,7 @@ on:
       - apps/desktop/src/lib/workspace/src/workspace.svelte.ts
       - apps/desktop/src-tauri/crates/web/src/engine.rs
       - scripts/devtools.py
+      - scripts/extension_app.py
       - scripts/native_app.py
       - scripts/fresh_app.py
       - .github/workflows/extensions-store.yml
