@@ -277,6 +277,19 @@ export const bounds = (boxes: readonly Box[]): Box | null =>
   around(boxes.flatMap((box) => [box, { x: box.x + box.width, y: box.y + box.height }]))
 export const union = (one: Box | null, other: Box | null): Box | null =>
   one && other ? bounds([one, other]) : (one ?? other)
+const SPARE = 1.1
+const area = ({ width, height }: Box) => width * height
+export function sideBySide(boxes: readonly Box[]): Box[] {
+  const out: Box[] = []
+  for (const { x, y, width, height } of boxes) {
+    const box = { x, y, width, height }
+    const last = out.at(-1)
+    const both = last && union(last, box)
+    if (both && area(both) <= (area(last) + area(box)) * SPARE) out[out.length - 1] = both
+    else out.push(box)
+  }
+  return out
+}
 export function insideGroup(group: Box, node: Box): boolean {
   return (
     node.x >= group.x &&

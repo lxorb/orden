@@ -67,6 +67,7 @@ export {
   rectBetween,
   shapeLine,
   shapePath,
+  sideBySide,
   sidePoint,
   SIDES,
   snapped,

@@ -2,7 +2,7 @@
   import type { Into } from '@orden/contracts'
   import { type PageNode, rulingStep } from '@orden/markdown/canvas'
   import { arriving, boxStyle, partStyle, ShownPaper } from '../../canvas/src/api'
-  import { type Box, boxOf, overlaps } from '../../plane/src/api'
+  import { type Box, boxOf, overlaps, sideBySide } from '../../plane/src/api'
   import { rulingStyle } from './ruling'
   import {
     boxOf as quadBox,
@@ -21,7 +21,7 @@
     wordsInto,
     wordsOfRuns,
   } from '../../pdf/src/api'
-  import { type PageHit, sideBySide } from './page-hits'
+  import type { PageHit } from './page-hits'
   import { wordsEnd } from './words-end'
   import { pixelRatio } from '../../ui-controls/src/api'
 

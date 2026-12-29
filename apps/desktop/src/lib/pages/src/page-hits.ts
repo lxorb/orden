@@ -1,19 +1,5 @@
 import { countIn } from '@orden/scan/search/find'
-import { type Box, union } from '../../plane/src/api'
 
-const SPARE = 1.1
-const area = ({ width, height }: Box) => width * height
-export function sideBySide(boxes: readonly Box[]): Box[] {
-  const out: Box[] = []
-  for (const { x, y, width, height } of boxes) {
-    const box = { x, y, width, height }
-    const last = out.at(-1)
-    const both = last && union(last, box)
-    if (both && area(both) <= (area(last) + area(box)) * SPARE) out[out.length - 1] = both
-    else out.push(box)
-  }
-  return out
-}
 export class PageText {
   #term = ''
   #count = 0

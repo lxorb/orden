@@ -19,6 +19,7 @@ import {
   nodeAt,
   resizedBox,
   shapePath,
+  sideBySide,
   within,
 } from './geometry'
 import { reach } from './edits'
@@ -260,4 +261,16 @@ describe('the box around everything', () => {
   test('is nothing at all for an empty canvas', () => {
     expect(bounds([])).toBeNull()
   })
+})
+const across = (x: number, width: number) => ({ x, y: 7, width, height: 20 })
+const down = (y: number, height: number) => ({ x: 7, y, width: 20, height })
+test.each([
+  ['across', across],
+  ['down', down],
+])('boxes that run on %s the plane are one box, and boxes that stand apart are not', (_way, box) => {
+  const words = [box(10, 40), box(50.4, 5), box(55, 50)]
+  expect([sideBySide(words), sideBySide([...words].reverse())]).toEqual([[box(10, 95)], [box(10, 95)]])
+  const parted = [box(200, 40), { ...across(10, 60), y: 400 }]
+  const askew = [0, 30, 60].map((at) => ({ x: at, y: at, width: 30, height: 30 }))
+  expect([sideBySide(parted), sideBySide(askew)]).toEqual([parted, askew])
 })
