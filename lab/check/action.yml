@@ -33,6 +33,13 @@ runs:
       run: |
         python3 -m venv "$RUNNER_TEMP/check"
         echo "CHECK_PYTHON=$RUNNER_TEMP/check/bin/python" >>"$GITHUB_ENV"
+    - if: runner.os == 'Windows' && runner.arch == 'ARM64'
+      shell: pwsh
+      run: |
+        New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE | Out-Null
+        Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE DisablePrivacyExperience 1 -Type DWord
+        Stop-Process -Name WWAHost, UserOOBEBroker, WebExperienceHostApp -Force -ErrorAction SilentlyContinue
+        exit 0
     - if: runner.os == 'Windows'
       shell: bash
       run: echo "CHECK_PYTHON=python" >>"$GITHUB_ENV"
@@ -51,4 +58,4 @@ runs:
       uses: actions/upload-artifact@v4
       with:
         name: report-${{ inputs.name }}
-        path: lab/check/out
+        path: lab/check/out/${{ inputs.name }}

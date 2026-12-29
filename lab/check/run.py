@@ -318,6 +318,8 @@ class Check:
                 still = still + 1 if shown == count else 0
                 count = shown
                 frozen = max(frozen, still)
+        if seen - lost < max(5, seen * 0.5):
+            raise Fault(f"the frame of the page could not be seen in {lost} of {seen} pictures")
         if kept is not None:
             Image.fromarray(kept[..., ::-1]).save(self.out / f"{name}.png")
         gaps = numpy.diff(stamps) * 1000 if len(stamps) > 1 else numpy.array([0])
@@ -424,9 +426,16 @@ class Check:
         self.ask("show", id=target)
         self.settle()
         for name in ("menu", "tip", "notice", "dialog", "palette", "peek"):
-            self.scene(f"layer: {name}", lambda name=name: self.layer(name, target))
+            self.scene(f"layer: {name}", lambda name=name: self.filmed(name, target))
         self.ask("side", on=True)
         self.settle()
+
+    def filmed(self, name, target):
+        for _ in range(3):
+            said = self.layer(name, target)
+            if said["frames"] >= 5:
+                return said
+        raise Fault("the screen was not filmed fast enough")
 
     def layer(self, name, target):
         if name == "peek":
