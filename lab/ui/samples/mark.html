@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Mark</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #ff00ff; overflow: hidden; }
+    #count { position: fixed; left: 20px; bottom: 6px; display: flex; }
+    #count i { width: 12px; height: 12px; background: #000; }
+    #word { position: fixed; left: 20px; bottom: 24px; width: 90px; height: 24px; box-sizing: border-box; border: 0; background: #000; color: #000; user-select: all; }
+    #word:is(input) { user-select: text; }
+    #take { position: fixed; right: 20px; bottom: 24px; padding: 4px 8px; background: #000; color: #fff; user-select: none; font: 14px sans-serif; }
+    h1, .open { display: none; }
+  </style>
+  <h1>Mark</h1>
+  <div id="count"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <input id="word" aria-label="Word" />
+  <span id="take" draggable="true">Carry</span>
+  <script type="module">
+    import { tell } from './page.js'
+    const cells = [...document.querySelectorAll('#count i')]
+    let count = 0
+    requestAnimationFrame(function step() {
+      count = (count + 1) % 256
+      cells.forEach((cell, bit) => (cell.style.background = (count >> bit) & 1 ? '#fff' : '#000'))
+      requestAnimationFrame(step)
+    })
+    const at = (kind) => (event) => tell({ kind, key: event.key, trusted: event.isTrusted, x: event.clientX, y: event.clientY, wheel: event.deltaY })
+    for (const kind of ['keydown', 'pointerdown', 'click', 'dragstart', 'dragend']) addEventListener(kind, at(kind), true)
+    addEventListener('wheel', at('wheel'), { passive: true })
+    document.querySelector('#word').oninput = (event) => tell({ kind: 'typed', text: event.target.value })
+    document.querySelector('#take').ondragstart = (event) => event.dataTransfer.setData('text/plain', 'Carried words')
+    addEventListener('dragover', (event) => event.preventDefault())
+    addEventListener('drop', (event) => {
+      event.preventDefault()
+      tell({ kind: 'dropped', text: event.dataTransfer.getData('text/plain') })
+    })
+  </script>
+</html>

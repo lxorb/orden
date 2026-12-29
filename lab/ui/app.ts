@@ -5,7 +5,7 @@ import { glide, h, iconButton, keyed, place, say, set } from './dom'
 import type { Act, HostEvent, Info, Key, PageId } from './host'
 import { icon } from './icons'
 import type { IconName } from './icons'
-import { closeLayer, dialog, isOpen, menu, notice, palette, useFocus } from './layers'
+import { closeLayer, dialog, isOpen, menu, notice, palette, showTip, useFocus } from './layers'
 import type { Item } from './layers'
 import { layout, splitAt } from './layout'
 import { addressOf, SAMPLES, SITES } from './places'
@@ -18,6 +18,7 @@ const TAB = 'application/x-lab-tab'
 const SECOND = 'second'
 const SIDE_MS = 210
 const MOVE_MS = 360
+const NARROW = 720
 const byId = (id: string) => document.getElementById(id)!
 const stage = byId('stage')
 const chrome = byId('chrome')
@@ -51,6 +52,11 @@ function change(event: Change) {
   if (now && now.id !== activeTab(before)?.id && !state.overview && now.kind === 'page' && !isOpen()) host.act(now.id, { do: 'focus' })
 }
 
+function turnSide() {
+  if (innerWidth < NARROW) side.classList.toggle('peek')
+  else change({ do: 'side', open: !state.side })
+}
+
 function slide(open: boolean) {
   stopSide()
   side.classList.remove('peek')
@@ -78,6 +84,7 @@ function open(url: string, options: { profile?: string; pane?: PaneIndex; after?
   host.create(id, url, options.profile ?? '')
   host.mount(id, slotOf(id))
   if (!options.behind) host.act(id, { do: 'focus' })
+  return id
 }
 
 function addNew(profile = '') {
@@ -132,7 +139,7 @@ const COMMANDS: Record<string, { icon: IconName; text: string; key?: Key; run: (
   newWindow: { icon: 'window', text: 'New window', key: { key: 'n', mod: true }, run: () => host.newWindow() },
   close: { icon: 'cross', text: 'Close tab', key: { key: 'w', mod: true }, run: () => withTab((tab) => close(tab.id)) },
   overview: { icon: 'grid', text: 'All tabs', key: { key: 'e', mod: true, shift: true }, run: () => change({ do: 'overview', open: !state.overview }) },
-  side: { icon: 'panel', text: 'Side bar', key: { key: 'b', mod: true }, run: () => change({ do: 'side', open: !state.side }) },
+  side: { icon: 'panel', text: 'Side bar', key: { key: 'b', mod: true }, run: turnSide },
   other: { icon: 'split', text: 'Move tab to the other side', key: { key: '\\', mod: true }, run: () => withTab((tab) => change({ do: 'move', id: tab.id, pane: other(tab.pane) })) },
   toWindow: { icon: 'window', text: 'Move tab to a new window', run: () => withTab((tab) => void toWindow(tab.id, null)) },
   full: { icon: 'full', text: 'Full window', key: { key: 'F11' }, run: () => change({ do: 'full', full: state.full === 'no' ? 'window' : 'no' }) },
@@ -288,7 +295,7 @@ function hear(event: HostEvent) {
       press(event.key)
       return
     case 'open':
-      return open(event.url, { profile: tabOf(state, event.id)?.profile, after: event.id })
+      return void open(event.url, { profile: tabOf(state, event.id)?.profile, after: event.id })
     case 'menu':
       return pageMenu(event.id, event.menu)
     case 'ask':
@@ -326,7 +333,7 @@ function makeStrip(pane: PaneIndex) {
     change({ do: 'show', id: state.shown[pane]! })
     addNew()
   })
-  const before = pane === 0 ? iconButton('panel', 'Open side bar', () => change({ do: 'side', open: true }), { class: 'icon-button toggle' }) : null
+  const before = pane === 0 ? iconButton('panel', 'Side bar', turnSide, { class: 'icon-button toggle' }) : null
   const all = iconButton('grid', 'All tabs', () => change({ do: 'overview', open: true }))
   const element = h('div', { class: 'strip', 'data-pane': pane }, before, row, add, h('span', { class: 'gap' }), all)
   chrome.append(element)
@@ -486,6 +493,9 @@ const drawLabels = keyed<Tab, HTMLElement>(
   false,
 )
 
+const noTabs = h('p', { class: 'no-tabs', hidden: true }, 'No tab is open. Choose a page on the left, or press the plus.')
+chrome.append(noTabs)
+
 const overviewGround = h('button', { type: 'button', class: 'overview-ground', 'aria-label': 'Close all tabs view', tabindex: -1, onclick: () => change({ do: 'overview', open: false }) })
 stage.before(overviewGround)
 
@@ -506,7 +516,7 @@ function placeRow(one: Place) {
   )
 }
 
-const sideToggle = iconButton('panel', 'Side bar', () => change({ do: 'side', open: !state.side }))
+const sideToggle = iconButton('panel', 'Side bar', turnSide)
 const side = h(
   'aside',
   { class: 'side', 'data-layer': true, 'aria-label': 'Side bar' },
@@ -531,7 +541,7 @@ const side = h(
 )
 side.addEventListener('pointerleave', () => side.classList.remove('peek'))
 layers.prepend(side)
-const edge = h('div', { class: 'peek-edge', onpointerenter: () => !state.side && state.full === 'no' && side.classList.add('peek') })
+const edge = h('div', { class: 'peek-edge', onpointerenter: () => side.hasAttribute('data-out') && state.full === 'no' && side.classList.add('peek') })
 chrome.append(edge)
 
 const findField = h('input', { class: 'find-text', 'aria-label': 'Find in page', placeholder: 'Find in page', spellcheck: false })
@@ -649,7 +659,7 @@ document.addEventListener('dragleave', (event) => {
 
 let shape = layout(state, 0, innerWidth, innerHeight)
 function render() {
-  const sideRoom = state.full === 'no' ? Math.round(sideAt * state.sideWidth) : 0
+  const sideRoom = state.full === 'no' && innerWidth >= NARROW ? Math.round(sideAt * state.sideWidth) : 0
   shape = layout(state, sideRoom, innerWidth, innerHeight)
   side.style.width = `${state.sideWidth}px`
   side.style.setProperty('--out', `${sideRoom - state.sideWidth}px`)
@@ -670,7 +680,8 @@ function render() {
   drawSheets(state.tabs)
   drawLabels(state.overview ? state.tabs : [])
   overviewGround.hidden = !state.overview
-  byId('stage').dataset.empty = String(state.tabs.length === 0)
+  noTabs.hidden = state.tabs.length > 0
+  place(noTabs, { x: sideRoom, y: 38, width: innerWidth - sideRoom, height: innerHeight - 38 })
   if (finding) {
     const rect = slotOf(finding.id).getBoundingClientRect()
     findBar.style.right = `${innerWidth - rect.right + 12}px`
@@ -717,12 +728,12 @@ if (info.check) {
     state: () => state,
     change,
     open,
-    openPlace,
     slotOf,
-    command: (name: string) => COMMANDS[name]!.run(),
+    command: (name) => COMMANDS[name]!.run(),
     closeLayer,
-    toWindow: host.toWindow,
-    stats: host.stats,
+    tip: showTip,
+    peek: (out) => side.classList.toggle('peek', out),
+    host,
   })
 } else if (info.first) {
   openPlace(SAMPLES[0]!)

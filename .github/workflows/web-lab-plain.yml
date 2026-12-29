@@ -1,0 +1,46 @@
+name: web-lab-plain
+
+on:
+  push:
+    branches: [web-lab-a]
+    paths:
+      - lab/ui/**
+      - lab/check/**
+      - lab/shells/plain/**
+      - .github/workflows/web-lab-plain.yml
+
+concurrency:
+  group: web-lab-plain
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, name: plain-linux }
+          - { runner: ubuntu-24.04, name: plain-wayland, wayland: 'true' }
+          - { runner: windows-latest, name: plain-windows }
+          - { runner: macos-latest, name: plain-macos }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - working-directory: lab
+        run: npm install --no-audit --no-fund
+      - working-directory: lab
+        run: npx tsc --noEmit
+      - working-directory: lab
+        run: node ui/build.mjs plain
+      - uses: ./lab/check
+        with:
+          name: ${{ matrix.name }}
+          command: node shells/plain/chrome.mjs
+          wayland: ${{ matrix.wayland || 'false' }}
