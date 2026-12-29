@@ -21,13 +21,13 @@ export interface Listed {
   shape: Shape
   hosts: readonly string[]
   frames: readonly (readonly [from: string, to: string])[]
+  sandbox?: string
+  allow?: string
 }
-interface Row extends Provider {
-  hosts: readonly string[]
-  frame: (url: URL) => string | null
+interface Row extends Listed {
+  frame?: (url: URL) => string | null
 }
 const ID = /^[\w-]{1,64}$/
-const NAME = /^[\w.-]{1,80}$/
 const parts = (url: URL): string[] => url.pathname.split('/').filter(Boolean)
 const id = (piece: string | undefined): string | null => (piece !== undefined && ID.test(piece) ? piece : null)
 const quoted = (url: URL): string => encodeURIComponent(url.toString())
@@ -42,6 +42,7 @@ const ROWS: readonly Row[] = [
     shape: 'video',
     sandbox: YOUTUBE,
     allow: PLAYER,
+    frames: [],
     frame: (url) => {
       const path = parts(url)
       const named = url.hostname.endsWith('youtu.be') ? path[0] : (url.searchParams.get('v') ?? undefined)
@@ -53,101 +54,51 @@ const ROWS: readonly Row[] = [
     },
   },
   {
-    id: 'vimeo',
-    name: 'Vimeo',
-    mark: 'play',
+    ...{ id: 'vimeo', name: 'Vimeo', mark: 'play', shape: 'video', sandbox: YOUTUBE, allow: PLAYER },
     hosts: ['vimeo.com', 'player.vimeo.com'],
-    shape: 'video',
-    sandbox: YOUTUBE,
-    allow: PLAYER,
-    frame: (url) => {
-      const path = parts(url)
-      const video = id(path[0] === 'video' ? path[1] : path[0])
-      return video === null || !/^\d+$/.test(video) ? null : `https://player.vimeo.com/video/${video}`
-    },
+    frames: [[String.raw`^/+(?:video/+)?(\d{1,64})(?:/|$)`, 'https://player.vimeo.com/video/$1']],
   },
   {
-    id: 'x',
-    name: 'X',
-    mark: 'open',
+    ...{ id: 'x', name: 'X', mark: 'open', shape: 520, sandbox: 'allow-scripts allow-same-origin allow-popups' },
     hosts: ['x.com', 'twitter.com', 'mobile.twitter.com'],
-    shape: 520,
-    sandbox: 'allow-scripts allow-same-origin allow-popups',
-    frame: (url) => {
-      const path = parts(url)
-      const post = path[1] === 'status' || path[1] === 'statuses' ? id(path[2]) : null
-      return post === null || !/^\d+$/.test(post) ? null : `https://platform.twitter.com/embed/Tweet.html?id=${post}`
-    },
+    frames: [
+      [String.raw`^/+[^/]+/+status(?:es)?/+(\d{1,64})(?:/|$)`, 'https://platform.twitter.com/embed/Tweet.html?id=$1'],
+    ],
   },
   {
-    id: 'spotify',
-    name: 'Spotify',
-    mark: 'play',
+    ...{ id: 'spotify', name: 'Spotify', mark: 'play', shape: 152, sandbox: YOUTUBE, allow: 'encrypted-media' },
     hosts: ['open.spotify.com', 'spotify.com'],
-    shape: 152,
-    sandbox: YOUTUBE,
-    allow: 'encrypted-media',
-    frame: (url) => {
-      const path = parts(url)
-      const from = path[0]?.startsWith('intl-') ? 1 : 0
-      const kind = path[from]
-      const thing = id(path[from + 1])
-      if (thing === null || kind === undefined) return null
-      if (!['track', 'album', 'playlist', 'episode', 'show', 'artist'].includes(kind)) return null
-      return `https://open.spotify.com/embed/${kind}/${thing}`
-    },
+    frames: [
+      [
+        String.raw`^/+(?:intl-[^/]*/+)?(track|album|playlist|episode|show|artist)/+([\w-]{1,64})(?:/|$)`,
+        'https://open.spotify.com/embed/$1/$2',
+      ],
+    ],
   },
   {
-    id: 'soundcloud',
-    name: 'SoundCloud',
-    mark: 'play',
+    ...{ id: 'soundcloud', name: 'SoundCloud', mark: 'play', shape: 166, sandbox: YOUTUBE },
     hosts: ['soundcloud.com'],
-    shape: 166,
-    sandbox: YOUTUBE,
-    frame: (url) => (parts(url).length < 2 ? null : `https://w.soundcloud.com/player/?url=${quoted(url)}`),
+    frames: [['^/+[^/]+/+[^/]', 'https://w.soundcloud.com/player/?url=$url']],
   },
   {
-    id: 'figma',
-    name: 'Figma',
-    mark: 'open',
+    ...{ id: 'figma', name: 'Figma', mark: 'open', shape: 'video', sandbox: YOUTUBE },
     hosts: ['figma.com'],
-    shape: 'video',
-    sandbox: YOUTUBE,
-    frame: (url) => {
-      const kind = parts(url)[0]
-      if (kind === undefined || !['file', 'design', 'proto', 'board', 'slides'].includes(kind)) {
-        return null
-      }
-      return `https://www.figma.com/embed?embed_host=orden&url=${quoted(url)}`
-    },
+    frames: [['^/+(?:file|design|proto|board|slides)(?:/|$)', 'https://www.figma.com/embed?embed_host=orden&url=$url']],
   },
   {
-    id: 'codepen',
-    name: 'CodePen',
-    mark: 'open',
+    ...{ id: 'codepen', name: 'CodePen', mark: 'open', shape: 400, sandbox: 'allow-scripts allow-same-origin' },
     hosts: ['codepen.io'],
-    shape: 400,
-    sandbox: 'allow-scripts allow-same-origin',
-    frame: (url) => {
-      const path = parts(url)
-      const who = path[0] !== undefined && NAME.test(path[0]) ? path[0] : null
-      const pen = path[1] === 'pen' || path[1] === 'details' ? id(path[2]) : null
-      return who === null || pen === null ? null : `https://codepen.io/${who}/embed/${pen}?default-tab=result`
-    },
+    frames: [
+      [
+        String.raw`^/+([\w.-]{1,80})/+(?:pen|details)/+([\w-]{1,64})(?:/|$)`,
+        'https://codepen.io/$1/embed/$2?default-tab=result',
+      ],
+    ],
   },
   {
-    id: 'loom',
-    name: 'Loom',
-    mark: 'play',
+    ...{ id: 'loom', name: 'Loom', mark: 'play', shape: 'video', sandbox: YOUTUBE, allow: PLAYER },
     hosts: ['loom.com'],
-    shape: 'video',
-    sandbox: YOUTUBE,
-    allow: PLAYER,
-    frame: (url) => {
-      const path = parts(url)
-      const video = id(path[0] === 'share' || path[0] === 'embed' ? path[1] : undefined)
-      return video === null ? null : `https://www.loom.com/embed/${video}`
-    },
+    frames: [[String.raw`^/+(?:share|embed)/+([\w-]{1,64})(?:/|$)`, 'https://www.loom.com/embed/$1']],
   },
   {
     id: 'maps',
@@ -156,6 +107,7 @@ const ROWS: readonly Row[] = [
     hosts: ['google.com', 'maps.google.com', 'goo.gl', 'maps.app.goo.gl'],
     shape: 'video',
     sandbox: YOUTUBE,
+    frames: [],
     frame: (url) => {
       if (url.hostname.endsWith('goo.gl')) return null
       const path = parts(url)
@@ -209,22 +161,11 @@ function listedFrame(row: Listed, url: URL): string | null {
   }
   return null
 }
-function listed(url: URL, host: string): WebEmbed | null {
-  for (const row of EMBEDDABLE) {
-    if (!row.hosts.includes(host)) continue
-    const frame = listedFrame(row, url)
-    if (frame === null) continue
-    return { provider: plainly(row), frame, href: url.toString() }
-  }
-  return null
-}
-const plainly = (row: Listed): Provider => ({
-  id: row.id,
-  name: row.name,
-  mark: row.mark,
-  shape: row.shape,
-  sandbox: LISTED,
+const providerOf = ({ id, name, mark, shape, sandbox = LISTED, allow }: Listed): Provider => ({
+  ...{ id, name, mark, shape, sandbox },
+  ...(allow === undefined ? {} : { allow }),
 })
+const EVERY: readonly Row[] = [...ROWS, ...EMBEDDABLE]
 export function webEmbed(address: string): WebEmbed | null {
   let url: URL
   try {
@@ -234,20 +175,11 @@ export function webEmbed(address: string): WebEmbed | null {
   }
   if (url.protocol !== 'https:') return null
   const host = hostOf(url)
-  for (const row of ROWS) {
+  for (const row of EVERY) {
     if (!row.hosts.includes(host)) continue
-    const frame = row.frame(url)
-    if (frame === null) return null
-    return { provider: named(row), frame, href: url.toString() }
+    const frame = row.frame ? row.frame(url) : listedFrame(row, url)
+    if (frame !== null) return { provider: providerOf(row), frame, href: url.toString() }
   }
-  return listed(url, host)
+  return null
 }
-const named = (row: Row): Provider => ({
-  id: row.id,
-  name: row.name,
-  mark: row.mark,
-  shape: row.shape,
-  sandbox: row.sandbox,
-  ...(row.allow === undefined ? {} : { allow: row.allow }),
-})
-export const providers = (): Provider[] => [...ROWS.map(named), ...EMBEDDABLE.map(plainly)]
+export const providers = (): Provider[] => EVERY.map(providerOf)
