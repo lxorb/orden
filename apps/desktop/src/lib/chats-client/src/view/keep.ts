@@ -32,7 +32,7 @@ async function filesBeside(
 ): Promise<Map<FileRef, string> | null> {
   const read: [FileRef, Blob][] = []
   for (const file of files) {
-    const blob = await store().files.of(chat, file.hash).blob()
+    const blob = await store().files.blob(chat, file.hash)
     if (!blob) return null
     read.push([file, blob])
   }

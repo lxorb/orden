@@ -4,7 +4,7 @@ import { giveOut } from '../../../downloads/src/api'
 import { isVideo } from './media'
 import { store } from './source.svelte'
 
-export const fileUrl = (chat: string, hash: string): string | null => store().files.of(chat, hash).url
+export const fileUrl = (chat: string, hash: string): string | null => store().files.url(chat, hash)
 export const largeOf = (chat: string, file: FileRef): LargePicture => ({
   name: file.name,
   film: isVideo(file),
@@ -24,7 +24,7 @@ export function saveFile(
   event?.preventDefault()
   const element = event?.currentTarget instanceof Element ? event.currentTarget : null
   const blob = async (): Promise<Blob> => {
-    const one = await store().files.of(chat, file.hash).blob()
+    const one = await store().files.blob(chat, file.hash)
     if (!one) throw new Error(`${file.name} did not come`)
     return one
   }

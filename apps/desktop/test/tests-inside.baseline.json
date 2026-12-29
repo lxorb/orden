@@ -268,7 +268,6 @@
   "apps/desktop/src/lib/chats-client/src/demo.effect.test.ts": 4,
   "apps/desktop/src/lib/chats-client/src/drafts.test.ts": 2,
   "apps/desktop/src/lib/chats-client/src/engine.test.ts": 5,
-  "apps/desktop/src/lib/chats-client/src/files.store.test.ts": 4,
   "apps/desktop/src/lib/chats-client/src/fold.test.ts": 2,
   "apps/desktop/src/lib/chats-client/src/held-files.store.test.ts": 2,
   "apps/desktop/src/lib/chats-client/src/hush.test.ts": 3,

@@ -42,7 +42,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
-test('a file whose fetch failed is asked again while its row draws it, and kept once it lands', async () => {
+test('a file whose fetch failed is asked again while its row draws it, and kept while one row takes the place of another', async () => {
   const ask = vi.fn<Ask>().mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('offline'))
   ask.mockResolvedValue(named('ok'))
   use(ask)
@@ -50,8 +50,9 @@ test('a file whose fetch failed is asked again while its row draws it, and kept 
   await wait(0)
   expect(view.shown()).toBeNull()
   await wait(30 * 60_000)
-  view.close()
   const again = row('h1')
+  view.close()
+  await wait(0)
   expect(again.shown()).toBe('blob:ok')
   expect(ask).toHaveBeenCalledTimes(3)
   again.close()
@@ -68,6 +69,50 @@ test('a file no row draws is not asked, until one draws it again', async () => {
   await wait(0)
   expect(again.shown()).toBe('blob:ok')
   again.close()
+})
+test('a file no row draws any more is let go and asked for again by the next row, but for one the browser may not have kept (lxorb/orden-issues#3244)', async () => {
+  const revoked = vi.spyOn(URL, 'revokeObjectURL')
+  const film = new File([new Uint8Array(3 * 1024 * 1024)], 'film')
+  const ask = vi.fn<Ask>((_chat, hash) => Promise.resolve(hash === 'h1' ? named('ok') : film))
+  use(ask)
+  const rows = [row('h1'), row('h1'), row('h2')]
+  await wait(0)
+  expect(rows.map((one) => one.shown())).toEqual(['blob:ok', 'blob:ok', 'blob:film'])
+  rows[0]?.close()
+  await wait(0)
+  expect(revoked).not.toHaveBeenCalled()
+  for (const one of rows.slice(1)) one.close()
+  await wait(0)
+  expect(revoked.mock.calls).toEqual([['blob:ok']])
+  const again = [row('h1'), row('h2')]
+  await wait(0)
+  expect(again.map((one) => one.shown())).toEqual(['blob:ok', 'blob:film'])
+  expect(ask.mock.calls.map(([, hash]) => hash)).toEqual(['h1', 'h2', 'h1'])
+  for (const one of again) one.close()
+})
+test('a file on its way is asked for once, however often its row comes and goes, and rests by its size when it lands (lxorb/orden-issues#3244)', async () => {
+  const land: Record<string, (blob: Blob) => void> = {}
+  const ask = vi.fn<Ask>((_chat, hash) => new Promise((done) => (land[hash] = done)))
+  use(ask)
+  const passed = async () => {
+    for (const hash of ['film', 'photo']) row(hash).close()
+    await wait(0)
+  }
+  for (let pass = 0; pass < 5; pass++) await passed()
+  expect(ask).toHaveBeenCalledTimes(2)
+  land.film?.(new File([new Uint8Array(3 * 1024 * 1024)], 'film'))
+  land.photo?.(named('photo'))
+  await wait(0)
+  await passed()
+  expect(ask.mock.calls.map(([, hash]) => hash)).toEqual(['film', 'photo', 'photo'])
+})
+test('a file only read holds nothing (lxorb/orden-issues#3244)', async () => {
+  const ask = vi.fn<Ask>().mockResolvedValue(named('ok'))
+  const files = use(ask)
+  for (let read = 1; read <= 2; read++) {
+    expect(await files.blob('c1', 'h1')).not.toBeNull()
+    expect(ask).toHaveBeenCalledTimes(read)
+  }
 })
 test('a file that never lands is asked with growing waits, then every five minutes while drawn', async () => {
   const ask = vi.fn<Ask>().mockResolvedValue(null)
@@ -127,6 +172,22 @@ test('signing out and back in as the same reader asks again: the last addresses 
   await wait(0)
   expect(view.shown()).toBe('blob:2')
   view.close()
+})
+test("a reader who just signed in keeps their own addresses, and the last one's are let go", async () => {
+  let me: Who = 'user:a'
+  const cache = () => new Promise(() => undefined)
+  const store = storeOn({ server: { fileOf: () => Promise.resolve(named(me)) }, me: () => me, cache } as never)
+  useStore(store)
+  const theirs = row('h1')
+  await wait(0)
+  me = 'user:b'
+  const mine = row('h1')
+  await wait(0)
+  expect([theirs.shown(), mine.shown()]).toEqual(['blob:user:a', 'blob:user:b'])
+  const revoked = vi.spyOn(URL, 'revokeObjectURL')
+  void store.start('user:b')
+  expect(revoked.mock.calls).toEqual([['blob:user:a']])
+  for (const one of [theirs, mine]) one.close()
 })
 test("a chat file saved on the desktop is handed out from the store's own bytes, keyed by its chat and hash (lxorb/orden-issues#2205)", async () => {
   const bytes = new Blob(['chat file'])

@@ -28,7 +28,7 @@ vi.mock('../../../workspace/src/api', () => ({
 vi.mock('./source.svelte', () => ({
   store: () => ({
     history: () => Promise.resolve([]),
-    files: { of: () => ({ blob }) },
+    files: { blob },
   }),
 }))
 const { busy } = await import('../../../ui-kit/src/api')

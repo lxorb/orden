@@ -71,7 +71,7 @@ test('a message never goes without its files: they wait with it, through a sign-
   const view = chats.open(CHAT)
   const refused = () => view.pending.map((one) => [one.body, one.refused])
   await vi.waitFor(() => expect(refused()).toContainEqual(['Look', 'large']), 5000)
-  expect(await chats.files.of(CHAT, ref.hash).blob()).not.toBeNull()
+  expect(await chats.files.blob(CHAT, ref.hash)).not.toBeNull()
   server.blobs = 200
   await chats.retry(CHAT, message)
   await vi.waitFor(() => expect(server.sent.at(-1)).toMatchObject({ message, files: [ref] }))
@@ -272,7 +272,7 @@ test('a voice message the page died with is a file of its draft at the next star
   const found = async (draft: string) => {
     const { chats, held } = await begun()
     const [file] = held(draft).files
-    return [held(draft).list.length, file && (await (await chats.files.of(CHAT, file.ref.hash).blob())?.text())]
+    return [held(draft).list.length, file && (await (await chats.files.blob(CHAT, file.ref.hash))?.text())]
   }
   await begun()
   const running = await speaking('d3')
