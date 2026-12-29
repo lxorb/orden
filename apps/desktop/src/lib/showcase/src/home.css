@@ -86,20 +86,10 @@ html:root[data-theme='light'] {
   gap: var(--space-3);
   margin-top: clamp(28px, 5.5svh, 52px);
 }
-.orden-button.is-brand,
-.orden-button.is-brand:hover:not(:disabled),
-.orden-button.is-brand:active:not(:disabled) {
+a.orden-button.is-brand.is-big {
   background: var(--brand);
   box-shadow: inset 0 0 0 1px var(--brand-edge);
   color: var(--brand-ink);
-}
-@media (hover: hover) {
-  .orden-button.is-brand:hover:not(:disabled) {
-    filter: brightness(1.05) saturate(1.1);
-  }
-}
-.orden-button.is-brand:active:not(:disabled) {
-  filter: brightness(0.96);
 }
 .orden-button.is-soft.is-big {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 26%, transparent);
@@ -224,9 +214,6 @@ html:root[data-theme='light'] {
   text-decoration-color: color-mix(in srgb, var(--text-strong) 35%, transparent);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.2em;
-}
-.text-link:hover {
-  text-decoration-color: currentColor;
 }
 .growing {
   width: min(760px, 100%);

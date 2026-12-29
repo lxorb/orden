@@ -20,9 +20,6 @@ body {
   color: var(--muted);
   border-bottom: 0;
 }
-#write footer a:hover {
-  color: var(--accent);
-}
 #write footer {
   display: flex;
   flex-wrap: wrap;

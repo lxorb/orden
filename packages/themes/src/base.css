@@ -238,14 +238,22 @@ button {
   font: inherit;
   text-align: start;
   text-underline-offset: 2px;
+  border-radius: var(--radius-sm);
+  outline-offset: 2px;
 }
 .orden-text:where(.is-link) {
   color: var(--accent);
 }
 @media (hover: hover) {
-  .orden-text:hover:not(:disabled) {
+  .orden-text:not(.is-quiet):hover:not(:disabled) {
     text-decoration: underline;
   }
+  .orden-text.is-quiet:hover:not(:disabled) {
+    color: var(--text-strong);
+  }
+}
+.orden-text:active:not(:disabled) {
+  opacity: 0.6;
 }
 .orden-picture {
   position: relative;
@@ -738,16 +746,6 @@ select option {
   transition:
     background var(--dur-instant) var(--ease-out),
     color var(--dur-instant) var(--ease-out);
-}
-@media (hover: hover) {
-  .orden-bar button:hover {
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
-}
-.orden-bar button:active {
-  background: var(--accent-press);
-  color: var(--accent-ink);
 }
 [data-fades] {
   --fade: 28px;
@@ -1512,6 +1510,16 @@ select option {
 .orden-row.is-danger {
   color: var(--danger);
 }
+@media (hover: hover) {
+  .orden-row.is-warning:hover:not(:disabled) {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+}
+.orden-row.is-warning:is(:focus, :active):not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
 [data-touch] .orden-action {
   min-height: var(--touch-row);
   font-size: var(--touch-text);
@@ -1616,6 +1624,9 @@ select option {
   height: 8px;
   color: var(--muted);
   stroke-width: 1.4;
+}
+.orden-tag:active {
+  background: color-mix(in srgb, var(--danger) 28%, transparent);
 }
 @media (hover: hover) {
   .orden-tag:hover {
@@ -1990,12 +2001,6 @@ select:focus-visible,
   stroke-width: 1.3;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-@media (hover: hover) {
-  .orden-segmented button:not(.on, :disabled):hover {
-    background: var(--surface-hover);
-    color: var(--text-strong);
-  }
 }
 .orden-segmented button.on {
   background: var(--segment-raised);

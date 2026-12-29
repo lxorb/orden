@@ -1,0 +1,97 @@
+@property --veil {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+.orden-press,
+.orden-over {
+  background-image: linear-gradient(var(--veil), var(--veil)) !important;
+  transition:
+    --veil var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.orden-shade {
+  transition:
+    filter var(--dur-fast) var(--ease-out),
+    scale var(--dur-fast) var(--ease-spring);
+}
+.orden-dot {
+  border-radius: 50%;
+  transition: scale var(--dur-fast) var(--ease-spring);
+}
+@layer reach {
+  .orden-reach {
+    --reach: 24px;
+    position: relative;
+  }
+  [data-touch] .orden-reach {
+    --reach: var(--touch-target);
+  }
+}
+.orden-reach::before {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(100%, var(--reach));
+  height: max(100%, var(--reach));
+  translate: -50% -50%;
+}
+@media (hover: hover) {
+  .orden-press:hover:not(:disabled, [aria-disabled='true']),
+  .orden-over:hover {
+    --veil: var(--surface-hover);
+  }
+  .orden-press:hover:not(
+      :disabled,
+      [aria-disabled='true'],
+      .on,
+      .is-on,
+      .active,
+      [aria-selected='true'],
+      [aria-checked='true'],
+      [aria-pressed='true']
+    ) {
+    color: var(--text-strong);
+  }
+  .orden-press.is-danger:hover:not(:disabled, [aria-disabled='true']) {
+    color: var(--danger);
+  }
+  .orden-press.is-bare:hover:not(:disabled) {
+    --veil: transparent;
+  }
+  .orden-press.is-close:hover:not(:disabled) {
+    --veil: var(--danger);
+    color: #fff;
+  }
+  .orden-raise:hover:not(:disabled, [aria-disabled='true']) {
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-sm);
+  }
+  .orden-shade:hover:not(:disabled, [aria-disabled='true']) {
+    filter: contrast(0.88) brightness(1.08);
+  }
+  .orden-dot:hover:not(:disabled, [aria-disabled='true']) {
+    scale: 1.12;
+  }
+  .orden-edge:hover:not([aria-disabled='true'])::after {
+    background: var(--accent);
+  }
+}
+.orden-press:active:not(:disabled, [aria-disabled='true']) {
+  --veil: var(--surface-press);
+}
+.orden-press.is-close:active:not(:disabled) {
+  --veil: color-mix(in srgb, var(--danger) 82%, black);
+}
+.orden-shade:active:not(:disabled, [aria-disabled='true']) {
+  filter: contrast(0.8);
+  scale: 0.95;
+}
+.orden-shade.is-still:active {
+  scale: 1;
+}
+.orden-dot:active:not(:disabled, [aria-disabled='true']) {
+  scale: 1.04;
+}

@@ -68,7 +68,7 @@ function said(root: HTMLElement, shown: Exclude<LinkShown, 'open'>): LinkShown {
   return shown
 }
 function copyButton(world: LinkWorld, value: () => string): HTMLButtonElement {
-  const button = made('button', 'link-button is-worded')
+  const button = made('button', 'orden-press link-button is-worded')
   button.type = 'button'
   dressCopy(button, 'Copy')
   button.addEventListener('click', () => {
@@ -111,7 +111,7 @@ function fieldRow(world: LinkWorld, field: ShownField): HTMLElement {
   } else if (field.kind === 'hidden') {
     value.textContent = MASK
     value.classList.add('link-hidden')
-    const show = made('button', 'link-button', 'Show')
+    const show = made('button', 'orden-press link-button', 'Show')
     show.type = 'button'
     show.addEventListener('click', () => {
       const hidden = value.classList.toggle('link-hidden')
