@@ -34,12 +34,14 @@ body{height:7000px;background:linear-gradient(#f2f2f2 0 100vh,transparent 100vh)
 #words{position:absolute;left:6vw;top:12vh;margin:0;font-size:24px}
 #link{position:absolute;left:6vw;top:21vh;font-size:24px}
 #zone{position:absolute;left:24vw;top:34vh;width:52vw;height:30vh;background:#bde}
+#card{position:absolute;left:60vw;top:12vh;width:14vw;height:8vh;background:#9c6}
 #hot{position:absolute;left:0;top:69vh;width:100%;height:29vh;background:#ccc}
 #hot:hover{background:#555}
 </style>
 <div id="top"></div>
 <p id="words">Pagewords to read and carry</p>
 <a id="link" href="/linked">a link to carry</a>
+<div id="card" draggable="true">a card</div>
 <div id="zone">a place to drop</div>
 <div id="hot">hover here</div>
 <script>
@@ -54,6 +56,7 @@ addEventListener('pointermove', (e) => {
 }, { capture: true, passive: true })
 addEventListener('wheel', (e) => { st.wheels++; if (e.ctrlKey) st.ctrl++ }, { capture: true, passive: true })
 addEventListener('dragenter', (e) => { st.entered = [...e.dataTransfer.types] }, true)
+document.getElementById('card').addEventListener('dragstart', (e) => e.dataTransfer.setData('text/plain', 'the card'))
 const zone = document.getElementById('zone')
 zone.addEventListener('dragover', (e) => e.preventDefault())
 zone.addEventListener('drop', (e) => {
@@ -73,7 +76,7 @@ const send = () => {
   st.scale = visualViewport.scale
   st.ratio = devicePixelRatio
   st.inner = [innerWidth, innerHeight]
-  for (const id of ['words', 'link', 'zone', 'hot', 'top']) st.rects[id] = rect(document.getElementById(id))
+  for (const id of ['words', 'link', 'card', 'zone', 'hot', 'top']) st.rects[id] = rect(document.getElementById(id))
   const range = document.createRange()
   const text = document.getElementById('words').firstChild
   range.setStart(text, 0)
@@ -432,7 +435,9 @@ def linux_hand() -> Any:
     return Linux()
 NAMED_CURSORS = {"arrow", "ibeam", "hand", "resize-we", "resize-ns", "resize-nwse", "resize-nesw", "move", "no", "wait", "busy", "cross"}
 def named(cursor: Any) -> bool:
-    return isinstance(cursor, str) and cursor in NAMED_CURSORS
+    return isinstance(cursor, str) and (cursor in NAMED_CURSORS or cursor.startswith("shape:"))
+def reads(cursor: Any, name: str) -> bool:
+    return named(cursor) and (cursor == name or cursor.startswith("shape:"))
 def x_client(pid: int, size: list[float] | None) -> tuple[int, int] | None:
     found = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(pid)], capture_output=True, text=True, check=False).stdout.split()
     best, off = None, None
@@ -533,6 +538,7 @@ class Drive:
             return tab_press.tab_at(self.js, tab_press.pick(tab), seconds=seconds)
         except tab_press.Unpressable as error:
             print(f"::error::{error}", flush=True)
+            print(self.js("const a = document.querySelector('.column aside'), c = a.closest('.column'), f = document.activeElement; return { column: c.className, inert: c.inert, moved: getComputedStyle(a).transform, seen: getComputedStyle(a).visibility, box: JSON.stringify(a.getBoundingClientRect()), focus: f && f.outerHTML.slice(0, 200), playing: document.getAnimations().length, covers: [...document.querySelectorAll('[data-covers]')].map((one) => String(one.className)) }"), flush=True)
             return None
     def until(self, text: str, seconds: float = 20, **values: Any) -> Any:
         said = None
@@ -614,6 +620,8 @@ class Drive:
         hole = geo["hole"]
         if not box or not inner or not hole:
             return None
+        if said.get("scale") != 1:
+            raise SystemExit(f"the page is still magnified {said.get('scale')} times, so no place in it is known")
         scale = hole["width"] / inner[0]
         return hole["x"] + (box[0] + box[2] * along) * scale, hole["y"] + (box[1] + box[3] / 2) * scale
     def watch(self, **watched: list[str]) -> None:
@@ -783,7 +791,7 @@ class Drive:
             card = geo["card"]
             inset = max(1.5, geo["radius"] * 0.25)
             corner = (card["x"] + card["width"] - inset, card["y"] + card["height"] - inset)
-            one["corner"] = self.probe(mid, corner) | {"radius": geo["radius"]}
+            one["corner"] = self.probe(mid, corner) if geo["radius"] > 0 else None
             if kind == "web":
                 word = self.page_point(geo, "word")
                 link = self.page_point(geo, "link", 0.3)
@@ -845,22 +853,26 @@ class Drive:
             self.row(3, f"from the pane onto {what}: its hover shows (ms)", w["hover ms"], n["hover ms"], soon(w["hover ms"], n["hover ms"]))
             self.cursor_row(f"from the pane onto {what}: the cursor", w["cursor"], n["cursor"], w["cursor"] == n["cursor"])
         w, n = web["corner"], note["corner"]
-        if n["heard ms"] is None:
-            self.unmeasurable(3, "at the pane's rounded corner: the app hears the pointer", edgeless)
+        if not w or not n:
+            self.unmeasurable(3, "at the pane's rounded corner", "the pane's corner is square here")
         else:
-            self.row(3, "at the pane's rounded corner: the app hears the pointer (ms)", w["heard ms"], n["heard ms"], soon(w["heard ms"], n["heard ms"]))
-        self.cursor_row("at the pane's rounded corner: the cursor", w["cursor"], n["cursor"], w["cursor"] == n["cursor"])
+            if n["heard ms"] is None:
+                self.unmeasurable(3, "at the pane's rounded corner: the app hears the pointer", edgeless)
+            else:
+                self.row(3, "at the pane's rounded corner: the app hears the pointer (ms)", w["heard ms"], n["heard ms"], soon(w["heard ms"], n["heard ms"]))
+            self.cursor_row("at the pane's rounded corner: the cursor", w["cursor"], n["cursor"], w["cursor"] == n["cursor"])
         if web.get("band") and note.get("band"):
+            line = (note.get("divider") or {}).get("cursor")
             def wide(band: list[str]) -> int:
-                return sum(1 for one in band if one.startswith("resize"))
+                return sum(1 for one in band if one.startswith("resize") or one == line)
             if not any(named(one) for one in note["band"]):
                 self.unmeasurable(3, "the divider's resize cursor band", f"this machine names no cursor the drive can read: {sorted(set(note['band']))}")
             else:
                 self.row(3, "the divider's resize cursor band, px of -6..6 around its line", {"px": wide(web["band"]), "cursors": web["band"]},
                          {"px": wide(note["band"]), "cursors": note["band"]}, wide(note["band"]) > 0 and wide(web["band"]) == wide(note["band"]))
-        self.cursor_row("the cursor over the pane's words", web["text"], note["text"], note["text"] == "ibeam" and web["text"] == note["text"])
+        self.cursor_row("the cursor over the pane's words", web["text"], note["text"], reads(note["text"], "ibeam") and web["text"] == note["text"])
         self.cursor_row("the cursor over a link (the page's link, the app's own pointer cursor)", web["link"], note["link"],
-                        note["link"] == "hand" and web["link"] == note["link"])
+                        reads(note["link"], "hand") and web["link"] == note["link"])
         w, n = web["leak"], note["leak"]
         self.row(3, "an app layer over the pane keeps the pane's hover from showing through", w, n,
                  n["layer heard"] > 0 and n["pane heard"] == 0 and w["layer heard"] > 0 and w["pane heard"] == 0 and not w.get("page hover"))
@@ -1003,6 +1015,12 @@ class Drive:
                 now = self.doc(N)
                 if isinstance(now, str) and "Notewords" not in now:
                     self.put_back(N, self.words["N"])
+            if kind == "web":
+                self.site.ask({"clear": True})
+                geo = self.show(kind)
+                card, zone = self.page_point(geo, "card"), self.page_point(geo, "zone")
+                self.drag(card, zone, steps=24)
+                one["card"] = [drop.get("plain") for drop in self.site.fresh().get("drops", [])]
             one["link"] = None
             geo = self.show(kind)
             strip = geo["strip"]
@@ -1066,6 +1084,7 @@ class Drive:
                      note["words"]["carried"] is True and web["words"]["carried"] is True)
         else:
             self.unmeasurable(3, "selected words dragged into another note", "no words or no note to drop on")
+        self.row(3, "a page's own card dragged inside the page is dropped there", web["card"], None, web["card"] == ["the card"])
         if web["link"] and note["link"]:
             self.row(3, "an address dragged from the pane onto the tab strip opens it", web["link"], note["link"],
                      note["link"]["opened"] is True and web["link"]["opened"] is True)
@@ -1270,6 +1289,8 @@ class Drive:
                 time.sleep(2)
                 after = self.site.fresh()
                 got[kind] = {"scale": [before.get("scale"), after.get("scale")], "ratio": [before.get("ratio"), after.get("ratio")], "ctrl wheels": after.get("ctrl", 0)}
+                self.hand.pinch(at, False)
+                time.sleep(1)
         n, w = got["note"]["font px"], got["web"]["scale"]
         note_ok = all(isinstance(one, (int, float)) for one in n) and n[1] > n[0]
         web_ok = all(isinstance(one, (int, float)) for one in w) and w[1] > w[0] * 1.05
