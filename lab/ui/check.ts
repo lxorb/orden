@@ -102,7 +102,8 @@ export async function check(info: Info, app: App) {
       if (!on) {
         app.closeLayer()
         app.peek(false)
-        document.querySelectorAll('.notice, .tip').forEach((one) => one.remove())
+        document.querySelectorAll<HTMLElement>('.notice button').forEach((one) => one.click())
+        document.querySelector('.tip')?.remove()
         return null
       }
       LAYERS[name!]!()

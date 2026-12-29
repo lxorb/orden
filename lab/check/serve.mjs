@@ -36,6 +36,6 @@ export async function serve(root, wanted = 0, other = () => false) {
     })
     createReadStream(path, { start, end }).pipe(response)
   })
-  await new Promise((ready) => server.listen(wanted, ready))
+  await new Promise((ready) => server.listen(wanted, '127.0.0.1', ready))
   return { port: server.address().port, close: () => server.close() }
 }
