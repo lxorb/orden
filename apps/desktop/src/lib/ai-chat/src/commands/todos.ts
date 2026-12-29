@@ -1,4 +1,4 @@
-import { present, type Thread } from '../../../ai-providers/src/api'
+import type { Thread } from '../../../ai-providers/src/api'
 import type { Panel } from './types'
 
 const PLAN = [
@@ -10,7 +10,6 @@ const PLAN = [
 ].join(' ')
 export const planPrompt = (wishes: string): string => [PLAN, wishes.trim()].filter(Boolean).join('\n\n')
 export interface Listed {
-  filter?: string
   total: number
   tasks: {
     at: string
@@ -23,8 +22,8 @@ export interface Listed {
     occurrence?: string
   }[]
 }
-export async function showTasks(panel: Panel, thread: Thread, args: string): Promise<void> {
+export async function showTasks(panel: Panel, thread: Thread): Promise<void> {
   const { listed } = await import('../../../tasks-model/src/api')
-  const answer: Listed = { ...present({ filter: args.trim() }), ...(await listed()) }
+  const answer: Listed = await listed()
   panel.line(thread, JSON.stringify(answer), 'tasks')
 }

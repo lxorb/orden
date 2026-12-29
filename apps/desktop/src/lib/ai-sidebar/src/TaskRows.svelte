@@ -10,7 +10,7 @@
     try {
       const value: unknown = JSON.parse(text)
       if (typeof value !== 'object' || value === null || !('tasks' in value)) return null
-      const { tasks, total, filter } = value as Record<string, unknown>
+      const { tasks, total } = value as Record<string, unknown>
       if (!Array.isArray(tasks)) return null
       const rows = tasks
         .filter(
@@ -21,11 +21,7 @@
             typeof (one as Task).text === 'string',
         )
         .map((one) => (one.repeat && one.due ? { occurrence: one.due, ...one } : one))
-      return {
-        tasks: rows,
-        total: typeof total === 'number' ? total : rows.length,
-        ...(typeof filter === 'string' ? { filter } : {}),
-      }
+      return { tasks: rows, total: typeof total === 'number' ? total : rows.length }
     } catch {
       return null
     }
@@ -50,9 +46,6 @@
 
 {#if listed}
   <div class="tasks" in:fly={rise()}>
-    {#if listed.filter}
-      <code class="filter">{listed.filter}</code>
-    {/if}
     {#each listed.tasks as one, at (at)}
       <div class="task" class:done={isDone(one)}>
         <button
@@ -82,15 +75,6 @@
     flex-direction: column;
     gap: 2px;
     font-size: var(--text-sm);
-  }
-  .filter {
-    align-self: flex-start;
-    margin-bottom: var(--space-1);
-    padding: 1px var(--space-2);
-    border-radius: var(--radius-sm);
-    background: var(--ink-wash);
-    color: var(--muted-strong);
-    font-family: var(--font-mono);
   }
   .task {
     display: flex;

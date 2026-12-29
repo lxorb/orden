@@ -143,7 +143,7 @@ const ROWS: readonly Row[] = [
   row('summarize [note]', [], 'Summarize', asking(summarizePrompt, { mode: 'auto' })),
   row('review [note|changes]', ['code-review'], 'Review', asking(reviewPrompt, { mode: 'auto' })),
   row('diff', ['changes'], 'What it changed', async ({ thread }) => (await reviewing()).listChanges(thread)),
-  row('tasks [filter|words]', [], 'To-dos', inThread(showTasks)),
+  row('tasks', [], 'To-dos', inThread(showTasks)),
   row('today [wishes]', ['plan-day'], 'Plan my day', asking(planPrompt, { mode: 'auto' })),
   row('catchup [chat]', [], 'What I missed in chats', inThread(catchup)),
   row('reply [wishes]', [], 'A reply for this chat', inThread(reply)),
