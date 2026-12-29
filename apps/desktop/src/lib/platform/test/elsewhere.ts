@@ -164,7 +164,6 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'extensions_named',
     'extensions_page',
     'extensions_set',
-    'file_identity',
     'file_stamp',
     'file_there',
     'font_families',

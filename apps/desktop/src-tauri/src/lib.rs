@@ -119,7 +119,6 @@ macro_rules! commands {
             orden_notes::space_watch::working_watch,
             orden_notes::space_watch::working_unwatch,
             orden_notes::space_watch::working_scan,
-            orden_notes::space_watch::file_identity,
             orden_notes::space_watch::root_there,
             orden_notes::space_watch::root_identity,
             $($desktop)*
@@ -966,7 +965,7 @@ mod space_locks {
         "space_scan",
         "working_scan",
     ];
-    const READ_A_SPACE: [&str; 27] = [
+    const READ_A_SPACE: [&str; 26] = [
         "held_at",
         "read_asset",
         "same_pdf",
@@ -985,7 +984,6 @@ mod space_locks {
         "working_unwatch",
         "root_there",
         "root_identity",
-        "file_identity",
         "spaces_root",
         "list_spaces",
         "read_tree",

@@ -400,7 +400,6 @@ export interface Commands {
   extensions_remove: { args: { id: string }; gives: undefined }
   extensions_set: { args: { id: string; enabled?: boolean | null | undefined; pinned?: boolean | null | undefined }; gives: undefined }
   extensions_update: { args: {  }; gives: number }
-  file_identity: { args: { path: string }; gives: string | null }
   file_stamp: { args: { path: string }; gives: NotesStamp | null }
   file_there: { args: { path: string }; gives: boolean }
   font_families: { args: {  }; gives: FontsFamily[] }

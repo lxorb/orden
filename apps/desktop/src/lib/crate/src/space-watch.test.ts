@@ -7,9 +7,8 @@ interface Heard {
 interface Bridge {
   sent: unknown[]
   commands: { command: string; args: unknown }[]
-  answer: unknown
 }
-const bridge = vi.hoisted((): Bridge => ({ sent: [], commands: [], answer: null }))
+const bridge = vi.hoisted((): Bridge => ({ sent: [], commands: [] }))
 vi.mock('./native', () => ({
   Channel: class {
     onmessage: (message: unknown) => void = () => undefined
@@ -18,14 +17,13 @@ vi.mock('./native', () => ({
     bridge.commands.push({ command, args })
     const channel = args?.listing ?? args?.news
     for (const one of bridge.sent) channel?.onmessage(one)
-    return Promise.resolve(bridge.answer)
+    return Promise.resolve(null)
   },
 }))
-const { fileIdentity, scanSpace, watchSpaces } = await import('./space-watch')
+const { scanSpace, watchSpaces } = await import('./space-watch')
 beforeEach(() => {
   bridge.sent = []
   bridge.commands = []
-  bridge.answer = null
 })
 const listed = { path: '/s/Plan.md', dir: false, size: 5, mtime: 1_700_000_000_000, id: '2a:1f' }
 test('what the watcher says is handed on', async () => {
@@ -46,11 +44,4 @@ describe('a listing', () => {
     expect(await scanSpace('/s')).toEqual([listed, second])
     expect(bridge.commands.map((one) => one.command)).toEqual(['space_scan'])
   })
-})
-test('an identity is text, or nothing where nothing is', async () => {
-  bridge.answer = '2a:1f'
-  expect(await fileIdentity('/s/Plan.md')).toBe('2a:1f')
-  bridge.answer = null
-  expect(await fileIdentity('/s/Gone.md')).toBeNull()
-  expect(bridge.commands.at(-1)).toEqual({ command: 'file_identity', args: { path: '/s/Gone.md' } })
 })

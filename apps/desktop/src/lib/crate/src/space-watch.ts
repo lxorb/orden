@@ -38,7 +38,6 @@ export function unwatchWorking(root: string): Promise<void> {
   return invoke('working_unwatch', { root })
 }
 export const scanWorking = (root: string): Promise<Listed[]> => scanned('working_scan', root)
-export const fileIdentity = (path: string): Promise<string | null> => invoke('file_identity', { path })
 export function landedElsewhere(changes: readonly SpaceChange[]): Map<string, string> {
   const landed = new Map<string, string>()
   for (const one of changes) {

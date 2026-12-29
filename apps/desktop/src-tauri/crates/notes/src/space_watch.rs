@@ -23,7 +23,7 @@ use tauri::{AppHandle, Manager};
 use crate::aside::restored_in;
 use crate::tree::MAX_ENTRIES;
 use known::Seen;
-use orden_base::paths::{a_space, cannot, folded, in_spaces, openable, same_path, spaces_dir};
+use orden_base::paths::{a_space, cannot, folded, openable, same_path, spaces_dir};
 use orden_base::pours;
 use walk::Walked;
 use watching::{armed, Root, Said, Sink, Watch};
@@ -221,10 +221,6 @@ pub fn root_there(app: AppHandle, path: String) -> Result<bool, String> {
 #[tauri::command(async)]
 pub fn root_identity(app: AppHandle, path: String) -> Result<Option<String>, String> {
     Ok(identity::root_identity(&openable(&app, &path)?))
-}
-#[tauri::command(async)]
-pub fn file_identity(app: AppHandle, path: String) -> Result<Option<String>, String> {
-    Ok(identity::identity(&in_spaces(&app, &path)?))
 }
 #[cfg(test)]
 mod tests {
