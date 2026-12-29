@@ -1,5 +1,6 @@
 from __future__ import annotations
 import argparse
+import http.server
 import json
 import os
 import pathlib
@@ -10,7 +11,7 @@ import sys
 import threading
 import time
 from fresh_app import emptied, ended, fresh, reports_of
-from native_app import Driven, quit_as_a_person, run, stacks, waited
+from native_app import Driven, Hand, box, middle, quit_as_a_person, run, stacks, to_screen, waited
 ASKED = ["nl-NL"]
 WITHIN = 10
 SAID = "lifecycle: asked to end by the system, quitting"
@@ -165,6 +166,29 @@ def opened_late(it: Drive) -> list[str]:
         return [f"{how}: ended with {code} after {took:.2f} s, waiting for the window it did not know"]
     print(f"{how}: ended with 0 after {took:.2f} s", flush=True)
     return []
+def tab_opened(it: Drive) -> list[str]:
+    how = "a quit after a page opened a tab"
+    it.start()
+    heard: list[str] = []
+    def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
+        heard.append(asked.path)
+        return 200, {}, b"<!doctype html><title>a button</title><button onclick='window.open(\"/next\")' style='position:fixed;inset:0'>next</button>"
+    tab = it.app.opened(it.app.site(answer).url)
+    at, hand = to_screen(it.app)(*middle(box(it.app, tab))), Hand()
+    def followed() -> bool | None:
+        hand.click(*at)
+        return waited(lambda: "/next" in heard or None, 2)
+    if not waited(followed, 30):
+        ended(it.app.process)
+        return [f"{how}: a click on its button opened nothing, only {heard} was asked for"]
+    at_end = time.monotonic()
+    it.app.process.send_signal(signal.SIGTERM)
+    code = it.end()
+    took = time.monotonic() - at_end
+    if code != 0 or took > WITHIN - 2:
+        return [f"{how}: ended with {code} after {took:.2f} s"]
+    print(f"{how}: ended with 0 after {took:.2f} s", flush=True)
+    return []
 def restart_cut(it: Drive) -> list[str]:
     how = "a restart whose page hangs"
     pid = it.start()
@@ -210,6 +234,6 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     if sys.platform != "win32":
         app.wrong += killed(it)
     if sys.platform.startswith("linux"):
-        app.wrong += scoped(it) + hung(it) + opened_late(it) + restart_cut(it) + again(it)
+        app.wrong += scoped(it) + hung(it) + opened_late(it) + tab_opened(it) + restart_cut(it) + again(it)
 if __name__ == "__main__":
     run(walk)

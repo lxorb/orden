@@ -17,7 +17,7 @@ use std::sync::{Arc, OnceLock};
 
 use cef::*;
 
-use crate::cef_impl::lent::Lent;
+use crate::cef_impl::lent::{Lent, given_back};
 
 pub(crate) enum Unhosted {
   Made(Browser),
@@ -27,11 +27,43 @@ pub(crate) enum Unhosted {
 pub(crate) type Heard = dyn Fn(Unhosted) + Send + Sync;
 
 wrap_life_span_handler! {
-  struct UnhostedLifeSpanHandler {
+  pub(super) struct UnhostedLifeSpanHandler {
     heard: Arc<Heard>,
   }
 
   impl LifeSpanHandler {
+    fn on_before_popup(
+      &self,
+      _browser: Option<&mut Browser>,
+      _frame: Option<&mut Frame>,
+      _popup_id: std::os::raw::c_int,
+      _target_url: Option<&CefString>,
+      _target_frame_name: Option<&CefString>,
+      _target_disposition: WindowOpenDisposition,
+      _user_gesture: std::os::raw::c_int,
+      _popup_features: Option<&PopupFeatures>,
+      _window_info: Option<&mut WindowInfo>,
+      client: Option<&mut Option<Client>>,
+      _settings: Option<&mut BrowserSettings>,
+      extra_info: Option<&mut Option<DictionaryValue>>,
+      _no_javascript_access: Option<&mut i32>,
+    ) -> std::os::raw::c_int {
+      given_back(client, extra_info);
+      0
+    }
+
+    fn on_before_dev_tools_popup(
+      &self,
+      _browser: Option<&mut Browser>,
+      _window_info: Option<&mut WindowInfo>,
+      client: Option<&mut Option<Client>>,
+      _settings: Option<&mut BrowserSettings>,
+      extra_info: Option<&mut Option<DictionaryValue>>,
+      _use_default_window: Option<&mut std::os::raw::c_int>,
+    ) {
+      given_back(client, extra_info);
+    }
+
     fn on_after_created(&self, browser: Option<&mut Browser>) {
       let Some(browser) = browser else {
         return;
@@ -267,4 +299,3 @@ pub(crate) fn carry(request_context: &RequestContext) {
     windowed(&mut client, "about:blank", request_context);
   }
 }
-

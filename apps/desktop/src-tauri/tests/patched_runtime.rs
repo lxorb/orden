@@ -175,6 +175,28 @@ fn body<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
     source.split(start).nth(1).unwrap_or_default().split(end).next().unwrap_or_default()
 }
 #[test]
+fn every_callback_asked_about_a_new_window_first_gives_back_what_it_is_lent() {
+    let app = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut sources = Vec::new();
+    for folder in ["src", "crates", "linux/tauri-runtime-cef/src"] {
+        rust_under(&app.join(folder), &mut sources);
+    }
+    let mut handlers = 0;
+    for path in &sources {
+        let source = read(path);
+        for handler in source.split("impl LifeSpanHandler {").skip(1) {
+            handlers += 1;
+            for asked in ["fn on_before_popup(", "fn on_before_dev_tools_popup("] {
+                let answer = body(handler, asked, "fn ").split_once('{').unwrap_or_default().1;
+                let first = answer.trim_start().trim_start_matches("let client = ");
+                let given_back = first.starts_with("given_back(client, extra_info);");
+                assert!(given_back, "{asked} in {} keeps what it is lent", path.display());
+            }
+        }
+    }
+    assert_eq!(handlers, 3);
+}
+#[test]
 fn every_browser_is_heard_and_closed_and_its_client_back_before_the_runtime_exits() {
     let unhosted = read(&root().join("src/cef_impl/client/unhosted.rs"));
     let made = body(&unhosted, "fn on_after_created(", "\n    }\n");

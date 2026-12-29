@@ -11,6 +11,7 @@ use tauri_runtime::{
 };
 
 use crate::{
+  cef_impl::lent::given_back,
   macros::wrap_with_args,
   runtime::{CefRuntime, Message, NewWindowOpener, RuntimeContext},
 };
@@ -21,7 +22,55 @@ pub(super) type PopupClientFactory =
 #[cfg(test)]
 mod tests {
   use super::*;
+  use std::ptr::null_mut;
   use tauri_runtime::webview::NewWindowFeatures;
+
+  wrap_client! {
+    struct AnyClient {}
+
+    impl Client {}
+  }
+
+  #[test]
+  fn a_client_lent_to_a_callback_is_held_by_it_no_longer_than_the_call() {
+    let client = AnyClient::new();
+    let handler = crate::cef_impl::client::unhosted::UnhostedLifeSpanHandler::new(Arc::new(|_| {}));
+    let raw = handler.get_raw();
+    let (mut lent, mut extra) = (ImplClient::get_raw(&client), null_mut());
+    unsafe {
+      client.add_ref();
+      (*raw).on_before_popup.expect("it is answered")(
+        raw,
+        null_mut(),
+        null_mut(),
+        1,
+        std::ptr::null(),
+        std::ptr::null(),
+        sys::cef_window_open_disposition_t::CEF_WOD_NEW_POPUP,
+        0,
+        std::ptr::null(),
+        null_mut(),
+        &mut lent,
+        null_mut(),
+        &mut extra,
+        null_mut(),
+      );
+    }
+    assert!(client.has_one_ref() && lent == ImplClient::get_raw(&client));
+    unsafe {
+      client.add_ref();
+      (*raw).on_before_dev_tools_popup.expect("it is answered")(
+        raw,
+        null_mut(),
+        null_mut(),
+        &mut lent,
+        null_mut(),
+        &mut extra,
+        null_mut(),
+      );
+    }
+    assert!(client.has_one_ref() && lent == ImplClient::get_raw(&client));
+  }
 
   #[test]
   fn popup_source_observation_is_available_without_dispatch_and_redacted_from_debug() {
@@ -86,9 +135,10 @@ wrap_with_args! {
       window_info: Option<&mut WindowInfo>,
       client: Option<&mut Option<Client>>,
       _settings: Option<&mut BrowserSettings>,
-      _extra_info: Option<&mut Option<DictionaryValue>>,
+      extra_info: Option<&mut Option<DictionaryValue>>,
       _no_javascript_access: Option<&mut i32>,
     ) -> std::os::raw::c_int {
+      let client = given_back(client, extra_info);
       if let Some(window_info) = window_info {
         window_info.windowless_rendering_enabled = 0;
         window_info.shared_texture_enabled = 0;
@@ -136,6 +186,18 @@ wrap_with_args! {
         }
         tauri_runtime::webview::NewWindowResponse::Deny => 1,
       }
+    }
+
+    fn on_before_dev_tools_popup(
+      &self,
+      _browser: Option<&mut Browser>,
+      _window_info: Option<&mut WindowInfo>,
+      client: Option<&mut Option<Client>>,
+      _settings: Option<&mut BrowserSettings>,
+      extra_info: Option<&mut Option<DictionaryValue>>,
+      _use_default_window: Option<&mut std::os::raw::c_int>,
+    ) {
+      given_back(client, extra_info);
     }
 
     fn on_before_popup_aborted(&self, browser: Option<&mut Browser>, popup_id: std::os::raw::c_int) {

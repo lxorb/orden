@@ -3,6 +3,8 @@ use std::sync::{
   atomic::{AtomicUsize, Ordering},
 };
 
+use cef::{Client, DictionaryValue};
+
 static OUT: AtomicUsize = AtomicUsize::new(0);
 static ALL_BACK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
@@ -23,6 +25,23 @@ impl Drop for Lent {
       all_back();
     }
   }
+}
+
+/// The first thing every callback does that is asked about a new window, whatever it answers.
+/// The client and the extra info it may exchange come with a reference of their own. `cef`
+/// hands that back with whatever is still there, but the engine takes back only what is new,
+/// so what stays is let go of here: the engine keeps its own.
+pub fn given_back<'a>(
+  client: Option<&'a mut Option<Client>>,
+  extra_info: Option<&mut Option<DictionaryValue>>,
+) -> Option<&'a mut Option<Client>> {
+  if let Some(extra_info) = extra_info {
+    *extra_info = None;
+  }
+  client.map(|client| {
+    *client = None;
+    client
+  })
 }
 
 pub(crate) fn on_all_back(told: impl Fn() + Send + Sync + 'static) {

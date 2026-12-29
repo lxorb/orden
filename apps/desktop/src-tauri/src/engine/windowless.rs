@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use cef::*;
 use serde_json::{json, Value};
 use tauri::AppHandle;
+use tauri_runtime_cef::given_back;
 
 use super::devtools::{answer, asking};
 use orden_agent_web::cdp;
@@ -535,9 +536,10 @@ wrap_life_span_handler! {
             window_info: Option<&mut WindowInfo>,
             client: Option<&mut Option<Client>>,
             settings: Option<&mut BrowserSettings>,
-            _extra_info: Option<&mut Option<DictionaryValue>>,
+            extra_info: Option<&mut Option<DictionaryValue>>,
             _no_javascript_access: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
+            let client = given_back(client, extra_info);
             let url = text(target_url);
             let owner = &self.page.owner;
             if let Err(why) = tabs::may_open(owner, &url) {
@@ -560,6 +562,17 @@ wrap_life_span_handler! {
             *settings = browser_settings();
             *client = Some(Agent::new(Arc::new(popup)));
             0
+        }
+        fn on_before_dev_tools_popup(
+            &self,
+            _browser: Option<&mut Browser>,
+            _window_info: Option<&mut WindowInfo>,
+            client: Option<&mut Option<Client>>,
+            _settings: Option<&mut BrowserSettings>,
+            extra_info: Option<&mut Option<DictionaryValue>>,
+            _use_default_window: Option<&mut ::std::os::raw::c_int>,
+        ) {
+            given_back(client, extra_info);
         }
         fn on_after_created(&self, browser: Option<&mut Browser>) {
             if let Some(browser) = browser {
