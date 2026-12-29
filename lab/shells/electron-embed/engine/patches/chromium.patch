@@ -342,6 +342,54 @@ index d1482d5ccf..238feab2be 100644
    virtual void WheelEventAck(const blink::WebMouseWheelEvent& event,
                               blink::mojom::InputEventResultState ack_result);
  
+diff --git a/components/surface_embed/browser/surface_embed_host.cc b/components/surface_embed/browser/surface_embed_host.cc
+index 7be39297fb..26a4a6c0ec 100644
+--- a/components/surface_embed/browser/surface_embed_host.cc
++++ b/components/surface_embed/browser/surface_embed_host.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "components/surface_embed/browser/surface_embed_host.h"
+ 
++#include "base/auto_reset.h"
++
+ #include <algorithm>
+ #include <optional>
+ 
+@@ -201,8 +203,9 @@ void SurfaceEmbedHost::OnEmbedElementFocused(
+   }
+ 
+   if (!focused) {
+-    // TODO(crbug.com/508638062): the <embed> element in the parent frame lost
+-    // focus. Should we remove the page focus from the embedded page?
++    if (focus_type != blink::mojom::FocusType::kPage && GetConnector()) {
++      GetConnector()->FocusParent();
++    }
+     return;
+   }
+ 
+@@ -224,6 +227,8 @@ void SurfaceEmbedHost::OnEmbedElementFocused(
+     return;
+   }
+ 
++  // The element has the focus already, so the child must not ask for it.
++  base::AutoReset<bool> asked(&pending_request_focus_on_embed_element_, true);
+   if (focus_type == blink::mojom::FocusType::kForward) {
+     child_contents_->FocusThroughTabTraversal(/*reverse=*/false);
+   } else if (focus_type == blink::mojom::FocusType::kBackward) {
+diff --git a/components/surface_embed/renderer/surface_embed_web_plugin.cc b/components/surface_embed/renderer/surface_embed_web_plugin.cc
+index a02a673b57..44bdc6c007 100644
+--- a/components/surface_embed/renderer/surface_embed_web_plugin.cc
++++ b/components/surface_embed/renderer/surface_embed_web_plugin.cc
+@@ -346,8 +346,7 @@ void SurfaceEmbedWebPlugin::SynchronizeVisualProperties(
+   pending_visual_properties.root_widget_viewport_segments.assign(
+       viewport_segments.begin(), viewport_segments.end());
+   pending_visual_properties.rect_in_local_root = last_window_rect_;
+-  pending_visual_properties.local_frame_size =
+-      gfx::Size(last_window_rect_.width(), last_window_rect_.height());
++  pending_visual_properties.local_frame_size = container_->LocalSize();
+   pending_visual_properties.compositor_viewport = last_clip_rect_;
+   pending_visual_properties.compositing_scale_factor = 1.0f;
+   pending_visual_properties.cursor_accessibility_scale_factor = 1.0f;
 diff --git a/content/browser/renderer_host/cross_process_frame_connector.cc b/content/browser/renderer_host/cross_process_frame_connector.cc
 index 8161b333e5..e7bca66c01 100644
 --- a/content/browser/renderer_host/cross_process_frame_connector.cc
@@ -413,7 +461,7 @@ index fb798de891..03c4ac7663 100644
    bool ShouldInitiateStylusWriting() override;
    void OnStartStylusWriting() override;
 diff --git a/content/browser/surface_embed/surface_embed_connector_impl.cc b/content/browser/surface_embed/surface_embed_connector_impl.cc
-index eb1e7c324c..040ed587dd 100644
+index eb1e7c324c..f4753847c3 100644
 --- a/content/browser/surface_embed/surface_embed_connector_impl.cc
 +++ b/content/browser/surface_embed/surface_embed_connector_impl.cc
 @@ -104,7 +104,8 @@ class SurfaceEmbedConnectorImpl::ParentWCObserver : public WebContentsObserver {
@@ -455,7 +503,21 @@ index eb1e7c324c..040ed587dd 100644
    CHECK_EQ(WebContents::FromRenderFrameHost(embedder_rfh), parent_web_contents);
    wc_observer_ = std::make_unique<WCObserver>(this, child_web_contents);
    parent_wc_observer_ =
-@@ -443,6 +447,15 @@ SurfaceEmbedConnectorImpl::GetRootRenderWidgetHostView() {
+@@ -307,6 +311,13 @@ FrameTree* SurfaceEmbedConnectorImpl::GetFocusFrameTreeIfContainsFocus() {
+   return GetRootWebContents(parent_web_contents())->GetFocusedFrameTree();
+ }
+ 
++void SurfaceEmbedConnectorImpl::FocusParent() {
++  if (parent_web_contents_ &&
++      ContainsOrIsFocusedWebContents(child_web_contents())) {
++    parent_web_contents()->SetAsFocusedWebContentsIfNecessary();
++  }
++}
++
+ void SurfaceEmbedConnectorImpl::SetFocusedFrameTree(
+     FrameTree* frame_tree_to_focus) {
+   if (!parent_web_contents_) {
+@@ -443,6 +454,15 @@ SurfaceEmbedConnectorImpl::GetRootRenderWidgetHostView() {
        GetRootWebContents(parent_web_contents())->GetRenderWidgetHostView());
  }
  
@@ -471,7 +533,7 @@ index eb1e7c324c..040ed587dd 100644
  bool SurfaceEmbedConnectorImpl::EvictIfInBackForwardCache(uint64_t reason) {
    RenderFrameHostImpl* child_rfh = current_child_frame_host();
    return child_rfh &&
-@@ -609,6 +622,15 @@ bool SurfaceEmbedConnectorImpl::IsDisplayLockedForTesting() {
+@@ -609,6 +629,15 @@ bool SurfaceEmbedConnectorImpl::IsDisplayLockedForTesting() {
    return IsDisplayLocked();
  }
  
@@ -488,10 +550,18 @@ index eb1e7c324c..040ed587dd 100644
                                                   const gfx::Size& max_size) {}
  
 diff --git a/content/browser/surface_embed/surface_embed_connector_impl.h b/content/browser/surface_embed/surface_embed_connector_impl.h
-index 6b337e5a9b..eb179d2101 100644
+index 6b337e5a9b..81d583165e 100644
 --- a/content/browser/surface_embed/surface_embed_connector_impl.h
 +++ b/content/browser/surface_embed/surface_embed_connector_impl.h
-@@ -86,6 +86,8 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
+@@ -75,6 +75,7 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
+ 
+   // SurfaceEmbedConnector:
+   SurfaceEmbedConnector::Delegate* GetDelegate() override;
++  void FocusParent() override;
+   void OnSynchronizeVisualProperties(
+       const blink::FrameVisualProperties& visual_properties) override;
+   void UpdateRenderThrottlingStatus(bool is_throttled,
+@@ -86,6 +87,8 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
    bool IsThrottledForTesting() override;
    bool IsSubtreeThrottledForTesting() override;
    bool IsDisplayLockedForTesting() override;
@@ -500,7 +570,7 @@ index 6b337e5a9b..eb179d2101 100644
    void SetParentAccessibilityInfo(ui::AXNodeID ax_node_id,
                                    const ui::AXTreeID& ax_tree_id) override;
    ui::AXTreeID GetParentAXTreeID() const override;
-@@ -97,6 +99,7 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
+@@ -97,6 +100,7 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
                 bool allow_paint_holding) override;
    RenderWidgetHostViewBase* GetParentRenderWidgetHostView() override;
    RenderWidgetHostViewBase* GetRootRenderWidgetHostView() override;
@@ -508,7 +578,7 @@ index 6b337e5a9b..eb179d2101 100644
    bool EvictIfInBackForwardCache(uint64_t reason) override;
    void RenderProcessGone() override;
    void FirstSurfaceActivation(const viz::SurfaceInfo& surface_info) override;
-@@ -193,7 +196,8 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
+@@ -193,7 +197,8 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
    SurfaceEmbedConnectorImpl(WebContents* child_web_contents,
                              WebContents* parent_web_contents,
                              RenderFrameHost* embedder_rfh,
@@ -518,7 +588,7 @@ index 6b337e5a9b..eb179d2101 100644
  
    static WebContentsImpl* GetParentWebContents(WebContentsImpl* web_contents);
    static WebContentsImpl* GetRootWebContents(WebContentsImpl* web_contents);
-@@ -226,6 +230,7 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
+@@ -226,6 +231,7 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
    // The RenderFrameHost in the parent that hosts the embed element.
    base::WeakPtr<RenderFrameHostImpl> embedder_rfh_;
    raw_ptr<RenderWidgetHostViewChildFrame> view_ = nullptr;
@@ -527,7 +597,7 @@ index 6b337e5a9b..eb179d2101 100644
    // The last received FrameSinkId from the guest WebContents's view.
    viz::FrameSinkId frame_sink_id_;
 diff --git a/content/public/browser/surface_embed_connector.h b/content/public/browser/surface_embed_connector.h
-index 45b087aefd..70bdfc5be2 100644
+index 45b087aefd..224857eb2d 100644
 --- a/content/public/browser/surface_embed_connector.h
 +++ b/content/public/browser/surface_embed_connector.h
 @@ -34,6 +34,15 @@ class WebContents;
@@ -557,7 +627,17 @@ index 45b087aefd..70bdfc5be2 100644
  
    // Detach the SurfaceEmbedConnector from the child WebContents. This destroys
    // the SurfaceEmbedConnector owned by the child WebContents.
-@@ -125,6 +136,15 @@ class CONTENT_EXPORT SurfaceEmbedConnector {
+@@ -100,6 +111,9 @@ class CONTENT_EXPORT SurfaceEmbedConnector {
+                                             bool subtree_throttled,
+                                             bool display_locked) = 0;
+ 
++  // Gives the keyboard focus back to the parent if the child has it.
++  virtual void FocusParent() = 0;
++
+   // Gets the FrameSinkId of the child's view.
+   virtual const viz::FrameSinkId& GetFrameSinkId() const = 0;
+ 
+@@ -125,6 +139,15 @@ class CONTENT_EXPORT SurfaceEmbedConnector {
    // Exposed for testing to verify throttling propagation.
    virtual bool IsDisplayLockedForTesting() = 0;
  
@@ -573,3 +653,29 @@ index 45b087aefd..70bdfc5be2 100644
    // Sets the accessibility node ID and tree ID of the container element
    // in the parent document. This is used to stitch the accessibility trees.
    virtual void SetParentAccessibilityInfo(ui::AXNodeID ax_node_id,
+diff --git a/third_party/blink/public/web/web_plugin_container.h b/third_party/blink/public/web/web_plugin_container.h
+index 1e1315fdfd..ce8e2a68d0 100644
+--- a/third_party/blink/public/web/web_plugin_container.h
++++ b/third_party/blink/public/web/web_plugin_container.h
+@@ -118,6 +118,9 @@ class WebPluginContainer {
+   // Converts plugin's local coordinate to root frame's coordinates.
+   virtual gfx::Point LocalToRootFramePoint(const gfx::Point&) = 0;
+ 
++  // The plugin's size before any transform.
++  virtual gfx::Size LocalSize() = 0;
++
+   // Returns the plugin this container owns. This plugin will be
+   // automatically destroyed when the container is destroyed.
+   virtual WebPlugin* Plugin() = 0;
+diff --git a/third_party/blink/renderer/core/exported/web_plugin_container_impl.h b/third_party/blink/renderer/core/exported/web_plugin_container_impl.h
+index eef6c76f8f..74a84b6fe4 100644
+--- a/third_party/blink/renderer/core/exported/web_plugin_container_impl.h
++++ b/third_party/blink/renderer/core/exported/web_plugin_container_impl.h
+@@ -133,6 +133,7 @@ class CORE_EXPORT WebPluginContainerImpl final
+   void SetWantsWheelEvents(bool) override;
+   gfx::Point RootFrameToLocalPoint(const gfx::Point&) override;
+   gfx::Point LocalToRootFramePoint(const gfx::Point&) override;
++  gfx::Size LocalSize() override { return Size(); }
+   bool WasTargetForLastMouseEvent() override;
+   // Non-Oilpan, this cannot be null. With Oilpan, it will be
+   // null when in a disposed state, pending finalization during the next GC.
