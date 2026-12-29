@@ -5,7 +5,7 @@ import { keptWidths, withoutComments } from './comments'
 import { type Cover, coverFigure, coverOf } from './cover'
 import { stripFrontMatter } from './front-matter'
 import { newlines as linesIn, sourceLines } from './source-lines'
-import { attributeUrl, escape, escapeAll, pathHref, safeHref, safeSrc } from './html'
+import { attributeUrl, escape, escapeAll, pathHref, safeHref, safeSrc, unescaped } from './html'
 import { ownMarkup } from './html-block'
 import { blockAnchorsDrawn, blockMarksOff, headingRows, isNoteTarget, sizedAlt, withoutBlockIds } from './links'
 import { wordTokens } from './inline'
@@ -89,7 +89,6 @@ function localLink(href: string): { target: string; fragment: string } | null {
   return { target, fragment: hash === -1 ? '' : attributeUrl(written.slice(hash)) }
 }
 const NOTE_LINK = /\.(md|markdown|mdown|mkd|canvas|pages|pdf)$/i
-const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
 const LINE_BREAK = /^<br\s*\/?>$/i
 const linksFrom = (resolve: LinkResolver, from: EmbeddedNote | undefined): LinkResolver =>
   from ? (link) => resolve(link, from) : resolve
@@ -171,7 +170,7 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds): 
       }
       const href = safeHref(token.href) ? attributeUrl(token.href) : ''
       if (!href) return body
-      const bare = !token.raw.startsWith('[') || token.text.replace(AN_ESCAPE, '$1') === token.href
+      const bare = !token.raw.startsWith('[') || unescaped(token.text) === token.href
       return `<a${bare ? ' class="url"' : ''} href="${href}"${titled(token.title)}>${body}</a>`
     },
     image(token) {

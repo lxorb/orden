@@ -1,5 +1,6 @@
 import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { unescaped } from '@orden/markdown/html'
 import { embedKind, embedWords, linkTarget, sizedAlt } from '@orden/markdown/links'
 import { linkAddress, nodesAt } from '../../nodes'
 import { wikilinkOfNode } from '../../wikilink/at'
@@ -90,9 +91,6 @@ function readAlt(written: string): string {
 function writtenTitle(title: string): string {
   return `"${title.replace(/[\\"]/g, '\\$&')}"`
 }
-function readTitle(written: string): string {
-  return written.replace(/\\([!-/:-@[-`{-~])/g, '$1')
-}
 function parseMarkdownImage(state: Pick<EditorState, 'doc'>, node: SyntaxNode): ImageSpec | null {
   const url = linkAddress(node)
   if (!url) return null
@@ -104,7 +102,7 @@ function parseMarkdownImage(state: Pick<EditorState, 'doc'>, node: SyntaxNode): 
   return {
     src: bareAddress(state.doc.sliceString(url.from, url.to)),
     alt,
-    title: title ? readTitle(state.doc.sliceString(title.from + 1, title.to - 1)) : '',
+    title: title ? unescaped(state.doc.sliceString(title.from + 1, title.to - 1)) : '',
     zoom: 100,
     ...(size ? { width: size.width, size: between.slice(written.length) } : {}),
   }

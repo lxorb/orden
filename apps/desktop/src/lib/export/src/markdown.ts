@@ -11,6 +11,7 @@ import {
   rowsOf,
   shownText,
 } from '@orden/markdown/links'
+import { unescaped } from '@orden/markdown/html'
 import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { withCover } from '@orden/markdown/cover'
 import { stripFrontMatter } from '@orden/markdown/front-matter'
@@ -46,9 +47,6 @@ function balanced(path: string): boolean {
     if (one === ')' && --open < 0) return false
   }
   return open === 0
-}
-function unescaped(written: string): string {
-  return written.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 }
 function sourceEdit(written: string, from: number, rename: Rename): TextEdit | null {
   const bare = unescaped(written.startsWith('<') ? written.slice(1, -1) : written)

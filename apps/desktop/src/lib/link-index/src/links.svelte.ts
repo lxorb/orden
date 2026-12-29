@@ -63,7 +63,7 @@ import type { Hit } from '@orden/scan/search/match'
 import { parseQuery } from '@orden/scan/search/query'
 import { tagUnder } from '@orden/scan/search/tags'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
-import { frontOf } from '@orden/markdown/front-matter'
+import { frontMatter } from '@orden/markdown/front-matter'
 import { elsewhere } from './marks-elsewhere.svelte'
 import {
   type Cause,
@@ -97,7 +97,7 @@ const OWN = /\.(md|markdown|mdown|mkd|url|webloc)$/i
 export const readsWords = (path: string): boolean => ['note', 'plane', 'web'].includes(heldAs(path))
 const noteRead = (path: string, content: string): ScannedNote => ({
   ...scanNote(path, content),
-  front: frontOf(content),
+  front: frontMatter(content),
 })
 async function scanner(): Promise<(path: string, content: string) => ScannedNote> {
   const { scanCanvas } = await import('@orden/scan/canvas')

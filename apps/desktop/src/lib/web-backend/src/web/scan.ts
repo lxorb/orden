@@ -1,6 +1,6 @@
 import { basename, hiddenUnder, isCanvas, isMarkdownPath, isPages, normalise, paced } from '../../../platform/src/api'
 import { unawaited } from '@orden/contracts'
-import { frontOf } from '@orden/markdown/front-matter'
+import { frontMatter } from '@orden/markdown/front-matter'
 import { isWebTarget, PDF_SIDECAR } from '@orden/markdown/links'
 import { indexed, rehomed, unread } from '@orden/scan/indexed'
 import { scanNote, type SpaceLinks } from '@orden/scan/note'
@@ -62,7 +62,7 @@ export async function scanned(
       const at = relative(row.path)
       const stamp = stampOf({ ...found, created: row.created })
       const said = isMarkdownPath(row.path)
-        ? { ...scanNote(at, row.content), front: frontOf(row.content) }
+        ? { ...scanNote(at, row.content), front: frontMatter(row.content) }
         : indexed(at, row.content, stamp)
       if (!said) continue
       const note = freed({ ...said, stamp })

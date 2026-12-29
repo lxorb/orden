@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { Row } from '@orden/bases'
 import { HERE } from '@orden/contracts'
-import { frontOf } from '@orden/markdown/front-matter'
+import { frontMatter } from '@orden/markdown/front-matter'
 import { scanNote, type ScannedNote } from '@orden/scan/note'
 import { type RowsChange, RowsStore } from './store'
 
@@ -141,7 +141,7 @@ const WORK = '/spaces/Work'
 const HOME = '/spaces/Home'
 const note = (path: string, status: string): ScannedNote => {
   const text = `---\nstatus: ${status}\n---\n`
-  return { ...scanNote(path, text), front: frontOf(text), stamp: { size: text.length, mtime: 1, ctime: 1 } }
+  return { ...scanNote(path, text), front: frontMatter(text), stamp: { size: text.length, mtime: 1, ctime: 1 } }
 }
 function rig(spaces: Record<string, ScannedNote[]>, refused: readonly string[] = []) {
   const read = new Set<string>()

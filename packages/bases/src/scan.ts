@@ -1,4 +1,4 @@
-import { frontOf } from '@orden/markdown/front-matter'
+import { frontMatter } from '@orden/markdown/front-matter'
 import { isItem } from '@orden/markdown/lead'
 import { headingRows, rowsOf } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
@@ -59,7 +59,7 @@ export function scanRows(content: string, rows = rowsOf(content)): ScannedRows {
     if (scanned) tasks.push(scanned)
     under(open, line, task !== null, scanned)
   }
-  return { front: frontOf(content), tasks }
+  return { front: frontMatter(content), tasks }
 }
 function under(open: Open[], line: string, isTask: boolean, task: ScannedTask | null) {
   const words = line.trim()

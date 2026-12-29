@@ -1,14 +1,12 @@
 import { emojiTable, loadEmoji } from './engines'
 import { readHighlight } from './highlights'
-import { attributeText, literalEntities } from './html'
+import { AN_ESCAPE, attributeText, literalEntities, unescaped } from './html'
 import { parseWikilink, shownText } from './links'
 import { type Links, said as wordsOf, type Word } from './tokens'
 import { codeSaid, DEEPEST, nameOf, type Piece, wordParser } from './word-grammar'
 
-const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
 const EMAIL = /^[^\s@<>()[\]:/]+@/
 const held = (_: string, sign: string): string => (sign === '&' ? '&amp;' : sign)
-const unescaped = (text: string): string => text.replace(AN_ESCAPE, '$1')
 export const labelOf = (label: string): string => label.toLowerCase().replace(/\s+/g, ' ')
 export const linkTarget = (url?: string | null, title?: string | null) => ({
   href: unescaped((url ?? '').replace(/^<(.*)>$/, '$1')),

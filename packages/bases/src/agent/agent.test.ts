@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import { readBase, writeBase } from '../base-file'
-import { frontOf } from '@orden/markdown/front-matter'
+import { frontMatter } from '@orden/markdown/front-matter'
 import { rowOf } from '../note-rows'
 import { AgentError, clockOf, editedBase, filledTemplate, queryBase, rowPlace, rowWords, withProperties } from '.'
 
 const context = { today: '2026-10-04', now: '2026-10-04T09:00:00' }
 const rowOfText = (name: string, path: string, text: string) =>
-  rowOf({ root: `/${name}`, name }, { path, front: frontOf(text), stamp: null, tags: [], links: [] })
+  rowOf({ root: `/${name}`, name }, { path, front: frontMatter(text), stamp: null, tags: [], links: [] })
 const TABLE = 'views:\n  - type: table\n    name: All\n'
 describe('a base as an agent reads it', () => {
   test('its groups and the columns its view shows', () => {

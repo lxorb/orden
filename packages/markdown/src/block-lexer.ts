@@ -1,3 +1,4 @@
+import { unescaped } from './html'
 import type { SyntaxNode } from '@lezer/common'
 import { blockParser } from './grammar'
 import { columnOf, holdersEnd, isHeading, quoteEnd } from './lead'
@@ -12,7 +13,6 @@ interface Holder {
 }
 type Prose = Paragraph['type']
 const BLANK_LINE = /\n[ \t>]*\n/
-const ESCAPED = /\\([!-/:-@[-`{-~])/g
 const alignOf = (rule: string): Align =>
   /^:.*:$/.test(rule) ? 'center' : rule.endsWith(':') ? 'right' : rule.startsWith(':') ? 'left' : null
 
@@ -221,7 +221,7 @@ class Blocks {
     const text = node.getChildren('CodeText').reduce((all, { from, to }) => all + this.src.slice(from, to), '')
     if (node.name === 'CodeBlock') return { type: 'code', raw, text }
     const own = this.columnAt(node.from) - holder.column
-    const lang = info ? this.src.slice(info.from, info.to).replace(ESCAPED, '$1') : ''
+    const lang = info ? unescaped(this.src.slice(info.from, info.to)) : ''
     return { type: 'code', raw, lang, text: own > 0 ? text.replace(new RegExp(`^ {${own}}`, 'gm'), '') : text }
   }
   private table(node: SyntaxNode, raw: string): Table {

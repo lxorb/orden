@@ -36,6 +36,8 @@ export function attributesIn(tag: string): Map<string, Attribute> {
   }
   return said
 }
+export const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
+export const unescaped = (text: string): string => text.replace(AN_ESCAPE, '$1')
 export const literalEntities = (text: string): string => text.replace(/&(?=#?\w+;)/g, '&amp;')
 const SAFE_SCHEMES = new Set(['http', 'https', 'mailto', 'tel'])
 const SAFE_DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon);/i

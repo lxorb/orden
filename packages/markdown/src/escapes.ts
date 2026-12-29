@@ -1,6 +1,6 @@
 import { Autolink, type Element, Emoji, parser } from '@lezer/markdown'
 import { blockParser } from './grammar'
-import { literalEntities } from './html'
+import { AN_ESCAPE, literalEntities, unescaped } from './html'
 import { columnOf, leadOf, LIST_ITEM } from './lead'
 import { wordsOnly } from './tags'
 import { Hashtag, wordParser } from './word-grammar'
@@ -139,8 +139,7 @@ export function plainWords(text: string): string {
     .join('\n')
 }
 const NO_BREAK = '\u00a0'
-const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
-export const shownWords = (text: string): string => wordsOnly(text, (words) => words.replace(AN_ESCAPE, '$1'))
+export const shownWords = (text: string): string => wordsOnly(text, unescaped)
 const HELD = 0xe000
 export const heldEscapes = (text: string): string =>
   wordsOnly(text, (words) =>

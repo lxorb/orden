@@ -1,4 +1,5 @@
 import { EditorView, ViewPlugin } from '@codemirror/view'
+import { unescaped } from '@orden/markdown/html'
 import { given } from './given'
 import { jumpForHref, noteIndex, noteOpener } from './wikilink/notes'
 
@@ -23,10 +24,9 @@ export function bareHref(written: string): string {
   if (/^www\./i.test(written) || /^[a-z][a-z\d+.-]*:/i.test(written)) return written
   return EMAIL.test(written) ? `mailto:${written}` : written
 }
-const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
 export function linkDestination(written: string): string {
   const trimmed = written.trim()
-  return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed.replace(AN_ESCAPE, '$1')
+  return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : unescaped(trimmed)
 }
 export const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
 export const linkTitle = (href: string): string =>
