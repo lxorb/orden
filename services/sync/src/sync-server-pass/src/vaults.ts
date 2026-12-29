@@ -11,8 +11,9 @@ import {
 } from '@orden/pass/wire'
 import { Hono } from 'hono'
 import { type App, isObject, MOST_BODY_BYTES, now, objectIn, readBody, textAtMost } from '../../sync-server/src/api'
+import { bound } from '../../sync-server-engine/src/api'
 import { membershipOf, vaultFor } from './access'
-import { filesGone } from './files'
+import { vaultsGone } from './erase'
 import { atKey, atRev, holds, must, refusing, UNSEEN, written } from './must'
 import { NOT_A_PROOF, NOT_A_VAULT, STALE, TAKEN, TOO_MANY_VAULTS } from './refusals'
 import { ITEM_COLUMNS, type ItemDb, itemRowOf, vaultRowOf } from './rows'
@@ -140,19 +141,7 @@ vaults.delete('/vaults/:id', async (context) => {
   const done = await written(
     context,
     [holds(context, id, 'owner'), ...(seen === null ? [] : [must(newer, `not exists (${UNSEEN})`, id, seen)])],
-    [
-      db
-        .prepare(`update pass_vaults set deleted_at = ?, meta = '', rev = rev + 1, seq = ${SEQ} where id = ?`)
-        .bind(now(), id),
-      ...[
-        'update pass_members set key = null where vault_id = ?',
-        'delete from pass_members where vault_id = ? and user_id is null',
-        'delete from pass_items where vault_id = ?',
-        'delete from pass_versions where vault_id = ?',
-        'delete from pass_links where vault_id = ?',
-      ].map((sql) => db.prepare(sql).bind(id)),
-      ...filesGone(db, 'vault_id = ?1', [id]),
-    ],
+    vaultsGone('?1', '?2').map(([, sql]) => bound(context.env, sql, [id, now()])),
   )
   if (done instanceof Response) return done
   await tellVault(context, id)

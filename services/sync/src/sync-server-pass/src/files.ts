@@ -2,6 +2,7 @@ import { MOST_FILE_PARTS, MOST_SEALED_PART } from '@orden/pass/file-sizes'
 import { isPassId } from '@orden/pass/wire'
 import { type Context, Hono } from 'hono'
 import { type App, bytesAtMost, type Env, fits, now, OUT_OF_SPACE } from '../../sync-server/src/api'
+import { bound, leaving, leftover } from '../../sync-server-engine/src/api'
 import { holdsSql, vaultFor } from './access'
 import { holds, must, refusing, written } from './must'
 import { NO_SUCH_FILE, NO_SUCH_ITEM, NOT_A_FILE, TAKEN } from './refusals'
@@ -14,18 +15,8 @@ const NOT_YET = '0'
 function fileObject(item: string, file: string, part: number): string {
   return `pass/files/${item}/${file}/${String(part)}`
 }
-export function filesGone(db: D1Database, where: string, values: readonly unknown[]): D1PreparedStatement[] {
-  const at = `?${String(values.length + 1)}`
-  return [
-    db
-      .prepare(
-        `insert or ignore into leftovers (what, since)
-         select ${FILE_OBJECT},${at} from pass_file_parts where ${where}`,
-      )
-      .bind(...values, now()),
-    db.prepare(`delete from pass_file_parts where ${where}`).bind(...values),
-  ]
-}
+export const filesGone = (where: string, at: string): string[] =>
+  leaving('pass_file_parts', where, [leftover(FILE_OBJECT)], at)
 function countIn(text: string | undefined, fallback: number | null): number | null {
   if (text === undefined) return fallback
   if (!/^\d{1,3}$/.test(text)) return null
@@ -166,7 +157,9 @@ files.delete('/files/:vault/:item/:file', async (context) => {
   const done = await written(
     context,
     [holds(context, vault, 'editor'), must(refusing(context, NO_SUCH_FILE, 404), there, vault, item, file)],
-    filesGone(context.env.DB, 'vault_id = ?1 and item_id = ?2 and file_id = ?3', [vault, item, file]),
+    filesGone('vault_id = ?1 and item_id = ?2 and file_id = ?3', '?4').map((sql) =>
+      bound(context.env, sql, [vault, item, file, now()]),
+    ),
   )
   return done instanceof Response ? done : context.json({ ok: true })
 })

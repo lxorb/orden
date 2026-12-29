@@ -10,6 +10,7 @@ import {
   TOO_MANY_CHANGES,
   within,
 } from '../../sync-server/src/api'
+import { bound } from '../../sync-server-engine/src/api'
 import { rotated, vaultFor } from './access'
 import { filesGone } from './files'
 import { type Sealed, sealedIn } from './item-body'
@@ -146,6 +147,7 @@ items.delete('/items/:vault/:id', async (context) => {
     return context.json({ error: NOT_AN_ITEM }, 400)
   }
   const db = context.env.DB
+  const at = now()
   const done = await written(
     context,
     [
@@ -153,7 +155,10 @@ items.delete('/items/:vault/:id', async (context) => {
       must(refusing(context, NO_SUCH_ITEM, 404), `exists (${ITEM})`, vault, id),
       liveAt(context, vault, id, rev),
     ],
-    [...itemGone(db, vault, id, now()), ...filesGone(db, 'vault_id = ?1 and item_id = ?2', [vault, id])],
+    [
+      ...itemGone(db, vault, id, at),
+      ...filesGone('vault_id = ?1 and item_id = ?2', '?3').map((sql) => bound(context.env, sql, [vault, id, at])),
+    ],
   )
   if (done instanceof Response) return done
   await tellVault(context, vault)
