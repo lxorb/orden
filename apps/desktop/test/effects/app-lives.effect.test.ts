@@ -28,6 +28,19 @@ test('an app that was started again does, hears and writes nothing any more (lxo
   expect(late).not.toHaveBeenCalled()
   expect(localStorage.getItem('orden:workspace')).toBe('of the next')
 })
+test('what a late import hangs up hears nothing either, with no timer left to wait for (lxorb/orden-issues#3319)', async () => {
+  await appStarts()
+  const late = vi.fn()
+  void import('../look').then(() => {
+    window.addEventListener('focus', late)
+    new BroadcastChannel('late').onmessage = late
+  })
+  await appStarts()
+  window.dispatchEvent(new Event('focus'))
+  new BroadcastChannel('late').postMessage('said')
+  await settle()
+  expect(late).not.toHaveBeenCalled()
+})
 test('every test that starts the app again stops it first', () => {
   const again = globSync('{src,test}/**/*.test.ts').filter((path) => {
     const text = readFileSync(path, 'utf8')
