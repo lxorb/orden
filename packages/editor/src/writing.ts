@@ -2,14 +2,15 @@ import {
   type ChangeSpec,
   EditorSelection,
   type EditorState,
+  type Extension,
   type SelectionRange,
   Transaction,
   type TransactionSpec,
 } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
+import type { Command, EditorView } from '@codemirror/view'
 import { cellBars } from '@orden/markdown/table-row'
 import { type DocView, documentOf } from './shared'
-import type { BindingSpec } from './shortcuts'
+import { type BindingSpec, boundKeymap } from './shortcuts'
 import { cellBounds } from './table/model'
 import { caretInCell, cellPlace } from './table/widget'
 
@@ -24,7 +25,7 @@ function cellOn(state: EditorState, head: number): { from: number; to: number } 
   const cell = cellBounds(line.text).find((one) => line.from + one.to >= head)
   return cell ? { from: line.from + cell.from, to: line.from + cell.to } : null
 }
-function insideCell(state: EditorState, spec: TransactionSpec): Transaction | null {
+export function insideCell(state: EditorState, spec: TransactionSpec): Transaction | null {
   const line = state.doc.lineAt(state.selection.main.head)
   const cell = cellOn(state, state.selection.main.head)
   if (!cell) return null
@@ -113,7 +114,7 @@ function focusHere(view: EditorView) {
   if (cell) caretInCell(view, cell, true)
   else view.focus()
 }
-function asks(state: EditorState, command: WritingCommand): { ran: boolean; spec: TransactionSpec | null } {
+export function asks(state: EditorState, command: WritingCommand): { ran: boolean; spec: TransactionSpec | null } {
   const specs: TransactionSpec[] = []
   const ran = command({ state, dispatch: (spec) => void specs.push(spec) })
   return { ran, spec: specs[0] ?? null }
@@ -126,6 +127,18 @@ export function takesHere(view: EditorView, command: WritingCommand): boolean {
   const { ran, spec } = asks(state, command)
   return spec ? insideCell(state, spec) !== null : ran
 }
+export function wordsChosen(view: EditorView): boolean {
+  const cell = cellPlace(view, false)
+  return cell ? !cell.empty : view.state.selection.ranges.some((range) => !range.empty)
+}
+const forCell = (spec: BindingSpec): BindingSpec[] => {
+  const cell: Command | undefined =
+    spec.on === 'text' || spec.on === 'selection'
+      ? (view) => takesHere(view, spec.run) && (runHere(view, spec.run), true)
+      : spec.cell
+  return cell ? [{ ...spec, on: 'writable', run: cell, scope: 'cell', preventDefault: false }] : []
+}
+export const cellKeymap = (specs: BindingSpec[]): Extension => boundKeymap(specs.flatMap(forCell))
 export function runHere(view: EditorView, command: WritingCommand) {
   if (!cellPlace(view)) {
     command(view)

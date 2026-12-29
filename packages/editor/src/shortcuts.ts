@@ -1,4 +1,4 @@
-import { Compartment, type EditorState, type Extension, type StateEffect } from '@codemirror/state'
+import { Compartment, type Extension, type StateEffect } from '@codemirror/state'
 import { type Command, type EditorView, keymap, type KeyBinding } from '@codemirror/view'
 import { given } from './given'
 import type { WritingCommand } from './writing'
@@ -10,7 +10,8 @@ interface Bound {
   mac?: string | null
   win?: string | null
   linux?: string | null
-  when?: (state: EditorState) => boolean
+  when?: (view: EditorView) => boolean
+  cell?: Command
   shift?: Command
   scope?: string
   preventDefault?: boolean
@@ -59,7 +60,7 @@ export function bindings(specs: BindingSpec[], overrides: KeyOverrides): KeyBind
     if (spec.preventDefault) binding.preventDefault = true
     if (chosen === undefined) {
       const { run, when } = spec
-      if (when) binding.run = (view) => when(view.state) && run(view)
+      if (when) binding.run = (view) => when(view) && run(view)
       const split = PLATFORMS.some((platform) => spec[platform] === null)
       if (spec.key !== null && !split) binding.key = spec.key
       for (const platform of PLATFORMS) {

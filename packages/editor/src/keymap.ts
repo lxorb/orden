@@ -62,8 +62,9 @@ import { runFenceAtCursor } from './run/door'
 import { redoEdit, undoEdit } from './shared'
 import type { Acts, BindingSpec, Rest } from './shortcuts'
 import { insertTableToEdit, tableBindings } from './table/keymap'
+import { selectAllInCell, stepInCell } from './table/widget'
 import { followNoteAtCaret } from './wikilink/follow'
-import type { WritingCommand } from './writing'
+import { type WritingCommand, wordsChosen } from './writing'
 
 const WORD = /[\p{L}\p{N}_]/u
 function isWord(state: EditorState, range: SelectionRange): boolean {
@@ -114,7 +115,7 @@ export const ordenBindings: BindingSpec[] = [
   writes('format.highlight', 'Highlight', 'Mod-Shift-h', highlightSelection),
   writes('format.link', 'Link', 'Mod-k', insertLink, {
     preventDefault: false,
-    when: (state) => state.selection.ranges.some((range) => !range.empty),
+    when: wordsChosen,
   }),
   writes('format.image', 'Image', 'Mod-Shift-i', insertImage),
   writes('format.clear', 'Clear formatting', 'Mod-\\', clearFormatting),
@@ -210,15 +211,16 @@ claim(libraryKeymap, (binding) => binding.key === 'Alt-ArrowRight', 'the library
 const ON_A_BOX_TOO = { scope: 'editor box' }
 const STEPS = { ...ON_A_BOX_TOO, on: 'writable' } as const
 export const standardBindings: BindingSpec[] = [
-  adopt('edit.undo', 'Undo', historyKeymap, 'Mod-z', { run: undoEdit, ...STEPS }),
-  adopt('edit.redo', 'Redo', historyKeymap, 'Mod-y', { run: redoEdit, ...STEPS }),
+  adopt('edit.undo', 'Undo', historyKeymap, 'Mod-z', { run: undoEdit, cell: stepInCell(undoEdit), ...STEPS }),
+  adopt('edit.redo', 'Redo', historyKeymap, 'Mod-y', { run: redoEdit, cell: stepInCell(redoEdit), ...STEPS }),
   acts('edit.redo.alt', 'Redo', null, redoEdit, {
     ...STEPS,
+    cell: stepInCell(redoEdit),
     win: 'Ctrl-Shift-z',
     linux: linuxRedo.linux ?? 'Ctrl-Shift-z',
     alias: true,
   }),
-  adopt('edit.select-all', 'Select all', libraryKeymap, 'Mod-a'),
+  adopt('edit.select-all', 'Select all', libraryKeymap, 'Mod-a', { cell: selectAllInCell }),
   acts('edit.find', 'Find', 'Mod-f', openFind, { ...ON_A_BOX_TOO, asks: true }),
   acts('edit.find-next', 'Find next', 'Mod-g', findNext),
   acts('edit.find-next.alt', 'Find next', 'F3', findNext, { alias: true }),

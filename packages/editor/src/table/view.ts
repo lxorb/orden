@@ -9,7 +9,7 @@ import {
   type StateEffect,
   Transaction,
 } from '@codemirror/state'
-import { closeHoverTooltips, type Command, type EditorView, hasHoverTooltips } from '@codemirror/view'
+import { closeHoverTooltips, type Command, type EditorView, hasHoverTooltips, runScopeHandlers } from '@codemirror/view'
 import { barsEscaped, cellBars, cellsOf } from '@orden/markdown/table-row'
 import { fold } from '@orden/rooms/fold'
 import { type LinkParts, linkPartsAt } from '../link-edit'
@@ -90,7 +90,6 @@ import { filesOver, takeFiles } from '../images'
 import { pastedMarkdown } from '../paste'
 import { wrapIn } from '../wrap'
 import { runHere, takesHere } from '../writing'
-import { cellState, inlineShortcut, runInCell } from './shortcuts'
 
 export interface TableSource {
   source: string
@@ -113,7 +112,7 @@ export interface TableMenu {
 export interface TableLink {
   jump: NoteJump | null
   parts: LinkParts | null
-  run: (command: StateCommand) => void
+  run: (command: (at: number) => StateCommand) => void
 }
 interface Asked {
   at: CellAddress | null
@@ -367,18 +366,16 @@ export class TableView {
     const link = anchor && this.drawing.linkOf(anchor)
     if (!cell || !link) return null
     const { state } = this.editor
+    const at = addressOf(cell)
     const source = this.textOf(cell)
-    const parts = state.readOnly || link.from === link.to ? null : linkPartsAt(cellState(source), link.from)
+    const place = state.readOnly || link.from === link.to ? null : this.placed(at, source, link)
+    const parts = place && linkPartsAt(state, place.from)
     return {
       jump: anchor.hasAttribute('data-note') ? jumpFor(state.facet(noteIndex), link, link.kind) : null,
       parts: parts?.label ? null : parts,
       run: (command) => {
-        const at = addressOf(cell)
-        const result = runInCell(command, source, link.from, link.from)
-        if (!result || !attached(cell) || this.textOf(cell) !== source || !this.focusCell(at, 'start')) return
-        cell.textContent = result.text
-        selectIn(cell, result.from, result.to)
-        if (result.text !== source) this.edited(cell, at)
+        if (!attached(cell) || this.textOf(cell) !== source || !this.focusCell(at, link.from)) return
+        runHere(this.editor, (target) => command(target.state.selection.main.from)(target))
       },
     }
   }
@@ -834,7 +831,7 @@ export class TableView {
     })
     own('compositionend', () => this.composed(cell, at))
     own('keydown', (event) => this.keyInCell(event, cell, at))
-    own('beforeinput', (event) => this.inputInCell(event, cell, at))
+    own('beforeinput', (event) => this.inputInCell(event))
     own('paste', (event) => this.pasteInCell(event, cell, at))
     for (const type of ['dragenter', 'dragover'] as const)
       cell.addEventListener(type, (event) => filesOver(event, this.editor))
@@ -946,30 +943,8 @@ export class TableView {
       this.leave('below', 'start')
       return
     }
-    if (mod && !event.altKey) {
-      const lower = key.toLowerCase()
-      if (lower === 'z' && !event.shiftKey) {
-        this.history(event, undoEdit, cell, at)
-        return
-      }
-      if (lower === 'y' || (lower === 'z' && event.shiftKey)) {
-        this.history(event, redoEdit, cell, at)
-        return
-      }
-      if (lower === 'a' && !event.shiftKey) {
-        event.preventDefault()
-        const chosen = selectionIn(cell)
-        const length = cell.textContent.length
-        if (chosen?.from === 0 && chosen.to === length) this.pick(wholeTable(this.current()))
-        else selectIn(cell, 0, length)
-        return
-      }
-    }
-    const chosen = selectionIn(cell)
-    const inline = inlineShortcut(event, !!chosen && chosen.from !== chosen.to)
-    if (inline) {
+    if (runScopeHandlers(this.editor, event, 'cell')) {
       event.preventDefault()
-      runHere(this.editor, inline)
       return
     }
     if (mod || event.altKey || event.shiftKey) return
@@ -1011,15 +986,15 @@ export class TableView {
     const rows = this.model.rows.length
     this.apply(insertedRow(this.current(), rows - 1, column))
   }
-  private history(event: Event, command: Command, cell: HTMLElement, at: CellAddress) {
-    event.preventDefault()
+  step(command: Command): true {
     this.flush()
-    this.focusAfter = { at, offset: caretOffset(cell) }
+    this.focusAfter = this.focusedCell()
     const scroll = this.editor.scrollSnapshot()
     const made = changesDuring(this.editor, () => writingTable(() => command(this.editor)))
     const kept = made.reduce<StateEffect<unknown> | undefined>((effect, changes) => effect?.map(changes), scroll)
     if (kept) this.editor.dispatch({ effects: kept, annotations: tableWrite.of(true) })
     this.focusAfter = null
+    return true
   }
   private placed(at: CellAddress, text: string, chosen: Span | null): SelectionRange | null {
     const { source, start } = this
@@ -1068,7 +1043,7 @@ export class TableView {
     this.refocus = null
     return this.refocused(focus, scroll)
   }
-  private inputInCell(event: InputEvent, cell: HTMLElement, at: CellAddress) {
+  private inputInCell(event: InputEvent) {
     const type = event.inputType
     if (type.startsWith('format') || type === 'insertParagraph' || type === 'insertLineBreak') {
       event.preventDefault()
@@ -1078,9 +1053,11 @@ export class TableView {
       event.preventDefault()
       runHere(this.editor, wrap)
     } else if (type === 'historyUndo') {
-      this.history(event, undoEdit, cell, at)
+      event.preventDefault()
+      this.step(undoEdit)
     } else if (type === 'historyRedo') {
-      this.history(event, redoEdit, cell, at)
+      event.preventDefault()
+      this.step(redoEdit)
     }
   }
   private pasteInCell(event: ClipboardEvent, cell: HTMLElement, at: CellAddress) {
@@ -1282,18 +1259,25 @@ export class TableView {
       this.commit(filled(this.current(), rectOf(range), ''))
       return true
     }
-    if (mod && !event.altKey && key.toLowerCase() === 'a') {
-      event.preventDefault()
-      if (coversTable(this.current(), range)) this.selectNote()
-      else this.pick(wholeTable(this.current()))
-      return true
-    }
     if (key === 'Tab') this.pick(null)
     else if (!mod && !event.altKey && key.length === 1) {
       const rect = rectOf(range)
       this.focusCell({ row: rect.top, column: rect.left }, 'all')
     }
     return false
+  }
+  selectAll(): true {
+    const { range } = this
+    const cell = document.activeElement
+    if (range && coversTable(this.current(), range)) this.selectNote()
+    else if (range || !(cell instanceof HTMLElement)) this.pick(wholeTable(this.current()))
+    else {
+      const chosen = selectionIn(cell)
+      const { length } = cell.textContent
+      if (chosen?.from === 0 && chosen.to === length) this.pick(wholeTable(this.current()))
+      else selectIn(cell, 0, length)
+    }
+    return true
   }
   private selectNote() {
     this.pick(null)

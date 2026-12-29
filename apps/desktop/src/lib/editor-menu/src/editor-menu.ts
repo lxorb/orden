@@ -306,7 +306,8 @@ function linkEntries(view: EditorView | undefined, event: MouseEvent, from: Into
   const written = view && at !== null && !view.state.readOnly ? linkPartsAt(view.state, at) : null
   const parts = cell ? cell.parts : written
   const jump = cell?.jump ?? (view && at !== null && link.hasAttribute('data-note') ? jumpAt(view.state, at) : null)
-  const run = (command: StateCommand) => (cell ? cell.run(command) : runCommand(view, command))
+  const run = (command: (at: number) => StateCommand) =>
+    cell ? cell.run(command) : parts && runCommand(view, command(parts.from))
   return [
     ...(jump && view ? noteEntries(jump, from, view.state) : []),
     ...(href && webHref(href) !== null
@@ -315,10 +316,8 @@ function linkEntries(view: EditorView | undefined, event: MouseEvent, from: Into
     ...(href ? [{ label: 'Copy link address', icon: Link, run: () => void copyText(href) }] : []),
     ...(view && parts
       ? [
-          { label: 'Edit link', icon: Pencil, run: () => run(editLink(parts.from)) },
-          ...(parts.words === null
-            ? []
-            : [{ label: 'Remove link', icon: Unlink, run: () => run(removeLink(parts.from)) }]),
+          { label: 'Edit link', icon: Pencil, run: () => run(editLink) },
+          ...(parts.words === null ? [] : [{ label: 'Remove link', icon: Unlink, run: () => run(removeLink) }]),
         ]
       : []),
     DIVIDER,

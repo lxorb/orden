@@ -31,12 +31,11 @@ function typeInCell(view: EditorView): HTMLElement {
   cell.dispatchEvent(new InputEvent('input', { bubbles: true }))
   return cell
 }
-function press(cell: HTMLElement, shiftKey = false) {
+function press(cell: HTMLElement, key: 'z' | 'y' = 'z') {
   cell.dispatchEvent(
     new KeyboardEvent('keydown', {
-      key: 'z',
+      key,
       ctrlKey: true,
-      shiftKey,
       bubbles: true,
       cancelable: true,
     }),
@@ -67,7 +66,7 @@ describe('undo in a table cell', () => {
     press(cell)
     expect(view.state.doc.toString()).toBe(TABLE)
     expect(shared.text.toString()).toBe(TABLE)
-    press(cell, true)
+    press(cell, 'y')
     expect(view.state.doc.toString()).toContain('1XYZ')
   })
   test('and in a note that is not', () => {
@@ -75,7 +74,7 @@ describe('undo in a table cell', () => {
     const cell = typeInCell(view)
     press(cell)
     expect(view.state.doc.toString()).toBe(TABLE)
-    press(cell, true)
+    press(cell, 'y')
     expect(view.state.doc.toString()).toContain('1XYZ')
   })
   test('arriving as input, the way a Mac sends Cmd+Z', () => {

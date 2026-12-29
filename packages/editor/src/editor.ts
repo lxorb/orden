@@ -66,6 +66,7 @@ import { popupRoom } from './popup-room'
 import { documentOf, fromInput, type SharedDoc, sharing, undoSteps, docOf } from './shared'
 import { boundKeymap, type KeyOverrides, shortcutExtensions } from './shortcuts'
 import { tableBindings } from './table/keymap'
+import { cellKeymap } from './writing'
 import { ordenHighlightStyle, ordenEditorTheme } from './theme'
 import { signsAsPressed } from './typography'
 
@@ -204,6 +205,7 @@ export function editorState(options: StateOptions): EditorState {
       ),
       shortcutExtensions(options.shortcuts),
       boundKeymap([...tableBindings, ...ordenBindings, ...standardBindings]),
+      cellKeymap([...ordenBindings, ...standardBindings]),
       keymap.of([{ key: 'ArrowDown', run: openTailDown }]),
       keymap.of(steppingKeymap),
       keymap.of(unclaimedKeymap),

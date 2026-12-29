@@ -1,6 +1,6 @@
 import { syntaxTree } from '@codemirror/language'
 import { EditorState, type Extension, type SelectionRange, StateEffect } from '@codemirror/state'
-import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { type Command, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { door } from '@orden/markdown/door'
 import { caretWaits, whileInCell } from '../live-preview/reveal'
 import { OrdenWidget } from '../live-preview/widget'
@@ -92,6 +92,12 @@ export function caretInCell(editor: EditorView, range: SelectionRange, focuses: 
   editor.dispatch({ selection: range, scrollIntoView: true })
   editor.focus()
 }
+const focusedIn = (view: EditorView) => [...live].find((table) => table.editor === view && table.focusState())
+export const stepInCell =
+  (command: Command): Command =>
+  (view) =>
+    focusedIn(view)?.step(command) ?? command(view)
+export const selectAllInCell: Command = (view) => focusedIn(view)?.selectAll() ?? false
 const editors = new Set<EditorView>()
 function writesInCell(state: EditorState): boolean {
   for (const editor of editors) {

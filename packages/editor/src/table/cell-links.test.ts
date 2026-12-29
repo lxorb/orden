@@ -108,10 +108,10 @@ describe('a link drawn in a cell', () => {
     const link = tableLinkAt(anchorIn(cell))
     expect(link?.jump).toMatchObject({ path: 'Plan.md' })
     if (!link?.parts) throw new Error('no parts')
-    link.run(editLink(link.parts.from))
+    link.run(editLink)
     expect(getSelection()?.toString()).toMatch(/^Plan/)
     cell.blur()
-    link.run(removeLink(link.parts.from))
+    link.run(removeLink)
     expect(view.state.doc.toString()).toContain('| see the plan now |')
   })
   test('stays drawn under a press of the right button, so its menu knows it', () => {
