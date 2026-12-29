@@ -178,7 +178,7 @@ function nodeSvg(node: CanvasNode, around: Around, from: string): string {
     case 'text': {
       const look = [
         node.size || node.bare ? `font-size:${shownSize(node)}px` : '',
-        node.align ? `text-align:${node.align}` : '',
+        node.align ? `text-align:${node.align};margin-inline:auto ${node.align === 'right' ? 0 : 'auto'}` : '',
         node.bare ? `color:${colour(node.color, 'var(--text)')}` : '',
       ]
       const dress = `class="card${node.bare ? ' bare' : ''}" style="${look.filter(Boolean).join(';')}"`

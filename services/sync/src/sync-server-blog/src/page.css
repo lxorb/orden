@@ -41,10 +41,11 @@ body {
   margin: 0 auto;
 }
 #write .plane .card {
+  pointer-events: auto;
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   overflow: hidden;
   font-family: var(--font-ui);
   font-size: 14px;
@@ -60,18 +61,29 @@ body {
 #write .plane .card h1,
 #write .plane .card h2,
 #write .plane .card h3 {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   font-size: 1.15em;
   border: none;
 }
 #write .plane .card p {
   margin: 0 0 6px;
 }
-#write .plane .card.bare {
-  padding: 4px 6px;
+#write .plane foreignObject {
+  pointer-events: none;
 }
-#write .plane .card.bare :is(p, ul, ol, h1, h2, h3) {
+#write .plane .bare {
+  width: max-content;
+  max-width: 100%;
+  padding: var(--space-1) var(--card-inset);
+}
+#write .plane .bare :is(p, ul, ol, li, h1, h2, h3) {
   margin-block: 0;
+}
+#write .plane .bare :is(ul, ol) {
+  padding-left: 1.2em;
+}
+#write .plane .bare :is(p, ul, ol) + p {
+  margin-top: 1.55em;
 }
 #write .plane .card img {
   max-width: 100%;

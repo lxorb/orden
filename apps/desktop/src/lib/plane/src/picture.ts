@@ -15,7 +15,15 @@ import {
   sheetWith,
   wholeSheet,
 } from '../../files-out/src/api'
-import { type Canvas, type CanvasNode, DEFAULT_INK, shownSize, type TextAlign, wordsRoom } from '@orden/markdown/canvas'
+import {
+  type Canvas,
+  type CanvasNode,
+  DEFAULT_INK,
+  growsWithWords,
+  shownSize,
+  type TextAlign,
+  wordsRoom,
+} from '@orden/markdown/canvas'
 import { planeBox } from './edits'
 import {
   type Box,
@@ -56,10 +64,10 @@ export function styles(palette: Palette): string {
     .card > :first-child { margin-top: 0 }
     .card > :last-child { margin-bottom: 0 }
     .card h1, .card h2, .card h3 { margin: 0 0 4px; font-size: 1.15em; line-height: 1.3 }
-    .card p { margin: 0 0 6px }
-    .card ul, .card ol { margin: 0 0 6px; padding-left: 1.2em }
-    .card.bare { padding: 4px 6px }
-    .card.bare :is(p, ul, ol, h1, h2, h3) { margin-top: 0; margin-bottom: 0 }
+    .card p, .card ul, .card ol { margin: 0 0 6px }
+    .card ul, .card ol { padding-left: 1.2em }
+    .bare :is(p, ul, ol, h1, h2, h3) { margin-top: 0; margin-bottom: 0 }
+    .bare :is(p, ul, ol) + p { margin-top: 1.55em }
     .card img { max-width: 100% }
     .card svg.tick { vertical-align: -2px; fill: ${palette.line ?? '#d6d9de'} }
     .card code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em }
@@ -113,6 +121,7 @@ interface Look {
   size?: number
   align?: TextAlign
   fit?: boolean
+  whole?: boolean
   colour?: string
   halo?: string
 }
@@ -122,10 +131,11 @@ function plainCard(text: string, box: Box, palette: Palette, look: Look = {}): s
   const step = (at: number) => (LINE / CARD_FONT) * at
   const rows = (at: number) => Math.floor((box.height - 12) / step(at))
   while (look.fit && size > SMALLEST_FIT && fitted(text, box.width, size).length > rows(size)) size -= 0.5
-  const lines = fitted(text, box.width, size).slice(0, rows(size))
+  const lines = fitted(text, box.width, size).slice(0, look.whole ? undefined : rows(size))
   if (!lines.length) return ''
+  const edge = look.halo ? 6 : 12
   const x =
-    look.align === 'center' ? box.x + box.width / 2 : look.align === 'right' ? box.x + box.width - 12 : box.x + 12
+    look.align === 'center' ? box.x + box.width / 2 : look.align === 'right' ? box.x + box.width - edge : box.x + edge
   const anchor = look.align === 'center' ? ' text-anchor="middle"' : look.align === 'right' ? ' text-anchor="end"' : ''
   const spans = lines
     .map((line, index) => `<tspan x="${x}" y="${box.y + 7 + size + index * step(size)}">${escapeAll(line)}</tspan>`)
@@ -137,6 +147,7 @@ function lookOf(node: CanvasNode, palette: Palette): Look {
   if (node.type !== 'text') return {}
   return {
     size: shownSize(node),
+    whole: growsWithWords(node),
     ...(node.fit ? { fit: true } : {}),
     ...(node.align ? { align: node.align } : {}),
     ...(node.bare ? { halo: palette.bg ?? '#fff' } : {}),
@@ -159,7 +170,7 @@ const markup = (text: string, { path, trusted }: Way): string => asXml(cardHtml(
 function cardBody(node: CanvasNode, palette: Palette, way: Way): string {
   switch (node.type) {
     case 'text': {
-      const look = `${node.bare ? groundless(palette) : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
+      const look = `${node.bare ? `${groundless(palette)}padding:4px 6px;` : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
       return `<div ${node.bare ? BARE_CARD : CARD}${look ? ` style="${look}"` : ''}>${markup(node.text, way)}</div>`
     }
     case 'link':

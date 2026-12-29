@@ -320,6 +320,11 @@ describe('words styled on the plane, in a picture', () => {
     const drawn = canvasSvg(readCanvas(JSON.stringify(file)), {}, nowhere)
     expect(drawn).toContain('font-size:16px;')
   })
+  test('are all there as plain lines, though their box is as low as they are on the plane', () => {
+    const text = { id: 'w', type: 'text', text: 'One\n\nTwo\n\n\n\nThe end', x: 0, y: 0, width: 70, height: 135 }
+    const file = { nodes: [text], edges: [], orden: { version: 1, words: ['w'], hug: { w: 640 } } }
+    expect(canvasSvg(readCanvas(JSON.stringify(file)), {}, { ...nowhere, plain: true })).toContain('>The end<')
+  })
   test('keep a card’s alignment as plain lines and as markup', () => {
     const card = { id: 'c', type: 'text', text: 'hello', x: 0, y: 0, width: 200, height: 80 }
     const file = { nodes: [card], edges: [], orden: { version: 1, align: { c: 'center' } } }

@@ -370,7 +370,7 @@ describe('a published canvas and notebook', () => {
     publish(await addNote('Words.canvas', writeCanvas({ ...emptyCanvas(), nodes })), 'words-a1')
     const page = await open('/p/words-a1')
     expect(page.text).toContain('<foreignObject x="-476" y="0" width="640" height="35">')
-    expect(page.text).toContain('class="card bare" style="font-size:13px;text-align:right;color:var(--text)"')
+    expect(page.text).toContain('class="card bare" style="font-size:13px;text-align:right;')
   })
   test('a canvas with a kept view opens on it, at the size it was seen', async () => {
     const canvas = writeCanvas({
