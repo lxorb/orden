@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Plays the page in CEF's own sample app and prints what the engine could do.
+
+    play.py <platform> <version> <case> <out dir>
+
+case: official   the sample app as cef-builds.spotifycdn.com ships it
+      flags      the same with every media switch that sounds like it could help
+      a URL      the same app, its engine replaced by that minimal distribution (or a local file)
+
+The sample app and the engine are of one version, so nothing else differs.
+"""
+import functools
+import hashlib
+import http.server
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+import websocket
+
+HERE = pathlib.Path(__file__).resolve().parent
+INDEX = "https://cef-builds.spotifycdn.com/"
+FLAGS = [
+    "--enable-features=PlatformHEVCDecoderSupport,VaapiVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxGL,"
+    "AcceleratedVideoDecodeLinuxZeroCopyGL,MediaFoundationClearPlayback,MediaFoundationD3D11VideoCapture",
+    "--ignore-gpu-blocklist",
+    "--enable-accelerated-video-decode",
+]
+
+
+def fetch(url, to, digest=None, kind="sha1"):
+    with urllib.request.urlopen(url, timeout=120) as source, open(to, "wb") as file:
+        shutil.copyfileobj(source, file, 1 << 20)
+    if digest:
+        found = hashlib.new(kind, to.read_bytes()).hexdigest()
+        assert found == digest, f"{url}: {found}, not {digest}"
+
+
+def unpack(archive, to):
+    to.mkdir(parents=True)
+    with tarfile.open(archive) as tar:
+        tar.extractall(to, filter="data" if sys.platform != "darwin" else "tar")
+    return next(p for p in to.iterdir() if p.is_dir())
+
+
+def official(platform, version, work):
+    index = json.load(urllib.request.urlopen(INDEX + "index.json", timeout=60))
+    one = next(v for v in index[platform]["versions"] if v["cef_version"].split("+")[0] == version)
+    file = next(f for f in one["files"] if f["type"] == "client")
+    fetch(INDEX + urllib.parse.quote(file["name"]), work / "client.tar.bz2", file["sha1"])
+    return unpack(work / "client.tar.bz2", work / "client")
+
+
+def replace(root, engine, work):
+    """The engine's files over the sample app's."""
+    if engine.startswith("https:"):
+        archive = work / "engine.tar.bz2"
+        name = urllib.parse.quote(engine, safe=":/%")
+        digest = urllib.request.urlopen(name + ".sha256", timeout=60).read().decode().split()[0]
+        fetch(name, archive, digest, "sha256")
+    else:
+        archive = pathlib.Path(engine)
+    print("engine", archive.stat().st_size, hashlib.sha256(archive.read_bytes()).hexdigest())
+    new = unpack(archive, work / "engine")
+    if sys.platform == "darwin":
+        name = "Chromium Embedded Framework.framework"
+        for old in list(root.rglob(name)):
+            if old.is_dir() and not old.is_symlink():
+                shutil.rmtree(old)
+                shutil.copytree(new / "Release" / name, old, symlinks=True)
+        for app in root.rglob("*.app"):
+            if app.parent.name == "Release":
+                subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
+        return
+    for part in ("Release", "Resources"):
+        shutil.copytree(new / part, root / "Release", dirs_exist_ok=True)
+
+
+def sample(root):
+    for name in ("cefclient", "cefsimple"):
+        for path in (f"Release/{name}.exe", f"Release/{name}", f"Release/{name}.app/Contents/MacOS/{name}"):
+            if (root / path).is_file():
+                return root / path
+    print(*sorted(p.relative_to(root) for p in root.rglob("*") if p.is_file()), sep="\n")
+    sys.exit("no sample app in the distribution")
+
+
+def call(socket, method, **params):
+    call.id += 1
+    socket.send(json.dumps({"id": call.id, "method": method, "params": params}))
+    while True:
+        answer = json.loads(socket.recv())
+        if answer.get("id") == call.id:
+            assert "error" not in answer, answer
+            return answer["result"]
+
+
+call.id = 0
+
+
+def page(port, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            for one in json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=5)):
+                if one["type"] == "page" and "index.html" in one["url"]:
+                    return one["webSocketDebuggerUrl"]
+        except OSError:
+            pass
+        time.sleep(0.5)
+    return None
+
+
+def main():
+    platform, version, case, out = sys.argv[1:]
+    out = pathlib.Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    work = pathlib.Path(tempfile.mkdtemp(prefix="cef-play-"))
+    root = official(platform, version, work)
+    if case not in ("official", "flags"):
+        replace(root, case, work)
+    app = sample(root)
+
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=HERE / "page")
+    handler.func.log_message = lambda *_: None
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    port = 9333
+    command = [str(app), f"--url=http://127.0.0.1:{server.server_port}/index.html", f"--remote-debugging-port={port}",
+               "--remote-allow-origins=*", f"--cache-path={work / 'profile'}", f"--root-cache-path={work / 'profile'}",
+               "--autoplay-policy=no-user-gesture-required", "--no-first-run", "--use-mock-keychain",
+               *(FLAGS if case == "flags" else [])]
+    if sys.platform == "linux":
+        app.chmod(0o755)
+        command += ["--no-sandbox", "--ozone-platform=x11"]
+    print(*command)
+    env = {**os.environ, "LD_LIBRARY_PATH": str(app.parent)}
+    log = open(out / "app.log", "wb")
+    process = subprocess.Popen(command, cwd=app.parent, env=env, stdout=log, stderr=subprocess.STDOUT)
+    try:
+        address = page(port, 90)
+        if not address:
+            log.flush()
+            sys.exit(f"the page never came (exit {process.poll()})\n" + (out / "app.log").read_text(errors="replace")[-4000:])
+        socket = websocket.create_connection(address, timeout=90)
+        answer = call(socket, "Runtime.evaluate", expression="window.report", awaitPromise=True, returnByValue=True)
+        report = answer["result"].get("value") or sys.exit(str(answer))
+        report["asked"] = {"platform": platform, "version": version, "case": case}
+        shot = call(socket, "Page.captureScreenshot", format="png")
+        import base64
+        (out / "page.png").write_bytes(base64.b64decode(shot["data"]))
+    finally:
+        process.kill()
+    (out / "report.json").write_text(json.dumps(report, indent=1))
+    print(json.dumps(report, indent=1))
+    plays = all(report[k]["error"] is None and {"red", "green", "blue"} <= set(report[k]["colours"]) for k in ("clip", "gif", "mseClip"))
+    plays = plays and report["clip"]["audioBytes"] > 0 and abs(report["aac"]["hertz"] - 440) < 10
+    webm = {"red", "green", "blue"} <= set(report["webm"]["colours"])
+    line = f"{platform} {version} {case.rsplit('/', 1)[-1]}: H.264/AAC {'PLAYS' if plays else 'does not play'}, WebM {'plays' if webm else 'does not play'}"
+    print(line)
+    if "GITHUB_STEP_SUMMARY" in os.environ:
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            summary.write(line + "\n")
+    wanted = case not in ("official", "flags")
+    sys.exit(0 if webm and plays == wanted else "not as expected")
+
+
+main()

@@ -1,0 +1,126 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>codecs</title>
+<style>
+body { font: 14px system-ui; margin: 16px; background: #fff; color: #111 }
+main { display: grid; grid-template-columns: repeat(3, 240px); gap: 16px }
+video { width: 240px; height: 135px; background: #ddd }
+pre { font: 12px monospace }
+</style>
+<main id="videos"></main>
+<pre id="out"></pre>
+<script>
+const TYPES = [
+  'video/mp4; codecs="avc1.42E01E"',
+  'video/mp4; codecs="avc1.42E01E, mp4a.40.2"',
+  'video/mp4; codecs="avc1.640028, mp4a.40.2"',
+  'audio/mp4; codecs="mp4a.40.2"',
+  'audio/aac',
+  'video/mp4; codecs="hvc1.1.6.L93.B0"',
+  'video/webm; codecs="vp9, opus"',
+]
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+
+function make(name) {
+  const figure = document.createElement('figure')
+  figure.style.margin = 0
+  const video = document.createElement('video')
+  const label = document.createElement('figcaption')
+  label.textContent = name
+  figure.append(video, label)
+  videos.append(figure)
+  return video
+}
+
+const canvas = new OffscreenCanvas(1, 1)
+const pen = canvas.getContext('2d', { willReadFrequently: true })
+function colour(video) {
+  pen.drawImage(video, 0, 0, 1, 1)
+  const [r, g, b] = pen.getImageData(0, 0, 1, 1).data
+  const top = Math.max(r, g, b)
+  return top < 80 ? 'black' : top === r ? 'red' : top === g ? 'green' : 'blue'
+}
+
+// The clip is one second of red, one of green, one of blue, twice around.
+async function watch(video, start) {
+  const seen = []
+  const failed = new Promise((done) => (video.onerror = () => done(video.error?.message || 'error')))
+  start()
+  const played = video.play().then(() => null, (e) => String(e))
+  let error = await Promise.race([failed, played, sleep(10000).then(() => 'timeout')])
+  const from = performance.now()
+  while (!error && performance.now() - from < 7000) {
+    if (video.readyState >= 2 && video.currentTime > 0) {
+      const now = colour(video)
+      if (seen.at(-1) !== now) seen.push(now)
+    }
+    await sleep(40)
+  }
+  const quality = video.getVideoPlaybackQuality()
+  return {
+    error: error || video.error?.message || null,
+    colours: seen,
+    frames: quality.totalVideoFrames,
+    dropped: quality.droppedVideoFrames,
+    audioBytes: video.webkitAudioDecodedByteCount,
+    size: [video.videoWidth, video.videoHeight],
+  }
+}
+
+async function file(name) {
+  const video = make(name)
+  video.muted = true
+  video.loop = true
+  return watch(video, () => (video.src = 'media/' + name))
+}
+
+// Through Media Source, as YouTube does it.
+async function stream(name, type) {
+  const video = make('MSE ' + name)
+  video.muted = true
+  if (!MediaSource.isTypeSupported(type)) return { error: 'isTypeSupported: false', colours: [], frames: 0 }
+  const source = new MediaSource()
+  const bytes = await (await fetch('media/' + name)).arrayBuffer()
+  source.onsourceopen = () => {
+    const buffer = source.addSourceBuffer(type)
+    buffer.onupdateend = () => source.readyState === 'open' && source.endOfStream()
+    buffer.appendBuffer(bytes)
+  }
+  return watch(video, () => (video.src = URL.createObjectURL(source)))
+}
+
+// The tone is 440 Hz: decoded, it crosses zero upwards 440 times a second.
+async function tone(name) {
+  try {
+    const context = new OfflineAudioContext(1, 48000, 48000)
+    const sound = await context.decodeAudioData(await (await fetch('media/' + name)).arrayBuffer())
+    const wave = sound.getChannelData(0).subarray(12000, 36000)
+    let up = 0
+    for (let i = 1; i < wave.length; i++) if (wave[i - 1] < 0 && wave[i] >= 0) up++
+    return { error: null, hertz: up * 2, seconds: sound.duration }
+  } catch (e) {
+    return { error: String(e), hertz: 0 }
+  }
+}
+
+window.report = (async () => {
+  const probe = document.createElement('video')
+  const canPlay = Object.fromEntries(TYPES.map((t) => [t, probe.canPlayType(t)]))
+  const mse = Object.fromEntries(TYPES.map((t) => [t, MediaSource.isTypeSupported(t)]))
+  const [clip, gif, webm, mseClip] = await Promise.all([
+    file('clip.mp4'),
+    file('gif.mp4'),
+    file('clip.webm'),
+    stream('clip-frag.mp4', 'video/mp4; codecs="avc1.64000D, mp4a.40.2"'),
+  ])
+  const all = {
+    engine: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0],
+    platform: navigator.userAgentData?.platform,
+    canPlay, mse, clip, gif, webm, mseClip,
+    aac: await tone('tone.m4a'),
+    opus: await tone('tone.opus'),
+  }
+  out.textContent = JSON.stringify(all, null, 1)
+  return all
+})()
+</script>
