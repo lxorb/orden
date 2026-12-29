@@ -1,5 +1,4 @@
 import {
-  copyBase,
   inboxChangeOf,
   InboxWriter,
   isInboxWords,
@@ -56,8 +55,10 @@ const firstOf = ({ id, fields, stamps, base = {} }: InboxChange, dirty: string[]
 export function written(was: Was, change: InboxChange): Kept {
   if (!was) return firstOf(change, Object.keys(change.fields))
   const { fields, stamps } = mergedInbox(was, change)
-  const fresh = Object.keys(stamps).filter((key) => stamps[key] !== was.stamps[key] && !was.dirty.includes(key))
-  const base = { ...was.base, ...only(inboxWords(was.fields), fresh) }
+  const moved = Object.keys(stamps).filter((key) => stamps[key] !== was.stamps[key])
+  const fresh = moved.filter((key) => !was.dirty.includes(key))
+  const typed = moved.filter((key) => key in (change.base ?? {}))
+  const base = { ...only(inboxWords(was.fields), typed), ...was.base }
   return { ...was, fields, stamps, dirty: [...was.dirty, ...fresh], base }
 }
 function answered(was: Was, change: InboxChange): Kept {
@@ -133,19 +134,16 @@ export class TodoRecords {
     return landed
   }
   async change(
-    changes: readonly { id: string; fields: InboxFields; copyOf?: string }[],
+    changes: readonly { id: string; fields: InboxFields; doneCopy?: true }[],
     judge: Judge | null,
     mends = false,
   ): Promise<Turns> {
     const turns = new Map<string, Turn>()
-    const touched = changes.map(({ id, fields, copyOf = '' }): InboxChange => {
+    const touched = changes.map(({ id, fields, doneCopy }): InboxChange => {
       const was = this.held.get(id)
-      const of = this.held.get(copyOf)
-      const keys = Object.keys(fields)
-      const over = keys.map((key) => was?.stamps[key])
-      const stamp = this.writer.stamp(over, mends)
-      const stamps = Object.fromEntries(keys.map((key) => [key, stamp]))
-      return { id, fields, stamps, base: only(of ? copyBase(was, of) : inboxWords(was?.fields ?? {}), keys) }
+      if (doneCopy) return this.writer.doneCopy(was, id, fields)
+      const base = only(inboxWords(was?.fields ?? {}), Object.keys(fields))
+      return { ...this.writer.change(was, id, fields, mends), base }
     })
     const judged: Step = (was, change) => {
       judge?.(was, change)

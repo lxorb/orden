@@ -288,7 +288,7 @@ export class TodoStore {
       gone: false,
     }
     const both = [
-      { id: copy, fields: done, copyOf: was.id },
+      { id: copy, fields: done, doneCopy: true as const },
       { id: was.id, fields },
     ]
     const kept = await this.write(records, both, judge)
@@ -318,7 +318,8 @@ export class TodoStore {
     const { start, deadline, repeat } = was
     const since = records.together(was.id, MOVED_BY_TICK) ? fieldsOf({ start, deadline, repeat }) : {}
     const open = turnedBack(was.id, since, fieldsOf({ subtasks }))
-    const wrote = await this.wrote(records, was.id, open, null, { id: back.copy, fields: turnedBack(back.copy) })
+    const copy = { id: back.copy, fields: turnedBack(back.copy), doneCopy: true as const }
+    const wrote = await this.wrote(records, was.id, open, null, copy)
     if (wrote.ok) this.moved = this.moved.filter((one) => one !== back)
     return wrote
   }

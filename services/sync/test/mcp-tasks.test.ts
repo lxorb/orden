@@ -219,7 +219,15 @@ describe('the todos, with Orden closed', () => {
       const copy = doneCopyId({ id, start: null, deadline: '2026-11-01' }, '2026-11-20')
       expect(copy).toBe(`${id}-2026-11-01`)
       const stamp = `${Date.UTC(2026, 10, 19, 12).toString(36).padStart(9, '0')}-0000-phone`
-      const phone = { kind: 'todo', title: 'Pay rent', deadline: '2026-11-01', done: true, gone: false, repeat: null }
+      const phone = {
+        kind: 'todo',
+        title: 'Pay rent',
+        deadline: '2026-11-01',
+        done: true,
+        gone: false,
+        repeat: null,
+        created: 1,
+      }
       env.db
         .prepare('insert into inbox_items (user_id, id, fields, stamps, seq, at, by) values (?, ?, ?, ?, 1, 1, ?)')
         .run(
@@ -244,6 +252,12 @@ describe('the todos, with Orden closed', () => {
       await json(key, 'update_task', { id: copy, description: 'By card', if_rev: done[0]?.rev })
       await onTheDay(() => json(key, 'update_task', { id, done: true }))
       expect(fields(copy)).toMatchObject({ title: 'Pay rent', description: 'By card', done: true })
+      for (const title of ['Pay the new rent', 'Pay the last rent']) {
+        const if_rev = (await json(key, 'list_tasks', {})).todos[0]?.rev
+        await json(key, 'update_task', { id, title, deadline: '2026-11-01', if_rev })
+        await onTheDay(() => json(key, 'update_task', { id, done: true }))
+        expect(fields(copy)).toMatchObject({ title, description: 'By card' })
+      }
     })
     test('counted from when it is done goes from the asker’s today', async () => {
       const key = await connector()

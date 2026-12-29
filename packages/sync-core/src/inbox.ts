@@ -55,6 +55,7 @@ function justAfter(stamps: readonly (string | undefined)[]): number {
   const times = stamps.map((one) => parseInt(one?.slice(0, STAMP_TIME) ?? '', 36))
   return times.reduce((most, at) => (at >= most ? at + 1 : most), 0)
 }
+const GIVEN = ['created', 'title', 'description']
 export class InboxWriter {
   private readonly name = crypto.randomUUID().replace(/-/g, '').slice(0, 20)
   private last = 0
@@ -63,9 +64,25 @@ export class InboxWriter {
   stamp(over: readonly (string | undefined)[], mends = false): string {
     this.count += 1
     const floor = justAfter(over)
-    if (mends) return inboxStamp(floor, 0, `${this.count.toString(36)}-${this.name}`)
+    if (mends) return inboxStamp(floor, 0, digits(this.now(), STAMP_TIME) + digits(this.count, 3) + this.name)
     this.last = Math.max(this.last, this.now())
     return inboxStamp(Math.max(this.last, floor), this.count, this.name)
+  }
+  change(held: InboxHeld | null | undefined, id: string, fields: InboxFields, mends = false): InboxChange {
+    const keys = Object.keys(fields)
+    const over = keys.map((key) => held?.stamps[key])
+    const stamp = this.stamp(over, mends)
+    return { id, fields, stamps: Object.fromEntries(keys.map((key) => [key, stamp])) }
+  }
+  doneCopy(held: InboxHeld | null | undefined, id: string, fields: InboxFields): InboxChange {
+    const over = held?.fields.gone === true ? GIVEN : ['created']
+    const stamp = this.stamp(
+      over.map((key) => held?.stamps[key]),
+      true,
+    )
+    const given = GIVEN.filter((key) => key in fields).map((key) => [key, stamp] as const)
+    const { stamps } = this.change(held, id, fields)
+    return { id, fields, stamps: { ...stamps, ...Object.fromEntries(given) } }
   }
 }
 export function inboxChangeOf(value: unknown): InboxChange | null {
@@ -121,9 +138,6 @@ export const inboxWords = (fields: InboxFields): InboxWords =>
   Object.fromEntries(
     Object.entries(fields).filter((one): one is [string, string] => isInboxWords(one[0]) && typeof one[1] === 'string'),
   )
-export function copyBase(copy: InboxHeld | null | undefined, of: Pick<InboxChange, 'fields' | 'base'>): InboxWords {
-  return copy?.fields.gone === true ? inboxWords(copy.fields) : { ...inboxWords(of.fields), ...of.base }
-}
 export function mergedWords(key: string, base: string, words: string, there: string): string {
   const both = mergedOn(base, words, there)
   return key === 'title' ? (both || words).replace(/\s*\n\s*/g, ' ') : both

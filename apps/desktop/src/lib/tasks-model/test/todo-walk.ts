@@ -836,6 +836,7 @@ class Walk {
       const [id = '', key = ''] = what.split(' ')
       const held = last.get(id)
       if (['start', 'deadline', 'repeat'].includes(key) && this.everDone.has(day)) continue
+      if (key === 'created' && this.everDone.has(id)) continue
       if (id === 'board') {
         const now = JSON.stringify(store.board.columns[key as Grouping])
         if (now !== value) this.wrong(`the board has ${now} for ${key}, ${by} left ${value}`)
