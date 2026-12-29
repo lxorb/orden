@@ -1,7 +1,8 @@
 import { appliedEdits, type TextEdit } from './edits'
 import { frontMatterBlock } from './front-matter'
 import { attributesIn } from './html'
-import { decodeTarget, embedKind, embedWords, encodeTarget, findLinks, piecesOf, rowsOf, wordsIn } from './links'
+import { decodeTarget, embedKind, embedWords, encodeTarget, findLinks } from './links'
+import { pageParser } from './marks'
 
 interface PictureLink {
   target: string
@@ -18,7 +19,9 @@ const COPY = /(?:^|\/)([\da-f]{64})\.[a-z\d]{1,5}$/i
 const AFAR = /^(?:[a-z][\w+.-]*:|\/\/)/i
 const DATA = /^data:(image\/[\w.+-]+)[;,]/i
 const DRIVE = /^[a-z]:[\\/]/i
-const TAG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi
+const HTML = /^(?:HTMLTag|HTMLBlock|CommentBlock)$/
+const COMMENT = /<!--[^]*?(?:-->|$)/g
+const TAG = /<img\b[^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*>/gi
 export function pictureSource(target: string): PictureSource {
   const read = target.trim()
   const kept = KEPT.exec(read)?.[1]
@@ -36,9 +39,8 @@ function picturish(target: string): boolean {
 }
 export function pictureLinks(text: string): PictureLink[] {
   const body = frontMatterBlock(text)?.to ?? 0
-  const rows = rowsOf(text)
   const found: PictureLink[] = []
-  for (const link of findLinks(rows, true)) {
+  for (const link of findLinks(text, true)) {
     if (!link.embed || link.from < body || !picturish(link.target)) continue
     if (link.kind === 'wikilink') {
       const { alt } = embedWords(link.alias)
@@ -47,15 +49,23 @@ export function pictureLinks(text: string): PictureLink[] {
       found.push({ target: link.target, from: link.targetFrom, to: link.targetTo, written: 'markdown', alt: '' })
     }
   }
-  for (const piece of piecesOf(rows)) {
-    if (piece.first.matter || piece.first.held) continue
-    for (const tag of wordsIn(piece.text).matchAll(TAG)) {
+  const tagsIn = (markup: string, at: number) => {
+    const shown = markup.replace(COMMENT, (one) => ' '.repeat(one.length))
+    for (const tag of shown.matchAll(TAG)) {
       const src = attributesIn(tag[0]).get('src')
       if (!src?.written || !picturish(src.written)) continue
-      const to = piece.from + tag.index + src.to
+      const to = at + tag.index + src.to
       found.push({ target: decodeTarget(src.written), from: to - src.written.length, to, written: 'tag', alt: '' })
     }
   }
+  const page = text.slice(body)
+  if (/<img\b/i.test(page))
+    pageParser.parse(page).iterate({
+      enter: ({ name, from, to, node }) => {
+        if (HTML.test(name)) tagsIn(page.slice(from, to), body + from)
+        return name !== 'Image' || !node.getChild('URL')
+      },
+    })
   return found.sort((one, other) => one.from - other.from)
 }
 function writtenOver(link: PictureLink, address: string): string {

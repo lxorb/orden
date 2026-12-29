@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { growth, GROWS_AT_MOST } from '../../../scripts/growth'
 import { sizedAlt } from './links'
 import { pictureEdits, pictureLinks, pictureSource, picturesMoved, pictureWritten } from './pictures-written'
 
@@ -73,6 +74,11 @@ describe('a picture moved to its uploaded address', () => {
     'a <!-- <img src="fig2.png"> --> b',
     '<!--\n<img src="fig2.png">\n-->',
     '$$\n<img src="fig2.png">\n$$',
+    '$<img src="fig2.png">$',
+    '$$<img src="fig2.png">$$',
+    '![x <img src="fig2.png">](u)',
+    '\\<img src="fig2.png">',
+    '[[Note|<img src="fig2.png">]]',
     '<img data-src="fig2.png">',
     '<img alt="see src=\'fig2.png\'">',
   ])('leaves alone what is no picture: %j (lxorb/orden-issues#3351)', (text) => {
@@ -81,12 +87,23 @@ describe('a picture moved to its uploaded address', () => {
   test.each([
     '<img\n  alt="x"\n  src="fig2.png">',
     "<div>\n<img src='fig2.png'>\n</div>",
+    '<div>\n`<img src="fig2.png">`\n</div>',
+    '<pre><code>\n<img src="fig2.png">\n</code></pre>',
+    '<img alt="`" src="fig2.png"> and `x`',
+    '<!-- a --><img src="fig2.png">',
     '| <img src="fig2.png"> | b |\n| --- | --- |',
     '- a\n  > <img src=fig2.png>',
     '<img data-src="other.png" src="fig2.png">',
   ])('finds the picture of a tag: %j', (text) => {
     expect(picturesMoved(text, moved)).toBe(text.replace('fig2.png', 'https://orden.so/i/2.png'))
   })
+  test('is looked for in time that grows with the note, whatever is left open', () => {
+    for (const piece of ['<img src="a.png" ', '<img ', '<img "', '<img \'"'])
+      expect(
+        growth((count: number) => pictureLinks(`<div>${piece.repeat(count)}`), 10_000),
+        piece,
+      ).toBeLessThan(GROWS_AT_MOST)
+  }, 60_000)
 })
 describe('a picture a tool writes into a note (lxorb/orden-issues#1959)', () => {
   test('carries its words and size the way the editor reads them back', () => {

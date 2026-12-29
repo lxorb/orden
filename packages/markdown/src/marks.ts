@@ -3,7 +3,7 @@ import { blockConstructs } from './grammar'
 import { HIGHLIGHT_COLOURS, writeHighlight } from './highlights'
 import { wordParser } from './word-grammar'
 
-const pageParser = wordParser.configure([Table, TaskList, ...blockConstructs])
+export const pageParser = wordParser.configure([Table, TaskList, ...blockConstructs])
 const MARKS: Readonly<Record<string, { mark: string; name: string }>> = {
   em: { mark: '*', name: 'Emphasis' },
   strong: { mark: '**', name: 'StrongEmphasis' },
