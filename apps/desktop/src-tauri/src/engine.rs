@@ -243,8 +243,8 @@ fn menu_items(
     };
     items.into_iter().map(item).collect()
 }
-pub(crate) fn dialog_answer(id: u64, ok: bool, text: Option<String>) -> bool {
-    tauri_runtime_cef::answer_js_dialog(id, ok, text.as_deref())
+pub(crate) fn dialog_answer(id: u64, ok: bool, text: Option<String>, user: Option<String>) -> bool {
+    tauri_runtime_cef::answer_js_dialog(id, ok, text.as_deref(), user.as_deref())
 }
 pub(crate) fn loads(
     page: orden_web::engine::Page,

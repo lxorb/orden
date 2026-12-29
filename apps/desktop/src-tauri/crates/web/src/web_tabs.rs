@@ -639,7 +639,6 @@ fn listening(app: &AppHandle, view: Webview, address: Url, scripts: String) {
         let going = GoingOn { view: view.clone() };
         crate::web_worlds::asking(&view, &hearing, &holder);
         crate::downloads::follow(&view, &hearing);
-        crate::web_asks::signing_in(&view, &hearing, &holder);
         let sent = crate::web_worlds::sent(&view, &scripts, move || drop(going));
         orden_base::trace::mark(&format!("web tab: {}", sent.said()));
     });

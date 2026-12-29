@@ -8,38 +8,64 @@ from native_app import Driven, press, run
 USER, PASSWORD = "ada", "lovelace"
 RIGHT = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
 HEARD: list[str] = []
+PARTS = b"".join(b"<img src='/picture-%d' onload='held()' onerror='held()'>" % one for one in range(3)) + b"<iframe src='/frame' onload='held()'></iframe>"
+OPEN = b"<!doctype html><title>asking</title><body><script>let kept = 0; const held = () => (document.title = ++kept + ' held')</script>" + PARTS
+REFUSED = b"<!doctype html><title>its picture asks</title><img src='/picture' onerror=\"document.title = 'refused'\">"
+DOT = b"<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'></svg>"
 def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
+    if asked.path == "/open":
+        return 200, {}, OPEN
     said = asked.headers.get("authorization") or ""
     HEARD.append(said)
-    if said == RIGHT:
-        return 200, {"cache-control": "no-store"}, b"<!doctype html><title>signed in</title><p>signed in"
-    return 401, {"cache-control": "no-store", "www-authenticate": 'Basic realm="drive"'}, b"<!doctype html><title>refused</title><p>refused"
-ASK = "document.querySelector('.orden-screen.ask')"
+    if said != RIGHT:
+        return 401, {"cache-control": "no-store", "www-authenticate": 'Basic realm="drive"'}, REFUSED
+    if asked.path.startswith("/picture"):
+        return 200, {"cache-control": "no-store", "content-type": "image/svg+xml"}, DOT
+    return 200, {"cache-control": "no-store"}, b"<!doctype html><title>signed in</title><p>signed in"
+ASK = "document.querySelector('.orden-screen.ask:not([inert])')"
 SHOWN = f"(() => {{ const one = {ASK}; return one ? {{ title: one.querySelector('.title')?.innerText ?? '', fields: [...one.querySelectorAll('input')].map((f) => f.type), buttons: [...one.querySelectorAll('button')].map((b) => b.innerText) }} : null }})()"
+TAKEN = f"const one = {ASK}; return !one || [...one.querySelectorAll('input')].every((field) => !field.value)"
 def fill(user: str, password: str) -> str:
     return (
         f"const [user, password] = {ASK}.querySelectorAll('input');"
         f"for (const [field, value] of [[user, {json.dumps(user)}], [password, {json.dumps(password)}]]) {{ field.value = value; field.dispatchEvent(new Event('input', {{ bubbles: true }})) }}"
         "return true"
     )
+def asked(app: Driven, what: str) -> None:
+    shown: Any = app.until(SHOWN, 20)
+    print(f"{what}: the sign-in asked {shown}", flush=True)
+    if not isinstance(shown, dict):
+        raise SystemExit(f"{what}: the page's sign-in showed no Orden prompt; the site heard {HEARD}")
+    if not shown["title"].startswith("Sign in to") or shown["fields"] != ["text", "password"] or shown["buttons"] != ["Cancel", "Sign in"]:
+        app.wrong.append(f"{what}: the prompt is not a user name, a password, Cancel and Sign in: {shown}")
+def answered(app: Driven, what: str, password: str, label: str) -> None:
+    asked(app, what)
+    app.eval(fill(USER, password))
+    press(app, ".orden-screen.ask button", TAKEN, words=label)
+def titled(app: Driven, what: str, tab: str, title: str) -> None:
+    named = f"orden.pages.of({json.dumps(tab)})?.title"
+    if app.until(f"return {named} === {json.dumps(title)}", 15) is not True:
+        app.wrong.append(f"{what}: the page is titled {app.eval(f'return {named} ?? null')!r}, not {title!r}")
+    if app.eval(SHOWN) is not None:
+        app.wrong.append(f"{what}: a sign-in is asked again after it was answered")
 def walk(app: Driven, _: object) -> None:
     app.start()
-    def signed(path: str, user: str, password: str, label: str, title: str) -> None:
-        tab = app.opened(app.site(answer).url + path)
-        shown: Any = app.until(SHOWN, 20)
-        print(f"{path}: the sign-in asked {shown}", flush=True)
-        if not isinstance(shown, dict):
-            raise SystemExit(f"{path}: the page's sign-in showed no Orden prompt; the site heard {HEARD}")
-        if not shown["title"].startswith("Sign in to") or shown["fields"] != ["text", "password"] or shown["buttons"] != ["Cancel", "Sign in"]:
-            app.wrong.append(f"{path}: the prompt is not a user name, a password, Cancel and Sign in: {shown}")
-        app.eval(fill(user, password))
-        press(app, ".orden-screen.ask button", f"return !{ASK}", words=label)
-        named = f"orden.pages.of({json.dumps(tab)})?.title"
-        if app.until(f"return {named} === {json.dumps(title)}", 15) is not True:
-            app.wrong.append(f"{path}: after {label} the page is titled {app.eval(f'return {named} ?? null')!r}, not {title!r}")
-    signed("signed", USER, PASSWORD, "Sign in", "signed in")
+    tab = app.opened(app.site(answer).url + "signed")
+    answered(app, "a wrong password", "wrong", "Sign in")
+    answered(app, "the right one after it", PASSWORD, "Sign in")
+    titled(app, "signed in", tab, "signed in")
     if RIGHT not in HEARD:
         app.wrong.append(f"the site never heard the user name and password: {HEARD}")
-    signed("cancelled", USER, "wrong", "Cancel", "refused")
+    tab = app.opened(app.site(answer).url + "cancelled")
+    answered(app, "a page that is cancelled", "wrong", "Cancel")
+    titled(app, "cancelled, and its picture refused with it", tab, "refused")
+    tab = app.opened(app.site(answer).url + "open")
+    answered(app, "three pictures and a frame", PASSWORD, "Sign in")
+    titled(app, "three pictures and a frame signed in with one answer", tab, "4 held")
+    app.opened(app.site(answer).url + "open")
+    asked(app, "a page closed while it asks")
+    for one in app.eval("return orden.workspace.tabs.filter((one) => one.kind === 'web').map((one) => one.id)"):
+        app.eval(f"await orden.workspace.close({json.dumps(one)}); return true", 20)
+    titled(app, "a page opened after all that asked were closed", app.opened(app.site(b"<title>after</title>").url), "after")
 if __name__ == "__main__":
     run(walk)

@@ -237,9 +237,42 @@ wrap_with_args! {
     page_end: PageEnd,
     certificate_errors: crate::CertificateErrorPolicy,
     own_page: Option<Arc<OwnPage>>,
+    js_dialog_handler: Option<Arc<crate::JsDialogHandler>>,
   }
 
   impl RequestHandler {
+    fn auth_credentials(
+      &self,
+      browser: Option<&mut Browser>,
+      origin_url: Option<&CefString>,
+      is_proxy: ::std::os::raw::c_int,
+      host: Option<&CefString>,
+      port: ::std::os::raw::c_int,
+      realm: Option<&CefString>,
+      _scheme: Option<&CefString>,
+      callback: Option<&mut AuthCallback>,
+    ) -> ::std::os::raw::c_int {
+      let (Some(handler), Some(browser), Some(callback)) =
+        (&self.js_dialog_handler, browser, callback)
+      else {
+        return 0;
+      };
+      let said = |one: Option<&CefString>| one.map(ToString::to_string).unwrap_or_default();
+      let origin = if is_proxy != 0 {
+        Some(format!("http://{}:{port}", said(host)))
+      } else {
+        origin_of(&said(origin_url))
+      };
+      let mut asked = crate::js_dialog::SignInAsked::new(
+        handler.clone(),
+        self.window_id,
+        browser.clone(),
+        crate::js_dialog::SignIn { origin, realm: said(realm) },
+        callback.clone(),
+      );
+      cef::post_task(sys::cef_thread_id_t::TID_UI.into(), Some(&mut asked))
+    }
+
     /// Answers a TLS certificate that does not validate, per
     /// [`CertificateErrorPolicy`](crate::CertificateErrorPolicy).
     ///
@@ -321,6 +354,9 @@ wrap_with_args! {
           || self.navigation_handler.as_ref().is_some_and(|handler| !handler(&url)))
       {
         return 1;
+      }
+      if let Some(page) = browser.as_ref().filter(|_| frame.is_main() != 0) {
+        crate::js_dialog::page_goes_on(page.identifier());
       }
       crate::frame::emit_frame_event(
         &self.frame_event_handler,
