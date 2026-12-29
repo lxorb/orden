@@ -10,7 +10,6 @@ import {
   readTodoistAccount,
   readTodoistFiles,
   ruleOf,
-  tagOf,
 } from './todoist'
 
 const NOW = new Date('2026-10-04T12:00:00Z')
@@ -348,7 +347,7 @@ describe('words that look like something else', () => {
           id: 't',
           project: 'p',
           section: 's',
-          text: `Shop **now** ${img}`,
+          text: `Shop **now** @anna ${img}`,
           description: `- [ ] milk ${img}`,
           priority: 4,
           labels: [],
@@ -365,7 +364,7 @@ describe('words that look like something else', () => {
     })
     const text = textOf(plan)
     expect(text).not.toMatch(/(?<!\\)<\/?(img|style|iframe)/)
-    expect(text).toContain('Shop **now** \\<img src=https://t.example/p.gif>')
+    expect(text).toContain('Shop **now** @anna \\<img src=https://t.example/p.gif>')
     expect(text).toContain('## Room \\<style>')
     expect(text).toContain('  - \\[ ] milk \\<img')
     expect(text).toContain('[assignee:: Eve \\<iframe')
@@ -396,9 +395,5 @@ describe('the words', () => {
     expect(clockOf('every day at 12am')).toEqual({ time: '00:00', rest: 'every day' })
     expect(clockOf('every 3 days')).toEqual({ rest: 'every 3 days' })
     expect(ruleOf('every weekday at 10:00')).toBe('every weekday')
-  })
-  test('a label as a tag', () => {
-    expect(tagOf('phone calls')).toBe('phone-calls')
-    expect(tagOf('@urgent!')).toBe('urgent')
   })
 })

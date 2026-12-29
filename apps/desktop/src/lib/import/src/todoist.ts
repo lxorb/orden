@@ -5,7 +5,7 @@ import { taskLine } from '@orden/markdown/task-edits'
 import { NO_PRIORITY, type Priority, type Remind, type TaskFields } from '@orden/markdown/task-line'
 import { asWords } from '@orden/markdown/words'
 import { readCsv } from './csv'
-import { dayOf, wallClock } from './meta'
+import { dayOf, tagName, wallClock } from './meta'
 import { given, list, oneLine, type Said, written } from './said'
 import { safeName } from './names'
 import type { ImportPlan, Planned } from './plan'
@@ -58,13 +58,6 @@ export interface Account {
   sections: Section[]
   tasks: Task[]
 }
-export function tagOf(label: string): string {
-  return label
-    .trim()
-    .replace(/^[@#]/, '')
-    .replace(/\s+/g, '-')
-    .replace(/[^\p{L}\p{M}\p{N}\p{Extended_Pictographic}_/-]/gu, '')
-}
 export function clockOf(written: string): { time?: string; rest: string } {
   const found = /\s+(?:at|@)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?(?=\s|$)/i.exec(written)
   if (!found) return { rest: written }
@@ -90,13 +83,13 @@ function linesOf(task: Task, children: ReadonlyMap<string, Task[]>, depth: numbe
   const rule = task.repeats ? ruleOf(task.repeats) : null
   if (task.repeats && !rule) kept.words += 1
   const fields: TaskFields = {
-    text: asWords(oneLine(task.text)).replace(/(^|\s)@([\p{L}\p{N}_/-]+)/gu, '$1#$2'),
+    text: asWords(oneLine(task.text)),
     status: task.done ? 'x' : ' ',
     done: !!task.done,
     cancelled: false,
     remind: task.remind,
     priority: task.priority,
-    tags: task.labels.map(tagOf).filter(Boolean),
+    tags: task.labels.map(tagName).filter(Boolean),
     dependsOn: [],
     fields: {},
     ...given({
@@ -270,7 +263,7 @@ export function csvProject(name: string, text: string, at: number): Account {
     const task: Task = {
       id: `${project.id}-t${index}`,
       project: project.id,
-      text: column(row, 'CONTENT'),
+      text: column(row, 'CONTENT').replace(/(^|\s)@(?=[\p{L}\p{N}\p{Extended_Pictographic}_/-])/gu, '$1#'),
       description: column(row, 'DESCRIPTION'),
       priority: priorityOf(Number(column(row, 'PRIORITY'))),
       ...given({
