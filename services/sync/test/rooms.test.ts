@@ -674,7 +674,6 @@ describe('a reader in a room', () => {
     const token = await signIn(env, 'owner@example.com')
     const space = await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })
     spaceId = space.json.space.id
-    asBeforeTheTree(env)
     const note = await call(env, `/v1/spaces/${spaceId}/notes`, {
       token,
       body: { path: 'together.md', content: OPENING },
@@ -1125,7 +1124,6 @@ describe('a canvas in a room', () => {
     token = await signIn(env, 'drawer@example.com')
     const space = await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })
     spaceId = space.json.space.id
-    asBeforeTheTree(env)
     const note = await call(env, `/v1/spaces/${spaceId}/notes`, {
       token,
       body: { path: 'Board.canvas', content: writeCanvas(DRAWN) },
@@ -1989,7 +1987,6 @@ describe('a room whose document has reached its ceiling', () => {
     token = await signIn(env, 'writer@example.com')
     const space = await call(env, '/v1/spaces', { token, body: { name: 'Notes' } })
     spaceId = space.json.space.id
-    asBeforeTheTree(env)
     const note = await call(env, `/v1/spaces/${spaceId}/notes`, {
       token,
       body: { path: 'together.md', content: OPENING },
