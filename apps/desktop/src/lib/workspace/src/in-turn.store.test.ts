@@ -15,11 +15,15 @@ vi.mock('../../platform/src/tauri', () =>
     },
   }),
 )
+const askPlace = vi.hoisted(() => vi.fn())
+vi.mock('../../save-place/src/api', () => ({ askPlace }))
 const { elapse } = await import('../../../../test/effects/settle')
 const { TURN_HUNG_AFTER, waited } = await import('../../platform/src/api')
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
+const { fileInto } = await import('./api')
 await import('../../sync-ports')
+await import('../../workspace-ports')
 await startAcross()
 const ROOT = '/spaces/One'
 const PATH = `${ROOT}/a.md`
@@ -452,5 +456,51 @@ describe('a write of words sync brought, through the arrived lane (lxorb/orden-i
     } finally {
       lane()
     }
+  })
+})
+describe('what needs the file of a draft', () => {
+  const FILE = `${ROOT}/Egrets.md`
+  const words = 'Egrets\n\nby the lake\n'
+  const unasked = () => {
+    const tab = workspace.openUnsaved('note', words, 'Egrets')
+    return { tab, saved: workspace.save(tab, undefined, undefined, true) }
+  }
+  const begins = {
+    'saved as the window went out of sight': () => unasked().tab,
+    'opened with words': () => {
+      workspace.openWords('Egrets', words, 'one')
+      return workspace.active!
+    },
+  }
+  test.each(Object.entries(begins))(
+    'gets the one that is being made: %s (lxorb/orden-issues#2499)',
+    async (_, begin) => {
+      await opened('a\n')
+      let open = (): void => undefined
+      const opens = new Promise<void>((done) => (open = done))
+      const met = new Promise<void>((done) => {
+        outside.asked = (command, args) => {
+          if (args.path !== FILE) return undefined
+          outside.asked = null
+          done()
+          return opens.then(() => disk.invoke(command, args))
+        }
+      })
+      const tab = begin()
+      await met
+      const asked = [workspace.savedFirst(tab), workspace.save(tab)]
+      const dropped = fileInto(new File(['x'], 'list.csv'), tab)
+      open()
+      expect(await Promise.all(asked)).toEqual([FILE, FILE])
+      expect(await dropped).toMatch(/\.csv$/)
+      expect([...disk.files.keys()].filter((path) => path.includes('Egrets'))).toEqual([FILE])
+    },
+  )
+  test('is asked for a place though a save nobody asked for found none (lxorb/orden-issues#2499)', async () => {
+    await opened('a\n')
+    workspace.activeSpaceId = null
+    const { tab, saved } = unasked()
+    expect(await Promise.all([saved, workspace.savedFirst(tab), workspace.savedFirst(tab)])).toEqual([null, null, null])
+    expect(askPlace).toHaveBeenCalledOnce()
   })
 })

@@ -1458,10 +1458,13 @@ class Workspace {
     sayNotice(SHARED_TO_READ)
     return false
   }
-  private async placeAtHome(note: NoteDoc): Promise<void> {
-    await this.saving.place(note, this.draftHome(note.home), draftFile(note)).catch((error: unknown) => {
-      log('warn', `a new draft was not written where it goes: ${String(error)}`)
-    })
+  private placeAtHome(note: NoteDoc): Promise<string | null> {
+    return this.savedOnce(note, true, () =>
+      this.saving.place(note, this.draftHome(note.home), draftFile(note)).catch((error: unknown) => {
+        log('warn', `a new draft was not written where it goes: ${String(error)}`)
+        return null
+      }),
+    )
   }
   async newCanvas() {
     if (this.takesBlanks()) this.openUnsaved('canvas', await BLANK.canvas())
@@ -2029,23 +2032,30 @@ class Workspace {
     tab.address = url
     this.scheduleSession()
   }
-  private readonly keeping = new Set<string>()
-  private readonly placing = new Map<string, Promise<string | null>>()
+  private readonly saves = new Map<NoteDoc, { unasked: boolean; done: Promise<string | null> }>()
+  private savedOnce(note: NoteDoc, unasked: boolean, run: () => Promise<string | null>): Promise<string | null> {
+    const going = this.saves.get(note)
+    if (going && (unasked || !going.unasked)) return going.done
+    const done = (going ? going.done.then((path) => path ?? run()) : run()).finally(() => {
+      if (this.saves.get(note)?.done === done) this.saves.delete(note)
+    })
+    this.saves.set(note, { unasked, done })
+    return done
+  }
   savedFirst(tab: Tab): Promise<string | null> {
-    if (tab.path !== null) return Promise.resolve(tab.path)
-    const going = this.placing.get(tab.id) ?? this.save(tab).finally(() => this.placing.delete(tab.id))
-    this.placing.set(tab.id, going)
-    return going
+    return tab.path === null ? this.save(tab) : Promise.resolve(tab.path)
   }
   webNamed(tab: Tab, title: string) {
     if (tab.kind !== 'web' || tab.path !== null) return
     const named = title.trim()
     if (named && tab.name !== named) tab.name = named
   }
-  async save(tab: Tab, folder?: string, file?: string, unasked = false): Promise<string | null> {
-    if (!isUnsaved(tab.note) || tab.inPrivate || this.keeping.has(tab.id)) return null
+  save(tab: Tab, folder?: string, file?: string, unasked = false): Promise<string | null> {
+    return this.savedOnce(tab.note, unasked, () => this.givenFile(tab, folder, file, unasked))
+  }
+  private async givenFile(tab: Tab, folder?: string, file?: string, unasked = false): Promise<string | null> {
+    if (!isUnsaved(tab.note) || tab.inPrivate) return null
     this.keep(tab.id)
-    this.keeping.add(tab.id)
     try {
       const dir = folder ?? (await this.draftHome(tab.note.home))
       if (dir === null) {
@@ -2069,8 +2079,6 @@ class Workspace {
       log('error', `save: ${tab.path ?? 'a draft'} - ${String(error)}`)
       if (!unasked) busy.failed(error instanceof Error ? error.message : String(error))
       return null
-    } finally {
-      this.keeping.delete(tab.id)
     }
   }
   async openPages(asked: string, page: number | null = null, how: OpenHow = {}) {
