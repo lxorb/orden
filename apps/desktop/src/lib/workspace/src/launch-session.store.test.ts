@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { elapse, settle } from '../../../../test/effects/settle'
 import { disk, machine } from '../../../../test/machine'
 import { withLook } from '../../../../test/look'
+import { appStarts, doorsShut } from '../../../../test/app-lives'
 
 const held = vi.hoisted(() => ({
   stopAt: -1,
@@ -106,21 +107,14 @@ function freshDisk() {
   disk.files.set(`${ONE}/closed.md`, 'base\n')
   disk.files.set(`${TWO}/c.md`, 'c\n')
 }
-let lastWindow: { persist: () => void } | null = null
 function freshRound(session: object = SESSION) {
   freshDisk()
   localStorage.clear()
   localStorage.setItem('orden:workspace', JSON.stringify(session))
 }
 async function newWindow() {
-  if (lastWindow) lastWindow.persist = () => undefined
-  vi.resetModules()
-  const { startup } = await import('../../launch/src/api')
-  const turn = startup.turn.bind(startup)
-  startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
-  const { workspace } = await import('./workspace.svelte')
-  await (await (await import('./api')).acrossStarting()).startAcross()
-  lastWindow = workspace
+  const { acrossStarting, workspace } = await appStarts(doorsShut)
+  await (await acrossStarting()).startAcross()
   return workspace
 }
 type Workspace = Awaited<ReturnType<typeof newWindow>>

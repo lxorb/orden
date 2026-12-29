@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 import { disk, machine } from '../../../../test/machine'
+import { appStarts, doorsShut } from '../../../../test/app-lives'
 import { type Frame, type Landing, type Pane, panesIn } from '../../panes/src/api'
 import type { Tab } from '../../documents/src/api'
 import { panesOf } from '../../session/src/api'
@@ -35,11 +36,7 @@ function dice(seed: number) {
   }
 }
 async function newWindow(plant?: Plant) {
-  vi.resetModules()
-  const { startup } = await import('../../launch/src/api')
-  const turn = startup.turn.bind(startup)
-  startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
-  const { acrossStarting, essentials, spaceSets, workspace: ws } = await import('./api')
+  const { acrossStarting, essentials, spaceSets, workspace: ws } = await appStarts(doorsShut)
   plant?.(ws)
   await (await acrossStarting()).startAcross()
   await ws.restore()
@@ -228,7 +225,6 @@ async function walk(seed: number, plant?: Plant): Promise<string | null> {
       await win.ws.persisted
       const [was, closed] = [arranged(win), win.ws.closed.stack.length]
       for (const one of win.ws.tabs) mayGo.add(one.id)
-      win.ws.persist = () => undefined
       win = await newWindow(plant)
       const now = { ...arranged(win), ...(was.inUse === null ? { inUse: null } : {}) }
       const left = (one: object) =>
@@ -274,7 +270,6 @@ async function walk(seed: number, plant?: Plant): Promise<string | null> {
     const [first] = wrongIn(win)
     if (first) return wrong(first)
   }
-  win.ws.persist = () => undefined
   return null
 }
 async function walked(from: number, count: number, plant?: Plant): Promise<string[]> {
@@ -298,12 +293,10 @@ test('a draft closed in one of its two panes is still that draft when it is reop
   for (let start = 0; start < 2; start += 1) {
     ws.persist()
     await ws.persisted
-    ws.persist = () => undefined
     ws = (await newWindow()).ws
   }
   await ws.reopenClosed()
   expect(ws.opened.shown.map((one) => one.text)).toEqual(['draft'])
-  ws.persist = () => undefined
 })
 test.each<[string, Plant]>([
   ['a pane left empty stays', (ws) => vi.spyOn(ws.panes, 'left').mockReturnValue()],

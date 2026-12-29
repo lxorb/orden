@@ -1,6 +1,7 @@
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
+import { appStarts, appStops, doorsShut } from '../../../../test/app-lives'
 import type { Older } from '../../storage/src/api'
 
 vi.mock('../../platform/src/tauri', () =>
@@ -50,11 +51,7 @@ const left = JSON.stringify({
   closed: [],
 })
 async function start() {
-  vi.resetModules()
-  const { startup } = await import('../../launch/src/api')
-  const turn = startup.turn.bind(startup)
-  startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
-  const { workspace } = await import('./workspace.svelte')
+  const { workspace } = await appStarts(doorsShut)
   await workspace.restore()
   const left = () => ['orden:workspace:1', 'orden:workspace:2'].map((key) => localStorage.getItem(key))
   await vi.waitFor(() => expect(left()).toEqual([null, null]), { timeout: 15_000 })
@@ -66,7 +63,6 @@ async function start() {
     for (const tab of here) tab.note.replace(`${tab.doc}, AND ON`)
     workspace.persist()
     await workspace.persisted
-    workspace.persist = () => undefined
   }
   return { saying, typed, workspace }
 }
@@ -158,7 +154,6 @@ test.each(cases)(
     for (const [at, doc] of typed.entries())
       localStorage.setItem(`orden:workspace:${at + 1}`, session([{ ...plan, doc, share: `${run} ${at}` }]))
     const { workspace } = await start()
-    workspace.persist = () => undefined
     const onFile =
       workspace.documents.find((note) => note.path === path && note.dirty)?.text ?? disk.files.get(path) ?? ''
     const beside = workspace.tabs.filter((tab) => tab.path === null).map((tab) => tab.doc)
@@ -206,11 +201,11 @@ test.each(Object.entries(FATES))('words left where %s are whole, and in one plac
   localStorage.setItem('orden:workspace', session('open' in fate ? [{ ...one, ...row, doc: '', dirty: false }] : []))
   localStorage.setItem('orden:workspace:1', session([{ ...one, ...row, share: name }]))
   const { workspace } = await start()
-  workspace.persist = () => undefined
   const owed = workspace.documents.filter((note) => note.dirty)
   expect(owed.map((note) => [note.path, note.text])).toEqual([[beside ? null : path, row.doc]])
 })
 async function opens(copy: () => Older | null) {
+  await appStops()
   vi.resetModules()
   const asked: string[] = []
   const invoke = (command: string) => {

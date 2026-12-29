@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
+import { appStarts } from '../../../../test/app-lives'
 
 vi.mock('../../platform/src/tauri', () => machine())
 disk.folders.add('/spaces/One')
@@ -15,13 +16,11 @@ const SESSION = {
   tabs: [{ kind: 'note', path: '/spaces/One/a.md', name: 'a.md', doc: '', dirty: false }],
   active: 0,
 }
-const opened = async () => (await import('./workspace.svelte')).workspace
 async function launch(session: object | null, failing: 'loadSpaces' | 'loadTree') {
-  vi.resetModules()
   localStorage.clear()
   if (session) localStorage.setItem('orden:workspace', JSON.stringify(session))
+  const { workspace } = await appStarts()
   const { startup } = await import('../../launch/src/api')
-  const workspace = await opened()
   vi.spyOn(workspace, failing).mockRejectedValue(new Error('the disk went'))
   await expect(workspace.restore()).rejects.toThrow('the disk went')
   let doors = false
@@ -40,13 +39,12 @@ describe('a launch whose restore throws before the first paint', () => {
   )
 })
 test('a launch without the part that keeps unwritten words shows its tabs, and leaves the session as it was', async () => {
-  vi.resetModules()
   const kept = JSON.stringify(SESSION)
   localStorage.setItem('orden:workspace', kept)
   vi.doMock('../../session/src/api', () => ({
     loadWritten: () => Promise.reject(new Error('not there')),
   }))
-  const workspace = await opened()
+  const { workspace } = await appStarts()
   await workspace.restore()
   expect(workspace.tabs.map((tab) => tab.path)).toEqual(['/spaces/One/a.md'])
   workspace.persist()

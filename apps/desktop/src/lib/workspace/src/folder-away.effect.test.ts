@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/storage'
 import { Disk } from '../../../../test/disk'
 import { fakeLocks } from '../../../../test/fake-locks'
-import { endLife, firstStart, nothingKept, onlyNames } from '../../../../test/window-lives'
+import { appEnds, appStarts, firstStart, nothingKept, onlyNames } from '../../../../test/window-lives'
 
 const disk = new Disk()
 const held = {
@@ -88,22 +88,19 @@ const AWAY = {
   },
 }
 async function start() {
-  await vi.dynamicImportSettled()
-  vi.resetModules()
-  ;({ acrossStarting, outsideHearing, workspace } = await import('./api'))
+  ;({ acrossStarting, outsideHearing, workspace } = await appStarts())
   await (await acrossStarting()).startAcross()
 }
 const seen = async (path: string) =>
   expect(await workspace.opened.at(path)?.lastSeenIn()).toBe(disk.drive || UNTOLD_ROOT)
 async function startAgain(meanwhile: () => unknown = () => undefined) {
   workspace.persist()
-  await endLife(workspace)
+  await appEnds()
   meanwhile()
   await start()
   await workspace.restore()
 }
 beforeEach(async () => {
-  await endLife(workspace)
   nothingKept()
   disk.reset()
   putBack()
@@ -452,7 +449,6 @@ test('a very long text whose write never answers outlasts a start, and so does i
   workspace.active!.note.replace(long)
   const again = async () => {
     workspace.persist()
-    vi.spyOn(workspace, 'persist').mockReturnValue(undefined)
     await workspace.persisted
     await onlyNames()
     await start()

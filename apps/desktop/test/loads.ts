@@ -40,13 +40,16 @@ globalThis.clearInterval = wrapped(realClearInterval, ((timer?: Timer) => {
   if (timer !== undefined) pending.delete(timer)
   realClearInterval(timer)
 }) as typeof clearInterval)
-afterAll(() => {
+export function stopTimers(): number {
+  const { size } = pending
   for (const timer of pending) {
     realClearTimeout(timer)
     realClearInterval(timer)
   }
   pending.clear()
-})
+  return size
+}
+afterAll(stopTimers)
 
 const own = new WeakSet()
 const first = new WeakMap<object, [string, string][]>()

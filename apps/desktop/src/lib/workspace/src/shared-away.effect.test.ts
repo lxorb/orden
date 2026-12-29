@@ -3,7 +3,7 @@ import { readingFrame, receive, syncStep1, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { Disk } from '../../../../test/disk'
-import { endLife, firstStart, nothingKept } from '../../../../test/window-lives'
+import { appEnds, appStarts, doorsShut, firstStart, nothingKept } from '../../../../test/window-lives'
 
 class Line {
   static readonly OPEN = 1
@@ -40,8 +40,8 @@ const person = (id: string) => ({ user: { id, email: `${id}@example.com`, name: 
 let alive: Window | null = null
 async function ended() {
   alive?.rooms.clear()
-  if (alive) await endLife(alive.workspace)
   alive = null
+  await appEnds()
 }
 beforeEach(async () => {
   await ended()
@@ -51,17 +51,14 @@ beforeEach(async () => {
 })
 async function launch() {
   await ended()
-  await vi.dynamicImportSettled()
-  vi.resetModules()
-  const { providePort } = await import('@orden/contracts')
-  providePort('backend.web', {
-    invoke: async <T>(command: string, args?: Record<string, unknown>) =>
-      (command === 'list_spaces' ? [{ name: 'Work', path: '/spaces/Work' }] : await disk.invoke(command, args)) as T,
+  const { workspace } = await appStarts(async () => {
+    const { providePort } = await import('@orden/contracts')
+    providePort('backend.web', {
+      invoke: async <T>(command: string, args?: Record<string, unknown>) =>
+        (command === 'list_spaces' ? [{ name: 'Work', path: '/spaces/Work' }] : await disk.invoke(command, args)) as T,
+    })
+    await doorsShut()
   })
-  const { startup } = await import('../../launch/src/api')
-  const turn = startup.turn.bind(startup)
-  startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
-  const { workspace } = await import('./api')
   const { account } = await import('../../accounts/src/api')
   const { inRooms, rooms } = await import('../../collab/src/api')
   workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])

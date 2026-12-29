@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { firstStart, nothingKept } from '../../../../test/window-lives'
+import { appStarts, doorsShut, firstStart, nothingKept } from '../../../../test/window-lives'
 
 vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('navigator', { userAgent: '' })
@@ -10,12 +10,7 @@ const HOME = { id: 'home', name: 'Home', root: '/spaces/Home' }
 const PLAN = `${WORK.root}/Plan.md`
 const LIST = `${HOME.root}/List.md`
 async function launch() {
-  await vi.dynamicImportSettled()
-  vi.resetModules()
-  const { startup } = await import('../../launch/src/api')
-  const turn = startup.turn.bind(startup)
-  startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
-  const { workspace } = await import('./workspace.svelte')
+  const { workspace } = await appStarts(doorsShut)
   const { prompt } = await import('../../ui-kit/src/prompt.svelte')
   const { moveToSpace } = await import('./moving-space')
   const asked: string[] = []

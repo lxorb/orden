@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { firstStart } from '../../../../test/window-lives'
+import { appStarts, doorsShut, firstStart } from '../../../../test/window-lives'
 
 vi.mock('../../platform/src/tauri', () => machine())
 disk.folders.add('/spaces/Work')
@@ -8,15 +8,10 @@ vi.stubGlobal('navigator', { userAgent: '' })
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 const ITEM = { id: 'shared-plan', name: 'Plan', path: '/Team/Plan.md' }
 async function launch() {
-  await vi.dynamicImportSettled()
-  vi.resetModules()
-  const { startup } = await import('../../launch/src/api')
-  const turn = startup.turn.bind(startup)
-  startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
+  const { workspace } = await appStarts(doorsShut)
   const { account } = await import('../../accounts/src/api')
   account.token = 'guest-session'
   account.heardGuest({ id: 'g1', name: 'Windows wren' })
-  const { workspace } = await import('./workspace.svelte')
   workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   return workspace
 }

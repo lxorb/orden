@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { endLife, firstStart, nothingKept } from '../window-lives'
+import { appEnds, appStarts, firstStart, nothingKept } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
@@ -21,7 +21,7 @@ test('a canvas that no longer reads is not reopened as a blank plane', async () 
   disk.current.files.set(PLAN, '# Plan\n')
   nothingKept()
   {
-    const { workspace } = await import('../../src/lib/workspace/src/api')
+    const { workspace } = await appStarts()
     await firstStart(workspace)
     workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
     workspace.activeSpaceId = 'work'
@@ -30,12 +30,11 @@ test('a canvas that no longer reads is not reopened as a blank plane', async () 
     await workspace.openEntry(BOARD)
     expect(workspace.tabs.map((tab) => tab.name)).toEqual(['Plan.md', 'Board.canvas'])
     workspace.persist()
-    await endLife(workspace)
+    await appEnds()
   }
   const broken = '{"nodes":[{"id":"a","type":"text","text":"precious"}],"edges":[],}'
   disk.current.files.set(BOARD, broken)
-  vi.resetModules()
-  const { workspace } = await import('../../src/lib/workspace/src/api')
+  const { workspace } = await appStarts()
   await workspace.restore()
   await vi.waitFor(() => expect(workspace.tabs.map((tab) => tab.name)).toContain('Plan.md'))
   expect(workspace.tabs.map(({ name, coming }) => [name, coming])).toEqual([
@@ -47,7 +46,6 @@ test('a canvas that no longer reads is not reopened as a blank plane', async () 
   await workspace.writesSettled()
   expect(workspace.tabs.map((tab) => tab.coming)).toEqual([false, true])
   expect(disk.current.files.get(BOARD)).toBe(broken)
-  await endLife(workspace)
 })
 const LECTURE = '/spaces/Work/Lecture.pages'
 test('a notebook that does not read is not opened as a blank one, nor put back as one', async () => {
@@ -58,9 +56,8 @@ test('a notebook that does not read is not opened as a blank one, nor put back a
   disk.current.files.set(LECTURE, broken)
   disk.current.files.set(PLAN, '# Plan\n')
   nothingKept()
-  vi.resetModules()
   {
-    const { workspace } = await import('../../src/lib/workspace/src/api')
+    const { workspace } = await appStarts()
     await firstStart(workspace)
     workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
     workspace.activeSpaceId = 'work'
@@ -73,11 +70,10 @@ test('a notebook that does not read is not opened as a blank one, nor put back a
     await workspace.openEntry(LECTURE)
     expect(workspace.tabs.map((tab) => tab.name)).toEqual(['Plan.md', 'Lecture.pages'])
     workspace.persist()
-    await endLife(workspace)
+    await appEnds()
   }
   disk.current.files.set(LECTURE, broken)
-  vi.resetModules()
-  const { workspace } = await import('../../src/lib/workspace/src/api')
+  const { workspace } = await appStarts()
   await workspace.restore()
   await vi.waitFor(() => expect(workspace.tabs.map((tab) => tab.name)).toContain('Plan.md'))
   expect(workspace.tabs.map(({ name, coming }) => [name, coming])).toEqual([

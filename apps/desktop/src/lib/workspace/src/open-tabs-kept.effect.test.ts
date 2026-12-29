@@ -2,7 +2,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { Disk } from '../../../../test/disk'
 import { panesOf, type Session } from '../../session/src/api'
 import { settle } from '../../../../test/effects/settle'
-import { endLife, firstStart, nothingKept } from '../../../../test/window-lives'
+import { appEnds, appStarts, firstStart, nothingKept } from '../../../../test/window-lives'
 
 const disk = new Disk()
 const held = { full: false }
@@ -21,20 +21,17 @@ const ROOT = '/spaces/One'
 const A = `${ROOT}/a.md`
 const B = `${ROOT}/b.md`
 async function start() {
-  await vi.dynamicImportSettled()
-  vi.resetModules()
-  ;({ acrossStarting, essentials, workspace } = await import('./api'))
+  ;({ acrossStarting, essentials, workspace } = await appStarts())
   await (await acrossStarting()).startAcross()
 }
 async function startAgain(meanwhile: () => unknown = () => undefined) {
   workspace.persist()
-  await endLife(workspace)
+  await appEnds()
   meanwhile()
   await start()
   await workspace.restore()
 }
 beforeEach(async () => {
-  await endLife(workspace)
   held.full = false
   nothingKept()
   disk.reset()

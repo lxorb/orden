@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
-import { endLife, firstStart, nothingKept } from '../window-lives'
+import { appEnds, appStarts, firstStart, nothingKept } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
@@ -18,9 +18,7 @@ interface Kept {
   sets: { on: string; aside: Record<string, unknown> }
 }
 async function run() {
-  await vi.dynamicImportSettled()
-  vi.resetModules()
-  const { workspace } = await import('../../src/lib/workspace/src/api')
+  const { workspace } = await appStarts()
   const onScreen = () => workspace.panes.all.flatMap((one) => workspace.tabsIn(one.id).map((tab) => tab.name))
   return { workspace, onScreen }
 }
@@ -36,7 +34,7 @@ async function firstLife(first: string, ...opened: [space: string, paths: string
     for (const path of paths) await workspace.openEntry(path)
   }
   workspace.persist()
-  await endLife(workspace)
+  await appEnds()
   return workspace
 }
 async function nextLife() {

@@ -21,7 +21,7 @@ export function after(ms: number, run: () => void): () => void {
   const timer = setTimeout(run, ms)
   return () => clearTimeout(timer)
 }
-async function tableHeard(): Promise<void> {
+export async function tableHeard(): Promise<void> {
   for (let turn = 0; turn < 40; turn++) await new Promise((go) => setImmediate(go))
 }
 export async function elapse(ms: number): Promise<void> {
