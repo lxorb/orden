@@ -1,4 +1,4 @@
-import { isCanvasTarget, isPagesTarget, namesOnly } from '@orden/markdown/links'
+import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import {
   type Camera,
   cameraOf,
@@ -15,7 +15,7 @@ import {
   type Space,
   type SpaceFile,
 } from '../../sync-server/src/api'
-import { blobKey, filesByName, filesLinked, isMarkdown, readSpaceFiles } from '../../sync-server-engine/src/api'
+import { filesByName, filesLinked, isMarkdown, readSpaceFiles } from '../../sync-server-engine/src/api'
 import { type Around, type Drawn, filesOf, type Listed, pagesOf, publicText } from './around'
 import { COPY_SCRIPT, copySource } from './copy'
 import { embeddedIn, markdownNote } from './markdown'
@@ -72,11 +72,6 @@ function served(path: string): Response | null {
   const font = MATH_FONTS[path]
   return font ? asset(fromBase64(font), 'font/woff2') : null
 }
-async function textOf(env: Env, space: Space, note: Note): Promise<string> {
-  if (note.kind !== 'file') return await publicText(env, space.id, note)
-  const object = await env.NOTES.get(blobKey(note.hash))
-  return object ? namesOnly(await object.text()) : ''
-}
 async function listedIn(env: Env, space: Space, shut: Shut): Promise<Listed[]> {
   const { results } = await env.DB.prepare(
     `select n.*, p.slug as published_slug from published_notes p
@@ -120,7 +115,7 @@ async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Within
 }
 async function drawnOf(within: Within, note: Note, camera?: Camera | null): Promise<Drawn> {
   const kind = kindOf(note)
-  const text = await textOf(within.env, within.space, note)
+  const text = await publicText(within.env, within.space.id, note)
   const around = { ...within, files: await filesOfNote(within, note, text) }
   if (kind === 'markdown') return markdownNote(around, note, text)
   if (kind === 'plane') return planeNote(around, note, text, camera)
