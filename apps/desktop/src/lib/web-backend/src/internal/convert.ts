@@ -32,7 +32,7 @@ import {
 } from './bytes'
 import { parentsOf } from './difference'
 import { InternalFolder } from './folder'
-import { CONVERTING, foldsCase, freeName, keptFolders, keptFrom, mountKept } from './spaces'
+import { CONVERTING, foldsCase, freeName, keptFolders, keptFrom, mountKept, namesTaken } from './spaces'
 
 interface Space {
   id: string
@@ -115,7 +115,6 @@ async function begun(space: Space, ws: HoldsSpaces): Promise<Half | null> {
     return null
   }
   const home = joinPath(await crate('spaces_root'), KEPT_HOME)
-  const taken = ws.spaces.filter((one) => one !== space).map((one) => one.name)
   const unread: string[] = []
   for (const { name, path, children } of await keptFolders()) {
     const marker = joinPath(path, CONVERTING)
@@ -123,13 +122,14 @@ async function begun(space: Space, ws: HoldsSpaces): Promise<Half | null> {
     if (said.kind === 'unread' && name.startsWith(uncounted(space.name))) unread.push(marker)
     const [from, backup = '', why = ''] = said.kind === 'text' ? said.text.split('\n') : []
     if (from && backup && samePath(from, space.root)) return { folder: path, backup, why }
-    if (!from || ws.spaces.some((one) => samePath(one.root, from)) || children.some((one) => one.name === name))
-      taken.push(name)
-    else await crate('delete_folder', { path }).catch(() => taken.push(name))
+    const isLeft = from && !ws.spaces.some((one) => samePath(one.root, from))
+    if (isLeft && !children.some((one) => one.name === name))
+      await crate('delete_folder', { path }).catch(() => undefined)
   }
   if (unread.length) throw notRead(unread)
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', ' ')
   const backup = await freeIn(joinPath(home, '.backups'), `${space.name} ${stamp}`)
+  const taken = await namesTaken(space.root)
   for (;;) {
     const free = freeName(space.name, taken)
     taken.push(free)

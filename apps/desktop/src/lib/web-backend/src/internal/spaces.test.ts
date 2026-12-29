@@ -85,6 +85,10 @@ function workspace(...names: string[]) {
   }
   return { ws, said }
 }
+const holding = (...names: string[]) => {
+  const records = names.map((name) => ({ id: name, name, root: kept(name), removed: '' }))
+  said.set('orden:spaces', JSON.stringify(records))
+}
 disk.put('/spaces', null)
 afterEach(async () => {
   for (const { path } of await call<{ path: string }[]>('list_spaces')) {
@@ -686,11 +690,11 @@ describe('a folder moved in as a kept space', () => {
     const { ws } = workspace('Vault')
     expect(await convertSpace(ws, 's0')).toBe(true)
     await call('rename_space', { from: kept('Vault'), name: 'Diary' })
-    const heldSpaces = [{ id: 'gone', name: 'Trip', root: kept('Trip') }]
-    const holder = Object.assign(ws, { heldSpaces, showSpace: () => Promise.resolve() }) as never
+    holding('Trip', 'Vault 2')
+    const holder = Object.assign(ws, { showSpace: () => Promise.resolve() }) as never
     for (const [wanted, given] of [
       ['Trip', 'Trip 2'],
-      ['Vault', 'Vault 2'],
+      ['Vault', 'Vault 3'],
       ['\u00dcbung', '\u00dcbung 2'],
     ] as const) {
       await call('create_folder', { path: half })
@@ -698,6 +702,25 @@ describe('a folder moved in as a kept space', () => {
       expect(await addSpace(holder, wanted, half)).toMatchObject({ name: given, root: kept(given) })
       expect(await read(`${kept(given)}/Plan.md`)).toBe('ship it')
     }
+  })
+  test('never goes into the place of a space whose folder is missing or that was removed here, and neither does a new one', async () => {
+    disk.fill('/spaces/Notes', NOTES)
+    holding('Notes', 'Plans')
+    const { ws } = workspace('Notes')
+    expect(await convertSpace(ws, 's0')).toBe(true)
+    expect(ws.spaces).toEqual([{ id: 's0', name: 'Notes 2', root: kept('Notes 2') }])
+    expect(await made('plans')).toBe(kept('plans 2'))
+  })
+  test('is never reached by a rename, of a plain folder or of a kept space', async () => {
+    disk.fill('/spaces/Notes', NOTES)
+    const mine = await made('Mine')
+    holding('Trip')
+    for (const from of ['/spaces/Notes', mine])
+      await expect(call('rename_space', { from, name: 'Trip?' })).rejects.toThrow('there is a space called Trip')
+    expect(await call('list_spaces')).toEqual([
+      { name: 'Mine', path: mine },
+      { name: 'Notes', path: '/spaces/Notes' },
+    ])
   })
   const spoilt = (spoil: (args: Args) => Args) => {
     let written = 0

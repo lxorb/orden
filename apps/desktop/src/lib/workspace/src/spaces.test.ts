@@ -185,15 +185,11 @@ describe('a space whose folder is not there (lxorb/orden-issues#2218)', () => {
     who.user = { id: 'emil' }
     who.picks = '/elsewhere/Work'
   })
-  test('stays in the list and open, and no other space is made or renamed into its place', async () => {
+  test('stays in the list and open', async () => {
     const { ws } = store([WORK, HOME])
     listed = [{ name: 'Home', path: '/spaces/Home' }]
     await loadSpaces(ws)
     expect([ws.spaces.map((one) => one.id), ws.activeSpaceId]).toEqual([['w', 'h'], 'w'])
-    await renameSpace(ws, 'h', 'work', () => null)
-    expect(sent.map((one) => one.command)).not.toContain('rename_space')
-    await addSpace(ws, 'Work')
-    expect(ws.spaces.map((one) => one.root)).toEqual(['/spaces/Work', '/spaces/Home', '/spaces/Work 2'])
   })
   test('goes on in the folder that is chosen, though the list is read before that is written', async () => {
     const { ws, told } = store([KEPT, HOME])

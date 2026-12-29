@@ -16,6 +16,10 @@ import {
   parsed,
   platform,
   safeName,
+  samePath,
+  SPACES_KEY,
+  spacesFrom,
+  stored,
 } from '../../../platform/src/api'
 import type { Listing } from '../web/store'
 import { mountInternal } from './mount'
@@ -133,9 +137,10 @@ const mounted = (root: string, folder: string) =>
 export function freeName(wanted: string, taken: readonly string[]): string {
   return freeWhole(wanted, (one) => taken.some((name) => same(name, one)))
 }
-async function names(): Promise<string[]> {
-  const folders = await crate('list_spaces')
-  return [...folders, ...(await keptFolders())].map((one) => one.name)
+export async function namesTaken(but = ''): Promise<string[]> {
+  const there = [...(await crate('list_spaces')), ...(await keptFolders())].map((one) => one.path)
+  const held = spacesFrom(stored(SPACES_KEY)).map((one) => one.root)
+  return [...there, ...held].filter((path) => !samePath(path, but)).map(nameOf)
 }
 function wantedName(name: string): string {
   const wanted = safeName(name)
@@ -143,7 +148,7 @@ function wantedName(name: string): string {
   return wanted
 }
 export async function makeKept(name: string): Promise<Space> {
-  const chosen = freeName(wantedName(name), await names())
+  const chosen = freeName(wantedName(name), await namesTaken())
   const folder = joinPath(await home(), chosen)
   await crate('create_folder', { path: folder })
   return { name: chosen, path: await mountKept(folder, chosen) }
@@ -169,15 +174,16 @@ export async function mountKept(folder: string, name: string, from?: string): Pr
   await mounted(root, folder)
   return root
 }
-export async function renameKept(from: string, name: string): Promise<Space> {
-  const mount = keptAt(from)
+export async function renameSpace(from: string, name: string): Promise<Space> {
   const asked = wantedName(name)
-  const wanted = HALF_SPACE.test(from) ? freeName(asked, await names()) : asked
-  const was = mount.folder.name
-  const old = nameOf(was)
+  const wanted = HALF_SPACE.test(from) ? freeName(asked, await namesTaken()) : asked
+  const old = nameOf(from)
   if (wanted === old) return { name: old, path: from }
-  if (!same(old, wanted) && (await names()).some((one) => same(one, wanted)))
+  if (!same(old, wanted) && (await namesTaken()).some((one) => same(one, wanted)))
     throw new Error(`there is a space called ${wanted}`)
+  if (!rootAt(from)) return crate('rename_space', { from, name: wanted })
+  const mount = keptAt(from)
+  const was = mount.folder.name
   const folder = joinPath(await home(), wanted)
   const { keepWorking, ownWork } = await work()
   await handedOver(mount, async (working) => {

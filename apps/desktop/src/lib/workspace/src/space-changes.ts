@@ -1,7 +1,7 @@
 import { needPort, sayNotice, type SpaceDropped, type SpaceLook } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
-import { binned, identifier, log, isDesktop, isRecord, nameOf, samePath, invoke, windows } from '../../platform/src/api'
+import { binned, identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
 import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftBy, leftByAnother, leftGone, leftMoved, meetsByName } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
@@ -61,8 +61,7 @@ export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, h
   const fits = (root: string) => !hidden(root) && (fresh ? isOwn(root) : meetsByName(root, who))
   const existing = fresh ? undefined : ws.spaces.find((space) => space.name === name && fits(space.root))
   if (existing) return existing.root
-  const created =
-    (await keptFolder(name.trim(), fits)) ?? (await invoke('create_space', { name: await freeName(ws, name) }))
+  const created = (await keptFolder(name.trim(), fits)) ?? (await invoke('create_space', { name }))
   if (!ws.spaces.some((space) => samePath(space.root, created.path))) {
     const asked = name.trim()
     const shown = !sameName(created.name, asked) && (await heldByAnother(asked)) ? asked : created.name
@@ -71,15 +70,6 @@ export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, h
     if (!ws.activeSpaceId) await ws.showSpace(space.id)
   }
   return created.path
-}
-export async function freeName(ws: HoldsSpaces, name: string): Promise<string> {
-  const asked = name.trim()
-  if (!isDesktop) return asked
-  const onDisk = (await invoke('list_spaces')).map((one) => one.path)
-  const held = [...onDisk, ...ws.heldSpaces.map((one) => one.root)].map(nameOf)
-  let free = asked
-  for (let next = 2; held.some((one) => sameName(one, free)); next += 1) free = `${asked} ${next}`
-  return free
 }
 function listedAt(ws: HoldsSpaces, name: string, root: string): Space {
   const made = { id: identifier(), name, root }
@@ -100,11 +90,8 @@ async function keptFolder(
 }
 export async function addSpace(ws: HoldsSpaces, name: string, from?: string) {
   if (!name.trim()) return
-  const created = await freeName(ws, name)
-    .then((free) =>
-      from === undefined ? invoke('create_space', { name: free }) : invoke('rename_space', { from, name: free }),
-    )
-    .catch(refused)
+  const made = from === undefined ? invoke('create_space', { name }) : invoke('rename_space', { from, name })
+  const created = await made.catch(refused)
   if (!created) return
   forgetHome(created.path)
   const space = listedAt(ws, created.name, created.path)
@@ -115,10 +102,6 @@ export async function addSpace(ws: HoldsSpaces, name: string, from?: string) {
 export async function renameSpace(ws: HoldsSpaces, id: string, name: string, refuse = refused) {
   const space = ws.spaces.find((entry) => entry.id === id)
   if (!space || !name.trim()) return
-  if (isDesktop && ws.heldSpaces.some((one) => one.id !== id && sameName(nameOf(one.root), name.trim()))) {
-    refuse(new Error('a space with that name already exists'))
-    return
-  }
   const done = { moved: false }
   await ws.holdingUnder(space.root, async () => {
     const renamed = await invoke('rename_space', {

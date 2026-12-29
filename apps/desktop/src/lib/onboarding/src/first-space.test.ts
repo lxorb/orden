@@ -153,7 +153,7 @@ describe('a fresh start', () => {
     for (let cut = 0; cut < all; cut++) {
       await startedWith(cut)
       const known = !made.length || localStorage.getItem('orden:seed-space') !== null
-      expect(known, String(cut)).toBe(cut !== 1)
+      expect(known, String(cut)).toBe(cut > 0)
       const next = await launched()
       expect(next.gate.ahead, String(cut)).toBe('setup')
       next.firstStart()
