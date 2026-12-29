@@ -1,6 +1,5 @@
 import type { InkPoint, InkStroke } from '@orden/markdown/canvas'
-import { type Box, grown, LiveInk, paintLive, type Palette, plain, union } from '../../plane/src/api'
-import { cellsUnder, keyOf } from './ink-grid'
+import { type Box, cellsUnder, grown, keyOf, LiveInk, paintLive, type Palette, plain, union } from '../../plane/src/api'
 import { BLEED, patchOn, type Shelf, type Surface, Surfaces, TILE } from './tiles'
 
 const ROOM = 2

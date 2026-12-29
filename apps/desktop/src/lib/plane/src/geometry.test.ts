@@ -133,6 +133,18 @@ describe('what a drag carries', () => {
     }
     expect(dragged(held, ['g'])).toEqual(['g'])
   })
+  test('leaves a card and a stroke that stick out of the group', () => {
+    const stroke = (id: string, x: number) => ({
+      ...{ id, tool: 'pen' as const, color: 'ink', size: 2 },
+      points: [x, x + 40].map((at) => ({ x: at, y: 200, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 })),
+    })
+    const across = {
+      ...canvas,
+      nodes: [...canvas.nodes, card('across', 350, 50)],
+      ink: [stroke('inked', 100), stroke('sticks out', 380)],
+    }
+    expect(dragged(across, ['g']).sort()).toEqual(['g', 'in', 'inked'])
+  })
   test('counts a card as inside only when the whole of it is', () => {
     expect(insideGroup({ x: 0, y: 0, width: 100, height: 100 }, { x: 10, y: 10, width: 50, height: 50 })).toBe(true)
     expect(insideGroup({ x: 0, y: 0, width: 100, height: 100 }, { x: 80, y: 10, width: 50, height: 50 })).toBe(false)

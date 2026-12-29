@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { InkStroke } from '@orden/markdown/canvas'
-import { InkIndex } from './ink-grid'
+import { BoxIndex, strokeBox } from '../../plane/src/api'
 import { Rubbing } from './rub'
 
 const line = (id: string, y: number): InkStroke => ({
@@ -14,7 +14,7 @@ describe('rubbing out along a way', () => {
   const ink = [line('a', 0), line('b', 50)]
   const way = [10, 40, 70].map((x) => ({ x, y: 0 }))
   const rubbed = (whole: boolean, reach: number, ...ways: (typeof way)[]) => {
-    const rubs = new Rubbing(new InkIndex())
+    const rubs = new Rubbing(new BoxIndex(strokeBox))
     for (const ats of ways) rubs.rub(ink, ats, reach, whole)
     return rubs
   }

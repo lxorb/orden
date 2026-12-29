@@ -3,6 +3,7 @@ import { graphPoint, screenPoint } from '../../camera/src/api'
 import {
   type Asked,
   type Box,
+  BoxIndex,
   caught,
   Contacts,
   type Effect,
@@ -19,12 +20,12 @@ import {
   rectBetween,
   rubReach,
   samplesOf,
+  strokeBox,
   Stylus,
 } from '../../plane/src/api'
 import { menu, spendClick, withoutPalms } from '../../ui-kit/src/api'
 import { run } from './actions'
 import { hand, kindOf } from './hand.svelte'
-import { InkIndex } from './ink-grid'
 import { pens } from './pens.svelte'
 import { RightPan } from './right-pan'
 import { Rubbing } from './rub'
@@ -64,7 +65,7 @@ export class Pointing {
   #floating = 0
   #rubs: Rubbing
   #rubbed = $state(0)
-  readonly index = new InkIndex()
+  readonly index = new BoxIndex(strokeBox)
   machine = $state.raw<Machine>(gestureStart())
   at = $state.raw<Point | null>(null)
   arrow = $state.raw<(Spot & { coarse: boolean }) | null>(null)

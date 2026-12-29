@@ -3,10 +3,13 @@ import { equal } from '@orden/markdown/canvas-diff'
 import {
   bounds,
   type Box,
+  BoxIndex,
+  cellsUnder,
   strokeBox,
   fillInk,
   firstSeen,
   grown,
+  keyOf,
   outlined,
   outlinePicked,
   PICKED_REACH,
@@ -19,7 +22,6 @@ import {
   type View,
   wipe,
 } from '../../plane/src/api'
-import { cellsUnder, InkIndex, keyOf } from './ink-grid'
 
 export const TILE = 512
 export const BLEED = 1
@@ -130,7 +132,7 @@ function sameOrder(was: ReadonlyMap<string, number>, now: ReadonlyMap<string, nu
 }
 export class InkTiles {
   readonly #make: (scale: number) => Shelf
-  readonly #index = new InkIndex()
+  readonly #index = new BoxIndex(strokeBox)
   #strokes: readonly InkStroke[] = []
   #order = firstSeen([])
   #palette: Palette = {}

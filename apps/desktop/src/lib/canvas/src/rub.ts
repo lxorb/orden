@@ -1,12 +1,11 @@
 import type { InkStroke } from '@orden/markdown/canvas'
-import { bounds, grown, type Point, rubbedStroke } from '../../plane/src/api'
-import type { InkIndex } from './ink-grid'
+import { bounds, type BoxIndex, grown, type Point, rubbedStroke } from '../../plane/src/api'
 
 export class Rubbing {
-  readonly #index: InkIndex
+  readonly #index: BoxIndex<InkStroke>
   readonly #now = new Map<InkStroke, InkStroke[]>()
   #seen: { from: InkStroke[]; to: InkStroke[] } | null = null
-  constructor(index: InkIndex) {
+  constructor(index: BoxIndex<InkStroke>) {
     this.#index = index
   }
   get touched(): boolean {

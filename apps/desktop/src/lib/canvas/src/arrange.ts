@@ -1,5 +1,5 @@
 import type { Canvas, CanvasNode } from '@orden/markdown/canvas'
-import { reacher, bounds, type Box, boxOf, transformed } from '../../plane/src/api'
+import { bounds, type Box, boxOf, reach, transformed } from '../../plane/src/api'
 
 const PARTS = { left: 0, centre: 0.5, right: 1, top: 0, middle: 0.5, bottom: 1 } as const
 export type Alignment = keyof typeof PARTS
@@ -17,12 +17,11 @@ function chosen(canvas: Canvas, picked: readonly string[]): CanvasNode[] {
 function shifted(canvas: Canvas, moves: ReadonlyMap<string, { dx: number; dy: number }>): Canvas {
   const byId = new Map<string, { dx: number; dy: number }>()
   const nodes = new Map(canvas.nodes.map((one) => [one.id, one]))
-  const reach = reacher(canvas)
   for (const [id, move] of moves) {
     if (!move.dx && !move.dy) continue
     const node = nodes.get(id)
     const whole = node ? { dx: Math.round(node.x + move.dx) - node.x, dy: Math.round(node.y + move.dy) - node.y } : move
-    for (const carried of reach([id])) {
+    for (const carried of reach(canvas, [id])) {
       if (!byId.has(carried)) byId.set(carried, whole)
     }
   }

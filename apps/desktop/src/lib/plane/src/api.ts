@@ -1,3 +1,4 @@
+export { BoxIndex, cellsUnder, keyOf } from './box-index'
 export { Contacts, hovering, penKind, Stylus } from './contacts'
 export { drawingOf, planeSvg } from './drawing'
 export { type Drawn, drawnFrom, drawnOn, drawnTo, samplesOf } from './drawn'
@@ -19,7 +20,6 @@ export {
   placedAt,
   planeBox,
   reach,
-  reacher,
   reattached,
   removed,
   renewed,

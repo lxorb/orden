@@ -9,16 +9,16 @@ import {
   type TextAlign,
   textSized,
 } from '@orden/markdown/canvas'
+import { BoxIndex } from './box-index'
 import {
   bounds,
   boxOf,
   type Box,
-  containing,
   edgeBox,
-  gathered,
   GRID,
   grown,
   type HandleId,
+  insideGroup,
   isLineShape,
   keptAspect,
   linesOf,
@@ -57,31 +57,27 @@ function put<T extends object, K extends keyof T & string>(one: T, key: K, value
 function nodeById(canvas: Canvas, id: string): CanvasNode | undefined {
   return canvas.nodes.find((node) => node.id === id)
 }
-export function reacher(canvas: Canvas): (picked: readonly string[]) => Set<string> {
-  const groups = new Map<string, CanvasNode>()
-  for (const node of canvas.nodes) if (node.type === 'group') groups.set(node.id, node)
-  let cards: ((group: Box) => CanvasNode[]) | null = null
-  let strokes: ((group: Box) => InkStroke[]) | null = null
-  const inside = () =>
-    (cards ??= containing(
-      canvas.nodes.filter((node) => !node.locked),
-      boxOf,
-    ))
+function reacher(canvas: Canvas): (picked: readonly string[]) => Set<string> {
+  const groups = new Map(canvas.nodes.flatMap((node) => (node.type === 'group' ? [[node.id, boxOf(node)]] : [])))
+  const loose = canvas.nodes.filter((node) => !node.locked)
+  const cards = new BoxIndex(boxOf)
+  const strokes = new BoxIndex(strokeBox)
   return (picked) => {
     const going = new Set(picked)
-    if (!groups.size) return going
-    const chosen = [...going].flatMap((id) => groups.get(id) ?? [])
-    const reached = gathered(chosen, going, inside)
-    if (!reached.length || !canvas.ink.length) return going
-    strokes ??= containing(canvas.ink, strokeBox)
-    for (const group of reached) {
-      for (const stroke of strokes(boxOf(group))) going.add(stroke.id)
+    for (const id of picked) {
+      const group = groups.get(id)
+      if (!group) continue
+      for (const node of cards.near(loose, group, insideGroup)) going.add(node.id)
+      for (const stroke of strokes.near(canvas.ink, group, insideGroup)) going.add(stroke.id)
     }
     return going
   }
 }
+let lastAsked = new WeakMap<Canvas, ReturnType<typeof reacher>>()
 export function reach(canvas: Canvas, picked: readonly string[]): Set<string> {
-  return reacher(canvas)(picked)
+  const asked = lastAsked.get(canvas) ?? reacher(canvas)
+  if (!lastAsked.has(canvas)) lastAsked = new WeakMap([[canvas, asked]])
+  return asked(picked)
 }
 export function idSet(ids: readonly string[]): ReadonlySet<string> {
   return new Set(ids)

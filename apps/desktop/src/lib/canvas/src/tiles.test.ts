@@ -43,10 +43,9 @@ beforeAll(() => {
   vi.spyOn(performance, 'now').mockReturnValue(0)
 })
 const { BLEED, FILE_WEIGHT, FILLED_A_FRAME, InkTiles, OUTLINE_WEIGHT, SIDE, TILE } = await import('./tiles')
-const { InkIndex } = await import('./ink-grid')
 const { CanvasStore } = await import('./api')
 const { NoteDoc, Tab } = await import('../../documents/src/api')
-const { PICKED_REACH } = await import('../../plane/src/api')
+const { BoxIndex, PICKED_REACH } = await import('../../plane/src/api')
 interface Rect {
   left: number
   top: number
@@ -303,7 +302,7 @@ describe('ink arriving', () => {
     const { tiles } = surfaces()
     const outlines: number[] = []
     const filings: number[] = []
-    const filing = vi.spyOn(InkIndex.prototype, 'file')
+    const filing = vi.spyOn(BoxIndex.prototype, 'file')
     const frames = settle(() => {
       const traced = CountingPath.traced
       filing.mockClear()

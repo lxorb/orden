@@ -285,40 +285,6 @@ export function insideGroup(group: Box, node: Box): boolean {
     node.y + node.height <= group.y + group.height
   )
 }
-export function containing<T>(items: readonly T[], box: (one: T) => Box): (group: Box) => T[] {
-  const rows = items.map((item) => ({ item, box: box(item) })).sort((one, other) => one.box.x - other.box.x)
-  const before = (x: number, met: boolean): number => {
-    let [low, high] = [0, rows.length]
-    while (low < high) {
-      const middle = (low + high) >> 1
-      const left = rows[middle]?.box.x ?? 0
-      if (left < x || (met && left === x)) low = middle + 1
-      else high = middle
-    }
-    return low
-  }
-  return (group) =>
-    rows
-      .slice(before(group.x, false), before(group.x + group.width, true))
-      .flatMap((row) => (insideGroup(group, row.box) ? [row.item] : []))
-}
-export function gathered(
-  groups: readonly CanvasNode[],
-  moving: Set<string>,
-  inside: () => (group: Box) => CanvasNode[],
-): CanvasNode[] {
-  const waiting = groups.slice()
-  const reached: CanvasNode[] = []
-  for (let group = waiting.pop(); group; group = waiting.pop()) {
-    reached.push(group)
-    for (const node of inside()(boxOf(group))) {
-      if (moving.has(node.id)) continue
-      moving.add(node.id)
-      if (node.type === 'group') waiting.push(node)
-    }
-  }
-  return reached
-}
 const PULLS = {
   nw: { x: -1, y: -1 },
   n: { x: 0, y: -1 },
