@@ -11,12 +11,11 @@
     type RelockAfter,
     relockWord,
   } from '../../pass-sync/src/api'
-  import { CopyButton } from '../../ui-controls/src/api'
+  import { CopyButton, Select, Setting } from '../../ui-controls/src/api'
   import ChangePassword from './ChangePassword.svelte'
   import { Doing } from './doing.svelte'
   import { downloadRecovery } from './recovery'
   import { secret } from './secret'
-  import SelectRow from './SelectRow.svelte'
 
   let choosingPin = $state(false)
   let pin = $state('')
@@ -64,12 +63,14 @@
 </script>
 
 <div class="pass-stack">
-  <SelectRow
-    label="Unlock with"
-    value={choosingPin ? 'pin' : pass.settings.lock}
-    options={ways}
-    onchange={(value: string) => chooseWay(value as LockWay)}
-  />
+  <Setting class="pass-row" label="Unlock with">
+    <Select
+      label="Unlock with"
+      value={choosingPin ? 'pin' : pass.settings.lock}
+      options={ways}
+      onchange={(value: string) => chooseWay(value as LockWay)}
+    />
+  </Setting>
   {#if choosingPin}
     <form class="orden-setting pass-row" onsubmit={keptPin}>
       <span class="name">New PIN</span>
@@ -81,18 +82,22 @@
       try every PIN.
     </p>
   {/if}
-  <SelectRow
-    label="Lock after"
-    value={String(pass.settings.relockAfter)}
-    options={RELOCK_AFTER.map((one) => ({ value: String(one), label: relockWord(one) }))}
-    onchange={(value: string) => pass.setSetting('relockAfter', Number(value) as RelockAfter)}
-  />
-  <SelectRow
-    label="Clear clipboard after"
-    value={String(pass.settings.clipboardClear)}
-    options={CLIPBOARD_CLEAR.map((one) => ({ value: String(one), label: clearWord(one) }))}
-    onchange={(value: string) => pass.setSetting('clipboardClear', Number(value) as ClipboardClear)}
-  />
+  <Setting class="pass-row" label="Lock after">
+    <Select
+      label="Lock after"
+      value={String(pass.settings.relockAfter)}
+      options={RELOCK_AFTER.map((one) => ({ value: String(one), label: relockWord(one) }))}
+      onchange={(value: string) => pass.setSetting('relockAfter', Number(value) as RelockAfter)}
+    />
+  </Setting>
+  <Setting class="pass-row" label="Clear clipboard after">
+    <Select
+      label="Clear clipboard after"
+      value={String(pass.settings.clipboardClear)}
+      options={CLIPBOARD_CLEAR.map((one) => ({ value: String(one), label: clearWord(one) }))}
+      onchange={(value: string) => pass.setSetting('clipboardClear', Number(value) as ClipboardClear)}
+    />
+  </Setting>
 </div>
 {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
 

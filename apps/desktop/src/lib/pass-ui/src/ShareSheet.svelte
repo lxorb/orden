@@ -3,7 +3,7 @@
   import UserMinus from 'lucide/dist/esm/icons/user-minus.mjs'
   import { account } from '../../accounts/src/api'
   import { message, prompt, said } from '../../ui-kit/src/api'
-  import { Select, Sheet } from '../../ui-controls/src/api'
+  import { Select, Sheet, SwitchSetting } from '../../ui-controls/src/api'
   import {
     emailOf,
     hidesPasswords,
@@ -21,7 +21,6 @@
   import { Doing } from './doing.svelte'
   import Act from './Act.svelte'
   import SafetyCode from './SafetyCode.svelte'
-  import SwitchRow from './SwitchRow.svelte'
   import VaultMark from './VaultMark.svelte'
 
   const { ui }: { ui: PassUi } = $props()
@@ -264,7 +263,8 @@
 
       {#if managing}
         <div class="card">
-          <SwitchRow
+          <SwitchSetting
+            class="pass-row"
             label="Hide passwords from viewers"
             on={vault.hidePasswordsFromViewers}
             disabled={doing.busy}

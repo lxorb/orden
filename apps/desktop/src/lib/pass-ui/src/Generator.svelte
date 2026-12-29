@@ -1,12 +1,11 @@
 <script lang="ts">
   import { MEMORABLE_WORDS, RANDOM_LENGTH, SEPARATORS } from '@orden/pass/generate'
   import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs'
-  import { CopyButton, Segmented, Select, Sheet } from '../../ui-controls/src/api'
+  import { CopyButton, Segmented, Select, Setting, Sheet, SwitchSetting } from '../../ui-controls/src/api'
   import { generated, generatorPrefs, MODES, pass, type PassUi, separatorLabel, setRule } from '../../pass-sync/src/api'
   import Act from './Act.svelte'
   import GeneratedText from './GeneratedText.svelte'
   import StrengthMeter from './StrengthMeter.svelte'
-  import SwitchRow from './SwitchRow.svelte'
 
   const { ui }: { ui: PassUi } = $props()
   const asked = $derived(ui.asked('generator'))
@@ -74,15 +73,30 @@
       {#if prefs.mode === 'random'}
         {@const { length, upper, digits, symbols } = prefs.random}
         {@render slider('Characters', length, RANDOM_LENGTH, (next) => setRule('random', { length: next }))}
-        <SwitchRow label="Capital letters" on={upper} onchange={(on: boolean) => setRule('random', { upper: on })} />
-        <SwitchRow label="Numbers" on={digits} onchange={(on: boolean) => setRule('random', { digits: on })} />
-        <SwitchRow label="Symbols" on={symbols} onchange={(on: boolean) => setRule('random', { symbols: on })} />
+        <SwitchSetting
+          class="pass-row"
+          label="Capital letters"
+          on={upper}
+          onchange={(on: boolean) => setRule('random', { upper: on })}
+        />
+        <SwitchSetting
+          class="pass-row"
+          label="Numbers"
+          on={digits}
+          onchange={(on: boolean) => setRule('random', { digits: on })}
+        />
+        <SwitchSetting
+          class="pass-row"
+          label="Symbols"
+          on={symbols}
+          onchange={(on: boolean) => setRule('random', { symbols: on })}
+        />
       {:else}
         {@render slider('Words', rule.words, MEMORABLE_WORDS, (next) => setRule(words, { words: next }))}
-        <div class="choice">
-          <span class="name">Separator</span>
+        <Setting class="pass-row" label="Separator">
           <Select
             plain
+            label="Separator"
             value={rule.separator}
             options={prefs.mode === 'username' ? usernameSeparators : separators}
             onchange={(next: string) => {
@@ -90,19 +104,22 @@
               else setRule(words, { separator: SEPARATORS.find((one) => one === next) ?? 'hyphen' })
             }}
           />
-        </div>
-        <SwitchRow
+        </Setting>
+        <SwitchSetting
+          class="pass-row"
           label="Capitalize"
           on={rule.capitalize}
           onchange={(on: boolean) => setRule(words, { capitalize: on })}
         />
-        <SwitchRow
+        <SwitchSetting
+          class="pass-row"
           label="Include numbers"
           on={rule.numbers}
           onchange={(on: boolean) => setRule(words, { numbers: on })}
         />
         {#if prefs.mode === 'username'}
-          <SwitchRow
+          <SwitchSetting
+            class="pass-row"
             label="Letters as numbers"
             on={prefs.username.leet}
             onchange={(on: boolean) => setRule('username', { leet: on })}
@@ -139,8 +156,7 @@
   .card > :global(:not(:first-child)) {
     border-top: 1px solid var(--line);
   }
-  .dial,
-  .choice {
+  .dial {
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -163,10 +179,6 @@
     font-variant-numeric: tabular-nums;
     text-align: end;
     color: var(--muted-strong);
-  }
-  .choice > :global(:last-child) {
-    flex: 1;
-    min-width: 0;
   }
   .use {
     margin-inline-start: auto;

@@ -21,8 +21,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 const result = () => document.querySelector('.generated')?.textContent ?? ''
-function button(name: string): HTMLButtonElement {
-  const found = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+function button(name: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('button, [role=switch]')].find(
     (one) => one.textContent.trim() === name || one.getAttribute('aria-label') === name || one.title === name,
   )
   if (!found) throw new Error(`no ${name}`)
