@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use orden_base::lane::off_the_runtime;
+use orden_base::paths::MCP_OFFERED;
 use tauri::AppHandle;
 
 use crate::hub::{Host, Hub};
@@ -33,6 +34,10 @@ impl Host for Kept {
         orden_secrets::secrets::secret_copies_forget(self.0.clone())
     }
     fn said(&self, _: &str, _: State) {
+        let _ = orden_base::paths::config_dir(&self.0).and_then(|dir| {
+            let now = orden_base::clock::now().to_string();
+            orden_base::paths::write_privately(&dir.join(MCP_OFFERED), now.as_bytes())
+        });
         let _ = MCP.tell_all(&self.0, &());
     }
     fn open(&self, url: &str) -> Result<(), String> {

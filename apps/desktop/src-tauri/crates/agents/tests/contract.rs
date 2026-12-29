@@ -1,6 +1,6 @@
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 use orden_agents::approvals::{answer_telling, key, unless_allowed_telling, Asking};
-use orden_agents::grants::{Chat, Grant};
+use orden_agents::grants::{Chat, Grant, OutsideAsks};
 use orden_agents::verbs::{Answer, Category, Event};
 use orden_agents::{in_its_chat, is_thread, session_of, stop, Caller};
 use serde_json::json;
@@ -89,6 +89,7 @@ fn a_chat_is_told_to_the_window_whole_and_never_read_back_from_the_file() {
         only: Some(Vec::new()),
         space: Some("Work".into()),
         kept_out: ["browser_open".to_owned()].into(),
+        outside: OutsideAsks::Never,
     };
     let told_whole =
         json!({ "mode": "approve", "without": ["browser_open"], "only": [], "space": "Work" });

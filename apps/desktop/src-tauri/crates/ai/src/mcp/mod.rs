@@ -2,7 +2,7 @@ mod app;
 pub mod home;
 pub mod host;
 mod link;
-mod marks;
+pub(crate) mod marks;
 mod pairing;
 pub mod program;
 mod results;

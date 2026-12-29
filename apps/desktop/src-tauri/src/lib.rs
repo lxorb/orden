@@ -715,6 +715,7 @@ fn first_of_all(handle: &tauri::AppHandle) {
     });
     orden_agents::hand(orden_agents::Host {
         answer: orden_agent_web::answer,
+        outside: orden_ai::outside::answer,
         lent: orden_ai::ai_agent::lent,
         close_tabs: |app| orden_agent_web::tabs::close_all(app, None),
         left: orden_agent_web::tabs::bye,

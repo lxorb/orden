@@ -3,3 +3,4 @@ pub mod ai_agent;
 pub mod ai_cli;
 pub mod ai_fetch;
 pub mod mcp;
+pub mod outside;

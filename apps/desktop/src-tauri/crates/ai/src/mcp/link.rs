@@ -10,7 +10,9 @@ use super::app::{self, Endpoint};
 use super::pairing::{self, Client, Kept};
 use super::results::{self, Outcome};
 use orden_agents::grants::Grant;
+use orden_agents::tools::{is_outside, OUTSIDE_LIST};
 use orden_base::mark::{look, FileMark};
+use orden_base::paths::MCP_OFFERED;
 
 const PAIRING_WAIT: Duration = Duration::from_secs(20);
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -19,6 +21,7 @@ const APPROVAL_WAIT: Duration = Duration::from_secs(7 * 60);
 const APPROVAL_LOOK: Duration = Duration::from_millis(400);
 const HELPER_WAIT: Duration = Duration::from_secs(9 * 60);
 const WINDOW_WAIT: Duration = Duration::from_secs(5);
+const OUTSIDE_WAIT: Duration = Duration::from_secs(30);
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Standing {
     #[default]
@@ -33,6 +36,12 @@ pub enum Standing {
 pub struct Seen {
     pub standing: Standing,
     pub window: Option<BTreeSet<String>>,
+    pub outside: Option<Outside>,
+}
+#[derive(Clone, Debug)]
+pub struct Outside {
+    as_of: Option<FileMark>,
+    pub tools: Vec<Value>,
 }
 #[derive(Default)]
 struct Held {
@@ -75,13 +84,21 @@ impl Link {
         self.held().seen.clone()
     }
     pub fn seen(&self, patience: Duration, through_asking: bool) -> Seen {
-        let started = Instant::now();
-        let mut held = self.held();
-        while match held.seen.standing {
+        self.seen_after(patience, |seen| match seen.standing {
             Standing::Connecting => true,
             Standing::Asked => through_asking,
             _ => false,
-        } {
+        })
+    }
+    pub fn seen_whole(&self, patience: Duration) -> Seen {
+        self.seen_after(patience, |seen| {
+            matches!(seen.standing, Standing::Paired(..)) && seen.outside.is_none()
+        })
+    }
+    fn seen_after(&self, patience: Duration, waits: impl Fn(&Seen) -> bool) -> Seen {
+        let started = Instant::now();
+        let mut held = self.held();
+        while waits(&held.seen) {
             let Some(left) = patience.checked_sub(started.elapsed()) else {
                 break;
             };
@@ -114,12 +131,14 @@ impl Link {
         self.change(|held| {
             held.endpoint = Some(endpoint.clone());
             held.seen.window = None;
+            held.seen.outside = None;
         });
         let standing = self.pair(dir, &endpoint);
         if matches!(standing, Standing::Paired(..)) {
             self.ask_window(&endpoint, WINDOW_WAIT);
         }
         self.settle(standing);
+        self.ask_outside(dir);
     }
     fn pair(&self, dir: &Path, endpoint: &Endpoint) -> Standing {
         let handed = handed().map(|token| Kept { token });
@@ -186,6 +205,26 @@ impl Link {
             std::thread::sleep(Duration::from_millis(500));
         }
     }
+    fn ask_outside(&self, dir: &Path) {
+        let Some((endpoint, kept)) = self.paired() else {
+            return;
+        };
+        let as_of = mark(&dir.join(MCP_OFFERED));
+        if self.held().seen.outside.as_ref().is_some_and(|one| one.as_of == as_of) {
+            return;
+        }
+        let asked = json!({ "verb": OUTSIDE_LIST, "args": {}, "session": self.session });
+        let said = app::post(&endpoint, Some(&kept.token), &asked, OUTSIDE_WAIT)
+            .map(|said| Outcome::from_endpoint(said.status, &said.body));
+        let Ok(Outcome::Done { result: Value::Array(tools), .. }) = said else {
+            return;
+        };
+        self.change(|held| {
+            if held.endpoint.as_ref() == Some(&endpoint) {
+                held.seen.outside = Some(Outside { as_of, tools });
+            }
+        });
+    }
     fn watch(&self, dir: &Path) {
         let automation = dir.join("automation.json");
         let grants = dir.join("agents.json");
@@ -203,6 +242,7 @@ impl Link {
                 granted = now;
                 self.regrant();
             }
+            self.ask_outside(dir);
             let seen = self.seen_now();
             if matches!(seen.standing, Standing::Paired(..)) && seen.window.is_none() {
                 let endpoint = self.held().endpoint.clone();
@@ -305,7 +345,7 @@ impl Link {
         let asked = json!({ "verb": verb, "args": args, "rest": [], "session": self.session, "thread": thread });
         let patience = patience_for(verb, args);
         let mut said = app::post(&endpoint, Some(&kept.token), &asked, patience);
-        if said.is_err() {
+        if said.is_err() && !is_outside(verb) {
             let running = self.dir.as_deref().and_then(app::running);
             if let Some(now) = running.filter(|now| *now != endpoint) {
                 self.change(|held| held.endpoint = Some(now.clone()));
@@ -383,6 +423,8 @@ fn mark(path: &Path) -> Option<FileMark> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
 
     #[test]
     fn each_session_is_told_apart_as_the_app_reads_it() {
@@ -403,5 +445,64 @@ mod tests {
             let window = orden_agents::endpoint::window_patience(verb, &args);
             assert!(patience_for(verb, &args) >= window + Duration::from_secs(60), "{verb}");
         }
+    }
+    fn app(
+        answers: Vec<(&'static str, Value)>,
+    ) -> (Endpoint, orden_base::lane::Beside<Vec<Value>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let asked = orden_base::lane::beside(move || {
+            let answer = |(status, body): (&str, Value)| {
+                let (mut stream, _) = listener.accept().expect("a caller");
+                let mut request = String::new();
+                let mut bytes = [0_u8; 4096];
+                while !request.ends_with('}') {
+                    let read = stream.read(&mut bytes).expect("a request");
+                    request.push_str(&String::from_utf8_lossy(&bytes[..read]));
+                }
+                write!(stream, "HTTP/1.1 {status}\r\n\r\n{body}").expect("an answer");
+                let said = request.split_once("\r\n\r\n").expect("a body").1;
+                let said: Value = serde_json::from_str(said).expect("json");
+                said["verb"].clone()
+            };
+            answers.into_iter().map(answer).collect()
+        });
+        (Endpoint { port, secret: "secret".into(), pid: 0 }, asked)
+    }
+    #[test]
+    fn outside_tools_come_after_orden_s_own_and_again_only_when_the_app_rings() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let client = Client { key: "outside".into(), name: "Outside".into() };
+        pairing::keep(dir.path(), &client, &Kept { token: "token".into() }).expect("kept");
+        let grant = json!(Grant::own("outside".into(), "Outside").with_full_permissions());
+        let ok = |result: Value| ("200 OK", json!(orden_agents::verbs::Answer::ok(result)));
+        let (endpoint, asked) = app(vec![
+            ok(json!({ "grant": grant })),
+            ok(json!({ "verbs": ["read_note"] })),
+            ("500 Late", json!({ "error": "late" })),
+            ok(json!([{ "name": "mcp__fake__look" }])),
+            ok(json!([])),
+        ]);
+        let link = Link {
+            dir: Some(dir.path().to_owned()),
+            client,
+            session: "s".into(),
+            held: Mutex::new(Held::default()),
+            changed: Condvar::new(),
+            heard: Box::new(|| {}),
+        };
+        let offered = || link.seen_now().outside.map(|one| one.tools.len());
+        link.reach(dir.path(), endpoint);
+        assert!(matches!(link.seen_now().standing, Standing::Paired(..)));
+        assert_eq!(offered(), None);
+        for _ in 0..2 {
+            link.ask_outside(dir.path());
+            assert_eq!(offered(), Some(1));
+        }
+        orden_base::paths::write_privately(&dir.path().join(MCP_OFFERED), b"1").expect("rung");
+        link.ask_outside(dir.path());
+        assert_eq!(offered(), Some(0));
+        let expected = ["agent_status", "verbs", OUTSIDE_LIST, OUTSIDE_LIST, OUTSIDE_LIST];
+        assert_eq!(asked.join(), expected);
     }
 }

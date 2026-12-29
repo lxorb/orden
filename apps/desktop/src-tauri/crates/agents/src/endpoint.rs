@@ -9,6 +9,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
+use crate::tools::{is_outside, OUTSIDE_LIST};
 use crate::verbs::{bad, failed, Answer, Verb};
 use crate::Caller;
 use orden_base::paths::{config_dir, made, write_privately};
@@ -323,11 +324,15 @@ fn dispatched(
     crate::in_its_chat(caller, &verb).or_else(|why| no(403, why))?;
     let args = asked.get("args").cloned().unwrap_or_default();
     let session = crate::session_of(&asked);
-    if let Some(read) = named(&asked, &verb, &args) {
-        let answered = match read {
-            Ok(one) => crate::answer(app, caller, &session, one, args),
+    let by_the_crate = if verb == OUTSIDE_LIST || is_outside(&verb) {
+        Some(crate::outside(app, caller, &session, &verb, args.clone()))
+    } else {
+        named(&asked, &verb, &args).map(|read| match read {
+            Ok(one) => crate::answer(app, caller, &session, one, args.clone()),
             Err(why) => bad(why),
-        };
+        })
+    };
+    if let Some(answered) = by_the_crate {
         caller.ended(&answered);
         return Ok(serde_json::to_string(&answered).unwrap_or_else(|_| refused("no answer")));
     }

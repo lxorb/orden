@@ -39,6 +39,11 @@ fn read(tables: &[&str]) -> serde_json::Result<Vec<Tool>> {
     }
     Ok(rows.into_iter().map(|(name, row)| Tool { name, ..row }).collect())
 }
+pub const OUTSIDE: &str = "mcp__";
+pub const OUTSIDE_LIST: &str = "outside_tools";
+pub fn is_outside(name: &str) -> bool {
+    name.starts_with(OUTSIDE)
+}
 pub fn table() -> &'static [Tool] {
     static READ: OnceLock<Vec<Tool>> = OnceLock::new();
     READ.get_or_init(|| read(&TABLES).unwrap_or_default())

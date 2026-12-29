@@ -158,6 +158,21 @@ pub struct Chat {
     pub space: Option<String>,
     #[serde(skip)]
     pub kept_out: BTreeSet<String>,
+    #[serde(skip)]
+    pub outside: OutsideAsks,
+}
+impl Chat {
+    pub fn allows(&self, tool: &str) -> bool {
+        !self.without.iter().any(|one| one == tool)
+            && self.only.as_ref().is_none_or(|only| only.iter().any(|one| one == tool))
+    }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OutsideAsks {
+    #[default]
+    Always,
+    AsSet,
+    Never,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Lease(Arc<AtomicBool>);

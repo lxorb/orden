@@ -341,6 +341,7 @@ fn found(what: &str, dir: tauri::Result<PathBuf>) -> Result<PathBuf, String> {
 pub fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     found("app's data", app.path().app_local_data_dir())
 }
+pub const MCP_OFFERED: &str = "mcp-offered";
 pub fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
     found("settings", app.path().app_config_dir())
 }

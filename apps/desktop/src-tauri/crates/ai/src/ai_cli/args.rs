@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 pub use crate::ai_agent::Mode;
-use crate::mcp::tools::{table, Tool as Offered};
+use crate::mcp::tools::table;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -107,13 +107,14 @@ pub fn kept_out(without: &[String], only: Option<&[String]>) -> Vec<String> {
     out
 }
 pub fn left_out(without: &[String]) -> String {
-    tools_of(without).1.join(",")
+    left_of(without).join(",")
 }
-pub fn tools_of(without: &[String]) -> (Vec<String>, Vec<String>) {
-    let (listed, left): (Vec<&Offered>, Vec<&Offered>) =
-        table().iter().partition(|tool| !without.contains(&tool.name));
-    let names = |tools: Vec<&Offered>| tools.into_iter().map(|tool| tool.name.clone()).collect();
-    (names(listed), names(left))
+pub fn left_of(without: &[String]) -> Vec<String> {
+    table()
+        .iter()
+        .filter(|tool| without.contains(&tool.name))
+        .map(|tool| tool.name.clone())
+        .collect()
 }
 pub const SERVER: &str = "orden";
 pub const TOKEN_VAR: &str = "ORDEN_MCP_TOKEN";
@@ -170,7 +171,7 @@ fn with(args: &mut Vec<String>, flag: &str, value: Option<&str>) {
     args.extend(value.into_iter().flat_map(|value| [flag, value]).map(str::to_owned));
 }
 fn searches(mode: Option<Mode>, without: &[String]) -> bool {
-    mode.is_some() && tools_of(without).1.is_empty()
+    mode.is_some() && left_of(without).is_empty()
 }
 fn claude_base(input: bool, partial: bool, own: &str) -> Vec<String> {
     let mut args = vec!["-p".to_owned()];
@@ -206,18 +207,21 @@ pub fn claude_session(shape: Shape, caps: &Caps, config: &Path) -> Result<Vec<St
     let own = if searches(shape.mode, shape.without) { CLAUDE_SEARCH } else { "" };
     let mut args = claude_base(true, true, own);
     if shape.mode.is_some() {
-        let (listed, left) = tools_of(shape.without);
-        let named = |names: &[String]| {
-            names.iter().map(|name| format!("mcp__{SERVER}__{name}")).collect::<Vec<_>>().join(",")
-        };
+        let left = left_of(shape.without);
+        let named = |name: &String| format!("mcp__{SERVER}__{name}");
         args.extend([
             "--mcp-config".to_owned(),
             config.to_string_lossy().into_owned(),
             "--allowedTools".to_owned(),
-            if left.is_empty() { format!("mcp__{SERVER},{CLAUDE_SEARCH}") } else { named(&listed) },
+            if left.is_empty() {
+                format!("mcp__{SERVER},{CLAUDE_SEARCH}")
+            } else {
+                format!("mcp__{SERVER}")
+            },
         ]);
         if !left.is_empty() {
-            args.extend(["--disallowedTools".to_owned(), named(&left)]);
+            let left: Vec<String> = left.iter().map(named).collect();
+            args.extend(["--disallowedTools".to_owned(), left.join(",")]);
         }
     }
     let mode = caps.has("--permission-mode").then_some("dontAsk");
@@ -262,7 +266,7 @@ pub fn codex_thread(
 ) -> Value {
     let mut config = serde_json::Map::new();
     if mode.is_some() {
-        let (listed, left) = tools_of(without);
+        let left = left_of(without);
         let key = |name: &str| format!("mcp_servers.{SERVER}.{name}");
         config.insert(key("command"), json!(orden));
         config.insert(key("args"), json!(["mcp"]));
@@ -272,7 +276,7 @@ pub fn codex_thread(
         if left.is_empty() {
             config.insert("web_search".to_owned(), json!("cached"));
         } else {
-            config.insert(key("enabled_tools"), json!(listed));
+            config.insert(key("disabled_tools"), json!(left));
             config.insert(key("env"), json!({ KEPT_OUT_VAR: left.join(",") }));
         }
     }
@@ -318,7 +322,7 @@ pub fn gemini_settings(mode: Option<Mode>, without: &[String], orden: &Path) -> 
         "general": { "disableAutoUpdate": true },
     });
     if mode.is_some() {
-        let (listed, left) = tools_of(without);
+        let left = left_of(without);
         let mut server = json!({
             "command": orden,
             "args": ["mcp"],
@@ -330,7 +334,7 @@ pub fn gemini_settings(mode: Option<Mode>, without: &[String], orden: &Path) -> 
             "trust": true,
         });
         if !left.is_empty() {
-            server["includeTools"] = json!(listed);
+            server["excludeTools"] = json!(left);
         }
         settings["mcpServers"] = json!({ SERVER: server });
     }
@@ -495,25 +499,16 @@ mod tests {
         let without = ["browser_navigate".to_owned(), "write_note".to_owned()];
         let auto = Shape { mode: Some(Mode::Auto), without: &without, ..Shape::default() };
         let args = claude_session(auto, &caps, &config()).expect("auto");
-        let allowed = value_of(&args, "--allowedTools").expect("allowed");
-        assert!(allowed.contains("mcp__orden__update_task"));
-        assert!(!allowed.contains("browser_navigate") && !allowed.contains("write_note"));
+        assert_eq!(value_of(&args, "--allowedTools"), Some("mcp__orden"));
         let denied = value_of(&args, "--disallowedTools").expect("denied");
         assert!(denied.contains("mcp__orden__browser_navigate"));
         assert!(denied.contains("mcp__orden__write_note"));
         let orden = PathBuf::from("orden");
         let folder = PathBuf::from("ai");
         let thread = codex_thread(Some(Mode::Auto), None, &without, &orden, &folder);
-        let enabled = thread["config"]["mcp_servers.orden.enabled_tools"]
-            .as_array()
-            .expect("enabled")
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>();
-        assert!(enabled.contains(&"update_task"));
-        assert!(!enabled.contains(&"browser_navigate") && !enabled.contains(&"write_note"));
+        assert_eq!(thread["config"]["mcp_servers.orden.disabled_tools"], json!(without));
         let unknown = ["no_such_tool".to_owned()];
-        assert_eq!(tools_of(&unknown), tools_of(&[]));
+        assert!(left_of(&unknown).is_empty());
     }
     #[test]
     fn a_session_takes_its_model_and_effort_as_values() {
@@ -579,24 +574,22 @@ mod tests {
         assert_eq!(config["mcp_servers.orden.args"], json!(["mcp"]));
         assert_eq!(config["mcp_servers.orden.default_tools_approval_mode"], "approve");
         assert!(config.get("mcp_servers.orden.env_vars").is_none());
-        let enabled = config["mcp_servers.orden.enabled_tools"].as_array().expect("enabled");
-        assert!(enabled.contains(&json!("read_note")));
-        assert!(!enabled.contains(&json!("edit_note")));
+        assert_eq!(config["mcp_servers.orden.disabled_tools"], json!(without));
         assert!(config
             .as_object()
             .expect("config")
             .keys()
             .all(|key| key.starts_with("mcp_servers.orden.")));
         let agent = codex_thread(Some(Mode::Full), None, &[], &orden, &folder);
-        assert!(agent["config"]["mcp_servers.orden.enabled_tools"].is_null());
+        assert!(agent["config"]["mcp_servers.orden.disabled_tools"].is_null());
         let approve = codex_thread(Some(Mode::Approve), None, &[], &orden, &folder);
-        assert!(approve["config"]["mcp_servers.orden.enabled_tools"].is_null());
+        assert!(approve["config"]["mcp_servers.orden.disabled_tools"].is_null());
         assert_eq!(approve["approvalPolicy"], "never");
         assert_eq!(agent["approvalPolicy"], "never");
         let auto = codex_thread(Some(Mode::Auto), None, &[], &orden, &folder);
         assert_eq!(auto["approvalPolicy"], "never");
         assert_eq!(auto["sandbox"], "read-only");
-        assert!(auto["config"]["mcp_servers.orden.enabled_tools"].is_null());
+        assert!(auto["config"]["mcp_servers.orden.disabled_tools"].is_null());
         assert!(agent.get("model").is_none());
         let words = codex_thread(None, None, &[], &orden, &folder);
         assert_eq!(words["config"], json!({}));
@@ -677,27 +670,24 @@ mod tests {
         assert_eq!(orden["trust"], true);
         assert_eq!(orden["env"][TOKEN_VAR], "${ORDEN_MCP_TOKEN}");
         assert_eq!(orden["env"].as_object().map(serde_json::Map::len), Some(2));
-        let included = orden["includeTools"].as_array().expect("included");
-        assert!(included.contains(&json!("read_note")));
-        assert!(!included.contains(&json!("edit_note")));
+        assert_eq!(orden["excludeTools"], json!(["edit_note"]));
         assert_eq!(kept["mcpServers"].as_object().expect("servers").len(), 1);
         let excluded = kept["tools"]["exclude"].as_array().expect("excluded");
         assert!(excluded.contains(&json!("run_shell_command")));
         assert!(excluded.contains(&json!("write_file")));
         let full = gemini_settings(Some(Mode::Full), &[], &program);
-        assert!(full["mcpServers"]["orden"]["includeTools"].is_null());
+        assert!(full["mcpServers"]["orden"]["excludeTools"].is_null());
         let words = gemini_settings(None, &[], &program);
         assert!(words.get("mcpServers").is_none());
         assert!(!words.to_string().contains("orden.exe"));
     }
     #[test]
     fn a_thread_that_names_its_only_tools_is_given_no_other() {
-        let names =
-            |listed: Vec<String>| listed.into_iter().collect::<std::collections::BTreeSet<_>>();
         let only = ["read_note".to_owned(), "edit_note".to_owned(), "update_task".to_owned()];
         let without = ["update_task".to_owned()];
-        let (listed, left) = tools_of(&kept_out(&without, Some(&only)));
-        assert_eq!(names(listed), names(["read_note", "edit_note"].map(str::to_owned).to_vec()));
+        let left = left_of(&kept_out(&without, Some(&only)));
+        assert_eq!(left.len(), table().len() - 2);
+        assert!(!left.contains(&only[0]) && !left.contains(&only[1]));
         for kept in [
             "explorer_tabs",
             "run_command",
@@ -711,7 +701,7 @@ mod tests {
                 "{kept}"
             );
         }
-        assert!(tools_of(&kept_out(&[], Some(&[]))).0.is_empty());
+        assert_eq!(left_of(&kept_out(&[], Some(&[]))).len(), table().len());
         assert_eq!(kept_out(&without, None), without);
         assert_eq!(left_out(&[]), "");
         let orden = PathBuf::from("orden");

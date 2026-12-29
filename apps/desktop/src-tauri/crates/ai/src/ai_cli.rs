@@ -1036,13 +1036,13 @@ mod tests {
         for told in [
             "\"mcp_servers\":[{\"name\":\"orden\",\"status\":\"connected\"}]",
             "\"token\":true",
-            "mcp__orden__read_note",
+            "\"allowed\":[\"mcp__orden\"]",
+            "\"left\":\"mcp__orden__edit_note\"",
             "\"model\":\"opus\"",
             "\"effort\":\"high\"",
         ] {
             assert!(line_has(init, told), "{told} not in {init:?}");
         }
-        assert!(!line_has(init, "mcp__orden__edit_note"));
         assert!(first.iter().any(|one| line_has(one, "You asked: what is a heron")));
         claude.say(&Say::Model { model: "sonnet".into() }).expect("said");
         until(&heard, TELLING, |one| reply_to(one, "model"));
@@ -1130,9 +1130,7 @@ mod tests {
         let heard = until(&first, TELLING, |one| line_has(one, "turn/completed"));
         let told = &result_of(&heard, "thread")["told"];
         assert_eq!(told["token"], "abc123");
-        assert!(told["enabled_tools"]
-            .as_array()
-            .is_some_and(|tools| tools.contains(&serde_json::json!("read_note"))));
+        assert_eq!(told["disabled_tools"], serde_json::json!(["edit_note"]));
         let asked = &result_of(&heard, "turn")["told"];
         assert_eq!(asked["model"], "gpt-fake");
         assert_eq!(asked["effort"], "xhigh");

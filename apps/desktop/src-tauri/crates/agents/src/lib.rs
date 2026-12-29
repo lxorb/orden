@@ -32,6 +32,7 @@ use verbs::{Answer, Category, Code, Paired, Verb};
 
 pub struct Host {
     pub answer: fn(&AppHandle, &Caller, &str, Verb, Value) -> Answer,
+    pub outside: fn(&AppHandle, &Caller, &str, &str, Value) -> Answer,
     pub lent: fn(&AppHandle, &str, Option<&str>) -> Option<Grant>,
     pub close_tabs: fn(&AppHandle),
     pub left: fn(&str),
@@ -50,6 +51,12 @@ pub fn host() -> Option<&'static Host> {
 pub fn answer(app: &AppHandle, caller: &Caller, session: &str, verb: Verb, args: Value) -> Answer {
     match host() {
         Some(host) => (host.answer)(app, caller, session, verb, args),
+        None => Answer::error(Code::Failed, "the app is still starting"),
+    }
+}
+pub fn outside(app: &AppHandle, caller: &Caller, session: &str, verb: &str, args: Value) -> Answer {
+    match host() {
+        Some(host) => (host.outside)(app, caller, session, verb, args),
         None => Answer::error(Code::Failed, "the app is still starting"),
     }
 }
@@ -234,7 +241,8 @@ pub fn may_ask_the_window(caller: &Caller, verb: &str) -> Result<(), String> {
         Some(AnsweredBy::Window(_)) => Ok(()),
     }
 }
-const ALWAYS_IN_A_CHAT: [&str; 3] = ["agent_status", "agent_pair", "agent_bye"];
+const ALWAYS_IN_A_CHAT: [&str; 4] =
+    ["agent_status", "agent_pair", "agent_bye", tools::OUTSIDE_LIST];
 pub fn in_its_chat(caller: &Caller, verb: &str) -> Result<(), String> {
     let Caller::Agent(grant) = caller else {
         return Ok(());

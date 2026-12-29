@@ -1,7 +1,7 @@
 use orden_base::letters::within;
 use sha2::{Digest as _, Sha256};
 
-pub const LONGEST: usize = 64;
+pub const LONGEST: usize = 64 - "mcp__orden__".len();
 pub const PREFIX: &str = "mcp__";
 pub fn exposed(server: &str, tool: &str) -> String {
     let named: String = format!("{PREFIX}{server}__{tool}")

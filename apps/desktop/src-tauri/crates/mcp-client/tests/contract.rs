@@ -482,7 +482,7 @@ fn exposed_names_are_safe_short_and_told_apart() {
     let long = "t".repeat(80);
     let one = exposed("server", &format!("{long}1"));
     let two = exposed("server", &format!("{long}2"));
-    assert_eq!(one.len(), 64);
+    assert_eq!("mcp__orden__".len() + one.len(), 64);
     assert_ne!(one, two);
     assert_eq!(one, exposed("server", &format!("{long}1")));
     assert!(one.chars().all(|one| one.is_ascii_alphanumeric() || one == '_' || one == '-'));

@@ -20,6 +20,7 @@ fn an_agent_leaves_with_its_last_loan_though_no_call_of_it_was_heard() {
     let left = || std::mem::take(&mut *LEFT.held());
     orden_agents::hand(Host {
         answer: |_, _, _, _, _| unreachable!("no call is made"),
+        outside: |_, _, _, _, _| unreachable!("no call is made"),
         lent: |_, _, _| None,
         close_tabs: |_| (),
         left: |agent| LEFT.held().push(agent.to_owned()),

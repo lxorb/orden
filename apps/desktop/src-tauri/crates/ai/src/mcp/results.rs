@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 
 use super::marks::{marked, one_line};
 use super::shared;
+use orden_agents::tools::is_outside;
 use orden_agents::verbs::{Dialog, Found};
 
 pub const META: &str = "so.orden.Orden/answer";
@@ -91,6 +92,9 @@ fn refusal(body: &Value) -> String {
         .unwrap_or_else(|| "Orden did not say why".to_owned())
 }
 pub fn rendered(tool: &str, args: &Value, outcome: &Outcome) -> Value {
+    if let (true, Outcome::Done { result, .. }) = (is_outside(tool), outcome) {
+        return result.clone();
+    }
     let mut content = match outcome {
         Outcome::Done { result, untrusted, .. } => done(tool, args, result, untrusted.as_deref()),
         Outcome::Asked { approval, summary } => vec![text(&asked(tool, args, approval, summary))],

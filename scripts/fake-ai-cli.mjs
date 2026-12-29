@@ -275,6 +275,7 @@ function claudeSession() {
       tools: [],
       mcp_servers: servers,
       allowed,
+      left: after('--disallowedTools'),
       token: !!process.env.ORDEN_MCP_TOKEN,
       effort: state.effort,
       session_id: session,
@@ -452,7 +453,7 @@ function appServer() {
       thread,
       model: params.model ?? 'gpt-fake',
       told: {
-        enabled_tools: config['mcp_servers.orden.enabled_tools'] ?? null,
+        disabled_tools: config['mcp_servers.orden.disabled_tools'] ?? null,
         token: config['mcp_servers.orden.env']?.ORDEN_MCP_TOKEN ?? null,
       },
     })

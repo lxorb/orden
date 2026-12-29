@@ -252,7 +252,12 @@ impl Hub {
         if server.on {
             self.start(&server.id, true);
         }
+        self.edited(&server.id);
         Ok(self.view(server))
+    }
+    fn edited(&self, id: &str) {
+        let state = self.live(id).run.held().state;
+        self.host.said(id, state);
     }
     pub fn remove(&self, id: &str) -> Result<(), String> {
         self.edit(|servers| {
@@ -282,6 +287,7 @@ impl Hub {
         let server = self.edit_one(id, |server| {
             server.tools.insert(tool.to_owned(), permission);
         })?;
+        self.edited(id);
         Ok(self.view(server))
     }
     pub fn restart(&self, id: &str) -> Result<ServerView, String> {
