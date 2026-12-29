@@ -445,7 +445,7 @@ def sync_is_exact(worker: harness.Worker) -> None:
         last: Any = None
         def settled() -> bool:
             nonlocal last
-            PHONE.page.evaluate("window.ordenApp.sync.nudge()")
+            PHONE.page.evaluate("window.ordenApp.sync.nudge('everywhere')")
             time.sleep(5)
             before, last = last, (PHONE.page.evaluate(f"{HERE}({json.dumps(root)})"), server.files())
             return last[0] == last[1] and last == before

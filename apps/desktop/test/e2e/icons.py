@@ -86,7 +86,7 @@ def synced(browser) -> None:
     want = f"({WORN})() === {json.dumps(json.dumps([PICTURE, PICTURE], separators=(',', ':')))}"
     desk.reload(wait_until="domcontentloaded")
     opened(desk)
-    desk.evaluate("() => window.ordenApp.sync.nudge()")
+    desk.evaluate("() => window.ordenApp.sync.nudge('everywhere')")
     DRIVE.wait_for(desk, "window.ordenApp.sync.status !== 'syncing'", "the account to answer")
     DRIVE.waited(desk, want, "the picture on the space and the folder after a restart")
     other = WORKER.page(browser, token, **kit.DESK)
