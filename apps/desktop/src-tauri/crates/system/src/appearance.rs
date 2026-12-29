@@ -48,20 +48,27 @@ mod chosen {
     pub fn wear(app: &AppHandle, system: bool) -> Result<bool, String> {
         FRAME.keep(&config_dir(app)?, if system { SYSTEM } else { "orden" })?;
         CHOSEN.store(system, Ordering::Relaxed);
-        let windows = orden_base::labels::document_windows(app);
+        let framed = |window: &tauri::Window| {
+            window.is_decorated().map_err(|error| format!("the frame is unknown: {error}"))
+        };
         let mut worn = system;
-        for window in &windows {
+        let mut front = None;
+        for window in orden_base::labels::document_windows(app) {
+            if framed(&window)? == system {
+                continue;
+            }
             window
                 .set_decorations(system)
                 .map_err(|error| format!("the frame could not be changed: {error}"))?;
-            if window.is_decorated().map_err(|error| format!("the frame is unknown: {error}"))?
-                != system
-            {
+            if framed(&window)? != system {
                 worn = !system;
             }
+            if orden_base::labels::in_front(&window) {
+                front = Some(window);
+            }
         }
-        if let Some(front) = windows.iter().find(|one| orden_base::labels::in_front(one)) {
-            orden_placement::placement::raised(front);
+        if let Some(front) = front {
+            orden_placement::placement::raised(&front);
         }
         Ok(worn)
     }
