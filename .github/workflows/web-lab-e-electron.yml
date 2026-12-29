@@ -81,6 +81,9 @@ jobs:
               CASE=$one OUT=$PWD/out/$one timeout 180 $one/electron.exe lab/shells/electron-system-codecs/main.cjs || echo "$one: exit $?"
             fi
           done
+          if [ "${{ matrix.target }}" = linux-x64 ]; then
+            bash lab/shells/electron-system-codecs/linux/distros.sh
+          fi
           python3 lab/shells/electron-system-codecs/say.py out || python lab/shells/electron-system-codecs/say.py out
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

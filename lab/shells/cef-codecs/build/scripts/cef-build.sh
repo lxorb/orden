@@ -244,14 +244,14 @@ fetch() {
   if restore_objects; then objects=true; fi
 
   if [[ "$CEF_DECODERS" == system ]]; then "$PY" "$ROOT/system-decoders.py" "$SRC"; fi
+  # A page as an element of another one.
+  "$PY" "$ROOT/scripts/before-gn.py" "$SRC" "$ROOT/../../cef-embed/engine/patch.py"
 
   # What automate-git.py does before it builds: translate CEF's API files,
   # apply CEF's patches to Chromium, write args.gn and run gn gen. Only the
   # one Release configuration.
   (cd "$SRC/cef" && env GN_DEFINES="$(gn_defines)" GN_OUT_CONFIGS="$OUT_CONFIG" \
     "$ARCH_ENV=1" "$PY" tools/gclient_hook.py)
-  # Chromium's window in HTML, with the page as an element of it.
-  "$PY" "$ROOT/../../cef-webium/engine/patch.py" "$SRC"
   cat "$OUT/args.gn"
   grep -q 'proprietary_codecs *= *true' "$OUT/args.gn" || fail "args.gn lacks proprietary_codecs = true."
   check_configured_codecs
@@ -266,21 +266,29 @@ fetch() {
 
   prune
   count_steps
-  if [[ "$CEF_DECODERS" == system ]]; then try_system_decoders; fi
+  try_patched
   echo "Disk: $(disk)"
 }
 
-# Compiles what system-decoders.py changed first: a mistake there costs an hour here,
-# and not a day.
-try_system_decoders() {
-  local files="media/ffmpeg/ffmpeg_common.cc" file targets=()
-  case "$PLATFORM" in
-    linux*) files="$files third_party/ffmpeg/libavcodec/systemdec.c" ;;
-    windows*) files="$files media/filters/win/media_foundation_audio_decoder.cc" ;;
-    macos*) files="$files media/filters/mac/audio_toolbox_audio_decoder.cc media/gpu/mac/video_toolbox_h264_accelerator.cc" ;;
-  esac
+# Compiles what the patches changed first: a mistake there costs an hour here, and not a day.
+try_patched() {
+  local files file targets=()
+  files="content/browser/surface_embed/surface_embed_connector_impl.cc
+    components/surface_embed/browser/surface_embed_host.cc
+    components/surface_embed/renderer/surface_embed_web_plugin.cc
+    cef/libcef/browser/surface_embed.cc
+    cef/libcef/browser/chrome/chrome_content_browser_client_cef.cc
+    cef/libcef/renderer/chrome/chrome_content_renderer_client_cef.cc"
+  if [[ "$CEF_DECODERS" == system ]]; then
+    files="$files media/ffmpeg/ffmpeg_common.cc"
+    case "$PLATFORM" in
+      linux*) files="$files third_party/ffmpeg/libavcodec/systemdec.c" ;;
+      windows*) files="$files media/filters/win/media_foundation_audio_decoder.cc" ;;
+      macos*) files="$files media/filters/mac/audio_toolbox_audio_decoder.cc media/gpu/mac/video_toolbox_h264_accelerator.cc" ;;
+    esac
+  fi
   for file in $files; do targets+=("../../$file^"); done
-  DEPOT_TOOLS_UPDATE=0 "$NINJA" -C "$OUT" -j "$(platform_cpus)" "${targets[@]}"
+  DEPOT_TOOLS_UPDATE=0 "$NINJA" -C "$OUT" -k 0 -j "$(platform_cpus)" "${targets[@]}"
 }
 
 # What the objects depend on and ninja does not watch: the compilers, and the

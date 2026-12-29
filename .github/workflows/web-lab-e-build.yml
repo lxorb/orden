@@ -1,11 +1,15 @@
 name: web-lab-e build CEF
 
-# CEF from source with H.264 and AAC, on GitHub's free runners. Each platform is a
-# chain of jobs of its own; the result is the artifact cef-distrib-<platform>.
+# The lab's engine: CEF from source that plays H.264 and AAC with the decoders of the system
+# (lab/shells/cef-codecs/build/system-decoders.py) and shows a page as an element of another
+# one (lab/shells/cef-embed/engine). On GitHub's free runners; each platform is a chain of
+# jobs of its own, and the result is the artifact cef-distrib-<platform>.
 on:
   push:
     branches: [web-lab-e]
-    paths: ["lab/shells/cef-codecs/build/CEF_VERSION"]
+    paths:
+      - "lab/shells/cef-codecs/build/CEF_VERSION"
+      - ".github/workflows/web-lab-e-build.yml"
 
 permissions:
   contents: read
@@ -22,10 +26,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: linux64, runner: ubuntu-24.04 }
           - { platform: windows64, runner: windows-2025 }
           - { platform: windowsarm64, runner: windows-2025 }
     uses: ./.github/workflows/web-lab-e-build-platform.yml
     with:
       platform: ${{ matrix.platform }}
       runner: ${{ matrix.runner }}
+      variables: CEF_DECODERS=system
