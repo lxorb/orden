@@ -131,6 +131,7 @@ interface Waiting {
 const SETTLE = 80
 const HEARD = 'own-change'
 const waiting = new Map<string, Set<Waiting>>()
+const due = new Map<string, Waiting[]>()
 const oneRunAt = onePerKey()
 const keyOf = ({ root, path }: { root: string; path: string }) => `${root}\n${path}`
 const allWaiting = () => [...waiting.values()].flatMap((held) => [...held])
@@ -146,10 +147,11 @@ function drop(one: Waiting) {
   one.over()
 }
 async function runDue(root: string) {
-  const due = allWaiting().filter(({ change, till }) => change.root === root && till.is === 'turn')
-  const bases = due.length ? await basesIn(root, true) : []
+  const turn = (due.get(root) ?? []).filter((one) => waiting.get(keyOf(one.change))?.has(one))
+  due.delete(root)
+  const bases = turn.length ? await basesIn(root, true) : []
   const runs = bases.length > 0 && canWriteAt(root)
-  for (const one of due) {
+  for (const one of turn) {
     if (runs)
       await workspace.undone
         .inTurn(async () => (taken(one) ? run(one, bases) : undefined))
@@ -190,6 +192,12 @@ function settle(change: OwnChange, cause: Cause) {
   writing(new Promise<void>((done) => (over = done)))
   const quiet = () => {
     one.till = { is: 'turn' }
+    const others = due.get(root)
+    if (others) {
+      others.push(one)
+      return
+    }
+    due.set(root, [one])
     oneRunAt(root, () => runDue(root)).catch((error: unknown) => log('warn', `automations: ${root} - ${String(error)}`))
   }
   const again = () => {
