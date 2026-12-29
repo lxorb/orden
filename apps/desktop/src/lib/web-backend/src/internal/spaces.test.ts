@@ -799,25 +799,33 @@ describe('a folder moved in as a kept space', () => {
     expect(busy.trouble).toBeNull()
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: kept('Notes') }])
   })
-  test('that cannot be whole is told of once, and again only when the reason is another one', async () => {
-    disk.fill('/spaces/Notes', { ...NOTES, 'Link/Far.md': 'far' })
-    disk.shut.add('/spaces/Notes/Link')
+  test('has nothing written for it while it cannot be read whole: not there, one of Orden’s own that is not there, or shut in part', async () => {
+    disk.fill('/spaces/Shut', { ...NOTES, 'Link/Far.md': 'far' })
+    disk.shut.add('/spaces/Shut/Link')
+    const { ws } = workspace('Away', 'Trip', 'Shut')
+    ws.changeSpaces((all) => all.map((one) => (one.name === 'Trip' ? { ...one, root: kept('Trip') } : one)))
+    const before = [disk.inside('/spaces'), ws.spaces]
+    busy.troubles.only()
+    await convertAll(ws)
+    for (const { id } of ws.spaces) expect(await convertSpace(ws, id)).toBe(false)
+    expect([disk.inside('/spaces'), ws.spaces]).toEqual(before)
+    expect(busy.trouble).toBeNull()
+  })
+  test('that cannot be moved is told of once, and again only when the reason is another one', async () => {
+    disk.fill('/spaces/Notes', NOTES)
     const starts = async () => {
       busy.troubles.only()
       await convertAll(workspace('Notes').ws)
       return busy.trouble?.includes('Notes') === true
     }
-    expect([await starts(), await starts()]).toEqual([true, false])
-    expect(backups()).toEqual([])
-    disk.shut.add('/spaces/Notes/Work')
+    stopped('rename_note', '.part')()
     expect([await starts(), await starts()]).toEqual([true, false])
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
-    disk.shut.clear()
     disk.before = failing((command, path) => command === 'write_own' && path.includes('/.entries/'))
     expect([await starts(), await starts()]).toEqual([true, false])
     disk.before = null
     expect(await starts()).toBe(false)
-    expect(await keeps('Notes')).toEqual({ ...HELD, Link: null, 'Link/Far.md': 'far' })
+    expect(await keeps('Notes')).toEqual(HELD)
   })
   test('leaves no half behind once its folder has another name, but never takes a space with notes of its own for one', async () => {
     disk.fill('/spaces/Work', NOTES)

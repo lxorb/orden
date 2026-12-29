@@ -9,6 +9,7 @@ import {
   joinPath,
   keepOwn,
   KEPT_HOME,
+  keptShaped,
   lookThrough,
   missedBy,
   nameOf,
@@ -31,7 +32,6 @@ import {
 } from './bytes'
 import { parentsOf } from './difference'
 import { InternalFolder } from './folder'
-import { mountOf } from './roots'
 import { CONVERTING, foldsCase, freeName, keptFolders, keptFrom, mountKept } from './spaces'
 
 interface Space {
@@ -107,7 +107,13 @@ interface Half {
 }
 const noted = (from: string, { folder, backup, why }: Half) =>
   keepOwn(crate, joinPath(folder, CONVERTING), `${from}\n${backup}\n${why}\n`)
-async function begun(space: Space, ws: HoldsSpaces): Promise<Half> {
+async function begun(space: Space, ws: HoldsSpaces): Promise<Half | null> {
+  const seen = contents(space.root, VAULT_FILES).then(whole)
+  const why = await seen.then((all) => all.every((one) => one.dir) && 'it shows no file', String)
+  if (why) {
+    log('warn', `${space.name} stays a folder: ${why}`)
+    return null
+  }
   const home = joinPath(await crate('spaces_root'), KEPT_HOME)
   const taken = ws.spaces.filter((one) => one !== space).map((one) => one.name)
   const unread: string[] = []
@@ -142,20 +148,15 @@ async function backedUp(from: string, backup: string): Promise<void> {
 }
 async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<boolean> {
   const space = ws.spaces.find((one) => one.id === id)
-  if (!space || mountOf(space.root)) return false
+  if (!space || keptShaped(space.root)) return false
   const from = space.root
   if ((await keptFrom()).includes(from)) return false
   let into: InternalFolder | null = null
   let half: Half | null = null
   const done = { converted: false }
   try {
-    const seen = contents(from, VAULT_FILES).then(whole)
-    if ((await seen.catch(() => null))?.every((one) => one.dir)) {
-      log('warn', `${space.name} stays a folder: it shows no file, as a drive that is not connected does`)
-      return false
-    }
     half = await begun(space, ws)
-    await seen
+    if (!half) return false
     await backedUp(from, half.backup)
     const { folder } = half
     const name = nameOf(folder)
@@ -207,7 +208,7 @@ export async function convertAll(ws: HoldsSpaces): Promise<void> {
   const done = new Set(await keptFrom())
   const failed: string[] = []
   for (const space of [...ws.spaces]) {
-    if (mountOf(space.root) || done.has(space.root)) continue
+    if (keptShaped(space.root) || done.has(space.root)) continue
     const name = space.name
     await busy.run(`Moving ${name} into Orden’s storage`, () =>
       convertSpace(ws, space.id, {

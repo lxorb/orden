@@ -181,6 +181,10 @@ def of_a_folder(app: Driven) -> None:
     compare("the folder is not there at a second start", told(False))
     if app.until("return document.querySelector('.unloaded')?.textContent.includes('Could not load.') || null", 10) is not True:
         app.wrong.append("the tab in front does not say that it could not load")
+    if app.until("return document.body.textContent.includes('Folder not found') || null", 10) is not True:
+        app.wrong.append("the sidebar does not say that the folder was not found")
+    if app.eval("return document.body.textContent.includes('Could not move')"):
+        app.wrong.append("a space whose folder is not there is said to have failed to move")
     if trip.exists():
         raise SystemExit(f"{trip} was made again while it was away: {[one.name for one in trip.iterdir()]}")
     app.eval("addEventListener('focus', (event) => event.stopImmediatePropagation(), true); return true")
