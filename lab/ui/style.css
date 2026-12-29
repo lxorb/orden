@@ -254,6 +254,9 @@ body[data-full='page'] .bar {
 .slot {
   background: var(--bg);
 }
+.slot :focus-visible {
+  outline: none;
+}
 .empty {
   display: none;
   place-items: center;
@@ -291,8 +294,11 @@ body[data-full='page'] .bar {
 .note p {
   margin-bottom: 14px;
 }
-.note ul {
+.note :is(ul, ol) {
   padding-inline-start: 22px;
+}
+.note li + li {
+  margin-top: 8px;
 }
 .note img {
   max-width: 100%;

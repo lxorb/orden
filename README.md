@@ -19,6 +19,7 @@ One small interface, several ways to put web pages into it. Every shell in `lab/
 
 ## What a shell answers
 
+- `name` is what a person reads: a letter and a few words, such as "C. Electron". The download is one zip per shell and system that runs after unpacking, with the same name.
 - `start` tells who it is, then sends `arrive` for every page the window already holds. `first` is true only in the first window, which opens the starting tabs.
 - `toWindow(id, null)` moves a page to a new window. The old window hears `depart`, the new one `arrive`. False when the page cannot move without loading again.
 - `patches` names every thing the shell does beyond putting the page in the element, one plain sentence each. Its length is the shell's mark.
