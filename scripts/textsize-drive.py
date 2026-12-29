@@ -11,7 +11,7 @@ SLIDER = "input[type=range][min='0.8']"
 SETTINGS = "[role=region][aria-label=Settings]"
 def text_box():
     return run("(() => { const c = document.querySelector('.cm-content'); if (!c) return null; const r = c.getBoundingClientRect();"
-               " return { x: r.x, y: r.y, width: Math.min(r.width, 500), height: Math.min(r.height, 220) } })()")
+               " return { x: r.x, y: r.y, width: r.width, height: Math.min(r.height, 220) } })()")
 def ink(name):
     from PIL import Image
     shoot(name)

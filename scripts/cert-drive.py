@@ -21,7 +21,7 @@ def served():
     name = lambda part: dict(pair for one in peer[part] for pair in one)  # noqa: E731
     return name("subject").get("commonName", ""), name("issuer").get("commonName", "")
 press(APP, "[data-opens=site]", "document.querySelector('.site.orden-bubble')?.innerText.includes('Connection is secure')", 30)
-CHAIN = "[...document.querySelectorAll('.site.orden-bubble .chain button')].map((one) => [one.dataset.role, one.querySelector('.name')?.innerText ?? ''])"
+CHAIN = "[...document.querySelectorAll('.site.orden-bubble .chain button')].map((one) => [one.querySelector('.orden-row-meta')?.innerText ?? '', one.querySelector('.name')?.innerText ?? ''])"
 press(APP, ".site.orden-bubble button.how", f"{CHAIN}.length > 0")
 chain = run(CHAIN)
 subprocess.run(["grim", str(OUT / "certificate.png")], check=False)
@@ -51,11 +51,10 @@ if not re.fullmatch(r"([0-9A-F]{2}:){31}[0-9A-F]{2}", facts.get("SHA-256 fingerp
     fail(f"there is no SHA-256 fingerprint: {facts.get('SHA-256 fingerprint')!r}")
 if not re.fullmatch(r"[0-9A-F]{2}(:[0-9A-F]{2})*", facts.get("Serial number", "")):
     fail(f"there is no serial number: {facts.get('Serial number')!r}")
-roles = [role for role, _ in chain]
-if len(chain) < 2 or roles[0] != "site":
+if len(chain) < 2 or not chain[0][0].startswith("Site"):
     fail(f"the chain is not the site's and its issuers: {chain!r}")
 elif by not in chain[1][1]:
     fail(f"the second of the chain is {chain[1][1]!r}, not the site's issuer {by!r}")
-if roles and roles[-1] != "root":
-    fail(f"the chain ends at {roles[-1]!r}, not at a root")
+if chain and not chain[-1][0].startswith("Root"):
+    fail(f"the chain ends at {chain[-1]!r}, not at a root")
 sys.exit(1 if failures else 0)
