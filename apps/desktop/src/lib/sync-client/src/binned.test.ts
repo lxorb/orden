@@ -161,6 +161,27 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     for (const one of [here, there])
       for (const path of ['Plan.md', 'Work/Plan.md']) expect(await one.disk.read(full(one, path))).toBe(words)
   })
+  test('a note that arrives while a restored file is read keeps the place to itself (lxorb/orden-issues#3291)', async () => {
+    const { here, there } = await two()
+    const restore = await bin(here, 'Plan.md')
+    await passes(here, there)
+    const words = String(SEEDED[0]?.text)
+    await there.disk.typed(full(there, 'Plan.md'), words)
+    await there.engine.created(full(there, 'Plan.md'), false, words)
+    await passes(there)
+    const look = here.disk.look.bind(here.disk)
+    vi.spyOn(here.disk, 'look').mockImplementationOnce(async (path) => {
+      const seen = await look(path)
+      await here.engine.pass('sim')
+      return seen
+    })
+    await expect(restore('Plan.md')).rejects.toThrow()
+    await passes(here, there)
+    const held = [...here.space().entries.values()].filter((one) => one.local_path === 'Plan.md')
+    expect(held).toHaveLength(1)
+    expect(held[0]?.id).not.toBe('n1')
+    for (const one of [here, there]) expect(await one.disk.read(full(one, 'Plan.md'))).toBe(words)
+  })
   test.each(['mk77z', 'mk88z'])(
     'a note joined with one of its name from elsewhere leaves its words %s and nothing else when its folder is deleted and restored meanwhile (lxorb/orden-issues#3203)',
     async (words) => {
@@ -609,6 +630,30 @@ describe('an older delete restored after the note came back and was deleted agai
     expect(texts.n1).toContain('mk12z')
     if (unread) expect(here.disk.kept.map((one) => one.text).join('\n')).toContain('mk10z')
   })
+})
+test('an older delete restored while a pass moves its files keeps the words written since (lxorb/orden-issues#3291)', async () => {
+  const { account, network, here, there } = await two()
+  await here.disk.mkdir(full(here, 'Work'))
+  await here.engine.created(full(here, 'Work'), true)
+  await move(here, 'Plan.md', 'Work/Plan.md')
+  await passes(here, there)
+  network.on = false
+  const older = await binned(here, 'Work', 'older')
+  await write(there, 'Work/Plan.md', 'mk11z from there')
+  await passes(there)
+  network.on = true
+  await passes(here)
+  await binned(here, 'Work/Plan.md', 'newer')
+  const { core } = here.engine
+  const unbinned = core.unbinned.bind(core)
+  vi.spyOn(core, 'unbinned').mockImplementationOnce(async (id) => {
+    await here.engine.pass('sim')
+    return await unbinned(id)
+  })
+  await older('Work 2')
+  await passes(here, there)
+  expect((await account.view()).texts.n1).toContain('mk11z')
+  for (const one of [here, there]) expect(await one.disk.read(full(one, 'Work/Plan.md'))).toContain('mk11z')
 })
 describe('a folder deleted here after another device moved a folder out of it, unread (lxorb/orden-issues#2108)', () => {
   test.each([false, true])(

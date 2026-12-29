@@ -3,12 +3,12 @@ import { freeName, freePath, unstacked } from '@orden/markdown/paths'
 import { fileMade } from './files'
 import { kindOfName, type CreateOp, type MetaPatch, type MkdirOp, type EntryKind, type Op } from '@orden/sync-core'
 import type { Core } from './core'
-import type { Doc } from './docs'
 import { holdsDocument, type Shape, shapeOf, unixLines } from './kinds'
 import { listedOnly } from './keeping'
 import { folderOf, hiddenPath, joined, nameOf, type Outboxed, type Queued, SEP, type SpaceState } from './places'
+import { UNPROVEN } from './arrived'
 import { foldedOut } from './ingest'
-import { project, staysHere, wrote, wroteNow } from './project'
+import { staysHere, wroteNow } from './project'
 import { wordsToKeep } from './world'
 import { GONE_KEPT } from './records'
 import type { Absent } from '../../platform/src/api'
@@ -353,26 +353,27 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
       queueBack(entry)
       return 'done'
     }
-    if (heldByAnother(space, at, entry) || !(await space.disk.lies(full(at)))) return 'nowhere'
-    const kept = entry.seq === null && holdsDocument(entry.kind) ? await wordsToKeep(space.disk, full(at)) : {}
+    if (!(await space.disk.lies(full(at)))) return 'nowhere'
+    const kept = holdsDocument(entry.kind) ? await wordsToKeep(space.disk, full(at)) : {}
     const found = unixLines(kept?.text ?? '')
     const digest = await core.world.digest(found)
     const never = entry.seq === null && !space.makes(entry.id)
     if (never && kept === null) return 'done'
     const text = kept?.text
-    if (never && !(core.binned.has(entry.id) && text !== undefined)) {
-      await made(core, space, {
-        path: at,
-        folder: entry.kind === 'folder',
-        id: entry.id,
-        kind: entry.kind as EntryKind,
-        ...(text === undefined ? {} : { text }),
-      })
+    const anew = never && !(core.binned.has(entry.id) && text !== undefined)
+    const what = { path: at, folder: entry.kind === 'folder', id: entry.id, kind: entry.kind as EntryKind }
+    const ready = anew ? await readied(core, space, text === undefined ? what : { ...what, text }) : null
+    if (heldByAnother(space, at, entry)) return 'nowhere'
+    if (anew) {
+      if (ready) makes(core, space, ready)
       return 'done'
     }
     const unmade = space.makes(entry.id, true)
     const shape = unmade && !core.hasDoc(entry.id) && !core.binned.has(entry.id) ? shapeOf(entry.kind) : null
-    space.put(entry, { local_path: at })
+    const asLeft = core.binned.has(entry.id) && (hashes.get(entry.id) ?? entry.written_hash) === entry.written_hash
+    if (asLeft || !holdsDocument(entry.kind)) space.put(entry, { local_path: at })
+    else if (text === undefined) space.put(entry, { local_path: at, written_hash: UNPROVEN })
+    else wroteNow(core, space, entry, found, digest, at)
     if (entry.kind === 'file') core.touched.add(entry.id)
     const folded = unmade && unsent(space, entry.id)
     if (folded) itself(space, entry.id, nameOf(at))
@@ -388,20 +389,12 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     return 'fold'
   }
   for (const one of back) {
-    const { entry, at } = one
+    const { entry } = one
     const took = await space.placing([entry.id], () => takenUp(one))
     if (took === 'nowhere' && entry === top) return false
-    if (took !== 'fold') continue
-    const had = await core.unbinned(entry.id)
-    if (had) {
-      if (!(await movedOn(core, space, entry, had, hashes.get(entry.id)))) await foldedOut(core, space, entry)
-    } else if (holdsDocument(entry.kind)) {
-      const doc = await core.doc(entry.id)
-      if (!doc) core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
-      const seen = await space.disk.look(full(at))
-      if (seen.kind === 'text') await wrote(core, space, entry, seen.text)
-      if (doc) await project(core, space, entry, doc)
-    }
+    if (took !== 'fold' || !holdsDocument(entry.kind)) continue
+    if ((await core.unbinned(entry.id)) ?? (await core.doc(entry.id))) await foldedOut(core, space, entry)
+    else core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
   }
   for (const { entry, at } of copies) {
     const folder = entry.kind === 'folder'
@@ -421,21 +414,6 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     space,
     [...was.keys()].filter((one) => !core.binned.get(one)?.pending),
   )
-  return true
-}
-async function movedOn(
-  core: Core,
-  space: SpaceState,
-  entry: EntryRow,
-  doc: Doc,
-  went: string | undefined,
-): Promise<boolean> {
-  const seen = await space.disk.look(space.full(entry.local_path))
-  if (went === undefined || seen.kind !== 'text') return false
-  const text = seen.text
-  if (went === entry.written_hash && (await core.world.digest(unixLines(text))) !== went) return false
-  await wrote(core, space, entry, text)
-  await project(core, space, entry, doc)
   return true
 }
 const naming = ({ op, sent }: Queued) => !sent && 'name' in op
