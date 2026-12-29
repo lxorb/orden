@@ -1,4 +1,7 @@
+import { mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
+import { settle } from '../../../../../test/effects/settle'
+import { loadChatTab } from '../api'
 import { ChatPage } from './chat.svelte'
 import { conversation } from './seed'
 
@@ -52,5 +55,48 @@ test('a jump to a message of the chat takes away replies that cover it, and leav
     expect(open.covered).toBe(false)
     open.close()
   }
+  page.close()
+})
+test('a chat that is not shown asks for no older messages, until it is shown (lxorb/orden-issues#3244)', async () => {
+  const { page } = await conversation()
+  const older = vi.spyOn(page.view, 'older').mockResolvedValue()
+  vi.spyOn(page.view, 'atStart', 'get').mockReturnValue(false)
+  const room = vi.spyOn(Element.prototype, 'clientHeight', 'get')
+  const resized = new Set<() => void>()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      private readonly seen = new Set<Element>()
+      constructor(told: ResizeObserverCallback) {
+        resized.add(() =>
+          told(
+            [...this.seen].map((target) => ({ target, borderBoxSize: [] }) as never),
+            this,
+          ),
+        )
+      }
+      observe = (node: Element) => this.seen.add(node)
+      unobserve = (node: Element) => this.seen.delete(node)
+      disconnect = () => this.seen.clear()
+    },
+  )
+  const { default: ChatTab } = await loadChatTab()
+  const asked = async (height: number) => {
+    room.mockReturnValue(height)
+    for (const tell of resized) tell()
+    await settle()
+    return older.mock.calls.length
+  }
+  room.mockReturnValue(0)
+  const tab = mount(ChatTab, { target: document.body, props: { chat: page.id } })
+  await vi.waitFor(() => expect(document.querySelector('.message')).not.toBeNull())
+  expect(await asked(0)).toBe(0)
+  const once = await asked(600)
+  expect(once).toBeGreaterThan(0)
+  expect(await asked(0)).toBe(once)
+  expect(await asked(600)).toBeGreaterThan(once)
+  await unmount(tab)
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   page.close()
 })

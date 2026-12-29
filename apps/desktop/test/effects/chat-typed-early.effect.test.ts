@@ -273,6 +273,7 @@ test.each(['me', 'bo'] as const)(
     const store = await server.store()
     await store.block('user:bo')
     useStore(store)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600)
     drawn = mount(ChatTab, { target, props: { chat: long, framed: true } })
     await vi.waitFor(() => expect(older).toHaveBeenCalled())
     await settle()

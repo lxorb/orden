@@ -26,6 +26,7 @@
   let width = $state(0)
   let version = $state(0)
   const following = $derived(page.place === 'end')
+  const shown = $derived(room > 0)
   let endAt = Number.POSITIVE_INFINITY
   let gliding = false
   let glideEnds: ReturnType<typeof setTimeout> | undefined
@@ -59,7 +60,7 @@
       const key = node.dataset.key
       if (key === undefined) continue
       const height = entry.borderBoxSize[0]?.blockSize ?? node.offsetHeight
-      if (measured.get(key) === height) continue
+      if (height === 0 || measured.get(key) === height) continue
       measured.set(key, height)
       const at = layout.index.get(key)
       if (at !== undefined && layout.heights.set(at, height) !== 0) changed = true
@@ -90,7 +91,7 @@
   }
   function settle(aim?: { key: string; where: 'line' | 'centre' }) {
     const box = scroller
-    if (!box || !page.ready) return
+    if (!box || !shown || !page.ready) return
     const { heights, index, keys } = layout
     const at = aim && index.get(aim.key)
     if (aim && at !== undefined) {
@@ -106,10 +107,10 @@
     }
     top = box.scrollTop
   }
-  function settleAfter(_measured: number, _held: unknown, _following: boolean) {
+  function settleAfter(_measured: number, _held: unknown, _following: boolean, _shown: boolean) {
     untrack(() => settle())
   }
-  $effect(() => settleAfter(version, layout, following))
+  $effect(() => settleAfter(version, layout, following, shown))
   function holdAfter(_drawn: unknown) {
     untrack(() => {
       if (scroller && page.ready && following && bottomOf(scroller) !== endAt) holdEnd(scroller)
@@ -118,7 +119,7 @@
   $effect(() => holdAfter(span))
   let opened = false
   $effect(() => {
-    if (!page.ready || opened) return
+    if (!page.ready || !shown || opened) return
     opened = true
     untrack(() => {
       arrivedAfter = page.entry?.lastSeq ?? 0
@@ -128,7 +129,7 @@
   const flashing = $derived(page.flashed !== null && layout.index.has(page.flashed) ? page.flashed : null)
   $effect(() => {
     const id = flashing
-    if (id) untrack(() => settle({ key: id, where: 'centre' }))
+    if (id && shown) untrack(() => settle({ key: id, where: 'centre' }))
   })
   $effect(() => {
     const id = page.editing && !page.editing.replies ? page.editing.id : null
@@ -159,7 +160,7 @@
   $effect(() => {
     const { first, last } = span
     const count = layout.items.length
-    if (!page.ready) return
+    if (!page.ready || !shown) return
     untrack(() => {
       if (first < NEAR && !page.view.atStart) void page.view.older()
       if (last >= count - NEAR && !page.view.atEnd) void page.view.newer()
