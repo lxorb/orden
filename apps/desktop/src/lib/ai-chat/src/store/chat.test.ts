@@ -140,7 +140,6 @@ const engine = vi.hoisted(() => ({
   compact: vi.fn((_thread: Thread, _focus: string | undefined, _signal: AbortSignal): Promise<object> =>
     Promise.reject(new Error('nothing to compact')),
   ),
-  rewound: undefined as ((thread: Thread) => void) | undefined,
   release: vi.fn((_thread: Thread) => undefined),
 }))
 vi.mock('./setup', () => ({ engineOf: () => Promise.resolve(engine) }))
@@ -207,7 +206,6 @@ beforeEach(() => {
   engine.release.mockClear()
   engine.steer = vi.fn((_thread: Thread, _text: string) => Promise.resolve(false))
   engine.models = listedNone
-  engine.rewound = undefined
   Object.assign(refusing, { delete: false, write: false, after: null })
   Object.assign(slow, { write: null, read: null, list: null })
   Object.assign(disk, { busy: new Set(), held: new Set() })
@@ -864,18 +862,6 @@ describe('a chat while it answers', () => {
     })
     chat.retry()
     await waitFor(() => expect(thread.turns).toMatchObject([{ id: 'u2', at: 1 }]))
-  })
-  test('Ask again tells the engine the chat was cut before it sends the message again', async () => {
-    const { chat, thread } = await asked([model('', 'm1')])
-    const order: string[] = []
-    engine.rewound = (cut) => void order.push(`rewound:${cut.id}:${cut.turns.length}`)
-    engine.send.mockImplementationOnce((into, _draft, on) => {
-      order.push(`send:${into.turns.length}`)
-      on({ type: 'done', stop: 'end' })
-      return Promise.resolve()
-    })
-    chat.retry()
-    await waitFor(() => expect(order).toEqual([`rewound:${thread.id}:0`, 'send:0']))
   })
   test.each(['refused', 'stopped'])(
     'Ask again leaves the message and its answer in the file until the message is asked, and in the chat when it is %s before',

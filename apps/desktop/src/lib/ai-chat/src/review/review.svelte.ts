@@ -1,4 +1,3 @@
-import { unawaited } from '@orden/contracts'
 import { SvelteSet } from 'svelte/reactivity'
 import { carryIntoEditors, inWords, type InWords, type SharedDoc, StateEffect } from '@orden/editor'
 import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setReviewSource } from '@orden/editor/review'
@@ -10,7 +9,7 @@ import { type NoteDoc } from '../../../documents/src/api'
 import { answeringAt, heldThread, onSend, onSent } from '../chat/sends'
 import { compactThread, readOutside, SUMMED_OUTSIDE, toldTurn } from '../chat/transcript'
 import { ai, type Compacted, present, type Thread, type Turn } from '../../../ai-providers/src/api'
-import { cutForEdit, switchBranch as switchTail } from './branches'
+import { cutForEdit } from './branches'
 import {
   agentOf,
   type Change,
@@ -30,7 +29,6 @@ import { type FileChange, fileChangesOf, type FileStep } from './files'
 import { type Choice, planFor, type Plan, type Step } from './plan'
 import { summarized } from '../local/summing'
 import { windowOf } from '../chat/window'
-import { engineOf } from '../store/setup'
 
 export interface ReviewPanel {
   send(text: string, thread: Thread): void
@@ -287,7 +285,7 @@ class Review {
     if (choice === 'both' || choice === 'conversation') {
       redo.turns = thread.turns.splice(place)
       panel.fill(thread, wordsOf(plan.turn))
-      unawaited(this.cut(thread, panel))
+      this.cut(thread, panel)
     } else if (choice === 'summarize-from') {
       const gone = thread.turns.slice(place)
       const { summary } = await summedUp(thread, gone, signal)
@@ -295,7 +293,7 @@ class Review {
       const told = toldTurn({ kind: 'notice', code: 'compacted', text: outside }, { kind: 'text', text: summary })
       thread.turns.splice(place, gone.length, told)
       panel.fill(thread, wordsOf(plan.turn))
-      unawaited(this.cut(thread, panel))
+      this.cut(thread, panel)
     } else if (choice === 'summarize-to') {
       const made = await summedUp(thread, thread.turns.slice(0, place), signal)
       compactThread(thread, made, {
@@ -306,10 +304,9 @@ class Review {
     }
     if (redo.taken.length || redo.turns) this.redo = redo
   }
-  private cut(thread: Thread, panel: ReviewPanel): Promise<void> {
+  private cut(thread: Thread, panel: ReviewPanel): void {
     thread.updated = Date.now()
     panel.touched(thread)
-    return rewound(thread)
   }
   private async stepsBack(thread: Thread, steps: readonly Step[]): Promise<Taken[]> {
     const taken: Taken[] = []
@@ -347,7 +344,6 @@ class Review {
         const [back] = redo.turns
         if (back) panel.unfill(thread, wordsOf(back))
         panel.touched(thread)
-        await rewound(thread)
       }
       saidShort(went)
     } catch (error) {
@@ -388,7 +384,7 @@ class Review {
       if (!plan) return
       this.forgetRedo()
       await this.stepsBack(thread, plan.steps)
-      if (cutForEdit(thread, turn)) await this.cut(thread, panel)
+      if (cutForEdit(thread, turn)) this.cut(thread, panel)
     }).catch((error: unknown) => {
       panel.fill(thread, text)
       throw error
@@ -414,16 +410,5 @@ async function summedUp(thread: Thread, turns: Turn[], signal: AbortSignal): Pro
   const provider = ai.provider(thread.provider)
   if (!provider) throw new Error('That provider is not set up yet.')
   return await summarized({ provider, thread, turns, window: windowOf(thread.usage.window) }, signal)
-}
-async function rewound(thread: Thread): Promise<void> {
-  const provider = ai.provider(thread.provider)
-  if (!provider) return
-  const engine = await engineOf(provider.kind).catch(() => null)
-  engine?.rewound?.(thread)
-}
-export function switchBranch(thread: Thread, turn: string, step: number): boolean {
-  if (!switchTail(thread, turn, step)) return false
-  void rewound(thread)
-  return true
 }
 export const review = new Review()

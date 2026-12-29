@@ -171,6 +171,12 @@ function replayFor(turn: Turn, provider: string, api: Api, model: string): unkno
   if (replay?.api !== api || replay.model !== model) return null
   return movedSince(turn.provider ?? '', turn.at) === provider ? replay.messages : null
 }
+export function toldIn(turns: readonly Turn[]): string {
+  const said = [...turns]
+    .reverse()
+    .find(({ role, parts }) => role === 'you' || parts.some((one) => one.kind !== 'notice'))
+  return [said?.id, compactionIn(turns)?.upTo].join(' ')
+}
 export const compactionIn = (turns: readonly Turn[]): Compaction | undefined =>
   turns
     .flatMap(({ parts }) => parts.flatMap((one) => (one.kind === 'notice' && one.compaction ? [one.compaction] : [])))

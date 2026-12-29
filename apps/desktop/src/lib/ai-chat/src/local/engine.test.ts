@@ -357,7 +357,6 @@ describe('a Claude Code thread', () => {
     await send(CLAUDE, on, 'one', built)
     await send(CLAUDE, on, 'two', built)
     on.turns.splice(2)
-    built.rewound?.(on)
     await send(CLAUDE, on, 'two', built)
     expect(opened).toHaveLength(2)
     expect(opened[0]?.closed).toBe(true)
@@ -367,6 +366,15 @@ describe('a Claude Code thread', () => {
         '<user>\ntwo\n</user>',
       ].join('\n\n'),
     )
+  })
+  test('an answer put back after a failed Ask again is told to a new session', async () => {
+    const built = engine(CLAUDE)
+    const on = thread(CLAUDE)
+    await send(CLAUDE, on, 'one', built)
+    on.turns.splice(1, 1, { id: 'old', role: 'model', at: 1, parts: [{ kind: 'text', text: 'Egrets run.' }] })
+    await send(CLAUDE, on, 'two', built)
+    expect(opened).toHaveLength(2)
+    expect(opened[1]?.said[0]?.text).toContain('Egrets run.')
   })
   test('a session that ended is opened again and seeded', async () => {
     const built = engine(CLAUDE)

@@ -744,7 +744,6 @@ class Chat implements Panel {
   private async sendDraft(thread: Thread, draft: Draft, { signal, tell }: Running, again?: number): Promise<Ended> {
     if (isDeleted(thread.id) && (await staysDeleted(thread.id))) return endedBy('stopped')
     const engine = await this.engineFor(thread, signal)
-    if (again !== undefined) engine.rewound?.(thread)
     let ended = endedBy('end')
     let askedAt = again
     await engine.send(
@@ -767,7 +766,6 @@ class Chat implements Panel {
         const why = signal.aborted ? null : cutShort(ended)
         if (why) ended.error = why
         ended.turn = null
-        engine.rewound?.(thread)
       }
     }
     return ended
