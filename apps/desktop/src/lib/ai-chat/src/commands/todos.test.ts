@@ -18,20 +18,13 @@ function host() {
   return { fake: fake as unknown as Panel, lines }
 }
 const thread = { id: 't' } as Thread
-const shown = (lines: { text: string }[]) =>
-  JSON.parse(lines[0]?.text ?? '{}') as { tasks: { text: string }[]; filter?: string }
+const shown = (lines: { text: string }[]) => JSON.parse(lines[0]?.text ?? '{}') as { tasks: { text: string }[] }
 describe('/tasks', () => {
   test("today's todos, as rows the thread draws", async () => {
     const { fake, lines } = host()
-    await showTasks(fake, thread, '')
+    await showTasks(fake, thread)
     expect(lines[0]?.code).toBe('tasks')
     expect(shown(lines).tasks.map((one) => one.text)).toEqual(['Pay rent', 'Call mum'])
-    expect(shown(lines).filter).toBeUndefined()
-  })
-  test('words after the command are shown above the rows', async () => {
-    const { fake, lines } = host()
-    await showTasks(fake, thread, 'what is urgent')
-    expect(shown(lines)).toMatchObject({ filter: 'what is urgent' })
   })
 })
 describe('/today', () => {
