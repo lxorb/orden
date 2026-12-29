@@ -213,6 +213,9 @@ describe('files under a shared folder note', () => {
     expect(paths).not.toContain('abb-niveaulinien.png')
     expect(paths).not.toContain('Grundlagen1.pages.pdf')
     expect(listed.arranged).toEqual({ '': ['C', 'Grundlagen1.pages', 'B.md'], C: ['C.md'] })
+    env.db.prepare("update notes set pos = 'a' where space_id = ? and name = 'B.md'").run(space)
+    env.db.prepare("update folders set pos = 'b' where space_id = ? and name = 'C'").run(space)
+    expect((await treeOf(holders.guest, ROOT)).arranged).toEqual({ '': ['B.md', 'C'], C: ['C.md'] })
   })
   test('the shared tree lists the files in the folder and none beyond it', async () => {
     const listed = async (token: string, via: string) =>

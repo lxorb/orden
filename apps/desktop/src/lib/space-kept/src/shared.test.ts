@@ -480,3 +480,22 @@ test.each([
   await elapse(2000)
   expect([server.sent, kinds.icons!.on(0)]).toEqual([2, true])
 })
+test('an order the rows have places for is not sent, however else this device names them', async () => {
+  const names = (one: string[]) => ({ '': one, Old: ['z.md', 'a.md'] })
+  server.held = { arranged: names(['Q: a.md', 'b.md']) }
+  const store = new Arranged(() => ROOT)
+  store.placeBy({
+    namesIn: () => [],
+    folders: () => new Map([['', ['Q_ a.md', 'mine.url', 'b.md']]]),
+    arrange: () => null,
+  })
+  for (let round = 0; round < 3; round++) {
+    await store.adopt(ROOT, server.held, 'me')
+    store.fromPlaces(ROOT)
+    await elapse(2000)
+  }
+  expect([server.sent, store.of(ROOT)]).toEqual([0, names(['Q_ a.md', 'mine.url', 'b.md'])])
+  store.set(`${ROOT}/Old`, ['a.md', 'z.md'])
+  await elapse(2000)
+  expect([server.sent, (server.held.arranged as Wire).Old]).toEqual([1, ['a.md', 'z.md']])
+})

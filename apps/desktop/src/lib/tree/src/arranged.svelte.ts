@@ -108,10 +108,14 @@ export class Arranged extends SharedBySpace<Lists, Folders> {
     for (const [at, names] of Object.entries(this.of(root))) {
       if (positioned.namesIn(root, at) === null) positioned.arrange(root, at, names)
     }
-    const placed = [...positioned.folders(root)]
-    this.mine(root, ({ folders }) => ({
-      folders: placed.reduce((held, [at, names]) => withNames(held, at, names), folders),
-    }))
+    this.mine(root, ({ folders }) => ({ folders: this.overPlaces(root, folders) }))
+  }
+  private overPlaces(root: string, folders: Folders): Folders {
+    const placed = Object.fromEntries(this.positioned?.folders(root) ?? [])
+    return Object.keys(placed).length ? arrangedMap({ ...placed, ...folders, ...placed }) : folders
+  }
+  protected override heard(root: string, said: Readonly<Record<string, unknown>>): Partial<Lists> {
+    return { folders: this.overPlaces(root, arrangedMap(said.arranged)) }
   }
   listOf(folder: string): readonly string[] {
     const root = this.root()

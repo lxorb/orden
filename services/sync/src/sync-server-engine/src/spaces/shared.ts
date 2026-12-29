@@ -15,6 +15,7 @@ import {
 import { reachedNote } from '../notes'
 import { opensFolder } from './below'
 import { readArranged } from './columns'
+import { asRows } from './placed'
 import { PERSON, seatsOf, takeOut } from './seats'
 import { ID_LIMIT, itemName, personName } from './share'
 import { type Given, MOST_ITEMS } from './space'
@@ -118,9 +119,10 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
         .map(([key, value]) => [key.slice(folder.length), value]),
     )
   const folders = own.heads && opens ? within(looks.folders) : {}
+  const stored = readArranged(space.arranged)
   return context.json({
     root: { id: root.id, path: file },
-    arranged: opens ? within(Object.entries(readArranged(space.arranged))) : {},
+    arranged: opens ? within(Object.entries(await asRows(env, space, stored, stored))) : {},
     ...(Object.keys(folders).length ? { folders } : {}),
     notes: shown.map((one) => ({
       id: one.id,
