@@ -24,7 +24,7 @@ iconLibrary.set = await loadIcons()
 const turning = (tab: string) => {
   const page = pages.of(tab)
   page.become({ to: 'open', url: SITE })
-  page.become({ to: 'loading', on: true })
+  page.become({ to: 'load', load: { at: 'waiting' } })
 }
 const strokes = (icon: readonly (readonly [string, Record<string, unknown>])[]): string[] =>
   icon.flatMap(([, attrs]) => (typeof attrs.d === 'string' ? [attrs.d] : []))

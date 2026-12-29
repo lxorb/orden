@@ -10,34 +10,7 @@ enum Said {
     Fill { on: bool },
     Zoom { factor: f64 },
     Step { step: Step },
-    Arrived { url: String, failure: Failure },
-    Crashed,
     Closed,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Failure {
-    Offline,
-    Unknown,
-    Unreachable,
-    Slow,
-    Certificate,
-    Blocked,
-    Other,
-}
-impl Failure {
-    pub fn of(code: i32) -> Option<Self> {
-        Some(match code {
-            0 | -1 | -3 | -301 | -302 => return None,
-            -106 | -21 => Self::Offline,
-            -105 | -137 | -6 => Self::Unknown,
-            -7 | -118 => Self::Slow,
-            -102..=-100 | -104 | -109 | -15 | -324 => Self::Unreachable,
-            -107 | -113 | -501 | -299..=-200 => Self::Certificate,
-            -10 | -20 | -22 | -27 => Self::Blocked,
-            _ => Self::Other,
-        })
-    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -52,16 +25,8 @@ struct Heard {
     #[serde(flatten)]
     said: Said,
 }
-pub fn ended(view: &tauri::Webview) {
-    heard(view, Said::Crashed);
-}
 pub fn closed(view: &tauri::Webview) {
     heard(view, Said::Closed);
-}
-pub fn failed(app: &AppHandle, page: &str, url: &str, code: i32) {
-    if let Some(failure) = Failure::of(code) {
-        said_by(app, page, Said::Arrived { url: url.to_string(), failure });
-    }
 }
 pub fn stepped(app: &AppHandle, page: &str, step: Step) {
     said_by(app, page, Said::Step { step });
@@ -103,21 +68,4 @@ pub fn web_unfill(app: AppHandle, tab: String) -> Result<(), String> {
 }
 pub fn mute(view: &tauri::Webview, muted: bool) -> Result<(), String> {
     (crate::engine::engine()?.mute)(view, muted)
-}
-#[cfg(test)]
-mod tests {
-    use super::Failure;
-
-    #[test]
-    fn chromium_s_net_errors_are_read_as_what_they_mean() {
-        assert_eq!(Failure::of(-3), None);
-        assert_eq!(Failure::of(-302), None);
-        assert_eq!(Failure::of(-106), Some(Failure::Offline));
-        assert_eq!(Failure::of(-105), Some(Failure::Unknown));
-        assert_eq!(Failure::of(-118), Some(Failure::Slow));
-        assert_eq!(Failure::of(-102), Some(Failure::Unreachable));
-        assert_eq!(Failure::of(-202), Some(Failure::Certificate));
-        assert_eq!(Failure::of(-20), Some(Failure::Blocked));
-        assert_eq!(Failure::of(-310), Some(Failure::Other));
-    }
 }

@@ -10,6 +10,7 @@ pub struct OpenPage {
     pub waiting: Vec<Sender<()>>,
     pub onward: crate::web_tabs::Onward<Url>,
     pub unclaimed: Option<Instant>,
+    pub loading: crate::web_load::Loading,
     pub typed: crate::web_typed::Typed,
     pub shown: Shown,
 }

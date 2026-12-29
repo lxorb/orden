@@ -271,6 +271,17 @@ jobs:
         timeout-minutes: 10
         run: python scripts/sites-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
 
+      - name: A load a blocker holds, drops or empties says so, and Stop and Try again end it
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-load ')) }}
+        timeout-minutes: 10
+        run: |
+          drive=(scripts/web-load-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
       - name: Fast switches between web tabs end on the last one
         if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-switch ')) }}
         timeout-minutes: 10

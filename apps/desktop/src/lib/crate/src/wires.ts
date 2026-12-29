@@ -128,6 +128,7 @@ export type ListingFacts = { path: string; born: number | null; accessed: number
 export type ListingKind = 'file' | 'folder' | 'link'
 export type ListingListing = { path: string; parent: string | null; entries: ListingEntry[]; own: boolean; cut: boolean; refused: ReachRefusal[] }
 export type ListingPlace = { kind: PlaceKind; path: string; name: string | null }
+export type Load = { at: 'waiting' } | { at: 'slow'; url: string; over: boolean } | { at: 'shown'; more: boolean } | { at: 'failed'; url: string; why: Why } | { at: 'crashed' }
 export type Local = { device: Device; fit: Fit; model: DictationOffered; installed: boolean }
 export type ManifestAbout = { name: string; icon: string | null; popup: string | null; options: string | null; action: boolean; permissions: string[]; shortcuts: Shortcut[] }
 export type Media = { path: string; at: string }
@@ -153,7 +154,6 @@ export type OwnIn = { id: string; name: string; hostname: string; user?: string 
 export type OwnPlaceIn = 'themes' | 'customCss' | 'snippets' | 'scratchpad' | 'log'
 export type PageField = { field: string; role: Role; visible: boolean }
 export type PageForm = { form: string; kind: FormKind; fields: PageField[] }
-export type Painted = { tab: string; url: string }
 export type Pan = { dx: number; dy: number }
 export type PandocPicture = { link: string; data: string }
 export type PaneIn = { x: number; y: number; width: number; height: number }
@@ -269,20 +269,20 @@ export type WebKeysHeldIn = { ctrl?: boolean | undefined; shift?: boolean | unde
 export type WebKeysPressed = { key: string; code: string; meta: boolean; repeat: boolean; down: boolean } & (WebKeysHeld)
 export type WebMediaHeard = { tab: string }
 export type WebOpensKey = 'find' | 'next' | 'previous' | 'address' | 'shift-shift' | 'ctrl-ctrl' | 'alt-alt' | 'install' | 'escape'
-export type WebPageFailure = 'offline' | 'unknown' | 'unreachable' | 'slow' | 'certificate' | 'blocked' | 'other'
 export type WebPageHeard = { tab: string } & (WebPageSaid)
-export type WebPageSaid = { said: 'sound'; playing: boolean } | { said: 'fill'; on: boolean } | { said: 'zoom'; factor: number } | { said: 'step'; step: WebPageStep } | { said: 'arrived'; url: string; failure: WebPageFailure } | { said: 'crashed' } | { said: 'closed' }
+export type WebPageSaid = { said: 'sound'; playing: boolean } | { said: 'fill'; on: boolean } | { said: 'zoom'; factor: number } | { said: 'step'; step: WebPageStep } | { said: 'closed' }
 export type WebPageStep = 'in' | 'out' | 'reset'
 export type WebPassMark = { form: string; field: string }
 export type WebPassPlaced<T> = { tab: string; frame: string; origin: string; url: string; secure: boolean; top: boolean } & (T)
 export type WebSwipeKind = 'wheel' | 'touch' | 'lift'
 export type WebTabsLook = { url: string; x: number; y: number; trail: string[]; at: number; edited: boolean | null }
-export type WebTabsMoved = { tab: string; url: string; title: string; back: boolean; forward: boolean; loading: boolean }
+export type WebTabsMoved = { tab: string; url: string; title: string; back: boolean; forward: boolean; load: Load }
 export type WebTabsOpening = { tab: string; url: string; behind: boolean }
 export type WebTabsPlaceIn = { x: number; y: number }
 export type WebTabsProfileIn = { store?: string | null | undefined; private?: boolean | undefined; pass?: boolean | undefined }
 export type WebTabsStepIn = 'back' | 'forward' | 'reload' | 'fresh' | 'stop'
 export type WentIn = { from: string; to: string }
+export type Why = 'offline' | 'unknown' | 'refused' | 'broken' | 'unreachable' | 'slow' | 'certificate' | 'blocked' | 'loops' | 'download' | 'stopped' | 'empty' | 'other'
 export type WindowDragPressedIn = { x: number; y: number }
 export type WordsIn = { done: string; snooze: string; minutes: string; hour: string; tomorrow: string }
 export type WritingIn = { output: string; page: PdfPageIn }
@@ -687,7 +687,6 @@ export interface Wires {
   'orden://web-menu': WebAsksAsked<Menu>
   'orden://web-open': WebTabsOpening
   'orden://web-page': WebPageHeard
-  'orden://web-painted': Painted
   'orden://web-passed': Passed
   'orden://web-permission': WebAsksAsked<WebAsksPermission>
   'orden://web-permission-gone': Gone

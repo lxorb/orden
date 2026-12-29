@@ -1,6 +1,6 @@
 import { providePort, unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
-import type { Chosen, Gives, Wires } from '../../crate/src/api'
+import type { Chosen, Gives, Load, Wires } from '../../crate/src/api'
 import { landed } from '../../theme/src/api'
 import type { Told } from '../../windows/src/api'
 import { asks, replay } from '../../ui-kit/src/api'
@@ -19,7 +19,6 @@ import {
   hearPresses,
 } from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
-import type { NotArrived } from './heard'
 import { Latest } from './latest'
 import { placeOf, placeKept } from './place'
 import {
@@ -31,6 +30,7 @@ import {
   NONE,
   type Layering,
   lateAfter,
+  type Lost,
   holds,
   NOTHING,
   type Over,
@@ -44,7 +44,7 @@ import {
   type Watch,
   watchOf,
 } from './placing'
-import type { Upgrade } from './upgrade'
+import { settled, type Upgrade } from './upgrade'
 import type { HalfTyped } from '@orden/scan/typed'
 
 const history = door(() => import('./visited').then((module) => module.visited))
@@ -119,8 +119,12 @@ export class Page {
   get live(): boolean {
     return this.life.at === 'live'
   }
+  get load(): Load | null {
+    return 'load' in this.life ? this.life.load : null
+  }
   get loading(): boolean {
-    return 'loading' in this.life && this.life.loading
+    const { load } = this
+    return load?.at === 'waiting' || load?.at === 'slow' || (load?.at === 'shown' && load.more)
   }
   get frozen(): boolean {
     return this.life.at === 'live' && this.life.frozen
@@ -247,7 +251,7 @@ class Pages {
   }
   private turn(tabId: string, page: Page, event: LifeEvent): void {
     page.become(event)
-    const up = 'loading' in page.life
+    const up = 'going' in page.life
     if (up !== (page.place.light !== 'none')) this.act(tabId, page, { to: up ? 'open' : 'over' })
   }
   private staging = false
@@ -277,6 +281,7 @@ class Pages {
     if (!isDesktop) {
       this.turn(tabId, page, { to: 'open', url })
       this.turn(tabId, page, { to: 'opened', store: null })
+      page.become({ to: 'load', load: { at: 'shown', more: false } })
       return
     }
     await this.listen()
@@ -475,20 +480,22 @@ class Pages {
     clearTimeout(page.resting)
     return this.shut(tabId, keep)
   }
-  async ended(tabId: string, failure: NotArrived | null = null): Promise<void> {
-    const page = this.held.get(tabId)
-    if (!page || !('loading' in page.life)) return
+  private async lost(tabId: string, page: Page, said: Lost): Promise<void> {
+    if (!('going' in page.life)) return
+    let load = said
+    if (load.at === 'failed') {
+      const { upgrade } = page
+      const now = upgrade ? settled(upgrade, load.url, load.why) : 'unrelated'
+      if (now !== 'unrelated') page.upgrade = null
+      if (upgrade && now === 'fallback') return this.go(tabId, upgrade.fallback)
+      if (isWebAddress(load.url) && page.standing) page.url = load.url
+      load = { ...load, url: page.url ?? load.url }
+    }
     page.back = false
     page.forward = false
     page.shot = null
-    if (page.live) await this.closed(tabId, page, { to: 'over', failure })
-    else this.turn(tabId, page, { to: 'over', failure })
-  }
-  async failed(tabId: string, not: NotArrived): Promise<void> {
-    const page = this.held.get(tabId)
-    if (!page || !('loading' in page.life)) return
-    if (isWebAddress(not.url) && page.standing) page.url = not.url
-    await this.ended(tabId, { ...not, url: page.url ?? not.url })
+    if (page.live) await this.closed(tabId, page, { to: 'over', load })
+    else this.turn(tabId, page, { to: 'over', load })
   }
   private async look(tabId: string): Promise<void> {
     const page = this.held.get(tabId)
@@ -577,9 +584,17 @@ class Pages {
   }
   async step(tabId: string, step: Step, by = 1): Promise<void> {
     const page = this.held.get(tabId)
-    if (page?.life.at === 'over' && (step === 'reload' || step === 'fresh')) {
-      page.become({ to: 'again' })
-      return
+    const load = page?.load
+    if (page && (step === 'reload' || step === 'fresh')) {
+      if (page.life.at === 'over') {
+        page.become({ to: 'again' })
+        return
+      }
+      if (load?.at === 'slow' && !(await this.whereIs(tabId)) && page.live) {
+        if (isWebAddress(load.url)) page.url = load.url
+        await this.reopen(tabId, page, () => true)
+        return
+      }
     }
     if (page?.live) page.upgrade = null
     await this.ask(tabId, () => invoke('web_step', { tab: tabId, step, by }))
@@ -710,7 +725,6 @@ class Pages {
         if (page.place.light === 'waking') this.act(tab, page, { to: 'drew' })
         else void stills.drew(this, tab, picture)
       })
-      await hear('orden://web-painted', (page, { tab }) => this.act(tab, page, { to: 'drew' }))
       stills.watchGround()
       await asks.hearAsks(hearHere)
       pointed.watchOver()
@@ -750,20 +764,19 @@ class Pages {
       await news.listening(
         hearHere,
         (tab) => this.held.get(tab),
-        (tab, url) => void this.go(tab, url),
-        (tab) => void this.ended(tab),
-        (tab, not) => void this.failed(tab, not),
         (tab) => void this.closedItself(tab),
       )
-      await hear('orden://web-tab', (page, { tab, url, title, back, forward, loading: on }) => {
+      await hear('orden://web-tab', (page, { tab, url, title, back, forward, load }) => {
+        if (load.at === 'failed' || load.at === 'crashed') return void this.lost(tab, page, load)
         page.stirred = true
         const was = page.loading
         const moved = url !== '' && url !== page.at
+        page.become({ to: 'load', load })
+        const on = page.loading
         if (moved || (on && !was)) {
           page.unplayable = false
           page.blocked = null
         }
-        page.become({ to: 'loading', on })
         if (on !== was) page.loaded(on)
         page.back = back
         page.forward = forward
@@ -780,9 +793,11 @@ class Pages {
           void this.saw(tab, url, title)
         }
         const ended = was && !on
+        const drawn = load.at === 'shown' || (load.at !== 'waiting' && load.over)
+        if (drawn && page.place.light === 'opening') this.act(tab, page, { to: 'drew' })
+        if (!drawn && load.at !== 'waiting') this.act(tab, page, { to: 'bare' })
         if (ended) {
           page.landed ??= page.url
-          if (page.place.light === 'opening') this.act(tab, page, { to: 'drew' })
           page.shot = null
         }
         const placed = this.settle(tab, page)
