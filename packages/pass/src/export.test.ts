@@ -54,7 +54,7 @@ describe('exportJson', () => {
   it('reads back through the Orden import as the same items', () => {
     const text = exportJson(vaults)
     expect(JSON.parse(text)).toMatchObject({ format: 'orden-pass', version: 1 })
-    expect(guessSource('pass.json', text)).toBe('orden')
+    expect(guessSource('pass.json', utf8(text))).toBe('orden')
     const back = importFile('orden', 'pass.json', utf8(text))
     expect(back.skipped).toEqual([])
     expect(back.vaults.map((v) => v.name)).toEqual(['Personal', 'Work'])
@@ -150,7 +150,7 @@ describe('sealExport', () => {
     expect(sealed).not.toContain('Personal')
     expect(isSealedExport(sealed)).toBe(true)
     expect(isSealedExport(text)).toBe(false)
-    expect(guessSource('x.json', sealed)).toBe('orden')
+    expect(guessSource('x.json', utf8(sealed))).toBe('orden')
     expect(await openExport(sealed, 'correct horse')).toBe(text)
   })
   it('refuses a wrong passphrase', async () => {

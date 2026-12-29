@@ -43,7 +43,7 @@ const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
 export function parseLastPass(text: string): Imported {
   return fromCsv('lastpass', text, 'LastPass', ({ cell }, into) => {
     const folder = cell('grouping').trim().replace(/\\/g, '/')
-    into.add(contentOf(cell, into), { pinned: cell('fav') === '1', folder: folder === '(none)' ? null : folder })
+    return { content: contentOf(cell, into), pinned: cell('fav') === '1', folder: folder === '(none)' ? null : folder }
   })
 }
 function goesOn(key: string, value: string): boolean {
@@ -88,13 +88,11 @@ function contentOf(cell: Row['cell'], into: Collector): Content {
 }
 function noteContent(title: unknown, values: ReadonlyMap<string, string>, into: Collector): Content {
   const get = (key: string): string => values.get(key)?.trim() ?? ''
+  const type = get('NoteType')
   const rest = (...used: string[]): Field[] =>
     [...values]
       .filter(([key, value]) => ![...used, ...UNUSED].includes(key) && value.trim() !== '')
-      .map(([key, value]) =>
-        fieldOf(key, value, /password|passphrase|pin|security code/i.test(key) ? 'hidden' : 'text'),
-      )
-  const type = get('NoteType')
+      .map(([key, value]) => fieldOf(key, value, type === 'Address' ? 'text' : undefined))
   const shared = { title, note: values.get('Notes') }
   switch (type) {
     case 'Credit Card':

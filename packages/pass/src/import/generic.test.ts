@@ -25,7 +25,7 @@ describe('parseCsv', () => {
     })
     expect(items[0]?.content.fields.map((f) => [f.name, f.kind, f.value])).toEqual([
       ['Security PIN', 'hidden', '1234'],
-      ['Colour', 'text', 'blue'],
+      ['Colour', 'hidden', 'blue'],
     ])
     expect(items[1]?.content).toMatchObject({ kind: 'note', note: 'just a note' })
   })

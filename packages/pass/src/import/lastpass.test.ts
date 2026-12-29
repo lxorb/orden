@@ -163,8 +163,8 @@ describe('parseLastPass', () => {
     const konto = find(result, 'Konto').content
     expect(konto).toMatchObject({ kind: 'note', note: 'x' })
     expect(konto.fields.map((one) => [one.name, one.kind])).toEqual([
-      ['Bank Name', 'text'],
-      ['Account Number', 'text'],
+      ['Bank Name', 'hidden'],
+      ['Account Number', 'hidden'],
       ['PIN', 'hidden'],
     ])
     expect(result.skipped).toEqual([{ reason: expect.stringContaining('Bank Account'), title: 'Konto' }])

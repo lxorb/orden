@@ -1,5 +1,6 @@
 import { envelopeIn, vaultMetaIn } from '../envelope'
 import { EXPORT_FORMAT, isSealedExport } from '../export'
+import { refused } from '../shape'
 import { Collector, ImportError, folderPaths, jsonOf, recordOf, recordsOf } from './build'
 import type { Imported } from './types'
 
@@ -16,15 +17,14 @@ export function parseOrden(text: string): Imported {
     const name = (meta?.name ?? '').trim() || `Vault ${String(index + 1)}`
     if (meta === null) into.skip('The vault could not be read; its items came in anyway.', name)
     const paths = folderPaths(meta?.folders, 'id', 'name', 'parent')
-    for (const one of recordsOf(raw.items)) {
-      const envelope = envelopeIn(one)
-      if (envelope === null) {
-        into.skip('The item could not be read.', recordOf(one.content).title)
-        continue
-      }
-      const { content, trashed, folder, ...around } = envelope
-      into.add(content, { ...around, trashed: trashed !== null, folder: paths.get(folder ?? '') }, name)
-    }
+    into.each(
+      recordsOf(raw.items),
+      (one) => recordOf(one.content).title,
+      (one) => {
+        const { trashed, folder, ...held } = envelopeIn(one) ?? refused()
+        return { ...held, vault: name, trashed: trashed !== null, folder: paths.get(folder ?? '') }
+      },
+    )
   }
   return into.result()
 }

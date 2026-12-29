@@ -1,27 +1,27 @@
 import { brandOf, expiryOf } from '../card'
 import { blank } from '../envelope'
 import { nameOf } from '../fields'
-import { jsonIn, recordIn, type Fields } from '../shape'
+import { jsonIn, oneOf, recordIn, type Fields } from '../shape'
 import { totpIn, totpUri } from '../totp'
-import type {
-  Card,
-  Content,
-  ContentOf,
-  Custom,
-  Field,
-  FieldKind,
-  Identity,
-  IdentityKey,
-  ItemKind,
-  Login,
-  MatchRule,
-  Note,
-  Passkey,
-  Section,
-  SshKey,
-  Website,
-  Wifi,
-  WifiSecurity,
+import {
+  FIELD_KINDS,
+  type Card,
+  type Content,
+  type ContentOf,
+  type Custom,
+  type Field,
+  type Identity,
+  type IdentityKey,
+  type ItemKind,
+  type Login,
+  type MatchRule,
+  type Note,
+  type Passkey,
+  type Section,
+  type SshKey,
+  type Website,
+  type Wifi,
+  type WifiSecurity,
 } from '../types'
 import { hostOf, normalizeUrl } from '../urls'
 import { csvHeader, csvRecords, type CsvRecord } from './csv'
@@ -78,14 +78,15 @@ export function totpOf(text: string): string {
   const parsed = totpIn(trimmed)
   return parsed === null ? trimmed : totpUri(parsed)
 }
-export function fieldOf(name: unknown, given: unknown, kind: FieldKind = 'text'): Field {
+export function fieldOf(name: unknown, given: unknown, said: unknown): Field {
   const value = stringOf(given)
+  const kind = oneOf(FIELD_KINDS, said, 'hidden')
   return { id: newId(), name: stringOf(name), kind, value: kind === 'totp' ? totpOf(value) : value }
 }
 export interface Extra {
   name: unknown
   value: unknown
-  kind?: FieldKind
+  kind: unknown
 }
 export function fieldsOf(entries: readonly Extra[]): Field[] {
   return entries.map((one) => fieldOf(one.name, one.value, one.kind)).filter((one) => one.value !== '')
@@ -256,7 +257,9 @@ function isEmptyContent(content: Content): boolean {
   const written: [string, unknown][] = Object.entries(content).filter(([key]) => !CHOICES.includes(key))
   return written.every(([, value]) => Object.keys(value ?? {}).length === 0)
 }
-interface Around {
+export interface Found {
+  content: Content
+  vault?: unknown
   created?: unknown
   modified?: unknown
   pinned?: boolean
@@ -267,11 +270,19 @@ export class Collector {
   private readonly vaults = new Map<string, ImportedItem[]>()
   private readonly skipped: Skipped[] = []
   constructor(private readonly fallback: string) {}
-  add(content: Content, around: Around = {}, vault: unknown = ''): void {
-    if (isEmptyContent(content)) return
+  each<T>(items: readonly T[], titleOf: (item: T) => unknown, read: (item: T) => Found | undefined): void {
+    for (const item of items) {
+      try {
+        const found = read(item)
+        if (found && !isEmptyContent(found.content)) this.add(found)
+      } catch {
+        this.skip('The item could not be read.', titleOf(item))
+      }
+    }
+  }
+  private add({ content, vault, created, modified, pinned = false, trashed = false, folder }: Found): void {
     const key = stringOf(vault).trim() || this.fallback
     const items = this.vaults.get(key) ?? []
-    const { created, modified, pinned = false, trashed = false, folder } = around
     const times = { created: dateOf(created), modified: dateOf(modified) }
     items.push({ content, ...times, pinned, trashed, folder: stringOf(folder).trim() || null })
     this.vaults.set(key, items)
@@ -304,10 +315,15 @@ export function fromCsv(
   source: CsvSource,
   text: string,
   app: string,
-  read: (row: Row, into: Collector) => void,
+  read: (row: Row, into: Collector) => Found | undefined,
 ): Imported {
   if (!hasColumns(csvHeader(text), COLUMNS[source].needs)) throw notCsvOf(app)
   const into = new Collector(app)
-  for (const row of csvRecords(text)) read(rowOf(row), into)
+  const rows = csvRecords(text).map(rowOf)
+  into.each(
+    rows,
+    ({ cell }) => cell('title', 'name'),
+    (row) => read(row, into),
+  )
   return into.result()
 }

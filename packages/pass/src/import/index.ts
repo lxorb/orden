@@ -1,6 +1,6 @@
 import { jsonIn } from '../shape'
-import { ImportError, recordOf, textOf, type Files } from './build'
-import { parseBitwarden } from './bitwarden'
+import { ImportError, recordOf, recordsOf, textOf, type Files } from './build'
+import { isItem, parseBitwarden } from './bitwarden'
 import { parseBrave, parseChrome, parseEdge, parseFirefox, parseKeePassXC, parseSafari } from './browsers'
 import { csvHeader } from './csv'
 import { parseDashlane } from './dashlane'
@@ -54,10 +54,7 @@ function jsonSource(text: string): SourceId | null {
   if (has('encrypted') && (has('items') || has('folders') || has('collections') || has('data'))) {
     return 'bitwarden'
   }
-  if (Array.isArray(root.items)) {
-    const item = recordOf(root.items[0])
-    if ('login' in item || 'type' in item) return 'bitwarden'
-  }
+  if (recordsOf(root.items).some(isItem)) return 'bitwarden'
   if (has('accounts')) return 'onepassword'
   return null
 }
@@ -75,7 +72,7 @@ function csvSource(name: string, header: readonly string[]): SourceId | null {
   }
   return csvLooksLike(header) ? 'csv' : null
 }
-export function guessSource(name: string, text: string): SourceId | null {
+export function guessSource(name: string, bytes: Uint8Array): SourceId | null {
   const extension = extensionOf(name)
   const lower = name.toLowerCase()
   if (extension === '.1pux' || extension === '.1pif') return 'onepassword'
@@ -84,10 +81,10 @@ export function guessSource(name: string, text: string): SourceId | null {
     if (lower.includes('1password')) return 'onepassword'
     return 'proton'
   }
-  const start = text.trimStart()
-  if (start.includes('***5642bee8-a5ff-11dc-8314-0800200c9a66***')) return 'onepassword'
-  if (start.startsWith('<')) return /<KeePassFile[\s>]/.test(start.slice(0, 4096)) ? 'keepass' : null
-  if (start.startsWith('-----BEGIN PGP')) return 'proton'
-  if (start.startsWith('{') || start.startsWith('[')) return jsonSource(start)
-  return csvSource(name, csvHeader(start))
+  const text = textOf(bytes).trimStart()
+  if (text.includes('***5642bee8-a5ff-11dc-8314-0800200c9a66***')) return 'onepassword'
+  if (text.startsWith('<')) return /<KeePassFile[\s>]/.test(text.slice(0, 4096)) ? 'keepass' : null
+  if (text.startsWith('-----BEGIN PGP')) return 'proton'
+  if (text.startsWith('{') || text.startsWith('[')) return jsonSource(text)
+  return csvSource(name, csvHeader(text))
 }

@@ -1,4 +1,4 @@
-import { jsonIn, type Fields } from '../shape'
+import { jsonIn, string, type Fields } from '../shape'
 import type { Content, Field, FieldKind, IdentityKey, Section } from '../types'
 import {
   Collector,
@@ -24,6 +24,7 @@ import {
   urlsIn,
   wifiOf,
   type Files,
+  type Found,
   type IdentityValues,
 } from './build'
 import type { Imported } from './types'
@@ -35,7 +36,7 @@ interface OneField {
   id: string
   title: string
   section: string
-  kind: FieldKind
+  kind: FieldKind | undefined
   value: string
   places?: IdentityValues
   ssh?: Fields
@@ -101,6 +102,14 @@ const IDENTITY: Record<string, IdentityKey> = {
   website: 'website',
   yahoo: 'yahoo',
 }
+const SHOWN = new Set(['string', 'email', 'url', 'phone', 'menu', 'gender', 'creditcardtype', 'cctype'])
+const CARD: Record<string, FieldKind> = {
+  cardholder: 'text',
+  ccnum: 'hidden',
+  cvv: 'hidden',
+  pin: 'hidden',
+  expiry: 'text',
+}
 const ADDRESS = ['street', 'city', 'state', 'zip', 'country'] as const
 export function parseOnePassword(data: string | Files): Imported {
   if (typeof data !== 'string') return parse1pux(data)
@@ -119,7 +128,7 @@ function monthYearText(value: unknown): string {
 }
 function typedField(type: string, place: Pick<OneField, 'id' | 'title' | 'section'>, value: unknown): OneField | null {
   const raw = recordOf(value)
-  const as = (kind: FieldKind, text: string): OneField => ({ ...place, kind, value: text })
+  const as = (kind: OneField['kind'], text: string): OneField => ({ ...place, kind, value: text })
   switch (type) {
     case 'file':
     case 'reference':
@@ -141,7 +150,7 @@ function typedField(type: string, place: Pick<OneField, 'id' | 'title' | 'sectio
       return { ...as('hidden', ''), ssh: { privateKey: stringOf(raw.privateKey) || privateKey, publicKey } }
     }
     default:
-      return as('text', stringOf(value) || stringOf(raw.email_address))
+      return as(SHOWN.has(type.toLowerCase()) ? 'text' : undefined, stringOf(value) || stringOf(raw.email_address))
   }
 }
 const designated = (fields: unknown): Map<string, unknown> =>
@@ -160,11 +169,15 @@ function parseAccounts(text: string): Imported {
   if (!Array.isArray(root.accounts)) throw new ImportError('This is not a 1Password export.')
   const into = new Collector(NAME)
   for (const vault of recordsOf(root.accounts).flatMap((account) => recordsOf(account.vaults))) {
-    for (const item of recordsOf(vault.items)) addPux(into, item, recordOf(vault.attrs).name)
+    into.each(
+      recordsOf(vault.items),
+      (item) => recordOf(item.overview).title,
+      (item) => ({ ...foundIn(item, into), vault: recordOf(vault.attrs).name }),
+    )
   }
   return into.result()
 }
-function addPux(into: Collector, raw: Fields, vault: unknown): void {
+function foundIn(raw: Fields, into: Collector): Found {
   const uuid = stringOf(raw.categoryUuid)
   const overview = recordOf(raw.overview)
   const details = recordOf(raw.details)
@@ -189,43 +202,45 @@ function addPux(into: Collector, raw: Fields, vault: unknown): void {
   if (Object.keys(recordOf(details.passkey)).length > 0) {
     into.skip('Its passkey stays in 1Password: 1Password does not export it.', item.title)
   }
-  const around = {
+  return {
+    content,
     created: raw.createdAt,
     modified: raw.updatedAt,
     trashed: ['archived', 'trashed'].includes(stringOf(raw.state)),
     pinned: Number(raw.favIndex ?? 0) > 0,
     folder: listOf(overview.tags)[0],
   }
-  into.add(content, around, vault)
 }
 function parse1pif(text: string): Imported {
   const lines = text.split(/\r?\n/).map((line) => line.trim())
-  const records = lines.filter((line) => line !== '' && !SEPARATOR.test(line)).map((line) => recordOf(jsonOf(line)))
+  const records = lines.filter((line) => line !== '' && !SEPARATOR.test(line)).map((line) => recordOf(jsonIn(line)))
   if (!records.some((one) => 'typeName' in one)) throw new ImportError('This is not a 1Password 1PIF export.')
   const folders = records.filter((one) => one.typeName === 'system.folder.Regular')
   const paths = folderPaths(folders, 'uuid', 'title', 'folderUuid')
   const into = new Collector(NAME)
-  for (const record of records) {
-    if (stringOf(record.typeName).startsWith('system.')) continue
-    into.add(contentOf(legacyItem(record), into), {
+  into.each(
+    records.filter((one) => !stringOf(one.typeName).startsWith('system.')),
+    (record) => record.title,
+    (record) => ({
+      content: contentOf(legacyItem(record), into),
       created: record.createdAt,
       modified: record.updatedAt,
       trashed: record.trashed === true,
       pinned: record.faveIndex !== undefined,
       folder: paths.get(stringOf(record.folderUuid)) ?? listOf(recordOf(record.openContents).tags)[0],
-    })
-  }
+    }),
+  )
   return into.result()
 }
 function legacyItem(raw: Fields): OneItem {
-  const typeName = stringOf(raw.typeName)
+  const typeName = string(raw.typeName)
   const isWallet = typeName.startsWith('wallet.')
   const secure = recordOf(raw.secureContents)
   const { expiry_mm: month, expiry_yy: year } = secure
   const card = { ...secure, expiry: month && year ? `${stringOf(month)}/${stringOf(year)}` : '' }
   const cardFields = Object.entries(card)
-    .filter(([key]) => ['cardholder', 'ccnum', 'cvv', 'pin', 'expiry'].includes(key))
-    .map(([key, value]): OneField => ({ id: key, title: key, section: '', kind: 'text', value: stringOf(value) }))
+    .filter(([key]) => Object.hasOwn(CARD, key))
+    .map(([key, value]): OneField => ({ id: key, title: key, section: '', kind: CARD[key], value: stringOf(value) }))
   const sections = [...listOf(secure.sections), ...listOf(recordOf(secure.unknown_details).sections)]
   const fields = fieldsIn(sections, (field, section) => {
     const id = stringOf(field.n)
@@ -302,7 +317,7 @@ one-time password,favorite,archived,tags,notes,notesplain,type`.split(/,\n?/),
 )
 function parseOnePasswordCsv(text: string): Imported {
   const flag = (value: string): boolean => ['true', '1', 'yes'].includes(value.toLowerCase())
-  return fromCsv('onepassword', text, NAME, ({ cell, others }, into) => {
+  return fromCsv('onepassword', text, NAME, ({ cell, others }) => {
     const content = loginOf({
       title: cell('title', 'name'),
       note: cell('notes', 'notesPlain'),
@@ -310,9 +325,9 @@ function parseOnePasswordCsv(text: string): Imported {
       password: cell('password', 'login_password'),
       totp: cell('otpauth', 'one-time password'),
       urls: urlsIn(cell('url', 'urls', 'website', 'login_url')),
-      fields: others(CSV_KNOWN).map(([key, value]) => fieldOf(key, value)),
+      fields: others(CSV_KNOWN).map(([key, value]) => fieldOf(key, value, undefined)),
     })
     const [folder] = cell('tags').split(/[,;]/)
-    into.add(content, { pinned: flag(cell('favorite')), trashed: flag(cell('archived')), folder })
+    return { content, pinned: flag(cell('favorite')), trashed: flag(cell('archived')), folder }
   })
 }

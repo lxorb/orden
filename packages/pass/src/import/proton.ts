@@ -1,4 +1,4 @@
-import { jsonIn, recordIn, type Fields } from '../shape'
+import { jsonIn, recordIn, string, type Fields } from '../shape'
 import type { Content, Field, IdentityKey, MatchRule, Section } from '../types'
 import {
   Collector,
@@ -98,7 +98,7 @@ function extraFieldOf({ type, fieldName, data }: Fields): Field {
   const { content, totpUri, timestamp } = recordOf(data)
   if (type === 'totp') return fieldOf(fieldName, totpUri, 'totp')
   if (type === 'timestamp') return fieldOf(fieldName, timestampText(timestamp), 'date')
-  return fieldOf(fieldName, content, type === 'hidden' ? 'hidden' : 'text')
+  return fieldOf(fieldName, content, type)
 }
 const extraFieldsOf = (raw: unknown): Field[] =>
   recordsOf(raw)
@@ -158,7 +158,7 @@ function contentOf(item: Fields, into: Collector): Content {
     case 'custom':
       return customOf({ ...shared, sections })
     default:
-      if (type !== 'note') into.keptAsNote(stringOf(type), stringOf(title).trim())
+      if (type !== 'note') into.keptAsNote(string(type), stringOf(title).trim())
       return noteOf(title, note, shared.fields)
   }
 }
@@ -169,18 +169,23 @@ function parseProtonJson(text: string): Imported {
   const into = new Collector(NAME)
   for (const vault of Object.values(recordOf(root.vaults)).map(recordOf)) {
     const paths = folderPaths(vault.folders, 'folderId', 'name', 'parentFolderId')
-    for (const item of recordsOf(vault.items)) {
-      const content = contentOf(item, into)
-      if (listOf(item.files).length > 0) into.skip('Its attachments were not imported.', content.title)
-      const around = {
-        created: item.createTime,
-        modified: item.modifyTime,
-        pinned: item.pinned === true,
-        trashed: Number(item.state) === 2,
-        folder: paths.get(stringOf(item.folderId)),
-      }
-      into.add(content, around, vault.name)
-    }
+    into.each(
+      recordsOf(vault.items),
+      (item) => recordOf(recordOf(item.data).metadata).name,
+      (item) => {
+        const content = contentOf(item, into)
+        if (listOf(item.files).length > 0) into.skip('Its attachments were not imported.', content.title)
+        return {
+          content,
+          vault: vault.name,
+          created: item.createTime,
+          modified: item.modifyTime,
+          pinned: item.pinned === true,
+          trashed: Number(item.state) === 2,
+          folder: paths.get(stringOf(item.folderId)),
+        }
+      },
+    )
   }
   return into.result()
 }
@@ -207,6 +212,7 @@ function parseProtonCsv(text: string): Imported {
           return noteOf(title, note)
       }
     }
-    into.add(contentIn(), { created: cell('createTime'), modified: cell('modifyTime') }, cell('vault'))
+    const times = { created: cell('createTime'), modified: cell('modifyTime') }
+    return { content: contentIn(), vault: cell('vault'), ...times }
   })
 }

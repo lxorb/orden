@@ -58,7 +58,7 @@
       { source, file: { name } },
       async () => {
         const bytes = new Uint8Array(await picked.arrayBuffer())
-        const guessed = guessSource(name, new TextDecoder().decode(bytes.slice(0, 4096)))
+        const guessed = guessSource(name, bytes)
         return { source: guessed ?? source, file: { name, bytes } }
       },
       'This file could not be read.',

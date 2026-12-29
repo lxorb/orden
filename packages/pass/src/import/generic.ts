@@ -1,4 +1,5 @@
-import { Collector, ImportError, fieldsOf, loginOrNoteOf, urlsIn, type Extra } from './build'
+import { jsonIn } from '../shape'
+import { Collector, ImportError, fieldsOf, loginOrNoteOf, recordsOf, urlsIn, type Extra } from './build'
 import { csvRows } from './csv'
 import type { Imported } from './types'
 
@@ -15,7 +16,6 @@ const ROLES = {
   modified: 'modified,last modified,updated,updated at,date modified,last modified time',
 }
 type Role = keyof typeof ROLES
-const HIDDEN = /pass|secret|pin|cvv|cvc|security code|key|token/i
 function normalized(name: string): string {
   return name.trim().toLowerCase().replace(/[_]+/g, ' ').replace(/\s+/g, ' ')
 }
@@ -37,20 +37,31 @@ export function csvLooksLike(header: readonly string[]): boolean {
   const columns = columnsOf(header)
   return columns.password !== undefined || (columns.title !== undefined && columns.note !== undefined)
 }
+function extraOf(name: string, cell: string): Extra[] {
+  const said = normalized(name) === 'custom fields' ? jsonIn(cell) : null
+  if (!Array.isArray(said)) return [{ name, value: cell, kind: undefined }]
+  return recordsOf(said).map(({ label, value, type }) => ({
+    name: label,
+    value,
+    kind: type === 'date' ? 'text' : type,
+  }))
+}
 export function parseCsv(text: string): Imported {
   const [head = [], ...rows] = csvRows(text)
   const into = new Collector('Imported')
   if (!csvLooksLike(head)) throw new ImportError('Orden could not tell which column holds the passwords.')
   const columns = columnsOf(head)
   const used = Object.values(columns)
-  for (const row of rows) {
-    const cells = Object.fromEntries(Object.entries(columns).map(([role, at]) => [role, row[at] ?? '']))
-    const extra = row.map((cell, at): Extra => {
-      const name = head[at]?.trim() ?? ''
-      return { name, value: used.includes(at) ? '' : cell, kind: name === '' || HIDDEN.test(name) ? 'hidden' : 'text' }
-    })
-    const { url = '', folder, created, modified, ...login } = cells
-    into.add(loginOrNoteOf({ ...login, urls: urlsIn(url), fields: fieldsOf(extra) }), { folder, created, modified })
-  }
+  into.each(
+    rows,
+    (row) => row[columns.title ?? -1],
+    (row) => {
+      const cells = Object.fromEntries(Object.entries(columns).map(([role, at]) => [role, row[at] ?? '']))
+      const extra = row.flatMap((cell, at) => (used.includes(at) ? [] : extraOf(head[at]?.trim() ?? '', cell)))
+      const { url = '', folder, created, modified, ...login } = cells
+      const content = loginOrNoteOf({ ...login, urls: urlsIn(url), fields: fieldsOf(extra) })
+      return { content, folder, created, modified }
+    },
+  )
   return into.result()
 }

@@ -1,5 +1,5 @@
 import type { Field } from '../types'
-import { Collector, ImportError, fieldOf, loginOrNoteOf } from './build'
+import { Collector, ImportError, fieldOf, loginOrNoteOf, type Found } from './build'
 import type { Imported } from './types'
 import { childOf, childrenOf, parseXml, textAt, type XmlElement } from './xml'
 
@@ -15,8 +15,11 @@ interface EntryValue {
   value: string
   hidden: boolean
 }
-function stringsOf(entry: XmlElement, into: Collector): Map<string, EntryValue> {
+function titleOf(entry: XmlElement): string {
   const title = childrenOf(entry, 'String').find((one) => textAt(one, 'Key') === 'Title')
+  return textAt(title, 'Value')
+}
+function stringsOf(entry: XmlElement, into: Collector): Map<string, EntryValue> {
   const strings = new Map<string, EntryValue>()
   for (const one of childrenOf(entry, 'String')) {
     const key = textAt(one, 'Key')
@@ -25,7 +28,7 @@ function stringsOf(entry: XmlElement, into: Collector): Map<string, EntryValue> 
     if (value.attributes.Protected === 'True') {
       into.skip(
         `"${key}" is still encrypted; export from KeePass as KeePass XML (2.x), not the database's inner XML.`,
-        textAt(title, 'Value'),
+        titleOf(entry),
       )
       continue
     }
@@ -44,8 +47,8 @@ function codeOf(secret: string, settings: ReadonlyMap<string, string>): string {
   })
   return `otpauth://totp/?${query.toString()}`
 }
-function entryOf(entry: XmlElement, folder: string, trashed: boolean, context: Context): void {
-  const strings = stringsOf(entry, context.into)
+function entryOf(entry: XmlElement, into: Collector): Found {
+  const strings = stringsOf(entry, into)
   const value = (key: string): string => strings.get(key)?.value ?? ''
   const fields: Field[] = []
   const urls = [value('URL')]
@@ -61,13 +64,14 @@ function entryOf(entry: XmlElement, folder: string, trashed: boolean, context: C
   }
   const [title, note, username, password] = ['Title', 'Notes', 'UserName', 'Password'].map(value)
   const content = loginOrNoteOf({ title, note, username, password, urls, totp: codeOf(totp, settings), fields })
+  if (childrenOf(entry, 'Binary').length > 0) into.skip('Its attachments did not come in.', title)
   const created = textAt(entry, 'Times', 'CreationTime')
-  context.into.add(content, { created, modified: textAt(entry, 'Times', 'LastModificationTime'), trashed, folder })
-  if (childrenOf(entry, 'Binary').length > 0) context.into.skip('Its attachments did not come in.', title)
+  return { content, created, modified: textAt(entry, 'Times', 'LastModificationTime') }
 }
 function groupOf(group: XmlElement, path: string[], trashed: boolean, context: Context): void {
   const folder = path.join('/')
-  for (const entry of childrenOf(group, 'Entry')) entryOf(entry, folder, trashed, context)
+  const { into } = context
+  into.each(childrenOf(group, 'Entry'), titleOf, (entry) => ({ ...entryOf(entry, into), trashed, folder }))
   for (const child of childrenOf(group, 'Group')) {
     const inBin =
       trashed ||

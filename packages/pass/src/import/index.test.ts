@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { csvText } from './csv'
-import { SOURCES, guessSource, importFile, needsZip } from './index'
+import { SOURCES, guessSource, importFile, needsZip, type SourceId } from './index'
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
 describe('SOURCES', () => {
@@ -68,22 +68,22 @@ describe('guessSource', () => {
     ['Dashlane export.zip', '', 'dashlane'],
     ['Proton Pass export.zip', '', 'proton'],
   ])('%s is %s', (name, text, source) => {
-    expect(guessSource(name, text)).toBe(source)
+    expect(guessSource(name, utf8(text))).toBe(source)
   })
   it('is null for what it cannot place', () => {
-    expect(guessSource('x.csv', 'a,b\n')).toBeNull()
-    expect(guessSource('x.xml', '<html/>')).toBeNull()
-    expect(guessSource('x.json', '{"a":1}')).toBeNull()
+    expect(guessSource('x.csv', utf8('a,b\n'))).toBeNull()
+    expect(guessSource('x.xml', utf8('<html/>'))).toBeNull()
+    expect(guessSource('x.json', utf8('{"a":1}'))).toBeNull()
   })
 })
 describe('the export of an app without a reader of its own', () => {
   it('comes in as CSV with every cell, those past its header too', () => {
     const csv = 'Name,Url,MatchUrl,Login,Pwd,Fields\nMail,https://m.example,,bob,pw,a,"pin,1234"\n'
-    const [item] = importFile(guessSource('x.csv', csv) ?? 'chrome', 'x.csv', utf8(csv)).vaults[0]?.items ?? []
+    const [item] = importFile(guessSource('x.csv', utf8(csv)) ?? 'chrome', 'x.csv', utf8(csv)).vaults[0]?.items ?? []
     expect(item?.content).toMatchObject({
       ...{ title: 'Mail', username: 'bob', password: 'pw' },
       fields: [
-        { name: 'Fields', kind: 'text', value: 'a' },
+        { name: 'Fields', kind: 'hidden', value: 'a' },
         { name: '', kind: 'hidden', value: 'pin,1234' },
       ],
     })
@@ -91,8 +91,67 @@ describe('the export of an app without a reader of its own', () => {
   it('is refused as JSON, never read as Bitwarden without its passwords', () => {
     const json =
       '{"folders":[],"items":[{"title":"Mail","category":"login","fields":[{"type":"password","value":"pw"}]}]}'
-    expect(guessSource('x.json', json)).toBeNull()
+    expect(guessSource('x.json', utf8(json))).toBeNull()
     expect(() => importFile('bitwarden', 'x.json', utf8(json))).toThrow('This is not a Bitwarden export.')
+  })
+})
+const nordpass = (cell: string) =>
+  csvText([
+    ['name', 'password', 'custom_fields'],
+    ['x', 'p', cell],
+  ])
+const bitwarden = (...items: unknown[]) => JSON.stringify({ items })
+const proton = (...items: unknown[]) => JSON.stringify({ vaults: { a: { items } } })
+const onepassword = (fields: unknown[]) =>
+  JSON.stringify({
+    accounts: [{ vaults: [{ items: [{ categoryUuid: '003', details: { sections: [{ fields }] } }] }] }],
+  })
+describe('a field of an import', () => {
+  const [plain, hidden, newer] = ['text', 'hidden', 'new'].map((type) => ({ type, label: type, value: '1' }))
+  const inProton = { type: 'note', extraFields: [{ type: 'new', fieldName: 'a', data: { content: '1' } }] }
+  const bank = { typeName: 'wallet.financial.BankAccountUS', title: 'x', secureContents: { pin: '1' } }
+  it.each<[string, SourceId, string]>([
+    ['a column of a CSV', 'csv', 'name,password,cardnumber,Colour\nx,p,4111,blue\n'],
+    ['a field of NordPass', 'csv', nordpass(JSON.stringify([hidden, newer]))],
+    ['a cell of NordPass that is not JSON', 'csv', nordpass('[broken')],
+    ['Bitwarden', 'bitwarden', bitwarden({ type: 2, fields: [1, 8].map((type) => ({ type, name: 'a', value: '1' })) })],
+    ['the CSV of Bitwarden', 'bitwarden', 'name,fields,login_uri,login_password\nx,"Recovery: 1\nloose",,p\n'],
+    ['LastPass', 'lastpass', 'url,username,password,extra,name\nhttp://sn,,,"NoteType:Bank Account\nNumber:1",x\n'],
+    ['the CSV of 1Password', 'onepassword', 'Title,Password,OTPAuth,Recovery\nx,p,,1\n'],
+    ['1Password', 'onepassword', onepassword([{ value: { creditCardNumber: '1' } }, { value: { newer: '2' } }])],
+    ['the 1PIF of 1Password', 'onepassword', JSON.stringify(bank)],
+    ['Proton Pass', 'proton', proton({ data: inProton })],
+  ])('is hidden where %s does not say that it is shown', (_, id, text) => {
+    const { content } = importFile(id, 'x', utf8(text)).vaults[0]?.items[0] ?? {}
+    const sections = content && 'sections' in content ? content.sections.flatMap((one) => one.fields) : []
+    const kinds = [...(content?.fields ?? []), ...sections].map((one) => one.kind)
+    expect(new Set(kinds)).toEqual(new Set(['hidden']))
+  })
+  it('keeps the kind NordPass says', () => {
+    const [item] = importFile('csv', 'x.csv', utf8(nordpass(JSON.stringify([plain, hidden])))).vaults[0]?.items ?? []
+    expect(item?.content.fields).toMatchObject([
+      { name: 'text', kind: 'text', value: '1' },
+      { name: 'hidden', kind: 'hidden', value: '1' },
+    ])
+  })
+})
+describe('an item that cannot be read', () => {
+  const whole = { v: 1, content: { kind: 'note', title: 'Whole', note: 'n', fields: [] }, created: 1, modified: 1 }
+  const vaults = [{ meta: { v: 1, name: 'a' }, items: [{ content: { title: 'Broken' } }, null, whole] }]
+  const named = (name: string, type?: string) => ({ data: { type, metadata: { name } } })
+  it.each<[SourceId, string]>([
+    ['bitwarden', bitwarden({ name: 'Broken' }, null, { type: 2, name: 'Whole' })],
+    ['proton', proton(named('Broken'), null, named('Whole', 'note'))],
+    ['onepassword', '{"title":"Broken"}\n{"cut\n{"typeName":"securenotes.SecureNote","title":"Whole"}'],
+    ['orden', JSON.stringify({ format: 'orden-pass', version: 1, vaults })],
+  ])('of %s is named and left out, and the rest comes in', (id, text) => {
+    const { vaults, skipped } = importFile(id, 'x', utf8(text))
+    expect(vaults.flatMap((vault) => vault.items).map((one) => one.content.title)).toEqual(['Whole'])
+    const reason = 'The item could not be read.'
+    expect(skipped).toEqual([
+      { reason, title: 'Broken' },
+      { reason, title: '' },
+    ])
   })
 })
 describe('importFile', () => {
