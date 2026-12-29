@@ -1,20 +1,35 @@
 import type { Entry } from '@orden/contracts'
 import { folderOf, nameOf, samePath, within } from '../../platform/src/api'
 
-function inFolder(tree: Entry, path: string, change: (children: Entry[]) => Entry[]): Entry {
-  if (tree.path === path) return { ...tree, children: change([...tree.children]) }
-  if (!path.startsWith(tree.path)) return tree
+function holding(tree: Entry, folder: Entry, children: Entry[]): Entry {
+  if (tree === folder) return { ...tree, children }
+  if (!folder.path.startsWith(tree.path)) return tree
   return {
     ...tree,
-    children: tree.children.map((child) => (child.is_dir ? inFolder(child, path, change) : child)),
+    children: tree.children.map((child) => (child.is_dir ? holding(child, folder, children) : child)),
   }
 }
 export const filesIn = (entry: Entry | null): number =>
   entry?.is_dir ? entry.children.reduce((sum, child) => sum + filesIn(child), 0) : 1
-export const withEntry = (tree: Entry, entry: Entry): Entry =>
-  inFolder(tree, folderOf(entry.path), (children) => [...children.filter((child) => child.path !== entry.path), entry])
-export const withoutEntry = (tree: Entry, path: string): Entry =>
-  inFolder(tree, folderOf(path), (children) => children.filter((child) => child.path !== path))
+export function withEntry(tree: Entry, entry: Entry): Entry {
+  const asked = folderOf(entry.path)
+  const folder = entryAt(tree, asked)
+  if (!folder) return tree
+  const row = folder.path === asked ? entry : rebased(entry, asked, folder.path.replace(/[\\/]+$/, ''))
+  const there = entryAt(folder, row.path)
+  return holding(tree, folder, [...folder.children.filter((child) => child !== there), row])
+}
+export function withoutEntry(tree: Entry, path: string): Entry {
+  const folder = entryAt(tree, folderOf(path))
+  const there = entryAt(folder, path)
+  return folder
+    ? holding(
+        tree,
+        folder,
+        folder.children.filter((child) => child !== there),
+      )
+    : tree
+}
 export const entryAt = (tree: Entry | null, path: string): Entry | null =>
   spelledAs(tree, path) ?? (tree ? spelledOtherwise(tree, path) : null)
 function spelledAs(tree: Entry | null, path: string): Entry | null {

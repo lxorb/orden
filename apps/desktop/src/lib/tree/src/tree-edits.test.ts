@@ -1,6 +1,7 @@
 import type { Entry } from '@orden/contracts'
-import { describe, expect, test } from 'vitest'
-import { entryAt, withEntry, withMove, withoutEntry, withoutRows } from './tree-edits'
+import { afterEach, describe, expect, test } from 'vitest'
+import { answeredCase } from '../../platform/src/api'
+import { caughtUp, entryAt, withEntry, withMove, withoutEntry, withoutRows } from './tree-edits'
 import { orderedTree } from './tree-order'
 import { file, folder } from './entries'
 
@@ -90,5 +91,28 @@ describe('the two halves together', () => {
     const grown = withEntry(root(), file('/N/b.md'))
     const drawn = orderedTree(grown, (folder) => (folder === '/N' ? ['c.md', 'b.md'] : []))
     expect(shape(drawn)).toEqual(['/N/c.md', '/N/b.md', '/N/Deep', '/N/Deep/inner.md', '/N/a.md'])
+  })
+})
+describe('a folder asked for in another spelling than its row has (lxorb/orden-issues#3329)', () => {
+  afterEach(() => answeredCase('/N', null))
+  test.each([
+    ['Cafe\u0301', 'Caf\u00e9', false],
+    ['Deep', 'deep', true],
+  ])('%s, asked for as %s, takes a row in, lets it go and keeps it once', (held, asked, folds) => {
+    answeredCase('/N', folds)
+    const inner = file(`/N/${held}/inner.md`)
+    const tree = folder('/N', [folder(`/N/${held}`, [inner]), folder('/N/B', [file('/N/B/b.md')]), file('/N/a.md')])
+    const [from, to] = ['/N/B', `/N/${asked}/B`]
+    const whole = ['/N/a.md', `/N/${held}`, inner.path, `/N/${held}/B`, `/N/${held}/B/b.md`].sort()
+    expect(shape(withMove(tree, from, to)).sort()).toEqual(whole)
+    expect(shape(caughtUp(caughtUp(tree, { from, to }), { from, to })).sort()).toEqual(whole)
+    expect(shape(withMove(withMove(tree, from, to), to, from)).sort()).toEqual(shape(tree).sort())
+    expect(shape(withoutEntry(tree, `/N/${asked}/inner.md`))).not.toContain(inner.path)
+    expect(shape(withEntry(tree, file(`/N/${asked}/inner.md`))).sort()).toEqual(shape(tree).sort())
+  })
+  test('two folders a disk keeps apart by case stay two', () => {
+    answeredCase('/N', false)
+    const tree = folder('/N', [folder('/N/Deep', [file('/N/Deep/a.md')]), folder('/N/deep', [file('/N/deep/a.md')])])
+    expect(shape(withoutEntry(tree, '/N/deep/a.md'))).toEqual(['/N/Deep', '/N/Deep/a.md', '/N/deep'])
   })
 })
