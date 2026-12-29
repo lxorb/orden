@@ -1,4 +1,3 @@
-import type { HighlightColour } from '@orden/markdown/highlights'
 import { lazyCommands } from './lazy-part'
 
 const { load, command } = lazyCommands(() => import('./line-commands'))
@@ -25,5 +24,3 @@ export const outdentItems = writable(command((commands) => commands.outdentItems
 export const moveLineOver = (delta: -1 | 1) => writable(command((commands) => commands.moveLineOver(delta)))
 export const copyLineOver = (delta: -1 | 1) => writable(command((commands) => commands.copyLineOver(delta)))
 export const clearFormatting = command((commands) => commands.clearFormatting)
-export const marksAcross = (mark: string, adding = false) => command((commands) => commands.marksAcross(mark, adding))
-export const highlightAcross = (colour: HighlightColour) => command((commands) => commands.highlightAcross(colour))

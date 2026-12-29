@@ -48,7 +48,6 @@ import {
 } from './code'
 import { isExternal } from './external'
 import { fenceCode, fenceLead, opensFence } from './fence'
-import { marksAcross } from './line-door'
 import { headingLevel } from './headings'
 import {
   continueMarkup,
@@ -64,134 +63,6 @@ import {
 } from './nodes'
 import { COMPOSITION_SETTLES, putIn, typedOver } from './shared'
 
-const SPACE = /^\s?$/u
-const PUNCTUATION = /^[\p{P}\p{S}]$/u
-function plainIn(state: EditorState, run: Span, at: number): boolean {
-  const node = nodeAt(state, at, 1)
-  return node.from === run.from && node.to === run.to
-}
-function flanks(state: EditorState, at: number, closing: boolean): boolean {
-  const inside = state.doc.sliceString(closing ? at - 1 : at, closing ? at : at + 1)
-  const outside = state.doc.sliceString(closing ? at : at - 1, closing ? at + 1 : at)
-  if (SPACE.test(inside)) return false
-  return !PUNCTUATION.test(inside) || SPACE.test(outside) || PUNCTUATION.test(outside)
-}
-export function splitPoints(
-  state: EditorState,
-  run: Span,
-  words: Span,
-  picked: Span,
-): { close: number | null; open: number | null } {
-  const doc = state.doc
-  let close = picked.from
-  while (close > words.from) {
-    while (close > words.from && /\s/u.test(doc.sliceString(close - 1, close))) close--
-    if (close > words.from && flanks(state, close, true)) break
-    if (close > words.from && plainIn(state, run, close - 1)) close--
-    else break
-  }
-  let open = picked.to
-  while (open < words.to) {
-    while (open < words.to && /\s/u.test(doc.sliceString(open, open + 1))) open++
-    if (open < words.to && flanks(state, open, false)) break
-    if (open < words.to && plainIn(state, run, open)) open++
-    else break
-  }
-  return { close: close === words.from ? null : close, open: open === words.to ? null : open }
-}
-export function toggleWrap(before: string, after = before): StateCommand {
-  const italic = before === '*' && after === '*'
-  const across = before === after ? marksAcross(before) : null
-  return (target) => {
-    const { state, dispatch } = target
-    if (across && state.selection.ranges.some((range) => spansLines(state, range))) return across(target)
-    const update = state.changeByRange((range) => {
-      const { from, to } = inside(state, range.from, range.to)
-      const doc = state.doc
-      if (!takesWords(state, from, to)) return { range }
-      const leading = doc.sliceString(Math.max(0, from - before.length), from)
-      const trailing = doc.sliceString(to, Math.min(doc.length, to + after.length))
-      const line = doc.lineAt(from)
-      const stars = italic ? (/\*+$/u.exec(line.text.slice(0, from - line.from))?.[0].length ?? 0) : 1
-      if (leading === before && trailing === after && stars % 2 === 1) {
-        return {
-          changes: [
-            { from: from - before.length, to: from },
-            { from: to, to: to + after.length },
-          ],
-          range: EditorSelection.range(from - before.length, to - before.length),
-        }
-      }
-      const run = from === to ? runAround(state, from, before, after) : null
-      if (run && from === run.to - after.length) return { range: EditorSelection.cursor(run.to) }
-      if (run) {
-        return {
-          changes: [
-            { from: run.from, to: run.from + before.length },
-            { from: run.to - after.length, to: run.to },
-          ],
-          range: EditorSelection.cursor(from - before.length),
-        }
-      }
-      const holding = from < to ? runAround(state, from, before, after) : null
-      if (holding && to <= holding.to - after.length) {
-        const words = { from: holding.from + before.length, to: holding.to - after.length }
-        const mark = doc.sliceString(holding.from, words.from)
-        const { close, open } = splitPoints(state, holding, words, { from, to })
-        const changes: ChangeSpec[] = [
-          close === null ? { from: holding.from, to: words.from } : { from: close, insert: mark },
-          open === null ? { from: words.to, to: holding.to } : { from: open, insert: mark },
-        ]
-        const set = state.changes(changes)
-        return {
-          changes: set,
-          range: EditorSelection.range(set.mapPos(from, 1), set.mapPos(to, -1)),
-        }
-      }
-      const text = doc.sliceString(from, to)
-      const held = italic ? (/^\*+/u.exec(text)?.[0].length ?? 0) : 1
-      if (
-        text.length >= before.length + after.length &&
-        text.startsWith(before) &&
-        text.endsWith(after) &&
-        held % 2 === 1
-      ) {
-        return {
-          changes: { from, to, insert: text.slice(before.length, text.length - after.length) },
-          range: EditorSelection.range(from, to - before.length - after.length),
-        }
-      }
-      return {
-        changes: { from, to, insert: before + text + after },
-        range: EditorSelection.range(from + before.length, to + before.length),
-      }
-    })
-    dispatch(state.update(update, { scrollIntoView: true, userEvent: 'input' }))
-    return true
-  }
-}
-const RUNS: Readonly<Record<string, { node: string; marks: readonly string[] }>> = {
-  '**': { node: 'StrongEmphasis', marks: ['**', '__'] },
-  '*': { node: 'Emphasis', marks: ['*', '_'] },
-  '~~': { node: 'Strikethrough', marks: ['~~'] },
-  '`': { node: 'InlineCode', marks: ['`'] },
-}
-function runAround(state: EditorState, at: number, before: string, after: string): Span | null {
-  const kind = before === after ? RUNS[before] : undefined
-  if (!kind) return null
-  const size = before.length
-  for (const node of nodesAt(state, at)) {
-    if (node.name !== kind.node) continue
-    if (at < node.from + size || at > node.to - size) continue
-    const opens = state.doc.sliceString(node.from, node.from + size)
-    const closes = state.doc.sliceString(node.to - size, node.to)
-    const inner = state.doc.sliceString(node.from + size, node.to - size)
-    if (opens !== closes || !kind.marks.includes(opens)) continue
-    if (kind.node === 'InlineCode' && (inner.startsWith('`') || inner.endsWith('`'))) continue
-    return { from: node.from, to: node.to }
-  }
-  return null
-}
 export function spansLines(state: EditorState, range: SelectionRange): boolean {
   const { from, to } = inside(state, range.from, range.to)
   return state.doc.lineAt(from).number !== state.doc.lineAt(to).number
@@ -763,7 +634,6 @@ export const insertFootnote: StateCommand = ({ state, dispatch }) => {
   )
   return true
 }
-export const insertComment = toggleWrap('<!-- ', ' -->')
 export const insertPageBreak = insertBlock(
   () => ({ text: '<div style="page-break-after: always;"></div>\n', caret: 45 }),
   { below: true, leavesQuote: true },

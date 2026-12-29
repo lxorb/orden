@@ -4,9 +4,9 @@ import { highlightTone } from '@orden/markdown/highlights'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { noteView, shown, turns, typed } from '../test/notes'
 import { parsed } from '../test/parsed'
-import { toggleWrap } from './commands'
 import { loadCompletion } from './modes'
-import { highlightSelection, setHighlightColour, toggleHighlight } from './highlight'
+import { highlightSelection, setHighlightColour } from './highlight'
+import { toggleHighlight, toggleWrap } from './marking'
 import { loadLineCommands } from './line-door'
 import { clearFormatting } from './marks'
 
@@ -37,6 +37,8 @@ describe('bold', () => {
     ['a« word »b', 'a **«word»** b'],
     ['«**word**\n»', 'word\n'],
     ['a« »b', 'a** **b'],
+    ['«**word**»', '«word»'],
+    ['a **one «two» three** b', 'a **one** «two» **three** b'],
     ['«# Title\n»next', '# **Title**\nnext'],
     ['«- item\n»- two', '- **item**\n- two'],
     ['«a ^abc123»', '**a** ^abc123'],
@@ -91,7 +93,9 @@ describe('italic, code, strikethrough and underline', () => {
 })
 describe('a mark over several blocks goes on the words of each', () => {
   turns(strong, [
-    ['«one\ntwo\n\nthree»', '**one**\n**two**\n\n**three**'],
+    ['«one\ntwo\n\nthree»', '**«one**\n**two**\n\n**three»**'],
+    ['**«one**\n\n**two»**', '«one\n\ntwo»'],
+    ['«**one**\n\n**two**»', '«one\n\ntwo»'],
     ['«**one\ntwo**»', 'one\ntwo'],
     ['«- a\n- b»\n', '- **a**\n- **b**\n'],
     ['«**a**\n\n**b**»', 'a\n\nb'],
@@ -106,6 +110,7 @@ describe('a mark over several blocks goes on the words of each', () => {
     ['«---\ntitle: x\n---\n\npara»', '---\ntitle: x\n---\n\n**para**'],
     ['«---\ntitle: x\n---»', '---\ntitle: x\n---'],
     ['«a\n\n[x]: http://u\n\nb»', '**a**\n\n[x]: http://u\n\n**b**'],
+    ['«one\ntwo»\n\n```\nco‸de\n```\n\nend', '**«one\ntwo»**\n\n```\nco‸de\n```\n\nend'],
     ['«a ^abc123\n\nb\n\n^own»', '**a** ^abc123\n\n**b**\n\n^own'],
     ...['$$\nx\n$$', '<div>\nb\n</div>', '---', '```\ncode\n```', TABLE].map((other): [string, string] => [
       `«a\n\n${other}\n\nb»`,
@@ -142,7 +147,10 @@ describe('a highlight', () => {
   turns(toggleHighlight(RED), [
     ['be «careful» here', 'be ==🔴 careful== here'],
     ['be ==🔴 «careful»== here', 'be careful here'],
-    ['be ==«careful»== here', 'be ==🔴 careful== here'],
+    ['be ==«careful»== here', 'be ==🔴 «careful»== here'],
+    ['be ==care‸ful== here', 'be ==🔴 care‸ful== here'],
+    ['be ==🔴 care‸ful== here', 'be care‸ful here'],
+    ['«a\n\nb»', '==🔴 «a==\n\n==🔴 b»=='],
     ['be «==careful==» here', 'be ==🔴 careful== here'],
     ['a ==one «two» three== b', 'a ==one== ==🔴 two== ==three== b'],
     ['a ==🔴 one «two» three== b', 'a ==🔴 one== two ==🔴 three== b'],
@@ -227,8 +235,8 @@ describe('a mark typed over a selection', () => {
     ['«text\n\n```\nco»de\n```', '*', '*‸de\n```'],
     ['«- item»\n', '*', '- *«item»*\n'],
     ['«# Title»\n', '_', '# _«Title»_\n'],
-    ['«one\n\ntwo»', '*', '«*one*\n\n*two*»'],
-    ['«*one*\n\n*two*»', '*', '«**one**\n\n**two**»'],
+    ['«one\n\ntwo»', '*', '*«one*\n\n*two»*'],
+    ['*«one*\n\n*two»*', '*', '**«one**\n\n**two»**'],
   ])('%j and %s', (marked, character, wanted) => {
     expect(type(marked, character)).toBe(wanted)
   })
@@ -237,5 +245,7 @@ describe('a mark typed over a selection', () => {
     view.dispatch({ selection: { anchor: 7, head: 4 } })
     type('', '*', view)
     expect(view.state.selection.main).toMatchObject({ anchor: 8, head: 5 })
+    strong(view)
+    expect(view.state.selection.main).toMatchObject({ anchor: 10, head: 7 })
   })
 })

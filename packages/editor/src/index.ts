@@ -40,7 +40,8 @@ export {
   setFind,
 } from './find'
 export { type FoldLines, foldLines, sameFolds } from './fold'
-export { setHighlightColour, toggleHighlight } from './highlight'
+export { setHighlightColour } from './highlight'
+export { toggleHighlight } from './marking'
 export { loadLineCommands } from './line-door'
 export { pasteHere } from './paste'
 export { editableCellAt, pasteIntoCell } from './table/widget'

@@ -5,7 +5,6 @@ import {
   insertCallout,
   insertChart,
   insertCodeFence,
-  insertComment,
   insertFootnote,
   insertHorizontalRule,
   insertImage,
@@ -20,7 +19,6 @@ import {
   toggleQuote,
   toggleTask,
   toggleTaskList,
-  toggleWrap,
 } from './commands'
 import {
   findNext,
@@ -54,6 +52,7 @@ import {
   moveLineOver,
   outdentItems,
 } from './line-door'
+import { insertComment, toggleWrap } from './marking'
 import { imageBindings } from './live-preview/image/selection'
 import { itemStartBindings } from './live-preview/item-start'
 import { libraryKeymap } from './nodes'

@@ -8,7 +8,6 @@ import {
   insertAiBlock,
   insertCallout,
   insertCodeFence,
-  insertComment,
   insertFootnote,
   insertHorizontalRule,
   insertLink,
@@ -25,6 +24,7 @@ import {
   toggleTask,
   toggleTaskList,
 } from './commands'
+import { insertComment } from './marking'
 import { selectWord } from './keymap'
 import { loadLineCommands } from './line-door'
 import { indentItems, moveLineOver, outdentItems } from './list-keys'
