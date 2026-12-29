@@ -17,6 +17,8 @@ WITHIN = 10
 SAID = "lifecycle: asked to end by the system, quitting"
 CUT = "so Orden ended waiting for a window to close"
 AGAIN = 20
+SLOW = 2
+WATCHED = 40
 class Drive:
     def __init__(self, app: Driven, identifier: str) -> None:
         self.app, self.reports = app, reports_of(identifier)
@@ -40,11 +42,27 @@ def group(pgid: int) -> list[str]:
     listed = subprocess.run(["ps", "-eo", "pid=,pgid=,stat=,args="], capture_output=True, text=True, check=False).stdout
     return [line.strip()[:200] for line in listed.splitlines() if len(line.split()) > 1 and line.split()[1] == str(pgid) and "Z" not in line.split()[2]]
 def left(pgid: int, seconds: float) -> list[str]:
-    if waited(lambda: True if not group(pgid) else None, seconds):
-        return []
-    stayed = group(pgid)
-    for one in stayed:
-        print(f"::group::{one}\n{stacks(int(one.split()[0]))}\n::endgroup::", flush=True)
+    since, stayed = time.monotonic(), list[str]()
+    seen: dict[str, tuple[float, str]] = {}
+    asked: list[threading.Thread] = []
+    def told(one: str) -> None:
+        said = stacks(int(one.split()[0]))
+        print(f"::group::{one}\n{said}\n::endgroup::", flush=True)
+    while (there := group(pgid)) and (at := time.monotonic() - since) < WATCHED:
+        seen |= {one.split()[0]: (at, one) for one in there}
+        if at >= SLOW and not asked:
+            asked = [threading.Thread(target=told, args=(one,), daemon=True) for one in there]
+            for each in asked:
+                each.start()
+        if at >= seconds and not stayed:
+            stayed = there
+        time.sleep(0.25)
+    for each in asked:
+        each.join(65)
+    for pid, (at, one) in seen.items():
+        if at >= SLOW:
+            still = any(line.split()[0] == pid for line in there)
+            print(f"{one}: {'still there' if still else 'last seen'} {at:.1f} s after the end", flush=True)
     return stayed
 def names() -> list[str]:
     if not sys.platform.startswith("linux"):
