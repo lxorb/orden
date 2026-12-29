@@ -1541,7 +1541,12 @@
   .sheet.phone :global(.orden-setting) {
     position: relative;
     gap: var(--touch-gap);
+    min-height: var(--touch-row);
     padding: var(--space-2) var(--touch-pad);
+    font-size: var(--touch-text);
+  }
+  .sheet.phone :global(.orden-setting > .name > small) {
+    font-size: var(--text-base);
   }
   .sheet.phone .choices {
     margin-top: calc(-1 * var(--space-1));
