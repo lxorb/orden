@@ -1,5 +1,5 @@
 import type { Tab } from '../../documents/src/api'
-import { boxOfPane, paneAround, type Toward, Walk } from '../../panes/src/api'
+import { boxOfPane, paneAround, type Toward, views, Walk } from '../../panes/src/api'
 import { IN_A_PAGE, KeptSwitch } from '../../platform/src/api'
 import type { Panel } from '../../session/src/api'
 import { frontTakes, staysOn } from '../../ui-kit/src/api'
@@ -80,7 +80,9 @@ function focusRegion(name: Region, panel?: Panel, still = false, pane?: string):
     workspace.activate(page)
     return true
   }
-  entry.focus({ preventScroll: still })
+  const view = views.of(pane ?? workspace.panes.focusedId)
+  if (view?.contentDOM === entry) view.focus()
+  else entry.focus({ preventScroll: still })
   if (name !== 'editor') staysOn(within(name, panel) ?? entry)
   return document.activeElement === entry
 }
@@ -95,6 +97,7 @@ export function movePane(toward: Toward): void {
   if (workspace.panes.focusToward(toward)) focusEditor()
 }
 export const editorTakes = (): void => frontTakes({ focus: () => focusEditor() })
+if (typeof document !== 'undefined') workspace.sets.takes = editorTakes
 export function focusShown(): boolean {
   if (going !== null) return true
   const { id, activeTabId } = workspace.panes.keyed

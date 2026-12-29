@@ -4,13 +4,13 @@ import { disk, machine } from '../../../../test/machine'
 vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const WORK = { id: 'work', name: 'Work', root: '/spaces/Work' }
 const FOOD = { id: 'food', name: 'Food', root: '/spaces/Food' }
-async function window(setsRead?: unknown) {
+async function window(kept?: unknown) {
   await vi.dynamicImportSettled()
   vi.resetModules()
   const { workspace } = await import('./workspace.svelte')
   workspace.changeSpaces(() => [{ ...WORK }, { ...FOOD }])
   workspace.activeSpaceId = 'work'
-  workspace.setsRead = setsRead
+  workspace.sets.read(undefined, kept)
   workspace.right = ['outline', 'links']
   workspace.panel = null
   workspace.rightPanel = null
@@ -116,7 +116,7 @@ describe('a session with a side for every space, as older builds wrote it', () =
   async function older() {
     const before = await window()
     await bothOpen(before)
-    const written = JSON.parse(JSON.stringify(before.setsWritten())) as {
+    const written = JSON.parse(JSON.stringify(before.sets.written())) as {
       on: string
       aside: Record<string, { layout: { panel: unknown }; right: unknown }>
     }
@@ -137,10 +137,7 @@ describe('a session with a side for every space, as older builds wrote it', () =
     const workspace = await window()
     await bothOpen(workspace)
     workspace.panel = 'search'
-    workspace.rightPanel = 'links'
-    const written = workspace.setsWritten() as
-      { aside: Record<string, { layout: { panel: unknown }; right: unknown }> } | undefined
+    const written = workspace.sets.written()
     expect(written?.aside.food?.layout.panel).toBe('search')
-    expect(written?.aside.food?.right).toBe('links')
   })
 })

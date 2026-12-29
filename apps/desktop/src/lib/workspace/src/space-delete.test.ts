@@ -28,7 +28,7 @@ const synced = vi.hoisted(() => ({
 vi.mock('../../sync-store/src/api', () => ({ sync: synced }))
 serveSyncStore(synced)
 const { deleteSpace } = await import('./space-changes')
-type HoldsSpaces = import('./spaces').HoldsSpaces
+type HoldsSpaces = import('./space-changes').HoldsSpaces
 const at = (path: string, children: unknown[] = []) => ({
   name: path.split('/').pop(),
   path,
@@ -42,7 +42,7 @@ function store() {
     spaces: [{ id: 'w', name: 'Work', root: '/s/Work' }],
     changeSpaces: () => undefined,
     activeSpaceId: 'h',
-    tabs: [],
+    sets: { follows: () => undefined, tabsOf: () => [] },
     tree: null,
     archivedSpaces: { has: () => false, set: () => false },
     fileGone: () => Promise.resolve(),

@@ -13,7 +13,10 @@ names the reply that cost the most.
 
 With --fresh, Ctrl+Tab between the two notes is also made that many times as the first
 switch of a window loaded anew, as soon as its note has the keyboard and with no pause
-between the keys.
+between the keys. The same is then done to the next space, with one note in each of two
+spaces, and once more, --rounds times, in a window that has long settled. In a window loaded
+anew the key may be lost while the space still says Loading, never once a note has the
+keyboard, and no other space may get it.
 
 * first frame: the press to the first change on screen;
 * settled: the press to the last change;
@@ -44,6 +47,9 @@ MAC = sys.platform == "darwin"
 WATCH = 1.2
 MARK = "q"
 FIRST = "first ctrl+tab"
+SPACE = "next space"
+FIRST_SPACE = "first next space"
+ALONE = (FIRST, FIRST_SPACE)
 TABS = """
 const ws = orden.workspace
 return ws.tabs.filter((one) => ws.panes.at(one.paneId)).map((one) => ({ id: one.id, kind: one.kind, name: one.name, active: one.id === ws.activeTabId }))
@@ -59,6 +65,15 @@ return {
   focus: document.activeElement ? document.activeElement.tagName + '.' + String(document.activeElement.className || '').split(' ')[0] : '',
 }
 """.replace("MARK", MARK)
+SPACES = """
+const ws = orden.workspace
+const other = await ws.addSpace('Elsewhere')
+for (const tab of [...ws.tabs]) ws.close(tab.id, false)
+ws.openBlank('There', 'There')
+await ws.showSpace(ws.spaces.find((one) => one.id !== other.id).id)
+ws.openBlank('Here', 'Here')
+return ws.tabs.length
+"""
 PANE = """
 const pane = document.querySelector(`[data-pane="${orden.workspace.panes.all[0].id}"]`) || document.querySelector('[data-pane]')
 const r = pane.getBoundingClientRect()
@@ -134,16 +149,16 @@ IPC = """
 """.replace("MARK", MARK)
 def press(keys: list[str], pause: float = 0.02) -> None:
     if sys.platform == "win32":
-        codes = {"ctrl": 0x11, "tab": 0x09, "pagedown": 0x22, MARK: ord(MARK.upper())}
+        codes = {"ctrl": 0x11, "shift": 0x10, ".": 0xBE, "tab": 0x09, "pagedown": 0x22, MARK: ord(MARK.upper())}
         for one in keys:
-            perf.hover.u32.keybd_event(codes[one], 0, 0, 0)
+            perf.hover.u32.keybd_event(codes[one], perf.hover.u32.MapVirtualKeyW(codes[one], 0), 0, 0)
             time.sleep(pause)
         for one in reversed(keys):
-            perf.hover.u32.keybd_event(codes[one], 0, 2, 0)
+            perf.hover.u32.keybd_event(codes[one], perf.hover.u32.MapVirtualKeyW(codes[one], 0), 2, 0)
             time.sleep(pause)
     elif MAC:
         import Quartz
-        codes = {"tab": 48, "]": 30, MARK: 12}
+        codes = {"tab": 48, "]": 30, ".": 47, MARK: 12}
         flags = {"ctrl": Quartz.kCGEventFlagMaskControl, "cmd": Quartz.kCGEventFlagMaskCommand, "shift": Quartz.kCGEventFlagMaskShift}
         held = 0
         for one in keys:
@@ -156,7 +171,9 @@ def press(keys: list[str], pause: float = 0.02) -> None:
             Quartz.CGEventPost(Quartz.kCGHIDEventTap, made)
             time.sleep(pause)
     else:
-        subprocess.run(["xdotool", "key", "+".join({"tab": "Tab", "pagedown": "Next"}.get(one, one) for one in keys)], check=False)
+        subprocess.run(["xdotool", "key", "+".join({"tab": "Tab", "pagedown": "Next", ".": "period"}.get(one, one) for one in keys)], check=False)
+def still_loading(how: str, one: dict[str, Any]) -> bool:
+    return how == FIRST_SPACE and one.get("landed") == "nowhere seen" and not any("cm-content" in at for at in one.get("focus_at_key", []))
 class Switches:
     def __init__(self, app: Driven, desk: Any, out: pathlib.Path) -> None:
         self.app, self.desk, self.out = app, desk, out
@@ -195,15 +212,17 @@ class Switches:
             perf.button(False)
         elif how == "ctrl+pagedown":
             press(["cmd", "shift", "]"] if MAC else ["ctrl", "pagedown"])
+        elif how in (SPACE, FIRST_SPACE):
+            press(["cmd" if MAC else "ctrl", "shift", "."], 0 if how in ALONE else 0.02)
         else:
-            press(["ctrl", "tab"], 0 if how == FIRST else 0.02)
+            press(["ctrl", "tab"], 0 if how in ALONE else 0.02)
     def one(self, how: str, start: dict[str, Any], to: dict[str, Any], strip: list[dict[str, Any]]) -> dict[str, Any]:
-        if how != FIRST:
+        if how not in (*ALONE, SPACE):
             self.activate(start)
         self.app.front()
         away = self.screen(*self.rest())
         perf.point(*away)
-        time.sleep(0 if how == FIRST else 0.4)
+        time.sleep(0 if how in ALONE else 0.4)
         before = self.app.eval(LOOK)
         band = perf.Band(self.band())
         self.app.eval("window.__perf.start(); window.__perf.ipc = []; window.__perf.replies = []; window.__perf.focusAtKey = []; return true")
@@ -213,7 +232,7 @@ class Switches:
             return {"error": missed}
         pressed = time.time() * 1000
         self.go(how)
-        press([MARK], 0 if how == FIRST else 0.02)
+        press([MARK], 0 if how in ALONE else 0.02)
         if how == "click":
             self.leave(away)
         time.sleep(WATCH)
@@ -222,9 +241,9 @@ class Switches:
         page = self.app.eval("return window.__perf.stop()", 60) or {}
         after = self.app.eval(LOOK)
         film = perf.filmed(frames, pressed, pressed + WATCH * 1000)
-        arrived = after.get("active") != start["id"] if how != "click" else after.get("active") == to["id"]
+        arrived = after.get("active") != before.get("active") if how != "click" else after.get("active") == to["id"]
         if how != "click":
-            to = next((one for one in strip if one["id"] == after.get("active")), to)
+            to = next((one for one in strip if one["id"] == after.get("active")), {"id": after.get("active"), "kind": "note"} if how in (SPACE, FIRST_SPACE) else to)
         landed = self.landed(before, after, to)
         loaf = [one for one in page.get("loaf", []) if one["start"] >= pressed - 50]
         return {
@@ -345,7 +364,7 @@ def options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", default=pathlib.Path("out-tabs"), type=pathlib.Path)
     parser.add_argument("--fail-over", type=float, help="fail when a switch's median first frame is later than this many ms")
     parser.add_argument("--rounds", type=int, default=3, help="how many times each switch is made")
-    parser.add_argument("--fresh", type=int, default=0, help="how many times Ctrl+Tab is the first switch of a window loaded anew")
+    parser.add_argument("--fresh", type=int, default=0, help="how many times Ctrl+Tab, and then the next space, is the first switch of a window loaded anew")
 def watched(app: Driven) -> None:
     if app.eval(perf.PROBE) is not True:
         raise SystemExit("the page probe was not put in")
@@ -356,12 +375,12 @@ def anew(app: Driven, runner: Switches) -> list[dict[str, Any]]:
     if app.until(WRITING, 60, 0.05) is not True:
         raise SystemExit(f"the note never took the keyboard in the window loaded anew: {app.eval(LOOK)}")
     strip = runner.tabs()
-    if len(strip) < 2:
-        raise SystemExit(f"the window loaded anew holds {strip}, not the two notes")
+    if not strip:
+        raise SystemExit("the window loaded anew holds no note")
     watched(app)
     return strip
 def turned(app: Driven, runner: Switches, how: str, start: dict[str, Any], to: dict[str, Any], strip: list[dict[str, Any]]) -> dict[str, Any]:
-    if how == FIRST:
+    if how in ALONE:
         strip = anew(app, runner)
         start = to = next(one for one in strip if one["active"])
     return runner.one(how, start, to, strip)
@@ -382,9 +401,12 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     print(f"tabs: {[(one['kind'], one['name']) for one in strip]}", flush=True)
     asked = [(*one, args.rounds) for one in cases(strip)]
     if args.fresh:
-        asked.append((FIRST, "from the first note", strip[0], strip[0], args.fresh))
+        asked += [(FIRST, "from the first note", strip[0], strip[0], args.fresh), (FIRST_SPACE, "from one space", strip[0], strip[0], args.fresh)]
+        asked.append((SPACE, "from one space", strip[0], strip[0], args.rounds))
     for how, name, start, to, rounds in asked:
         got = []
+        if how == FIRST_SPACE and app.eval(SPACES, 60) != 2:
+            raise SystemExit(f"the two spaces do not hold a note each: {app.eval(LOOK)}")
         for _ in range(rounds):
             one = turned(app, runner, how, start, to, strip)
             if not one.get("arrived") and not one.get("focus_at_key"):
@@ -425,7 +447,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     wrong = [f"the shells {left} did not end, so they would run on beside the drives after this one"] if left else []
     for row in rows:
         named = f"{row['how']} {row['switch']}"
-        strayed = sorted({one.get("landed", "") for one in row["rounds"] if one.get("to") in ("note", "terminal") and one.get("landed") != "in the new tab"})
+        strayed = sorted({one.get("landed", "") for one in row["rounds"] if one.get("to") in ("note", "terminal") and one.get("landed") != "in the new tab" and not still_loading(row["how"], one)})
         if strayed:
             times = sum(1 for one in row["rounds"] if one.get("landed") in strayed)
             wrong.append(f"{named}: a key typed right after the switch landed {', '.join(strayed)} in {times} of {len(row['rounds'])}")

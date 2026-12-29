@@ -155,7 +155,6 @@ import {
   type PanelSide,
   type Sides,
   loadSlots,
-  loadSessionsLeft,
   loadUnwritten,
   loadWritten,
   wordless,
@@ -170,7 +169,7 @@ import {
   ArchivedSpaces,
   SpaceGraphSettings,
 } from '../../space-kept/src/api'
-import { noteBehind, notesOnly, protection, unlocks } from '../../protect/src/api'
+import { noteBehind, protection, unlocks } from '../../protect/src/api'
 import { DeviceView } from './device.svelte'
 import { changeText, writeIfAbsent, writeNewNote } from '../../file-writes/src/api'
 import {
@@ -199,7 +198,7 @@ import {
 import type { Whole } from './composing'
 import { finishMoves, moveBegins, moveEnds, owes } from './moves'
 import { type Filling, fills } from './panel-fills'
-import * as spaces from './spaces'
+import * as spaces from './spaces.svelte'
 import * as ahead from './ahead'
 import { firstScreen } from '../../first-screen/src/api'
 import * as text from './note-text'
@@ -364,7 +363,7 @@ const lentDraft = ({ dirty, live, text, unsent }: NoteDoc, lent: Lent) => ({
   ...(dirty ? { unsent: unsent() } : {}),
 })
 const readOnly = (tab: Tab) => tab.note.reads && tab.path === null && tab.note.shared === null
-function worthReopening(tab: Tab): boolean {
+export function worthReopening(tab: Tab): boolean {
   return !tab.inPrivate && !tab.nowhere && !readOnly(tab) && (!isDraft(tab.note) || hasWords(tab.note))
 }
 export const tabOverview = $state<{ open: boolean; out: string[]; lifted: string[] }>({
@@ -428,7 +427,12 @@ class Workspace {
   set activeSpaceId(id: string | null) {
     if (id !== this.peeking) this.peeking = null
     if (id === null) this.tree = null
+    const left = this.spaceOn
     this.spaceOn = id
+    if (left !== id) {
+      this.clearSelection()
+      this.sets.turn(left)
+    }
     this.scheduleSession()
   }
   private spaceById(id: string | null): Space | null {
@@ -453,16 +457,16 @@ class Workspace {
       this.sharedRoot,
     )
   }
-  setOf = $state.raw<(tab: Tab) => string | null>(() => null)
+  readonly sets = new spaces.SpaceSets(this)
   archivedTab(tab: Tab): boolean {
     if (this.panes.at(tab.paneId)) return false
-    const key = this.setOf(tab)
+    const key = this.sets.setOf(tab)
     if (key === null || key === this.openedArchived) return false
     const root = this.spaceById(key)?.root
     return root !== undefined && this.archivedSpaces.has(root)
   }
   spaceOfTab(tab: Tab): string | null {
-    const key = this.panes.at(tab.paneId) ? this.activeSpaceId : this.setOf(tab)
+    const key = this.panes.at(tab.paneId) ? this.activeSpaceId : this.sets.setOf(tab)
     return this.spaceById(key)?.id ?? null
   }
   openHere(id: string, how: OpenHow = {}): void {
@@ -749,8 +753,11 @@ class Workspace {
     const tab = this.tabById(id)
     if (!tab) return
     if (!this.panes.at(tab.paneId)) {
-      void sets().then((one) => one.reveal(tab.id))
-      return
+      if (this.archivedTab(tab)) {
+        archivedRefused()
+        return
+      }
+      this.sets.reveal(tab)
     }
     this.panes.focus(tab.paneId)
     this.inFront(tab)
@@ -943,7 +950,6 @@ class Workspace {
     if (isRecord(kept) && holdsRetiredTab(kept.layout))
       notice.say('Chats from other services are gone, so their tabs were closed')
     this.layouts.restore()
-    this.arriving = state?.layout ?? null
     if (state) this.takeUp(state)
     await this.loadSpaces()
     this.spacesHeard()
@@ -957,16 +963,16 @@ class Workspace {
     if (!state) {
       const first = this.tabs.length ? undefined : this.files[0]
       if (first) await this.openFirst(first.path)
-      unawaited(this.lookForLeft(slot))
+      unawaited(import('./what-was-left').then((one) => one.lookForLeft(slot)))
       return
     }
-    if (state.layout) await this.applyLayout(state.layout, false)
+    await this.sets.land()
     for (const tab of this.tabs) tab.reading = false
     if (state.sets !== undefined) unawaited(startup.turn('doors').then(sets))
     this.onePane()
     await this.leaveArchived()
     for (const one of this.closed.stack) unawaited(this.closedWritten(one))
-    unawaited(this.lookForLeft(slot))
+    unawaited(import('./what-was-left').then((one) => one.lookForLeft(slot)))
     markPainted('active tab painted')
   }
   private takeUp(state: Session) {
@@ -974,7 +980,6 @@ class Workspace {
     this.positions = new Positions(state.positions ?? {})
     this.closed.restore(state.closed ?? [])
     this.away = state.away ?? []
-    this.setsRead = state.sets
     this.right = panels.rightFrom(state.right, state.known)
     if (!this.panelChosen) {
       this.showLeft(panels.leftPanelFrom(state.panel, this.rightHere))
@@ -982,6 +987,7 @@ class Workspace {
     }
     this.lastRight ??= state.lastRight ?? null
     this.activeSpaceId = state.activeSpace ?? this.shownSpaces[0]?.id ?? this.spaces[0]?.id ?? null
+    this.sets.read(state.layout, state.sets)
   }
   private async closedWritten(owed: ClosedTab) {
     const { path, dirty, kind } = owed.draft
@@ -1018,40 +1024,7 @@ class Workspace {
     const words = { kind, name, path, share, of, dirty: true, doc, next, base, ...note.seenSoFar }
     await this.kept?.by.goesDown(this.kept.key, words)
   }
-  private arriving: Layout | null = null
-  private async lookForLeft(slot: number) {
-    const { looksForLeft } = await loadSlots()
-    await looksForLeft((starting) => this.takeWhatWasLeft(slot, starting))(true)
-  }
-  private async takeWhatWasLeft(slot: number, starting: boolean): Promise<number> {
-    try {
-      const { keysLeft } = await loadWritten()
-      if (!(await keysLeft(slot)).length) return 0
-      const { asDrafts, takeSessionsLeft } = await loadSessionsLeft()
-      const take = async (drafts: Draft[]) => {
-        const read = async (path: string) =>
-          this.documents.find((one) => samePath(one.path, path))?.text ?? (await readText(path))
-        const aside = await sets()
-        const notes = await asDrafts(drafts, (draft) => ({ ...this.asksOf(draft), read }))
-        const tabs = await this.tabsFrom(notes, this.panes.focusedId)
-        const ones = new Set(
-          this.tabs.filter((tab) => TAB_KINDS[tab.kind].single && this.panes.at(tab.paneId)).map((tab) => tab.kind),
-        )
-        const open = new Set(this.tabs.map((tab) => tab.note))
-        const fresh = tabs.filter(({ note, path }) => !open.has(note) && (path === null || !this.outside(path)))
-        const taken = firstOnes(fresh, ones).filter((tab) => tab !== null)
-        this.tabs = [...this.tabs, ...taken]
-        await aside.fileAway(taken)
-        this.persist()
-        if (!(await this.persisted)) throw new Error('no room to write them down')
-      }
-      return await takeSessionsLeft(slot, take, starting)
-    } catch (error) {
-      log('warn', `session: what another window left stays where it is - ${String(error)}`)
-      return 0
-    }
-  }
-  private async tabsFrom(drafts: Draft[], paneId: string): Promise<Tab[]> {
+  async tabsFrom(drafts: Draft[], paneId: string): Promise<Tab[]> {
     const made = [...new Set(await this.tabsAlong(drafts, paneId))].filter((one) => one !== null)
     if (this.panes.at(paneId)) return made
     for (const tab of made) if (tab.paneId === paneId) tab.paneId = this.panes.focusedId
@@ -1155,7 +1128,7 @@ class Workspace {
   private spaceIdAt(path: string): string | null {
     return spaceHolding(this.spaces, path)?.id ?? null
   }
-  private readonly asksOf = ({ seenIn }: Draft) => ({
+  readonly asksOf = ({ seenIn }: Draft) => ({
     read: (path: string) => readText(path),
     spaceOf: (path: string) => this.spaceIdAt(path),
     gone: (path: string) => this.goneFrom(seenIn, path),
@@ -1251,12 +1224,6 @@ class Workspace {
     const space = spaceHolding(this.spaces, path)
     return space === null || this.essentialsOf(space.root).some((one) => samePath(one, path))
   }
-  async applyLayout(layout: Layout, asked = true, ended?: () => void) {
-    await this.opened.arranging(async () => {
-      this.arrange(await this.built(layout), layout, asked)
-      ended?.()
-    })
-  }
   async built(layout: Layout): Promise<Desk & { made: Tab[] }> {
     const showing = emptyMap<string | null>()
     const made: Tab[] = []
@@ -1294,26 +1261,14 @@ class Workspace {
     const desk = { frame: frameOf(layout.frame, (draft) => showing.get(draft.id) ?? null), focusedId: layout.focused }
     return { ...settledAll(desk, made, () => null), made }
   }
-  private arrange({ frame, focusedId, made }: Desk & { made: Tab[] }, layout: Layout, asked: boolean) {
+  arrange(
+    { frame, focusedId, made }: Desk & { made: Tab[] },
+    rescued = this.sets.tabsOf(this.sets.on),
+    inFront = this.active,
+  ) {
     const aside = this.tabs.filter((tab) => !this.panes.at(tab.paneId))
-    const open = this.tabs.filter((tab) => !aside.includes(tab))
-    const rescued = asked ? open.filter((tab) => tab.dirty) : open
-    const inFront = asked ? null : this.active
-    if (asked) {
-      const batch = Date.now()
-      for (const tab of open) {
-        if (rescued.includes(tab) || made.some((one) => one.note === tab.note)) continue
-        if (worthReopening(tab)) {
-          this.closed.record({ ...this.leaving(tab), batch })
-        }
-        webPages().forget(tab.id)
-      }
-    }
     this.tabs = [...made, ...aside]
-    if (!asked) this.arriving = null
     this.panes.restore(frame, focusedId)
-    if (asked || !this.panelChosen) this.showLeft(panels.leftPanelFrom(layout.panel, this.rightHere))
-    this.panelChosen = false
     for (const tab of rescued) {
       if (made.some((one) => one.note === tab.note)) continue
       tab.paneId = this.panes.focusedId
@@ -1382,7 +1337,7 @@ class Workspace {
       ...tab.note.seenSoFar,
     }
   }
-  private leaving(tab: Tab): ClosedTab {
+  leaving(tab: Tab): ClosedTab {
     return { draft: this.draftOf(tab), paneId: tab.paneId, at: Math.max(this.tabsIn(tab.paneId).indexOf(tab), 0) }
   }
   private whose(note: NoteDoc): string | undefined {
@@ -1424,7 +1379,7 @@ class Workspace {
     const state: Session = {
       spaces: this.spaces,
       activeSpace: this.activeSpaceId,
-      layout: this.arriving ? arrivingWith(this.arriving, this.layout()) : this.layout(),
+      layout: this.sets.coming ? arrivingWith(this.sets.coming, this.layout()) : this.layout(),
       panel: this.panel,
       right: [...this.right],
       known: [...panels.PANELS],
@@ -1433,10 +1388,10 @@ class Workspace {
       positions: this.positions.all,
       closed: this.closedNow(),
       ...(this.away.length ? { away: this.away } : {}),
-      sets: this.setsWritten(),
+      sets: this.sets.written(),
     }
     keepsWords(this.kept.by.writeSession(this.kept.key, state))
-    if (this.slot !== 0 || this.arriving) return
+    if (this.slot !== 0 || this.sets.coming) return
     const reads = this.tabs.filter((tab) => tab.path && !tab.dirty && holdsWords(tab.kind))
     const front = this.active
     ahead.plan({
@@ -1447,8 +1402,6 @@ class Workspace {
         .filter((path) => path !== null),
     })
   }
-  setsRead: unknown
-  setsWritten = (): unknown => this.setsRead
   scheduleSession() {
     this.session()
   }
@@ -2230,14 +2183,15 @@ class Workspace {
   async renameSpace(id: string, name: string, refuse?: (error: unknown) => null) {
     await (await changes()).renameSpace(this, id, name, refuse)
   }
-  moveSpace(id: string, beforeId: string | null): boolean {
-    return spaces.moveSpace(this, id, beforeId)
+  async moveSpace(id: string, beforeId: string | null) {
+    return (await changes()).moveSpace(this, id, beforeId)
   }
-  applySpaceOrder(roots: string[]): boolean {
-    return spaces.applySpaceOrder(this, roots)
+  async applySpaceOrder(roots: string[]) {
+    return (await changes()).applySpaceOrder(this, roots)
   }
   async showSpace(id: string) {
-    await spaces.showSpace(this, id)
+    this.activeSpaceId = id
+    await Promise.all([this.sets.land(), this.loadTree()])
   }
   async leaveArchived(): Promise<void> {
     const open = this.activeSpace
@@ -2291,36 +2245,7 @@ class Workspace {
     this.keepNaming()
     if (!samePath(links.rootOf(), root)) {
       unawaited(links.build(root))
-      unawaited(
-        startup.turn('index').then(() =>
-          Promise.all([import('./setext'), import('./titles-moved')]).then(async ([{ dropSetext }, { moveTitles }]) => {
-            const signedIn = () => !!account.signIn
-            await dropSetext(this, root, signedIn).catch((error: unknown) => {
-              log('error', `setext headings in ${root} not rewritten - ${String(error)}`)
-            })
-            await moveTitles(this, root, signedIn).catch((error: unknown) => {
-              log('error', `titles in ${root} not moved out of the text - ${String(error)}`)
-            })
-          }, unfetched),
-        ),
-      )
-      unawaited(
-        Promise.all([import('./own-keys-moved'), account.looked]).then(
-          ([{ moveOwnKeysSoon }]) => moveOwnKeysSoon(root, this, !!account.signIn),
-          unfetched,
-        ),
-      )
-      if (protection.any) void account.looked.then(() => notesOnly(root), unfetched)
-      unawaited(
-        Promise.all([import('./pictures-owed'), account.looked]).then(([{ carryOwed }]) => carryOwed(), unfetched),
-      )
-      unawaited(
-        Promise.all([import('./pictures-mended'), account.looked]).then(([{ mendPictures, mendWhenArrived }]) => {
-          mendWhenArrived(this)
-          return mendPictures(this, root).catch(unfetched)
-        }, unfetched),
-      )
-      unawaited(services().warmSearch(root).catch(unfetched))
+      unawaited(import('./new-root').then((one) => one.tidyRoot(root)))
     } else unawaited(links.seeVault(root))
     if (tree) unawaited(services().readPapers(root, this.files).catch(unfetched))
   }
@@ -2654,7 +2579,7 @@ class Workspace {
     const tab = this.tabById(id)
     return tab ? closedAround(this.tabsIn(tab.paneId), id, which).length : 0
   }
-  private async mayClose(shown: readonly Tab[], again: () => void): Promise<(() => void) | null> {
+  async mayClose(shown: readonly Tab[], again: () => void): Promise<(() => void) | null> {
     const closing = this.withTwins(shown)
     if (closing.some(unsaved)) {
       const { mayLose } = await import('./closing-unsaved')
@@ -3601,7 +3526,7 @@ class Workspace {
     this.panelChosen = true
     this.scheduleSession()
   }
-  private showLeft(panel: Panel | null) {
+  showLeft(panel: Panel | null) {
     this.panel = panel
     if (!panel) return
     this.lastLeft = panel
@@ -3610,7 +3535,7 @@ class Workspace {
   private get phone(): boolean {
     return viewport.device === 'phone'
   }
-  private get rightHere(): Panel[] {
+  get rightHere(): Panel[] {
     return this.phone ? panels.phoneRight(this.right) : this.right
   }
   get reopens(): Panel {
@@ -3840,17 +3765,7 @@ class Workspace {
     this.layouts.save(name, this.layout())
   }
   async useLayout(name: string) {
-    const layout = this.layouts.of(name)
-    if (!layout) return
-    const kept = panesOf(layout.frame).flatMap((pane) => pane.tabs.map((tab) => tab.path))
-    const going = this.tabs.filter(
-      (tab) =>
-        this.panes.at(tab.paneId) &&
-        !tab.dirty &&
-        (tab.path === null || !kept.some((path) => samePath(path, tab.path))),
-    )
-    const ended = await this.mayClose(going, () => void this.useLayout(name))
-    if (ended) await this.applyLayout(layout, true, ended)
+    await (await import('./used-layout')).useLayout(name)
   }
 }
 function shellWords(doc: string): object | null {
@@ -3861,7 +3776,7 @@ function shellWords(doc: string): object | null {
     return null
   }
 }
-function firstOnes(tabs: (Tab | null)[], ones: Set<string>): (Tab | null)[] {
+export function firstOnes(tabs: (Tab | null)[], ones: Set<string>): (Tab | null)[] {
   return tabs.map((tab) => {
     if (!tab || !TAB_KINDS[tab.kind].single) return tab
     if (ones.has(tab.kind)) return null

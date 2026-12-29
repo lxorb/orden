@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { panesOf, type Session } from '../../session/src/api'
+import { satDown } from '../../../../test/laid-out'
 
 vi.mock('../../platform/src/tauri', () => machine())
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
@@ -52,7 +53,7 @@ beforeEach(async () => {
   await workspace.loadTree()
 })
 test('one note in two panes whose file has gone comes back as one draft', async () => {
-  await workspace.applyLayout(split(tab({}), tab({})), false)
+  await satDown(workspace, split(tab({}), tab({})))
   expect(workspace.tabs).toHaveLength(2)
   expect(workspace.tabs[0]?.note).toBe(workspace.tabs[1]?.note)
   expect(workspace.tabs[0]?.path).toBeNull()
@@ -74,7 +75,7 @@ test('files renamed and removed while a layout is read back come back under thei
       void workspace.fileOps.tell({ op: 'removed', path: at(name), kind: 'file', root: ROOT })
     return get(path)
   })
-  await workspace.applyLayout(split(clean('a.md'), clean('last.md'), clean('gone.md'), typed), false)
+  await satDown(workspace, split(clean('a.md'), clean('last.md'), clean('gone.md'), typed))
   reads.mockRestore()
   expect(workspace.tabs.map((one) => [one.path, one.name, one.doc])).toEqual([
     [at('b.md'), 'b.md', 'a.md'],
@@ -90,7 +91,7 @@ test('words put back keep to their file though another opening of it found the d
   })
   const other = workspace.opened.opening(PATH, () => silent.then(() => () => null))
   const asked = vi.spyOn(workspace.opened, 'opening')
-  const back = workspace.applyLayout(single(tab({})) as never, false)
+  const back = satDown(workspace, single(tab({})) as never)
   await vi.waitFor(() => expect(asked).toHaveBeenCalled())
   free()
   await Promise.all([other, back])
@@ -106,7 +107,7 @@ test('a restored tab fetches across for its write, and takes in what the file sa
     fetched += 1
     return startAcross()
   })
-  await workspace.applyLayout(single(tab({})) as never, false)
+  await satDown(workspace, single(tab({})) as never)
   disk.files.set(PATH, 'base\nnewer\n')
   await vi.waitFor(() => expect(disk.files.get(PATH)).toContain('typed'), {
     timeout: 3_000,
@@ -116,7 +117,7 @@ test('a restored tab fetches across for its write, and takes in what the file sa
 })
 test('a key typed in a restored tab lands, with the words it came back with', async () => {
   disk.files.set(PATH, 'base\n')
-  await workspace.applyLayout(single(tab({})) as never, false)
+  await satDown(workspace, single(tab({})) as never)
   const note = workspace.tabs[0]?.note
   if (!note) throw new Error('no note')
   const end = note.text.length
@@ -128,7 +129,7 @@ test('words of a restored note on their way to its file are known to the next st
   const { loadWritten, readLayout } = await import('../../session/src/api')
   const { leftSession } = await loadWritten()
   disk.files.set(PATH, 'base\n')
-  await workspace.applyLayout(single(tab({})) as never, false)
+  await satDown(workspace, single(tab({})) as never)
   workspace.persist()
   await workspace.persisted
   workspace.tabs[0]!.note.replace('base\ntyped on\n')
@@ -143,7 +144,7 @@ test('words of a restored note on their way to its file are known to the next st
 test('closing it lets it go', async () => {
   disk.files.set(PATH, 'base\n')
   await workspace.loadTree()
-  await workspace.applyLayout(single(tab({})) as never, false)
+  await satDown(workspace, single(tab({})) as never)
   const id = workspace.tabs[0]?.id
   if (!id) throw new Error('no tab')
   workspace.close(id)
@@ -180,7 +181,7 @@ test('a tab closed within the pause: once the write has landed the entry holds n
 test('of two views of one note, the closed one keeps no words in the session', async () => {
   disk.files.set(PATH, 'base\n')
   await workspace.loadTree()
-  await workspace.applyLayout(split(tab({}), tab({})), false)
+  await satDown(workspace, split(tab({}), tab({})))
   workspace.close(workspace.tabs[1]!.id)
   workspace.tabs[0]!.note.replace('base\nNEWER\n')
   workspace.persist()
@@ -217,7 +218,7 @@ test.each(['canvas', 'pages'])('what is drawn on a %s somebody shared is in the 
   const { account } = await import('../../accounts/src/api')
   account.user = { id: 'guest', email: 'guest@example.com', name: null }
   const lent = { id: 'board', to: account.who }
-  await workspace.applyLayout(single(tab({ kind, path: null, name: 'Board', doc: '{}', lent })) as never, false)
+  await satDown(workspace, single(tab({ kind, path: null, name: 'Board', doc: '{}', lent })) as never)
   workspace.tabs[0]!.note.replace('{"nodes":[]}')
   workspace.persist()
   const kept = JSON.parse(localStorage.getItem('orden:workspace') ?? 'null') as Session

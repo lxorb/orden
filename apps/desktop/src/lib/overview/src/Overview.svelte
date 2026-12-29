@@ -5,10 +5,10 @@
   import { stillness, keep, storedText } from '../../platform/src/api'
   import { Motion } from '../../camera/src/api'
   import { trap } from '../../ui-controls/src/api'
-  import { spaceSets, tabOverview, workspace } from '../../workspace/src/api'
+  import { tabOverview, workspace } from '../../workspace/src/api'
   import { mayCarry, movingOf, moveToSpace, spacesFor } from '../../workspace/src/late'
   import { TabMark } from '../../marks/src/api'
-  import { webPages, whenLoaded } from '@orden/contracts'
+  import { webPages } from '@orden/contracts'
   import { isDraft, type Tab } from '../../documents/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -158,15 +158,12 @@
   let all = $state(showsAllAtFirst(storedText(ALL)))
   let bubblesSeen = $state(untrack(() => all))
   const SCOPE_MS = 420
-  let sets = $state.raw<{ frameOf: (key: string) => Frame | null } | null>(null)
-  $effect(() => {
-    if (shown && !sets) return whenLoaded(spaceSets, (one) => (sets = one.sets))
-  })
-  const frameOf = (key: string): Frame | null =>
-    key === spaceKey ? workspace.panes.frame : (sets?.frameOf(key) ?? null)
+  const frameOf = (key: string): Frame | null => workspace.sets.deskOf(key)?.frame ?? null
   const shownKeys = $derived.by(() => {
-    const others = sets && workspace.activeSpaceId ? workspace.shownSpaces.map((one) => one.id) : []
-    const drawn = others.filter((key) => key !== spaceKey && (all || leaving.includes(key)) && sets?.frameOf(key))
+    const others = workspace.activeSpaceId ? workspace.shownSpaces.map((one) => one.id) : []
+    const drawn = others.filter(
+      (key) => key !== spaceKey && (all || leaving.includes(key)) && workspace.sets.deskOf(key),
+    )
     return [spaceKey, ...drawn]
   })
   const frames = $derived(
@@ -798,7 +795,6 @@
     trip = null
     hand = FREE
     chosen = []
-    picked = null
     for (const card of cards.values()) card.arrived = false
   }
   function gone() {
@@ -843,16 +839,13 @@
     if (!target.closest('[data-notices], [role="dialog"], [role="alertdialog"]')) holdKeys()
   }
 
-  let picked: Tab | null = null
-  async function open(tab: Tab) {
-    picked = tab
-    if (workspace.panes.at(tab.paneId)) workspace.activate(tab.id)
-    else await (await spaceSets()).sets.reveal(tab.id)
-    if (picked === tab) close()
+  function open(tab: Tab) {
+    workspace.activate(tab.id)
+    close()
   }
   function clicked(event: MouseEvent, tab: Tab) {
     if (hand.kind === 'free' && hand.dropped) hand = FREE
-    else if (!event.ctrlKey && !event.metaKey) void open(tab)
+    else if (!event.ctrlKey && !event.metaKey) open(tab)
     else chosen = chosen.includes(tab.id) ? chosen.filter((one) => one !== tab.id) : [...chosen, tab.id]
   }
   const pointOf = (event: MouseEvent): Point => ({ x: event.clientX, y: event.clientY })
@@ -1012,7 +1005,10 @@
       for (const [one, by] of Object.entries(aside)) shiftSpace(one, by)
       partSpaces(key, true)
     } else if (key === spaceKey) close()
-    else void workspace.showSpace(key).then(close)
+    else {
+      void workspace.showSpace(key)
+      close()
+    }
   }
   function keyed(event: KeyboardEvent) {
     if (overlays.depth > layers) return
@@ -1113,7 +1109,11 @@
       <button class="orden-button is-quiet tidy" type="button" onclick={tidy}>Tidy up</button>
     </div>
 
-    <p class="blank" bind:this={blank} hidden={windows.length > 0 || cellsShown.length > 1 || (all && !sets)}>
+    <p
+      class="blank"
+      bind:this={blank}
+      hidden={windows.length > 0 || cellsShown.length > 1 || (all && workspace.sets.landing)}
+    >
       {all ? 'No tabs open' : 'No tabs in this space'}
     </p>
 

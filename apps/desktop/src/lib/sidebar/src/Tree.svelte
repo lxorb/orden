@@ -535,6 +535,7 @@
   bind:this={list}
   role="tree"
   aria-label="Files"
+  inert={host.away}
   aria-multiselectable="true"
   onkeydown={onKey}
   onfocusin={onFocus}

@@ -107,7 +107,7 @@
     tab.cursor = at + typed.words.length
   })
   function typing(event: KeyboardEvent) {
-    const waiting = firstScreen.showing ?? (workspace.restored ? null : firstScreen.typed)
+    const waiting = firstScreen.showing ?? (workspace.restored || firstScreen.left ? null : firstScreen.typed)
     if (!waiting || event.target !== document.body) return
     if (event.ctrlKey || event.metaKey || event.altKey || imeTook(event)) return
     const typed = event.key === 'Enter' ? '\n' : event.key.length === 1 ? event.key : null

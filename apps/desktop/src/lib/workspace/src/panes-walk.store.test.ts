@@ -65,16 +65,16 @@ function drawn({ ws }: Window, frame: Frame, front: boolean): unknown {
   }
 }
 function arranged(win: Window) {
-  const { ws, sets } = win
+  const { ws } = win
   const front = ws.panes.all.every((one) => one.activeTabId !== null)
-  const frames = SPACES.map(({ id }) => (sets.tabsOf(id).length ? sets.frameOf(id) : null))
+  const frames = SPACES.map(({ id }) => (ws.sets.tabsOf(id).length ? (ws.sets.deskOf(id)?.frame ?? null) : null))
   const inUse = front && ws.tabs.length ? ws.panes.all.indexOf(ws.panes.focused) : null
-  return { on: sets.on, inUse, spaces: frames.map((one) => one && drawn(win, one, front && one === ws.panes.frame)) }
+  return { on: ws.sets.on, inUse, spaces: frames.map((one) => one && drawn(win, one, front && one === ws.panes.frame)) }
 }
-function wrongIn({ ws, sets }: Window): string[] {
+function wrongIn({ ws }: Window): string[] {
   const inSpace = SPACES.map(({ id }) => {
-    const frame = sets.frameOf(id)
-    return { panes: frame ? panesIn(frame) : [], tabs: sets.tabsOf(id) }
+    const frame = ws.sets.deskOf(id)?.frame ?? null
+    return { panes: frame ? panesIn(frame) : [], tabs: ws.sets.tabsOf(id) }
   })
   const panes = inSpace.flatMap((one) => one.panes)
   const shows = ({ id, activeTabId }: Pane) =>
@@ -189,21 +189,21 @@ async function walk(seed: number, plant?: Plant): Promise<string | null> {
   }
   const whole: Record<string, () => Promise<string | null>> = {
     async layout() {
-      const was = arranged(win).spaces[SPACES.findIndex((one) => one.id === win.sets.on)]
+      const was = arranged(win).spaces[SPACES.findIndex((one) => one.id === win.ws.sets.on)]
       const gone = win.ws.active
       const only = gone?.path && win.ws.tabs.filter((one) => one.note === gone.note).length === 1
       if (!only || win.ws.panes.all.some((one) => one.activeTabId === null)) return null
       win.ws.saveLayout('kept')
       closing(shown(), () => win.ws.close(gone.id))
       await win.ws.useLayout('kept')
-      const now = arranged(win).spaces[SPACES.findIndex((one) => one.id === win.sets.on)]
+      const now = arranged(win).spaces[SPACES.findIndex((one) => one.id === win.ws.sets.on)]
       return JSON.stringify(was) === JSON.stringify(now) ? null : wrong('a layout came back otherwise', was, now)
     },
     async closeAndUndo() {
       const [tab, { id }] = [inStrip(), pane()]
       const all = tab && chance(0.5) ? [tab] : win.ws.tabsIn(id)
       const back = (one: Tab) =>
-        (one.path?.startsWith(root()) ?? (!!one.note.text && one.note.home === win.sets.on)) &&
+        (one.path?.startsWith(root()) ?? (!!one.note.text && one.note.home === win.ws.sets.on)) &&
         win.ws.tabs.filter((t) => t.note === one.note).length === 1
       if (!all.length || !all.every(back)) return null
       const [was, panes] = [bare(), win.ws.panes.count]
@@ -217,7 +217,7 @@ async function walk(seed: number, plant?: Plant): Promise<string | null> {
       return same ? null : wrong('the undo of a close brought back something else', was, now)
     },
     async restart() {
-      const { on } = win.sets
+      const { on } = win.ws.sets
       for (const { id } of SPACES) await win.ws.showSpace(id)
       await win.ws.showSpace(on)
       await win.ws.writesSettled()

@@ -16,7 +16,7 @@ vi.mock('../src/services', async (original) => {
     }),
   }
 })
-const { failed, firstVisiting, spaceMoving, spaceSets, titleOf, workspace } = await import('../src/api')
+const { failed, firstVisiting, spaceMoving, titleOf, workspace } = await import('../src/api')
 const { movingOf, spacesFor } = await spaceMoving()
 const HERE = join(import.meta.dirname, '..')
 const LIB = join(HERE, '..')
@@ -93,7 +93,6 @@ describe('an archived space', () => {
   const WORK = { id: 'work', name: 'Work', root: '/notes/Work' }
   const ids = () => workspace.shownTabs.map((one) => one.id)
   test('keeps its tabs out of sight: choosing one leaves the window where it is, until it is unarchived', async () => {
-    const { sets } = await spaceSets()
     workspace.changeSpaces(() => [{ ...WORK }, { ...OLD }])
     await workspace.showSpace(OLD.id)
     workspace.openBlank('Trip', '# Trip')
@@ -106,14 +105,12 @@ describe('an archived space', () => {
     expect(ids()).toContain(plan)
     expect(ids()).not.toContain(trip)
     workspace.activate(trip)
-    await sets.reveal(trip)
     await vi.dynamicImportSettled()
     await new Promise((done) => setTimeout(done))
     expect([workspace.activeSpaceId, workspace.activeTabId]).toEqual([WORK.id, plan])
     workspace.archivedSpaces.set(OLD.root, false)
     expect(ids()).toContain(trip)
     workspace.activate(trip)
-    await sets.reveal(trip)
     expect([workspace.activeSpaceId, workspace.activeTabId]).toEqual([OLD.id, trip])
   })
 })
@@ -493,7 +490,6 @@ describe('an archived space opened to look at', () => {
   const ELSE = { id: 'o-else', name: 'Else', root: '/open/Else' }
   const shown = () => workspace.shownSpaces.map((one) => one.id)
   test('is a space like any other while open, stays archived, and is out of sight once left', async () => {
-    const { sets } = await spaceSets()
     workspace.changeSpaces(() => [{ ...KEPT }, { ...AWAY }, { ...ELSE }])
     await workspace.showSpace(AWAY.id)
     workspace.openBlank('Trip', '')
@@ -510,14 +506,12 @@ describe('an archived space opened to look at', () => {
       workspace.archivedSpaces.set(ELSE.root, true)
       await workspace.leaveArchived()
       workspace.activate(trip)
-      await sets.reveal(trip)
       expect([workspace.activeSpaceId, workspace.activeTabId]).toEqual([AWAY.id, trip])
       workspace.archivedSpaces.set(ELSE.root, false)
       await workspace.showSpace(KEPT.id)
       expect(workspace.openedArchived).toBeNull()
       expect(shown()).not.toContain(AWAY.id)
       workspace.activate(trip)
-      await sets.reveal(trip)
       expect([workspace.activeSpaceId, workspace.activeTabId]).toEqual([KEPT.id, plan])
       workspace.archivedSpaces.set(KEPT.root, true)
       await workspace.leaveArchived()
@@ -634,16 +628,16 @@ describe('the spaces every window shares', () => {
       elsewhere([FRESH, NOTES, WORK])
       await workspace.loadSpaces()
       expect(workspace.spaces.map((one) => one.id)).toEqual([FRESH.id, NOTES.id, WORK.id])
-      workspace.moveSpace(WORK.id, FRESH.id)
+      await workspace.moveSpace(WORK.id, FRESH.id)
       expect(shared().map((one) => one.id)).toEqual([WORK.id, FRESH.id, NOTES.id])
     } finally {
       gone()
     }
   })
-  test('a change here keeps the space another window made, also before that is heard', () => {
+  test('a change here keeps the space another window made, also before that is heard', async () => {
     workspace.changeSpaces(() => [{ ...NOTES }, { ...WORK }])
     elsewhere([NOTES, WORK, FRESH])
-    workspace.moveSpace(WORK.id, NOTES.id)
+    await workspace.moveSpace(WORK.id, NOTES.id)
     expect(shared().map((one) => one.id)).toEqual([WORK.id, NOTES.id, FRESH.id])
   })
   test('a space deleted and put back comes back under the id it had, in every window', async () => {

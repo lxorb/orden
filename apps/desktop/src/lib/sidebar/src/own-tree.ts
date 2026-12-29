@@ -1,11 +1,15 @@
 import { pressLoaded } from '@orden/contracts'
 import type { TreeHost } from '../../tree/src/api'
+import { samePath } from '../../platform/src/api'
 import { menu } from '../../ui-kit/src/api'
 import { rowMenus } from '../../row-menu/src/api'
 import { workspace } from '../../workspace/src/api'
 
 export const ownTree: TreeHost = {
   own: true,
+  get away() {
+    return !samePath(workspace.tree?.path, workspace.activeSpace?.root)
+  },
   get root() {
     return workspace.activeSpace?.root
   },

@@ -9,6 +9,7 @@ test.each([false, true])(
   'the scratchpad asked for in one space shows there while another space holds it as a tab, archived: %s (#2256)',
   async (archived) => {
     await spaceSets()
+    workspace.tabs = []
     const a = { id: `a${archived}`, name: 'A', root: `/notes/A${archived}` }
     const b = { id: `b${archived}`, name: 'B', root: `/notes/B${archived}` }
     workspace.changeSpaces(() => [{ ...a }, { ...b }])

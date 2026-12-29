@@ -5,7 +5,7 @@ vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const ending = vi.hoisted(() => ({ answer: true, asked: [] as string[][], left: [] as number[] }))
 const WORK = { id: 'work', name: 'Work', root: '/spaces/Work' }
 const FOOD = { id: 'food', name: 'Food', root: '/spaces/Food' }
-async function window(spaces: (typeof WORK)[], active: string | null, setsRead?: unknown) {
+async function window(spaces: (typeof WORK)[], active: string | null, kept?: unknown) {
   await vi.dynamicImportSettled()
   vi.resetModules()
   const { workspace } = await import('./workspace.svelte')
@@ -18,7 +18,7 @@ async function window(spaces: (typeof WORK)[], active: string | null, setsRead?:
   })
   workspace.changeSpaces(() => spaces.map((one) => ({ ...one })))
   workspace.activeSpaceId = active
-  workspace.setsRead = setsRead
+  workspace.sets.read(undefined, kept)
   return workspace
 }
 const fetched = async () => (await import('./sets.svelte')).sets
@@ -59,7 +59,7 @@ describe('the space on screen deleted', () => {
       await fetched()
       first.openUnsaved('note', 'words of a new note')
       await first.showSpace('food')
-      const workspace = built ? first : await window([WORK, FOOD], 'food', first.setsWritten())
+      const workspace = built ? first : await window([WORK, FOOD], 'food', first.sets.written())
       await workspace.deleteSpace('work')
       expect(workspace.tabs.map((one) => one.doc)).toEqual(['words of a new note'])
       expect(workspace.panes.at(workspace.tabs[0]?.paneId ?? '')).not.toBeNull()
@@ -70,7 +70,7 @@ describe('the space on screen deleted', () => {
     await fetched()
     workspace.openWebsite()
     await workspace.deleteSpace('work')
-    expect(Object.keys((workspace.setsWritten() as { aside: object }).aside)).toEqual([])
+    expect(workspace.sets.written()).toBeUndefined()
   })
 })
 describe('a space missing from the listing, which may be a drive not mounted', () => {
@@ -81,18 +81,18 @@ describe('a space missing from the listing, which may be a drive not mounted', (
     workspace.changeSpaces(() => workspace.spaces.filter((one) => one.id !== 'work'))
     await workspace.showSpace('food')
     expect(names(workspace.tabs)).toEqual(['web'])
-    expect(Object.keys((workspace.setsWritten() as { aside: object }).aside)).toEqual(['work'])
+    expect(Object.keys((workspace.sets.written() as { aside: object }).aside)).toEqual(['work'])
   })
   test('keeps its set through a launch, words and running shells with it', async () => {
     const before = await window([WORK, FOOD], 'work')
     await fetched()
     before.openWebsite()
     await before.showSpace('food')
-    const written: unknown = JSON.parse(JSON.stringify(before.setsWritten()))
+    const written: unknown = JSON.parse(JSON.stringify(before.sets.written()))
     const after = await window([FOOD], 'food', written)
     await (await fetched()).wake()
     expect(names(after.tabs)).toEqual(['web'])
-    expect(Object.keys((after.setsWritten() as { aside: object }).aside)).toEqual(['work'])
+    expect(Object.keys((after.sets.written() as { aside: object }).aside)).toEqual(['work'])
   })
 })
 test('a space out of sight deleted closes its set, built or not', async () => {
@@ -100,14 +100,14 @@ test('a space out of sight deleted closes its set, built or not', async () => {
   await fetched()
   before.openWebsite()
   await before.showSpace('food')
-  const written: unknown = JSON.parse(JSON.stringify(before.setsWritten()))
+  const written: unknown = JSON.parse(JSON.stringify(before.sets.written()))
   await before.deleteSpace('work')
   expect(before.tabs).toEqual([])
   const after = await window([WORK, FOOD], 'food', written)
   await after.deleteSpace('work')
   await (await fetched()).wake()
   expect(after.tabs).toEqual([])
-  expect(Object.keys((after.setsWritten() as { aside: object } | undefined)?.aside ?? {})).toEqual([])
+  expect(Object.keys((after.sets.written() as { aside: object } | undefined)?.aside ?? {})).toEqual([])
 })
 test('the last space deleted leaves its tabs the window’s, for the next space made', async () => {
   const workspace = await window([WORK], 'work')
@@ -125,10 +125,10 @@ test('the last space deleted leaves its tabs the window’s, for the next space 
 })
 test('the shared set of older builds is not given to the space being deleted', async () => {
   const before = await window([WORK], 'work')
-  const sets = await fetched()
+  await fetched()
   before.openWebsite()
-  await sets.toSpace('food')
-  const { aside } = JSON.parse(JSON.stringify(before.setsWritten())) as {
+  await before.showSpace('food')
+  const { aside } = JSON.parse(JSON.stringify(before.sets.written())) as {
     aside: Record<string, unknown>
   }
   const after = await window([WORK, FOOD], 'food', { on: 'food', aside: { global: aside.work } })
@@ -211,7 +211,7 @@ test('a space that is still there keeps its set through a launch', async () => {
   await fetched()
   before.openWebsite()
   await before.showSpace('food')
-  const written: unknown = JSON.parse(JSON.stringify(before.setsWritten()))
+  const written: unknown = JSON.parse(JSON.stringify(before.sets.written()))
   const after = await window([WORK, FOOD], 'food', written)
   await (await fetched()).wake()
   expect(names(after.tabs)).toEqual(['web'])
@@ -219,25 +219,19 @@ test('a space that is still there keeps its set through a launch', async () => {
 describe('the set older builds shared, in a window with no space to give it to', () => {
   async function sharedSet(on: string) {
     const before = await window([WORK], 'work')
-    const sets = await fetched()
+    await fetched()
     before.openWebsite()
-    await sets.toSpace('food')
-    const { aside } = JSON.parse(JSON.stringify(before.setsWritten())) as {
+    await before.showSpace('food')
+    const { aside } = JSON.parse(JSON.stringify(before.sets.written())) as {
       aside: Record<string, unknown>
     }
     return { on, aside: { global: aside.work } }
   }
-  test('comes on screen at that launch, none of it lost', async () => {
-    const written = await sharedSet('work')
+  test.each(['work', 'global'])('comes on screen at that launch, none of it lost, left on %s', async (on) => {
+    const written = await sharedSet(on)
     const after = await window([], null, written)
     await (await fetched()).wake()
     expect(names(after.tabs)).toEqual(['web'])
     expect(after.tabs.every((tab) => after.panes.at(tab.paneId))).toBe(true)
-  })
-  test('kept for the next launch, where the window itself shows the shared set', async () => {
-    const written = await sharedSet('global')
-    const after = await window([], null, written)
-    await (await fetched()).wake()
-    expect(Object.keys((after.setsWritten() as { aside: object }).aside)).toEqual(['global'])
   })
 })

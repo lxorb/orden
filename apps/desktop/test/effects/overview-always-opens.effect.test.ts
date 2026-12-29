@@ -13,7 +13,6 @@ window.matchMedia = ((query: string) => ({
 Element.prototype.scrollIntoView = () => undefined
 const { workspace, tabOverview, essentials } = await import('../../src/lib/workspace/src/api')
 await import('../../src/lib/workspace-ports')
-const { sets } = await import('../../src/lib/workspace/src/sets.svelte')
 const { pane } = await import('../../src/lib/panes/src/api')
 const { settled } = await import('../../src/lib/overview/src/later')
 const { hearKeys, heard } = await import('../../src/lib/shortcuts/src/api')
@@ -115,20 +114,16 @@ test.each(cases)(
     looksShut()
   },
 )
-test('a window picked before the overview was shut leaves the overview opened after it alone', async () => {
-  let land: () => void = () => undefined
-  const landing = new Promise<void>((done) => (land = done))
-  const reveal = vi.spyOn(sets, 'reveal').mockReturnValue(landing)
+test('a window of another space picked is in front at once, and leaves the overview opened after it alone', async () => {
   shown('all')
   await pressed('button')
   windows()
     .find((one) => one.getAttribute('aria-label') === 'Food')
     ?.click()
-  await vi.waitFor(() => expect(reveal).toHaveBeenCalledOnce())
+  expect([workspace.activeSpaceId, workspace.active?.shown]).toEqual(['home', 'Food'])
+  await settled()
+  await vi.waitFor(looksShut)
   await pressed('button')
-  looksShut()
-  await pressed('button')
-  land()
   await idle(20)
   looksOpen()
 })

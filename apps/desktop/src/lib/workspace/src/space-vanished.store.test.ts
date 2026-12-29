@@ -14,7 +14,6 @@ describe('the shown space going away in another window', () => {
     const { workspace } = await import('./workspace.svelte')
     workspace.changeSpaces(() => [{ ...WORK }, { ...FOOD }])
     workspace.activeSpaceId = 'work'
-    const { sets } = await import('./sets.svelte')
     await workspace.open(`${WORK.root}/Plan.md`)
     await workspace.showSpace('food')
     await workspace.open(`${FOOD.root}/Food.md`)
@@ -26,6 +25,6 @@ describe('the shown space going away in another window', () => {
     expect(workspace.activeSpaceId).toBe('food')
     expect(shown(workspace)).toEqual([`${FOOD.root}/Food.md`])
     expect(workspace.tabs.map((tab) => tab.path)).not.toContain(`${WORK.root}/Plan.md`)
-    expect(sets.tabsOf('work')).toEqual([])
+    expect(workspace.sets.tabsOf('work')).toEqual([])
   })
 })

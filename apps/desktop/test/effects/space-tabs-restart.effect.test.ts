@@ -42,8 +42,6 @@ async function nextLife() {
   await workspace.restore()
   flushSync()
   const fetched = async (name: string) => {
-    const { tabSets } = await import('../../src/lib/workspace/src/spaces')
-    await vi.waitFor(() => expect(tabSets.fetched).toBe(true), { timeout: 15_000 })
     await vi.waitFor(() => expect(workspace.tabs.map((tab) => tab.name)).toContain(name), { timeout: 15_000 })
   }
   const shownIn = async (space: string) => {

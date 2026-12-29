@@ -83,3 +83,15 @@ test('the row a drag holds stays in the page however far the list rolls, so the 
   expect(row('Note 0')).toBeNull()
   expect(workspace.panes.dragging).toBeNull()
 })
+test('the list of the space before takes no key once the space is changed', async () => {
+  const list = document.querySelector('ul')
+  expect(list?.inert).toBe(false)
+  workspace.changeSpaces((all) => [...all, { id: 'away', name: 'Away', root: '/away' }])
+  workspace.activeSpaceId = 'away'
+  await settle()
+  expect(row('Birch')).not.toBeNull()
+  expect(list?.inert).toBe(true)
+  workspace.tree = { ...holding(), path: '/away' }
+  await settle()
+  expect(list?.inert).toBe(false)
+})

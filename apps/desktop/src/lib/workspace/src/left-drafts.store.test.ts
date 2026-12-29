@@ -58,7 +58,7 @@ async function start() {
   const { sets } = await import('./sets.svelte')
   await sets.wake()
   const here = workspace.tabs.filter((one) => workspace.panes.at(one.paneId))
-  const saying = () => [here, sets.tabsOf('two')].map((tabs) => tabs.map((one) => one.doc))
+  const saying = () => [here, workspace.sets.tabsOf('two')].map((tabs) => tabs.map((one) => one.doc))
   const typed = async () => {
     for (const tab of here) tab.note.replace(`${tab.doc}, AND ON`)
     workspace.persist()

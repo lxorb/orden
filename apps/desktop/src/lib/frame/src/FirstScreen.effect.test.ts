@@ -29,3 +29,20 @@ test.each([
   workspace.close(tab.id, false)
   await unmount(drawn)
 })
+test('words typed once the space is changed are not for the note of the space before it', async () => {
+  const drawn = mount(FirstScreen, { target: document.body })
+  workspace.changeSpaces(() => [
+    { id: 's', name: 'Space', root: '/space' },
+    { id: 'away', name: 'Away', root: '/away' },
+  ])
+  workspace.activeSpaceId = 's'
+  firstScreen.typed = { path: '/space/Here.md', words: '' }
+  flushSync()
+  press('h')
+  workspace.activeSpaceId = 'away'
+  press('i')
+  expect(firstScreen.typed.words).toBe('h')
+  firstScreen.typed = null
+  firstScreen.left = false
+  await unmount(drawn)
+})

@@ -215,7 +215,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   if (who) await mendSharedCopies(token, who, pairing, mirrors).catch(quietly)
   if (owes !== null && (await settle(token, owes, 'order')).size) return
   const order = paired()
-  workspace.applySpaceOrder(
+  await workspace.applySpaceOrder(
     account.spaces.flatMap((space) => {
       const pair = order.find((one) => one.spaceId === space.id)
       return pair ? [pair.root] : []

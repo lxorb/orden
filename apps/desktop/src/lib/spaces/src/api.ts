@@ -74,7 +74,7 @@ export function stepSpace(direction: number) {
   if (next) goTo(next)
 }
 async function moveSpace(id: string, beforeId: string | null) {
-  if (!workspace.moveSpace(id, beforeId)) return
+  if (!(await workspace.moveSpace(id, beforeId))) return
   const { sync } = await import('../../sync-store/src/api')
   unawaited(sync.pushSpaceOrder())
 }

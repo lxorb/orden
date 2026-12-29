@@ -1,6 +1,7 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
+import { laidOutAs } from '../../../../test/laid-out'
 const readOnly = new SpaceRoles()
 
 vi.mock('../../platform/src/tauri', () => machine())
@@ -92,7 +93,7 @@ describe('a PDF in a space shared to be read', () => {
     expect(disk.files.has(PAPER)).toBe(true)
   })
   test('comes back from an older sitting as itself, and nothing is written', async () => {
-    await workspace.applyLayout(sitting())
+    await laidOutAs(workspace, sitting())
     expect(changes()).toEqual([])
     expect(workspace.tabs.find((one) => one.path === PAPER)?.kind).toBe('pdf')
   })
@@ -119,7 +120,7 @@ describe('a PDF in a space shared to be read', () => {
     disk.files.set(NOTE, BESIDE)
     await workspace.loadTree()
     disk.sent.length = 0
-    await workspace.applyLayout(sitting())
+    await laidOutAs(workspace, sitting())
     expect(workspace.tabs.map((one) => `${one.kind} ${one.path}`)).toEqual([`pages ${NOTE}`])
     expect(changes()).toEqual([])
   })

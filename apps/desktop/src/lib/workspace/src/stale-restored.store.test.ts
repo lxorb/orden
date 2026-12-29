@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import type { Share } from '../../platform/src/api'
+import { satDown } from '../../../../test/laid-out'
 
 const refused = vi.hoisted(() => ({ write: false }))
 vi.mock('../../platform/src/tauri', () =>
@@ -52,14 +53,11 @@ async function fresh(file: string | null) {
 }
 const ways = {
   async 'an open tab a launch restores'() {
-    await workspace.applyLayout(
-      {
-        panel: null,
-        focused: 'p1',
-        frame: { kind: 'pane', pane: { id: 'p1', active: 0, linked: false, tabs: [draft] } },
-      } as never,
-      false,
-    )
+    await satDown(workspace, {
+      panel: null,
+      focused: 'p1',
+      frame: { kind: 'pane', pane: { id: 'p1', active: 0, linked: false, tabs: [draft] } },
+    } as never)
   },
   async 'a closed tab reopened'() {
     workspace.closed.restore([{ paneId: workspace.panes.focusedId, at: 0, draft }])

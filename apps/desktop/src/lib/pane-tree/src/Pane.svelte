@@ -343,6 +343,8 @@
               </section>
             {/each}
           </div>
+        {:else if !tab && workspace.restored && workspace.sets.coming}
+          <div class="coming" role="status">Loading…</div>
         {:else if !tab}
           {#await emptySurface() then NewHere}
             <NewHere paneId={pane.id} />

@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/storage'
 import { Disk } from '../../../../test/disk'
 import { fakeLocks } from '../../../../test/fake-locks'
+import { laidOutAs } from '../../../../test/laid-out'
 import { appEnds, appStarts, firstStart, nothingKept, onlyNames } from '../../../../test/window-lives'
 
 const disk = new Disk()
@@ -288,7 +289,7 @@ test('unsaved words for the file of a waiting tab come in as a note of their own
     vi.stubGlobal('indexedDB', new IDBFactory())
   })
   expect(waiting()).toBe(1)
-  await workspace.applyLayout(layout)
+  await laidOutAs(workspace, layout)
   expect(workspace.tabs.filter((one) => one.note.text === '# a\nTYPED WORDS\n')).toHaveLength(1)
   putBack()
   await workspace.arrived()

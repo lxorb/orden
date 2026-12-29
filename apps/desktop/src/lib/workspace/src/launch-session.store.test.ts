@@ -255,7 +255,7 @@ describe('a persist while the session is coming back', () => {
     freshRound()
     held.stopAt = -1
     const workspace = await newWindow()
-    vi.spyOn(workspace, 'applyLayout').mockRejectedValue(new Error('the disk went'))
+    vi.spyOn(workspace, 'built').mockRejectedValue(new Error('the disk went'))
     await expect(workspace.restore()).rejects.toThrow('the disk went')
     workspace.persist()
     expect(session()).toContain(DRAFT.trim())

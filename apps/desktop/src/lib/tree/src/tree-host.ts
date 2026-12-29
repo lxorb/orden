@@ -7,6 +7,7 @@ export interface TreeLook {
 }
 export interface TreeHost {
   readonly own: boolean
+  readonly away?: boolean
   readonly root: string | undefined
   readonly active: string | null
   readonly selection: readonly string[]

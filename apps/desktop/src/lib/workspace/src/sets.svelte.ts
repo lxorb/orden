@@ -1,176 +1,43 @@
-import { tick } from 'svelte'
-import { askSheet, unawaited, webPages } from '@orden/contracts'
-import { editorTakes } from './focus'
-import {
-  IN_A_PAGE,
-  identifier,
-  log,
-  without,
-  forget,
-  isRecord,
-  ownerOf,
-  stored,
-  isDesktop,
-} from '../../platform/src/api'
+import { askSheet, webPages } from '@orden/contracts'
+import { forget, identifier, isDesktop, isRecord, log, ownerOf, stored } from '../../platform/src/api'
 import { hasWords, isDraft, type Tab } from '../../documents/src/api'
-import { archivedRefused, workspace } from './workspace.svelte'
-import { type Desk, type Frame, pane, paneIn, paneInUse, settledAll } from '../../panes/src/api'
-import { GLOBAL, readSets, type SetDraft, type SetsDraft, setKey, sharedGoesTo } from './sets'
-import { TABS_KEY, tabSets } from './spaces'
+import { pane, paneInUse } from '../../panes/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
+import { sharedGoesTo } from './sets'
+import { GLOBAL } from './spaces.svelte'
+import { workspace } from './workspace.svelte'
 
-interface Aside extends Desk {
-  fills: string | null
-  preview: string | null
-  held: string | null
-  inPage: boolean
-}
-const asideWith = (frame: Frame, focusedId: string): Aside => ({
-  frame,
-  focusedId,
-  fills: null,
-  preview: null,
-  held: null,
-  inPage: false,
-})
+const TABS_KEY = 'orden:space-tabs'
+const desks = workspace.sets
 const hiddenTabs = () => import('./hidden-tabs.svelte').then((one) => one.hiddenTabs)
-function inPage(): boolean {
-  const root = typeof document === 'undefined' ? null : (document.documentElement as Element | null)
-  return root?.hasAttribute(IN_A_PAGE) ?? false
+function handOver() {
+  const { [GLOBAL]: shared, ...rest } = desks.drafted
+  const kept = stored(TABS_KEY)
+  forget(TABS_KEY)
+  if (!shared || workspace.activeSpaceId === null) return
+  const owned = new Set(isRecord(kept) ? Object.keys(kept).filter((one) => kept[one] === 'space') : [])
+  const to = sharedGoesTo(
+    workspace.spaces.map((one) => one.id),
+    owned,
+    (space) => space === desks.on || space in rest,
+  )
+  if (to !== null) desks.drafted = { ...rest, [to]: shared }
 }
 class Sets {
-  private aside = $state.raw<Record<string, Aside>>({})
-  private drafted: Record<string, SetDraft> = {}
-  private building = new Map<string, Promise<void>>()
-  on: string
-  private going: Promise<void> = Promise.resolve()
   constructor() {
-    const read = readSets(workspace.setsRead)
-    const on = read?.on ?? GLOBAL
-    this.on = on === GLOBAL ? setKey(workspace.activeSpaceId) : on
-    this.drafted = read?.aside ?? {}
-    this.handOver()
-    workspace.setsWritten = () => this.written()
-    workspace.setOf = (tab) => this.setOf(tab)
-    tabSets.fetched = true
+    handOver()
     void askSheet('space-sound')
   }
-  private handOver() {
-    const shared = this.drafted[GLOBAL]
-    const kept = stored(TABS_KEY)
-    forget(TABS_KEY)
-    if (!shared || workspace.activeSpaceId === null) return
-    const owned = new Set(isRecord(kept) ? Object.keys(kept).filter((one) => kept[one] === 'space') : [])
-    const to = sharedGoesTo(
-      workspace.spaces.map((one) => one.id),
-      owned,
-      (space) => space === this.on || space in this.drafted,
-    )
-    if (to === null) return
-    this.drafted = { ...without(this.drafted, GLOBAL), [to]: shared }
-  }
   async wake(): Promise<void> {
-    for (const key of Object.keys(this.drafted)) {
-      await this.built(key).catch((error: unknown) => {
-        log('warn', `sets: ${key} was not built - ${String(error)}`)
-      })
-    }
-    if (this.on !== GLOBAL && this.aside[GLOBAL]) {
-      this.carry(this.tabsOf(GLOBAL), workspace.panes.focusedId)
-      this.aside = without(this.aside, GLOBAL)
-    }
+    for (const key of Object.keys(desks.drafted)) await this.landed(key)
+    if (desks.on === GLOBAL || !desks.aways.includes(GLOBAL)) return
+    desks.carry(desks.tabsOf(GLOBAL), workspace.panes.focusedId)
+    desks.forget(GLOBAL)
   }
-  async toSpace(id: string): Promise<void> {
-    const ws = workspace
-    this.going = this.going.catch(() => undefined).then(() => this.swap(id))
-    await this.going
-    ws.clearSelection()
-    await ws.loadTree()
-  }
-  private async swap(id: string): Promise<void> {
-    const ws = workspace
-    const to = setKey(id)
-    if (to === this.on) {
-      ws.activeSpaceId = id
-      return
-    }
-    await this.built(to)
-    if (this.on === GLOBAL && !this.aside[to]) {
-      this.on = to
-      ws.activeSpaceId = id
-      return
-    }
-    const left = this.on
-    const coming = this.aside[to]
-    this.putAside(left)
-    this.bringIn(to, coming)
-    ws.activeSpaceId = id
-    unawaited(this.settle(left, to, coming))
-  }
-  private putAside(key: string) {
-    const ws = workspace
-    this.aside = {
-      ...this.aside,
-      [key]: {
-        frame: ws.panes.frame,
-        focusedId: ws.panes.focusedId,
-        fills: ws.panes.fills,
-        preview: ws.previewTabId,
-        held: ws.heldTabId,
-        inPage: inPage(),
-      },
-    }
-  }
-  private bringIn(key: string, set: Aside | undefined) {
-    const ws = workspace
-    this.aside = without(this.aside, key)
-    this.on = key
-    const { frame, focusedId } = set ? this.tidy(set) : { frame: pane(identifier()), focusedId: '' }
-    ws.panes.swapped(() => ws.panes.restore(frame, focusedId, set?.fills ?? null))
-    ws.previewTabId = set?.preview ?? null
-    ws.heldTabId = set?.held ?? null
-  }
-  private async settle(left: string, to: string, coming: Aside | undefined) {
-    await tick()
-    const front = workspace.active?.kind
-    const theirs = front === 'note' || (front === 'web' && coming?.inPage)
-    if (coming && theirs && typeof document !== 'undefined') editorTakes()
-    if (!isDesktop) return
-    const hidden = await hiddenTabs()
-    hidden.came(this.tabsOf(to))
-    await hidden.left(this.tabsOf(left))
-  }
-  tabsOf(key: string): Tab[] {
-    const frame = this.frameOf(key)
-    return frame ? workspace.tabs.filter((tab) => paneIn(frame, tab.paneId)) : []
-  }
-  frameOf(key: string): Frame | null {
-    if (key === this.on) return workspace.panes.frame
-    return this.aside[key]?.frame ?? null
-  }
-  private setOf(tab: Tab): string | null {
-    return Object.entries(this.aside).find(([, set]) => paneIn(set.frame, tab.paneId))?.[0] ?? null
-  }
-  private tidy(desk: Desk): Desk {
-    return settledAll(desk, workspace.tabs, (strip) => workspace.panes.successorOf(strip))
-  }
-  async reveal(id: string): Promise<void> {
-    const ws = workspace
-    const tab = ws.tabs.find((one) => one.id === id)
-    if (!tab) return
-    if (ws.archivedTab(tab)) {
-      archivedRefused()
-      return
-    }
-    const key = this.setOf(tab)
-    if (key !== null && ws.spaces.some((one) => one.id === key)) await this.toSpace(key)
-    if (!ws.panes.at(tab.paneId)) this.carry([tab], ws.panes.focusedId)
-    ws.activeTabId = id
-  }
-  private carry(tabs: readonly Tab[], paneId: string) {
-    const ws = workspace
-    for (const tab of tabs) tab.paneId = paneId
-    ws.tabs = [...ws.tabs.filter((tab) => !tabs.includes(tab)), ...tabs]
+  private landed(key: string): Promise<void> {
+    return desks.land(key).catch((error: unknown) => {
+      log('warn', `sets: ${key} was not built - ${String(error)}`)
+    })
   }
   async fileAway(tabs: readonly Tab[]): Promise<void> {
     const here = workspace.activeSpaceId
@@ -181,11 +48,10 @@ class Sets {
       await this.adopt(going, space)
     }
   }
-  async adopt(tabs: readonly Tab[], space: string): Promise<void> {
+  async adopt(tabs: readonly Tab[], key: string): Promise<void> {
     const ws = workspace
-    const key = setKey(space)
-    await this.built(key)
-    const there = this.tabsOf(key).filter((tab) => TAB_KINDS[tab.kind].single)
+    await desks.land(key)
+    const there = desks.tabsOf(key).filter((tab) => TAB_KINDS[tab.kind].single)
     const coming = tabs.filter((tab) => this.keyOf(tab) !== key)
     const twice = coming.filter((tab) => there.some((one) => one.kind === tab.kind))
     const second = twice.map((tab) => tab.id)
@@ -196,87 +62,49 @@ class Sets {
     const left = new Set(moving.map((tab) => this.keyOf(tab)))
     if (moving.some((tab) => tab.id === ws.previewTabId)) ws.previewTabId = null
     if (moving.some((tab) => tab.id === ws.heldTabId)) ws.heldTabId = null
-    const set = this.aside[key]
-    if (key === this.on) {
-      this.carry(moving, ws.panes.focusedId)
-    } else if (set) {
-      const into = paneInUse(set.frame, set.focusedId)
-      this.carry(moving, into.id)
-      workspace.panes.arrived(moving.map((tab) => tab.id))
+    const desk = desks.deskOf(key)
+    if (key === desks.on) {
+      desks.carry(moving, ws.panes.focusedId)
+    } else if (desk) {
+      const into = paneInUse(desk.frame, desk.focusedId)
+      desks.carry(moving, into.id)
+      ws.panes.arrived(moving.map((tab) => tab.id))
       into.activeTabId = moving.at(-1)?.id ?? into.activeTabId
     } else {
-      this.aside = { ...this.aside, [key]: this.fresh(moving) }
+      const made = pane(identifier())
+      desks.carry(moving, made.id)
+      made.activeTabId = ws.panes.successorOf(moving.map((tab) => tab.id))
+      desks.putBy(key, { frame: made, focusedId: made.id })
     }
     for (const one of left) {
-      if (one === this.on) this.retidyOn()
-      else if (one !== null) this.retidy(one)
+      const was = one === null ? undefined : desks.deskOf(one)
+      if (one === null || !was) continue
+      const { frame, focusedId } = desks.tidy(was)
+      if (one === desks.on) ws.panes.restore(frame, focusedId)
+      else desks.putBy(one, { ...was, frame, focusedId })
     }
     if (!isDesktop || !shown.length) return
-    const hidden = await hiddenTabs()
-    await hidden.left(shown.filter((tab) => !ws.panes.at(tab.paneId)))
+    await (await hiddenTabs()).left(shown.filter((tab) => !ws.panes.at(tab.paneId)))
   }
   private keyOf(tab: Tab): string | null {
-    return workspace.panes.at(tab.paneId) ? this.on : this.setOf(tab)
-  }
-  private retidyOn() {
-    const ws = workspace
-    const { frame, focusedId } = this.tidy(ws.panes)
-    ws.panes.restore(frame, focusedId)
-  }
-  private fresh(tabs: readonly Tab[]): Aside {
-    const made = pane(identifier())
-    this.carry(tabs, made.id)
-    made.activeTabId = workspace.panes.successorOf(tabs.map((tab) => tab.id))
-    return asideWith(made, made.id)
-  }
-  private retidy(key: string) {
-    const set = this.aside[key]
-    if (set) this.aside = { ...this.aside, [key]: { ...set, ...this.tidy(set) } }
-  }
-  private built(key: string): Promise<void> {
-    const under = this.building.get(key)
-    if (under) return under
-    const draft = this.drafted[key]
-    if (!draft || key === this.on) return Promise.resolve()
-    const building = workspace.opened
-      .arranging(async () => {
-        const { frame, focusedId, made } = await workspace.built(draft.layout)
-        if (key === this.on) return
-        this.drafted = without(this.drafted, key)
-        if (!made.length) return
-        workspace.tabs = [...workspace.tabs, ...made]
-        this.aside = { ...this.aside, [key]: asideWith(frame, focusedId) }
-      })
-      .finally(() => this.building.delete(key))
-    this.building.set(key, building)
-    return building
-  }
-  private written(): SetsDraft | undefined {
-    const aside: Record<string, SetDraft> = { ...this.drafted }
-    for (const [key, set] of Object.entries(this.aside)) {
-      if (!this.tabsOf(key).length) continue
-      aside[key] = { layout: workspace.layout(set.frame, set.focusedId), right: workspace.rightPanel }
-    }
-    return this.on === GLOBAL && !Object.keys(aside).length ? undefined : { on: this.on, aside }
+    return workspace.panes.at(tab.paneId) ? desks.on : desks.setOf(tab)
   }
   readonly playing = $derived.by(() =>
-    Object.keys(this.aside).filter(
-      (key) => key !== GLOBAL && this.tabsOf(key).some((tab) => tab.kind === 'web' && webPages().of(tab.id).playing),
+    desks.aways.filter(
+      (key) => key !== GLOBAL && desks.tabsOf(key).some((tab) => tab.kind === 'web' && webPages().of(tab.id).playing),
     ),
   )
   async gone(space: string, ended?: () => void): Promise<void> {
-    await this.built(space).catch(() => undefined)
-    this.drafted = without(this.drafted, space)
-    workspace.scheduleSession()
-    if (space === this.on) this.on = GLOBAL
-    else {
-      this.carry(
-        this.tabsOf(space).filter((tab) => isDraft(tab.note) && hasWords(tab.note)),
+    await desks.land(space).catch(() => undefined)
+    if (space !== desks.on) {
+      desks.carry(
+        desks.tabsOf(space).filter((tab) => isDraft(tab.note) && hasWords(tab.note)),
         workspace.panes.focusedId,
       )
-      workspace.closeEach(this.tabsOf(space).map((tab) => tab.id))
-      this.aside = without(this.aside, space)
+      workspace.closeEach(desks.tabsOf(space).map((tab) => tab.id))
+      desks.forget(space)
     }
+    workspace.scheduleSession()
     ended?.()
   }
 }

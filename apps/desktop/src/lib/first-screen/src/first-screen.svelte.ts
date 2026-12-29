@@ -44,6 +44,7 @@ class FirstScreen {
   showing = $state.raw<Kept | null>(null)
   pressed: { x: number; y: number } | null = null
   typed = $state.raw<{ path: string | null; words: string } | null>(null)
+  left = false
   private risen = false
   private patience: ReturnType<typeof setTimeout> | undefined
   rise(): boolean {
@@ -83,6 +84,10 @@ class FirstScreen {
   type(words: string): void {
     const to = this.showing ?? this.typed
     if (to) this.typed = { path: to.path, words: (this.typed?.words ?? '') + words }
+  }
+  leave(): void {
+    this.left = true
+    this.drop()
   }
   forget(): void {
     forget(KEY)

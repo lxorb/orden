@@ -4,13 +4,13 @@ import { disk, machine } from '../../../../test/machine'
 vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const WORK = { id: 'work', name: 'Work', root: '/spaces/Work' }
 const FOOD = { id: 'food', name: 'Food', root: '/spaces/Food' }
-async function window(setsRead?: unknown) {
+async function window(kept?: unknown) {
   await vi.dynamicImportSettled()
   vi.resetModules()
   const { workspace } = await import('./workspace.svelte')
   workspace.changeSpaces(() => [{ ...WORK }, { ...FOOD }])
   workspace.activeSpaceId = 'work'
-  workspace.setsRead = setsRead
+  workspace.sets.read(undefined, kept)
   workspace.right = ['outline', 'links']
   workspace.panel = null
   workspace.rightPanel = null
@@ -27,7 +27,7 @@ afterEach(() => vi.dynamicImportSettled())
 describe('a tab that is one of its kind', () => {
   test('is one per space: Settings asked for in each space is a tab in each', async () => {
     const workspace = await window()
-    const sets = await fetched()
+    await fetched()
     workspace.restored = true
     workspace.openSettings()
     const work = workspace.settingsTab
@@ -39,7 +39,7 @@ describe('a tab that is one of its kind', () => {
     expect(food?.id).not.toBe(work?.id)
     expect(workspace.activeSpaceId).toBe('food')
     expect(workspace.active?.id).toBe(food?.id)
-    expect(sets.tabsOf('food').filter((one) => one.kind === 'settings')).toHaveLength(1)
+    expect(workspace.sets.tabsOf('food').filter((one) => one.kind === 'settings')).toHaveLength(1)
     expect(workspace.tabs.filter((one) => one.kind === 'settings')).toHaveLength(2)
   })
   test('is still one within a space, however it is asked for', async () => {

@@ -23,7 +23,7 @@ on:
         required: false
         default: '3'
       fresh:
-        description: How many times Ctrl+Tab is made as the first switch of a window loaded anew
+        description: How many times Ctrl+Tab and the next space are each made as the first switch of a window loaded anew
         required: false
         default: '0'
       tabs_only:

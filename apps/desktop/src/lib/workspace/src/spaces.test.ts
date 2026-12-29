@@ -57,11 +57,11 @@ vi.mock('../../left-spaces/src/api', () => ({
     return false
   },
 }))
-const { applySpaceOrder, loadSpaces, moveSpace } = await import('./spaces')
+const { loadSpaces } = await import('./spaces.svelte')
 const { forgetAccount, keepApart, keepHomes, leaveSpaces } = await import('../../left-spaces/src/api')
-const { addSpace, adoptSpace, deleteSpace, renameSpace } = await import('./space-changes')
+const { addSpace, adoptSpace, applySpaceOrder, deleteSpace, moveSpace, renameSpace } = await import('./space-changes')
 const { ArchivedSpaces } = await import('../../space-kept/src/api')
-type HoldsSpaces = import('./spaces').HoldsSpaces
+type HoldsSpaces = import('./space-changes').HoldsSpaces
 type Space = import('./workspace.svelte').Space
 function store(spaces: Space[]) {
   const told: string[] = []
@@ -77,13 +77,16 @@ function store(spaces: Space[]) {
     tree: null,
     panel: null,
     notes: [],
-    tabs: [],
+    sets: { follows: () => undefined, tabsOf: () => [] },
     archivedSpaces: new ArchivedSpaces(),
     fileMoved: async (from: string, to: string, kind: string) => void told.push(`moved ${kind} ${from} -> ${to}`),
     fileGone: async (path: string, kind: string) => void told.push(`gone ${kind} ${path}`),
     holdingUnder: (_path: string, run: () => Promise<void>) => run(),
     close: (id: string) => void told.push(`closed ${id}`),
-    clearSelection: () => undefined,
+    showSpace: (id: string) => {
+      ws.activeSpaceId = id
+      return Promise.resolve()
+    },
     loadTree: () => Promise.resolve(),
     persist: () => undefined,
     formerId: () => null,

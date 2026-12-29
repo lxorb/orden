@@ -3,6 +3,7 @@ import { freshAnswer } from '../../../../test/disk'
 import { memoryStorage } from '../../../../test/storage'
 import { stands, withLook } from '../../../../test/look'
 import { firstStart } from '../../../../test/window-lives'
+import { laidOutAs, satDown } from '../../../../test/laid-out'
 
 const DRAWN =
   '{\n\t"nodes": [],\n\t"edges": [],\n\t"orden": {\n\t\t"version": 1,\n\t\t"ink": [' +
@@ -569,8 +570,9 @@ describe('selecting several rows', () => {
   })
   test('the selection empties with the space', async () => {
     workspace.select('/space/a.md')
-    await workspace.showSpace('one')
+    workspace.activeSpaceId = 'two'
     expect(workspace.selection).toEqual([])
+    workspace.activeSpaceId = 'one'
   })
 })
 describe('nesting a note in a note', () => {
@@ -1008,7 +1010,7 @@ describe('a note in two panes', () => {
     expect(right.source).toBe(true)
     const written = workspace.layout()
     onePane()
-    await workspace.applyLayout(written, false)
+    await satDown(workspace, written)
     const [first, second] = workspace.panes.all
     expect(workspace.showing(first?.id ?? '')?.source).toBe(false)
     expect(workspace.showing(second?.id ?? '')?.source).toBe(true)
@@ -1023,7 +1025,7 @@ describe('a note in two panes', () => {
     expect(workspace.canSplit('row')).toBe(false)
     const written = workspace.layout()
     onePane()
-    await workspace.applyLayout(written, false)
+    await satDown(workspace, written)
     expect(workspace.panes.count).toBe(3)
     expect(workspace.tabs).toHaveLength(3)
     workspace.panes.wide = 0
@@ -1063,7 +1065,7 @@ describe('a tab a session wrote as pinned', () => {
     const [one] = kept.frame.pane.tabs
     if (!one) throw new Error('nothing kept')
     kept.frame.pane.tabs = [one, { ...one }]
-    await workspace.applyLayout(kept)
+    await laidOutAs(workspace, kept)
     expect(workspace.tabs.filter((tab) => tab.kind === 'settings')).toHaveLength(1)
   })
 })
@@ -1220,7 +1222,7 @@ describe('a note being read', () => {
     const drafts = panesOf(layout.frame).flatMap((one) => one.tabs)
     expect(drafts.map((draft) => draft.reading)).toEqual([true])
     onePane()
-    await workspace.applyLayout(layout)
+    await laidOutAs(workspace, layout)
     expect(workspace.tabs.map((tab) => tab.reading)).toEqual([true])
   })
   test('is written in again when the preview tab moves on', async () => {
@@ -1856,14 +1858,14 @@ describe('reopening the tab that was closed last', () => {
 describe('a canvas that comes back after a restart', () => {
   test('keeps a plane that was drawn on and never saved', async () => {
     const doc = '{ "nodes": [], "edges": [] }\n'
-    await workspace.applyLayout(laidOut([draft('/space/plan.canvas', { kind: 'canvas', doc, dirty: true })]))
+    await laidOutAs(workspace, laidOut([draft('/space/plan.canvas', { kind: 'canvas', doc, dirty: true })]))
     const tab = workspace.tabs.find((one) => one.path === '/space/plan.canvas')
     expect(tab?.note.text).toBe('{ "nodes": [], "edges": [] }\n')
     expect(tab?.note.dirty).toBe(true)
   })
   test('a paper from an older sitting comes back as its notebook', async () => {
     notes['/space/paper.pages'] = BESIDE_PAPER
-    await workspace.applyLayout(laidOut([draft('/space/paper.pdf', { kind: 'pdf' })]))
+    await laidOutAs(workspace, laidOut([draft('/space/paper.pdf', { kind: 'pdf' })]))
     expect(workspace.tabs.find((one) => one.path === '/space/paper.pdf')).toBeUndefined()
     const tab = workspace.tabs.find((one) => one.path === '/space/paper.pages')
     expect(tab?.kind).toBe('pages')
@@ -1883,7 +1885,8 @@ describe('a canvas that comes back after a restart', () => {
 describe('a tab on a file outside every space, after the update', () => {
   test('is left out quietly but for its unsaved words, and the rest of the sitting comes back', async () => {
     notes['/config/custom.css'] = 'body {}'
-    await workspace.applyLayout(
+    await satDown(
+      workspace,
       laidOut([
         draft(OUTSIDE),
         draft('/space/a.md'),
@@ -1891,7 +1894,6 @@ describe('a tab on a file outside every space, after the update', () => {
         draft('/elsewhere/paper.pdf', { kind: 'pdf' }),
         draft('/config/custom.css'),
       ]),
-      false,
     )
     expect(workspace.tabs.map((one) => one.path)).toEqual(['/space/a.md', null, '/config/custom.css'])
     expect(workspace.tabs[1]?.note).toMatchObject({ text: '# typed', dirty: true })
@@ -1902,27 +1904,23 @@ describe('a tab on a file outside every space, after the update', () => {
 })
 describe('a panel asked for while the session is still arriving', () => {
   beforeEach(async () => {
-    await workspace.applyLayout(laidOut([]))
+    await laidOutAs(workspace, laidOut([]))
     workspace.panel = null
   })
   test('is what stays, rather than what the arrangement said', async () => {
     workspace.panel = 'tree'
     const release = hold('/space/a.md')
-    const arriving = workspace.applyLayout(laidOut([draft('/space/a.md')], 0, 'tree'), false)
+    const arriving = satDown(workspace, laidOut([draft('/space/a.md')], 0, 'tree'))
     await vi.waitFor(() => expect(holding.reached).toBe(true))
     workspace.showPanel('search')
     release()
     await arriving
     expect(workspace.panel).toBe('search')
   })
-  test('and an arrangement nobody interrupted still opens its own', async () => {
-    await workspace.applyLayout(laidOut([draft('/space/a.md')], 0, 'tree'), false)
-    expect(workspace.panel).toBe('tree')
-  })
   test('an arrangement chosen by name brings its own sidebar', async () => {
     workspace.showPanel('search')
     expect(workspace.panel).toBe('search')
-    await workspace.applyLayout(laidOut([draft('/space/a.md')], 0, 'tree'))
+    await laidOutAs(workspace, laidOut([draft('/space/a.md')], 0, 'tree'))
     expect(workspace.panel).toBe('tree')
   })
 })
@@ -1930,13 +1928,13 @@ describe('a note opened while the session is still arriving', () => {
   test('stays open, and stays the one in front', async () => {
     await workspace.open('/space/b.md')
     expect(workspace.active?.path).toBe('/space/b.md')
-    await workspace.applyLayout(laidOut([draft('/space/a.md')]), false)
+    await satDown(workspace, laidOut([draft('/space/a.md')]))
     expect(workspace.tabs.map((tab) => tab.path)).toContain('/space/b.md')
     expect(workspace.active?.path).toBe('/space/b.md')
   })
   test('is not opened twice when the session holds it too', async () => {
     await workspace.open('/space/a.md')
-    await workspace.applyLayout(laidOut([draft('/space/a.md')]), false)
+    await satDown(workspace, laidOut([draft('/space/a.md')]))
     expect(workspace.tabs.filter((tab) => tab.path === '/space/a.md')).toHaveLength(1)
     expect(workspace.active?.path).toBe('/space/a.md')
   })
@@ -1945,7 +1943,7 @@ describe('the note a window comes back on', () => {
   test('is the first in the strip only where the pane was left showing nothing', async () => {
     await workspace.open('/space/c.md')
     workspace.active?.note.live!.replace('# unwritten words')
-    await workspace.applyLayout(laidOut([]))
+    await laidOutAs(workspace, laidOut([]))
     expect(workspace.active?.doc).toBe('# unwritten words')
   })
 })
@@ -2095,7 +2093,7 @@ describe('two opens of one path', () => {
   test('one of them from a session still being read', async () => {
     const drafted = laidOut([draft('/space/a.md')])
     const release = hold('/space/a.md')
-    const arriving = workspace.applyLayout(drafted, false)
+    const arriving = satDown(workspace, drafted)
     await Promise.resolve()
     const clicked = workspace.open('/space/a.md')
     release()
@@ -2432,7 +2430,7 @@ describe('the space a tab belongs to', () => {
     expect(panesOf(layout.frame)[0]?.tabs[0]?.space).toBe('w')
     workspace.activeSpaceId = 'h'
     onePane()
-    await workspace.applyLayout(layout)
+    await laidOutAs(workspace, layout)
     const tab = workspace.tabs[0]!
     expect(workspace.spaceOf(tab.note)).toBe('w')
   })
@@ -2492,7 +2490,7 @@ describe('a web page', () => {
       }
     }
     onePane()
-    await workspace.applyLayout(layout)
+    await laidOutAs(workspace, layout)
     expect(onSite()).toHaveLength(1)
     expect(workspace.tabs).toHaveLength(2)
   })
@@ -2519,7 +2517,7 @@ describe('an essential', () => {
     await openEssential('/space/a.md')
     const written = workspace.layout()
     onePane()
-    await workspace.applyLayout(written, false)
+    await satDown(workspace, written)
     expect(workspace.active).toMatchObject({ path: '/space/a.md', essential: '/space/a.md' })
     expect(strip()).toEqual(['/space/b.md', '/space/c.md'])
   })

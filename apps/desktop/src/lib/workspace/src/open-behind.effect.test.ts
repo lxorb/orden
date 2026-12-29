@@ -4,13 +4,14 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 import { disk, machine } from '../../../../test/machine'
 import type { Layout } from '../../session/src/api'
+import { satDown } from '../../../../test/laid-out'
 
 vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('./workspace.svelte')
 await import('../../workspace-ports')
 const { serveWorkspace } = await import('./services')
 const { Panes } = await import('../../panes/src/api')
-const { essentials, outsideHearing, spaceSets } = await import('./api')
+const { essentials, outsideHearing } = await import('./api')
 const { caretInto } = await import('../../app-support')
 const { asks } = await import('../../ui-kit/src/api')
 const ROOT = '/spaces/Work'
@@ -170,7 +171,7 @@ test.each([
   pane.remove()
   field.remove()
 })
-const putBack = (layout: Layout) => workspace.applyLayout(layout, false)
+const putBack = (layout: Layout) => satDown(workspace, layout)
 async function firstNote() {
   const { frame, focusedId } = new Panes(() => undefined)
   workspace.panes.restore(frame, focusedId)
@@ -216,23 +217,22 @@ test.each([
 ])('the space left %s', async (_, lost) => {
   const work = { id: 'work', name: 'Work', root: ROOT }
   const home = { id: 'home', name: 'Home', root: '/spaces/Home' }
-  const { sets } = await spaceSets()
   disk.folders.add(home.root)
   disk.files.set(`${home.root}/There.md`, '# There\n')
   workspace.changeSpaces(() => [work, home])
-  await sets.toSpace('home')
+  await workspace.showSpace('home')
   await workspace.openEntry(`${home.root}/There.md`)
   const pane = document.body.appendChild(document.createElement('div'))
   pane.dataset.pane = workspace.panes.focusedId
   const editor = createEditor({ parent: pane, doc: 'words' })
-  await sets.toSpace('work')
+  await workspace.showSpace('work')
   await settle()
   const field = document.body.appendChild(document.createElement('input'))
   field.focus()
   if (!lost) asks()
   if (lost === 'gone') workspace.changeSpaces(() => [home])
   workspace.archivedSpaces.set(ROOT, lost === 'archived')
-  await (lost === 'archived' ? workspace.leaveArchived() : sets.toSpace('home'))
+  await (lost === 'archived' ? workspace.leaveArchived() : workspace.showSpace('home'))
   workspace.archivedSpaces.set(ROOT, false)
   expect(workspace.active?.path).toBe(`${home.root}/There.md`)
   const stop = caretInto(editor, workspace.active)

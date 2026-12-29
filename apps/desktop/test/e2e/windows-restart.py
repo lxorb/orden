@@ -29,7 +29,7 @@ CUT = """
   const every = setInterval(() => {
     const ws = window.ordenApp?.workspace
     if (!ws) return
-    const building = ws.restored && ws.setsWritten() !== ws.setsRead
+    const building = ws.restored
     if (armed === 'writes its session') {
       ws.persist()
       const session = localStorage.getItem('orden:workspace') ?? ''

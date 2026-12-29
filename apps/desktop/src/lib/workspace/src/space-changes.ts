@@ -1,4 +1,4 @@
-import { needPort, sayNotice, type SpaceDropped, type SpaceLook } from '@orden/contracts'
+import { type Entry, needPort, sayNotice, type SpaceDropped, type SpaceLook } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
 import { binned, identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
@@ -6,13 +6,52 @@ import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftBy, leftByAnother, leftGone, leftMoved, meetsByName } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
 import type { Listing } from './undoing'
-import { firstShown, type HoldsSpaces, isAnothers, sameName, showSpace, tabSets } from './spaces'
+import type { Tab } from '../../documents/src/api'
+import { firstShown, isAnothers, sameName, type SpaceSets } from './spaces.svelte'
 import { failed } from './notices.svelte'
 import { services } from './services'
 
+export interface HoldsSpaces {
+  readonly spaces: readonly Space[]
+  readonly heldSpaces: readonly Space[]
+  changeSpaces(make: (all: Space[]) => Space[]): void
+  activeSpaceId: string | null
+  tree: Entry | null
+  readonly notes: Entry[]
+  readonly sets: Pick<SpaceSets, 'follows' | 'tabsOf'>
+  readonly archivedSpaces: { has(root: string): boolean; set(root: string, archived: boolean): boolean }
+  fileMoved(from: string, to: string, kind: 'space'): Promise<void>
+  fileGone(path: string, kind: 'space', back?: string): Promise<void>
+  holdingUnder(path: string, run: () => Promise<void>): Promise<void>
+  close(id: string): void
+  twinOf(id: string): Tab | null
+  formerId(root: string): string | null
+  showSpace(id: string): Promise<void>
+  loadTree(): Promise<void>
+}
 function refused(error: unknown): null {
   sayNotice(error instanceof Error ? error.message : String(error))
   return null
+}
+export function moveSpace(ws: HoldsSpaces, id: string, beforeId: string | null): boolean {
+  return reorder(ws, (all) => {
+    const moving = all.filter((space) => space.id === id)
+    const rest = all.filter((space) => space.id !== id)
+    const at = beforeId ? rest.findIndex((space) => space.id === beforeId) : rest.length
+    return at < 0 ? all : [...rest.slice(0, at), ...moving, ...rest.slice(at)]
+  })
+}
+function reorder(ws: HoldsSpaces, make: (all: Space[]) => Space[]): boolean {
+  const before = ws.spaces
+  ws.changeSpaces(make)
+  return ws.spaces.some((space, index) => space.id !== before[index]?.id)
+}
+export function applySpaceOrder(ws: HoldsSpaces, roots: string[]): boolean {
+  const at = (root: string) => {
+    const index = roots.findIndex((one) => samePath(one, root))
+    return index < 0 ? Number.MAX_SAFE_INTEGER : index
+  }
+  return reorder(ws, (all) => [...all].sort((a, b) => at(a.root) - at(b.root)))
 }
 export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, home?: string): Promise<string> {
   const who = account.accountId
@@ -26,7 +65,7 @@ export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, h
     const shown = !sameName(created.name, asked) && (await heldByAnother(asked)) ? asked : created.name
     const space = listedAt(ws, shown, created.path)
     windows.say('spaces-again')
-    if (!ws.activeSpaceId) await showSpace(ws, space.id)
+    if (!ws.activeSpaceId) await ws.showSpace(space.id)
   }
   return created.path
 }
@@ -56,7 +95,7 @@ export async function addSpace(ws: HoldsSpaces, name: string) {
   forgetHome(created.path)
   const space = listedAt(ws, created.name, created.path)
   windows.say('spaces-again')
-  await showSpace(ws, space.id)
+  await ws.showSpace(space.id)
   return space
 }
 export async function renameSpace(ws: HoldsSpaces, id: string, name: string, refuse = refused) {
@@ -135,21 +174,15 @@ async function spaceGone(ws: HoldsSpaces, space: Space, back?: string, ended?: (
   ws.changeSpaces((all) => all.filter((entry) => entry.id !== id))
   spaceDeleted(space.root, back)
   ws.archivedSpaces.set(space.root, false)
-  const fetched =
-    tabSets.fetched || ws.setsRead !== undefined || ws.tabs.length ? (await import('./sets.svelte')).sets : null
   if (ws.activeSpaceId === id) {
     ws.activeSpaceId = firstShown(ws)
     ws.tree = null
-    if (ws.activeSpaceId) await showSpace(ws, ws.activeSpaceId)
+    if (ws.activeSpaceId) await ws.showSpace(ws.activeSpaceId)
   }
-  await fetched?.gone(id, ended)
+  await (await import('./sets.svelte')).sets.gone(id, ended)
 }
 export async function mayEndSpace(ws: HoldsSpaces, id: string): Promise<(() => void) | null> {
-  const shown = tabSets.fetched
-    ? (await import('./sets.svelte')).sets.tabsOf(id)
-    : ws.activeSpaceId === id
-      ? ws.tabs
-      : []
+  const shown = ws.sets.tabsOf(id)
   const tabs = [...shown, ...shown.flatMap((tab) => ws.twinOf(tab.id) ?? [])]
   if (!tabs.some((tab) => tab.kind === 'terminal')) return () => undefined
   return await services().mayEnd(tabs)

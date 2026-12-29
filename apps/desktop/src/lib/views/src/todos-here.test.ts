@@ -14,6 +14,7 @@ test.each([false, true])(
   'Todos asked for in one space opens there while another space holds its board, archived: %s (#2256)',
   async (archived) => {
     await spaceSets()
+    workspace.tabs = []
     const a = { id: `a${archived}`, name: 'A', root: `/notes/A${archived}` }
     const b = { id: `b${archived}`, name: 'B', root: `/notes/B${archived}` }
     workspace.changeSpaces(() => [{ ...a }, { ...b }])
@@ -37,6 +38,7 @@ test.each([false, true])(
 test('a tab of the to-dos an older build opened for one space is brought forward, not opened twice', async () => {
   workspace.changeSpaces(() => [{ id: 'old', name: 'Old', root: '/notes/Old' }])
   await workspace.showSpace('old')
+  workspace.tabs = []
   const older = workspace.openView(JSON.stringify({ builtin: 'todos', space: 'Old' }), 'Todos', null)
   workspace.openView('{}', 'Other', null)
   showTodos()

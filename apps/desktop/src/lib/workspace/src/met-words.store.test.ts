@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { withLook } from '../../../../test/look'
 import type { Share } from '../../platform/src/api'
+import { satDown } from '../../../../test/laid-out'
 
 const versions = vi.hoisted(() => [] as string[])
 const slow = vi.hoisted(() => ({ hold: null as Promise<void> | null }))
@@ -53,7 +54,7 @@ beforeEach(async () => {
 describe('unwritten words meeting an open document', () => {
   test('a note open already takes them, and the file has them, with a version of before', async () => {
     await workspace.open(PATH)
-    await workspace.applyLayout(layout(tab()), false)
+    await satDown(workspace, layout(tab()))
     await workspace.writesSettled()
     expect(disk.files.get(PATH)).toBe('base\ntyped\n')
     expect(workspace.tabs).toHaveLength(1)
@@ -64,7 +65,7 @@ describe('unwritten words meeting an open document', () => {
     let go: () => void = () => undefined
     slow.hold = new Promise((open) => (go = open))
     const opening = workspace.open(PATH)
-    const arriving = workspace.applyLayout(layout(tab()), false)
+    const arriving = satDown(workspace, layout(tab()))
     await new Promise((later) => setTimeout(later))
     go()
     await Promise.all([opening, arriving])
@@ -114,14 +115,14 @@ describe('unwritten words meeting an open document', () => {
   test('what the open document has typed itself stays beside them', async () => {
     await workspace.open(PATH)
     workspace.tabs[0]!.note.replace('intro\nbase\n')
-    await workspace.applyLayout(layout(tab()), false)
+    await satDown(workspace, layout(tab()))
     await workspace.writesSettled()
     expect(disk.files.get(PATH)).toBe('intro\nbase\ntyped\n')
   })
   test('words already in the open document are not written twice', async () => {
     disk.files.set(PATH, 'base\ntyped\nmore\n')
     await workspace.open(PATH)
-    await workspace.applyLayout(layout(tab()), false)
+    await satDown(workspace, layout(tab()))
     await workspace.writesSettled()
     expect(disk.files.get(PATH)).toBe('base\ntyped\nmore\n')
     expect(workspace.tabs).toHaveLength(1)
@@ -131,7 +132,7 @@ describe('unwritten words meeting an open document', () => {
     await workspace.open(PATH)
     const bare = tab()
     delete (bare as { base?: string }).base
-    await workspace.applyLayout(layout(bare), false)
+    await satDown(workspace, layout(bare))
     await workspace.writesSettled()
     expect(disk.files.get(PATH)).toBe('base\n')
     const words = workspace.tabs.map((one) => [one.path, one.note.text])
@@ -144,17 +145,14 @@ describe('unwritten words meeting an open document', () => {
     await workspace.loadTree()
     await workspace.open(plane)
     const words = '{"nodes":[{"id":"x"}],"edges":[]}'
-    await workspace.applyLayout(
-      layout(tab({ kind: 'canvas', path: plane, name: 'p.canvas', doc: words, base: '{}' })),
-      false,
-    )
+    await satDown(workspace, layout(tab({ kind: 'canvas', path: plane, name: 'p.canvas', doc: words, base: '{}' })))
     await workspace.writesSettled()
     expect(disk.files.get(plane)).toBe('{"nodes":[],"edges":[]}')
     expect(workspace.tabs.map((one) => one.note.text)).toContain(words)
   })
   test('two panes of one note that came back are one document, its words once', async () => {
     disk.files.set(PATH, 'base\nelsewhere\n')
-    await workspace.applyLayout(layout(tab(), tab()), false)
+    await satDown(workspace, layout(tab(), tab()))
     await workspace.writesSettled()
     const notes = new Set(workspace.tabs.map((one) => one.note))
     expect(notes.size).toBe(1)
@@ -166,13 +164,13 @@ describe('unwritten words meeting an open document', () => {
     const other = `${ROOT}/z.md`
     disk.files.set(other, 'z\n')
     await workspace.loadTree()
-    await workspace.applyLayout(
+    await satDown(
+      workspace,
       layout(
         tab({ path: other, name: 'z.md', doc: '', dirty: false, base: undefined, share: 'z' }),
         tab({ share: 'read' }),
         tab({ share: 'typed in the gap', doc: 'base\nmore\n' }),
       ),
-      false,
     )
     await workspace.writesSettled()
     expect(workspace.tabs.map((one) => one.path)).toEqual([other, PATH])
@@ -185,7 +183,7 @@ describe('unwritten words meeting an open document', () => {
       frame: { pane: { active: number } }
     }
     shown.frame.pane.active = 1
-    await workspace.applyLayout(shown as never, false)
+    await satDown(workspace, shown as never)
     await workspace.writesSettled()
     expect(workspace.tabs).toHaveLength(1)
     expect(workspace.active?.path).toBe(PATH)
@@ -211,7 +209,7 @@ describe('unwritten words meeting an open document', () => {
         ],
       },
     }
-    await workspace.applyLayout(twoPanes as never, false)
+    await satDown(workspace, twoPanes as never)
     await workspace.writesSettled()
     expect(workspace.tabs).toHaveLength(2)
     expect(new Set(workspace.tabs.map((one) => one.note)).size).toBe(1)
@@ -226,7 +224,7 @@ describe('unwritten words meeting an open document', () => {
   })
   test('a landed write of the same words spends an entry of the run before', async () => {
     workspace.closed.restore([{ paneId: workspace.panes.focusedId, at: 0, draft: tab() }])
-    await workspace.applyLayout(layout(tab()), false)
+    await satDown(workspace, layout(tab()))
     await workspace.writesSettled()
     expect(disk.files.get(PATH)).toBe('base\ntyped\n')
     expect(workspace.closed.stack[0]?.draft.dirty).toBe(false)
@@ -234,7 +232,7 @@ describe('unwritten words meeting an open document', () => {
   test('the unsaved words of a note whose file is away stay one document beside the one that waits for it', async () => {
     disk.files.delete(PATH)
     disk.folders.delete(ROOT)
-    await workspace.applyLayout(layout(tab({ dirty: false, doc: '' })), false)
+    await satDown(workspace, layout(tab({ dirty: false, doc: '' })))
     const waiting = workspace.tabs[0]!.note
     expect(waiting.waits).toBeTruthy()
     workspace.closed.restore([0, 1].map((at) => ({ paneId: workspace.panes.focusedId, at, draft: tab() })))

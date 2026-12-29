@@ -69,9 +69,9 @@ test.each<[string, string, () => Promise<unknown>, string | null, string?]>([
     '/home/Ideas.md',
     async () => {
       files.set('/home/Source.md', '# Plan\n')
-      await workspace.open('/home/Source.md')
       workspace.activeSpaceId = 'away'
       await workspace.loadTree()
+      await workspace.open('/home/Source.md')
       workspace.active!.note.replace(IDEAS, false)
       await workspace.extractSelection(IDEAS.indexOf('# Ideas'), IDEAS.length)
     },
