@@ -301,15 +301,3 @@ online.delete('/terms/:term', async (context) => {
   await tellEnded(context.env, [{ machine, session, user_id: user.id }], user.id)
   return context.json({ ok: true })
 })
-online.get('/events', async (context) => {
-  const user = context.get('user')
-  const machine = await machineOf(context.env, user.id)
-  if (!machine) return context.json({ events: [] })
-  const { results } = await context.env.DB.prepare(
-    `select at, kind, who, device, detail from machine_events
-      where machine = ? order by at desc, id desc limit 200`,
-  )
-    .bind(machine.id)
-    .all()
-  return context.json({ events: results })
-})
