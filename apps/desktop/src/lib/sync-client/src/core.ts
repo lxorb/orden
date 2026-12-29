@@ -225,6 +225,7 @@ export class Core {
         useds.set(usedHere.space, list)
       }
     }
+    for (const id of core.numbers.keys()) if (core.binned.delete(id)) core.owe('meta', binnedKey(id))
     if (!store.opened.wasClean) {
       core.generation += 1
       core.owe('meta', CLIENTS, () => ({ key: CLIENTS, value: core.generation }))
@@ -452,7 +453,7 @@ export class Core {
     const row = await this.kept('docs', id)
     const again = this.docs.get(id)
     if (again) return again
-    if (!row) return null
+    if (!row || this.numbers.get(id) !== numbers) return null
     const doc = Doc.fromRow(row, numbers, shape, () => this.world.now(), this.changed)
     this.adopt(doc)
     return doc
@@ -556,13 +557,17 @@ export class Core {
   }
   async unbinned(id: string): Promise<Doc | null> {
     const numbers = this.binned.get(id)
-    if (!numbers || this.hasDoc(id)) return null
+    if (!numbers) return null
     this.binned.delete(id)
-    this.numbers.set(id, numbers)
-    const doc = await this.doc(id)
     this.owe('meta', binnedKey(id))
+    this.numbers.set(id, numbers)
+    this.owe('meta', numbersKey(id), () => numbersRow(id, numbers))
+    const doc = await this.doc(id)
     if (doc) this.changed(doc)
-    else this.numbers.delete(id)
+    else if (this.numbers.get(id) === numbers) {
+      this.numbers.delete(id)
+      this.owe('meta', numbersKey(id))
+    }
     return doc
   }
   hasPending(id: string): boolean {

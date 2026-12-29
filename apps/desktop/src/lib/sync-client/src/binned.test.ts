@@ -3,7 +3,7 @@ import { ChangedSince } from '@orden/contracts'
 import { frame } from '@orden/sync-core'
 import { Clock, ReferenceAccount, type Route, SEEDED } from '@orden/sync-core/sim'
 import { TEXT } from '@orden/rooms'
-import { type FreshDevice, freshDevice } from '../test/sim-device'
+import { type FreshDevice, freshDevice, restarted } from '../test/sim-device'
 import { HERE } from './docs'
 import { Engine } from './engine'
 import { firstPass } from './migrate'
@@ -108,6 +108,33 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     expect([...here.disk.files.keys()].filter((path) => path.endsWith('.md'))).toHaveLength(2)
     expect(here.engine.core.binned.size).toBe(0)
   })
+  test('a note deleted again while its words are read back is only among the deleted ones, after a restart too (lxorb/orden-issues#3283)', async () => {
+    const { here } = await two()
+    const { core } = here.engine
+    await write(here, 'Plan.md', 'mk77z not sent')
+    await bin(here, 'Plan.md')
+    await core.use(async () => {
+      const reads = core.unbinned('n1')
+      core.bin('n1')
+      expect(await reads).toBeNull()
+      expect([core.binned.has('n1'), core.hasDoc('n1')]).toEqual([true, false])
+    }, here.space())
+    await core.commit()
+    const again = (await restarted(here, here.engine)).core
+    expect([again.binned.has('n1'), again.hasDoc('n1')]).toEqual([true, false])
+    await again.use(async () => expect((await again.unbinned('n1'))?.text()).toContain('mk77z'))
+  })
+  test('a note kept both as open and as deleted by an earlier version still takes the words of others (lxorb/orden-issues#3283)', async () => {
+    const { here, there } = await two()
+    const { core } = here.engine
+    core.owe('meta', 'binned:n1', () => ({ key: 'binned:n1', value: JSON.stringify(core.numbers.get('n1')) }))
+    await core.commit()
+    const engine = await restarted(here, here.engine)
+    expect([engine.core.binned.has('n1'), engine.core.hasDoc('n1')]).toEqual([false, true])
+    await write(there, 'Plan.md', 'mk99z from there')
+    await passes(there, { ...here, engine })
+    expect(await here.disk.read(full(here, 'Plan.md'))).toContain('mk99z')
+  })
   test.each(['mk77z', 'mk88z'])(
     'a note joined with one of its name from elsewhere leaves its words %s and nothing else when its folder is deleted and restored meanwhile (lxorb/orden-issues#3203)',
     async (words) => {
@@ -142,6 +169,43 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
       expect(here.engine.core.binned.size).toBe(0)
     },
   )
+  test('a note moved out of a folder elsewhere keeps them when the folder is deleted here while its words are asked for (lxorb/orden-issues#3283)', async () => {
+    const { account, here, there } = await two()
+    for (const [folder, note] of [
+      ['Old', 'Plan.md'],
+      ['Work', 'Ideas.md'],
+    ] as const) {
+      await here.disk.mkdir(full(here, folder))
+      await here.engine.created(full(here, folder), true)
+      await move(here, note, `${folder}/${note}`)
+    }
+    await passes(here, there)
+    await move(there, 'Old/Plan.md', 'Plan.md')
+    await move(there, 'Work/Ideas.md', 'Ideas.md')
+    await passes(there)
+    await write(here, 'Old/Plan.md', 'mk77z not sent')
+    await write(here, 'Work/Ideas.md', 'mk88z not sent')
+    await bin(here, 'Old')
+    let goes: () => void = () => undefined
+    const asked = new Promise<void>((resolve) => (goes = resolve))
+    const gone = here.engine.removing(full(here, 'Work'), async () => {
+      await asked
+      await here.disk.remove(full(here, 'Work'))
+      return 'Work'
+    })
+    const { core } = here.engine
+    const unbinned = core.unbinned.bind(core)
+    vi.spyOn(core, 'unbinned').mockImplementationOnce(async (id) => {
+      goes()
+      await gone
+      return await unbinned(id)
+    })
+    await passes(here, there)
+    const texts = Object.values((await account.view()).texts).join()
+    for (const words of ['mk77z', 'mk88z']) expect(texts).toContain(words)
+    expect([...there.disk.files.values()].join()).toBe([...here.disk.files.values()].join())
+    expect(core.binned.size).toBe(0)
+  })
   test('a note put back and deleted again before anything is read stays deleted (lxorb/orden-issues#2573)', async () => {
     const { account, here, there } = await two()
     await write(there, 'Plan.md', 'mk88z from there')

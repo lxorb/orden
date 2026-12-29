@@ -470,7 +470,7 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
 function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!Core.isDocument(entry) || entry.seq === null || !space.isLive(entry.id)) return false
   if (core.isHeld(entry.id) || core.carried.has(entry.id) || core.hasPending(entry.id)) return false
-  if (!keptHere(core, space, entry)) return false
+  if (core.binned.has(entry.id) || !keptHere(core, space, entry)) return false
   return core.wanted(space.id).has(entry.id) || !core.hasDoc(entry.id)
 }
 export async function pullNow(core: Core, space: SpaceState, ids: ReadonlySet<string>): Promise<boolean> {
@@ -525,12 +525,10 @@ async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<number>
     const filing: Promise<void>[] = []
     for (const one of answer.docs) {
       const entry = space.entries.get(one.id)
-      if (!entry) continue
-      if (core.hasPending(one.id) || core.isHeld(one.id) || core.carried.has(one.id)) continue
-      if ('refused' in one) continue
+      if (!entry || 'refused' in one) continue
       const shape = shapeOf(entry.kind) ?? 'words'
       let doc = await core.doc(one.id)
-      if (doc !== (asked.get(one.id) ?? null) || !space.isLive(one.id)) continue
+      if (doc !== (asked.get(one.id) ?? null) || !pullable(core, space, entry)) continue
       if ('epoch' in one) {
         const again = anew.get(one.id) === one.epoch
         wanted.set(one.id, { docSeq: wanted.get(one.id)?.docSeq ?? 0, epoch: one.epoch })
