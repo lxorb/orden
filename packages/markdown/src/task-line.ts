@@ -32,24 +32,34 @@ export interface TaskFields {
   block?: string
   fields: Record<string, string>
 }
-export type FieldName =
-  | 'due'
-  | 'scheduled'
-  | 'start'
-  | 'created'
-  | 'completed'
-  | 'cancelledOn'
-  | 'priority'
-  | 'recurrence'
-  | 'onCompletion'
-  | 'id'
-  | 'dependsOn'
-  | 'time'
-  | 'duration'
-  | 'deadline'
-  | 'remind'
-  | 'assignee'
-  | 'block'
+interface FieldSort {
+  key: string
+  emoji?: string
+  also?: string
+  date?: true
+}
+const FIELDS = {
+  time: { key: 'time' },
+  duration: { key: 'duration' },
+  deadline: { key: 'deadline', date: true },
+  remind: { key: 'remind' },
+  assignee: { key: 'assignee' },
+  id: { key: 'id', emoji: '🆔' },
+  dependsOn: { key: 'dependsOn', emoji: '⛔' },
+  priority: { key: 'priority', emoji: '' },
+  recurrence: { key: 'repeat', emoji: '🔁' },
+  onCompletion: { key: 'onCompletion', emoji: '🏁' },
+  created: { key: 'created', emoji: '➕', date: true },
+  start: { key: 'start', emoji: '🛫', date: true },
+  scheduled: { key: 'scheduled', emoji: '⏳', also: '⌛', date: true },
+  due: { key: 'due', emoji: '📅', also: '📆🗓', date: true },
+  cancelledOn: { key: 'cancelled', emoji: '❌', date: true },
+  completed: { key: 'completion', emoji: '✅', date: true },
+  block: { key: 'block' },
+} as const satisfies Record<string, FieldSort>
+export type FieldName = keyof typeof FIELDS
+export const FIELD_ORDER = Object.keys(FIELDS) as FieldName[]
+export const sortOf = (field: FieldName): FieldSort => FIELDS[field]
 type FieldForm = 'emoji' | 'bracket' | 'paren' | 'tag' | 'caret'
 export interface FieldToken {
   field: FieldName | 'tag' | 'word' | 'other'
@@ -91,88 +101,20 @@ export const WORD_BY_PRIORITY = Object.fromEntries(PRIORITY_MARKS.map(([at, , wo
   Priority,
   string
 >
-export const EMOJI_BY_DATE: Partial<Record<FieldName, string>> = {
-  completed: '✅',
-  cancelledOn: '❌',
-  due: '📅',
-  scheduled: '⏳',
-  start: '🛫',
-  created: '➕',
-}
-const DATE_BY_EMOJI = new Map<string, FieldName>([
-  ['✅', 'completed'],
-  ['❌', 'cancelledOn'],
-  ['📅', 'due'],
-  ['📆', 'due'],
-  ['🗓', 'due'],
-  ['⏳', 'scheduled'],
-  ['⌛', 'scheduled'],
-  ['🛫', 'start'],
-  ['➕', 'created'],
-])
-export const RECURRENCE_EMOJI = '🔁'
-export const ON_COMPLETION_EMOJI = '🏁'
-export const ID_EMOJI = '🆔'
-export const DEPENDS_EMOJI = '⛔'
-const FIELD_BY_KEY: ReadonlyMap<string, FieldName> = new Map(
-  Object.entries({
-    due: 'due',
-    scheduled: 'scheduled',
-    start: 'start',
-    created: 'created',
-    completion: 'completed',
-    cancelled: 'cancelledOn',
-    priority: 'priority',
-    repeat: 'recurrence',
-    oncompletion: 'onCompletion',
-    id: 'id',
-    dependson: 'dependsOn',
-    time: 'time',
-    duration: 'duration',
-    deadline: 'deadline',
-    remind: 'remind',
-    assignee: 'assignee',
-  } satisfies Record<string, FieldName>),
+const DATE_BY_EMOJI = new Map(
+  FIELD_ORDER.flatMap((field) => {
+    const { emoji = '', also = '', date } = sortOf(field)
+    return date ? Array.from(emoji + also, (one): [string, FieldName] => [one, field]) : []
+  }),
 )
-export const KEY_BY_FIELD: Record<FieldName, string> = {
-  due: 'due',
-  scheduled: 'scheduled',
-  start: 'start',
-  created: 'created',
-  completed: 'completion',
-  cancelledOn: 'cancelled',
-  priority: 'priority',
-  recurrence: 'repeat',
-  onCompletion: 'onCompletion',
-  id: 'id',
-  dependsOn: 'dependsOn',
-  time: 'time',
-  duration: 'duration',
-  deadline: 'deadline',
-  remind: 'remind',
-  assignee: 'assignee',
-  block: 'block',
-}
-export const ORDEN_FIELDS: readonly FieldName[] = ['time', 'duration', 'deadline', 'remind', 'assignee']
-export const TASKS_FIELDS: readonly FieldName[] = [
-  'id',
-  'dependsOn',
-  'priority',
-  'recurrence',
-  'onCompletion',
-  'created',
-  'start',
-  'scheduled',
-  'due',
-  'cancelledOn',
-  'completed',
-]
 const VARIANT = '️?'
+const PRIORITIES = [...PRIORITY_BY_EMOJI.keys()].join('|')
+const DATES = [...DATE_BY_EMOJI.keys()].join('|')
 const DATE = String.raw`(\d{4}-\d{2}-\d{2})`
 const AT_END = {
   block: /(?<=\s)\^([A-Za-z0-9-]+)$/u,
-  priority: new RegExp(`(🔺|⏫|🔼|🔽|⏬)${VARIANT}$`, 'u'),
-  date: new RegExp(`(✅|❌|📅|📆|🗓|⏳|⌛|🛫|➕)${VARIANT} *${DATE}$`, 'u'),
+  priority: new RegExp(`(${PRIORITIES})${VARIANT}$`, 'u'),
+  date: new RegExp(`(${DATES})${VARIANT} *${DATE}$`, 'u'),
   recurrence: new RegExp(`🔁${VARIANT} *([a-zA-Z0-9,!][a-zA-Z0-9, !]*)$`, 'u'),
   onCompletion: new RegExp(`🏁${VARIANT} *([a-zA-Z]+)$`, 'u'),
   tag: /(?<=^|\s)#[^ !@#$%^&*(),.?":{}|<>]+$/u,
@@ -227,6 +169,9 @@ const keyOf = (written: string): string =>
     .trim()
     .toLowerCase()
     .replace(/[\s_-]+/g, '')
+const FIELD_BY_KEY = new Map(
+  FIELD_ORDER.filter((field) => field !== 'block').map((field) => [keyOf(FIELDS[field].key), field]),
+)
 export const fieldOfKey = (key: string): FieldName | undefined => FIELD_BY_KEY.get(keyOf(key))
 const TIME = /^(\d{1,2}):(\d{2})(?::\d{2})?(?:\s+([A-Za-z_][\w+-]*(?:\/[\w+-]+)*))?$/
 export function readTime(value: string): { time: string; zone?: string } | null {
@@ -363,17 +308,10 @@ function setField(fields: TaskFields, field: FieldName, value: string): boolean 
     }
   }
 }
-const DATE_FIELDS: ReadonlySet<FieldToken['field']> = new Set([
-  'due',
-  'scheduled',
-  'start',
-  'created',
-  'completed',
-  'cancelledOn',
-  'deadline',
-])
 const heldLength = (field: FieldToken['field'], value: string): number =>
-  DATE_FIELDS.has(field) ? Math.min(10, value.length) : value.length
+  field !== 'tag' && field !== 'word' && field !== 'other' && sortOf(field).date
+    ? Math.min(10, value.length)
+    : value.length
 function trailingTokens(
   line: string,
   from: number,
@@ -422,20 +360,16 @@ function trailingTokens(
       const field = DATE_BY_EMOJI.get(found[1] ?? '') ?? 'due'
       read(field, found[2] ?? '')
       take(found, field, 'emoji', 2)
-    } else if ((found = AT_END.recurrence.exec(head))) {
-      read('recurrence', found[1] ?? '')
-      take(found, 'recurrence', 'emoji', 1)
-    } else if ((found = AT_END.onCompletion.exec(head))) {
-      read('onCompletion', found[1] ?? '')
-      take(found, 'onCompletion', 'emoji', 1)
+    } else if ((found = AT_END.recurrence.exec(head) ?? AT_END.onCompletion.exec(head))) {
+      const field = found[0].startsWith(FIELDS.recurrence.emoji) ? 'recurrence' : 'onCompletion'
+      read(field, found[1] ?? '')
+      take(found, field, 'emoji', 1)
     } else if ((found = AT_END.tag.exec(head)) && !inCode(codeSpans(head), found.index)) {
       take(found, tagsIn(found[0])[0]?.length === found[0].length - 1 ? 'tag' : 'word', 'tag', 0)
-    } else if ((found = AT_END.id.exec(head))) {
-      read('id', found[1] ?? '')
-      take(found, 'id', 'emoji', 1)
-    } else if ((found = AT_END.dependsOn.exec(head))) {
-      read('dependsOn', found[1] ?? '')
-      take(found, 'dependsOn', 'emoji', 1)
+    } else if ((found = AT_END.id.exec(head) ?? AT_END.dependsOn.exec(head))) {
+      const field = found[0].startsWith(FIELDS.id.emoji) ? 'id' : 'dependsOn'
+      read(field, found[1] ?? '')
+      take(found, field, 'emoji', 1)
     } else if ((found = fieldAtEnd(head))) {
       const form: FieldForm = found[0].startsWith('[') ? 'bracket' : 'paren'
       const key = found[1] ?? ''
@@ -523,7 +457,7 @@ export function parseTask(line: string): ParsedTask | null {
   }
 }
 export const readTask = (line: string): TaskFields | null => parseTask(line)?.fields ?? null
-const FIELD_EMOJI = /(🔺|⏫|🔼|🔽|⏬|✅|❌|📅|📆|🗓|⏳|⌛|🛫|➕|🔁|🏁|🆔|⛔)\uFE0F?/gu
+const FIELD_EMOJI = new RegExp(`(${PRIORITIES}|${DATES}|🔁|🏁|🆔|⛔)${VARIANT}`, 'gu')
 export function taskWords(words: string): string {
   let before = ''
   return codeAndWords(words)

@@ -1,22 +1,16 @@
 import { appliedEdits, type TextEdit } from './edits'
 import { codeSpans, inCode, tagAt } from './tags'
 import {
-  DEPENDS_EMOJI,
-  EMOJI_BY_DATE,
   EMOJI_BY_PRIORITY,
+  FIELD_ORDER,
   type FieldName,
   fieldOfKey,
   type FieldToken,
-  ID_EMOJI,
-  KEY_BY_FIELD,
-  ORDEN_FIELDS,
   NO_PRIORITY,
-  ON_COMPLETION_EMOJI,
   type ParsedTask,
   type Priority,
   parseTask,
-  RECURRENCE_EMOJI,
-  TASKS_FIELDS,
+  sortOf,
   tagsIn,
   type TaskFields,
   WORD_BY_PRIORITY,
@@ -25,29 +19,11 @@ import {
 } from './task-line'
 
 export type TaskChange = { [K in keyof TaskFields]?: TaskFields[K] | null }
-const RANK: Record<FieldToken['field'], number> = {
-  word: 0,
-  time: 10,
-  duration: 11,
-  deadline: 12,
-  remind: 13,
-  assignee: 14,
-  other: 19,
-  id: 30,
-  dependsOn: 31,
-  priority: 32,
-  recurrence: 33,
-  onCompletion: 34,
-  created: 35,
-  start: 36,
-  scheduled: 37,
-  due: 38,
-  cancelledOn: 39,
-  completed: 40,
-  block: 50,
-  tag: 20,
+const FIRST_OF_TASKS = FIELD_ORDER.indexOf('id')
+const rankOf = (field: FieldToken['field']): number => {
+  if (field === 'other') return FIRST_OF_TASKS - 0.5
+  return field === 'tag' ? FIRST_OF_TASKS - 0.4 : FIELD_ORDER.findIndex((one) => one === field)
 }
-const WRITTEN: readonly FieldName[] = [...ORDEN_FIELDS, ...TASKS_FIELDS, 'block']
 function valueText(field: FieldName, fields: Partial<TaskFields>, form: 'emoji' | 'bracket'): string | null {
   switch (field) {
     case 'priority': {
@@ -83,35 +59,13 @@ function valueText(field: FieldName, fields: Partial<TaskFields>, form: 'emoji' 
 }
 function fieldText(field: FieldName, value: string, form: 'emoji' | 'bracket'): string {
   if (field === 'block') return `^${value}`
-  if (form === 'bracket' || ORDEN_FIELDS.includes(field)) return `[${KEY_BY_FIELD[field]}:: ${value}]`
-  switch (field) {
-    case 'priority':
-      return value
-    case 'recurrence':
-      return `${RECURRENCE_EMOJI} ${value}`
-    case 'onCompletion':
-      return `${ON_COMPLETION_EMOJI} ${value}`
-    case 'id':
-      return `${ID_EMOJI} ${value}`
-    case 'dependsOn':
-      return `${DEPENDS_EMOJI} ${value}`
-    case 'due':
-    case 'scheduled':
-    case 'start':
-    case 'created':
-    case 'completed':
-    case 'cancelledOn':
-    case 'time':
-    case 'duration':
-    case 'deadline':
-    case 'remind':
-    case 'assignee':
-      return `${EMOJI_BY_DATE[field] ?? ''} ${value}`
-  }
+  const { key, emoji } = sortOf(field)
+  if (form === 'bracket' || emoji === undefined) return `[${key}:: ${value}]`
+  return `${emoji} ${value}`.trimStart()
 }
 function bracketStyle(parsed: ParsedTask): boolean {
   const tasks = parsed.tokens.filter(
-    ({ field }) => field !== 'tag' && field !== 'word' && field !== 'other' && TASKS_FIELDS.includes(field),
+    ({ field }) => field !== 'tag' && field !== 'word' && field !== 'other' && sortOf(field).emoji !== undefined,
   )
   return tasks.length > 0 && tasks.every((token) => token.form !== 'emoji')
 }
@@ -194,7 +148,7 @@ export function writeTask(line: string, asked: TaskChange): TextEdit[] {
     }
     taking.push(...spans)
     for (const tag of next.filter((one) => !fields.tags.includes(one))) {
-      arriving.push({ rank: RANK.tag, text: `#${tag}` })
+      arriving.push({ rank: rankOf('tag'), text: `#${tag}` })
     }
   }
   if (textChanges && change.tags != null) {
@@ -206,11 +160,11 @@ export function writeTask(line: string, asked: TaskChange): TextEdit[] {
     ])
     for (const tag of change.tags) {
       if (fields.tags.includes(tag) && !onLine.has(tag)) {
-        arriving.push({ rank: RANK.tag, text: `#${tag}` })
+        arriving.push({ rank: rankOf('tag'), text: `#${tag}` })
       }
     }
   }
-  for (const field of WRITTEN) {
+  for (const field of FIELD_ORDER) {
     const touched = field in change || (field === 'time' && 'zone' in change)
     if (!touched) continue
     const after: Partial<TaskFields> = { ...fields }
@@ -243,7 +197,7 @@ export function writeTask(line: string, asked: TaskChange): TextEdit[] {
           : { from: token.valueFrom, to: token.valueTo, insert: value },
       )
     } else if (value !== null) {
-      arriving.push({ rank: RANK[field], text: fieldText(field, value, form) })
+      arriving.push({ rank: rankOf(field), text: fieldText(field, value, form) })
     }
   }
   edits.push(...unknownFieldEdits(parsed, change, gone, arriving, taking))
@@ -268,7 +222,7 @@ function unknownFieldEdits(
     const key = token.key.trim()
     if (gone.has(token)) {
       const value = own(next, key)
-      if (value !== undefined) arriving.push({ rank: RANK.other, text: `[${key}:: ${value}]` })
+      if (value !== undefined) arriving.push({ rank: rankOf('other'), text: `[${key}:: ${value}]` })
       continue
     }
     if (!Object.hasOwn(next, key)) {
@@ -279,7 +233,7 @@ function unknownFieldEdits(
     }
   }
   for (const [key, value] of Object.entries(next)) {
-    if (!Object.hasOwn(before, key)) arriving.push({ rank: RANK.other, text: `[${key}:: ${value}]` })
+    if (!Object.hasOwn(before, key)) arriving.push({ rank: rankOf('other'), text: `[${key}:: ${value}]` })
   }
   return edits
 }
@@ -299,7 +253,7 @@ function arrivals(line: string, parsed: ParsedTask, gone: Set<FieldToken>, arriv
   const before = new Map<number, Arrival[]>()
   const after: Arrival[] = []
   for (const arrival of arriving) {
-    const next = staying.find((token) => RANK[token.field] > arrival.rank)
+    const next = staying.find((token) => rankOf(token.field) > arrival.rank)
     if (next) {
       const gathered = before.get(next.from)
       if (gathered) gathered.push(arrival)
@@ -345,14 +299,14 @@ function withoutOrphans(fields: TaskFields, change: TaskChange): TaskChange {
 export const changedTask = (line: string, change: TaskChange): string => appliedEdits(line, writeTask(line, change))
 export function taskLine(fields: TaskFields, prefix = '- '): string {
   const parts = [fields.text]
-  for (const field of ORDEN_FIELDS) {
+  for (const field of FIELD_ORDER.slice(0, FIRST_OF_TASKS)) {
     const value = valueText(field, fields, 'bracket')
     if (value !== null) parts.push(fieldText(field, value, 'bracket'))
   }
   for (const [key, value] of Object.entries(fields.fields)) parts.push(`[${key}:: ${value}]`)
   const inText = new Set(tagsWritten(fields.text))
   for (const tag of fields.tags) if (!inText.has(tag)) parts.push(`#${tag}`)
-  for (const field of [...TASKS_FIELDS, 'block'] as const) {
+  for (const field of FIELD_ORDER.slice(FIRST_OF_TASKS)) {
     const value = valueText(field, fields, 'emoji')
     if (value !== null) parts.push(fieldText(field, value, 'emoji'))
   }

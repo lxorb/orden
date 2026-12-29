@@ -155,7 +155,6 @@ const ONLY_IN: Law[] = [
       'packages/bases/src/expr/globals.ts',
       'packages/bases/src/expr/runtime.ts',
       'packages/editor/src/fold-motion.ts',
-      'packages/markdown/src/task-edits.ts',
       'packages/markdown/src/task-line.ts',
     ],
   },
