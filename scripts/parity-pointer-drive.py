@@ -50,7 +50,7 @@ body{height:7000px;background:linear-gradient(#f2f2f2 0 100vh,transparent 100vh)
 const now = () => performance.timeOrigin + performance.now()
 const st = { path: location.pathname, moves: 0, last: 0, hotMoves: 0, hot: false, entered: null, drops: [], wheels: 0, ctrl: 0, presses: 0, rects: {} }
 let track = []
-const rect = (one) => { const r = one.getBoundingClientRect(); return [r.x, r.y, r.width, r.height] }
+const rect = (one) => { const r = one.getClientRects()[0]; return [r.x, r.y, r.width, r.height] }
 addEventListener('pointermove', (e) => {
   st.moves++
   st.last = now()
@@ -499,7 +499,7 @@ return true
 """
 GEOMETRY = """
 const S = @S@, O = @O@, W = @W@, T = @T@
-const r = (one) => { if (!one) return null; const b = one.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? { x: b.x, y: b.y, width: b.width, height: b.height } : null }
+const r = (one) => { const b = one && one.getClientRects()[0]; return b && b.width > 0 && b.height > 0 ? { x: b.x, y: b.y, width: b.width, height: b.height } : null }
 const pane = document.querySelector('[data-pane="' + S + '"]')
 const card = pane ? pane.querySelector('.card') : null
 const words = (needle) => {
