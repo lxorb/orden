@@ -89,7 +89,7 @@ test('the system’s answer is read, and anything else is nothing', () => {
   expect(readSystemInput(null)).toBeNull()
   expect(readSystemInput({ idleMs: '5', front: true })).toBeNull()
 })
-test('what a person does in one window is told to the others, at most once a second', async () => {
+test('what a person does in one window is told to the others, at most once a second, and heard from them', async () => {
   const window = new EventTarget()
   vi.stubGlobal('window', window)
   const other = new Windows(() => new BroadcastChannel('orden:windows'))
@@ -100,5 +100,7 @@ test('what a person does in one window is told to the others, at most once a sec
   for (let at = 0; at < 20; at += 1) window.dispatchEvent(new Event('keydown'))
   await vi.waitFor(() => expect(told).toBe(1))
   expect(here).toHaveBeenCalledTimes(1)
+  other.ring('input')
+  await vi.waitFor(() => expect(here).toHaveBeenCalledTimes(2))
   stop()
 })
