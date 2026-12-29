@@ -216,10 +216,9 @@ export function described(core: Core, space: SpaceState, patches: ReadonlyMap<st
   for (const [id, meta] of patches) queue(core, space, { t: 'meta', id, meta })
   if (patches.size) space.reorders += 1
 }
-export function dropUnmade(core: Core, space: SpaceState, ids: Iterable<string>): void {
-  for (const id of ids) {
-    const entry = space.entries.get(id)
-    if (entry?.seq !== null || entry.local_path || entry.deleted) continue
+export function dropUnmade(core: Core, space: SpaceState): void {
+  for (const { id, seq, local_path, deleted } of [...space.entries.values()]) {
+    if (seq !== null || local_path || deleted) continue
     if ([...space.gone.values()].some((went) => went.paths.has(id))) continue
     const merges = ({ record }: Outboxed) =>
       record.t === 'merge' && (record.merge.mine === id || record.merge.into === id)
@@ -288,7 +287,6 @@ export function removed(core: Core, space: SpaceState, path: string, by: 'person
   }
   untied(core, space, pruned)
   deleted(core, space, entry.id, Math.min(heard, read), by, heard)
-  dropUnmade(core, space, pruned)
 }
 function untied(core: Core, space: SpaceState, ids: Iterable<string>): void {
   for (const id of ids) {

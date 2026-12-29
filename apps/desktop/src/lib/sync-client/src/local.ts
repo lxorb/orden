@@ -2,7 +2,7 @@ import { applyOp, type Op } from '@orden/sync-core'
 import { holderOf } from '@orden/markdown/pages'
 import { isRoot, judgeRoot, sayRoot } from '../../platform/src/api'
 import { Core } from './core'
-import { freshId, kindOfName, made, type Ready } from './create'
+import { dropUnmade, freshId, kindOfName, made, type Ready } from './create'
 import { holdsDocument, unixLines } from './kinds'
 import { madeAnew, readiedAnew, refused, settleDisk, type Passed, unfiled, unpassed } from './pass'
 import type { SpaceState } from './places'
@@ -75,6 +75,7 @@ async function passing(turn: Turn, passed: Passed): Promise<void> {
   await settleDisk(core, space)
   if (await space.disk.here()) await unfiled(core, space)
   await turn.commit()
+  dropUnmade(core, space)
   passed.pushed = await confirmed(core, space)
   turn.goesOn()
   passed.finished = true

@@ -90,6 +90,7 @@ async function passing(turn: Turn, passed: Passed): Promise<void> {
   passed.pushed = await pushDocs(turn)
   restUnanswered(core, space, passed)
   await owedFolded(core, space, false)
+  dropUnmade(core, space)
   await core.commit()
   if (unsettled) throw unsettled.error
   passed.finished = !passed.unanswered.size
@@ -132,12 +133,6 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
       if (op) space.reword(one, withBase({ t: 'op', op }, base))
     }
     space.unqueue(waiting.flatMap(({ one, op }) => (folded.has(op.op) ? [] : [one])))
-    const left = new Set([...folded.values()].map((op) => op.id))
-    dropUnmade(
-      core,
-      space,
-      waiting.flatMap(({ op }) => (madeBy(op) && !left.has(op.id) ? [op.id] : [])),
-    )
     const next = nextOps(space, making)
     const bases = new Map<string, { base?: string; hash?: string }>()
     for (const { op } of next) {

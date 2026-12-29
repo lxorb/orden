@@ -108,6 +108,40 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     expect([...here.disk.files.keys()].filter((path) => path.endsWith('.md'))).toHaveLength(2)
     expect(here.engine.core.binned.size).toBe(0)
   })
+  test.each(['mk77z', 'mk88z'])(
+    'a note joined with one of its name from elsewhere leaves its words %s and nothing else when its folder is deleted and restored meanwhile (lxorb/orden-issues#3203)',
+    async (words) => {
+      const { account, network, here, there } = await two()
+      await here.disk.mkdir(full(here, 'Work'))
+      await here.engine.created(full(here, 'Work'), true)
+      await passes(here, there)
+      for (const [one, text] of [
+        [there, 'mk77z\n'],
+        [here, `${words}\n`],
+      ] as const) {
+        await one.disk.typed(full(one, 'Work/New.md'), text)
+        await one.engine.created(full(one, 'Work/New.md'), false, text)
+      }
+      await passes(there)
+      const asks = here.world.account.ask.bind(here.world.account)
+      vi.spyOn(here.world.account, 'ask').mockImplementationOnce(async (...what) => {
+        await bin(here, 'Work')
+        return await asks(...what)
+      })
+      network.pull = false
+      await here.engine.pass('sim')
+      expect(await here.disk.exists(full(here, 'Work/New.md'))).toBe(false)
+      network.pull = true
+      await here.disk.typed(full(here, 'Work/New.md'), `${words}\n`)
+      await here.engine.pass('sim')
+      expect(await here.engine.restored(full(here, 'Work'), 'Work')).toBe(true)
+      await passes(here, there)
+      const { entries, texts } = await account.view()
+      for (const one of ['mk77z', words]) expect(Object.values(texts).join()).toContain(one)
+      expect([...here.space().entries.keys()].sort()).toEqual(entries.map((one) => one.id).sort())
+      expect(here.engine.core.binned.size).toBe(0)
+    },
+  )
   test('a note put back and deleted again before anything is read stays deleted (lxorb/orden-issues#2573)', async () => {
     const { account, here, there } = await two()
     await write(there, 'Plan.md', 'mk88z from there')
