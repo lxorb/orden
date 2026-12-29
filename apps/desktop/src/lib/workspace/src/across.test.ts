@@ -577,7 +577,7 @@ test('a window that starts reads the lists again that another window may have ch
   const starts = () => {
     const read: string[] = []
     const lists = { loadTree: async () => void read.push('tree'), loadSpaces: async () => void read.push('spaces') }
-    new Across({ documents: [], follow: () => undefined, ...lists } as never, new Windows(end))
+    new Across({ documents: [], follow: () => undefined, ...lists } as never, new Windows(end, () => undefined))
     return read
   }
   starts()

@@ -1,5 +1,5 @@
 import { underWay } from '../../parting/src/api'
-import { freed, inTurn, lockManager, locksHere, TURN_HUNG_AFTER, type Turn } from './locks'
+import { inTurn, lockManager, locksHere, TURN_HUNG_AFTER, type Turn } from './locks'
 import { log } from './log'
 import { pathKey } from './space-paths'
 import { oneAtATime, whenReached } from './timing'
@@ -39,6 +39,7 @@ export class Windows {
   private readonly here = new Set<string>()
   private line: Line | null = null
   private opened = false
+  private early: Said[] | null = []
   constructor(
     private readonly open: () => Line | null,
     private readonly locks: () => LockManager | undefined = lockManager,
@@ -137,42 +138,39 @@ export class Windows {
     return () => listeners.delete(listener)
   }
   closed(listener: () => void): () => void {
-    return this.hear('bye', ({ from }) => void freed(alive(String(from))).then(listener, listener))
+    return this.hear('bye', ({ from }) => void this.gone(String(from)).then(listener, listener))
   }
   private post(message: Said): void {
     try {
-      this.opening()?.postMessage({ ...message, from: this.me })
+      const line = this.opening()
+      if (line && this.early) this.early.push(message)
+      else line?.postMessage({ ...message, from: this.me })
     } catch {
       // A channel gone with the page says nothing, and a window alone has nobody to tell.
     }
   }
   private living(): void {
-    try {
-      this.locks()
-        ?.request(alive(this.me), () => new Promise<never>(() => undefined))
-        .catch(() => undefined)
-    } catch {
-      return
+    const speak = () => {
+      const early = this.early ?? []
+      this.early = null
+      for (const one of early) this.post(one)
     }
+    const held = () => {
+      speak()
+      return new Promise<never>(() => undefined)
+    }
+    const locks = this.locks()
+    if (locks) void (async () => locks.request(alive(this.me), held))().catch(speak)
+    else speak()
+  }
+  private async gone(peer: string): Promise<boolean> {
+    const locks = await locksHere(this.locks())
+    await locks?.request(alive(peer), { mode: 'shared' }, () => undefined)
+    return !!locks
   }
   private async watch(peer: string): Promise<void> {
-    const locks = await locksHere(this.locks())
-    if (!locks) return
-    const name = alive(peer)
-    for (;;) {
-      if (!this.here.has(peer)) return
-      let still: boolean
-      try {
-        still = await locks.request(name, async () => {
-          const { pending = [] } = await locks.query()
-          return pending.some((one) => one.name === name)
-        })
-      } catch {
-        return
-      }
-      if (!still) break
-    }
-    if (this.here.has(peer)) this.heard({ kind: 'bye', from: peer })
+    const gone = await this.gone(peer).catch(() => false)
+    if (gone && this.here.has(peer)) this.heard({ kind: 'bye', from: peer })
   }
   private heard(data: unknown): void {
     if (typeof data !== 'object' || data === null) return
@@ -180,7 +178,7 @@ export class Windows {
     if (typeof said.kind !== 'string' || typeof said.from !== 'string') return
     if (said.from === this.me) return
     if (said.kind === 'bye') {
-      this.here.delete(said.from)
+      if (!this.here.delete(said.from)) return
       this.lookAgain()
     } else if (!this.here.has(said.from)) {
       this.here.add(said.from)

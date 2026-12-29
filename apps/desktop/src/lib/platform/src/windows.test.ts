@@ -10,11 +10,13 @@ interface Asking {
 class Locks {
   private readonly held = new Map<string, number>()
   private readonly waiting: Asking[] = []
+  asked = 0
   as(client: number): LockManager {
     const request = (name: string, ...rest: unknown[]) => {
       const run = rest.at(-1) as (lock: { name: string } | null) => unknown
       const options = (rest.length > 1 ? rest[0] : {}) as LockOptions
       if (options.ifAvailable && this.held.has(name)) return Promise.resolve(run(null))
+      if (++this.asked > 100) return Promise.reject(new Error('asked without end'))
       return new Promise((resolve, reject) => {
         this.waiting.push({
           name,
@@ -33,12 +35,7 @@ class Locks {
         this.next()
       })
     }
-    const query = () =>
-      Promise.resolve({
-        held: [...this.held.keys()].map((name) => ({ name })),
-        pending: this.waiting.map(({ name }) => ({ name })),
-      })
-    return { request, query } as LockManager
+    return { request } as LockManager
   }
   gone(client: number) {
     for (const [name, holder] of [...this.held]) if (holder === client) this.held.delete(name)
@@ -95,6 +92,44 @@ test('a window that dies without a word is let go, as if it had said goodbye', a
   await vi.waitFor(() => expect(staying.alone).toBe(true))
   expect(byes.map((said) => said.from)).toEqual([dying.me])
 })
+test.each([2, 3, 4])(
+  'a window that dies without a word is let go once by each of %i others, each asking for its lock once (lxorb/orden-issues#3321)',
+  async (left) => {
+    const locks = new Locks()
+    const { line, cut } = hub()
+    const last = line()
+    const dying = new Windows(
+      () => last,
+      () => locks.as(0),
+    )
+    const told: unknown[] = []
+    const others = Array.from({ length: left }, (_, at) => new Windows(line, () => locks.as(at + 1)))
+    for (const one of others) one.hear('bye', ({ from }) => told.push(from))
+    expect(dying.alone).toBe(true)
+    await settled()
+    const { asked } = locks
+    cut(last)
+    locks.gone(0)
+    await settled()
+    expect(told).toEqual(others.map(() => dying.me))
+    expect(locks.asked).toBe(asked)
+  },
+)
+test('a window is closed when its lock is free, not when it says goodbye', async () => {
+  const locks = new Locks()
+  const { line } = hub()
+  const leaving = new Windows(line, () => locks.as(1))
+  const staying = new Windows(line, () => locks.as(2))
+  const closed = vi.fn()
+  staying.closed(closed)
+  leaving.say('bye')
+  await settled()
+  expect(closed).not.toHaveBeenCalled()
+  locks.gone(1)
+  leaving.say('bye')
+  await settled()
+  expect(closed).toHaveBeenCalledOnce()
+})
 test('a window still there is kept, however long it says nothing', async () => {
   const locks = new Locks()
   const { line } = hub()
@@ -119,29 +154,17 @@ test('a window back from the page cache says hello again to those that let it go
   await settled()
   expect(other.alone).toBe(false)
 })
-test('an engine whose locks cannot be asked who waits keeps its windows and throws nothing', async () => {
+test('a window whose lock comes late is not taken for one that is gone', async () => {
   const locks = new Locks()
   const { line } = hub()
-  const without = (client: number) => {
-    const manager: Partial<LockManager> = locks.as(client)
-    delete manager.query
-    return manager as LockManager
-  }
-  const thrown: unknown[] = []
-  const heard = (event: PromiseRejectionEvent) => thrown.push(event.reason)
-  window.addEventListener('unhandledrejection', heard)
-  process.on('unhandledRejection', heard)
-  try {
-    const one = new Windows(line, () => without(1))
-    const other = new Windows(line, () => without(2))
-    expect(one.alone && other.alone).toBe(true)
-    await settled()
-    await settled()
-    expect(one.alone).toBe(false)
-    expect(other.alone).toBe(false)
-    expect(thrown).toEqual([])
-  } finally {
-    window.removeEventListener('unhandledrejection', heard)
-    process.off('unhandledRejection', heard)
-  }
+  const late = { request: (...asked: [never, never]) => settled().then(() => locks.as(1).request(...asked)) }
+  const staying = new Windows(line, () => locks.as(2))
+  const byes = vi.fn()
+  staying.hear('bye', byes)
+  const coming = new Windows(line, () => late as unknown as LockManager)
+  coming.say('hello')
+  await vi.waitFor(() => expect(staying.alone).toBe(false))
+  await settled()
+  expect(byes).not.toHaveBeenCalled()
+  expect(staying.alone || coming.alone).toBe(false)
 })

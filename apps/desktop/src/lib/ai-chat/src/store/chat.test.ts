@@ -1357,6 +1357,7 @@ describe('where a chat stands', () => {
     const over = await Promise.all([lockedByB(`orden-ai-answer:${id}`), lockedByB('orden:window:window-b')])
     const chat = await opened()
     await waitFor(() => expect(chat.states.get(id)).toBe('running'))
+    fromWindowB('hello', {})
     await settled()
     vi.useFakeTimers()
     fromWindowB('bye', {})
