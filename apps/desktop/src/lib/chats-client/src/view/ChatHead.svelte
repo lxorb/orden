@@ -110,10 +110,8 @@
     {@attach host().keyTip('Members', 'chat.members')}
     onclick={onmembers}
   >
-    <span class="faces" aria-hidden="true">
-      {#each members.slice(0, 3) as one (one.who)}
-        <span class="face"><Avatar face={page.faceOf(one.who)} size={20} /></span>
-      {/each}
+    <span class="faces orden-faces" aria-hidden="true">
+      {#each members.slice(0, 3) as one (one.who)}<Avatar face={page.faceOf(one.who)} size={20} />{/each}
     </span>
     <span class="count">{localNumber(page.view.members.length)}</span>
   </button>
@@ -250,15 +248,7 @@
     }
   }
   .faces {
-    display: inline-flex;
-  }
-  .face {
-    display: inline-flex;
-    border-radius: 50%;
-    box-shadow: 0 0 0 1.5px var(--bg);
-  }
-  .face + .face {
-    margin-inline-start: -6px;
+    --avatar-ring: var(--bg);
   }
   .list {
     overflow-y: auto;

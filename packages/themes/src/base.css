@@ -104,6 +104,16 @@ body {
   font-size: var(--text-xs);
   font-weight: var(--weight-strong);
 }
+.orden-faces {
+  flex: none;
+  display: inline-flex;
+}
+.orden-faces > * {
+  box-shadow: 0 0 0 1.5px var(--avatar-ring, transparent);
+}
+.orden-faces > :not(:first-child) {
+  margin-inline-start: -6px;
+}
 .orden-plain-list {
   margin: 0;
   padding: 0;

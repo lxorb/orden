@@ -549,6 +549,9 @@
     background var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-spring);
 }
+.orden-checkbox.is-round {
+  border-radius: 50%;
+}
 .orden-task-box {
   padding-inline-end: 0.3em;
   margin-inline-end: 0.3em;

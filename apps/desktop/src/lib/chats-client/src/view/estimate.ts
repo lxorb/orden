@@ -28,7 +28,7 @@ function messageHeight(message: Message, head: boolean, width: number): number {
   }
   height += heard.length * 48 + other.length * 52
   if (message.preview) height += message.preview.picture ? 96 : 64
-  if (message.poll) height += 48 + message.poll.answers.length * 38
+  if (message.poll) height += 108 + message.poll.answers.length * 54
   if (Object.keys(message.reactions).length) height += 30
   if (message.replies) height += 28
   return height

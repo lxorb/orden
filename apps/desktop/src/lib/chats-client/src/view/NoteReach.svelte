@@ -25,10 +25,8 @@
 
 {#if reach?.missing.length}
   <div class="reach" transition:fade={{ duration: dur(120) }}>
-    <span class="faces" use:tip={() => names}>
-      {#each reach.missing.slice(0, FACES) as one (one.who)}
-        <span class="face"><Avatar face={page.faceOf(one.who)} size={20} /></span>
-      {/each}
+    <span class="orden-faces" use:tip={() => names}>
+      {#each reach.missing.slice(0, FACES) as one (one.who)}<Avatar face={page.faceOf(one.who)} size={20} />{/each}
     </span>
     {#if reach.share}
       <button type="button" class="orden-button is-quiet" disabled={sharing} onclick={share}>Share</button>
@@ -44,16 +42,6 @@
     margin-bottom: var(--space-1);
     padding: 0 0 0 var(--space-3);
     border-inline-start: 2px solid var(--line-strong);
-  }
-  .faces {
-    display: flex;
-  }
-  .face + .face {
-    margin-inline-start: -6px;
-  }
-  .face {
-    display: flex;
-    border-radius: 50%;
-    box-shadow: 0 0 0 2px var(--surface);
+    --avatar-ring: var(--surface);
   }
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { FEWEST_ANSWERS, LONGEST_ANSWER, LONGEST_QUESTION, MOST_ANSWERS } from '@orden/chats/limits'
-  import { Segmented, Sheet } from '../../../ui-controls/src/api'
+  import { Select, Setting, Sheet, SwitchSetting } from '../../../ui-controls/src/api'
+  import { Cross } from '../../../ui-kit/src/api'
   import { pollKeyOf } from '../shapes'
   import type { ChatPage } from './chat.svelte'
   import { stretch } from './when'
@@ -14,12 +15,12 @@
   const { page }: { page: ChatPage } = $props()
   const HOUR = 60 * 60 * 1000
   const ENDS = [
-    { label: stretch(1, 'hour'), value: HOUR },
-    { label: stretch(1, 'day'), value: 24 * HOUR },
-    { label: stretch(3, 'day'), value: 72 * HOUR },
-    { label: stretch(1, 'week'), value: 7 * 24 * HOUR },
-    { label: 'Never', value: null },
-  ] as const
+    { label: stretch(1, 'hour'), value: String(HOUR) },
+    { label: stretch(1, 'day'), value: String(24 * HOUR) },
+    { label: stretch(3, 'day'), value: String(72 * HOUR) },
+    { label: stretch(1, 'week'), value: String(7 * 24 * HOUR) },
+    { label: 'Never', value: 'never' },
+  ]
   const NEW: Written = { question: '', answers: ['', ''], several: false, ends: 24 * HOUR }
   const UNWRITTEN = JSON.stringify(NEW)
   const from = $derived(pollKeyOf(page.id))
@@ -29,9 +30,9 @@
   function write(change: Partial<Written>) {
     page.drafts.keep(from, JSON.stringify({ question, answers, several, ends, ...change }), UNWRITTEN)
   }
-  function typed(index: number, value: string) {
-    const next = answers.map((one, at) => (at === index ? value : one))
-    write({ answers: next.at(-1)?.trim() && next.length < MOST_ANSWERS ? [...next, ''] : next })
+  function answered(next: string[]) {
+    const wanting = next.length < FEWEST_ANSWERS || (next.at(-1)?.trim() && next.length < MOST_ANSWERS)
+    write({ answers: wanting ? [...next, ''] : next })
   }
   function send() {
     if (!ready) return
@@ -44,33 +45,53 @@
 <Sheet source="chat" open title="Create poll" onclose={() => (page.polling = false)}>
   <div class="poll">
     <!-- svelte-ignore a11y_autofocus -->
-    <input
-      class="orden-field"
-      value={question}
-      maxlength={LONGEST_QUESTION}
-      placeholder="Question"
-      aria-label="Question"
-      oninput={(event) => write({ question: event.currentTarget.value })}
-      autofocus
-    />
-    {#each answers as answer, index (index)}
+    <div class="orden-field">
       <input
-        class="orden-field"
-        value={answer}
-        maxlength={LONGEST_ANSWER}
-        placeholder="Answer"
-        aria-label="Answer"
-        oninput={(event) => typed(index, event.currentTarget.value)}
-        onkeydown={(event) => {
-          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) send()
-        }}
+        value={question}
+        maxlength={LONGEST_QUESTION}
+        placeholder="Question"
+        aria-label="Question"
+        oninput={(event) => write({ question: event.currentTarget.value })}
+        autofocus
       />
-    {/each}
-    <button type="button" class="row" role="switch" aria-checked={several} onclick={() => write({ several: !several })}>
-      <span>Several answers</span>
-      <span class="orden-switch" class:on={several} aria-hidden="true"></span>
-    </button>
-    <Segmented label="Poll" options={ENDS} value={ends} onpick={(ends: Written['ends']) => write({ ends })} />
+    </div>
+    <div class="answers">
+      {#each answers as answer, index (index)}
+        <div class="orden-field">
+          <input
+            value={answer}
+            maxlength={LONGEST_ANSWER}
+            placeholder="Answer"
+            aria-label="Answer"
+            oninput={(event) => answered(answers.map((one, at) => (at === index ? event.currentTarget.value : one)))}
+            onkeydown={(event) => {
+              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) send()
+            }}
+          />
+          {#if answer}
+            <button
+              type="button"
+              class="remove orden-glyph"
+              title="Remove"
+              aria-label="Remove"
+              onclick={() => answered(answers.filter((_, at) => at !== index))}><Cross /></button
+            >
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <div class="settings">
+      <SwitchSetting label="Several answers" on={several} onchange={(several: boolean) => write({ several })} />
+      <Setting label="Ends">
+        <Select
+          plain
+          label="Ends"
+          value={ends === null ? 'never' : String(ends)}
+          options={ENDS}
+          onchange={(next: string) => write({ ends: next === 'never' ? null : Number(next) })}
+        />
+      </Setting>
+    </div>
     <button type="button" class="orden-button send" disabled={!ready} onclick={send}>Send</button>
   </div>
 </Sheet>
@@ -79,24 +100,36 @@
   .poll {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-4) var(--space-4);
+    gap: var(--space-3);
+    padding: 0 var(--space-2) var(--space-1);
   }
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  .answers {
+    display: grid;
     gap: var(--space-2);
-    margin-top: var(--space-1);
-    padding: var(--space-1) 0;
-    border: none;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    text-align: start;
+  }
+  .answers > * {
+    padding-inline-end: 0;
+    overflow: clip;
+  }
+  .remove {
+    margin-inline-end: -1px;
+  }
+  :global([data-touch]) .remove {
+    margin-inline-end: calc(-1px - var(--space-2));
+  }
+  .settings {
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+  }
+  .settings > :global(:not(:first-child)) {
+    border-block-start: 1px solid var(--line);
+  }
+  :global([data-touch]) .settings > :global(*) {
+    min-height: var(--touch-row);
+    font-size: var(--touch-text);
   }
   .send {
     align-self: flex-end;
-    margin-top: var(--space-2);
   }
 </style>

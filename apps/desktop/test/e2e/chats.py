@@ -176,7 +176,10 @@ def sent(browser: Any) -> None:
     emil.locator("button.send", has_text="Send").click()
     poll = ".chat-tab .message .poll"
     lucile.locator(f"{poll} .answer", has_text="Library").click()
+    lucile.locator(f"{poll} .is-mine input:checked").wait_for()
     emil.locator(f"{poll} .voted", has_text="1 voter").wait_for()
+    emil.locator(f"{poll} .answer", has_text="Mensa").click()
+    lucile.locator(f"{poll} .answer", has_text="Library").locator(".share", has_text="50%").wait_for()
     DRIVE.check(not lucile.locator(f"{poll} .end").count(), "somebody else is offered to end the poll")
     emil.locator(f"{poll} .end").click()
     lucile.locator(poll, has_text="Ended").wait_for()

@@ -1,65 +1,81 @@
 <script lang="ts">
   import type { Who } from '@orden/chats'
   import type { Shown } from '../shapes'
+  import { Avatar } from '../../../faces/src/api'
   import { localDate, localNumber } from '../../../platform/src/api'
   import type { ChatPage } from './chat.svelte'
-  import { Glyph } from '../../../chat-kit/src/api'
+  import { thisMinute } from './minute'
   import { tip } from './tips.svelte'
 
   const { message, page }: { message: Shown; page: ChatPage } = $props()
+  const FACES = 3
   const poll = $derived(message.poll)
-  const ended = $derived(poll?.ends !== undefined && poll.ends <= Date.now())
+  const ended = $derived(poll?.ends !== undefined && poll.ends <= thisMinute())
   const open = $derived(!ended && page.canPost)
   const closable = $derived(open && message.author === page.me && !message.sending)
-  const voters = $derived(Object.entries(poll?.votes ?? {}) as [Who, number[]][])
+  const votes = $derived(Object.entries(poll?.votes ?? {}) as [Who, number[]][])
   const mine = $derived(page.me ? (poll?.votes[page.me] ?? []) : [])
-  const counts = $derived((poll?.answers ?? []).map((_, index) => voters.filter(([, chose]) => chose.includes(index))))
-  const tally = $derived(counts.map((one) => one.length))
-  const most = $derived(tally.reduce((high, one) => Math.max(high, one), 1))
-  function choose(index: number) {
-    if (!poll || !open) return
-    const has = mine.includes(index)
-    const next = poll.several
-      ? has
-        ? mine.filter((one) => one !== index)
-        : [...mine, index].sort((a, b) => a - b)
-      : has
-        ? []
-        : [index]
-    page.vote(message, next)
+  const answers = $derived(
+    (poll?.answers ?? []).map((words, index) => {
+      const who = votes.filter(([, chose]) => chose.includes(index)).map(([one]) => one)
+      return { words, who, share: who.length / Math.max(1, votes.length), mine: mine.includes(index) }
+    }),
+  )
+  const checks = $derived(open || mine.length > 0)
+  const most = $derived(Math.max(...answers.map((one) => one.who.length)))
+  function choose(index: number, on: boolean) {
+    const others = poll?.several ? mine.filter((one) => one !== index) : []
+    page.vote(message, on ? [...others, index].sort((a, b) => a - b) : others)
   }
 </script>
 
 {#if poll}
-  <div class="poll">
-    <p class="question"><Glyph name="poll" /> {poll.question}</p>
-    {#each poll.answers as answer, index (index)}
-      {@const who = counts[index] ?? []}
-      <button
-        type="button"
-        class="answer orden-row"
-        class:is-on={mine.includes(index)}
-        disabled={!open}
-        aria-pressed={mine.includes(index)}
-        use:tip={() => who.map(([one]) => page.nameOf(one)).join(', ')}
-        onclick={() => choose(index)}
-      >
-        <span class="fill" style:width="{((tally[index] ?? 0) / most) * 100}%"></span>
-        <span class="words">{answer}</span>
-        <span class="count">{localNumber(tally[index] ?? 0)}</span>
-      </button>
-    {/each}
+  <div class="poll" role="group" aria-label={poll.question}>
+    <p class="question">{poll.question}</p>
+    <p class="about">{ended ? 'Final results' : poll.several ? 'Select one or more' : 'Select one'}</p>
+    <div class="answers" class:has-checks={checks}>
+      {#each answers as answer, index (index)}
+        <label
+          class="answer"
+          class:is-mine={answer.mine}
+          class:is-behind={ended && answer.who.length < most}
+          class:is-ahead={ended && answer.who.length > 0 && answer.who.length === most}
+          use:tip={() => answer.who.map((one) => page.nameOf(one)).join(', ')}
+        >
+          <span class="fill" style:width="{answer.share * 100}%"></span>
+          <span class="said">
+            <span class="words">{answer.words}</span>
+            <span class="orden-faces">
+              {#each answer.who.slice(0, FACES) as one (one)}<Avatar face={page.faceOf(one)} size={16} />{/each}
+            </span>
+          </span>
+          <span class="share">{localNumber(answer.share, { style: 'percent' })}</span>
+          {#if checks}
+            <input
+              type="checkbox"
+              class="check orden-checkbox"
+              class:is-round={!poll.several}
+              checked={answer.mine}
+              disabled={!open}
+              onchange={(event) => {
+                choose(index, event.currentTarget.checked)
+                event.currentTarget.checked = answer.mine
+              }}
+            />
+          {/if}
+        </label>
+      {/each}
+    </div>
     <div class="foot">
-      <span class="voted">{localNumber(voters.length)} {voters.length === 1 ? 'voter' : 'voters'}</span>
+      <span class="voted">{localNumber(votes.length)} {votes.length === 1 ? 'voter' : 'voters'}</span>
       {#if poll.ends !== undefined}
-        <span class="ends">
-          <Glyph name="clock" />
+        <span>
           {ended ? 'Ended' : 'Ends'}
           {localDate(poll.ends, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
         </span>
       {/if}
       {#if closable}
-        <button type="button" class="end orden-chip" onclick={() => page.vote(message, mine, { close: true })}
+        <button type="button" class="end orden-text" onclick={() => page.vote(message, mine, { close: true })}
           >End poll</button
         >
       {/if}
@@ -69,68 +85,122 @@
 
 <style>
   .poll {
-    width: min(380px, 100%);
+    width: min(420px, 100%);
     margin-top: var(--space-1);
-    padding: var(--space-3);
-    border: 1px solid var(--line);
+    padding: var(--space-4);
     border-radius: var(--radius-md);
     background: var(--surface-2);
   }
+  .question,
+  .about {
+    margin: 0;
+  }
   .question {
-    --glyph-size: 14px;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0 0 var(--space-2);
     color: var(--text-strong);
     font-weight: var(--weight-strong);
+    overflow-wrap: anywhere;
+  }
+  .about {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .answers {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+    margin-block: var(--space-3);
+    font-size: var(--text-row);
+  }
+  .answers.has-checks {
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
   .answer {
     position: relative;
-    margin-top: var(--space-1);
-    overflow: hidden;
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: center;
+    padding: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    overflow: clip;
+    transition: border-color var(--dur-fast) var(--ease-out);
+  }
+  .answer > :not(.fill) {
+    position: relative;
   }
   .fill {
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
-    background: var(--accent-soft);
+    background: var(--surface-3);
     transition: width var(--dur-slow) var(--ease-out);
+  }
+  .is-mine {
+    border-color: var(--accent);
+  }
+  .is-mine .fill {
+    background: var(--accent-soft);
+  }
+  .is-behind {
+    color: var(--muted-strong);
+  }
+  .is-ahead .words {
+    color: var(--text-strong);
+    font-weight: var(--weight-strong);
+  }
+  @media (hover: hover) {
+    .answer:not(.is-mine):has(:enabled):hover {
+      border-color: var(--line-strong);
+    }
+  }
+  .said {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .words {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .share {
+    color: var(--text-strong);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+  .check {
+    margin: 0;
+  }
+  .check:disabled {
+    opacity: 1;
+  }
+  .check:disabled:not(:checked) {
+    visibility: hidden;
   }
   @media (forced-colors: active) {
     .fill {
       border-block-end: 3px solid Highlight;
     }
-  }
-  .words,
-  .count {
-    position: relative;
-  }
-  .words {
-    flex: 1;
-    min-width: 0;
-  }
-  .count {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
+    .is-mine {
+      border-color: Highlight;
+    }
   }
   .foot {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: var(--space-1) var(--space-3);
-    margin-top: var(--space-2);
     color: var(--muted);
     font-size: var(--text-xs);
   }
-  .ends {
-    --glyph-size: 12px;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-  }
   .end {
-    margin-inline-start: auto;
+    margin-block: calc(-1 * var(--space-3)) calc(-1 * var(--space-4));
+    margin-inline: auto calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    color: var(--muted-strong);
+    font-weight: var(--weight-strong);
   }
 </style>
