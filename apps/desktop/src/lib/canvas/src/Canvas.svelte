@@ -296,11 +296,14 @@
     if (playing.has(id) === on) return
     playing = new Set(on ? [...playing, id] : [...playing].filter((one) => one !== id))
   }
-  const cards = $derived(nodes.filter((node) => playing.has(node.id) || overlaps(boxOf(node), inView)))
+  const stays = ({ id }: { id: string }) => id === store.editing || playing.has(id)
+  const cards = $derived(nodes.filter((node) => stays(node) || overlaps(boxOf(node), inView)))
   const far = $derived(cards.length > MOST_CARDS || (!placed && !store.framed && shown.nodes.length > MOST_CARDS))
-  const wanted = $derived(far ? cards.filter((node) => node.id === store.editing || playing.has(node.id)) : cards)
+  const wanted = $derived(far ? cards.filter(stays) : cards)
   let madeAround = $state.raw<ReadonlySet<string>>(new Set())
-  const waiting = $derived(wanted.filter((node) => !madeAround.has(node.id) && !overlaps(boxOf(node), onPage)))
+  const waiting = $derived(
+    wanted.filter((node) => !stays(node) && !madeAround.has(node.id) && !overlaps(boxOf(node), onPage)),
+  )
   const drawnCards = $derived.by(() => {
     if (waiting.length <= MADE_A_FRAME) return wanted
     const late = new Set(waiting)
