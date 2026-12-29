@@ -1,6 +1,7 @@
 import {
   modeEffects,
   type ModeSettings,
+  setCaretClock,
   setLineHeight,
   setMeasure,
   setModes,
@@ -30,6 +31,7 @@ import {
   isDesktop,
   platform,
   quietly,
+  every,
 } from '../../platform/src/api'
 import { opening } from '../../documents/src/api'
 
@@ -236,6 +238,7 @@ class Modes extends (Object as unknown as new () => Settings) {
   )
   constructor() {
     super()
+    setCaretClock(every)
     for (const name of NAMES) Object.defineProperty(this, name, { get: () => values.get(name) })
     onVimMode((view, mode) => {
       if (mode) this.vimModes.set(view, mode)

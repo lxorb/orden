@@ -1,5 +1,13 @@
 import type { Extension } from '@codemirror/state'
-import { drawSelection, EditorView, type LayerMarker, layer, RectangleMarker } from '@codemirror/view'
+import {
+  drawSelection,
+  EditorView,
+  type LayerMarker,
+  layer,
+  RectangleMarker,
+  ViewPlugin,
+  type ViewUpdate,
+} from '@codemirror/view'
 import { element } from '../element'
 import { type SelectionArea, selectionArea, type SelectionRect } from './shape'
 
@@ -44,7 +52,39 @@ const shapes = layer({
     return area ? [new Shape(area)] : []
   },
 })
+const BLINK = 600
+type Clock = (run: () => void, ms: number) => () => void
+let clock: Clock | null = null
+export function setCaretClock(next: Clock | null): void {
+  clock = next
+}
+const blinking = ViewPlugin.fromClass(
+  class {
+    private stop = (): void => undefined
+    constructor(private readonly view: EditorView) {
+      this.shown()
+    }
+    update(update: ViewUpdate) {
+      if (update.focusChanged || update.transactions.some((one) => one.selection)) this.shown()
+    }
+    destroy() {
+      this.stop()
+    }
+    private shown() {
+      this.stop()
+      let seen = false
+      const turn = () => {
+        seen = !seen
+        for (const carets of this.view.scrollDOM.querySelectorAll<HTMLElement>(':scope > .cm-cursorLayer'))
+          carets.style.visibility = seen ? '' : 'hidden'
+      }
+      turn()
+      if (this.view.hasFocus && clock) this.stop = clock(turn, BLINK)
+    }
+  },
+)
 const style = EditorView.baseTheme({
+  '.cm-content:focus': { caretAnimation: 'manual' },
   '.cm-orden-selection-block': {
     position: 'absolute',
     background: 'var(--selection)',
@@ -56,4 +96,4 @@ const style = EditorView.baseTheme({
   },
   '.cm-selectionBackground': { display: 'none' },
 })
-export const ordenSelection = (): Extension => [drawSelection(), shapes, style]
+export const ordenSelection = (): Extension => [drawSelection({ cursorBlinkRate: 0 }), blinking, shapes, style]

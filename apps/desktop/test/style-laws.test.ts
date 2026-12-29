@@ -78,6 +78,11 @@ const FORBIDDEN: { law: string; example: string; wrong: (rule: Rule) => boolean 
       ),
   },
   {
+    law: 'an endless animation does not go in steps: the engine draws every frame between two steps',
+    example: '<style>p { animation: blink 1s steps(1) infinite; }</style>',
+    wrong: ({ body }) => /animation[^;]*(?:steps\(|step-(?:start|end))/.test(body) && /\binfinite\b/.test(body),
+  },
+  {
     law: 'nothing opts out of the themed scrollbar',
     example: '<style>p { scrollbar-width: thin; }</style>',
     wrong: ({ body, sheet }) => svelte(sheet.name) && /scrollbar-width:\s*(?:thin|auto)/.test(body),
