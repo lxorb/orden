@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { BackButton, BackLayer, Cross, layer, scrollbar, viewport } from '../../ui-kit/src/api'
-  import { Facts, Select, trap } from '../../ui-controls/src/api'
+  import { Facts, SearchField, Select, trap } from '../../ui-controls/src/api'
   import { type Scheme, theme } from '../../theme/src/api'
   import {
     FRAME,
@@ -79,14 +79,12 @@
           <BackButton />
           <p class="title orden-one-line">{store.chosen.name}</p>
         {:else}
-          <input
-            class="orden-field is-filled"
-            bind:value={store.query}
+          <SearchField
+            value={store.query}
             placeholder="Search themes"
-            spellcheck="false"
-            autocapitalize="off"
             autocorrect="off"
             aria-label="Search themes"
+            onvalue={(typed: string) => (store.query = typed)}
           />
           <div class="sort">
             <Select

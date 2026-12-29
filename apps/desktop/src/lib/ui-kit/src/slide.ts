@@ -37,9 +37,10 @@ function placeSoon(measure: Measure) {
 function settledBox(node: HTMLElement, on: HTMLElement): [number, number, number, number] {
   const buttons = [...node.querySelectorAll<HTMLElement>(':scope > button')]
   const gap = parseFloat(getComputedStyle(node).columnGap) || 0
+  const named = !node.classList.contains('is-marks')
   const settled = (button: HTMLElement) => {
     const name = button.querySelector<HTMLElement>('.orden-segmented-name')
-    const grown = button === on ? (name?.firstElementChild?.scrollWidth ?? 0) : 0
+    const grown = named && button === on ? (name?.firstElementChild?.scrollWidth ?? 0) : 0
     return button.offsetWidth - (name?.offsetWidth ?? 0) + grown
   }
   let left = buttons[0]?.offsetLeft ?? 0

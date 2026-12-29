@@ -534,7 +534,7 @@
     min-height: var(--touch-row);
   }
   .body {
-    flex: 1;
+    flex: 1 0 auto;
     align-self: stretch;
     align-items: center;
     min-width: 0;
@@ -546,6 +546,7 @@
     cursor: default;
   }
   .long {
+    white-space: nowrap;
     color: var(--muted-strong);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
@@ -594,7 +595,7 @@
   .add-gap:focus-visible {
     color: var(--muted-strong);
   }
-  .phone .add-gap {
+  :global([data-touch]) .add-gap {
     height: var(--touch-target);
     color: var(--muted-strong);
   }
@@ -608,6 +609,7 @@
   }
   .add {
     justify-content: center;
+    padding: 0;
     width: 100%;
     border: 1px dashed var(--line-strong);
     background: none;

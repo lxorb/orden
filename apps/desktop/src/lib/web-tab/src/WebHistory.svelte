@@ -10,7 +10,7 @@
   import { Mascot } from '../../mascot/src/api'
   import { tabAsk, type TabAsk } from '../../workspace/src/api'
   import { frontTakes, menu } from '../../ui-kit/src/api'
-  import { writeField } from '../../ui-controls/src/api'
+  import { SearchField } from '../../ui-controls/src/api'
   import { LongList } from '../../windows/src/api'
   import { dayName, historyRows } from './history-list'
   import { shownHost } from '@orden/scan/web-address'
@@ -33,7 +33,7 @@
   const list = $derived({ all: kept.value, now: Date.now() })
   let typed = $state('')
   let box = $state<HTMLElement>()
-  let field = $state<HTMLInputElement>()
+  let field = $state<HTMLInputElement | null>(null)
   const rows = $derived(historyRows(list.all, typed))
   const long = new LongList({ items: () => rows, key: (row) => row.key, height: (row) => row || 28 })
   $effect(() => atTop(typed))
@@ -92,25 +92,19 @@
 
 <div class="history">
   <div class="top">
-    <input
-      class="orden-field is-filled"
-      type="search"
-      bind:this={field}
-      bind:value={typed}
+    <SearchField
+      {@attach (node: HTMLInputElement) => {
+        field = node
+        return () => (field = null)
+      }}
+      value={typed}
       placeholder="Search history"
       aria-label="Search history"
-      spellcheck="false"
-      autocapitalize="off"
-      autocomplete="off"
-      onkeydown={(event) => {
-        if (event.key === 'Escape' && typed) {
-          event.preventDefault()
-          event.stopPropagation()
-          writeField(event.currentTarget, '')
-        } else if (event.key === 'ArrowDown') {
-          event.preventDefault()
-          focusRow(1)
-        }
+      onvalue={(now: string) => (typed = now)}
+      onkeydown={(event: KeyboardEvent) => {
+        if (event.key !== 'ArrowDown') return
+        event.preventDefault()
+        focusRow(1)
       }}
     />
     <button class="orden-button is-quiet" onclick={onclear}>Delete browsing data</button>

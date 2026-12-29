@@ -454,10 +454,16 @@
 .orden-task-box > .orden-checkbox {
   margin: 0;
 }
-.orden-checkbox:enabled:hover {
-  cursor: pointer;
+@media (hover: hover) {
+  .orden-checkbox:enabled:hover {
+    cursor: pointer;
+    border-color: var(--accent);
+    transform: scale(1.12);
+  }
+}
+.orden-checkbox:enabled:active {
   border-color: var(--accent);
-  transform: scale(1.12);
+  transform: scale(0.94);
 }
 .orden-checkbox:checked {
   background: var(--accent);

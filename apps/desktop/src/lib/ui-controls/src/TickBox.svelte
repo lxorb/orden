@@ -2,7 +2,7 @@
   const { label, checked, onchange }: { label: string; checked: boolean; onchange: (on: boolean) => void } = $props()
 </script>
 
-<label class="tick">
+<label class="orden-reach tick">
   <input type="checkbox" class="orden-checkbox" {checked} onchange={(event) => onchange(event.currentTarget.checked)} />
   <span>{label}</span>
 </label>

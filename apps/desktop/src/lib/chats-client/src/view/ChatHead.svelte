@@ -113,7 +113,7 @@
     <span class="faces orden-faces" aria-hidden="true">
       {#each members.slice(0, 3) as one (one.who)}<Avatar face={page.faceOf(one.who)} size={20} />{/each}
     </span>
-    <span class="count">{localNumber(page.view.members.length)}</span>
+    {#if page.view.members.length}<span class="count">{localNumber(page.view.members.length)}</span>{/if}
   </button>
   {#if tight}
     <button

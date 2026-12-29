@@ -300,7 +300,7 @@
         {#each [{ id: null, name: 'Plain', dark: null }, ...ACCENTS] as { id, name, dark } (id)}
           <button
             type="button"
-            class="orden-dot tint"
+            class="orden-dot orden-reach tint"
             class:plain={id === null}
             aria-label={name}
             aria-pressed={tint === id}
@@ -416,6 +416,7 @@
     gap: var(--space-and-half);
   }
   .tint {
+    --reach: 24px;
     width: 18px;
     height: 18px;
     flex: none;

@@ -82,6 +82,10 @@
 .orden-press:active:not(:disabled, [aria-disabled='true']) {
   --veil: var(--surface-press);
 }
+:is(.orden-row, .orden-over):has(> .orden-press.is-bare:active) {
+  --veil: var(--surface-press);
+  background-image: linear-gradient(var(--veil), var(--veil));
+}
 .orden-press.is-close:active:not(:disabled) {
   --veil: color-mix(in srgb, var(--danger) 82%, black);
 }

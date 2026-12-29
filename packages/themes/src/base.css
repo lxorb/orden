@@ -454,7 +454,7 @@ select option {
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
 }
-#write a {
+:is(#write, .orden-rendered) a {
   color: var(--accent);
   text-decoration: none;
   border-bottom: 1px solid var(--accent-line);
@@ -462,7 +462,7 @@ select option {
     border-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out);
 }
-#write a:hover {
+:is(#write, .orden-rendered) a:hover {
   color: var(--accent-hover);
   border-bottom-color: var(--accent);
 }
@@ -1520,6 +1520,9 @@ select option {
   background: var(--danger-soft);
   color: var(--danger);
 }
+.orden-row.is-warning:active:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 28%, transparent);
+}
 [data-touch] .orden-action {
   min-height: var(--touch-row);
   font-size: var(--touch-text);
@@ -1690,8 +1693,9 @@ textarea.orden-field {
 }
 .orden-field :is(input, textarea) {
   flex: 1;
+  width: 100%;
   min-width: 0;
-  min-height: var(--row-height);
+  min-height: calc(var(--row-height) - 2px);
   padding: 0;
   border: none;
   background: none;
@@ -1707,6 +1711,9 @@ textarea.orden-field {
     border-color: var(--line-strong);
   }
 }
+button.orden-field:active:not(:disabled) {
+  background: var(--surface-press);
+}
 .orden-field.is-value {
   min-height: var(--row-height);
   padding: var(--space-2) var(--space-3);
@@ -1718,21 +1725,6 @@ textarea.orden-field {
 .orden-field.is-value :is(input, textarea) {
   min-height: 0;
   line-height: inherit;
-}
-input.orden-field.is-filled {
-  flex: 1;
-  min-height: 0;
-  padding: 7px 11px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  font-size: var(--text-sm);
-  cursor: text;
-}
-input.orden-field.is-filled:not(:focus) {
-  border-color: transparent;
-}
-input.orden-field.is-filled::placeholder {
-  color: revert;
 }
 textarea.orden-field.is-value {
   resize: none;
@@ -2044,8 +2036,9 @@ select:focus-visible,
 .orden-segmented.is-tight button {
   padding-inline: var(--space-1);
 }
-.orden-segmented.is-marks .orden-segmented-name {
-  display: none;
+.orden-segmented.is-marks button .orden-segmented-name {
+  grid-template-columns: 0fr;
+  opacity: 0;
 }
 [data-touch] .orden-segmented button {
   min-height: var(--touch-target);

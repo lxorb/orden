@@ -56,7 +56,7 @@
     use:rowMenu={(event: MouseEvent) => rows.menu(event, todo)}
     use:longPress={(event) => rows.menu(event, todo)}
   >
-    <label class="box">
+    <label class="orden-reach box">
       <input
         class="tick orden-checkbox"
         type="checkbox"

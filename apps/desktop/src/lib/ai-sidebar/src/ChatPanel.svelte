@@ -303,12 +303,11 @@
     flex: 0 1 auto;
     gap: var(--space-half);
     min-width: 0;
-    padding: var(--space-half) var(--space-2);
+    padding: 0 var(--space-2);
     border-radius: var(--radius-sm);
     color: var(--text-strong);
     font-size: var(--text-row);
     text-align: start;
-    height: auto;
   }
   .title span {
     min-width: 0;
