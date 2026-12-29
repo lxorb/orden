@@ -203,6 +203,10 @@ function epochIn(header: string | null): number | undefined {
 function octets(body: Uint8Array): Response {
   return new Response(body, { headers: { 'content-type': 'application/octet-stream' } })
 }
+interface Kept {
+  seq: number
+  ack: Uint8Array
+}
 export class NoteRoom implements DurableObject {
   private state: RoomState
   private awareness: Awareness
@@ -494,7 +498,7 @@ export class NoteRoom implements DurableObject {
       if (update) Y.applyUpdateV2(this.state.doc, update, PUSHED)
     }
     held.lines = linesOf(file)
-    await this.keepDocument(held)
+    await this.acked(held, await this.documentKept(held))
     const { changes } = await toldAgain(this.env, row)
     if (!changes) return
     held.version = row.version + 1
@@ -691,6 +695,7 @@ export class NoteRoom implements DurableObject {
       noted(`room ${held.noteId}`, new Error('this room never held the file it would empty'), null)
       return false
     }
+    let words: Kept | undefined
     if (crossing || (await sha256(settled)) !== held.hash) {
       if (document && file.deleted) {
         const by = this.settling || null
@@ -711,6 +716,7 @@ export class NoteRoom implements DurableObject {
         held.saves = true
         await this.ctx.storage.put('note', held)
       }
+      if (document) words = await this.documentKept(held)
       const device = this.settlingDevice
       const saved = await saveNote(this.env, file, settled, this.settling, {
         ...(document ? { epoch: held.epoch ?? 0 } : {}),
@@ -728,12 +734,12 @@ export class NoteRoom implements DurableObject {
       held.version = saved.version
       held.hash = saved.hash
     } else if (!document) return file.hash === held.hash
-    if (document) await this.keepDocument(held)
+    if (document) await this.acked(held, words ?? (await this.documentKept(held)))
     else await this.ctx.storage.put('note', held)
     this.settling = ''
     return true
   }
-  private async keepDocument(held: Held): Promise<void> {
+  private async documentKept(held: Held): Promise<Kept> {
     await this.state.flushAll()
     const { doc, seq, changedAt } = this.state
     const ack = this.acking()
@@ -747,8 +753,11 @@ export class NoteRoom implements DurableObject {
           at: String(changedAt),
         },
       })
-      held.snapshot = seq
     }
+    return { seq, ack }
+  }
+  private async acked(held: Held, { seq, ack }: Kept): Promise<void> {
+    held.snapshot = seq
     await this.ctx.storage.put('note', held)
     this.send(ack, null, speaksV2)
     this.settlingDevice = undefined

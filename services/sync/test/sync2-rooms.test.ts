@@ -5,7 +5,7 @@ import { receive, syncStep1, syncStep2Of, syncUpdate, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
-import { call, revOf, signIn, type TestEnv, testEnv, rpc } from './harness'
+import { call, revOf, signIn, type TestEnv, testEnv, rpc, toolSays } from './harness'
 import { hubs } from './hub-fakes'
 import { join, say } from './room'
 import { framed, type Live, live } from './sync2'
@@ -224,6 +224,75 @@ describe('a room holding a note on sync v2', () => {
     expect((await call(env, `/v1/trash/notes/${id}/restore`, { method: 'POST', token })).status).toBe(200)
     expect(row(id).deleted).toBe(0)
     expect((await call(env, `/v1/notes/${id}`, { token })).json.content).toBe('one\nkept\n')
+  })
+})
+describe('a room between its document and the row that names it', () => {
+  async function typedThen(work: (id: string) => Promise<unknown>) {
+    const id = await made('Plan.md', 'one\n')
+    await prepare()
+    const device = new Device(id, 'one\n', 'laptop')
+    await device.push(device.type(4, 'two\n'))
+    const put = env.NOTES.put.bind(env.NOTES)
+    env.NOTES.put = (async (...sent: Parameters<typeof put>) => {
+      const kept = await put(...sent)
+      if (!sent[0].startsWith('crdt/')) return kept
+      env.NOTES.put = put
+      await work(id)
+      return kept
+    }) as typeof put
+    return { id, device }
+  }
+  const says = async (id: string) => (await call(env, `/v1/notes/${id}`, { token })).json.content
+  const counted = (id: string) =>
+    (env.db.prepare('select count(*) as n from note_versions where note_id = ?').get(id) as { n: number }).n
+  test.each(['alarm', 'next words'])('that dies there brings the row after it at its %s, once', async (wakes) => {
+    const { id, device } = await typedThen(() => Promise.reject(new Error('the room died')))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { room, state } = rooms.of(id)
+    const { version } = row(id)
+    const versions = counted(id)
+    state.takeAlarm()
+    await room.alarm()
+    await state.idle()
+    const mcp = await call(env, '/v1/mcp/token', { token, body: { readOnly: false } })
+    expect(await toolSays(env, mcp.json.token, 'read_note', { space: 'Rooms', path: 'Plan.md' })).not.toContain('two')
+    expect([await says(id), row(id).version]).toEqual(['one\n', version])
+    const all = rooms.all() as Map<string, { room: NoteRoom; state: typeof state }>
+    all.set(id, { state, room: new NoteRoom(state as unknown as DurableObjectState, env) })
+    if (wakes === 'next words') {
+      state.takeAlarm()
+      device.seq = 2
+      await device.push(device.type(8, 'three\n'))
+    }
+    await rooms.settle()
+    expect(await says(id)).toBe(wakes === 'alarm' ? 'one\ntwo\n' : 'one\ntwo\nthree\n')
+    expect([row(id).version, counted(id)]).toEqual([version + 1, versions + 1])
+    const merged = new Y.Doc()
+    Y.applyUpdateV2(merged, await snapshotOf(id))
+    expect(merged.getText(TEXT).toJSON()).toBe(await says(id))
+  })
+  test('that finds the note deleted keeps the words in it, and it comes back with them', async () => {
+    const phone = await signIn(env, 'rooms@example.com')
+    const { id } = await typedThen((one) => call(env, `/v1/notes/${one}`, { method: 'DELETE', token: phone }))
+    await rooms.settle()
+    if (row(id).deleted) await call(env, `/v1/trash/notes/${id}/restore`, { method: 'POST', token })
+    expect([row(id).deleted, await says(id)]).toEqual([0, 'one\ntwo\n'])
+  })
+  test('that finds another epoch carries the words into it, once', async () => {
+    const { id } = await typedThen((one) => {
+      env.db.prepare('update notes set epoch = 2, epoch_base = hash where id = ?').run(one)
+      return Promise.resolve()
+    })
+    await rooms.settle()
+    expect(row(id)).toMatchObject({ epoch: 2 })
+    expect(await says(id)).toBe('one\ntwo\n')
+    expect(env.db.prepare('select count(*) as n from notes where space_id = ?').get(space)).toEqual({ n: 1 })
+  })
+  test('that has no space for the words keeps no document of them either', async () => {
+    const { id } = await typedThen(() => Promise.reject(new Error('a document was kept')))
+    env.db.prepare('update users set storage_limit = 1').run()
+    await rooms.settle()
+    expect([await says(id), await env.NOTES.head(`crdt/${id}`)]).toEqual(['one\n', null])
   })
 })
 describe('whole texts', () => {
