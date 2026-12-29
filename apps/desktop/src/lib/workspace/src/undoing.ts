@@ -447,6 +447,7 @@ async function putNameOf(ws: PutsBack, action: Went, from: string) {
   const spaces = action.carries ? await import('./moving-space') : null
   spaces?.followsTo(to)
   const chatsBack = action.kind === 'move' ? await services().chatsCarried(from, folderOf(to)) : null
+  if (action.kind === 'move') await ws.savedUnder([from])
   await inFlight(to, () =>
     ws.holdingUnder(from, async () => {
       await ws.renameOnDisk(from, to, kind).catch(async (error: unknown) => {

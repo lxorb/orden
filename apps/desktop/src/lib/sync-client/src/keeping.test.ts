@@ -669,6 +669,37 @@ describe('a browser that keeps only the words it uses', () => {
     for (const name of Object.keys(AWAY)) expect(home[name]).toBeUndefined()
     expect(Object.keys(home).sort()).toEqual(['Ideas.md', 'Plan.md'])
   })
+  test.each(
+    [true, false].flatMap((lazy) =>
+      ['moved to another space', 'deleted'].flatMap((act) => [false, true].map((more) => [act, lazy, more] as const)),
+    ),
+  )(
+    'a note whose words the account has from its open page before its file was read again goes whole when it is %s, and stays only for words its file lacks (lists only: %s, other words: %s) (lxorb/orden-issues#3342)',
+    async (act, lazy, more) => {
+      const [account, work] = [new ReferenceAccount(new Clock(), SEEDED), new ReferenceAccount(new Clock(), [])]
+      const browser = await fresh(account, 'b', { lazy, work })
+      await settledBoth(browser)
+      const [from, to] = [`${ROOT}/Plan.md`, `${WORK_ROOT}/Plan.md`]
+      await browser.engine.fetch(from)
+      const doc = await browser.engine.hold(PLAN)
+      const typed = (words: string) => doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, words), HERE)
+      typed('Typed mk31z. ')
+      const words = doc?.text() ?? ''
+      if (more) typed('Later mk32z. ')
+      await settledBoth(browser)
+      await browser.disk.typed(from, words)
+      if (act === 'deleted') await browser.engine.removing(from, () => browser.disk.remove(from))
+      else {
+        await browser.engine.moving(from, to, () => browser.disk.move(from, to))
+        await browser.engine.moved(from, to)
+      }
+      await browser.engine.letGo(PLAN)
+      await settledBoth(browser)
+      expect((await wordsOn(account))['Plan.md']?.includes('mk32z') ?? false).toBe(more)
+      expect(Object.keys(await wordsOn(account)).includes('Plan.md')).toBe(more)
+      expect(Object.values(await wordsOn(work))).toEqual(act === 'deleted' ? [] : [words])
+    },
+  )
   test('offline, a move to another space of what was never fetched stops and deletes nothing', async () => {
     const { account, work, browser } = await keptAwayInHome()
     browser.online = false

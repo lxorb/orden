@@ -61,6 +61,35 @@ test('a note moved to another space takes the pictures it shows along, and one u
   expect(disk.files.get('/s/assets/a.png')).toBe('PNG')
   expect(disk.files.get('/t/Plan.md')).toBe('![](assets/a.png)\n')
 })
+test('a note leaves its space with the words typed while its picture came along in its file, and so it comes back when that is undone (lxorb/orden-issues#3342)', async () => {
+  disk.folders.add('/s').add('/s/Work').add('/s/assets').add('/t')
+  disk.files.set('/s/Work/Four.md', '![](../assets/d.png)').set('/s/assets/d.png', 'PNG')
+  const workspace = await start()
+  await linksRead('/s/Work/Four.md', '../assets/d.png')
+  await (await (await import('./api')).acrossStarting()).startAcross()
+  const left: string[] = []
+  workspace.fileOps.doneBy(async (op, run) => {
+    if (op.op === 'moved') left.push(disk.files.get(op.from) ?? '')
+    await run()
+  })
+  await workspace.openEntry('/s/Work/Four.md', { activate: true })
+  const types = (more: string) => {
+    const note = workspace.tabs.find((one) => one.path?.endsWith('Four.md'))?.note
+    if (!note) throw new Error('the note is not open')
+    const end = note.text.length
+    note.edited([{ from: end, to: end, insert: more }], note.text + more)
+    workspace.owedWords(note)
+  }
+  landing.now = () => {
+    landing.now = () => undefined
+    types(' mk41z')
+  }
+  await workspace.move('/s/Work/Four.md', '/t')
+  types(' mk42z')
+  await workspace.undoFileAction()
+  expect(left).toEqual(['![](../assets/d.png) mk41z', '![](assets/d.png) mk41z mk42z'])
+  expect(disk.files.get('/s/Work/Four.md')).toBe('![](../assets/d.png) mk41z mk42z')
+})
 test('a note whose picture cannot come along stays where it is, and nothing of it is left in the other space', async () => {
   disk.folders.add('/s').add('/s/Work').add('/s/assets').add('/t')
   disk.files.set('/s/Work/Two.md', '![](../assets/b.png) ![](../assets/c.png)\n')

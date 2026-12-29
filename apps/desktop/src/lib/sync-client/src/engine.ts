@@ -665,13 +665,24 @@ export class Engine implements AskedEngine {
   }
   private async leaving(space: SpaceState, from: Held, to: Held, run: () => Promise<void>): Promise<void> {
     const path = this.placed(from.named())?.path ?? ''
+    await this.readBeforeGone(from.named())
     const here = await this.core.use(() => this.bring(space, awayUnder(space, path)), space)
     if (!here) throw new Error(`${path} is not all on this device, and the account could not be reached`)
     await run()
     if (this.placed(to.named())) this.core.went.push({ from: from.named(), to: to.named() })
   }
+  private readBeforeGone(path: string): Promise<void> {
+    return this.at(path, async () => {
+      const placed = this.placed(path)
+      if (!placed) return
+      for (const one of atOrUnder(placed.space, placed.path))
+        if (this.core.numbers.get(one.id)?.behind) await foldIn(this.core, placed.space, one)
+      await this.core.commit()
+    })
+  }
   removing(path: string, run: () => Promise<unknown>): Promise<void> {
     return this.holdingAt(path, [path], async ({ row, named }) => {
+      await this.readBeforeGone(path)
       const back = await run()
       const id = row?.id ?? this.entryAt(named())?.id
       await this.at(path, () => this.remove(id, 'person', typeof back === 'string' ? back : undefined))

@@ -2313,10 +2313,9 @@ class Workspace {
     if (staysIn(from, intoFolder)) return
     const kind = await kindOnDisk(from)
     const leaving = spaceHolding(this.spaces, from)
-    const away =
-      leaving && within(leaving.root, intoFolder) === null
-        ? await (await import('./leaving-space')).leavingSpace(this, from, intoFolder, target)
-        : null
+    const leaves = leaving && within(leaving.root, intoFolder) === null
+    const away = leaves ? await (await import('./leaving-space')).leavingSpace(this, from, intoFolder, target) : null
+    if (leaves) await this.savedUnder([from])
     await this.relocated(from, target, kind, {
       words: away?.words,
       cause,
