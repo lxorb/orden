@@ -4,6 +4,7 @@ import { message } from '../../../ui-kit/src/api'
 import { isLocal, KINDS, type Provider, type Thread } from '../../../ai-providers/src/api'
 import { errorText } from '../chat/transcript'
 import { filled } from '../chat/usage'
+import { tokens } from '../store/numbers'
 import { engineOf } from '../store/setup'
 
 const NO_PROVIDER = 'Add an AI provider in Settings first.'
@@ -12,11 +13,6 @@ const rows = (pairs: Record<string, string | null | undefined>): string =>
     .filter(([, value]) => value)
     .map(([word, value]) => `${word}: ${value ?? ''}`)
     .join('\n')
-export function tokens(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(count >= 10_000_000 ? 0 : 1)}M`
-  if (count >= 1_000) return `${Math.round(count / 1_000)}K`
-  return String(count)
-}
 const providers = () => import('../../../ai-providers/src/api')
 async function planOf({ id, kind }: Provider) {
   if (!isLocal(kind) && kind !== 'chatgpt') return null
