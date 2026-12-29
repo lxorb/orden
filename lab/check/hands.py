@@ -2,6 +2,7 @@ import ctypes
 import subprocess
 import os
 import sys
+import threading
 import time
 
 SYSTEM = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
@@ -39,6 +40,19 @@ if SYSTEM == "windows":
 
         user32.EnumWindows(kind(each), None)
         return found
+
+    def curtain():
+        user32.CreateWindowExW.restype = ctypes.c_void_p
+        width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+
+        def hang():
+            made = user32.CreateWindowExW(0x08000080, "STATIC", None, 0x90000004, 0, 0, width, height, None, None, None, None)
+            user32.SetWindowPos(ctypes.c_void_p(made), None, 0, 0, 0, 0, 0x0013)
+            told = (ctypes.c_byte * 64)()
+            while user32.GetMessageW(told, None, 0, 0) > 0:
+                user32.DispatchMessageW(told)
+
+        threading.Thread(target=hang, daemon=True).start()
 
     def place(handle, x, y, width, height):
         user32.SetWindowPos(ctypes.c_void_p(handle), None, x, y, width, height, 0x0004)
@@ -155,6 +169,7 @@ def clear(first=False):
     if SYSTEM == "windows" and first:
         names = ("StartMenuExperienceHost.exe", "SearchHost.exe", "ShellExperienceHost.exe")
         subprocess.run(["taskkill", "/f", *(word for name in names for word in ("/im", name))], capture_output=True, check=False)
+        curtain()
 
 
 def chord(*names):
