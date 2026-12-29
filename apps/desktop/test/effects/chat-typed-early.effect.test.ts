@@ -203,7 +203,7 @@ test('a poll being written is there again after its sheet closed and the chat wa
     ;(menu.items as { label?: string; run: () => void }[]).find((one) => one.label === 'Create poll')?.run()
     flushSync()
   }
-  const fields = () => [...document.querySelectorAll<HTMLInputElement>('.poll input')]
+  const fields = () => [...document.querySelectorAll<HTMLInputElement>('.poll input.orden-field')]
   const fill = (at: number, words: string) => {
     const field = fields()[at]
     if (!field) throw new Error('the poll has no such field')

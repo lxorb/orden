@@ -52,20 +52,20 @@
 <Sheet source="chat" open title="Create poll" onclose={() => (page.polling = false)}>
   <div class="poll">
     <!-- svelte-ignore a11y_autofocus -->
-    <div class="orden-field">
-      <input
-        value={question}
-        maxlength={LONGEST_QUESTION}
-        placeholder="Question"
-        aria-label="Question"
-        oninput={(event) => write({ question: event.currentTarget.value })}
-        autofocus
-      />
-    </div>
+    <input
+      class="orden-field"
+      value={question}
+      maxlength={LONGEST_QUESTION}
+      placeholder="Question"
+      aria-label="Question"
+      oninput={(event) => write({ question: event.currentTarget.value })}
+      autofocus
+    />
     <div class="answers">
       {#each answers as answer, index (index)}
-        <div class="orden-field">
+        <div class="answer">
           <input
+            class="orden-field"
             value={answer}
             maxlength={LONGEST_ANSWER}
             placeholder="Answer"
@@ -114,15 +114,20 @@
     display: grid;
     gap: var(--space-2);
   }
-  .answers > * {
-    padding-inline-end: 0;
-    overflow: clip;
+  .answer {
+    display: grid;
+    align-items: center;
+  }
+  .answer > * {
+    grid-area: 1 / 1;
+  }
+  .answer > input:not(:last-child) {
+    padding-inline-end: var(--touch-target);
   }
   .remove {
-    margin-inline-end: -1px;
-  }
-  :global([data-touch]) .remove {
-    margin-inline-end: calc(-1px - var(--space-2));
+    justify-self: end;
+    height: calc(100% - 2px);
+    margin-inline-end: 1px;
   }
   .settings {
     padding-inline: var(--space-3);
