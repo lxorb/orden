@@ -278,7 +278,9 @@
   .hit {
     position: absolute;
     border-radius: calc(1px * var(--unit));
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    background: var(--accent-soft);
+    outline: calc(1px * var(--unit)) solid var(--accent-line);
+    mix-blend-mode: multiply;
   }
   .hit.current {
     background: color-mix(in srgb, var(--accent) 45%, transparent);

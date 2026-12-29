@@ -150,6 +150,7 @@ def found(page) -> None:
     page.locator(".pages:visible .find input").fill("example")
     DRIVE.waited(page, "document.querySelector('.pages .find .tally')?.textContent === '1 of 3'", "three found, one broken over two lines")
     DRIVE.waited(page, "document.querySelectorAll('.pages .sheet .hit').length === 3", "the broken word marked on both its lines")
+    DRIVE.waited(page, "document.querySelectorAll('.pages .sheet .hit.current').length === 2", "the word the bar counts as the first to stand out")
     for _ in range(3):
         page.keyboard.press("Enter")
     DRIVE.waited(page, "document.querySelector('.pages .find .tally')?.textContent === '3 of 3'", "Enter to walk to the last one")

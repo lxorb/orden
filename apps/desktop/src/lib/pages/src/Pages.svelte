@@ -254,6 +254,7 @@
     ),
   )
   const firstFound = $derived(found.before(showing - 1) % (found.length || 1))
+  const here = $derived(looking && found.indexOf(looking) >= 0 ? looking : found.at(firstFound))
   function pickFound(hit: PageHit | string) {
     looking = hit
     if (typeof hit !== 'string') {
@@ -670,7 +671,7 @@
             following={tools.which === 'select' || tools.which === 'hand'}
             term={paperOf(page) ? wanted : ''}
             {marking}
-            current={typeof looking === 'object' && looking?.page === page.id ? looking.nth : null}
+            current={typeof here === 'object' && here.page === page.id ? here.nth : null}
             onfound={foundAt}
             marks={store.marks.filter((mark) => mark.page === paperOf(page))}
           />
