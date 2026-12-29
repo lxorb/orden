@@ -4,17 +4,12 @@ import { parseBitwarden } from './bitwarden'
 import { parseBrave, parseChrome, parseEdge, parseFirefox, parseKeePassXC, parseSafari } from './browsers'
 import { csvHeader } from './csv'
 import { parseDashlane } from './dashlane'
-import { parseEnpass } from './enpass'
 import { csvLooksLike, parseCsv } from './generic'
-import { parseKaspersky } from './kaspersky'
 import { parseKeePass } from './keepass'
-import { parseKeeper } from './keeper'
 import { parseLastPass } from './lastpass'
-import { parseNordPass } from './nordpass'
 import { parseOnePassword } from './onepassword'
 import { parseOrden } from './orden'
 import { parseProton } from './proton'
-import { parseRoboForm } from './roboform'
 import { extensionOf, needsZip, type SourceId } from './sources'
 import type { Imported } from './types'
 
@@ -41,11 +36,6 @@ const PARSERS: Record<SourceId, Parser> = {
   keepass: textOnly(parseKeePass),
   keepassxc: textOnly(parseKeePassXC),
   dashlane: parseDashlane,
-  keeper: textOnly(parseKeeper),
-  roboform: textOnly(parseRoboForm),
-  nordpass: textOnly(parseNordPass),
-  enpass: textOnly(parseEnpass),
-  kaspersky: textOnly(parseKaspersky),
   orden: textOnly(parseOrden),
   csv: textOnly(parseCsv),
 }
@@ -64,10 +54,8 @@ function jsonSource(text: string): SourceId | null {
   if (has('encrypted') && (has('items') || has('folders') || has('collections') || has('data'))) {
     return 'bitwarden'
   }
-  if (has('records') || has('shared_folders')) return 'keeper'
   if (Array.isArray(root.items)) {
     const item = recordOf(root.items[0])
-    if ('template_type' in item || 'category' in item) return 'enpass'
     if ('login' in item || 'type' in item) return 'bitwarden'
   }
   if (has('accounts')) return 'onepassword'
@@ -81,10 +69,6 @@ function csvSource(name: string, header: readonly string[]): SourceId | null {
   if (all('url', 'username', 'password', 'httprealm')) return 'firefox'
   if (all('group', 'title', 'username', 'password', 'url', 'notes')) return 'keepassxc'
   if (all('username', 'username2', 'password')) return 'dashlane'
-  if (all('name', 'url', 'matchurl', 'login', 'pwd')) return 'roboform'
-  if (all('name', 'url', 'additional_urls') || all('cardholdername', 'cardnumber', 'type')) {
-    return 'nordpass'
-  }
   if (all('type', 'name', 'url', 'email', 'username', 'password', 'vault')) return 'proton'
   if (all('title', 'url', 'username', 'password', 'otpauth')) {
     return names.has('archived') || names.has('favorite') || names.has('tags') ? 'onepassword' : 'safari'
@@ -113,12 +97,5 @@ export function guessSource(name: string, text: string): SourceId | null {
   if (start.startsWith('<')) return /<KeePassFile[\s>]/.test(start.slice(0, 4096)) ? 'keepass' : null
   if (start.startsWith('-----BEGIN PGP')) return 'proton'
   if (start.startsWith('{') || start.startsWith('[')) return jsonSource(start)
-  if (/^(Websites|Applications|Other Accounts|Notes)\s*$/m.test(start.slice(0, 200))) {
-    if (/^(Website name|Application|Account name|Name):/m.test(start)) return 'kaspersky'
-  }
-  const header = csvHeader(start)
-  const fromHeader = csvSource(name, header)
-  if (fromHeader !== null) return fromHeader
-  if (header.length >= 6 && extension === '.csv' && lower.includes('keeper')) return 'keeper'
-  return null
+  return csvSource(name, csvHeader(start))
 }

@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { kindsOf, markOf, stepsOf } from './import-sources'
 
 test('every password manager Pass reads has its mark, its file kinds and how to export from it', () => {
-  expect(SOURCES.length).toBe(19)
+  expect(SOURCES.length).toBe(14)
   for (const one of SOURCES) {
     const mark = markOf(one.id)
     expect(mark.letters.length, one.id).toBeGreaterThan(0)

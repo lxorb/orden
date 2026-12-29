@@ -71,15 +71,6 @@ export function pick(record: Readonly<Record<string, string>>, ...names: string[
 function newId(): string {
   return globalThis.crypto.randomUUID()
 }
-export function fieldKindOf(kind: string): FieldKind {
-  const word = kind.toLowerCase()
-  if (['hidden', 'concealed', 'password', 'secret', 'pin', 'protected', 'masked'].includes(word)) {
-    return 'hidden'
-  }
-  if (['totp', 'otp', 'onetimepassword', 'one-time password', '2fa'].includes(word)) return 'totp'
-  if (['date', 'timestamp', 'monthyear', 'birthdate'].includes(word)) return 'date'
-  return 'text'
-}
 export function totpOf(text: string): string {
   const trimmed = text.trim()
   const parsed = totpIn(trimmed)
@@ -182,7 +173,7 @@ function writtenOf(values: IdentityValues): Identity['values'] {
       .filter(([, value]) => value !== ''),
   )
 }
-export interface IdentityEntry extends Extra {
+interface IdentityEntry extends Extra {
   places?: IdentityValues
 }
 export interface IdentityParts extends Parts<Identity, 'values'> {
@@ -258,7 +249,7 @@ export function folderPaths(folders: unknown, id: string, name: string, parent: 
   }
   return new Map([...byId.keys()].map((one) => [one, joined(namesOf(one, []), '/')]))
 }
-const CHOICES = ['kind', 'brand', 'provider', 'enabled', 'security', 'template']
+const CHOICES = ['kind', 'brand', 'security', 'template']
 function isEmptyContent(content: Content): boolean {
   const written: [string, unknown][] = Object.entries(content).filter(([key]) => !CHOICES.includes(key))
   return written.every(([, value]) => Object.keys(value ?? {}).length === 0)

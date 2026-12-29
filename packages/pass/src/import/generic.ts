@@ -46,9 +46,9 @@ export function parseCsv(text: string): Imported {
   const used = Object.values(columns)
   for (const row of rows) {
     const cells = Object.fromEntries(Object.entries(columns).map(([role, at]) => [role, row[at] ?? '']))
-    const extra = head.map((name, at): Extra => {
-      const value = used.includes(at) || name.trim() === '' ? '' : row[at]
-      return { name: name.trim(), value, kind: HIDDEN.test(name) ? 'hidden' : 'text' }
+    const extra = row.map((cell, at): Extra => {
+      const name = head[at]?.trim() ?? ''
+      return { name, value: used.includes(at) ? '' : cell, kind: name === '' || HIDDEN.test(name) ? 'hidden' : 'text' }
     })
     const { url = '', folder, created, modified, ...login } = cells
     into.add(loginOrNoteOf({ ...login, urls: urlsIn(url), fields: fieldsOf(extra) }), { folder, created, modified })

@@ -11,11 +11,6 @@ const LIST = [
   { id: 'keepass', name: 'KeePass', accept: ['.xml'] },
   { id: 'keepassxc', name: 'KeePassXC', accept: ['.csv'] },
   { id: 'dashlane', name: 'Dashlane', accept: ['.csv', '.zip'] },
-  { id: 'keeper', name: 'Keeper', accept: ['.json', '.csv'] },
-  { id: 'roboform', name: 'RoboForm', accept: ['.csv'] },
-  { id: 'nordpass', name: 'NordPass', accept: ['.csv'] },
-  { id: 'enpass', name: 'Enpass', accept: ['.json'] },
-  { id: 'kaspersky', name: 'Kaspersky Password Manager', accept: ['.txt'] },
   { id: 'orden', name: 'Orden Pass', accept: ['.json'] },
   { id: 'csv', name: 'Another app (CSV)', accept: ['.csv'] },
 ] as const
