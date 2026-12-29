@@ -19,8 +19,8 @@ CEF_EXPORT int cef_surface_embed_allow(int browser_id, const char* origin);
 
 ///
 /// Writes the data-content-id of the browser |browser_id| into |id|: 32
-/// characters and a null. The browser's page leaves the view it is in when an
-/// embed element with that id appears, and moves on to the last such element.
+/// characters and a null. The browser's page leaves the view it is in. It is
+/// shown by the last embed element that got the id, in any window.
 /// Returns 0 if there is no such browser. Browser process UI thread only.
 ///
 CEF_EXPORT int cef_surface_embed_id(int browser_id, char id[33]);

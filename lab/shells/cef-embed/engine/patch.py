@@ -3,11 +3,14 @@
 tools/gclient_hook.py has applied CEF's own patches, before gn and ninja.
 
 embed   A browser may show other browsers in <embed> elements (cef_surface_embed.h).
+pinch   A pinch enlarges the page and not the interface (pinch.patch: Chromium's own
+        aa70c8bd8e2d, 4c966c02a239 and 5a1a000c5cbf of October 2026 without their tests).
 scale   A transform on the element or a parent scales the page and does not resize it.
 focus   An element that loses the focus to nothing takes the keys back from its page (Chromium's TODO 508638062).
 """
 import pathlib
 import shutil
+import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -180,6 +183,9 @@ EDITS = [
     ),
 ]
 
+apply = ["git", "-C", str(SRC), "apply"]
+if subprocess.run([*apply, "--check", "--reverse", HERE / "pinch.patch"], stderr=subprocess.DEVNULL).returncode:
+    subprocess.run([*apply, HERE / "pinch.patch"], check=True)
 for name, to in FILES.items():
     shutil.copyfile(HERE / name, SRC / to)
 for name, old, new in EDITS:

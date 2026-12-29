@@ -14,6 +14,7 @@ TARGETS = {
         "names": {"kGetBrowser": 0x33F95E0, "kGetContents": 0x33F9C00, "kCreateHandle": 0xF3981E0, "kFocus": 0x6C679A0},
         "bytes": [
             (0x78F9490, "4885c07456", "4885c0eb33"),
+            (0x7C6E8E0, "55", "c3"),
             (0xF469010, None, ("4889f74889d64889cae9", 0xF50AD50)),
         ],
     },
@@ -22,6 +23,7 @@ TARGETS = {
         "names": {"kGetBrowser": 0x2F6E90, "kGetContents": 0x2F76B0, "kCreateHandle": 0xB01E8A0, "kFocus": 0x774E570},
         "bytes": [
             (0x8279978, "4885c0745e", "4885c0eb41"),
+            (0x1936B70, None, "c3"),
             (0xB08D6D0, "41574156", ("4889d14c89c24d89c8e9", 0xBF543F0)),
         ],
     },
@@ -30,6 +32,7 @@ TARGETS = {
         "names": {"kGetBrowser": 0x11E4D0, "kGetContents": 0x11ED50, "kCreateHandle": 0x87E9B60, "kFocus": 0x3A97B6C},
         "bytes": [
             (0x49820D0, "c00300b4", "18000014"),
+            (0x4D986A0, None, "c0035fd6"),
             (0x8868AC0, "ff4306d1", ("e00301aae10302aae20303aa", 0xA003038)),
         ],
     },

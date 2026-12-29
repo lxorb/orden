@@ -31,6 +31,7 @@ function show(id: PageId) {
   const page = document.createElement('embed')
   page.style.cssText = 'display:block;width:100%;height:100%'
   page.dataset.contentId = content
+  page.dataset.allowPinchZoom = ''
   page.type = 'application/x-chromium-surface-embed'
   element.replaceChildren(page)
 }

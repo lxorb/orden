@@ -7,7 +7,11 @@
 #include "base/supports_user_data.h"
 #include "cef/include/cef_surface_embed.h"
 #include "cef/libcef/browser/browser_host_base.h"
+#include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
+#include "cef/libcef/browser/chrome/views/chrome_browser_view.h"
 #include "cef/libcef/browser/thread_util.h"
+#include "chrome/browser/ui/views/frame/contents_web_view.h"
+#include "chrome/browser/ui/views/frame/multi_contents_view.h"
 #include "chrome/browser/ui/webui_browser/webui_browser_ui.h"
 #include "components/surface_embed/browser/surface_embed_handle.h"
 #include "components/surface_embed/browser/surface_embed_host.h"
@@ -86,6 +90,16 @@ CEF_EXPORT int cef_surface_embed_id(int browser_id, char id[33]) {
   auto* contents = ContentsOf(browser_id);
   if (!contents) {
     return 0;
+  }
+  // An embedded page answers with the native view of the page around it. The
+  // view that held it so far would take that one, so it lets go of the page.
+  auto browser = CefBrowserHostBase::GetBrowserForBrowserId(browser_id);
+  if (browser->IsChromeStyle()) {
+    if (auto* view = static_cast<ChromeBrowserHostImpl*>(browser.get())
+                         ->chrome_browser_view()) {
+      view->multi_contents_view()->GetActiveContentsView()->SetWebContents(
+          nullptr);
+    }
   }
   surface_embed::SurfaceEmbedHandle::CreateForWebContents(contents);
   const std::string text =
