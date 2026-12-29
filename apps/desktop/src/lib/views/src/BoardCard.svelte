@@ -12,7 +12,6 @@
     row,
     lines,
     shown,
-    checklist,
     done,
     pending = false,
     focused = false,
@@ -25,7 +24,6 @@
     row: Row
     lines: { title: number; props: number }
     shown: readonly string[]
-    checklist: { done: number; total: number } | undefined
     done: boolean
     pending?: boolean
     focused?: boolean
@@ -49,7 +47,6 @@
     })
   })
   const slots = $derived(Array.from({ length: lines.props }, (_, at) => values[at] ?? null))
-  const ticked = $derived(checklist && checklist.total > 0 ? checklist : null)
   function keydown(event: KeyboardEvent) {
     if (event.target !== event.currentTarget) return
     if (event.key === 'Enter' || event.key === ' ') {
@@ -66,7 +63,7 @@
   }
 </script>
 
-{#snippet line(one: CardLine | null, last: boolean)}
+{#snippet line(one: CardLine | null)}
   <div class="line">
     {#if one?.kind === 'pills'}
       {#each one.pills as pill, at (at)}
@@ -75,9 +72,6 @@
       {#if one.more}<span class="more-count">+{one.more}</span>{/if}
     {:else if one}
       <span class="words" class:late={one.late}>{one.text}</span>
-    {/if}
-    {#if last && ticked}
-      <span class="checklist" class:all={ticked.done === ticked.total}>{ticked.done}/{ticked.total}</span>
     {/if}
   </div>
 {/snippet}
@@ -107,7 +101,7 @@
       <span class="name">{title || 'Untitled'}</span>
     </div>
     {#each slots as one, at (at)}
-      {@render line(one, at === 0)}
+      {@render line(one)}
     {/each}
   </div>
   <button
@@ -226,17 +220,9 @@
     background: color-mix(in srgb, var(--pill) 16%, transparent);
     color: color-mix(in srgb, var(--pill) 62%, var(--text-strong));
   }
-  .more-count,
-  .checklist {
+  .more-count {
     flex: none;
     font-variant-numeric: tabular-nums;
-  }
-  .checklist {
-    margin-inline-start: auto;
-    padding-inline-start: var(--space-2);
-  }
-  .checklist.all {
-    color: var(--success);
   }
   .menu {
     position: absolute;

@@ -1,10 +1,9 @@
 import { type Base, type CardSize, type Group, groupName, type Row, type Value, isDate } from '@orden/bases'
-import { isNoteProperty, isWhen, optionAt } from './columns'
+import { optionAt } from './columns'
 import { rowKey } from './list-items'
 import { dayIn } from './values'
 
-const DEFAULT_SIZE: CardSize = 'medium'
-export const sizeOf = (size: CardSize | undefined, notes: boolean): CardSize => size ?? (notes ? DEFAULT_SIZE : 'small')
+export const DEFAULT_SIZE: CardSize = 'medium'
 const LINES: Record<CardSize, { title: number; props: number }> = {
   small: { title: 1, props: 1 },
   medium: { title: 2, props: 2 },
@@ -14,9 +13,9 @@ const TITLE_LINE = 19
 const PROP_LINE = 20
 const PAD = 16
 const GAP = 6
-export function cardLines(size: CardSize, shown: number, extra: boolean): { title: number; props: number } {
+export function cardLines(size: CardSize, shown: number): { title: number; props: number } {
   const room = LINES[size]
-  return { title: room.title, props: Math.min(room.props, shown + (extra && !shown ? 1 : 0)) }
+  return { title: room.title, props: Math.min(room.props, shown) }
 }
 export function cardHeight(lines: { title: number; props: number }, touch: boolean): number {
   const props = lines.props ? 4 + lines.props * PROP_LINE : 0
@@ -26,31 +25,9 @@ export const cardProperties = (
   columns: readonly string[],
   groupBy: string | undefined,
   sub: string | undefined,
-): string[] => columns.filter((one) => one !== 'task.text' && one !== 'file.name' && one !== groupBy && one !== sub)
-export function checklists(rows: readonly Row[]): Map<string, { done: number; total: number }> {
-  const out = new Map<string, { done: number; total: number }>()
-  for (const row of rows) {
-    if (row.kind !== 'task' || !row.task || row.task.cancelled) continue
-    const key = noteKey(row)
-    const was = out.get(key) ?? { done: 0, total: 0 }
-    out.set(key, { done: was.done + (row.task.done ? 1 : 0), total: was.total + 1 })
-  }
-  return out
-}
-export const noteKey = (row: Pick<Row, 'root' | 'path'>): string => `${row.root}\n${row.path}`
-export function isDoneGroup(base: Base | null, property: string | undefined, key: Value): boolean {
-  if (property === 'task.status') return typeof key === 'string' && key.toLowerCase() === 'x'
-  if (property === 'task.done') return key === true
-  return optionAt(base, property, key)?.group === 'done'
-}
-export function droppableBy(property: string | undefined, rows: 'notes' | 'tasks' | 'both'): boolean {
-  if (property === undefined) return false
-  if (/^task\.(status|done|priority|due|date|scheduled|start|deadline|assignee|section|tags)$/.test(property))
-    return true
-  if (property === 'formula.overdue' || property === 'formula.day' || isWhen(property)) return true
-  if (property === 'file.path' || property === 'file.basename') return rows !== 'notes'
-  return isNoteProperty(property)
-}
+): string[] => columns.filter((one) => one !== 'file.name' && one !== groupBy && one !== sub)
+export const isDoneGroup = (base: Base | null, property: string | undefined, key: Value): boolean =>
+  optionAt(base, property, key)?.group === 'done'
 export interface Cell {
   key: Value | undefined
   lane?: Value | undefined

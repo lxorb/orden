@@ -1,12 +1,3 @@
-import { deadlineField, startField } from '@orden/markdown/task-dates'
-import {
-  type Priority,
-  readDuration,
-  readTask,
-  readTime,
-  type TaskFields,
-  WORD_BY_PRIORITY,
-} from '@orden/markdown/task-line'
 import {
   bare,
   type Base,
@@ -18,68 +9,24 @@ import {
   readsAsNumber,
   type Context,
   type Row,
-  type RowKinds,
   type SelectOption,
-  type TaskChange,
-  type TaskRow,
   type Value,
-  isDuration,
   isLink,
 } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
 import type { Holds, HoldsOf } from './filter-rows'
-import { dayIn } from './values'
 
-export type Editor =
-  | 'text'
-  | 'words'
-  | 'number'
-  | 'date'
-  | 'time'
-  | 'duration'
-  | 'checkbox'
-  | 'list'
-  | 'priority'
-  | 'status'
-  | 'select'
-  | 'button'
-  | 'none'
+export type Editor = 'text' | 'number' | 'date' | 'checkbox' | 'list' | 'select' | 'button' | 'none'
 export { bare, isNoteProperty }
-export const isWhen = (property: string | undefined): boolean =>
-  property === 'formula.when' || property === 'formula.ordenWhen'
-const TASK_FIELDS: readonly [name: string, editor: Editor, holds: Holds][] = [
-  ['text', 'words', 'other'],
-  ['status', 'status', 'other'],
-  ['due', 'date', 'other'],
-  ['scheduled', 'date', 'other'],
-  ['start', 'date', 'other'],
-  ['deadline', 'date', 'other'],
-  ['time', 'time', 'other'],
-  ['duration', 'duration', 'number'],
-  ['priority', 'priority', 'number'],
-  ['tags', 'list', 'other'],
-  ['assignee', 'text', 'other'],
-  ['section', 'none', 'other'],
-  ['recurrence', 'none', 'other'],
-  ['completed', 'none', 'other'],
-]
 const FILE_FIELDS = ['name', 'basename', 'folder', 'tags', 'mtime', 'ctime', 'size', 'space']
 const FILE_UNLISTED = ['path', 'ext', 'links', 'embeds']
-const EDITORS = new Map<string, Editor>([
-  ['task.done', 'checkbox'],
-  ...TASK_FIELDS.map(([name, editor]): [string, Editor] => [`task.${name}`, editor]),
-])
 const FIELD_HOLDS = new Map<string, Holds>([
-  ...TASK_FIELDS.map(([name, , holds]): [string, Holds] => [`task.${name}`, holds]),
   ...[...FILE_FIELDS, ...FILE_UNLISTED].map((name): [string, Holds] => [`file.${name}`, 'other']),
-  ['task.done', 'truth'],
   ['file.size', 'number'],
 ])
-function defaultColumns(kinds: RowKinds, rows: readonly Row[]): string[] {
-  if (kinds === 'tasks') return ['task.text', 'file.basename', 'task.due', 'task.priority']
+function defaultColumns(rows: readonly Row[]): string[] {
   const seen: string[] = []
   for (const row of rows) {
-    if (row.kind !== 'note') continue
     for (const key of Object.keys(row.note)) {
       if (!seen.includes(key)) seen.push(key)
       if (seen.length >= 5) break
@@ -91,7 +38,7 @@ function defaultColumns(kinds: RowKinds, rows: readonly Row[]): string[] {
 export function columnsOf(base: Base, at: number, rows: readonly Row[]): string[] {
   const view = base.views[at]
   if (view?.order.length) return [...new Set(view.order)]
-  return defaultColumns(view?.orden.rows ?? 'notes', rows)
+  return defaultColumns(rows)
 }
 export const displayName = (base: Base, property: string): string | undefined =>
   (base.properties[property] ?? base.properties[bare(property)])?.displayName
@@ -134,12 +81,11 @@ export function holdsOf(base: Base, rows: readonly Row[]): HoldsOf {
   const known = new Map<string, Holds | undefined>()
   return (property) => {
     if (known.has(property)) return known.get(property)
-    const holds =
-      property.startsWith('task.') || property.startsWith('file.')
-        ? FIELD_HOLDS.get(property)
-        : isNoteProperty(property)
-          ? noteHolds(base, bare(property), rows)
-          : undefined
+    const holds = property.startsWith('file.')
+      ? FIELD_HOLDS.get(property)
+      : isNoteProperty(property)
+        ? noteHolds(base, bare(property), rows)
+        : undefined
     known.set(property, holds)
     return holds
   }
@@ -182,7 +128,6 @@ export function valuesAt(base: Base, rows: readonly Row[], places: readonly Plac
   )
 }
 export function editorOf(base: Base, property: string, rows: readonly Row[]): Editor {
-  if (property.startsWith('task.')) return EDITORS.get(property) ?? 'none'
   if (isButton(property)) return 'button'
   if (!isNoteProperty(property)) return 'none'
   if (base.orden.id?.property === bare(property)) return 'none'
@@ -190,109 +135,15 @@ export function editorOf(base: Base, property: string, rows: readonly Row[]): Ed
   return noteKind(bare(property), rows)
 }
 export const typedIn = (editor: Editor): boolean => !['none', 'button', 'checkbox'].includes(editor)
-export function changeOf(row: Row, property: string, value: Value | null): RowChange | null {
-  if (property.startsWith('task.')) {
-    if (row.kind !== 'task' || !row.task) return null
-    const task = taskChange(row.task, property.slice(5), value)
-    return task ? { task } : null
-  }
-  if (!isNoteProperty(property)) return null
-  return { note: { [bare(property)]: value } }
-}
-const PRIORITIES: readonly Priority[] = [1, 2, 3, 4, 5, 6]
-const PRIORITY_BY_WORD = new Map<string, Priority>([
-  ...PRIORITIES.map((priority): [string, Priority] => [String(priority), priority]),
-  ...PRIORITIES.map((priority): [string, Priority] => [WORD_BY_PRIORITY[priority], priority]),
-  ['normal', 4],
-])
-const STATUS_BY_NAME: Partial<Record<string, string>> = {
-  'to do': ' ',
-  todo: ' ',
-  doing: '/',
-  done: 'x',
-  cancelled: '-',
-}
-export function priorityOf(value: Value): Priority | undefined {
-  const said = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : ''
-  return PRIORITY_BY_WORD.get(said.toLowerCase().replace(/^p(?=\d$)/, ''))
-}
-function statusOf(value: Value): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const named = STATUS_BY_NAME[value.trim().toLowerCase()]
-  if (named !== undefined) return named
-  return value.length === 1 && readTask(`- [${value}] task`)?.status === value ? value : undefined
-}
-function minutesOf(value: Value): number | undefined {
-  if (typeof value === 'number') return value >= 0 ? Math.round(value) : undefined
-  if (isDuration(value)) return Math.round(value.ms / 60_000)
-  return typeof value === 'string' ? (readDuration(value) ?? undefined) : undefined
-}
-export function statusChange(task: TaskFields, status: string): TaskChange | null {
-  if (status === task.status) return null
-  if (status.toLowerCase() === 'x') return task.done ? null : { done: true }
-  if (status === ' ' && task.done) return { done: false }
-  if (status === '-') return { cancelled: true, completed: null }
-  return { status, completed: null, cancelledOn: null }
-}
-export function dateField(task: TaskRow, field: string): 'due' | 'scheduled' | 'start' | 'deadline' {
-  if (field === 'start' || field === 'date') return startField(task, task.dueReads)
-  if (field === 'deadline') return deadlineField(task, task.dueReads)
-  return field === 'scheduled' ? 'scheduled' : 'due'
-}
-function dayChange(task: TaskRow, field: string, value: Value | null): TaskChange | null {
-  const day = value === null ? null : dayIn(value)
-  if (value !== null && day === null) return null
-  return { [dateField(task, field)]: day }
-}
-function taskChange(task: TaskRow, field: string, value: Value | null): TaskChange | null {
-  switch (field) {
-    case 'status': {
-      const status = statusOf(value)
-      return status === undefined ? null : statusChange(task, status)
-    }
-    case 'done':
-      return typeof value === 'boolean' ? { done: value } : null
-    case 'due':
-    case 'scheduled':
-    case 'start':
-    case 'deadline':
-      return dayChange(task, field, value)
-    case 'duration': {
-      const duration = value === null ? null : minutesOf(value)
-      return duration === undefined ? null : { duration }
-    }
-    case 'priority': {
-      if (value === null) return { priority: null }
-      const priority = priorityOf(value)
-      return priority === undefined ? null : { priority }
-    }
-    case 'time': {
-      if (value === null) return { time: null }
-      const time = typeof value === 'string' ? readTime(value) : null
-      return time ? { time: time.time, ...(time.zone ? { zone: time.zone } : {}) } : null
-    }
-    case 'tags':
-      if (value === null) return { tags: [] }
-      return Array.isArray(value)
-        ? { tags: value.flatMap((one) => (typeof one === 'string' ? [one.replace(/^#/, '')] : [])) }
-        : null
-    case 'text':
-      return typeof value === 'string' && value.trim() !== '' ? { text: value } : null
-    case 'assignee':
-      return value === null ? { assignee: null } : typeof value === 'string' ? { assignee: value } : null
-    default:
-      return null
-  }
-}
-export function knownProperties(base: Base, kinds: RowKinds, rows: readonly Row[]): string[] {
+export const changeOf = (property: string, value: Value | null): RowChange | null =>
+  isNoteProperty(property) ? { note: { [bare(property)]: value } } : null
+export function knownProperties(base: Base, rows: readonly Row[]): string[] {
   const keys = new Set<string>()
   for (const row of rows) {
-    if (kinds === 'tasks' && row.kind !== 'task') continue
     for (const key of Object.keys(row.note)) keys.add(`note.${key}`)
     if (keys.size > 200) break
   }
   return [
-    ...(kinds === 'notes' ? [] : TASK_FIELDS.map(([name]) => `task.${name}`)),
     ...FILE_FIELDS.map((name) => `file.${name}`),
     ...[...keys].sort(),
     ...Object.keys(base.formulas).map((name) => `formula.${name}`),
@@ -300,7 +151,7 @@ export function knownProperties(base: Base, kinds: RowKinds, rows: readonly Row[
   ]
 }
 export const noteKeys = (base: Base | null, rows: readonly Row[]): string[] =>
-  base ? knownProperties(base, 'notes', rows).filter(isNoteProperty).map(bare) : []
+  base ? knownProperties(base, rows).filter(isNoteProperty).map(bare) : []
 export const formatKey = (property: string): string =>
   property.startsWith('formula.') ? property.slice(8) : bare(property)
 export const formatOf = (base: Base, property: string): string | undefined =>
@@ -312,7 +163,6 @@ function holdsLink(value: Value | undefined): boolean {
 export function relationsOf(rows: readonly Row[]): string[] {
   const keys = new Set<string>()
   for (const row of rows) {
-    if (row.kind !== 'note') continue
     for (const [key, value] of Object.entries(row.note)) if (holdsLink(value)) keys.add(key)
   }
   return [...keys].sort().map((key) => `note.${key}`)
@@ -332,7 +182,6 @@ export function reverseOffers(
   const taken = new Set(Object.values(base.formulas).flatMap((source) => readReverse(source) ?? []))
   const found = new Map<string, string>()
   for (const row of all) {
-    if (row.kind !== 'note') continue
     for (const [key, value] of Object.entries(row.note)) {
       if (found.has(key) || taken.has(key) || !holdsLink(value)) continue
       const targets = (Array.isArray(value) ? value : [value]).flatMap((one) => (isLink(one) ? [one.target] : []))

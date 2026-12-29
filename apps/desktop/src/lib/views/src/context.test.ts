@@ -1,40 +1,10 @@
-import { answer, cellValue, readBase, type Row } from '@orden/bases'
+import { cellValue, readBase, type Row } from '@orden/bases'
 import { noteRowsOf } from '@orden/scan/rows'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { linearly } from '../../../../../../scripts/growth'
 
-const signed: { name: string | null } = vi.hoisted(() => ({ name: 'Emil' }))
-vi.mock('../../accounts/src/api', () => ({
-  account: {
-    get name() {
-      return signed.name
-    },
-  },
-}))
 const { contextFor } = await import('./context')
 const MINE = { root: '/mine', name: 'Mine' }
-const rows = noteRowsOf(
-  MINE,
-  'Errands.md',
-  '- [ ] Mine [assignee:: Emil]\n- [ ] Also mine [assignee:: emil]\n- [ ] Theirs [assignee:: Ada]\n- [ ] Nobody’s\n',
-)
-const assigned = () =>
-  answer(
-    readBase('filters: task.mine\nviews:\n  - type: list\n    name: Mine\n    orden:\n      rows: tasks\n'),
-    0,
-    rows,
-    contextFor({ rows, today: '2026-11-06', now: '2026-11-06T10:00' }),
-  ).groups.flatMap((group) => group.rows.map((row) => row.task?.text))
-describe('a view’s tasks assigned to me (#1254)', () => {
-  test('are the ones assigned to the signed-in reader, whatever the capitals', () => {
-    signed.name = 'Emil'
-    expect(assigned()).toEqual(['Mine', 'Also mine'])
-  })
-  test('are none while nobody is signed in', () => {
-    signed.name = null
-    expect(assigned()).toEqual([])
-  })
-})
 test('the notes that link to a note are gathered in time that grows with the notes, however many link to one', () => {
   const index = noteRowsOf(MINE, 'Index.md', '# Index\n')
   const days = new Map<number, ReturnType<typeof noteRowsOf>>()

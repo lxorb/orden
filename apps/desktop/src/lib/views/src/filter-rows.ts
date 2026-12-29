@@ -86,18 +86,14 @@ export function expressionOf(row: ValueRow, holds?: HoldsOf): string {
     case 'contains':
       return `${property}.contains(${literal(value, text)})`
     case 'tag':
-      return property.startsWith('task.')
-        ? `task.hasTag(${JSON.stringify(value.replace(/^#/, ''))})`
-        : `file.hasTag(${JSON.stringify(value.replace(/^#/, ''))})`
+      return `file.hasTag(${JSON.stringify(value.replace(/^#/, ''))})`
   }
 }
 const quotedRow = (read: { value: string; quoted: boolean }) => (read.quoted ? read : { value: read.value })
 export function rowOf(expression: string, holds?: HoldsOf): FilterRow {
   const text = expression.trim()
-  const tag = /^(file|task)\.hasTag\(("(?:[^"\\]|\\.)*")\)$/.exec(text)
-  if (tag?.[2]) {
-    return { property: `${tag[1] ?? 'file'}.tags`, op: 'tag', value: String(JSON.parse(tag[2])) }
-  }
+  const tag = /^file\.hasTag\(("(?:[^"\\]|\\.)*")\)$/.exec(text)
+  if (tag?.[1]) return { property: 'file.tags', op: 'tag', value: String(JSON.parse(tag[1])) }
   const contains = CONTAINS.exec(text)
   if (contains?.[1] && contains[2]) {
     const read = unliteral(contains[2])

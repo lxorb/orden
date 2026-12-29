@@ -18,7 +18,6 @@ vi.mock('../src/act', () => ({
 }))
 const FILE = '/space/All.base'
 const NOTES = 'views:\n  - type: table\n    order: [file.name, note.price]\n    sort:\n      - property: note.price\n'
-const TASKS = 'views:\n  - type: table\n    order: [task.text]\n    orden:\n      rows: tasks\n'
 let target: HTMLElement
 let held: readonly Row[] = []
 let hear: (() => void)[] = []
@@ -152,23 +151,6 @@ test('a cell that may not be written holds neither the rows nor the arrow keys',
   edit(1)
   rowsAre([priced('b.md', 2)])
   expect(words()).toEqual(['b.md', '2'])
-})
-test('the cell chosen is the task, not its line: it follows it, stays through new words, and goes with it', async () => {
-  const tasks = (...words: string[]) => rowsIn('a.md', words.map((one) => `- [ ] ${one}\n`).join(''), 'task')
-  await shown(TASKS, tasks('milk', 'eggs'))
-  edit(0)
-  leave()
-  expect(on()).toBe('milk')
-  rowsAre(tasks('bread', 'milk', 'eggs'))
-  expect(on()).toBe('milk')
-  press('F2')
-  leave()
-  rowsAre(tasks('bread', 'oat milk', 'eggs'))
-  expect(on()).toBe('oat milk')
-  press('F2')
-  leave()
-  rowsAre(tasks('bread', 'eggs'))
-  expect(on()).toBeNull()
 })
 test.each([
   ['cards', '.card .title'],

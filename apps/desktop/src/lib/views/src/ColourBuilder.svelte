@@ -25,7 +25,7 @@
     write((now) => edited(now, shown, at, rule))
   }
   function add() {
-    write((now) => [...now, { when: expressionOf(rowFor(live.firstProperty('task.priority'))), tone: '1' }])
+    write((now) => [...now, { when: expressionOf(rowFor(live.firstProperty)), tone: '1' }])
   }
 </script>
 

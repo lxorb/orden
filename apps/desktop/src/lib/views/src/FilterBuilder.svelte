@@ -3,7 +3,7 @@
   import { region, tried } from '../../platform/src/api'
   import { Segmented } from '../../ui-controls/src/api'
   import ConditionRow from './ConditionRow.svelte'
-  import { edited, setFilter, setViewOrden } from './edit'
+  import { edited, setFilter } from './edit'
   import { type FilterRow, type FilterRows, filterOf, rowFor, rowsOf, takesValue, type ValueRow } from './filter-rows'
   import type { Kit } from './kit'
   import Adder from './Adder.svelte'
@@ -41,7 +41,7 @@
     })
   }
   function add() {
-    drafts = [...drafts, { at: listed.length, row: rowFor(live.firstProperty('task.due')) }]
+    drafts = [...drafts, { at: listed.length, row: rowFor(live.firstProperty) }]
   }
   function readTyped() {
     const words = typed.trim()
@@ -67,19 +67,6 @@
     }}
   />
 </div>
-
-{#if live.kinds !== 'notes'}
-  <button
-    type="button"
-    class="orden-chip completed"
-    class:is-on={view?.orden.showCompleted === true}
-    aria-pressed={view?.orden.showCompleted === true}
-    onclick={() => {
-      const next = view?.orden.showCompleted === true ? undefined : true
-      kit.change(setViewOrden, { showCompleted: next })
-    }}>Show completed</button
-  >
-{/if}
 
 {#if listed.length > 1}
   <div class="join">
@@ -118,9 +105,6 @@
   .query input {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-  }
-  .completed {
-    align-self: flex-start;
   }
   .join {
     align-self: flex-start;

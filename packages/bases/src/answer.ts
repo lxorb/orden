@@ -91,8 +91,7 @@ export function compileView(base: Base, which?: string | number): (rows: readonl
     name,
     read: getter(base, property),
   }))
-  const kinds = orden.rows ?? 'notes'
-  const fanOut = view.type === 'kanban' || view.type === 'board' || groupBy?.property === 'task.tags'
+  const fanOut = view.type === 'kanban' || view.type === 'board'
   const optionsOf = ({ property }: Sort) =>
     held(base.orden.properties, bare(property))?.options?.map((option) => option.value) ?? []
   let ofRowAlone = new WeakMap<Row, Member | null>()
@@ -130,9 +129,7 @@ export function compileView(base: Base, which?: string | number): (rows: readonl
     }
     const wordsOf = (member: Member): string =>
       (member.words ??= onRow(member.row, () =>
-        sought(
-          [member.row.file.basename, member.row.task?.text ?? '', ...shown.map((read) => text(read(scope)))].join('\n'),
-        ),
+        sought([member.row.file.basename, ...shown.map((read) => text(read(scope)))].join('\n')),
       ))
 
     const words = sought(context.search ?? '')
@@ -141,9 +138,8 @@ export function compileView(base: Base, which?: string | number): (rows: readonl
     const spaces = new Map<string, Row>()
     const kept: Member[] = []
     for (const row of rows) {
-      if (kinds !== 'both' && kinds !== `${row.kind}s`) continue
+      if (row.kind !== 'note') continue
       if (!spaces.has(row.root)) spaces.set(row.root, row)
-      if (!orden.showCompleted && (row.task?.done || row.task?.cancelled)) continue
       const member = memberOf(row)
       if (member && words.every((word) => wordsOf(member).includes(word))) kept.push(member)
     }

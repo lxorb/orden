@@ -70,13 +70,11 @@ const ORDEN_BASE: Shape<OrdenBase> = {
 }
 const PROPERTY: Shape<PropertyConfig> = { displayName: (raw) => (raw == null ? undefined : scalar(raw)) }
 const ORDEN_VIEW: Shape<OrdenView> = {
-  rows: oneOf('notes', 'tasks', 'both'),
   subGroupBy: readSort,
   order: (raw) => (isPlain(raw) ? mapped(raw, (ids) => list(ids) ?? []) : undefined),
   date: words,
   end: words,
   colour: words,
-  showCompleted: flag,
   groupOrder: oneOf('rows', 'value'),
   hidden: list,
   locked: flag,

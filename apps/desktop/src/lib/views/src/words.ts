@@ -1,6 +1,6 @@
 import { type Base, groupName, held, placeOfKey, type Value } from '@orden/bases'
 import { shownName } from '../../platform/src/api'
-import { bare, displayName, isWhen } from './columns'
+import { bare, displayName } from './columns'
 import { dayWords } from '@orden/editor/task-days'
 import type { ChartKind, Measure } from './chart'
 import { dayIn } from './values'
@@ -20,13 +20,6 @@ export function layoutOf(type: string): Layout {
   return LAYOUTS.find((one) => one === type) ?? 'table'
 }
 export const layoutName = (layout: Layout): string => LAYOUT_NAMES[layout]
-const STATUS_NAMES: Record<string, string> = {
-  ' ': 'To do',
-  '/': 'Doing',
-  x: 'Done',
-  X: 'Done',
-  '-': 'Cancelled',
-}
 const FIELD_NAMES: Record<string, string> = {
   'file.name': 'Name',
   'file.basename': 'Note',
@@ -37,22 +30,6 @@ const FIELD_NAMES: Record<string, string> = {
   'file.size': 'Size',
   'file.tags': 'Tags',
   'file.space': 'Space',
-  'task.text': 'Task',
-  'task.status': 'Status',
-  'task.done': 'Done',
-  'task.due': 'Due',
-  'task.date': 'Start date',
-  'task.scheduled': 'Scheduled',
-  'task.start': 'Start',
-  'task.deadline': 'Deadline',
-  'task.time': 'Time',
-  'task.duration': 'Duration',
-  'task.priority': 'Priority',
-  'task.tags': 'Tags',
-  'task.assignee': 'Assignee',
-  'task.section': 'Section',
-  'task.recurrence': 'Repeat',
-  'task.completed': 'Done',
 }
 export function propertyName(property: string, base: Base | null = null): string {
   const given = base && displayName(base, property)
@@ -75,17 +52,7 @@ export function noteNames(keys: readonly Value[]): NoteNames {
   return counts
 }
 export function groupLabel(property: string | undefined, value: Value, today: string, names?: NoteNames): string {
-  if (property === 'formula.overdue') return value === true ? 'Overdue' : 'Today'
-  if (value === 'overdue') return 'Overdue'
-  if (isWhen(property)) {
-    if (value === 'today') return 'Today'
-    if (value === 'tomorrow') return 'Tomorrow'
-    if (value === 'later') return 'Later'
-    if (value === null || value === '') return 'No date'
-  }
   if (value === null || value === '') return 'None'
-  if (property === 'task.status' && typeof value === 'string') return held(STATUS_NAMES, value) ?? value
-  if (property === 'task.priority' && typeof value === 'number') return `p${value}`
   if (typeof value === 'boolean') return value ? '✓' : '–'
   if ((property === 'file.path' || property === 'file.basename') && typeof value === 'string')
     return noteLabel(value, names)

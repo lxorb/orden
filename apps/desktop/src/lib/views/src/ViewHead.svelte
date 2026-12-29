@@ -39,7 +39,6 @@
     { id: 'sort', mark: ORDER_MARK, label: 'Sort' },
   ] as const
   const builder = $derived(typeof live.panel === 'object' ? live.panel : null)
-  const notes = $derived(live.kinds === 'notes')
   const BUILDERS: Record<Builder['kind'], string> = {
     colour: 'Colour',
     automations: 'Automations',
@@ -191,7 +190,7 @@
       type="button"
       class="orden-glyph"
       title="New note"
-      aria-label={notes ? 'New note' : 'Add task'}
+      aria-label="New note"
       onclick={onadd}
       oncontextmenu={menus.newNote}
     >
@@ -260,7 +259,7 @@
     {@render searchField()}
     {#if kit.writable}{@render opener('settings', 'Settings', dots, settings)}{/if}
     <div class="tool">{@render layer()}</div>
-    {#if !kit.compact || notes}{@render plusButton()}{/if}
+    {@render plusButton()}
   </div>
   {#if active.filter || active.sort}
     <div class="chips">

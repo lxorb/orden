@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { CardSize, RowKinds } from '@orden/bases'
+  import type { CardSize } from '@orden/bases'
   import { Segmented } from '../../ui-controls/src/api'
   import type { MenuEntry } from '../../ui-kit/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
-  import { sizeOf } from './board'
+  import { DEFAULT_SIZE } from './board'
   import { reorderDrag } from './reorder-drag'
   import { hideColumn, placed, setColumns, setViewOrden, showColumn } from './edit'
   import type { Kit } from './kit'
@@ -31,11 +31,6 @@
     { value: 'small', label: 'Small' },
     { value: 'medium', label: 'Medium' },
     { value: 'large', label: 'Large' },
-  ]
-  const KINDS: readonly { value: RowKinds; label: string }[] = [
-    { value: 'notes', label: 'Notes' },
-    { value: 'tasks', label: 'Tasks' },
-    { value: 'both', label: 'Both' },
   ]
   function shows(property: string, on: boolean) {
     kit.change(on ? showColumn : hideColumn, live.rows, property)
@@ -83,18 +78,10 @@
     <Segmented
       label="Card size"
       options={SIZES}
-      value={sizeOf(view?.orden.cardSize, live.kinds === 'notes')}
+      value={view?.orden.cardSize ?? DEFAULT_SIZE}
       onpick={(cardSize: CardSize) => kit.change(setViewOrden, { cardSize })}
     />
   {/if}
-
-  <p class="orden-section">Rows</p>
-  <Segmented
-    label="Rows"
-    options={KINDS}
-    value={live.kinds}
-    onpick={(rows: RowKinds) => kit.change(setViewOrden, { rows: rows === 'notes' ? undefined : rows })}
-  />
 
   <p class="orden-section">{board ? 'Shown on cards' : 'Properties'}</p>
   <div class="shown">

@@ -4,7 +4,6 @@
   import type { Property } from '@orden/markdown/properties'
   import { typedItem } from '@orden/markdown/property-edits'
   import PropertyValue from './PropertyValue.svelte'
-  import { TimeField } from '../../ui-controls/src/api'
   import { valueText, toneColour } from './chips'
   import { bare, changeOf, type Editor, formatOf, holdsLists, optionAt, optionsAt, optionWritten } from './columns'
   import { formatted } from './format'
@@ -41,7 +40,7 @@
     })
   })
   function write(next: Value | null) {
-    const change = changeOf(row, property, next)
+    const change = changeOf(property, next)
     if (change) kit.write(row, change)
   }
   const listed = $derived(
@@ -119,24 +118,15 @@
       if (!(event.relatedTarget instanceof Node && holds(event.currentTarget, event.relatedTarget))) onstop()
     }}
   >
-    {#if editor === 'time'}
-      <TimeField
-        label="Time"
-        value={typeof value === 'string' ? value : ''}
-        autofocus
-        onchange={(next: string) => write(next || null)}
-      />
-    {:else}
-      <PropertyValue
-        property={asProperty}
-        writable
-        choices={choices.length ? choices : null}
-        autofocus
-        onwrite={(words: string | null) => write(fromWords(words))}
-        onadd={(said: string) => write([...members, added(said)])}
-        onremove={(at: number) => write(members.filter((_, index) => index !== at))}
-      />
-    {/if}
+    <PropertyValue
+      property={asProperty}
+      writable
+      choices={choices.length ? choices : null}
+      autofocus
+      onwrite={(words: string | null) => write(fromWords(words))}
+      onadd={(said: string) => write([...members, added(said)])}
+      onremove={(at: number) => write(members.filter((_, index) => index !== at))}
+    />
   </span>
 {:else if editor === 'checkbox' && (typeof value === 'boolean' || value === null)}
   <input

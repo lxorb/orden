@@ -153,12 +153,8 @@ export class LiveView {
   }
   readonly value = (row: Row, property: string): Value =>
     this.base ? cellValue(this.base, property, row, this.context) : null
-  readonly kinds = $derived(this.view?.orden.rows ?? 'notes')
-  readonly properties = $derived.by((): string[] =>
-    this.base ? knownProperties(this.base, this.kinds, this.rows) : [],
-  )
-  firstProperty(ofTasks: string): string {
-    if (this.kinds !== 'notes') return ofTasks
+  readonly properties = $derived.by((): string[] => (this.base ? knownProperties(this.base, this.rows) : []))
+  get firstProperty(): string {
     return this.properties.find((one) => one.startsWith('note.')) ?? 'file.name'
   }
   readonly holds = $derived(this.base ? holdsOf(this.base, this.rows) : undefined)

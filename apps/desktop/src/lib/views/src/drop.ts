@@ -1,69 +1,8 @@
-import { deadlineField, deadlineOf, startOf } from '@orden/markdown/task-dates'
-import { addDays, groupName, held, type Row, type TaskChange, todayOf, type Value } from '@orden/bases'
+import { groupName, held, type Row, type Value } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
-import { bare, dateField, isNoteProperty, isWhen, priorityOf, statusChange } from './columns'
-import { dayIn } from './values'
+import { bare, isNoteProperty } from './columns'
 
-function datedDrop(field: string, key: Value, row: Row, today: string): RowChange | null {
-  const task = row.task
-  if (!task) return null
-  const day = key === null ? null : dayIn(key)
-  if (key !== null && day === null) return null
-  const reads = task.dueReads
-  const change: TaskChange = { [dateField(task, field)]: day }
-  const deadline = deadlineOf(task, reads)
-  const late = field === 'date' && day !== null && !task.done && !task.cancelled
-  if (late && deadline !== undefined && deadline < today) {
-    const moved: TaskChange = { [deadlineField(task, reads)]: day }
-    const placed = (startOf(task, reads) ?? task.scheduled) !== undefined
-    return { task: placed ? { ...change, ...moved } : moved }
-  }
-  return { task: change }
-}
-function taskDrop(field: string, key: Value, row: Row, today: string, from: Value): RowChange | null {
-  const task = row.task
-  if (row.kind !== 'task' || !task) return null
-  if (field === 'tags') {
-    const now = swapped(task.tags, key, from)
-    const tags = Array.isArray(now) ? now.filter((one) => typeof one === 'string') : []
-    return JSON.stringify(tags) === JSON.stringify(task.tags) ? null : { task: { tags } }
-  }
-  if (field === 'status' || field === 'done') {
-    const status = field === 'done' ? (key === true ? 'x' : ' ') : typeof key === 'string' && key ? key : ' '
-    const change = statusChange(task, status)
-    return change && { task: change }
-  }
-  if (field === 'priority') {
-    const priority = priorityOf(key) ?? 4
-    return priority === task.priority ? null : { task: { priority } }
-  }
-  if (/^(date|due|scheduled|start|deadline)$/.test(field)) return datedDrop(field, key, row, today)
-  if (field === 'assignee') {
-    const assignee = typeof key === 'string' && key ? key : null
-    return assignee === (task.assignee ?? null) ? null : { task: { assignee } }
-  }
-  return null
-}
-export function dropInto(
-  property: string,
-  key: Value,
-  row: Row,
-  from: Value = null,
-  today = todayOf(),
-): RowChange | null {
-  if (property.startsWith('task.')) return taskDrop(property.slice(5), key, row, today, from)
-  const open = row.task && !row.task.done && !row.task.cancelled
-  if (isWhen(property)) {
-    const day = new Map<Value, string | null>([
-      ['today', today],
-      ['tomorrow', addDays(today, 1)],
-      ['', null],
-      [null, null],
-    ]).get(key)
-    return open && day !== undefined ? datedDrop('deadline', day, row, today) : null
-  }
-  if (property === 'formula.overdue') return key === false ? datedDrop('deadline', today, row, today) : null
-  if (property === 'formula.day') return open ? datedDrop('date', key, row, today) : null
+export function dropInto(property: string, key: Value, row: Row, from: Value = null): RowChange | null {
   if (!isNoteProperty(property)) return null
   const name = bare(property)
   const now = held(row.note, name) ?? null
@@ -80,10 +19,5 @@ function swapped(now: readonly Value[], key: Value, from: Value): Value {
   if (key === null || named(key) === '') return kept.length ? kept : null
   return kept.some((one) => named(one) === named(key)) ? kept : [...kept, key]
 }
-export function inOne(one: RowChange | null, other: RowChange | null): RowChange | null {
-  if (!one || !other) return one ?? other
-  return {
-    ...(one.note || other.note ? { note: { ...one.note, ...other.note } } : {}),
-    ...(one.task || other.task ? { task: { ...one.task, ...other.task } } : {}),
-  }
-}
+export const inOne = (one: RowChange | null, other: RowChange | null): RowChange | null =>
+  one && other ? { note: { ...one.note, ...other.note } } : (one ?? other)

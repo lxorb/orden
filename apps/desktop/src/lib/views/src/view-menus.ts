@@ -119,12 +119,11 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
         checked: Array.isArray(base.orden.kept.automations),
         run: () => (live.panel = { kind: 'automations' }),
       },
-      live.kinds === 'notes' &&
-        grouped(event, 'Default template', LayoutTemplate, () =>
-          templateRows(kit, view?.orden.template ?? base.orden.template, (link) =>
-            kit.change(setViewOrden, { template: link ?? undefined }),
-          ),
+      grouped(event, 'Default template', LayoutTemplate, () =>
+        templateRows(kit, view?.orden.template ?? base.orden.template, (link) =>
+          kit.change(setViewOrden, { template: link ?? undefined }),
         ),
+      ),
       DIVIDER,
       ...csvRows(),
       DIVIDER,
@@ -135,17 +134,15 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
   return {
     more,
     newNote: (event: MouseEvent) => {
-      if (live.kinds !== 'notes' || !live.base) return
+      if (!live.base) return
       event.preventDefault()
       void templateRows(kit, undefined, (link) => kit.add(undefined, link)).then((items) =>
         menu.show('names', event, items, { title: 'New note' }),
       )
     },
     newView: (event: MouseEvent) => {
-      const add = (layout: Layout) => (base: Base, at: number) => {
-        const rows = base.views[at]?.orden.rows
+      const add = (layout: Layout) => (base: Base) => {
         const fresh = blankView('table', freeViewName(base, layoutName(layout)))
-        if (rows) fresh.orden.rows = rows
         return switched({ ...base, views: [...base.views, fresh] }, base.views.length, layout, live.rows)
       }
       const entries = layoutsFor(kit).map((one) => ({

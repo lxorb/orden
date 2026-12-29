@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { answer, cellValue, compileView, orderId, viewOf } from './answer'
+import { answer, cellValue, compileView, viewOf } from './answer'
 import { DEFAULT_SUMMARIES } from './summaries'
-import { readBase } from './base-file'
+import { readBase, writeBase } from './base-file'
 import { contextAt, noteRow, taskRow } from './fixtures/rows'
 import type { Answer, Row, Value } from './types'
 
 const context = contextAt()
-const names = (rows: readonly Row[]) => rows.map((row) => row.task?.text ?? row.file.basename)
+const names = (rows: readonly Row[]) => rows.map((row) => row.file.basename)
 const groups = (result: Answer) => result.groups.map((group) => [group.key, names(group.rows)])
 const books = [
   noteRow('Books/Dune.md', 'status: Doing\npages: 412\nrating: 5\nread: true\nfinished: 2026-09-01'),
@@ -215,54 +215,30 @@ describe('groups', () => {
     expect(names(doing?.rows ?? [])).toEqual(['b', 'a'])
     expect(doing?.sub?.map((lane) => [lane.key, names(lane.rows)])).toEqual([[null, ['b', 'a']]])
   })
-  test('in the order their first row comes, for headings', () => {
-    const tasks = [
-      taskRow('P.md', '- [ ] one', 2, { section: ['Zeta'] }),
-      taskRow('P.md', '- [ ] two', 5, { section: ['Alpha'] }),
-      taskRow('P.md', '- [ ] three', 7, { section: ['Zeta'] }),
-    ]
+  test('in the order their first row comes, where the view says so', () => {
     const view = readBase(`views:
   - type: list
     name: P
     groupBy:
-      property: task.section
+      property: note.part
       direction: ASC
     orden:
-      rows: tasks
       groupOrder: rows
 `)
-    expect(groups(answer(view, 'P', tasks, context))).toEqual([
+    const parts = [noteRow('one.md', 'part: Zeta'), noteRow('two.md', 'part: Alpha'), noteRow('three.md', 'part: Zeta')]
+    expect(groups(answer(view, 'P', parts, context))).toEqual([
       ['Zeta', ['one', 'three']],
       ['Alpha', ['two']],
     ])
   })
 })
-describe('a view of tasks', () => {
-  const rows = [
-    noteRow('Inbox.md'),
-    taskRow('Inbox.md', '- [ ] Call the bank ⏫ 📅 2026-10-04', 0),
-    taskRow('Inbox.md', '- [x] Water ✅ 2026-10-03', 1),
-    taskRow('Inbox.md', '- [ ] Pay 🔺 📅 2026-10-02', 2),
-    taskRow('Inbox.md', '- [-] Gym ❌ 2026-10-01', 3),
-  ]
-  const tasks = readBase(`views:
-  - type: list
-    name: Open
-    sort:
-      - property: task.priority
-        direction: ASC
-    orden:
-      rows: tasks
-  - type: list
-    name: All
-    orden:
-      rows: both
-      showCompleted: true
-`)
-  test('takes task rows only, done and cancelled ones out unless asked', () => {
-    expect(names(answer(tasks, 'Open', rows, context).groups[0]?.rows ?? [])).toEqual(['Pay', 'Call the bank'])
-    expect(answer(tasks, 'All', rows, context).total).toBe(5)
-  })
+test('a view an older Orden made of tasks shows the notes, and keeps its keys in the file', () => {
+  const source = 'views:\n  - type: list\n    name: Open\n    orden:\n      rows: tasks\n      showCompleted: true\n'
+  const old = readBase(source)
+  const rows = [noteRow('Inbox.md'), taskRow('Inbox.md', '- [ ] Call the bank')]
+  expect(names(answer(old, 'Open', rows, context).groups[0]?.rows ?? [])).toEqual(['Inbox'])
+  old.views[0]!.name = 'All'
+  expect(writeBase(old, source)).toBe(source.replace('Open', 'All'))
 })
 test('answering again sees a row that changed', () => {
   const view = compileView(
@@ -316,19 +292,6 @@ describe('a board', () => {
   test("keeps the view's own column order, the group of no value first where it says", () => {
     const own = board('    orden:\n      groups: [iOS]\n      noneFirst: true\n')
     expect(groups(answer(own, 'B', tagged, context)).map(([key]) => key)).toEqual([null, 'iOS', 'Sync'])
-  })
-  test('orders a task by its words, and by its line as an order written before did', () => {
-    const tasks = [taskRow('n.md', '- [ ] one', 0), taskRow('n.md', '- [ ] two', 1)]
-    const hashed = orderId(tasks[1]!)
-    expect(hashed).toMatch(/^n\.md#\^/)
-    const one = readBase(
-      `views:\n  - type: kanban\n    name: B\n    orden:\n      rows: tasks\n      order:\n        "": ["${hashed}"]\n`,
-    )
-    expect(names(answer(one, 'B', tasks, context).groups[0]?.rows ?? [])).toEqual(['two', 'one'])
-    const old = readBase(
-      'views:\n  - type: kanban\n    name: B\n    orden:\n      rows: tasks\n      order:\n        "": ["n.md#1"]\n',
-    )
-    expect(names(answer(old, 'B', tasks, context).groups[0]?.rows ?? [])).toEqual(['two', 'one'])
   })
 })
 describe('a formula that throws on one row', () => {

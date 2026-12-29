@@ -18,7 +18,7 @@ import type { Base, Row, SelectOption, Value } from '@orden/bases'
 import { copyText } from '../../ui-controls/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
-import { asOneUndo, deleteTask, duplicateTask, linkToTask, notePath, writeEach } from './act'
+import { asOneUndo, notePath, writeEach } from './act'
 import { toneColour } from './chips'
 import { grouped, menuOf } from './column-menu'
 import { optionAt, optionsAt } from './columns'
@@ -147,28 +147,19 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
     {
       label: 'Duplicate',
       icon: CopyPlus,
-      run: () => {
-        if (row.task) void duplicateTask(row)
-        else void workspace.duplicateMany([path])
-      },
+      run: () => void workspace.duplicateMany([path]),
     },
     {
       label: 'Copy link',
       icon: Link,
-      run: () => {
-        if (row.task) void linkToTask(row).then((link) => (link ? copyText(link) : undefined))
-        else void copyText(noteLink(row))
-      },
+      run: () => void copyText(noteLink(row)),
     },
     DIVIDER,
     {
       label: 'Delete',
       icon: Trash2,
       danger: true,
-      run: () => {
-        if (row.task) void deleteTask(row)
-        else void workspace.remove(path, false)
-      },
+      run: () => void workspace.remove(path, false),
     },
   )
 }

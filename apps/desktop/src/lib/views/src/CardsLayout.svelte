@@ -21,9 +21,7 @@
   const ratio = $derived(typeof view?.options.imageAspectRatio === 'number' ? view.options.imageAspectRatio : 0.5)
   const size = $derived(typeof view?.options.cardSize === 'number' ? view.options.cardSize : 220)
   const shown = $derived(
-    live.columns
-      .filter((one) => one !== 'file.name' && one !== 'file.basename' && one !== 'task.text' && one !== image)
-      .slice(0, 4),
+    live.columns.filter((one) => one !== 'file.name' && one !== 'file.basename' && one !== image).slice(0, 4),
   )
   function propsOf(row: Row): number {
     const said = shown.map((one) => live.value(row, one))

@@ -87,15 +87,12 @@ export interface OrdenBase {
   kept: Record<string, unknown>
 }
 export type CardSize = 'small' | 'medium' | 'large'
-export type RowKinds = 'notes' | 'tasks' | 'both'
 export interface OrdenView {
-  rows?: RowKinds
   subGroupBy?: Sort
   order?: Record<string, string[]>
   date?: string
   end?: string
   colour?: string
-  showCompleted?: boolean
   groupOrder?: 'value' | 'rows'
   hidden?: string[]
   locked?: boolean

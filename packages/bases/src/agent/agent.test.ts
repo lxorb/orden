@@ -29,22 +29,6 @@ describe('a base as an agent reads it', () => {
       pages: 412,
     })
   })
-  test('a task with only the fields it has', () => {
-    const rows = rowsOfText('Home', 'Errands.md', '# Errands\n- [ ] Call [time:: 16:00] #admin ⏫ 📅 2026-10-04\n')
-    const out = queryBase(readBase(`${TABLE}    orden:\n      rows: tasks\n`), undefined, rows, context)
-    expect(out.groups[0]?.rows).toEqual([
-      {
-        at: expect.stringMatching(/^Errands\.md#1:[0-9a-z]+$/),
-        space: 'Home',
-        text: 'Call',
-        due: '2026-10-04',
-        time: '16:00',
-        priority: 2,
-        tags: ['admin'],
-        section: 'Errands',
-      },
-    ])
-  })
   test('a note by its own path and space, whatever its properties are called', () => {
     const rows = rowsOfText('Home', 'Courses/Rust.md', '---\npath: beginner\nspace: Mars\n---\nbody\n')
     const out = queryBase(readBase(TABLE), undefined, rows, context)

@@ -7,7 +7,6 @@
     count,
     sums = [],
     muted = false,
-    circle = false,
     canAdd = true,
     onmenu,
     oncount,
@@ -18,7 +17,6 @@
     count: number
     sums?: readonly string[]
     muted?: boolean
-    circle?: boolean
     canAdd?: boolean
     onmenu: (event: MouseEvent) => void
     oncount: (event: MouseEvent) => void
@@ -27,16 +25,11 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="head" class:circled={circle} oncontextmenu={onmenu}>
-  {#if circle}
-    <span class="circle" style:--pill={tone} aria-hidden="true"></span>
-    <span class="name plain orden-one-line">{name}</span>
-  {:else}
-    <span class="tag" class:toned={tone !== null} class:muted style:--pill={tone}>
-      <span class="name orden-one-line">{name}</span>
-    </span>
-  {/if}
-  <button type="button" class="count" class:badge={circle} aria-label="Calculate" title="Calculate" onclick={oncount}
+<div class="head" oncontextmenu={onmenu}>
+  <span class="tag" class:toned={tone !== null} class:muted style:--pill={tone}>
+    <span class="name orden-one-line">{name}</span>
+  </span>
+  <button type="button" class="count" aria-label="Calculate" title="Calculate" onclick={oncount}
     >{count}{#each sums as sum, at (at)}<span class="sum">{sum}</span>{/each}</button
   >
   <span class="spring"></span>
@@ -82,30 +75,6 @@
     box-shadow: inset 0 0 0 1px var(--line-strong);
     color: var(--muted-strong);
     font-weight: var(--weight-row);
-  }
-  .circle {
-    flex: none;
-    box-sizing: border-box;
-    width: 12px;
-    height: 12px;
-    border: 2px solid var(--pill, var(--muted));
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--pill, var(--muted)) 30%, transparent);
-  }
-  .plain {
-    color: var(--text-strong);
-    font-weight: var(--weight-strong);
-  }
-  .head.circled {
-    gap: var(--space-2);
-  }
-  .count.badge {
-    height: 18px;
-    padding: 0 6px;
-    border-radius: var(--radius-md);
-    background: var(--surface-3);
-    color: var(--muted-strong);
-    font-size: var(--text-xs);
   }
   .count {
     flex: none;

@@ -1,5 +1,4 @@
 import { addDays, dayNumber, type Row, type Value, isDate } from '@orden/bases'
-import { deadlineOf, startOf } from '@orden/markdown/task-dates'
 import { dayIn } from './values'
 
 export type Scale = 'day' | 'week' | 'month' | 'quarter'
@@ -11,11 +10,10 @@ export interface Bar {
   end: string
   from: string
   to: string
-  fromTime?: string
-  toTime?: string
-  fromShift?: number
-  toShift?: number
-  ownDates?: boolean
+  fromTime: string
+  toTime: string
+  fromShift: number
+  toShift: number
 }
 const shiftIn = (value: Value, day: string | null): number =>
   isDate(value) && day !== null ? dayNumber(value.iso) - dayNumber(day) : 0
@@ -30,18 +28,6 @@ export function barOf(
   dates: { start?: string | undefined; end?: string | undefined },
   read: (row: Row, property: string) => Value,
 ): Bar | null {
-  if (row.task && !dates.start) {
-    const task = row.task
-    const begins = startOf(task, task.dueReads)
-    const deadline = deadlineOf(task, task.dueReads)
-    const from = begins ? 'task.start' : task.scheduled ? 'task.scheduled' : deadline ? 'task.deadline' : null
-    if (from === null) return null
-    const start = begins ?? task.scheduled ?? deadline ?? ''
-    const to = deadline && from !== 'task.deadline' ? 'task.deadline' : from
-    let end = deadline && from !== 'task.deadline' ? deadline : start
-    if (end < start) end = start
-    return { row, start, end, from, to, ownDates: true }
-  }
   const fromProperty = dates.start ?? 'file.ctime'
   const startValue = read(row, fromProperty)
   const start = dayIn(startValue)
@@ -85,7 +71,7 @@ export function drawnOf(bar: Bar, span: { first: string; last: string }): { star
 export const daysBetween = (from: string, to: string): number => dayNumber(to) - dayNumber(from)
 export function dragged(bar: Bar, part: 'move' | 'start' | 'end', days: number): Record<string, string> {
   if (!days) return {}
-  const { fromTime = '', toTime = '', fromShift = 0, toShift = 0 } = bar
+  const { fromTime, toTime, fromShift, toShift } = bar
   const from = (day: string) => `${addDays(day, fromShift)}${fromTime}`
   const to = (day: string) => `${addDays(day, toShift)}${toTime}`
   if (part === 'move') {
@@ -93,39 +79,11 @@ export function dragged(bar: Bar, part: 'move' | 'start' | 'end', days: number):
     if (bar.to !== bar.from) out[bar.to] = to(addDays(bar.end, days))
     return out
   }
-  if (bar.from === bar.to) return stretched(bar, part, days)
+  if (bar.from === bar.to) return {}
   if (part === 'start') {
     const start = addDays(bar.start, days)
     return { [bar.from]: from(start > bar.end ? bar.end : start) }
   }
   const end = addDays(bar.end, days)
   return { [bar.to]: to(end < bar.start ? bar.start : end) }
-}
-function stretched(bar: Bar, part: 'start' | 'end', days: number): Record<string, string> {
-  if (!bar.ownDates) return {}
-  const start = part === 'start' ? addDays(bar.start, days) : bar.start
-  const end = part === 'end' ? addDays(bar.end, days) : bar.end
-  if (start >= end) return {}
-  if (bar.from === 'task.deadline') {
-    return part === 'start' ? { 'task.start': start } : { 'task.start': start, 'task.deadline': end }
-  }
-  return part === 'start' ? { [bar.from]: start, 'task.deadline': end } : { 'task.deadline': end }
-}
-export interface Arrow {
-  from: { bar: Bar; at: number }
-  to: { bar: Bar; at: number }
-}
-export function arrowsOf(bars: readonly Bar[]): Arrow[] {
-  const byId = new Map<string, { bar: Bar; at: number }>()
-  bars.forEach((bar, at) => {
-    if (bar.row.task?.id) byId.set(bar.row.task.id, { bar, at })
-  })
-  const out: Arrow[] = []
-  bars.forEach((bar, at) => {
-    for (const id of bar.row.task?.dependsOn ?? []) {
-      const blocker = byId.get(id)
-      if (blocker) out.push({ from: blocker, to: { bar, at } })
-    }
-  })
-  return out
 }

@@ -73,7 +73,6 @@ describe('reading', () => {
       order: { 'To do': ['Bugs/Sync loses a rename.md', 'Bugs/Glass on Linux.md'] },
     })
     expect(base.views[2]?.orden.date).toBe('note.due')
-    expect(base.views[3]?.orden.rows).toBe('tasks')
     expect(base.views[3]?.filters).toEqual({ and: ['!task.done'] })
   })
   test("a board's own keys, and a card size Orden does not know left as written", () => {
@@ -196,16 +195,16 @@ describe('writing a change', () => {
     base.orden.template = '[[Templates/Bug]]'
     const first = base.views[0]
     if (!first) throw new Error('no view')
-    first.orden.rows = 'tasks'
-    first.orden.showCompleted = true
+    first.orden.date = 'note.due'
+    first.orden.locked = true
     expect(writeBase(base, 'views:\n  - type: table\n    name: All\n')).toBe(
       [
         'views:',
         '  - type: table',
         '    name: All',
         '    orden:',
-        '      rows: tasks',
-        '      showCompleted: true',
+        '      date: note.due',
+        '      locked: true',
         'orden:',
         "  template: '[[Templates/Bug]]'",
         '',

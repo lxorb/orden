@@ -6,7 +6,7 @@ import { type Node, parseExpression } from '../expr/parse'
 import { readFilter } from '../filter'
 import { bare, held, isNoteProperty, isPlain, type Plain, word } from '../plain'
 import { fillTemplate, withoutTemplateKeys } from '../templates'
-import type { Base, Context, Filter, RowKinds, Sort, View } from '../types'
+import type { Base, Context, Filter, Sort, View } from '../types'
 import { AgentError } from './error'
 
 const refuse = (message: string) => new AgentError('bad_arguments', message)
@@ -146,10 +146,6 @@ function limitOf(value: unknown): number {
   if (typeof value === 'number' && value > 0) return Math.floor(value)
   throw refuse('limit is a number')
 }
-function rowsOf(value: unknown): RowKinds {
-  if (value === 'notes' || value === 'tasks' || value === 'both') return value
-  throw refuse('rows is notes, tasks or both')
-}
 function set<T extends object, K extends string & keyof T>(
   on: T,
   key: K,
@@ -170,7 +166,6 @@ function viewWith(view: View, said: Plain): View {
   set(next, 'groupBy', [said.groupBy].flat()[0], sortOf)
   if (said.order !== undefined) next.order = orderOf(said.order)
   if (said.sort !== undefined) next.sort = [said.sort].flat().map(sortOf)
-  if (said.rows !== undefined) next.orden.rows = rowsOf(said.rows)
   return next
 }
 function changedView(base: Base, said: unknown, make: (view: View) => View[]): void {

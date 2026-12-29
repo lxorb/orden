@@ -64,7 +64,7 @@ export function kitFor(live: LiveView, file: string | null, compact: boolean): K
       return !live.fixed && reachable()
     },
     get adds() {
-      if (!reachable() || live.kinds === 'tasks') return false
+      if (!reachable()) return false
       const root = homeOf(kit.home)?.root
       return root !== undefined && canWriteAt(pathOf(kit.home) ?? root)
     },

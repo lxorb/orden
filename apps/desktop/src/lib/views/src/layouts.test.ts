@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 
 const { contextFor } = await import('./context')
 const { columnsOf, editorOf } = await import('./columns')
-const { noteRow, taskRow } = await import('@orden/bases/fixtures/rows')
+const { noteRow } = await import('@orden/bases/fixtures/rows')
 const { kitFor } = await import('./kit')
 const TableLayout = (await import('./TableLayout.svelte')).default
 const CardsLayout = (await import('./CardsLayout.svelte')).default
@@ -22,7 +22,6 @@ function kitOf(base: Base, rows: readonly Row[]) {
     base,
     at: 0,
     view: base.views[0] ?? null,
-    kinds: base.views[0]?.orden.rows ?? 'notes',
     properties: [],
     rows,
     value,
@@ -45,13 +44,11 @@ function kitOf(base: Base, rows: readonly Row[]) {
   }
   return kitFor(live as unknown as Parameters<typeof kitFor>[0], null, false)
 }
-const TASKS = [
-  taskRow('Errands.md', '- [ ] Call the bank [time:: 16:00] [deadline:: 2026-10-01] ⏫', 2, {
-    section: ['Errands'],
-  }),
-  taskRow('Errands.md', '  - [ ] Find the card', 3, { section: ['Errands'], parent: 2, indent: 2 }),
-  taskRow('Errands.md', '- [ ] Milk #shop 📅 2026-10-04', 5, { section: ['Shop'] }),
-  taskRow('Thesis.md', '- [/] Draft the talk [duration:: 2h] 📅 2026-10-08', 1),
+const DATED = [
+  noteRow('Bank.md', 'due: 2026-10-01'),
+  noteRow('Card.md'),
+  noteRow('Milk.md', 'due: 2026-10-04'),
+  noteRow('Draft the talk.md', 'due: 2026-10-08'),
 ]
 const BUGS = readBase(`orden:
   properties:
@@ -179,8 +176,8 @@ test('the board keeps a column for every option, in the options’ order, empty 
   expect(html).toContain('Sync')
 })
 test('the timeline is a bar per dated row beside its name', () => {
-  const base = readBase('views:\n  - type: timeline\n    orden: { rows: tasks }\n')
-  const html = render(TimelineLayout, { props: { kit: kitOf(base, TASKS) } }).body
+  const base = readBase('views:\n  - type: timeline\n    orden: { date: note.due }\n')
+  const html = render(TimelineLayout, { props: { kit: kitOf(base, DATED) } }).body
   expect(html.match(/class="span/g)).toHaveLength(3)
   expect(html).toContain('Draft the talk')
 })

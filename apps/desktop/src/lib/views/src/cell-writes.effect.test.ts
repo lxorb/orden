@@ -4,13 +4,13 @@ import { scanRows } from '@orden/bases/scan'
 import { scanNote } from '@orden/scan/note'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test } from 'vitest'
-import { type RowChange, changed } from '../../rows/src/api'
+import type { RowChange } from '../../rows/src/api'
 import Cell from './Cell.svelte'
 
 const TABLE = 'views:\n  - type: table\n'
-function rowOf(path: string, text: string, kind: Row['kind'] = 'note'): Row {
+function rowOf(path: string, text: string): Row {
   const rows = rowsOf({ root: '/space', name: 'Notes' }, { ...scanNote(path, text), ...scanRows(text), stamp: null })
-  const found = rows.find((row) => row.kind === kind)
+  const found = rows.find((row) => row.kind === 'note')
   if (!found) throw new Error(`no row in ${text}`)
   return found
 }
@@ -48,13 +48,6 @@ function shown(
   flushSync()
   return { target, writes }
 }
-function typed(target: HTMLElement, words: string) {
-  const field = target.querySelector<HTMLInputElement>('input')
-  if (!field) throw new Error('no field')
-  field.value = words
-  field.dispatchEvent(new Event('change', { bubbles: true }))
-  flushSync()
-}
 function picked(target: HTMLElement, words: string) {
   target.querySelector<HTMLButtonElement>('[role="combobox"]')?.click()
   flushSync()
@@ -65,81 +58,6 @@ function picked(target: HTMLElement, words: string) {
   option.click()
   flushSync()
 }
-function taskEdited(line: string, property: string, editor: string, words: string) {
-  const text = `${line}\n`
-  const row = rowOf('a.md', text, 'task')
-  const { target, writes } = shown(row, property, editor)
-  typed(target, words)
-  return {
-    target,
-    writes,
-    after: writes[0] ? changed(text, row, writes[0]) : text,
-    ticked: changed(text, row, { task: { done: true } }),
-  }
-}
-describe('a task cell, when edited', () => {
-  test.each([
-    ['task.due', '- [ ] buy milk 📅 2026-12-01'],
-    ['task.scheduled', '- [ ] buy milk ⏳ 2026-12-01 📅 2026-11-20'],
-  ])('writes the day picked for %s', (property, expected) => {
-    const { after } = taskEdited('- [ ] buy milk 📅 2026-11-20', property, 'date', '2026-12-01')
-    expect(after).toBe(`${expected}\n`)
-  })
-  test('writes the duration typed', () => {
-    const { after } = taskEdited('- [ ] buy milk [duration:: 30m]', 'task.duration', 'duration', '1h')
-    expect(after).toBe('- [ ] buy milk [duration:: 1h]\n')
-  })
-  test('leaves the duration alone when what is shown is written back', () => {
-    const line = '- [ ] buy milk [duration:: 1h30m]'
-    const row = rowOf('a.md', `${line}\n`, 'task')
-    const { target, writes } = shown(row, 'task.duration', 'duration')
-    const field = target.querySelector('input')
-    typed(target, field?.value ?? '')
-    const after = writes[0] ? changed(`${line}\n`, row, writes[0]) : `${line}\n`
-    expect(after).toBe(`${line}\n`)
-  })
-  test.each(['Done', 'done', 'x'])('ticks the task the way its checkbox does for %s', (words) => {
-    const { after, ticked } = taskEdited('- [ ] buy milk 📅 2026-11-20', 'task.status', 'status', words)
-    expect(ticked).toMatch(/^- \[x\] buy milk/)
-    expect(after).toBe(ticked)
-  })
-  test('ticks a repeating task through to its next occurrence', () => {
-    const { after, ticked } = taskEdited(
-      '- [ ] water plants 🔁 every day 📅 2026-11-20',
-      'task.status',
-      'status',
-      'Done',
-    )
-    expect(ticked?.split('\n').filter(Boolean)).toHaveLength(2)
-    expect(after).toBe(ticked)
-  })
-  test('unticks a done task the way its checkbox does', () => {
-    const line = '- [x] buy milk ✅ 2026-11-10'
-    const row = rowOf('a.md', `${line}\n`, 'task')
-    const { target, writes } = shown(row, 'task.status', 'status')
-    typed(target, 'To do')
-    expect(writes[0] ? changed(`${line}\n`, row, writes[0]) : null).toBe(
-      changed(`${line}\n`, row, { task: { done: false } }),
-    )
-  })
-  test('writes nothing for words that are not a status', () => {
-    const { writes, after } = taskEdited('- [ ] buy milk', 'task.status', 'status', 'nope')
-    expect(writes).toEqual([])
-    expect(after).toBe('- [ ] buy milk\n')
-  })
-  test.each([
-    ['high', '- [ ] buy milk ⏫'],
-    ['2', '- [ ] buy milk ⏫'],
-    ['lowest', '- [ ] buy milk ⏬'],
-  ])('writes the priority %s', (words, expected) => {
-    const { after } = taskEdited('- [ ] buy milk', 'task.priority', 'priority', words)
-    expect(after).toBe(`${expected}\n`)
-  })
-  test('writes nothing for words that are not a priority', () => {
-    const { writes } = taskEdited('- [ ] buy milk', 'task.priority', 'priority', 'soon')
-    expect(writes).toEqual([])
-  })
-})
 test('a checkbox cell on a note without the key shows a box unticked that writes the key when ticked', () => {
   const { target, writes } = shown(rowOf('b.md', 'words\n'), 'note.done', 'checkbox', {
     editing: false,

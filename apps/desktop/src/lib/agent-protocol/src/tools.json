@@ -752,7 +752,7 @@
   },
   "edit_base": {
     "scope": "notes.write",
-    "description": "Change a .base file, every key not named kept. `ops`: add_view {name, type, filters, order, sort, groupBy, limit, rows}, edit_view {view, ...}, remove_view {name}, set_filter {filter, view?}, add_formula {name, formula}, add_property {name, displayName}.",
+    "description": "Change a .base file, every key not named kept. `ops`: add_view {name, type, filters, order, sort, groupBy, limit}, edit_view {view, ...}, remove_view {name}, set_filter {filter, view?}, add_formula {name, formula}, add_property {name, displayName}.",
     "inputSchema": {
       "type": "object",
       "properties": {

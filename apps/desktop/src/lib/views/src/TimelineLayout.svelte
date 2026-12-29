@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addDays, priorityTone, weekday } from '@orden/bases'
+  import { addDays, weekday } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { on } from 'svelte/events'
   import { drags, type Grip } from '../../ui-kit/src/api'
@@ -9,22 +9,10 @@
   import { LongList } from '../../windows/src/api'
   import { changeOf } from './columns'
   import { inOne } from './drop'
-  import { rowTitle } from './inline'
   import type { Kit } from './kit'
   import { everyRow, rowKey } from './list-items'
   import { HOLD, SLOP } from './drag.svelte'
-  import {
-    arrowsOf,
-    type Bar,
-    barOf,
-    DAY_WIDTH,
-    daysBetween,
-    dragged,
-    drawnOf,
-    type Scale,
-    SCALES,
-    spanOf,
-  } from './timeline'
+  import { type Bar, barOf, DAY_WIDTH, daysBetween, dragged, drawnOf, type Scale, SCALES, spanOf } from './timeline'
 
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
@@ -68,12 +56,6 @@
     }
     return out
   })
-  const arrows = $derived(
-    arrowsOf(bars).map((one) => ({
-      from: { x: x(drawnOf(one.from.bar, span).end) + width, y: one.from.at * ROW + ROW / 2 },
-      to: { x: x(drawnOf(one.to.bar, span).start), y: one.to.at * ROW + ROW / 2 },
-    })),
-  )
   const pulls = (bar: Bar, part: 'move' | 'start' | 'end'): Grip => ({
     slop: SLOP,
     hold: HOLD,
@@ -97,7 +79,7 @@
         drop(at) {
           undone()
           const change = Object.entries(dragged(bar, part, days(at)))
-            .map(([property, day]) => changeOf(bar.row, property, day))
+            .map(([property, day]) => changeOf(property, day))
             .reduce(inOne, null)
           if (change) kit.write(bar.row, change)
         },
@@ -133,7 +115,7 @@
             class="name orden-one-line"
             onclick={(event) => kit.open(bar.row, linkModifier(event))}
           >
-            {rowTitle(bar.row)}
+            {bar.row.file.basename}
           </button>
         {/each}
       </div>
@@ -152,22 +134,13 @@
           {#if todayShown}
             <span class="today" style:inset-inline-start={`${x(live.today) + width / 2}px`}></span>
           {/if}
-          <svg class="arrows" width={total} height={bars.length * ROW} aria-hidden="true">
-            {#each arrows as arrow, at (at)}
-              <path
-                d={`M${arrow.from.x} ${arrow.from.y} C${arrow.from.x + 16} ${arrow.from.y} ${arrow.to.x - 16} ${arrow.to.y} ${arrow.to.x} ${arrow.to.y}`}
-              />
-            {/each}
-          </svg>
           {#each near.drawn as { item: bar, at, key } (key)}
             {@const drawn = drawnOf(bar, span)}
             {@const long = (daysBetween(drawn.start, drawn.end) + 1) * width}
-            {@const words = rowTitle(bar.row)}
+            {@const words = bar.row.file.basename}
             <div
               class="span"
-              class:done={bar.row.task?.done}
               class:far={drawn.far}
-              style:--tone={bar.row.task ? priorityTone(bar.row.task.priority) : null}
               style:top={`${at * ROW + 5}px`}
               style:inset-inline-start={`${x(drawn.start)}px`}
               style:width={`${long}px`}
@@ -278,16 +251,6 @@
     width: 2px;
     background: var(--accent);
   }
-  .arrows {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-  .arrows path {
-    fill: none;
-    stroke: var(--muted);
-    stroke-width: 1.2;
-  }
   .span {
     position: absolute;
     display: flex;
@@ -296,8 +259,8 @@
     min-width: 8px;
     overflow: hidden;
     border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--tone, var(--accent)) 30%, var(--surface));
-    border: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 60%, transparent);
+    background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
     color: var(--text-strong);
     font-size: var(--text-xs);
     cursor: grab;
@@ -305,9 +268,6 @@
   }
   .span.far {
     border-style: dashed;
-  }
-  .span.done {
-    opacity: 0.55;
   }
   .words {
     flex: 1;

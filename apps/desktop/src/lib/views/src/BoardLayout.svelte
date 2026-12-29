@@ -12,14 +12,11 @@
     cardLines,
     cardProperties,
     type Cell,
-    checklists,
-    sizeOf,
-    droppableBy,
+    DEFAULT_SIZE,
     indexWithout,
     isDoneGroup,
     nameOf,
     nextCard,
-    noteKey,
     orderAfter,
     type Pending,
     withPending,
@@ -31,7 +28,7 @@
   import { cardEntries, columnEntries, renameOption } from './board-menus'
   import { toneColour, valueText } from './chips'
   import { EDITOR_ICONS } from './column-menu'
-  import { type Editor, editorOf, isWhen, keyWritten, optionAt, optionsAt } from './columns'
+  import { type Editor, editorOf, isNoteProperty, keyWritten, optionAt, optionsAt } from './columns'
   import { droppable, placeAmong, type Point, type Taken, takenBy } from './drag.svelte'
   import { dropInto, inOne } from './drop'
   import {
@@ -55,12 +52,6 @@
   import { cardPlace, keepFocus } from './keep-focus'
 
   const { kit }: { kit: Kit } = $props()
-  const WHEN_TONES: Record<string, string> = {
-    overdue: 'var(--danger)',
-    today: 'var(--success)',
-    tomorrow: 'var(--canvas-2)',
-    later: 'var(--canvas-6)',
-  }
   const SUMMARIES: Partial<Record<Editor, string[]>> = {
     number: ['Sum', 'Average', 'Min', 'Max'],
     date: ['Earliest', 'Latest'],
@@ -72,11 +63,10 @@
   const property = $derived(view?.groupBy?.property)
   const sub = $derived(view?.orden.subGroupBy?.property)
   const hidden = $derived(view?.orden.hidden ?? [])
-  const notes = $derived(live.kinds === 'notes')
   const pages = $derived(kit.adds)
   const grows = $derived(!kit.compact && kit.writable)
   const sorted = $derived((view?.sort.length ?? 0) > 0)
-  const carries = $derived(droppableBy(property, live.kinds))
+  const carries = $derived(property !== undefined && isNoteProperty(property))
   const coloured = $derived(view?.orden.colourColumns !== false)
   const phone = $derived(viewport.device === 'phone')
   const options = $derived(base && property ? optionsAt(base, property) : [])
@@ -100,21 +90,15 @@
   const placeSelector = (column: string, lane: string | null) =>
     `[data-column="${CSS.escape(column)}"]` + (lane === null ? '' : `[data-lane="${CSS.escape(lane)}"]`)
   const shown = $derived(cardProperties(live.columns, property, sub))
-  const checked = $derived(checklists(live.rows))
-  const anyChecklist = $derived(shownGroups.some((group) => group.rows.some((row) => checked.has(noteKey(row)))))
-  const lines = $derived(
-    cardLines(sizeOf(view?.orden.cardSize, notes), notes ? shown.length : 0, !notes || anyChecklist),
-  )
+  const lines = $derived(cardLines(view?.orden.cardSize ?? DEFAULT_SIZE, shown.length))
   const height = $derived(cardHeight(lines, viewport.touch))
   const nothing = $derived(property ? `No ${propertyName(property, base)}` : 'None')
   function columnName(group: Group): string {
-    if (!isWhen(property) && (group.key === null || group.key === '')) return nothing
+    if (group.key === null || group.key === '') return nothing
     return groupLabel(property, group.key, live.today, noteCounts)
   }
   function toneOfGroup(group: Group): string | null {
-    if (!coloured) return null
-    if (isWhen(property)) return held(WHEN_TONES, groupName(group.key)) ?? null
-    return toneColour(optionAt(base, property, group.key)?.tone)
+    return coloured ? toneColour(optionAt(base, property, group.key)?.tone) : null
   }
   function unlisted(group: Group): boolean {
     const key = group.key
@@ -433,7 +417,6 @@
     {row}
     {lines}
     {shown}
-    checklist={checked.get(noteKey(row))}
     done={isDoneGroup(base, property, group.key)}
     pending={moves.some((one) => rowKey(one.row) === rowKey(row) && one.until === undefined)}
     focused={isFocus(column, lane, row)}
@@ -472,11 +455,10 @@
         count={group.rows.length}
         sums={sumsOf(group)}
         muted={unlisted(group)}
-        circle={!notes}
         canAdd={pages}
         onmenu={(event: MouseEvent) => columnMenu(event, group)}
         oncount={countMenu}
-        onadd={() => (notes ? openNew(group) : kit.add(property ? { property, key: group.key } : undefined))}
+        onadd={() => openNew(group)}
       />
     </div>
   {/if}
@@ -488,7 +470,7 @@
   {@const tone = toneOfGroup(group)}
   <div
     class="column orden-place is-across"
-    class:washed={tone !== null && notes}
+    class:washed={tone !== null}
     class:closed={!carries}
     style:--wash={tone}
     data-column={name}
@@ -502,7 +484,7 @@
       {#snippet one(row: Row)}{@render card(row, group, laneKey)}{/snippet}
       <BoardColumn bind:this={columns[placeKey(name, lane)]} {rows} {height} card={one} />
     </div>
-    {#if pages && notes}
+    {#if pages}
       <div class="add">
         <BoardNew
           bind:this={fresh[placeKey(name, lane)]}

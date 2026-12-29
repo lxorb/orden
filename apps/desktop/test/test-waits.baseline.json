@@ -169,7 +169,6 @@
   "apps/desktop/src/lib/views/src/quick-changes.test.ts": 1,
   "apps/desktop/src/lib/views/src/running-windows.test.ts": 1,
   "apps/desktop/src/lib/views/src/running.test.ts": 2,
-  "apps/desktop/src/lib/views/src/task-card-menu.test.ts": 1,
   "apps/desktop/src/lib/web-backend/src/web/commands.test.ts": 1,
   "apps/desktop/src/lib/web-backend/src/web/search-client.test.ts": 3,
   "apps/desktop/src/lib/web-backend/src/web/space-cache.test.ts": 1,

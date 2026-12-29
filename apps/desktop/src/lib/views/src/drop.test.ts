@@ -2,49 +2,24 @@ import type { Row } from '@orden/bases'
 import { describe, expect, test } from 'vitest'
 import { dropInto, inOne } from './drop'
 
-const task = (fields: Record<string, unknown>) =>
-  ({
-    kind: 'task',
-    note: {},
-    task: { text: 'Pay rent', status: ' ', done: false, tags: [], priority: 4, ...fields },
-  }) as unknown as Row
-describe('a task card dropped on a board grouped by one of its fields', () => {
+const row = (note: Row['note']) => ({ kind: 'note', note }) as unknown as Row
+describe('a card dropped on a board grouped by one of its properties', () => {
   test('takes the column it lands in', () => {
-    expect(dropInto('task.status', 'x', task({}))).toEqual({ task: { done: true } })
-    expect(dropInto('task.status', '/', task({}))).toEqual({
-      task: { status: '/', completed: null, cancelledOn: null },
-    })
-    expect(dropInto('task.priority', 1, task({}))).toEqual({ task: { priority: 1 } })
-    expect(dropInto('task.due', '2026-11-20', task({}))).toEqual({ task: { due: '2026-11-20' } })
-    expect(dropInto('task.tags', 'home', task({ tags: ['work'] }), 'work')).toEqual({ task: { tags: ['home'] } })
-    expect(dropInto('task.assignee', 'Ana', task({}))).toEqual({ task: { assignee: 'Ana' } })
+    expect(dropInto('note.stage', 'Done', row({ stage: 'New' }))).toEqual({ note: { stage: 'Done' } })
+    expect(dropInto('stage', 'Done', row({}))).toEqual({ note: { stage: 'Done' } })
+    expect(dropInto('note.tags', 'home', row({ tags: ['work'] }), 'work')).toEqual({ note: { tags: ['home'] } })
   })
-  test('keeps the tags it has when it comes from outside the board', () => {
-    expect(dropInto('task.tags', 'home', task({ tags: ['work'] }))).toEqual({ task: { tags: ['work', 'home'] } })
+  test('keeps the values it has when it comes from outside the board', () => {
+    expect(dropInto('note.tags', 'home', row({ tags: ['work'] }))).toEqual({ note: { tags: ['work', 'home'] } })
   })
-  test('changes nothing when it lands in its own column', () => {
-    expect(dropInto('task.status', ' ', task({}))).toBeNull()
-    expect(dropInto('task.priority', 4, task({}))).toBeNull()
-  })
-  test('moves a task due today onto the day it is dropped on', () => {
-    const today = task({ due: '2026-11-15' })
-    expect(dropInto('formula.day', '2026-11-21', today, undefined, '2026-11-15')).toEqual({
-      task: { due: '2026-11-21' },
-    })
-    expect(dropInto('formula.day', '2026-11-21', task({}), undefined, '2026-11-15')).toEqual({
-      task: { start: '2026-11-21' },
-    })
+  test('changes nothing in its own column, nor in one that is worked out', () => {
+    expect(dropInto('note.stage', 'New', row({ stage: 'New' }))).toBeNull()
+    expect(dropInto('file.folder', 'Work', row({}))).toBeNull()
+    expect(dropInto('formula.late', true, row({}))).toBeNull()
   })
 })
 test('a card dragged across a column and a lane at once takes both changes as one', () => {
-  const row = task({})
-  expect(inOne(dropInto('task.status', 'x', row), dropInto('task.priority', 1, row))).toEqual({
-    task: { done: true, priority: 1 },
-  })
-  expect(inOne({ note: { stage: 'Done' } }, { task: { priority: 2 } })).toEqual({
-    note: { stage: 'Done' },
-    task: { priority: 2 },
-  })
-  expect(inOne(null, { task: { priority: 2 } })).toEqual({ task: { priority: 2 } })
+  expect(inOne({ note: { stage: 'Done' } }, { note: { who: 'Ana' } })).toEqual({ note: { stage: 'Done', who: 'Ana' } })
+  expect(inOne(null, { note: { who: 'Ana' } })).toEqual({ note: { who: 'Ana' } })
   expect(inOne(null, null)).toBeNull()
 })

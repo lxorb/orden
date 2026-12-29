@@ -8,7 +8,7 @@ describe('a base written under the old name', () => {
     '    name: All',
     '    # rows',
     '    nib:',
-    '      rows: tasks',
+    '      date: note.due',
     'nib:',
     "  template: '[[Templates/Bug]]'",
     '',
@@ -16,7 +16,7 @@ describe('a base written under the old name', () => {
   test('is read as it was', () => {
     const base = readBase(OLD)
     expect(base.orden.template).toBe('[[Templates/Bug]]')
-    expect(base.views[0]?.orden.rows).toBe('tasks')
+    expect(base.views[0]?.orden.date).toBe('note.due')
     expect(base.kept).toEqual({})
     expect(base.views[0]?.options).toEqual({})
   })
@@ -28,7 +28,7 @@ describe('a base written under the old name', () => {
     base.orden.locked = true
     const written = writeBase(base, OLD)
     expect(written).toBe(OLD.replace('    nib:', '    orden:').replace('\nnib:', '\norden:') + '  locked: true\n')
-    expect(readBase(written).views[0]?.orden.rows).toBe('tasks')
+    expect(readBase(written).views[0]?.orden.date).toBe('note.due')
   })
   test('prefers the new key when a newer copy wrote both', () => {
     const base = readBase('orden:\n  template: new\nnib:\n  template: old\n')

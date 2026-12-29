@@ -8,7 +8,6 @@
   import { editorOf, typedIn } from './columns'
   import { draggable } from './drag.svelte'
   import { placed, setColumns, setColumnSize, setSort } from './edit'
-  import { rowTitle } from './inline'
   import type { Kit } from './kit'
   import { distinctKeys, placeOf } from './list-items'
   import { reorderDrag } from './reorder-drag'
@@ -66,7 +65,7 @@
     if (!said || typeof said !== 'object' || Array.isArray(said)) return {}
     return Object.fromEntries(Object.entries(said).filter((one): one is [string, number] => typeof one[1] === 'number'))
   })
-  const widthOf = (column: string) => widths[column] ?? (column === 'task.text' || column === 'file.name' ? 280 : 150)
+  const widthOf = (column: string) => widths[column] ?? (column === 'file.name' ? 280 : 150)
   const template = $derived(columns.map((column) => `${widthOf(column)}px`).join(' ') + ' 1fr')
   const stuck = $derived.by(() => {
     const out: number[] = []
@@ -236,7 +235,7 @@
           class:toned={tone !== null}
           style:--row-tone={tone}
           role="row"
-          use:draggable={{ row: line.row, label: rowTitle(line.row) }}
+          use:draggable={{ row: line.row, label: line.row.file.basename }}
         >
           {#each columns as column, place (column)}
             {@const on = chosen?.line === index && chosen.column === place}

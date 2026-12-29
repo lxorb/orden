@@ -4,14 +4,11 @@ import ArrowUpNarrowWide from 'lucide/dist/esm/icons/arrow-up-narrow-wide.mjs'
 import Asterisk from 'lucide/dist/esm/icons/asterisk.mjs'
 import Calculator from 'lucide/dist/esm/icons/calculator.mjs'
 import Calendar from 'lucide/dist/esm/icons/calendar.mjs'
-import CircleDot from 'lucide/dist/esm/icons/circle-dot.mjs'
 import CircleOff from 'lucide/dist/esm/icons/circle-off.mjs'
-import Clock from 'lucide/dist/esm/icons/clock.mjs'
 import Coins from 'lucide/dist/esm/icons/coins.mjs'
 import Columns3 from 'lucide/dist/esm/icons/columns-3.mjs'
 import EyeOff from 'lucide/dist/esm/icons/eye-off.mjs'
 import File from 'lucide/dist/esm/icons/file.mjs'
-import Flag from 'lucide/dist/esm/icons/flag.mjs'
 import Gauge from 'lucide/dist/esm/icons/gauge.mjs'
 import Globe from 'lucide/dist/esm/icons/globe.mjs'
 import Hash from 'lucide/dist/esm/icons/hash.mjs'
@@ -24,7 +21,6 @@ import MousePointerClick from 'lucide/dist/esm/icons/mouse-pointer-click.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import Percent from 'lucide/dist/esm/icons/percent.mjs'
 import Phone from 'lucide/dist/esm/icons/phone.mjs'
-import Pilcrow from 'lucide/dist/esm/icons/pilcrow.mjs'
 import Plus from 'lucide/dist/esm/icons/plus.mjs'
 import Sigma from 'lucide/dist/esm/icons/sigma.mjs'
 import SlidersHorizontal from 'lucide/dist/esm/icons/sliders-horizontal.mjs'
@@ -32,7 +28,6 @@ import Snowflake from 'lucide/dist/esm/icons/snowflake.mjs'
 import SquareCheck from 'lucide/dist/esm/icons/square-check.mjs'
 import SquareFunction from 'lucide/dist/esm/icons/square-function.mjs'
 import Tag from 'lucide/dist/esm/icons/tag.mjs'
-import Timer from 'lucide/dist/esm/icons/timer.mjs'
 import Type from 'lucide/dist/esm/icons/type.mjs'
 import type { IconNode } from 'lucide'
 import {
@@ -78,15 +73,10 @@ import { propertyName, summaryName } from './words'
 
 export const EDITOR_ICONS: Record<Editor, IconNode> = {
   text: Type,
-  words: Pilcrow,
   number: Hash,
   date: Calendar,
-  time: Clock,
-  duration: Timer,
   checkbox: SquareCheck,
   list: List,
-  priority: Flag,
-  status: CircleDot,
   select: Tag,
   button: MousePointerClick,
   none: Columns3,
@@ -120,7 +110,6 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
       icon: columnIcon(base, one, live.rows),
       run: () => kit.change(showColumn, live.rows, one),
     }))
-  if (live.kinds !== 'notes') return others
   const shown = live.answer?.groups.flatMap((group) => group.rows) ?? []
   const reverse = reverseOffers(base, shown, live.rows, live.context).map((offer) => ({
     label: `← ${offer.name}`,
