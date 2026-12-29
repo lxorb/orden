@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { fromTodoist } from '@orden/bases'
-  import { region, tried } from '../../platform/src/api'
   import { Segmented } from '../../ui-controls/src/api'
   import ConditionRow from './ConditionRow.svelte'
   import { edited, setFilter } from './edit'
@@ -19,8 +17,6 @@
     for (const { at, row } of drafts) all.splice(at, 0, { row, draft: true })
     return all
   })
-  let typed = $state('')
-  const EXAMPLE = 'today & #work | overdue'
   function write(change: (now: FilterRows) => FilterRows) {
     const asked = live.holds
     void kit.changed((base, at) => setFilter(base, at, filterOf(change(rowsOf(base.views[at]?.filters, asked)), asked)))
@@ -43,30 +39,8 @@
   function add() {
     drafts = [...drafts, { at: listed.length, row: rowFor(live.firstProperty) }]
   }
-  function readTyped() {
-    const words = typed.trim()
-    if (!words) return
-    const first = tried(() => fromTodoist(words, { lang: region(), today: live.today }))?.[0]
-    if (first === undefined) return
-    kit.change(setFilter, first)
-    typed = ''
-  }
   const describe = (filter: unknown): string => (typeof filter === 'string' ? filter : JSON.stringify(filter))
 </script>
-
-<div class="orden-field query">
-  <input
-    bind:value={typed}
-    aria-label="Filter"
-    placeholder={EXAMPLE}
-    onkeydown={(event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault()
-        readTyped()
-      }
-    }}
-  />
-</div>
 
 {#if listed.length > 1}
   <div class="join">
@@ -102,10 +76,6 @@
 <Adder label="Add a filter" onclick={add} />
 
 <style>
-  .query input {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-  }
   .join {
     align-self: flex-start;
   }

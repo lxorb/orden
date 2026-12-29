@@ -33,7 +33,6 @@ export {
   TODO_LIMITS,
 } from './todo-changes'
 export { DEFAULT_SUMMARIES } from './summaries'
-export { fromTodoist } from './todoist'
 export {
   columnIn,
   propertySource,
