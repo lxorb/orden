@@ -1,10 +1,9 @@
 <script lang="ts">
   import { hostOf } from '@orden/pass/urls'
   import X from 'lucide/dist/esm/icons/x.mjs'
+  import { Select, Setting, SwitchSetting } from '../../ui-controls/src/api'
   import Act from './Act.svelte'
   import { mayEdit, pausedOn, pauseWord, PAUSES, pass } from '../../pass-sync/src/api'
-  import SelectRow from './SelectRow.svelte'
-  import SwitchRow from './SwitchRow.svelte'
 
   const FLAGS = [
     ['autofill', 'Autofill'],
@@ -32,20 +31,22 @@
 
 <div class="pass-stack">
   {#each FLAGS as [key, label] (key)}
-    <SwitchRow {label} on={settings[key]} onchange={(on: boolean) => pass.setSetting(key, on)} />
+    <SwitchSetting class="pass-row" {label} on={settings[key]} onchange={(on: boolean) => pass.setSetting(key, on)} />
   {/each}
 </div>
 
 <div class="pass-stack">
-  <SelectRow
-    label="Default vault"
-    value={settings.defaultVault ?? ''}
-    options={[
-      { value: '', label: 'The vault you are in' },
-      ...pass.vaults.filter(mayEdit).map((one) => ({ value: one.id, label: one.name })),
-    ]}
-    onchange={(value: string) => pass.setSetting('defaultVault', value === '' ? null : value)}
-  />
+  <Setting class="pass-row" label="Default vault">
+    <Select
+      label="Default vault"
+      value={settings.defaultVault ?? ''}
+      options={[
+        { value: '', label: 'The vault you are in' },
+        ...pass.vaults.filter(mayEdit).map((one) => ({ value: one.id, label: one.name })),
+      ]}
+      onchange={(value: string) => pass.setSetting('defaultVault', value === '' ? null : value)}
+    />
+  </Setting>
 </div>
 
 <h3 class="orden-section">Excluded sites</h3>
@@ -58,7 +59,8 @@
       </div>
       <div class="pauses">
         {#each PAUSES as pause (pause)}
-          <SwitchRow
+          <SwitchSetting
+            class="pass-row"
             label={pauseWord(pause)}
             on={!pausedFor[pause]}
             onchange={(on: boolean) => pass.setSetting('paused', pausedOn(settings.paused, site, { [pause]: !on }))}

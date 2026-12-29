@@ -31,11 +31,9 @@ async function until(ready: () => boolean): Promise<void> {
 describe('Pass settings', () => {
   test('a row is its switch', () => {
     shownOn('general')
-    const row = [...target.querySelectorAll<HTMLButtonElement>('[role=switch]')].find(
-      (one) => one.textContent.trim() === 'Sign in automatically',
-    )
+    const row = target.querySelector<HTMLElement>('[role=switch][aria-label="Sign in automatically"]')
     expect(row?.getAttribute('aria-checked')).toBe('false')
-    row?.click()
+    row?.parentElement?.click()
     flushSync()
     expect(pass.settings.autoLogin).toBe(true)
     expect(row?.getAttribute('aria-checked')).toBe('true')
