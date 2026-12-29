@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: 24
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -yq ninja-build libcups2t64 libnss3 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2t64
+        run: sudo apt-get update -q && sudo apt-get install -yq ninja-build libx11-dev libcups2t64 libnss3 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2t64
       - working-directory: lab
         run: npm install --no-audit --no-fund
       - shell: bash
