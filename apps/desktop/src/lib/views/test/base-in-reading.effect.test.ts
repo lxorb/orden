@@ -65,6 +65,14 @@ afterEach(async () => {
   if (shown) await unmount(shown)
   target?.remove()
 })
+const drawn = (one: HTMLElement) => one.querySelector('article')!.innerHTML.replace(/ style="[^"]*"/g, '')
+async function likeOpened() {
+  const fresh = document.createElement('div')
+  const other = mount(Reading, { target: fresh, props: { tab: workspace.active!, focused: false } })
+  await wait(() => expect(drawn(fresh)).toContain('<!--line 0-->'))
+  await wait(() => expect(drawn(target!)).toBe(drawn(fresh)))
+  await unmount(other)
+}
 const kept = () => expect(titles().map((one) => one.value)).toEqual(['In a list', 'In a fence'])
 test('a database in a note that is drawn again stays the one it was, with what was typed into it (lxorb/orden-issues#3344)', async () => {
   const were = titles()
@@ -87,7 +95,6 @@ test('what a note shows stays where only something else changed (lxorb/orden-iss
   kept()
 })
 test('a note drawn again shows what it shows when it is opened, whatever changed in it (lxorb/orden-issues#3344)', async () => {
-  const drawn = (one: HTMLElement) => one.querySelector('article')!.innerHTML.replace(/ style="[^"]*"/g, '')
   const notes = ['a - b c', 'new a - other c', 'new a - c', 'c c a', 'c c', 'c c c a -', '- a -'].map((one) =>
     one
       .split(' ')
@@ -96,12 +103,11 @@ test('a note drawn again shows what it shows when it is opened, whatever changed
   )
   for (const words of notes) {
     await changed(words)
-    const fresh = document.createElement('div')
-    const other = mount(Reading, { target: fresh, props: { tab: workspace.active!, focused: false } })
-    await wait(() => expect(drawn(fresh)).toContain('<!--line 0-->'))
-    await wait(() => expect(drawn(target!)).toBe(drawn(fresh)))
-    await unmount(other)
+    await likeOpened()
   }
+  target!.querySelector('article > p')!.remove()
+  await changed(`${workspace.active!.doc}\nOne more.\n`)
+  await likeOpened()
 })
 test('a database that changed is drawn anew, and one that went is let go (lxorb/orden-issues#3344)', async () => {
   const [first, second] = titles()

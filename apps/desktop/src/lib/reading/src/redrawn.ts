@@ -19,11 +19,12 @@ export interface Redrawn {
   going: readonly ChildNode[]
   done: () => void
 }
-export function redrawn(surface: HTMLElement, head: Element, was: readonly string[], html: string): Redrawn {
+export function redrawn(surface: HTMLElement, head: Element, last: readonly string[], html: string): Redrawn {
   const page = document.createElement('template')
   page.innerHTML = html
   const made = [...page.content.childNodes]
   const stands = [...surface.childNodes].filter((one) => one !== head)
+  const was = stands.length === last.length ? last : []
   const words = made.map(wordsOf)
   const top = sameAtStart(was, words)
   const end = sameAtStart(was.slice(top).reverse(), words.slice(top).reverse())
