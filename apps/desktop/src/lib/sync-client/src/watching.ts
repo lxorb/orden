@@ -328,14 +328,14 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     await engine.moved(from, to)
     await how.moved?.(from, to, kind === 'folder' ? 'folder' : 'file')
   }
-  const take = async ({ one, inside }: Found) => {
+  const take = async ({ one, inside }: Found, settles = true) => {
     if (withAbove(folderOf(space.key(inside))).some((folder) => unknown.has(folder))) return
     const entry = space.heldAt(inside)
     if (entry) await respelled(entry, one.path)
     if (one.unlisted && !one.dir) {
-      if (entry) await engine.foreign(one.path)
+      if (entry) await engine.foreign(one.path, false, undefined, settles)
     } else if (!entry || (!one.dir && !sameFile(entry, one))) {
-      await engine.foreign(one.path, one.dir, one)
+      await engine.foreign(one.path, one.dir, one, settles)
     } else if (!one.dir && one.mark !== undefined && entry.mark !== one.mark) space.put(entry, { mark: one.mark })
     if (one.dir && !(await engine.drive(space, inside, one.drive, seen))) unknown.add(space.key(inside))
   }
@@ -353,11 +353,15 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
   const left = new Map([...altered, ...found])
   await followed(how, space, looked.went, left, alone)
   const waiting = new Set(lost.size || altered.size ? [...unknown].flatMap(withAbove) : [])
+  let taken = 0
   for (const [inside, one] of left) {
     const at = space.key(inside)
     if (waiting.has(at) || !(space.heldAt(inside) ? carries : kept)(engine, one.path, one.dir)) continue
-    await alone.judge([at], () => take({ one, inside }))
+    await alone.judge([at], () => take({ one, inside }, false))
+    taken += 1
+    if (taken % BATCH === 0) await alone.judge([], () => engine.settles(space))
   }
+  if (taken) await alone.judge([], () => engine.settles(space))
   await alone.judge([], () => engine.missed(space, known, away, [...unknown]))
   const { disk } = space
   for (const twin of madeTwice(space)) {

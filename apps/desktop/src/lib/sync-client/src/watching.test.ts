@@ -106,6 +106,7 @@ describe('a launch scan', () => {
       engine: {
         missing: removed,
         foreign: () => Promise.resolve(),
+        settles: () => Promise.resolve(),
         placed: placedIn(space),
         ownWork: () => false,
         leavesOut: () => false,
@@ -174,6 +175,7 @@ describe('a whole scan of a space that is there', () => {
       return Promise.resolve()
     }),
     foreign: vi.fn((_path: string, _dir?: boolean) => Promise.resolve()),
+    settles: () => Promise.resolve(),
     placed: placedIn(space),
     heldAt: (path: string) => space.entries.get(path) ?? null,
     ownWork: () => false,
@@ -230,6 +232,7 @@ describe('what is heard while a first pass runs', () => {
     const { say, caughtUp, stop } = await hearing({
       engine: {
         foreign,
+        settles: () => Promise.resolve(),
         placed: placedIn(space),
         heldAt: () => null,
         ownWork: () => false,
@@ -263,7 +266,7 @@ describe('what is heard while a first pass runs', () => {
     listing.answer = () => Promise.resolve([file])
     passed()
     await say()
-    expect(foreign).toHaveBeenCalledWith(file.path, false, expect.objectContaining(file))
+    expect(foreign).toHaveBeenCalledWith(file.path, false, expect.objectContaining(file), false)
     stop()
   })
   test('a watch lost in the middle of it counts as well', async () => {
@@ -291,7 +294,7 @@ describe('what is heard while a first pass runs', () => {
     } finally {
       vi.useRealTimers()
     }
-    expect(foreign).toHaveBeenCalledWith(file.path, false, file)
+    expect(foreign).toHaveBeenCalledWith(file.path, false, file, false)
     stop()
   })
   test('nothing heard but the start of the watch: the pass read all of that', async () => {
@@ -322,6 +325,7 @@ describe('a rename another program makes', () => {
     const { say, stop } = await hearing({
       engine: {
         foreign: () => Promise.resolve(),
+        settles: () => Promise.resolve(),
         placed: placedIn(space),
         heldAt: () => null,
         ownWork: () => false,
@@ -379,6 +383,7 @@ describe('a note another program moves', () => {
         missing: (path: string) => void done.push(`removed ${path}`),
         moved: (from: string, to: string) => void done.push(`moved ${from} ${to}`),
         foreign: (path: string) => void done.push(`heard ${path}`),
+        settles: () => Promise.resolve(),
         placed: (path: string) => {
           const root = [ROOT, OTHER].find((one) => path.startsWith(`${one}/`))
           return root ? { space: spaces.get(root), path: path.slice(root.length + 1) } : null
@@ -549,6 +554,7 @@ describe('a space whose folder came back', () => {
       engine: {
         missing: removed,
         foreign: () => Promise.resolve(),
+        settles: () => Promise.resolve(),
         placed: placedIn(space),
         heldAt: (path: string) => entries.get(path) ?? null,
         ownWork: () => false,

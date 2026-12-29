@@ -81,6 +81,25 @@ test('a change told while an older read of the note is still under way is read a
   await engine.pass('sim')
   expect(Object.values((await account.view()).texts)).toContain('other words')
 })
+test.each([
+  ['', false],
+  [', a refused write among them', true],
+])(
+  'of 250 files put into a space by another program all are taken up, written down by the hundred and not one by one%s (lxorb/orden-issues#3244)',
+  async (_, refused) => {
+    const { account, here, disk } = await synced()
+    for (let one = 0; one < 250; one += 1) disk.files.set(`${ROOT}/Put ${String(one)}.md`, `put ${String(one)}`)
+    const written = vi.spyOn(here.engine.core.store, 'write')
+    if (refused) written.mockRejectedValueOnce(new Error('the disk is full'))
+    const scan = scanned({ engine: here.engine, ready: () => true, changed: () => undefined }, ROOT)
+    if (refused) await expect(scan).rejects.toThrow('the disk is full')
+    else await scan
+    expect(written.mock.calls.length).toBeLessThan(12)
+    const engine = await restarted(here, here.engine)
+    await engine.pass('sim')
+    expect(Object.values((await account.view()).texts).filter((text) => text.startsWith('put '))).toHaveLength(250)
+  },
+)
 
 describe('a file is what it was only while its mark stands, whatever its size and time say (lxorb/orden-issues#3192)', () => {
   async function marked(files: Record<string, string>) {

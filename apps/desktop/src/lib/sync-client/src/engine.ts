@@ -126,7 +126,8 @@ export class Engine implements AskedEngine {
       if (this.core.held.size || this.held.notes.length) await this.held.refresh()
       for (const [path, folder] of [...this.unheard]) {
         this.unheard.delete(path)
-        await this.hears(path, folder, true).catch(() => undefined)
+        const heard = this.hears(path, folder, true).then(() => this.settles(this.placed(path)?.space))
+        await heard.catch(() => undefined)
       }
     }
   }
@@ -375,7 +376,13 @@ export class Engine implements AskedEngine {
       return this.core.oneAt(path, () => this.make(path, folder, text, mergeable))
     })
   }
-  private async make(
+  private async make(...asked: Parameters<Engine['makes']>): Promise<string | null> {
+    const id = await this.makes(...asked)
+    const placed = this.placed(asked[0])
+    await (placed ? this.settle(placed.space) : this.core.commit())
+    return id
+  }
+  private async makes(
     path: string,
     folder: boolean,
     text?: string,
@@ -389,7 +396,6 @@ export class Engine implements AskedEngine {
     const there = placed.space.heldAt(placed.path)
     if (there) {
       if (mergeable !== undefined) mergeableAfter(placed.space, there, mergeable)
-      await this.core.commit()
       return null
     }
     if (folder && placed.space.folderAt(placed.path) !== undefined) return null
@@ -403,14 +409,11 @@ export class Engine implements AskedEngine {
       ...(mergeable === undefined ? {} : { mergeable }),
     })
     const at = await this.standing(path)
-    if (at !== null && at !== path) return this.make(at, folder, text, mergeable, fits)
+    if (at !== null && at !== path) return this.makes(at, folder, text, mergeable, fits)
     if (at === null) this.unheard.set(path, folder)
-    const id =
-      fits(ready) && ready && at !== null && !placed.space.heldAt(placed.path)
-        ? makes(this.core, placed.space, ready)
-        : null
-    await this.settle(placed.space)
-    return id
+    return fits(ready) && ready && at !== null && !placed.space.heldAt(placed.path)
+      ? makes(this.core, placed.space, ready)
+      : null
   }
   private followed(path: string): { places: string[]; moves: number } {
     const places = [path]
@@ -869,8 +872,12 @@ export class Engine implements AskedEngine {
     }
     return this.foreign(path)
   }
-  foreign(path: string, folder = false, stamp?: Stamp): Promise<void> {
-    return this.hears(path, folder, false, stamp)
+  async foreign(path: string, folder = false, stamp?: Stamp, settles = true): Promise<void> {
+    await this.hears(path, folder, false, stamp)
+    if (settles) await this.settles(this.placed(path)?.space)
+  }
+  settles(space?: SpaceState): Promise<void> {
+    return this.core.use(() => (space ? this.settle(space) : this.core.commit()), space)
   }
   private hears(path: string, folder: boolean, settled: boolean, stamp?: Stamp): Promise<void> {
     return this.at(path, async () => {
@@ -900,7 +907,6 @@ export class Engine implements AskedEngine {
     if (stamp) this.core.stampWaiting.set(entry.id, { mtime: stamp.mtime, size: stamp.size, mark: stamp.mark ?? null })
     if (entry.kind === 'file') this.core.touched.add(entry.id)
     else await foldedOut(this.core, space, entry)
-    await this.core.commit()
     return this.heldAt(path) === entry
   }
   private async met({ space, path }: Placed, full: string, folder: boolean, settled: boolean): Promise<boolean> {
@@ -919,7 +925,7 @@ export class Engine implements AskedEngine {
     if (!words || (await goes(this.core, space, path))) return true
     const free = () => !this.core.hands.size && !space.changing(path) && !space.heldAt(path) && !space.unjudged(path)
     const held = { same: true }
-    const id = await this.make(full, folder, words.text, undefined, (ready) => {
+    const id = await this.makes(full, folder, words.text, undefined, (ready) => {
       held.same = free()
       if (held.same && !ready) this.unheard.set(full, folder)
       return held.same
