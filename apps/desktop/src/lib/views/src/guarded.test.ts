@@ -37,6 +37,19 @@ test('a view of a shared base opens marked, and not at all with a pattern that c
   expect(await opened(fine, PATH)).toEqual({ failed: false, guarded: true })
   expect(await opened(risky, PATH)).toEqual({ failed: true, guarded: undefined })
 })
+test('a view that is open when its space is shared is marked from then on, and closed with such a pattern', async () => {
+  const views = [fine, risky].map((base) => {
+    const load = () => Promise.resolve(base)
+    return new LiveView({ from: PATH, scope: null, load, change: () => Promise.resolve(false) })
+  })
+  for (const live of views) await live.reload()
+  expect(views.map((live) => [live.failed, live.base?.guarded])).toEqual(Array(2).fill([false, undefined]))
+  theirs.share('/space')
+  expect(views.map((live) => [live.failed, live.base?.guarded])).toEqual([
+    [false, true],
+    [true, undefined],
+  ])
+})
 test('nor does a fence in a file somebody shared on its own, which has no path', async () => {
   const note = { shared: 'theirs', vault: false }
   expect(await opened(fine, note)).toEqual({ failed: false, guarded: true })

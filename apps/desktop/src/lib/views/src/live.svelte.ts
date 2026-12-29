@@ -44,12 +44,14 @@ export type BaseEdit = (base: Base, at: number) => Base
 const SEARCH_QUIET = 160
 const namesOf = (base: Base | null) => (base?.views ?? []).map((one) => one.name)
 export class LiveView {
-  base = $state.raw<Base | null>(null)
+  private held = $state.raw<Base | null>(null)
+  readonly base = $derived.by((): Base | null => this.held && guardedAt(this.held, this.writtenAt))
   #at = $state(0)
   typed = $state('')
   private searched = $state('')
   private told = $state(0)
-  failed = $state(false)
+  private unread = $state(false)
+  readonly failed = $derived(this.unread || (this.held !== null && this.base === null))
   panel = $state.raw<Panel | null>(null)
   refused = $state(0)
   private readonly stops: (() => void)[] = []
@@ -100,13 +102,11 @@ export class LiveView {
   async reload() {
     const asked = ++this.loads
     try {
-      const loaded = await this.source.load()
+      const base = await this.source.load()
       if (asked !== this.loads || this.changing > 0) return
-      const base = guardedAt(loaded, this.writtenAt)
-      if (!base) throw new Error('refused')
       this.fixed = this.source.fixed?.() ?? false
       const shown = this.view && this.followed(this.at)
-      this.base = base
+      this.held = base
       const named = this.source.view
       if (shown) {
         const at = shown()
@@ -115,10 +115,10 @@ export class LiveView {
       } else if (named !== undefined && !this.once) this.at = base.views.findIndex((one) => one.name === named)
       this.once = true
       if (this.at >= base.views.length) this.at = 0
-      this.failed = false
+      this.unread = false
     } catch (error: unknown) {
       quietly(error)
-      this.failed = true
+      this.unread = true
     }
   }
   readonly rows = $derived.by((): readonly Row[] => {
@@ -182,7 +182,7 @@ export class LiveView {
     const next = step(base)
     if (!next) return false
     const kept = next.views.findIndex((one) => one === this.view)
-    this.base = next
+    this.held = next
     this.at = Math.max(0, Math.min(show ?? (kept < 0 ? this.#at : kept), next.views.length - 1))
     this.changing++
     const written = this.writing.then(() => this.source.change(step))

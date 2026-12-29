@@ -21,10 +21,10 @@ vi.mock('../../src/lib/views/src/api', async (real) => ({
   ...(await real<object>()),
   baseMounting: () =>
     Promise.resolve({
-      mountBases: (_surface: HTMLElement, from: unknown) => {
-        placed.push(from)
-        return () => undefined
-      },
+      basesOf: () => ({
+        draw: (_places: unknown, _text: string, from: unknown) => placed.push(from),
+        stop: () => undefined,
+      }),
     }),
 }))
 const { workspace } = await import('../../src/lib/workspace/src/api')

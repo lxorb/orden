@@ -2,16 +2,17 @@
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import { tick, untrack } from 'svelte'
-  import { searching } from '@orden/contracts'
+  import { type Into, searching } from '@orden/contracts'
   import FindBar from './FindBar.svelte'
   import { frontTakes, keyElsewhere, menu, scrollbar } from '../../ui-kit/src/api'
   import { copyText } from '../../ui-controls/src/api'
   import { modes } from '../../modes/src/api'
-  import { picturesDrawn } from '../../platform/src/api'
+  import { picturesDrawn, placeBefore } from '../../platform/src/api'
   import { placesIn } from '@orden/scan/search/find'
   import { inlineFiles } from './drawn.svelte'
   import { reachKey } from './reach'
   import { paint, rangeOf, wordsOf } from './find'
+  import { redrawn } from './redrawn'
   import { type Note, readingHtml, tagAnchor, unreadableHtml } from './render'
   import { carrySizes, offsetIn, type Page, pageOf, showOffset, showSpot, sizesOf, spotIn } from './spot'
   import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
@@ -32,26 +33,38 @@
   let scroller = $state<HTMLDivElement>()
   let root = $state<HTMLDivElement>()
   let surface = $state<HTMLElement>()
-  let html = $state('')
   let page = $state.raw<Page | null>(null)
   let latest = 0
   let redraw: ReturnType<typeof setTimeout> | undefined
   let undrawn: (() => void) | undefined
-  function basesIn(surface: HTMLElement, { note }: Tab): () => void {
-    if (!surface.querySelector('[data-base-code], .embed-file[data-kind="base"]')) return () => undefined
-    let stop: (() => void) | null = null
-    let stopped = false
+  const BASES = '[data-base-code], [data-kind="base"][data-file]'
+  let drawn: readonly string[] = []
+  let bases: { draw(places: readonly HTMLElement[], text: string, from: Into): void; stop(): void } | undefined
+  function drawBases(surface: HTMLElement, { text, path }: Note, going: readonly ChildNode[]) {
+    const places = [...surface.querySelectorAll<HTMLElement>(BASES)].filter(
+      (place) => !going.some((one) => one.contains(place)),
+    )
+    if (bases) {
+      bases.draw(places, text, path)
+      return
+    }
+    if (!places.length) return
+    const mine = latest
     const mounting = () => import('../../views/src/api').then((one) => one.baseMounting())
-    void mounting().then(({ mountBases }) => {
-      if (stopped) return
-      stop = mountBases(surface, placeOf(note))
-      if (page) page = pageOf(surface, page.text)
+    void mounting().then(({ basesOf }) => {
+      if (mine !== latest) return
+      bases = basesOf()
+      bases.draw(places, text, path)
+      page = pageOf(surface, text)
       if (finding) reveal()
     })
-    return () => {
-      stopped = true
-      stop?.()
-    }
+  }
+  function put(surface: HTMLElement, html: string, source: Note) {
+    const { words, going, done } = redrawn(surface, head, drawn, html)
+    drawn = words
+    drawBases(surface, source, going)
+    done()
+    placeHead(surface)
   }
   const head = document.createElement('div')
   head.className = 'orden-note-head'
@@ -62,7 +75,7 @@
   function placeHead(surface: HTMLElement) {
     const cover = surface.querySelector(':scope > .orden-cover')
     const after = cover ? cover.nextSibling : surface.firstChild
-    if (head.parentNode !== surface || head.previousSibling !== cover) surface.insertBefore(head, after)
+    if (head.parentNode !== surface || head.previousSibling !== cover) placeBefore(surface, head, after)
   }
   const reach = $derived(reachKey(tab.drawn, placeOf(tab.note), links))
   async function draw() {
@@ -73,14 +86,11 @@
       console.error('the note could not be rendered', error)
       return unreadableHtml(source.text)
     })
-    if (mine !== latest) return
+    if (mine !== latest || !surface) return
     const kept = page && scroller ? (held ?? spotIn(scroller, page)) : own.spot
-    const sizes = surface ? sizesOf(surface) : []
-    html = next
-    await tick()
-    if (!surface) return
+    const sizes = sizesOf(surface)
+    put(surface, next, source)
     carrySizes(surface, sizes)
-    placeHead(surface)
     const { element } = (page = pageOf(surface, source.text))
     if (kept) hold(kept)
     else show(own.anchor ?? 0)
@@ -89,10 +99,7 @@
       if (kept) keep()
       else show(own.anchor ?? 0)
       undrawn?.()
-      const stops = [inlineFiles(element, workspace.rootAround(placeOf(own.note))), basesIn(element, own)]
-      undrawn = () => {
-        for (const stop of stops) stop()
-      }
+      undrawn = inlineFiles(element, workspace.rootAround(placeOf(own.note)))
       if (finding) reveal()
     })
   }
@@ -153,6 +160,7 @@
     latest++
     undrawn?.()
     undrawn = undefined
+    bases?.stop()
   })
   $effect(() => {
     if (focused) frontTakes(scroller)
@@ -211,7 +219,7 @@
   }
   $effect(() => {
     const asked = workspace.goto
-    if (!asked || !html || workspace.active?.id !== tab.id || tab.path !== asked.path) return
+    if (!asked || !page || workspace.active?.id !== tab.id || tab.path !== asked.path) return
     workspace.goto = null
     void tick().then(() => requestAnimationFrame(() => land(asked.line)))
   })
@@ -343,10 +351,7 @@
       dir={direction}
       aria-label={tab.shown}
       bind:this={surface}
-    >
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -- the note's own words, rendered by the same renderer the export uses -->
-      {@html html}
-    </article>
+    ></article>
   </div>
 </div>
 

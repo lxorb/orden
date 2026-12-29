@@ -41,7 +41,7 @@ export function fileSource(path: string, view?: string, self?: () => Row | undef
     watch: watchFile(path),
   }
 }
-const fenceWords = (words: string) => words.replace(/\r/g, '').trimEnd()
+export const fenceWords = (words: string) => words.replace(/\r/g, '').trimEnd()
 export function fenceAt(text: string, code: string): { from: number; to: number } | null {
   const wanted = fenceWords(code)
   const same = drawnFences(text).filter((one) => fenceWords(one.words) === wanted)
@@ -59,7 +59,7 @@ function remember(key: string, place: Shown) {
   }
 }
 const fenceKey = (path: string, words: string) => `${path}\n${words.replace(/\s+$/, '')}`
-export function fenceSource(code: string, from: Into): Source {
+export function fenceSource(code: string, from: Into, onwords?: (code: string) => void): Source {
   const path = pathOf(from)
   let words = code
   let shown = path === null ? undefined : fenceViews.get(fenceKey(path, code))
@@ -91,8 +91,10 @@ export function fenceSource(code: string, from: Into): Source {
         if (shown) remember(fenceKey(path, next), shown)
         return now.slice(0, at.from) + (next.endsWith('\n') ? next : `${next}\n`) + now.slice(at.to)
       })
-      if (wrote) words = next
-      return wrote
+      if (!wrote) return false
+      words = next
+      onwords?.(next)
+      return true
     },
   }
 }

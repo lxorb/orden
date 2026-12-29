@@ -12,6 +12,11 @@ function shownAt(node: Node): boolean {
   }
   return true
 }
+export function placeBefore(parent: Element, node: Node, before: Node | null): void {
+  const stands = parent as Element & { moveBefore?: typeof parent.insertBefore }
+  if (parent.isConnected && node.isConnected && stands.moveBefore) stands.moveBefore(node, before)
+  else parent.insertBefore(node, before)
+}
 export function mountInTab<Props extends Record<string, unknown>>(
   component: Component<Props>,
   target: HTMLElement,

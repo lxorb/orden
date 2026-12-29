@@ -13,15 +13,17 @@
     view,
     from,
     title,
+    onwords,
   }: {
     code?: string | null
     file?: string | null
     view?: string | undefined
     from: Into
     title: string
+    onwords?: ((code: string) => void) | undefined
   } = $props()
   const made = untrack(() => {
-    const source = file !== null ? fileSource(file, view, () => rowAt(from)) : fenceSource(code ?? '', from)
+    const source = file !== null ? fileSource(file, view, () => rowAt(from)) : fenceSource(code ?? '', from, onwords)
     const live = new LiveView(source)
     return { live, kit: kitFor(live, file, true) }
   })

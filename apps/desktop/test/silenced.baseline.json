@@ -190,7 +190,7 @@
   "apps/desktop/src/lib/pass-ui/src/WebsitesEdit.svelte": 1,
   "apps/desktop/src/lib/protect-ui/src/PasswordSheet.svelte": 1,
   "apps/desktop/src/lib/quick-add/src/QuickAddSheet.svelte": 1,
-  "apps/desktop/src/lib/reading/src/Reading.svelte": 2,
+  "apps/desktop/src/lib/reading/src/Reading.svelte": 1,
   "apps/desktop/src/lib/save-place/src/SavePlace.svelte": 4,
   "apps/desktop/src/lib/scratchpad/src/ScratchpadCard.svelte": 2,
   "apps/desktop/src/lib/search/src/SearchPanel.svelte": 1,
