@@ -231,4 +231,27 @@ describe('the scheduler of todo reminders', () => {
     expect(shown).toEqual(['Water the plants'])
     scheduler.stop()
   })
+  test.each([
+    ['closed', true],
+    ['open', false],
+  ])(
+    'what the system rang rings no second time when the zone moves west and then east past it, with the app %s',
+    async (_, closed) => {
+      system = true
+      held = [todo({ deadlineTime: '23:45' })]
+      vi.stubEnv('TZ', 'Asia/Tokyo')
+      vi.setSystemTime(Date.UTC(2026, 11, 4, 14))
+      let scheduler = made()
+      await looks(scheduler)
+      if (closed) scheduler.stop()
+      vi.setSystemTime(Date.UTC(2026, 11, 4, 15))
+      if (closed) scheduler = made()
+      vi.stubEnv('TZ', 'Africa/Cairo')
+      await looks(scheduler)
+      vi.stubEnv('TZ', 'Australia/Lord_Howe')
+      await looks(scheduler)
+      expect(shown).toEqual([])
+      scheduler.stop()
+    },
+  )
 })

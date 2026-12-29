@@ -76,12 +76,13 @@ export function laidOut(
   const late = due.filter((one) => Math.max(one.at, set[one.key] ?? 0) > mark)
   const ahead = Object.entries(set).filter(([, at]) => at > now)
   const laid = [...late, ...coming].map((one) => [one.key, one.at] as const)
+  const past = Object.entries(set).filter(([key, at]) => at <= now && moments.some((one) => one.key === key))
   return {
     coming: soonest(coming),
     due,
     late: late.map((one) => ({ ...one, body: now < one.until ? one.body : one.after })),
     asked: moments.map((one) => one.key),
-    set: Object.fromEntries([...ahead, ...laid]),
+    set: Object.fromEntries([...ahead, ...laid, ...past]),
   }
 }
 const SET = 'orden:todo-reminders-set'
