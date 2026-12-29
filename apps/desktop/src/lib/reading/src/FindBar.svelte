@@ -252,9 +252,6 @@
     white-space: nowrap;
     pointer-events: none;
   }
-  .act,
-  .apply {
-  }
   .flag {
     width: calc(var(--row-height) - 6px);
     height: calc(var(--row-height) - 6px);

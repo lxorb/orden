@@ -209,8 +209,6 @@
     background: var(--surface);
     box-shadow: var(--shadow-sm);
   }
-  .slice {
-  }
   .slice.dim {
     opacity: 0.45;
   }

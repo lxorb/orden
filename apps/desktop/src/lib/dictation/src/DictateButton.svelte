@@ -76,8 +76,6 @@
     height: var(--row-height-sm);
     border-radius: 50%;
   }
-  .mic {
-  }
   .mic svg {
     width: 14px;
     height: 14px;
