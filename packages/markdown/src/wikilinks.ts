@@ -1,6 +1,7 @@
 import { attributeUrl, escape, fragment, pathHref, safeHref } from './html'
 import { DOCUMENT, iconMarkup, PLANE } from './icons'
-import { embedKind, embedWords, isTabFile, pageFragment, sectionOf, shownText, slugify, type Wikilink } from './links'
+import { embedKind, embedWords, isTabFile, pageFragment, shownText, type Wikilink } from './links'
+import { headingAnchor, sectionOf } from './sections'
 import type { Drawers } from './tokens'
 
 export type LinkResolver = (link: Wikilink, from?: EmbeddedNote) => { href: string | null; text?: string } | null
@@ -46,7 +47,7 @@ function anchored(link: Wikilink): string {
   if (link.block !== null) return `#${fragment(`^${link.block}`)}`
   if (link.heading === null) return ''
   const page = pageFragment(link.heading)
-  return page === null ? `#${fragment(slugify(link.heading))}` : `#page=${page}`
+  return page === null ? `#${fragment(headingAnchor(link.heading))}` : `#page=${page}`
 }
 function media(link: Wikilink, resolve: PictureResolver | undefined): string | null {
   const kind = embedKind(link.target)

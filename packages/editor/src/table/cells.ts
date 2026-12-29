@@ -1,5 +1,5 @@
 import type { EditorView } from '@codemirror/view'
-import { headingWords } from '@orden/markdown/escapes'
+import { headingWords } from '@orden/markdown/sections'
 import { element } from '../element'
 import { selectionIn } from './caret'
 import type { TableModel } from './model'

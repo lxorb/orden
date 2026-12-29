@@ -1,5 +1,6 @@
-import { encodeTarget, findLinks, isTabFile, sectionOf, wikilinkCannotName } from '@orden/markdown/links'
-import { headingWords } from '@orden/markdown/escapes'
+import { encodeTarget, findLinks, isTabFile, wikilinkCannotName } from '@orden/markdown/links'
+import { headingWords, sectionOf } from '@orden/markdown/sections'
+
 import { bareOf } from '@orden/markdown/lead'
 import { nameFromContent } from '../../platform/src/api'
 import { linkTo } from './link-format'

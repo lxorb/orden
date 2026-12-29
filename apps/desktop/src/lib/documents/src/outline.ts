@@ -1,4 +1,5 @@
-import { headingRows, slugify } from '@orden/markdown/links'
+import { headingRows } from '@orden/markdown/links'
+import { headingNamed } from '@orden/markdown/sections'
 
 export interface Heading {
   level: number
@@ -15,11 +16,7 @@ export function lineOf(text: string, at: number): number {
   return line
 }
 export function lineOfHeading(headings: readonly Heading[], name: string): number | null {
-  const wanted = name.trim().toLowerCase()
-  const anchor = slugify(name)
-  return (
-    headings.find((heading) => heading.text.toLowerCase() === wanted || slugify(heading.text) === anchor)?.line ?? null
-  )
+  return headings[headingNamed(headings, name)]?.line ?? null
 }
 export function headingAfter(headings: readonly Heading[], at: number): number {
   const level = headings[at]?.level ?? 0

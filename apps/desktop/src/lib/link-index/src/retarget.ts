@@ -7,9 +7,9 @@ import {
   isTabFile,
   type LinkKind,
   parseWikilink,
-  sectionOf,
   type Wikilink,
 } from '@orden/markdown/links'
+import { sectionOf } from '@orden/markdown/sections'
 import type { ScannedNote } from '@orden/scan/note'
 import { type OpenNote, workspaceNotes } from '@orden/contracts'
 import {

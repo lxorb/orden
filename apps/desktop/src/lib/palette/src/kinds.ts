@@ -1,6 +1,6 @@
 import { isChatTarget } from '@orden/markdown/links'
 import { sought } from '@orden/markdown/words'
-import { headingWords } from '@orden/markdown/escapes'
+import { headingWords } from '@orden/markdown/sections'
 import { frecency as visitWeight, shownAddress, type Visit } from '@orden/scan/visits'
 import type { Bookmark, Entry, FileMark, PaletteDestination, PaletteHost, PaletteSetting } from '@orden/contracts'
 import type { Command } from '../../commands/src/api'

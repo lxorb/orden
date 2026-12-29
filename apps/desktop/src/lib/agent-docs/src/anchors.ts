@@ -1,6 +1,7 @@
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { LIST_ITEM } from '@orden/markdown/lead'
-import { blockIdOf, blockSpan, headingRows, rowsOf, slugify } from '@orden/markdown/links'
+import { blockIdOf, blockSpan, headingRows, rowsOf } from '@orden/markdown/links'
+import { namesHeading } from '@orden/markdown/sections'
 import { taskAt } from '@orden/markdown/tasks'
 import { isRecord } from '../../platform/src/api'
 import { DocError } from './problem'
@@ -140,9 +141,7 @@ export function headingsIn(text: string): HeadingAt[] {
 export function headingPath(heading: Pick<HeadingAt, 'path' | 'title'>): string {
   return [...heading.path, heading.title].map((one) => one.replaceAll('/', '\\/')).join('/')
 }
-function names(step: string, title: string): boolean {
-  return title.toLowerCase() === step.toLowerCase() || slugify(title) === slugify(step)
-}
+const names = (step: string, title: string): boolean => namesHeading(step)(title)
 function under(heading: HeadingAt, wanted: readonly string[]): boolean {
   const last = wanted.at(-1)
   if (last === undefined || !names(last, heading.title)) return false

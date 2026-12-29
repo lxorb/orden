@@ -1,7 +1,7 @@
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { loadFor } from '@orden/markdown/engines'
-import { sectionOf } from '@orden/markdown/links'
+import { sectionOf } from '@orden/markdown/sections'
 import { mapSources } from '@orden/markdown/sources'
 import { element } from '../element'
 import { imageResolver } from '../images'

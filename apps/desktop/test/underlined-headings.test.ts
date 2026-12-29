@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { documentTitle, renderMarkdown } from '@orden/markdown'
-import { headingRows, sectionOf } from '@orden/markdown/links'
+import { headingRows } from '@orden/markdown/links'
+import { sectionOf } from '@orden/markdown/sections'
 import { scanRows } from '@orden/bases/scan'
 import { scanNote } from '@orden/scan/note'
 import { scanHeadings } from '../src/lib/documents/src/outline'

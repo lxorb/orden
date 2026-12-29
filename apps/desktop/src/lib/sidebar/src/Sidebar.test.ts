@@ -245,7 +245,7 @@ test('a bookmarked heading is named by its words, not the markdown it is written
   ])
   const tree = workspace.tree
   workspace.tree = entry('/space', [entry('/space/Gym.md')])
-  const { headingWords } = await import('@orden/markdown/escapes')
+  const { headingWords } = await import('@orden/markdown/sections')
   const html = render(Bookmarks, { props: { onsearch: () => undefined, nameOf: headingWords } }).body
   workspace.bookmarks.put('/space', [])
   workspace.tree = tree

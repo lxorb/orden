@@ -48,6 +48,7 @@
     "./note-name": "./src/note-name.ts",
     "./pages": "./src/pages.ts",
     "./resolve": "./src/resolve.ts",
+    "./sections": "./src/sections.ts",
     "./shown": "./src/shown.ts",
     "./papers": "./src/papers.ts",
     "./plane": "./src/plane.ts",

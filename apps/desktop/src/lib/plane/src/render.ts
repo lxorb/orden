@@ -1,7 +1,8 @@
 import { type Into, placeKey, reachOf } from '@orden/contracts'
 import { type EmbeddedNote, renderMarkdown } from '@orden/markdown'
 import { pageOfSubpath } from '@orden/markdown/canvas'
-import { embedKind, isTabFile, parseWikilink, sectionOf } from '@orden/markdown/links'
+import { embedKind, isTabFile, parseWikilink } from '@orden/markdown/links'
+import { sectionOf } from '@orden/markdown/sections'
 import { BASE } from '../../accounts/src/api'
 import { accountAddress } from '../../workspace/src/api'
 import {

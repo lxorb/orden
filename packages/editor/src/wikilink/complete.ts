@@ -1,7 +1,7 @@
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import { MapMode, StateEffect, StateField } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { headingWords } from '@orden/markdown/escapes'
+import { headingWords } from '@orden/markdown/sections'
 import { isHeading } from '@orden/markdown/lead'
 import { blocksOf, headingText, type Row, rowsOf } from '@orden/markdown/links'
 import { matterEdits } from '@orden/markdown/matter-edits'

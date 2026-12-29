@@ -7,15 +7,7 @@ import { stripFrontMatter } from './front-matter'
 import { newlines as linesIn, sourceLines } from './source-lines'
 import { attributeUrl, escape, escapeAll, pathHref, safeHref, safeSrc } from './html'
 import { ownMarkup } from './html-block'
-import {
-  blockAnchorsDrawn,
-  blockMarksOff,
-  headingRows,
-  isNoteTarget,
-  sizedAlt,
-  slugify,
-  withoutBlockIds,
-} from './links'
+import { blockAnchorsDrawn, blockMarksOff, headingRows, isNoteTarget, sizedAlt, withoutBlockIds } from './links'
 import { wordTokens } from './inline'
 import { type TagHref, tagDrawn } from './tags'
 import {
@@ -30,6 +22,7 @@ import {
   type Word,
 } from './tokens'
 import { ownPicture } from './picture-tag'
+import { headingAnchor } from './sections'
 import { iframeCard, iframesAhead, webCard } from './web-embed'
 import {
   type EmbeddedNote,
@@ -192,14 +185,17 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds): 
       const high = size?.height ? ` height="${String(size.height)}"` : ''
       return `<img src="${src}" alt="${escape(alt)}"${wide}${high}${titled(token.title)}>`
     },
-    heading({ depth, tokens }, draw) {
+    heading({ depth, text: written, tokens }, draw) {
       const body = draw.words(tokens)
       if (!options.toc) return `<h${depth}>${body}</h${depth}>\n`
       const text = plainText(body)
-      const base = slugify(text)
-      const seen = taken.get(base) ?? 0
-      taken.set(base, seen + 1)
-      const id = seen ? `${base}-${seen}` : base
+      const base = headingAnchor(written)
+      let id = base
+      for (let next = taken.get(base) ?? 1; taken.has(id); next++) {
+        id = `${base}-${next}`
+        taken.set(base, next + 1)
+      }
+      taken.set(id, taken.get(id) ?? 1)
       headings.push({ level: depth, text, id })
       return `<h${depth} id="${id}">${body}</h${depth}>\n`
     },

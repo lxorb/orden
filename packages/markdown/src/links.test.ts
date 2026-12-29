@@ -25,11 +25,11 @@ import {
   MOST_LINKS,
   pageFragment,
   parseWikilink,
-  sectionOf,
   shownText,
   sizedAlt,
   wikilinkCannotName,
 } from './links'
+import { sectionOf } from './sections'
 
 const targets = (text: string) => findLinks(text).map((one) => one.target)
 describe('what is between the brackets', () => {

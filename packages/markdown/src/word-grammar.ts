@@ -223,3 +223,14 @@ const Footnote: MarkdownConfig = {
 }
 export const wordConstructs = [Wikilink, PercentComment, Highlight, InlineMath, Footnote, Hashtag]
 export const wordParser = parser.configure([Strikethrough, Autolink, Subscript, Superscript, Emoji, ...wordConstructs])
+export interface Piece {
+  type: number
+  from: number
+  to: number
+  children?: readonly Piece[]
+}
+export const nameOf = (piece: Piece): string => wordParser.nodeSet.types[piece.type]?.name ?? ''
+export function codeSaid(inside: string): string {
+  const said = inside.replace(/\n/g, ' ')
+  return /^ .* $/.test(said) && said.trim() ? said.slice(1, -1) : said
+}

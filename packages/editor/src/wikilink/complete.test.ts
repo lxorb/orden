@@ -9,7 +9,7 @@ import {
 import type { EditorView } from '@codemirror/view'
 import { namedBlock } from '@orden/markdown/block-names'
 import '@orden/markdown/eager'
-import { sectionOf } from '@orden/markdown/links'
+import { sectionOf } from '@orden/markdown/sections'
 import { describe, expect, test, vi } from 'vitest'
 import { calls } from '../../../../scripts/growth'
 import { noteState, noteView, shown, typed } from '../../test/notes'

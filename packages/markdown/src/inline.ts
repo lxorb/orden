@@ -3,15 +3,8 @@ import { readHighlight } from './highlights'
 import { attributeText, literalEntities } from './html'
 import { parseWikilink, shownText } from './links'
 import { type Links, said as wordsOf, type Word } from './tokens'
-import { wordParser } from './word-grammar'
+import { codeSaid, nameOf, type Piece, wordParser } from './word-grammar'
 
-interface Piece {
-  type: number
-  from: number
-  to: number
-  children?: readonly Piece[]
-}
-const nameOf = (piece: Piece): string => wordParser.nodeSet.types[piece.type]?.name ?? ''
 const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
 const DEEPEST = 32
 const EMAIL = /^[^\s@<>()[\]:/]+@/
@@ -108,8 +101,7 @@ export function wordTokens(src: string, links: Links | undefined, breaks = false
         return [text(raw, raw.slice(1))]
       case 'InlineCode': {
         const [open, close] = [piece.children?.[0]?.to ?? 0, piece.children?.at(-1)?.from ?? 0]
-        const said = src.slice(open, close).replace(/\n/g, ' ')
-        return [{ type: 'codespan', raw, text: /^ .* $/.test(said) && said.trim() ? said.slice(1, -1) : said }]
+        return [{ type: 'codespan', raw, text: codeSaid(src.slice(open, close)) }]
       }
       case 'HardBreak':
         return [{ type: 'br', raw }]

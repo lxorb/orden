@@ -8,7 +8,8 @@ import {
   type TooltipView,
 } from '@codemirror/view'
 import { showCard } from '@orden/contracts'
-import { isTabFile, linkTarget, sectionLine } from '@orden/markdown/links'
+import { isTabFile, linkTarget } from '@orden/markdown/links'
+import { sectionLine } from '@orden/markdown/sections'
 import { element } from '../element'
 import { isExternal } from '../external'
 import { given } from '../given'

@@ -3,7 +3,7 @@ import { languageIn } from './code'
 import { appliedEdits } from './edits'
 import { belowIn, CODE, HELD, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
-import { bareOf, columnOf, HEADING_LINE, headingMark, indentOf, isHeading, LIST_ITEM, offsetAt } from './lead'
+import { bareOf, columnOf, HEADING_LINE, headingMark, indentOf, isHeading, LIST_ITEM } from './lead'
 import { cellsOf } from './table-row'
 import { codeAndWords, wordsOnly } from './tags'
 import { readInQuotes } from './yaml'
@@ -146,7 +146,7 @@ function markdownLinkAt(
   }
 }
 export const MOST_LINKS = 5000
-const BLOCK_ID = /(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*(?=\r?$)/
+export const BLOCK_ID = /(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*(?=\r?$)/
 function schemeOf(target: string): string {
   if (target.startsWith('//')) return 'https'
   return /^([a-z][a-z\d+.-]*):/i.exec(target)?.[1]?.toLowerCase() ?? ''
@@ -527,7 +527,7 @@ export function outsideCode(text: string, change: (words: string) => string, arr
   }))
   return appliedEdits(text, edits)
 }
-const idOf = (row: Row): string | null => (row.matter ? null : row.code ? row.fenceName : blockIdOf(row.text))
+export const idOf = (row: Row): string | null => (row.matter ? null : row.code ? row.fenceName : blockIdOf(row.text))
 function collect(line: string, offset: number, lineOf: (at: number) => number, found: FoundLink[], loose = false) {
   if (!line.includes('[')) return
   const ends = line.includes('](') ? labelEnds(line) : new Map<number, number>()
@@ -629,44 +629,6 @@ export function headingRows(note: string | readonly Row[]): HeadingRow[] {
   })
 }
 export const headingsOf = (note: string | readonly Row[]): string[] => headingRows(note).map((one) => one.text)
-export function sectionOf(source: string, link: Pick<Wikilink, 'heading' | 'block'>): string | null {
-  if (link.block !== null) return blockSection(source, link.block)?.text ?? null
-  if (link.heading !== null) return headingSection(source, link.heading)
-  return source
-}
-function headingSection(source: string, wanted: string): string | null {
-  const needle = wanted.trim().toLowerCase()
-  const slug = slugify(wanted)
-  const all = headingRows(source)
-  const at = all.findIndex((one) => one.text.toLowerCase() === needle || slugify(one.text) === slug)
-  const start = all[at]
-  if (!start) return null
-  const end = all.slice(at + 1).find((one) => one.level <= start.level)
-  return source.split('\n').slice(start.line, end?.line).join('\n').trimEnd()
-}
-export function sectionLine(source: string, link: Pick<Wikilink, 'heading' | 'block'>): number | null {
-  return link.block === null ? null : (blockSection(source, link.block)?.from ?? null)
-}
-function blockSection(source: string, wanted: string): { from: number; text: string } | null {
-  const rows = rowsOf(source)
-  const named = rows.find((row) => idOf(row) === wanted)
-  if (!named) return null
-  const { first, last, indent } = blockSpan(rows, named.line)
-  const block = rows.slice(first, last + 1).map((row) => (row === named ? row.text.replace(BLOCK_ID, '') : row.text))
-  return { from: first, text: unindented(block, rows, first, indent) }
-}
-function unindented(block: string[], rows: readonly Row[], first: number, indent: number): string {
-  const least = block.filter((line) => line.trim()).reduce((most, line) => Math.min(most, indentOf(line)), Infinity)
-  let cut = indent > 0 ? indentOf(block[0] ?? '') : 0
-  if (indent === 0 && least >= 4) {
-    const column = itemColumn(rows, first)
-    cut = least >= column && least < column + 4 ? least : column
-  }
-  return block
-    .map((line) => withoutColumns(line, cut))
-    .join('\n')
-    .trimEnd()
-}
 export interface BlockSpan extends Held {
   indent: number
 }
@@ -799,24 +761,6 @@ function itemStart(rows: readonly Row[], at: number): number | null {
     if (block && !above.code && !marker && indentOf(above.text) === 0) return null
   }
   return null
-}
-function itemColumn(rows: readonly Row[], at: number): number {
-  const indent = indentOf(rows[at]?.text ?? '')
-  if (!indent) return 0
-  for (let above = at - 1; above >= 0; above--) {
-    const line = rows[above]?.text ?? ''
-    if (!line.trim()) continue
-    const item = LIST_ITEM.exec(line)
-    if (item && indentOf(item[1] ?? '') < indent) {
-      return Math.min(indent, indentOf(item[1] ?? '') + item[0].length - (item[1]?.length ?? 0))
-    }
-    if (indentOf(line) < indent) return 0
-  }
-  return 0
-}
-function withoutColumns(line: string, wanted: number): string {
-  const at = offsetAt(line, wanted)
-  return ' '.repeat(Math.max(0, columnOf(line.slice(0, at)) - wanted)) + line.slice(at)
 }
 export function ownLine(line: string): boolean {
   const trimmed = line.trim()

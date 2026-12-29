@@ -329,7 +329,7 @@
   const picking = $derived(!phoneTabs && mine.length > 1)
   let headingName = $state.raw((text: string) => text)
   onMount(() => {
-    void import('@orden/markdown/escapes').then((one) => (headingName = one.headingWords))
+    void import('@orden/markdown/sections').then((one) => (headingName = one.headingWords))
   })
   const place = $derived(workspace.shownSpaces.findIndex((one) => one.id === workspace.activeSpaceId))
   let stack = $state<HTMLElement>()

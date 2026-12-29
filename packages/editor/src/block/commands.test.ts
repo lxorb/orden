@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { undo } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
-import { sectionOf } from '@orden/markdown/links'
+import { sectionOf } from '@orden/markdown/sections'
 import '@orden/markdown/eager'
 import { describe, expect, test } from 'vitest'
 import { noteState, noteView, shown } from '../../test/notes'
