@@ -37,7 +37,7 @@ function put(held: Held, one: Laid, place: Place): void {
 }
 
 run({
-  name: 'Electron, page as a view',
+  name: 'C3. Electron, page as a view',
   patches: [
     'The place of every page is read on every frame and sent to the main process, which moves the view',
     'The round corners of a page are set on its view, the same on all four corners',
