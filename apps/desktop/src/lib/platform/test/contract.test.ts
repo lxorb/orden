@@ -42,18 +42,6 @@ import { needPort, providePort, type WriteGate, WriteRefused } from '@orden/cont
 vi.unmock('../src/invariant')
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
-  test('nothing under src reaches past it by path but the crate, parting, storage and windows, and the backends come through ports', () => {
-    const reached = readdirSync(SRC)
-      .filter((name) => !name.includes('.test.'))
-      .flatMap((name) => [...readFileSync(join(SRC, name), 'utf8').matchAll(/'(\.\.\/[^']*)'/g)])
-      .map((found) => found[1])
-    expect([...new Set(reached)].sort()).toEqual([
-      '../../crate/src/api',
-      '../../parting/src/api',
-      '../../storage/src/api',
-      '../../windows/src/api',
-    ])
-  })
   test('loads outside the app as the web build: no native host, no platform name', () => {
     expect(isNative).toBe(false)
     expect(platform()).toBe('')

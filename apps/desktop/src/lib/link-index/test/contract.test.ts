@@ -1,12 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
-import { code, walk } from '../../../../test/files'
 import { HERE as FRONT, portOf, providePort, type SyncFileOp, workspaceNotes } from '@orden/contracts'
 import { pressQueryRow, queryRowsHtml, readsWords, serveLinks, spaceLinks } from '../src/api'
 
-const HERE = join(import.meta.dirname, '..')
-const SRC = join(HERE, 'src')
 const notesOn = (disk: Map<string, string>) =>
   providePort('workspace.notes', {
     ...workspaceNotes(),
@@ -18,27 +13,6 @@ const notesOn = (disk: Map<string, string>) =>
       return Promise.resolve({ kind: said === null ? 'left' : 'written', before, after })
     },
   })
-const reachedApis = () =>
-  walk(SRC, code).flatMap((file) =>
-    [...readFileSync(file, 'utf8').matchAll(/(?:from |import\()'\.\.\/\.\.\/([a-z-]+)\/src\/api'/g)].map(
-      (found) => found[1],
-    ),
-  )
-test('the module stands on its own reads the workspace, the search, the reading view, the bases and the canvas through no file of theirs', () => {
-  expect([...new Set(reachedApis())].sort()).toEqual([
-    'crate',
-    'graph',
-    'launch',
-    'link-format',
-    'platform',
-    'sharing',
-    'ui-kit',
-  ])
-  const text = walk(SRC, code)
-    .map((file) => readFileSync(file, 'utf8'))
-    .join('\n')
-  expect(text).not.toMatch(/(?:from |import\()'[^']*workspace/)
-})
 describe('the link index', () => {
   test('reads words out of notes, canvases, pages and web shortcuts only', () => {
     expect(['a.md', 'b.canvas', 'c.pages', 'd.url', 'e.png'].map(readsWords)).toEqual([true, true, true, true, false])

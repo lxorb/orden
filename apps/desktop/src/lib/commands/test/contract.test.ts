@@ -1,26 +1,13 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { commandRowsLoaded, registerCommand, registerCommandRows } from '@orden/contracts'
 
 const { appCommands, paletteCommands, runRow } = await import('../src/api')
-const SRC = join(import.meta.dirname, '../src')
 const row = (id: string, label: string) => ({
   id,
   touches: 'nothing' as const,
   agents: 'view' as const,
   label,
   run: () => undefined,
-})
-test('no file under src names a feature or a content module: their rows and runs are registered', () => {
-  const named = readdirSync(SRC).filter(
-    (name) =>
-      !name.includes('.test.') &&
-      /\/(?:agent-docs|agents|ai-chat|ai-providers|chats-client|dictation|export|import|pages|pass-sync|plane|scratchpad|terminal|time|views|web-tab)\/src\//.test(
-        readFileSync(join(SRC, name), 'utf8'),
-      ),
-  )
-  expect(named).toEqual([])
 })
 describe('the rows', () => {
   test('a feature’s rows show once loaded, where its place is', async () => {

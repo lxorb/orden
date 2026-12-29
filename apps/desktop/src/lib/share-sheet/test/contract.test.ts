@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import * as api from '../src/api'
 
@@ -13,14 +11,5 @@ describe('the share sheet', () => {
       'shareShown',
       'sharedBytes',
     ])
-  })
-  test('reaches no workspace, spaces, chats or todos, so every phone app can carry it', () => {
-    const src = join(import.meta.dirname, '..', 'src')
-    const reached = readdirSync(src).flatMap((name) =>
-      [...readFileSync(join(src, name), 'utf8').matchAll(/from '\.\.\/\.\.\/([a-z-]+)\/src\/api'/g)].map(
-        (found) => found[1],
-      ),
-    )
-    expect([...new Set(reached)].sort()).toEqual(['phone-kit', 'platform', 'ui-controls', 'ui-kit'])
   })
 })

@@ -2,29 +2,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import 'fake-indexeddb/auto'
 import { describe, expect, test } from 'vitest'
-import { code, walk } from '../../../../test/files'
 import { internalInvoke, keptMounts, webMeta } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
-describe('the module stands on its own', () => {
-  test('reaches only the modules it names', () => {
-    const reached = walk(SRC, code).flatMap((file) =>
-      [...readFileSync(file, 'utf8').matchAll(/from '(?:\.\.\/)+([a-z-]+)\/src\/api'/g)].map((found) => found[1]),
-    )
-    expect([...new Set(reached)].sort()).toEqual([
-      'away',
-      'crate',
-      'handoff',
-      'held-database',
-      'kept-for-good',
-      'platform',
-      'seeded',
-      'snapshots',
-      'ui-kit',
-    ])
-  })
-})
 describe('the backends for a browser and for spaces kept here', () => {
   test('the api names no backend file statically, so startup carries only its doors', () => {
     const api = readFileSync(join(SRC, 'api.ts'), 'utf8')

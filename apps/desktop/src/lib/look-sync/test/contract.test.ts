@@ -1,25 +1,17 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { carried } from '../src/carried'
 
-const SRC = join(import.meta.dirname, '..', 'src')
+const MODULE = join(import.meta.dirname, '..', 'module.json')
 const LEFT = join(import.meta.dirname, '..', '..', '..', '..', 'left-out.json')
 const GLASS = { theme: 'glass', scheme: 'dark' as const, values: { glass: { tint: 40 } }, css: '' }
 describe('the look that follows the account', () => {
   test('reaches only modules every phone app carries, so Todo, Chat and Track can follow it too', () => {
-    const reached = readdirSync(SRC)
-      .filter((name) => !name.includes('.test.'))
-      .flatMap((name) =>
-        [...readFileSync(join(SRC, name), 'utf8').matchAll(/(?:from|import\()\s*'\.\.\/\.\.\/([a-z-]+)\//g)].map(
-          (found) => found[1] ?? '',
-        ),
-      )
-    const modules = [...new Set(reached)].sort()
-    expect(modules).toEqual(['accounts', 'hub', 'platform', 'theme', 'week'])
+    const { dependsOn } = JSON.parse(readFileSync(MODULE, 'utf8')) as { dependsOn: string[] }
     const left = JSON.parse(readFileSync(LEFT, 'utf8')) as Record<string, string[]>
     const missing = Object.entries(left).flatMap(([app, out]) =>
-      out.filter((one) => modules.includes(one)).map((one) => `${app}: ${one}`),
+      out.filter((one) => dependsOn.includes(one)).map((one) => `${app}: ${one}`),
     )
     expect(missing).toEqual([])
   })

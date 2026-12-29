@@ -1,16 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { SyncFileOp } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
 import { FileOps, inFlight, keeping, landed, landing, moving, onLanded, parted } from '../src/api'
-
-const SRC = join(import.meta.dirname, '../src')
-test('the module stands on its own reaches no app module but the platform', () => {
-  const reached = ['api.ts', 'landing.ts'].flatMap((name) =>
-    [...readFileSync(join(SRC, name), 'utf8').matchAll(/from '(\.\.[^']*)'/g)].map((found) => found[1]),
-  )
-  expect([...new Set(reached)]).toEqual(['../../platform/src/api'])
-})
 describe('telling the stores what happened to a file', () => {
   test('every follower hears it, even after one of them fails', async () => {
     const ops = new FileOps()

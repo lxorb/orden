@@ -1,18 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { carving, formatLink, LINK_FORMATS, linkWriting, setLinkWriting } from '../src/api'
-
-const SRC = join(import.meta.dirname, '../src')
-test('the module stands on its own reaches no app module but the platform', () => {
-  const reached = readdirSync(SRC)
-    .filter((name) => name.endsWith('.ts') && !name.includes('.test.'))
-    .flatMap((name) =>
-      [...readFileSync(join(SRC, name), 'utf8').matchAll(/from '(\.[^']*)'/g)].map((found) => found[1]),
-    )
-    .filter((specifier) => specifier?.startsWith('../'))
-  expect([...new Set(reached)]).toEqual(['../../platform/src/api'])
-})
 describe('the way a link is written', () => {
   test('keeps the format it was set to, a wikilink until then', () => {
     expect(linkWriting()).toBe('wikilink')

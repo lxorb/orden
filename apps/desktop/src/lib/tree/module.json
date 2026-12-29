@@ -1,5 +1,5 @@
 {
   "name": "tree",
   "layer": "foundation",
-  "dependsOn": ["contracts", "file-ops", "markdown", "platform", "space-kept", "sync-core"]
+  "dependsOn": ["contracts", "file-ops", "platform", "space-kept", "sync-core"]
 }

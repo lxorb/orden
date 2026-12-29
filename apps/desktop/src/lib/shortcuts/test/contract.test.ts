@@ -1,22 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
-import { code, walk } from '../../../../test/files'
 import { registerCommand } from '@orden/contracts'
 
 const { BY_ID, CATEGORIES, runEntry, SHORTCUTS, shortcuts } = await import('../src/api')
-const HERE = join(import.meta.dirname, '..')
-const SRC = join(HERE, 'src')
-describe('the module stands on its own', () => {
-  test('no file under src names a feature or the tab strip: their shortcuts run as registered commands', () => {
-    const named = walk(SRC, code).filter((file) =>
-      /\/(?:web-tab|ai-chat|scratchpad|time|agents|explorer|pass-sync|tab-strip)\/src\//.test(
-        readFileSync(file, 'utf8'),
-      ),
-    )
-    expect(named).toEqual([])
-  })
-})
 describe('the shortcuts', () => {
   test('each has its own id and a category the list names', () => {
     const ids = SHORTCUTS.map((one) => one.id)

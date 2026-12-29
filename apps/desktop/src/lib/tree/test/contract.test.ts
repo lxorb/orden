@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { type Entry, providePort, type SyncStorePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
@@ -34,7 +32,6 @@ vi.mock('../../accounts/src/api', () => ({
     },
   },
 }))
-const SRC = join(import.meta.dirname, '../src')
 const file = (path: string, modified = 0): Entry => ({
   name: path.split('/').at(-1) ?? path,
   path,
@@ -54,18 +51,6 @@ const space = (): Entry =>
     folder('/s/Trip', [file('/s/Trip/Trip.md'), file('/s/Trip/plan.md')]),
     file('/s/a.md', 1),
   ])
-test('the module stands on its own reaches no app module but the platform, the file ops and what a space keeps', () => {
-  const reached = readdirSync(SRC)
-    .filter((name) => name.endsWith('.ts') && !name.includes('.test.'))
-    .flatMap((name) =>
-      [...readFileSync(join(SRC, name), 'utf8').matchAll(/from '(\.\.[^']*)'/g)].map((found) => found[1]),
-    )
-  expect([...new Set(reached)].sort()).toEqual([
-    '../../file-ops/src/api',
-    '../../platform/src/api',
-    '../../space-kept/src/api',
-  ])
-})
 describe('the tree of a space', () => {
   test('is ordered by name with folders first, and kept as it was when nothing moves', () => {
     const tree = space()

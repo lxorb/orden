@@ -3,15 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
 const SRC = join(import.meta.dirname, '..', 'src')
-test('no file reaches the agent modules, which the web and the phone leave out', () => {
-  const reaching = readdirSync(SRC)
-    .filter((name) => !name.includes('.test.'))
-    .filter((name) =>
-      /from '\.\.\/\.\.\/agent-(?:verbs|host|docs)\/|import\('\.\.\/\.\.\/agent-/.test(
-        readFileSync(join(SRC, name), 'utf8'),
-      ),
-    )
-  expect(reaching).toEqual([])
+test('takes only types from the agent protocol, which the web and the phone leave out', () => {
   const protocol = readdirSync(SRC)
     .filter((name) => !name.includes('.test.'))
     .flatMap((name) => readFileSync(join(SRC, name), 'utf8').split('\n'))

@@ -1,19 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { code, walk } from '../../../../test/files'
 import { HANDOFF_PATH, isEmpty, isHandoff, LEGACY_WEBS, WEB } from '../src/api'
-
-const HERE = join(import.meta.dirname, '..')
-const SRC = join(HERE, 'src')
-describe('the module stands on its own', () => {
-  test('reaches no app module but the platform and the stores of the browser', () => {
-    const reached = walk(SRC, code).flatMap((file) =>
-      [...readFileSync(file, 'utf8').matchAll(/from '\.\.\/\.\.\/([a-z-]+)\/src\/api'/g)].map((found) => found[1]),
-    )
-    expect([...new Set(reached)].sort()).toEqual(['held-database', 'platform'])
-  })
-})
 describe('the notes handed over from the old address', () => {
   test('a handoff is what the app sent, and nothing else', () => {
     expect(isHandoff({ kind: 'orden-handoff', databases: [], local: [] })).toBe(true)

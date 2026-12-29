@@ -1,27 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { code, walk } from '../../../../test/files'
 import { type Across, draftFile, hasWords, holdsWords, isDraft, NoteDoc, Tab, unixLines } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
-const SRC = join(HERE, 'src')
-const ROOT = join(HERE, '../../../../..')
-const ENDINGS = ['', '.ts', '.svelte.ts', '.svelte', '/index.ts']
 const note = (text: string, path: string | null = null) =>
   new NoteDoc({ kind: 'note', path, name: 'Untitled', text, dirty: false }, () => undefined)
-test('the module stands on its own nothing under src reaches past a module api, and no workspace file at all', () => {
-  const reaching = walk(SRC, code).flatMap((file) =>
-    [...readFileSync(file, 'utf8').matchAll(/(?:from |import\()'(\.[^']*)'/g)].flatMap((found) => {
-      const target = resolve(dirname(file), found[1] ?? '')
-      if (target.startsWith(SRC)) return []
-      if (/\/[a-z-]+\/src\/api$/.test(target)) return []
-      const path = ENDINGS.map((one) => target + one).find((one) => existsSync(one))
-      return [`${relative(SRC, file)}: ${path === undefined ? target : relative(ROOT, path)}`]
-    }),
-  )
-  expect(reaching).toEqual([])
-})
 describe('an open document', () => {
   test('a draft holds words of its own and no file, and its file is named by them', () => {
     expect(isDraft(note('# Plan\n'))).toBe(true)

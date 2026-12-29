@@ -65,17 +65,6 @@ const listening = () =>
       return Promise.resolve()
     },
   })
-test('the module stands on its own reads the index, the documents and the platform through their apis only', () => {
-  const text = readFileSync(join(import.meta.dirname, '../src/api.ts'), 'utf8')
-  expect([...new Set([...text.matchAll(/from '([^']*)'/g)].map((found) => found[1]))].sort()).toEqual([
-    '../../documents/src/api',
-    '../../link-index/src/api',
-    '../../parting/src/api',
-    '../../platform/src/api',
-    './change-text',
-    '@orden/contracts',
-  ])
-})
 test('only this module writes a file by save_asset, write_bytes or write_picked, so every such file reaches sync', () => {
   const lib = join(import.meta.dirname, '../..')
   const writers = [

@@ -1,24 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { FileActions, type FileStep } from '../src/api'
-
-const SRC = join(import.meta.dirname, '../src')
-describe('the module stands on its own', () => {
-  test('reaches no app module but the platform, the file ops, the quit and the session', () => {
-    const reached = readdirSync(SRC)
-      .filter((name) => name.endsWith('.ts') && !name.includes('.test.'))
-      .flatMap((name) =>
-        [...readFileSync(join(SRC, name), 'utf8').matchAll(/from '(\.\.[^']*)'/g)].map((found) => found[1]),
-      )
-    expect([...new Set(reached)].sort()).toEqual([
-      '../../file-ops/src/api',
-      '../../parting/src/api',
-      '../../platform/src/api',
-      '../../session/src/api',
-    ])
-  })
-})
 describe('the record of what can be undone', () => {
   test('keeps the last twenty steps, and a new step forgets what could be redone', () => {
     const undone = new FileActions()

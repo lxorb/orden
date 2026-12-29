@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { ChatNav, hostFor, WIDE } from '../src/api'
 
@@ -20,23 +18,6 @@ describe('the Orden Chat shell', () => {
       'watchPhone',
     ])
     expect(WIDE).toBe(600)
-  })
-  test('reaches no workspace, tabs or files', () => {
-    const src = join(import.meta.dirname, '..', 'src')
-    const reached = readdirSync(src).flatMap((name) =>
-      [...readFileSync(join(src, name), 'utf8').matchAll(/from '\.\.\/\.\.\/([a-z-]+)\/src\/api'/g)].map(
-        (found) => found[1],
-      ),
-    )
-    expect([...new Set(reached)].sort()).toEqual([
-      'accounts',
-      'glyphs',
-      'phone-app',
-      'phone-kit',
-      'platform',
-      'share-sheet',
-      'ui-kit',
-    ])
   })
   test('shows one space at a time, the first the account has until one is chosen, and keeps the choice', () => {
     const nav = new ChatNav()

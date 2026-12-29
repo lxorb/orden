@@ -1,21 +1,7 @@
 import { portProvided } from '@orden/contracts'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { deviceId, hubDeviceOf, madeDeviceId } from '../src/api'
-
-const SRC = join(import.meta.dirname, '..', 'src')
 describe('the hub stands on its own', () => {
-  test('reaches no app module but the platform and the account, so an app with no sync engine can carry it', () => {
-    const reached = readdirSync(SRC)
-      .filter((name) => !name.includes('.test.'))
-      .flatMap((name) =>
-        [...readFileSync(join(SRC, name), 'utf8').matchAll(/(?:from|import\()\s*'\.\.\/\.\.\/([a-z-]+)\//g)].map(
-          (found) => found[1],
-        ),
-      )
-    expect([...new Set(reached)].sort()).toEqual(['accounts', 'platform'])
-  })
   test('with no engine to ask, the device is the one this browser made for itself, and stays that', async () => {
     expect(portProvided('hub.device')).toBe(false)
     const made = await deviceId()
