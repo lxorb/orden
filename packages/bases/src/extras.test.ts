@@ -121,6 +121,15 @@ describe('unique ids', () => {
     }
     expect(new Set(Object.values(ids)).size).toBe(3)
   })
+  test('only notes with the same number are put in order (lxorb/orden-issues#3345)', () => {
+    let read = 0
+    const rows = Array.from({ length: 500 }, (_, at) => {
+      const path = `Bugs/${at}.md`
+      return Object.defineProperty(noteRow(path, `id: BUG-${at === 7 ? 9 : at}`), 'path', { get: () => (read++, path) })
+    })
+    expect(idRepairs(rows, 'id', 'BUG', false).map((one) => one.id)).toEqual(['BUG-500'])
+    expect(read).toBeLessThan(20)
+  })
   test('turned on, every row without one is numbered in the order they were made', () => {
     const rows = [
       noteRow('Bugs/Late.md', '', { ctime: day('2026-05-02') }),

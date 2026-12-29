@@ -37,3 +37,15 @@ test('a name typed into a panel is kept when a press elsewhere closes the panel'
   void unmount(shown)
   target.remove()
 })
+test('a letter in the search of a view works out no link again (lxorb/orden-issues#3345)', async () => {
+  const live = new LiveView({
+    from: HERE,
+    scope: null,
+    load: () => Promise.resolve(readBase('views: [{ type: table }]')),
+    change: () => Promise.resolve(false),
+  })
+  const before = live.context
+  live.search('ab')
+  await vi.waitFor(() => expect(live.context.search).toBe('ab'))
+  expect(live.context.backlinks).toBe(before.backlinks)
+})

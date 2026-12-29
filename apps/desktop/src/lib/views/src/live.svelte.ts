@@ -9,6 +9,7 @@ import {
   type Value,
   type View,
 } from '@orden/bases'
+import { linkContext } from '@orden/bases/links'
 import { guardedAt, rows as store } from '../../rows/src/api'
 import { whenQuiet, quietly, tried } from '../../platform/src/api'
 import { followed, menu } from '../../ui-kit/src/api'
@@ -128,9 +129,11 @@ export class LiveView {
     return day.today
   }
   readonly view = $derived.by((): View | null => this.base?.views[this.at] ?? null)
+  private readonly links = $derived(linkContext(this.rows))
   readonly context = $derived.by((): Context =>
     contextFor({
       rows: this.rows,
+      links: this.links,
       today: this.today,
       now: nowHere(),
       this: this.source.self?.(),

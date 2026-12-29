@@ -279,6 +279,25 @@ describe('a note renamed or moved', () => {
     expect(before).toEqual([[]])
   })
 })
+test('a save that changes no property starts nothing and reads no base, and one that does or moves the note starts a run (lxorb/orden-issues#3345)', async () => {
+  plan.folder = ''
+  disk.reads = 0
+  const row = (path: string, stage: string) => ({ kind: 'note', root: '/s/Shared', path, note: { stage } }) as never
+  const change = { root: '/s/Shared', path: 'Bugs/A.md' }
+  const saved = async (was: string, now: string, from?: string) => {
+    heardChange({
+      ...change,
+      removed: [row(change.path, was)],
+      added: [row(change.path, now)],
+      ...(from && { from: { root: change.root, path: from, rows: [row(from, was)] } }),
+    })
+    await settle()
+    return [before.length, disk.reads]
+  }
+  expect(await saved('New', 'New')).toEqual([0, 0])
+  expect(await saved('New', 'Done')).toEqual([1, 1])
+  expect(await saved('Done', 'Done', 'Bugs/B.md')).toEqual([2, 2])
+})
 test('notes that reach a numbered base at about the same time are looked at one after the other, so each sees the id the one before it was given, and those waiting by then read the base once', async () => {
   plan.folder = ''
   writing.most = 0

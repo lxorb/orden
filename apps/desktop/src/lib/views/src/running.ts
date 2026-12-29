@@ -234,6 +234,7 @@ export function heardChange({ root, path, removed, added, from, cause }: OwnChan
     added: notes(added),
     from: from && { ...from, rows: notes(from.rows) },
   }
+  if (!from && !waiting.has(keyOf(change)) && saysTheSame(change.removed, change.added)) return
   const ran = cause === null ? null : (cause?.ran ?? [])
   windows.say(HEARD, { change, ran })
   heard(change, ran, cause?.act)

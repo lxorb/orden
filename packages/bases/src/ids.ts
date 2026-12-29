@@ -2,15 +2,18 @@ import { escaped } from './plain'
 import type { Row, Value } from './types'
 
 export const idText = (prefix: string, number: number): string => (prefix ? `${prefix}-${number}` : String(number))
-export function idNumber(value: Value | undefined, prefix: string): number | null {
-  if (typeof value === 'number') return !prefix && Number.isInteger(value) ? value : null
-  if (typeof value !== 'string') return null
+function numbersIn(prefix: string): (value: Value | undefined) => number | null {
   const pattern = prefix ? new RegExp(`^${escaped(prefix)}-(\\d+)$`, 'i') : /^(\d+)$/
-  const found = pattern.exec(value.trim())?.[1]
-  return found ? Number(found) : null
+  return (value) => {
+    if (typeof value === 'number') return !prefix && Number.isInteger(value) ? value : null
+    const found = typeof value === 'string' && pattern.exec(value.trim())?.[1]
+    return found ? Number(found) : null
+  }
 }
+export const idNumber = (value: Value | undefined, prefix: string): number | null => numbersIn(prefix)(value)
 function nextNumber(rows: readonly Row[], property: string, prefix: string): number {
-  const used = rows.map((row) => (row.kind === 'note' ? (idNumber(row.note[property], prefix) ?? 0) : 0))
+  const numberIn = numbersIn(prefix)
+  const used = rows.map((row) => (row.kind === 'note' ? (numberIn(row.note[property]) ?? 0) : 0))
   return used.reduce((most, one) => Math.max(most, one), 0) + 1
 }
 export const nextId = (rows: readonly Row[], property: string, prefix: string): string =>
@@ -47,18 +50,21 @@ export function idRepairs(
   prefix: string,
   missing = true,
 ): { row: Row; id: string }[] {
-  const notes = rows.filter((row) => row.kind === 'note').sort(byPath)
-  let next = nextNumber(notes, property, prefix)
-  const seen = new Set<number>()
+  let next = nextNumber(rows, property, prefix)
+  const numberIn = numbersIn(prefix)
+  const first = new Map<number, Row>()
   const twins: Row[] = []
   const without: Row[] = []
-  for (const row of notes) {
-    const number = idNumber(row.note[property], prefix)
+  for (const row of rows) {
+    if (row.kind !== 'note') continue
+    const number = numberIn(row.note[property])
+    const held = number === null ? undefined : first.get(number)
+    const later = held && byPath(held, row) > 0 ? held : row
     if (number === null) without.push(row)
-    else if (seen.has(number)) twins.push(row)
-    else seen.add(number)
+    else if (later !== row || !held) first.set(number, row)
+    if (held) twins.push(later)
   }
-  const out = twins.map((row) => ({ row, id: idText(prefix, next++) }))
+  const out = twins.sort(byPath).map((row) => ({ row, id: idText(prefix, next++) }))
   if (missing) for (const row of without.sort(older)) out.push({ row, id: idText(prefix, next++) })
   return out
 }
