@@ -24,7 +24,7 @@ LIST = """(folders) => {
 }"""
 STILL = "!document.getAnimations().some((one) => one.effect.getComputedTiming().iterations !== Infinity)"
 SWITCHER = '[data-space-drop="switcher"]'
-SPACES = ".orden-layer.spaces"
+SPACES = "[data-spaces-open][role=menu]"
 SHEET = ".sheet[role=dialog]"
 def unfold(page: Any, *folders: str) -> None:
     page.evaluate(LIST, list(folders))
