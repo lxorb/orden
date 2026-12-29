@@ -1,6 +1,6 @@
 import { mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
-import { settle } from '../../../../../test/effects/settle'
+import { elapse, settle } from '../../../../../test/effects/settle'
 import { loadChatTab } from '../api'
 import { ChatPage } from './chat.svelte'
 import { conversation } from './seed'
@@ -98,5 +98,23 @@ test('a chat that is not shown asks for no older messages, until it is shown (lx
   await unmount(tab)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  page.close()
+})
+test('a poll shows its results at the moment it ends, not at the next minute (lxorb/orden-issues#3379)', async () => {
+  const { page } = await conversation()
+  const { default: ChatTab } = await loadChatTab()
+  vi.useFakeTimers({ now: Date.now() })
+  const ends = Date.now() + 90_500
+  await page.post('', { poll: { question: 'Where', answers: ['Here', 'There'], several: false, ends } })
+  const tab = mount(ChatTab, { target: document.body, props: { chat: page.id } })
+  const about = () => document.querySelector('.poll .about')?.textContent
+  await elapse(1000)
+  expect(about()).toBe('Select one')
+  await elapse(ends - Date.now() - 1)
+  expect(about()).toBe('Select one')
+  await elapse(1)
+  expect(about()).toBe('Final results')
+  await unmount(tab)
+  vi.useRealTimers()
   page.close()
 })

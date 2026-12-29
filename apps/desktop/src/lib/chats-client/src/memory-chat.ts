@@ -56,6 +56,7 @@ export class MemoryChat {
     if (event.kind === 'delete' && (!refused || refused === 'withdraw')) this.withdrawn.add(named)
     if (refused === 'withdraw' || refused === 'withdrawn') return { id, seq: 0, at }
     if (refused) return { id, refused }
+    if (event.kind === 'vote' && at > (target?.poll?.ends ?? Infinity)) return { id, refused: 'gone' }
     const before = post && this.posts.get(post.message)
     if (before) return before.author === who && samePost(before, post) ? { id, seq: 0, at } : { id, refused: 'invalid' }
     if (event.kind === 'schedule') {

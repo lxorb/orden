@@ -8,6 +8,7 @@ import {
   type ChatRow,
   eventOf,
   type EventsPage,
+  type Refusal,
   type Result,
   type Results,
   type StatePage,
@@ -38,6 +39,7 @@ export type Change =
   | { t: 'messages'; chat: string; kept: Kept[]; gone: string[]; arrived: Message[]; whole?: true }
   | { t: 'outbox'; chat: string; went?: readonly string[] }
   | { t: 'taken'; chat: string; events: Event[] }
+  | { t: 'refused'; chat: string; event: Event; why: Refusal }
   | { t: 'list' }
   | { t: 'blocked'; blocked: readonly Who[] }
 type Delete = Extract<Event, { kind: 'delete' }>
@@ -531,6 +533,7 @@ export class ChatEngine {
               later = true
             } else if ('refused' in result && result.refused !== 'rate' && !mayStay(row.event)) {
               out.push(row)
+              this.say({ t: 'refused', chat, event: row.event, why: result.refused })
             } else if ('refused' in result) {
               const full = result.refused === 'rate'
               later ||= full

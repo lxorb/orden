@@ -1,4 +1,5 @@
-import type { Kept, Message, Who } from '@orden/chats'
+import type { Event, Kept, Message, Who } from '@orden/chats'
+import type { Refusal } from '@orden/chats/wire'
 import { unawaited } from '@orden/contracts'
 import { TYPING_EVERY, TYPING_SHOWN } from '@orden/chats/limits'
 import { retrying } from '../../platform/src/api'
@@ -207,6 +208,7 @@ export class View extends Listing {
   members = $state.raw<ChatMember[]>([])
   presence = $state.raw<Presence>({ here: [], typing: [] })
   lineAt = $state(0)
+  refused: (event: Event, why: Refusal) => void = () => undefined
   scheduled = $state.raw<Scheduled[]>([])
   private told: readonly Scheduled[] = []
   private sinceAsked: Step[] | null = null
@@ -237,6 +239,7 @@ export class View extends Listing {
         if (change.whole) void this.askScheduled()
       }
       if (change.t === 'outbox') this.step([])
+      if (change.t === 'refused') this.refused(change.event, change.why)
       this.heard(change)
       for (const one of this.replying) one.heard(change)
     })

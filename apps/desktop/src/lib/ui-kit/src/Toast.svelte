@@ -160,7 +160,7 @@
     min-height: var(--touch-target);
   }
   .toast.phone {
-    grid-column: 1;
+    grid-column: 1 / -1;
     justify-self: stretch;
     max-width: none;
     touch-action: none;
