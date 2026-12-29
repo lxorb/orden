@@ -803,6 +803,7 @@
   }
   :global([data-device='tablet'][data-drawer]) aside.right .switch {
     padding-top: var(--inset-top);
+    padding-inline-end: 0;
   }
   .switch .orden-segmented {
     flex: 0 1 auto;
