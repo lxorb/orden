@@ -119,7 +119,7 @@ function freeIn(folder: string, name: string): string {
   }
 }
 
-const granted = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock'])
+const granted = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock', 'persistent-storage', 'background-sync', 'screen-wake-lock', 'sensors'])
 
 function ready(one: Session): void {
   if (readied.has(one)) return
