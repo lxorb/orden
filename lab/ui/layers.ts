@@ -185,7 +185,10 @@ export function palette(items: Item[], place: string) {
     draw()
   })
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') return run(found[at])
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      return run(found[at])
+    }
     const by = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (!by || !found.length) return
     event.preventDefault()

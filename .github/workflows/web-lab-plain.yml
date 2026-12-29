@@ -22,10 +22,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-24.04, name: plain-linux, chrome: google-chrome }
-          - { runner: ubuntu-24.04, name: plain-wayland, chrome: google-chrome, wayland: 'true' }
-          - { runner: windows-latest, name: plain-windows, chrome: 'C:/PROGRA~1/Google/Chrome/Application/chrome.exe' }
-          - { runner: macos-latest, name: plain-macos, chrome: check/chrome-mac }
+          - { runner: ubuntu-24.04, name: plain-linux }
+          - { runner: ubuntu-24.04, name: plain-wayland, wayland: 'true' }
+          - { runner: windows-latest, name: plain-windows }
+          - { runner: macos-latest, name: plain-macos }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
@@ -39,10 +39,8 @@ jobs:
         run: npx tsc --noEmit
       - working-directory: lab
         run: node ui/build.mjs plain
-      - if: runner.os == 'macOS'
-        run: ln -s "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" lab/check/chrome-mac
       - uses: ./lab/check
         with:
           name: ${{ matrix.name }}
-          command: node shells/plain/chrome.mjs ${{ matrix.chrome }}
+          command: node shells/plain/chrome.mjs
           wayland: ${{ matrix.wayland || 'false' }}

@@ -281,7 +281,7 @@ class Check:
 
     def judge(self, frames, name, page=True):
         last, seen, wrong, blank, worst, frozen, still, count = None, 0, 0, 0, 0.0, 0, 0, None
-        lost, kept, stamps = 0, None, []
+        lost, outside, kept, stamps = 0, 0, None, []
         for at, image in frames:
             number = self.interface(image)
             if number == last:
@@ -304,7 +304,9 @@ class Check:
                 kept = image
                 continue
             wide, tall = inner.shape[1], inner.shape[0]
-            apart = max(abs(filled[0] - thick), abs(filled[1] - thick), abs(wide - filled[2] - thick), abs(tall - filled[3] - thick)) / self.pixel
+            sides = [(one - thick) / self.pixel for one in (filled[0], filled[1], wide - filled[2], tall - filled[3])]
+            apart = max(abs(one) for one in sides)
+            outside += min(sides) < -OFF - 0.5
             if apart > OFF + 0.5:
                 wrong += 1
                 if apart > worst:
@@ -322,6 +324,7 @@ class Check:
             "frames": seen,
             "wrong": wrong,
             "furthest px": round(worst, 1),
+            "outside its place": outside,
             "blank": blank,
             "no ring": lost,
             **({"longest still": frozen} if page else {}),

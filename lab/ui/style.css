@@ -201,6 +201,11 @@ body[data-full='page'] .sheet {
 body[data-full='page'] .bar {
   display: none;
 }
+.no-tabs {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
 .overview-ground {
   position: fixed;
   inset: 0;
@@ -299,6 +304,7 @@ body[data-full='page'] .bar {
   display: flex;
   gap: 2px;
   min-width: 0;
+  overflow: hidden;
 }
 .strip .gap {
   flex: 1;
@@ -312,7 +318,9 @@ body[data-full='page'] .bar {
   gap: 8px;
   flex: 0 1 200px;
   width: 200px;
-  min-width: 40px;
+  min-width: 34px;
+  overflow: hidden;
+  container-type: inline-size;
   height: var(--row);
   padding: 0 4px 0 9px;
   border-radius: var(--radius);
@@ -342,6 +350,15 @@ body[data-full='page'] .bar {
 }
 .tab .cross .icon {
   width: 13px;
+}
+.tab[aria-selected='true'] {
+  min-width: 64px;
+}
+@container (max-width: 64px) {
+  .name,
+  .tab:not([aria-selected='true']) .cross {
+    display: none;
+  }
 }
 .tab:hover .cross,
 .tab[aria-selected='true'] .cross,

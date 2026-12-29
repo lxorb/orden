@@ -25,3 +25,19 @@ One small interface, several ways to put web pages into it. Every shell in `lab/
 - `samples` is the address the samples are served from, with a slash at the end.
 - `check` is the environment variable `LAB_CHECK` as given, or null.
 - What a shell cannot do, it leaves out, and says so in its report.
+
+## The check
+
+`python check/run.py --out <folder> -- <program> <words>` starts a shell with `LAB_CHECK` set, drives it with the real pointer and keyboard and judges films of the screen. In the check a page is one flat colour inside a ring the interface draws, so a page that lags, leaves its place, goes blank or stands still is seen in the frame where it does. The same is done with a note, which is the interface's own content: that is the measure to reach.
+
+In a workflow, after the shell is built:
+
+```yaml
+- uses: ./lab/check
+  with:
+    name: electron-windows
+    command: shells/electron/dist/app/lab.exe
+    size: '112'
+```
+
+The command runs in `lab/`. `also: 'com.apple.WebKit'` counts helper processes that are not children of the program, `wayland: 'true'` runs on Wayland with `LAB_WAYLAND=1`. The report and its pictures are the artifact `report-<name>`. `python check/table.py <folder>` puts all reports side by side.
