@@ -1,8 +1,7 @@
 import { newKey, WrongSecret } from '@orden/pass/crypto'
 import { openFile, partsOf, sealFile, sealFileKey } from '@orden/pass/files'
 import type { Attachment } from '@orden/pass/types'
-import { account, BASE } from '../../accounts/src/api'
-import { fileApi, FileRefused, type FileApi } from './file-api'
+import { FileRefused, type FileApi } from './file-api'
 import { readFileParts, writeFileParts, type FilePartRow } from './local'
 import { newId } from './rows'
 
@@ -18,7 +17,6 @@ export class NotHere extends Error {
     this.name = 'NotHere'
   }
 }
-export const accountFiles = (): Promise<FileApi | null> => Promise.resolve(account.me && fileApi(BASE, account.me))
 interface Owner {
   id: string
   itemKey: Uint8Array<ArrayBuffer>
@@ -84,7 +82,7 @@ export async function openedAttachment(
   { id, itemKey }: Owner,
   vaults: readonly string[],
   attachment: Attachment,
-  remote: () => Promise<FileApi | null> = accountFiles,
+  remote: () => Promise<FileApi | null>,
 ): Promise<Uint8Array<ArrayBuffer>> {
   let rows = await readFileParts(id, attachment.id)
   if (rows.length !== partsOf(attachment.size)) {

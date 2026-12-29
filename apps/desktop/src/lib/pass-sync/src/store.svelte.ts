@@ -30,7 +30,7 @@ import { passOn } from '../../gates/src/api'
 import { followed, forget, Kept, quietly, storedText, whenQuiet, windows } from '../../platform/src/api'
 import { adoptedChange } from './adopt'
 import { type AliasAccount, aliasAccountIn } from './alias-account'
-import { accountFiles, openedAttachment, type Picked } from './attachments'
+import { openedAttachment, type Picked } from './attachments'
 import { copySecret } from './clipboard'
 import { DeviceLock } from './device-lock.svelte'
 import { deviceRows } from './device-rows'
@@ -66,7 +66,7 @@ import {
   type Sharing,
   trustBackfilled,
 } from './share'
-import { type Signed, signedSharing } from './share-call'
+import { accountFiles, type Signed, signedSharing } from './share-call'
 import { mayHandOn, mayManage, vaultForNew } from './share-rules'
 import { accountKeyringOf, changedKeyring, supersededMeta, supersededOf } from './synced'
 import { trustWords, type TrustProblem } from './trust-problem'

@@ -1,5 +1,6 @@
 import { account, BASE, goneAlready, request, surely } from '../../accounts/src/api'
 import { hub } from '../../sync-client/src/api'
+import { fileApi, type FileApi } from './file-api'
 import { ShareApi } from './share-api'
 
 export interface Signed {
@@ -7,6 +8,7 @@ export interface Signed {
   email: string
   origin: string
 }
+export const accountFiles = (): Promise<FileApi | null> => Promise.resolve(account.me && fileApi(BASE, account.me))
 export function signedSharing(): Signed {
   const { me, user } = account
   if (!me || !user) throw new Error('pass: sign in to share')
