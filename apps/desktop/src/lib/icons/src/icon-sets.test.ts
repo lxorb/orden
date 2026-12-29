@@ -1,5 +1,5 @@
 import { isIcon } from '@orden/sync-core'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import {
   BRANDS,
   brandIcon,
@@ -250,6 +250,7 @@ describe('the brands', () => {
     const held = await load(BRANDS)
     expect(held.entries.length).toBeGreaterThan(3000)
     expect(held.groups).toEqual([])
+    await vi.waitFor(() => expect(held.entries.filter((one) => !held.shape(one.name))).toEqual([]))
     for (const slug of 'blender obsstudio anthropic claude openai youtube linkedin github google discord slack spotify figma notion visualstudiocode'.split(
       ' ',
     )) {

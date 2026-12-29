@@ -24,6 +24,13 @@ interface ImportMetaEnv {
   readonly VITE_ORDEN_LEGACY_WEB?: string
   readonly VITE_ORDEN_CHANNEL?: string
 }
+declare module 'virtual:brand-icons' {
+  const parts: readonly {
+    names: readonly string[]
+    open: () => Promise<{ default: Record<string, { body: string }> }>
+  }[]
+  export default parts
+}
 declare module 'virtual:noto-outlines' {
   const drawn: Record<string, string>
   export default drawn

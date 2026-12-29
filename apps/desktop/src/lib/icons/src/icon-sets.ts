@@ -1,3 +1,5 @@
+import { door } from '@orden/markdown/door'
+import { SvelteMap } from 'svelte/reactivity'
 import { quietly } from '../../platform/src/api'
 import {
   BRANDS,
@@ -236,31 +238,46 @@ async function loadOutlines(): Promise<LoadedSet> {
   return { ...held, twin: (emoji) => twins.get(emoji) ?? null }
 }
 export const ORDEN = 'orden'
-const ORDEN_MARK = {
-  body:
-    '<g fill="currentColor">' +
-    '<rect x="0" y="0" width="16.82" height="6.18" rx="1.45"/>' +
-    '<rect x="17.82" y="0" width="6.18" height="16.82" rx="1.45"/>' +
-    '<rect x="0" y="7.18" width="6.18" height="16.82" rx="1.45"/>' +
-    '<rect x="7.18" y="17.82" width="16.82" height="6.18" rx="1.45"/>' +
-    '</g>',
-  width: 24,
-  height: 24,
-}
+const ORDEN_SET = iconify(
+  {
+    icons: {
+      [ORDEN]: {
+        body:
+          '<g fill="currentColor">' +
+          '<rect x="0" y="0" width="16.82" height="6.18" rx="1.45"/>' +
+          '<rect x="17.82" y="0" width="6.18" height="16.82" rx="1.45"/>' +
+          '<rect x="0" y="7.18" width="6.18" height="16.82" rx="1.45"/>' +
+          '<rect x="7.18" y="17.82" width="16.82" height="6.18" rx="1.45"/>' +
+          '</g>',
+      },
+    },
+  },
+  new Map(),
+)
 async function loadBrands(): Promise<LoadedSet> {
-  const [collection, names] = await Promise.all([
-    import('@iconify-json/simple-icons/icons.json'),
-    import('./brand-names'),
-  ])
-  const set = collection.default as IconifyCollection
-  const held = iconify({ ...set, icons: { ...set.icons, [ORDEN]: ORDEN_MARK } }, new Map())
+  const [{ default: parts }, names] = await Promise.all([import('virtual:brand-icons'), import('./brand-names')])
+  const here = new SvelteMap<string, LoadedSet>([[ORDEN, ORDEN_SET]])
+  const doors = new Map(
+    parts.flatMap((part) => {
+      const open = door(async () => {
+        const held = iconify({ icons: (await part.open()).default }, new Map())
+        for (const name of part.names) here.set(name, held)
+      })
+      return part.names.map((name) => [name, open] as const)
+    }),
+  )
   return {
-    ...held,
-    entries: held.entries.map((one) => ({
-      name: one.name,
-      words: (names.CALLED[one.name] ?? one.name).toLowerCase(),
-      terms: [one.name, names.ALSO[one.name] ?? ''].join(' ').trim(),
+    entries: [...doors.keys(), ORDEN].map((name) => ({
+      name,
+      words: (names.CALLED[name] ?? name).toLowerCase(),
+      terms: [name, names.ALSO[name] ?? ''].join(' ').trim(),
     })),
+    groups: [],
+    shape: (name) => {
+      const held = here.get(name)
+      if (!held) doors.get(name)?.().catch(quietly)
+      return held?.shape(name) ?? null
+    },
   }
 }
 function spaced(name: string): string {

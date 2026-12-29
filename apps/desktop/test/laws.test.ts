@@ -83,7 +83,7 @@ const ONLY_IN: Law[] = [
   {
     law: 'the icon sets that are data are reached only through a dynamic import',
     pattern:
-      /(?<!import\()'(?:unicode-emoji-json\/|@iconify-json\/|virtual:noto-outlines|lucide-static\/tags|emojilib\/)[^']*'/,
+      /(?<!import\()'(?:unicode-emoji-json\/|@iconify-json\/|virtual:(?:brand-icons|noto-outlines)|lucide-static\/tags|emojilib\/)[^']*'/,
     wrong: ["import data from 'unicode-emoji-json/data-by-emoji.json'"],
   },
   {

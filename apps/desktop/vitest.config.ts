@@ -4,6 +4,7 @@ import type { Plugin } from 'vite'
 import { defaultExclude, defineConfig } from 'vitest/config'
 import { fakeTimers } from '../../scripts/test-clock'
 import { cached, pool } from '../../scripts/test-ends'
+import { brandIcons } from './brand-icons'
 import { emojiOutlines } from './emoji-outlines'
 import { dirOnWords } from './svelte-dir'
 import { iconSetDefines, ORDEN_APPS } from './app-build'
@@ -33,7 +34,7 @@ function commandTurns(turns: number): Plugin {
   }
 }
 export default defineConfig({
-  plugins: [svelte(), dirOnWords(), emojiOutlines(), ...(TURNS > 0 ? [commandTurns(TURNS)] : [])],
+  plugins: [svelte(), dirOnWords(), brandIcons(), emojiOutlines(), ...(TURNS > 0 ? [commandTurns(TURNS)] : [])],
   define: {
     __ORDEN_BUILD__: JSON.stringify('under test'),
     __DRIVEABLE__: 'true',

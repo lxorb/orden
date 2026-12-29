@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { defineConfig, type Plugin, type Rolldown } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { everySurface } from '@orden/themes/write'
+import { brandIcons } from './brand-icons'
 import { emojiOutlines } from './emoji-outlines'
 import { woff2Faces } from './font-faces'
 import { dirOnWords } from './svelte-dir'
@@ -254,6 +255,7 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       svelte(),
       dirOnWords(),
+      brandIcons(),
       emojiOutlines(),
       doorsAskedOnce,
       floor,

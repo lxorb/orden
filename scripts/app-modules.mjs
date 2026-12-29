@@ -62,7 +62,7 @@ const ICON_SET_DATA = {
   'flat-color-icons': ['/@iconify-json/flat-color-icons/'],
   'fluent-emoji-high-contrast': ['/@iconify-json/fluent-emoji-high-contrast/', 'noto-outlines'],
   site: [],
-  'simple-icons': ['/@iconify-json/simple-icons/'],
+  'simple-icons': ['virtual:brand-icons'],
 }
 function heaviest(parts) {
   return [...parts]
