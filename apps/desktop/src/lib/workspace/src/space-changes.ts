@@ -1,8 +1,7 @@
 import { needPort, sayNotice, type SpaceDropped, type SpaceLook } from '@orden/contracts'
-import { freeName } from '@orden/markdown/paths'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
-import { binned, identifier, log, isRecord, safeName, samePath, invoke, windows } from '../../platform/src/api'
+import { binned, identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
 import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftBy, leftByAnother, leftGone, leftMoved, meetsByName } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
@@ -88,16 +87,11 @@ async function keptFolder(
   const listed = await invoke('list_spaces')
   return listed.find((one) => one.name === name && fits(one.path)) ?? null
 }
-async function freeSpaceName(wanted: string): Promise<string> {
-  const listed = await invoke('list_spaces')
-  return freeName(safeName(wanted) ?? wanted, (name) => listed.some((one) => sameName(one.name, name)))
-}
 export async function addSpace(ws: HoldsSpaces, name: string, from?: string) {
-  if (!name.trim()) return
+  const wanted = name.trim()
+  if (!wanted) return
   const made =
-    from === undefined
-      ? invoke('create_space', { name: name.trim() })
-      : freeSpaceName(name).then((free) => invoke('rename_space', { from, name: free }))
+    from === undefined ? invoke('create_space', { name: wanted }) : invoke('rename_space', { from, name: wanted })
   const created = await made.catch(refused)
   if (!created) return
   forgetHome(created.path)

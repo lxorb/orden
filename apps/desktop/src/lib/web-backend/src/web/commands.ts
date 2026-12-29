@@ -498,10 +498,12 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return { name, path: `/${name}` }
   },
   async rename_space(args) {
-    const name = spaceNamed(args.name)
-    const path = `/${name}`
-    const from = isHalfSpace(args.from) ? normalise(args.from) : aSpace(args.from)
+    const wanted = `/${spaceNamed(args.name)}`
+    const half = isHalfSpace(args.from)
+    const from = half ? normalise(args.from) : aSpace(args.from)
     if (!(await held(from))) throw new Error(`${args.from} is not a space`)
+    const path = half ? await firstSpot(wanted, false, async (at) => !(await spaceTaken(at))) : wanted
+    const name = basename(path)
     if (from === path) return { name, path }
     if (await spaceTaken(path, from)) throw new Error(TAKEN)
     await rowsAt(from).move(from, path, [])

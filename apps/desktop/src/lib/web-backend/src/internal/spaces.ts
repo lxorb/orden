@@ -4,6 +4,7 @@ import { type Gives, invoke as crate } from '../../../crate/src/api'
 import {
   binned,
   folderOf,
+  HALF_SPACE,
   isRecord,
   joinPath,
   keepOwn,
@@ -170,7 +171,8 @@ export async function mountKept(folder: string, name: string, from?: string): Pr
 }
 export async function renameKept(from: string, name: string): Promise<Space> {
   const mount = keptAt(from)
-  const wanted = wantedName(name)
+  const asked = wantedName(name)
+  const wanted = HALF_SPACE.test(from) ? freeName(asked, await names()) : asked
   const was = mount.folder.name
   const old = nameOf(was)
   if (wanted === old) return { name: old, path: from }

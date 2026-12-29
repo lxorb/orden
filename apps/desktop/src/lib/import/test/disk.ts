@@ -55,10 +55,10 @@ export const desk = {
     return `/${name}`
   },
   addSpace: async (name: string, from: string) => {
-    const wanted = await desk.freeNameOnDisk('', name)
-    const made = await disk.invoke('rename_space', { from, name: wanted }).catch(() => null)
+    const made = await disk.invoke('rename_space', { from, name }).catch(() => null)
     if (!made) return
-    const space = { id: wanted, name: wanted, root: (made as { path: string }).path }
+    const { name: given, path } = made as { name: string; path: string }
+    const space = { id: given, name: given, root: path }
     desk.spaces.push(space)
     await desk.showSpace(space.id)
     return space

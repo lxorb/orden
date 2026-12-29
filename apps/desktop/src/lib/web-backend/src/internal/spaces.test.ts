@@ -30,6 +30,7 @@ const { exportSpace, exportSpaceTo } = await import('./export')
 const { clearOwed, workingPath } = await import('../api')
 const { convertAll, convertSpace } = await import('./convert')
 const { busy } = await import('../../../ui-kit/src/api')
+const { addSpace } = await import('../../../workspace/src/space-changes')
 providePort('backend.internal', { invoke: internalInvoke })
 type Args = Record<string, unknown>
 type Kept = Parameters<typeof import('../api').openKept>[0]
@@ -650,6 +651,24 @@ describe('a folder moved in as a kept space', () => {
     expect(ws.spaces).toEqual([{ id: 's0', name: 'Notes 2', root: kept('Notes 2') }])
     expect(await keeps('Notes 2')).toEqual({ ...all, 日本語: null })
     expect(await convertSpace(ws, 's0')).toBe(false)
+  })
+  test('leaves its old folder, whose name an import then goes beside as a new space does', async () => {
+    const half = '/spaces/.orden/.import.orden.tmp/.import.orden.tmp'
+    disk.fill('/spaces/Vault', { 'A.md': 'a' })
+    disk.put('/spaces/U\u0308bung', null)
+    const { ws } = workspace('Vault')
+    expect(await convertSpace(ws, 's0')).toBe(true)
+    await call('rename_space', { from: kept('Vault'), name: 'Diary' })
+    const holder = Object.assign(ws, { showSpace: () => Promise.resolve() }) as never
+    for (const [wanted, given] of [
+      ['Vault', 'Vault 2'],
+      ['\u00dcbung', '\u00dcbung 2'],
+    ] as const) {
+      await call('create_folder', { path: half })
+      await put(`${half}/Plan.md`, 'ship it')
+      expect(await addSpace(holder, wanted, half)).toMatchObject({ name: given, root: kept(given) })
+      expect(await read(`${kept(given)}/Plan.md`)).toBe('ship it')
+    }
   })
   const spoilt = (spoil: (args: Args) => Args) => {
     let written = 0
