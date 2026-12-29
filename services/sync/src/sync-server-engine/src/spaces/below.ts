@@ -4,29 +4,22 @@ import { nameKey } from '@orden/sync-core'
 import { Hono } from 'hono'
 import {
   type App,
-  byteLength,
   type Env,
-  fits,
   folderOf,
   headsFolder,
   holdsFile,
   holdsFolder,
-  laterOf,
   NO_SUCH_NOTE,
   NOT_A_PATH,
   type Note,
-  OUT_OF_SPACE,
-  pokeSpace,
   programShut,
-  PROTECTED,
   readBody,
   sharesAloneAt,
   shownBy,
   type Whoever,
   whoIs,
 } from '../../../sync-server/src/api'
-import { addNote, cleanPath, MAX_NOTE_BYTES, noteAt, NoteTaken, presentNote, reachedNote } from '../notes'
-import { deviceOf } from '../sync2/device'
+import { cleanPath, MAX_NOTE_BYTES, noteInto, presentNote, reachedNote } from '../notes'
 import { fileAnswer } from '../sync2/file-answer'
 import { NO_SUCH_FILE } from '../sync2/files'
 import { allows, holdsWhole, refusal, type Standing } from './space'
@@ -133,26 +126,9 @@ sharedBelow.post('/:noteId/notes', async (context) => {
   if (body.problem) return context.json({ error: body.problem }, 400)
   const path = cleanPath(`${folder}${given ?? ''}`)
   if (!path?.startsWith(folder) || !sharesAloneAt(path)) return context.json({ error: NOT_A_PATH }, 400)
-  const content = sent ?? ''
-  const size = byteLength(content)
-  if (size > MAX_NOTE_BYTES) return context.json({ error: 'that note is too large' }, 413)
-  const space = found.space
-  if ((await programShut(context.env, who))?.(space.id, path)) {
-    return context.json({ error: PROTECTED(path) }, 403)
-  }
-  if (await noteAt(context.env, space.id, path)) return context.json({ error: TAKEN }, 409)
-  if (!(await fits(context.env, space.user_id, size))) return context.json({ error: OUT_OF_SPACE }, 507)
-  const device = await deviceOf(context)
-  let note: Note
-  try {
-    note = await addNote(context.env, space.id, path, content, whoIs(who), device, undefined, whoIs(who))
-  } catch (error) {
-    if (error instanceof NoteTaken || (await noteAt(context.env, space.id, path))) {
-      return context.json({ error: TAKEN }, 409)
-    }
-    throw error
-  }
-  await pokeSpace(context.env, laterOf(context), space.id, note.seq, device)
+  const said = await noteInto(context, found.space, path, sent ?? '')
+  if (said instanceof Response) return said
+  if (!said.made) return context.json({ error: TAKEN }, 409)
   const shown = found.note.path.slice(0, found.note.path.lastIndexOf('/') + 1)
-  return context.json({ note: presentNote(note), path: note.path.slice(shown.length) }, 201)
+  return context.json({ note: presentNote(said.note), path: said.note.path.slice(shown.length) }, 201)
 })

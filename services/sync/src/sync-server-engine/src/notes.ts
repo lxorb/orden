@@ -211,7 +211,7 @@ export class NoteTaken extends Error {
     super('a note already lives there')
   }
 }
-export function noteAt(env: Env, spaceId: string, path: string): Promise<Note | null> {
+function noteAt(env: Env, spaceId: string, path: string): Promise<Note | null> {
   return env.DB.prepare('select * from notes where space_id = ? and path = ? and deleted = 0')
     .bind(spaceId, path)
     .first<Note>()
@@ -365,42 +365,41 @@ notes.post('/spaces/:spaceId/notes', atLeast('write', 'spaceId'), async (context
   const sent = body.text('content', MAX_NOTE_BYTES)
   if (body.problem) return context.json({ error: body.problem }, 400)
   const path = cleanPath(given ?? '')
-  const content = sent ?? ''
-  const size = byteLength(content)
   if (!path) return context.json({ error: NOT_A_PATH }, 400)
+  const said = await noteInto(context, space, path, sent ?? '', true)
+  if (said instanceof Response) return said
+  return said.made ? context.json({ note: presentNote(said.note) }, 201) : await alreadyThere(context, said.note)
+})
+export async function noteInto(
+  context: Context<{ Bindings: Env; Variables: Variables }>,
+  space: { id: string; user_id: string },
+  path: string,
+  content: string,
+  vouches = false,
+): Promise<{ made: boolean; note: Note } | Response> {
+  const { env } = context
+  const who = context.get('who')
+  const size = byteLength(content)
   if (size > MAX_NOTE_BYTES) return context.json({ error: TOO_LARGE }, 413)
-  const shut = await programShut(context.env, context.get('who'))
-  if (shut?.(space.id, path)) return context.json({ error: PROTECTED(path) }, 403)
-  const there = async (note: Note) =>
-    shut?.(note.space_id, note.path) ? context.json({ error: PROTECTED(path) }, 403) : await alreadyThere(context, note)
-  const taken = await noteAt(context.env, space.id, path)
-  if (taken && !(await madeByAnother(context.env, taken, context.get('who')))) return await there(taken)
-  if (!(await fits(context.env, space.user_id, size))) {
-    return context.json({ error: OUT_OF_SPACE }, 507)
-  }
+  const shut = await programShut(env, who)
+  const kept = () => context.json({ error: PROTECTED(path) }, 403)
+  if (shut?.(space.id, path)) return kept()
+  const there = (note: Note) => (shut?.(note.space_id, note.path) ? kept() : { made: false, note })
+  const taken = await noteAt(env, space.id, path)
+  if (taken && !(await madeByAnother(env, taken, who))) return there(taken)
+  if (!(await fits(env, space.user_id, size))) return context.json({ error: OUT_OF_SPACE }, 507)
   const device = await deviceOf(context)
   let note: Note
   try {
-    note = await addNote(
-      context.env,
-      space.id,
-      path,
-      content,
-      whoIs(context.get('who')),
-      device,
-      undefined,
-      whoIs(context.get('who')),
-      true,
-    )
+    note = await addNote(env, space.id, path, content, whoIs(who), device, undefined, whoIs(who), vouches)
   } catch (error) {
-    const won =
-      error instanceof NoteTaken ? await noteById(context.env, error.id) : await noteAt(context.env, space.id, path)
-    if (!won || (await madeByAnother(context.env, won, context.get('who')))) throw error
-    return await there(won)
+    const won = error instanceof NoteTaken ? await noteById(env, error.id) : await noteAt(env, space.id, path)
+    if (!won || (await madeByAnother(env, won, who))) throw error
+    return there(won)
   }
-  await pokeSpace(context.env, laterOf(context), space.id, note.seq, device)
-  return context.json({ note: presentNote(note) }, 201)
-})
+  await pokeSpace(env, laterOf(context), space.id, note.seq, device)
+  return { made: true, note }
+}
 async function alreadyThere(context: Context<{ Bindings: Env; Variables: Variables }>, note: Note): Promise<Response> {
   return context.json(
     {
