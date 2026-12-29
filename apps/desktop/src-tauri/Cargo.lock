@@ -2988,7 +2988,6 @@ dependencies = [
  "orden-import",
  "orden-mcp-client",
  "orden-notes",
- "orden-opencode",
  "orden-phone-reminders",
  "orden-placement",
  "orden-pty",
@@ -3267,27 +3266,6 @@ dependencies = [
  "tauri",
  "tempfile",
  "winapi-util",
-]
-
-[[package]]
-name = "orden-opencode"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "flate2",
- "orden-agents",
- "orden-ai",
- "orden-base",
- "orden-secrets",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "tauri",
- "tempfile",
- "tokio",
 ]
 
 [[package]]

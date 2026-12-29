@@ -86,7 +86,7 @@ def table(system: str) -> None:
     inner = places(PROBE)["cache"] / "page" / "out"
     inner.symlink_to(outside, target_is_directory=True)
     kept = places(PROBE)
-    locked = kept["data"] / "opencode" / "config"
+    locked = kept["data"] / "settled" / "config"
     for one in (locked / "package.json", locked / "node_modules" / "settled"):
         one.parent.mkdir(parents=True, exist_ok=True)
         one.write_text(PROBE, encoding="utf-8")

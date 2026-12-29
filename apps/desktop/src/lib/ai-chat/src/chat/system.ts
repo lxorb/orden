@@ -37,5 +37,3 @@ export const SYSTEM: Record<Thread['mode'], string> = {
     MATHS,
   ].join(' '),
 }
-export const OWN_TOOLS =
-  'Your own tools read and write this computer’s files outside Orden, asking the reader where they must, and scratch work such as a plot or a cut PDF goes in your working folder; the reader’s notes, notebooks and pictures change only through the orden_ tools, a picture through orden_add_picture.'

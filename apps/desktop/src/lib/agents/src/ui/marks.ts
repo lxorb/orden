@@ -1,5 +1,5 @@
 import type { Worn } from '../../../workspace/src/api'
-import { ACTIVE_FOR, type AgentQuestion, type Ask, type Question } from '../../../agent-protocol/src/api'
+import { ACTIVE_FOR, type AgentQuestion, type Ask } from '../../../agent-protocol/src/api'
 import type { Seen } from './seen'
 
 export function wornAt(seen: Seen, now: number, colourOf: (agent: string) => string): Record<string, Worn> {
@@ -16,7 +16,12 @@ export function nextLapse(seen: Seen, now: number): number | null {
   return ahead.sort((one, other) => one - other)[0] ?? null
 }
 export function askOf({ id, thread, step, kind, message, choices, placeholder }: AgentQuestion): Ask {
-  const options = kind === 'choice' ? choices.map((label) => ({ label, description: '' })) : []
-  const question: Question = { question: message, header: '', options, ...(placeholder ? { placeholder } : {}) }
-  return { id, thread, step, summary: '', questions: [question] }
+  const options = kind === 'choice' ? choices : []
+  return {
+    id,
+    thread,
+    step,
+    summary: '',
+    question: { words: message, options, ...(placeholder ? { placeholder } : {}) },
+  }
 }

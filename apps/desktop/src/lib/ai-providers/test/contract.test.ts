@@ -243,7 +243,7 @@ describe('a request to a provider', () => {
     ])
     expect(holding(/\bopenSession\b/)).toEqual(['ai-chat/src/local/engine.ts'])
     expect(holding(/'ai_cli_(ask|open)'/)).toEqual([])
-    expect(holding(/import.*\bcreate(Api|Local|OpenCode)Engine\b|\/engine'\)/)).toEqual(['ai-chat/src/store/setup.ts'])
+    expect(holding(/import.*\bcreate(Api|Local)Engine\b|\/engine'\)/)).toEqual(['ai-chat/src/store/setup.ts'])
     expect(holding(/from '.*\/request'/).every((one) => one.startsWith('ai-chat/src/chat/'))).toBe(true)
   })
   test('is never the page’s own fetch anywhere in the module but the one road', () => {

@@ -1,6 +1,0 @@
-{
-  "name": "opencode",
-  "layer": "native",
-  "lang": "rust",
-  "dependsOn": ["agents", "ai", "base", "secrets"]
-}

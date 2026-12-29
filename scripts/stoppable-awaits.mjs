@@ -4,7 +4,6 @@ const ENGINES = 'apps/desktop/src/lib/ai-chat/src'
 export const ENGINE_FILES = [
   ...['catalogue', 'compact', 'engine', 'request', 'round'].map((name) => `${ENGINES}/chat/${name}.ts`),
   `${ENGINES}/local/engine.ts`,
-  `${ENGINES}/opencode/engine.ts`,
 ]
 const STOPPING = `${ENGINES}/chat/stopping.ts`
 const isSignal = (node) => node?.type === 'Identifier' && node.name === 'signal'

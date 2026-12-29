@@ -11,9 +11,7 @@ class AgentMarks {
   heard = $state(false)
   opened = $state.raw<Record<string, string>>({})
   open = $state<string | null>(null)
-  ofAgents = $state.raw<readonly Ask[]>([])
-  ofOpenCode = $state.raw<Readonly<Record<string, readonly Ask[]>>>({})
-  readonly asks = $derived([...this.ofAgents, ...Object.values(this.ofOpenCode).flat()])
+  asks = $state.raw<readonly Ask[]>([])
   takeovers = $state.raw<Record<string, { id: string; reason: string }>>({})
   holding = false
   act: ((tab: string, what: TabAct) => void) | null = null

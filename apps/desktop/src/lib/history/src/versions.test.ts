@@ -82,7 +82,7 @@ test('a copy that cannot be read folds nothing', async () => {
 test('a version kept here before an agent wrote is the reader’s, whatever agent an older app named on it', async () => {
   held.snapshots = [
     { taken_at: 2_000_000_000, size: 9, path: '/h/2.md', source: 'Claude Code' },
-    { taken_at: 1_000_000_000, size: 9, path: '/h/1.md', source: 'OpenCode' },
+    { taken_at: 1_000_000_000, size: 9, path: '/h/1.md', source: 'Codex' },
   ]
   const listed = await versionsOf('/s/Team/Plan.md')
   expect(listed.map((one) => one.by)).toEqual(['', ''])

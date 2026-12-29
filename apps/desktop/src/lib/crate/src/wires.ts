@@ -42,7 +42,6 @@ export type ClashIn = 'replace' | 'skip' | 'keep'
 export type ClearingIn = { since: number; site: boolean; cache: boolean }
 export type Clipped = { url: string; title: string; html: string }
 export type Code = 'unsupported_on_this_engine' | 'bad_arguments' | 'not_granted' | 'site_denied' | 'no_such_tab' | 'no_such_ref' | 'stopped' | 'password_field' | 'limit' | 'timeout' | 'failed' | 'no_dialog' | 'denied'
-export type CommandsEngine = { version: string; installed: boolean; usable: boolean; bytes: number | null; source: string; background: boolean; downloading: boolean }
 export type ConfigHost = { id: string; also: string[]; hostname?: string; user?: string; port?: number; group?: string }
 export type Copied = { checking: boolean; done: number; all: number }
 export type Count = { files: number; folders: number; bytes: number; cancelled: boolean }
@@ -65,8 +64,6 @@ export type Drawing = { on: boolean; line: string | null }
 export type Drew = { tab: string; picture: string }
 export type EffortIn = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type EndpointAsking = { id: number; within_ms: number; verb: unknown; args: unknown; rest: unknown; agent: unknown; thread: unknown; call: ApprovalsCall | null }
-export type EngineHeard = { type: 'progress'; received: number; total: number } | { type: 'done'; version: string } | { type: 'failed'; kind: EngineKind; detail: string }
-export type EngineKind = 'not_downloaded' | 'offline' | 'disk_full' | 'checksum' | 'http' | 'cancelled' | 'busy' | 'failed'
 export type EnrollStanding = { offered: boolean; on: boolean }
 export type Every = 'all'
 export type EveryIn = 'all'
@@ -91,19 +88,15 @@ export type FoundServer = { name: string; transport: Transport; already: boolean
 export type Gaps = { said: string[]; apis: string[] }
 export type Gone = { tab: string; id: number }
 export type GrantsChat = { mode: string; without?: string[]; only?: string[]; space?: string }
-export type GrantsGrant = { id: string; name: string; client: string; scopes: Scope[]; spaces: GrantsSpaces; sites: Record<string, SiteRule>; scripts: string[]; mode: GrantsMode; asks: Record<string, boolean>; always: Record<string, Category[]>; programs: string[]; limits: Limits; created: number; built_in: boolean; chat?: GrantsChat }
-export type GrantsGrantIn = { id: string; name: string; client: string; scopes: readonly ScopeIn[]; spaces: GrantsSpacesIn; sites?: Record<string, SiteRuleIn> | undefined; scripts?: readonly string[] | undefined; mode?: GrantsModeIn | undefined; asks?: Record<string, boolean> | undefined; always?: Record<string, readonly CategoryIn[]> | undefined; programs?: readonly string[] | undefined; limits?: LimitsIn | undefined; created?: number | undefined; built_in?: boolean | undefined }
+export type GrantsGrant = { id: string; name: string; client: string; scopes: Scope[]; spaces: Spaces; sites: Record<string, SiteRule>; scripts: string[]; mode: GrantsMode; asks: Record<string, boolean>; always: Record<string, Category[]>; programs: string[]; limits: Limits; created: number; built_in: boolean; chat?: GrantsChat }
+export type GrantsGrantIn = { id: string; name: string; client: string; scopes: readonly ScopeIn[]; spaces: SpacesIn; sites?: Record<string, SiteRuleIn> | undefined; scripts?: readonly string[] | undefined; mode?: GrantsModeIn | undefined; asks?: Record<string, boolean> | undefined; always?: Record<string, readonly CategoryIn[]> | undefined; programs?: readonly string[] | undefined; limits?: LimitsIn | undefined; created?: number | undefined; built_in?: boolean | undefined }
 export type GrantsMode = 'unsupervised' | 'confirm' | 'autonomous'
 export type GrantsModeIn = 'unsupervised' | 'confirm' | 'autonomous'
-export type GrantsSpaces = Every | string[]
-export type GrantsSpacesIn = EveryIn | readonly string[]
 export type Head = { status: number; headers: [string, string][] }
 export type History = { cols: number; rows: number; at: number; text: string }
 export type HistoryIn = { cols: number; rows: number; at: number; text: string }
 export type HistorySnapshot = { taken_at: number; size: number; path: string }
 export type HollowIn = { x: number; y: number; width: number; height: number; radius?: number | undefined; through?: boolean | undefined }
-export type HostState = 'off' | 'starting' | 'ready' | 'restarting'
-export type HostStatus = { state: HostState; port: number | null }
 export type Hosts = { config: ConfigHost[]; kept: RemoteKept; file: string | null }
 export type HotkeysReach = 'system' | 'portal' | 'none'
 export type HowIn = 'copy' | 'move'
@@ -180,9 +173,7 @@ export type PlaceKind = 'home' | 'desktop' | 'documents' | 'downloads' | 'pictur
 export type PlannedIn = { id: string; at: number; title: string; body: string; space: string; path: string; hash: string; line: number; tomorrow?: number | null | undefined }
 export type Pointed = { tab: string; x: number; y: number; at: number }
 export type PopupSaid = { kind: 'size'; width: number; height: number } | { kind: 'failed'; problem: string } | { kind: 'closed' }
-export type PresetIn = 'approve' | 'auto' | 'full'
 export type Progress = { job: string; bytes: number; total: number; items: number; count: number; name: string }
-export type ProxyAnswer = { status: number; body: unknown }
 export type QueryIn = { t: 'get'; table: string; key: string } | { t: 'scan'; table: string; space?: string | null | undefined }
 export type ReachRefusal = { path: string; said: string }
 export type RealHeld = { root: string | null; written: string | null; path: string }
@@ -221,6 +212,8 @@ export type SpaceFile = { path: string; size: number; mtime: number; ctime: numb
 export type SpaceWatchChange = ({ kind: 'created' } & SpaceWatchListed) | ({ kind: 'modified' } & SpaceWatchListed) | { kind: 'removed'; path: string; dir: boolean; id: string | null } | { kind: 'renamed'; from: string } & (SpaceWatchListed)
 export type SpaceWatchListed = { path: string } & (WalkFound)
 export type SpaceWatchListing = { listed: SpaceWatchListed[]; done: boolean }
+export type Spaces = Every | string[]
+export type SpacesIn = EveryIn | readonly string[]
 export type SpacesSpace = { name: string; path: string }
 export type Spawned = { pid: number | null; fresh: boolean }
 export type StacksFrame = { module: string; offset: string; symbol?: string }
@@ -472,19 +465,6 @@ export interface Commands {
   open_address: { args: { address: string }; gives: undefined }
   open_full_disk_access: { args: {  }; gives: undefined }
   open_shortcuts: { args: {  }; gives: undefined }
-  opencode_background: { args: { on: boolean }; gives: undefined }
-  opencode_call: { args: { method: string; path: string; body?: unknown | null | undefined }; gives: ProxyAnswer }
-  opencode_download: { args: { events: Channel<EngineHeard> }; gives: undefined }
-  opencode_download_cancel: { args: {  }; gives: undefined }
-  opencode_engine: { args: {  }; gives: CommandsEngine }
-  opencode_events_start: { args: { events: Channel<unknown> }; gives: undefined }
-  opencode_events_stop: { args: {  }; gives: undefined }
-  opencode_key: { args: { provider: string; key?: string | null | undefined }; gives: undefined }
-  opencode_keys: { args: {  }; gives: string[] }
-  opencode_restart: { args: { config: unknown; preset: PresetIn }; gives: HostStatus }
-  opencode_start: { args: { config: unknown; preset: PresetIn }; gives: HostStatus }
-  opencode_status: { args: {  }; gives: HostStatus }
-  opencode_stop: { args: {  }; gives: HostStatus }
   outside_spaces: { args: {  }; gives: string | null }
   own_place: { args: { which: OwnPlaceIn }; gives: string }
   owner_can: { args: {  }; gives: boolean }
@@ -676,7 +656,6 @@ export interface Wires {
   'explorer://changed': Changed
   'explorer://found': Finding
   'explorer://progress': Progress
-  'opencode-engine': EngineHeard
   'orden://agent': VerbsEvent
   'orden://ai-accounts': null
   'orden://automation': EndpointAsking

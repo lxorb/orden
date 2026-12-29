@@ -14,7 +14,6 @@ export type { Source } from './store/citations'
 export type { Mention, MentionKind, Row } from './store/mentions'
 export type { TaskTool } from './store/prefs'
 export { chatsUnread, lookAtLaunch }
-export const openCodeAsks = () => import('./opencode/asks')
 export function installAiRunner() {
   setAiRunner(async (ask, signal) => {
     const { answer } = await import('./answering')

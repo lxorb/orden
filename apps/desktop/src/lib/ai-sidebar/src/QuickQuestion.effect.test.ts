@@ -47,8 +47,8 @@ test('a note an answer names opens from the quick question, which closes', () =>
   expect(world.closed).toBe(3)
 })
 test('what the AI asks is answered in the quick question (lxorb/orden-issues#2026)', () => {
-  const questions = [{ question: 'Which nest?', header: '', options: [{ label: 'Reeds', description: '' }] }]
-  quick.asked.push({ ask: { id: 'ask_1', thread: 'q', summary: '', questions }, part: undefined })
+  const question = { words: 'Which nest?', options: ['Reeds'] }
+  quick.asked.push({ ask: { id: 'ask_1', thread: 'q', summary: '', question }, part: undefined })
   const { target, button } = draw(QuickQuestion)
   expect(target.textContent).toContain('Which nest?')
   expect(button('Reeds')).toBeDefined()

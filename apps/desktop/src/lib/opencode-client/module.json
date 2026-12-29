@@ -1,5 +1,0 @@
-{
-  "name": "opencode-client",
-  "layer": "content",
-  "dependsOn": ["agent-protocol", "ai-providers", "contracts", "crate", "markdown", "platform", "windows", "workspace"]
-}

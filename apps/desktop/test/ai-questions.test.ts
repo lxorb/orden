@@ -108,7 +108,7 @@ beforeEach(() => {
 test('the chat goes on once each of its questions is answered or put away', async () => {
   const { ended, card, parts, text } = start(COLOUR, { kind: 'text', message: 'Which name?', placeholder: 'Ada' })
   const [first, second] = [await card(0), await card(1)]
-  await replyTo(second.id, [['Grace']])
+  await replyTo(second.id, 'Grace')
   await replyTo(first.id, null)
   await ended
   expect(parts().map((one) => one.state)).toEqual(['ok', 'ok'])
@@ -129,7 +129,7 @@ test('a question nobody answered in its wait stays one card, without asking agai
   const { ended, card, parts, text } = start({ ...COLOUR, wait_ms: 1 })
   const { id } = await card()
   expect([called.length, parts().map((one) => one.state)]).toEqual([1, ['running']])
-  await replyTo(id, [['Blue']])
+  await replyTo(id, 'Blue')
   await ended
   expect(called).toEqual([{ ...COLOUR, wait_ms: 1 }, { id }])
   expect(text()).toContain('"answer":"Blue"')

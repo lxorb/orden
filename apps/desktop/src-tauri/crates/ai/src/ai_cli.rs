@@ -1201,8 +1201,7 @@ mod tests {
             Lending { host, asks: Asks::default(), _dir: dir }
         }
         fn open(&self, id: &str, chat: Chat) -> String {
-            let lent =
-                crate::ai_agent::lent_as("orden-sessions".into(), chat, false).expect("lent");
+            let lent = crate::ai_agent::lent_as("orden-sessions".into(), chat).expect("lent");
             let token = lent.token().to_owned();
             let home = home::under(Path::new("ai"), Tool::Codex, id).ok();
             let place = self.asks.place("main", home, Some(id.into())).expect("a place");
@@ -1219,7 +1218,7 @@ mod tests {
         Chat { thread: Some(thread.into()), ..Chat::of(crate::ai_agent::Mode::Auto) }
     }
     fn lent(token: &str) -> bool {
-        crate::ai_agent::found(token, None).is_some()
+        crate::ai_agent::found(token).is_some()
     }
     #[test]
     fn a_closed_session_s_token_is_refused_and_a_new_mode_or_space_gets_its_own() {

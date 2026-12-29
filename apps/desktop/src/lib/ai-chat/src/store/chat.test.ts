@@ -904,7 +904,7 @@ describe('a chat while it answers', () => {
   )
   test('an engine that could not be stopped leaves the chat failed, not stopped (lxorb/orden-issues#2978)', async () => {
     const { chat, thread } = await asked()
-    holds({ type: 'done', stop: 'error', error: 'OpenCode failed' })
+    holds({ type: 'done', stop: 'error', error: 'Codex failed' })
     chat.send('first')
     await sends('first')
     chat.stop()

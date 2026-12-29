@@ -2,18 +2,15 @@
   import { sought } from '@orden/markdown/words'
   import { segmented } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
-  import Eye from 'lucide/dist/esm/icons/eye.mjs'
   import { region, fly } from '../../platform/src/api'
-  import { Facts, Glyph, Lit } from '../../ui-controls/src/api'
+  import { Facts, Lit } from '../../ui-controls/src/api'
   import { ordered, chat, tokens } from './chat-parts'
-  import { usable, ProviderMark, ai, type Effort, type ModelInfo } from '../../ai-providers/src/api'
-  import { keeping, policySource } from '../../opencode-client/src/api'
+  import { usable, ProviderMark, ai, type Effort } from '../../ai-providers/src/api'
   import { hostHere } from './host'
   import Mark from './Mark.svelte'
   import { rise } from './motion'
   import { CARET } from './paths'
   import { EFFORT_WORDS } from './words'
-  import { opencodeOn } from '../../gates/src/api'
 
   const here = hostHere()
   const open = $derived(chat.popover === 'model' && chat.host === here)
@@ -21,58 +18,20 @@
   const provider = $derived(chat.provider)
   const model = $derived(chat.model)
   const providers = $derived(ai.providers.filter((one) => usable(one)))
-  const listed = $derived(
-    (provider ? (chat.models[provider.id] ?? []) : []).filter(
-      (one) => !one.keeps || keeping.shown || one.id === head?.model,
-    ),
-  )
-  const openCode = $derived(opencodeOn())
-  const prefixOf = (id: string) => id.slice(0, Math.max(0, id.indexOf('/')))
-  const groups = $derived(openCode ? [...new Set(listed.map((one) => prefixOf(one.id)).filter(Boolean))] : [])
-  const said = (one: ModelInfo): string => `${one.keeps ?? ''} ${policySource}.`
-  let asked = $state.raw<{ chat: string; provider: string; model: ModelInfo } | null>(null)
-  const asking = $derived(asked && asked.chat === head?.id ? asked.model : null)
-  let agree = $state<HTMLElement>()
-  let named = $state<Record<string, string>>({})
-  let chosen = $state<string | null>(null)
-  const own = $derived(head ? prefixOf(head.model) : '')
-  const group = $derived(chosen ?? (own !== '' ? own : (groups[0] ?? '')))
-  const list = $derived(openCode && group ? listed.filter((one) => prefixOf(one.id) === group) : listed)
-  async function nameGroups() {
-    const { opencode } = await import('../../opencode-client/src/api')
-    const given = await opencode.providers().catch(() => null)
-    if (given) named = Object.fromEntries(given.all.map((one) => [one.id, one.name]))
-  }
-  const sources = $derived(
-    openCode
-      ? groups.map((id) => ({ id, name: named[id] ?? id, mark: null, on: id === group, pick: () => choose(id) }))
-      : providers.map((one) => ({
-          id: one.id,
-          name: one.name,
-          mark: one,
-          on: one.id === provider?.id,
-          pick: () => void chat.chooseModel(one.id, one.model),
-        })),
-  )
-  function choose(id: string) {
-    chosen = id
-    lit.set(0)
-  }
+  const listed = $derived(provider ? (chat.models[provider.id] ?? []) : [])
   const levels = $derived<Effort[]>(model ? ordered(model.efforts) : ['auto'])
   const columns = $derived(levels.length <= 5 ? levels.length : Math.ceil(levels.length / 2))
   let query = $state('')
   let field = $state<HTMLElement>()
   const shown = $derived.by(() => {
     const want = sought(query.trim())
-    const all = list.length ? list : model ? [model] : []
-    const found = want ? all.filter((one) => sought(one.name).includes(want) || sought(one.id).includes(want)) : all
-    return [...found.filter((one) => !one.keeps), ...found.filter((one) => one.keeps)]
+    const all = listed.length ? listed : model ? [model] : []
+    return want ? all.filter((one) => sought(one.name).includes(want) || sought(one.id).includes(want)) : all
   })
   const lit = new Lit(
     () => shown,
     (one) => one.id,
   )
-  const firstKept = $derived(shown.findIndex((one) => one.keeps))
   const label = $derived.by((): string[] => {
     if (!head) return []
     const name = [model?.name, head.model, provider?.name].find(Boolean) ?? ''
@@ -85,32 +44,13 @@
       const at = shown.findIndex((one) => one.id === head?.model)
       lit.set(Math.max(0, at))
       if (provider) void chat.loadModels(provider)
-      chosen = null
-      if (openCode) void nameGroups()
     })
     requestAnimationFrame(() => field?.focus())
   })
   function pick(id: string | undefined) {
-    const info = shown.find((one) => one.id === id)
     chat.popover = null
-    if (head && provider && info?.keeps && info.id !== head.model && !keeping.seen.includes(info.id)) {
-      asked = { chat: head.id, provider: provider.id, model: info }
-      requestAnimationFrame(() => agree?.focus())
-      return
-    }
     if (provider && id !== undefined) void chat.chooseModel(provider.id, id)
     chat.focus()
-  }
-  function agreed() {
-    if (!asked || !asking) return
-    keeping.saw(asking.id)
-    void chat.chooseModel(asked.provider, asking.id)
-    asked = null
-    chat.focus()
-  }
-  function another() {
-    asked = null
-    chat.popover = 'model'
   }
   function onKey(event: KeyboardEvent) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -133,7 +73,6 @@
     title="Model and effort"
     onclick={() => (chat.popover = open ? null : 'model')}
   >
-    {#if model?.keeps}<span class="kept orden-one-line" title={said(model)}><Glyph node={Eye} /></span>{/if}
     <span class="orden-one-line" dir="auto"
       >{#if label.some(Boolean)}<Facts line parts={label} />{:else}Model{/if}</span
     >
@@ -148,11 +87,13 @@
       onkeydown={onKey}
       transition:fly={rise(6)}
     >
-      {#if sources.length > 1}
+      {#if providers.length > 1}
         <div class="providers">
-          {#each sources as one (one.id)}
-            <button class="orden-chip provider" class:is-on={one.on} onclick={one.pick}
-              >{#if one.mark}<ProviderMark account={one.mark} />{/if}{one.name}</button
+          {#each providers as one (one.id)}
+            <button
+              class="orden-chip provider"
+              class:is-on={one.id === provider?.id}
+              onclick={() => void chat.chooseModel(one.id, one.model)}><ProviderMark account={one} />{one.name}</button
             >
           {/each}
         </div>
@@ -171,7 +112,6 @@
       {/if}
       <div class="models" role="listbox">
         {#each shown as one, index (one.id)}
-          {#if index === firstKept}<div class="kept-line" role="presentation">May keep or train on your data</div>{/if}
           <button
             class="orden-row model"
             class:is-lit={index === lit.at}
@@ -179,9 +119,7 @@
             aria-selected={one.id === head.model}
             onpointermove={() => lit.set(index)}
             onclick={() => pick(one.id)}
-            title={one.keeps ? said(one) : undefined}
           >
-            {#if one.keeps}<span class="kept"><Glyph node={Eye} /></span>{/if}
             <span class="orden-row-label">{one.name}</span>
             {#if one.window}<span class="window">{tokens(one.window, region())}</span>{/if}
             <span class="tick" aria-hidden="true">{one.id === head.model ? '✓' : ''}</span>
@@ -217,33 +155,6 @@
           <span class="orden-switch" class:on={head.fast}></span>
         </button>
       {/if}
-    </div>
-  {/if}
-  {#if asking}
-    <div
-      class="notice orden-layer"
-      role="alertdialog"
-      aria-label="{asking.name} may keep what you send"
-      tabindex="-1"
-      onkeydown={(event) => {
-        if (event.key !== 'Escape') return
-        event.preventDefault()
-        event.stopPropagation()
-        asked = null
-        chat.focus()
-      }}
-      transition:fly={rise(6)}
-    >
-      <span class="kept"><Glyph node={Eye} /></span>
-      <div class="words">
-        <strong>{asking.name} may keep what you send</strong>
-        <span>{asking.keeps} Leave private notes, passwords and keys out of chats with it.</span>
-        <span class="source">{policySource}</span>
-        <div class="choices">
-          <button class="orden-button" bind:this={agree} onclick={agreed}>Got it</button>
-          <button class="orden-button is-quiet" onclick={another}>Pick another model</button>
-        </div>
-      </div>
     </div>
   {/if}
 </div>
@@ -327,57 +238,6 @@
     color: var(--accent);
     font-size: var(--text-sm);
     text-align: end;
-  }
-  .kept {
-    --mark: 13px;
-    display: inline-flex;
-    flex: none;
-    color: var(--muted);
-  }
-  .kept-line {
-    margin: var(--space-1) var(--space-2) 2px;
-    padding-top: var(--space-2);
-    border-top: 1px solid var(--line);
-    color: var(--muted);
-    font-size: var(--text-xs);
-    font-weight: 500;
-  }
-  .notice {
-    position: absolute;
-    inset-inline: 0;
-    bottom: calc(100% + 8px);
-    z-index: var(--z-popover);
-    display: flex;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    outline: none;
-  }
-  .notice .kept {
-    --mark: 15px;
-    padding-top: 2px;
-  }
-  .words {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-    color: var(--text);
-    font-size: var(--text-sm);
-    line-height: 1.45;
-  }
-  .words strong {
-    color: var(--text-strong);
-    font-weight: 600;
-  }
-  .source {
-    color: var(--muted);
-    font-size: var(--text-xs);
-  }
-  .choices {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: var(--space-1);
   }
   .line {
     display: flex;

@@ -102,16 +102,6 @@ const TAKES: [name: string, taken: unknown[], refused: unknown[]][] = [
     ],
   ],
   ['look', [LOOK], [{ ...LOOK, scheme: 'sepia' }, { ...LOOK, theme: 'file:../x' }, 'dark']],
-  [
-    'opencode',
-    [{ model: 'anthropic/claude-sonnet-4-5', snapshot: false, compaction: { auto: true } }],
-    [
-      { provider: { openai: { options: { apiKey: 'sk-1' } } } },
-      { mcp: [{ headers: { a: 'b' } }] },
-      ['model'],
-      { instructions: ['x'.repeat(9000)] },
-    ],
-  ],
 ]
 describe('account settings', () => {
   test.each(TAKES)('%s takes what the app offers and nothing else', async (name, taken, refused) => {
@@ -210,6 +200,7 @@ describe('a setting the app no longer has', () => {
     glassesSeen: true,
     glassesModel: 'gpt-6-astra',
     glassesEffort: 'high',
+    opencode: { model: 'anthropic/claude-sonnet-4-5' },
   }
   test.each(Object.entries(OLD))(
     '%s is taken from an older app, whatever its shape, and kept nowhere',

@@ -9,14 +9,12 @@ import {
   registerCommands,
   providePort,
   registerFeature,
-  registerSettingFields,
   registerSettingsPart,
   registerSidebarPart,
   registerTabKind,
   runCommand,
   fetchedAhead,
   onceLoaded,
-  OPENCODE_GROUPS,
   pathOf,
   pressLoaded,
 } from '@orden/contracts'
@@ -29,7 +27,7 @@ import { iconChoice } from './icon-picker/src/api'
 import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
 import { keyboardDoors, notice, overlayScrollbar, partView } from './ui-kit/src/api'
-import { idle, isDesktop } from './platform/src/api'
+import { idle } from './platform/src/api'
 import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
@@ -138,13 +136,6 @@ registerCommand('app.random-note', async () => {
   return () => openRandomNote()
 })
 if (__AI__)
-  for (const group of OPENCODE_GROUPS)
-    registerSettingFields({
-      section: 'opencode',
-      group,
-      load: async () => (await (await import('./ai-sidebar/src/api')).openCodeSettings()).fieldsIn(group),
-    })
-if (__AI__)
   registerSettingsPart({
     section: 'ai',
     card: false,
@@ -236,7 +227,6 @@ if (__ORDEN_APP__ === 'orden')
 if (__AI__) {
   registerFeature(() => import('./agents/src/api'))
   registerFeature(() => import('./mcp-servers/src/api'))
-  if (isDesktop) registerFeature(() => import('./opencode-client/src/api'))
 }
 if (__ORDEN_APP__ === 'orden') registerFeature(() => import('./chats-client/src/api'))
 registerFeature(() => import('./crash-reports/src/api'))

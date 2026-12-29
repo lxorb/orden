@@ -9,10 +9,10 @@ test('what a helper asks stands in the chat that waits for it, under the helperâ
   const left = vi.fn()
   panel.peek = () => left
   panel.every = [{ id: 'h1', title: 'Nests' }]
-  const questions = [{ question: 'Which nest?', header: '', options: [] }]
+  const question = { words: 'Which nest?', options: [] }
   panel.watched = { h1: [model('m')] }
-  agentMarks.ofAgents = [
-    { id: 'ask_1', thread: 'h1', summary: '', questions },
+  agentMarks.asks = [
+    { id: 'ask_1', thread: 'h1', summary: '', question },
     { id: 'q1', thread: 'h1', summary: 'Edit Herons' },
     { id: 'q2', thread: 'h2', summary: 'Edit Egrets' },
   ]

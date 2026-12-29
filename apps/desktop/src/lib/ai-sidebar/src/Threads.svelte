@@ -11,8 +11,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { agentRows } from '../../surfaces/src/api'
   import { ordered, stateOf, type ThreadHead } from '../../ai-providers/src/api'
-  import { chat, openCodeSessions } from './chat-parts'
-  import { opencodeOn } from '../../gates/src/api'
+  import { chat } from './chat-parts'
   import ChatRow from './ChatRow.svelte'
   import ChatWindow from './ChatWindow.svelte'
   import Mark from './Mark.svelte'
@@ -31,18 +30,14 @@
     const words = sought(chat.listQuery).split(/\s+/).filter(Boolean)
     return chat.heads.filter((one) => matches(one, words))
   })
-  const openCode = $derived(opencodeOn())
   const latest = (a: ThreadHead, b: ThreadHead) => b.updated - a.updated
-  const before = $derived(openCode ? found.filter((one) => openCodeSessions.earlier(one)).sort(latest) : [])
-  const current = $derived(openCode ? found.filter((one) => !openCodeSessions.earlier(one)) : found)
-  const archived = $derived(current.filter((one) => stateIn(one) === 'archived').sort(latest))
-  const active = $derived(ordered(current, chat.states, chat.unread))
+  const archived = $derived(found.filter((one) => stateIn(one) === 'archived').sort(latest))
+  const active = $derived(ordered(found, chat.states, chat.unread))
   const sections = $derived.by(() => {
     let next = 0
     const listed = [
       { name: '', heads: active },
       { name: 'Archived', heads: archived },
-      { name: 'Earlier chats', heads: before },
     ].filter((one) => one.heads.length)
     return listed.map((one) => {
       const shown = !one.name || opened.has(one.name)

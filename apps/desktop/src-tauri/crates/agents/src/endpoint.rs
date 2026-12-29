@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
-use crate::tools::{is_outside, OUTSIDE_ASK, OUTSIDE_LIST};
+use crate::tools::{is_outside, OUTSIDE_LIST};
 use crate::verbs::{bad, failed, Answer, Verb};
 use crate::Caller;
 use orden_base::paths::{config_dir, made, write_privately};
@@ -288,12 +288,11 @@ fn admitted(
         return no(400, "that is not this endpoint's address");
     }
     let asked = serde_json::from_str::<Value>(&request.body);
-    let thread = asked.as_ref().ok().and_then(|one| one.get("thread")?.as_str());
     let token = bearer(request.header("authorization"));
     let mut caller = if same_secret(token, &kept.secret) {
         Some(Caller::Reader)
     } else {
-        token.and_then(|token| crate::caller_for(app, token, thread))
+        token.and_then(|token| crate::caller_for(app, token))
     };
     if let Some(Caller::Agent(grant)) = &mut caller {
         grant.line = Some(line);
@@ -324,8 +323,7 @@ fn dispatched(
     crate::in_its_chat(caller, &verb).or_else(|why| no(403, why))?;
     let args = asked.get("args").cloned().unwrap_or_default();
     let session = crate::session_of(&asked);
-    let by_the_crate = if [OUTSIDE_LIST, OUTSIDE_ASK].contains(&verb.as_str()) || is_outside(&verb)
-    {
+    let by_the_crate = if verb == OUTSIDE_LIST || is_outside(&verb) {
         Some(crate::outside(app, caller, &session, &verb, args.clone()))
     } else {
         named(&asked, &verb, &args).map(|read| match read {

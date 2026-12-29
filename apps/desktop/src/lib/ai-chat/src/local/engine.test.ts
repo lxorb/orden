@@ -191,7 +191,7 @@ test('what a helper of the program asks is at the step that runs the helper', as
   ])
   answer = (_, said) => (said.kind === 'turn' ? [...helpers, ...claudeTurn('Done.')] : [])
   await send(CLAUDE, on, 'go')
-  agentMarks.ofAgents = ['inner2', 'inner1', 'unknown'].map((step) => ({ id: step, step, thread: on.id, summary: '' }))
+  agentMarks.asks = ['inner2', 'inner1', 'unknown'].map((step) => ({ id: step, step, thread: on.id, summary: '' }))
   expect(asksIn(on.id, on.turns).map(({ part }) => part?.id)).toEqual(['task2', 'task1', undefined])
   expect(on.turns.at(-1)?.parts.filter((one) => one.kind === 'tool' && one.id.startsWith('inner'))).toEqual([])
 })

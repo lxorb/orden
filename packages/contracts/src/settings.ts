@@ -14,5 +14,3 @@ export interface SettingsPorts {
   readonly 'settings.window': SettingsWindowPort
   readonly 'settings.ask': SettingsAskPort
 }
-export const OPENCODE_GROUPS = ['', 'Providers', 'Models', 'While it works', 'Long chats', 'More'] as const
-export type OpenCodeGroup = (typeof OPENCODE_GROUPS)[number]

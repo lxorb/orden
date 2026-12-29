@@ -27,9 +27,6 @@ Thumbs.db
 
 services/mcp/target/
 
-apps/desktop/src-tauri/binaries/*
-!apps/desktop/src-tauri/binaries/.gitkeep
-
 .claude/worktrees/
 *.nupkg
 

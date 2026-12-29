@@ -3,7 +3,7 @@ import { asksOf } from '../chat-parts'
 
 export const latestAsked = (thread: string | undefined): string | null =>
   asksOf(thread)
-    .filter((one) => !one.questions)
+    .filter((one) => !one.question)
     .at(-1)?.id ?? null
 export function answerByKeys(
   event: KeyboardEvent,

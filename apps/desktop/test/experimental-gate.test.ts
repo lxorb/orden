@@ -19,7 +19,6 @@ const { account } = await import('../src/lib/accounts/src/account.svelte')
 Object.defineProperty(account, 'me', { get: () => 'token' })
 const FEATURES = {
   explorer: gates.explorerOn,
-  opencode: gates.opencodeOn,
   passwordManager: gates.passOn,
   timeTracker: gates.timeOn,
   databases: gates.basesOn,

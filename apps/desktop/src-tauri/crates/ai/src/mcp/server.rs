@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::home;
 use super::host;
-use super::link::{Link, Place, Seen, Standing};
+use super::link::{Link, Seen, Standing};
 use super::pairing::Client;
 use super::results;
 use super::rpc::{self, Message, Out};
@@ -164,7 +164,7 @@ impl Session {
         if !matches!(seen.standing, Standing::Paired(..)) {
             return rpc::answer(id, results::said(&link.sentence(), name != "agent_status"));
         }
-        let mut args = defaults(
+        let args = defaults(
             name,
             params
                 .get("arguments")
@@ -172,19 +172,13 @@ impl Session {
                 .cloned()
                 .unwrap_or_else(|| json!({})),
         );
-        let place = place_of(params, &mut args);
-        let outcome = link.call(name, &args, &place);
+        let outcome = link.call(name, &args, step_of(params));
         rpc::answer(id, results::rendered(name, &args, &outcome))
     }
 }
-fn place_of(params: &Value, args: &mut Value) -> Place {
-    let mut taken = |name| args.as_object_mut().and_then(|all| all.remove(name));
-    let (chat, given) = (taken(host::CHAT_ARGUMENT), taken(host::STEP_ARGUMENT));
+fn step_of(params: &Value) -> Option<&str> {
     let meta = &params["_meta"];
-    let steps = [Some(&meta["claudecode/toolUseId"]), Some(&meta["callId"]), given.as_ref()];
-    let step = steps.into_iter().flatten().find_map(Value::as_str);
-    let thread = chat.as_ref().and_then(Value::as_str);
-    Place { thread: thread.map(str::to_owned), step: step.map(str::to_owned) }
+    [&meta["claudecode/toolUseId"], &meta["callId"]].into_iter().find_map(Value::as_str)
 }
 type Refused = (i64, &'static str);
 const BUSY: Refused =
@@ -268,17 +262,11 @@ mod tests {
         assert!(INSTRUCTIONS.len() < 2_200, "{} characters", INSTRUCTIONS.len());
     }
     #[test]
-    fn a_call_says_the_chat_and_the_step_it_is_from_and_no_tool_hears_them() {
-        let from = |meta: Value| {
-            let mut args = json!({ "text": "Milk", "orden_chat": "one", "orden_step": "c1" });
-            let place = place_of(&json!({ "_meta": meta }), &mut args);
-            assert_eq!(args, json!({ "text": "Milk" }));
-            (place.thread.expect("a chat"), place.step.expect("a step"))
-        };
-        let said = |step: &str| ("one".to_owned(), step.to_owned());
-        assert_eq!(from(json!({ "claudecode/toolUseId": "toolu_1" })), said("toolu_1"));
-        assert_eq!(from(json!({ "callId": "call_1" })), said("call_1"));
-        assert_eq!(from(Value::Null), said("c1"));
+    fn a_call_says_the_step_it_is_from() {
+        let from = |meta: Value| step_of(&json!({ "_meta": meta })).map(str::to_owned);
+        assert_eq!(from(json!({ "claudecode/toolUseId": "toolu_1" })).as_deref(), Some("toolu_1"));
+        assert_eq!(from(json!({ "callId": "call_1" })).as_deref(), Some("call_1"));
+        assert_eq!(from(Value::Null), None);
     }
     #[test]
     fn a_tool_its_chat_keeps_out_is_neither_listed_nor_called() {

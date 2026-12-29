@@ -44,8 +44,6 @@
   "apps/desktop/src-tauri/crates/import/src/lib.rs": 1,
   "apps/desktop/src-tauri/crates/notes/src/space_watch/identity.rs": 1,
   "apps/desktop/src-tauri/crates/notes/src/tree.rs": 1,
-  "apps/desktop/src-tauri/crates/opencode/src/commands.rs": 1,
-  "apps/desktop/src-tauri/crates/opencode/src/shell.rs": 1,
   "apps/desktop/src-tauri/crates/phone-reminders/build.rs": 1,
   "apps/desktop/src-tauri/crates/placement/src/foreground.rs": 14,
   "apps/desktop/src-tauri/crates/placement/src/placement.rs": 1,

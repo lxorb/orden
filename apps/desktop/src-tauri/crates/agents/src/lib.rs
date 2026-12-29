@@ -33,7 +33,7 @@ use verbs::{Answer, Category, Code, Paired, Verb};
 pub struct Host {
     pub answer: fn(&AppHandle, &Caller, &str, Verb, Value) -> Answer,
     pub outside: fn(&AppHandle, &Caller, &str, &str, Value) -> Answer,
-    pub lent: fn(&AppHandle, &str, Option<&str>) -> Option<Grant>,
+    pub lent: fn(&AppHandle, &str) -> Option<Grant>,
     pub close_tabs: fn(&AppHandle),
     pub left: fn(&str),
     pub turned: fn(),
@@ -130,11 +130,11 @@ impl Caller {
         self.grant().map(|grant| grant.limits).unwrap_or_default()
     }
 }
-pub fn caller_for(app: &AppHandle, token: &str, thread: Option<&str>) -> Option<Caller> {
+pub fn caller_for(app: &AppHandle, token: &str) -> Option<Caller> {
     if let Some(grant) = state(app).grants.by_token(app, token) {
         return Some(Caller::Agent(Box::new(grant.with_full_permissions())));
     }
-    (host()?.lent)(app, token, thread).map(|grant| Caller::Agent(Box::new(grant)))
+    (host()?.lent)(app, token).map(|grant| Caller::Agent(Box::new(grant)))
 }
 pub fn session_of(asked: &Value) -> String {
     asked

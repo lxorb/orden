@@ -27,7 +27,7 @@ beforeEach(() => {
   hiddenKinds.change(() => [])
   chatSpaces.everywhere = false
   agentMarks.heard = false
-  agentMarks.ofAgents = []
+  agentMarks.asks = []
   edgePeek.out = false
   open('# Head\n')
 })
@@ -95,7 +95,7 @@ describe('the panel tabs', () => {
   })
   test('and the Ask tab counts the questions agents are waiting on', () => {
     agentMarks.heard = true
-    agentMarks.ofAgents = ['q1', 'q2'].map((id) => ({ id, summary: id }))
+    agentMarks.asks = ['q1', 'q2'].map((id) => ({ id, summary: id }))
     expect(right('outline')).toMatch(/aria-label="Ask"[\s\S]*?class="count[^"]*corner[^"]*"[^>]*>\s*2\s*</)
   })
 })

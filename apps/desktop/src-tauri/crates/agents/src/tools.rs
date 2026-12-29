@@ -41,7 +41,6 @@ fn read(tables: &[&str]) -> serde_json::Result<Vec<Tool>> {
 }
 pub const OUTSIDE: &str = "mcp__";
 pub const OUTSIDE_LIST: &str = "outside_tools";
-pub const OUTSIDE_ASK: &str = "outside_ask";
 pub fn is_outside(name: &str) -> bool {
     name.starts_with(OUTSIDE)
 }

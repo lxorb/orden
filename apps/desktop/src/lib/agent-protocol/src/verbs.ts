@@ -80,11 +80,8 @@ export interface AgentQuestion {
   placeholder?: string
 }
 export interface Question {
-  question: string
-  header: string
-  options: { label: string; description: string }[]
-  multiple?: boolean
-  custom?: boolean
+  words: string
+  options: string[]
   placeholder?: string
 }
 export interface Ask {
@@ -93,7 +90,7 @@ export interface Ask {
   step?: string | undefined
   summary: string
   category?: Category
-  questions?: Question[]
+  question?: Question
 }
 export interface Overview {
   agents: Grant[]

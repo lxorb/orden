@@ -14,7 +14,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 async function asked(more: Partial<Ask> = {}) {
   const ask = { id: 'q1', thread: 't1', summary: 'Run ls', ...more }
-  agentMarks.ofAgents = [ask]
+  agentMarks.asks = [ask]
   const shown = draw(Approval, { ask })
   await settle()
   return shown

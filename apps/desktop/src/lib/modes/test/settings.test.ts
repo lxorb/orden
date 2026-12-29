@@ -91,7 +91,6 @@ const EVERY: Record<keyof Settings, Tried> = {
   conflicts: { to: 'newest', account: true },
   keepVersions: { to: 365, account: true },
   remindBefore: { to: 15, account: true },
-  opencode: { to: { model: 'one' }, account: true },
   highlightTone: { to: 2, wears: ['highlight 2'], account: true },
   confirmMove: { to: false, account: true },
   confirmCopy: { to: false, account: true },

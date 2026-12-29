@@ -187,19 +187,6 @@ pub(crate) fn filed(name: &str, identifier: &str) -> Result<String, String> {
     }
     Ok(if identifier == SHIPPED { name.to_owned() } else { format!("{name}@{identifier}") })
 }
-const WITHHELD: &str = "withheld.";
-fn withheld(name: &str, identifier: &str) -> Result<String, String> {
-    Ok(format!("{WITHHELD}{}", filed(name, identifier)?))
-}
-pub fn withheld_get(app: &AppHandle, name: &str) -> Result<Option<String>, String> {
-    get(app, &withheld(name, &app.config().identifier)?)
-}
-pub fn withheld_set(app: &AppHandle, name: &str, secret: &str) -> Result<(), String> {
-    set(app, &withheld(name, &app.config().identifier)?, secret)
-}
-pub fn withheld_delete(app: &AppHandle, name: &str) -> Result<(), String> {
-    delete_with_copies(app, &withheld(name, &app.config().identifier)?)
-}
 #[tauri::command(async)]
 pub fn secret_read(app: AppHandle, name: String) -> Result<Option<String>, String> {
     get(&app, &filed(&name, &app.config().identifier)?)
@@ -248,7 +235,7 @@ pub fn secret_copies_forget(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::file::{delete_in, set_in};
-    use super::{filed, withheld, Secrets, SECRETS};
+    use super::{filed, Secrets, SECRETS};
 
     #[test]
     fn a_secrets_file_is_the_owners_alone_and_reads_back() {
@@ -311,7 +298,6 @@ mod tests {
         assert!(body(ours, "secret_copies_forget").contains("SECRETS.forget_copies("));
         assert_eq!(ours.matches("secret_copies_forget(").count(), 2);
         assert!(body(ours, "delete_with_copies").contains("secret_copies_forget("));
-        assert!(body(ours, "withheld_delete").contains("delete_with_copies("));
         let chatgpt = include_str!("chatgpt.rs");
         assert!(body(chatgpt, "chatgpt_sign_out").contains("delete_with_copies(&app, "));
         assert_eq!(chatgpt.matches("delete_with_copies(").count(), 1);
@@ -359,13 +345,5 @@ mod tests {
         assert!(stayed.starts_with("openai: locked, a b: "), "{stayed}");
         assert_eq!(*asked.borrow(), ["openai", "chatgpt.refresh", "gemini"]);
         assert_eq!(super::each_carried(&names[2..], "so.orden.Orden", carry), Ok(()));
-    }
-    #[test]
-    fn a_withheld_secret_is_named_so_the_page_cannot_ask_for_it() {
-        let kept = withheld("opencode-anthropic", "so.orden.Orden").unwrap();
-        assert_eq!(kept, "withheld.opencode-anthropic");
-        assert!(filed(&kept, "so.orden.Orden").is_err());
-        assert!(withheld("a.b", "so.orden.Orden").is_err());
-        assert_eq!(withheld("x", "so.orden.Probe").unwrap(), "withheld.x@so.orden.Probe");
     }
 }

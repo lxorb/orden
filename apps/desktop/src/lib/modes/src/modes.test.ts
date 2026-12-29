@@ -145,7 +145,7 @@ describe('a setting that does not change', () => {
   test('is not written, nor said to the account', async () => {
     const sent = sending()
     const wrote = vi.spyOn(localStorage, 'setItem')
-    Object.assign(api, { settings: async () => ({ settings: { opencode: { model: 'one' } } }) })
+    Object.assign(api, { settings: async () => ({ settings: { remindBefore: 60 } }) })
     modes.set('zoom', 1)
     modes.set('conflicts', 'both')
     expect(wrote).not.toHaveBeenCalled()

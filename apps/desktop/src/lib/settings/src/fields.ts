@@ -66,8 +66,7 @@ export interface Group {
   caption?: string
   fields: Field[]
 }
-type PaneId =
-  'general' | 'sync' | 'editor' | 'kinds' | 'appearance' | 'browser' | 'terminal' | 'experimental' | 'opencode'
+type PaneId = 'general' | 'sync' | 'editor' | 'kinds' | 'appearance' | 'browser' | 'terminal' | 'experimental'
 export interface Pane {
   id: PaneId
   label: string

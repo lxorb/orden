@@ -33,44 +33,6 @@
         else
           null;
 
-      opencodePin = builtins.fromJSON (builtins.readFile ./opencode.json);
-      opencodeFor =
-        pkgs:
-        let
-          platform =
-            {
-              x86_64-linux = "linux-x64-baseline";
-              aarch64-linux = "linux-arm64";
-            }
-            .${pkgs.stdenv.hostPlatform.system};
-        in
-        pkgs.stdenv.mkDerivation {
-          pname = "orden-opencode";
-          inherit (opencodePin) version;
-          src = pkgs.fetchurl {
-            url = "https://registry.npmjs.org/opencode-${platform}/-/opencode-${platform}-${opencodePin.version}.tgz";
-            hash = "sha512-${opencodePin.sha512.${platform}}";
-          };
-          dontConfigure = true;
-          dontBuild = true;
-          dontStrip = true;
-          dontPatchELF = true;
-          installPhase = ''
-            install -Dm755 bin/opencode $out/bin/opencode
-          '';
-          postFixup = ''
-            patchelf --set-interpreter ${pkgs.stdenv.cc.bintools.dynamicLinker} \
-              ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isAarch64 "--page-size 65536"} \
-              $out/bin/opencode
-          '';
-          meta = {
-            description = "The OpenCode engine Orden pins, set up for Nix's loader";
-            homepage = "https://opencode.ai";
-            license = pkgs.lib.licenses.mit;
-            sourceProvenance = [ pkgs.lib.sourceTypes.binaryNativeCode ];
-          };
-        };
-
       fromSource = {
         pname = "orden-source";
         version = "0.0.0-unstable";
@@ -284,7 +246,6 @@
               --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.xdg-utils ]} \
           ''
           + pkgs.lib.optionalString onCef ''
-            --set ORDEN_OPENCODE_BIN ${opencodeFor pkgs}/bin/opencode \
             --run '. ${./userns.sh}'
           ''
           + pkgs.lib.optionalString (!onCef) ''
@@ -429,8 +390,7 @@
               makeWrapper $out/libexec/${pname}/orden $out/bin/${pname} \
                 --inherit-argv0 \
                 ''${gappsWrapperArgs[@]} \
-                --prefix PATH : ${lib.makeBinPath [ pkgs.xdg-utils ]} \
-                --set ORDEN_OPENCODE_BIN ${opencodeFor pkgs}/bin/opencode
+                --prefix PATH : ${lib.makeBinPath [ pkgs.xdg-utils ]}
             '';
 
             meta = {

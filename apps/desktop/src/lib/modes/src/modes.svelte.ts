@@ -60,19 +60,6 @@ export function familyName(value: unknown): string {
   const name = value.trim().replace(/\s+/g, ' ')
   return /^[\p{L}\p{N}][\p{L}\p{N} ._&+-]{0,63}$/u.test(name) ? name : ''
 }
-export type OpenCodeConfig = Readonly<Record<string, unknown>>
-const OPENCODE_BYTES = 8 * 1024
-const SECRET_KEYS = new Set(['apiKey', 'headers', 'key', 'token', 'password'])
-function holdsSecret(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(holdsSecret)
-  if (!isRecord(value)) return false
-  return Object.entries(value).some(([name, one]) => SECRET_KEYS.has(name) || holdsSecret(one))
-}
-function openCodeOf(value: unknown): OpenCodeConfig | undefined {
-  if (!isRecord(value) || holdsSecret(value)) return undefined
-  const text = JSON.stringify(value)
-  return new TextEncoder().encode(text).length <= OPENCODE_BYTES ? (JSON.parse(text) as OpenCodeConfig) : undefined
-}
 const sizeIn = (parts: number) => (value: unknown) =>
   isNumber(value) && value !== 0 ? Math.round(value * parts) / parts : undefined
 const oneOf = (choices: readonly number[]) => (value: unknown) =>
@@ -178,7 +165,6 @@ const SETTINGS = {
   }),
   keepVersions: setting<number>({ start: KEEP_MONTH, read: oneOf(KEEP_VERSIONS), account: true }),
   remindBefore: setting<number>({ start: 0, read: oneOf(REMIND_BEFORE), account: true }),
-  opencode: setting<OpenCodeConfig>({ start: {}, read: openCodeOf, account: true }),
   highlightTone: setting<number | null>({
     start: null,
     read: (value) => (isNumber(value) || value === null ? highlightTone(value).tone : undefined),

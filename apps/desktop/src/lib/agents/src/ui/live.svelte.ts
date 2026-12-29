@@ -44,7 +44,7 @@ export function started(source: Crate = crate): Activity {
       return () => clearTimeout(timer)
     })
     $effect(() => {
-      agentMarks.ofAgents = [...activity.questions, ...activity.seen.asked.map(askOf)]
+      agentMarks.asks = [...activity.questions, ...activity.seen.asked.map(askOf)]
       agentMarks.takeovers = Object.fromEntries(
         activity.seen.approvals.flatMap((one) =>
           one.category === 'takeover' && one.tab !== undefined
@@ -87,7 +87,7 @@ export function ended(): void {
   Object.assign(agentMarks, {
     on: {},
     heard: false,
-    ofAgents: [],
+    asks: [],
     takeovers: {},
     holding: false,
     act: null,

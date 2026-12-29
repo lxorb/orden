@@ -7,7 +7,6 @@ export {
   KEEP_MONTH,
   KEEP_YEAR,
   modes,
-  type OpenCodeConfig,
   REMIND_BEFORE,
   WIDTHS,
 } from './modes.svelte'

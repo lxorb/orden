@@ -69,10 +69,6 @@ jobs:
             | to_entries[] | "\(.key)=\(.value | tojson)"
         run: jq -r --arg only "$ONLY" "$FILTER" <<<"$ALL" | tee -a "$GITHUB_OUTPUT"
 
-      - name: OpenCode is the newest
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: node scripts/opencode.mjs newest
-
       - id: notes
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
@@ -121,15 +117,6 @@ jobs:
           target: ${{ matrix.target }}
           node-cache: ${{ matrix.platform != 'ubuntu-24.04-arm' }}
 
-      - name: The shell OpenCode runs commands through on Windows
-        if: runner.os == 'Windows'
-        shell: bash
-        working-directory: apps/desktop/src-tauri
-        run: |
-          cargo build -p orden-opencode --bin orden-shell --release --target ${{ matrix.target }}
-          mkdir -p binaries
-          cp target/${{ matrix.target }}/release/orden-shell.exe binaries/orden-shell-${{ matrix.target }}.exe
-
       - name: Build the app
         shell: bash
         env:
@@ -144,8 +131,7 @@ jobs:
           bash scripts/linux-cef.sh tauri signer generate --ci -f -w "$TAURI_SIGNING_PRIVATE_KEY" >/dev/null
           bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} \
             --ignore-version-mismatches \
-            --config '{"version":"${{ needs.version.outputs.version }}"}' \
-            --config "$(node scripts/opencode.mjs config ${{ matrix.target }})"
+            --config '{"version":"${{ needs.version.outputs.version }}"}'
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -171,15 +157,14 @@ jobs:
           retention-days: 90
           path: apps/desktop/src-tauri/target/${{ matrix.target }}/release/orden.pdb
 
-      - name: Orden downloads and starts OpenCode
+      - name: Orden starts
         shell: bash
         run: |
           bundle=apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle
-          drive=(scripts/opencode-app-drive.py --identifier so.orden.Orden --exe)
+          drive=(scripts/app-starts-drive.py --identifier so.orden.Orden --exe)
           if [ "$RUNNER_OS" = Windows ]; then
-            home="$(cygpath -w "$RUNNER_TEMP")\\opencode-app"
+            home="$(cygpath -w "$RUNNER_TEMP")\\orden-app"
             "/c/Program Files/7-Zip/7z.exe" x -y -o"$home" "$(cygpath -w "$(ls "$bundle"/nsis/*-setup.exe | head -1)")" >/dev/null
-            test -f "$(cygpath -u "$home")/orden-shell.exe"
             python "${drive[@]}" "$home\\orden.exe"
             exit 0
           fi
@@ -289,7 +274,7 @@ jobs:
           ls "$app/Contents/Frameworks"
           du -sh "$app" apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
 
-      - name: Orden downloads and starts OpenCode
+      - name: Orden starts
         shell: bash
         run: |
           if [ "${{ matrix.target }}" = x86_64-apple-darwin ]; then
@@ -298,7 +283,7 @@ jobs:
           fi
           app=$(ls -d "$PWD"/apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -1)
           exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
-          python3 scripts/opencode-app-drive.py --identifier so.orden.Orden --exe "$app/Contents/MacOS/$exe"
+          python3 scripts/app-starts-drive.py --identifier so.orden.Orden --exe "$app/Contents/MacOS/$exe"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -335,13 +320,13 @@ jobs:
           name: orden-macos-x64
           path: built
 
-      - name: Orden downloads and starts OpenCode, on an Intel Mac
+      - name: Orden starts on an Intel Mac
         shell: bash
         run: |
           tar -xzf "$(find built -name '*.app.tar.gz' | head -1)" -C "$RUNNER_TEMP"
           app=$(ls -d "$RUNNER_TEMP"/*.app | head -1)
           exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
-          python3 scripts/opencode-app-drive.py --identifier so.orden.Orden --exe "$app/Contents/MacOS/$exe"
+          python3 scripts/app-starts-drive.py --identifier so.orden.Orden --exe "$app/Contents/MacOS/$exe"
 
   sign:
     needs: [version, build, mac]

@@ -1,4 +1,4 @@
-import { OPENCODE_GROUPS, settingFieldsIn } from '@orden/contracts'
+import { settingFieldsIn } from '@orden/contracts'
 import type { EditorView } from '@orden/editor'
 import { generalPane } from './general-pane'
 import { editorPane } from './editor-pane'
@@ -48,10 +48,5 @@ export function declaredPanes(view?: EditorView): Pane[] {
       groups: isDesktop ? [{ title: '', fields: settingFieldsIn('terminal', 'Terminal') }] : [],
     },
     experimentalPane(),
-    {
-      id: 'opencode',
-      label: 'OpenCode',
-      groups: OPENCODE_GROUPS.map((title) => ({ title, fields: settingFieldsIn('opencode', title) })),
-    },
   ]
 }

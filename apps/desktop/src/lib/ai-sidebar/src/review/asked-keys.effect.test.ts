@@ -5,8 +5,13 @@ import { agentMarks } from '../../../workspace/src/api'
 import { answerByKeys, latestAsked } from './asked-keys'
 
 const ask = (id: string, thread: string, more: Partial<Ask> = {}): Ask => ({ id, thread, summary: 'Edit', ...more })
-const asks = [ask('q1', 't'), ask('q2', 't'), ask('ask_1', 't', { questions: [] }), ask('q3', 'other')]
-beforeEach(() => (agentMarks.ofAgents = asks))
+const asks = [
+  ask('q1', 't'),
+  ask('q2', 't'),
+  ask('ask_1', 't', { question: { words: '', options: [] } }),
+  ask('q3', 'other'),
+]
+beforeEach(() => (agentMarks.asks = asks))
 afterEach(() => {
   shortcuts.reset('ai.approve')
   shortcuts.reset('ai.deny')
@@ -36,7 +41,7 @@ describe('the keys that answer what the AI asks (#2427)', () => {
     const first = pressed('j')
     expect(answerByKeys(first, 't', answer)).toBe(true)
     for (const still of [asks, []]) {
-      agentMarks.ofAgents = still
+      agentMarks.asks = still
       const held = pressed('j', true, true)
       expect(answerByKeys(held, 't', answer)).toBe(true)
       expect(held.defaultPrevented).toBe(true)

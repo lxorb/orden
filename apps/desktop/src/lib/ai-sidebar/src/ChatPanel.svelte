@@ -24,9 +24,6 @@
   import { BACK, CARET, NEW } from './paths'
   import Threads from './Threads.svelte'
   import AiTrouble from './AiTrouble.svelte'
-  import EngineOffer from './EngineOffer.svelte'
-  import { engine } from '../../opencode-client/src/api'
-  import { opencodeOn } from '../../gates/src/api'
 
   const { wide = false, tab }: { wide?: boolean; tab?: Tab } = $props()
   const host = untrack(() => tab?.id ?? (wide ? 'tab' : 'side'))
@@ -57,11 +54,6 @@
   let composer = $state<{ addFiles: (files: readonly File[]) => void }>()
   let railed = $state(railOpen())
   const ready = $derived(ai.providerFor('ask') !== null)
-  const openCode = $derived(opencodeOn())
-  const fetching = $derived(openCode && engine.status !== null && !engine.usable)
-  $effect(() => {
-    if (openCode && !engine.status) void engine.look().catch(() => undefined)
-  })
   const head = $derived(chat.head)
   const listing = $derived(chat.listing && !wide)
   const empty = $derived(!chat.turns.length && !chat.busy && !chat.pending[head?.id ?? ''])
@@ -221,8 +213,6 @@
         {:catch}
           <Unloaded />
         {/await}
-      {:else if fetching}
-        <EngineOffer />
       {:else}
         <div class="conversation" data-chat-view bind:this={conversation}>
           <Conversation {ready} />

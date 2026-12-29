@@ -230,7 +230,6 @@ export interface AccountSettings {
   properties?: string
   quietMarks?: boolean
   developer?: boolean
-  opencode?: Readonly<Record<string, unknown>>
   confirmMove?: boolean
   confirmCopy?: boolean
   confirmDelete?: boolean

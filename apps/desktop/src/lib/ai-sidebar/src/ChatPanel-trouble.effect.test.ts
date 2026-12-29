@@ -47,7 +47,7 @@ describe('the approve and deny keys answer only the chat drawn where they are pr
     side.of = 'main'
     shortcuts.set('ai.approve', 'Alt-j')
     panel.head = { id: 'main', kept: true, title: 'Main chat' }
-    agentMarks.ofAgents = [{ id: 'main-asks', thread: 'main', summary: 'Edit Herons' }]
+    agentMarks.asks = [{ id: 'main-asks', thread: 'main', summary: 'Edit Herons' }]
   })
   test('in the panel the keys answer its chat, and in the side chat drawn inside it they answer nothing of the panel', () => {
     const { target } = draw(ChatPanel)

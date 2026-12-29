@@ -359,9 +359,8 @@ const lentDraft = ({ dirty, live, text, unsent }: NoteDoc, lent: Lent) => ({
   lent,
   ...(dirty ? { unsent: unsent() } : {}),
 })
-const readOnly = (tab: Tab) => tab.note.reads && tab.path === null && tab.note.shared === null
 export function worthReopening(tab: Tab): boolean {
-  return !tab.inPrivate && !tab.nowhere && !readOnly(tab) && (!isDraft(tab.note) || hasWords(tab.note))
+  return !tab.inPrivate && !tab.nowhere && (!isDraft(tab.note) || hasWords(tab.note))
 }
 export const tabOverview = $state<{ open: boolean; out: string[]; lifted: string[] }>({
   open: false,
@@ -1288,7 +1287,7 @@ class Workspace {
     eachAlone(this.documents, (note) => note.draw())
     return {
       frame: frameDraft(frame, (pane) => {
-        const tabs = this.heldIn(pane.id).filter((tab) => !tab.inPrivate && !readOnly(tab))
+        const tabs = this.heldIn(pane.id).filter((tab) => !tab.inPrivate)
         const ids = tabs.map((tab) => tab.id)
         const shown = pane.activeTabId ?? this.panes.lastOf(ids)
         return {
@@ -1465,17 +1464,6 @@ class Workspace {
     activate = true,
   ): Tab {
     return this.arrive(this.fresh(kind, name, text, this.activeSpaceId), { activate }, beside)
-  }
-  openReadOnly(name: string, text: string): Tab {
-    const held = this.tabs.find((one) => readOnly(one) && one.name === name)
-    if (held) {
-      this.activate(held.id)
-      return held
-    }
-    const tab = this.add(this.fresh('note', name, text))
-    tab.note.reads = true
-    tab.reading = true
-    return tab
   }
   openShared(item: { id: string; name: string; path: string }, text: string) {
     const { who } = account

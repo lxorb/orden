@@ -4,25 +4,14 @@ import { settle } from '../../../../../test/effects/settle'
 import type { Question } from '../../../agent-protocol/src/api'
 
 const said = vi.hoisted(() => ({ calls: [] as unknown[][], fails: false }))
-vi.mock('../../../opencode-client/src/api', () => ({
-  opencode: {
-    answer: (...args: unknown[]) => {
-      said.calls.push(['answer', ...args])
-      return said.fails ? Promise.reject(new Error('gone')) : Promise.resolve(true)
-    },
-    dismiss: (...args: unknown[]) => (said.calls.push(['dismiss', ...args]), Promise.resolve(true)),
+vi.mock('../../../ai-chat/src/late', () => ({
+  replyTo: (...args: unknown[]) => {
+    said.calls.push(args)
+    return said.fails ? Promise.reject(new Error('gone')) : Promise.resolve()
   },
 }))
-const Questions = (await import('./Questions.svelte')).default
-await import('../../../opencode-client/src/api')
-const colour: Question = {
-  question: 'Which colour?',
-  header: 'Colour',
-  options: [
-    { label: 'Blue', description: 'Calm' },
-    { label: 'Red', description: 'Loud' },
-  ],
-}
+const Asked = (await import('./Question.svelte')).default
+const colour: Question = { words: 'Which colour?', options: ['Blue', 'Red'] }
 let shown: ReturnType<typeof mount> | null = null
 const target = document.createElement('div')
 beforeEach(() => {
@@ -35,31 +24,30 @@ afterEach(() => {
   shown = null
   target.remove()
 })
-async function ask(...questions: Question[]) {
-  shown = mount(Questions, { target, props: { id: 'que_1', questions } })
+async function ask(question: Question) {
+  shown = mount(Asked, { target, props: { id: 'ask_1', question } })
   await settle()
 }
-const button = (words: string, at = 0) =>
-  [...target.querySelectorAll('button')].filter((one) => one.textContent.trim().startsWith(words))[at]
-async function press(words: string, at = 0) {
-  button(words, at)?.click()
+const button = (words: string) =>
+  [...target.querySelectorAll('button')].find((one) => one.textContent.trim().startsWith(words))
+async function press(words: string) {
+  button(words)?.click()
   await settle()
 }
-async function type(words: string, at = 0) {
-  const field = target.querySelectorAll('input')[at]
+async function type(words: string) {
+  const field = target.querySelector('input')
   if (!field) throw new Error('no field')
   field.value = words
   field.dispatchEvent(new Event('input', { bubbles: true }))
   await settle()
   return field
 }
-test('one question shows its words and choices, and a press answers it (lxorb/orden-issues#1806)', async () => {
+test('a question shows its words and choices, and a press answers it (lxorb/orden-issues#1806)', async () => {
   await ask(colour)
   expect(target.querySelector('p')?.textContent).toBe('Which colour?')
-  expect(button('Blue')?.textContent).toContain('Calm')
   expect(button('Send')?.disabled).toBe(true)
   await press('Red')
-  expect(said.calls).toEqual([['answer', 'que_1', [['Red']]]])
+  expect(said.calls).toEqual([['ask_1', 'Red']])
   expect(button('Blue')?.disabled).toBe(true)
 })
 test('an answer of one’s own goes with Enter, and a question can be dismissed (lxorb/orden-issues#1806)', async () => {
@@ -67,26 +55,11 @@ test('an answer of one’s own goes with Enter, and a question can be dismissed 
   const field = await type(' Green ')
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
   await settle()
-  expect(said.calls).toEqual([['answer', 'que_1', [['Green']]]])
+  expect(said.calls).toEqual([['ask_1', 'Green']])
   if (shown) void unmount(shown)
-  await ask({ ...colour, custom: false })
-  expect(target.querySelector('input')).toBeNull()
+  await ask(colour)
   await press('Dismiss')
-  expect(said.calls.at(-1)).toEqual(['dismiss', 'que_1'])
-})
-test('several questions go together once each has an answer, and several choices may be picked (lxorb/orden-issues#1806)', async () => {
-  await ask(colour, { ...colour, question: 'Which others?', multiple: true })
-  await press('Blue')
-  expect(button('Send')?.disabled).toBe(true)
-  await type('Green', 0)
-  expect(button('Blue')?.getAttribute('aria-pressed')).toBe('false')
-  await press('Blue', 1)
-  await press('Red', 1)
-  await press('Blue', 1)
-  await type('Grey', 1)
-  expect(said.calls).toEqual([])
-  await press('Send')
-  expect(said.calls).toEqual([['answer', 'que_1', [['Green'], ['Red', 'Grey']]]])
+  expect(said.calls.at(-1)).toEqual(['ask_1', null])
 })
 test('an answer that did not arrive can be given again (lxorb/orden-issues#1806)', async () => {
   said.fails = true

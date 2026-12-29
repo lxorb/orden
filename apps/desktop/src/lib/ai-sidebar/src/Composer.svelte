@@ -19,11 +19,9 @@
   import { chat, dictation, estimateText, mentionAt, mentionOf, minutes } from './chat-parts'
   import { noteInFront, ranked, sameMention, SELECTION_CHIP, selectionHere, tabInFront } from './chat-parts'
   import { tokens, type Mention, type PanelCommand, type Row } from './chat-parts'
-  import { agentName, FIRST_AGENT, openCodeAgents, openCodeSessions } from './chat-parts'
   import { hostHere } from './host'
   import MentionMark from './MentionMark.svelte'
-  import { agentIcon, MODE_ICONS } from './mode-icons'
-  import { opencodeOn } from '../../gates/src/api'
+  import { MODE_ICONS } from './mode-icons'
   import ModelPicker from './ModelPicker.svelte'
   import { chatPicture, MOST_CHAT_PICTURES, MOST_CHAT_TEXT, textHeld } from './picture'
   import { pictureSrc } from './enlarge'
@@ -345,7 +343,6 @@
   export function addFiles(files: readonly File[]) {
     files.forEach(take)
   }
-  const openCode = $derived(opencodeOn())
   function modeMenu(event: MouseEvent) {
     const row = (one: Mode) => ({
       label: modeWord(one),
@@ -355,26 +352,7 @@
     })
     menu.show('chat', event, MODES.map(row), { title: 'Permissions' })
   }
-  const listedHead = $derived(head ? chat.heads.find((one) => one.id === head.id) : undefined)
-  const earlier = $derived(openCode && !!listedHead && openCodeSessions.earlier(listedHead))
   const mode = $derived(head?.mode ?? FIRST_MODE)
-  const agent = $derived(head ? openCodeAgents.of(head.id) : FIRST_AGENT)
-  const agentAbout = $derived(openCodeAgents.rows.find((one) => one.name === agent)?.description ?? '')
-  async function agentMenu(event: MouseEvent) {
-    const id = head?.id
-    if (!id) return
-    await openCodeAgents.load()
-    const row = (one: { name: string }) => ({
-      label: agentName(one.name),
-      icon: agentIcon(one.name),
-      checked: agent === one.name,
-      run: () => openCodeAgents.choose(id, one.name),
-    })
-    const isBuiltIn = (one: { name: string }) => one.name === FIRST_AGENT
-    const builtIn = openCodeAgents.rows.filter(isBuiltIn).map(row)
-    const own = openCodeAgents.rows.filter((one) => !isBuiltIn(one)).map(row)
-    menu.show('chat', event, own.length ? [...builtIn, DIVIDER, ...own] : builtIn, { title: 'Agent' })
-  }
   const searching = $derived(chat.chips.some((one) => one.kind === 'web'))
   function toggleWeb() {
     if (searching) chat.chips = chat.chips.filter((one) => one.kind !== 'web')
@@ -475,126 +453,104 @@
       <p class="reason">{goal.reason}</p>
     {/if}
   {/if}
-  {#if earlier}
-    <div class="earlier">
-      <span>This chat is from before OpenCode. It can be read, not continued.</span>
-      <button class="orden-button is-quiet" onclick={() => chat.newThread()}>New chat</button>
-    </div>
-  {:else}
-    <div class="box-wrap">
-      {#if rows.length}
-        <Suggest
-          {rows}
-          active={lit.at}
-          onpick={(index: number) => pick(index)}
-          onlight={(index: number) => lit.set(index)}
-        />
-      {/if}
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <div
-        class="composer orden-field"
-        onclick={(event) => {
-          if (event.target === event.currentTarget) field?.focus()
-        }}
-      >
-        {#if frontOn || selectionOn || chat.chips.length > 0}
-          <div class="chips">
-            {#if front && frontOn}
-              <span class="chip implicit" title={shownPath(front.path)}>
-                <MentionMark kind="note" />
-                <span class="name orden-one-line" dir="auto">{front.name}</span>
-                {@render remove(() => chat.drop(front.key))}
-              </span>
-            {/if}
-            {#if selectionOn}
-              <span class="chip implicit" title={selection.slice(0, 400)}>
-                <MentionMark kind="selection" />
-                <span class="name quoted orden-one-line">{selection.trim().slice(0, 40)}</span>
-                {@render remove(() => chat.drop(selectionKey))}
-              </span>
-            {/if}
-            {#each chat.chips as chip (chip)}
-              {@const refused = !takes(chip)}
-              <span
-                class="chip"
-                class:refused
-                title={refused ? 'This model takes no pictures' : shownPath(chip.label)}
-                transition:fly={rise(6, 130)}
-              >
-                {#if chip.image}
-                  {@const src = pictureSrc(chip.image)}
-                  <button
-                    type="button"
-                    class="thumb"
-                    aria-label={shownPath(chip.label)}
-                    onclick={() => void showLarge('chat', src, shownPath(chip.label))}
-                  >
-                    <img alt="" draggable="false" {src} />
-                  </button>
-                {:else}
-                  <MentionMark kind={chip.kind} />
-                {/if}
-                <span class="name orden-one-line" dir="auto">{shownPath(chip.label)}</span>
-                {@render remove(() => (chat.chips = chat.chips.filter((one) => !sameMention(one, chip))))}
-              </span>
-            {/each}
-          </div>
-        {/if}
-        <textarea
-          bind:this={field}
-          bind:value={chat.text}
-          use:grow={chat.text}
-          use:dictating={voiceField}
-          data-entry
-          enterkeyhint="enter"
-          rows="1"
-          placeholder="Ask anything, @ to add, / for more"
-          aria-label="Ask about this space"
-          onkeydown={onKey}
-          oninput={onInput}
-          oncompositionstart={composing}
-          oncompositionend={() => composed()}
-          onclick={onInput}
-          onkeyup={onInput}
-          onpaste={onPaste}></textarea>
-        <div class="controls">
-          <Tool label="Add" path="M6.5 2.5v8M2.5 6.5h8" round menu disabled={!head} onpress={plusMenu} />
-          {@render picks('mode', modeWord(mode), MODE_ICONS[mode], mode === 'full' ? FULL : NEXT_MODE, modeMenu)}
-          {#if openCode}
-            {@render picks('mode agent', agentName(agent), agentIcon(agent), [agentAbout || 'Agent'], agentMenu)}
+  <div class="box-wrap">
+    {#if rows.length}
+      <Suggest
+        {rows}
+        active={lit.at}
+        onpick={(index: number) => pick(index)}
+        onlight={(index: number) => lit.set(index)}
+      />
+    {/if}
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <div
+      class="composer orden-field"
+      onclick={(event) => {
+        if (event.target === event.currentTarget) field?.focus()
+      }}
+    >
+      {#if frontOn || selectionOn || chat.chips.length > 0}
+        <div class="chips">
+          {#if front && frontOn}
+            <span class="chip implicit" title={shownPath(front.path)}>
+              <MentionMark kind="note" />
+              <span class="name orden-one-line" dir="auto">{front.name}</span>
+              {@render remove(() => chat.drop(front.key))}
+            </span>
           {/if}
-          <span class="gap"></span>
-          <Ring {next} />
-          <ModelPicker />
-          {#if showsDictateButton()}
-            <DictateButton owner={voiceField} />
+          {#if selectionOn}
+            <span class="chip implicit" title={selection.slice(0, 400)}>
+              <MentionMark kind="selection" />
+              <span class="name quoted orden-one-line">{selection.trim().slice(0, 40)}</span>
+              {@render remove(() => chat.drop(selectionKey))}
+            </span>
           {/if}
-          <Go
-            label="Send"
-            stops={chat.stoppable && !chat.text.trim()}
-            disabled={!chat.text.trim() && !chat.chips.length}
-            onstop={() => chat.stop()}
-            onsend={() => void submit()}
-          />
+          {#each chat.chips as chip (chip)}
+            {@const refused = !takes(chip)}
+            <span
+              class="chip"
+              class:refused
+              title={refused ? 'This model takes no pictures' : shownPath(chip.label)}
+              transition:fly={rise(6, 130)}
+            >
+              {#if chip.image}
+                {@const src = pictureSrc(chip.image)}
+                <button
+                  type="button"
+                  class="thumb"
+                  aria-label={shownPath(chip.label)}
+                  onclick={() => void showLarge('chat', src, shownPath(chip.label))}
+                >
+                  <img alt="" draggable="false" {src} />
+                </button>
+              {:else}
+                <MentionMark kind={chip.kind} />
+              {/if}
+              <span class="name orden-one-line" dir="auto">{shownPath(chip.label)}</span>
+              {@render remove(() => (chat.chips = chat.chips.filter((one) => !sameMention(one, chip))))}
+            </span>
+          {/each}
         </div>
+      {/if}
+      <textarea
+        bind:this={field}
+        bind:value={chat.text}
+        use:grow={chat.text}
+        use:dictating={voiceField}
+        data-entry
+        enterkeyhint="enter"
+        rows="1"
+        placeholder="Ask anything, @ to add, / for more"
+        aria-label="Ask about this space"
+        onkeydown={onKey}
+        oninput={onInput}
+        oncompositionstart={composing}
+        oncompositionend={() => composed()}
+        onclick={onInput}
+        onkeyup={onInput}
+        onpaste={onPaste}></textarea>
+      <div class="controls">
+        <Tool label="Add" path="M6.5 2.5v8M2.5 6.5h8" round menu disabled={!head} onpress={plusMenu} />
+        {@render picks('mode', modeWord(mode), MODE_ICONS[mode], mode === 'full' ? FULL : NEXT_MODE, modeMenu)}
+        <span class="gap"></span>
+        <Ring {next} />
+        <ModelPicker />
+        {#if showsDictateButton()}
+          <DictateButton owner={voiceField} />
+        {/if}
+        <Go
+          label="Send"
+          stops={chat.stoppable && !chat.text.trim()}
+          disabled={!chat.text.trim() && !chat.chips.length}
+          onstop={() => chat.stop()}
+          onsend={() => void submit()}
+        />
       </div>
     </div>
-  {/if}
+  </div>
 </div>
 
 <style>
-  .earlier {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--muted-strong);
-    font-size: var(--text-sm);
-  }
   .foot {
     position: relative;
     flex: none;

@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use orden_agents::approvals::{self, Asking};
 use orden_agents::grants::{hashed, Grant, OutsideAsks};
-use orden_agents::tools::{OUTSIDE_ASK, OUTSIDE_LIST};
+use orden_agents::tools::OUTSIDE_LIST;
 use orden_agents::verbs::{failed, Answer, Category, Code};
 use orden_agents::Caller;
 use orden_base::letters::within;
@@ -41,9 +41,6 @@ pub fn answer(app: &AppHandle, caller: &Caller, session: &str, verb: &str, args:
     if verb == OUTSIDE_LIST {
         return Answer::ok(tools(app, grant));
     }
-    if verb == OUTSIDE_ASK {
-        return unknown(&Live(app), grant, &args);
-    }
     let started = Instant::now();
     let args = if args.is_object() { args } else { json!({}) };
     let answered = called(&Live(app), grant, verb, &args);
@@ -77,44 +74,25 @@ fn allowed(
     offered: &Offered,
     args: &Value,
 ) -> Result<Allowed, Answer> {
-    let asks = offered.tool.permission != Permission::Allow;
-    let summary = format!("Use {} from {}", offered.tool.name, offered.server_name);
-    let key = approvals::key(&offered.exposed, &[&short(args)]);
-    passed(servers, grant, asks, Asking::of(grant, Category::Tools, summary, key))?;
-    Ok(Allowed {
-        server: offered.server.clone(),
-        tool: offered.tool.name.clone(),
-        args: args.clone(),
-    })
-}
-fn passed(
-    servers: &impl Servers,
-    grant: &Grant,
-    as_set: bool,
-    asking: Asking<'_>,
-) -> Result<(), Answer> {
     if orden_agents::stop::stopped_for(&grant.id) {
         let why = "the reader pressed the stop: nothing runs until they resume";
         return Err(Answer::error(Code::Stopped, why));
     }
     let asks = match grant.chat.as_ref().map(|chat| chat.outside).unwrap_or_default() {
         OutsideAsks::Always => true,
-        OutsideAsks::AsSet => as_set,
+        OutsideAsks::AsSet => offered.tool.permission != Permission::Allow,
         OutsideAsks::Never => false,
     };
     if asks {
-        servers.ask(asking)
-    } else {
-        Ok(())
+        let summary = format!("Use {} from {}", offered.tool.name, offered.server_name);
+        let key = approvals::key(&offered.exposed, &[&short(args)]);
+        servers.ask(Asking::of(grant, Category::Tools, summary, key))?;
     }
-}
-fn unknown(servers: &impl Servers, grant: &Grant, args: &Value) -> Answer {
-    let (Some(tool), Some(from)) = (args["tool"].as_str(), args["from"].as_str()) else {
-        return failed("say which tool, and from where");
-    };
-    let key = approvals::key(tool, &[from, &short(&args["args"])]);
-    let asking = Asking::of(grant, Category::Terminal, format!("Use {tool} from {from}"), key);
-    Answer::of(passed(servers, grant, true, asking).map(|()| Answer::ok(json!({}))))
+    Ok(Allowed {
+        server: offered.server.clone(),
+        tool: offered.tool.name.clone(),
+        args: args.clone(),
+    })
 }
 fn short(args: &Value) -> String {
     within(&hashed(&args.to_string()), 32).to_owned()
@@ -234,7 +212,7 @@ fn result(server: &str, called: Result<Value, String>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai_agent::{hard_only, made, supervised, Chat, Mode};
+    use crate::ai_agent::{made, supervised, Chat, Mode};
     use crate::mcp::host;
     use orden_mcp_client::exposed::exposed;
     use orden_mcp_client::ToolInfo;
@@ -300,7 +278,6 @@ mod tests {
             ("approve", agent("approve", &Chat::of(Mode::Approve)), vec![]),
             ("auto", agent("auto", &Chat::of(Mode::Auto)), vec!["look"]),
             ("full", agent("full", &Chat::of(Mode::Full)), vec!["look", "shout"]),
-            ("engine", hard_only(agent("engine", &Chat::of(Mode::Auto))), vec![]),
         ];
         for (chat, grant, unasked) in chats {
             let servers = fake(&every);
@@ -317,26 +294,6 @@ mod tests {
             let ran: Vec<String> = servers.calls.borrow().iter().map(|one| one.1.clone()).collect();
             assert_eq!(ran, unasked, "{chat}");
         }
-    }
-    #[test]
-    fn a_tool_orden_does_not_know_is_asked_about_unless_the_chat_is_on_full() {
-        let servers = fake(&[]);
-        let thread = Some("unknown".to_owned());
-        let of = |mode| agent("unknown", &Chat { thread: thread.clone(), ..Chat::of(mode) });
-        let scream = |grant: &Grant, words: &str| {
-            let args = json!({ "tool": "files", "from": "OpenCode", "args": { "text": words } });
-            unknown(&servers, grant, &args)
-        };
-        assert_eq!(scream(&of(Mode::Full), "a").status(), "ok");
-        asked(&scream(&hard_only(of(Mode::Auto)), "engine"));
-        let auto = of(Mode::Auto);
-        let question = approvals::any(asked(&scream(&auto, "a"))).expect("a question");
-        assert_eq!(question.summary, "Use files from OpenCode");
-        assert!(approvals::kind_in_thread(&question).is_none());
-        say(&question.id, true);
-        asked(&scream(&auto, "b"));
-        assert_eq!(scream(&auto, "a").status(), "ok");
-        asked(&scream(&auto, "a"));
     }
     #[test]
     fn only_a_chat_in_orden_is_offered_a_tool_and_only_what_it_keeps() {

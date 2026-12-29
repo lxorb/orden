@@ -120,7 +120,6 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 libloading = "0.8"
 zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
-tar = { version = "0.4", default-features = false }
 fontdb = "0.24"
 tokio = { version = "1", default-features = false, features = ["time", "sync"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
@@ -198,7 +197,6 @@ orden-explorer = { path = "crates/explorer" }
 orden-extensions = { path = "crates/extensions" }
 orden-import = { path = "crates/import" }
 orden-mcp-client = { path = "crates/mcp-client" }
-orden-opencode = { path = "crates/opencode" }
 orden-placement = { path = "crates/placement" }
 orden-pty = { path = "crates/pty" }
 orden-reminders = { path = "crates/reminders" }

@@ -175,8 +175,6 @@ export type { TerminalKeyRow, TerminalKeys } from './terminal'
 export type { PressedKey, SiteIcon, SiteIconsHeld, WebLent, WebPageSeen } from './web'
 export { registerHearing, startHearings } from './hearing'
 export type { ReaderSaid, TasksReaderPort } from './reader'
-export type { OpenCodeGroup } from './settings'
-export { OPENCODE_GROUPS } from './settings'
 export { DEFAULT_PAGE_SETUP, ORIENTATIONS, type PageSetup, type Paper, PAPER_SIZES } from './page'
 export type { VoiceRecording } from './voice'
 export type {
