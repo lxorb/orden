@@ -137,10 +137,11 @@ class Runner {
   private stops: (() => void)[] = []
   private due = new Set<string>()
   private listOwed = false
+  private namesOwed = false
   private readonly full = new Set<string>()
   private readonly cadence = new Cadence({
     run: () => this.run(),
-    owed: () => this.current !== null && (this.listOwed || this.due.size > 0),
+    owed: () => this.current !== null && (this.listOwed || this.namesOwed || this.due.size > 0),
     fire: () => this.again(),
     next: () => this.nextPassIn(),
     unsent: () => spacesOwe() || (this.current !== null && unsentSomewhere(this.current)),
@@ -378,7 +379,12 @@ class Runner {
         on: (type, listener) => engine.on(type, listener),
       }),
     )
-    this.stops.push(hub.on('poke', ({ space, seq }) => this.kick(seq ? { space } : 'everywhere')))
+    this.stops.push(
+      hub.on('poke', ({ space, seq }) => {
+        if (!seq && this.current?.core.spaces.has(space)) this.namesOwed = true
+        this.kick({ space })
+      }),
+    )
     this.stops.push(hub.opened(() => this.kick('everywhere')))
     const back = () => {
       if (document.visibilityState !== 'hidden') this.kick('everywhere')
@@ -776,17 +782,19 @@ class Runner {
     if (this.status !== 'error') this.status = 'syncing'
     let offline = false as boolean
     let moved = false as boolean
-    const listing = this.listOwed || roundIn(this.moment(engine)) === 0
+    const everywhere = this.listOwed || roundIn(this.moment(engine)) === 0
+    const listing = everywhere || this.namesOwed
     try {
       if (listing) {
-        this.listOwed = false
+        const known = new Set(engine.core.spaces.keys())
+        this.listOwed = this.namesOwed = false
         const reconciling = this.local ? this.pairLocal(engine) : this.reconcile(engine)
         await reconciling.catch((error: unknown) => {
           this.listOwed = true
           if (!unreachable(error)) throw error
           offline = true
         })
-        for (const id of engine.core.spaces.keys()) this.due.add(id)
+        for (const id of engine.core.spaces.keys()) if (everywhere || !known.has(id)) this.due.add(id)
       }
       const gone: string[] = []
       await eachDue(
@@ -880,7 +888,7 @@ class Runner {
       this.status = 'error'
       this.lastError = error instanceof Error ? error.message : String(error)
     } finally {
-      if (listing) this.roundAt = performance.now()
+      if (everywhere) this.roundAt = performance.now()
       this.rebind()
     }
   }

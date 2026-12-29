@@ -159,6 +159,24 @@ describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
       vi.useRealTimers()
     }
   })
+  test('heard of from the live connection asks for that space alone, and for the list where the change is one of it', async () => {
+    const on = vi.spyOn(hub, 'on')
+    await forNow()
+    const hears = (seq: number, space = 'a') => {
+      for (const [type, listener] of on.mock.calls) if (type === 'poke') listener({ t: 'poke', space, seq } as never)
+    }
+    const all = ['list', 'feed a', 'feed b', 'feed c']
+    for (const [said, wanted] of [
+      [() => hears(7), ['feed a']],
+      [() => hears(0), ['list', 'feed a']],
+      [() => hears(0, '*'), all],
+    ] as const) {
+      asked.length = 0
+      said()
+      await vi.waitFor(() => expect(runner.passing).toBe(false))
+      await vi.waitFor(() => expect(asked.filter((one) => !one.startsWith('pull'))).toEqual(wanted))
+    }
+  })
   test('is not needed for a new space to be known, whoever made it: the list is asked for by itself', async () => {
     const { workspace } = await import('../../workspace/src/api')
     await forNow()
