@@ -81,7 +81,7 @@ def kept() -> Any:
     return PHONE.page.evaluate(f"[{WS}.active?.path ?? null, {WS}.active?.doc?.length ?? null]")
 def asks() -> None:
     PHONE.page.evaluate("void window.ordenApp.prompt.ask('app', { title: 'Name this', value: 'wren' })")
-    PHONE.page.shows(PROMPT, "the prompt sheet")
+    PHONE.page.wait_for(f"document.activeElement?.matches({json.dumps(PROMPT)})", "the prompt sheet to take the keyboard")
 def server_notes() -> dict[str, str]:
     return Server(SEEDED["token"], SEEDED["space"]).files()
 def writes_without_an_account() -> None:
@@ -191,6 +191,17 @@ def stays(what: str) -> None:
     if not PHONE.resumed():
         wrong(f"Back {what} left the app")
         PHONE.front()
+FRAME = "window.driven"
+FRAMED = """(async () => {
+  const frame = (window.driven = document.createElement('iframe'))
+  frame.srcdoc = '<p>page</p>'
+  const there = new Promise((done) => (frame.onload = () => requestAnimationFrame(done)))
+  document.body.append(frame)
+  await there
+  const was = history.length
+  frame.contentWindow.location.hash = 'on'
+  return was
+})()"""
 def back_closes_one_layer_at_a_time() -> None:
     heron()
     opens("Alpha")
@@ -209,6 +220,14 @@ def back_closes_one_layer_at_a_time() -> None:
     PHONE.back()
     page.leaves(PROMPT, "Back closing the sheet")
     stays("from a sheet")
+    grown = page.evaluate(FRAMED)
+    page.wait_for(f"history.length === {grown + 1}", "a page in a frame that went one page on")
+    asks()
+    PHONE.keys_down("over the prompt sheet with a page in a frame")
+    PHONE.back()
+    page.leaves(PROMPT, "Back closing the sheet over a page in a frame")
+    check(page.evaluate(f"{FRAME}.contentWindow.location.hash") == "#on", "Back over a sheet stepped the page in the frame")
+    page.evaluate(f"{FRAME}.remove()")
     asks()
     PHONE.above_keys("prompt", PROMPT, [])
     PHONE.back()

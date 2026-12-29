@@ -636,6 +636,8 @@ class Phone:
                 self.wrong(f"{name}-{shape}: {told}")
         self.in_shapes(name, SHAPES, each)
     def keys_down(self, name: str) -> None:
+        if self.page.evaluate("document.activeElement?.matches('input, textarea, [contenteditable=true]')"):
+            keys_come(8)
         self.page.evaluate("document.activeElement?.blur()")
         if not keys_gone(8):
             self.back()
