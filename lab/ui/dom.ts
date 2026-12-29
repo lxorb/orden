@@ -7,9 +7,10 @@ type Attrs = Record<string, unknown>
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: Child[]) {
   const made = document.createElement(tag)
   for (const [name, value] of Object.entries(attrs)) {
-    if (value === undefined || value === null || value === false) continue
+    const named = name.startsWith('aria-') || name === 'draggable'
+    if (value === undefined || value === null || (value === false && !named)) continue
     if (name.startsWith('on')) made.addEventListener(name.slice(2), value as EventListener)
-    else made.setAttribute(name, value === true ? '' : String(value))
+    else made.setAttribute(name, value === true && !named ? '' : String(value))
   }
   made.append(...children.filter((child) => child !== null && child !== undefined && child !== false))
   return made
