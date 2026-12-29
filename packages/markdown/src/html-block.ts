@@ -1,4 +1,4 @@
-import { attributeText, escape, escapeAll, safeHref, safeSrc } from './html'
+import { attributesIn, escape, escapeAll, safeHref, safeSrc } from './html'
 import { iframeCard } from './web-embed'
 
 const named = (names: string): ReadonlySet<string> => new Set(names.trim().split(/\s+/))
@@ -32,20 +32,12 @@ const ADDRESSES: ReadonlyMap<string, (target: string) => boolean> = new Map([
   ['poster', mediaSrc],
   ['srcset', (targets: string) => targets.split(/[\s,]+/).every(mediaSrc)],
 ])
-const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+)))?/g
-function attributesOf(element: string, written: string): string {
-  const said = new Map<string, string>()
-  for (const [, spelled = '', double, single, bare] of written.matchAll(ATTRIBUTE)) {
-    const name = spelled.toLowerCase()
-    if (said.has(name)) continue
-    const value = double ?? single ?? bare ?? ''
-    const target = attributeText(value)
-    const leads = ADDRESSES.get(name)?.(target)
+const attributesOf = (element: string, tag: string): string =>
+  Array.from(attributesIn(tag), ([name, { written, text }]) => {
+    const leads = ADDRESSES.get(name)?.(text)
     const shows = leads ?? (ATTRIBUTES.has(name) || FAMILY.test(name) || (name === 'name' && element === 'a'))
-    said.set(name, shows ? ` ${name}="${leads ? escapeAll(target) : escape(value)}"` : '')
-  }
-  return [...said.values()].join('')
-}
+    return shows ? ` ${name}="${leads ? escapeAll(text) : escape(written)}"` : ''
+  }).join('')
 const PIECE =
   /<!--[^]*?(?:-->|$)|<(script|style)(?=[\s>])[^]*?(?:<\/\1\s*>|$)|<[!?][^>]*(?:>|$)|<(\/?)([a-z][a-z\d]*)(?=[\s/>])([^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*)>|[^<]+|</gi
 export const ownMarkup = (html: string): string =>

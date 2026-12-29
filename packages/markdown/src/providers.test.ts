@@ -183,6 +183,13 @@ describe('the card an <iframe> a note wrote becomes', () => {
       expect(iframeCard(`<iframe src="https://x.test/a"${height}></iframe>`), height).toContain('embed-wide')
     }
   })
+  test.each([
+    '<iframe data-src="https://y.test/a" src="https://x.test/a" data-height="900" height="240"></iframe>',
+    '<iframe title="src=https://y.test/ and" src="https://x.test/a" height="240"></iframe>',
+    '<iframe src="https&#58;//x.test/a" height=240></iframe>',
+  ])('reads each attribute by its name: %s (lxorb/orden-issues#3351)', (tag) => {
+    expect(iframeCard(tag)).toBe(iframeCard('<iframe src="https://x.test/a" height="240"></iframe>'))
+  })
   test('a host the table knows gets the table’s card, not this one', () => {
     const card = iframeCard('<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>')
     expect(card).toContain('data-provider="youtube"')

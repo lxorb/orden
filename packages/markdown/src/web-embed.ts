@@ -1,4 +1,4 @@
-import { attributeUrl, escape, safeHref } from './html'
+import { attributesIn, attributeUrl, escape, safeHref } from './html'
 import { iconMarkup, MARKS } from './icons'
 import { type Shape, type WebEmbed, webEmbed } from './providers'
 
@@ -45,19 +45,8 @@ export function webCard(address: string): string | null {
   })
 }
 const BY_HAND = 'allow-scripts'
-function attribute(tag: string, name: string): string | null {
-  const found = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'<>\`]+))`, 'i').exec(tag)
-  const value = found?.[1] ?? found?.[2] ?? found?.[3]
-  if (value === undefined) return null
-  return value
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0*39;/gi, "'")
-    .replace(/&amp;/gi, '&')
-}
 function askedHeight(tag: string): Shape {
-  const written = Number(attribute(tag, 'height') ?? NaN)
+  const written = Number(attributesIn(tag).get('height')?.text ?? NaN)
   return Number.isInteger(written) && written >= 80 && written <= 1200 ? written : 'video'
 }
 const domainOf = (url: URL): string => url.hostname.toLowerCase().replace(/^www\./, '')
@@ -85,8 +74,8 @@ export function iframesAhead(html: string): { tags: string[]; rest: string } {
 }
 export function iframeCard(tag: string): string | null {
   if (!/^\s*<iframe\b/i.test(tag)) return null
-  const src = attribute(tag, 'src')
-  if (src === null) return null
+  const src = attributesIn(tag).get('src')?.text
+  if (src === undefined) return null
   let url: URL
   try {
     url = new URL(src.trim())
