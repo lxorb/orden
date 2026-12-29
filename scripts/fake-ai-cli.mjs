@@ -245,7 +245,7 @@ function claudeSession() {
       case 'initialize':
         if (request.sdkMcpServers?.join() === 'orden') connected = connect()
         if (request.workspaceTrust?.accepted) writeFileSync(join(process.cwd(), '.fake-trusted'), '')
-        return answer(id, { commands: whole ? [{ name: 'tidy', description: 'Tidy up', argumentHint: '' }] : [] })
+        return answer(id, { commands: whole ? [{ name: 'tidy', description: 'Tidy up', argumentHint: '', source: 'user' }] : [] })
       case 'mcp_message':
         if (request.message.method === 'notifications/tools/list_changed') connected = connected.then(list)
         return answer(id, {})
@@ -380,6 +380,7 @@ function claudeSession() {
         request: { subtype: 'can_use_tool', tool_name: 'Bash', input, permission_suggestions: [suggested] },
       })
       say({ type: 'fake', answered: (await answered).response })
+      say({ type: 'control_cancel_request', request_id: id })
     }
     const words = `You asked: ${text}`.split(/(?<= )/)
     let spoken = ''

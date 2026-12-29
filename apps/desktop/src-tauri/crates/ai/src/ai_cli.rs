@@ -1197,8 +1197,12 @@ mod tests {
             self.0.held().push(request["tool_name"].to_string());
             answer(json!({ "behavior": "allow" }));
         }
-        fn taken_back(&self, _: &str) {}
-        fn over(&self) {}
+        fn taken_back(&self, _: &str) {
+            self.0.held().push("taken back".to_owned());
+        }
+        fn over(&self) {
+            self.0.held().push("over".to_owned());
+        }
     }
     #[test]
     fn a_chat_with_a_person_s_own_setup_waits_for_trust_and_puts_claude_s_questions_to_the_reader()
@@ -1243,8 +1247,9 @@ mod tests {
         claude.say(&turn("run a command")).expect("said");
         let said = until(&heard, TELLING, |one| line_has(one, "\"type\":\"result\""));
         assert!(said.iter().any(|one| line_has(one, "\"behavior\":\"allow\"")), "{said:#?}");
-        assert_eq!(*reader.0.held(), ["\"Bash\""]);
         claude.stop();
+        until(&heard, TELLING, |one| matches!(one, Message::End(_)));
+        assert_eq!(*reader.0.held(), ["\"Bash\"", "taken back", "over"]);
         assert_eq!(decided(None).map(|one| one.map(|one| one.says_trust)), Ok(Some(false)));
     }
     #[test]

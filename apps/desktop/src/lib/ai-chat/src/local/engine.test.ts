@@ -346,6 +346,19 @@ describe('a Claude Code thread', () => {
     turns({ ...now, shared: true })
     await vi.waitFor(() => expect(second?.closed).toBe(true))
   })
+  test('a note protected while its session opens is never in reach of it (lxorb/orden-issues#3366)', async () => {
+    const kept: string[] = []
+    const built = createLocalEngine('claude-code', {
+      provider: () => CLAUDE,
+      answers: QUIET,
+      whole: () => Promise.resolve({ ...WHOLE, kept: [...kept] }),
+      trusts: () => Promise.resolve(!!kept.push('/diary')),
+    })
+    untrusted = true
+    await send(CLAUDE, thread(CLAUDE), 'one', built)
+    expect(opened.map((one) => one.opening.whole)).toMatchObject([{ kept: [] }, { kept: ['/diary'] }])
+    expect(opened.map((one) => one.said.length)).toEqual([0, 1])
+  })
   test('only what its reader picked as a command goes out as one, and every slash in a text stays words (lxorb/orden-issues#3366)', async () => {
     const built = createLocalEngine('claude-code', {
       provider: () => CLAUDE,

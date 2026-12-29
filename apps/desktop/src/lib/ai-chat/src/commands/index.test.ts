@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { newThread } from '../chat/threads'
-import type { Thread } from '../../../ai-providers/src/api'
+import type { Provider, Thread } from '../../../ai-providers/src/api'
 import type { NoteCommand } from '../commands/notes'
 import type { Ended, Panel, PanelCommand } from '../commands/types'
 
@@ -12,8 +12,13 @@ vi.mock('../commands/found', () => ({
   fromOthers: (path: string) => Promise.resolve(path.startsWith('team/')),
   rootOfSpace: (space: string) => (space === 'space' ? '/space' : null),
 }))
+vi.mock('../store/whole.svelte', () => ({ wholeIn: (root: string | null) => Promise.resolve(root && {}) }))
 vi.mock('../../../ai-providers/src/api', () => ({
   complete: () => Promise.resolve('Hovering birds'),
+  localCli: {
+    setupCommands: () =>
+      Promise.resolve(['tidy', 'greet', 'clear'].map((name) => ({ name, args: '[room]', description: 'Tidy up' }))),
+  },
   chatgptPlan: async () => ({
     ...(await import('../../../ai-providers/src/chatgpt')),
     signInToPlan: () => signIn(),
@@ -223,6 +228,18 @@ describe('the menu', () => {
     await run(own, 'greet', 'Ada', panel)
     await run(own, 'plain', '', panel)
     expect(calls).toEqual(['send("Say hello to Ada.",open,{"effort":"low","mode":"full"})', 'send("Plain.",open)'])
+  })
+  test('a command of the Claude Code setup is listed after the own ones, gives way to a taken name, and is sent as one', async () => {
+    notes.push({ kind: 'command', name: 'greet', path: 'c.md', body: '/tidy all', arguments: [], tools: [] })
+    const { panel, calls } = fakePanel(thread)
+    const own = await ownCommands({ ...panel, provider: { id: 'c', kind: 'claude-code' } as Provider }, panel.root)
+    expect(own.map((one) => [one.name, one.source])).toEqual([
+      ['greet', 'c.md'],
+      ['tidy', 'claude-code'],
+    ])
+    await run(own, 'tidy', 'the attic', panel)
+    await run(own, 'greet', '', panel)
+    expect(calls).toEqual(['send("/tidy the attic",open,{"command":true})', 'send("/tidy all",open)'])
   })
   test('chooses an agent profile and an output style for the thread', async () => {
     notes.push({

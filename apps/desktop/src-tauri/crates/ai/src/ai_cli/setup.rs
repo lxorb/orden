@@ -263,7 +263,7 @@ mod tests {
         ) -> Result<Option<(bool, bool)>, String> {
             let whole = self.whole(shared, trust);
             let start = Start::decided(whole, &self.place, |_| trusted)?;
-            Ok(start.map(|one| (one.theirs, one.says_trust)))
+            Ok(start.map(|one| (one.sources() != "user", one.says_trust)))
         }
     }
     #[test]
@@ -314,6 +314,9 @@ mod tests {
         assert!(!there.whole(false, None).sets_up(&there.place));
         assert!(Whole { named: true, ..there.whole(false, None) }.sets_up(&there.place));
         assert!(!Whole { named: true, ..there.whole(true, None) }.sets_up(&there.place));
+        there.put("Orden/.mcp.json", "{}");
+        assert!(there.whole(false, None).sets_up(&there.place));
+        assert!(!there.place.set_up());
         there.put(".claude.json", r#"{"mcpServers":{"orden":{},"mail":{}}}"#);
         assert!(there.place.set_up());
         let other = Place::of(&there.place.user, Some(there.space.clone()));
