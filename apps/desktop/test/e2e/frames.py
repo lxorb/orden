@@ -20,6 +20,9 @@ A block with scripts:
 <script>document.getElementById('dial').textContent = 'it ran'</script>
 <script type="module">document.getElementById('dial').textContent = 'it ran'</script>
 
+<style>body {{ letter-spacing: 9px }}</style>
+<div id="over" style="position: fixed; inset: 0; pointer-events: none"></div>
+
 ![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)
 """
 CARDS = "['.embed-web', '.embed-page', 'iframe'].map((one) => document.querySelectorAll(one).length).join()"
@@ -49,6 +52,11 @@ def walk(page: Page, engine: str) -> None:
     DRIVE.wait_for(
         page, f"document.querySelector('.read, article.orden-write') && {CARDS} === '2,1,0'", f"{engine}: the same cards in reading"
     )
+    DRIVE.check(
+        page.evaluate("getComputedStyle(document.body).letterSpacing") != "9px", f"{engine}: a note's rules reach the app"
+    )
+    over, words = page.locator("#over").bounding_box(), page.locator("article.orden-write").bounding_box()
+    DRIVE.check(over == words, f"{engine}: a fixed part of a note is at {over}, the note at {words}")
     page.locator("#dial").click()
     page.locator(".embed-page").click()
     frame = page.locator(".embed-page iframe")

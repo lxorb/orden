@@ -47,11 +47,10 @@ function attributesOf(element: string, written: string): string {
   return [...said.values()].join('')
 }
 const PIECE =
-  /<!--[^]*?(?:-->|$)|<script(?=[\s>])[^]*?(?:<\/script\s*>|$)|<[!?][^>]*(?:>|$)|<style(?=[\s>])([^<>]*)>([^<]*(?:<[\s\d=][^<]*)*)<\/style\s*>|<(\/?)([a-z][a-z\d]*)(?=[\s/>])([^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*)>|[^<]+|</gi
+  /<!--[^]*?(?:-->|$)|<(script|style)(?=[\s>])[^]*?(?:<\/\1\s*>|$)|<[!?][^>]*(?:>|$)|<(\/?)([a-z][a-z\d]*)(?=[\s/>])([^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*)>|[^<]+|</gi
 export const ownMarkup = (html: string): string =>
-  html.replace(PIECE, (whole: string, look?: string, rules?: string, slash?: string, tag?: string, rest?: string) => {
-    if (rules !== undefined) return `<style${attributesOf('style', look ?? '')}>${rules}</style>`
-    if (tag === undefined) return /^<[!?]|<\/script\s*>$/i.test(whole) ? '' : escape(whole)
+  html.replace(PIECE, (whole: string, _: string, slash?: string, tag?: string, rest?: string) => {
+    if (tag === undefined) return /^<[!?]|<\/(?:script|style)\s*>$/i.test(whole) ? '' : escape(whole)
     const name = tag.toLowerCase()
     if (name === 'iframe') return iframeCard(whole) ?? ''
     if (!ELEMENTS.has(name)) return PASSED_OVER.has(name) ? '' : escape(whole)

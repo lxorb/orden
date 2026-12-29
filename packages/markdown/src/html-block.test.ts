@@ -26,8 +26,10 @@ test('a tag of any length is read', () => {
   const src = `data:image/png;base64,${'A'.repeat(12_000_000)}`
   expect(ownMarkup(`<img src=${src}>`)).toHaveLength(src.length + 12)
 })
-test('a script is not drawn and the HTML around it is, however the script is written', () => {
+test('a script or a style sheet is not drawn and the HTML around it is, however it is written', () => {
   for (const script of [
+    '<style>body, .a > b { color: red }</style>',
+    '<STYLE media="screen">@media (width < 500px) { p::before { content: "</div>" } }</style\n>',
     '<script>alert(1)</script>',
     '<SCRIPT type="module">\nif (1 <b> 2) at.innerHTML = \'<table>\'\n</script >',
     '<script src="thing.js"></script>',

@@ -1810,6 +1810,12 @@
     transform: scale(0.99);
   }
 }
+.page.orden-write,
+.orden-embed-body,
+.orden-table-scroll,
+.orden-note-preview-body:not([data-written]) {
+  contain: layout;
+}
 .orden-embed {
   display: block;
   margin: 0.6em 0 1.2em;

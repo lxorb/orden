@@ -155,7 +155,7 @@ const SPELLED = [
   '<button formaction="javascript:alert(1)">x</button>',
   '<div data-srcdoc="x" class="embed-web" srcdoc=x style="width:1px">x</div>',
 ]
-const SHOWN = new Set([...OURS, 'DETAILS', 'KBD', 'PATH', 'STYLE', 'SUMMARY', 'SVG'])
+const SHOWN = new Set([...OURS, 'DETAILS', 'KBD', 'PATH', 'SUMMARY', 'SVG'])
 function acting(html: string): string[] {
   const first = document.createElement('div')
   first.innerHTML = html
@@ -197,7 +197,6 @@ describe('in a note of the reader’s own', () => {
       '<video src="clip.mp4" poster="a.png" controls="" width="200"></video>',
       '<svg viewBox="0 0 2 2" fill="none"><g mask="url(#a)"><path stroke-width="2" d="M0 0"></path></g></svg>',
       '<svg><text dominant-baseline="middle" letter-spacing="2">x</text></svg>',
-      '<style>.more > p { color: red } @media (width < 500px) { p { color: blue } }</style>',
       '<a name="here"></a><a href="notes/other.md#part" target="_blank">x</a>',
     ]) {
       const holder = document.createElement('div')
