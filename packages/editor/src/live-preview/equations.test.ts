@@ -3,6 +3,7 @@ import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
+import { parsed } from '../../test/parsed'
 import { equationsOf, numberEquations } from './blocks'
 import { MathWidget, labelOf, prepare } from './render'
 
@@ -43,6 +44,13 @@ describe('equation labels', () => {
     expect(equationsOf(one).labels.get('a')).toBe(1)
     expect(equationsOf(other).labels.get('a')).toBe(2)
     expect(equationsOf(one).labels.get('a')).toBe(1)
+  })
+  test('are read once for each tree', () => {
+    const state = parsed(numbered('$$\nx \\label{a}\n$$\n\nend'))
+    const moved = state.update({ selection: { anchor: 3 } }).state
+    expect(equationsOf(moved)).toBe(equationsOf(state))
+    const changed = parsed(state.update({ changes: { from: 0, insert: '$$\ny\n$$\n\n' } }).state)
+    expect(equationsOf(changed).labels.get('a')).toBe(2)
   })
   test('a reference redraws when the equation it points at is renumbered', () => {
     const before = numbered('$$\nx \\label{a}\n$$\n\nsee $\\eqref{a}$\n')

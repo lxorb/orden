@@ -17,7 +17,7 @@ import { isExternal } from '../external'
 import { fenceCode, fenceLanguage } from '../fence'
 import { given } from '../given'
 import { mathsOf } from '../markdown/maths'
-import type { Span } from '../nodes'
+import { oncePerTree, type Span } from '../nodes'
 import { readChart } from '@orden/markdown/chart-read'
 import { ANSWERED_LANGUAGES } from '@orden/markdown/diagrams'
 import { htmlBlockCard } from '@orden/markdown/html-block'
@@ -57,12 +57,7 @@ interface Equations {
   labels: ReadonlyMap<string, number>
 }
 const UNNUMBERED: Equations = { numbers: new Map(), labels: new Map() }
-const counted = new WeakMap<Text, { tree: Tree; equations: Equations }>()
-export function equationsOf(state: EditorState): Equations {
-  if (!state.facet(numberEquations)) return UNNUMBERED
-  const tree = syntaxTree(state)
-  const known = counted.get(state.doc)
-  if (known?.tree === tree) return known.equations
+const counted = oncePerTree(({ doc }, tree): Equations => {
   const numbers = new Map<number, number>()
   const labels = new Map<string, number>()
   let counter = 0
@@ -71,15 +66,14 @@ export function equationsOf(state: EditorState): Equations {
       if (node.name !== 'BlockMath') return node.type.is('Block')
       counter += 1
       numbers.set(node.from, counter)
-      const label = labelOf(mathIn(state.doc, node.node))
+      const label = labelOf(mathIn(doc, node.node))
       if (label !== undefined) labels.set(label, counter)
       return false
     },
   })
-  const equations = { numbers, labels }
-  counted.set(state.doc, { tree, equations })
-  return equations
-}
+  return { numbers, labels }
+})
+export const equationsOf = (state: EditorState) => (state.facet(numberEquations) ? counted(state) : UNNUMBERED)
 function holdsEquations(tree: Tree, from: number, to: number): boolean {
   let found = false
   tree.iterate({

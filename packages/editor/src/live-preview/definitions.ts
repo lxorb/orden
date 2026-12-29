@@ -1,8 +1,7 @@
-import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
-import type { SyntaxNode, Tree } from '@lezer/common'
+import type { SyntaxNode } from '@lezer/common'
 import { linkDestination } from '../links'
-import { labelKey, linkAddress, linkBrackets } from '../nodes'
+import { labelKey, linkAddress, linkBrackets, oncePerTree } from '../nodes'
 
 const ABBREVIATION = /^\*\[([^\]\n]+)\]:[ \t]*(.*)$/
 const CONTAINERS = new Set(['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem'])
@@ -10,13 +9,8 @@ interface Definitions {
   links: Map<string, string>
   abbreviations: Map<string, string>
 }
-const known = new WeakMap<Tree, Definitions>()
-export function definitions(state: EditorState): Definitions {
-  const tree = syntaxTree(state)
-  const cached = known.get(tree)
-  if (cached) return cached
+export const definitions = oncePerTree(({ doc }, tree): Definitions => {
   const found: Definitions = { links: new Map(), abbreviations: new Map() }
-  const { doc } = state
   tree.iterate({
     enter: (ref) => {
       if (ref.name === 'AbbrevDef') {
@@ -35,9 +29,8 @@ export function definitions(state: EditorState): Definitions {
       return false
     },
   })
-  known.set(tree, found)
   return found
-}
+})
 function definitionOf(state: EditorState, label: string): string | undefined {
   return definitions(state).links.get(labelKey(label))
 }

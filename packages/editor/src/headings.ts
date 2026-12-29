@@ -1,7 +1,6 @@
-import { syntaxTree } from '@codemirror/language'
-import type { EditorState, Text } from '@codemirror/state'
-import type { Tree } from '@lezer/common'
+import type { EditorState } from '@codemirror/state'
 import { given } from './given'
+import { oncePerTree } from './nodes'
 
 export const HEADING_LEVEL: Readonly<Record<string, number>> = {
   ATXHeading1: 1,
@@ -15,12 +14,7 @@ export const headingLevel = (name: string): number | null => HEADING_LEVEL[name]
 export { headingText } from '@orden/markdown/links'
 export const numberHeadings = given(false)
 const UNNUMBERED: ReadonlyMap<number, string> = new Map()
-const numbered = new WeakMap<Text, { tree: Tree; numbers: ReadonlyMap<number, string> }>()
-export function headingNumbersOf(state: EditorState): ReadonlyMap<number, string> {
-  if (!state.facet(numberHeadings)) return UNNUMBERED
-  const tree = syntaxTree(state)
-  const known = numbered.get(state.doc)
-  if (known?.tree === tree) return known.numbers
+const numbered = oncePerTree((_, tree): ReadonlyMap<number, string> => {
   const found: { from: number; level: number }[] = []
   tree.iterate({
     enter: (node) => {
@@ -38,6 +32,6 @@ export function headingNumbersOf(state: EditorState): ReadonlyMap<number, string
     counts.fill(0, level)
     numbers.set(from, counts.slice(top - 1, level).join('.'))
   }
-  numbered.set(state.doc, { tree, numbers })
   return numbers
-}
+})
+export const headingNumbersOf = (state: EditorState) => (state.facet(numberHeadings) ? numbered(state) : UNNUMBERED)

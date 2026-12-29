@@ -100,6 +100,15 @@ export function drawnAsRead(
     { decorations: (plugin) => plugin.decorations },
   )
 }
+export function oncePerTree<Value extends object>(read: (state: EditorState, tree: Tree) => Value) {
+  const known = new WeakMap<Tree, Value>()
+  return (state: EditorState): Value => {
+    const tree = syntaxTree(state)
+    const value = known.get(tree) ?? read(state, tree)
+    known.set(tree, value)
+    return value
+  }
+}
 const trees = new WeakMap<EditorState, Tree>()
 export function treeTo(state: EditorState, to: number): Tree {
   const { length } = state.doc
