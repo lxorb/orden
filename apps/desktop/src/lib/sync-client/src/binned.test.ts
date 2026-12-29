@@ -182,6 +182,42 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     expect(held[0]?.id).not.toBe('n1')
     for (const one of [here, there]) expect(await one.disk.read(full(one, 'Plan.md'))).toBe(words)
   })
+  test('a note that arrives while a restored copy at its place is being removed gets a file of its own (lxorb/orden-issues#3293)', async () => {
+    const { here, there } = await two()
+    await write(there, 'Plan.md', 'mk11z')
+    await move(there, 'Plan.md', 'Later.md')
+    await passes(there)
+    const restore = await bin(here, 'Plan.md')
+    await passes(here, there)
+    const words = String(SEEDED[0]?.text)
+    const [disk, space] = [here.disk, here.space()]
+    const [remove, changing] = [disk.remove.bind(disk), space.changing.bind(space)]
+    let stops: () => void = () => undefined
+    const stopped = new Promise<void>((resolve) => (stops = resolve))
+    let passed: Promise<unknown> | undefined
+    vi.spyOn(space, 'changing').mockImplementation((path) => {
+      const ends = changing(path)
+      if (ends && passed) stops()
+      return ends
+    })
+    vi.spyOn(disk, 'remove').mockImplementation(async (path, was) => {
+      if (path === full(here, 'Plan.md') && !passed) {
+        await there.disk.typed(full(there, 'Plan.md'), words)
+        await there.engine.created(full(there, 'Plan.md'), false, words)
+        await passes(there)
+        passed = here.engine.pass('sim').finally(stops)
+        await stopped
+      }
+      await remove(path, was)
+    })
+    await restore('Plan 2.md')
+    await passed
+    await passes(here, there)
+    for (const one of [here, there]) {
+      expect(await one.disk.read(full(one, 'Later.md'))).toContain('mk11z')
+      expect(await one.disk.read(full(one, 'Plan.md'))).toBe(words)
+    }
+  })
   test.each(['mk77z', 'mk88z'])(
     'a note joined with one of its name from elsewhere leaves its words %s and nothing else when its folder is deleted and restored meanwhile (lxorb/orden-issues#3203)',
     async (words) => {
