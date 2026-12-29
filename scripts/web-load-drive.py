@@ -40,7 +40,9 @@ class Blocker:
                     return
                 answered += 1
     def answer(self, one: socket.socket, name: str, mode: str, answered: int) -> bool:
-        if mode == "silent" or (mode == "half-dead" and answered):
+        if mode == "half-dead" and answered:
+            self.mode[name], mode = "fine", "silent"
+        if mode == "silent":
             while one.recv(65536):
                 pass
             return False
