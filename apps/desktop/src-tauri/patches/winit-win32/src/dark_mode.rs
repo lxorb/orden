@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 use std::{ffi::c_void, ptr};
 
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, S_OK, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{COLOR_WINDOW, GetSysColor};
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTA};
 use windows_sys::Win32::UI::Controls::SetWindowTheme;
@@ -117,7 +118,7 @@ unsafe fn refresh_titlebar_theme_color(hwnd: HWND) {
 }
 
 pub fn should_use_dark_mode() -> bool {
-    *DARK_MODE_SUPPORTED && apps_use_dark_theme() && !is_high_contrast()
+    *DARK_MODE_SUPPORTED && contrast_theme_is_dark().unwrap_or_else(apps_use_dark_theme)
 }
 
 fn apps_use_dark_theme() -> bool {
@@ -137,17 +138,47 @@ fn apps_use_dark_theme() -> bool {
     status == ERROR_SUCCESS && light == 0
 }
 
-fn is_high_contrast() -> bool {
-    let mut hc = HIGHCONTRASTA { cbSize: 0, dwFlags: 0, lpszDefaultScheme: ptr::null_mut() };
+fn high_contrast() -> Option<bool> {
+    let size = std::mem::size_of::<HIGHCONTRASTA>() as u32;
+    let mut hc = HIGHCONTRASTA { cbSize: size, dwFlags: 0, lpszDefaultScheme: ptr::null_mut() };
 
-    let ok = unsafe {
-        SystemParametersInfoA(
-            SPI_GETHIGHCONTRAST,
-            std::mem::size_of_val(&hc) as _,
-            &mut hc as *mut _ as _,
-            0,
-        )
-    };
+    let ok = unsafe { SystemParametersInfoA(SPI_GETHIGHCONTRAST, size, &mut hc as *mut _ as _, 0) };
 
-    ok != false.into() && util::has_flag(hc.dwFlags, HCF_HIGHCONTRASTON)
+    (ok != 0).then(|| util::has_flag(hc.dwFlags, HCF_HIGHCONTRASTON))
+}
+
+fn contrast_theme_is_dark() -> Option<bool> {
+    if high_contrast()? { is_dark(unsafe { GetSysColor(COLOR_WINDOW) }) } else { None }
+}
+
+fn is_dark(color: u32) -> Option<bool> {
+    let [red, green, blue, _] = color.to_le_bytes().map(|part| {
+        let part = f64::from(part) / 255.0;
+        if part <= 0.04045 { part / 12.92 } else { ((part + 0.055) / 1.055).powf(2.4) }
+    });
+    let lightness = 116.0 * (0.2126 * red + 0.7152 * green + 0.0722 * blue).cbrt() - 16.0;
+    if lightness < 33.0 {
+        Some(true)
+    } else if lightness > 67.0 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn windows_says_whether_high_contrast_is_on() {
+        assert!(super::high_contrast().is_some());
+    }
+
+    #[test]
+    fn a_contrast_theme_is_as_dark_as_its_window_colour() {
+        let [night_sky, aquatic, desert, middle] = [0x000000, 0x202020, 0xeffaff, 0x777777];
+        assert_eq!(
+            [night_sky, aquatic, desert, middle].map(super::is_dark),
+            [Some(true), Some(true), Some(false), None]
+        );
+    }
 }
