@@ -194,6 +194,7 @@
     size: () => ({ width, height }),
     sheet: () => [camera.x, camera.y, camera.scale].join(' '),
     scrolls: () => pans,
+    strayed: () => (glass ? { x: glass.scrollLeft - room.at.left, y: glass.scrollTop - room.at.top } : STAYS),
     inkBox: () => (writable ? pickedInk : null),
     aspect: () => false,
     hit: hitFor,

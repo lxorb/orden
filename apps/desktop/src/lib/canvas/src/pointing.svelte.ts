@@ -48,6 +48,7 @@ export interface Surface {
   size: () => { width: number; height: number }
   sheet: () => string | null
   scrolls?: () => boolean
+  strayed?: () => Point
   inkBox: () => Box | null
   aspect: () => boolean
   hit: (point: Point, coarse: boolean, over: EventTarget | null) => Hit

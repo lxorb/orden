@@ -1,9 +1,9 @@
 import { added, columnHeight, GUTTER, grown, lowestOf, pagesOf, pageShowing, settled } from '@orden/markdown/pages'
 import { untrack } from 'svelte'
 import { type Camera, clampScale, PAPER_CLOSEST } from '../../camera/src/api'
-import type { PageNode } from '@orden/markdown/canvas'
+import { isPage, type PageNode } from '@orden/markdown/canvas'
 import { type Box, steady, strokeBox } from '../../plane/src/api'
-import { type BarRoom, CANVAS, type KeptView, CanvasStore, type PlaneKind } from '../../canvas/src/api'
+import { type BarRoom, CANVAS, type KeptView, CanvasStore, type PlaneKind, UNDER_WORDS } from '../../canvas/src/api'
 import type { Highlight, PaperAt, PdfHeading } from '../../pdf/src/api'
 import { placeOf } from '../../sharing/src/api'
 import { viewport } from '../../ui-kit/src/api'
@@ -100,6 +100,9 @@ export class PagesStore extends CanvasStore {
   get tall(): number {
     return columnHeight(this.pages)
   }
+  private readonly reach = $derived.by(() =>
+    this.canvas.nodes.reduce((most, node) => (isPage(node) ? most : Math.max(most, node.y + node.height)), 0),
+  )
   get widest(): number {
     return this.pages.reduce((most, page) => Math.max(most, page.width), 0)
   }
@@ -156,9 +159,10 @@ export class PagesStore extends CanvasStore {
     const over = this.clear('top') / scale
     const under = this.clear('bottom') / scale
     const below = this.canAdd ? GUTTER + Math.max(PEEK / scale, under) : under
+    const { tall, reach } = this
     const first = half - over
-    const last = this.tall + below - half
-    const middle = (this.tall + under - over) / 2
+    const last = Math.max(tall + below, reach + UNDER_WORDS / scale) - half
+    const middle = (Math.max(tall, reach) + under - over) / 2
     return last < first ? { left, right, first: middle, last: middle } : { left, right, first, last }
   }
   turnToPaper(paper: number) {

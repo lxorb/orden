@@ -137,6 +137,13 @@ describe('the view held to the column', () => {
     store.camera = store.held({ ...store.camera, y: 10_000 })
     expect(belowPaper(store)).toBeLessThan(GUTTER)
   })
+  test.each([0.2, 1])('and goes on to the end of a text that runs past the paper, at a zoom of %s', (zoom) => {
+    const { store } = ofPages(1)
+    store.zoomTo(zoom)
+    store.place({ id: 'words', type: 'text', x: 0, y: 1000, width: 200, height: 1200, text: 'a', bare: true })
+    store.camera = store.held({ ...store.camera, y: 10_000 })
+    expect(store.top + store.pane.height / zoom).toBeGreaterThanOrEqual(2200)
+  })
   test('sits sideways on nought while the paper is wider than the pane', () => {
     const { store } = ofPages(2)
     store.camera = store.held({ ...store.camera, x: 400 })

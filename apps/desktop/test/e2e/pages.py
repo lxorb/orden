@@ -199,4 +199,13 @@ def phone(page) -> None:
         "document.querySelector('.pages .node .cm-content').getBoundingClientRect().bottom < innerHeight - 330",
         "the words being written to stand clear of the keyboard",
     )
+    last = "((at) => at.top > 0 && at.bottom < innerHeight - 330)(document.querySelector('.pages .node .cm-line:last-child').getBoundingClientRect())"
+    page.keyboard.type("\n" * 25)
+    DRIVE.waited(page, last, "a line written past the end of the paper to be in sight")
+    page.keyboard.press("Control+Home")
+    page.keyboard.type("x")
+    page.keyboard.press("Control+End")
+    page.keyboard.type("y")
+    ck.still(DRIVE, page)
+    DRIVE.check(page.evaluate(f"() => {last}"), "words written at once after the caret left the view are out of sight")
 raise SystemExit(DRIVE.play("a notebook's pages are added, ruled, moved, written on, scrolled, printed and kept"))

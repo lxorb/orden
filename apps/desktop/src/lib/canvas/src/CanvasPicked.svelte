@@ -22,6 +22,7 @@
     at,
     lean,
     below,
+    up,
     colour,
     grouping = null,
     oncolour,
@@ -85,6 +86,7 @@
 <div
   class="over"
   class:below
+  class:up
   bind:this={over}
   style:top="{at.y}px"
   style:--at="{at.x}px"
@@ -206,16 +208,12 @@
     inset-inline: var(--space-2);
     container-type: inline-size;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-1);
     pointer-events: none;
     translate: 0 calc(-100% - var(--space-2));
     transform-origin: calc(var(--at) - var(--space-2)) 100%;
     animation: arrive var(--dur-fast) var(--ease-out);
   }
   .over.below {
-    flex-direction: column-reverse;
     translate: 0 var(--space-2);
     transform-origin: calc(var(--at) - var(--space-2)) 0;
   }
@@ -242,6 +240,9 @@
     box-shadow: var(--shadow-md);
   }
   .panel {
+    position: absolute;
+    top: calc(100% + var(--space-1));
+    left: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -252,6 +253,10 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
+  }
+  .up .panel {
+    top: auto;
+    bottom: calc(100% + var(--space-1));
   }
   .sizes {
     flex-direction: row;
