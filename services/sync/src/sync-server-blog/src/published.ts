@@ -15,15 +15,8 @@ import {
   type Space,
   type SpaceFile,
 } from '../../sync-server/src/api'
-import {
-  blobKey,
-  filesByName,
-  filesLinked,
-  isMarkdown,
-  noteText,
-  readSpaceFiles,
-} from '../../sync-server-engine/src/api'
-import { type Around, type Drawn, filesOf, type Listed, pagesOf } from './around'
+import { blobKey, filesByName, filesLinked, isMarkdown, readSpaceFiles } from '../../sync-server-engine/src/api'
+import { type Around, type Drawn, filesOf, type Listed, pagesOf, publicText } from './around'
 import { COPY_SCRIPT, copySource } from './copy'
 import { embeddedIn, markdownNote } from './markdown'
 import { MATH_CSS, MATH_CSS_PATH, MATH_FONTS } from './math'
@@ -80,9 +73,9 @@ function served(path: string): Response | null {
   return font ? asset(fromBase64(font), 'font/woff2') : null
 }
 async function textOf(env: Env, space: Space, note: Note): Promise<string> {
-  if (note.kind !== 'file') return await noteText(env, space.id, note)
+  if (note.kind !== 'file') return await publicText(env, space.id, note)
   const object = await env.NOTES.get(blobKey(note.hash))
-  return object ? await object.text() : ''
+  return object ? namesOnly(await object.text()) : ''
 }
 async function listedIn(env: Env, space: Space, shut: Shut): Promise<Listed[]> {
   const { results } = await env.DB.prepare(
@@ -212,7 +205,7 @@ async function drawnPage(
   const around = await aroundOf(env, found.space, byline !== false)
   const drawn = await drawnOf(around, found.note, camera)
   const page = pageOf(drawn, env, { ...asked, indexed: indexed === true, author: around.author })
-  return { drawn, page: namesOnly(page) }
+  return { drawn, page }
 }
 export async function servePublished(env: Env, url: URL): Promise<Response> {
   if (url.pathname.startsWith(`${AT}/`)) {

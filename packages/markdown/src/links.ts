@@ -870,5 +870,5 @@ export const personOf = (href: string): string | null => PERSON.exec(href.trim()
 export const mentionOf = (name: string, id: string): string => `[@${escapeText(name)}](orden://person/${id})`
 export const namesOnly = (text: string): string =>
   text
-    .replace(/\[((?:\\.|[^[\]\\\n])*)\]\(<?orden:\/\/person\/[^()"\n]*\)/gi, '$1')
+    .replace(/\[((?:\\+[^\\\n]|[^[\]\\\n])*)\]\(<?orden:\/\/person\/[^()"\n]*\)/gi, '$1')
     .replace(/orden:\/\/person\/[\w-]*/gi, '')

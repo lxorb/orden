@@ -1,7 +1,15 @@
 import type { Wikilink } from '@orden/markdown'
-import { decodeTarget, isPdfTarget } from '@orden/markdown/links'
+import { decodeTarget, isPdfTarget, namesOnly } from '@orden/markdown/links'
 import { type Env, type Note, type Shut, type Space, type SpaceFile } from '../../sync-server/src/api'
-import { against, fileNamed, filesByName, named, pictured, withoutMarkdown } from '../../sync-server-engine/src/api'
+import {
+  against,
+  fileNamed,
+  filesByName,
+  named,
+  noteText,
+  pictured,
+  withoutMarkdown,
+} from '../../sync-server-engine/src/api'
 
 export interface Listed {
   note: Note
@@ -24,6 +32,8 @@ export interface Drawn {
   date?: string | undefined
   wide?: boolean
 }
+export const publicText = async (...note: Parameters<typeof noteText>): Promise<string> =>
+  namesOnly(await noteText(...note))
 export function nameOf(path: string): string {
   return withoutMarkdown(path.replace(/\\/g, '/')).toLowerCase()
 }

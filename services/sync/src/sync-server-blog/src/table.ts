@@ -3,7 +3,7 @@ import { clockOf, queryBase, readBase } from '@orden/bases/agent'
 import { linkContext } from '@orden/bases/links'
 import { escape, type Note } from '../../sync-server/src/api'
 import { baseRowsOf, isMarkdown, wordsNotesIn } from '../../sync-server-engine/src/api'
-import { type Around, type Drawn, linkTo, stemOf } from './around'
+import { type Around, type Drawn, linkTo, publicText, stemOf } from './around'
 import { titled } from './markdown'
 
 const MOST_READ = 1000
@@ -14,6 +14,7 @@ async function rowsOf({ env, space, shut }: Around): Promise<Row[]> {
     env,
     space,
     notes.filter((one) => isMarkdown(one.path) && !shut(space.id, one.path)),
+    publicText,
   )
 }
 function heading(base: Base, column: string): string {
