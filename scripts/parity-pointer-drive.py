@@ -1252,7 +1252,9 @@ class Drive:
         if w is None or n is None:
             self.unmeasurable(8, "overscroll at the top", f"the screen could not be read (web {w}, note {n})")
         else:
-            self.row(8, "scrolling past the top moves the content alike (largest shift, px)", w, n, abs(w - n) <= 4)
+            bounces = sys.platform == "darwin"
+            check = "scrolling past the top moves a page at most, as macos does" if bounces else "scrolling past the top moves the content alike"
+            self.row(8, f"{check} (largest shift, px)", w, n, n <= 4 if bounces else abs(w - n) <= 4)
     def swipes(self) -> None:
         if not hasattr(self.hand, "sideways"):
             self.unmeasurable(8, "a back swipe", "XTest only sends whole wheel clicks; a touchpad needs uinput and libinput")
