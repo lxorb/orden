@@ -1,5 +1,6 @@
 import { brandOf, expiryOf } from '../card'
 import { blank } from '../envelope'
+import { nameOf } from '../fields'
 import { jsonIn, recordIn, type Fields } from '../shape'
 import { totpIn, totpUri } from '../totp'
 import type {
@@ -189,7 +190,7 @@ export function identityOf({ extra = [], values: given = {}, sections = [], ...p
     if (fits) Object.assign(values, written)
     return !fits
   })
-  const fullName = values.fullName ?? joined([values.firstName, values.middleName, values.lastName], ' ')
+  const fullName = nameOf(values)
   const identity = made('identity', { ...parts, sections: [sectionOf('Imported', fieldsOf(unplaced)), ...sections] })
   return {
     ...identity,

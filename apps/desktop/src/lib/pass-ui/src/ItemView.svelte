@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { groupsOf } from '@orden/pass/fields'
   import { flagsOf, type Flag } from '@orden/pass/monitor'
   import type { Item } from '@orden/pass/types'
   import { hostOf } from '@orden/pass/urls'
@@ -25,7 +26,6 @@
   import { QrCode } from '../../ui-controls/src/api'
   import {
     counted,
-    groupsOf,
     hidesPasswords,
     mayEdit,
     noteHtml,

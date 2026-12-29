@@ -15,7 +15,7 @@ export { generated, generatorPrefs, MODES, setRule } from './generator-prefs'
 export { KIND_ICONS, VAULT_ICON_MARKS, vaultColour } from './icons'
 export { importedFrom, isSealed } from './import-file'
 export { kindsOf, MARK_INK, markOf, stepsOf } from './import-sources'
-export { fieldShape, groupsOf, HIDDEN_IDENTITY, IDENTITY_FIRST, newField, newSection, totpWrong } from './item-fields'
+export { fieldShape, IDENTITY_FIRST, newField, newSection, totpWrong } from './item-fields'
 export { LINK_LIVES, type LinkLife } from './link-make'
 export { createLink, links, removeExpired, removeLink } from './links'
 export { listed, type Scope, SORTS, subtitleOf, TYPE_FILTERS } from './list'
@@ -44,8 +44,6 @@ export {
   fieldKindLabel,
   filterName,
   flagName,
-  identityFieldName,
-  identityGroupName,
   isExpired,
   LEFT_BEHIND,
   lifeName,

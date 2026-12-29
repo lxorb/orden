@@ -165,4 +165,10 @@ describe('the line under a title', () => {
     expect(by('ssh')).toBe('ssh-ed25519')
     expect(by('custom')).toBe('Gym locker')
   })
+  test('an identity typed in parts is shown and found by its whole name', () => {
+    const values = { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' }
+    const ada = item('ada', { ...blank('identity'), title: 'Home', values })
+    expect(subtitleOf(ada)).toBe('Ada Lovelace')
+    expect(ids(listed([ada], VAULTS, { kind: 'all' }, 'all', 'title', 'lovelace').rows)).toEqual(['ada'])
+  })
 })

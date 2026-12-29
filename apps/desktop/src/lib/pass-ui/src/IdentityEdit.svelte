@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { HIDDEN_IDENTITY, IDENTITY_GROUP_NAMES, IDENTITY_NAMES } from '@orden/pass/fields'
   import { IDENTITY_FIELDS, type Identity, type IdentityGroup, type IdentityKey } from '@orden/pass/types'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
-  import { HIDDEN_IDENTITY, IDENTITY_FIRST, identityFieldName, identityGroupName } from '../../pass-sync/src/api'
+  import { IDENTITY_FIRST } from '../../pass-sync/src/api'
   import SectionsEdit from './SectionsEdit.svelte'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */
@@ -20,10 +21,10 @@
 
 {#each GROUPS as group (group)}
   {@const shown = shownIn(group)}
-  <EditCard title={identityGroupName(group)}>
+  <EditCard title={IDENTITY_GROUP_NAMES[group]}>
     {#each shown as key (key)}
       <EditField
-        label={identityFieldName(key)}
+        label={IDENTITY_NAMES[key]}
         bind:value={() => content.values[key] ?? '', (next: string) => (content.values[key] = next)}
         kind={HIDDEN_IDENTITY.has(key) ? 'hidden' : key === 'birthdate' ? 'date' : 'text'}
         {oninput}

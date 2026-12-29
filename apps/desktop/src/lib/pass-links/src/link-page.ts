@@ -1,9 +1,19 @@
 import { dressCopy, showCopied } from '@orden/markdown/code'
+import { groupsOf, type ShownField } from '@orden/pass/fields'
 import { code, totpIn } from '@orden/pass/totp'
-import type { Content } from '@orden/pass/types'
+import type { Content, ItemKind } from '@orden/pass/types'
 import { isPassId, linkOpenedIn, type LinkOpened } from '@orden/pass/wire'
-import { kindName, linkGroupsOf, websitesOf, type LinkField } from './link-fields'
 import { LINK_PATH, linkKeyIn, OPEN_PATH, openedLink } from './link-seal'
+
+const KINDS: Record<ItemKind, string> = {
+  login: 'Login',
+  card: 'Card',
+  note: 'Note',
+  identity: 'Identity',
+  custom: 'Item',
+  ssh: 'SSH key',
+  wifi: 'WiFi',
+}
 
 export interface LinkWorld {
   location: Pick<Location, 'pathname' | 'search' | 'hash'>
@@ -69,7 +79,7 @@ function copyButton(world: LinkWorld, value: () => string): HTMLButtonElement {
   })
   return button
 }
-function totpRow(world: LinkWorld, field: LinkField, value: HTMLElement): () => string {
+function totpRow(world: LinkWorld, field: ShownField, value: HTMLElement): () => string {
   const totp = totpIn(field.value)
   if (totp === null) {
     value.textContent = field.value
@@ -88,12 +98,12 @@ function totpRow(world: LinkWorld, field: LinkField, value: HTMLElement): () => 
   tick()
   return () => current
 }
-function fieldRow(world: LinkWorld, field: LinkField): HTMLElement {
+function fieldRow(world: LinkWorld, field: ShownField): HTMLElement {
   const row = made('div', 'link-field')
   row.dataset.field = field.id
   const text = made('div', 'link-field-text')
-  const value = made(field.kind === 'long' ? 'pre' : 'div', 'link-value')
-  text.append(made('div', 'link-name', field.name), value)
+  const value = made('div', 'link-value')
+  text.append(made('div', 'link-name', field.label), value)
   const actions = made('div', 'link-actions')
   let read = () => field.value
   if (field.kind === 'totp') {
@@ -132,19 +142,19 @@ function whenText(opened: LinkOpened): string {
 function shownItem(root: HTMLElement, world: LinkWorld, content: Content, opened: LinkOpened): LinkShown {
   const card = made('article', 'link-card')
   const head = made('header', 'link-head')
-  head.append(made('div', 'link-kind', kindName(content.kind)), made('h1', 'link-title', content.title || 'Untitled'))
+  head.append(made('div', 'link-kind', KINDS[content.kind]), made('h1', 'link-title', content.title || 'Untitled'))
   card.append(head)
-  for (const group of linkGroupsOf(content)) {
+  for (const group of groupsOf(content)) {
     const box = made('section', 'link-group')
     if (group.name) box.append(made('h2', 'link-group-name', group.name))
     for (const one of group.fields) box.append(fieldRow(world, one))
     card.append(box)
   }
-  const websites = websitesOf(content)
+  const websites = content.kind === 'login' ? content.websites.filter((one) => one.url.trim() !== '') : []
   if (websites.length) {
     const box = made('section', 'link-group')
     box.append(made('h2', 'link-group-name', 'Websites'))
-    for (const url of websites) box.append(made('div', 'link-value link-site', url))
+    for (const { url } of websites) box.append(made('div', 'link-value link-site', url))
     card.append(box)
   }
   if (content.note.trim()) {

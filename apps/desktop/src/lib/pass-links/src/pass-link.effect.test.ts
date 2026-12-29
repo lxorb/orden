@@ -93,6 +93,15 @@ describe('the secure link page', () => {
     await vi.waitFor(() => expect(code?.querySelector('.link-value')?.textContent).toMatch(/^\d{3} \d{3}$/))
     expect(code?.textContent).not.toContain('JBSWY3DPEHPK3PXP')
   })
+  test.each([
+    [{ ...blank('card'), expiry: '2027-03' }, 'expiry', 'Expiration date', '03/27'],
+    [{ ...blank('identity'), values: { zip: '8000' } }, 'zip', 'ZIP or postal code', '8000'],
+  ] as const)('names and writes a field as the app does', async (content, id, name, value) => {
+    const { hash, answer } = await sealedFor(content)
+    await shownLink(mounted(), worldAt(hash, json(answer)).world)
+    expect(fieldOf(id)?.querySelector('.link-name')?.textContent).toBe(name)
+    expect(fieldOf(id)?.querySelector('.link-value')?.textContent).toBe(value)
+  })
   test('says so when the link has run out', async () => {
     const { hash } = await sealedFor(login)
     const seen = worldAt(hash, json({ error: 'this link has expired' }, 410))

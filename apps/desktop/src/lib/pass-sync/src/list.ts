@@ -1,4 +1,5 @@
 import { sought } from '@orden/markdown/words'
+import { nameOf } from '@orden/pass/fields'
 import type { Content, Folder, Item, Vault } from '@orden/pass/types'
 import { hostOf } from '@orden/pass/urls'
 
@@ -74,7 +75,7 @@ function searchedOf(content: Content): string[] {
       words.push(lastFour(content.number))
       break
     case 'identity':
-      words.push(content.values.fullName ?? '', content.values.email ?? '')
+      words.push(nameOf(content.values), content.values.email ?? '')
       break
     case 'wifi':
       words.push(content.ssid)
@@ -130,7 +131,7 @@ export function subtitleOf(item: Item): string {
     case 'custom':
       return firstLine(content.note)
     case 'identity':
-      return [content.values.fullName, content.values.email].find(Boolean) ?? ''
+      return nameOf(content.values) || (content.values.email ?? '')
     case 'ssh':
       return content.publicKey.trim().split(/\s+/)[0] ?? ''
     case 'wifi':
