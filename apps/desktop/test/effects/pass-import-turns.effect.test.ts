@@ -22,6 +22,7 @@ const chooser: ((files: File[]) => void)[] = []
 vi.mock('../../src/lib/ui-controls/src/choose-files', () => ({
   chooseFiles: () => new Promise<File[]>((answer) => chooser.push(answer)),
 }))
+const { pass } = await import('../../src/lib/pass-sync/src/api')
 const { default: SettingsImport } = await import('../../src/lib/pass-ui/src/SettingsImport.svelte')
 let shown: ReturnType<typeof mount> | undefined
 afterEach(() => {
@@ -71,4 +72,21 @@ test('a read that fails after another file was chosen says nothing over it, and 
     one.textContent.includes('Import'),
   )
   expect(button?.disabled).toBe(false)
+})
+test('while the items are written nothing else can be pressed, and a refusal is said', async () => {
+  let refuse: ((error: Error) => void) | undefined
+  vi.spyOn(pass, 'importItems').mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+  shown = mount(SettingsImport, { target: document.body })
+  flushSync()
+  await choose('new.csv')
+  asked[0]?.answer([{ name: 'New', items: [{}] }])
+  await settle()
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.source, .orden-chip, .orden-button')]
+  expect(buttons.filter((one) => one.disabled)).toEqual([])
+  buttons.at(-1)?.click()
+  await settle()
+  expect(buttons.filter((one) => !one.disabled)).toEqual([])
+  refuse?.(new Error('This device has no room left.'))
+  await settle()
+  expect(document.querySelector('[role=alert]')?.textContent).toBe('This device has no room left.')
 })

@@ -29,6 +29,7 @@
   let into = $state('new')
   const shown = $derived(SOURCES.find((one) => one.id === step.source))
   const { file, imported, done, wrong, busy = false } = $derived(step)
+  const bringing = $derived(busy && imported !== undefined)
   const sealed = $derived(file?.bytes !== undefined && isSealed(step.source, file.bytes))
   const ready = $derived(imported?.vaults.reduce((sum, one) => sum + one.items.length, 0) ?? 0)
   async function goes(from: Step, work: () => Promise<Step>, refusal: string): Promise<boolean> {
@@ -96,6 +97,7 @@
       class:on={asked && step.source === one.id}
       aria-pressed={asked && step.source === one.id}
       data-source={one.id}
+      disabled={bringing}
       onclick={() => pick(one.id)}
     >
       <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
@@ -124,7 +126,7 @@
 <div class="card padded">
   <div class="orden-setting">
     <span class="name">{file?.name ?? 'No file chosen'}</span>
-    <button class="orden-chip" type="button" onclick={choose}>Choose a file</button>
+    <button class="orden-chip" type="button" disabled={bringing} onclick={choose}>Choose a file</button>
   </div>
   {#if sealed && !imported}
     <form
