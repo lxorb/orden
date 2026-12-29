@@ -76,7 +76,7 @@ async function messageIn(env: Env, chat: string, id: string): Promise<Message | 
 export async function reportOf(env: Env, id: string) {
   const report = await env.DB.prepare(
     `select id, chat_id as chat, space_id as space, message_id as message, body as said, reason, reported,
-            (select email from users where 'user:' || id = reported) as email, reporter,
+            (select email from users where id = substr(reported, 6)) as email, reporter,
             created_at as reportedAt, mailed_at as mailedAt
        from chat_reports where id = ?`,
   )
