@@ -2,7 +2,19 @@ import { askObject, erasedOf, inRounds } from '../objects'
 import type { Env } from '../types'
 
 export type HubAsk =
-  'join' | 'poke' | 'signedout' | 'erase' | 'machine' | 'terms' | 'chat' | 'chats' | 'ai' | 'pass' | 'settings' | 'me'
+  | 'join'
+  | 'changed'
+  | 'poke'
+  | 'signedout'
+  | 'erase'
+  | 'machine'
+  | 'terms'
+  | 'chat'
+  | 'chats'
+  | 'ai'
+  | 'pass'
+  | 'settings'
+  | 'me'
 export const HUB_AWAY = 'sync is not answering - try again'
 export async function askHub(
   env: Env,

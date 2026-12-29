@@ -163,7 +163,7 @@ describe('a room holding a note on sync v2', () => {
     await rooms.settle()
     expect(row(id).deleted).toBe(0)
     expect(await body(id)).toBe('one\nkept\n')
-    const pokes = running.asked.filter((one) => one.ask === 'poke')
+    const pokes = running.asked.filter((one) => one.ask === 'changed')
     expect(pokes.map((one) => one.headers.get('x-orden-from'))).toEqual([''])
   })
   test('comes back only for words another device wrote after the delete, in every order of words, delete and settle, and keeps every word (lxorb/orden-issues#2519)', async () => {

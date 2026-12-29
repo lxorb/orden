@@ -56,6 +56,7 @@ describe('two devices on one session', () => {
     expect(poked(native)).toHaveLength(1)
     expect(poked(web.socket)).toEqual([])
     await written(NATIVE, 'From the app.md')
+    await running.of(`space:${space}`).hub.alarm()
     expect(poked(web.socket)).toHaveLength(1)
     expect(poked(native)).toEqual([])
   })

@@ -36,6 +36,21 @@ describe('a hub socket', () => {
     })
   })
 })
+test('a hello that cannot be written down ends the socket, so that the device comes again and says it anew', async () => {
+  const env = testEnv()
+  const running = hubs(env)
+  const laptop = await computer(env, running, 'late@example.com', 'Laptop')
+  const { hub: made } = running.of(laptop.user)
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  const down = vi.spyOn(env.DB, 'prepare').mockImplementation(() => {
+    throw new Error('the database is unwell')
+  })
+  await send(made, laptop.socket, { t: 'hello', device: laptop.id, name: 'Laptop', platform: 'windows', app: '1.0.0' })
+  expect(laptop.socket.closedWith?.code).toBe(1011)
+  await expect(made.webSocketError(laptop.socket as unknown as WebSocket)).resolves.toBeUndefined()
+  down.mockRestore()
+  quiet.mockRestore()
+})
 describe('ending a device', () => {
   let env: TestEnv
   let running: Hubs

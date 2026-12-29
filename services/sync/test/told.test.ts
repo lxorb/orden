@@ -49,8 +49,8 @@ describe('a change of a space or of the list of them', () => {
     )
   const passes = async (ms: number) => {
     vi.setSystemTime(Date.now() + ms)
-    for (const { user } of [laptop, member, stranger]) {
-      const { hub, state } = running.of(user)
+    for (const id of [`space:${space}`, laptop.user, member.user, stranger.user]) {
+      const { hub, state } = running.of(id)
       if (state.alarm === null || state.alarm > Date.now()) continue
       state.alarm = null
       await hub.alarm()
@@ -124,7 +124,7 @@ describe('a change of a space or of the list of them', () => {
     const made = await writes(`/v1/spaces/${space}/notes`, { method: 'POST', body: { path: 'a.md', content: 'a' } })
     const { id } = made.json.note
     await writes(`/v1/notes/${id}`, { method: 'DELETE' })
-    heard()
+    await rested()
     expect((await call<TrashView>(env, '/v1/trash', { token: laptop.token })).json.notes.map((one) => one.id)).toEqual([
       id,
     ])
@@ -142,6 +142,34 @@ describe('a change of a space or of the list of them', () => {
     await passes(APART)
     expect(heard()).toEqual([])
   })
+  test('asks each person once in five seconds, however many notes are written, and tells the last of them', async () => {
+    const write = (at: number) =>
+      writes(`/v1/spaces/${space}/notes`, { method: 'POST', body: { path: `${at}.md`, content: 'a' } })
+    running.asked.length = 0
+    for (let at = 0; at < 50; at += 1) await write(at)
+    const asked = (ask: string) => running.asked.filter((one) => one.ask === ask).length
+    expect([asked('changed'), asked('poke')]).toEqual([50, 2])
+    expect(heard()).toHaveLength(2)
+    await passes(APART)
+    expect([asked('changed'), asked('poke')]).toEqual([50, 4])
+    expect(heard().map((one) => one.split(' ')[0])).toEqual(['desktop', 'member'])
+    await passes(APART)
+    expect(asked('poke')).toBe(4)
+  })
+  test('that could not be told of is told five seconds later', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const prepare = env.DB.prepare.bind(env.DB)
+    const down = vi.spyOn(env.DB, 'prepare').mockImplementation((query) => {
+      if (query.includes('union select g.guest_id')) throw new Error('the database is unwell')
+      return prepare(query)
+    })
+    await writes(`/v1/spaces/${space}`, { method: 'PATCH', body: { name: 'One' } })
+    await passes(APART)
+    expect(heard()).toEqual([])
+    down.mockRestore()
+    await passes(APART)
+    expect(heard()).toEqual(all())
+  })
   test('held back while two devices change something reaches both of them', async () => {
     await writes(`/v1/spaces/${space}`, { method: 'PATCH', body: { name: 'One' } })
     heard()
@@ -150,7 +178,7 @@ describe('a change of a space or of the list of them', () => {
     await passes(APART)
     expect(heard()).toEqual([`laptop ${space} 0`, ...all()])
   })
-  test('made while the hub looks after its connections is still told five seconds later', async () => {
+  test('made while the one before is being told is still told five seconds later', async () => {
     const rename = (name: string) => writes(`/v1/spaces/${space}`, { method: 'PATCH', body: { name } })
     await rename('One')
     await rename('Two')
@@ -169,7 +197,7 @@ describe('a change of a space or of the list of them', () => {
     await passes(APART)
     expect(heard()).toEqual(all())
     await passes(APART)
-    expect(heard()).toEqual([`desktop ${space} 0`])
+    expect(heard()).toEqual(all())
   })
   test('that was refused is told to nobody, and one the hub cannot tell of stands', async () => {
     await writes(`/v1/spaces/${space}`, { method: 'PATCH', body: { name: 'Mine now' } }, stranger)

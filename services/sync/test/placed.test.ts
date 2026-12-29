@@ -47,7 +47,7 @@ const held = () =>
   JSON.parse(
     (env.db.prepare('select arranged from spaces where id = ?').get(space) as { arranged: string }).arranged,
   ) as unknown
-const pokes = () => running.asked.splice(0).filter((one) => one.ask === 'poke').length
+const pokes = () => running.asked.splice(0).filter((one) => one.ask === 'changed').length
 describe('the order of a space whose rows have places', () => {
   beforeEach(() => {
     folder('work', null, 'Work', 'b')
@@ -77,7 +77,7 @@ describe('the order of a space whose rows have places', () => {
     }
     await put(owner, windows)
     expect(held()).toEqual(rows)
-    expect(pokes()).toBe(2)
+    expect(pokes()).toBe(1)
     for (let round = 0; round < 3; round++) {
       await put(member, { ...rows, Work: ['a.md'] }, round ? windows : rows)
       await put(owner, { ...windows, Links: ['a.url'] })
@@ -104,7 +104,7 @@ describe('the order of a space whose rows have places', () => {
     pokes()
     await put(owner, { Old: ['a.md', 'z.md'] })
     expect(held()).toEqual({ ...rows, Old: ['a.md', 'z.md'] })
-    expect(pokes()).toBe(2)
+    expect(pokes()).toBe(1)
   })
   test('is left as it stands when the rows say more than the space holds', async () => {
     await put(owner, {})

@@ -1,8 +1,7 @@
 import type { Context } from 'hono'
-import { note } from '../failed'
 import type { Env } from '../types'
 import { guestIsIn } from '../under'
-import { tellHubs } from './reach'
+import { askHub, tellHubs } from './reach'
 
 const REACHING = `select user_id as id from spaces where id = ?1
   union select u.id from space_members m join users u on u.email = m.email where m.space_id = ?1
@@ -28,11 +27,9 @@ export async function pokeFor(env: Env, spaceId: string, seq: number, from = '')
   return () =>
     tellHubs(env, ids, 'poke', { 'x-orden-space': spaceId, 'x-orden-seq': String(seq), 'x-orden-from': from })
 }
-async function poking(env: Env, spaceId: string, seq: number, from: string): Promise<void> {
-  try {
-    const tell = await pokeFor(env, spaceId, seq, from)
-    await tell()
-  } catch (error) {
-    note(`poke ${spaceId}`, error, null)
-  }
-}
+const poking = (env: Env, spaceId: string, seq: number, from: string) =>
+  askHub(env, `space:${spaceId}`, 'changed', {
+    'x-orden-space': spaceId,
+    'x-orden-seq': String(seq),
+    'x-orden-from': from,
+  })

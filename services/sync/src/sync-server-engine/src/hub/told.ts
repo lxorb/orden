@@ -147,6 +147,6 @@ async function telling(context: Context<App>): Promise<void> {
   if (space === NOTHING) return
   if (space !== MINE) await pokeNow(env, space, 0, from)
   else if (who) {
-    await askHub(env, whoIs(who), 'poke', { 'x-orden-space': MINE, 'x-orden-seq': '0', 'x-orden-from': from })
+    await askHub(env, whoIs(who), 'changed', { 'x-orden-space': MINE, 'x-orden-seq': '0', 'x-orden-from': from })
   }
 }

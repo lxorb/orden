@@ -1,7 +1,17 @@
 import { isWho } from '@orden/chats/wire'
-import { closedBack, type Env, note, onAlarm, steadyEnv, stillSignedIn, turns } from '../../../sync-server/src/api'
+import {
+  closedBack,
+  type Env,
+  note,
+  onAlarm,
+  pokeFor,
+  steadyEnv,
+  stillSignedIn,
+  turns,
+} from '../../../sync-server/src/api'
 import { rollOn } from '../sync2/rollout'
 import { markSeen, register } from './devices'
+import { MINE } from './told'
 import { type FromDevice, type FromHub, readFrame, say } from './frames'
 import { keepPresence, presenceOf } from '../people/presence'
 import { amend, type Attached, attach, attachedTo, everySocket } from './sockets'
@@ -9,9 +19,10 @@ import { amend, type Attached, attach, attachedTo, everySocket } from './sockets
 const BEAT = 'beat'
 const BEAT_ANSWER = 'ok'
 const QUIET = 150_000
-const LISTS_APART = 5_000
+const TOLD_APART = 5_000
 const WHO = 'who'
 const HELD = 'list-held'
+const TRY_AGAIN = 1011
 const ENDED = 'this device was signed out'
 export interface Joining {
   device: string
@@ -19,14 +30,16 @@ export interface Joining {
   session: string
   guest: boolean
 }
-interface ListChange {
+interface Change {
   space: string
   from: string
+  seq?: number
 }
 export class AccountHub implements DurableObject {
   private readonly env: Env
   private readonly inTurn = turns()
-  private listTold = 0
+  private toldAt = 0
+  private holds = 0
   constructor(
     private readonly ctx: DurableObjectState,
     env: Env,
@@ -42,9 +55,11 @@ export class AccountHub implements DurableObject {
     switch (ask) {
       case 'join':
         return await this.join(headers)
+      case 'changed':
+        if (space && Number.isSafeInteger(seq)) await this.changed({ space, from, seq })
+        break
       case 'poke':
-        if (space && seq === 0) await this.listChanged({ space, from })
-        else if (space && Number.isSafeInteger(seq)) this.poke(space, seq, from)
+        if (space && Number.isSafeInteger(seq)) this.poke(space, seq, from)
         break
       case 'signedout':
         await this.askSignIns()
@@ -94,24 +109,37 @@ export class AccountHub implements DurableObject {
   private poke(space: string, seq: number, from: string): void {
     this.tell({ t: 'poke', space, seq }, (one) => one.device !== from)
   }
-  private async listChanged(change: ListChange): Promise<void> {
-    const held = await this.ctx.storage.get<ListChange>(HELD)
-    if (!held && Date.now() - this.listTold >= LISTS_APART) {
-      this.tellList(change)
-      return
+  private async changed(change: Change): Promise<void> {
+    const held = await this.ctx.storage.get<Change>(HELD)
+    if (!held && Date.now() - this.toldAt >= TOLD_APART && (await this.tellOf(change))) return
+    this.holds += 1
+    await this.hold(change, await this.ctx.storage.get<Change>(HELD))
+    await this.wake(this.toldAt + TOLD_APART)
+  }
+  private async hold(change: Change, held = change): Promise<void> {
+    const from = held.from === change.from ? held.from : ''
+    const seq = held.seq && change.seq ? held.seq : 0
+    if (held === change || from !== held.from || seq !== held.seq) {
+      await this.ctx.storage.put(HELD, { ...held, from, seq })
     }
-    await this.ctx.storage.put(HELD, held && held.from !== change.from ? { ...held, from: '' } : change)
-    if (!held) await this.wake(this.listTold + LISTS_APART)
   }
   private async tellHeld(): Promise<void> {
-    const held = await this.ctx.storage.get<ListChange>(HELD)
+    const held = await this.ctx.storage.get<Change>(HELD)
     if (!held) return
-    await this.ctx.storage.delete(HELD)
-    this.tellList(held)
+    const { holds } = this
+    if ((await this.tellOf(held)) && this.holds === holds) await this.ctx.storage.delete(HELD)
+    else await this.wake(this.toldAt + TOLD_APART)
   }
-  private tellList({ space, from }: ListChange): void {
-    this.listTold = Date.now()
-    this.poke(space, 0, from)
+  private async tellOf({ space, from, seq = 0 }: Change): Promise<boolean> {
+    this.toldAt = Date.now()
+    try {
+      if (space === MINE) this.poke(space, seq, from)
+      else await (await pokeFor(this.env, space, seq, from))()
+      return true
+    } catch (error) {
+      note(`told of ${space}`, error, null)
+      return false
+    }
   }
   private async join(headers: Headers): Promise<Response> {
     const pair = new WebSocketPair()
@@ -137,14 +165,22 @@ export class AccountHub implements DurableObject {
     const frame = readFrame(message)
     if (!me || !frame) return
     amend(socket, { at: Date.now() })
-    if (frame.t === 'hello') await this.hello(socket, me, frame)
-    else await this.activity(socket, me, frame.t)
+    try {
+      if (frame.t === 'hello') await this.hello(socket, me, frame)
+      else await this.activity(socket, me, frame.t)
+    } catch (error) {
+      note(`hub ${frame.t}`, error, null)
+      socket.close(TRY_AGAIN, 'try again')
+    }
   }
   async webSocketClose(socket: WebSocket): Promise<void> {
-    await closedBack(socket, () => this.gone(socket))
+    await closedBack(socket, () => this.left(socket))
   }
   async webSocketError(socket: WebSocket): Promise<void> {
-    await this.gone(socket)
+    await this.left(socket)
+  }
+  private async left(socket: WebSocket): Promise<void> {
+    await this.gone(socket).catch((error: unknown) => note('hub left', error, null))
   }
   async alarm(): Promise<void> {
     const work = async () => {
