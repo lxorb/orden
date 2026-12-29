@@ -5,14 +5,14 @@ import { sectionOf } from '@orden/markdown/sections'
 import { mapSources } from '@orden/markdown/sources'
 import { element } from '../element'
 import { imageResolver } from '../images'
-import { followAnchors } from '../links'
 import { attributeValue } from '../live-preview/image/markup'
 import type { LinkSpan } from './at'
+import { followAnchors } from './follow'
 import { noteIndex } from './notes'
 
 export function previewCard(view: EditorView, name: string, words: string, className = 'orden-note-preview') {
   const body = element('div', 'orden-note-preview-body orden-write', {}, words)
-  followAnchors(body, () => view, true)
+  followAnchors(body, () => view)
   return { dom: element('div', className, {}, element('div', 'orden-note-preview-name', {}, name), body), body }
 }
 const REMOTE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i

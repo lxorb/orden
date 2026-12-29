@@ -10,16 +10,16 @@ import {
   Transaction,
 } from '@codemirror/state'
 import { closeHoverTooltips, type Command, type EditorView, hasHoverTooltips, runScopeHandlers } from '@codemirror/view'
-import { personOf } from '@orden/markdown/links'
 import { barsEscaped, cellBars, cellsOf } from '@orden/markdown/table-row'
 import { fold } from '@orden/rooms/fold'
 import { type LinkParts, linkPartsAt } from '../link-edit'
-import { linkOpener, MAC, modifier } from '../links'
+import { MAC, modifier } from '../links'
 import { followFootnote, footnoteRef } from '../live-preview/footnotes'
 import type { Span } from '../nodes'
 import { tagOpener } from '../tag-press'
 import { embedClicks } from '../web-frame'
-import { jumpFor, noteIndex, type NoteJump, noteOpener } from '../wikilink/notes'
+import { followLink } from '../wikilink/follow'
+import { jumpFor, noteIndex, type NoteJump } from '../wikilink/notes'
 import { pointAt } from '../wikilink/pointed'
 import { composedBy, documentOf, redoEdit, undoEdit } from '../shared'
 import { element } from '../element'
@@ -372,7 +372,7 @@ export class TableView {
     const place = state.readOnly || link.from === link.to ? null : this.placed(at, source, link)
     const parts = place && linkPartsAt(state, place.from)
     return {
-      jump: anchor.hasAttribute('data-note') ? jumpFor(state.facet(noteIndex), link, link.kind) : null,
+      jump: this.jumpOf(anchor),
       parts: parts?.label ? null : parts,
       run: (command) => {
         if (!attached(cell) || this.textOf(cell) !== source || !this.focusCell(at, link.from)) return
@@ -742,25 +742,17 @@ export class TableView {
       const part = footnoteRef(note.textContent, this.start ?? 0)
       return main && !event.shiftKey && !event.altKey && part !== null && followFootnote(editor, part)
     }
-    const person = main ? personOf(target.getAttribute('href') ?? '') : null
-    if (person) {
-      state.facet(noteIndex).people?.show(person, target)
-      return true
-    }
-    if (event.button !== 1 && !(main && (modifier(event) || state.readOnly))) return false
     const tag = target.getAttribute('data-tag')
-    const search = state.facet(tagOpener)
     if (tag) {
-      if (main) search?.(tag)
-      return main && search !== null
+      const search = main && (modifier(event) || state.readOnly) ? state.facet(tagOpener) : null
+      search?.(tag)
+      return search !== null
     }
-    const link = this.drawing.linkOf(target)
-    const href = target.getAttribute('data-href')
-    if (href) state.facet(linkOpener)(href, event)
-    else if (link && target.hasAttribute('data-note'))
-      state.facet(noteOpener)(jumpFor(state.facet(noteIndex), link, link.kind), event)
-    else return false
-    return true
+    return followLink(editor, target, event, () => this.jumpOf(target))
+  }
+  private jumpOf(anchor: Element): NoteJump | null {
+    const link = anchor.hasAttribute('data-note') ? this.drawing.linkOf(anchor) : null
+    return link && jumpFor(this.editor.state.facet(noteIndex), link, link.kind)
   }
   private cell(at: CellAddress, tag: 'th' | 'td', editing: boolean) {
     const cell = element(tag, '', {

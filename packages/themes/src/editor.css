@@ -176,11 +176,11 @@
   color: var(--accent-ink);
 }
 @media (hover: hover) {
-  :is(.mention[data-person], #write a.mention):hover {
+  :is(.mention.is-link, #write a.mention):hover {
     background: color-mix(in srgb, var(--accent) 24%, transparent);
   }
 }
-:is(.mention[data-person], #write a.mention):active {
+:is(.mention.is-link, #write a.mention):active {
   background: color-mix(in srgb, var(--accent) 34%, transparent);
 }
 .cm-editor #write .tag.is-open {
@@ -2013,6 +2013,7 @@
   animation: settle-in var(--dur-base) var(--ease-out);
 }
 .cm-tooltip.cm-tooltip-hover:has(.orden-note-preview) {
+  z-index: calc(var(--z-menu) - 1);
   border: none;
   background: none;
 }

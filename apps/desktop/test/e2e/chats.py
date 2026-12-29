@@ -245,7 +245,9 @@ def linked(browser: Any) -> None:
 @DRIVE.part(bare=True)
 def named_in_a_note(browser: Any) -> None:
     gone = "[@Old Friend](orden://person/gone)"
-    TEAM.note("Plan.md", f"# Plan\n\nWith {gone} and \n\n| who |\n| --- |\n| [@Mia](orden://person/{TEAM.ids['Mia'][5:]}) |\n")
+    mia, me = (f"[@{who}](orden://person/{TEAM.ids[who][5:]})" for who in ("Mia", "Emil"))
+    TEAM.note("Crew.md", f"Led by {mia}\n")
+    TEAM.note("Plan.md", f"# Plan\n\nWith {gone} and \n\nAsked[^1]\n\n| who |\n| --- |\n| {mia} |\n\n![[Crew]]\n\n[^1]: By {me}\n")
     emil = TEAM.page(browser, "Emil", **kit.DESK)
     TEAM.shows(emil)
     DRIVE.open_note(emil, "Plan")
@@ -264,16 +266,18 @@ def named_in_a_note(browser: Any) -> None:
     written = f"[@Lucile](orden://person/{TEAM.ids['Lucile'][5:]})"
     DRIVE.waited(emil, f"orden.state.doc.toString().includes({json.dumps(written)})", "Lucile to be written")
     card = emil.locator(".card[role=dialog]")
-    for name in ("Lucile", "Mia"):
-        there = emil.locator("#write .mention", has_text=f"@{name}")
-        DRIVE.check(there.evaluate("(one) => getComputedStyle(one).cursor") == "pointer", f"{name} shows no hand")
+    for where, name in ((".cm-line", "Lucile"), ("td", "Mia"), (".orden-embed-body", "Mia"), (".orden-footnote-preview", "Emil")):
+        if where == ".orden-footnote-preview":
+            emil.locator("#write .cm-line .orden-footnote-number").first.hover()
+        there = emil.locator(f"{where} .mention", has_text=f"@{name}")
+        DRIVE.check(there.evaluate("(one) => getComputedStyle(one).cursor") == "pointer", f"{name} shows no hand in {where}")
         there.click()
         card.locator(".name", has_text=name).wait_for()
         emil.keyboard.press("Escape")
         card.wait_for(state="detached")
     DRIVE.check(emil.locator("#write .mention", has_text="Old Friend").count() == 0, "somebody who left can be pressed")
     DRIVE.reading(emil)
-    DRIVE.check(emil.locator("article a.mention").count() == 2, "reading does not show both people")
+    DRIVE.check(emil.locator("article a.mention").count() == 4, "reading does not show everybody named")
     emil.locator("article a.mention", has_text="@Lucile").click()
     card.locator(".name", has_text="Lucile").wait_for()
 AS_IT_WAS_KEPT_BEFORE = """

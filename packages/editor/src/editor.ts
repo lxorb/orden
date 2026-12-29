@@ -27,14 +27,14 @@ import {
   type Storing,
 } from './images'
 import { keyboardHelp } from './keyboard-help'
-import { linkClicks, type LinkPress, linkOpener, modifierWatch } from './links'
+import { type LinkPress, linkOpener, modifierWatch } from './links'
 import { tagClicks, tagOpener, type TagOpener } from './tag-press'
 import { coverMover, keptCoverExtension } from './live-preview/kept-cover'
 import { measuring } from './measure-again'
 import { noteTitle, type TitleMount, upIntoTitle } from './note-title'
 import { trustedMarkup } from './markup'
 import { noteCarrier, noteDrops } from './wikilink/drop'
-import { noteClicks } from './wikilink/follow'
+import { linkClicks } from './wikilink/follow'
 import { notePreviews, type PreviewMount, previewEditor } from './wikilink/hover'
 import {
   blockNamer,
@@ -176,7 +176,6 @@ export function editorState(options: StateOptions): EditorState {
       linkClicks,
       ...(openLink ? [linkOpener.of(openLink)] : []),
       modifierWatch,
-      noteClicks,
       notePreviews,
       noteIndexExtension(options.notes),
       trustedMarkup(options.trustedMarkup),

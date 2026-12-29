@@ -6,13 +6,13 @@ import { calloutEnd, leadOf } from '@orden/markdown/lead'
 import { embedKind, embedSize, isTabFile, pageFragment, parseWikilink } from '@orden/markdown/links'
 import { element } from '../element'
 import { iconElement } from '../icon'
-import { followAnchors } from '../links'
 import { enclosing } from '../nodes'
 import { pressed } from '../press'
 import { BaseWidget } from '../live-preview/render'
 import { OrdenWidget, roomFor } from '../live-preview/widget'
 import { fillFrom } from './preview'
 import type { LinkSpan } from './at'
+import { followAnchors } from './follow'
 import {
   type FileDrawing,
   jumpFor,
