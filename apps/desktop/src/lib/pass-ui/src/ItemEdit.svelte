@@ -1,13 +1,11 @@
 <script lang="ts">
   import { blank } from '@orden/pass/envelope'
-  import type { Alias, Card, Content, Custom, FieldKind, Identity, Login, SshKey, Wifi } from '@orden/pass/types'
+  import type { Card, Content, Custom, FieldKind, Identity, Login, SshKey, Wifi } from '@orden/pass/types'
   import { normalizeUrl } from '@orden/pass/urls'
   import { onMount, untrack } from 'svelte'
   import { viewport } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import {
-    type AliasAsk,
-    createdAlias,
     type Editing,
     FIELD_ICONS,
     foldersInOrder,
@@ -19,7 +17,6 @@
     type Picked,
   } from '../../pass-sync/src/api'
   import AddField from './AddField.svelte'
-  import AliasEdit from './AliasEdit.svelte'
   import AttachmentsEdit from './AttachmentsEdit.svelte'
   import CardEdit from './CardEdit.svelte'
   import { Doing } from './doing.svelte'
@@ -42,7 +39,6 @@
   let written = source.content
   let adding = $state.raw<Picked[]>(source.typed?.adding ?? [])
   let removing = $state.raw<string[]>(source.typed?.removing ?? [])
-  let aliasAsk = $state.raw<AliasAsk | null>(null)
   const doing = new Doing()
   const keyOf = () => JSON.stringify([draft, vault, folder, adding.map((one) => one.name), removing])
   const baseline = JSON.stringify([source.content, source.vault, source.folder, [], []])
@@ -87,11 +83,9 @@
     const content = cleaned($state.snapshot(draft))
     const place = { vault, folder }
     if (isNew) placed = place
-    let item = !isNew
-      ? await pass.update(id, (now) => mergedFields(written, content, now))
-      : content.kind === 'alias' && aliasAsk
-        ? await createdAlias(aliasAsk, vault, content, folder, id)
-        : await pass.create(vault, content, folder, id)
+    let item = isNew
+      ? await pass.create(vault, content, folder, id)
+      : await pass.update(id, (now) => mergedFields(written, content, now))
     written = content
     if (placed.vault !== place.vault || placed.folder !== place.folder) {
       await pass.move([id], place.vault, place.folder)
@@ -175,13 +169,6 @@
 
     {#if draft.kind === 'login'}
       <LoginEdit {ui} bind:content={() => draft as Login, (next: Login) => (draft = next)} oninput={touched} />
-    {:else if draft.kind === 'alias'}
-      <AliasEdit
-        bind:content={() => draft as Alias, (next: Alias) => (draft = next)}
-        onask={(next: AliasAsk | null) => (aliasAsk = next)}
-        fresh={isNew}
-        oninput={touched}
-      />
     {:else if draft.kind === 'card'}
       <CardEdit bind:content={() => draft as Card, (next: Card) => (draft = next)} oninput={touched} />
     {:else if draft.kind === 'identity'}

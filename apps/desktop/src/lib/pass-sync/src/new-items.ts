@@ -25,7 +25,6 @@ export function newItemEntries(ui: PassUi, at: { x: number; y: number }): MenuEn
   })
   return [
     own('login', 'Login'),
-    own('alias', 'Alias'),
     own('card', 'Card'),
     own('note', 'Note'),
     own('identity', 'Identity'),

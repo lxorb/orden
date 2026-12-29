@@ -80,9 +80,6 @@
     {/if}
     <div class="rows orden-acts">
       <button class="orden-button is-quiet" onclick={() => opened(bubble.tab)}> Open Pass </button>
-      {#if bubble.alias}
-        <button class="orden-button is-quiet" onclick={() => orSaid(autofill.alias(bubble.tab))}> Use an alias </button>
-      {/if}
       {#if bubble.generate}
         <button class="orden-button" onclick={() => void autofill.generate(bubble.tab)}> Generate password </button>
       {/if}

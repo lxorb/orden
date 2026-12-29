@@ -18,7 +18,6 @@ vi.mock('../../pass-sync/src/autofill', () => {
     autofill: {
       choose: said('choose'),
       generate: said('generate'),
-      alias: said('alias'),
       reoffer: said('reoffer'),
       save: said('save'),
       never: said('never'),
@@ -66,7 +65,6 @@ const CHOOSE: PassBubble = {
   cards: [],
   identities: [],
   generate: true,
-  alias: true,
   fields: [],
 }
 describe('the fill bubble', () => {
@@ -80,9 +78,8 @@ describe('the fill bubble', () => {
   test('offers a generated password on a sign-up form, and Pass itself', () => {
     showing(CHOOSE)
     press('Generate password')
-    press('Use an alias')
     press('Open Pass')
-    expect(fake.calls).toEqual([['generate', TAB], ['alias', TAB], ['dismiss', TAB], ['openPass']])
+    expect(fake.calls).toEqual([['generate', TAB], ['dismiss', TAB], ['openPass']])
   })
   test('names the fields a card would fill before one is chosen', () => {
     showing({
@@ -91,7 +88,6 @@ describe('the fill bubble', () => {
       logins: [],
       cards: [{ id: 'visa', title: 'Visa', subtitle: '•••• 1111' }],
       generate: false,
-      alias: false,
       fields: ['cc-number', 'cc-exp', 'cc-csc'],
     })
     expect(target.querySelector('[data-pass-fields]')?.textContent.trim()).toBe(
@@ -99,7 +95,7 @@ describe('the fill bubble', () => {
     )
   })
   test('says when Pass has nothing for the site', () => {
-    showing({ ...CHOOSE, logins: [], generate: false, alias: false })
+    showing({ ...CHOOSE, logins: [], generate: false })
     expect(target.textContent).toContain('Nothing in Pass for this site yet.')
     expect(target.textContent).not.toContain('Generate password')
   })

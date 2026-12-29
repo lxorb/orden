@@ -1,5 +1,4 @@
 <script lang="ts">
-  import SettingsAliases from './SettingsAliases.svelte'
   import SettingsExport from './SettingsExport.svelte'
   import SettingsGeneral from './SettingsGeneral.svelte'
   import SettingsImport from './SettingsImport.svelte'
@@ -10,7 +9,6 @@
   const TABS = {
     general: ['General', SettingsGeneral],
     security: ['Security', SettingsSecurity],
-    aliases: ['Aliases', SettingsAliases],
     import: ['Import', SettingsImport],
     export: ['Export', SettingsExport],
   } as const

@@ -20,7 +20,7 @@ import { activeLogins } from '@orden/pass/monitor'
 import type { Content, Envelope, Folder, Item, Role, Vault, VaultMeta } from '@orden/pass/types'
 import type { Invite, Member, MemberState } from '@orden/pass/wire'
 import { rank } from '@orden/pass/urls'
-import { onceLoaded, pressLoaded, providePort, unawaited } from '@orden/contracts'
+import { providePort, unawaited } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { message } from '../../ui-kit/src/api'
@@ -29,7 +29,6 @@ import { Relock } from '../../protect/src/api'
 import { passOn } from '../../gates/src/api'
 import { followed, forget, Kept, quietly, storedText, whenQuiet, windows } from '../../platform/src/api'
 import { adoptedChange } from './adopt'
-import { type AliasAccount, aliasAccountIn } from './alias-account'
 import { openedAttachment, type Picked } from './attachments'
 import { copySecret } from './clipboard'
 import { DeviceLock } from './device-lock.svelte'
@@ -38,14 +37,14 @@ import type { FileApi } from './file-api'
 import { refusedUploads } from './file-queue'
 import * as changes from './item-changes'
 import type { Change, Done, KeyringRow } from './local'
-import { inPassTurn, passVersion, readKeyring, settled } from './local'
+import { changeMeta, inPassTurn, passVersion, readKeyring, settled } from './local'
 import { keptWithin, overLimit } from './limits'
 import { ownVaults } from './own-vaults'
 import { removedItems, removedVault } from './removed'
 import type { Held, HeldVaults } from './rows'
 import { editableItems, envelopeOf, heldItem, heldVault, heldWith, metaOf, newId } from './rows'
 import { nothingHeld, openedAll, replacedKept, rowsOn, unlockedAll } from './rows'
-import { movedHere, openedHere, sealedHere } from './sealed-here'
+import { hibpHere, sealedHibp } from './sealed-here'
 import { Session } from './session'
 import { SETTINGS_KEY, settingsIn, type LockWay, type PassSettings } from './settings'
 import { codeOf, confirmedPerson, type Person } from './people'
@@ -67,7 +66,7 @@ import {
   trustBackfilled,
 } from './share'
 import { accountFiles, type Signed, signedSharing } from './share-call'
-import { mayHandOn, mayManage, vaultForNew } from './share-rules'
+import { mayManage, vaultForNew } from './share-rules'
 import { accountKeyringOf, changedKeyring, supersededMeta, supersededOf } from './synced'
 import { trustWords, type TrustProblem } from './trust-problem'
 import { changedVaultRow, newVaultRow } from './vault-made'
@@ -83,8 +82,7 @@ export interface Unlock {
   recovery?: string
 }
 const LEFT_BEHIND = 'orden:pass-left-behind'
-const aliasLive = onceLoaded(() => import('./alias-live'), 'pressed')
-const ALIAS_ON = 'The alias service could not be reached.'
+const OLD_ALIAS_KEY = 'alias'
 const CATCH_UP = 300
 const CATCH_UP_BY = 2_000
 let kdf: KdfParams = PASSWORD_KDF
@@ -153,7 +151,8 @@ export class PassStore {
     return this.kept.value
   }
   async start(): Promise<void> {
-    const [keyring] = await Promise.all([readKeyring(), this.device.start()])
+    const noAliasKey = changeMeta(OLD_ALIAS_KEY, () => null).catch(quietly)
+    const [keyring] = await Promise.all([readKeyring(), this.device.start(), noAliasKey])
     this.superseded = await supersededOf(deviceRows)
     this.relock.watch()
     if (this.#open) return
@@ -297,19 +296,10 @@ export class PassStore {
     return row !== null && (await this.openedByPassword(row.keyring, password)) !== null
   }
   async hibpKey(): Promise<string> {
-    return (await openedHere(this.held().opened, 'hibp')) ?? ''
+    return await hibpHere(this.held().opened)
   }
   async setHibpKey(key: string): Promise<void> {
-    await this.changing(async ({ opened }) => ({ meta: [await sealedHere(opened, 'hibp', key.trim())] }))
-  }
-  async aliasProvider(): Promise<AliasAccount | null> {
-    const text = await openedHere(this.held().opened, 'alias')
-    return text === null ? null : aliasAccountIn(text)
-  }
-  async setAliasProvider(account: AliasAccount | null): Promise<void> {
-    const key = account?.key.trim() ?? ''
-    const text = account && key !== '' ? JSON.stringify({ ...account, key }) : ''
-    await this.changing(async ({ opened }) => ({ meta: [await sealedHere(opened, 'alias', text)] }))
+    await this.changing(async ({ opened }) => ({ meta: [await sealedHibp(opened, key.trim())] }))
   }
   attach(id: string, picked: Picked): Promise<Item> {
     return this.serial((held) => changes.attached(held, id, picked))
@@ -349,13 +339,7 @@ export class PassStore {
     })
   }
   async deleteVault(id: string): Promise<void> {
-    const owned = this.vaults.some((vault) => vault.id === id && mayHandOn(vault))
-    const inside = (item: Item) => owned && item.vault === id
-    const mayGo = await this.aliasesStopped(inside)
-    await this.changing((held) => {
-      if ([...held.items.values()].some(({ item }) => inside(item) && !mayGo(item))) throw new Error(ALIAS_ON)
-      return removedVault(deviceRows, held, id)
-    })
+    await this.changing((held) => removedVault(deviceRows, held, id))
     if (this.settings.defaultVault === id) this.setSetting('defaultVault', null)
   }
   moveAll(from: string, to: string): Promise<void> {
@@ -394,17 +378,11 @@ export class PassStore {
   emptyTrash(): Promise<void> {
     return this.removeThose((item) => item.trashed !== null)
   }
-  private async aliasesStopped(which: (item: Item) => boolean): Promise<(item: Item) => boolean> {
-    return await (await pressLoaded(aliasLive)).stoppedBeforeGone(this.items.filter(which))
-  }
-  private async removeThose(which: (item: Item) => boolean): Promise<void> {
-    const mayGo = await this.aliasesStopped(which)
-    const stayed = await this.serial(async (held) => {
-      const those = editableItems(held).filter((one) => which(one.item))
-      const going = those.filter((one) => mayGo(one.item)).map((one) => one.row)
-      return { change: await removedItems(deviceRows, held, going), answer: those.length - going.length }
+  private removeThose(which: (item: Item) => boolean): Promise<void> {
+    return this.changing((held) => {
+      const going = editableItems(held).flatMap(({ item, row }) => (which(item) ? [row] : []))
+      return removedItems(deviceRows, held, going)
     })
-    if (stayed) throw new Error(ALIAS_ON)
   }
   move(ids: string[], vault: string, folder: string | null = null): Promise<void> {
     return this.changing((held) => changes.movedItems(held, (item) => ids.includes(item.id), vault, folder))
@@ -540,7 +518,7 @@ export class PassStore {
         const held = opened && (now ?? (await this.openedLocally(password)))
         if (!held) return { answer: false }
         const change = await adoptedChange(deviceRows, held, account, opened, 'From this device')
-        const meta = [...(change.meta ?? []), ...(await movedHere(held.opened, opened))]
+        const meta = [...(change.meta ?? []), await sealedHibp(opened, await hibpHere(held.opened))]
         return { change: { ...change, meta }, opens: nothingHeld(opened), answer: true }
       }),
     )

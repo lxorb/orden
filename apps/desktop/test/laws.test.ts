@@ -500,7 +500,6 @@ test('Pass fetches nothing inside a turn, where all that follows would wait for 
     'lib/pass-sync/src/import-file.ts jszip',
     'lib/pass-sync/src/open.ts ./autofill',
     'lib/pass-sync/src/open.ts ./store.svelte',
-    'lib/pass-sync/src/store.svelte.ts ./alias-live',
   ])
 })
 test('an import has every reader before its turn', () => {

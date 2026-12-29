@@ -58,7 +58,6 @@ const ITEMS: Item[] = [
     { folder: 'money', created: 200 },
   ),
   item('diary', { ...blank('note'), title: 'Diary', note: '\n  Dear diary\nsecond line zebra' }, { created: 400 }),
-  item('alias', { ...blank('alias'), title: 'Shop', address: 'shop.x7@alias.dev' }, { created: 50 }),
   item('id', { ...blank('identity'), title: 'Me', values: { fullName: 'Emil V' } }),
   item('wifi', { ...blank('wifi'), title: 'Home wifi', ssid: 'Castle', password: 'castle-key' }),
   item('ssh', { ...blank('ssh'), title: 'Server', publicKey: 'ssh-ed25519 AAAA me@x' }),
@@ -71,7 +70,7 @@ describe('which items a scope shows', () => {
   test('all leaves the trash out', () => {
     const { rows } = listed(ITEMS, VAULTS, { kind: 'all' }, 'all', 'title', '')
     expect(ids(rows)).not.toContain('old')
-    expect(rows).toHaveLength(10)
+    expect(rows).toHaveLength(9)
   })
   test('the trash shows only what was trashed, with no pinned strip', () => {
     const { rows, pinned } = listed(ITEMS, VAULTS, { kind: 'trash' }, 'all', 'title', '')
@@ -80,7 +79,7 @@ describe('which items a scope shows', () => {
   })
   test('a vault shows its own items, and a folder its own and its subfolders’', () => {
     const vaultOnly = { kind: 'vault', vault: 'home', folder: null } as const
-    expect(listed(ITEMS, VAULTS, vaultOnly, 'all', 'title', '').rows).toHaveLength(8)
+    expect(listed(ITEMS, VAULTS, vaultOnly, 'all', 'title', '').rows).toHaveLength(7)
     const money = { kind: 'vault', vault: 'home', folder: 'money' } as const
     expect(ids(listed(ITEMS, VAULTS, money, 'all', 'title', '').rows)).toEqual(['bank', 'visa'])
     const banks = { kind: 'vault', vault: 'home', folder: 'banks' } as const
@@ -98,7 +97,7 @@ describe('which items a scope shows', () => {
 describe('the type filter', () => {
   test('counts every type in the scope, other being custom, ssh and wifi', () => {
     const { counts } = listed(ITEMS, VAULTS, { kind: 'all' }, 'login', 'title', '')
-    expect(counts).toEqual({ all: 10, login: 2, alias: 1, card: 1, note: 2, identity: 1, other: 3 })
+    expect(counts).toEqual({ all: 9, login: 2, card: 1, note: 2, identity: 1, other: 3 })
   })
   test('shows only the type chosen', () => {
     const other = listed(ITEMS, VAULTS, { kind: 'all' }, 'other', 'title', '')
@@ -107,12 +106,11 @@ describe('the type filter', () => {
 })
 describe('the search', () => {
   const found = (query: string) => ids(listed(ITEMS, VAULTS, { kind: 'all' }, 'all', 'title', query).rows)
-  test('reads titles, usernames, emails, hosts, aliases, a card’s last four and a note’s first line', () => {
+  test('reads titles, usernames, emails, hosts, a card’s last four and a note’s first line', () => {
     expect(found('MAIL')).toEqual(['mail'])
     expect(found('e.vinu')).toEqual(['bank'])
     expect(found('example.com')).toEqual(['mail'])
     expect(found('accounts.proton')).toEqual(['mail'])
-    expect(found('x7@alias')).toEqual(['alias'])
     expect(found('1234')).toEqual(['visa'])
     expect(found('dear diary')).toEqual(['diary'])
   })
@@ -149,7 +147,7 @@ describe('pinned and sorted', () => {
     expect(order('oldest')).toEqual(['mail', 'bank', 'visa'])
     const all = (sort: 'title' | 'oldest') => ids(listed(ITEMS, VAULTS, { kind: 'all' }, 'all', sort, '').rows)
     expect(all('title').slice(0, 3)).toEqual(['bank', 'diary', 'given'])
-    expect(all('oldest')[0]).toBe('alias')
+    expect(all('oldest')[0]).toBe('mail')
   })
 })
 describe('the line under a title', () => {
@@ -162,7 +160,6 @@ describe('the line under a title', () => {
     expect(by('mail')).toBe('emil')
     expect(by('visa')).toBe('•••• 1234')
     expect(by('diary')).toBe('Dear diary')
-    expect(by('alias')).toBe('shop.x7@alias.dev')
     expect(by('id')).toBe('Emil V')
     expect(by('wifi')).toBe('Castle')
     expect(by('ssh')).toBe('ssh-ed25519')

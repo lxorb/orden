@@ -9,9 +9,8 @@ import type { FillTarget, FormKind, PassForm, PassForms, PassFrame, PassMark, Pa
 import { fill, onForms, onMark, onSubmitted } from './channel'
 import type { FillChoice, PassBubble } from './fill-bubble'
 import { passBubbles } from './fill-bubbles.svelte'
-import { aliasValues, cardValues, generatedValues, identityValues, loginValues } from './fill-values'
+import { cardValues, generatedValues, identityValues, loginValues } from './fill-values'
 import { subtitleOf } from './list'
-import { newAlias } from './new-alias'
 import { PAUSES, type Pause, type Paused } from './settings'
 import { savingOf } from './saving'
 import { mayEditItem } from './share-rules'
@@ -117,12 +116,6 @@ export class Autofill {
   async generate(tab: string): Promise<void> {
     const offer = this.offerTaken(tab)
     if (offer) await filled(offer, generatedValues(offer.form, randomPassword(DEFAULT_RANDOM)), false)
-  }
-  async alias(tab: string): Promise<void> {
-    const offer = this.offerTaken(tab)
-    if (!offer) return
-    const made = await newAlias(hostOf(offer.frame.origin) ?? '')
-    if (made?.content.kind === 'alias') await filled(offer, aliasValues(offer.form, made.content.address), false)
   }
   private offerTaken(tab: string): Offer | undefined {
     const held = this.at(tab)
@@ -289,7 +282,6 @@ export class Autofill {
       cards: kind === 'card' ? this.active('card').map(choiceOf) : [],
       identities: kind === 'identity' ? this.active('identity').map(choiceOf) : [],
       generate: suggests && (kind === 'signup' || kind === 'change'),
-      alias: suggests && kind === 'signup',
       fields:
         kind === 'card' || kind === 'identity'
           ? form.fields.filter((one) => one.visible && one.role !== 'unknown').map((one) => one.role)

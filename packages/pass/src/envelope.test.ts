@@ -11,7 +11,6 @@ describe('blank', () => {
       expect(content.title).toBe('')
       expect(contentIn(content)).toEqual(content)
     }
-    expect(blank('alias')).toMatchObject({ provider: 'manual', enabled: true, mailboxes: [] })
     expect(blank('card').brand).toBe('other')
     expect(blank('wifi').security).toBe('wpa2')
     expect(blank('identity').values).toEqual({})
@@ -25,6 +24,34 @@ describe('contentIn', () => {
     expect(custom).toMatchObject({ kind: 'custom', mark: 'bike' })
     expect(contentIn(JSON.parse(JSON.stringify(custom)))).toEqual(custom)
     expect(contentIn({ kind: 'custom', title: 'Bike' })).not.toHaveProperty('mark')
+  })
+  it('reads an old alias as a login with its address, name, mailboxes, note and fields', () => {
+    const own = { id: 'f1', name: 'Shop number', kind: 'text', value: '77' }
+    const read = contentIn({
+      kind: 'alias',
+      title: 'Shop',
+      note: 'For orders',
+      fields: [own],
+      address: 'shop.x7@alias.example',
+      provider: 'addy',
+      remoteId: 'r1',
+      enabled: false,
+      mailboxes: ['me@mail.example', 'work@mail.example'],
+      name: 'Jo',
+    })
+    expect(read).toEqual({
+      ...blank('login'),
+      title: 'Shop',
+      note: 'For orders',
+      email: 'shop.x7@alias.example',
+      fields: [
+        own,
+        { id: 'alias-0', name: 'Display name', kind: 'text', value: 'Jo' },
+        { id: 'alias-1', name: 'Forwards to', kind: 'text', value: 'me@mail.example' },
+        { id: 'alias-2', name: 'Forwards to', kind: 'text', value: 'work@mail.example' },
+      ],
+    })
+    expect(contentIn(read)).toEqual(read)
   })
   it('fills what is missing', () => {
     const login = contentIn({
@@ -55,7 +82,6 @@ describe('contentIn', () => {
       { kind: 'login', websites: {} },
       { kind: 'login', websites: [{ url: 1 }] },
       { kind: 'login', fields: [{ id: 'f', value: null }] },
-      { kind: 'alias', enabled: 'yes' },
       { kind: 'alias', mailboxes: [1] },
       { kind: 'card', brand: 3 },
       { kind: 'login', passkeys: [{ id: 'p', counter: 'one' }] },
@@ -72,9 +98,6 @@ describe('contentIn', () => {
   it('reads a word it does not know as the default', () => {
     expect(contentIn({ kind: 'card', brand: 'unionpay' })).toMatchObject({ brand: 'other' })
     expect(contentIn({ kind: 'wifi', security: 'wpa4' })).toMatchObject({ security: 'wpa2' })
-    expect(contentIn({ kind: 'alias', provider: 'fastmail' })).toMatchObject({
-      provider: 'manual',
-    })
     expect(contentIn({ kind: 'login', websites: [{ url: 'x', match: 'regex' }] })).toMatchObject({
       websites: [{ match: 'domain' }],
     })

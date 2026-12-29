@@ -14,7 +14,6 @@ import {
   where,
 } from './shape'
 import {
-  ALIAS_PROVIDERS,
   CARD_BRANDS,
   FIELD_KINDS,
   IDENTITY_FIELDS,
@@ -77,15 +76,6 @@ const CONTENTS: { [K in ItemKind]: Reader<Omit<ContentOf<K>, 'kind'>> } = {
     websites: list(shaped({ url: text, match: word(MATCH_RULES, 'domain') })),
     passkeys: list(passkey),
   }),
-  alias: shaped({
-    ...common,
-    address: text,
-    provider: word(ALIAS_PROVIDERS, 'manual'),
-    remoteId: text,
-    enabled: orElse(flag, true),
-    mailboxes: list(string),
-    name: text,
-  }),
   card: shaped({
     ...common,
     holder: text,
@@ -101,8 +91,17 @@ const CONTENTS: { [K in ItemKind]: Reader<Omit<ContentOf<K>, 'kind'>> } = {
   ssh: shaped({ ...common, privateKey: text, publicKey: text, sections }),
   wifi: shaped({ ...common, ssid: text, password: text, security: word(WIFI_SECURITY, 'wpa2'), sections }),
 }
+const alias = shaped({ ...common, address: text, name: text, mailboxes: list(string) })
+const loginOfAlias: Reader<Content> = (value) => {
+  const { title, note, fields, address, name, mailboxes } = alias(value)
+  const said = [['Display name', name] as const, ...mailboxes.map((one) => ['Forwards to', one] as const)]
+  const more = said.map(([name, value], at) => ({ id: `alias-${String(at)}`, name, kind: 'text' as const, value }))
+  return { ...blank('login'), title, note, fields: [...fields, ...more.filter((one) => one.value)], email: address }
+}
 const content: Reader<Content> = (value) => {
-  const kind = word(ITEM_KINDS, 'custom')(string(recordIn(value)?.kind))
+  const said = string(recordIn(value)?.kind)
+  if (said === 'alias') return loginOfAlias(value)
+  const kind = word(ITEM_KINDS, 'custom')(said)
   return { kind, ...CONTENTS[kind](value) } as Content
 }
 const enveloped = shaped({

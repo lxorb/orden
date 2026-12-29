@@ -186,7 +186,7 @@ describe('parseProton', () => {
     const note = find(result, 'Geheim')
     expect(note.trashed).toBe(true)
     expect(note.content.note).toBe('Ünïcödé 🔐')
-    expect(as(find(result, 'Shop alias').content, 'alias').address).toBe('shop.abc@passmail.net')
+    expect(as(find(result, 'Shop alias').content, 'login').email).toBe('shop.abc@passmail.net')
     expect(as(find(result, 'Visa').content, 'card')).toMatchObject({
       holder: 'René Muster',
       number: '4111111111111111',
@@ -324,7 +324,7 @@ describe('parseProton CSV', () => {
     const me = as(find(read, 'Me').content, 'identity')
     expect(me.sections.flatMap((one) => one.fields.map((field) => field.value))).toEqual(['77', '8'])
     expect(find(read, 'Visa').content.note).toBe('plain words')
-    expect(find(read, 'Shop').content.kind).toBe('alias')
+    expect(find(read, 'Shop').content.kind).toBe('login')
   })
   it('reads the old CSV whose username is the email', () => {
     const old = parseProton('name,url,username,password,note,totp\nOld,https://x.example.com,old@example.com,pw,,\n')
