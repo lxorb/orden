@@ -1,6 +1,6 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
-import { EditorView, type PluginValue, type Rect, type ViewUpdate } from '@codemirror/view'
+import { EditorView, type PluginValue, type Rect, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { loadMaths, mathsEngine } from '@orden/markdown/engines'
 import { element } from './element'
@@ -274,4 +274,4 @@ class Preview implements PluginValue {
     this.dom.remove()
   }
 }
-export const openPreview = (view: EditorView) => new Preview(view)
+export const mathsPreview = ViewPlugin.fromClass(Preview)

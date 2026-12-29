@@ -39,7 +39,7 @@ import { imageRevealed } from './image/selection'
 import { imageWidget } from './image/widget'
 import { WebEmbedWidget } from './web'
 import { referenceOf } from './definitions'
-import { door } from '@orden/markdown/door'
+import { lazyCommands } from '../lazy-part'
 import { COMPOSITION_SETTLES } from '../shared'
 import {
   BulletWidget,
@@ -598,17 +598,16 @@ class Decorator {
     }
   }
 }
-let chips: typeof import('./task-chips') | null = null
 const chipsLanded = new Set<() => void>()
-const fetchChips = door(async () => {
-  chips = await import('./task-chips')
-  for (const landed of [...chipsLanded]) landed()
-})
+const chips = lazyCommands(
+  () => import('./task-chips'),
+  () => [...chipsLanded].forEach((landed) => landed()),
+)
 const FIELD = /[📅📆🗓⏳⌛🛫➕✅❌🔺⏫🔼🔽⏬🔁🏁🆔⛔]|::/u
-function chipsFor(line: string): typeof chips {
+function chipsFor(line: string) {
   if (!FIELD.test(line)) return null
-  if (!chips) void fetchChips()
-  return chips
+  if (!chips.loaded()) void chips.load()
+  return chips.loaded()
 }
 export function buildDecorations(state: EditorState, ranges: readonly Span[] = [{ from: 0, to: state.doc.length }]) {
   return new Decorator(state).build(ranges)

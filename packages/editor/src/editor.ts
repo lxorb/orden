@@ -7,15 +7,14 @@ import {
   EditorView,
   highlightActiveLine,
   keymap,
-  type PluginValue,
   rectangularSelection,
   ViewPlugin,
-  type ViewUpdate,
 } from '@codemirror/view'
 import { remoteCarets } from './carets'
 import { external } from './external'
 import { blockHandles } from './block/handle'
 import { landing } from './landing'
+import { lazyPart } from './lazy-part'
 import { folding, foldsChanged, type FoldLines, withFolds } from './fold'
 import {
   type CarriedFiles,
@@ -161,7 +160,8 @@ export function editorState(options: StateOptions): EditorState {
       syntaxHighlighting(ordenHighlightStyle),
       codeHighlighting,
       modeExtensions(text.length, options.readOnly === true),
-      mathsPreview,
+      mathsWritten,
+      maths.extension(),
       measuring,
       heldSpot,
       parseAhead,
@@ -239,36 +239,17 @@ function hasDollar(text: Text): boolean {
   for (const iter = text.iter(); !iter.next().done;) if (iter.value.includes('$')) return true
   return false
 }
-const mathsPreview = ViewPlugin.fromClass(
-  class {
-    private inner: (PluginValue & { update(update: ViewUpdate): void }) | null = null
-    private asked = false
-    private gone = false
-    constructor(view: EditorView) {
-      if (hasDollar(view.state.doc)) this.open(view)
-    }
-    update(update: ViewUpdate) {
-      if (this.inner) {
-        this.inner.update(update)
-        return
-      }
-      update.changes.iterChanges((_a, _b, _c, _d, inserted) => {
-        if (hasDollar(inserted)) this.open(update.view)
-      })
-    }
-    private open(view: EditorView) {
-      if (this.asked) return
-      this.asked = true
-      void import('./maths-preview').then(({ openPreview }) => {
-        if (!this.gone) this.inner = openPreview(view)
-      })
-    }
-    destroy() {
-      this.gone = true
-      this.inner?.destroy?.()
-    }
-  },
+const maths = lazyPart(
+  () => import('./maths-preview'),
+  (module) => module.mathsPreview,
 )
+const mathsWritten = ViewPlugin.define((view) => {
+  const look = (text: Text) => {
+    if (!maths.loaded() && hasDollar(text)) void maths.load()
+  }
+  look(view.state.doc)
+  return { update: ({ changes }) => changes.iterChanges((_a, _b, _c, _d, inserted) => look(inserted)) }
+})
 export function caretInSight(view: EditorView): void {
   const { head } = view.state.selection.main
   view.dispatch({ effects: EditorView.scrollIntoView(head, { y: 'nearest', yMargin: 24 }) })

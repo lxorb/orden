@@ -1,18 +1,15 @@
 import type { EditorState, Extension } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { door } from '@orden/markdown/door'
 import { escapeAll } from '@orden/markdown/html'
 import { copyWords } from './clipboard'
 import { coveredLines } from './live-preview/item-start'
+import { lazyCommands } from './lazy-part'
 import { enclosingNamed, nodeAt, nodesAt } from './nodes'
 
 const OURS = 'data-orden="markdown"'
 export const MOST_DRAWN = 256 * 1024
-let render: ((source: string) => string) | null = null
-const fetchRenderer = door(async () => {
-  render = (await import('@orden/markdown')).renderMarkdown
-})
+const renderer = lazyCommands(() => import('@orden/markdown'))
 function selected(state: EditorState): string {
   const { from, to } = state.selection.main
   return from === to ? state.doc.toString() : state.doc.sliceString(from, to)
@@ -76,8 +73,8 @@ export function copiedFlavours(state: EditorState, cut = false): { text: string;
   if (text.length > MOST_DRAWN) return { text, html: null }
   const code = covered ? null : drawnAsCode(state, range.from, range.to)
   if (code) return { text, html: `<div ${OURS}>${code}</div>` }
-  if (!render) void fetchRenderer()
-  const drawn = render?.(covered ? text : closedRuns(state, range.from, range.to))
+  if (!renderer.loaded()) void renderer.load()
+  const drawn = renderer.loaded()?.renderMarkdown(covered ? text : closedRuns(state, range.from, range.to))
   return { text, html: drawn === undefined ? null : `<div ${OURS}>${drawn}</div>` }
 }
 function carry(event: ClipboardEvent, view: EditorView, cut: boolean): boolean {
@@ -103,7 +100,7 @@ export const richCopy = (): Extension => [
     cut: (event, view) => carry(event, view, true),
   }),
   EditorView.updateListener.of((update) => {
-    if (!render && update.selectionSet && !update.state.selection.main.empty) void fetchRenderer()
+    if (!renderer.loaded() && update.selectionSet && !update.state.selection.main.empty) void renderer.load()
   }),
 ]
 export const copyMarkdown: Command = (view) => {
