@@ -86,10 +86,11 @@ const afterLayout = new ResizeObserver(() => {
   }
   const now = JSON.stringify(list)
   quiet = now === said ? quiet + 1 : 0
-  if (now !== said) tell({ t: 'layout', slots: list, dpr: devicePixelRatio })
+  if (now !== said) tell({ t: 'layout', slots: list, dpr: devicePixelRatio, at: performance.timeOrigin + performance.now() })
   said = now
   running = quiet < 4 || document.getAnimations().some((a) => a.playState === 'running')
   if (running) requestAnimationFrame(beat)
+  else tell({ t: 'still' })
 })
 
 function beat(): void {

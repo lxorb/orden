@@ -102,6 +102,11 @@ pub struct View {
 }
 
 impl View {
+    fn bounds(&self) -> RECT {
+        let (left, top) = (self.origin.0.round() as i32, self.origin.1.round() as i32);
+        RECT { left, top, right: left + self.size.0, bottom: top + self.size.1 }
+    }
+
     pub fn local(&self, at: POINT) -> POINT {
         POINT {
             x: ((at.x as f32 - self.origin.0) / self.scale).round() as i32,
@@ -547,7 +552,16 @@ impl App {
                 PENDING.with(|p| p.borrow_mut().insert(id.clone(), (win.into(), m["url"].as_str().unwrap_or("about:blank").into())));
                 self.make(id, Some(profile), win, hwnd_of(&self.wins, win))?;
             }
-            "layout" => self.layout(win, &m)?,
+            "layout" => {
+                self.layout(win, &m)?;
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0);
+                DELAYS.with(|d| d.borrow_mut().push(now - m["at"].as_f64().unwrap_or(now)));
+            }
+            "still" => {
+                for view in self.pages.values().filter(|v| v.win == win && v.shown) {
+                    unsafe { view.ctl.SetBounds(view.bounds())? };
+                }
+            }
             "over" => self.answered(win, &m)?,
             "close" => self.close(&id)?,
             "act" => {
@@ -669,7 +683,7 @@ impl App {
                 let scale = number(&slot["scale"]);
                 let size = ((number(&slot["w"]) * dpr).round() as i32, (number(&slot["h"]) * dpr).round() as i32);
                 let (left, top) = (x.round() as i32, y.round() as i32);
-                if size != view.size || (left as f32, top as f32) != (view.origin.0.round(), view.origin.1.round()) || !view.shown {
+                if size != view.size || !view.shown {
                     view.ctl.SetBounds(RECT { left, top, right: left + size.0, bottom: top + size.1 })?;
                 }
                 let (x, y) = if scale == 1.0 { (left as f32, top as f32) } else { (x, y) };
@@ -794,10 +808,13 @@ impl App {
                     let _ = CloseHandle(process);
                 }
             }
-            let mut probes = PROBES.with(|p| p.borrow().clone());
-            probes.sort_by(f64::total_cmp);
-            let part = |q: f64| probes.get((probes.len() as f64 * q) as usize).copied();
-            Ok(json!({ "processes": ids.len(), "memory": memory, "probes": [probes.len(), part(0.5), part(0.95), probes.last()] }))
+            let spread = |mut list: Vec<f64>| {
+                list.sort_by(f64::total_cmp);
+                let part = |q: f64| list.get((list.len() as f64 * q) as usize).copied();
+                json!([list.len(), part(0.5), part(0.95), list.last()])
+            };
+            let (probes, delays) = (spread(PROBES.with(|p| p.borrow().clone())), spread(DELAYS.with(|d| d.borrow().clone())));
+            Ok(json!({ "processes": ids.len(), "memory": memory, "probes": probes, "delays": delays }))
         }
     }
 
@@ -945,6 +962,7 @@ impl App {
 
 thread_local! {
     static PENDING: RefCell<HashMap<String, (String, String)>> = RefCell::new(HashMap::new());
+    static DELAYS: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
     pub static PROBES: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
 }
 
