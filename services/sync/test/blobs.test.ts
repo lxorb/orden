@@ -154,6 +154,14 @@ describe('bytes under a hash that is not theirs', () => {
     expect(await kept(hash)).toEqual({ bytes: DRAWING, type: SVG })
     expect(rowsOf(hash)).toHaveLength(1)
   })
+  test('as a diagram, are kept where the store takes nothing that is to be put only once', async () => {
+    const put = env.NOTES.put.bind(env.NOTES)
+    env.NOTES.put = ((...all: Parameters<typeof put>) =>
+      all[2]?.onlyIf ? Promise.resolve(null) : put(...all)) as typeof put
+    const { hash } = words('a fence nobody has drawn yet')
+    expect((await upload({ bytes: DRAWING, hash }, { type: SVG })).status).toBe(201)
+    expect(await kept(hash)).toEqual({ bytes: DRAWING, type: SVG })
+  })
   test('as a diagram with its fence, are kept only under the name that fence makes, which is no file’s name', async () => {
     const space = (env.db.prepare('select id from spaces where user_id = ?').get(userOf(ME)) as { id: string }).id
     const fence = { space, language: 'mermaid', scheme: 'light', code: 'graph TD\n  A --> B' }

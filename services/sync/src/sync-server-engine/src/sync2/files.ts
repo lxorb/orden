@@ -103,18 +103,19 @@ export async function storeBlob(
   type: string,
   named = true,
 ): Promise<boolean> {
-  const put = () =>
+  const put = (over: boolean) =>
     env.NOTES.put(blobKey(hash), bytes, {
       httpMetadata: { contentType: type },
-      ...(named ? {} : { onlyIf: { etagDoesNotMatch: '*' } }),
+      ...(over ? {} : { onlyIf: { etagDoesNotMatch: '*' } }),
     })
   const { mine, there } = await held(env, user, hash)
   if (!mine) {
     if (!(await fits(env, user, bytes.byteLength))) return false
-    if (!there || !(await holdsItsName(env, hash, bytes.byteLength, type))) await putOwed(env, [blobKey(hash)], put)
+    if (!there || !(await holdsItsName(env, hash, bytes.byteLength, type)))
+      await putOwed(env, [blobKey(hash)], () => put(named))
     if (!(await keepBlob(env, user, hash, bytes.byteLength, type))) return false
   }
-  if ((await env.NOTES.head(blobKey(hash))) === null) await put()
+  if ((await env.NOTES.head(blobKey(hash))) === null) await put(true)
   return true
 }
 export async function held(env: Env, user: string, hash: string): Promise<{ mine: boolean; there: boolean }> {
