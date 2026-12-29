@@ -893,15 +893,13 @@ mod tests {
         hooks
     }
     #[test]
-    fn the_data_folder_is_claimed_and_carried_before_the_engine_reads_it() {
+    fn the_data_folder_is_claimed_before_the_engine_reads_it() {
         let source = std::fs::read_to_string(crate::app_dir().join("src").join("lib.rs"))
             .expect("the app's source");
         let (_, run) = source.split_once("pub fn run() {").expect("run");
         let (run, _) = run.split_once("\n}\n").expect("the end of run");
         let at = |word: &str| run.find(word).unwrap_or_else(|| panic!("run() calls {word}"));
-        assert!(at("claimed(") < at("carry_home("));
-        assert!(at("carry_home(") < at("carry_storage("));
-        assert!(at("carry_storage(") < at("before_the_engine("));
+        assert!(at("claimed(") < at("before_the_engine("));
         assert!(at("before_the_engine(") < at("engine::cef_runtime()"));
         assert!(at("claimed(") < at("trace::follow("));
     }

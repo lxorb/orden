@@ -10,9 +10,6 @@ enum Said {
     Value(String),
     Gone,
 }
-fn kept_file(folder: &Path, key: &str) -> PathBuf {
-    folder.join(orden_base::words::hex(key.as_bytes()))
-}
 fn kept_key(name: &str) -> Option<String> {
     if !name.len().is_multiple_of(2) || name.is_empty() {
         return None;
@@ -22,11 +19,6 @@ fn kept_key(name: &str) -> Option<String> {
         .map(|at| u8::from_str_radix(name.get(at..at + 2)?, 16).ok())
         .collect();
     String::from_utf8(bytes?).ok()
-}
-fn write_down(folder: &Path, key: &str, said: &Said) -> Result<(), String> {
-    orden_base::paths::made(folder)?;
-    let bytes = serde_json::to_vec(said).map_err(|error| error.to_string())?;
-    orden_base::paths::write_atomically(&kept_file(folder, key), &bytes)
 }
 fn kept_folder(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(orden_base::paths::config_dir(app)?.join("kept"))
@@ -69,9 +61,17 @@ pub fn kept_taken(app: AppHandle) -> Result<(), String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{kept_file, kept_key, left, read_back, write_down, Said};
-    use std::path::Path;
+    use super::{kept_key, left, read_back, Said};
+    use std::path::{Path, PathBuf};
 
+    fn kept_file(folder: &Path, key: &str) -> PathBuf {
+        folder.join(orden_base::words::hex(key.as_bytes()))
+    }
+    fn write_down(folder: &Path, key: &str, said: &Said) -> Result<(), String> {
+        orden_base::paths::made(folder)?;
+        let bytes = serde_json::to_vec(said).map_err(|error| error.to_string())?;
+        orden_base::paths::write_atomically(&kept_file(folder, key), &bytes)
+    }
     #[test]
     fn a_key_is_a_file_name_and_back() {
         let folder = Path::new("/kept");
