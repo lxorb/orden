@@ -555,7 +555,7 @@
   "apps/desktop/src/lib/mobile/src/widgets.test.ts": 1,
   "apps/desktop/src/lib/modes/src/modes.frame.test.ts": 2,
   "apps/desktop/src/lib/modes/src/modes.golden.test.ts": 3,
-  "apps/desktop/src/lib/modes/src/modes.test.ts": 12,
+  "apps/desktop/src/lib/modes/src/modes.test.ts": 11,
   "apps/desktop/src/lib/modes/src/modes.windows.test.ts": 1,
   "apps/desktop/src/lib/modes/src/note-id.test.ts": 1,
   "apps/desktop/src/lib/modes/src/text-size.test.ts": 1,

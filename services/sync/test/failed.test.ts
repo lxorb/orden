@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { note } from '../src/sync-server/src/failed'
 import type { EmailSender } from '../src/sync-server/src/types'
 import { call, signIn, testEnv, type TestEnv, logged } from './harness'
 
@@ -50,12 +49,13 @@ describe('a route that throws', () => {
   })
 })
 describe('what is never written down', () => {
-  test('keeps an address out of the log, even when a provider quotes it back', async () => {
-    const refusing: EmailSender = {
-      send: () => Promise.reject(new Error('550 no mailbox for someone@example.com')),
-    }
+  async function refusedWith(said: string): Promise<string[]> {
+    const refusing: EmailSender = { send: () => Promise.reject(new Error(said)) }
     env = testEnv({ MAIL_FROM: 'Orden <nib@nibeditor.com>', EMAIL: refusing })
-    const lines = await logged(() => call(env, '/v1/auth/code', { body: { email: 'someone@example.com' } }))
+    return await logged(() => call(env, '/v1/auth/code', { body: { email: 'someone@example.com' } }))
+  }
+  test('keeps an address out of the log, even when a provider quotes it back', async () => {
+    const lines = await refusedWith('550 no mailbox for someone@example.com')
     expect(lines).toHaveLength(1)
     expect(lines[0]).not.toContain('someone@example.com')
     expect(lines[0]).toContain('<address>')
@@ -74,10 +74,6 @@ describe('what is never written down', () => {
     ['refused 203.0.113.7 and 2001:db8::8a2e:370:7334', 'refused <ip> and <ip>'],
     ['mend stopped at 12:30:05, version 0.13.1', 'mend stopped at 12:30:05, version 0.13.1'],
   ])('%s', async (said, written) => {
-    const [line] = await logged(async () => {
-      await Promise.resolve()
-      note('test', new Error(said), null)
-    })
-    expect(JSON.parse(line ?? '{}')).toMatchObject({ said: written })
+    expect(JSON.parse((await refusedWith(said))[0] ?? '{}')).toMatchObject({ said: written })
   })
 })

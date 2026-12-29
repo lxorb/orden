@@ -1,50 +1,64 @@
-import { flushSync, mount, unmount } from 'svelte'
-import { expect, test, vi } from 'vitest'
-import { usageChoice } from '../../usage/src/api'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-const { setup } = await import('./setup-state.svelte')
-const HeardStep = (await import('./HeardStep.svelte')).default
-const counted = () =>
-  Object.values(usageChoice.days.value).flatMap((day) =>
-    Object.entries(day.onboarding).filter(([step]) => step.startsWith('heard-')),
-  )
-function press(...words: string[]) {
-  const target = document.createElement('div')
-  const shown = mount(HeardStep, { target, intro: false })
-  const picked = target.querySelector('[aria-checked=true]')?.textContent.trim()
-  for (const word of words) {
-    flushSync()
-    const button = [...target.querySelectorAll('button')].find((one) => one.textContent.trim() === word)
-    expect(button, word).toBeDefined()
-    button?.click()
+const AT_THE_QUESTION = { trail: ['appearance', 'heard'], answers: {}, signedIn: true }
+beforeEach(() => {
+  vi.resetModules()
+  localStorage.setItem('orden:setup', JSON.stringify(AT_THE_QUESTION))
+})
+afterEach(() => localStorage.clear())
+async function setUp(helping = true) {
+  const { flushSync, mount, unmount } = await import('svelte')
+  const { settle } = await import('../../../../test/effects/settle')
+  const { usageChoice } = await import('../../usage/src/api')
+  const { loadSetup } = await import('./api')
+  usageChoice.setHelping(helping)
+  const target = document.body.appendChild(document.createElement('div'))
+  const shown = mount((await loadSetup()).default, { target, intro: false })
+  await settle()
+  const stage = () => target.querySelector('.stage:not([inert])')
+  const named = (word: string) =>
+    [...(stage()?.querySelectorAll('button') ?? [])].find((one) => one.textContent.trim() === word)
+  const press = (...words: string[]) => {
+    for (const word of words) {
+      expect(named(word), word).toBeDefined()
+      named(word)?.click()
+      flushSync()
+    }
   }
-  void unmount(shown)
-  return picked
+  const counted = () =>
+    Object.values(usageChoice.days.value).flatMap((day) =>
+      Object.entries(day.onboarding).filter(([step]) => step.startsWith('heard-')),
+    )
+  return {
+    press,
+    counted,
+    picked: () => stage()?.querySelector('[aria-checked=true]')?.textContent.trim(),
+    finish: () => {
+      expect(counted()).toEqual([])
+      for (let steps = 0; named('Skip') && steps < 9; steps++) press('Skip')
+      press('Show me around')
+      void unmount(shown)
+      target.remove()
+    },
+  }
 }
-function start() {
-  setup.begin(true)
-  setup.next('appearance')
-}
-test('a finished setup counts the one answer it ends with, and none that was skipped or while usage data is off', () => {
-  vi.useFakeTimers()
-  usageChoice.setHelping(true)
-  start()
-  press('Search', 'Continue', 'Continue')
-  setup.back()
-  expect(press('Skip')).toBe('Search')
-  setup.finish()
-  expect(counted()).toEqual([])
-  start()
-  press('Search', 'Continue')
-  setup.back()
-  press('Social media', 'Continue')
-  expect(counted()).toEqual([])
-  setup.finish()
+test('a finished setup counts the one answer it ends with', async () => {
+  const { press, finish, counted } = await setUp()
+  press('Search', 'Continue', 'Back', 'Social media', 'Continue')
+  finish()
   expect(counted()).toEqual([['heard-social', 1]])
-  usageChoice.setHelping(false)
-  start()
-  press('Search', 'Continue')
-  setup.finish()
+})
+test('an answer taken back by skipping the question is not counted', async () => {
+  const { press, picked, finish, counted } = await setUp()
+  press('Search', 'Continue', 'Back')
+  expect(picked()).toBe('Search')
+  press('Skip')
+  finish()
   expect(counted()).toEqual([])
-  vi.useRealTimers()
+})
+test('no answer is counted while usage data is off', async () => {
+  const { press, finish, counted } = await setUp(false)
+  press('Search', 'Continue')
+  finish()
+  expect(counted()).toEqual([])
 })
