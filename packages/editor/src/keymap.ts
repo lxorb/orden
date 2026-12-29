@@ -30,7 +30,6 @@ import {
   selectSelectionMatches,
 } from './find'
 import { foldHeadings, foldLess, foldMore, toggleFold, unfoldEverything } from './fold'
-import { highlightSelection } from './highlight'
 import { copyMarkdown } from './copy'
 import {
   copyLineOver,
@@ -52,7 +51,7 @@ import {
   moveLineOver,
   outdentItems,
 } from './line-door'
-import { insertComment, toggleWrap } from './marking'
+import { highlightSelection, insertComment, toggleWrap } from './marking'
 import { imageBindings } from './live-preview/image/selection'
 import { itemStartBindings } from './live-preview/item-start'
 import { libraryKeymap } from './nodes'

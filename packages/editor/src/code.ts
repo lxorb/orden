@@ -1,7 +1,7 @@
 import type { EditorState, Line, SelectionRange, Text } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { columnOf, leadOf, offsetAt, quoteEnd } from '@orden/markdown/lead'
-import { enclosing, enclosingNamed, linesIn, nodeAt, type Span } from './nodes'
+import { enclosing, enclosingNamed, linesIn, nodeAt, type Span, treeTo } from './nodes'
 
 const CODE = new Set(['InlineCode', 'CodeText', 'CodeMark', 'CodeInfo', 'FencedCode', 'CodeBlock'])
 export const NOT_PROSE: ReadonlySet<string> = new Set([
@@ -68,6 +68,20 @@ export function verbatimBlockAt(state: EditorState, line: Span): SyntaxNode | nu
 }
 export function inVerbatimBlock(state: EditorState, line: Span): boolean {
   return verbatimBlockAt(state, line) !== null
+}
+const VERBATIM = new Set([...VERBATIM_BLOCKS, 'HorizontalRule', 'LinkReference'])
+export function verbatimLines(state: EditorState, from: number, to: number): Set<number> {
+  const found = new Set<number>()
+  treeTo(state, to).iterate({
+    from,
+    to,
+    enter: (node) => {
+      if (!VERBATIM.has(node.name)) return true
+      for (const { number } of linesIn(state, [node])) found.add(number)
+      return false
+    },
+  })
+  return found
 }
 export interface Place {
   opens: number

@@ -1,9 +1,8 @@
 import { type ChangeSpec, EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
-import { HIGHLIGHT_COLOURS, type HighlightColour, writeHighlight } from '@orden/markdown/highlights'
+import { HIGHLIGHT_COLOURS, type HighlightColour, highlightTone, writeHighlight } from '@orden/markdown/highlights'
 import { headingMark, leadOf } from '@orden/markdown/lead'
 import { blockIdOf, ownLine } from '@orden/markdown/links'
-import { verbatimLines } from './block/verbatim'
-import { inVerbatimBlock, takesWords } from './code'
+import { inVerbatimBlock, takesWords, verbatimLines } from './code'
 import { inside, openingEnd, spansLines } from './commands'
 import { linesIn, nodeAt, nodesAt, type Span } from './nodes'
 
@@ -199,6 +198,11 @@ function marking(mark: Mark, adding = false): StateCommand {
 export const toggleWrap = (before: string, after = before): StateCommand =>
   marking({ opening: before, opens: [before], close: after, eachLine: before === after })
 export const toggleHighlight = (colour: HighlightColour): StateCommand => marking(highlightMark(colour))
+let sticky: HighlightColour = highlightTone(null)
+export function setHighlightColour(colour: HighlightColour) {
+  sticky = colour
+}
+export const highlightSelection: StateCommand = (target) => toggleHighlight(sticky)(target)
 export const addMark = (mark: string): StateCommand =>
   marking({ opening: mark, opens: [mark], close: mark, eachLine: true }, true)
 export const insertComment = toggleWrap('<!-- ', ' -->')
