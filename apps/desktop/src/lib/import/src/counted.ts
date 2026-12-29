@@ -19,4 +19,8 @@ export const flattenedLine = (count: number): string[] =>
     ' pointed at',
   )
 export const htmlLine = (count: number): string[] =>
-  lostLine(count, 'pages', 'pages', ' came as HTML, so their words are kept and their look is not')
+  lostLine(
+    count,
+    'page came as HTML, so its words are kept and its look is not',
+    'pages came as HTML, so their words are kept and their look is not',
+  )

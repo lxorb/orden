@@ -51,6 +51,7 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
   let encrypted = 0
   let reminders = 0
   let missing = 0
+  let links = 0
   const stored = new Map<string, string>()
   const perNotebook = sources.length > 1
   for (const source of sources) {
@@ -81,6 +82,7 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
       const groups = tasksOf(note.inner)
       const body = withoutEvernote(content, attachments, groups, !!notebook)
       encrypted += body.encrypted
+      links += body.links
       missing += Math.max(unreadable, body.missing)
       const attributes = element(note.inner, 'note-attributes')?.inner ?? ''
       if (hadReminder(attributes)) reminders += 1
@@ -111,6 +113,7 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
         ' without Evernote',
       ),
       ...lostLine(reminders, 'note', 'notes', ' had a reminder, which the export does not carry'),
+      ...lostLine(links, 'link to another note still leads', 'links to other notes still lead', ' into Evernote'),
       ...missingLine(missing),
     ],
     skipped,
@@ -203,6 +206,7 @@ interface Body {
   html: string
   order: string[]
   encrypted: number
+  links: number
   missing: number
 }
 function withoutEvernote(
@@ -248,7 +252,8 @@ function withoutEvernote(
     loose.delete(hash)
   }
   for (const attachment of loose.values()) page.append(made(page, 'div', {}, pointAt(attachment, attachment.mime)))
-  return { html: page.innerHTML, order, encrypted: secrets.length, missing }
+  const links = page.querySelectorAll('a[href^="evernote:"]').length
+  return { html: page.innerHTML, order, encrypted: secrets.length, links, missing }
 }
 function asCode(page: Element, block: Element): void {
   for (const line of block.querySelectorAll('div')) {

@@ -93,6 +93,14 @@ describe('an Evernote export', () => {
     expect(noteAt(plan, 'Secret.md')).toContain('…')
     expect(plan.lost[0]).toBe('1 passage is encrypted, and nothing can read it without Evernote')
   })
+  test('a link to another note, which leads into Evernote, is counted', async () => {
+    const linking = `  <note>
+    <title>One</title>
+    <content><![CDATA[<en-note><a href="evernote:///view/1/s1/a/a/">Two</a></en-note>]]></content>
+  </note>`
+    const plan = await readEvernote([file('A.enex', enex(linking))])
+    expect(plan.lost).toEqual(['1 link to another note still leads into Evernote'])
+  })
   test('an attachment with no name of its own is named after its bytes', async () => {
     const unnamed = `  <note>
     <title>Shot</title>

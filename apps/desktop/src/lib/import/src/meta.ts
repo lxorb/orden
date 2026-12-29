@@ -1,4 +1,4 @@
-import { isoOf } from '@orden/markdown/days'
+import { civil, isoOf } from '@orden/markdown/days'
 import { endingOf } from '@orden/markdown/edits'
 import { plainWords } from '@orden/markdown/escapes'
 import { frontMatterBlock, frontMatterKeys, type FrontMatterRow, writeFrontMatter } from '@orden/markdown/front-matter'
@@ -144,8 +144,8 @@ function dayAt(when: Date): string | null {
   return dayFrom(when.getFullYear(), when.getMonth() + 1, when.getDate())
 }
 function dayFrom(year: number, month: number, day: number): string | null {
-  if (year < 1970 || year > 2200 || month < 1 || month > 12 || day < 1 || day > 31) return null
-  return isoOf(year, month, day)
+  const iso = isoOf(year, month, day)
+  return year >= 1970 && year <= 2200 && civil(iso) ? iso : null
 }
 export function wallClock(moment: Date | number, zone?: string): { day: string; time: string } | null {
   return tried(() => {

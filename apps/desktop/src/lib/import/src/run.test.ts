@@ -377,7 +377,7 @@ describe('an import into a new space', () => {
     ])
     expect(run.prompt).toBe(
       [
-        'I am importing my vault (/Users/me/Brain) into Orden, as the new space “Brain”.',
+        'I am importing my vault (/Users/me/Brain) into the space “Brain” in Orden.',
         '1 note and 0 other files were imported. 1 file was skipped and 1 failed.',
         '',
         'These files failed:',

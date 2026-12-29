@@ -55,13 +55,17 @@ describe('a Logseq graph', () => {
   })
   test('a task marker is a task', async () => {
     const plan = await readLogseq([
-      file('pages/A.md', '- TODO Ring the bank\n- DONE Buy milk\n  - LATER Sub task\n- WAITING On them\n'),
+      file(
+        'pages/A.md',
+        '- TODO Ring the bank\n- DONE Buy milk\n  - LATER Sub task\n- WAITING On them\n- CANCELED Call Bob\n',
+      ),
     ])
     const text = noteAt(plan, 'A.md')
     expect(text).toContain('- [ ] Ring the bank')
     expect(text).toContain('- [x] Buy milk')
     expect(text).toContain('  - [ ] Sub task')
     expect(text).toContain('- [ ] On them')
+    expect(text).toContain('- [-] Call Bob')
   })
   test('a block reference is written out as what it said', async () => {
     const plan = await readLogseq([

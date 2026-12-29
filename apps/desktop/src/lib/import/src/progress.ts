@@ -68,7 +68,7 @@ export function fixPrompt(asked: Asked): string {
     failed.length ? `${String(failed.length)} failed` : '',
   ].filter(Boolean)
   const lines = [
-    `I am importing ${asked.from}${where} into Orden, as the new space “${asked.space}”.`,
+    `I am importing ${asked.from}${where} into the space “${asked.space}” in Orden.`,
     `${plural(tally.notes, 'note')} and ${plural(tally.files, 'other file')} were imported. ${lost.join(' and ')}.`,
   ]
   if (failed.length) lines.push('', 'These files failed:', ...failed.map(listed))

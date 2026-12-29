@@ -67,7 +67,9 @@ async function expand(file: Source, depth: number): Promise<Source[]> {
   const entries: Source[] = []
   zip.forEach((entryPath, entry) => {
     if (entry.dir) return
-    entries.push(lazily(tidyPath(entryPath), () => entry.async('uint8array')))
+    const says = entry.date.getUTCFullYear() > 1980
+    const modified = new Date(entry.date.toISOString().slice(0, -1)).getTime()
+    entries.push(lazily(tidyPath(entryPath), () => entry.async('uint8array'), says ? { modified } : undefined))
   })
   const parts = onlyZips(entries.map((entry) => entry.path))
   for (const entry of entries) {
