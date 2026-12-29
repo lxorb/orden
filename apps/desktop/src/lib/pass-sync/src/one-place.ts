@@ -61,11 +61,10 @@ async function met(
   const base = unsent ? await itemBaseOf(rows, from.row.vault, from.row.id) : null
   const was = base && (await openedRow(old.key, { ...from.row, ...base }))
   const here = { ...theirs.envelope, folder: mine.envelope.folder }
-  const { envelope, lost } = mergedEnvelope(was?.envelope ?? null, mine.envelope, here)
+  const { envelope } = mergedEnvelope(was?.envelope ?? null, mine.envelope, here)
   const isWhole = same(envelope, mine.envelope)
   const ends = isWhole || unsent
-  const kept = replacedIn(envelope, mine)
-  if (lost === 'theirs' && ends) kept.push(theirs)
+  const kept = [mine, ...(ends ? [theirs] : [])].flatMap((one) => replacedIn(envelope, one))
   const merged = isWhole ? [] : [await mergedRow(box, into.row.id, into.row.rev + 1, envelope, [mine, theirs])]
   return {
     items: [...merged, ...(ends ? [gone] : [])],
