@@ -234,12 +234,12 @@ def caught(page) -> None:
     for opens, way in ((False, 1), (True, -1)):
         page.evaluate("(opens) => window.ordenApp.workspace[opens ? 'showPanel' : 'closePanel']('tree')", not opens)
         DRIVE.wait_for(page, STILL, "the sidebar to rest")
-        finger.send("Animation.setPlaybackRate", {"playbackRate": 0.02})
+        finger.send("Animation.setPlaybackRate", {"playbackRate": 0})
         start = 10 if opens else 200
         touch("touchStart", start)
-        touch("touchMove", *(start - way * far for far in (20, 60, 90)))
+        touch("touchMove", *(start - way * far for far in (20, 100, 180)))
         touch("touchEnd")
-        DRIVE.wait_for(page, f"{edge} > 60 && {edge} < 200", "the sidebar on its way")
+        DRIVE.wait_for(page, f"!({STILL}) && {edge} > 60 && {edge} < 200", "the sidebar on its way")
         was = page.evaluate(edge)
         touch("touchStart", 50)
         touch("touchMove", 50 + way * 20, 50 + way * 40)
