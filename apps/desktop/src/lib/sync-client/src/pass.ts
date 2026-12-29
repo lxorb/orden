@@ -481,13 +481,6 @@ export async function pullNow(core: Core, space: SpaceState, ids: ReadonlySet<st
   }
   return await unlessOver(pulling(), false)
 }
-async function cameBackUnsent(core: Core, space: SpaceState): Promise<void> {
-  for (const id of [...core.binned.keys()]) {
-    const entry = space.entries.get(id)
-    const unsent = entry && space.isLive(id) ? await core.unbinned(id) : null
-    if (entry && unsent && !entry.local_path) await project(core, space, entry, unsent)
-  }
-}
 export async function unfiled(core: Core, space: SpaceState): Promise<void> {
   for (const entry of space.entries.values()) {
     if (entry.local_path || !Core.isDocument(entry) || !core.hasDoc(entry.id)) continue
@@ -498,7 +491,7 @@ export async function unfiled(core: Core, space: SpaceState): Promise<void> {
 async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<number> {
   const { core, space } = turn
   if (!(await space.disk.here())) return 0
-  await cameBackUnsent(core, space)
+  for (const id of [...core.binned.keys()]) if (space.isLive(id)) core.unbin(id)
   await unfiled(core, space)
   await core.commit()
   const due = [...space.entries.values()].filter(

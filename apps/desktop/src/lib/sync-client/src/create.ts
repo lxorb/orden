@@ -230,7 +230,7 @@ export function dropUnmade(core: Core, space: SpaceState): void {
 export function unsynced(core: Core, space: SpaceState, entry: EntryRow): void {
   space.put(entry, { local_path: '' })
   core.letGo(entry.id)
-  if (entry.kind !== 'folder') core.forget(entry.id)
+  if (entry.kind !== 'folder') core.discard(entry.id)
   deleted(core, space, entry.id, space.row.cursor, 'person')
 }
 function inside(space: SpaceState, folder: string): EntryRow[] {
@@ -421,15 +421,11 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
   })
   if (!folds) return false
   for (const entry of folds) {
-    if ((await core.unbinned(entry.id)) ?? (await core.doc(entry.id))) await foldedOut(core, space, entry)
+    if (await core.doc(entry.id)) await foldedOut(core, space, entry)
     else core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
   }
   if (space.gone.delete(key)) space.goneChanged()
-  untied(
-    core,
-    space,
-    [...was.keys()].filter((one) => !core.binned.get(one)?.pending),
-  )
+  untied(core, space, was.keys())
   return true
 }
 const naming = ({ op, sent }: Queued) => !sent && 'name' in op

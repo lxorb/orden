@@ -212,6 +212,7 @@ export class SpaceState {
     private readonly owe: Owe = () => undefined,
     private readonly commit: () => Promise<void> = () => Promise.resolve(),
     private readonly went: Went[] = [],
+    private readonly stands: (id: string) => void = () => undefined,
   ) {
     this.hands = new RootDisk(world, this)
     this.disk = this.hands
@@ -380,6 +381,7 @@ export class SpaceState {
       this.hold(id, to)
       this.keeping.going.delete(to)
       this.moves += 1
+      if (to) this.stands(id)
     }
     this.owe('entries', id, () => {
       const row = this.rows.get(id)

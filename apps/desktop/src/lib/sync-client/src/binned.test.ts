@@ -11,9 +11,9 @@ import { nameOf } from './places'
 
 async function two() {
   const account = new ReferenceAccount(new Clock(), SEEDED)
-  const network = { on: true, pull: true }
+  const network = { on: true, pull: true, feed: true }
   const here = await freshDevice(account, 'here', {}, (route) =>
-    network.on && (network.pull || route !== 'pull') ? undefined : null,
+    network.on && (network.pull || route !== 'pull') && (network.feed || route !== 'feed') ? undefined : null,
   )
   const there = await freshDevice(account, 'there')
   for (const one of [here, there]) {
@@ -114,7 +114,8 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     await write(here, 'Plan.md', 'mk77z not sent')
     await bin(here, 'Plan.md')
     await core.use(async () => {
-      const reads = core.unbinned('n1')
+      core.unbin('n1')
+      const reads = core.doc('n1')
       core.bin('n1')
       expect(await reads).toBeNull()
       expect([core.binned.has('n1'), core.hasDoc('n1')]).toEqual([true, false])
@@ -122,8 +123,52 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     await core.commit()
     const again = (await restarted(here, here.engine)).core
     expect([again.binned.has('n1'), again.hasDoc('n1')]).toEqual([true, false])
-    await again.use(async () => expect((await again.unbinned('n1'))?.text()).toContain('mk77z'))
+    again.unbin('n1')
+    await again.use(async () => expect((await again.doc('n1'))?.text()).toContain('mk77z'))
   })
+  test.each(['here', 'elsewhere'])(
+    'stay when Orden ends while their folder is restored, and the folder is deleted again %s (lxorb/orden-issues#3302)',
+    async (where) => {
+      const { account, network, here, there } = await two()
+      await here.disk.mkdir(full(here, 'Work'))
+      await here.engine.created(full(here, 'Work'), true)
+      for (const name of ['Ideas.md', 'Plan.md']) await move(here, name, `Work/${name}`)
+      await passes(here, there)
+      network.on = false
+      for (const name of ['Ideas.md', 'Plan.md']) await write(here, `Work/${name}`, `mk77z in ${name}`)
+      const files = [...here.disk.files].filter(([path]) => path.endsWith('.md'))
+      await bin(here, 'Work')
+      for (const [path, text] of files) await here.disk.typed(path, text)
+      const look = here.disk.look.bind(here.disk)
+      const reached = new Promise<void>((resolve) => {
+        here.disk.look = (path) => {
+          if (path !== full(here, 'Work/Ideas.md')) return look(path)
+          resolve()
+          return new Promise(() => undefined)
+        }
+      })
+      void here.engine.restored(full(here, 'Work'), 'Work')
+      await reached
+      await here.engine.core.commit()
+      here.disk.look = look
+      const engine = await restarted(here, here.engine)
+      const back = { ...here, engine, space: () => engine.core.spaces.get('sim') ?? here.space() }
+      if (where === 'here') {
+        const restore = await binned(back, 'Work', 'again')
+        await restore('Work 2')
+      } else {
+        Object.assign(network, { on: true, feed: false })
+        await back.engine.pass('sim')
+        await passes(there)
+        await bin(there, 'Work')
+        await passes(there)
+      }
+      Object.assign(network, { on: true, feed: true })
+      await passes(back, there)
+      const { texts } = await account.view()
+      expect(Object.values(texts).join()).toContain('mk77z in Plan.md')
+    },
+  )
   test('a note kept both as open and as deleted by an earlier version still takes the words of others (lxorb/orden-issues#3283)', async () => {
     const { here, there } = await two()
     const { core } = here.engine
@@ -353,17 +398,38 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
       return 'Work'
     })
     const { core } = here.engine
-    const unbinned = core.unbinned.bind(core)
-    vi.spyOn(core, 'unbinned').mockImplementationOnce(async (id) => {
+    const doc = core.doc.bind(core)
+    vi.spyOn(core, 'doc').mockImplementation(async (id) => {
+      if (id !== 'n1') return await doc(id)
       goes()
       await gone
-      return await unbinned(id)
+      return await doc(id)
     })
     await passes(here, there)
     const texts = Object.values((await account.view()).texts).join()
     for (const words of ['mk77z', 'mk88z']) expect(texts).toContain(words)
     expect([...there.disk.files.values()].join()).toBe([...here.disk.files.values()].join())
     expect(core.binned.size).toBe(0)
+  })
+  test('a note moved out of a folder elsewhere keeps them however many things were deleted here since (lxorb/orden-issues#3302)', async () => {
+    const { account, network, here, there } = await two()
+    await here.disk.mkdir(full(here, 'Work'))
+    await here.engine.created(full(here, 'Work'), true)
+    await move(here, 'Plan.md', 'Work/Plan.md')
+    await passes(here, there)
+    await move(there, 'Work/Plan.md', 'Plan.md')
+    await passes(there)
+    network.on = false
+    await write(here, 'Work/Plan.md', 'mk77z not sent')
+    await bin(here, 'Work')
+    for (let one = 0; here.space().gone.has('Work'); one += 1) {
+      await here.disk.mkdir(full(here, `Empty ${one}`))
+      await here.engine.created(full(here, `Empty ${one}`), true)
+      await bin(here, `Empty ${one}`)
+    }
+    network.on = true
+    await passes(here, there)
+    expect((await account.view()).texts.n1).toContain('mk77z')
   })
   test('a note put back and deleted again before anything is read stays deleted (lxorb/orden-issues#2573)', async () => {
     const { account, here, there } = await two()
@@ -794,10 +860,10 @@ test('an older delete restored while a pass moves its files keeps the words writ
   await passes(here)
   await binned(here, 'Work/Plan.md', 'newer')
   const { core } = here.engine
-  const unbinned = core.unbinned.bind(core)
-  vi.spyOn(core, 'unbinned').mockImplementationOnce(async (id) => {
+  const doc = core.doc.bind(core)
+  vi.spyOn(core, 'doc').mockImplementationOnce(async (id) => {
     await here.engine.pass('sim')
-    return await unbinned(id)
+    return await doc(id)
   })
   await older('Work 2')
   await passes(here, there)

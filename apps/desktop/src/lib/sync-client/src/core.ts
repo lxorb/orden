@@ -233,6 +233,7 @@ export class Core {
     }
     for (const space of spaces) {
       const mine = entries.filter((entry) => entry.space_id === space.space_id)
+      for (const { id, local_path } of mine) if (local_path) core.unbin(id)
       const waiting: Outboxed[] = []
       for (const row of outbox) {
         core.lastMade = Math.max(core.lastMade, row.made_at)
@@ -290,6 +291,7 @@ export class Core {
       owe,
       () => this.commit(true),
       this.went,
+      this.unbin,
     )
     return space
   }
@@ -359,7 +361,7 @@ export class Core {
     if (!space) return
     for (const { id } of [...space.entries.values()]) {
       this.letGo(id)
-      if (this.hasDoc(id) || this.binned.has(id)) this.forget(id)
+      if (this.hasDoc(id) || this.binned.has(id)) this.discard(id)
       space.drop(id)
     }
     space.unqueue(space.outbox)
@@ -525,6 +527,9 @@ export class Core {
     return [...this.hands.values()].flat().some((one) => `${folded(normed)}/`.startsWith(`${folded(one)}/`))
   }
   forget(id: string): void {
+    if (!this.hasPending(id) && !this.binned.get(id)?.pending) this.discard(id)
+  }
+  discard(id: string): void {
     this.closed(id)
     this.owe('docs', id)
     this.owe('written', id)
@@ -533,7 +538,7 @@ export class Core {
   }
   drop(space: SpaceState, id: string): void {
     space.drop(id)
-    this.forget(id)
+    this.discard(id)
   }
   private closed(id: string): void {
     this.docs.get(id)?.close()
@@ -555,20 +560,13 @@ export class Core {
     this.binned.set(id, numbers)
     this.owe('meta', binnedKey(id), () => ({ ...numbersRow(id, numbers), key: binnedKey(id) }))
   }
-  async unbinned(id: string): Promise<Doc | null> {
+  readonly unbin = (id: string): void => {
     const numbers = this.binned.get(id)
-    if (!numbers) return null
+    if (!numbers) return
     this.binned.delete(id)
     this.owe('meta', binnedKey(id))
     this.numbers.set(id, numbers)
     this.owe('meta', numbersKey(id), () => numbersRow(id, numbers))
-    const doc = await this.doc(id)
-    if (doc) this.changed(doc)
-    else if (this.numbers.get(id) === numbers) {
-      this.numbers.delete(id)
-      this.owe('meta', numbersKey(id))
-    }
-    return doc
   }
   hasPending(id: string): boolean {
     const doc = this.docs.get(id)

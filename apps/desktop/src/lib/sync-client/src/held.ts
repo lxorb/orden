@@ -151,7 +151,7 @@ export class HeldList implements HeldNotes {
     if (against.t === 'file') {
       core.answers.set(id, { asked: against.local, chosen: mine ? asked.mine : asked.theirs, landed: false })
     }
-    if (against.t === 'merge') core.forget(against.from)
+    if (against.t === 'merge') core.discard(against.from)
     core.letGo(id)
     await core.commit()
     await chosen(core, space, entry, doc)
