@@ -69,8 +69,7 @@ const NOTE = '/space/Lecture.md'
 const hand = (...bytes: number[]) => microphone.piece?.(new Blob([new Uint8Array(bytes)]), 'audio/webm')
 const ANNA = { id: 'anna', email: 'anna@example.com', name: 'Anna' } as NonNullable<typeof account.user>
 const BEN = { ...ANNA, id: 'ben' }
-const remote = (id: string, shared: boolean) =>
-  ({ id, shared, role: 'owner', blog: { enabled: false } }) as (typeof account.spaces)[number]
+const remote = (id: string, shared: boolean) => ({ id, shared, role: 'owner' }) as (typeof account.spaces)[number]
 function listing(...spaces: typeof account.spaces) {
   account.spaces = spaces
   Object.assign(account, { listed: true })

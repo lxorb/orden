@@ -101,8 +101,6 @@ const USAGE = `orden - drive the running Orden
   commands run <id>
   sync status
   sync now
-  publish status
-  publish now
   window
   screenshot [--out FILE]
   tasks list [--label L] [--limit N] [--done]

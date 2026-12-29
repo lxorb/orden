@@ -84,21 +84,6 @@ export async function syncStatus() {
     lastSyncedAt: sync.lastSyncedAt,
   }
 }
-export async function publishStatus(args: Said): Promise<unknown> {
-  const space = await spaceFor(args)
-  const [{ account }, { sync }] = await Promise.all([
-    import('../../accounts/src/api'),
-    import('../../sync-store/src/api'),
-  ])
-  const blog = account.space(sync.remoteIdFor(space.root))?.blog
-  return {
-    space: space.name,
-    published: blog?.enabled === true,
-    subdomain: blog?.subdomain ?? null,
-    domain: blog?.domain ?? null,
-    note: blog?.note ?? null,
-  }
-}
 export async function windowRect(): Promise<unknown> {
   const window = await currentWindow()
   const [position, size, scale] = await Promise.all([window.outerPosition(), window.outerSize(), window.scaleFactor()])

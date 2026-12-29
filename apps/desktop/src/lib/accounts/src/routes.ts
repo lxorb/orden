@@ -159,12 +159,6 @@ export interface RemoteSpace {
   bookmarks: Bookmark[]
   createdAt: number
   updatedAt: number
-  blog: {
-    enabled: boolean
-    subdomain: string | null
-    domain: string | null
-    note: string | null
-  }
 }
 export interface SpaceSetup {
   icons: Record<string, string>

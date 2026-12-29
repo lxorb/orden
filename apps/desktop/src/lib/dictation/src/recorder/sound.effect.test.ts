@@ -62,7 +62,7 @@ beforeEach(async () => {
   account.user = { id: 'anna', email: 'anna@example.com', name: 'Anna' }
   Object.assign(account, {
     listed: true,
-    spaces: [{ id: 'notes', shared: false, role: 'owner', blog: { enabled: false } }],
+    spaces: [{ id: 'notes', shared: false, role: 'owner' }],
   })
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
