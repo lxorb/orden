@@ -27,7 +27,7 @@ const MOST_APART = 300_000
 const WHO = 'who'
 const HELD = 'list-held'
 const PUSH = 'push:'
-const DESK_LEFT = 'desk-left'
+const DESK_USED = 'desk-used'
 const ALONE = 120_000
 const DESKTOPS = ['windows', 'macos', 'linux']
 const TRY_AGAIN = 1011
@@ -46,7 +46,12 @@ interface Change {
 interface Held extends Change {
   missed?: number
 }
-const atDesk = (one: Attached) => one.desktop && one.active && !one.closed && !one.guest
+interface Waiting {
+  from: number
+  last: number
+}
+const inUse = (one: Attached) => one.active && !one.closed && !one.guest
+const atDesk = (one: Attached) => one.desktop && inUse(one)
 export class AccountHub implements DurableObject {
   private readonly env: Env
   private readonly inTurn = turns()
@@ -103,9 +108,15 @@ export class AccountHub implements DurableObject {
       }
       case 'push': {
         const chat = headers.get('x-orden-chat')
-        if (!chat || (await this.deskUntil()) <= Date.now()) break
-        const had = (await this.ctx.storage.get<number>(PUSH + chat)) ?? 0
-        await this.ctx.storage.put(PUSH + chat, Math.max(had, seq))
+        if (!chat) break
+        if ((await this.deskUntil()) <= Date.now()) {
+          const open = (headers.get('x-orden-open') ?? '').split(',')
+          const seen = everySocket(this.ctx).some(({ attached: one }) => inUse(one) && open.includes(one.device))
+          if (seen) return new Response(null, { status: PUSH_WAITS })
+          break
+        }
+        const { from, last } = (await this.ctx.storage.get<Waiting>(PUSH + chat)) ?? { from: seq, last: seq }
+        await this.ctx.storage.put(PUSH + chat, { from: Math.min(from, seq), last: Math.max(last, seq) })
         await this.planPushes()
         return new Response(null, { status: PUSH_WAITS })
       }
@@ -179,7 +190,10 @@ export class AccountHub implements DurableObject {
   }
   async enter(server: WebSocket, joining: Joining): Promise<void> {
     for (const old of this.ctx.getWebSockets(joining.device)) {
-      if (old !== server) old.close(4000, 'this device connected again')
+      if (old === server) continue
+      const had = attachedTo(old)
+      if (had) await this.deskUsed(had, this.heardFrom(old, had))
+      old.close(4000, 'this device connected again')
     }
     this.ctx.acceptWebSocket(server, [joining.device])
     attach(server, { ...joining, active: true, closed: false, hello: false, desktop: false, at: Date.now() })
@@ -261,7 +275,7 @@ export class AccountHub implements DurableObject {
     if (me.active === active && me.closed === closed) return
     amend(socket, { active, closed })
     if (me.guest) return
-    if (closed) await this.deskLeft(me, Date.now())
+    if (closed) await this.deskUsed(me, Date.now())
     await this.planPushes()
     await this.present(me.who)
   }
@@ -273,7 +287,7 @@ export class AccountHub implements DurableObject {
     if (!me || me.guest) return
     const here = everySocket(this.ctx, socket).some(({ attached }) => attached.device === me.device)
     if (me.hello && !here) await markSeen(this.env, me.who, me.device)
-    await this.deskLeft(me, this.heardFrom(socket, me))
+    await this.deskUsed(me, this.heardFrom(socket, me))
     await this.planPushes()
     await this.present(me.who, socket)
   }
@@ -283,12 +297,14 @@ export class AccountHub implements DurableObject {
       return keepPresence(this.env, user, state)
     })
   }
-  private async deskLeft(me: Attached, at: number): Promise<void> {
-    if (atDesk(me)) await this.ctx.storage.put(DESK_LEFT, at)
+  private async deskUsed(me: Attached, at: number): Promise<void> {
+    if (!atDesk(me)) return
+    const before = (await this.ctx.storage.get<number>(DESK_USED)) ?? 0
+    if (at > before) await this.ctx.storage.put(DESK_USED, at)
   }
   private async deskUntil(): Promise<number> {
     if (everySocket(this.ctx).some(({ attached }) => atDesk(attached))) return Infinity
-    return ((await this.ctx.storage.get<number>(DESK_LEFT)) ?? 0) + ALONE
+    return ((await this.ctx.storage.get<number>(DESK_USED)) ?? 0) + ALONE
   }
   private async planPushes(): Promise<void> {
     const until = await this.deskUntil()
@@ -302,11 +318,11 @@ export class AccountHub implements DurableObject {
     }
     const who = (await this.ctx.storage.get<string>(WHO)) ?? ''
     let missed = 0
-    for (const [key, seq] of await this.ctx.storage.list<number>({ prefix: PUSH })) {
-      const said = { 'x-orden-push': String(seq), 'x-orden-push-to': who }
+    for (const [key, { from, last }] of await this.ctx.storage.list<Waiting>({ prefix: PUSH })) {
+      const said = { 'x-orden-push': String(from), 'x-orden-push-to': who }
       const answer = await hooks().chats.askChat(this.env, key.slice(PUSH.length), 'push', said)
       if (!answer || answer.status >= 500) missed++
-      else if ((await this.ctx.storage.get(key)) === seq) await this.ctx.storage.delete(key)
+      else if ((await this.ctx.storage.get<Waiting>(key))?.last === last) await this.ctx.storage.delete(key)
     }
     if (missed) throw new Error(`${missed} chats did not send a push that waited`)
   }

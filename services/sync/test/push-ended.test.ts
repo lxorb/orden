@@ -34,7 +34,7 @@ async function rung({ user }: { user: string }): Promise<string[]> {
       answered: null,
       reachers: [{ id: user, guest: false }],
       waited: user,
-      open: new Set(),
+      openOn: () => [],
     },
     Date.now(),
   )

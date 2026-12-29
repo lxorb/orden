@@ -1,6 +1,7 @@
 import { mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { elapse, settle } from '../../../../../test/effects/settle'
+import { account } from '../../../accounts/src/api'
 import { loadChatTab } from '../api'
 import { ChatPage } from './chat.svelte'
 import { conversation } from './seed'
@@ -57,11 +58,8 @@ test('a jump to a message of the chat takes away replies that cover it, and leav
   }
   page.close()
 })
-test('a chat that is not shown asks for no older messages, until it is shown (lxorb/orden-issues#3244)', async () => {
-  const { page } = await conversation()
-  const older = vi.spyOn(page.view, 'older').mockResolvedValue()
-  vi.spyOn(page.view, 'atStart', 'get').mockReturnValue(false)
-  const room = vi.spyOn(Element.prototype, 'clientHeight', 'get')
+async function shown(chat: string, height: number) {
+  const room = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(height)
   const resized = new Set<() => void>()
   vi.stubGlobal(
     'ResizeObserver',
@@ -81,23 +79,50 @@ test('a chat that is not shown asks for no older messages, until it is shown (lx
     },
   )
   const { default: ChatTab } = await loadChatTab()
+  const tab = mount(ChatTab, { target: document.body, props: { chat } })
+  await vi.waitFor(() => expect(document.querySelector('.message')).not.toBeNull())
+  return {
+    async resize(to: number) {
+      room.mockReturnValue(to)
+      for (const tell of resized) tell()
+      await settle()
+    },
+    async close() {
+      await unmount(tab)
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    },
+  }
+}
+test('a chat that is not shown asks for no older messages, until it is shown (lxorb/orden-issues#3244)', async () => {
+  const { page } = await conversation()
+  const older = vi.spyOn(page.view, 'older').mockResolvedValue()
+  vi.spyOn(page.view, 'atStart', 'get').mockReturnValue(false)
+  const tab = await shown(page.id, 0)
   const asked = async (height: number) => {
-    room.mockReturnValue(height)
-    for (const tell of resized) tell()
-    await settle()
+    await tab.resize(height)
     return older.mock.calls.length
   }
-  room.mockReturnValue(0)
-  const tab = mount(ChatTab, { target: document.body, props: { chat: page.id } })
-  await vi.waitFor(() => expect(document.querySelector('.message')).not.toBeNull())
   expect(await asked(0)).toBe(0)
   const once = await asked(600)
   expect(once).toBeGreaterThan(0)
   expect(await asked(0)).toBe(once)
   expect(await asked(600)).toBeGreaterThan(once)
-  await unmount(tab)
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
+  await tab.close()
+  page.close()
+})
+test('a chat in front is read only while somebody is here, and as soon as they are back (lxorb/orden-issues#2300)', async () => {
+  const { page, theirs } = await conversation()
+  const read = vi.spyOn(ChatPage.prototype, 'seen')
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  account.hereFrom(() => 'away')
+  const tab = await shown(page.id, 600)
+  await tab.resize(600)
+  expect(read).not.toHaveBeenCalled()
+  account.hereFrom(() => 'active')
+  await settle()
+  expect(read).toHaveBeenCalledWith(theirs.seq)
+  await tab.close()
   page.close()
 })
 test('a poll shows its results at the moment it ends, not at the next minute (lxorb/orden-issues#3379)', async () => {

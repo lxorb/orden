@@ -2,6 +2,8 @@
   import type { Message } from '@orden/chats'
   import { onMount, untrack } from 'svelte'
   import { dur, fade, localNumber, stillness } from '../../../platform/src/api'
+  import { account } from '../../../accounts/src/api'
+  import { attending } from '../on-screen'
   import type { ChatPage } from './chat.svelte'
   import { estimate, READABLE } from './estimate'
   import { Glyph } from '../../../chat-kit/src/api'
@@ -167,7 +169,7 @@
     })
   })
   function readOnScreen() {
-    if (page.covered || typeof document === 'undefined' || document.hidden || !document.hasFocus()) return
+    if (page.covered || !attending()) return
     const last = layout.heights.at(top + room - 8)
     for (let at = Math.min(last, layout.items.length - 1); at >= 0; at--) {
       const item = layout.items[at]
@@ -177,10 +179,10 @@
       }
     }
   }
-  function readAfter(_shown: unknown, _held: unknown, _covered: boolean) {
+  function readAfter(_shown: unknown, _held: unknown, _covered: boolean, _here: string) {
     untrack(readOnScreen)
   }
-  $effect(() => readAfter(span, layout, page.covered))
+  $effect(() => readAfter(span, layout, page.covered, account.here))
   const newAt = $derived(layout.index.get('new'))
   const newAbove = $derived(lineAbove(version, top))
   const unreadBelow = $derived(unreadUnder(version, top, following))

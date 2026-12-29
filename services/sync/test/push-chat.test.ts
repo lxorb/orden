@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { reachAs } from '../src/sync-server-chats/src/chats/reach'
-import { chatLogs, hangUp, open, postOf } from './chat-fakes'
+import { chatLogs, hangUp, id, open, postOf } from './chat-fakes'
 import { google, type Pushed } from './google-fakes'
 import { call, chatsOn, signIn, type TestEnv, testEnv, pastGuest } from './harness'
 import { computer, hangUp as unplug, hubs, send } from './hub-fakes'
@@ -44,6 +44,15 @@ describe('a chat push', () => {
   }
   const chatIn = async (where: string): Promise<string> =>
     (await call<{ chat: string }>(env, '/v2/chats', { token: owner, body: { space: where } })).json.chat
+  async function opens(platform: string) {
+    const person = { id: ids.writer, guest: false }
+    const reached = await reachAs(env, person, chat)
+    return await open(
+      logs.of(chat),
+      { ...person, who: `user:${ids.writer}`, role: reached?.role ?? 'read', device: `device-${platform}` },
+      { chat, space },
+    )
+  }
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     step = 0
@@ -103,15 +112,15 @@ describe('a chat push', () => {
     test('never goes to its own author', async () => {
       expect(await says(owner, postOf('Note to self', { mentions: [`user:${ids.owner}`] }))).toEqual([])
     })
-    test('does not go to somebody who has the chat open', async () => {
-      const person = { id: ids.writer, guest: false }
-      const reached = await reachAs(env, person, chat)
-      const socket = await open(
-        logs.of(chat),
-        { ...person, who: `user:${ids.writer}`, role: reached?.role ?? 'read', device: 'device-writer' },
-        { chat, space },
-      )
+    test('does not go to somebody who has the chat open on a phone in use', async () => {
+      const phone = await computer(env, running, 'writer@example.com', 'android', 'android')
+      const socket = await opens('android')
       const event = () => postOf('Here?', { mentions: [`user:${ids.writer}`] })
+      expect(await says(owner, event())).toEqual([])
+      const { hub } = running.of(ids.writer)
+      await send(hub, phone.socket, { t: 'idle' })
+      expect(await says(owner, event())).toHaveLength(1)
+      await send(hub, phone.socket, { t: 'active' })
       expect(await says(owner, event())).toEqual([])
       await hangUp(logs.of(chat), socket)
       expect((await says(owner, event())).map((one) => one.token)).toEqual(['writer-chat'])
@@ -214,6 +223,40 @@ describe('a chat push', () => {
       await send(hub, socket, { t: 'idle' })
       expect(await after(1)).toEqual(['Second'])
       expect((await says(owner, mention('Third'))).map((one) => one.data.body)).toEqual(['Third'])
+    })
+    test('is the last one that is still there and theirs to hear of, never one that went before', async () => {
+      const takesBack = ({ message }: { message: string }) => says(owner, { kind: 'delete', id: id(), target: message })
+      expect(await says(owner, mention('Went before'))).toHaveLength(1)
+      const { hub, socket } = await at('windows')
+      const [first, second] = [mention('First'), mention('Second')]
+      for (const event of [first, second, postOf('Names nobody')]) await says(owner, event)
+      await takesBack(second)
+      await send(hub, socket, { t: 'idle' })
+      expect(await after(1)).toEqual(['First'])
+      await send(hub, socket, { t: 'active' })
+      const third = mention('Third')
+      await says(owner, third)
+      await takesBack(third)
+      await send(hub, socket, { t: 'idle' })
+      expect(await after(1)).toEqual([])
+    })
+    test('goes though the chat is open there, once it is left alone or when it was already', async () => {
+      const { hub, socket } = await at('windows')
+      await opens('windows')
+      expect(await says(owner, mention('In use'))).toEqual([])
+      await send(hub, socket, { t: 'idle' })
+      expect(await after(1)).toEqual(['In use'])
+      expect((await says(owner, mention('Left alone'))).map((one) => one.data.body)).toEqual(['Left alone'])
+    })
+    test('waits for the computer used last, whichever goes away last', async () => {
+      const silent = await at('linux')
+      vi.setSystemTime(Date.now() + 30_000)
+      const { hub, state, socket } = await at('windows')
+      await send(hub, socket, { t: 'closed' })
+      await unplug(hub, state, silent.socket)
+      expect(await says(owner, mention('Two'))).toEqual([])
+      expect(await after(119)).toEqual([])
+      expect(await after(2)).toEqual(['Two'])
     })
     test('does not go once it was read there', async () => {
       const { hub, socket } = await at('macos')

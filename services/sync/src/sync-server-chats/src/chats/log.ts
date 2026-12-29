@@ -40,7 +40,7 @@ import { askChat, NO_SUCH_CHAT } from './ask'
 import { dueBy, filesHeldBy, heldAs, heldBy, hold, letGo, nextDue, postIn, settle, tryLater } from './held'
 import { FLUSH_EVERY, flushSoon, readMeta, setMeta } from './meta'
 import { filesOf, filesOwed, tellFiles } from './owed'
-import { pushPost } from './push'
+import { notifyOf, type Posted, pushPost, reasonFor } from './push'
 import { blockedBy, blockersOf, hubIdOf, reachByToken, type Reacher, reaching } from './reach'
 import { SCHEMA } from './schema'
 export type ChatAsk =
@@ -745,39 +745,49 @@ export class ChatLog implements DurableObject {
     const chat = this.chatId()
     return chat ? await reaching(this.env, chat) : []
   }
-  private async pushWaited(who: string, seq: number): Promise<void> {
-    const row = this.sql.exec<EventRow>('select * from events where seq = ?', seq).toArray()[0]
-    const logged = row && loggedOf(row)
-    if (logged?.kind !== 'post' || this.readPlace(`user:${who}`) >= seq) return
-    const message = this.messageById(logged.message)
-    if (!message || message.deleted) return
-    const effects = effectsOf(this.sql, logged, logged.author)
-    await this.push({ ...logged, body: message.body }, effects, await this.people(), who)
+  private async pushWaited(who: string, from: number): Promise<void> {
+    const me: Who = `user:${who}`
+    const [people, hides, notify] = await Promise.all([
+      this.people(),
+      blockedBy(this.env, { id: who, guest: false }),
+      notifyOf(this.env, this.chatId() ?? '', who),
+    ])
+    const unread = this.sql.exec<EventRow>(
+      `select e.* from events e join messages m on m.id = e.message
+        where e.kind = 'post' and m.deleted = 0 and e.seq >= ? and e.seq > ? and e.author <> ?
+        order by e.seq desc`,
+      from,
+      this.readPlace(me),
+      me,
+    )
+    for (const row of unread) {
+      const logged = loggedOf(row)
+      if (logged.kind !== 'post' || hides.has(logged.author)) continue
+      const posted = this.postedOf(logged, effectsOf(this.sql, logged, logged.author), people)
+      if (!posted || !reasonFor(posted, who, notify)) continue
+      const body = this.messageById(logged.message)?.body ?? logged.body
+      await pushPost(this.env, { ...posted, logged: { ...logged, body }, waited: who }, Date.now())
+      return
+    }
   }
-  private async push(
-    logged: Logged & Post,
-    effects: Effects,
-    people: readonly Reacher[],
-    waited?: string,
-  ): Promise<void> {
+  private async push(logged: Logged & Post, effects: Effects, people: readonly Reacher[]): Promise<void> {
+    const posted = this.postedOf(logged, effects, people)
+    if (posted) await pushPost(this.env, posted, Date.now())
+  }
+  private postedOf(logged: Logged & Post, effects: Effects, people: readonly Reacher[]): Posted | null {
     const chat = this.chatId()
     const space = readMeta(this.sql, 'space')
-    if (!chat || !space) return
-    await pushPost(
-      this.env,
-      {
-        chat,
-        space,
-        logged,
-        named: effects.called.filter(isWho),
-        everyone: effects.called.includes('everyone'),
-        answered: effects.answered,
-        reachers: people,
-        open: new Set(this.here().map(hubIdOf)),
-        ...(waited ? { waited } : {}),
-      },
-      Date.now(),
-    )
+    if (!chat || !space) return null
+    return {
+      chat,
+      space,
+      logged,
+      named: effects.called.filter(isWho),
+      everyone: effects.called.includes('everyone'),
+      answered: effects.answered,
+      reachers: people,
+      openOn: (id) => this.ctx.getWebSockets(`user:${id}`).flatMap((one) => attachedTo(one)?.device ?? []),
+    }
   }
   private owePoke(id: string, mention = false): void {
     const seq = this.head()

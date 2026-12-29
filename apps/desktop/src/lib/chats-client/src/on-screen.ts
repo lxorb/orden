@@ -1,3 +1,4 @@
+import { account } from '../../accounts/src/api'
 import { unshow } from '../../notify/src/api'
 
 const looking = new Map<string, number>()
@@ -10,6 +11,5 @@ export function onScreen(chat: string): () => void {
     else looking.delete(chat)
   }
 }
-export function inFront(chat: string): boolean {
-  return (looking.get(chat) ?? 0) > 0 && document.visibilityState === 'visible' && document.hasFocus()
-}
+export const attending = () => document.visibilityState === 'visible' && document.hasFocus() && account.here !== 'away'
+export const inFront = (chat: string) => (looking.get(chat) ?? 0) > 0 && attending()

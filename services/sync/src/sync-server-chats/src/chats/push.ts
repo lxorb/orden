@@ -19,7 +19,7 @@ export interface Posted {
   everyone: boolean
   answered: Who | null
   reachers: readonly { id: string; guest: boolean }[]
-  open: ReadonlySet<string>
+  openOn: (id: string) => readonly string[]
   waited?: string
 }
 interface Row extends PushTarget {
@@ -33,15 +33,25 @@ const OWED = `select t.id, t.user_id, t.kind, t.token, t.zone, t.app,
  where t.app = 'chat' and t.user_id in (select value from json_each(?2)) and ${liveTarget('?3')}
    and not exists (select 1 from chat_blocks b where b.user_id = t.user_id and b.blocked = ?4)
    and not exists (select 1 from users u where u.id = t.user_id and u.availability = 'dnd')`
-function reasonFor(posted: Posted, id: string, notify: string | null): ChatPushReason | null {
+export function reasonFor(posted: Posted, id: string, notify: string | null): ChatPushReason | null {
   if (notify === 'nothing') return null
   if (posted.everyone || posted.named.some((who) => who === `user:${id}`)) return 'mention'
   if (posted.answered === `user:${id}`) return 'reply'
   if (notify !== 'mentions' && posted.reachers.length === 2) return 'direct'
   return notify === 'all' ? 'all' : null
 }
-async function waits(env: Env, who: string, { chat, logged }: Posted): Promise<boolean> {
-  const answer = await askHub(env, who, 'push', { 'x-orden-chat': chat, 'x-orden-seq': String(logged.seq) })
+export async function notifyOf(env: Env, chat: string, who: string): Promise<string | null> {
+  const row = await env.DB.prepare('select notify from chat_reads where chat_id = ? and who = ?')
+    .bind(chat, who)
+    .first<{ notify: string | null }>()
+  return row?.notify ?? null
+}
+async function waits(env: Env, who: string, { chat, logged, openOn }: Posted): Promise<boolean> {
+  const answer = await askHub(env, who, 'push', {
+    'x-orden-chat': chat,
+    'x-orden-seq': String(logged.seq),
+    'x-orden-open': openOn(who).join(),
+  })
   return answer?.status === PUSH_WAITS
 }
 async function nameOf(env: Env, who: Who): Promise<string> {
@@ -57,7 +67,7 @@ export async function pushPost(env: Env, posted: Posted, now: number): Promise<n
   const { logged } = posted
   const author = hubIdOf(logged.author)
   const owed = posted.reachers
-    .filter((one) => !one.guest && one.id !== author && !posted.open.has(one.id))
+    .filter((one) => !one.guest && one.id !== author)
     .filter((one) => !posted.waited || one.id === posted.waited)
     .map((one) => one.id)
   if (!owed.length) return 0
