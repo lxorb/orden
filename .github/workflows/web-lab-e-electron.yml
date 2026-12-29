@@ -51,10 +51,13 @@ jobs:
           curl -fsSLO "$GOT/electron-v$ELECTRON-${{ matrix.target }}.zip"
           curl -fsSLO "$GOT/ffmpeg-v$ELECTRON-${{ matrix.target }}.zip"
           curl -fsSL "$GOT/SHASUMS256.txt" | tr -d '*' | grep -E " (electron|ffmpeg)-v$ELECTRON-${{ matrix.target }}\.zip$" | sha256sum -c -
-          mkdir own free && unzip -q "electron-v$ELECTRON-${{ matrix.target }}.zip" -d own
-          cp -r own/. free/ && unzip -qo "ffmpeg-v$ELECTRON-${{ matrix.target }}.zip" ${{ matrix.library }} -d free
+          7z x -y -oown "electron-v$ELECTRON-${{ matrix.target }}.zip" >/dev/null
+          cp -r own free
+          7z x -y -ofree "ffmpeg-v$ELECTRON-${{ matrix.target }}.zip" >/dev/null
           if [ "${{ matrix.target }}" = win32-x64 ]; then
-            curl -fsSL -o shim.zip "$SHIM" && mkdir system && cp -r own/. system/ && unzip -qo shim.zip -d system
+            curl -fsSL -o shim.zip "$SHIM"
+            cp -r own system
+            7z x -y -osystem shim.zip >/dev/null
           fi
           ls -l own/${{ matrix.library }} free/${{ matrix.library }} system/*ffmpeg* || true
       - if: matrix.target == 'linux-x64'
