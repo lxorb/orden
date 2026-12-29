@@ -16,19 +16,17 @@ import { filesGone } from './files'
 import { type Sealed, sealedIn } from './item-body'
 import { atKey, holds, type Must, must, refusing, written } from './must'
 import { NO_SUCH_ITEM, NOT_AN_ITEM, STALE, TOO_MANY_ITEMS } from './refusals'
-import { ITEM_COLUMNS, type ItemDb, itemRowOf } from './rows'
+import { ITEM, ITEM_COLUMNS, type ItemDb, itemRowOf, LIVE_ITEM } from './rows'
 import { SEQ } from './seq'
 import { tellVault } from './tell'
 
 export const items = new Hono<App>()
-export async function itemOf(env: Env, vault: string, id: string): Promise<ItemRow | null> {
+async function itemOf(env: Env, vault: string, id: string): Promise<ItemRow | null> {
   const row = await env.DB.prepare(`select ${ITEM_COLUMNS} from pass_items where vault_id = ? and id = ?`)
     .bind(vault, id)
     .first<ItemDb>()
   return row && itemRowOf(row)
 }
-const ITEM = 'select 1 from pass_items where vault_id = ? and id = ?'
-export const LIVE_ITEM = `${ITEM} and deleted_at is null`
 const staleItem = (context: Context<App>, vault: string, id: string) => async () =>
   context.json({ error: STALE, current: await itemOf(context.env, vault, id) }, 409)
 export const liveAt = (context: Context<App>, vault: string, id: string, rev: number): Must =>

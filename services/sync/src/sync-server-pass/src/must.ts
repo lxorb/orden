@@ -25,19 +25,23 @@ const inVault =
     const held = await vaultFor(context, id, wanted)
     return held instanceof Response ? held : say(held)
   }
-export async function written(
-  context: Context<App>,
-  musts: readonly [Must, ...Must[]],
-  writes: readonly D1PreparedStatement[],
-): Promise<D1Result[] | Response> {
-  const { DB } = context.env
-  const done = await whileStands(context.env, musts, [bump(DB), ...writes])
-  if (done) return done.slice(1)
-  const stands = await DB.prepare(`select ${musts.map(({ sql }, at) => `(${sql}) as m${String(at)}`).join(', ')}`)
+type Musts = readonly [Must, ...Must[]]
+export async function refused(context: Context<App>, musts: Musts): Promise<Response | null> {
+  const stands = await context.env.DB.prepare(
+    `select ${musts.map(({ sql }, at) => `(${sql}) as m${String(at)}`).join(', ')}`,
+  )
     .bind(...musts.flatMap(({ values }) => values))
     .first<Record<string, number | null>>()
   const broken = musts.find((_, at) => !stands?.[`m${String(at)}`])
-  return broken ? await broken.otherwise() : changing(context)
+  return broken ? await broken.otherwise() : null
+}
+export async function written(
+  context: Context<App>,
+  musts: Musts,
+  writes: readonly D1PreparedStatement[],
+): Promise<D1Result[] | Response> {
+  const done = await whileStands(context.env, musts, [bump(context.env.DB), ...writes])
+  return done ? done.slice(1) : ((await refused(context, musts)) ?? changing(context))
 }
 export const holds = (context: Context<App>, id: string, wanted: Role): Must =>
   must(

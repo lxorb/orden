@@ -1,12 +1,12 @@
 import { MOST_FILE_PARTS, MOST_SEALED_PART } from '@orden/pass/file-sizes'
 import { isPassId } from '@orden/pass/wire'
-import { type Context, Hono } from 'hono'
-import { type App, bytesAtMost, type Env, fits, now, OUT_OF_SPACE } from '../../sync-server/src/api'
+import { Hono } from 'hono'
+import { type App, bytesAtMost, fits, now, OUT_OF_SPACE } from '../../sync-server/src/api'
 import { bound, leaving, leftover } from '../../sync-server-engine/src/api'
-import { holdsSql, vaultFor } from './access'
-import { holds, must, refusing, written } from './must'
+import { vaultFor } from './access'
+import { holds, must, refused, refusing, written } from './must'
 import { NO_SUCH_FILE, NO_SUCH_ITEM, NOT_A_FILE, TAKEN } from './refusals'
-import { FILE_OBJECT } from './rows'
+import { FILE_OBJECT, LIVE_ITEM } from './rows'
 
 export const files = new Hono<App>()
 const TOO_BIG = 'that part of the file is too big'
@@ -22,50 +22,15 @@ function countIn(text: string | undefined, fallback: number | null): number | nu
   if (!/^\d{1,3}$/.test(text)) return null
   return Number(text)
 }
-interface PartDb {
-  part: number
-  parts: number
-  vault_id: string
-  user_id: string
-  size: number
-}
-async function partsOf(env: Env, item: string, file: string): Promise<PartDb[]> {
-  const { results } = await env.DB.prepare(
-    `select part, parts, vault_id, user_id, size from pass_file_parts
-      where item_id = ? and file_id = ? order by part`,
-  )
-    .bind(item, file)
-    .all<PartDb>()
-  return results
-}
 function idsOf(context: { req: { param(name: string): string | undefined } }) {
   const vault = context.req.param('vault') ?? ''
   const item = context.req.param('item') ?? ''
   const file = context.req.param('file') ?? ''
   return { vault, item, file, ok: isPassId(vault) && isPassId(item) && isPassId(file) }
 }
-async function writable(
-  context: Context<App>,
-  { vault, item, file }: ReturnType<typeof idsOf>,
-  parts: number,
-): Promise<PartDb[] | Response> {
-  const held = await vaultFor(context, vault, 'editor')
-  if (held instanceof Response) return held
-  const alive = await context.env.DB.prepare(
-    'select 1 from pass_items where vault_id = ? and id = ? and deleted_at is null',
-  )
-    .bind(vault, item)
-    .first()
-  if (!alive) return context.json({ error: NO_SUCH_ITEM }, 404)
-  const known = await partsOf(context.env, item, file)
-  if (known.some((one) => one.vault_id !== vault)) return context.json({ error: TAKEN }, 409)
-  if (known.some((one) => one.parts !== parts)) return context.json({ error: NOT_A_FILE }, 409)
-  return known
-}
 files.put('/files/:vault/:item/:file', async (context) => {
   const user = context.get('user')
-  const ids = idsOf(context)
-  const { vault, item, file, ok } = ids
+  const { vault, item, file, ok } = idsOf(context)
   const part = countIn(context.req.query('part'), 0)
   const parts = countIn(context.req.query('parts'), 1)
   if (!ok || part === null || parts === null || part >= parts || parts > MOST_FILE_PARTS) {
@@ -75,31 +40,34 @@ files.put('/files/:vault/:item/:file', async (context) => {
   if (declared === undefined || !/^\d+$/.test(declared)) {
     return context.json({ error: SAY_THE_LENGTH }, 411)
   }
-  const known = await writable(context, ids, parts)
-  if (known instanceof Response) return known
+  const parted = 'not exists (select 1 from pass_file_parts where item_id = ? and file_id = ? and'
+  const musts = [
+    holds(context, vault, 'editor'),
+    must(refusing(context, NO_SUCH_ITEM, 404), `exists (${LIVE_ITEM})`, vault, item),
+    must(refusing(context, TAKEN), `${parted} vault_id <> ?)`, item, file, vault),
+    must(refusing(context, NOT_A_FILE), `${parted} parts <> ?)`, item, file, parts),
+  ] as const
+  const early = await refused(context, musts)
+  if (early) return early
   const body = await bytesAtMost(context.req.raw, MOST_SEALED_PART)
   if (!body) return context.json({ error: TOO_BIG }, 413)
   if (!body.byteLength) return context.json({ error: NOT_A_FILE }, 400)
-  const before = known.find((one) => one.part === part)
-  const replacing = before?.user_id === user.id ? before.size : 0
-  if (!(await fits(context.env, user.id, body.byteLength, replacing))) {
+  const before = await context.env.DB.prepare(
+    'select size from pass_file_parts where item_id = ? and file_id = ? and part = ? and user_id = ?',
+  )
+    .bind(item, file, part, user.id)
+    .first<{ size: number }>()
+  if (!(await fits(context.env, user.id, body.byteLength, before?.size ?? 0))) {
     return context.json({ error: OUT_OF_SPACE }, 507)
   }
-  const claimed = await context.env.DB.prepare(
-    `insert into pass_file_parts (item_id, file_id, part, parts, vault_id, user_id, size, at)
-     select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ${NOT_YET}
-      where not exists (select 1 from pass_file_parts
-                         where item_id = ?1 and file_id = ?2 and (vault_id <> ?5 or parts <> ?4))
-        and exists (select 1 from pass_items where vault_id = ?5 and id = ?1 and deleted_at is null)
-        and ${holdsSql('?5', '?8', 'editor')}
-     on conflict(item_id, file_id, part) do update set user_id = excluded.user_id, size = excluded.size`,
-  )
-    .bind(item, file, part, parts, vault, user.id, body.byteLength, user.email)
-    .run()
-  if (!claimed.meta.changes) {
-    const after = await writable(context, ids, parts)
-    return after instanceof Response ? after : context.json({ error: NOT_A_FILE }, 409)
-  }
+  const claimed = await written(context, musts, [
+    context.env.DB.prepare(
+      `insert into pass_file_parts (item_id, file_id, part, parts, vault_id, user_id, size, at)
+       values (?, ?, ?, ?, ?, ?, ?, ${NOT_YET})
+       on conflict(item_id, file_id, part) do update set user_id = excluded.user_id, size = excluded.size`,
+    ).bind(item, file, part, parts, vault, user.id, body.byteLength),
+  ])
+  if (claimed instanceof Response) return claimed
   const object = fileObject(item, file, part)
   await context.env.NOTES.put(object, body, { httpMetadata: { contentType: 'application/octet-stream' } })
   const own = 'item_id = ?2 and file_id = ?3 and part = ?4'

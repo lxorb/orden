@@ -10,9 +10,9 @@ import {
 } from '@orden/pass/wire'
 import { Hono } from 'hono'
 import { type App, type Env, NOT_AN_OBJECT, now, objectBody } from '../../sync-server/src/api'
-import { holdsSql, vaultFor } from './access'
-import { itemOf } from './items'
+import { holds, must, refusing, written } from './must'
 import { NO_SUCH_ITEM, NO_SUCH_LINK, NOT_A_LINK, TAKEN, TOO_MANY_LINKS } from './refusals'
+import { LIVE_ITEM } from './rows'
 
 export const links = new Hono<App>()
 const USED_UP = 'max_views is not null and views >= max_views'
@@ -38,32 +38,29 @@ links.post('/links', async (context) => {
     views === undefined
   )
     return context.json({ error: NOT_A_LINK }, 400)
-  const held = await vaultFor(context, vault, 'editor')
-  if (held instanceof Response) return held
-  const target = await itemOf(context.env, vault, item)
-  if (target?.deleted !== false) return context.json({ error: NO_SUCH_ITEM }, 404)
-  const written = await context.env.DB.prepare(
-    `insert into pass_links
-       (id, user_id, vault_id, item_id, body, expires_at, max_views, views, created_at)
-     select ?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8
-      where (select count(*) from pass_links
-              where user_id = ?2 and body <> '' and expires_at > ?8 and not (${USED_UP})) < ?9
-        and exists (select 1 from pass_items
-                     where vault_id = ?3 and id = ?4 and deleted_at is null)
-        and ${holdsSql('?3', '?10', 'editor')}
-     on conflict(id) do nothing`,
+  const done = await written(
+    context,
+    [
+      holds(context, vault, 'editor'),
+      must(refusing(context, NO_SUCH_ITEM, 404), `exists (${LIVE_ITEM})`, vault, item),
+      must(refusing(context, TAKEN), 'not exists (select 1 from pass_links where id = ?)', id),
+      must(
+        refusing(context, TOO_MANY_LINKS),
+        `(select count(*) from pass_links
+           where user_id = ? and body <> '' and expires_at > ? and not (${USED_UP})) < ?`,
+        user.id,
+        at,
+        MOST_LINKS,
+      ),
+    ],
+    [
+      context.env.DB.prepare(
+        `insert into pass_links (id, user_id, vault_id, item_id, body, expires_at, max_views, views, created_at)
+         values (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+      ).bind(id, user.id, vault, item, body, expires, views, at),
+    ],
   )
-    .bind(id, user.id, vault, item, body, expires, views, at, MOST_LINKS, user.email)
-    .run()
-  if (!written.meta.changes) {
-    const taken = await context.env.DB.prepare('select 1 as one from pass_links where id = ?').bind(id).first()
-    if (taken) return context.json({ error: TAKEN }, 409)
-    const after = await vaultFor(context, vault, 'editor')
-    if (after instanceof Response) return after
-    const still = await itemOf(context.env, vault, item)
-    if (still?.deleted !== false) return context.json({ error: NO_SUCH_ITEM }, 404)
-    return context.json({ error: TOO_MANY_LINKS }, 409)
-  }
+  if (done instanceof Response) return done
   const link: LinkRow = { id, vault, item, expires, views, seen: 0, created: at }
   return context.json({ link })
 })

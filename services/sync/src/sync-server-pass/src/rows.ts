@@ -23,6 +23,8 @@ export interface VaultDb {
 }
 export const ITEM_COLUMNS =
   'vault_id as vault, id, rev, key, body, key_version as keyVersion, at, deleted_at is not null as deleted'
+export const ITEM = 'select 1 from pass_items where vault_id = ? and id = ?'
+export const LIVE_ITEM = `${ITEM} and deleted_at is null`
 export const VAULT_SELECT = `select v.id, v.rev, v.meta, v.key_version, v.deleted_at, v.owner_id,
        m.role, m.state, m.key, v.key_proof, v.handovers, m.accepted,
        (select count(*) from pass_members o where o.vault_id = v.id and o.state <> 'removed')
