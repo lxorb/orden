@@ -39,6 +39,7 @@
 @media (pointer: coarse) {
   :root {
     --row: 48px;
+    --cross: 48px;
     --button: 48px;
   }
 }
@@ -147,6 +148,9 @@ h2 {
 #chrome,
 #layers {
   pointer-events: none;
+}
+#chrome {
+  z-index: 1;
 }
 #chrome > *,
 #layers > * {
@@ -339,23 +343,23 @@ body[data-full='page'] .bar {
 .tab .name {
   flex: 1;
 }
+.tab[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--text);
+}
 .tab:hover {
   background: var(--hover);
 }
 .tab:active {
   background: var(--press);
 }
-.tab[aria-selected='true'] {
-  background: var(--surface);
-  color: var(--text);
-}
 .tab[data-active] {
   background: var(--bg);
   color: var(--text-strong);
 }
 .tab .cross {
-  width: 20px;
-  height: 20px;
+  width: var(--cross, 20px);
+  height: var(--cross, 20px);
   opacity: 0;
 }
 .tab .cross .icon {
@@ -466,7 +470,7 @@ body[data-full='page'] .bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 38px;
+  height: max(38px, var(--row));
   flex: none;
 }
 .side header .name {

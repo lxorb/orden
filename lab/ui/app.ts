@@ -7,10 +7,10 @@ import { icon } from './icons'
 import type { IconName } from './icons'
 import { closeLayer, dialog, isOpen, menu, notice, palette, showTip, useFocus } from './layers'
 import type { Item } from './layers'
-import { layout, splitAt } from './layout'
+import { layout, splitAt, STRIP } from './layout'
 import { addressOf, SAMPLES, SITES } from './places'
 import type { Place } from './places'
-import { activeTab, first, isShown, isSplit, next, PRIVATE, tabOf, tabsOf } from './state'
+import { activeTab, alone, first, isShown, isSplit, next, PRIVATE, tabOf, tabsOf } from './state'
 import type { Event as Change, PaneIndex, State, Tab } from './state'
 
 const MAC = navigator.platform.startsWith('Mac')
@@ -38,6 +38,8 @@ const newId = () => crypto.getRandomValues(new Uint32Array(2)).join('')
 const other = (pane: PaneIndex): PaneIndex => (pane === 0 ? 1 : 0)
 const hintOf = ({ key, mod, shift }: Key) =>
   [mod && (MAC ? '⌘' : 'Ctrl'), shift && (MAC ? '⇧' : 'Shift'), key.length === 1 ? key.toUpperCase() : key].filter(Boolean).join(MAC ? '' : '+')
+
+const seen = () => (innerWidth < NARROW ? alone(state) : state)
 
 function change(event: Change) {
   const before = state
@@ -330,7 +332,7 @@ function tabMark(holder: HTMLElement, tab: Tab) {
 function makeStrip(pane: PaneIndex) {
   const row = h('div', { class: 'tabs', role: 'tablist' })
   const add = iconButton('plus', 'New tab', () => {
-    change({ do: 'show', id: state.shown[pane]! })
+    change({ do: 'show', id: seen().shown[pane]! })
     addNew()
   })
   const before = pane === 0 ? iconButton('panel', 'Side bar', turnSide, { class: 'icon-button toggle' }) : null
@@ -369,8 +371,8 @@ function makeStrip(pane: PaneIndex) {
       tabMark(made.querySelector('.mark')!, tab)
       say(made.querySelector('.name')!, tab.title)
       set(made, 'data-tip', tab.title)
-      set(made, 'aria-selected', String(isShown(state, tab)))
-      set(made, 'data-active', isShown(state, tab) && state.active === pane)
+      set(made, 'aria-selected', String(isShown(seen(), tab)))
+      set(made, 'data-active', isShown(seen(), tab) && seen().active === pane)
     },
     true,
   )
@@ -475,7 +477,7 @@ const drawSheets = keyed<Tab, HTMLElement>(
     set(sheet, 'data-hidden', !at.visible)
     set(sheet, 'data-kind', tab.kind)
     set(sheet, 'data-failed', !!tab.failed)
-    set(sheet, 'data-front', isShown(state, tab))
+    set(sheet, 'data-front', isShown(seen(), tab))
     sheet.inert = state.overview
     if (tab.kind === 'note') return
     slotOf(tab.id).inert = state.overview || carried !== null || document.body.classList.contains('dragging')
@@ -498,7 +500,7 @@ const drawLabels = keyed<Tab, HTMLElement>(
     place(label, { x: at.x, y: at.y + at.height * at.scale + 4, width: at.width * at.scale, height: 28 })
     tabMark(label.querySelector('.mark')!, tab)
     say(label.querySelector('.name')!, tab.title)
-    label.title = tab.title
+    set(label, 'data-tip', tab.title)
   },
   false,
 )
@@ -633,6 +635,7 @@ function dropPlace(event: DragEvent): { pane: PaneIndex; before: PageId | null; 
     })
     return { pane, before: after?.dataset.id ?? null, rect: null }
   }
+  if (innerWidth < NARROW) return { pane: state.active, before: null, rect: null }
   const split = isSplit(state)
   const left = shape.strips[0] ?? { x: 0, width: innerWidth }
   const middle = split ? left.x + left.width : left.x + left.width / 2
@@ -670,7 +673,8 @@ document.addEventListener('dragleave', (event) => {
 let shape = layout(state, 0, innerWidth, innerHeight)
 function render() {
   const sideRoom = state.full === 'no' && innerWidth >= NARROW ? Math.round(sideAt * state.sideWidth) : 0
-  shape = layout(state, sideRoom, innerWidth, innerHeight)
+  const view = seen()
+  shape = layout(view, sideRoom, innerWidth, innerHeight)
   side.style.width = `${state.sideWidth}px`
   side.style.setProperty('--out', `${sideRoom - state.sideWidth}px`)
   set(side, 'data-out', sideRoom === 0)
@@ -681,18 +685,18 @@ function render() {
     const rect = shape.strips[pane]
     element.hidden = !rect
     if (rect) place(element, rect)
-    all.hidden = pane === 0 && isSplit(state)
+    all.hidden = pane === 0 && isSplit(view)
     all.disabled = state.tabs.length === 0
-    draw(tabsOf(state, pane))
+    draw(tabsOf(view, pane))
   }
   set(strips[0].element, 'data-side', sideRoom > 0)
   splitter.hidden = !shape.splitter
   if (shape.splitter) place(splitter, shape.splitter)
-  drawSheets(state.tabs)
+  drawSheets(view.tabs)
   drawLabels(state.overview ? state.tabs : [])
   overviewGround.hidden = !state.overview
   noTabs.hidden = state.tabs.length > 0
-  place(noTabs, { x: sideRoom, y: 38, width: innerWidth - sideRoom, height: innerHeight - 38 })
+  place(noTabs, { x: sideRoom, y: STRIP, width: innerWidth - sideRoom, height: innerHeight - STRIP })
   if (finding) {
     const rect = slotOf(finding.id).getBoundingClientRect()
     findBar.style.right = `${innerWidth - rect.right + 12}px`

@@ -19,7 +19,7 @@ export interface Layout {
   sheets: Map<string, Sheet>
 }
 
-export const STRIP = 38
+export const STRIP = matchMedia('(pointer: coarse)').matches ? 52 : 38
 export const INSET = 6
 const LABEL = 34
 const GAP = 24
