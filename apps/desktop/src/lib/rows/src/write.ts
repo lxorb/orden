@@ -3,28 +3,21 @@ import {
   type DurationValue,
   type LinkValue,
   type Row,
-  type TaskChange,
   type Value,
   held,
-  lineOfTask,
   listAsWritten,
   noteValues,
-  tick,
-  todayOf,
 } from '@orden/bases'
 import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { type Property, keyCalled, readProperties } from '@orden/markdown/properties'
 import { type ListItem, listItems, listLines, writeList, writeProperty } from '@orden/markdown/property-edits'
-import { writeTask } from '@orden/markdown/task-edits'
-import { readTask } from '@orden/markdown/task-line'
 
 export interface RowChange {
-  note?: Record<string, Value | null>
-  task?: TaskChange
+  note: Record<string, Value | null>
 }
 export function changed(text: string, row: Row, change: RowChange): string | null {
   let after = text
-  for (const [key, value] of Object.entries(change.note ?? {})) {
+  for (const [key, value] of Object.entries(change.note)) {
     const was = held(row.note, key)
     const edit =
       Array.isArray(value) || (value === null && Array.isArray(was))
@@ -33,37 +26,7 @@ export function changed(text: string, row: Row, change: RowChange): string | nul
     if (edit === undefined) return null
     if (edit) after = appliedEdits(after, [edit])
   }
-  if (change.task && Object.keys(change.task).length) {
-    if (!row.anchor) return null
-    const at = lineOfTask(after, row.anchor)
-    if (at === null) return null
-    const { done, ...rest } = change.task
-    const line = after.slice(at.from, at.to)
-    if (rest.tags) rest.tags = carried(readTask(line)?.tags ?? [], row.task?.tags ?? [], rest.tags)
-    const edits = writeTask(line, rest).map((edit) => ({
-      from: edit.from + at.from,
-      to: edit.to + at.from,
-      insert: edit.insert,
-    }))
-    after = appliedEdits(after, edits)
-    if (done != null) after = ticked(after, at.from, done)
-  }
   return after
-}
-function ticked(text: string, from: number, done: boolean): string {
-  const end = text.indexOf('\n', from)
-  const line = text.slice(from, end === -1 ? text.length : end).replace(/\r$/, '')
-  const fields = readTask(line)
-  if (!fields || fields.done === done) return text
-  const today = todayOf()
-  if (done && fields.cancelled) {
-    const edits = writeTask(line, { done: true, cancelledOn: null })
-    return appliedEdits(
-      text,
-      edits.map((edit) => ({ ...edit, from: edit.from + from, to: edit.to + from })),
-    )
-  }
-  return appliedEdits(text, tick(text, text.slice(0, from).split('\n').length - 1, today))
 }
 function asList(
   text: string,

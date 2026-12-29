@@ -12,7 +12,7 @@ function inZone(zone: string, run: () => void): void {
     else process.env.TZ = was
   }
 }
-const row = { kind: 'note' } as unknown as Row
+const row = {} as Row
 function barFor(written: string) {
   const value: Value = noteValues(`due: ${written}`).due ?? null
   const bar = barOf(row, { start: 'due' }, () => value)
@@ -44,7 +44,7 @@ describe('a bar for a date written with its offset', () => {
     })
   })
 })
-const noteRow = { kind: 'note', note: {} } as unknown as Row
+const noteRow = { note: {} } as unknown as Row
 const PLAIN = { fromTime: '', toTime: '', fromShift: 0, toShift: 0 }
 const single = (field: string): Bar => ({
   row: noteRow,

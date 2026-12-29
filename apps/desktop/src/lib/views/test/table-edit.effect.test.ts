@@ -1,7 +1,5 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { rowsOf } from '@orden/bases/rows'
-import { scanRows } from '@orden/bases/scan'
-import { scanNote } from '@orden/scan/note'
+import { noteRowOf } from '@orden/scan/rows'
 import type { Row } from '@orden/bases'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -60,15 +58,8 @@ function rowsAre(next: readonly Row[]) {
   for (const told of hear) told()
   flushSync()
 }
-function rowsIn(path: string, text: string, kind: Row['kind']): Row[] {
-  const read = { ...scanNote(path, text), ...scanRows(text), stamp: null }
-  return rowsOf({ root: '/space', name: 'Notes' }, read).filter((row) => row.kind === kind)
-}
-const priced = (path: string, price: number) => {
-  const [row] = rowsIn(path, `---\nprice: ${price}\n---\n`, 'note')
-  if (!row) throw new Error('no row')
-  return row
-}
+const rowIn = (path: string, text: string) => noteRowOf({ root: '/space', name: 'Notes' }, path, text)
+const priced = (path: string, price: number) => rowIn(path, `---\nprice: ${price}\n---\n`)
 const written = () => write.mock.calls.map(([row, change]) => ({ path: row.path, change }))
 const cells = () => [...target.querySelectorAll<HTMLElement>('.cell')]
 const words = () => cells().map((one) => one.textContent.trim())
@@ -157,8 +148,8 @@ test.each([
   ['timeline', '.name'],
   ['timeline', '.span'],
 ])('of a thousand notes %s draws those near the view and no other (%s)', async (type, one) => {
-  const note = (at: number) => rowsIn(`/space/Note ${String(at)}.md`, '---\ndue: 2026-10-05\n---\n', 'note')
-  const many = Array.from({ length: 1000 }, (_, at) => note(at)).flat()
+  const note = (at: number) => rowIn(`/space/Note ${String(at)}.md`, '---\ndue: 2026-10-05\n---\n')
+  const many = Array.from({ length: 1000 }, (_, at) => note(at))
   await shown(`views:\n  - type: ${type}\n    order: [note.due]\n    orden:\n      date: note.due\n`, many)
   const drawn = target.querySelectorAll(one).length
   expect(drawn).toBeGreaterThan(5)

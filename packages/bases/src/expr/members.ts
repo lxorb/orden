@@ -1,13 +1,10 @@
-import { dayOf, deadlineOf, hasStarted, startOf } from '@orden/markdown/task-dates'
-import { writeRemind } from '@orden/markdown/task-line'
 import { dateAt, onClock, wallOf } from '../dates'
 import { held } from '../plain'
-import type { DateValue, DurationValue, Row, TaskRow } from '../types'
+import type { DateValue, DurationValue, Row } from '../types'
 import { fieldOf, isDate, isDuration, isLink, isObject, linkTo, Ref, type Scope, type Val } from './runtime'
 
 const DAY = 86_400_000
 type Fields<T> = Record<string, (one: T, scope: Scope, row: Row) => Val>
-const dateValue = (iso: string | undefined): DateValue | null => (iso ? { kind: 'date', iso } : null)
 
 const FILE: Fields<Row> = {
   ...Object.fromEntries(
@@ -26,45 +23,6 @@ const FILE: Fields<Row> = {
   file: (row) => new Ref('file', row),
   shared: ({ file }) => file.shared ?? false,
 }
-const TASK: Fields<TaskRow> = {
-  ...Object.fromEntries(
-    (
-      [
-        ...(['text', 'status', 'done', 'cancelled', 'priority', 'indent'] as const),
-        ...(['time', 'zone', 'recurrence', 'assignee', 'id', 'parent'] as const),
-      ] as const
-    ).map((name) => [name, (task: TaskRow) => task[name] ?? null]),
-  ),
-  ...Object.fromEntries(
-    (['due', 'scheduled', 'created', 'completed', 'cancelledOn'] as const).map((name) => [
-      name,
-      (task: TaskRow) => dateValue(task[name]),
-    ]),
-  ),
-  open: (task) => !task.done && !task.cancelled,
-  start: (task) => dateValue(startOf(task, task.dueReads)),
-  deadline: (task) => dateValue(deadlineOf(task, task.dueReads)),
-  date: (task) => dateValue(dayOf(task, task.dueReads)),
-  at: (task) => {
-    const day = dateValue(dayOf(task, task.dueReads))
-    return day && task.time ? { ...day, time: `${task.time}:00` } : day
-  },
-  started: (task, { context }) => hasStarted(task, context.today, task.dueReads),
-  duration: (task) =>
-    task.duration === undefined ? null : { kind: 'duration', ms: task.duration * 60_000, months: 0 },
-  remind: (task) => task.remind.map((one) => writeRemind([one])),
-  recurring: (task) => task.recurrence !== undefined,
-  tags: (task) => [...task.tags],
-  mine: ({ assignee }, { context: { me } }) =>
-    assignee !== undefined && me !== undefined && personKey(assignee) === personKey(me),
-  dependsOn: (task) => [...task.dependsOn],
-  section: (task) => task.section.at(-1) ?? null,
-  headings: (task) => [...task.section],
-  subtask: (task) => task.parent !== undefined,
-  line: (_, __, row) => row.anchor?.line ?? null,
-  note: (_, __, row) => new Ref('note', row),
-}
-const personKey = (name: string) => name.trim().normalize('NFC').toLowerCase()
 
 const clockPart = ({ time = '' }: DateValue, at: number) => Number.parseFloat(time.split(':')[at] ?? '') || 0
 const DATE: Record<string, (date: DateValue) => number> = {
@@ -92,9 +50,7 @@ const DURATION: Record<string, (span: DurationValue) => number> = {
 function refField({ of, row }: Ref, name: string, scope: Scope): Val {
   if (of === 'file') return held(FILE, name)?.(row, scope, row) ?? null
   if (of === 'this' && (name === 'file' || name === 'note')) return new Ref(name, row)
-  if (of !== 'task') return fieldOf(row.note, name)
-  const field = held(TASK, name)
-  return row.task ? (field ? field(row.task, scope, row) : fieldOf(row.task.fields, name)) : null
+  return fieldOf(row.note, name)
 }
 export function member(object: Val, name: string, scope: Scope): Val {
   if (object instanceof Ref) return refField(object, name, scope)

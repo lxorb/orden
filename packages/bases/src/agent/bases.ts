@@ -57,7 +57,7 @@ function required(filter: Filter | undefined): Node[] {
 }
 const named = (node: Node, name: string): boolean => node.type === 'name' && node.name === name
 function noteKey(node: Node): string | null {
-  if (node.type === 'name') return ['file', 'task', 'this', 'note', 'formula'].includes(node.name) ? null : node.name
+  if (node.type === 'name') return ['file', 'this', 'note', 'formula'].includes(node.name) ? null : node.name
   if (node.type === 'member') return named(node.object, 'note') ? node.name : null
   const key = node.type === 'index' && named(node.object, 'note') ? said(node.index) : null
   return typeof key === 'string' ? key : null

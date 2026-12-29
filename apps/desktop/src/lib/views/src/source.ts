@@ -7,7 +7,7 @@ import { noteText, replaceInNotes, workspace } from '../../workspace/src/api'
 import type { Shown, Source } from './live.svelte'
 
 export function rowAt(path: Into): Row | undefined {
-  return typeof path === 'string' ? rows.at(path).find((one) => one.kind === 'note') : undefined
+  return typeof path === 'string' ? rows.at(path) : undefined
 }
 async function rewritten(path: string, after: (now: string) => string | null): Promise<boolean> {
   let same = false

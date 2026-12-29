@@ -201,12 +201,12 @@ describe('the rows of every space', () => {
   test('are those of the notes their index shows, told note by note, and made again for none other', async () => {
     const [kept, was] = [note('Kept.md', 'open'), note('Plan.md', 'open')]
     const { store, heard, shows } = await opened({ [WORK]: [kept, was, note('Gone.md', 'open')] })
-    const [same] = store.at(`${WORK}/Kept.md`)
+    const same = store.at(`${WORK}/Kept.md`)
     let settled = 0
     store.settled(() => settled++)
     shows(WORK, [kept, note('Plan.md', 'done'), note('New.md', 'open'), { ...kept, path: 'Board.canvas' }])
     expect(said(store.of(WORK))).toEqual(['Work:Kept.md:open', 'Work:Plan.md:done', 'Work:New.md:open'])
-    expect(store.at(`${WORK}/Kept.md`)[0]).toBe(same)
+    expect(store.at(`${WORK}/Kept.md`)).toBe(same)
     expect(heard.map((one) => [one.path, said(one.removed), said(one.added)])).toEqual([
       ['Gone.md', ['Work:Gone.md:open'], []],
       ['Plan.md', ['Work:Plan.md:open'], ['Work:Plan.md:done']],
@@ -222,7 +222,7 @@ describe('the rows of every space', () => {
     store.moving(WORK, '/spaces/Job', {}, true)
     shows('/spaces/Job', [...notes])
     expect(heard.map((one) => one.path)).toEqual([null, null])
-    expect(said(store.at('/spaces/Job/Plan.md'))).toEqual(['Job:Plan.md:open'])
+    expect(said([store.at('/spaces/Job/Plan.md')!])).toEqual(['Job:Plan.md:open'])
     expect([store.of(WORK), store.of('/spaces/Job')[0]?.root]).toEqual([[], '/spaces/Job'])
     store.spacesAre([])
     expect([store.of('/spaces/Job'), heard.at(-1)?.path, heard.at(-1)?.removed.length]).toEqual([[], null, 1])
@@ -231,7 +231,7 @@ describe('the rows of every space', () => {
     const { store, meta } = await opened({ [WORK]: [note('A.md', 'open'), note('B.md', 'open')] })
     meta['A.md'] = { icon: 'rocket' }
     store.described(`${WORK}/A.md`)
-    expect(store.at(`${WORK}/A.md`)[0]?.note).toEqual({ status: 'open', icon: 'rocket' })
+    expect(store.at(`${WORK}/A.md`)?.note).toEqual({ status: 'open', icon: 'rocket' })
     expect(said(store.openOf(WORK, (path) => path.endsWith('/A.md')))).toEqual(['Work:B.md:open'])
   })
 })

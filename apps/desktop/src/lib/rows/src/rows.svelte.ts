@@ -27,7 +27,7 @@ export const rows = {
   of: (root: string): readonly Row[] => store.of(root),
   shown: (root: string): readonly Row[] =>
     protection.any ? store.openOf(root, (path) => protection.locked(path)) : store.of(root),
-  at: (path: string): readonly Row[] => store.at(path),
+  at: (path: string): Row | undefined => store.at(path),
   watchOwn: (listener: (change: OwnChange) => void): void => store.watchOwn(listener),
   settled: (listener: () => void): (() => void) => store.settled(listener),
   get ready(): boolean {

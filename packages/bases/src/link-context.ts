@@ -31,7 +31,6 @@ function reached(look: Lookups, target: string, from: Row): Row | undefined {
 function lookups(rows: readonly Row[]): Lookups {
   const look: Lookups = { notes: new Map(), byPath: new Map(), linking: new Map() }
   for (const row of rows) {
-    if (row.kind !== 'note') continue
     look.byPath.set(keyOf(row.root, row.path), row)
     gathered(look.notes, row.root, { row, path: row.path, aliases: aliasesOf(row) })
   }

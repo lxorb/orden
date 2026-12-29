@@ -7,7 +7,6 @@ import { csvText, csvValue } from './csv'
 import { noteRow } from './fixtures/rows'
 import { idNumber, idRepairs, idText, nextId } from './ids'
 import { fillTemplate, repeatDue, withoutTemplateKeys } from './templates'
-import type { Row } from './types'
 
 const day = (iso: string) => new Date(`${iso}T09:00:00`).getTime()
 describe('unique ids', () => {
@@ -191,11 +190,9 @@ orden:
       notify: [],
     })
   })
-  test('a switched-off one never fires; a task row never fires', () => {
+  test('a switched-off one never fires', () => {
     const low = noteRow('Bugs/Crash.md', 'status: Done\npriority: low')
     expect(fired(automations, low, done, filling)).toBeNull()
-    const task = { ...done, kind: 'task' } as Row
-    expect(fired(automations, was, task, filling)).toBeNull()
   })
   test('written back with every key it did not know kept', () => {
     const next = withAutomations(base, automations.slice(0, 1))

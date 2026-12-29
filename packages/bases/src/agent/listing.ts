@@ -5,7 +5,6 @@ import { mapped, type Plain } from '../plain'
 import type { Answer, Base, Context, Row, Value } from '../types'
 import { viewNamed } from './bases'
 import { AgentError } from './error'
-import { taskOut } from './tasks'
 
 function answered(base: Base, view: string | undefined, rows: readonly Row[], context: Context): Answer {
   try {
@@ -41,7 +40,6 @@ export function queryBase(
   const { groups, total, summaries } = answered(base, view, rows, context)
   let left = Math.min(Math.max(1, Math.floor(limit)), 1000)
   const rowOut = (row: Row): Plain => {
-    if (row.kind === 'task') return taskOut(row)
     const values = columns.length
       ? Object.fromEntries(columns.map((column) => [column, cellValue(base, column, row, context)]))
       : row.note

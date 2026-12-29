@@ -42,8 +42,8 @@ describe('a board grouped by numeric options', () => {
   test('an option that gets a new name stays a number in the notes that hold one, and is held once in a list', () => {
     const rows = ['priority: 1', "priority: '1'", 'priority: [1, 2, 4]'].map((front, at) => noteRow(`${at}.md`, front))
     const renamed = (to: string) => replacedInBase(base, rows, {} as never, 'note.priority', '1', to)
-    expect(renamed('4').map((one) => one.change.note?.priority)).toEqual([4, '4', [4, 2]])
-    expect(renamed('low').map((one) => one.change.note?.priority)).toEqual(['low', 'low', ['low', 2, 4]])
+    expect(renamed('4').map((one) => one.change.note.priority)).toEqual([4, '4', [4, 2]])
+    expect(renamed('low').map((one) => one.change.note.priority)).toEqual(['low', 'low', ['low', 2, 4]])
   })
   test('words that only look like a number stay words where the notes hold words', () => {
     const row = noteRow('a.md', 'priority: low')

@@ -69,7 +69,6 @@ export function fired(
   after: Row,
   filling: Omit<Filling, 'title'>,
 ): Effect | null {
-  if (after.kind !== 'note') return null
   const own = { ...filling, title: after.file.basename }
   const fill = (words: string) => fillTemplate(words, own)
   let effect: Effect | null = null
@@ -87,6 +86,5 @@ export function rowsInBase(base: Base, rows: readonly Row[], context: Context): 
   return { rows: value, partial }
 }
 export function inBase(base: Base, row: Row, context: Context): boolean {
-  if (row.kind !== 'note') return false
   return underGuard(base.guarded, () => compileFilters(base.filters)(scopeFor(row, context, base.formulas)))
 }

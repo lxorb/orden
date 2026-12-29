@@ -1,30 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { lineOfTask, type Row, type Value } from '@orden/bases'
-import { readTask } from '@orden/markdown/task-line'
-import { rowsOf } from '@orden/bases/rows'
-import { scanNote } from '@orden/scan/note'
-import { scanRows } from '@orden/bases/scan'
+import { describe, expect, test } from 'vitest'
+import type { Row, Value } from '@orden/bases'
+import { noteRowOf } from '@orden/scan/rows'
 import { changed } from './write'
 
-const rowsFor = (text: string): Row[] =>
-  rowsOf({ root: '/space', name: 'Space' }, { ...scanNote('Plan.md', text), ...scanRows(text), stamp: null })
-const noteRow = (text: string) => {
-  const [found] = rowsFor(text)
-  if (!found) throw new Error('no note row')
-  return found
-}
-const taskRow = (text: string, words: string) => {
-  const found = rowsFor(text).find((row) => row.task?.text === words)
-  if (!found) throw new Error(`no task ${words}`)
-  return found
-}
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(new Date(2026, 9, 7, 10, 0))
-})
-afterEach(() => {
-  vi.useRealTimers()
-})
+const noteRow = (text: string) => noteRowOf({ root: '/space', name: 'Space' }, 'Plan.md', text)
 describe('a property written from a view', () => {
   const note = noteRow('---\nstatus: open\n---\n# Plan\n')
   test('sets, adds and takes away keys in the front matter', () => {
@@ -115,44 +94,5 @@ describe('a property written from a view', () => {
   })
   test('opens a block in a note that has none', () => {
     expect(changed('# Plan\n', note, { note: { priority: 2 } })).toBe('---\npriority: 2\n---\n# Plan\n')
-  })
-})
-describe('a task field written from a view', () => {
-  const text = '# Plan\n- [ ] Call the bank 📅 2026-10-06\n- [ ] Water the plants\n'
-  test('changes only the characters of its own line', () => {
-    const row = taskRow(text, 'Call the bank')
-    const after = changed(text, row, { task: { due: '2026-10-08' } })
-    expect(after).toBe('# Plan\n- [ ] Call the bank 📅 2026-10-08\n- [ ] Water the plants\n')
-  })
-  test('finds its line again where lines above it moved, by its words', () => {
-    const row = taskRow(text, 'Water the plants')
-    const moved = `Two new lines\nabove it\n${text}`
-    const after = changed(moved, row, { task: { priority: 1 } }) ?? ''
-    expect(readTask(after.split('\n')[4] ?? '')?.priority).toBe(1)
-    expect(lineOfTask(moved, row.anchor ?? { line: 0, hash: '' })?.from).toBe(moved.indexOf('- [ ] Water'))
-  })
-  test('writes nothing for a task that is no longer there', () => {
-    const row = taskRow(text, 'Call the bank')
-    expect(changed('# Plan\n- [ ] Something else\n', row, { task: { done: true } })).toBeNull()
-  })
-  test('ticks the way the engine ticks: no done date in its words, and a recurring task comes back above', () => {
-    const plants = '- [ ] Water the plants 🔁 every 3 days 📅 2026-10-06\n'
-    expect(changed(plants, taskRow(plants, 'Water the plants'), { task: { done: true } })).toBe(
-      '- [ ] Water the plants 🔁 every 3 days 📅 2026-10-09\n' +
-        '- [x] Water the plants 🔁 every 3 days 📅 2026-10-06\n',
-    )
-  })
-  test('opens a done task again, its done date taken off', () => {
-    const done = '- [x] Go ✅ 2026-10-01\n'
-    expect(changed(done, taskRow(done, 'Go'), { task: { done: false } })).toBe('- [ ] Go\n')
-  })
-  test('a field and the tick in one change', () => {
-    const go = '- [ ] Go\n'
-    expect(changed(go, taskRow(go, 'Go'), { task: { done: true, priority: 1 } })).toBe('- [x] Go 🔺\n')
-  })
-  test('keeps the line break a Windows file wrote', () => {
-    const crlf = text.replace(/\n/g, '\r\n')
-    const row = taskRow(text, 'Call the bank')
-    expect(changed(crlf, row, { task: { scheduled: '2026-10-05' } })?.split('\r\n')).toHaveLength(4)
   })
 })

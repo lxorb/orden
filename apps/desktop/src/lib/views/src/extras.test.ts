@@ -68,7 +68,7 @@ describe('a base at work on a change', () => {
     const first = noteRow('Bugs/A.md', 'id: BUG-2', { ctime: day('2026-03-01') })
     const second = noteRow('Bugs/B.md', 'id: BUG-2', { ctime: day('2026-03-02') })
     const out = plan([], [second], [older, first, second])
-    expect(out.writes.map((one) => [one.row.path, one.change.note?.id])).toEqual([['Bugs/B.md', 'BUG-3']])
+    expect(out.writes.map((one) => [one.row.path, one.change.note.id])).toEqual([['Bugs/B.md', 'BUG-3']])
   })
   test('a note moved into the base is added to it: it gets an id and fires added', () => {
     const was = noteRow('Inbox/Crash.md', '', { ctime: day('2026-02-01') })

@@ -3,7 +3,6 @@
   "layer": "content",
   "dependsOn": [
     "contracts",
-    "accounts",
     "bases",
     "editor",
     "files-out",
@@ -13,7 +12,6 @@
     "protect",
     "scan",
     "sharing",
-    "tasks-model",
     "ui-controls",
     "ui-kit",
     "rows",
@@ -30,7 +28,6 @@
     "tree",
     "workspace",
     "notify",
-    "undo-toast",
     "gates",
     "week",
     "parting"

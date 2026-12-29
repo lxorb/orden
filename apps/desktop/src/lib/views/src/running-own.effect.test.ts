@@ -5,7 +5,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { tick } from 'svelte'
 import { stillWriting, written } from '../../parting/src/api'
 import type { OwnChange } from '../../rows/src/api'
-import { noteRowsOf } from '@orden/scan/rows'
+import { noteRowOf } from '@orden/scan/rows'
 
 const ROOT = '/s/Shared'
 const SPACE = { id: 'shared', name: 'Shared', root: ROOT }
@@ -18,7 +18,7 @@ const { files, notes, moved, told, disk } = vi.hoisted(() => ({
 }))
 const rowsIn = (path: string): Row[] => {
   const text = notes.get(path)
-  return text === undefined ? [] : noteRowsOf(SPACE, path, text)
+  return text === undefined ? [] : [noteRowOf(SPACE, path, text)]
 }
 vi.mock('../../workspace/src/api', () => ({
   writeUnasked: async (_ws: unknown, changes: { path: string; make: Make }[], { cause }: { cause: Cause }) => {

@@ -1,4 +1,4 @@
-import type { Base, Context } from '@orden/bases'
+import type { Base } from '@orden/bases'
 import { clockOf, queryBase as queried, readBase } from '@orden/bases/agent'
 import { linkContext } from '@orden/bases/links'
 import { said, type Said } from '../../automation/src/api'
@@ -13,10 +13,6 @@ export async function rowsStore() {
   const { rows } = await import('../../rows/src/api')
   await rows.readSoon()
   return rows
-}
-export async function contextOf(): Promise<Context> {
-  const { account } = await import('../../accounts/src/api')
-  return { ...clockOf(new Date()), ...(account.name ? { me: account.name } : {}) }
 }
 export function sourceOf(places: readonly Place[]): string | null {
   const shared = places.filter((place) => reachedByOthersIn(place.space.root))
@@ -66,7 +62,7 @@ export async function queryBaseAt(
   const rows = await rowsStore()
   const seenRows = rows.of(place.space.root).filter((row) => seen(insideSpace(place.space.root, row.path)))
   const answer = queried(base, said(args, 'view') ?? undefined, seenRows, {
-    ...(await contextOf()),
+    ...clockOf(new Date()),
     ...linkContext(seenRows),
   })
   return { answer, source: sourceOf([place]) }

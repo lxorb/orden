@@ -2,10 +2,10 @@ import type { Row } from '@orden/bases'
 import type { Cause } from '@orden/contracts'
 import type { ScannedNote } from '@orden/scan/note'
 import { insideSpace, isMarkdownPath, pathKey, samePath, within, quietly } from '../../platform/src/api'
-import { rowsOf, type SpaceAt } from '@orden/bases/rows'
-import { noteRowsOf, readOf } from '@orden/scan/rows'
+import { rowOf, type SpaceAt } from '@orden/bases/rows'
+import { noteRowOf, readOf } from '@orden/scan/rows'
 
-export { noteRowsOf }
+export { noteRowOf }
 export interface RowsChange {
   root: string
   path: string | null
@@ -28,7 +28,7 @@ const CHUNK = 250
 interface Made {
   key: string
   note: ScannedNote
-  rows: Row[]
+  row: Row
 }
 interface Held extends SpaceAt {
   files: Map<string, Made>
@@ -49,11 +49,10 @@ export class RowsStore {
   openOf(root: string, locked: (path: string) => boolean): readonly Row[] {
     return this.of(root).filter((row) => !locked(insideSpace(row.root, row.path)))
   }
-  at(path: string): readonly Row[] {
+  at(path: string): Row | undefined {
     const held = this.holding(path)
-    if (!held) return []
-    const relative = within(held.root, path, held.root)
-    return relative === null ? [] : (held.files.get(pathKey(relative, held.root))?.rows ?? [])
+    const relative = held && within(held.root, path, held.root)
+    return relative === null ? undefined : held?.files.get(pathKey(relative, held.root))?.row
   }
   get ready(): boolean {
     return [...this.spaces.values()].every((one) => one.known)
@@ -111,9 +110,9 @@ export class RowsStore {
   ) {
     const held = this.spaces.get(pathKey(root))
     if (!held || (was === undefined && !held.known)) return
-    const known = was ? this.rowsIn(held, was) : (held.files.get(pathKey(note.path, held.root))?.rows ?? [])
-    const change = { root: held.root, path: note.path, removed: was === null ? [] : known, from, cause }
-    this.own?.({ ...change, added: this.rowsIn(held, note, from) })
+    const known = was ? this.rowIn(held, was) : held.files.get(pathKey(note.path, held.root))?.row
+    const change = { root: held.root, path: note.path, removed: was === null || !known ? [] : [known], from, cause }
+    this.own?.({ ...change, added: [this.rowIn(held, note, from)] })
   }
   moving(from: string, to: string, own: Pick<OwnChange, 'cause'> | null, folder: boolean): boolean {
     const space = this.spaces.get(pathKey(from))
@@ -127,14 +126,18 @@ export class RowsStore {
     const into = now && within(now.root, to, now.root)
     if (!was || !now || at === null || into === null) return false
     const under = folder ? [...was.files.values()] : [was.files.get(pathKey(at, was.root)) ?? []].flat()
-    const moved = under.flatMap(({ note, rows }) => {
+    const moved = under.flatMap(({ note, row }) => {
       const rest = within(at, note.path, was.root)
       const path = rest ? `${into}/${rest}` : into
-      return rest === null || !path || !isMarkdownPath(path) ? [] : [{ note, rows, path }]
+      return rest === null || !path || !isMarkdownPath(path) ? [] : [{ note, row, path }]
     })
     if (own)
-      for (const { note, rows, path } of moved)
-        this.changedHere(now.root, { ...note, path }, undefined, own.cause, { root: was.root, path: note.path, rows })
+      for (const { note, row, path } of moved)
+        this.changedHere(now.root, { ...note, path }, undefined, own.cause, {
+          root: was.root,
+          path: note.path,
+          rows: [row],
+        })
     return moved.length > 0
   }
   described(path: string) {
@@ -142,10 +145,10 @@ export class RowsStore {
     const key = held && pathKey(within(held.root, path, held.root) ?? '', held.root)
     const made = key === null ? undefined : held?.files.get(key)
     if (!held || !made) return
-    const removed = made.rows
-    made.rows = this.rowsIn(held, made.note)
+    const removed = [made.row]
+    made.row = this.rowIn(held, made.note)
     held.flat = null
-    this.tell({ root: held.root, path: made.note.path, removed, added: made.rows })
+    this.tell({ root: held.root, path: made.note.path, removed, added: [made.row] })
   }
   private take(held: Held, notes: readonly ScannedNote[]): RowsChange[] {
     const { root, files: before } = held
@@ -159,21 +162,21 @@ export class RowsStore {
       const key = known?.key ?? pathKey(note.path, root)
       const was = known ?? before.get(key)
       before.delete(key)
-      const made = known ?? { key, note, rows: this.rowsIn(held, note) }
+      const made = known ?? { key, note, row: this.rowIn(held, note) }
       held.files.set(key, made)
       if (known) continue
-      added.push({ root, path: note.path, removed: was?.rows ?? [], added: made.rows })
+      added.push({ root, path: note.path, removed: was ? [was.row] : [], added: [made.row] })
     }
-    const gone = Array.from(before.values(), ({ note, rows }) => ({ root, path: note.path, removed: rows, added: [] }))
+    const gone = Array.from(before.values(), ({ note, row }) => ({ root, path: note.path, removed: [row], added: [] }))
     return [...gone, ...added]
   }
   private flat(held: Held): Row[] {
-    held.flat ??= Array.from(held.files.values(), (one) => one.rows).flat()
+    held.flat ??= Array.from(held.files.values(), (one) => one.row)
     return held.flat
   }
-  private rowsIn(held: Held, note: ScannedNote, from?: OwnChange['from']): Row[] {
+  private rowIn(held: Held, note: ScannedNote, from?: OwnChange['from']): Row {
     const kept = this.host.meta?.(held.root, note.path) ?? (from && this.host.meta?.(from.root, from.path))
-    return rowsOf(held, { ...readOf(note), tasks: [], meta: kept ?? null })
+    return rowOf(held, { ...readOf(note), meta: kept ?? null })
   }
   private holding(path: string): Held | null {
     for (const held of this.spaces.values()) {
@@ -203,7 +206,7 @@ export class RowsStore {
     held.files = new Map(
       Array.from(held.files.values(), ({ note }) => {
         const key = pathKey(note.path, root)
-        return [key, { key, note, rows: this.rowsIn(held, note) }]
+        return [key, { key, note, row: this.rowIn(held, note) }]
       }),
     )
     held.flat = null

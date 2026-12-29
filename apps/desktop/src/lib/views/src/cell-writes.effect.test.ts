@@ -1,19 +1,12 @@
 import { cellValue, readBase, type Row } from '@orden/bases'
-import { rowsOf } from '@orden/bases/rows'
-import { scanRows } from '@orden/bases/scan'
-import { scanNote } from '@orden/scan/note'
+import { noteRowOf } from '@orden/scan/rows'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test } from 'vitest'
 import type { RowChange } from '../../rows/src/api'
 import Cell from './Cell.svelte'
 
 const TABLE = 'views:\n  - type: table\n'
-function rowOf(path: string, text: string): Row {
-  const rows = rowsOf({ root: '/space', name: 'Notes' }, { ...scanNote(path, text), ...scanRows(text), stamp: null })
-  const found = rows.find((row) => row.kind === 'note')
-  if (!found) throw new Error(`no row in ${text}`)
-  return found
-}
+const rowOf = (path: string, text: string): Row => noteRowOf({ root: '/space', name: 'Notes' }, path, text)
 const unmounts: (() => void)[] = []
 afterEach(() => {
   for (const done of unmounts.splice(0)) done()
@@ -28,7 +21,7 @@ function shown(
   document.body.append(target)
   const writes: RowChange[] = []
   const read = readBase(base)
-  const context = { today: '2026-11-15', now: '2026-11-15T10:00:00', me: 'Emil' }
+  const context = { today: '2026-11-15', now: '2026-11-15T10:00:00' }
   const kit = {
     live: {
       base: read,

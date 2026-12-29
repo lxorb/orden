@@ -75,7 +75,7 @@ const made = (path: string) => ({
   root: '/s/Shared',
   path,
   removed: [],
-  added: [{ kind: 'note', root: '/s/Shared', path, note: {} }] as never,
+  added: [{ root: '/s/Shared', path, note: {} }] as never,
 })
 const settle = () => new Promise((done) => setTimeout(done, 150))
 describe("a base's automations, while two windows hold the base", () => {

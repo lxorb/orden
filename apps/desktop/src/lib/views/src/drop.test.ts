@@ -2,7 +2,7 @@ import type { Row } from '@orden/bases'
 import { describe, expect, test } from 'vitest'
 import { dropInto, inOne } from './drop'
 
-const row = (note: Row['note']) => ({ kind: 'note', note }) as unknown as Row
+const row = (note: Row['note']) => ({ note }) as unknown as Row
 describe('a card dropped on a board grouped by one of its properties', () => {
   test('takes the column it lands in', () => {
     expect(dropInto('note.stage', 'Done', row({ stage: 'New' }))).toEqual({ note: { stage: 'Done' } })

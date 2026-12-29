@@ -75,7 +75,6 @@ const FILE: Methods<Row> = {
     return folder === '' || file.folder === folder || file.folder.startsWith(`${folder}/`)
   },
 }
-const TASK: Methods<Row> = { hasTag: ({ task }, args) => hasTag(task?.tags ?? [], args) }
 const STRING: Methods<string> = {
   contains: (on, args) => on.includes(words(args)),
   containsAll: (on, args) =>
@@ -216,7 +215,7 @@ export function callMethod(on: Val, name: string, args: Args, scope: Scope): Val
     if (on instanceof RegExp) return from(PATTERN, on)
     if (on instanceof Ref) {
       if (on.of === 'note') return from(OBJECT, on.row.note)
-      return from(on.of === 'task' ? TASK : FILE, on.row)
+      return from(FILE, on.row)
     }
     if (typeof on === 'string') return inText(on)
     if (typeof on === 'number') return from(NUMBER, on)

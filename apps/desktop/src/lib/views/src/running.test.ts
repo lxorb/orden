@@ -67,7 +67,6 @@ vi.mock('../../rows/src/rows.svelte', () => ({
     ready: true,
     of: () => [
       {
-        kind: 'note',
         path: 'Templates/Daily.md',
         file: { basename: 'Daily' },
         note: { repeat: 'daily', folder: 'Before' },
@@ -101,7 +100,7 @@ vi.mock('../../protect/src/api', () => ({
 vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 const { basesAre, heardChange, repeatTemplates } = await import('./running')
 const heard = (root: string, path: string) =>
-  heardChange({ root, path, removed: [], added: [{ kind: 'note', root, path, note: {} }] as never })
+  heardChange({ root, path, removed: [], added: [{ root, path, note: {} }] as never })
 const { inFlight: moving } = await import('../../file-ops/src/api')
 const TEMPLATE = '/s/Shared/Templates/Daily.md'
 const names = (folder: string) => written.set(TEMPLATE, `---\nrepeat: daily\nfolder: ${folder}\n---\n`)
@@ -229,7 +228,7 @@ describe("a repeating template's note", () => {
   })
 })
 describe('a note renamed or moved', () => {
-  const was = { kind: 'note', root: '/s/Shared', path: 'Inbox/old.md', note: { status: 'Doing' } }
+  const was = { root: '/s/Shared', path: 'Inbox/old.md', note: { status: 'Doing' } }
   const now = { ...was, path: 'Inbox/a.md' }
   const change = { root: '/s/Shared', path: 'Inbox/a.md' }
   const from = { root: '/s/Shared', path: 'Inbox/old.md', rows: [was] as never }
@@ -282,7 +281,7 @@ describe('a note renamed or moved', () => {
 test('a save that changes no property starts nothing and reads no base, and one that does or moves the note starts a run (lxorb/orden-issues#3345)', async () => {
   plan.folder = ''
   disk.reads = 0
-  const row = (path: string, stage: string) => ({ kind: 'note', root: '/s/Shared', path, note: { stage } }) as never
+  const row = (path: string, stage: string) => ({ root: '/s/Shared', path, note: { stage } }) as never
   const change = { root: '/s/Shared', path: 'Bugs/A.md' }
   const saved = async (was: string, now: string, from?: string) => {
     heardChange({

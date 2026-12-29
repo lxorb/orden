@@ -73,7 +73,7 @@ interface Split {
   key: Value
   members: Member[]
 }
-const KEYED = ['today', 'me', 'zone'] as const
+const KEYED = ['today', 'zone'] as const
 export function compileView(base: Base, which?: string | number): (rows: readonly Row[], context: Context) => Answer {
   const view = viewOf(base, which) ?? blankView()
   const { groupBy, orden, limit = 0 } = view
@@ -138,7 +138,6 @@ export function compileView(base: Base, which?: string | number): (rows: readonl
     const spaces = new Map<string, Row>()
     const kept: Member[] = []
     for (const row of rows) {
-      if (row.kind !== 'note') continue
       if (!spaces.has(row.root)) spaces.set(row.root, row)
       const member = memberOf(row)
       if (member && words.every((word) => wordsOf(member).includes(word))) kept.push(member)
@@ -199,7 +198,7 @@ export function compileView(base: Base, which?: string | number): (rows: readonl
       const manual = held(orden.order, name)
       if (!manual?.length) return members
       const place = new Map(manual.map((id, at) => [id, at]))
-      const rank = ({ row }: Member) => place.get(orderId(row)) ?? place.get(rowId(row)) ?? manual.length
+      const rank = ({ row }: Member) => place.get(row.path) ?? manual.length
       return [...members].sort((a, b) => rank(a) - rank(b))
     }
     const grouped = ({ key, members }: Split): Group => ({
@@ -226,8 +225,6 @@ export function compileView(base: Base, which?: string | number): (rows: readonl
     }
   }
 }
-export const rowId = (row: Row): string => (row.anchor ? `${row.path}#${row.anchor.line}` : row.path)
-export const orderId = (row: Row): string => (row.anchor ? `${row.path}#^${row.anchor.hash}` : row.path)
 const compiledViews = new WeakMap<Base, Map<string | number, ReturnType<typeof compileView>>>()
 function compiled(base: Base, which: string | number): ReturnType<typeof compileView> {
   const views = compiledViews.get(base) ?? new Map<string | number, ReturnType<typeof compileView>>()

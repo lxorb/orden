@@ -1,5 +1,3 @@
-import type { TaskFields } from '@orden/markdown/task-line'
-
 export type { FieldName, Priority, Remind, TaskFields } from '@orden/markdown/task-line'
 export type { TaskChange } from '@orden/markdown/task-edits'
 export interface DateValue {
@@ -41,22 +39,11 @@ export interface FileInfo {
   embeds: string[]
   shared?: boolean
 }
-export interface TaskRow extends TaskFields {
-  section: string[]
-  parent?: number
-  indent: number
-  description?: string
-  comments?: number
-  dueReads?: 'deadline'
-}
 export interface Row {
-  kind: 'note' | 'task'
   root: string
   path: string
-  anchor?: { line: number; hash: string }
   file: FileInfo
   note: Record<string, Value>
-  task?: TaskRow
 }
 export type Filter = string | { and: Filter[] } | { or: Filter[] } | { not: Filter[] }
 export interface Sort {
@@ -137,7 +124,6 @@ export interface Context {
   resolve?: (target: string, from: Row) => string | null
   row?: (path: string, root: string) => Row | undefined
   backlinks?: (row: Row) => string[]
-  me?: string
   search?: string
   random?: () => number
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { dayOf, deadlineField, deadlineOf, hasStarted, isLate, startField, startOf } from './task-dates'
+import { dayOf, deadlineOf, hasStarted, isLate, startOf } from './task-dates'
 import { readTask } from './task-line'
 
 const TODAY = '2026-10-18'
@@ -23,16 +23,10 @@ describe("in a space of Orden's own", () => {
     expect(isLate(task, TODAY)).toBe(true)
     expect(dayOf(task)).toBe('2026-10-01')
   })
-  test('beside a 🛫 of its own, a 📅 is the deadline, as the plugin writes them; a date set again is written where the date already is', () => {
+  test('beside a 🛫 of its own, a 📅 is the deadline, as the plugin writes them', () => {
     const task = line('Draft 🛫 2026-10-01 📅 2026-10-15')
     expect(startOf(task)).toBe('2026-10-01')
     expect(deadlineOf(task)).toBe('2026-10-15')
-    expect(deadlineField(task)).toBe('due')
-    expect(startField(line('A 📅 2026-10-06'))).toBe('due')
-    expect(startField(line('A 🛫 2026-10-06'))).toBe('start')
-    expect(startField(line('A ⏳ 2026-10-06'))).toBe('scheduled')
-    expect(startField(line('A'))).toBe('start')
-    expect(deadlineField(line('A 📅 2026-10-06'))).toBe('deadline')
   })
 })
 describe('in an Obsidian vault', () => {
@@ -43,12 +37,9 @@ describe('in an Obsidian vault', () => {
     expect(isLate(task, TODAY, 'deadline')).toBe(true)
     expect(dayOf(task, 'deadline')).toBe('2026-10-06')
   })
-  test('a 🛫 is its start, and a deadline set on a 📅 stays a 📅', () => {
+  test('a 🛫 is its start', () => {
     const task = line('Draft 🛫 2026-11-01 📅 2026-11-20')
     expect(hasStarted(task, TODAY, 'deadline')).toBe(false)
-    expect(startField(task, 'deadline')).toBe('start')
-    expect(deadlineField(task, 'deadline')).toBe('due')
-    expect(startField(line('A 📅 2026-10-06'), 'deadline')).toBe('start')
   })
 })
 test('a scheduled date: places a task on its day and never makes it late', () => {

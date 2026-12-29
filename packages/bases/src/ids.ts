@@ -13,7 +13,7 @@ function numbersIn(prefix: string): (value: Value | undefined) => number | null 
 export const idNumber = (value: Value | undefined, prefix: string): number | null => numbersIn(prefix)(value)
 function nextNumber(rows: readonly Row[], property: string, prefix: string): number {
   const numberIn = numbersIn(prefix)
-  const used = rows.map((row) => (row.kind === 'note' ? (numberIn(row.note[property]) ?? 0) : 0))
+  const used = rows.map((row) => numberIn(row.note[property]) ?? 0)
   return used.reduce((most, one) => Math.max(most, one), 0) + 1
 }
 export const nextId = (rows: readonly Row[], property: string, prefix: string): string =>
@@ -56,7 +56,6 @@ export function idRepairs(
   const twins: Row[] = []
   const without: Row[] = []
   for (const row of rows) {
-    if (row.kind !== 'note') continue
     const number = numberIn(row.note[property])
     const held = number === null ? undefined : first.get(number)
     const later = held && byPath(held, row) > 0 ? held : row

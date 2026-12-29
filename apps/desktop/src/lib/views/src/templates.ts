@@ -30,10 +30,7 @@ async function notesIn(root: string): Promise<{ path: string; relative: string; 
   if (samePath(root, workspace.activeSpace?.root))
     return workspace.notes.map(({ path, name }) => ({ path, relative: relativeTo(root, path), name }))
   await rows.readSoon()
-  return rows
-    .of(root)
-    .filter((row) => row.kind === 'note')
-    .map((row) => ({ path: insideSpace(root, row.path), relative: row.path, name: row.file.name }))
+  return rows.of(root).map((row) => ({ path: insideSpace(root, row.path), relative: row.path, name: row.file.name }))
 }
 const unended = (name: string): string => name.replace(/\.md$/i, '')
 export async function templates(home: Home) {

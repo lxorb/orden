@@ -26,7 +26,6 @@ export type Expression = (scope: Scope) => Val
 const NAMES: Record<string, Expression> = {
   file: ({ row }) => row && new Ref('file', row),
   note: ({ row }) => row && new Ref('note', row),
-  task: ({ row }) => (row?.task ? new Ref('task', row) : null),
   this: ({ context }) => (context.this ? new Ref('this', context.this) : null),
   formula: () => null,
 }

@@ -1,20 +1,18 @@
 import { describe, expect, test } from 'vitest'
 import { readBase, writeBase } from '../base-file'
-import { rowsOf } from '../note-rows'
-import { scanRows } from '../scan'
+import { frontOf } from '@orden/markdown/front-matter'
+import { rowOf } from '../note-rows'
 import { AgentError, clockOf, editedBase, filledTemplate, queryBase, rowPlace, rowWords, withProperties } from '.'
 
 const context = { today: '2026-10-04', now: '2026-10-04T09:00:00' }
-function rowsOfText(name: string, path: string, text: string) {
-  const { front, tasks } = scanRows(text)
-  return rowsOf({ root: `/${name}`, name }, { path, front, tasks, stamp: null, tags: [], links: [] })
-}
+const rowOfText = (name: string, path: string, text: string) =>
+  rowOf({ root: `/${name}`, name }, { path, front: frontOf(text), stamp: null, tags: [], links: [] })
 const TABLE = 'views:\n  - type: table\n    name: All\n'
 describe('a base as an agent reads it', () => {
   test('its groups and the columns its view shows', () => {
     const books = [
-      ...rowsOfText('Home', 'Books/Dune.md', '---\nstatus: reading\npages: 412\n---\n'),
-      ...rowsOfText('Home', 'Books/Emma.md', '---\nstatus: done\npages: 300\n---\n'),
+      rowOfText('Home', 'Books/Dune.md', '---\nstatus: reading\npages: 412\n---\n'),
+      rowOfText('Home', 'Books/Emma.md', '---\nstatus: done\npages: 300\n---\n'),
     ]
     const base = readBase(
       `filters: file.inFolder("Books")\n${TABLE}    order: [file.name, pages]\n    groupBy:\n      property: note.status\n`,
@@ -30,7 +28,7 @@ describe('a base as an agent reads it', () => {
     })
   })
   test('a note by its own path and space, whatever its properties are called', () => {
-    const rows = rowsOfText('Home', 'Courses/Rust.md', '---\npath: beginner\nspace: Mars\n---\nbody\n')
+    const rows = [rowOfText('Home', 'Courses/Rust.md', '---\npath: beginner\nspace: Mars\n---\nbody\n')]
     const out = queryBase(readBase(TABLE), undefined, rows, context)
     expect(out.groups[0]?.rows[0]).toMatchObject({ path: 'Courses/Rust.md', space: 'Home' })
   })

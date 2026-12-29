@@ -4,7 +4,7 @@
   import Hash from 'lucide/dist/esm/icons/hash.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { drags, type Grip, keyElsewhere, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
-  import { type Answer, groupName, type Group, held, orderId, type Row, rowId, type Value } from '@orden/bases'
+  import { type Answer, groupName, type Group, held, type Row, type Value } from '@orden/bases'
   import { tick } from 'svelte'
   import { asOneUndo, writeRow } from './act'
   import {
@@ -166,6 +166,7 @@
     const first = Number(slots[0]?.dataset.index ?? 0)
     return slots.length ? first + found : 0
   }
+  const pathOf = ({ path }: Row) => path
   function rowsOf(group: Group, laneKey: Value | undefined): readonly Row[] {
     if (laneKey === undefined) return group.rows
     return called(group.sub ?? [], groupName(laneKey))?.rows ?? []
@@ -209,10 +210,10 @@
     const lane = laneKey === undefined ? from.lane : laneKey
     const sameColumn = nameOf(from.key) === name
     const sameLane = lane === undefined || nameOf(from.lane) === nameOf(lane)
-    const ids = rowsOf(group, lane).map(orderId)
-    const id = orderId(row)
+    const ids = rowsOf(group, lane).map(pathOf)
+    const id = row.path
     const laneOrder = orderAfter(ids, id, index)
-    const order = lane === undefined ? laneOrder : mergedOrder(group.rows.map(orderId), laneOrder)
+    const order = lane === undefined ? laneOrder : mergedOrder(group.rows.map(pathOf), laneOrder)
     if (sameColumn && sameLane) {
       if (laneOrder.join('\n') === ids.join('\n')) return
       reorder(name, order, at)
@@ -249,7 +250,7 @@
     void write()
   }
   function writeOrder(name: string, order: string[], unsorted = false): Promise<boolean> {
-    const alive = new Set(live.rows.flatMap((row) => [orderId(row), rowId(row)]))
+    const alive = new Set(live.rows.map(pathOf))
     return kit.changed((one, view) =>
       prunedOrder(setManualOrder(unsorted ? setSort(one, view, () => []) : one, view, name, order), view, name, (id) =>
         alive.has(id),
@@ -367,8 +368,8 @@
       } else if (arrow === 'ArrowUp' || arrow === 'ArrowDown') {
         const next = index + (arrow === 'ArrowUp' ? -1 : 1)
         if (next < 0 || next >= rows.length) return
-        const order = orderAfter(rows.map(orderId), orderId(row), next)
-        reorder(from.column, laneKey === undefined ? order : mergedOrder(group.rows.map(orderId), order), null)
+        const order = orderAfter(rows.map(pathOf), row.path, next)
+        reorder(from.column, laneKey === undefined ? order : mergedOrder(group.rows.map(pathOf), order), null)
         if (!sorted) void focusIn(from.column, laneKey, row)
       }
       return

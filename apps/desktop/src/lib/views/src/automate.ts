@@ -27,12 +27,7 @@ export interface Planned {
   ran: string[]
 }
 const EMPTY: Planned = { writes: [], moves: [], notices: [], ran: [] }
-const ownRows = (base: Base, all: readonly Row[], context: Context) =>
-  rowsInBase(
-    base,
-    all.filter((row) => row.kind === 'note'),
-    context,
-  )
+const ownRows = (base: Base, all: readonly Row[], context: Context) => rowsInBase(base, all, context)
 export function planned(
   bases: readonly HeldBase[],
   removed: readonly Row[],
@@ -41,9 +36,9 @@ export function planned(
   context: Context,
   filling: Omit<Filling, 'title'>,
 ): Planned {
-  const after = added.find((row) => row.kind === 'note')
+  const after = added[0]
   if (!after) return EMPTY
-  const before = removed.find((row) => row.kind === 'note')
+  const before = removed[0]
   const sets = new Map<Row, Record<string, Value | null>>()
   const set = (row: Row, values: Record<string, Value | null>) => sets.set(row, { ...sets.get(row), ...values })
   const out: Planned = { writes: [], moves: [], notices: [], ran: [] }

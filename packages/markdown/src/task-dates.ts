@@ -20,13 +20,3 @@ export function isLate(task: Dated, today: string, due: DueReads = 'start'): boo
   const deadline = deadlineOf(task, due)
   return deadline !== undefined && deadline < today
 }
-export function startField(task: Dated, due: DueReads = 'start'): 'start' | 'scheduled' | 'due' {
-  if (task.start) return 'start'
-  if (due === 'start' && task.due) return 'due'
-  if (task.scheduled) return 'scheduled'
-  return 'start'
-}
-export function deadlineField(task: Dated, due: DueReads = 'start'): 'deadline' | 'due' {
-  if (!task.deadline && task.due && dueIsDeadline(task, due)) return 'due'
-  return 'deadline'
-}

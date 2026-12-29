@@ -81,9 +81,7 @@ export async function queryBase(call: Call) {
 async function templateAt(call: Call, place: Place, link: string, rows: readonly Row[]): Promise<string | null> {
   const wanted = link.toLowerCase().replace(/\.md$/i, '')
   const found = rows.find(
-    (row) =>
-      row.kind === 'note' &&
-      (row.path.toLowerCase().replace(/\.md$/i, '') === wanted || row.file.basename.toLowerCase() === wanted),
+    (row) => row.path.toLowerCase().replace(/\.md$/i, '') === wanted || row.file.basename.toLowerCase() === wanted,
   )
   return found ? noteWords(call, onDisk(place, found.path), found.path) : null
 }

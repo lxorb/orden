@@ -3,7 +3,6 @@
   "layer": "content",
   "dependsOn": [
     "contracts",
-    "accounts",
     "agent-protocol",
     "automation",
     "bases",

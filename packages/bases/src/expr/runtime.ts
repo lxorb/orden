@@ -7,7 +7,7 @@ import type { Context, DateValue, DurationValue, LinkValue, RenderedValue, Row, 
 
 export class Ref {
   constructor(
-    readonly of: 'file' | 'this' | 'note' | 'task',
+    readonly of: 'file' | 'this' | 'note',
     readonly row: Row,
   ) {}
 }
@@ -221,7 +221,6 @@ export function settled(value: Val): Value {
   if (value instanceof Rendered) return value.value
   if (!(value instanceof Ref)) return value
   if (value.of === 'note') return value.row.note
-  if (value.of === 'task') return value.row.task ? { text: value.row.task.text } : null
   return { kind: 'link', target: value.row.path, exact: true }
 }
 

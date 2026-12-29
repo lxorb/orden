@@ -35,7 +35,7 @@ import {
 import { canWriteAt } from '../../sharing/src/api'
 import { protection } from '../../protect/src/api'
 import { notify } from '../../notify/src/api'
-import { guardedAt, rows, noteRowsOf, type OwnChange } from '../../rows/src/api'
+import { guardedAt, rows, noteRowOf, type OwnChange } from '../../rows/src/api'
 import { notWritten, workspace } from '../../workspace/src/api'
 import type { Act } from '../../file-undo/src/api'
 import { changeText, writeIfAbsent } from '../../file-writes/src/api'
@@ -104,7 +104,7 @@ export async function idsLeftOut(into: string): Promise<((path: string, text: st
   if (!space || !bases.length) return null
   return (path, text) => {
     const relative = within(space.root, path, space.root)
-    const row = relative ? noteRowsOf(space, relative, text).find((one) => one.kind === 'note') : undefined
+    const row = relative ? noteRowOf(space, relative, text) : undefined
     if (!row) return null
     const context = contextFor({ rows: rows.of(space.root), today: todayOf(), now: nowHere() })
     const gone: Record<string, null> = {}
@@ -225,16 +225,9 @@ function heard(change: OwnChange, ran: readonly string[] | null, act?: Act) {
   } else if (ran) settle({ ...change, removed }, { act: act ?? {}, ran })
 }
 export function heardChange({ root, path, removed, added, from, cause }: OwnChange) {
-  const notes = (rows: readonly Row[]) => rows.filter((row) => row.kind === 'note')
-  if (!notes(added).length) return
-  const change = {
-    root,
-    path,
-    removed: notes(removed),
-    added: notes(added),
-    from: from && { ...from, rows: notes(from.rows) },
-  }
-  if (!from && !waiting.has(keyOf(change)) && saysTheSame(change.removed, change.added)) return
+  if (!added.length) return
+  const change = { root, path, removed, added, from }
+  if (!from && !waiting.has(keyOf(change)) && saysTheSame(removed, added)) return
   const ran = cause === null ? null : (cause?.ran ?? [])
   windows.say(HEARD, { change, ran })
   heard(change, ran, cause?.act)
@@ -255,12 +248,12 @@ async function makeRepeats(turn: Turn) {
   const today = todayOf()
   let made = false
   for (const row of rows.of(space.root)) {
-    if (row.kind !== 'note' || typeof row.note.repeat !== 'string') continue
+    if (typeof row.note.repeat !== 'string') continue
     const path = insideSpace(space.root, row.path)
     if (within(folder, path, space.root) === null || workspace.documentAt(path) || protection.locked(path)) continue
     const template = await workspace.noteText(path)
     if (template === null) continue
-    const note = noteRowsOf(space, row.path, template)[0]?.note ?? {}
+    const note = noteRowOf(space, row.path, template).note
     const due = repeatDue(note, today)
     const to = folderAt(space.root, typeof note.folder === 'string' ? note.folder.trim() : '')
     if (!due || to === null) continue

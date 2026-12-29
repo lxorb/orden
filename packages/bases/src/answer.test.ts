@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { answer, cellValue, compileView, viewOf } from './answer'
 import { DEFAULT_SUMMARIES } from './summaries'
 import { readBase, writeBase } from './base-file'
-import { contextAt, noteRow, taskRow } from './fixtures/rows'
+import { contextAt, noteRow } from './fixtures/rows'
 import type { Answer, Row, Value } from './types'
 
 const context = contextAt()
@@ -235,8 +235,7 @@ describe('groups', () => {
 test('a view an older Orden made of tasks shows the notes, and keeps its keys in the file', () => {
   const source = 'views:\n  - type: list\n    name: Open\n    orden:\n      rows: tasks\n      showCompleted: true\n'
   const old = readBase(source)
-  const rows = [noteRow('Inbox.md'), taskRow('Inbox.md', '- [ ] Call the bank')]
-  expect(names(answer(old, 'Open', rows, context).groups[0]?.rows ?? [])).toEqual(['Inbox'])
+  expect(names(answer(old, 'Open', [noteRow('Inbox.md')], context).groups[0]?.rows ?? [])).toEqual(['Inbox'])
   old.views[0]!.name = 'All'
   expect(writeBase(old, source)).toBe(source.replace('Open', 'All'))
 })

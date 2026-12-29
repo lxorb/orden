@@ -1,46 +1,44 @@
 import { cellValue, readBase, type Row } from '@orden/bases'
-import { noteRowsOf } from '@orden/scan/rows'
+import { noteRowOf } from '@orden/scan/rows'
 import { describe, expect, test } from 'vitest'
 import { linearly } from '../../../../../../scripts/growth'
 
 const { contextFor } = await import('./context')
 const MINE = { root: '/mine', name: 'Mine' }
 test('the notes that link to a note are gathered in time that grows with the notes, however many link to one', () => {
-  const index = noteRowsOf(MINE, 'Index.md', '# Index\n')
-  const days = new Map<number, ReturnType<typeof noteRowsOf>>()
+  const index = noteRowOf(MINE, 'Index.md', '# Index\n')
+  const days = new Map<number, Row[]>()
   const daily = (count: number) => {
     const known = days.get(count)
     if (known) return known
     const made = [
-      ...index,
-      ...Array.from({ length: count }, (_, at) => noteRowsOf(MINE, `Day ${at}.md`, 'See [[Index]]\n')).flat(),
+      index,
+      ...Array.from({ length: count }, (_, at) => noteRowOf(MINE, `Day ${at}.md`, 'See [[Index]]\n')),
     ]
     days.set(count, made)
     return made
   }
-  const target = index.find((one) => one.kind === 'note')
-  if (!target) throw new Error('no note row')
   const linking = linearly(
     (count) =>
       contextFor({
         rows: daily(count),
         today: '2026-11-06',
         now: '2026-11-06T10:00',
-      }).backlinks?.(target),
+      }).backlinks?.(index),
     16_000,
   )
   expect(linking).toHaveLength(16_000)
 })
 describe('a link in a base', () => {
   const rows = [
-    ...noteRowsOf(MINE, 'Plan.md', '# Top plan\n'),
-    ...noteRowsOf(MINE, 'Work/Plan.md', '# Work plan\n'),
-    ...noteRowsOf(MINE, 'Work/Journal.md', 'See [[Plan]]\n'),
-    ...noteRowsOf(MINE, 'Other.md', 'See [[Work/Plan]]\n'),
-    ...noteRowsOf(MINE, 'Work/Notes.md', 'See [the plan](../Plan.md)\n'),
+    noteRowOf(MINE, 'Plan.md', '# Top plan\n'),
+    noteRowOf(MINE, 'Work/Plan.md', '# Work plan\n'),
+    noteRowOf(MINE, 'Work/Journal.md', 'See [[Plan]]\n'),
+    noteRowOf(MINE, 'Other.md', 'See [[Work/Plan]]\n'),
+    noteRowOf(MINE, 'Work/Notes.md', 'See [the plan](../Plan.md)\n'),
   ]
   const note = (path: string) => {
-    const found = rows.find((one) => one.kind === 'note' && one.path === path)
+    const found = rows.find((one) => one.path === path)
     if (!found) throw new Error(`no row for ${path}`)
     return found
   }
@@ -58,9 +56,9 @@ describe('a link in a base', () => {
 })
 describe('the links a base follows', () => {
   const build = (files: Record<string, string>) => {
-    const rows = Object.entries(files).flatMap(([path, text]) => noteRowsOf(MINE, path, text))
+    const rows = Object.entries(files).map(([path, text]) => noteRowOf(MINE, path, text))
     const note = (path: string) => {
-      const found = rows.find((one) => one.kind === 'note' && one.path === path)
+      const found = rows.find((one) => one.path === path)
       if (!found) throw new Error(`no row for ${path}`)
       return found
     }
@@ -107,8 +105,8 @@ describe('the links a base follows', () => {
       const known = made.get(count)
       if (known) return known
       const rows = Array.from({ length: count }, (_, at) =>
-        noteRowsOf(MINE, `Project ${at}/Index.md`, 'See [[Index]]\n'),
-      ).flat()
+        noteRowOf(MINE, `Project ${at}/Index.md`, 'See [[Index]]\n'),
+      )
       made.set(count, rows)
       return rows
     }

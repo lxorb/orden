@@ -22,7 +22,6 @@ export function valuesOf(rows: readonly Row[], property: string, most = 50): str
   const key = bare(property)
   const seen: string[] = []
   for (const row of rows) {
-    if (row.kind !== 'note') continue
     for (const one of wordsIn(row.note[key])) {
       if (!seen.includes(one)) seen.push(one)
       if (seen.length >= most) return seen

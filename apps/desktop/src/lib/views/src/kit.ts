@@ -70,14 +70,13 @@ export function kitFor(live: LiveView, file: string | null, compact: boolean): K
     },
     open(row, tab = false) {
       const path = notePath(row)
-      const line = row.anchor?.line ?? 0
       const away = compact ? rootedAt(workspace.spaces, row.root) : undefined
       const there = away && away.id !== workspace.activeSpaceId ? workspace.showSpace(away.id) : Promise.resolve()
       const opening = there.then(() =>
         tab ? workspace.open(path) : import('./peek').then((one) => one.peek(path, walkOf(live))),
       )
       void opening.then(() => {
-        workspace.goto = { path, line }
+        workspace.goto = { path, line: 0 }
       })
     },
     write(row, change) {
