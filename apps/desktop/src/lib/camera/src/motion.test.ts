@@ -98,6 +98,14 @@ describe('a flick', () => {
     flick(2, { rests: 40 })
     expect(speed()).toBeCloseTo(2, 1)
   })
+  test('goes on at the speed of the finger when the press was told late, with much of the way in its first move', () => {
+    const { motion, speed } = plane()
+    const finger = (y: number, timeStamp: number) => ({ pointerId: 1, clientX: 100, clientY: y, timeStamp })
+    motion.hold(finger(500, 948))
+    for (let at = 950; at <= 990; at += 10) motion.follow(1, [finger(400 - (at - 950) * 2, at)])
+    motion.release(finger(320, 1000))
+    expect(speed()).toBeCloseTo(2, 1)
+  })
   test('leaves the page alone when the finger rested before it lifted, or barely moved', () => {
     expect(plane().flick(2, { rests: 80 }).coasts).toBe(false)
     expect(plane().flick(0.05).coasts).toBe(false)

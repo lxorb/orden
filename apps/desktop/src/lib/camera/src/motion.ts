@@ -96,9 +96,9 @@ export class Motion<At = never> {
   constructor(view: Moved<At>) {
     this.#view = view
   }
-  hold({ pointerId: by, clientX: x, clientY: y, timeStamp: at }: Finger): boolean {
+  hold({ pointerId: by, timeStamp: since }: Finger): boolean {
     const was = this.#now()
-    this.#rest({ is: 'held', by, carried: was.is === 'coast' ? was.speed : NONE, since: at, seen: [{ x, y, at }] })
+    this.#rest({ is: 'held', by, carried: was.is === 'coast' ? was.speed : NONE, since, seen: [] })
     return was.is === 'coast'
   }
   follow(by: number, moves: readonly Omit<Finger, 'pointerId'>[]) {
