@@ -162,6 +162,7 @@ function turnIn(value: unknown, elsewhere: boolean): Turn | null {
     .filter((one) => one !== null)
   const turn = { ...(value as unknown as Turn), parts, at: number(value.at) }
   if (!isString(turn.context)) delete turn.context
+  if (!isPlace(turn.place)) delete turn.place
   return turn
 }
 const GONE_AFTER = 3 * 60_000
@@ -173,13 +174,56 @@ function cutOff(turns: Turn[], answering: string): void {
   if (!turn || turn.parts.some((one) => one.kind === 'notice' && ENDED.has(one.code))) return
   turn.parts.push({ kind: 'notice', code: 'stopped', text: '' })
 }
-const READ_HERE = ['always', 'without', 'only', 'answering', 'answeringAt', 'answeringIn', 'compaction']
+const APART = 1 / 1024
+type TurnPlace = NonNullable<Turn['place']>
+const isPlace = (value: unknown): boolean =>
+  Array.isArray(value) && value.length % 2 === 1 && value.every((one, i) => (i % 2 ? isString : isNumber)(one))
+const placeOf = ({ place, at }: Turn): TurnPlace => place ?? [at]
+const spotOf = (turn: Turn): TurnPlace => [...placeOf(turn), turn.id]
+export function inPlace(one: Turn, other: Turn): number {
+  const [mine, theirs] = [spotOf(one), spotOf(other)]
+  const at = mine.findIndex((part, i) => part !== theirs[i])
+  const [here, there] = [mine[at], theirs[at]]
+  if (here === undefined || there === undefined) return mine.length - theirs.length
+  return here < there ? -1 : 1
+}
+const beside = (turn: Turn, by: number): TurnPlace => {
+  const place = placeOf(turn)
+  return [...place.slice(0, -1), Number(place.at(-1)) + by]
+}
+function putBetween(turn: Turn, last?: Turn, next?: Turn): void {
+  const fits = (place: TurnPlace) => {
+    const put = { ...turn, place }
+    return (!last || inPlace(last, put) < 0) && (!next || inPlace(put, next) < 0)
+  }
+  if (fits(placeOf(turn))) return
+  const tries = [...(last ? [beside(last, APART)] : []), ...(next ? [beside(next, -APART)] : [])]
+  turn.place = tries.find(fits) ?? [...(last ? spotOf(last) : []), 0]
+}
+export function placed(turns: Turn[], isKnown = (_id: string): boolean => true): Turn[] {
+  const nexts = new Map<Turn, Turn | undefined>()
+  turns.reduceRight<Turn | undefined>((next, turn) => {
+    if (!isKnown(turn.id)) {
+      nexts.set(turn, next)
+      return next
+    }
+    if (next && inPlace(turn, next) > 0) turn.place = beside(next, -APART)
+    return turn
+  }, undefined)
+  for (const [at, turn] of turns.entries()) if (nexts.has(turn)) putBetween(turn, turns[at - 1], nexts.get(turn))
+  return turns
+}
+const READ_HERE = ['always', 'without', 'only', 'answering', 'answeringAt', 'answeringIn', 'compaction', 'changed']
 function placeOld(turns: Turn[], compaction: Compaction): void {
   const from = turns.findIndex((one) => one.id === compaction.upTo)
   const parts = from < 0 ? [] : turns.slice(from).flatMap((one) => one.parts)
   const told = parts.flatMap((one) => (one.kind === 'notice' && one.code === 'compacted' ? [one] : [])).at(-1)
   if (told) told.compaction = compaction
 }
+const changedIn = (value: unknown): Record<string, number> | undefined =>
+  isRecord(value)
+    ? Object.fromEntries(Object.entries(value).filter((one): one is [string, number] => isNumber(one[1])))
+    : undefined
 export function threadIn(value: unknown, elsewhere = false): Thread | null {
   if (!isRecord(value)) return null
   const { id, space, provider, model, effort, mode, compaction } = value
@@ -187,6 +231,7 @@ export function threadIn(value: unknown, elsewhere = false): Thread | null {
   const turns = list(value.turns)
     .map((one) => turnIn(one, elsewhere))
     .filter((one) => one !== null)
+  placed(turns)
   if (isString(value.answering) && !elsewhere) cutOff(turns, value.answering)
   const old = compactionOf(compaction)
   if (old) placeOld(turns, old)
@@ -205,6 +250,7 @@ export function threadIn(value: unknown, elsewhere = false): Thread | null {
     ...(kept.length ? { without: kept } : {}),
     ...(Array.isArray(value.only) ? { only: strings(value.only) } : {}),
     turns,
+    ...present({ changed: changedIn(value.changed) }),
     usage: usageIn(value.usage),
     created: number(value.created),
     updated,

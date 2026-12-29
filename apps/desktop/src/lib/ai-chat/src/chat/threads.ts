@@ -14,17 +14,30 @@ import { unawaited } from '@orden/contracts'
 import {
   FIRST_MODE,
   jsonOf,
+  present,
   topIn,
   type Effort,
   type Goal,
   type Mode,
   type Thread,
   type ThreadHead,
-  type Turn,
 } from '../../../ai-providers/src/api'
+import {
+  asRead,
+  changedSince,
+  copied,
+  type Fields,
+  joined,
+  type Known,
+  knownOf,
+  ownFields,
+  stamp,
+  whole,
+  withoutTurns,
+} from './change'
 import { answerFreed, type Claim, claimAnswer, isPursued, whoAnswers } from './claims'
 import { laterGoal } from './goals'
-import { forgetLeft, leaveDeleted, leaveThread, leftBefore, otherWindowLeft, withLeft } from './left'
+import { forgetLeft, landed, leaveDeleted, leaveThread, type Left, leftBefore, otherWindowLeft } from './left'
 import { eachAlone, owes } from '../../../parting/src/api'
 import { aliveIn, answeredLately, asWritten, headIn, headOf, threadIn } from './thread-file'
 import { turns } from './turns.svelte'
@@ -48,24 +61,14 @@ interface Base {
   elsewhere: boolean
   goal: string | undefined
   fields: Fields
+  known: Known
 }
 const bases = new WeakMap<Thread, Base>()
 export const renewals = { heard: (_thread: Thread): void => undefined, gone: (_id: string): void => undefined }
-const turnsIn = (value: unknown): Map<string, string> =>
-  new Map(threadIn(value, true)?.turns.map((turn) => [turn.id, JSON.stringify(turn)]))
-function bothTurns(one: Thread, { thread: read, value }: File, base: string | null): Turn[] {
-  const written = asWritten(one)
-  const [was, theirs, ours] = [turnsIn(parsed(base)), turnsIn(value), turnsIn(copied(written))]
-  const file = new Map(read.turns.map((turn) => [turn.id, turn]))
-  const isNewHere = ({ id }: Turn) => !was.has(id) && !theirs.has(id)
-  const isTheirs = ({ id }: Turn) => was.get(id) !== theirs.get(id)
-  const mine = written.turns.flatMap((turn) => {
-    if (isNewHere(turn)) return turn
-    return isTheirs(turn) || ours.get(turn.id) === was.get(turn.id) ? (file.get(turn.id) ?? []) : turn
-  })
-  const end = mine.map(isNewHere).lastIndexOf(false) + 1
-  const added = read.turns.filter((turn) => isTheirs(turn) && !ours.has(turn.id))
-  return [...mine.slice(0, end), ...added, ...mine.slice(end)]
+const isVoid = (one: Thread): boolean => bases.has(one) && !bases.get(one)?.text
+function sinceBase(one: Thread, all: Thread): Thread {
+  const base = bases.get(one)
+  return isString(base?.text) ? changedSince(base.known, one, all) : all
 }
 function renew(one: Thread, file: File): void {
   const { thread: read, text, elsewhere } = file
@@ -73,16 +76,16 @@ function renew(one: Thread, file: File): void {
   const goal = read.goal?.state
   if (base?.text === text && base.elsewhere === elsewhere && base.goal === goal) return
   const isOwed = owed.has(one.id)
-  const isVoid = !!base && !base.text
-  const both = isOwed && !isVoid ? bothTurns(one, file, base?.text ?? null) : read.turns
-  const fields = isOwed ? changedHere(one) : {}
-  const isWritten = JSON.stringify(both) === JSON.stringify(read.turns)
+  if (isOwed) stamp(one, 'fields', 'turns')
+  const known = asRead(read)
+  const both = isOwed ? joined(read, sinceBase(one, isVoid(one) ? withoutTurns(one) : whole(one))) : read
+  const isWritten = JSON.stringify(both.turns) === JSON.stringify(read.turns)
+  bases.set(one, { text, elsewhere, goal, fields: ownFields(read), known })
   if (one !== read) {
-    for (const name of Object.keys(one)) if (!(name in read)) Reflect.deleteProperty(one, name)
-    Object.assign(one, read, { turns: both })
+    for (const name of Object.keys(one)) if (!(name in both)) Reflect.deleteProperty(one, name)
+    Object.assign(one, both)
+    asRead(one, both === read ? read : one)
   }
-  bases.set(one, { text, elsewhere, goal, fields: ownFields(one) })
-  putFields(one, fields)
   if (isWritten && !Object.keys(changedHere(one)).length) paid(one.id, false)
   turns.step(one.id, { type: 'file', ids: askedIn(read), whole: isWritten })
   renewals.heard(one)
@@ -113,12 +116,9 @@ export function chatsOf<T extends ThreadHead>(heads: readonly T[]): T[] {
   const ids = new Set(heads.map((one) => one.id))
   return heads.filter((one) => !one.parent || !ids.has(one.parent))
 }
-function copied<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T
-}
 export function branchThread(thread: Thread, upTo: string, title?: string): Thread {
   const left = { goal: undefined, helpers: undefined, parent: undefined }
-  const copy = threadIn(copied({ ...thread, ...thread.own, ...HERE_ONLY, ...left }))!
+  const copy = threadIn(copied({ ...thread, ...thread.own, own: undefined, answering: undefined, ...left }))!
   const at = copy.turns.findIndex((one) => one.id === upTo)
   if (at >= 0) copy.turns = copy.turns.slice(0, at + 1)
   const now = Date.now()
@@ -143,7 +143,6 @@ function answerOthers(): void {
     return !turns.isAway(id)
   })
 }
-type Fields = Record<string, unknown>
 const CHOSEN = ['provider', 'model', 'effort', 'fast'] as const
 export function putFields(thread: Thread, fields: Fields): void {
   const held = thread.own?.provider === undefined ? null : thread.own
@@ -195,12 +194,10 @@ export function hearDeleted(): () => void {
     if (writing.has(id)) void deleted(space, id).catch(() => undefined)
   })
 }
-const HERE_ONLY = { own: undefined, answering: undefined }
-const ownFields = (thread: Thread): Fields => copied({ ...thread, ...thread.own, ...HERE_ONLY, turns: undefined })
 const wasFiled = (thread: Thread): boolean => isString(bases.get(thread)?.text)
 export function leaveTo(thread: Thread): void {
   const text = wasFiled(thread) ? '' : null
-  bases.set(thread, { text, elsewhere: false, goal: undefined, fields: ownFields(thread) })
+  bases.set(thread, { text, elsewhere: false, goal: undefined, fields: ownFields(thread), known: asRead(thread) })
   paid(thread.id, false)
 }
 function changedHere(thread: Thread): Fields {
@@ -238,11 +235,12 @@ class Hand {
   }
   async put(given: Thread): Promise<boolean> {
     if (!(await this.claim.still())) return false
+    stamp(given, 'fields', 'turns')
     const thread = asWritten(given)
     const { id } = thread
-    const [ids, text, fields] = [askedIn(thread), jsonOf(thread), ownFields(given)]
+    const [ids, text, fields, known] = [askedIn(thread), jsonOf(thread), ownFields(given), knownOf(given)]
     await this.store.put(id, text, [{ ...headOf(thread), ...aliveIn(thread), state: thread.state }])
-    bases.set(given, { text, elsewhere: false, goal: thread.goal?.state, fields })
+    bases.set(given, { text, elsewhere: false, goal: thread.goal?.state, fields, known })
     turns.step(id, { type: 'file', ids, whole: false })
     return true
   }
@@ -310,24 +308,30 @@ export async function take(thread: Thread, lost: () => void = () => undefined): 
 }
 async function landLeft(space: string, store: Shelf): Promise<void> {
   for (const left of leftBefore()) {
-    const { id, value } = left
-    const hand = (value.space ?? space) === space ? await Hand.on(store, id) : null
-    if (!hand) continue
+    if ((left.value.space ?? space) !== space) continue
     try {
-      const file = parsed(hand.text)
-      if (value.deleted === true) {
-        await store.put(id, null, [])
-        removed.set(id, null)
-        windows.say('thread-deleted', { id, space })
-      } else if (!file && !value.space) continue
-      else if (hand.text !== null || value.filed !== true) {
-        const thread = threadIn(withLeft(file, left))
-        if (thread) await hand.put(Object.assign(thread, { goal: laterGoal(threadIn(file)?.goal, thread.goal) }))
-      }
-      left.over()
-    } finally {
-      hand.release()
+      if (await isLanded(space, store, left)) left.over()
+    } catch (error) {
+      log('warn', `ai: a chat the page left stays where it is: ${String(error)}`)
     }
+  }
+}
+async function isLanded(space: string, store: Shelf, left: Left): Promise<boolean> {
+  const { id, value } = left
+  const hand = await Hand.on(store, id)
+  if (!hand) return false
+  try {
+    if (value.deleted === true) {
+      await store.put(id, null, [])
+      removed.set(id, null)
+      windows.say('thread-deleted', { id, space })
+      return true
+    }
+    if (hand.text === null && value.filed === true) return true
+    const thread = landed(hand.text, left)
+    return !!thread && (await hand.put(thread))
+  } finally {
+    hand.release()
   }
 }
 async function shelf(space: string): Promise<Shelf> {
@@ -456,8 +460,7 @@ export async function threadCopy(space: string, id: string): Promise<Thread | nu
   const here = owed.get(id)?.thread
   if (here && !turns.isAway(id)) return copied(here)
   const file = await fileOf(space, id)
-  if (file && here) putFields(file.thread, changedHere(here))
-  return file?.thread ?? null
+  return file && here ? joined(file.thread, sinceBase(here, withoutTurns(here))) : (file?.thread ?? null)
 }
 export async function readThread(space: string, id: string): Promise<Thread | null> {
   const kept = keeps.get(id) ?? 0
@@ -487,6 +490,7 @@ const keeping = retrying(
   { waits: KEEP_WAITS },
 )
 function owe(thread: Thread): void {
+  stamp(thread, 'fields')
   keeps.set(thread.id, (keeps.get(thread.id) ?? 0) + 1)
   const one = owed.get(thread.id)
   if (one) one.thread = thread
@@ -499,9 +503,16 @@ function paid(id: string, written: boolean): void {
   if (!owed.size) keeping.rest()
   for (const run of then) run(written)
 }
+function leaves(thread: Thread): void {
+  stamp(thread, 'fields', 'turns')
+  const filed = wasFiled(thread)
+  const all = filed && isVoid(thread) ? withoutTurns(thread) : whole(thread)
+  const { changed, turns } = sinceBase(thread, all)
+  leaveThread({ ...all, ...present({ answering: thread.answering, changed }), turns }, filed)
+}
 owes('end', () => {
   eachAlone(owed.values(), ({ thread }) => {
-    if (!removed.has(thread.id) && !turns.isAway(thread.id)) leaveThread(thread, wasFiled(thread))
+    if (!removed.has(thread.id) && !turns.isAway(thread.id)) leaves(thread)
   })
   eachAlone(removed, ([id, going]) => {
     if (going) leaveDeleted(id, going.space)

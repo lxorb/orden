@@ -27,13 +27,13 @@ export interface GoalRoad {
   wait(ms: number, signal: AbortSignal): Promise<void>
   now(): number
 }
-export function newGoal(thread: Pick<Thread, 'usage' | 'autocompact'>, condition: string, now: number): Goal {
+export function newGoal(thread: Pick<Thread, 'usage' | 'autocompact' | 'goal'>, condition: string, now: number): Goal {
   const tokens = compactsAt(thread.usage.window, thread.autocompact ?? 'auto')
   return {
     condition,
     state: 'pursuing',
     id: crypto.randomUUID(),
-    started: now,
+    started: Math.max(now, (thread.goal?.started ?? 0) + 1),
     turns: 0,
     tokens: 0,
     budget: { turns: TURNS, ...present({ tokens }) },

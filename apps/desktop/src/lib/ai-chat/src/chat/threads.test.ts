@@ -60,7 +60,7 @@ vi.mock('../../../platform/src/windows', async (original) => {
 })
 const { answerFreed, claimAnswer } = await import('./claims')
 const { other } = beside
-const { headOf, threadIn } = await import('./thread-file')
+const { headOf, inPlace, placed, threadIn } = await import('./thread-file')
 const {
   branchThread,
   chatsOf,
@@ -554,6 +554,18 @@ describe('a summary', () => {
     expect(compactionIn(threadIn(JSON.parse(JSON.stringify(old)))!.turns)).toEqual(compaction)
     expect(compactionIn(threadIn({ ...had(), compaction })!.turns)).toBeUndefined()
   })
+})
+test('a turn put in between others gets a place there and moves none of them (lxorb/orden-issues#3338)', () => {
+  const turn = (id: number, at: number) => ({ id: `${id % 7}-${id}`, role: 'model' as const, at, parts: [] })
+  const turns = placed([turn(0, 5), turn(1, 100), turn(2, 10), turn(3, 10), turn(4, 11)])
+  for (let id = 5; id < 400; id++) {
+    const was = structuredClone(turns)
+    const before = id < 200 ? 2 : (id * 7_919) % (turns.length + 1)
+    turns.splice(before, 0, turn(id, id % 3 ? 1_000 + id : 0))
+    placed(turns, (one) => was.some((held) => held.id === one))
+    expect(turns.filter((_, at) => at !== before)).toEqual(was)
+    expect([...turns].sort(inPlace)).toEqual(turns)
+  }
 })
 describe('a branch', () => {
   test('is a copy up to a turn under a new id, with the compaction only if it is in it', () => {

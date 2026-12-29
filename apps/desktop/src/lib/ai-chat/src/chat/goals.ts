@@ -8,12 +8,13 @@ const PLACE: Record<GoalState, number> = {
   met: 4,
   cleared: 5,
 }
-const placeOf = ({ started, id = '', state, began = 0 }: Goal): readonly (number | string)[] => [
+const placeOf = ({ started, id = '', state, began = 0, turns }: Goal): readonly (number | string)[] => [
   started,
   id,
   Number(state === 'cleared'),
   began,
   PLACE[state],
+  turns,
 ]
 export function laterGoal(held?: Goal, put?: Goal): Goal | undefined {
   if (!held || !put) return put ?? held

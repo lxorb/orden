@@ -287,8 +287,11 @@ describe('of two goals a chat may hold, one stands (lxorb/orden-issues#3333)', (
       all.some((c) => later(later(a, b), c) !== later(a, later(b, c)))
     expect(pairs.filter(isUneven).map((pair) => pair.map(said))).toEqual([])
   })
-  test('the one set later, whatever became of the one before', () => {
+  test('the one set later, whatever became of the one before and whatever the clock says', () => {
     expect(wrong((a, b) => a.started >= b.started || later(a, b) === b)).toEqual([])
+    const goal = { ...goalOf(), started: 5 }
+    const usage = { input: 0, cached: 0, output: 0, reasoning: 0, window: null }
+    expect(newGoal({ usage, goal }, 'x', 2).started).toBe(6)
   })
   test('of one goal the cleared one, then the later run, then the one that is over', () => {
     const cleared = ({ state }: Goal) => state === 'cleared'

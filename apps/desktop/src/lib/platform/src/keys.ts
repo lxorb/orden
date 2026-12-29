@@ -242,6 +242,7 @@ export const KEYS = {
 export const KEYS_FOR = {
   'orden:ai-helpers-parented': 'stays',
   'orden:ai-left': 'stays',
+  'orden:ai-left-by': 'stays',
   'orden:ai-waiting-left': 'stays',
   'orden:chat-blocked': 'stays',
   'orden:chat-own-pointers': 'stays',

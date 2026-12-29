@@ -74,6 +74,7 @@ export interface Turn {
   id: string
   role: 'you' | 'model'
   at: number
+  place?: readonly (number | string)[]
   draft?: Draft
   steered?: boolean
   context?: string
@@ -126,6 +127,7 @@ export interface Thread {
   without?: string[]
   only?: string[]
   turns: Turn[]
+  changed?: Record<string, number>
   goal?: Goal
   usage: Usage
   created: number
