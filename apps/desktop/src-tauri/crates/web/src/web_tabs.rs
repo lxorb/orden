@@ -141,7 +141,7 @@ fn steps_of(engine: Option<crate::engine::Entries>, kept: Option<&Kept>) -> Step
     }
 }
 pub fn managed(builder: tauri::Builder<orden_base::Engine>) -> tauri::Builder<orden_base::Engine> {
-    let builder = builder.on_window_event(crate::web_cookies::leaving);
+    let builder = crate::pinch::managed(builder.on_window_event(crate::web_cookies::leaving));
     builder.on_window_event(crate::web_follow::heard).manage(WebTabs::default())
 }
 #[derive(Default)]
@@ -646,7 +646,6 @@ fn listening(app: &AppHandle, view: Webview, address: Url, scripts: String) {
         let _ = crate::engine::with_platform!(view, move |platform| {
             crate::web_keys::listen(&platform, asking.clone(), window.clone());
             crate::keyboard::page(&asking, &platform, &named, &window);
-            crate::pinch::web_page(&platform, &asking, &named);
         });
     });
 }

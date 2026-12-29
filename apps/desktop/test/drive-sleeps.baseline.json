@@ -138,7 +138,7 @@
   "scripts/parity-look-drive.py": 42,
   "scripts/parity-menu-drive.py": 17,
   "scripts/parity-motion-drive.py": 22,
-  "scripts/parity-pointer-drive.py": 81,
+  "scripts/parity-pointer-drive.py": 79,
   "scripts/parity-run.sh": 3,
   "scripts/parity-session-drive.py": 1,
   "scripts/pass-drive.py": 6,

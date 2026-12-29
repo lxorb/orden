@@ -498,6 +498,11 @@ if (!window.__pp) {
 }
 return true
 """
+PLANE = """
+const pane = document.querySelector('[data-pane="' + @S@ + '"]')
+const plane = pane && [...pane.querySelectorAll(@K@)].find((one) => one.getClientRects().length)
+return plane ? new DOMMatrix(getComputedStyle(plane).transform).a : 0
+"""
 GEOMETRY = """
 const S = @S@, O = @O@, W = @W@, T = @T@
 const r = (one) => { const b = one && one.getClientRects()[0]; return b && b.width > 0 && b.height > 0 ? { x: b.x, y: b.y, width: b.width, height: b.height } : null }
@@ -1307,33 +1312,46 @@ class Drive:
             self.unmeasurable(8, "a back swipe", f"a tab with somewhere to go back to could not be made (note {got['note']}, web {got['web']})")
             return
         self.row(8, "a sideways two-finger swipe goes back", got["web"], got["note"], got["note"]["went back"] is True and got["web"]["went back"] is True)
+    def pinched(self, at: tuple[float, float], reads: str, **values: Any) -> list[Any]:
+        read = f"(() => {{ {reads} }})()"
+        before = self.js(f"return {read}", **values)
+        self.hand.pinch(at, True)
+        self.until(f"return {read} > @B@ * 1.05", 4, B=before, **values)
+        return [before, self.js(f"return {read}", **values)]
+    def plane(self, kind: str, drawn: str, content: str) -> list[Any]:
+        self.js("orden.workspace.focusPane(@S@); orden.workspace.openUnsaved(@T@, @C@, 'Pinched'); return true", S=self.ids["S"], T=kind, C=content)
+        if not self.until(f"return (() => {{ {PLANE} }})() > 0", 30, S=self.ids["S"], K=drawn):
+            raise SystemExit(f"no {kind} was shown")
+        self.where = self.inner()
+        return self.pinched(self.screen(*middle(self.geometry()["pane"])), PLANE, S=self.ids["S"], K=drawn)
     def pinches(self) -> None:
         if not hasattr(self.hand, "pinch"):
             self.unmeasurable(8, "a pinch", "XTest has no touchpad; a pinch needs uinput and libinput under Xorg")
             return
-        got: dict[str, Any] = {}
+        larger = lambda said: all(isinstance(one, (int, float)) for one in said) and said[1] > said[0] * 1.05
         size = "return parseFloat(getComputedStyle(document.querySelector('[data-pane=\"' + @S@ + '\"] .cm-content')).fontSize)"
-        for kind in ("note", "web"):
-            geo = self.show(kind)
-            at = self.screen(*middle(self.content(kind, geo)))
-            if kind == "note":
-                before = self.js(size, S=self.ids["S"])
-                self.hand.pinch(at, True)
-                time.sleep(1.5)
-                after = self.js(size, S=self.ids["S"])
-                got[kind] = {"font px": [before, after]}
-                self.hand.pinch(at, False)
-                time.sleep(1)
-            else:
-                before = self.site.fresh()
-                self.hand.pinch(at, True)
-                time.sleep(2)
-                after = self.site.fresh()
-                got[kind] = {"scale": [before.get("scale"), after.get("scale")], "ratio": [before.get("ratio"), after.get("ratio")], "ctrl wheels": after.get("ctrl", 0)}
-        n, w = got["note"]["font px"], got["web"]["scale"]
-        note_ok = all(isinstance(one, (int, float)) for one in n) and n[1] > n[0]
-        web_ok = all(isinstance(one, (int, float)) for one in w) and w[1] > w[0] * 1.05
-        self.row(8, "a pinch magnifies the pane (the note's text size, the page's scale)", got["web"], got["note"], note_ok and web_ok)
+        at = self.screen(*middle(self.content("note", self.show("note"))))
+        note = {"font px": self.pinched(at, size, S=self.ids["S"])}
+        self.hand.pinch(at, False)
+        at = self.screen(*middle(self.content("web", self.show("web"))))
+        before = self.site.fresh()
+        self.hand.pinch(at, True)
+        time.sleep(2)
+        after = self.site.fresh()
+        web = {name: [before.get(name), after.get(name)] for name in ("scale", "ratio")} | {"ctrl wheels": after.get("ctrl", 0)}
+        self.row(8, "a pinch magnifies the pane (the note's text size, the page's scale)", web, note, larger(note["font px"]) and larger(web["scale"]))
+        card = {"nodes": [{"id": "one", "type": "text", "text": "A card", "x": 0, "y": 0, "width": 240, "height": 120}], "edges": []}
+        planes = {"canvas": self.plane("canvas", ".canvas .plane", json.dumps(card)), "pages": self.plane("pages", ".pages .column", "")}
+        self.row(8, "a pinch magnifies a canvas, and the pages a PDF is shown as", None, planes, all(map(larger, planes.values())))
+        self.sidebar(True)
+        self.where = self.inner()
+        beside = self.js("const box = document.querySelector('.column aside').getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]")
+        still = {"window": self.pinched(self.screen(*beside), "return visualViewport.scale")}
+        if PLATFORM != "macos":
+            self.js("const one = document.createElement('iframe'); one.id = 'pinched'; one.sandbox = ''; one.srcdoc = '<p>framed'; one.style = 'position:fixed;inset:0;width:100%;height:100%;z-index:99999'; document.body.append(one); return true")
+            still["frame"] = self.pinched(self.screen(*beside), "return document.elementFromPoint(9, 9).id === 'pinched' ? visualViewport.scale : 0")
+            self.js("document.getElementById('pinched').remove(); return true")
+        self.row(8, "a pinch beside the pane leaves the window as large as it is", None, still, all(one == [1, 1] for one in still.values()))
 def table(rows: list[dict[str, Any]]) -> str:
     lines = ["| item | check | platform | ok | web | note |", "| --- | --- | --- | --- | --- | --- |"]
     for one in rows:

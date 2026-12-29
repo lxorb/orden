@@ -1,18 +1,27 @@
 use serde_json::{json, Value};
 
-#[cfg(target_os = "linux")]
-pub use gestures::web_page;
-
-#[cfg(windows)]
-pub use wheels::web_page;
-
-#[cfg(not(any(target_os = "linux", windows)))]
-pub fn web_page(
-    _platform: &tauri::webview::PlatformWebview,
-    _app: &tauri::AppHandle,
-    _label: &str,
-) {
+pub(crate) fn managed(
+    builder: tauri::Builder<orden_base::Engine>,
+) -> tauri::Builder<orden_base::Engine> {
+    #[cfg(any(target_os = "linux", windows))]
+    let builder = builder.plugin(
+        tauri::plugin::Builder::<orden_base::Engine>::new("pinch")
+            .on_webview_ready(|view| {
+                let (app, label) =
+                    (tauri::Manager::app_handle(&view).clone(), view.label().to_string());
+                let _ = crate::engine::with_platform!(view, move |platform| {
+                    heard_over(&platform, &app, &label);
+                });
+            })
+            .build(),
+    );
+    builder
 }
+#[cfg(target_os = "linux")]
+use gestures::heard_over;
+#[cfg(windows)]
+use wheels::heard_over;
+
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 const SPEED: u32 = 4000;
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
@@ -70,28 +79,43 @@ impl Default for Owed {
 }
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 impl Owed {
+    const MOST_A_TURN: f64 = 49.5;
     pub fn gather(&mut self, by: f64, at: (f64, f64)) {
         if by.is_finite() && by > 0.0 {
             self.scale *= by;
             self.at = at;
         }
     }
-    fn take(&mut self) -> Option<Value> {
+    fn turned(scale: f64, x: f64, y: f64) -> String {
+        let (mut left, mut turns) = (-100.0 * scale.ln(), Vec::new());
+        while left.abs() >= STILL {
+            turns.push(left.clamp(-Self::MOST_A_TURN, Self::MOST_A_TURN));
+            left -= left.clamp(-Self::MOST_A_TURN, Self::MOST_A_TURN);
+        }
+        format!(
+            "for (const deltaY of {turns:?}) document.elementFromPoint({x}, {y})?.dispatchEvent(new WheelEvent('wheel', {{ clientX: {x}, clientY: {y}, deltaY, ctrlKey: true, bubbles: true, cancelable: true }}))"
+        )
+    }
+    fn take(&mut self, of_orden: bool) -> Option<(&'static str, Value)> {
         ((self.scale - 1.0).abs() >= STILL).then(|| {
-            json!({
-                "x": self.at.0,
-                "y": self.at.1,
-                "scaleFactor": std::mem::replace(&mut self.scale, 1.0),
+            let (scale, (x, y)) = (std::mem::replace(&mut self.scale, 1.0), self.at);
+            if of_orden {
+                return ("Runtime.evaluate", json!({ "expression": Self::turned(scale, x, y) }));
+            }
+            let pinch = json!({
+                "x": x,
+                "y": y,
+                "scaleFactor": scale,
                 "relativeSpeed": SPEED,
                 "gestureSourceType": "mouse",
-            })
+            });
+            ("Input.synthesizePinchGesture", pinch)
         })
     }
     #[cfg(any(target_os = "linux", windows))]
     fn sent(&mut self, view: &tauri::Webview) -> bool {
-        let pinch = "Input.synthesizePinchGesture";
-        self.take()
-            .map(|asked| crate::engine::devtools::call(view, None, pinch, &asked, PATIENCE))
+        self.take(view.label() == view.window().label())
+            .map(|(how, asked)| crate::engine::devtools::call(view, None, how, &asked, PATIENCE))
             .is_some()
     }
 }
@@ -130,7 +154,7 @@ mod gestures {
             })
             .clone()
     }
-    pub fn web_page(platform: &tauri::webview::PlatformWebview, app: &AppHandle, label: &str) {
+    pub fn heard_over(platform: &tauri::webview::PlatformWebview, app: &AppHandle, label: &str) {
         let Some(page) = crate::host::x11_page(platform) else {
             return;
         };
@@ -238,7 +262,7 @@ mod wheels {
     }
     static PAGES: Mutex<Vec<(isize, AppHandle, String)>> = Mutex::new(Vec::new());
     static TURNS: OnceLock<Option<Sender<Turn>>> = OnceLock::new();
-    pub fn web_page(platform: &tauri::webview::PlatformWebview, app: &AppHandle, label: &str) {
+    pub fn heard_over(platform: &tauri::webview::PlatformWebview, app: &AppHandle, label: &str) {
         let Some(page) = crate::host::page_id(platform).and_then(|one| isize::try_from(one.0).ok())
         else {
             return;
@@ -365,21 +389,36 @@ mod tests {
         let mut owed = Owed::default();
         owed.gather(1.2, (11.0, 21.0));
         owed.gather(1.5, (12.5, 22.0));
-        let sent = owed.take().expect("what waited goes as one");
+        let (how, sent) = owed.take(false).expect("what waited goes as one");
+        assert_eq!(how, "Input.synthesizePinchGesture");
         assert!(sent["scaleFactor"].as_f64().is_some_and(|scale| (scale - 1.8).abs() < 1e-12));
         assert_eq!((&sent["x"], &sent["y"]), (&12.5.into(), &22.0.into()));
         assert_eq!(sent["gestureSourceType"], "mouse");
         assert!(sent["relativeSpeed"].as_u64().is_some_and(|speed| speed >= 1000));
-        assert_eq!(owed.take(), None, "nothing is owed");
+        assert_eq!(owed.take(false), None, "nothing is owed");
+    }
+    #[test]
+    fn orden_s_own_window_is_never_asked_to_magnify_but_hears_ctrl_and_the_wheel() {
+        let mut owed = Owed::default();
+        owed.gather(2.0, (12.5, 22.0));
+        let (how, sent) = owed.take(true).expect("a pinch apart");
+        assert_eq!(how, "Runtime.evaluate");
+        let said = sent["expression"].as_str().expect("words");
+        assert!(said.contains("elementFromPoint(12.5, 22)") && said.contains("ctrlKey: true"));
+        let turns = said.split(['[', ']']).nth(1).expect("the turns").split(", ");
+        let turns: Vec<f64> = turns.map(|one| one.parse().expect("a turn")).collect();
+        assert!(turns.iter().all(|one| one.abs() < 50.0), "a notch of a wheel: {turns:?}");
+        assert!(((-turns.iter().sum::<f64>() / 100.0).exp() - 2.0).abs() < 1e-3);
+        assert_eq!(owed.take(true), None);
     }
     #[test]
     fn a_pinch_that_came_back_to_where_it_began_asks_nothing() {
         let mut owed = Owed::default();
         owed.gather(2.0, (0.0, 0.0));
         owed.gather(0.5, (0.0, 0.0));
-        assert_eq!(owed.take(), None);
+        assert_eq!(owed.take(false), None);
         owed.gather(f64::NAN, (0.0, 0.0));
         owed.gather(0.0, (0.0, 0.0));
-        assert_eq!(owed.take(), None);
+        assert_eq!(owed.take(false), None);
     }
 }
