@@ -330,7 +330,7 @@ final class App: NSObject, NSApplicationDelegate {
             let version = Bundle(for: WKWebView.self).infoDictionary?["CFBundleVersion"] as? String ?? "?"
             let system = ProcessInfo.processInfo.operatingSystemVersionString
             reply([
-                "name": "system (WKWebView)", "engine": "WebKit \(version), macOS \(system)", "patches": patches, "samples": "http://127.0.0.1:\(port)/samples/",
+                "name": "D. The system's own engine", "engine": "WebKit \(version), macOS \(system)", "patches": patches, "samples": "http://127.0.0.1:\(port)/samples/",
                 "check": env["LAB_CHECK"] as Any? ?? NSNull(), "window": home.id, "first": first,
             ] as Message)
             home.arrivals.forEach { home.tell(["t": "event", "event": $0]) }
