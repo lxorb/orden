@@ -369,7 +369,7 @@ function stepsOf(world: World): Step[] {
       go('loses what it claims', { type: 'lost', run }, {}, { faults: world.faults - 1 })
     if (turn.at === 'claiming') {
       const runs = words.find((word) => word.at === 'going')?.id ?? ''
-      if (isTaken || world.file.includes(runs)) go('is refused', { type: 'refused', run })
+      if (isTaken) go('is refused', { type: 'refused', run })
       else {
         law(one.runs === null, 'what a turn borrowed is back before the next')
         const isAgain = world.said[Number(runs)] === 'again'
@@ -478,6 +478,10 @@ function laws(world: World): void {
     for (const event of LATE) law(next(chat, event) === chat, 'a run that is over changes nothing')
     if (turn.at === 'withdrawn')
       law(next(chat, { type: 'claimed', run: turn.run }) === chat, 'what was stopped before its claim is never asked')
+    if (turn.at === 'claiming') {
+      const read = next(chat, { type: 'file', ids: ids(words), whole: false })
+      law(next(read, { type: 'claimed', run: turn.run }) === read, 'a word the chat holds already is not asked again')
+    }
     const isBetween = turn.at === 'ending' || turn.at === 'withdrawn'
     const isAgain = words.some((one) => isQueued(one) && one.work)
     law(isBetween || !isAgain, 'Ask again waits for the end of a turn and for nothing else')

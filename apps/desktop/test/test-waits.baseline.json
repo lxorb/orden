@@ -14,7 +14,7 @@
   "apps/desktop/src/lib/ai-chat/src/local/engine.test.ts": 6,
   "apps/desktop/src/lib/ai-chat/src/opencode/engine.test.ts": 18,
   "apps/desktop/src/lib/ai-chat/src/review/review.test.ts": 3,
-  "apps/desktop/src/lib/ai-chat/src/store/chat.test.ts": 13,
+  "apps/desktop/src/lib/ai-chat/src/store/chat.test.ts": 9,
   "apps/desktop/src/lib/ai-chat/test/contract.test.ts": 2,
   "apps/desktop/src/lib/ai-providers/src/local/session.test.ts": 1,
   "apps/desktop/src/lib/ai-providers/src/seam.test.ts": 2,
