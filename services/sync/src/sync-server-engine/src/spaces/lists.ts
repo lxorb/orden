@@ -1,6 +1,5 @@
 import { kindOfName } from '@orden/sync-core'
 import {
-  among,
   type Env,
   isObject,
   listIn,
@@ -14,6 +13,7 @@ import {
   whoseAt,
 } from '../../../sync-server/src/api'
 import { type Done, toldAfter } from '../activity'
+import { ownRows } from './bookmarks'
 import { archivedOf, excludedOf, iconsOf, isBasedOn, stamped, tintsOf } from './columns'
 
 const READ = { archived: archivedOf, excluded: excludedOf, icons: iconsOf, tints: tintsOf }
@@ -35,14 +35,7 @@ const alike = (one: unknown, other: unknown) => isBasedOn({ held: unordered(one)
 const sharedIn = (space: Listing, name: Name): Paths => READ[name](listIn(space[name]) ?? objectIn(space[name]))
 const holderOf = (who: Whoever) => `${personOf(who)}/lists`
 async function ownIn(env: Env, who: Whoever, spaces: readonly string[]) {
-  const rows = await among<{ space_id: string; bookmarks: string }>(
-    env,
-    spaces,
-    `select space_id, bookmarks from space_bookmarks
-      where holder = ?2 and space_id in (select value from json_each(?1))`,
-    holderOf(who),
-  )
-  const raw = new Map(rows.map((row) => [row.space_id, row.bookmarks]))
+  const raw = await ownRows(env, holderOf(who), spaces)
   return { raw, list: (space: string, name: Name): Paths => READ[name](objectIn(raw.get(space))?.[name]) }
 }
 const byName = (path: string, page: Whose): Whose => (kindOfName(path) === 'url' ? page : 'everybody')

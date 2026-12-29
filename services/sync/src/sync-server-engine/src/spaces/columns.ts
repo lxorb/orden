@@ -3,13 +3,13 @@ import { isIcon, isName } from '@orden/sync-core'
 import { byteLength, type Env, isObject, isWebNote, now, objectIn, type Reached } from '../../../sync-server/src/api'
 
 export const MOST_BYTES = {
-  sort: 32,
   graph: 4 * 1024,
   excluded: 16 * 1024,
   files: 32 * 1024,
   icons: 1024 * 1024,
   arranged: 32 * 1024,
   archived: 96 * 1024,
+  bookmarks: Infinity,
 }
 export function fits(written: string, column: keyof typeof MOST_BYTES): boolean {
   return byteLength(written) <= MOST_BYTES[column]

@@ -1,20 +1,9 @@
 import { bookmarkFault, isBookmarkId, MOST_BOOKMARKS } from '@orden/sync-core'
-import { Hono } from 'hono'
-import {
-  among,
-  type App,
-  type Env,
-  isObject,
-  listIn,
-  NOT_AN_OBJECT,
-  now,
-  objectBody,
-  personOf,
-  type Whoever,
-} from '../../../sync-server/src/api'
+import type { Context } from 'hono'
+import { among, type App, type Env, isObject, listIn, now, personOf, type Whoever } from '../../../sync-server/src/api'
 import { MINE } from '../hub/told'
-import { CHANGED_SINCE, isBasedOn, stamped } from './columns'
-import { atLeast, spaceOf } from './space'
+import { isBasedOn, stamped } from './columns'
+import { spaceOf } from './space'
 
 const KINDS = ['note', 'folder', 'heading', 'search', 'block', 'group', 'graph'] as const
 type Kind = (typeof KINDS)[number]
@@ -48,49 +37,48 @@ function kept({ kind, path, text, parent, view, id }: Bookmark): Bookmark {
     ...(isBookmarkId(id) ? { id } : {}),
   }
 }
-export async function ownBookmarks(env: Env, who: Whoever, spaceIds: readonly string[]) {
-  const found = await among<{ space_id: string; bookmarks: string }>(
+export async function ownRows(env: Env, holder: string, spaces: readonly string[]): Promise<Map<string, string>> {
+  const rows = await among<{ space_id: string; bookmarks: string }>(
     env,
-    spaceIds,
+    spaces,
     `select space_id, bookmarks from space_bookmarks
       where holder = ?2 and space_id in (select value from json_each(?1))`,
-    personOf(who),
+    holder,
   )
-  return new Map(found.map((row) => [row.space_id, readBookmarks(row.bookmarks)]))
+  return new Map(rows.map((row) => [row.space_id, row.bookmarks]))
 }
-export const bookmarks = new Hono<App>().put('/:id/bookmarks', atLeast('read'), async (context) => {
-  const body = await objectBody(context)
-  if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
-  const sent = body.bookmarks
-  if (!Array.isArray(sent)) return context.json({ error: 'bookmarks must be a list' }, 400)
-  if (sent.length > MOST_BOOKMARKS) {
-    return context.json({ error: `bookmarks holds at most ${MOST_BOOKMARKS} entries` }, 400)
-  }
-  const problem = sent.map(wrong).find((one) => one !== null)
-  if (problem) return context.json({ error: problem }, 400)
-  const list = (sent as Bookmark[]).map(kept)
+export async function ownBookmarks(env: Env, who: Whoever, spaces: readonly string[]) {
+  const rows = await ownRows(env, personOf(who), spaces)
+  return new Map([...rows].map(([space, raw]) => [space, readBookmarks(raw)]))
+}
+export function wrongBookmarks(sent: unknown): string | null {
+  if (!Array.isArray(sent)) return 'bookmarks must be a list'
+  if (sent.length > MOST_BOOKMARKS) return `bookmarks holds at most ${MOST_BOOKMARKS} entries`
+  return sent.map(wrong).find((one) => one !== null) ?? null
+}
+export const keptBookmarks = (sent: unknown): Bookmark[] => (sent as Bookmark[]).map(kept)
+export async function writeBookmarks(
+  context: Context<App>,
+  { bookmarks }: { bookmarks: Bookmark[] },
+  was: unknown,
+): Promise<{ bookmarks: Bookmark[] } | null> {
   context.set('changed', MINE)
-  const written = JSON.stringify(list)
+  const { env } = context
   const space = spaceOf(context).id
   const holder = personOf(context.get('who'))
-  const held = async () => {
-    const row = await context.env.DB.prepare('select bookmarks from space_bookmarks where space_id = ? and holder = ?')
-      .bind(space, holder)
-      .first<{ bookmarks: string }>()
-    return row?.bookmarks ?? ''
-  }
-  const over = body.was === undefined ? null : await held()
-  if (over === null || isBasedOn(body.was, { bookmarks: readBookmarks(over) })) {
+  const held = async () => (await ownRows(env, holder, [space])).get(space) ?? ''
+  const over = was === undefined ? null : await held()
+  if (over === null || isBasedOn(was, { bookmarks: readBookmarks(over) })) {
     const at = now()
-    const [put] = await context.env.DB.batch([
-      context.env.DB.prepare(
+    const [put] = await env.DB.batch([
+      env.DB.prepare(
         `insert into space_bookmarks (space_id, holder, bookmarks, updated_at) values (?1, ?2, ?3, ?4)
            on conflict (space_id, holder) do update set bookmarks = excluded.bookmarks, updated_at = excluded.updated_at
              where ?5 is null or space_bookmarks.bookmarks = ?5`,
-      ).bind(space, holder, written, at, over),
-      context.env.DB.prepare(`update spaces set ${stamped('?')} where id = ?`).bind(at, space),
+      ).bind(space, holder, JSON.stringify(bookmarks), at, over),
+      env.DB.prepare(`update spaces set ${stamped('?')} where id = ?`).bind(at, space),
     ])
-    if (put?.meta.changes) return context.json({ bookmarks: list })
+    if (put?.meta.changes) return null
   }
-  return context.json({ error: CHANGED_SINCE, bookmarks: readBookmarks(await held()) }, 409)
-})
+  return { bookmarks: readBookmarks(await held()) }
+}

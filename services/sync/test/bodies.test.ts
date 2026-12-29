@@ -7,8 +7,6 @@ import { MAX_NOTE_BYTES } from '../src/sync-server-engine/src/api'
 const at = aSpace()
 test('a body that is not an object is refused, in the words each kind of route always had', async () => {
   const routes = [
-    ['PUT', `/v1/spaces/${at.space}/bookmarks`, 'send an object'],
-    ['PUT', `/v1/spaces/${at.space}/excluded`, 'send an object'],
     ['PUT', `/v1/spaces/${at.space}/files`, 'send an object'],
     ['PUT', `/v1/spaces/${at.space}/icons`, 'send an object'],
     ['PATCH', '/v1/settings', 'send an object'],

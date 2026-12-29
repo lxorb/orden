@@ -13,7 +13,7 @@ import {
 } from '../../../sync-server/src/api'
 import { roomsRevoked } from '../rooms'
 import { facesIn } from '../people/seen'
-import { bookmarks, ownBookmarks } from './bookmarks'
+import { ownBookmarks } from './bookmarks'
 import { isTint, stamped } from './columns'
 import { spaceFiles } from './files'
 import { published } from './published'
@@ -226,7 +226,6 @@ spaces.delete('/:id', atLeast('owner'), async (context) => {
   return context.json({ ok: true })
 })
 spaces.route('/', published)
-spaces.route('/', bookmarks)
 spaces.route('/', setup)
 spaces.route('/', spaceFiles)
 spaces.route('/', share)

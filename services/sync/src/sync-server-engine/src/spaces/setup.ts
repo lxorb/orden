@@ -16,7 +16,6 @@ import {
   arrangedOf,
   CHANGED_SINCE,
   excludedOf,
-  fits,
   graphOf,
   iconsOf,
   isBasedOn,
@@ -36,6 +35,7 @@ import {
   writeColumns,
 } from './columns'
 import { MINE, NOTHING } from '../hub/told'
+import { type Bookmark, keptBookmarks, writeBookmarks, wrongBookmarks } from './bookmarks'
 import { type Lists, listsOf, writeLists } from './lists'
 import { asRows } from './placed'
 import { atLeast, spaceOf } from './space'
@@ -59,95 +59,106 @@ function wrongList(sent: unknown): string | null {
   if (!Array.isArray(sent)) return 'excluded must be a list'
   return sent.length > MOST_EXCLUDED ? `a space leaves out at most ${MOST_EXCLUDED} paths` : null
 }
-async function keptOver(
-  context: Asked,
-  was: unknown,
-  written: Parameters<typeof writeColumns>[2],
-  seen: (space: Reached) => Record<string, unknown>,
-): Promise<Response | null> {
-  const space = spaceOf(context)
-  if (was === undefined) {
-    await writeColumns(context.env, space, written)
-    return null
-  }
-  const based = isBasedOn(was, seen(space), Object.keys(written))
-  if (based && (await writeColumns(context.env, space, written, true))) return null
-  const now = await context.env.DB.prepare('select * from spaces where id = ?').bind(space.id).first<Reached>()
-  return context.json({ error: CHANGED_SINCE, ...seen(now ?? space) }, 409)
+const fresh = async (context: Asked): Promise<Reached> => {
+  const { id } = spaceOf(context)
+  return (
+    (await context.env.DB.prepare('select * from spaces where id = ?').bind(id).first<Reached>()) ?? spaceOf(context)
+  )
 }
 export const setup = new Hono<App>()
-function column<T>(
-  name: 'arranged' | 'graph',
-  wrong: (sent: unknown) => string | null,
-  keep: (sent: unknown) => T,
-  read: (raw: string) => T,
+interface Fields extends Lists {
+  arranged: ReturnType<typeof arrangedOf>
+  graph: ReturnType<typeof graphOf>
+  bookmarks: Bookmark[]
+}
+type Kept<Name extends keyof Fields> = Pick<Fields, Name> & Partial<Lists>
+function field<Name extends keyof Fields & keyof typeof MOST_BYTES>(
+  name: Name,
+  wrong: (sent: unknown, body: Record<string, unknown>) => string | null,
+  keep: (sent: unknown) => Fields[Name],
   tooMuch: string,
-  settledIn?: (context: Asked, kept: T, held: T) => Promise<T>,
+  write: (context: Asked, kept: Kept<Name>, was: unknown) => Promise<object | null>,
+  more: (body: Record<string, unknown>) => Partial<Lists> = () => ({}),
+  answer: (context: Asked, kept: Kept<Name>) => Promise<object> | object = (_, kept) => kept,
 ) {
-  setup.put(`/:id/${name}`, atLeast('write'), async (context) => {
+  setup.put(`/:id/${name}`, atLeast(name === 'bookmarks' ? 'read' : 'write'), async (context) => {
     const body = await objectBody(context)
     if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
-    const problem = wrong(body[name])
+    const problem = wrong(body[name], body)
     if (problem) return context.json({ error: problem }, 400)
-    const kept = keep(body[name])
-    if (!fits(JSON.stringify(kept), name)) return context.json({ error: tooMuch }, 413)
-    const held = read(spaceOf(context)[name])
-    const settled = settledIn ? await settledIn(context, kept, held) : kept
-    if (settled === held) {
-      context.set('changed', NOTHING)
-      return context.json({ [name]: kept })
-    }
-    const written = JSON.stringify(settled)
-    const seen = (space: Reached) => ({ [name]: read(space[name]) })
-    return (await keptOver(context, body.was, { [name]: written }, seen)) ?? context.json({ [name]: kept })
+    const kept = { [name]: keep(body[name]), ...more(body) } as Kept<Name>
+    const size = Object.values(kept).reduce((sum: number, one) => sum + byteLength(JSON.stringify(one)), 0)
+    if (size > MOST_BYTES[name]) return context.json({ error: tooMuch }, 413)
+    const stands = await write(context, kept, body.was)
+    if (stands) return context.json({ error: CHANGED_SINCE, ...stands }, 409)
+    return context.json(await answer(context, kept))
   })
 }
-column('graph', wrongGraph, graphOf, readGraph, 'that is more than a space keeps about its graph')
-column(
-  'arranged',
-  (sent) => wrongMap(sent, 'arranged', MOST_ARRANGED, `arranged holds at most ${MOST_ARRANGED} folders`),
-  arrangedOf,
-  readArranged,
-  'that is more arranged folders than a space holds',
-  (context, sent, held) => asRows(context.env, spaceOf(context), sent, held),
-)
-async function changedSince(context: Asked, was: unknown, sent: Partial<Lists>, lines?: readonly Done[]) {
-  const [who, space] = [context.get('who'), spaceOf(context)]
-  const wrote = await writeLists(context.env, who, space, sent, was, lines)
+const inColumn =
+  <Name extends 'arranged' | 'graph', T>(
+    name: Name,
+    read: (raw: string) => T,
+    settledIn = (_: Asked, kept: T, _held: T): Promise<T> | T => kept,
+  ) =>
+  async (context: Asked, kept: Record<Name, T>, was: unknown): Promise<object | null> => {
+    const space = spaceOf(context)
+    const held = read(space[name])
+    const settled = await settledIn(context, kept[name], held)
+    if (settled === held) {
+      context.set('changed', NOTHING)
+      return null
+    }
+    const over = was !== undefined
+    const based = !over || isBasedOn(was, { [name]: held })
+    if (based && ((await writeColumns(context.env, space, { [name]: JSON.stringify(settled) }, over)) || !over))
+      return null
+    return { [name]: read((await fresh(context))[name]) }
+  }
+async function inLists(
+  context: Asked,
+  sent: Partial<Lists>,
+  was: unknown,
+  lines?: readonly Done[],
+): Promise<object | null> {
+  const who = context.get('who')
+  const wrote = await writeLists(context.env, who, spaceOf(context), sent, was, lines)
   if (wrote === 'same') context.set('changed', NOTHING)
   if (wrote === 'own') context.set('changed', MINE)
   if (wrote !== 'stale') return null
-  const now = await context.env.DB.prepare('select * from spaces where id = ?').bind(space.id).first<Reached>()
-  const [held] = await listsOf(context.env, who, [now ?? space])
-  const seen = Object.entries(held ?? {}).filter(([name]) => name in sent)
-  return context.json({ error: CHANGED_SINCE, ...Object.fromEntries(seen) }, 409)
+  const [held] = await listsOf(context.env, who, [await fresh(context)])
+  return Object.fromEntries(Object.entries(held ?? {}).filter(([name]) => name in sent))
 }
-function list<Name extends 'archived' | 'excluded'>(
-  name: Name,
-  wrong: (sent: unknown) => string | null,
-  keep: (sent: unknown) => Lists[Name],
-  tooMuch: string,
-  linesFor?: (context: Asked, kept: Lists[Name]) => Promise<Done[]>,
-) {
-  setup.put(`/:id/${name}`, atLeast('write'), async (context) => {
-    const body = await objectBody(context)
-    if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
-    const problem = wrong(body[name])
-    if (problem) return context.json({ error: problem }, 400)
-    const kept = keep(body[name])
-    if (!fits(JSON.stringify(kept), name)) return context.json({ error: tooMuch }, 413)
-    const lines = await linesFor?.(context, kept)
-    return (await changedSince(context, body.was, { [name]: kept }, lines)) ?? context.json({ [name]: kept })
-  })
-}
-list('excluded', wrongList, excludedOf, 'that is more paths than a space leaves out')
-list(
+field('graph', wrongGraph, graphOf, 'that is more than a space keeps about its graph', inColumn('graph', readGraph))
+field(
+  'arranged',
+  (sent) => wrongMap(sent, 'arranged', MOST_ARRANGED, `arranged holds at most ${MOST_ARRANGED} folders`),
+  arrangedOf,
+  'that is more arranged folders than a space holds',
+  inColumn('arranged', readArranged, (context, sent, held) => asRows(context.env, spaceOf(context), sent, held)),
+)
+field('excluded', wrongList, excludedOf, 'that is more paths than a space leaves out', inLists)
+field(
   'archived',
   (sent) => wrongMap(sent, 'archived', MOST_ARCHIVED, `a space keeps at most ${MOST_ARCHIVED} archived paths`),
   archivedOf,
   'that is more archived paths than a space holds',
-  archivedLines,
+  async (context, kept, was) => await inLists(context, kept, was, await archivedLines(context, kept.archived)),
 )
+const wrongLooks = (sent: unknown, called: string) =>
+  wrongMap(sent, called, MOST_DRESSED, `${called} holds at most ${MOST_DRESSED} folders`)
+field(
+  'icons',
+  (sent, { tints }) => wrongLooks(sent, 'icons') ?? (tints === undefined ? null : wrongLooks(tints, 'tints')),
+  iconsOf,
+  'that is more folder icons than a space holds',
+  inLists,
+  ({ tints }) => (tints === undefined ? {} : { tints: tintsOf(tints) }),
+  async (context, kept) => {
+    const [held] = await listsOf(context.env, context.get('who'), [spaceOf(context)])
+    return { tints: held?.tints, ...kept }
+  },
+)
+field('bookmarks', wrongBookmarks, keptBookmarks, '', writeBookmarks)
 async function archivedLines(context: Asked, after: Record<string, number>): Promise<Done[]> {
   const space = spaceOf(context)
   const [held] = await listsOf(context.env, context.get('who'), [space])
@@ -173,23 +184,6 @@ setup.put('/:id/sort', atLeast('write'), async (context) => {
   }
   await writeColumns(context.env, spaceOf(context), { sort: sort === 'name' ? '' : sort })
   return context.json({ sort })
-})
-setup.put('/:id/icons', atLeast('write'), async (context) => {
-  const space = spaceOf(context)
-  const body = await objectBody(context)
-  if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)
-  const wrong = (called: string) =>
-    wrongMap(body[called], called, MOST_DRESSED, `${called} holds at most ${MOST_DRESSED} folders`)
-  const problem = wrong('icons') ?? (body.tints === undefined ? null : wrong('tints'))
-  if (problem) return context.json({ error: problem }, 400)
-  const icons = iconsOf(body.icons)
-  const tints = body.tints === undefined ? null : tintsOf(body.tints)
-  if (byteLength(JSON.stringify(icons)) + byteLength(JSON.stringify(tints ?? {})) > MOST_BYTES.icons) {
-    return context.json({ error: 'that is more folder icons than a space holds' }, 413)
-  }
-  const refused = await changedSince(context, body.was, { icons, ...(tints && { tints }) })
-  if (refused) return refused
-  return context.json({ icons, tints: tints ?? (await listsOf(context.env, context.get('who'), [space]))[0]?.tints })
 })
 setup.put('/:id/vault', atLeast('write'), async (context) => {
   const { id } = spaceOf(context)
