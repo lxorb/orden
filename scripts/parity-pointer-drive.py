@@ -37,6 +37,7 @@ body{height:7000px;background:linear-gradient(#f2f2f2 0 100vh,transparent 100vh)
 #card{position:absolute;left:60vw;top:12vh;width:14vw;height:8vh;background:#9c6}
 #hot{position:absolute;left:0;top:69vh;width:100%;height:29vh;background:#ccc}
 #hot:hover{background:#555}
+#frame{position:absolute;left:0;top:0;width:8vw;height:9vh;border:0}
 </style>
 <div id="top"></div>
 <p id="words">Pagewords to read and carry</p>
@@ -44,9 +45,10 @@ body{height:7000px;background:linear-gradient(#f2f2f2 0 100vh,transparent 100vh)
 <div id="card" draggable="true">a card</div>
 <div id="zone">a place to drop</div>
 <div id="hot">hover here</div>
+<iframe id="frame" src="//localhost:@PORT@/frame"></iframe>
 <script>
 const now = () => performance.timeOrigin + performance.now()
-const st = { path: location.pathname, moves: 0, last: 0, hotMoves: 0, hot: false, entered: null, drops: [], wheels: 0, ctrl: 0, rects: {} }
+const st = { path: location.pathname, moves: 0, last: 0, hotMoves: 0, hot: false, entered: null, drops: [], wheels: 0, ctrl: 0, presses: 0, rects: {} }
 let track = []
 const rect = (one) => { const r = one.getBoundingClientRect(); return [r.x, r.y, r.width, r.height] }
 addEventListener('pointermove', (e) => {
@@ -55,6 +57,8 @@ addEventListener('pointermove', (e) => {
   if (e.target instanceof Element && e.target.closest('#hot')) st.hotMoves++
 }, { capture: true, passive: true })
 addEventListener('wheel', (e) => { st.wheels++; if (e.ctrlKey) st.ctrl++ }, { capture: true, passive: true })
+document.getElementById('hot').addEventListener('click', () => st.presses++)
+addEventListener('message', (e) => st.drops.push({ plain: 'in the frame: ' + e.data }))
 addEventListener('dragenter', (e) => { st.entered = [...e.dataTransfer.types] }, true)
 document.getElementById('card').addEventListener('dragstart', (e) => e.dataTransfer.setData('text/plain', 'the card'))
 const zone = document.getElementById('zone')
@@ -76,7 +80,7 @@ const send = () => {
   st.scale = visualViewport.scale
   st.ratio = devicePixelRatio
   st.inner = [innerWidth, innerHeight]
-  for (const id of ['words', 'link', 'card', 'zone', 'hot', 'top']) st.rects[id] = rect(document.getElementById(id))
+  for (const id of ['words', 'link', 'card', 'frame', 'zone', 'hot', 'top']) st.rects[id] = rect(document.getElementById(id))
   const range = document.createRange()
   const text = document.getElementById('words').firstChild
   range.setStart(text, 0)
@@ -87,12 +91,17 @@ const send = () => {
   fetch('/said', { method: 'POST', body }).then((r) => r.json()).then((asked) => {
     for (const one of asked) {
       if (one.scroll !== undefined) scrollTo({ top: one.scroll, behavior: 'instant' })
-      if (one.clear) { st.moves = 0; st.hotMoves = 0; st.drops = []; st.entered = null; st.wheels = 0; st.ctrl = 0 }
+      if (one.reframe) document.getElementById('frame').src = '/frame'
+      if (one.clear) { st.moves = 0; st.hotMoves = 0; st.drops = []; st.entered = null; st.wheels = 0; st.ctrl = 0; st.presses = 0 }
     }
   }).catch(() => {}).finally(() => setTimeout(send, 60))
 }
 send()
 </script>"""
+FRAME = b"""<!doctype html><style>html,body,div{margin:0;height:100%;background:#c69}</style><div draggable="true">framed</div>
+<script>addEventListener('dragstart', (e) => e.dataTransfer.setData('text/plain', 'the framed card'))
+addEventListener('dragover', (e) => e.preventDefault())
+addEventListener('drop', (e) => { e.preventDefault(); parent.postMessage(e.dataTransfer.getData('text/plain'), '*') })</script>"""
 LINKED = b"<!doctype html><title>linked</title><p>a linked page</p>"
 class Site:
     def __init__(self) -> None:
@@ -110,7 +119,8 @@ class Site:
                 path = self.path.split("?")[0]
                 with site.lock:
                     site.gets.append(path)
-                body = LINKED if path == "/linked" else PAGE.replace("@PATH@", path).encode()
+                port = str(self.server.server_address[1])
+                body = {"/linked": LINKED, "/frame": FRAME}.get(path) or PAGE.replace("@PATH@", path).replace("@PORT@", port).encode()
                 self.send_response(200)
                 self.send_header("content-type", "text/html; charset=utf-8")
                 self.send_header("content-length", str(len(body)))
@@ -384,6 +394,11 @@ class Linux:
             time.sleep(0.03)
             self.up()
             time.sleep(0.06)
+    def escape(self) -> None:
+        code = self.d.keysym_to_keycode(0xFF1B)
+        for kind in (self.X.KeyPress, self.X.KeyRelease):
+            self.xtest.fake_input(self.d, kind, code)
+        self.d.sync()
     def wheel(self, notches: int) -> None:
         for _ in range(abs(notches)):
             self.button(5 if notches > 0 else 4, True)
@@ -504,7 +519,7 @@ return {
   pane: r(pane), card: r(card), editor: r(pane ? pane.querySelector('.cm-scroller') : null),
   hole: page && page.sent && page.sent.visible ? page.sent.pane : null,
   divider: r(document.querySelector('.divider')),
-  strip: r(other ? other.querySelector('.tabs') : null),
+  strip: r(document.querySelector('.strip .tabs')),
   other: r(other ? other.querySelector('.cm-scroller') : null),
   radius: card ? parseFloat(getComputedStyle(card).borderBottomRightRadius) || 0 : 0,
   word: words('Notewords'), address: words('/linked'),
@@ -929,6 +944,17 @@ class Drive:
         self.hand.up()
         time.sleep(1.5)
         return seen
+    def page_drag(self, name: str, to: str = "zone", midway: Callable[[], Any] | None = None) -> dict[str, Any]:
+        self.site.ask({"clear": True})
+        geo = self.show("web")
+        self.drag(self.page_point(geo, name, 0.3), self.page_point(geo, to, 0.8), midway, steps=24)
+        return {"dropped": [drop.get("plain") for drop in self.site.fresh().get("drops", [])], "heard press": self.page_press()}
+    def page_press(self) -> int:
+        self.to(*self.page_point(self.geometry(), "hot"))
+        def heard() -> bool:
+            self.hand.click(1)
+            return any(self.site.fresh().get("presses") for _ in range(10))
+        return next((press for press in (1, 2, 3) if heard()), 0)
     def tabs_like(self, test: str) -> list[str]:
         said = self.js("return orden.workspace.tabs.filter((one) => " + test + ").map((one) => one.id)")
         return said if isinstance(said, list) else []
@@ -1012,21 +1038,24 @@ class Drive:
                 one["words"] = {"carried": isinstance(after, str) and isinstance(before, str) and after.count(needle) > before.count(needle)}
                 if isinstance(before, str) and isinstance(after, str) and after != before:
                     self.put_back(O2, before)
+                if kind == "web":
+                    one["words"]["heard press"] = self.page_press()
                 now = self.doc(N)
                 if isinstance(now, str) and "Notewords" not in now:
                     self.put_back(N, self.words["N"])
             if kind == "web":
-                self.site.ask({"clear": True})
-                geo = self.show(kind)
-                card, zone = self.page_point(geo, "card"), self.page_point(geo, "zone")
-                self.drag(card, zone, steps=24)
-                one["card"] = [drop.get("plain") for drop in self.site.fresh().get("drops", [])]
+                one["card"] = self.page_drag("card")
+                one["framed"] = self.page_drag("frame", "frame")
+                one["frame out"] = self.page_drag("frame")
+                one["frame in"] = self.page_drag("card", "frame")
+                one["frame gone"] = self.page_drag("frame", midway=lambda: self.site.ask({"reframe": True}))
+                one["called off"] = self.page_drag("card", midway=self.hand.escape) if hasattr(self.hand, "escape") else None
             one["link"] = None
             geo = self.show(kind)
             strip = geo["strip"]
             link = self.page_point(geo, "link", 0.3) if kind == "web" else (middle(geo["address"]) if geo["address"] else None)
             if strip and link:
-                test = "one.kind === 'web' && (orden.workspace.webAddressOf(one) || '').includes('/linked')"
+                test = "one.kind === 'web' && (orden.pages.addressOf(one.id) || one.address || '').includes('/linked')"
                 if kind == "note":
                     self.to(*link)
                     time.sleep(0.4)
@@ -1081,10 +1110,19 @@ class Drive:
             self.unmeasurable(3, "a note from the file list let go at the pane's right edge", "the file list row was not on screen")
         if web["words"] and note["words"]:
             self.row(3, "selected words dragged from the pane into another note", web["words"], note["words"],
-                     note["words"]["carried"] is True and web["words"]["carried"] is True)
+                     note["words"]["carried"] is True and web["words"]["carried"] is True and web["words"]["heard press"] > 0)
         else:
             self.unmeasurable(3, "selected words dragged into another note", "no words or no note to drop on")
-        self.row(3, "a page's own card dragged inside the page is dropped there", web["card"], None, web["card"] == ["the card"])
+        for name, what, drops in (
+            ("card", "a page's own card dragged inside the page is dropped there, and the page still hears presses", ["the card"]),
+            ("framed", "a card of another site's frame dragged inside the frame is dropped there (on Linux nowhere), and the page still hears presses", [] if PLATFORM == "linux" else ["in the frame: the framed card"]),
+            ("frame out", "a card of another site's frame is not given to the page around the frame, and the page still hears presses", []),
+            ("frame in", "a page's card is not given to another site's frame in the page, and the page still hears presses", []),
+            ("frame gone", "a card of another site's frame is not given to the page that sends the frame elsewhere during the drag, and the page still hears presses", []),
+            ("called off", "a card's drag called off with Escape drops nothing, and the page still hears presses", []),
+        ):
+            if web[name]:
+                self.row(3, what, web[name], None, web[name]["dropped"] == drops and web[name]["heard press"] > 0)
         if web["link"] and note["link"]:
             self.row(3, "an address dragged from the pane onto the tab strip opens it", web["link"], note["link"],
                      note["link"]["opened"] is True and web["link"]["opened"] is True)
