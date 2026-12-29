@@ -849,7 +849,7 @@ export class NoteRoom implements DurableObject {
       base = again?.epoch_base ?? bodyHash
     }
     let target = text
-    if (owed) {
+    if (owed && (said || !leavesAPlane(held.kind, this.state.doc))) {
       if (held.hash === undefined || held.hash === bodyHash) target = said
       else if (words && inside(text, said)) target = said
       else if (!words || !inside(said, text)) await this.besideTheNote(held, said)

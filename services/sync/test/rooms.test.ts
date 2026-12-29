@@ -1929,6 +1929,18 @@ describe('a file that changed which kind of room it is', () => {
     const said = String((JSON.parse(lines[0] ?? '{}') as { said?: unknown }).said)
     expect(said).toContain('holds a plane')
   })
+  test('never writes nothing over a canvas its room kept as words, once its space has a tree', async () => {
+    const boardId = await fileAt('Board.canvas', writeCanvas(DRAWN))
+    const { room: made, state } = room(env)
+    await onPlane(made, state, { id: boardId, spaceId })
+    await made.alarm()
+    env.db.prepare("update notes set path = 'Board.md', kind = 'note' where id = ?").run(boardId)
+    state.kept.set('note', { noteId: boardId, spaceId, kind: 'words' })
+    const woken = new NoteRoom(state as unknown as DurableObjectState, env)
+    await woken.alarm()
+    await woken.alarm()
+    expect(await contentOf(boardId)).toBe(writeCanvas(DRAWN))
+  })
   test('leaves the words alone when a canvas is drawn into a note’s room', async () => {
     const noteId = await fileAt('plan.md', '# Plan\nwritten down\n')
     const { room: made, state } = room(env)
