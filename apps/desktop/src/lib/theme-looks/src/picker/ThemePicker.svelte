@@ -405,9 +405,9 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: var(--space-1);
     min-width: 0;
-    padding: 5px;
+    padding: var(--space-1);
     border: none;
     border-radius: var(--radius-md);
     background: none;
@@ -440,7 +440,7 @@
       0 0 0 4px var(--accent);
   }
   .name {
-    padding: 0 2px;
+    padding: 0 var(--space-half);
     font-size: var(--text-sm);
   }
   .card.kept .name {
@@ -481,7 +481,7 @@
     flex: none;
     width: 36px;
     height: 4px;
-    margin: 8px auto 2px;
+    margin: var(--space-2) auto var(--space-half);
     border-radius: 2px;
     background: var(--line-strong);
   }

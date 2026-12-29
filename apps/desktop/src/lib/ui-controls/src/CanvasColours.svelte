@@ -71,7 +71,7 @@
   .colours {
     display: grid;
     grid-template-columns: repeat(8, minmax(0, 40px));
-    gap: 2px;
+    gap: var(--space-half);
   }
   .dot {
     --ring: var(--ring-dot);
@@ -120,6 +120,6 @@
   }
   .own {
     grid-column: 1 / -1;
-    padding: var(--space-2) 2px 2px;
+    padding: var(--space-2) var(--space-half) var(--space-half);
   }
 </style>

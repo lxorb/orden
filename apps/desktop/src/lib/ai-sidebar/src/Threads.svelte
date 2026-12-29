@@ -167,7 +167,7 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
     padding: 0 var(--space-1) var(--space-2);
   }
   .new {
@@ -185,7 +185,7 @@
     transition: background var(--dur-fast) var(--ease-out);
   }
   .find {
-    margin-top: 2px;
+    margin-top: var(--space-half);
   }
   .list {
     flex: 1;

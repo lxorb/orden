@@ -38,7 +38,7 @@
   .label {
     display: block;
     max-width: 100%;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .soon {
     position: absolute;

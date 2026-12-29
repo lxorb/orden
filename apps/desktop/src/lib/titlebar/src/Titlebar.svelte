@@ -399,7 +399,7 @@
     height: calc(var(--icon-lg) + 2px);
     display: grid;
     place-items: center;
-    padding: 0 2px;
+    padding: 0 var(--space-half);
     border: 1.5px solid currentColor;
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);

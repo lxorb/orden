@@ -139,7 +139,7 @@
 
 <style>
   ul {
-    padding-top: 2px;
+    padding-top: var(--space-half);
   }
   .heading {
     position: relative;
@@ -154,7 +154,7 @@
     color: var(--muted);
   }
   li:not(:first-child) > .heading.top {
-    margin-top: 2px;
+    margin-top: var(--space-half);
   }
   .heading.is-on {
     color: var(--active-file-text-color);

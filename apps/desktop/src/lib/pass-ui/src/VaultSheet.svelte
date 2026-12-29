@@ -98,7 +98,7 @@
   .dots {
     display: grid;
     grid-template-columns: repeat(10, minmax(0, 32px));
-    gap: 2px;
+    gap: var(--space-half);
   }
   .dot {
     display: grid;

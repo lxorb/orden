@@ -151,7 +151,7 @@
     display: contents;
   }
   .from {
-    margin: var(--space-1) 0 2px;
+    margin: var(--space-1) 0 var(--space-half);
     padding: 0 var(--row-pad);
     color: var(--muted);
     font-family: var(--font-ui);

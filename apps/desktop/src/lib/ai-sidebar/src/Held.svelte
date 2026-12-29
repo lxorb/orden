@@ -21,7 +21,7 @@
     top: 50%;
     inset-inline-end: 100%;
     display: flex;
-    padding-inline-end: 2px;
+    padding-inline-end: var(--space-half);
     translate: 0 -50%;
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease-out);

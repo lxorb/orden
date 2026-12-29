@@ -756,7 +756,7 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
     align-self: flex-start;
     width: 220px;
     padding: 0 0 var(--space-2);

@@ -62,7 +62,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
   }
   .head {
     display: flex;

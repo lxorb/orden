@@ -96,7 +96,7 @@
     flex-direction: column;
   }
   small {
-    margin-block-start: 2px;
+    margin-block-start: var(--space-half);
   }
   .mono {
     font-family: var(--font-mono);

@@ -135,7 +135,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
   }
   .who b {
     font-family: var(--font-ui);

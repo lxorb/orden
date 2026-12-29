@@ -190,7 +190,7 @@
     flex: 1;
     width: 100%;
     min-width: 0;
-    padding: 9px 11px;
+    padding: var(--space-2) var(--space-3);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-md);
     background: var(--bg);

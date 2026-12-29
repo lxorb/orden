@@ -138,7 +138,7 @@
   }
   .list li {
     min-height: 30px;
-    padding: 5px 9px;
+    padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-sm);
     color: var(--text);
     font-size: var(--text-base);

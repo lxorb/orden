@@ -75,7 +75,7 @@
   }
   .dots {
     display: flex;
-    gap: 6px;
+    gap: var(--space-and-half);
   }
   .dots i {
     width: 6px;

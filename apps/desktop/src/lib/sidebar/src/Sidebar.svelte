@@ -841,7 +841,7 @@
     margin-inline-start: auto;
     display: flex;
     align-items: stretch;
-    gap: 2px;
+    gap: var(--space-half);
   }
   .tools button {
     font-size: var(--text-xs);

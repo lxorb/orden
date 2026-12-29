@@ -104,9 +104,9 @@
     left: 4px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-and-half);
     min-width: 0;
-    padding: 4px 6px;
+    padding: var(--space-1) var(--space-and-half);
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--surface) 92%, transparent);
     color: var(--text-strong);

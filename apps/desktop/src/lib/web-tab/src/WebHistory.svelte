@@ -206,7 +206,7 @@
   .day {
     display: flex;
     align-items: flex-end;
-    padding: 0 var(--row-pad) 2px;
+    padding: 0 var(--row-pad) var(--space-half);
     color: var(--muted);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);

@@ -422,9 +422,9 @@
     flex: none;
     display: flex;
     align-items: baseline;
-    gap: 5px;
+    gap: var(--space-1);
     min-height: var(--row-height);
-    padding: 0 10px;
+    padding: 0 var(--space-3);
     border: 1px solid transparent;
     border-radius: var(--radius-row);
     background: var(--accent);
@@ -491,7 +491,7 @@
     height: var(--icon-md);
     margin-inline-start: var(--space-1);
     border-color: var(--line-strong);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     color: transparent;
   }
   .tick.on {

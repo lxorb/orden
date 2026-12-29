@@ -22,12 +22,12 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 14px;
+    gap: var(--space-3);
     background: var(--bg);
   }
   i {
     display: block;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--surface-3);
     animation: wait 1.2s ease-in-out infinite alternate;
   }

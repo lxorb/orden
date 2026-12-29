@@ -71,7 +71,7 @@
     z-index: var(--z-lifted);
     display: flex;
     gap: 1px;
-    padding: 2px;
+    padding: var(--space-half);
     translate: 0 -55%;
   }
   .one {

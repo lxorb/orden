@@ -500,7 +500,7 @@
     min-width: 0;
   }
   .clock {
-    padding-top: 2px;
+    padding-top: var(--space-half);
     color: var(--muted);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;

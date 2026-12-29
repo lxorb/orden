@@ -539,7 +539,7 @@
     align-items: flex-end;
     gap: var(--space-1);
     min-height: 42px;
-    padding: 4px;
+    padding: var(--space-1);
   }
   :global([data-touch]) .box {
     --composer-tool: var(--touch-target);
@@ -647,7 +647,7 @@
     gap: var(--space-2);
     max-width: 220px;
     height: 40px;
-    padding: 4px 4px 4px 4px;
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-1);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--surface-2);
@@ -685,7 +685,7 @@
     align-items: center;
     gap: var(--space-3);
     min-height: 22px;
-    padding: 2px var(--space-1);
+    padding: var(--space-half) var(--space-1);
     color: var(--muted);
     font-size: var(--text-xs);
   }
@@ -704,7 +704,7 @@
   }
   .waiting {
     --glyph-size: 12px;
-    gap: 4px;
+    gap: var(--space-1);
     font-variant-numeric: tabular-nums;
   }
   .tick {
@@ -721,13 +721,13 @@
   .typing {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     margin-inline-start: auto;
   }
   .dots {
     display: inline-flex;
-    gap: 2px;
-    margin-inline-start: 4px;
+    gap: var(--space-half);
+    margin-inline-start: var(--space-1);
   }
   .dots i {
     width: 4px;

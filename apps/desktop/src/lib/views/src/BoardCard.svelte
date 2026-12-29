@@ -147,7 +147,7 @@
     flex-direction: column;
     gap: var(--space-1);
     height: 100%;
-    padding: 7px var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border-radius: inherit;
     outline: none;
     cursor: default;
@@ -204,7 +204,7 @@
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-    padding: 1px 6px;
+    padding: 1px var(--space-and-half);
     border-radius: var(--radius-sm);
     background: var(--surface-2);
     color: var(--muted-strong);

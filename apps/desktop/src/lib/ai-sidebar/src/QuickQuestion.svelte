@@ -305,10 +305,10 @@
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
     max-width: 100%;
-    padding: 1px 1px 1px 6px;
+    padding: 1px 1px 1px var(--space-and-half);
     border: 1px solid var(--line);
     border-radius: var(--radius-row);
     color: var(--muted-strong);
@@ -415,7 +415,7 @@
     align-self: center;
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     margin: 0 0 var(--space-2);
   }
   :global([data-touch]) .quick {

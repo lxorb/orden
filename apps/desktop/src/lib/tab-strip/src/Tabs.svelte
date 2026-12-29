@@ -1109,7 +1109,7 @@
     inset-inline-end: -6px;
     bottom: -4px;
     min-width: 11px;
-    padding: 0 2px;
+    padding: 0 var(--space-half);
     border-radius: 3px;
     background: var(--tab-ground);
     color: var(--text-strong);
@@ -1125,10 +1125,10 @@
   .label,
   .here,
   .tab :global(.sound) {
-    margin-inline-start: 6px;
+    margin-inline-start: var(--space-and-half);
   }
   .pick .label:dir(rtl) {
-    margin-inline: 0 6px;
+    margin-inline: 0 var(--space-and-half);
   }
   .label {
     flex: 1 1 0;

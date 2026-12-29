@@ -70,7 +70,7 @@
     font-variant-numeric: tabular-nums;
   }
   button {
-    padding: 7px 13px;
+    padding: var(--space-2) var(--space-3);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-md);
     background: var(--surface);

@@ -80,7 +80,7 @@
   .card {
     box-sizing: border-box;
     margin: 0 var(--space-2) var(--space-2);
-    padding: 7px var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border: 1px solid var(--accent-line);
     border-radius: var(--radius-md);
     background: var(--surface);

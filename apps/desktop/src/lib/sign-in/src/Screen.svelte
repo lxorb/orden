@@ -96,12 +96,12 @@
   .back {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     font-size: var(--text-base);
     min-height: 48px;
     margin-block: -6px;
-    padding: 6px 8px 6px 2px;
-    border-radius: 8px;
+    padding: var(--space-and-half) var(--space-2) var(--space-and-half) var(--space-half);
+    border-radius: var(--radius-md);
   }
   .back svg {
     width: 20px;
@@ -142,7 +142,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-and-half);
     padding-block: var(--space-3) calc(var(--space-5) + var(--space-1));
   }
   .go {

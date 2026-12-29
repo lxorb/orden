@@ -75,7 +75,7 @@
   .grid {
     display: grid;
     grid-template-columns: repeat(var(--across), 1fr);
-    gap: 2px;
+    gap: var(--space-half);
   }
   .cell {
     aspect-ratio: 1;

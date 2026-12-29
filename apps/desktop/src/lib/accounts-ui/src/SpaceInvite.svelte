@@ -44,7 +44,7 @@
   .compose {
     flex: 1;
     gap: var(--space-1);
-    padding: 3px 3px 3px var(--space-3);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   }
   :global([data-device='phone']) .wraps {
     flex-wrap: wrap;
@@ -61,7 +61,7 @@
     flex: none;
     min-height: 0;
     height: 26px;
-    padding: 0 10px;
+    padding: 0 var(--space-3);
     border-radius: var(--radius-row);
     font-size: var(--text-sm);
   }

@@ -60,14 +60,14 @@
   .mini {
     width: 100%;
     aspect-ratio: 4 / 3;
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     overflow: hidden;
     display: grid;
     grid-template-columns: 30% 1fr;
     border: 1px solid rgb(0 0 0 / 0.08);
   }
   .s {
-    padding: 6px;
+    padding: var(--space-and-half);
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
@@ -76,7 +76,7 @@
     padding: var(--space-2);
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: var(--space-1);
   }
   i {
     display: block;

@@ -78,7 +78,7 @@
   }
   .when {
     display: block;
-    margin-top: 2px;
+    margin-top: var(--space-half);
     font-size: var(--text-xs);
     color: var(--muted);
   }

@@ -119,7 +119,7 @@
   }
   .url {
     gap: var(--space-1);
-    padding: 3px 3px 3px var(--space-3);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
     margin-bottom: var(--space-3);
   }
   .addr {
@@ -173,7 +173,7 @@
   }
   .unpublish {
     min-height: 30px;
-    padding: 0 14px;
+    padding: 0 var(--space-3);
     font-size: var(--text-sm);
   }
   .publish {

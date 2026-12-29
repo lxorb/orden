@@ -54,12 +54,12 @@
     display: block;
     width: 100%;
     min-height: 96px;
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     background: #0e1013;
     color: #dde2ea;
     padding: var(--space-3);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-sm);
     line-height: 1.6;
     text-align: start;
     font-weight: 400;
@@ -86,24 +86,24 @@
   .write {
     width: 100%;
     min-height: 96px;
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     background: var(--bg);
     padding: var(--space-3);
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: var(--space-2);
     justify-content: center;
   }
   .write i {
     display: block;
     height: 7px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--surface-3);
   }
   .todo {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-and-half);
   }
   .todo b {
     width: 10px;

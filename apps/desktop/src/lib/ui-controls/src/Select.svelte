@@ -199,7 +199,7 @@
   }
   .plain .trigger {
     justify-content: flex-end;
-    padding: 6px 0 6px 6px;
+    padding: var(--space-and-half) 0 var(--space-and-half) var(--space-and-half);
     border: none;
     background: none;
     color: var(--muted-strong);
@@ -224,7 +224,7 @@
     align-items: center;
     gap: var(--space-3);
     min-height: 30px;
-    padding: 5px 9px;
+    padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-sm);
     color: var(--text);
     font-family: var(--font-ui);

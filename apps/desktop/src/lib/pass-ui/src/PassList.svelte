@@ -367,7 +367,7 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
     padding: 0 var(--space-2) var(--space-3);
   }
   .item {

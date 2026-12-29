@@ -21,7 +21,7 @@
   }
   i {
     display: block;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     background: var(--surface-3);
   }
   .tile {

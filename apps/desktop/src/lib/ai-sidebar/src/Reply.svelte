@@ -254,7 +254,7 @@
   .acts {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--space-1);
   }
   .source {
     max-width: 100%;

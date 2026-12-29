@@ -289,7 +289,7 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     min-width: 0;
     padding: 0 var(--space-1) var(--space-1);
   }
@@ -301,9 +301,9 @@
   }
   .title {
     flex: 0 1 auto;
-    gap: 2px;
+    gap: var(--space-half);
     min-width: 0;
-    padding: 2px var(--space-2);
+    padding: var(--space-half) var(--space-2);
     border-radius: var(--radius-sm);
     color: var(--text-strong);
     font-size: var(--text-row);

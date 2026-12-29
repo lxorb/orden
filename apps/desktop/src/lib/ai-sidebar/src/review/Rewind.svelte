@@ -139,8 +139,8 @@
     gap: 1px;
     max-height: 50vh;
     overflow: auto;
-    margin-block-end: 2px;
-    padding: 2px;
+    margin-block-end: var(--space-half);
+    padding: var(--space-half);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: var(--surface);

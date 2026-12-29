@@ -240,7 +240,7 @@
     inset-inline-end: 3px;
     bottom: 2px;
     color: var(--muted);
-    font-size: 10px;
+    font-size: var(--text-xs);
     line-height: 1;
   }
   .page.is-on {

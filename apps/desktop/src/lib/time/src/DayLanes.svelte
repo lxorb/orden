@@ -231,7 +231,7 @@
     align-items: center;
     gap: var(--space-1);
     min-width: 2px;
-    padding-inline: 6px;
+    padding-inline: var(--space-and-half);
     overflow: hidden;
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--tint) 26%, var(--surface));

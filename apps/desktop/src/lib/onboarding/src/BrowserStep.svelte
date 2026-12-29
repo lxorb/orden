@@ -93,7 +93,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 6px;
+    gap: var(--space-and-half);
     min-height: 66px;
     align-content: flex-start;
     max-width: 560px;
@@ -101,9 +101,9 @@
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-and-half);
     height: 28px;
-    padding: 0 10px;
+    padding: 0 var(--space-3);
     border-radius: 999px;
     background: var(--card);
     border: 1px solid var(--line);

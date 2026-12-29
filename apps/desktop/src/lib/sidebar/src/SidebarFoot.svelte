@@ -139,7 +139,7 @@
   .acts {
     flex: none;
     display: flex;
-    gap: 2px;
+    gap: var(--space-half);
   }
   .act .gear {
     stroke-width: 1.6;

@@ -146,7 +146,7 @@
     align-items: center;
     justify-content: space-between;
     height: var(--row-height-sm);
-    padding-inline: var(--space-2) 2px;
+    padding-inline: var(--space-2) var(--space-half);
     border-bottom: 1px solid var(--line);
     background: var(--surface-2);
     color: var(--muted);
@@ -181,7 +181,7 @@
     width: auto;
     max-width: 100%;
     height: auto;
-    padding: 2px var(--space-2);
+    padding: var(--space-half) var(--space-2);
     border: 1px solid var(--line);
     background: var(--surface-2);
     font-family: var(--font-ui);

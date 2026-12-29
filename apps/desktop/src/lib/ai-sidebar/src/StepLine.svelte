@@ -37,11 +37,11 @@
   .line {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-1);
     min-width: 0;
     max-width: 100%;
     margin-inline-start: -3px;
-    padding: 1px 4px 1px 0;
+    padding: 1px var(--space-1) 1px 0;
     border: 0;
     border-radius: var(--radius-sm);
     background: none;
@@ -62,7 +62,7 @@
   .server {
     flex: none;
     max-width: 10em;
-    padding: 0 5px;
+    padding: 0 var(--space-1);
     border: 1px solid var(--line);
     border-radius: 999px;
     color: var(--muted);

@@ -22,7 +22,7 @@
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-and-half);
     min-width: 0;
     max-width: 100%;
     height: 26px;

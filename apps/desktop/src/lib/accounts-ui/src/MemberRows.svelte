@@ -219,7 +219,7 @@
   .bone {
     display: block;
     height: 9px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--surface-3);
     animation: bone-breathe 1400ms var(--ease-in-out) infinite;
   }
@@ -242,7 +242,7 @@
     flex: none;
     width: 64px;
     height: 12px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
   }
   @keyframes bone-breathe {
     50% {

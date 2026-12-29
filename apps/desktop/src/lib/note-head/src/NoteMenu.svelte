@@ -196,7 +196,7 @@
   .menu {
     position: relative;
     width: 264px;
-    margin-top: 6px;
+    margin-top: var(--space-and-half);
     padding: var(--space-1);
     font-family: var(--font-ui);
     pointer-events: auto;
@@ -249,7 +249,7 @@
   .edited {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-and-half);
     width: 100%;
     padding: var(--space-1) var(--row-pad) var(--space-2);
     border: none;

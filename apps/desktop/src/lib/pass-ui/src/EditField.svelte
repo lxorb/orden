@@ -138,7 +138,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
   }
   input.pass-label {
     padding: 0;

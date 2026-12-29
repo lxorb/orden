@@ -120,14 +120,14 @@
     flex-direction: column;
     max-height: 40vh;
     overflow: auto;
-    padding: 2px;
+    padding: var(--space-half);
     outline: none;
   }
   .line {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
   }
   .pair {
     position: absolute;
@@ -135,7 +135,7 @@
     inset-inline-end: 0;
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     padding-inline-start: var(--space-2);
     background: linear-gradient(to left, var(--ground, var(--surface)) 85%, transparent);
     opacity: 0;

@@ -294,7 +294,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);
-    margin-block-start: 2px;
+    margin-block-start: var(--space-half);
   }
   .value {
     flex: none;

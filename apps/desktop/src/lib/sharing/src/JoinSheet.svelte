@@ -114,7 +114,7 @@
   .quiet {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: var(--space-2);
     margin: 0;
     font-size: var(--text-base);
     color: var(--text);

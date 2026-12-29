@@ -252,7 +252,7 @@
   .tile {
     display: grid;
     place-items: center;
-    padding: 14px;
+    padding: var(--space-3);
     background: var(--surface-3);
     color: var(--text-strong);
   }
@@ -312,7 +312,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-1);
     padding: var(--space-2) 0;
     border: none;
     border-radius: var(--radius-md);
@@ -347,8 +347,8 @@
   .row {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 7px var(--space-3);
+    gap: var(--space-half);
+    padding: var(--space-2) var(--space-3);
     border-bottom: 1px solid var(--line);
     font-size: var(--text-sm);
   }

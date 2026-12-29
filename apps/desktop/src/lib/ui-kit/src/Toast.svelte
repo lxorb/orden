@@ -185,7 +185,7 @@
     min-height: 48px;
     padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
     border: none;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--text-strong);
     box-shadow:
       0 3px 5px -1px rgb(0 0 0 / 0.2),

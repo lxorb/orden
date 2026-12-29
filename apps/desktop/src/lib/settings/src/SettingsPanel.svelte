@@ -1293,7 +1293,7 @@
   .key {
     flex: none;
     min-width: 7rem;
-    padding: 5px 9px;
+    padding: var(--space-1) var(--space-2);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: var(--surface-2);
@@ -1331,7 +1331,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: var(--space-2);
-    padding: 10px 0;
+    padding: var(--space-3) 0;
     font-size: var(--text-sm);
     color: var(--muted-strong);
     line-height: 1.5;
@@ -1461,9 +1461,9 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     height: var(--touch-row);
-    padding: 0 6px;
+    padding: 0 var(--space-and-half);
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
@@ -1488,7 +1488,7 @@
   .sheet.phone .over {
     margin: 0 0 var(--space-2);
     padding: 0 var(--touch-pad);
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .sheet.phone .rows {
     border: 1px solid var(--line);
@@ -1516,12 +1516,12 @@
   }
   .sheet.phone .pane :global(h3) {
     margin: var(--space-3) 0 calc(-1 * var(--space-2)) 14px;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--muted);
   }
   .sheet.phone .pane .shortcut-group h3 {
     margin: 0;
-    padding-inline-start: 14px;
+    padding-inline-start: var(--space-3);
     background: var(--bg);
   }
   .sheet.phone .pane :global(.card) {
@@ -1574,7 +1574,7 @@
   }
   .sheet.phone :global(.sliding) {
     flex-wrap: wrap;
-    padding-bottom: 6px;
+    padding-bottom: var(--space-and-half);
   }
   .sheet.phone .value {
     width: auto;
@@ -1598,11 +1598,11 @@
   .sheet.phone .key {
     min-width: 5.5rem;
     min-height: var(--touch-target);
-    padding: 7px 10px;
+    padding: var(--space-2) var(--space-3);
     font-size: var(--text-sm);
   }
   .sheet.phone .clash {
-    padding: 10px var(--touch-pad);
+    padding: var(--space-3) var(--touch-pad);
   }
   .sheet.phone .hint,
   .sheet.phone .note {

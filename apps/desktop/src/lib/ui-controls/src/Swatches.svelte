@@ -85,13 +85,13 @@
     --swatch-size: 24px;
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: var(--space-2);
   }
   :global(.orden-setting-value.is-wrapping) > .swatches {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, var(--swatch-size)));
     justify-content: space-between;
-    column-gap: 5px;
+    column-gap: var(--space-1);
     padding: var(--space-1);
   }
   .swatch {

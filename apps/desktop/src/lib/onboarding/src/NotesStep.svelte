@@ -74,7 +74,7 @@
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-3);
   }
   .anyway {
     display: flex;
@@ -93,12 +93,12 @@
     margin: 0;
     max-height: 150px;
     overflow: auto;
-    padding: 12px 14px;
-    border-radius: 12px;
+    padding: var(--space-3) var(--space-3);
+    border-radius: var(--radius-lg);
     background: var(--card);
     border: 1px solid var(--line);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-sm);
     line-height: 1.55;
     white-space: pre-wrap;
     color: var(--text);

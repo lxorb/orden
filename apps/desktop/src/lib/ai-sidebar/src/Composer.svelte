@@ -561,7 +561,7 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     width: 100%;
     max-width: calc(var(--column, 100%) + 2 * var(--space-4));
     margin-inline: auto;
@@ -573,9 +573,9 @@
   .goal {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     min-width: 0;
-    padding-inline-end: 2px;
+    padding-inline-end: var(--space-half);
     border: 1px solid var(--accent-line);
     border-radius: var(--radius-sm);
     background: var(--accent-soft);
@@ -588,9 +588,9 @@
     flex: 1;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-and-half);
     min-width: 0;
-    padding: 3px 6px;
+    padding: var(--space-1) var(--space-and-half);
     border: 0;
     background: none;
     color: var(--text);
@@ -613,7 +613,7 @@
   }
   .reason {
     margin: 0;
-    padding: 0 6px;
+    padding: 0 var(--space-and-half);
     color: var(--muted-strong);
     font-size: var(--text-xs);
   }
@@ -623,7 +623,7 @@
   .composer {
     flex-direction: column;
     align-items: stretch;
-    gap: 2px;
+    gap: var(--space-half);
     min-height: 0;
     padding: var(--space-2) var(--space-1) var(--space-1);
     border-radius: var(--radius-lg);
@@ -632,18 +632,18 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
-    padding: 0 var(--space-1) 2px;
+    padding: 0 var(--space-1) var(--space-half);
   }
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
     max-width: 100%;
     height: 20px;
-    padding: 0 2px 0 5px;
+    padding: 0 var(--space-half) 0 var(--space-1);
     border: 1px solid var(--line);
     border-radius: var(--radius-row);
     color: var(--muted-strong);
@@ -706,7 +706,7 @@
     width: 100%;
     min-height: 1.45em;
     max-height: 12rem;
-    padding: 2px var(--space-2) 4px;
+    padding: var(--space-half) var(--space-2) var(--space-1);
     font-size: var(--text-row);
     line-height: 1.45;
     resize: none;
@@ -716,7 +716,7 @@
     container-type: inline-size;
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     min-width: 0;
   }
   .gap {
@@ -727,9 +727,9 @@
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     height: var(--row-height-sm);
-    padding: 0 4px 0 var(--space-1);
+    padding: 0 var(--space-1) 0 var(--space-1);
     border: 0;
     border-radius: var(--radius-sm);
     background: none;

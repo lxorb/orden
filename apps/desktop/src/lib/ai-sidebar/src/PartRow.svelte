@@ -76,10 +76,10 @@
   }
   .approval,
   .shots {
-    margin: 4px 0 2px 13px;
+    margin: var(--space-1) 0 var(--space-half) 13px;
   }
   .detail {
-    margin: 4px 0 2px 13px;
+    margin: var(--space-1) 0 var(--space-half) 13px;
     padding: var(--space-2);
     max-height: 16rem;
     overflow: auto;

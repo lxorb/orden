@@ -155,7 +155,7 @@
     font-weight: var(--weight-strong);
   }
   span.title {
-    padding: 3px 0;
+    padding: var(--space-1) 0;
   }
   input.title {
     margin-inline-start: calc(-1px - var(--space-2));

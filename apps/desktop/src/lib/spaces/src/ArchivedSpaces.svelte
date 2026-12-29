@@ -70,7 +70,7 @@
     flex-direction: column;
   }
   .row small {
-    margin-block-start: 2px;
+    margin-block-start: var(--space-half);
     font-weight: 400;
   }
   .acts {

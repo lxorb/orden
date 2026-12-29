@@ -54,7 +54,7 @@
     margin: auto 0;
     height: 1.6em;
     min-width: 0;
-    padding: 0 2px;
+    padding: 0 var(--space-half);
     border: none;
     border-radius: var(--radius-sm);
     background: var(--bg);

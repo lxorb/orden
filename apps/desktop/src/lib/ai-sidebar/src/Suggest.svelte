@@ -46,7 +46,7 @@
     flex-direction: column;
     max-height: 18rem;
     overflow-y: auto;
-    padding: 4px;
+    padding: var(--space-1);
   }
   .row {
     display: flex;

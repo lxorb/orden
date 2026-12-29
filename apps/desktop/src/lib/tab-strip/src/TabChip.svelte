@@ -31,7 +31,7 @@
     height: calc(var(--titlebar-height) - var(--tab-top, 5px));
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-and-half);
     padding: 0 var(--space-2);
     overflow: hidden;
     white-space: nowrap;

@@ -153,7 +153,7 @@
     z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-and-half);
     width: min(16rem, calc(100% - var(--space-2)));
     padding: var(--space-3);
     font-size: var(--text-sm);
@@ -213,7 +213,7 @@
   }
   .compact {
     align-self: flex-start;
-    margin-top: 2px;
+    margin-top: var(--space-half);
     min-height: var(--row-height-sm);
     padding: 0 var(--space-2);
     font-size: var(--text-sm);

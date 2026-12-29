@@ -152,7 +152,7 @@
     width: min(360px, 100%);
     height: 40px;
     margin-top: var(--space-1);
-    padding: 0 var(--space-2) 0 4px;
+    padding: 0 var(--space-2) 0 var(--space-1);
     border: 1px solid var(--line);
     border-radius: 99px;
     background: var(--surface-2);
@@ -171,7 +171,7 @@
     height: 24px;
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     touch-action: none;
     cursor: pointer;
   }
@@ -246,8 +246,8 @@
   }
   .loading {
     display: grid;
-    gap: 6px;
-    padding: 3px 0;
+    gap: var(--space-and-half);
+    padding: var(--space-1) 0;
   }
   .loading span {
     height: 10px;

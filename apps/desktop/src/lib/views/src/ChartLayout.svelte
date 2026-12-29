@@ -233,14 +233,14 @@
   }
   .track {
     height: 14px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--surface-2);
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     transition: width var(--dur-base) var(--ease-out);
   }
 </style>

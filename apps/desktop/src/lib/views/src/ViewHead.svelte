@@ -310,7 +310,7 @@
   .tabs {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;

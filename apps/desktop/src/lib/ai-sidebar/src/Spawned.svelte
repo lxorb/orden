@@ -47,7 +47,7 @@
   .spawned {
     display: flex;
     flex-direction: column;
-    margin: 2px 0 2px 13px;
+    margin: var(--space-half) 0 var(--space-half) 13px;
     padding: 0;
     list-style: none;
   }

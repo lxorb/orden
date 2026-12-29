@@ -117,7 +117,7 @@
   }
   .via-head {
     align-self: flex-start;
-    padding: 2px 0;
+    padding: var(--space-half) 0;
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);

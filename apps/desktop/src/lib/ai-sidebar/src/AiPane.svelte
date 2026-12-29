@@ -326,7 +326,7 @@
     gap: var(--space-2);
   }
   .hint.caption {
-    padding: 0 2px;
+    padding: 0 var(--space-half);
   }
   .name > :global(.mark) {
     margin-inline-end: var(--space-2);

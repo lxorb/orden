@@ -112,7 +112,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-3);
     width: 100%;
   }
   .what {

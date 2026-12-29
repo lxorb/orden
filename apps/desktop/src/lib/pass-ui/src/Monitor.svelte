@@ -220,7 +220,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
   }
   .name {
     font-size: var(--text-row);

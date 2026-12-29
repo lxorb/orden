@@ -71,7 +71,7 @@
     height: 56px;
     font-size: 22px;
     font-weight: var(--weight-strong);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     border: 1px solid var(--line-strong);
     background: var(--card, var(--bg));
     color: var(--text);

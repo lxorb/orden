@@ -371,7 +371,7 @@
     flex-direction: column;
     gap: var(--space-2);
     max-width: 560px;
-    padding-top: 4px;
+    padding-top: var(--space-1);
   }
   .ghost-lines i {
     height: 10px;

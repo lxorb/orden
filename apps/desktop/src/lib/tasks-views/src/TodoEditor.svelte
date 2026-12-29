@@ -464,9 +464,9 @@
   }
   .chip {
     display: inline-flex;
-    gap: 2px;
+    gap: var(--space-half);
     align-items: center;
-    padding: 2px 4px 2px var(--space-2);
+    padding: var(--space-half) var(--space-1) var(--space-half) var(--space-2);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-pill);
     color: var(--text);

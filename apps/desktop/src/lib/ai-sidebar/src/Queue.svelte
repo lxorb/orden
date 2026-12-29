@@ -116,7 +116,7 @@
   .heading {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-and-half);
     margin: 0;
     color: var(--muted-strong);
     font-size: var(--text-sm);
@@ -135,7 +135,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 4px;
+    gap: var(--space-1);
     width: 100%;
     min-width: 0;
     transition: opacity var(--dur-fast) var(--ease-out);
@@ -182,7 +182,7 @@
   :global([data-touch]) .queued .tools {
     position: static;
     justify-content: flex-end;
-    padding: 2px 0 0;
+    padding: var(--space-half) 0 0;
     translate: none;
   }
   :global([data-touch]) .bubble {

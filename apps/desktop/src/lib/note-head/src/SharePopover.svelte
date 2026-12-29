@@ -58,7 +58,7 @@
 <style>
   .share {
     width: min(420px, calc(100vw - 32px));
-    margin-top: 6px;
+    margin-top: var(--space-and-half);
     padding: var(--space-2) var(--space-3) var(--space-3);
     color: var(--text);
     font-family: var(--font-ui);
@@ -70,7 +70,7 @@
     padding: 0;
   }
   .tabs {
-    margin: 2px 0 var(--space-3);
+    margin: var(--space-half) 0 var(--space-3);
   }
   .share :global(.empty) {
     display: flex;

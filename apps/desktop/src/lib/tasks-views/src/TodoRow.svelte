@@ -419,7 +419,7 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-1);
     min-width: 0;
     padding: 0;
     border: none;
@@ -443,7 +443,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px var(--space-2);
+    gap: var(--space-half) var(--space-2);
     color: var(--muted);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
@@ -452,7 +452,7 @@
   .meta > span {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-1);
   }
   svg {
     width: 11px;
@@ -469,7 +469,7 @@
     color: var(--danger);
   }
   .label {
-    padding: 0 6px;
+    padding: 0 var(--space-and-half);
     border: 1px solid var(--line);
     border-radius: var(--radius-pill);
     color: var(--muted-strong);
@@ -484,7 +484,7 @@
     max-width: 45%;
   }
   .act {
-    gap: 3px;
+    gap: var(--space-1);
     min-width: var(--row-height-sm);
     height: var(--row-height-sm);
     padding: 0 var(--space-1);

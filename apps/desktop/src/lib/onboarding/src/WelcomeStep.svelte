@@ -73,7 +73,7 @@
   .warn {
     width: 30px;
     height: 30px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     display: grid;
     place-items: center;
     background: rgb(255 159 10 / 0.14);

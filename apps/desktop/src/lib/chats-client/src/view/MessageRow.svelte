@@ -303,7 +303,7 @@
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr);
     gap: 0 var(--space-2);
-    padding: 2px var(--message-end) 2px var(--space-2);
+    padding: var(--space-half) var(--message-end) var(--space-half) var(--space-2);
     color: var(--text);
     font-family: var(--font-ui);
     font-size: calc(var(--text-row) + 1px);
@@ -350,7 +350,7 @@
   .gutter {
     display: flex;
     justify-content: center;
-    padding-top: 2px;
+    padding-top: var(--space-half);
   }
   .hover-time {
     opacity: 0;
@@ -413,7 +413,7 @@
     align-items: center;
     gap: var(--space-1);
     max-width: 100%;
-    margin: 2px 0;
+    margin: var(--space-half) 0;
     padding: 0 0 0 var(--space-2);
     border-inline-start: 2px solid var(--line-strong);
     color: var(--muted);
@@ -513,7 +513,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
   }
   .preview .site {
     color: var(--muted);

@@ -164,11 +164,11 @@
     min-width: 0;
   }
   .chip {
-    gap: 2px;
+    gap: var(--space-half);
     min-width: 0;
     max-width: 100%;
     height: var(--row-height-sm);
-    padding: 0 4px 0 var(--space-2);
+    padding: 0 var(--space-1) 0 var(--space-2);
     border-radius: var(--radius-sm);
     color: var(--muted-strong);
   }
@@ -193,14 +193,14 @@
   .providers {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--space-1);
     padding: var(--space-1) var(--space-1) 0;
   }
   .provider {
     --mark: var(--icon-sm);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-and-half);
   }
   .catch {
     position: absolute;
@@ -256,14 +256,14 @@
   .effort {
     flex-direction: column;
     align-items: stretch;
-    gap: 6px;
+    gap: var(--space-and-half);
   }
   .levels {
     grid-auto-flow: row;
   }
   .levels button {
     min-width: 0;
-    padding: 3px 2px;
+    padding: var(--space-1) var(--space-half);
     background: none;
     font-size: var(--text-xs);
   }

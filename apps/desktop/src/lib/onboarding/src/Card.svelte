@@ -31,9 +31,9 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    padding: 14px 12px 12px;
-    border-radius: 16px;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-3) var(--space-3);
+    border-radius: var(--radius-lg);
     border: 1.5px solid transparent;
     cursor: pointer;
     background: var(--card);
@@ -91,11 +91,11 @@
   .label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-and-half);
   }
   @media (max-width: 640px) {
     .tight {
-      padding: 10px 8px;
+      padding: var(--space-3) var(--space-2);
     }
   }
 </style>

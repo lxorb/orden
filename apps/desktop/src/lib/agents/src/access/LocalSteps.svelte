@@ -67,7 +67,7 @@
   .named {
     flex: 1;
     min-width: 0;
-    padding: 6px 9px;
+    padding: var(--space-and-half) var(--space-2);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: none;

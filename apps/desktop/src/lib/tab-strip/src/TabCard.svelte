@@ -70,7 +70,7 @@
   .words {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
     min-width: 0;
   }
   .name {

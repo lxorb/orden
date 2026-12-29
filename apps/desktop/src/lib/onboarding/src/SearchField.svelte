@@ -25,8 +25,8 @@
   .search {
     gap: var(--space-2);
     height: 42px;
-    padding: 0 14px;
-    border-radius: 12px;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-lg);
     background: var(--card);
     box-shadow: var(--shadow-sm);
   }

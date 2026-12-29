@@ -67,7 +67,7 @@
   .ground :global(.o-field) {
     width: min(360px, 100%);
     height: 50px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     border: 1px solid var(--line-strong);
     background: var(--card);
     padding: 0 var(--space-4);

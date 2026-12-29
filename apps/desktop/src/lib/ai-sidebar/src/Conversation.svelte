@@ -385,7 +385,7 @@
   .home {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
     margin-inline: calc(var(--row-pad) * -1);
   }
   .heading {
@@ -406,7 +406,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
     transition: opacity var(--dur-fast) var(--ease-out);
     contain-intrinsic-block-size: auto 44px;

@@ -51,7 +51,7 @@
     margin: var(--space-2) auto 0;
     width: fit-content;
     max-width: min(30rem, calc(100% - var(--space-6)));
-    padding: 6px var(--space-3);
+    padding: var(--space-and-half) var(--space-3);
     border-radius: var(--radius-md);
     background: var(--surface-3);
     box-shadow: var(--shadow-sm);

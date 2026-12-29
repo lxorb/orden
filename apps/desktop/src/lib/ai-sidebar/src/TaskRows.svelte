@@ -82,7 +82,7 @@
   .tasks {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
     font-size: var(--text-sm);
   }
   .task {
@@ -101,7 +101,7 @@
     height: 14px;
     padding: 0;
     border: 1.5px solid var(--muted);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: transparent;
     cursor: pointer;
     transition:

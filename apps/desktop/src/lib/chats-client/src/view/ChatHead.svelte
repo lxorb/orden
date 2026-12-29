@@ -221,7 +221,7 @@
   .topic-field {
     flex: 1;
     max-width: none;
-    padding: 2px var(--space-2);
+    padding: var(--space-half) var(--space-2);
     border: 1px solid var(--accent-line);
     border-radius: var(--radius-row);
     background: var(--bg);
@@ -252,7 +252,7 @@
   .pin {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-half);
     width: 100%;
     padding: var(--space-2);
     border: none;

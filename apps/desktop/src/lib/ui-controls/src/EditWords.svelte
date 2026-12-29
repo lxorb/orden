@@ -54,7 +54,7 @@
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-2);
-    margin: 2px 0;
+    margin: var(--space-half) 0;
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);
     cursor: text;

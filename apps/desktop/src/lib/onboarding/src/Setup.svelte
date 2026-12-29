@@ -107,7 +107,7 @@
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-3);
   }
   .setup :global(.o-end) {
     margin-inline-start: auto;
@@ -158,7 +158,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: 13px 16px;
+    padding: var(--space-3) var(--space-4);
     border: 0;
     font: inherit;
     font-size: var(--text-base);
@@ -171,7 +171,7 @@
   .setup :global(.o-ico) {
     width: 30px;
     height: 30px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     display: grid;
     place-items: center;
     background: var(--surface-2);

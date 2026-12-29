@@ -150,13 +150,13 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-half);
     pointer-events: auto;
   }
   .act,
   .chip {
-    gap: 6px;
-    padding: 0 9px;
+    gap: var(--space-and-half);
+    padding: 0 var(--space-2);
     font-weight: var(--weight-row);
   }
   .act {
@@ -170,7 +170,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    margin-top: 6px;
+    margin-top: var(--space-and-half);
     padding: var(--space-2) var(--space-3);
     color: var(--text-strong);
     font-family: var(--font-ui);

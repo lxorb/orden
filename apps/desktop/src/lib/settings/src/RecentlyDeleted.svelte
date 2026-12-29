@@ -294,7 +294,7 @@
     display: flex;
     flex-wrap: wrap;
     column-gap: var(--space-3);
-    margin-block-start: 2px;
+    margin-block-start: var(--space-half);
     font-weight: 400;
   }
   .where {

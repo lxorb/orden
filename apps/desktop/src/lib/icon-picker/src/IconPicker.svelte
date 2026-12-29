@@ -413,7 +413,7 @@
   }
   .tints {
     display: flex;
-    gap: 6px;
+    gap: var(--space-and-half);
   }
   .tint {
     width: 18px;
@@ -437,7 +437,7 @@
     gap: var(--space-2);
   }
   .clear {
-    padding: 6px 10px;
+    padding: var(--space-and-half) var(--space-3);
     border: none;
     border-radius: var(--radius-md);
     background: none;

@@ -102,7 +102,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    padding: 5px 10px;
+    padding: var(--space-1) var(--space-3);
     border: none;
     background: none;
     color: var(--muted-strong);

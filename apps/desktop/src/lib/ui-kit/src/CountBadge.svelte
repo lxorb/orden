@@ -17,7 +17,7 @@
   .count {
     --tall: 18px;
     min-width: var(--tall);
-    padding: 0 5px;
+    padding: 0 var(--space-1);
     border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--accent-ink);
@@ -34,7 +34,7 @@
     position: absolute;
     top: 1px;
     inset-inline-end: 1px;
-    padding: 0 3px;
+    padding: 0 var(--space-1);
     font-size: 9px;
   }
 </style>

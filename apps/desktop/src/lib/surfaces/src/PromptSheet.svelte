@@ -159,7 +159,7 @@
     display: flex;
     align-items: center;
     gap: var(--row-gap);
-    padding: 6px 8px;
+    padding: var(--space-and-half) var(--space-2);
     border: none;
     border-radius: var(--radius-sm);
     background: none;

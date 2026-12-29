@@ -535,7 +535,7 @@
     flex: none;
     width: 36px;
     height: 4px;
-    margin: 8px auto 2px;
+    margin: var(--space-2) auto var(--space-half);
     border-radius: 2px;
     background: var(--line-strong);
   }

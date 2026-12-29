@@ -13,7 +13,7 @@
   .caps {
     flex: none;
     display: inline-flex;
-    gap: 3px;
+    gap: var(--space-1);
     margin-inline-start: auto;
     padding-inline-start: var(--space-3);
     color: var(--muted);

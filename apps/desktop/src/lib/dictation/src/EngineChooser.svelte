@@ -100,14 +100,14 @@
   }
   .head {
     margin: 0;
-    padding: 4px var(--row-pad) 2px;
+    padding: var(--space-1) var(--row-pad) var(--space-half);
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
   }
   .road {
     height: auto;
-    padding-block: 5px;
+    padding-block: var(--space-1);
   }
   .words {
     display: flex;

@@ -323,7 +323,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    padding: 9px 11px;
+    padding: var(--space-2) var(--space-3);
   }
   .who {
     flex: 1;
@@ -374,7 +374,7 @@
     gap: var(--space-1);
   }
   .side {
-    padding: 4px 10px;
+    padding: var(--space-1) var(--space-3);
     border: none;
     border-radius: var(--radius-sm);
     background: none;
@@ -394,7 +394,7 @@
   .palette {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: var(--space-1);
   }
   .chip {
     width: 20px;
@@ -417,7 +417,7 @@
     color: var(--muted);
   }
   .facts .tag {
-    padding: 1px 7px;
+    padding: 1px var(--space-2);
     border-radius: var(--radius-pill);
     background: var(--surface-2);
   }

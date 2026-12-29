@@ -35,7 +35,7 @@
   }
   .value {
     flex: 1;
-    padding: 6px 10px;
+    padding: var(--space-and-half) var(--space-3);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: var(--bg);

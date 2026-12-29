@@ -17,7 +17,7 @@
   primary={{ label: 'Got it', onclick: () => setup.finish() }}
 >
   <p class="lead rise">Please continue on a {device}</p>
-  <p class="aside rise">We know you guys want it on mobile. So we're already working on it :)</p>
+  <p class="orden-quiet aside rise">We know you guys want it on mobile. So we're already working on it :)</p>
 </Screen>
 
 <style>
@@ -29,10 +29,7 @@
     color: var(--text);
   }
   .aside {
-    margin: 0;
-    font-size: 13px;
     line-height: 1.4;
     text-align: center;
-    color: var(--muted);
   }
 </style>
