@@ -266,13 +266,12 @@ fetch() {
 
   prune
   count_steps
-  try_patched
   echo "Disk: $(disk)"
 }
 
 # Compiles what the patches changed first: a mistake there costs an hour here, and not a day.
-try_patched() {
-  local files file targets=()
+patched_targets() {
+  local files file
   files="content/browser/surface_embed/surface_embed_connector_impl.cc
     components/surface_embed/browser/surface_embed_host.cc
     components/surface_embed/renderer/surface_embed_web_plugin.cc
@@ -287,8 +286,7 @@ try_patched() {
       macos*) files="$files media/filters/mac/audio_toolbox_audio_decoder.cc media/gpu/mac/video_toolbox_h264_accelerator.cc" ;;
     esac
   fi
-  for file in $files; do targets+=("../../$file^"); done
-  DEPOT_TOOLS_UPDATE=0 "$NINJA" -C "$OUT" -k 0 -j "$(platform_cpus)" "${targets[@]}"
+  for file in $files; do echo "../../$file^"; done
 }
 
 # What the objects depend on and ninja does not watch: the compilers, and the
@@ -372,10 +370,18 @@ prune() {
   rm -rf "$trash"
 }
 
-# Builds BUILD_TARGETS until BUILD_UNTIL_MINUTE minutes after JOB_START. Sets
-# the step output "status" to "finished", or to "running" when the next job has
-# to carry on.
+# The patched files first, as only they are likely to fail, then everything.
 build() {
+  BUILD_STATUS=finished
+  # shellcheck disable=SC2046 # one word each
+  build_targets -k 0 $(patched_targets)
+  if [[ "$BUILD_STATUS" == finished ]]; then build_targets "${BUILD_TARGETS[@]}"; fi
+  output "status=$BUILD_STATUS"
+}
+
+# Builds the targets until BUILD_UNTIL_MINUTE minutes after JOB_START. Sets
+# BUILD_STATUS to "running" when the next job has to carry on.
+build_targets() {
   export DEPOT_TOOLS_UPDATE=0
   local stop budget stopped="${RUNNER_TEMP:-/tmp}/ninja-stopped" ninja_pid watchdog rc=0
   stop=$(( ${JOB_START:?JOB_START is required} + ${BUILD_UNTIL_MINUTE:-300} * 60 ))
@@ -383,14 +389,14 @@ build() {
   rm -f "$stopped"
   if (( budget < 600 )); then
     echo "Less than 10 minutes left, leaving the build to the next job"
-    output status=running
+    BUILD_STATUS=running
     return
   fi
   echo "Building for at most $(( budget / 60 )) minutes. Disk: $(disk)"
 
   # Ninja carries on by design: stopped, the next job's ninja redoes only the
   # steps that did not finish. A watchdog stops it when the time is up.
-  NINJA_STATUS="[%p %f/%t %e] " "$NINJA" -C "$OUT" -j "$(platform_cpus)" "${BUILD_TARGETS[@]}" &
+  NINJA_STATUS="[%p %f/%t %e] " "$NINJA" -C "$OUT" -j "$(platform_cpus)" "$@" &
   ninja_pid=$!
   (
     sleep "$budget"
@@ -409,10 +415,8 @@ build() {
 
   echo "Disk: $(disk)"
   if [[ -f "$stopped" ]]; then
-    output status=running
-  elif (( rc == 0 )); then
-    output status=finished
-  else
+    BUILD_STATUS=running
+  elif (( rc != 0 )); then
     fail "ninja failed with exit code $rc."
   fi
 }
