@@ -52,19 +52,29 @@ async function saying(name: string, from: Origin): Promise<void> {
   if (flight) unawaited(flight.started(name, from, press))
 }
 const going = new Set<string>()
-async function savedHere(name: string, handed: Handed, from: Origin, key: string): Promise<string | null> {
+async function savedHere(name: string, handed: Handed, from: Origin): Promise<string | null> {
+  const writer = portOf('files.bytes')
+  if (!writer.ok) throw new Error(writer.error.message)
+  const target = await chooseSaveTarget(name)
+  if (!target) return null
+  const bytes = new Uint8Array(await (await bytesOf(handed)).arrayBuffer())
+  await saying(nameOf(target), from)
+  await writer.value.write(target, bytes)
+  savedTo(target)
+  return nameOf(target)
+}
+async function handedOver(name: string, handed: Handed, from: Origin): Promise<string | null> {
+  const blob = await bytesOf(handed)
+  const given = handsOut() ? await handOut(name, blob) : null
+  if (given === false) return null
+  if (given === null) linked(name, blob, from)
+  return name
+}
+export async function giveOut(name: string, handed: Handed, from: Origin, key: string): Promise<string | null> {
   if (going.has(key)) return null
   going.add(key)
   try {
-    const writer = portOf('files.bytes')
-    if (!writer.ok) throw new Error(writer.error.message)
-    const target = await chooseSaveTarget(name)
-    if (!target) return null
-    const bytes = new Uint8Array(await (await bytesOf(handed)).arrayBuffer())
-    await saying(nameOf(target), from)
-    await writer.value.write(target, bytes)
-    savedTo(target)
-    return nameOf(target)
+    return await (savesHere() ? savedHere : handedOver)(name, handed, from)
   } catch (error) {
     quietly(error)
     said.say('That did not work')
@@ -72,20 +82,4 @@ async function savedHere(name: string, handed: Handed, from: Origin, key: string
   } finally {
     going.delete(key)
   }
-}
-export async function giveOut(name: string, handed: Handed, from: Origin, key: string): Promise<string | null> {
-  if (savesHere()) return savedHere(name, handed, from, key)
-  const blob = await bytesOf(handed)
-  if (!handsOut()) {
-    linked(name, blob, from)
-    return name
-  }
-  const given = await handOut(name, blob).catch((error: unknown) => {
-    quietly(error)
-    said.say('That did not work')
-    return false
-  })
-  if (given === false) return null
-  if (given === null) linked(name, blob, from)
-  return name
 }

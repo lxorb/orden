@@ -6,7 +6,6 @@
   import type { Shown } from '../shapes'
   import { onDestroy } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { downloadStarted, savesHere } from '../../../downloads/src/api'
   import { dur, fade, fly, localNumber, scale, slide } from '../../../platform/src/api'
   import { longPress } from '../../../ui-kit/src/api'
   import { EditWords } from '../../../ui-controls/src/api'
@@ -232,18 +231,16 @@
         <Voice chat={page.id} {file} />
       {/each}
       {#each files.other as file (file.hash)}
-        <a
-          class="file"
-          href={fileUrl(page.id, file.hash)}
-          download={file.name}
-          onclick={(event) =>
-            savesHere() ? saveFile(event, page.id, file) : downloadStarted(file.name, { element: event.currentTarget })}
+        <button
+          type="button"
+          class="file orden-text"
+          onclick={(event) => saveFile(event, page.id, file)}
           use:tip={() => file.name}
         >
           <Glyph name="file" />
           <span class="file-name orden-one-line">{file.name}</span>
           <span class="file-size">{readableSize(file.size)}</span>
-        </a>
+        </button>
       {/each}
 
       {#if message.preview}

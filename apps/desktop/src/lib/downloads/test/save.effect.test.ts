@@ -147,5 +147,10 @@ describe('a file handed out on the desktop (lxorb/orden-issues#2205)', () => {
     world.handing = true
     expect(await giveOut('Notes.txt', new Blob(['a']))).toBe('Notes.txt')
     expect([world.asked, world.written, await told()]).toEqual([[], [], ['Downloading Notes.txt']])
+    expect(await giveOut('Gone.txt', () => Promise.reject(new Error('offline')))).toBeNull()
+    expect((await told()).slice(1)).toEqual(['That did not work'])
+    const bytes = vi.fn(() => Promise.resolve(new Blob(['a'])))
+    const twice = [giveOut('Twice.txt', bytes), giveOut('Twice.txt', bytes)]
+    expect([await Promise.all(twice), bytes.mock.calls.length]).toEqual([['Twice.txt', null], 1])
   })
 })
