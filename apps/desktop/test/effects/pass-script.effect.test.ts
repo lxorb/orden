@@ -16,7 +16,6 @@ interface Form {
 }
 interface Said {
   kind: string
-  doc: string
   forms?: Form[]
   field?: string
   formKind?: string
@@ -163,14 +162,22 @@ test('a field nobody could see or read is never filled', async () => {
   expect(fill(all.map(() => 'y'))).toBe(true)
   expect(values()).toEqual(['y', '', '', '', 'x', ''])
 })
-test('a fill for another document, site or form fills nothing', async () => {
-  const { fill, input, said } = await page(LOGIN)
-  for (const other of [{ doc: 'another' }, { origin: 'https://b.example' }, { form: 'f999' }]) {
+test('a fill for another site or form fills nothing', async () => {
+  const { fill, input } = await page(LOGIN)
+  for (const other of [{ origin: 'https://b.example' }, { form: 'f999' }]) {
     expect(fill(['alice'], other)).toBe(false)
   }
   expect(input('user').value).toBe('')
-  expect(fill(['alice'], { doc: said[0]?.doc, origin: 'https://a.example' })).toBe(true)
+  expect(fill(['alice'], { origin: 'https://a.example' })).toBe(true)
   expect(input('user').value).toBe('alice')
+})
+test('the names of forms belong to one document', async () => {
+  const before = (await page(LOGIN)).only()
+  const next = await page('<form><input name="search"><input type="password" name="pin"></form>')
+  const values = Object.fromEntries(before.fields.map((one) => [one.field, 'secret']))
+  const asked = { form: before.form, origin: 'https://a.example', values, submit: false }
+  expect(next.inside.__ordenPass.fill(asked)).toBe(false)
+  expect(next.input('search').value).toBe('')
 })
 test('the page learns nothing: its markup stays, and each mark is a closed root', async () => {
   const { document, closed } = await page(LOGIN)

@@ -5,7 +5,7 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tauri::{AppHandle, Manager as _};
 
 pub const BINDING: &str = "ordenPass";
@@ -129,11 +129,6 @@ struct Placed<T> {
     #[serde(flatten)]
     said: T,
 }
-#[derive(Debug, PartialEq, Eq)]
-struct Heard {
-    doc: Option<String>,
-    said: Said,
-}
 fn script_named(id: &str) -> bool {
     !id.is_empty() && id.len() <= LONGEST_ID && id.bytes().all(|one| one.is_ascii_alphanumeric())
 }
@@ -161,18 +156,11 @@ impl Said {
         }
     }
 }
-fn message_read(payload: &str) -> Option<Heard> {
+fn message_read(payload: &str) -> Option<Said> {
     if payload.len() > LONGEST {
         return None;
     }
-    let value: Value = serde_json::from_str(payload).ok()?;
-    let doc = value
-        .get("doc")
-        .and_then(Value::as_str)
-        .filter(|one| script_named(one))
-        .map(str::to_string);
-    let said: Said = serde_json::from_value(value).ok()?;
-    said.sound().then_some(Heard { doc, said })
+    serde_json::from_str(payload).ok().filter(Said::sound)
 }
 fn placed<T>(tab: &str, place: &Place, said: T) -> Placed<T> {
     Placed {
@@ -191,24 +179,6 @@ fn said_told(app: &AppHandle, window: &str, tab: &str, place: &Place, said: Said
         Said::Mark(mark) => MARK.tell(app, window, &placed(tab, place, mark)),
         Said::Submitted(sent) => SUBMITTED.tell(app, window, &placed(tab, place, sent)),
     };
-}
-fn fill_asked(
-    form: &str,
-    origin: &str,
-    doc: Option<&str>,
-    values: &HashMap<String, String>,
-    submit: bool,
-) -> Value {
-    let mut asked = json!({
-        "form": form,
-        "origin": origin,
-        "values": values,
-        "submit": submit,
-    });
-    if let Some(doc) = doc {
-        asked["doc"] = Value::from(doc);
-    }
-    asked
 }
 fn fill_checked(
     frame: &str,
@@ -360,7 +330,7 @@ mod engine {
         JOBS.spawn(tab, job, |job| job_done(&job));
     }
     fn job_done(job: &Job) {
-        let Some(heard) = super::message_read(&job.payload) else {
+        let Some(said) = super::message_read(&job.payload) else {
             return;
         };
         let (view, tab, session, context) = (&job.view, &job.tab, &job.session, job.context);
@@ -386,7 +356,7 @@ mod engine {
         let Some(place) = place else {
             return;
         };
-        super::said_told(&job.app, &job.window, &job.tab, &place, heard.said);
+        super::said_told(&job.app, &job.window, &job.tab, &place, said);
     }
     fn place_now(
         view: &Webview,
@@ -486,7 +456,8 @@ mod engine {
         submit: bool,
     ) -> Result<bool, String> {
         orden_base::lane::off_the_runtime(move || {
-            let asked = super::fill_asked(&form, &origin, None, &values, submit);
+            let asked =
+                json!({ "form": form, "origin": origin, "values": values, "submit": submit });
             frame_filled(&view, &tab, &frame, &origin, &asked)
         })
         .await
@@ -532,8 +503,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        fill_asked, fill_checked, frames_in, message_read, place_in, placed, placed_by, secure,
-        Mark, Place, Queues, Said, MOST_FRAMES,
+        fill_checked, frames_in, message_read, place_in, placed, placed_by, secure, Place, Queues,
+        Said, MOST_FRAMES,
     };
 
     #[test]
@@ -604,12 +575,11 @@ mod tests {
     #[test]
     fn the_forms_a_page_has_are_told_with_where_the_engine_says_they_are() {
         let heard = message_read(
-            r#"{"doc":"ab12","kind":"forms","forms":[{"form":"f1","kind":"login","fields":[{"field":"e2","role":"email","visible":true},{"field":"e3","role":"password","visible":false}]}]}"#,
+            r#"{"kind":"forms","forms":[{"form":"f1","kind":"login","fields":[{"field":"e2","role":"email","visible":true},{"field":"e3","role":"password","visible":false}]}]}"#,
         )
         .expect("forms");
-        assert_eq!(heard.doc.as_deref(), Some("ab12"));
         assert_eq!(
-            told(heard.said),
+            told(heard),
             json!({
                 "tab": "t1",
                 "frame": "F1",
@@ -631,7 +601,7 @@ mod tests {
     #[test]
     fn a_mark_pressed_and_a_form_sent_are_told_in_their_own_shapes() {
         let mark = message_read(r#"{"kind":"mark","form":"f1","field":"e3"}"#).expect("mark");
-        let body = told(mark.said);
+        let body = told(mark);
         assert_eq!(body["form"], "f1");
         assert_eq!(body["field"], "e3");
         assert_eq!(body["secure"], true);
@@ -639,7 +609,7 @@ mod tests {
             r#"{"kind":"submitted","form":"f1","formKind":"change","username":null,"password":"old","newPassword":"new"}"#,
         )
         .expect("submitted");
-        let body = told(sent.said);
+        let body = told(sent);
         assert_eq!(body["kind"], "change");
         assert_eq!(body["username"], serde_json::Value::Null);
         assert_eq!(body["password"], "old");
@@ -678,15 +648,6 @@ mod tests {
             .collect::<Vec<_>>()
             .join(",");
         assert!(message_read(&format!(r#"{{"kind":"forms","forms":[{many}]}}"#)).is_none());
-    }
-    #[test]
-    fn a_document_s_name_is_kept_only_when_it_is_one() {
-        let heard = message_read(r#"{"doc":"<script>","kind":"mark","form":"f1","field":"e1"}"#);
-        assert_eq!(heard.expect("mark").doc, None);
-        assert_eq!(
-            message_read(r#"{"kind":"mark","form":"f1","field":"e1"}"#).expect("mark").said,
-            Said::Mark(Mark { form: "f1".into(), field: "e1".into() })
-        );
     }
     #[test]
     fn a_frame_is_placed_again_where_it_is_now_after_its_address_changed_in_place() {
@@ -788,17 +749,6 @@ mod tests {
         let odd: HashMap<String, String> = [("e1\"".to_string(), "alice".to_string())].into();
         let refused = fill_checked("F1", "https://a.example", "f1", &odd).expect_err("odd");
         assert!(!refused.contains("alice"));
-    }
-    #[test]
-    fn a_fill_carries_the_origin_the_script_checks_again() {
-        let values: HashMap<String, String> = [("e1".to_string(), "alice".to_string())].into();
-        let without = fill_asked("f1", "https://a.example", None, &values, true);
-        assert_eq!(
-            without,
-            json!({ "form": "f1", "origin": "https://a.example", "values": { "e1": "alice" }, "submit": true })
-        );
-        let with = fill_asked("f1", "https://a.example", Some("ab12"), &values, false);
-        assert_eq!(with["doc"], "ab12");
     }
     #[test]
     fn the_script_answers_to_the_binding() {

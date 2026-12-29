@@ -160,7 +160,7 @@
     ...ROLES.map(([role, pattern]) => [role, pattern, role === 'name' || role === 'country' ? 2 : 3]),
   ]
   const SUBMITS = 'button, input[type=submit], input[type=image], input[type=button], [role=button]'
-  const doc = randomly()
+  const own = randomly()
   const named = new WeakMap()
   const byName = new Map()
   const loose = {}
@@ -188,7 +188,7 @@
   function nameOf(node, prefix) {
     let id = named.get(node)
     if (!id) {
-      id = prefix + ++counted
+      id = prefix + own + ++counted
       named.set(node, id)
     }
     return id
@@ -204,7 +204,7 @@
     return null
   }
   function say(said) {
-    const words = JSON.stringify(Object.assign({ doc }, said))
+    const words = JSON.stringify(said)
     if (words.length > LONGEST_SAID) return
     const send = channel()
     if (send && !waiting.length) {
@@ -939,7 +939,6 @@
   }
   function fill(asked) {
     if (!asked || typeof asked !== 'object') return false
-    if (typeof asked.doc === 'string' && asked.doc !== doc) return false
     if (typeof asked.origin === 'string' && asked.origin !== location.origin) return false
     const form = current.find((one) => one.id === asked.form)
     const values = asked.values
