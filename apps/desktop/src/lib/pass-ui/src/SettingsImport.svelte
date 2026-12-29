@@ -2,7 +2,17 @@
   import { guessSource, type Imported, SOURCES, type SourceId } from '@orden/pass/import/index'
   import { message } from '../../ui-kit/src/api'
   import { chooseFiles, Select } from '../../ui-controls/src/api'
-  import { counted, importedFrom, isSealed, kindsOf, markOf, mayManage, stepsOf, pass } from '../../pass-sync/src/api'
+  import {
+    counted,
+    importedFrom,
+    isSealed,
+    kindsOf,
+    MARK_INK,
+    markOf,
+    mayManage,
+    stepsOf,
+    pass,
+  } from '../../pass-sync/src/api'
   import { secret } from './secret'
 
   let source = $state<SourceId>('proton')
@@ -98,7 +108,7 @@
           y="12"
           dy="0.36em"
           text-anchor="middle"
-          fill="white"
+          fill={MARK_INK}
           font-size={mark.letters.length > 2 ? 7.5 : mark.letters.length > 1 ? 10 : 13}>{mark.letters}</text
         >
       </svg>

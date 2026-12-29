@@ -4,6 +4,7 @@ export interface SourceMark {
   letters: string
   fill: string
 }
+export const MARK_INK = '#ffffff'
 const MARKS: Record<SourceId, SourceMark> = {
   proton: { letters: 'P', fill: '#6d4aff' },
   bitwarden: { letters: 'B', fill: '#175ddc' },
