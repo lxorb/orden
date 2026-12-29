@@ -31,6 +31,15 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
+      - name: Close the first-run questions of Windows
+        if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE | Out-Null
+          Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE DisablePrivacyExperience 1 -Type DWord
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, Id, MainWindowTitle
+          Stop-Process -Name WWAHost, UserOOBEBroker, WebExperienceHostApp -Force -ErrorAction SilentlyContinue
+          exit 0
       - uses: actions/setup-node@v5
         with:
           node-version: 24

@@ -18,7 +18,7 @@ function radiusOf(element: HTMLElement): number {
 }
 
 function follow(): void {
-  const layers = [...document.querySelectorAll<HTMLElement>('#layers [data-layer]')]
+  const layers = [...document.querySelectorAll<HTMLElement>('#layers [data-layer], #check-find')]
     .filter((one) => one.checkVisibility({ visibilityProperty: true }))
     .map((one) => one.getBoundingClientRect())
   const places: Place[] = []
