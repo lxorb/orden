@@ -2,7 +2,7 @@ name: web-lab-system
 on:
   push:
     branches: [web-lab-d]
-    paths: ['lab/shells/system/**', 'lab/ui/**', '.github/workflows/web-lab-system.yml']
+    paths: ['lab/shells/system/**', 'lab/ui/**', 'lab/check/**', '.github/workflows/web-lab-system.yml']
 permissions:
   contents: read
 concurrency:
@@ -35,11 +35,14 @@ jobs:
         working-directory: lab/shells/system/windows
         run: cargo build --release
       - name: Put together
+        id: pack
         run: |
           mkdir -p out/web-lab-system
           cp lab/shells/system/windows/target/release/web-lab-system.exe out/web-lab-system/
           cp -r lab/shells/system/dist/ui out/web-lab-system/ui
-          du -sh out/web-lab-system out/web-lab-system/web-lab-system.exe
+          du -sh out/web-lab-system out/web-lab-system/web-lab-system.exe out/web-lab-system/ui/*
+          tar -czf packed.tgz --exclude=samples out/web-lab-system
+          echo "mb=$(du -m packed.tgz | cut -f1)" >> "$GITHUB_OUTPUT"
       - name: Proof
         timeout-minutes: 5
         env:
@@ -54,30 +57,13 @@ jobs:
           out/web-lab-system/web-lab-system.exe &
           for i in $(seq 1 150); do [ -f proof/result.json ] && break; sleep 1; done
           cat proof/result.json || { cat proof/log.txt; exit 1; }
-      - name: Tour
+      - uses: ./lab/check
         if: always()
-        timeout-minutes: 3
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          New-Item -ItemType Directory -Force proof/tour | Out-Null
-          $env:LAB_DATA = "$PWD/proof/tour"
-          $app = Start-Process out/web-lab-system/web-lab-system.exe -PassThru
-          function Shot($name) {
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            [System.Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size)
-            $p.Save("$PWD/proof/tour/$name.png")
-          }
-          function Press($keys, $name) { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep 2; Shot $name }
-          Start-Sleep 9
-          Shot '1-start'
-          Press '^k' '2-palette'
-          Press '{ESC}' '3-after'
-          Press '^+e' '4-overview'
-          Press '{ESC}' '5-back'
-          Press '^b' '6-side'
-          Stop-Process $app
+        timeout-minutes: 8
+        with:
+          name: system-${{ matrix.os }}
+          command: ../out/web-lab-system/web-lab-system.exe
+          size: ${{ steps.pack.outputs.mb }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -91,11 +77,9 @@ jobs:
             proof/*.json
             proof/*.png
             proof/log.txt
-            proof/tour/*.png
-            proof/tour/log.txt
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -106,6 +90,7 @@ jobs:
         run: npm ci && node ui/build.mjs system && node shells/system/proof/build.mjs
       - name: Packages
         run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           sudo apt-get update -q
           sudo apt-get install -y -q gir1.2-webkit-6.0 python3-gi gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-gl xdotool imagemagick ffmpeg xvfb
       - name: Put together
@@ -123,6 +108,20 @@ jobs:
           LAB_DATA="$PWD/proof" timeout 170 xvfb-run -a -s "-screen 0 960x640x24" /usr/bin/python3 out/web-lab-system/main.py > proof/log.txt 2>&1 || true
           cat proof/result.json || { cat proof/log.txt; exit 1; }
           rm -f proof/film.raw
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+      - uses: ./lab/check
+        if: always()
+        timeout-minutes: 6
+        with:
+          name: system-linux
+          command: /usr/bin/python3 ../out/web-lab-system/main.py
+      - uses: ./lab/check
+        if: always()
+        timeout-minutes: 6
+        with:
+          name: system-wayland
+          command: /usr/bin/python3 ../out/web-lab-system/main.py
+          wayland: 'true'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -138,7 +137,7 @@ jobs:
             proof/log.txt
   macos:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -170,8 +169,20 @@ jobs:
             for i in $(seq 1 140); do [ -f proof/$sync/result.json ] && break; sleep 1; done
             screencapture -x proof/$sync/screen.png || true
             pkill web-lab-system || true
+            sleep 6
+            mv ~/Library/Logs/DiagnosticReports/web-lab-system*.ips proof/$sync/ || true
+            pkill -f UserNotificationCenter || true
             cat proof/$sync/result.json || cat proof/$sync/log.txt
           done
+          ln -s "Web Lab.app" out/app
+      - uses: ./lab/check
+        if: always()
+        timeout-minutes: 8
+        with:
+          name: system-macos
+          command: ../out/app/Contents/MacOS/web-lab-system
+          also: com.apple.WebKit
+          size: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

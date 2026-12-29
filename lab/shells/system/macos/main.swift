@@ -75,7 +75,11 @@ final class Window: NSObject, NSWindowDelegate, WKScriptMessageHandler {
     }
 
     func tell(_ message: Message) {
-        guard let data = try? JSONSerialization.data(withJSONObject: message) else { return }
+        guard JSONSerialization.isValidJSONObject(message), let data = try? JSONSerialization.data(withJSONObject: message) else {
+            NSLog("not sent: %@", "\(message)")
+            if let seq = message["seq"], message["value"] != nil { tell(["t": "reply", "seq": seq, "value": NSNull()]) }
+            return
+        }
         ui.evaluateJavaScript("labHear(\(String(decoding: data, as: UTF8.self)))")
     }
 
@@ -317,6 +321,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     func hear(_ home: Window, _ m: Message) {
         let id = m["id"] as? String ?? ""
+        if env["LAB_START"] != nil, let kind = m["t"] as? String, !["layout", "over", "still"].contains(kind) { NSLog("%@", kind) }
         let reply = { (value: Any) in home.tell(["t": "reply", "seq": m["seq"] ?? 0, "value": value]) }
         switch m["t"] as? String {
         case "start":
@@ -375,6 +380,7 @@ final class App: NSObject, NSApplicationDelegate {
                 Task { @MainActor in reply(await self.add(m["path"] as? String ?? "")) }
             } else { reply(["error": "needs macOS 15.4"]) }
         case "done":
+            NSLog("done")
             if let out = try? JSONSerialization.data(withJSONObject: m["result"] ?? [:], options: [.prettyPrinted, .sortedKeys]) { try? out.write(to: data.appendingPathComponent("result.json")) }
             exit(0)
         default: break
