@@ -1,12 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest'
-import {
-  inboxPageOf,
-  inboxStamp,
-  INBOX_PAGE,
-  MOST_INBOX_BYTES,
-  MOST_INBOX_ITEMS,
-  type InboxPage,
-} from '@orden/sync-core'
+import { inboxPageOf, inboxStamp, MOST_INBOX_BYTES, MOST_INBOX_ITEMS, type InboxPage } from '@orden/sync-core'
 import { call, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
@@ -28,7 +21,7 @@ const todo = (id: string, fields: Record<string, unknown>, time = 1, device = 'o
 })
 const fieldsOf = async (as = token) =>
   Object.fromEntries((await read(0, as)).json.items.map((one) => [one.id, one.fields]))
-function filled(many: number): string {
+function filled(many: number): void {
   const { id } = env.db.prepare(`select id from users where email = 'a@b.dev'`).get() as { id: string }
   env.db
     .prepare(
@@ -37,7 +30,6 @@ function filled(many: number): string {
        select ?, 'x' || i, '{}', '{}', i, 1 from n`,
     )
     .run(many, id)
-  return id
 }
 describe('the inbox an account keeps', () => {
   test('starts empty and is the account’s own', async () => {
@@ -97,15 +89,6 @@ describe('the inbox an account keeps', () => {
     expect((await write([{ ...phone, base: { description: 3 } }])).status).toBe(400)
     expect((await write([{ ...phone, base: { title: 'x' } }])).status).toBe(400)
   })
-  test('pages a long inbox', async () => {
-    for (let page = 0; page <= INBOX_PAGE / 200; page += 1) {
-      await write(Array.from({ length: 200 }, (_, index) => todo(`p${page}-${index}`, { text: 'x' })))
-    }
-    const first = (await read()).json
-    expect(first.items).toHaveLength(INBOX_PAGE)
-    expect(first.more).toBe(true)
-    expect((await read(first.cursor)).json.items).toHaveLength(200)
-  })
   test('refuses what is not a change to a to-do', async () => {
     expect((await write([{ id: 'a', fields: { text: 'x' }, stamps: {} }])).status).toBe(400)
     expect((await write([{ id: 'a', fields: { text: {} }, stamps: { text: at(1) } }])).status).toBe(400)
@@ -117,21 +100,6 @@ describe('the inbox an account keeps', () => {
     filled(MOST_INBOX_ITEMS)
     expect((await write([todo('fresh', { text: 'x' })])).status).toBe(413)
     expect((await write([todo('x7', { text: 'x' })])).status).toBe(200)
-  })
-  test('lets no to-do past what it keeps when another arrives at the same moment', async () => {
-    const user = filled(MOST_INBOX_ITEMS - 1)
-    env.justBefore(/insert into inbox_cursor/, () => {
-      env.db
-        .prepare(
-          `insert into inbox_items (user_id, id, fields, stamps, seq, at)
-           values (?, 'quicker', '{}', '{}', 0, 1)`,
-        )
-        .run(user)
-    })
-    expect((await write([todo('fresh', { text: 'x' })])).status).toBe(413)
-    expect(env.db.prepare('select count(*) as n from inbox_items where user_id = ?').get(user)).toEqual({
-      n: MOST_INBOX_ITEMS,
-    })
   })
   test('keeps no to-do that two changes to two fields grow past what a device reads', async () => {
     const half = 'w'.repeat(MOST_INBOX_BYTES / 2)

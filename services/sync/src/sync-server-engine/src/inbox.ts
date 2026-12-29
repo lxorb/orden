@@ -11,8 +11,8 @@ import {
   type InboxPage,
   type InboxStamps,
 } from '@orden/sync-core'
-import { type Env, now } from '../../sync-server/src/api'
-import { keptRoutes, pageOf } from './kept'
+import type { Env } from '../../sync-server/src/api'
+import { keptRoutes, numbered } from './kept'
 
 const TRIES = 4
 interface Stored {
@@ -29,15 +29,18 @@ const itemOf = (row: Stored): InboxItem => ({
   seq: row.seq,
   at: row.at,
 })
+const items = numbered<Stored>({
+  rows: 'inbox_items',
+  cursor: 'inbox_cursor',
+  keys: ['id'],
+  fields: ['fields', 'stamps'],
+  most: MOST_INBOX_ITEMS,
+  page: INBOX_PAGE,
+  moved: "kept.seq is not json_extract(sent.value, '$.was')",
+})
 async function inboxSince(env: Env, userId: string, since: number): Promise<InboxPage> {
-  const { results } = await env.DB.prepare(
-    `select id, fields, stamps, seq, at from inbox_items
-      where user_id = ? and seq > ? order by seq limit ?`,
-  )
-    .bind(userId, since, INBOX_PAGE + 1)
-    .all<Stored>()
-  const { rows, cursor, more } = pageOf(results, since, INBOX_PAGE)
-  return { items: rows.map(itemOf), cursor, more }
+  const { rows, ...page } = await items.since(env, userId, since)
+  return { items: rows.map(itemOf), ...page }
 }
 async function heldOf(
   env: Env,
@@ -55,13 +58,6 @@ async function heldOf(
 export async function heldInbox(env: Env, userId: string, id: string): Promise<InboxHeld | null> {
   return (await heldOf(env, userId, [id])).get(id) ?? null
 }
-function roomFor(user: string, sent: string, most: string): string {
-  return `((select count(*) from inbox_items where user_id = ${user})
-          + (select count(*) from json_each(${sent}) as fresh
-              where not exists (select 1 from inbox_items as kept
-                                 where kept.user_id = ${user}
-                                   and kept.id = json_extract(fresh.value, '$.id'))) <= ${most})`
-}
 function together(changes: readonly InboxChange[]): InboxChange[] {
   const byId = new Map<string, InboxChange>()
   for (const change of changes) {
@@ -70,59 +66,6 @@ function together(changes: readonly InboxChange[]): InboxChange[] {
     byId.set(change.id, { id: change.id, fields, stamps, base: { ...change.base, ...was?.base } })
   }
   return [...byId.values()]
-}
-interface Planned {
-  id: string
-  fields: string
-  stamps: string
-  was: number | null
-  seq: number
-}
-async function written(
-  env: Env,
-  userId: string,
-  plans: readonly Planned[],
-  by: string,
-): Promise<{ last: number; lost: string[] } | 'full'> {
-  const many = plans.length
-  const sent = JSON.stringify(plans)
-  const results = await env.DB.batch([
-    env.DB.prepare(`select ${roomFor('?1', '?2', '?3')} as room`).bind(userId, sent, MOST_INBOX_ITEMS),
-    env.DB.prepare(
-      `insert into inbox_cursor (user_id, next) select ?1, ?2 + 1
-        where ${roomFor('?1', '?3', '?4')}
-       on conflict(user_id) do update set next = next + ?2`,
-    ).bind(userId, many, sent, MOST_INBOX_ITEMS),
-    env.DB.prepare(
-      `insert into inbox_items (user_id, id, fields, stamps, seq, at, by)
-       select ?1, json_extract(value, '$.id'), json_extract(value, '$.fields'),
-              json_extract(value, '$.stamps'),
-              (select next from inbox_cursor where user_id = ?1) - ?4
-                + json_extract(value, '$.seq'),
-              ?5, ?2
-         from json_each(?3) where ${roomFor('?1', '?3', '?6')}
-       on conflict(user_id, id) do update
-         set fields = excluded.fields, stamps = excluded.stamps, seq = excluded.seq,
-             at = excluded.at, by = excluded.by
-         where inbox_items.seq = (select json_extract(sent.value, '$.was')
-                                    from json_each(?3) as sent
-                                   where json_extract(sent.value, '$.id') = inbox_items.id)`,
-    ).bind(userId, by, sent, many, now(), MOST_INBOX_ITEMS),
-    env.DB.prepare(
-      `select next - 1 as last,
-              (select json_group_array(json_extract(sent.value, '$.id'))
-                 from json_each(?2) as sent
-                where not exists (
-                  select 1 from inbox_items as kept
-                   where kept.user_id = ?1 and kept.id = json_extract(sent.value, '$.id')
-                     and kept.fields = json_extract(sent.value, '$.fields')
-                     and kept.stamps = json_extract(sent.value, '$.stamps'))) as lost
-         from inbox_cursor where user_id = ?1`,
-    ).bind(userId, sent),
-  ])
-  if (!(results[0]?.results[0] as { room?: number } | undefined)?.room) return 'full'
-  const row = results.at(-1)?.results[0] as { last?: number; lost?: string } | undefined
-  return { last: row?.last ?? many, lost: JSON.parse(row?.lost ?? '[]') as string[] }
 }
 export async function writeInbox(
   env: Env,
@@ -139,7 +82,7 @@ export async function writeInbox(
       userId,
       changes.map((one) => one.id),
     )
-    const plans: Planned[] = []
+    const plans: { id: string; fields: string; stamps: string; was: number | null }[] = []
     for (const change of changes) {
       const was = held.get(change.id) ?? null
       judge?.(was)
@@ -150,15 +93,13 @@ export async function writeInbox(
         fields: JSON.stringify(merged.fields),
         stamps: JSON.stringify(merged.stamps),
         was: was?.seq ?? null,
-        seq: plans.length,
       })
     }
     if (!plans.length) return { cursor }
-    const done = await written(env, userId, plans, by)
+    const done = await items.write(env, userId, plans, by)
     if (done === 'full') return 'full'
-    const { last, lost } = done
-    cursor = last
-    const again = new Set(lost)
+    cursor = done.last
+    const again = new Set(done.lost.map((one) => one.id))
     changes = changes.filter((one) => again.has(one.id))
     if (!changes.length) return { cursor }
   }
