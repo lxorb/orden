@@ -1,10 +1,9 @@
 import type { Who } from '@orden/chats'
 import type { ChatRow } from '@orden/chats/wire'
 import { oneAtATime } from '../../platform/src/api'
-import { type ChatCache, isMain } from './cache'
+import type { ChatCache } from './cache'
 import { untilRead } from './until-read'
 
-const HIDDEN_COUNTED = 500
 interface Count {
   after: number
   unread: number
@@ -12,7 +11,6 @@ interface Count {
 interface Counted {
   row(chat: string): ChatRow | null
   me(): Who | null
-  hidden(): ReadonlySet<Who>
   draw(): void
 }
 export class Counts {
@@ -48,15 +46,6 @@ export class Counts {
     const me = this.of.me()
     const after = this.of.row(chat)?.readSeq
     if (!me || after === undefined) return null
-    const all = await this.cache.unread(chat, after, me)
-    const unread = all && this.of.hidden().size ? Math.max(0, all - (await this.hiddenAfter(chat, after, me))) : all
-    return { after, unread }
-  }
-  private async hiddenAfter(chat: string, after: number, me: Who): Promise<number> {
-    const hidden = this.of.hidden()
-    const rows = await this.cache.window({ chat, after, limit: HIDDEN_COUNTED })
-    return rows.filter(
-      ({ message }) => isMain(message) && !message.deleted && message.author !== me && hidden.has(message.author),
-    ).length
+    return { after, unread: await this.cache.unread(chat, after, me) }
   }
 }

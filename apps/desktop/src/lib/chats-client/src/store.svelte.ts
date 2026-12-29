@@ -58,7 +58,7 @@ class Store {
   ready = $state(false)
   blocked = $state.raw<readonly Who[]>([])
   readonly files: ChatFiles
-  private hidden = new Set<Who>()
+  private readonly hidden: ReadonlySet<Who> = $derived(new Set(this.blocked))
   private readonly seen: Seen = seenBy((who) => this.hidden.has(who))
   private here: Here | null = null
   private account: string | null = null
@@ -154,7 +154,7 @@ class Store {
     const refresh = () => engine.refresh().catch(() => false)
     const row = (chat: string) => (engine.lists(chat) ? engine.rowOf(chat) : null)
     const draw = () => this.drawList()
-    const counts = new Counts(cache, { row, draw, me: () => this.me, hidden: () => this.hidden })
+    const counts = new Counts(cache, { row, draw, me: () => this.me })
     const pointed = where && new Pointed(where, ownPointersOf(id), { row, refresh, draw })
     const here: Here = { engine, cache, counts, pointed, drafts }
     this.here = here
@@ -217,7 +217,6 @@ class Store {
     this.here = null
     this.account = null
     this.blocked = []
-    this.hidden = new Set()
     forgetMoves()
     this.people.forget()
     this.files.forget(false)
@@ -259,7 +258,6 @@ class Store {
   }
   private takeBlocks(blocked: readonly Who[]): void {
     this.blocked = blocked
-    this.hidden = new Set(blocked)
     if (this.account) amend(`${BLOCKED}:${this.account}`, () => blocked)
     for (const held of this.views.values()) held.view.seenAgain()
     this.here?.counts.clear()

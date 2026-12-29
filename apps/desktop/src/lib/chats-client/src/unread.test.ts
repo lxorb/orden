@@ -10,7 +10,7 @@ test('a count the device could not read keeps its last value until it is read (l
   const row = chatRow('c', { lastSeq: 9 })
   const drawn: number[] = []
   const draw = () => void drawn.push(counts.unread(row))
-  const counts = new Counts(cache, { row: () => row, me: () => 'user:ana', hidden: () => new Set(), draw })
+  const counts = new Counts(cache, { row: () => row, me: () => 'user:ana', draw })
   counts.again('c')
   await vi.waitFor(() => expect(drawn).toEqual([2]))
   read.mockRejectedValueOnce(new Error('disk busy')).mockResolvedValue(3)
