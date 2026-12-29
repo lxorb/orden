@@ -320,7 +320,7 @@
   "apps/desktop/src/lib/chats-client/src/view/when.test.ts": 1,
   "apps/desktop/src/lib/chats-client/src/web-notes.store.test.ts": 3,
   "apps/desktop/src/lib/chats-client/src/windows.effect.test.ts": 2,
-  "apps/desktop/src/lib/chats-client/test/contract.test.ts": 16,
+  "apps/desktop/src/lib/chats-client/test/contract.test.ts": 15,
   "apps/desktop/src/lib/collab-rooms/src/bind.test.ts": 1,
   "apps/desktop/src/lib/collab-rooms/src/carried.test.ts": 3,
   "apps/desktop/src/lib/collab-rooms/src/hands.test.ts": 1,

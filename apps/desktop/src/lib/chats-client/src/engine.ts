@@ -93,10 +93,10 @@ export class ChatEngine {
   private say(change: Change): void {
     for (const listener of this.listeners) listener(change)
   }
-  private chatOf(id: string, space = ''): CachedChat {
+  private chatOf(id: string): CachedChat {
     let chat = this.chats.get(id)
     if (!chat) {
-      chat = { id, space, seq: 0, under: [], older: null, complete: false, row: null }
+      chat = { id, seq: 0, under: [], older: null, complete: false, row: null }
       this.chats.set(id, chat)
     }
     return chat
@@ -130,11 +130,10 @@ export class ChatEngine {
     const into: OwedRow[] = []
     for (const row of listed.chats) {
       if (!this.lists(row.id)) this.chats.delete(row.id)
-      const chat = this.chatOf(row.id, row.space)
+      const chat = this.chatOf(row.id)
       const was = chat.row ?? row
       const { lastSeq, lastAt, lastBy, meta } = was.lastSeq > row.lastSeq ? was : row
       const { readSeq, mentions } = this.told.has(row.id) ? was : row
-      chat.space = row.space
       chat.row = { ...row, lastSeq, lastAt, lastBy, meta, readSeq, mentions }
       also.push({ t: 'chat', chat: { ...chat } })
     }
@@ -147,7 +146,7 @@ export class ChatEngine {
       const was = this.chats.get(id)?.row
       this.chats.delete(id)
       if (!words.length) continue
-      const chat = this.chatOf(id, was?.space)
+      const chat = this.chatOf(id)
       Object.assign(chat, { complete: true, row: unlisted(id, was) })
       also.push({ t: 'chat', chat: { ...chat } })
     }

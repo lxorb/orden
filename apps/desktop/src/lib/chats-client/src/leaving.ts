@@ -2,7 +2,6 @@ import { ApiError } from '../../accounts/src/api'
 import { onDisk, nameOf, samePath, spaceHolding, within, joinPath } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
 import { failed, spaceMoving, workspace } from '../../workspace/src/api'
-import { carryQuestion } from './carry-question'
 import { listChats, moveChat } from './http'
 import { chatName, readPointer } from './pointers'
 import { lastMoved, movedHere, ownPointersHere } from './places'
@@ -74,6 +73,14 @@ export async function chatsCarried(path: string, folder: string): Promise<() => 
 }
 async function carryAsked(names: readonly string[], from: string, to: string): Promise<'chat' | 'file' | null> {
   const { prompt } = await import('../../ui-kit/src/api')
-  const answer = await prompt.choose('chat', carryQuestion(names, from, to))
+  const answer = await prompt.choose('chat', {
+    title:
+      names.length === 1 ? `Move the chat ${names[0] ?? ''} to ${to}?` : `Move the chats ${names.join(', ')} to ${to}?`,
+    detail: `Everyone in ${to} can then read the whole history, and the people in ${from} lose it.`,
+    options: [
+      { id: 'file', label: 'Only the file', primary: true, lands: true },
+      { id: 'chat', label: 'Move the chat', danger: true },
+    ],
+  })
   return answer === 'chat' || answer === 'file' ? answer : null
 }

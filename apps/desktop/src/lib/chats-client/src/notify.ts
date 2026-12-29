@@ -17,11 +17,6 @@ export interface Chosen extends Hush {
   previews: boolean
   sound: boolean
 }
-export interface Words {
-  hidden: string
-  reply: string
-  send: string
-}
 export interface NoticeWorld {
   me(): Who | null
   account(): string | null
@@ -53,10 +48,7 @@ export function lineOf(message: Message): string {
 export class ChatNotices {
   private readonly told = new Map<string, number>()
   private readonly oneAt = onePerKey()
-  constructor(
-    private readonly world: NoticeWorld,
-    private readonly words: () => Words,
-  ) {}
+  constructor(private readonly world: NoticeWorld) {}
   arrived(chat: string, messages: readonly Message[]): void {
     const as = this.world.account()
     this.turn(chat, () => this.tell(chat, as, messages))
@@ -102,9 +94,8 @@ export class ChatNotices {
     return ping
   }
   private show(id: string, as: string, chat: Told, message: Message, chosen: Chosen, name: string): void {
-    const words = this.words()
     this.world.show({
-      title: chosen.previews ? name : words.hidden,
+      title: chosen.previews ? name : 'New message',
       body: chosen.previews ? lineOf(message) : '',
       tag: id,
       from: chosen.previews ? (chat.place ?? '') : '',
@@ -116,7 +107,7 @@ export class ChatNotices {
         message: message.id,
         replied: { seq: message.seq, ...(message.parent ? { parent: message.parent } : {}) },
       },
-      reply: { placeholder: words.reply, send: words.send },
+      reply: { placeholder: 'Reply', send: 'Send' },
     })
   }
   async answered(to: ChatLead, { seq, parent }: ChatReplied, body: string, message: string): Promise<boolean> {

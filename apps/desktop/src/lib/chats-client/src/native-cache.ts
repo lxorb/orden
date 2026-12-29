@@ -41,7 +41,6 @@ function chatOf(row: Row, stood: readonly Who[]): CachedChat {
   const held = parsed(row.row)
   return {
     id: str(row.id),
-    space: str(row.space),
     seq: num(row.seq),
     older: typeof older === 'number' ? older : null,
     complete: row.complete === 1,
@@ -69,7 +68,14 @@ function wired(change: CacheChange): ChatsChangeIn {
     case 'chat': {
       const { older, row, under, ...chat } = change.chat
       const readSeq = row?.readSeq ?? 0
-      return { t: 'chat', ...chat, readSeq, oldest: older, row: JSON.stringify({ ...row, under }) }
+      return {
+        t: 'chat',
+        ...chat,
+        space: row?.space ?? '',
+        readSeq,
+        oldest: older,
+        row: JSON.stringify({ ...row, under }),
+      }
     }
     case 'message': {
       const { message, upto } = change.kept

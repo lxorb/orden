@@ -47,11 +47,7 @@ function world(log: Message[], change: Partial<Told> = {}, chosen: Partial<Chose
     },
     read: (_chat, seq) => reads.push(seq),
   }
-  const notices = new ChatNotices(made, () => ({
-    hidden: 'New message',
-    reply: 'Reply',
-    send: 'Send',
-  }))
+  const notices = new ChatNotices(made)
   return {
     notices,
     shown,

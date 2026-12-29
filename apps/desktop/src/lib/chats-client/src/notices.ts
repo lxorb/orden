@@ -40,11 +40,7 @@ const world: NoticeWorld = {
   answer: (chat, draft) => chats.answer(chat, draft),
   read: (chat, seq) => void chats.markRead(chat, seq),
 }
-export const notices = new ChatNotices(world, () => ({
-  hidden: 'New message',
-  reply: 'Reply',
-  send: 'Send',
-}))
+export const notices = new ChatNotices(world)
 chats.heard((chat, messages) => {
   if (hub.leads) notices.arrived(chat, messages)
 })

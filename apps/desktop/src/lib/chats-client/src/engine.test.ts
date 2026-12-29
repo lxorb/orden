@@ -503,7 +503,6 @@ describe('a stopped engine', () => {
       t: 'chat',
       chat: {
         id: CHAT,
-        space: 'space',
         seq: 1,
         under: [],
         older: null,

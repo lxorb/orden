@@ -1,10 +1,8 @@
 import { type Event, type Has, hasOf, type Kept, type Message, type Who } from '@orden/chats'
-import { folded } from '@orden/chats/search'
 import type { ChatRow, Refusal } from '@orden/chats/wire'
 
 export interface CachedChat {
   id: string
-  space: string
   seq: number
   under: readonly Who[]
   older: number | null
@@ -47,7 +45,6 @@ export interface SearchAsk {
   words?: string[]
   phrases?: string[]
   has?: Has[]
-  authors?: Who[]
   reply?: boolean
   since?: number
   until?: number
@@ -79,11 +76,6 @@ export function isMain(message: Message): boolean {
 export function hasColumn(message: Message): string {
   return ` ${hasOf(message).join(' ')} `
 }
-function wordsOf(text: string): string[] {
-  return folded(text)
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
-}
 export const changesRow = (row: OwedRow): row is OutboxRow<RowChange> => row.event.kind === 'row'
 export const saysEvent = (row: OwedRow): row is OutboxRow => row.event.kind !== 'row'
 export const bySending = (a: OwedRow, b: OwedRow) => a.madeAt - b.madeAt || (a.id < b.id ? -1 : 1)
@@ -113,28 +105,13 @@ export class MemoryCache implements ChatCache {
     const rows = this.rows.get(chat)
     return Promise.resolve(ids.flatMap((id) => rows?.get(id) ?? []).sort((a, b) => a.message.seq - b.message.seq))
   }
-  search(ask: SearchAsk): Promise<{ chat: string; kept: Kept }[]> {
-    const found: { chat: string; kept: Kept }[] = []
-    for (const [chat, rows] of this.rows) {
-      if (ask.chats?.length && !ask.chats.includes(chat)) continue
-      for (const kept of rows.values()) {
-        const message = kept.message
-        if (message.deleted) continue
-        if (ask.authors?.length && !ask.authors.includes(message.author)) continue
-        if (ask.reply && message.parent === undefined) continue
-        if (ask.since !== undefined && message.at < ask.since) continue
-        if (ask.until !== undefined && message.at >= ask.until) continue
-        const has = hasOf(message)
-        if (ask.has?.some((one) => !has.includes(one))) continue
-        const words = wordsOf(message.body)
-        const body = folded(message.body)
-        if (ask.words?.some((one) => !words.some((word) => word.startsWith(folded(one))))) continue
-        if (ask.phrases?.some((one) => !body.includes(folded(one)))) continue
-        found.push({ chat, kept })
-      }
-    }
-    found.sort((a, b) => b.kept.message.at - a.kept.message.at || b.kept.message.seq - a.kept.message.seq)
-    return Promise.resolve(found.slice(0, ask.limit))
+  search({ chats, since = 0, until = Infinity, limit }: SearchAsk): Promise<{ chat: string; kept: Kept }[]> {
+    const found = [...this.rows]
+      .filter(([chat]) => !chats?.length || chats.includes(chat))
+      .flatMap(([chat, rows]) => [...rows.values()].map((kept) => ({ chat, kept })))
+      .filter(({ kept }) => kept.message.at >= since && kept.message.at < until)
+      .sort((a, b) => b.kept.message.at - a.kept.message.at || b.kept.message.seq - a.kept.message.seq)
+    return Promise.resolve(found.slice(0, limit))
   }
   unread(chat: string, after: number, me: Who): Promise<number> {
     let count = 0

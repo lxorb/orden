@@ -38,9 +38,14 @@
   import { byPriority, isLevel, LEVELS, type Level } from '@orden/chats/priority'
   import { priorities } from '../priorities.svelte'
   import { startPriorities } from '../prioritise'
-  import { levelWord } from '../level-words'
 
   const { phone = null }: { phone?: { activity: () => void; saved: () => void } | null } = $props()
+  const LEVEL_WORDS: Record<Level, string> = {
+    urgent: 'Urgent',
+    important: 'Important',
+    'if-time': 'If time',
+    unimportant: 'Unimportant',
+  }
   let showing = $state<'chats' | 'activity' | 'saved'>('chats')
   let arranged = $state<'all' | 'priority'>('all')
   const here = $derived(host().here(store().list))
@@ -262,7 +267,7 @@
           label="Priority"
           placeholder="-"
           value={one.level ?? ''}
-          options={LEVELS.map((level) => ({ value: level, label: levelWord(level) }))}
+          options={LEVELS.map((level) => ({ value: level, label: LEVEL_WORDS[level] }))}
           onchange={(next: string) => moved(one.entry, next)}
         />
       </span>

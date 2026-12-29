@@ -88,14 +88,15 @@ export const putReminder = (id: string, reminder: unknown): Promise<unknown> =>
 export const dropReminder = (id: string): Promise<boolean> =>
   answered(reminderPath(id), { method: 'DELETE' }).catch(() => false)
 const ROLES = ['read', 'write', 'owner'] as const
-export async function membersOf(chat: string): Promise<ChatMember[] | null> {
-  const said = await ask(`${chatPath(chat)}/members`)
-  if (!isRecord(said) || !Array.isArray(said.members)) return null
-  return said.members.flatMap((one): ChatMember[] => {
+const membersIn = (listed: readonly unknown[]): ChatMember[] =>
+  listed.flatMap((one) => {
     if (!isRecord(one) || !isWho(one.who)) return []
     const role = ROLES.find((each) => each === one.role) ?? 'read'
     return [{ who: one.who, name: typeof one.name === 'string' ? one.name : null, role }]
   })
+export async function membersOf(chat: string): Promise<ChatMember[] | null> {
+  const said = await ask(`${chatPath(chat)}/members`)
+  return isRecord(said) && Array.isArray(said.members) ? membersIn(said.members) : null
 }
 export async function noteReachOf(
   chat: string,
@@ -105,12 +106,7 @@ export async function noteReachOf(
   const query = new URLSearchParams({ space, note }).toString()
   const said = await ask(`${chatPath(chat)}/note?${query}`).catch(() => null)
   if (!isRecord(said) || !Array.isArray(said.missing)) return null
-  const missing = said.missing.flatMap((one): ChatMember[] =>
-    isRecord(one) && isWho(one.who)
-      ? [{ who: one.who, name: typeof one.name === 'string' ? one.name : null, role: 'read' }]
-      : [],
-  )
-  return { missing, share: said.share === true }
+  return { missing: membersIn(said.missing), share: said.share === true }
 }
 export const shareNote = (chat: string, space: string, note: string) =>
   answered(`${chatPath(chat)}/note`, { body: { space, note } }).catch(() => false)

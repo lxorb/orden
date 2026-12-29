@@ -298,16 +298,13 @@ class Store {
         role: pointed && !place ? 'read' : row.role,
         root: place?.root ?? pointed?.where.rootOf(row.space) ?? null,
         path: place?.path ?? null,
-        file: row.file ?? null,
         name: place ? chatName(place.path) : (row.name ?? null),
         unread: Math.max(counts.unread(row), behind && seq < row.lastSeq ? 1 : 0),
-        category: row.category ?? null,
-        place: row.place ?? null,
       })
     }
     entries.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
     const before = new Map(this.list.map((one) => [one.id, one.members]))
-    const stands = (one: ChatEntry) => (pointed ? one.path !== null : one.file !== null || one.lastSeq > 0)
+    const stands = (one: ChatEntry) => (pointed ? one.path !== null : !!one.file || one.lastSeq > 0)
     this.list = entries.filter((one) => stands(one) || engine.holdsWords(one.id))
     for (const one of entries) {
       const was = before.get(one.id)

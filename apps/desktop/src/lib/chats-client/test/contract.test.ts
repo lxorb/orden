@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { type AccountDouble, type Me, userCalled } from '../../accounts/test/fakes'
 import { headingAbove, sentWords } from '../src/sent-words'
-import { levelWord } from '../src/level-words'
 import { recordVoice } from '../src/voice'
 
 const held = vi.hoisted(() => ({ account: null as AccountDouble | null }))
@@ -66,16 +65,6 @@ describe('a note sent to a chat', () => {
     const text = '# Plan\n\n## Goals\nship it\n'
     expect(headingAbove(text, text.indexOf('ship'))).toBe('Goals')
     expect(headingAbove('no heading here', 5)).toBeNull()
-  })
-})
-describe('how urgent a message is', () => {
-  test('reads as a word for every level', () => {
-    expect(['urgent', 'important', 'if-time', 'unimportant'].map((one) => levelWord(one as never))).toEqual([
-      'Urgent',
-      'Important',
-      'If time',
-      'Unimportant',
-    ])
   })
 })
 describe('the voice', () => {

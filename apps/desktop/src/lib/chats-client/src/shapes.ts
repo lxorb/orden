@@ -1,30 +1,15 @@
-import type { Event, FileRef, Message, Meta, Notify, Poll, Post, Preview, Role, Who } from '@orden/chats'
-import type { Refusal } from '@orden/chats/wire'
+import type { Event, FileRef, Message, Poll, Post, Preview, Role, Who } from '@orden/chats'
+import type { ChatRow, Refusal } from '@orden/chats/wire'
 
 export interface Shown extends Message {
   sending: boolean
   refused: Refusal | null
 }
-export interface ChatEntry {
-  id: string
-  space: string
+export interface ChatEntry extends Omit<ChatRow, 'name'> {
   root: string | null
   path: string | null
-  file?: string | null
   name: string | null
-  role: Role
-  members: number
-  lastSeq: number
-  lastAt: number | null
-  lastBy: Who | null
-  readSeq: number
   unread: number
-  mentions: number
-  notify: Notify | null
-  mutedUntil: number | null
-  meta: Meta
-  category?: string | null
-  place?: number | null
 }
 export interface ChatMember {
   who: Who
