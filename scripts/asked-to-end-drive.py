@@ -42,21 +42,24 @@ def group(pgid: int) -> list[str]:
     listed = subprocess.run(["ps", "-eo", "pid=,pgid=,stat=,args="], capture_output=True, text=True, check=False).stdout
     return [line.strip()[:200] for line in listed.splitlines() if len(line.split()) > 1 and line.split()[1] == str(pgid) and "Z" not in line.split()[2]]
 def left(pgid: int, seconds: float) -> list[str]:
-    since, stayed = time.monotonic(), list[str]()
+    since = time.monotonic()
+    there, stayed = list[str](), list[str]()
     seen: dict[str, tuple[float, str]] = {}
     asked: list[threading.Thread] = []
     def told(one: str) -> None:
         said = stacks(int(one.split()[0]))
         print(f"::group::{one}\n{said}\n::endgroup::", flush=True)
-    while (there := group(pgid)) and (at := time.monotonic() - since) < WATCHED:
-        seen |= {one.split()[0]: (at, one) for one in there}
+    def gone() -> str | None:
+        there[:], at = group(pgid), time.monotonic() - since
+        seen.update({one.split()[0]: (at, one) for one in there})
         if at >= SLOW and not asked:
-            asked = [threading.Thread(target=told, args=(one,), daemon=True) for one in there]
+            asked.extend(threading.Thread(target=told, args=(one,), daemon=True) for one in there)
             for each in asked:
                 each.start()
         if at >= seconds and not stayed:
-            stayed = there
-        time.sleep(0.25)
+            stayed.extend(there)
+        return None if there else "ended"
+    waited(gone, WATCHED)
     for each in asked:
         each.join(65)
     for pid, (at, one) in seen.items():
