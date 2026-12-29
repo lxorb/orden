@@ -7,6 +7,7 @@ export interface Item {
   text: string
   hint?: string
   off?: boolean
+  stays?: boolean
   run: () => void
 }
 
@@ -81,7 +82,7 @@ export function menu(items: Item[], anchor: Anchor) {
   const close = layer(list, { scrim: 'clear', anchor: anchor instanceof HTMLElement ? anchor : undefined })
   for (const item of items) {
     const run = () => {
-      close()
+      if (!item.stays) close()
       item.run()
     }
     list.append(
