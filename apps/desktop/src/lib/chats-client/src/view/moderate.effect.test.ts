@@ -66,6 +66,19 @@ describe('report and block, from a message (#2286)', () => {
     page.close()
   })
 })
+test('a vote that comes after the end of its poll is taken back, and the reader is told why (lxorb/orden-issues#3379)', async () => {
+  const { page } = await conversation()
+  await page.post('', { poll: { question: 'Where', answers: ['Here', 'There'], several: false, ends: Date.now() - 1 } })
+  const poll = await vi.waitFor(() => {
+    const last = page.messages.at(-1)
+    if (!last?.poll || last.sending) throw new Error('the poll has not come yet')
+    return last
+  })
+  page.vote(poll, [0])
+  await vi.waitFor(() => expect([told.chat, told.words]).toEqual([page.id, 'This poll is over.']))
+  expect(page.messages.at(-1)).toMatchObject({ sending: false, refused: null, poll: { votes: {} } })
+  page.close()
+})
 describe('a swipe to reply (#2286)', () => {
   test('follows the finger to the right alone, and gives way to a scroll', () => {
     expect(pulledBy(4, 2, false)).toBe(0)

@@ -4,13 +4,13 @@
   import { Avatar } from '../../../faces/src/api'
   import { localDate, localNumber } from '../../../platform/src/api'
   import type { ChatPage } from './chat.svelte'
-  import { thisMinute } from './minute'
+  import { hasPassed } from './minute'
   import { tip } from './tips.svelte'
 
   const { message, page }: { message: Shown; page: ChatPage } = $props()
   const FACES = 3
   const poll = $derived(message.poll)
-  const ended = $derived(poll?.ends !== undefined && poll.ends <= thisMinute())
+  const ended = $derived(poll?.ends !== undefined && hasPassed(poll.ends))
   const open = $derived(!ended && page.canPost)
   const closable = $derived(open && message.author === page.me && !message.sending)
   const votes = $derived(Object.entries(poll?.votes ?? {}) as [Who, number[]][])

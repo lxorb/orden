@@ -10,6 +10,7 @@ import { type Act, type ChatEntry, type Draft, editKeyOf, type Scheduled, type S
 import type { View } from '../view.svelte'
 import { trimmed } from './compose'
 import { sortFiles } from './media'
+import { told } from './moderate.svelte'
 import { faceOf, nameOf } from './people'
 import { type Item, rowsOf } from './rows'
 import { quickReactions } from './quick-reactions.svelte'
@@ -42,6 +43,11 @@ export class ChatPage {
   ) {
     this.id = id
     this.view = store().open(id)
+    this.view.refused = (event, why) => {
+      const what = event.kind === 'vote' ? 'poll is over.' : 'message is gone.'
+      const reason = why === 'role' ? 'You are not allowed to do that here.' : 'That could not be saved.'
+      told.say(id, why === 'gone' ? `This ${what}` : reason, true)
+    }
   }
   get editing() {
     return this.doing?.t === 'edit' ? this.doing : null

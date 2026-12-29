@@ -152,11 +152,20 @@ const LOOKS = 60_000
 export function atMoment(at: number, run: () => void): () => void {
   const wait = () => after(look, Math.min(LOOKS, Math.max(0, at - Date.now())))
   const look = () => {
-    if (Date.now() < at) stop = wait()
-    else run()
+    rest()
+    if (Date.now() < at) {
+      rest = wait()
+      return
+    }
+    unheard()
+    run()
   }
-  let stop = wait()
-  return () => stop()
+  let rest = wait()
+  const unheard = whenReached(look)
+  return () => {
+    rest()
+    unheard()
+  }
 }
 const hiddenNow = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
 interface Trying {
