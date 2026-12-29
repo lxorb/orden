@@ -100,3 +100,30 @@ describe('the home page file', () => {
     expect(PAGE).not.toContain('Write side by side')
   })
 })
+describe('the privacy page file', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const PRIVACY = read('../../../../privacy.html')
+  const words = PRIVACY.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+  test('is reached from the end of the home page, and offers the mail address as the only contact', () => {
+    expect(PAGE).toContain('<a class="text-link" href="/privacy">Privacy</a>')
+    const links = [...PRIVACY.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((found) => found[1])
+    expect(links).toEqual(['/', 'mailto:contact@orden.so'])
+  })
+  test('loads nothing from outside, runs the same inline script as the home page, and has no odd separators', () => {
+    const script = /<script>([\s\S]*?)<\/script>/
+    expect(script.exec(PRIVACY)?.[1]).toBe(script.exec(PAGE)?.[1])
+    expect(PRIVACY).toContain(/script-src [^;]*;/.exec(policy())?.[0])
+    expect(PRIVACY).toContain("connect-src 'none'; frame-src 'none';")
+    expect(PRIVACY).not.toMatch(new RegExp(`[${String.fromCharCode(0xb7, 0x2022, 0x2014)}]`))
+  })
+  test('names each switch as the app does', () => {
+    for (const [label, path] of [
+      ['Share anonymous usage data', '../../settings/src/general-pane.ts'],
+      ['Send crash and freeze reports', '../../crash-reports/src/shell-parts.ts'],
+      ['Delete account', '../../settings/src/places.ts'],
+    ] as const) {
+      expect(words).toContain(`“${label}”`)
+      expect(read(path)).toContain(`'${label}'`)
+    }
+  })
+})

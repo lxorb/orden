@@ -336,14 +336,14 @@ describe('the site Worker on orden.so', () => {
   const assets = {
     fetch: (request: Request) =>
       Promise.resolve(
-        new URL(request.url).pathname === '/'
+        ['/', '/privacy'].includes(new URL(request.url).pathname)
           ? new Response(page, { headers: { 'content-type': 'text/html' } })
           : new Response('Not found', { status: 404 }),
       ),
   }
   const answer = (url: string, method = 'GET') => siteAnswer(new Request(url, { method }), assets)
-  test('shows the home page at the root, and lets nobody frame it', async () => {
-    const shown = await answer('https://orden.so/')
+  test.each(['/', '/privacy'])('shows its page at %s, and lets nobody frame it', async (path) => {
+    const shown = await answer(`https://orden.so${path}`)
     expect(shown.status).toBe(200)
     expect(await shown.text()).toBe(page)
     expect(shown.headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
@@ -426,7 +426,7 @@ describe('what the module carries', () => {
         /import\s+['"][^'"]*(?:\.css|@fontsource[^'"]*)['"]/,
       )
   })
-  test('the page styles are imported by the home page entry alone, so no app chunk can carry them', () => {
+  test('the page styles are imported by the entries of the site alone, so no app chunk can carry them', () => {
     const app = new URL('../../../', SOURCE).pathname
     const files = (dir: string): string[] =>
       readdirSync(dir).flatMap((name) => {
@@ -435,7 +435,7 @@ describe('what the module carries', () => {
         return /\.(?:ts|svelte|js)$/.test(name) && !name.includes('.test.') ? [path] : []
       })
     const takers = files(app).filter((path) => /home\.css['"]/.test(readFileSync(path, 'utf8')))
-    expect(takers.map((path) => path.slice(app.length))).toEqual(['home.ts'])
+    expect(takers.map((path) => path.slice(app.length))).toEqual(['home.ts', 'privacy.ts'])
   })
   test('the page code is brought by the home page entry alone', () => {
     const api = readFileSync(new URL('api.ts', SOURCE), 'utf8')

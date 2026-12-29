@@ -68,6 +68,7 @@ export default {
         'todo.html',
         'src/open/todo.ts',
         'home.html',
+        'privacy.html',
         'src/lib/showcase/src/site-worker.ts',
         'src/lib/showcase/src/preview-worker.ts',
         'src/lib/pass-sync/src/test-device.ts',

@@ -345,10 +345,18 @@ html:root[data-theme='light'] {
   right: 0;
   bottom: max(var(--space-6), env(safe-area-inset-bottom));
   left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--space-5);
   margin: 0;
   color: var(--muted-strong);
   font-size: 16px;
-  text-align: center;
+}
+.contact .text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
 }
 .coda-actions {
   position: relative;

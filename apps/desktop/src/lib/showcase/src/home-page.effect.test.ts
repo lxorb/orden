@@ -130,8 +130,9 @@ describe('the home page', () => {
     expect(coda?.querySelectorAll('a.orden-button')).toHaveLength(2)
     expect(coda?.querySelector('.display, .line')).toBe(null)
     const contact = coda?.querySelector('.contact')
-    expect(contact?.textContent.replace(/\s+/g, ' ').trim()).toBe('Questions? +49 177 1696470')
-    expect(contact?.querySelector('a')?.getAttribute('href')).toBe('tel:+491771696470')
+    expect(contact?.textContent.replace(/\s+/g, ' ').trim()).toBe('Questions? +49 177 1696470 Privacy')
+    const links = [...(contact?.querySelectorAll('a') ?? [])].map((one) => one.getAttribute('href'))
+    expect(links).toEqual(['tel:+491771696470', '/privacy'])
     expect(coda?.lastElementChild).toBe(contact)
   })
   test('loads no demo until the page has gone idle, then one at a time, nearest first, as phones on a phone', () => {

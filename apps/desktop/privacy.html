@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'sha256-jey9sZjHO/mRDTQyAi8bUIZLiVLk3oiJiXFERNqsckw='; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fbfcfd" media="(prefers-color-scheme: light)" />
+    <meta name="description" content="What Orden stores, who else receives it, and how you delete it." />
+    <link rel="icon" href="/icon-256.png" />
+    <title>Privacy, Orden</title>
+    <script>
+      document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+    </script>
+    <script type="module" src="/src/privacy.ts"></script>
+  </head>
+  <body>
+    <main class="policy">
+      <a class="policy-home" href="/">Orden</a>
+      <h1>Privacy</h1>
+      <p class="policy-lede">What Orden stores, who else receives it, and how you delete it.</p>
+      <p>
+        Orden is run by Emil Alexander Vinu. For any question about your data, write to
+        <a class="text-link" href="mailto:contact@orden.so">contact@orden.so</a>.
+      </p>
+
+      <h2>Your account</h2>
+      <p>You can use Orden without an account. Its server then does not store your notes and files.</p>
+      <p>
+        An account holds your email address, your name and picture, and your settings. You sign in with a code sent by
+        email. For each signed-in device, Orden stores its name and when it was last used. A sign-in ends after 90 days.
+      </p>
+
+      <h2>Notes and files</h2>
+      <p>
+        Orden’s server runs at Cloudflare, and what you sync is stored there. Files and older versions of notes are in
+        storage limited to the EU. Only Pass is end-to-end encrypted. The server can read everything else, which it
+        needs for search, sharing and publishing.
+      </p>
+      <p>
+        Deleted notes stay in the trash for 14 days. Older versions are kept for up to 30 days, or up to a year if you
+        choose so in Settings.
+      </p>
+
+      <h2>Shared spaces</h2>
+      <p>
+        People in a shared space see each other’s name, picture and email address. Whoever manages the space also sees
+        when each member was last there, and the city and country of their connection.
+      </p>
+
+      <h2>Chats</h2>
+      <p>
+        Messages are stored on the server and erased 30 days after a chat ends. If you report a message, a copy of up to
+        1,000 characters is kept for 365 days.
+      </p>
+      <p>
+        Notifications on your phone go through Google or Apple. They contain the sender’s name and the start of the
+        message.
+      </p>
+
+      <h2>Websites you open</h2>
+      <p>
+        While you are signed in, your account keeps the name and icon of the last 300 websites you opened in Orden, and
+        when you opened them. Private tabs are left out. Clearing the history removes them.
+      </p>
+
+      <h2>Pass</h2>
+      <p>
+        Passwords are encrypted on your device, and the server cannot read them. If you turn on the check for leaked
+        passwords, the first five characters of a hash of each password go to Have I Been Pwned. If you also check your
+        email addresses, those go there too.
+      </p>
+
+      <h2>AI and dictation</h2>
+      <p>
+        AI requests go from your device straight to the provider you chose, with the notes and files they need. That
+        provider’s own privacy policy applies to them. While you are signed in, the apps store your API keys with your
+        account, encrypted with a key that the server holds.
+      </p>
+      <p>
+        If you connect an AI app to your account, it can read your notes, and change them if you allow it, until you
+        remove it.
+      </p>
+      <p>
+        Dictation through your Orden account sends the recording to Cloudflare, and to OpenAI as a second try if you
+        added an OpenAI key. Orden does not keep the recording.
+      </p>
+
+      <h2>Online terminal</h2>
+      <p>It runs on a server at Hetzner. A log of when it was used, and from which device, is kept for 90 days.</p>
+
+      <h2>Usage data</h2>
+      <p>
+        Orden sends a daily summary of how it is used: its version, your system, language and screen size, how fast it
+        starts, whether you are signed in, roughly how many notes, spaces and tabs you have, and which commands,
+        features and settings you use. If you answer “How did you hear about Orden?”, your answer is counted too.
+      </p>
+      <p>
+        The summary carries a random number for each installation. It does not contain your account, your notes or what
+        you type. Orden passes it on to PostHog in the EU without your IP address.
+      </p>
+      <p>
+        This is on by default. You can turn it off in Settings, General, “Share anonymous usage data”. That also deletes
+        the random number.
+      </p>
+
+      <h2>Crash reports</h2>
+      <p>
+        After a crash or freeze, the desktop app can send a report with its version, your system, what Orden was doing
+        and the last lines of its log. Paths, email addresses and anything that looks like a password are taken out
+        first. Reports are not linked to your account and are deleted after 90 days.
+      </p>
+      <p>
+        Orden asks before it sends the first one. You can change your answer in Settings, General, “Send crash and
+        freeze reports”.
+      </p>
+
+      <h2>Feedback</h2>
+      <p>
+        Feedback is stored with your pictures, the version, your system, the last lines of the log and, if you are
+        signed in, your email address. It is filed in a private issue tracker on GitHub.
+      </p>
+
+      <h2>IP addresses</h2>
+      <p>
+        To limit how often one connection can send mail, feedback or reports, the server keeps its IP address, or a hash
+        of it, for about a day at most.
+      </p>
+
+      <h2>This website</h2>
+      <p>
+        orden.so sets no cookies and has no ads. It counts downloads at PostHog, without your IP address. Your browser
+        asks GitHub for the date of the last release, and downloads and updates come from GitHub. If you switch the web
+        app between stable and unstable, one cookie remembers it.
+      </p>
+
+      <h2>Deleting your account</h2>
+      <p>
+        Choose “Delete account” in Settings. All devices are signed out, and 30 days later Orden erases your account
+        with its spaces, notes, files, chats, passwords and API keys. Signing in before then cancels it. What you wrote
+        in other people’s spaces stays there.
+      </p>
+
+      <p class="policy-date">Last changed on 29 December 2026</p>
+    </main>
+  </body>
+</html>

@@ -28,7 +28,12 @@ export default defineConfig(({ mode }) => {
       outDir: out,
       emptyOutDir: true,
       assetsDir: 'home',
-      rollupOptions: { input: { home: resolve(import.meta.dirname, 'home.html') } },
+      rollupOptions: {
+        input: {
+          home: resolve(import.meta.dirname, 'home.html'),
+          privacy: resolve(import.meta.dirname, 'privacy.html'),
+        },
+      },
     },
   }
 })

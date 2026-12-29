@@ -13,10 +13,11 @@ const KEPT = '/home/*\n  Cache-Control: public, max-age=31536000, immutable\n  X
 export function siteFiles(): Record<string, string> {
   return { _headers: KEPT }
 }
+const PAGES = ['/', '/privacy']
 export async function siteAnswer(request: Request, assets: Assets): Promise<Response> {
   const url = new URL(request.url)
   const reading = request.method === 'GET' || request.method === 'HEAD'
-  if (url.pathname !== '/' || url.search !== '' || !reading) {
+  if (!PAGES.includes(url.pathname) || url.search !== '' || !reading) {
     const to = new URL(url.pathname + url.search, APP_ORIGIN)
     return new Response(null, { status: reading ? 301 : 308, headers: { location: to.href } })
   }
