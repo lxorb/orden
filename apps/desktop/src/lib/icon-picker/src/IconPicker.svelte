@@ -55,10 +55,11 @@
   const worn = $derived(target === null ? null : wornBy(target))
   const twins = $derived(outlined ? (iconLibrary.loaded[EMOJI_OUTLINE] ?? null) : null)
   let masks = $state<Record<string, string | null>>({})
-  const brands = $derived(outlined ? (iconLibrary.loaded[BRANDS] ?? null) : null)
+  const brandSet = $derived(outlined ? (iconLibrary.loaded[BRANDS] ?? null) : null)
+  const brands = $derived(brandSet && new Set(brandSet.entries.map((one) => one.name)))
   const brandOf = (site: string): string | null => {
     const slug = siteBrand(`https://${site}`)
-    return slug && brands?.shape(slug) ? brandIcon(slug) : null
+    return slug && brands?.has(slug) ? brandIcon(slug) : null
   }
   const variant = (name: string): string => {
     const site = siteOfIcon(name)
