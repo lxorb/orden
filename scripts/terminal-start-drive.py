@@ -14,6 +14,7 @@ from native_app import SHELL_ROWS, App, Driven, at_prompt, quit_as_a_person, run
 WINDOWS = sys.platform == "win32"
 SHELLS = {"posix": os.environ.get("SHELL") or "/bin/bash", "powershell": "powershell", "cmd": "cmd"}
 AT_ONCE = 6
+COLD = 120
 MULTIPLEXERS = {"tmux", "screen", "byobu", "zellij"}
 COUNTS = """import itertools, sys, time
 for at in itertools.count(1):
@@ -48,7 +49,11 @@ def prompted(app: App, tab: str) -> list[str] | None:
         there = app.eval("const ws = orden.workspace; return [ws.activeTabId, ws.tabs.map((one) => [one.id, one.kind, one.name])]")
         print(f"     the tab {tab} is not the one shown: {json.dumps(there)}", flush=True)
         return None
-    return at_prompt(app.eval, 30)
+    sat = at_prompt(app.eval, COLD)
+    if sat is None:
+        said = app.eval("return await orden.invoke('terminal_sessions')")
+        print(f"     the shells and when each last printed: {json.dumps(said)}", flush=True)
+    return sat
 def rows(app: App) -> str:
     said = app.eval(SHELL_ROWS)
     return json.dumps([one for one in said if isinstance(one, str) and one.strip()] if isinstance(said, list) else said)
