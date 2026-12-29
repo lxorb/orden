@@ -19,13 +19,19 @@ const PAGE: &str = include_str!("press_page.js");
 const PATIENCE: Duration = Duration::from_secs(20);
 const NOBODY: &str = "Could not establish connection. Receiving end does not exist.";
 static PRESSED: Mutex<Option<Webview>> = Mutex::new(None);
+static BEGINNING: orden_base::Slow<()> = orden_base::Slow::new(());
 type Event = (String, Option<String>, Value);
 
 #[tauri::command]
-pub async fn extension_press(app: AppHandle, id: String, tab: String) -> Result<bool, String> {
-    orden_base::lane::off_the_runtime(move || pressed(&app, &id, &tab)).await
+pub async fn extension_press(
+    app: AppHandle,
+    id: String,
+    tab: String,
+    command: Option<String>,
+) -> Result<bool, String> {
+    orden_base::lane::off_the_runtime(move || pressed(&app, &id, &tab, command.as_deref())).await
 }
-fn pressed(app: &AppHandle, id: &str, tab: &str) -> Result<bool, String> {
+fn pressed(app: &AppHandle, id: &str, tab: &str, command: Option<&str>) -> Result<bool, String> {
     let (_, folder) = super::found(app, id)?;
     if !super::manifest::fields(&folder)?["background"]["service_worker"].is_string() {
         return Ok(false);
@@ -35,12 +41,13 @@ fn pressed(app: &AppHandle, id: &str, tab: &str) -> Result<bool, String> {
         return Ok(false);
     };
     let data = web_tabs::data_of(page.label())?;
+    let _beginning = BEGINNING.slowly();
     let view = hidden(app, &web_tabs::own_page(KIND), "about:blank", &data)
         .ok_or("that extension could not be reached")?;
     if let Some(before) = PRESSED.held().replace(view.clone()) {
         closed(&before);
     }
-    let begun = Press::begun(&page, &view, id);
+    let begun = Press::begun(&page, &view, id, command);
     let Ok(Some((press, events))) = begun else {
         let_go(&view);
         return begun.map(|_| false);
@@ -135,6 +142,7 @@ impl Press {
         page: &Webview,
         view: &Webview,
         id: &str,
+        command: Option<&str>,
     ) -> Result<Option<(Self, Receiver<Event>)>, String> {
         let info = called(page, None, "Target.getTargetInfo", json!({}))?;
         let target = info["targetInfo"]["targetId"].as_str().ok_or("that page has no target")?;
@@ -158,7 +166,7 @@ impl Press {
         let worker = attached(view, &press.running(&events)?)?;
         press.worlds.worker = Some(worker.clone());
         called(view, Some(&worker), "Runtime.addBinding", json!({ "name": SAYS }))?;
-        let source = source(address.as_str(), window, number_of(target));
+        let source = source(address.as_str(), window, number_of(target), command);
         let heard = evaluated(view, &worker, None, &source)?;
         Ok((heard == Value::Bool(true)).then_some((press, events)))
     }
@@ -209,12 +217,13 @@ impl Press {
 fn number_of(target: &str) -> u32 {
     target.get(..7).and_then(|start| u32::from_str_radix(start, 16).ok()).unwrap_or(1).max(1)
 }
-fn source(address: &str, window: Option<i64>, tab: u32) -> String {
+fn source(address: &str, window: Option<i64>, tab: u32, command: Option<&str>) -> String {
     WORKER
         .replace("ORDEN_SAYS", &json!(SAYS).to_string())
         .replace("ORDEN_HELD", &json!(HELD).to_string())
         .replace("ORDEN_WINDOW", &json!(window).to_string())
         .replace("ORDEN_TAB", &tab.to_string())
+        .replace("ORDEN_COMMAND", &json!(command).to_string())
         .replace("ORDEN_ADDRESS", &json!(address).to_string())
 }
 fn answer(ask: &Value, answers: &[Value]) -> String {

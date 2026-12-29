@@ -5,7 +5,8 @@ import { JSDOM } from 'jsdom'
 import { defaultKeyFor } from '@orden/editor'
 import { BY_ID, SHORTCUTS } from '../../shortcuts/src/api'
 import type { Platform } from '../../ui-kit/src/api'
-import { appKeyOf, appKeys, cameFromAfter, focusBeside } from './keys'
+import type { ExtensionsShown } from '../../crate/src/api'
+import { appKeyOf, appKeys, cameFromAfter, extensionKeys, focusBeside } from './keys'
 
 function tableOn(platform: Platform) {
   const keys = appKeys(
@@ -156,4 +157,20 @@ describe('the keyboard handed into a page', () => {
   test('and on the page itself where it has no stop', () => {
     expect(page('<p>Nothing to press</p>', false)).toBe('the page')
   })
+})
+test('only an extension that is on and runs has its shortcuts taken, each as the key a Mac presses', () => {
+  const one = (id: string, enabled: boolean, cannotRun: string | null) =>
+    ({ id, enabled, cannotRun, shortcuts: [{ command: 'fill', key: 'Meta-Shift-l' }] }) as ExtensionsShown
+  const keys = extensionKeys([one('on', true, null), one('off', false, null), one('old', true, 'old')], 'mac')
+  expect(keys).toEqual([
+    {
+      key: 'l',
+      code: 'KeyL',
+      ctrl: false,
+      shift: true,
+      alt: false,
+      meta: true,
+      extension: { id: 'on', command: 'fill' },
+    },
+  ])
 })

@@ -186,7 +186,7 @@ pub fn pressed(label: &str, press: crate::web_keys::Press, unused: bool) -> bool
         return false;
     };
     let Some(said) = crate::web_keys::app_key(&window, press, unused) else {
-        return false;
+        return !unused && extension_pressed(app, window, label, press);
     };
     let telling = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -195,6 +195,32 @@ pub fn pressed(label: &str, press: crate::web_keys::Press, unused: bool) -> bool
         }
         let _ = crate::web_keys::PRESSED.tell(&telling, &window, &said);
     });
+    true
+}
+const EXTENSION_KEY: Wire<ExtensionPressed> = Wire::new("orden://extension-key");
+#[derive(Clone, Debug, serde::Serialize)]
+struct ExtensionPressed {
+    tab: String,
+    #[serde(flatten)]
+    asked: crate::web_keys::ExtensionKey,
+}
+fn extension_pressed(
+    app: AppHandle,
+    window: String,
+    label: &str,
+    press: crate::web_keys::Press,
+) -> bool {
+    let tab = tab_of(label).filter(|_| !crate::web_tabs::is_private(label));
+    let Some((tab, asked)) = tab.zip(crate::web_keys::extension_key(&window, press)) else {
+        return false;
+    };
+    if !press.repeat {
+        let said = ExtensionPressed { tab, asked };
+        let telling = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let _ = EXTENSION_KEY.tell(&telling, &window, &said);
+        });
+    }
     true
 }
 pub fn left(label: &str, next: bool) {

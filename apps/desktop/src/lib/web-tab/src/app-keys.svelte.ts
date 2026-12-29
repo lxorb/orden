@@ -1,6 +1,7 @@
 import { offeredHere, SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
 import { invoke, isDesktop } from '../../platform/src/api'
-import { appKeys } from './keys'
+import { extensions } from './extensions.svelte'
+import { appKeys, extensionKeys } from './keys'
 
 let handing = false
 export function handAppKeys(): void {
@@ -8,7 +9,8 @@ export function handAppKeys(): void {
   handing = true
   $effect.root(() => {
     $effect(() => {
-      const keys = appKeys(SHORTCUTS, (id) => shortcuts.keyFor(id), offeredHere, shortcuts.platform)
+      const own = appKeys(SHORTCUTS, (id) => shortcuts.keyFor(id), offeredHere, shortcuts.platform)
+      const keys = [...own, ...extensionKeys(extensions.list, shortcuts.platform)]
       void invoke('web_keys_app', { keys }).catch(() => undefined)
     })
   })

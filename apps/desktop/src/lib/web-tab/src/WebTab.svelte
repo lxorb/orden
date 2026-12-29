@@ -256,15 +256,23 @@
       void extensions.start()
       void import('../../windows/src/api')
         .then(({ hearHere }) =>
-          hearHere('orden://keyboard-left-page', (said) => {
-            if (said.tab !== tab.id) return
-            if (page.filling) keyboardInto(!said.next)
-            else if (hole) focusBeside(hole, said.next)
-          }),
+          Promise.all([
+            hearHere('orden://keyboard-left-page', (said) => {
+              if (said.tab !== tab.id) return
+              if (page.filling) keyboardInto(!said.next)
+              else if (hole) focusBeside(hole, said.next)
+            }),
+            hearHere('orden://extension-key', ({ tab: over, id, command }) => {
+              const one = over === tab.id && extensions.list.find((each) => each.id === id)
+              if (!one) return
+              if (command === '_execute_action') void pressExtension(one, null)
+              else void extensions.command(id, over, command)
+            }),
+          ]),
         )
         .then((stop) => {
-          if (gone) stop()
-          else unheard = stop
+          if (gone) together(...stop)()
+          else unheard = together(...stop)
         })
         .catch(() => undefined)
     }

@@ -1,3 +1,4 @@
+import type { ExtensionsShown } from '../../crate/src/api'
 import { isFunctionKey, mayBeCommand, parseCombination, PHYSICAL, type Platform } from '../../ui-kit/src/api'
 
 interface AppKey {
@@ -66,6 +67,14 @@ export function appKeys<T extends Listed>(
     seen.add(named)
     return [{ ...one, yields: entry.shares !== undefined && keyFor(entry.shares) === key }]
   })
+}
+export function extensionKeys(list: readonly ExtensionsShown[], platform: Platform) {
+  return list.flatMap(({ id, enabled, cannotRun, shortcuts }) =>
+    (enabled && cannotRun === null ? shortcuts : []).flatMap(({ command, key }) => {
+      const one = appKeyOf(key, platform)
+      return one ? [{ ...one, extension: { id, command } }] : []
+    }),
+  )
 }
 const TABBABLE = [
   'a[href]',

@@ -12,17 +12,18 @@ interface Tabs {
   sendMessage: (id: number, message: unknown) => Promise<unknown>
 }
 const elsewhere: Tab = { id: 9, url: 'https://other.example/' }
-function worker(setup: { window?: number; real?: Tab; permissions?: string[]; listener?: Listener }) {
+function worker(setup: { window?: number; real?: Tab; permissions?: string[]; listener?: Listener; command?: string }) {
   const says = vi.fn<(raw: string) => void>()
   const send = vi.fn(() => Promise.resolve('sent by the engine'))
   const tabs: Tabs = {
     query: (info) => Promise.resolve('windowId' in info ? (setup.real ? [setup.real] : []) : [elsewhere]),
     sendMessage: send,
   }
+  const heard = { hasListeners: () => !!setup.listener, dispatch: (...said: unknown[]) => setup.listener?.(...said) }
+  const unheard = { hasListeners: () => false }
   const chrome = {
-    action: {
-      onClicked: { hasListeners: () => !!setup.listener, dispatch: (tab: Tab) => setup.listener?.(tab) },
-    },
+    action: { onClicked: setup.command === undefined ? heard : unheard },
+    commands: { onCommand: setup.command === undefined ? unheard : heard },
     permissions: { contains: () => Promise.resolve(false) },
     runtime: { getManifest: () => ({ permissions: setup.permissions ?? [] }) },
     tabs,
@@ -33,6 +34,7 @@ function worker(setup: { window?: number; real?: Tab; permissions?: string[]; li
     .replaceAll('ORDEN_HELD', '"held"')
     .replaceAll('ORDEN_WINDOW', JSON.stringify(setup.window ?? null))
     .replaceAll('ORDEN_TAB', '77')
+    .replaceAll('ORDEN_COMMAND', JSON.stringify(setup.command ?? null))
     .replaceAll('ORDEN_ADDRESS', '"https://a.example/"')
   createContext(world)
   return { says, send, tabs, pressed: () => runInContext(source, world) as Promise<boolean>, world }
@@ -50,6 +52,11 @@ test('a press names the tab it was made over, its address only to an extension t
   expect(hidden).toMatchObject({ id: 77, active: true })
   expect(hidden).not.toHaveProperty('url')
   expect(shown).toMatchObject({ id: 77, url: 'https://a.example/' })
+})
+test('a shortcut is told as its command, over the same tab as a press', async () => {
+  const listener = vi.fn<Listener>()
+  expect(await worker({ listener, command: 'fill' }).pressed()).toBe(true)
+  expect(listener).toHaveBeenCalledExactlyOnceWith('fill', expect.objectContaining({ id: 77, active: true }))
 })
 test('a message to that tab goes to Orden and its answer comes back, any other goes to the engine', async () => {
   const one = worker({ listener: () => undefined })

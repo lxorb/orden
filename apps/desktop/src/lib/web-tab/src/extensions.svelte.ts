@@ -123,6 +123,11 @@ class Extensions {
     }
     return this.optionsOf(one.id)
   }
+  async command(id: string, tab: string, command: string): Promise<void> {
+    await invoke('extension_press', { id, tab, command }).catch((error: unknown) =>
+      this.change(id, { problem: saidBy(error) }),
+    )
+  }
   async optionsOf(id: string): Promise<string | null> {
     return invoke('extensions_page', { id, options: true }).catch(() => null)
   }

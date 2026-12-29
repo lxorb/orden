@@ -1,6 +1,8 @@
 ;(async () => {
-  const { action, permissions, runtime, tabs } = chrome
-  if (!action?.onClicked.hasListeners()) return false
+  const { action, commands, permissions, runtime, tabs } = chrome
+  const command = ORDEN_COMMAND
+  const pressed = command === null ? action?.onClicked : commands?.onCommand
+  if (!pressed?.hasListeners()) return false
   const says = globalThis[ORDEN_SAYS]
   const held = (globalThis[ORDEN_HELD] ??= {
     query: tabs.query.bind(tabs),
@@ -47,6 +49,6 @@
     says(JSON.stringify({ ask, message }))
     return either(answered, rest.at(-1))
   }
-  action.onClicked.dispatch(tab)
+  pressed.dispatch(...(command === null ? [] : [command]), tab)
   return true
 })()

@@ -166,6 +166,11 @@ pub fn web_keys_take(app: tauri::AppHandle, window: tauri::Window, chords: Vec<A
     take(window.label(), chords.iter().filter_map(Chord::of).collect());
     tells_alt(&app)
 }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct ExtensionKey {
+    id: String,
+    command: String,
+}
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 pub struct AppKey {
     key: String,
@@ -176,6 +181,8 @@ pub struct AppKey {
     meta: bool,
     #[serde(default)]
     yields: bool,
+    #[serde(default)]
+    extension: Option<ExtensionKey>,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Press {
@@ -267,7 +274,8 @@ pub fn app_key(window: &str, press: Press, unused: bool) -> Option<Pressed> {
     }
     let all = APP_KEYS.held();
     let (_, keys) = all.iter().find(|(one, _)| one == window)?;
-    let (_, one) = keys.iter().find(|(vk, one)| one.yields == unused && one.heard(*vk, press))?;
+    let mut keys = keys.iter().filter(|(_, one)| one.extension.is_none());
+    let (_, one) = keys.find(|(vk, one)| one.yields == unused && one.heard(*vk, press))?;
     Some(Pressed {
         key: one.key.clone().into(),
         code: one.code.clone().into(),
@@ -276,6 +284,12 @@ pub fn app_key(window: &str, press: Press, unused: bool) -> Option<Pressed> {
         repeat: press.repeat,
         down: true,
     })
+}
+pub fn extension_key(window: &str, press: Press) -> Option<ExtensionKey> {
+    let all = APP_KEYS.held();
+    let (_, keys) = all.iter().find(|(one, _)| one == window)?;
+    let heard = keys.iter().filter(|(vk, one)| one.heard(*vk, press));
+    heard.min_by_key(|(_, one)| one.extension.is_some())?.1.extension.clone()
 }
 #[tauri::command(async)]
 pub fn web_keys_app(window: tauri::Window, keys: Vec<AppKey>) {
@@ -869,8 +883,9 @@ mod grabbed {
 #[cfg(test)]
 mod tests {
     use super::{
-        app_chords, app_key, app_s, every_chord, hand_keys, heard_raw, meaning, page_took_focus,
-        take, told, vk_of_code, AppKey, Asked, Chord, Cow, Held, Press,
+        app_chords, app_key, app_s, every_chord, extension_key, hand_keys, heard_raw, meaning,
+        page_took_focus, take, told, vk_of_code, AppKey, Asked, Chord, Cow, ExtensionKey, Held,
+        Press,
     };
 
     const ALT: Held = Held { ctrl: false, shift: false, alt: true };
@@ -1122,7 +1137,7 @@ mod tests {
         Held { ctrl, shift, alt }
     }
     fn app_key_of(key: &str, code: &str, held: Held, meta: bool) -> AppKey {
-        AppKey { key: key.into(), code: code.into(), held, meta, yields: false }
+        AppKey { key: key.into(), code: code.into(), held, meta, yields: false, extension: None }
     }
     fn press(vk: u32, held: Held, meta: bool) -> Press {
         Press { vk, held, meta, ..Press::default() }
@@ -1139,6 +1154,20 @@ mod tests {
             let said = app_key("shared-window", press(vk, CTRL, false), unused);
             assert_eq!(said.is_some(), taken, "{vk:#x} {unused}");
         }
+    }
+    #[test]
+    fn an_extension_s_key_is_its_own_only_while_the_app_has_no_use_for_it() {
+        let of = |code: &str, id: &str| AppKey {
+            extension: Some(ExtensionKey { id: id.into(), command: "act".into() }),
+            ..app_key_of("", code, CTRL, false)
+        };
+        let shared = AppKey { yields: true, ..app_key_of("b", "KeyB", CTRL, false) };
+        let keys = vec![of("KeyK", "a"), of("KeyK", "b"), of("KeyB", "a"), shared];
+        hand_keys("extension-window", keys);
+        let heard = |vk| extension_key("extension-window", press(vk, CTRL, false));
+        assert_eq!(heard(0x4B).map(|one| one.id), Some("a".into()));
+        assert_eq!(heard(0x42), None);
+        assert_eq!(app_key("extension-window", press(0x4B, CTRL, false), false), None);
     }
     #[test]
     fn every_key_of_the_app_s_table_is_taken_from_a_page_and_said_as_the_app_names_it() {

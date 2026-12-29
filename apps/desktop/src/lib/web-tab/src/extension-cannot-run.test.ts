@@ -27,6 +27,7 @@ const one = (id: string, name: string, cannotRun: string | null = null): Extensi
   options: null,
   action: true,
   permissions: [],
+  shortcuts: [],
   problem: null,
   gaps: null,
 })

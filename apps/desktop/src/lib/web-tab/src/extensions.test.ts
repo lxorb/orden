@@ -46,6 +46,7 @@ function row(fields: Partial<Extension>): Extension {
     options: null,
     action: true,
     permissions: ['storage', '<all_urls>'],
+    shortcuts: [],
     problem: null,
     gaps: null,
     cannotRun: null,

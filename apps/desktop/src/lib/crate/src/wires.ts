@@ -11,7 +11,7 @@ export type AiAgentModeIn = 'approve' | 'auto' | 'full'
 export type AiCliOpeningIn = { tool: ArgsToolIn; agent: BuiltinIn; mode?: AiAgentModeIn | null | undefined; model?: string | null | undefined; effort?: EffortIn | null | undefined; forkOf?: string | null | undefined; home?: string | null | undefined; thread?: string | null | undefined; without?: readonly string[] | undefined; only?: readonly string[] | null | undefined; space?: string | null | undefined }
 export type AiCliStatus = { program: string } & (RunSaid)
 export type AlwaysIn = 'site' | 'thread'
-export type AppKeyIn = { key: string; code: string; meta?: boolean | undefined; yields?: boolean | undefined } & (WebKeysHeldIn)
+export type AppKeyIn = { key: string; code: string; meta?: boolean | undefined; yields?: boolean | undefined; extension?: ExtensionKeyIn | null | undefined } & (WebKeysHeldIn)
 export type AppleNotesRead = { notes: Note[]; media: Media[]; locked: number; binned: number; drawn: number; tables: number; missing: number }
 export type Approval = { id: string; agent: string; name: string; category: Category; summary: string; site?: string; tab?: string; verb: string; thread?: string; step?: string; asked: number; answer: ApprovalAnswer }
 export type ApprovalAnswer = 'pending' | 'allowed' | 'denied' | 'expired' | 'done'
@@ -70,6 +70,9 @@ export type EngineKind = 'not_downloaded' | 'offline' | 'disk_full' | 'checksum'
 export type EnrollStanding = { offered: boolean; on: boolean }
 export type Every = 'all'
 export type EveryIn = 'all'
+export type ExtensionKey = { id: string; command: string }
+export type ExtensionKeyIn = { id: string; command: string }
+export type ExtensionPressed = { tab: string } & (ExtensionKey)
 export type ExtensionsShown = { picture: string | null; problem: string | null; gaps: Gaps | null; cannotRun: string | null } & (LibraryKept) & (ManifestAbout)
 export type ExtentIn = { width: number; height: number }
 export type FarIn = 'attach' | 'make' | 'plain'
@@ -134,7 +137,7 @@ export type ListingKind = 'file' | 'folder' | 'link'
 export type ListingListing = { path: string; parent: string | null; entries: ListingEntry[]; own: boolean; cut: boolean; refused: ReachRefusal[] }
 export type ListingPlace = { kind: PlaceKind; path: string; name: string | null }
 export type Local = { device: Device; fit: Fit; model: DictationOffered; installed: boolean }
-export type ManifestAbout = { name: string; icon: string | null; popup: string | null; options: string | null; action: boolean; permissions: string[] }
+export type ManifestAbout = { name: string; icon: string | null; popup: string | null; options: string | null; action: boolean; permissions: string[]; shortcuts: Shortcut[] }
 export type Media = { path: string; at: string }
 export type Menu = { id: number; x: number; y: number; zoom: number; link: string | null; image: string | null; keys: boolean; items: MenuItem[] }
 export type MenuItem = { command: number; label: string; kind: string; enabled: boolean; checked: boolean; does: string | null; name: string | null; items: MenuItem[] }
@@ -210,6 +213,7 @@ export type ServerIn = { id: string; name: string; on: boolean; transport: Trans
 export type ServerView = { state: TypesState; error: string | null; listed: ToolInfo[]; secretsSet: string[]; signIn: SignIn } & (Server)
 export type SessionListed = { key: string; label: Label; shell: number | null; started: number; last: number; clients: number; exit: number | null; cols: number; rows: number }
 export type ShellsShell = { id: string; name: string }
+export type Shortcut = { command: string; key: string }
 export type SignIn = 'none' | 'needed' | 'signedIn'
 export type SiteRule = 'allow' | 'agent-store' | 'deny'
 export type SiteRuleIn = 'allow' | 'agent-store' | 'deny'
@@ -397,7 +401,7 @@ export interface Commands {
   extension_popup_close: { args: { label?: string | null | undefined }; gives: undefined }
   extension_popup_open: { args: { id: string; tab: string; rect: RectIn }; gives: string | null }
   extension_popup_place: { args: { rect: RectIn }; gives: undefined }
-  extension_press: { args: { id: string; tab: string }; gives: boolean }
+  extension_press: { args: { id: string; tab: string; command?: string | null | undefined }; gives: boolean }
   extensions_install: { args: { link: string; anyway?: boolean | null | undefined }; gives: Done }
   extensions_list: { args: {  }; gives: ExtensionsShown[] }
   extensions_named: { args: { link: string }; gives: [LinkStore, string] | null }
@@ -673,6 +677,7 @@ export interface Wires {
   'orden://ai-accounts': null
   'orden://automation': EndpointAsking
   'orden://crash-report': null
+  'orden://extension-key': ExtensionPressed
   'orden://extension-popup': PopupSaid
   'orden://extensions': null
   'orden://global-keys': null

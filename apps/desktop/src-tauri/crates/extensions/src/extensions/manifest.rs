@@ -6,6 +6,13 @@ use orden_base::paths::{made, write_into_draft};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use super::chromium::VIEWS_ARE_ALLOY;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Shortcut {
+    pub command: String,
+    pub key: String,
+}
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct About {
@@ -17,6 +24,7 @@ pub struct About {
     pub options: Option<String>,
     pub action: bool,
     pub permissions: Vec<String>,
+    pub shortcuts: Vec<Shortcut>,
 }
 pub fn read(folder: &Path) -> Result<About, String> {
     let manifest = fields(folder)?;
@@ -112,9 +120,33 @@ fn about(manifest: &Value, lookup: impl Fn(&str) -> Option<String>) -> About {
             .filter(|one| seen.insert(*one))
             .map(str::to_owned)
             .collect(),
+        shortcuts: if VIEWS_ARE_ALLOY { on_a_mac(&manifest["commands"]) } else { Vec::new() },
         version: text("version"),
         name: named.and_then(lookup).unwrap_or(name),
     }
+}
+fn on_a_mac(commands: &Value) -> Vec<Shortcut> {
+    let asked = |(command, about): (&String, &Value)| {
+        let keys = &about["suggested_key"];
+        let key = mac_key(keys["mac"].as_str().or_else(|| keys["default"].as_str())?)?;
+        Some(Shortcut { command: command.clone(), key })
+    };
+    commands.as_object().into_iter().flatten().filter_map(asked).collect()
+}
+fn mac_key(said: &str) -> Option<String> {
+    let parts = said.split('+').map(|part| match part.trim() {
+        "Ctrl" | "Command" => "Meta".to_owned(),
+        "MacCtrl" => "Ctrl".to_owned(),
+        "Option" => "Alt".to_owned(),
+        "Comma" => ",".to_owned(),
+        "Period" => ".".to_owned(),
+        arrow @ ("Up" | "Down" | "Left" | "Right") => format!("Arrow{arrow}"),
+        letter if letter.len() == 1 => letter.to_ascii_lowercase(),
+        other => other.to_owned(),
+    });
+    let parts: Vec<String> = parts.collect();
+    let the_system_s = parts.len() == 2 && parts[0] == "Meta";
+    (!the_system_s).then(|| parts.join("-"))
 }
 pub fn picture(icons: &Value) -> Option<String> {
     let sizes = icons.as_object().into_iter().flatten();
@@ -144,7 +176,7 @@ fn message(folder: &Path, manifest: &Value, key: &str) -> Option<String> {
 mod tests {
     use serde_json::json;
 
-    use super::{about, bare, id, inside, runs, OLD};
+    use super::{about, bare, id, inside, on_a_mac, runs, OLD};
 
     fn fault(folder: &std::path::Path) -> Option<String> {
         runs(folder).err()
@@ -225,6 +257,27 @@ mod tests {
         assert_eq!(said.popup, None);
         assert_eq!(said.options.as_deref(), Some("pages/options.html"));
         assert!(said.action);
+    }
+    #[test]
+    fn a_shortcut_is_the_one_chromium_reads_on_a_mac_and_never_command_with_a_key_alone() {
+        let commands = json!({
+            "_execute_action": { "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "MacCtrl+Shift+Y" } },
+            "fill": { "suggested_key": { "default": "Ctrl+Shift+L", "linux": "Alt+L" } },
+            "next": { "suggested_key": { "default": "Alt+Right" } },
+            "copy": { "suggested_key": { "default": "Ctrl+C" } },
+            "unbound": { "description": "No key" }
+        });
+        let mut said = on_a_mac(&commands);
+        said.sort_by(|a, b| a.command.cmp(&b.command));
+        let said: Vec<_> = said.iter().map(|one| (&*one.command, &*one.key)).collect();
+        assert_eq!(
+            said,
+            [
+                ("_execute_action", "Ctrl-Shift-y"),
+                ("fill", "Meta-Shift-l"),
+                ("next", "Alt-ArrowRight")
+            ]
+        );
     }
     #[test]
     fn a_page_outside_the_extension_is_nobody_s() {
