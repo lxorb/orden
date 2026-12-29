@@ -150,6 +150,8 @@ pub(crate) fn hear_pages(app: &tauri::AppHandle<orden_base::Engine>) {
     tauri_runtime_cef::hear_gone(gone);
     #[cfg(target_os = "linux")]
     tauri_runtime_cef::hear_asked(orden_web::keyboard::x11_asked);
+    #[cfg(target_os = "linux")]
+    tauri_runtime_cef::ask_in_front(orden_web::web_keys::in_front);
     #[cfg(target_os = "macos")]
     tauri_runtime_cef::hear_presses(orden_web::keyboard::pressed_in);
 }

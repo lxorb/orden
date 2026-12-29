@@ -316,13 +316,10 @@ mod native {
     }
     #[cfg(target_os = "linux")]
     mod system {
-        pub use crate::web_keys::button_down as pressing;
+        pub use crate::web_keys::{button_down as pressing, in_front};
         pub fn holder(pages: &[u64]) -> Option<u64> {
             let pages: Vec<u32> = pages.iter().filter_map(|one| u32::try_from(*one).ok()).collect();
             crate::web_keys::focus_in(&pages).map(u64::from)
-        }
-        pub fn in_front(own: u64) -> bool {
-            u32::try_from(own).is_ok_and(crate::web_keys::in_front)
         }
     }
     #[cfg(target_os = "macos")]

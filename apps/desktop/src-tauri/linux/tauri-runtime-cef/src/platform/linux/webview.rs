@@ -10,7 +10,7 @@ use x11_dl::xlib;
 
 use crate::{webview::AppWebview, window::AppWindow};
 
-use super::utils::{atom, top_level, with_cef_display};
+use super::utils::{atom, with_cef_display};
 
 impl AppWebview {
   pub(crate) fn native_parent_matches(&self, parent: &AppWindow) -> Option<bool> {
@@ -186,15 +186,7 @@ pub(super) fn known(handle: c_ulong) -> Option<xlib::Window> {
 }
 
 pub(crate) fn in_front(browser: c_ulong) -> bool {
-  let Some(browser) = known(browser) else {
-    return false;
-  };
-  with_cef_display(true, |xlib, display| unsafe {
-    let (mut focus, mut revert) = (0, 0);
-    (xlib.XGetInputFocus)(display, &mut focus, &mut revert);
-    focus <= xlib::PointerRoot as xlib::Window
-      || top_level(xlib, display, focus) == top_level(xlib, display, browser)
-  })
+  known(browser).is_some_and(crate::keys::in_front)
 }
 
 #[cfg(test)]

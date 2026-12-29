@@ -40,11 +40,23 @@ mod asks {
   pub(crate) fn asked(window: &str, time: u32) -> bool {
     ASKED.get().is_some_and(|asked| asked(window, time))
   }
+
+  pub type FrontHook = fn(u64) -> bool;
+
+  static FRONT: std::sync::OnceLock<FrontHook> = std::sync::OnceLock::new();
+
+  pub fn ask_in_front(front: FrontHook) {
+    let _ = FRONT.set(front);
+  }
+
+  pub(crate) fn in_front(page: u64) -> bool {
+    FRONT.get().is_none_or(|front| front(page))
+  }
 }
 #[cfg(target_os = "linux")]
-pub(crate) use asks::asked;
+pub(crate) use asks::{asked, in_front};
 #[cfg(target_os = "linux")]
-pub use asks::{AskedHook, hear_asked};
+pub use asks::{AskedHook, FrontHook, ask_in_front, hear_asked};
 
 pub type GoneHook = fn(&str);
 
