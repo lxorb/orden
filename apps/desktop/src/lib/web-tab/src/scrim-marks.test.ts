@@ -5,10 +5,7 @@ import { ROOT } from '../../../../test/files'
 import { COVERS } from './covers'
 
 const LIB = join(ROOT, 'apps', 'desktop', 'src', 'lib')
-const NEVER_OVER_A_PAGE = new Set([
-  'chats-client/src/view/MembersPanel.svelte',
-  'terminal/src/online/OnlineStatus.svelte',
-])
+const NEVER_OVER_A_PAGE = new Set(['terminal/src/online/OnlineStatus.svelte'])
 const MARK = new RegExp(`\\b(${COVERS.join('|')})\\b|data-covers`)
 function svelteFiles(dir: string, found: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

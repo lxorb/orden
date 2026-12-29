@@ -35,6 +35,7 @@
 {/if}
 <aside
   {...heard}
+  data-covers={over ? '' : undefined}
   bind:this={panel}
   class:over
   class:end={side === 'end'}

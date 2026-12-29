@@ -76,7 +76,7 @@
   const membersShown = $derived(roster.shown)
   const membersCover = $derived(!stacked && roster.shown && roster.beside === null)
   $effect(() => {
-    if (page && roster.beside !== null) page.membersOver = false
+    if (page && !(roster.shown && roster.beside === null)) page.membersOver = false
   })
   const covering = () => narrow || membersCover
   const MEMBERS = 'members'
