@@ -46,6 +46,9 @@ impl Whole {
     pub fn sets_up(&self, place: &Place) -> bool {
         place.set_up() || !self.shared && (self.named || place.set_up_in(&self.folder))
     }
+    pub fn is_at(&self, folder: &Path) -> bool {
+        same_path(folder, &self.folder)
+    }
     pub fn refused(self) -> Self {
         Self { trust: Some(false), ..self }
     }
@@ -159,11 +162,15 @@ impl Start {
             "session"
         }
     }
-    pub fn walls(&self, land: Land) -> Option<Value> {
+    pub fn within(self, there: Place, land: Land) -> Option<Begin> {
+        self.walls(land).map(|walls| Begin { start: self, there, walls })
+    }
+    fn walls(&self, land: Land) -> Option<Value> {
         let Land { spaces, roots, own, home, settings } = land;
         let named = [spaces.join(orden_base::paths::TRASH), settings];
         let mut shut = real_too(self.kept.iter().cloned().chain(named));
-        let open = real_too(self.open.iter().cloned());
+        let beside = FOLDER.map(|one| spaces.join(one));
+        let open = real_too(self.open.iter().cloned().chain(beside));
         let all = real_too([spaces]);
         shut.extend(all.iter().flat_map(|one| around(one, &open)));
         let spaces = &all | &real_too(roots);
@@ -211,6 +218,11 @@ fn around(folder: &Path, kept_open: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
     }
     let below = std::fs::read_dir(folder).into_iter().flatten().flatten();
     below.flat_map(|one| around(&one.path(), kept_open)).collect()
+}
+pub struct Begin {
+    pub start: Start,
+    pub there: Place,
+    pub walls: Value,
 }
 pub struct Land {
     pub spaces: PathBuf,
@@ -349,6 +361,8 @@ mod tests {
             "spaces/.orden/.work/B-2/b.md",
             "spaces/B/Dear.md",
             "spaces/Plain/p.md",
+            "spaces/CLAUDE.md",
+            "spaces/.claude/settings.json",
             "data/secrets.json",
             "data/ai/homes/one/settings.json",
             "data/ai/homes/two/settings.json",
@@ -397,7 +411,10 @@ mod tests {
         ];
         assert_eq!(rules("Edit("), shut.into_iter().chain(notes).collect());
         let odd = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"/n/\xff");
-        assert_eq!(start("/n/Shut").walls(land(PathBuf::from(odd))), None);
+        let place = Place::of(user, None);
+        assert!(start("/n/Shut").within(place, land(PathBuf::from(odd))).is_none());
+        let whole = there.whole(false, None);
+        assert!(whole.is_at(&there.space) && !whole.is_at(&user.join("spaces/Plain")));
     }
     #[cfg(windows)]
     #[test]

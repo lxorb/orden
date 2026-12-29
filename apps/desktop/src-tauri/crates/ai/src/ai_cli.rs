@@ -491,11 +491,6 @@ fn trusted_by(command: Command) -> Option<bool> {
 }
 const CLAUDE_HAS_ITS_OWN: [&str; 6] =
     ["files", "process", "system", "http", "run_agent", "agent_result"];
-struct Begin {
-    start: setup::Start,
-    there: setup::Place,
-    walls: Value,
-}
 impl Place<'_> {
     fn land(&self, app: &AppHandle, room: &Path) -> Result<setup::Land, String> {
         let spaces = orden_base::paths::spaces_dir(app)?;
@@ -514,7 +509,7 @@ impl Place<'_> {
         room: &Path,
         mut whole: setup::Whole,
         folder: impl FnOnce(&setup::Whole) -> Option<PathBuf>,
-    ) -> Result<Option<Begin>, String> {
+    ) -> Result<Option<setup::Begin>, String> {
         let user = app.path().home_dir().map_err(|error| error.to_string())?;
         let own = || std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
         let home = self.home.as_ref().map(|one| one.dir().to_path_buf()).or_else(own);
@@ -528,8 +523,7 @@ impl Place<'_> {
             trusted_by(self.command(program, &setup::TRUST_ARGS, folder))
         })?;
         let Some(start) = start else { return Ok(None) };
-        let walls = start.walls(self.land(app, room)?);
-        Ok(walls.map(|walls| Begin { start, there, walls }))
+        Ok(start.within(there, self.land(app, room)?))
     }
     fn claude(
         &self,
@@ -537,7 +531,7 @@ impl Place<'_> {
         program: &Program,
         room: &Path,
         opening: &Opening,
-        (begin, loan): (Option<&Begin>, Option<&Loan>),
+        (begin, loan): (Option<&setup::Begin>, Option<&Loan>),
     ) -> Result<(Command, Option<Serving>), String> {
         let caps = caps_of(program, room);
         let model = opening.model.as_deref().filter(|one| !one.trim().is_empty());
@@ -551,7 +545,7 @@ impl Place<'_> {
             let hello = setup::hello();
             return Ok((command, tools.map(|tools| Serving { tools, hello, card: None })));
         };
-        let Begin { start, there, walls } = begin;
+        let setup::Begin { start, there, walls } = begin;
         let settings = card::Settings::written(room, self.opening, walls)?;
         let args = args::claude_whole(shape, mode, &caps, (start, there), settings.path())?;
         let mut command = self.command(program, &args, &start.folder);
@@ -604,8 +598,7 @@ pub async fn ai_cli_open(
         let plain = tool == Tool::ClaudeCode && opening.without.is_empty();
         let whole = opening.whole.take().filter(|_| plain && opening.mode.is_some());
         let ready = |whole: &setup::Whole| {
-            let at = orden_agents::working::on_disk(app, &whole.root).ok()?;
-            orden_base::paths::same_path(&at, &whole.folder).then_some(at)
+            orden_agents::working::on_disk(app, &whole.root).ok().filter(|at| whole.is_at(at))
         };
         let whole = whole.map(|one| place.whole(app, &program, &folder, one, ready));
         let whole = whole.transpose()?.flatten();
@@ -718,7 +711,7 @@ pub async fn ai_cli_commands(
             }
             begin => begin,
         };
-        let Some(Begin { start, .. }) = begin? else { return Ok(Vec::new()) };
+        let Some(setup::Begin { start, .. }) = begin? else { return Ok(Vec::new()) };
         let quiet = serde_json::json!({ "disableAllHooks": true });
         let quiet = card::Settings::written(&room, place.opening, &quiet)?;
         let args = args::claude_commands(&caps_of(&program, &room), &start, quiet.path());
@@ -1226,9 +1219,10 @@ mod tests {
         let spaces = dir.path().join("spaces");
         let settings = card::Settings::folder(dir.path());
         let land = setup::Land { spaces, roots: Vec::new(), own: Vec::new(), home: None, settings };
-        let walls = start.walls(land).expect("walls");
+        let begin = start.within(setup::Place::of(dir.path(), None), land).expect("walls");
+        let setup::Begin { start, there: place, walls } = begin;
         let settings = card::Settings::written(dir.path(), 1, &walls).expect("settings");
-        let from = (&start, &there);
+        let from = (&start, &place);
         let args = args::claude_whole(shape, Mode::Approve, &full_caps(), from, settings.path())
             .expect("args");
         let mut command = fake(Tool::ClaudeCode, "answer", &args);
@@ -1250,6 +1244,10 @@ mod tests {
         claude.stop();
         until(&heard, TELLING, |one| matches!(one, Message::End(_)));
         assert_eq!(*reader.0.held(), ["\"Bash\"", "taken back", "over"]);
+        let file = settings.path().to_owned();
+        assert!(file.is_file());
+        drop(settings);
+        assert!(!file.exists());
         assert_eq!(decided(None).map(|one| one.map(|one| one.says_trust)), Ok(Some(false)));
     }
     #[test]
