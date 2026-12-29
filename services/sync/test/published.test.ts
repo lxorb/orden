@@ -53,10 +53,12 @@ describe('a published note', () => {
   })
   test('names the people it mentions and says nobody’s id, in code and in the title too', async () => {
     const mira = '[@Mira](orden://person/ab-12)'
-    const words = `---\ndescription: By ${mira}\n---\n\n# With ${mira}\n\nAsk ${mira}, \`${mira}\`\n\n\`\`\`\n${mira}\n\`\`\`\n`
-    publish(await addNote('Ask.md', words), 'ask-a1')
+    const code = ['', 'js', 'css', 'rust'].map((one) => `\`\`\`${one}\n${mira}\n\`\`\`\n`).join('\n')
+    const words = `---\ndescription: By ${mira}\n---\n\n# With ${mira}\n\nAsk ${mira}, \`${mira}\`\n\n${code}`
+    publish(await addNote('Inner.md', words), 'inner-a1')
+    publish(await addNote('Ask.md', `${words}\n![[Inner]]\n`), 'ask-a1')
     const page = await open('/p/ask-a1')
-    expect(page.text).toContain('<p>Ask @Mira, <code>@Mira</code></p>')
+    expect(page.text.split('<p>Ask @Mira, <code>@Mira</code></p>')).toHaveLength(3)
     expect(page.text).not.toContain('ab-12')
   })
   test('takes its name as its title when it has no heading', async () => {
@@ -392,7 +394,7 @@ describe('a published canvas and notebook', () => {
 describe('a published database', () => {
   test('is a read-only table of its rows, naming published notes by link', async () => {
     publish(await addNote('Books/Dune.md', '---\nstatus: reading\n---\n'), 'dune-a1')
-    await addNote('Books/Emma.md', '---\nstatus: done\n---\n')
+    await addNote('Books/Emma.md', '---\nstatus: "[@Mira](orden://person/ab-12)"\n---\n')
     await addNote('Elsewhere.md', '# Not a book\n')
     const yaml = [
       'filters: file.inFolder("Books")',
@@ -417,7 +419,7 @@ describe('a published database', () => {
     expect(page.status).toBe(200)
     expect(page.text).toContain('<th>Name</th><th>status</th>')
     expect(page.text).toContain('<a href="/p/dune-a1">Dune</a>')
-    expect(page.text).toContain('<td>Emma</td><td>done</td>')
+    expect(page.text).toContain('<td>Emma</td><td>@Mira</td>')
     expect(page.text).not.toContain('Elsewhere')
   })
 })

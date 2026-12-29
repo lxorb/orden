@@ -14,7 +14,9 @@ test.each([
   [`\`${MIRA}\``],
   ['<a href="orden://person/ab-12">@Mira</a>'],
   ['[@Mira]: orden://person/ab-12'],
+  [JSON.stringify({ text: MIRA })],
 ])('what goes out says no id: %s', (text) => {
   expect(namesOnly(text)).not.toContain('ab-12')
   expect(namesOnly(text)).toContain('@Mira')
+  expect(namesOnly(text)).not.toContain('](')
 })

@@ -26,11 +26,12 @@ export async function baseRowsOf(
   env: Env,
   space: Pick<Space, 'id' | 'name'>,
   notes: readonly ListedNote[],
+  textOf = noteText,
 ): Promise<ReturnType<typeof noteRowOf>[]> {
   const rows: ReturnType<typeof noteRowOf>[] = []
   for (let at = 0; at < notes.length; at += AT_ONCE) {
     const batch = notes.slice(at, at + AT_ONCE)
-    const bodies = await Promise.all(batch.map((one) => noteText(env, space.id, one)))
+    const bodies = await Promise.all(batch.map((one) => textOf(env, space.id, one)))
     rows.push(
       ...batch.map((one, index) =>
         noteRowOf({ root: space.id, name: space.name }, one.path, bodies[index] ?? '', {

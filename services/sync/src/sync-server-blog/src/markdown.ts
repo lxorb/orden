@@ -1,9 +1,10 @@
 import { documentTitle, findLinks, noteWithoutComments, renderMarkdown, type Wikilink } from '@orden/markdown'
 import { diagramAlt, diagramFigure, isDiagram } from '@orden/markdown/diagrams'
 import '@orden/markdown/eager'
+import { namesOnly } from '@orden/markdown/links'
 import { among, diagramsNamed, escape, type Note, readFront } from '../../sync-server/src/api'
-import { isMarkdown, noteText } from '../../sync-server-engine/src/api'
-import { type Around, type Drawn, nameOf, pictureAt, resolvers, stemOf } from './around'
+import { isMarkdown } from '../../sync-server-engine/src/api'
+import { type Around, type Drawn, nameOf, pictureAt, publicText, resolvers, stemOf } from './around'
 import { blogFence } from './code'
 import { keptCover } from './kept-cover'
 
@@ -21,7 +22,7 @@ export function embeddedIn(pages: Around['pages'], text: string): Map<string, No
 async function embedded(around: Around, text: string): Promise<(link: Wikilink) => string | null> {
   const bodies = await Promise.all(
     [...embeddedIn(around.pages, text)].map(
-      async ([name, note]) => [name, noteWithoutComments(await noteText(around.env, around.space.id, note))] as const,
+      async ([name, note]) => [name, noteWithoutComments(await publicText(around.env, around.space.id, note))] as const,
     ),
   )
   const byName = new Map(bodies)
@@ -68,7 +69,7 @@ export function titled(html: string, title: string, author: string | null): stri
 }
 export async function markdownNote(around: Around, note: Note, text: string): Promise<Drawn> {
   const source = noteWithoutComments(text)
-  const front = readFront(note.front)
+  const front = readFront(namesOnly(note.front ?? ''))
   const drawn = await diagramsIn(around, source)
   const kept = keptCover(note.meta)
   const keptSrc = kept ? pictureAt(around, kept.src, note.path) : undefined

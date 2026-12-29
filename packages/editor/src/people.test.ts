@@ -40,10 +40,17 @@ test('an @ offers the people of the space, and a picked one is written as a link
   if (typeof second?.apply === 'function') second.apply(view, second, found?.from ?? 0, 7)
   expect(view.state.doc.toString()).toBe('Ask [@Mira Okafor](orden://person/m2) ')
 })
-test.each([['mail@§'], ['me@mi§'], ['`@mi§`'], ['```\n@mi§\n```'], ['https://x.dev/@mi§'], ['@ mi§']])(
-  'nobody is offered in %j',
-  (doc) => expect(rows(doc, ALL)).toBeNull(),
-)
+test.each([
+  ['mail@§'],
+  ['me@mi§'],
+  ['1@mi§'],
+  ['a_@mi§'],
+  ['[@mi§](x)'],
+  ['`@mi§`'],
+  ['```\n@mi§\n```'],
+  ['https://x.dev/@mi§'],
+  ['@ mi§'],
+])('nobody is offered in %j', (doc) => expect(rows(doc, ALL)).toBeNull())
 test('a space of one person offers nobody', () => expect(rows('@§')).toBeNull())
 test('a name is pressed while its person is in the space, and is only words after that', () => {
   const doc = '[@Mira Okafor](orden://person/m1) and [@Old Friend](orden://person/gone) came'
