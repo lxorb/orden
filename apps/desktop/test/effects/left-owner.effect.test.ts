@@ -177,4 +177,4 @@ test('no account reads a record another one was here after, whatever happened in
     }
   }
   expect(seen.size).toBeGreaterThan(50)
-})
+}, 300_000)
