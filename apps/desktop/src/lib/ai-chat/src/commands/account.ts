@@ -6,6 +6,7 @@ import { errorText } from '../chat/transcript'
 import { filled } from '../chat/usage'
 import { tokens } from '../store/numbers'
 import { engineOf } from '../store/setup'
+import { setupStanding } from '../store/whole.svelte'
 
 const NO_PROVIDER = 'Add an AI provider in Settings first.'
 const rows = (pairs: Record<string, string | null | undefined>): string =>
@@ -29,6 +30,7 @@ export async function status(provider: Provider | null, thread: Thread | null): 
     Mode: thread?.mode,
     Account: [local && now?.plan, now?.account ?? signedOut].filter(Boolean).join(', '),
     Agents: `Orden ${provider.name}`,
+    Setup: provider.kind === 'claude-code' ? await setupStanding(thread?.space) : null,
     Version: __APP_VERSION__,
   })
 }

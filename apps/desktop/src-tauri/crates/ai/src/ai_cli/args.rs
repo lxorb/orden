@@ -248,6 +248,13 @@ pub fn claude_whole(
     with(&mut args, "--effort", effort.filter(|_| caps.has("--effort")));
     Ok(args)
 }
+pub fn claude_commands(caps: &Caps, start: &Start) -> Vec<String> {
+    let mut args = claude_stream(true, false);
+    with(&mut args, "--setting-sources", Some(start.sources()));
+    with(&mut args, "--settings", Some(r#"{"disableAllHooks":true}"#));
+    args.extend(present(caps, &["--strict-mcp-config", "--no-session-persistence"]));
+    args
+}
 pub fn claude_listing(caps: &Caps) -> Vec<String> {
     let mut args = claude_base(true, false, "");
     args.extend(["--system-prompt".to_owned(), SYSTEM.to_owned()]);

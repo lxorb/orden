@@ -94,12 +94,13 @@ impl Claude {
         self.running.stop();
     }
     pub fn say(&self, say: &Say) -> Result<(), String> {
-        if matches!(say, Say::Turn { .. }) {
+        if matches!(say, Say::Turn { .. } | Say::Command { .. }) {
             self.relisted();
         }
         let line = match say {
-            Say::Turn { text, images } => user(text, images),
-            Say::Steer { text } => user(text, &[]),
+            Say::Turn { text, images } => message(words(text, images)),
+            Say::Command { text, images, command } => commanded(text, images, command),
+            Say::Steer { text } => message(words(text, &[])),
             Say::Interrupt => self.control(json!({ "subtype": "interrupt" }), None),
             Say::Model { model } => {
                 self.control(json!({ "subtype": "set_model", "model": model }), Some("model"))
@@ -137,7 +138,7 @@ impl Claude {
 fn control_line(id: &str, request: Value) -> String {
     json!({ "type": "control_request", "request_id": id, "request": request }).to_string()
 }
-fn user(text: &str, images: &[Image]) -> String {
+fn words(text: &str, images: &[Image]) -> Vec<Value> {
     let mut content: Vec<Value> = images
         .iter()
         .map(|image| {
@@ -153,9 +154,17 @@ fn user(text: &str, images: &[Image]) -> String {
         text.to_owned()
     };
     content.push(json!({ "type": "text", "text": words }));
-    message(Value::Array(content))
+    content
 }
-fn message(content: Value) -> String {
+fn commanded(text: &str, images: &[Image], command: &str) -> String {
+    let mut content = words(text, images);
+    if text.is_empty() {
+        content.pop();
+    }
+    content.push(json!({ "type": "text", "text": command }));
+    message(content)
+}
+fn message(content: Vec<Value>) -> String {
     json!({
         "type": "user",
         "message": { "role": "user", "content": content },
@@ -240,20 +249,25 @@ mod tests {
     }
     #[test]
     fn a_turn_is_a_user_message_with_its_pictures_first() {
-        let line = user("what is this", &[Image { mime: "image/png".into(), data: "iVBO".into() }]);
-        let message = parsed(&line);
-        assert_eq!(message["type"], "user");
-        let content = &message["message"]["content"];
+        let image = Image { mime: "image/png".into(), data: "iVBO".into() };
+        let content = words("what is this", &[image]);
+        assert_eq!(parsed(&message(content.clone()))["type"], "user");
         assert_eq!(content[0]["type"], "image");
         assert_eq!(content[0]["source"]["media_type"], "image/png");
         assert_eq!(content[1]["text"], "what is this");
     }
     #[test]
     fn the_reader_s_slash_is_words_not_a_command() {
-        let message = parsed(&user("/clear everything", &[]));
-        assert_eq!(message["message"]["content"][0]["text"], " /clear everything");
-        let message = parsed(&user("  /model opus", &[]));
-        assert_eq!(message["message"]["content"][0]["text"], " /model opus");
+        assert_eq!(words("/clear everything", &[])[0]["text"], " /clear everything");
+        assert_eq!(words("  /model opus", &[])[0]["text"], " /model opus");
+    }
+    #[test]
+    fn a_command_is_the_last_thing_said_and_stands_as_it_was_typed() {
+        let told =
+            |text: &str| parsed(&commanded(text, &[], "/tidy up"))["message"]["content"].clone();
+        assert_eq!(told(""), json!([{ "type": "text", "text": "/tidy up" }]));
+        assert_eq!(told("before")[0]["text"], "before");
+        assert_eq!(told("before")[1]["text"], "/tidy up");
     }
     #[test]
     fn effort_is_a_setting_and_never_a_message_with_an_answer_of_its_own() {

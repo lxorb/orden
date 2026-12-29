@@ -32,6 +32,7 @@ export interface Whole {
 export class Untrusted extends Error {}
 type Say =
   | { kind: 'turn'; text: string; images: { mime: string; data: string }[] }
+  | { kind: 'command'; text: string; images: { mime: string; data: string }[]; command: string }
   | { kind: 'steer'; text: string }
   | { kind: 'interrupt' }
   | { kind: 'model'; model: string }
@@ -100,7 +101,8 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
       return ended
     },
     async say(say) {
-      const sent = 'text' in say ? { ...say, text: unbroken(say.text) } : say
+      const typed = 'command' in say ? { ...say, command: unbroken(say.command) } : say
+      const sent = 'text' in typed ? { ...typed, text: unbroken(typed.text) } : typed
       await inTurn(() => invoke('ai_cli_say', { id, say: sent }))
     },
     async rest(on) {
@@ -117,6 +119,9 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
       await inTurn(() => invoke('ai_cli_stop', { id })).catch(quietly)
     },
   }
+}
+export async function setupCommands(account: string, whole: Whole) {
+  return invoke('ai_cli_commands', { home: nameIn(await ai.login(account)), whole: { ...whole, trust: null } })
 }
 export async function listedModels(tool: LocalKind, account: string): Promise<ModelInfo[]> {
   const asks = tool !== 'gemini-cli'

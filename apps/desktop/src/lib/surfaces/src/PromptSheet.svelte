@@ -54,7 +54,7 @@
 </script>
 
 <Asking source="asks" open={prompt.open} label={prompt.title} onclose={() => prompt.dismiss()}>
-  <p class="title">{prompt.title}</p>
+  <p class={['title', prompt.tip && 'orden-one-line']} title={prompt.tip || null}>{prompt.title}</p>
   <form class:orden-ask={prompt.mode === 'text'} onsubmit={submit}>
     {#if prompt.mode === 'text'}
       <input

@@ -149,8 +149,6 @@ export type One<T> = { id: number; what: T }
 export type OutsideMoved = { from: string; to: string }
 export type OverIn = { fresh: string; taken?: PathsTakenIn | null | undefined } | WasIn
 export type Overview = { agents: GrantsGrant[]; tabs: [string, AgentTab][]; approvals: Approval[]; questions: VerbsQuestion[]; stopped: boolean; halted: string[]; connected: string[] }
-export type Own = { id: string; name: string; hostname: string; user?: string; port?: number }
-export type OwnIn = { id: string; name: string; hostname: string; user?: string | null | undefined; port?: number | null | undefined }
 export type OwnPlaceIn = 'themes' | 'customCss' | 'snippets' | 'scratchpad' | 'log'
 export type PageField = { field: string; role: Role; visible: boolean }
 export type PageForm = { form: string; kind: FormKind; fields: PageField[] }
@@ -180,8 +178,10 @@ export type RemindersPressed = { act: LinkAct; space: string; path: string; hash
 export type RemindersPressedIn = { act: LinkActIn; space: string; path: string; hash: string; line: number }
 export type RemoteAbout = { colour?: string; group?: string; pinned?: boolean; last?: number; command?: string }
 export type RemoteAboutIn = { colour?: string | null | undefined; group?: string | null | undefined; pinned?: boolean | undefined; last?: number | null | undefined; command?: string | null | undefined }
-export type RemoteKept = { own: Own[]; about: Record<string, RemoteAbout>; order: string[]; groups: string[] }
-export type RemoteKeptIn = { own?: readonly OwnIn[] | undefined; about?: Record<string, RemoteAboutIn> | undefined; order?: readonly string[] | undefined; groups?: readonly string[] | undefined }
+export type RemoteKept = { own: RemoteOwn[]; about: Record<string, RemoteAbout>; order: string[]; groups: string[] }
+export type RemoteKeptIn = { own?: readonly RemoteOwnIn[] | undefined; about?: Record<string, RemoteAboutIn> | undefined; order?: readonly string[] | undefined; groups?: readonly string[] | undefined }
+export type RemoteOwn = { id: string; name: string; hostname: string; user?: string; port?: number }
+export type RemoteOwnIn = { id: string; name: string; hostname: string; user?: string | null | undefined; port?: number | null | undefined }
 export type ReplyIn = { placeholder: string; send: string }
 export type Report = { v: number; id: string; kind: string; at: number; app: ReportApp; system: ReportSystem; summary: string; where?: string; doing?: string; held?: number; killed?: boolean; process?: string; reason?: string; threads?: Thread[]; stack?: string; breadcrumbs?: Crumb[]; log?: string[]; open?: ReportOpen; resources?: Resources }
 export type ReportApp = { version: string; channel: string; build: string }
@@ -201,6 +201,7 @@ export type Server = { id: string; name: string; on: boolean; transport: Transpo
 export type ServerIn = { id: string; name: string; on: boolean; transport: TransportIn; tools?: Record<string, TypesPermissionIn> | undefined; from?: string | null | undefined }
 export type ServerView = { state: TypesState; error: string | null; listed: ToolInfo[]; secretsSet: string[]; signIn: SignIn } & (Server)
 export type SessionListed = { key: string; label: Label; shell: number | null; started: number; last: number; clients: number; exit: number | null; cols: number; rows: number }
+export type SetupOwn = { name: string; description: string; args: string }
 export type ShellsShell = { id: string; name: string }
 export type Shortcut = { command: string; key: string }
 export type SignIn = 'none' | 'needed' | 'signedIn'
@@ -317,6 +318,7 @@ export interface Commands {
   ai_agent_context: { args: { agent: BuiltinIn; thread?: string | null | undefined }; gives: unknown[] }
   ai_agent_tools: { args: { agent: BuiltinIn; mode: AiAgentModeIn }; gives: unknown }
   ai_cli_ask: { args: { id: string; tool: ArgsToolIn; model?: string | null | undefined; home?: string | null | undefined; prompt: string; output: Channel<unknown> }; gives: undefined }
+  ai_cli_commands: { args: { home?: string | null | undefined; whole: WholeIn }; gives: SetupOwn[] }
   ai_cli_enroll_read: { args: {  }; gives: EnrollStanding }
   ai_cli_enroll_write: { args: { on: boolean }; gives: undefined }
   ai_cli_forget: { args: { tool: ArgsToolIn; home: string }; gives: undefined }

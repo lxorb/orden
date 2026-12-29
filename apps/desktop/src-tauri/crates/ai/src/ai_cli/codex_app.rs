@@ -250,6 +250,7 @@ fn say_now(state: &mut State, running: &Running, id: &str, say: Say) -> Result<(
             route.effort = effort.map(|one| one.word(Tool::Codex)).transpose()?;
             return Ok(());
         }
+        Say::Command { .. } => return Err("Codex has no commands from Orden".into()),
         Say::Fast { on } => {
             route.fast = on;
             return Ok(());

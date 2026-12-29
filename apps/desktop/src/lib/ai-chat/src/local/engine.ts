@@ -30,7 +30,7 @@ import {
 } from '../../../ai-providers/src/api'
 import { messagesOf, picturesOf, sizeOf, summarized } from './summing'
 
-const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf, Untrusted } = localCli
+const { listedModels, openSession, plans, PROGRAMS, promptFor, setupCommands, troubleOf, Untrusted } = localCli
 type Asked = Pick<Extract<Step, { role: 'user' }>, 'text' | 'images'>
 interface Live {
   session: Session
@@ -83,6 +83,16 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
   })
   const wholeOf = (thread: Thread) =>
     kind === 'claude-code' && setup.whole ? setup.whole(thread) : Promise.resolve(null)
+  async function commandIn(thread: Thread, account: string, typed: string, signal: AbortSignal) {
+    const name = /^\/([\w:-]+)(?=\s|$)/.exec(typed)?.[1]
+    const whole = name ? await until(signal, wholeOf(thread)) : null
+    if (!whole) return null
+    const listed = await until(
+      signal,
+      setupCommands(account, whole).catch(() => []),
+    )
+    return listed.some((one) => one.name === name) ? typed : null
+  }
   function letGo(id: string): void {
     releasing.delete(id)
     const live = sessions.get(id)
@@ -205,6 +215,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     const keep = (made: Compacted) => compactThread(thread, made, { upTo, say: pen.say })
     const live = await liveFor(thread, provider, toldIn(before), signal, () => seeded(sent, before, step, keep))
     await retell(live, thread, signal)
+    const command = await commandIn(thread, provider.id, message.text.trim(), signal)
     const read: (line: string) => Read = PROGRAMS[kind].reader()
     const heard: Read = {}
     let answered = ''
@@ -300,7 +311,11 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     running.set(thread.id, steered)
     try {
       const { text, images } = live.seed ?? step
-      const asked = live.session.say({ kind: 'turn', text, images })
+      const asked = live.session.say(
+        command
+          ? { kind: 'command', text: text.trim() === command ? '' : text, images, command }
+          : { kind: 'turn', text, images },
+      )
       return await ending(
         signal,
         asked.then(() => {

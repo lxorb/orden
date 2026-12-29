@@ -202,6 +202,7 @@ macro_rules! desktop_commands {
             orden_ai::ai_cli::ai_cli_open,
             orden_ai::ai_cli::ai_cli_rest,
             orden_ai::ai_cli::ai_cli_say,
+            orden_ai::ai_cli::ai_cli_commands,
             orden_ai::ai_cli::ai_cli_models,
             orden_ai::ai_cli::ai_cli_usage,
             orden_ai::ai_fetch::ai_fetch,

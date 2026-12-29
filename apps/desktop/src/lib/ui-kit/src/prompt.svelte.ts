@@ -19,6 +19,7 @@ const PLAIN = {
   mode: 'text' as 'text' | 'confirm' | 'choose' | 'find',
   options: [] as Choice[],
   title: '',
+  tip: '',
   detail: '',
   value: '',
   placeholder: '',
@@ -30,7 +31,7 @@ const PLAIN = {
 }
 type Shown = typeof PLAIN
 type Ask = Held & Partial<Pick<Shown, 'value' | 'placeholder' | 'confirmLabel'>>
-type Confirm = Held & Partial<Pick<Shown, 'detail' | 'confirmLabel' | 'danger' | 'lands'>>
+type Confirm = Held & Partial<Pick<Shown, 'tip' | 'detail' | 'confirmLabel' | 'danger' | 'lands'>>
 type Choose = Held & { options: Choice[]; detail?: string }
 type Find = Held & { options: Choice[]; placeholder?: string }
 interface Answer {
@@ -47,6 +48,7 @@ class Prompt implements Shown {
   mode = $state(PLAIN.mode)
   options = $state.raw(PLAIN.options)
   title = $state('')
+  tip = $state('')
   detail = $state('')
   value = $state('')
   placeholder = $state('')

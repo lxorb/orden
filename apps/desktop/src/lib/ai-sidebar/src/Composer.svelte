@@ -98,7 +98,7 @@
   })
   const next = $derived(estimateText(chat.text) + attached)
   const mention = $derived(mentionAt(chat.text, caret))
-  const slash = $derived(/^\/[\w-]*$/.test(chat.text) ? chat.text.slice(1) : null)
+  const slash = $derived(/^\/[\w:-]*$/.test(chat.text) ? chat.text.slice(1) : null)
   const foldersIn = (entry: Entry): Entry[] =>
     entry.children.filter((one) => one.is_dir).flatMap((one) => [one, ...foldersIn(one)])
   function candidates(): Mention[] {

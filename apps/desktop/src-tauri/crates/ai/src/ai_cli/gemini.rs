@@ -84,6 +84,7 @@ impl Gemini {
             Say::Effort { effort: None } => Ok(()),
             Say::Effort { .. } => Err("Gemini CLI has no effort to set".into()),
             Say::Steer { .. } => Err("Gemini CLI takes one message at a time".into()),
+            Say::Command { .. } => Err("Gemini CLI has no commands from Orden".into()),
             Say::Fast { .. } => Err("Gemini CLI has no fast mode".into()),
         }
     }

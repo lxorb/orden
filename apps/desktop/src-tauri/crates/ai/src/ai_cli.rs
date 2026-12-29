@@ -497,12 +497,8 @@ impl Place<'_> {
         app: &AppHandle,
         program: &Program,
         room: &Path,
-        opening: &mut Opening,
+        whole: setup::Whole,
     ) -> Result<Option<(setup::Start, setup::Place)>, String> {
-        let plain = opening.tool == Tool::ClaudeCode && opening.without.is_empty();
-        let Some(whole) = opening.whole.take().filter(|_| plain && opening.mode.is_some()) else {
-            return Ok(None);
-        };
         let user = app.path().home_dir().map_err(|error| error.to_string())?;
         let own = || std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
         let home = self.home.as_ref().map(|one| one.dir().to_path_buf()).or_else(own);
@@ -513,9 +509,6 @@ impl Place<'_> {
         let start = setup::Start::decided(whole, &there, |folder| {
             trusted_by(self.command(program, &setup::TRUST_ARGS, folder))
         })?;
-        if start.is_some() {
-            opening.without = CLAUDE_HAS_ITS_OWN.map(str::to_owned).to_vec();
-        }
         Ok(start.map(|start| (start, there)))
     }
     fn claude(
@@ -594,7 +587,13 @@ pub async fn ai_cli_open(
         let program = tool.find().ok_or_else(|| "missing".to_owned())?;
         let folder = workroom(app)?;
         place.made()?;
-        let whole = place.whole(app, &program, &folder, &mut opening)?;
+        let plain = tool == Tool::ClaudeCode && opening.without.is_empty();
+        let whole = opening.whole.take().filter(|_| plain && opening.mode.is_some());
+        let whole =
+            whole.map(|one| place.whole(app, &program, &folder, one)).transpose()?.flatten();
+        if whole.is_some() {
+            opening.without = CLAUDE_HAS_ITS_OWN.map(str::to_owned).to_vec();
+        }
         let model = opening.model.as_deref().filter(|one| !one.trim().is_empty());
         let model = args::checked_model(model)?;
         let chat = chat.map(|chat| match whole {
@@ -665,6 +664,44 @@ enum Asking {
     Models,
     Usage,
 }
+fn asked_once(command: Command, subtype: &str) -> Result<Value, String> {
+    let (sent, over) = mpsc::channel();
+    let claude = Claude::start(command, TELLING, None, move |message| {
+        if let Message::End(_) = message {
+            let _ = sent.send(());
+        }
+    })
+    .map_err(|error| error.to_string())?;
+    let said = claude.ask(serde_json::json!({ "subtype": subtype }), TELLING);
+    claude.close_input();
+    let _ = over.recv();
+    said
+}
+#[tauri::command]
+pub async fn ai_cli_commands(
+    webview: Webview,
+    home: Option<String>,
+    whole: setup::Whole,
+) -> Result<Vec<setup::Own>, String> {
+    orden_base::lane::off_the_runtime(move || -> Result<Vec<setup::Own>, String> {
+        let tool = Tool::ClaudeCode;
+        let program = tool.find().ok_or_else(|| "missing".to_owned())?;
+        let app = webview.app_handle();
+        let home = home::named(app, tool, home.as_deref())?;
+        let asks = webview.state::<Asks>();
+        let place = asks.place(webview.label(), home, None)?;
+        let room = workroom(app)?;
+        let start = match place.whole(app, &program, &room, whole.clone()) {
+            Err(why) if why == setup::TRUST => place.whole(app, &program, &room, whole.refused()),
+            start => start,
+        };
+        let Some((start, _)) = start? else { return Ok(Vec::new()) };
+        let args = args::claude_commands(&caps_of(&program, &room), &start);
+        let command = place.command(&program, &args, &start.folder);
+        asked_once(command, "initialize").map(|said| setup::own_commands(&said))
+    })
+    .await
+}
 #[tauri::command]
 pub async fn ai_cli_models(
     webview: Webview,
@@ -708,21 +745,11 @@ async fn ask_program(
             Tool::ClaudeCode => {
                 let caps = caps_of(&program, &folder);
                 let command = place.command(&program, &args::claude_listing(&caps), &folder);
-                let (sent, over) = mpsc::channel();
-                let claude = Claude::start(command, TELLING, None, move |message| {
-                    if let Message::End(_) = message {
-                        let _ = sent.send(());
-                    }
-                })
-                .map_err(|error| error.to_string())?;
                 let subtype = match asking {
                     Asking::Models => "list_models",
                     Asking::Usage => "get_usage",
                 };
-                let listed = claude.ask(serde_json::json!({ "subtype": subtype }), TELLING);
-                claude.close_input();
-                let _ = over.recv();
-                listed
+                asked_once(command, subtype)
             }
             Tool::Codex => {
                 let host = place.host(webview.label(), None, &program, &folder)?;

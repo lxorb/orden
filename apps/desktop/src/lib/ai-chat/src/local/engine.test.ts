@@ -22,6 +22,7 @@ let untrusted = false
 const line = (channel: FakeChannel, text: string) => channel.onmessage({ kind: 'line', line: text })
 async function fakeInvoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   if (command === 'ai_cli_models') return listed
+  if (command === 'ai_cli_commands') return [{ name: 'tidy', description: 'Tidy up', args: '' }]
   if (command === 'ai_cli_open') {
     const opening = args.opening as { whole?: { trust: boolean | null } } | undefined
     if (opening?.whole?.trust === null && untrusted) return Promise.reject(new Error('trust'))
@@ -179,7 +180,7 @@ beforeEach(() => {
   refused = ''
   untrusted = false
   listed = null
-  answer = (_, said) => (said.kind === 'turn' ? claudeTurn('Herons wait.') : [])
+  answer = (_, said) => (said.kind === 'turn' || said.kind === 'command' ? claudeTurn('Herons wait.') : [])
 })
 test('what a helper of the program asks is at the step that runs the helper', async () => {
   const on = thread(CLAUDE)
@@ -342,6 +343,23 @@ describe('a Claude Code thread', () => {
     expect(second?.opening.whole).toEqual({ ...now, trust: false })
     turns({ ...now, shared: true })
     await vi.waitFor(() => expect(second?.closed).toBe(true))
+  })
+  test('a line that begins with a command of the setup goes out as that command, and every other slash as words (lxorb/orden-issues#3366)', async () => {
+    const built = createLocalEngine('claude-code', {
+      provider: () => CLAUDE,
+      answers: QUIET,
+      whole: () => Promise.resolve({ folder: '/notes', shared: false, kept: [] }),
+    })
+    const on = thread(CLAUDE)
+    for (const typed of ['one', '/tidy the attic', '/tidying up', 'then /tidy']) await send(CLAUDE, on, typed, built)
+    on.mode = 'full'
+    await send(CLAUDE, on, '/tidy again', built)
+    const said = opened.flatMap((one) => one.said)
+    expect(said.map((one) => one.kind)).toEqual(['turn', 'command', 'turn', 'turn', 'command'])
+    expect(said[1]).toEqual({ kind: 'command', text: '', images: [], command: '/tidy the attic' })
+    expect(said[4]).toMatchObject({ command: '/tidy again', text: expect.stringContaining('<conversation>') })
+    await send(CLAUDE, thread(CLAUDE, { id: 'thread-2' }), '/tidy')
+    expect(opened.at(-1)?.said.map((one) => one.kind)).toEqual(['turn'])
   })
   test('hands the session only the tools the thread may use, and none it keeps out', async () => {
     const on = thread(CLAUDE, { only: ['update_task', 'list_tasks'], without: ['list_tasks'] })

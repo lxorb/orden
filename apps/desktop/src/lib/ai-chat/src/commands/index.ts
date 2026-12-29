@@ -1,6 +1,6 @@
 import { settingsWindow } from '@orden/contracts'
 import { effortNamed } from '../chat/effort'
-import { noMoreThan, present } from '../../../ai-providers/src/api'
+import { localCli, noMoreThan, present } from '../../../ai-providers/src/api'
 import type { Mode, Provider, ProviderKind, Thread } from '../../../ai-providers/src/api'
 import { sign, doctor, status, usage } from './account'
 import { catchup, reply } from './chats'
@@ -14,6 +14,7 @@ import { planPrompt, showTasks } from './todos'
 import type { CommandContext, Panel, PanelCommand, Way } from './types'
 import { explainPrompt, reviewPrompt, rewrite, summarizePrompt } from './words'
 import { message } from '../../../ui-kit/src/api'
+import { wholeIn } from '../store/whole.svelte'
 
 interface Asked extends CommandContext {
   here: () => Thread
@@ -197,6 +198,30 @@ export function commands(panel: Panel): readonly PanelCommand[] {
   }))
 }
 export async function ownCommands(panel: Panel, root: string | null): Promise<readonly PanelCommand[]> {
-  const notes = await found(root)
-  return notes.filter((one) => one.kind === 'command' && !TAKEN.has(one.name)).map((one) => noteRow(one, panel))
+  const { provider } = panel
+  const [notes, setup] = await Promise.all([
+    found(root),
+    provider?.kind === 'claude-code' ? setupIn(provider.id, root).catch(() => []) : [],
+  ])
+  const own = notes.filter((one) => one.kind === 'command' && !TAKEN.has(one.name))
+  const taken = new Set([...TAKEN, ...own.map((one) => one.name)])
+  return [
+    ...own.map((one) => noteRow(one, panel)),
+    ...setup.filter((one) => !taken.has(one.name)).map((one) => setupRow(one, panel)),
+  ]
 }
+async function setupIn(account: string, root: string | null) {
+  const whole = await wholeIn(root)
+  return whole ? localCli.setupCommands(account, whole) : []
+}
+const setupRow = (
+  { name, args, description }: Awaited<ReturnType<typeof setupIn>>[number],
+  panel: Panel,
+): PanelCommand => ({
+  name,
+  synonyms: [],
+  ...present({ args, description }),
+  source: 'claude-code',
+  available: () => true,
+  run: (context) => panel.send(`/${name} ${context.args}`.trim(), asked(context, panel).here()),
+})

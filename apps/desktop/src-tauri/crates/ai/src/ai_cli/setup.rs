@@ -3,7 +3,7 @@ use std::path::{Component, Path, PathBuf, Prefix};
 
 use orden_base::gone::is_gone;
 use orden_base::paths::{lies_in, same_path};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::args::{Mode, SERVER};
@@ -13,6 +13,23 @@ pub const TRUST_ARGS: [&str; 5] =
     ["--setting-sources", "user", "workspace-trust", "--json", "--trust-only"];
 const OWN: [&str; 6] = ["CLAUDE.md", "rules", "skills", "commands", "agents", "plugins"];
 const FOLDER: [&str; 4] = ["CLAUDE.md", "CLAUDE.local.md", ".claude", ".mcp.json"];
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Own {
+    name: String,
+    description: String,
+    args: String,
+}
+pub fn own_commands(answer: &Value) -> Vec<Own> {
+    let listed = answer["commands"].as_array().into_iter().flatten();
+    let theirs = |one: &&Value| one["source"].is_string() && one["builtin"] != true;
+    let word = |one: &Value| one.as_str().unwrap_or_default().to_owned();
+    let own = listed.filter(theirs).map(|one| Own {
+        name: word(&one["name"]),
+        description: word(&one["description"]),
+        args: word(&one["argumentHint"]),
+    });
+    own.collect()
+}
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Whole {
@@ -26,6 +43,9 @@ pub struct Whole {
 impl Whole {
     pub fn is_there(&self) -> bool {
         self.folder.is_dir()
+    }
+    pub fn refused(self) -> Self {
+        Self { trust: Some(false), ..self }
     }
 }
 pub fn hello() -> Value {
@@ -243,6 +263,20 @@ mod tests {
         there.put(".claude/CLAUDE.md", "mine");
         assert_eq!(there.start(true, Some(true), Some(true)), Ok(Some((false, false))));
         assert_eq!(there.start(false, None, Some(true)), Ok(Some((false, false))));
+    }
+    #[test]
+    fn the_menu_gets_what_a_person_set_up_and_no_command_of_the_program_itself() {
+        let answer = json!({ "commands": [
+            { "name": "tidy", "description": "Tidy up (user)", "argumentHint": "[room]", "source": "user" },
+            { "name": "clear", "description": "Start over", "argumentHint": "", "builtin": true },
+            { "name": "model", "description": "Pick a model", "argumentHint": "" },
+        ] });
+        let tidy = Own {
+            name: "tidy".into(),
+            description: "Tidy up (user)".into(),
+            args: "[room]".into(),
+        };
+        assert_eq!(own_commands(&answer), [tidy]);
     }
     #[test]
     fn only_what_a_person_set_up_makes_a_chat_bigger() {

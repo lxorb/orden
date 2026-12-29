@@ -15,7 +15,7 @@ export function matching(rows: readonly PanelCommand[], typed: string): PanelCom
   return [0, 1, 2].flatMap((rank) => rows.filter((one) => rankOf(one) === rank))
 }
 export function commandIn(text: string): { name: string; args: string } | null {
-  const found = /^\/([\w-]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
+  const found = /^\/([\w:-]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
   return found ? { name: found[1] ?? '', args: (found[2] ?? '').trim() } : null
 }
 export function rowNamed(rows: readonly PanelCommand[], name: string): { row: PanelCommand; typed?: string } | null {

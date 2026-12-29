@@ -19,6 +19,11 @@ pub enum Say {
         #[serde(default)]
         images: Vec<Image>,
     },
+    Command {
+        text: String,
+        images: Vec<Image>,
+        command: String,
+    },
     Steer {
         text: String,
     },
@@ -36,7 +41,7 @@ pub enum Say {
 impl Say {
     pub fn checked(self) -> Result<Self, String> {
         match &self {
-            Self::Turn { text, images } => {
+            Self::Turn { text, images } | Self::Command { text, images, .. } => {
                 fits(text)?;
                 for image in images {
                     picture(image)?;
