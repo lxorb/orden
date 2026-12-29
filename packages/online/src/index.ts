@@ -2,7 +2,6 @@ export type {
   Activity,
   Allowance,
   Disk,
-  HostKind,
   MachineHost,
   MachineState,
   SpaceRole,

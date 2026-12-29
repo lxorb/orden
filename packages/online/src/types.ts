@@ -40,7 +40,6 @@ export interface Typed {
   rows: number
 }
 export type SpaceRole = 'read' | 'write' | 'owner'
-export type HostKind = 'cloudflare' | 'hetzner'
 export interface MachineHost {
   start(id: string, image: string, env: Record<string, string>): Promise<void>
   stop(id: string, grace: number): Promise<void>

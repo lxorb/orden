@@ -13,7 +13,6 @@ const MACHINE = {
     id: 'm1',
     state: 'asleep',
     held: false,
-    host: 'hetzner',
     server: {
       type: 'cx43',
       location: 'fsn1',

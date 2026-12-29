@@ -46,7 +46,7 @@
   const known = $derived(machine.known)
   const stands = $derived(known?.machine?.state ?? null)
   const awake = $derived(stands === 'awake' || stands === 'starting')
-  const server = $derived(known?.machine?.host === 'hetzner')
+  const server = $derived(!!known?.machine)
   function bytes(value: number): string {
     const [amount, unit] = value >= 1e9 ? [value / 1e9, 'GB'] : [value / 1e6, 'MB']
     const shown = amount < 10 ? Math.round(amount * 10) / 10 : Math.round(amount)

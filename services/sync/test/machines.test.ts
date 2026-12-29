@@ -2132,8 +2132,6 @@ describe('a machine on a server of its own', () => {
     expect(await whyNotWake(bare, 'u1', Date.now())).toBe('off')
     const { hetznerMissing } = await import('../src/sync-server-machines/src/machines/hetzner-host')
     expect(hetznerMissing(bare)).toEqual(['HETZNER_TOKEN', 'MACHINE_TUNNEL_TOKEN', 'CF_ACCOUNT_ID', 'CF_ZONE_ID'])
-    bare.db.prepare("update machines set host = 'cloudflare' where id = 'm_1'").run()
-    expect(await whyNotWake(bare, 'u1', Date.now())).toBeNull()
   })
   test('a machine made from now on is a Hetzner one', async () => {
     env.db.prepare('delete from term_sessions').run()
@@ -2156,7 +2154,7 @@ describe('a machine on a server of its own', () => {
     const answer = await tell(running, 'erase', { 'x-orden-id': ID })
     expect(answer.status).toBe(503)
   })
-  test('the admin’s routes: Reboot, the host, the emergency key, the server removed', async () => {
+  test('the admin’s routes: Reboot, the emergency key, the server removed', async () => {
     env.db.prepare("update online_service set value = ? where key = 'admin'").run(user)
     const admin = (path: string, body: object = {}) => call(env, `/v2/online/admin${path}`, { token: owner, body })
     const asked = () => door.asked.at(-1)?.headers
@@ -2165,11 +2163,6 @@ describe('a machine on a server of its own', () => {
     })
     expect((await admin(`/machines/${ID}/reboot`)).status).toBe(200)
     expect(asked()?.get('x-orden-machine')).toBe('reboot')
-    expect((await admin(`/machines/${ID}/host`, { host: 'cloudflare' })).json).toEqual({
-      host: 'cloudflare',
-    })
-    expect(asked()?.get('x-orden-host')).toBe('cloudflare')
-    expect((await admin(`/machines/${ID}/host`, { host: 'aws' })).status).toBe(400)
     const { Cloud } = await import('./hetzner-cloud')
     const cloud = new Cloud()
     cloud.firewalls.push({ id: 5, name: 'orden-server', labels: { 'orden-machine': ID }, rules: [] })
@@ -2194,19 +2187,6 @@ describe('a machine on a server of its own', () => {
       price_month: null,
       state: 'asleep',
     })
-  })
-  test('moving a container here saves its home once more, whatever its age', async () => {
-    env.db
-      .prepare("update machines set host = 'cloudflare', server_id = null, backup_at = ? where id = ?")
-      .run(Date.now(), ID)
-    const running = await machine(env, ID, user)
-    await ownerIn(running)
-    await tell(running, 'host', { 'x-orden-host': 'hetzner' })
-    expect(running.host.calls).toEqual(['start machine', 'link', 'snapshot', 'backup /home/nib', 'stop'])
-    expect(env.db.prepare('select host from machines where id = ?').get(ID)).toEqual({
-      host: 'hetzner',
-    })
-    expect(running.state.kept.get('host')).toBe('hetzner')
   })
 })
 describe('the hub’s machine frame', () => {

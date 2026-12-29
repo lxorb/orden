@@ -22,7 +22,6 @@ export type EventKind =
   | 'relink'
   | 'restart'
   | 'reboot'
-  | 'host'
   | 'server'
 export type Named = string & { readonly named: unique symbol }
 export type Detail =
@@ -44,7 +43,6 @@ export type Detail =
   | 'guest'
   | 'running'
   | 'silent'
-  | 'cloudflare'
   | 'hetzner'
   | Named
   | Failure

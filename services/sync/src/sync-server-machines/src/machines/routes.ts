@@ -7,7 +7,7 @@ import { spentOn } from './budget'
 import { NOT_FOUND } from './door'
 import { tellEnded } from './end'
 import { whyNotWake } from './gate'
-import { ALLOWANCE, type HostKind, resetAt } from '@orden/online'
+import { ALLOWANCE, resetAt } from '@orden/online'
 import { usedOf } from './meter'
 import { MOST_SESSIONS, type Refusal, type SessionNow } from '@orden/online/wire'
 import { allowed, serviceOf } from './service'
@@ -27,7 +27,6 @@ interface MachineRow {
   home_bytes: number
   backup_at: number | null
   held: string | null
-  host: HostKind
   size: string
   region: string
   spec: string | null
@@ -43,7 +42,7 @@ interface MachineRow {
 async function machineOf(env: Env, userId: string): Promise<MachineRow | null> {
   return await env.DB.prepare(
     `select id, user_id, state, created_at, woke_at, slept_at, home_bytes, backup_at, held,
-            host, size, region, spec, price_month, price_hour, priced_at, spent, price_currency,
+            size, region, spec, price_month, price_hour, priced_at, spent, price_currency,
             server_id, disk_used, disk_total
        from machines where user_id = ?`,
   )
@@ -104,7 +103,7 @@ online.get('/machine', async (context) => {
       sleptAt: machine.slept_at,
       homeBytes: machine.home_bytes,
       backupAt: machine.backup_at,
-      host: machine.host,
+      host: 'hetzner',
       server: serverOf(machine, at),
       disk: machine.disk_total > 0 ? { used: machine.disk_used, total: machine.disk_total } : null,
     },
@@ -127,19 +126,8 @@ online.post('/machine/stop', async (context) => {
   const user = context.get('user')
   const machine = await machineOf(context.env, user.id)
   if (!machine) return context.json({ error: NOT_FOUND }, 404)
-  if (machine.host === 'hetzner') {
-    const answer = await askMachine(context.env, machine.id, 'restart', {
-      ...asked(machine),
-      'x-orden-who': user.id,
-    })
-    return context.json({ state: (await stateSaid(answer)) ?? machine.state })
-  }
-  await audit(context.env, machine.id, 'stop', { who: user.id, detail: 'stopped' })
-  await askMachine(context.env, machine.id, 'stop', {
-    ...asked(machine),
-    'x-orden-reason': 'stopped',
-  })
-  return context.json({ state: 'asleep' })
+  const answer = await askMachine(context.env, machine.id, 'restart', { ...asked(machine), 'x-orden-who': user.id })
+  return context.json({ state: (await stateSaid(answer)) ?? machine.state })
 })
 online.post('/terms', async (context) => {
   const env = context.env

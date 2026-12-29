@@ -16,7 +16,7 @@ export const adminOnly: MiddlewareHandler<App> = async (context, next) => {
   return next()
 }
 const machineRow = (env: Env, id: string) =>
-  env.DB.prepare('select user_id, host from machines where id = ?').bind(id).first<{ user_id: string; host: string }>()
+  env.DB.prepare('select user_id from machines where id = ?').bind(id).first<{ user_id: string }>()
 export const onlineAdmin = new Hono<App>()
 onlineAdmin.use('*', adminOnly)
 onlineAdmin.get('/', async (context) => {
@@ -98,28 +98,8 @@ onlineAdmin.post('/machines/:id/reboot', async (context) => {
   const id = context.req.param('id')
   const row = await machineRow(context.env, id)
   if (!row) return context.json({ error: NOT_FOUND }, 404)
-  if (row.host !== 'hetzner') return context.json({ error: 'only a server reboots' }, 409)
   const answer = await askMachine(context.env, id, 'reboot', { 'x-orden-user': row.user_id })
   return context.json({ state: await stateSaid(answer) })
-})
-onlineAdmin.post('/machines/:id/host', async (context) => {
-  const id = context.req.param('id')
-  const body = await readBody(context)
-  const host = body.text('host', 20)
-  if (body.problem || (host !== 'hetzner' && host !== 'cloudflare')) {
-    return context.json({ error: 'host is hetzner or cloudflare' }, 400)
-  }
-  const row = await machineRow(context.env, id)
-  if (!row) return context.json({ error: NOT_FOUND }, 404)
-  await audit(context.env, id, 'host', { who: context.get('user').id, detail: host })
-  const answer = await askMachine(context.env, id, 'host', {
-    'x-orden-user': row.user_id,
-    'x-orden-host': host,
-  })
-  if (!answer) {
-    await context.env.DB.prepare('update machines set host = ? where id = ?').bind(host, id).run()
-  }
-  return context.json({ host })
 })
 onlineAdmin.post('/machines/:id/ssh', async (context) => {
   const id = context.req.param('id')

@@ -1,4 +1,4 @@
-import { type Allowance, type Disk, type HostKind, type MachineState, type Term, termOf } from '@orden/online'
+import { type Allowance, type Disk, type MachineState, type Term, termOf } from '@orden/online'
 import { account, ApiError, request, type SignIn } from '../../../accounts/src/api'
 import { isNumber, isRecord, isString } from '../../../platform/src/api'
 
@@ -16,7 +16,6 @@ interface MachineInfo {
   id: string
   state: MachineState
   held: boolean
-  host: HostKind
   server: ServerInfo | null
   disk: Disk | null
 }
@@ -62,7 +61,6 @@ function machineOf(value: unknown): MachineInfo | null {
     id: value.id,
     state,
     held: value.held === true,
-    host: value.host === 'hetzner' ? 'hetzner' : 'cloudflare',
     server: serverOf(value.server),
     disk: diskOf(value.disk),
   }

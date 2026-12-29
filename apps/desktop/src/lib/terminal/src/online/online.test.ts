@@ -51,7 +51,7 @@ describe("the account's answer about the machine", () => {
     const { resetAt, ...rest } = month
     expect(onlineOf(month)).toEqual({
       ...rest,
-      machine: { ...rest.machine, host: 'cloudflare', server: null, disk: null },
+      machine: { ...rest.machine, server: null, disk: null },
       resets: resetAt,
     })
   })
@@ -67,24 +67,24 @@ describe("the account's answer about the machine", () => {
     }
     const read = onlineOf({
       ...month,
-      machine: { ...month.machine, host: 'hetzner', server, disk: { used: 17e9, total: 160e9 } },
+      machine: { ...month.machine, server, disk: { used: 17e9, total: 160e9 } },
     })?.machine
     expect(read).toEqual({
       id: 'm1',
       state: 'asleep',
       held: false,
-      host: 'hetzner',
+
       server: { ...server, spent: null },
       disk: { used: 17e9, total: 160e9 },
     })
     const unpriced = onlineOf({
       ...month,
-      machine: { ...month.machine, host: 'hetzner', server: { ...server, price: null } },
+      machine: { ...month.machine, server: { ...server, price: null } },
     })?.machine
     expect(unpriced?.server?.price).toBeNull()
     const unplaced = onlineOf({
       ...month,
-      machine: { ...month.machine, host: 'hetzner', server: { ...server, location: undefined } },
+      machine: { ...month.machine, server: { ...server, location: undefined } },
     })?.machine
     expect(unplaced?.server?.location).toBeNull()
   })

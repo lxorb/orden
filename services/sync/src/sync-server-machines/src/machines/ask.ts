@@ -11,7 +11,6 @@ export type MachineAsk =
   | 'erase'
   | 'restart'
   | 'reboot'
-  | 'host'
   | 'sessions'
 export async function askMachine(
   env: Env,

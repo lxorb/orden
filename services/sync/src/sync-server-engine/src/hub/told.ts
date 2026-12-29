@@ -121,7 +121,6 @@ export const UNTOLD = {
     'POST /v2/online/admin/machines/:id/stop',
     'POST /v2/online/admin/machines/:id/release',
     'POST /v2/online/admin/machines/:id/reboot',
-    'POST /v2/online/admin/machines/:id/host',
     'POST /v2/online/admin/machines/:id/ssh',
     'POST /v2/online/admin/machines/:id/remove',
   ],
