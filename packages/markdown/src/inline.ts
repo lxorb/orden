@@ -3,10 +3,9 @@ import { readHighlight } from './highlights'
 import { attributeText, literalEntities } from './html'
 import { parseWikilink, shownText } from './links'
 import { type Links, said as wordsOf, type Word } from './tokens'
-import { codeSaid, nameOf, type Piece, wordParser } from './word-grammar'
+import { codeSaid, DEEPEST, nameOf, type Piece, wordParser } from './word-grammar'
 
 const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
-const DEEPEST = 32
 const EMAIL = /^[^\s@<>()[\]:/]+@/
 const held = (_: string, sign: string): string => (sign === '&' ? '&amp;' : sign)
 const unescaped = (text: string): string => text.replace(AN_ESCAPE, '$1')

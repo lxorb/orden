@@ -67,6 +67,8 @@ const HEADINGS = [
     'a #tag b',
     'https://a.b/c',
     '<https://a.b/c>',
+    'Array<string> of <T>',
+    'x < y > z',
   ],
 ]
 const READ_ONLY_HERE = [
@@ -89,6 +91,18 @@ describe('a heading is found under its words and under what is written (lxorb/or
     const options = { toc: true, headings, resolveLink: () => ({ href: '' }) }
     const page = renderMarkdown(`# ${heading}\n\n[[#${heading}]]\n`, options)
     expect(decodeURIComponent(/class="wikilink" href="#([^"]*)"/.exec(page)?.[1] ?? '')).toBe(headings[0]?.id)
+  })
+  test.each([
+    ['==🔴 hi==', 'hi'],
+    ['Array<string>', 'arraystring'],
+    ['Use <T> here', 'use-t-here'],
+    ['x < y > z', 'x-y-z'],
+  ])('its address is made of the words the page shows: %s', (heading, id) => {
+    expect(renderMarkdown(`# ${heading}\n`, { toc: true })).toContain(`<h1 id="${id}">`)
+  })
+  test.each(['[', '![a ', '==*a '])('one that nests %j without end is read', (piece) => {
+    const page = renderMarkdown(`# ${piece.repeat(20_000)}\n`, { toc: true })
+    expect(page).toContain('<h1 id="')
   })
   test('one written as asked comes before one that only says the same', () => {
     expect(sectionOf('# _a_\n\none\n\n# a\n\ntwo', { heading: 'a', block: null })).toBe('# a\n\ntwo')

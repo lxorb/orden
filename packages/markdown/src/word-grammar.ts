@@ -223,6 +223,7 @@ const Footnote: MarkdownConfig = {
 }
 export const wordConstructs = [Wikilink, PercentComment, Highlight, InlineMath, Footnote, Hashtag]
 export const wordParser = parser.configure([Strikethrough, Autolink, Subscript, Superscript, Emoji, ...wordConstructs])
+export const DEEPEST = 32
 export interface Piece {
   type: number
   from: number

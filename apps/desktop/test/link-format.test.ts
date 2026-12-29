@@ -34,6 +34,7 @@ test.each<[string, Target, string, string, string, string]>([
     '[the plan](ideas/Plan.md#^a1b2c3)',
   ],
   ['a heading of this note', { ...HERE, fragment: 'Today' }, '[[#Today]]', ...same('[Today](#today)')],
+  ['a heading with marks', { ...HERE, fragment: '_a_ b' }, '[[#_a_ b]]', ...same('[_a_ b](#a-b)')],
   ['a page of a PDF', { name: 'a.pdf', fragment: 'page=3' }, '[[a.pdf#page=3]]', ...same('[a.pdf](a.pdf#page=3)')],
   ['a note whose path is not known', { name: 'Plan' }, '[[Plan]]', ...same('[Plan](Plan.md)')],
 ])('%s is written as each setting asks', (_, target, ...written) => {

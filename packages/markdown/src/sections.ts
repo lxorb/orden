@@ -1,36 +1,47 @@
+import { readHighlight } from './highlights'
 import { attributeText } from './html'
+import { ownMarkup } from './html-block'
 import { columnOf, indentOf, LIST_ITEM, offsetAt } from './lead'
 import { BLOCK_ID, blockSpan, headingRows, idOf, type Row, rowsOf, slugify, type Wikilink } from './links'
-import { codeSaid, nameOf, type Piece, wordParser } from './word-grammar'
+import { codeSaid, DEEPEST, nameOf, type Piece, wordParser } from './word-grammar'
 
-const SAYS_NOTHING = /Mark$|^(?:HTMLTag|Comment|ProcessingInstruction|FootnoteRef|PercentComment)$/
+const SAYS_NOTHING = /Mark$|^(?:Comment|ProcessingInstruction|FootnoteRef|PercentComment)$/
 export const headingAnchor = (text: string): string => slugify(headingWords(text))
 export function headingWords(text: string): string {
-  const said = (pieces: readonly Piece[] = [], from: number, to: number): string => {
+  const plain = (from: number, to: number): string => attributeText(text.slice(from, to))
+  const said = (pieces: readonly Piece[], from: number, to: number, depth: number): string => {
     let out = ''
     let at = from
     for (const piece of pieces) {
-      const before = text.slice(at, piece.from)
-      out += (nameOf(piece) === 'FootnoteRef' ? before.trimEnd() : before) + shown(piece)
+      if (nameOf(piece) === 'Entity') continue
+      const before = plain(at, piece.from)
+      out +=
+        (nameOf(piece) === 'FootnoteRef' ? before.trimEnd() : before) +
+        (depth > DEEPEST ? plain(piece.from, piece.to) : shown(piece, depth + 1))
       at = piece.to
     }
-    return out + text.slice(at, to)
+    return out + plain(at, to)
   }
-  const shown = (piece: Piece): string => {
+  const shown = (piece: Piece, depth: number): string => {
     const { from, to, children = [] } = piece
     const name = nameOf(piece)
     const raw = text.slice(from, to)
     if (SAYS_NOTHING.test(name)) return ''
+    if (name === 'HTMLTag') return ownMarkup(raw).startsWith('&lt;') ? raw : ''
     if (name === 'Escape') return raw.slice(1)
-    if (name === 'Entity') return attributeText(raw)
+    if (name === 'InlineMath') return text.slice(children[0]?.to, children[1]?.from)
     if (name === 'InlineCode') return codeSaid(text.slice(children[0]?.to, children.at(-1)?.from))
-    if (name !== 'Link' && name !== 'Image') return said(children, from, to)
+    if (name === 'Highlight') {
+      const [open, closes] = [children[0]?.to ?? from, children.at(-1)?.from ?? to]
+      return said(children.slice(1, -1), open + readHighlight(text.slice(open, closes)).from, closes, depth)
+    }
+    if (name !== 'Link' && name !== 'Image') return said(children, from, to, depth)
     const close = children.findIndex((one, at) => at > 0 && nameOf(one) === 'LinkMark')
     const [first, last] = [children[0]?.to ?? from, children[close]?.from ?? to]
-    const words = said(children.slice(1, close), first, last)
-    return close < children.length - 1 ? words : text.slice(from, first) + words + text.slice(last, to)
+    const words = said(children.slice(1, close), first, last, depth)
+    return close < children.length - 1 ? words : plain(from, first) + words + plain(last, to)
   }
-  return said(wordParser.parseInline(text, 0), 0, text.length)
+  return said(wordParser.parseInline(text, 0), 0, text.length, 1)
 }
 export function namesHeading(wanted: string): (text: string) => boolean {
   const needle = wanted.trim().toLowerCase()

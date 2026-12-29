@@ -1,4 +1,5 @@
-import { encodeTarget, slugify, wikilinkCannotName } from '@orden/markdown/links'
+import { encodeTarget, wikilinkCannotName } from '@orden/markdown/links'
+import { headingAnchor } from '@orden/markdown/sections'
 import type { LinkWrite } from '@orden/editor'
 import { folderOf, nameOf, relativePath } from '../../platform/src/api'
 
@@ -48,7 +49,7 @@ const EXTENSION = /\.[^./]+$/
 const withExtension = (name: string): string => (EXTENSION.test(name) ? name : `${name}.md`)
 function markdownFragment(fragment: string): string {
   if (fragment.startsWith('^') || /^page=\d+$/i.test(fragment)) return fragment
-  return slugify(fragment)
+  return headingAnchor(fragment)
 }
 export const linkTo = (name: string, shown?: string | null, about: Omit<LinkTarget, 'name' | 'shown'> = {}): string =>
   formatLink({ ...about, name, ...(shown ? { shown } : {}) }, 'wikilink')
