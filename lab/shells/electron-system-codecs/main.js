@@ -1,0 +1,36 @@
+// Opens the page of ../cef-codecs in a stock Electron and writes what it could play to $OUT.
+const { app, BrowserWindow } = require('electron')
+const fs = require('fs')
+const http = require('http')
+const path = require('path')
+
+const root = path.join(__dirname, '../cef-codecs/page')
+const type = { '.html': 'text/html', '.webm': 'video/webm', '.mp4': 'video/mp4', '.m4a': 'audio/mp4', '.opus': 'audio/ogg' }
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+
+app.whenReady().then(async () => {
+  const server = http.createServer((request, response) => {
+    const file = path.join(root, path.normalize(new URL(request.url, 'http://x').pathname))
+    if (!file.startsWith(root) || !fs.existsSync(file)) return response.writeHead(404).end()
+    response.writeHead(200, { 'content-type': type[path.extname(file)] ?? 'application/octet-stream' })
+    response.end(fs.readFileSync(file))
+  })
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  const window = new BrowserWindow({ width: 1000, height: 800 })
+  const players = {}
+  const wire = window.webContents.debugger
+  wire.attach('1.3')
+  wire.on('message', (_, method, params) => {
+    if (method !== 'Media.playerPropertiesChanged') return
+    const player = (players[params.playerId] ??= {})
+    for (const { name, value } of params.properties) if (/Decoder|Renderer/.test(name)) player[name] = value
+  })
+  await window.loadURL(`http://127.0.0.1:${server.address().port}/index.html`)
+  await wire.sendCommand('Media.enable')
+  const report = await window.webContents.executeJavaScript('window.report')
+  const all = { case: process.env.CASE, electron: process.versions.electron, ...report, decoders: Object.values(players) }
+  fs.mkdirSync(process.env.OUT, { recursive: true })
+  fs.writeFileSync(path.join(process.env.OUT, 'report.json'), JSON.stringify(all, null, 1))
+  fs.writeFileSync(path.join(process.env.OUT, 'page.png'), (await window.webContents.capturePage()).toPNG())
+  app.exit(0)
+})
