@@ -631,6 +631,43 @@ describe('an older delete restored after the note came back and was deleted agai
     if (unread) expect(here.disk.kept.map((one) => one.text).join('\n')).toContain('mk10z')
   })
 })
+test('a pass moves a folder that is being restored only with everything in it (lxorb/orden-issues#3290)', async () => {
+  const { account, here, there } = await two()
+  await here.disk.mkdir(full(here, 'Work'))
+  await here.engine.created(full(here, 'Work'), true)
+  await move(here, 'Plan.md', 'Work/Plan.md')
+  await passes(here, there)
+  const restore = await bin(here, 'Work')
+  await here.disk.mkdir(full(here, 'Work'))
+  const [disk, space] = [here.disk, here.space()]
+  const [look, placing] = [disk.look.bind(disk), space.placing.bind(space)]
+  let stops: () => void = () => undefined
+  const stopped = new Promise<void>((resolve) => (stops = resolve))
+  vi.spyOn(space, 'placing').mockImplementation((ids, work) => {
+    if (ids.some((id) => space.settling.has(id))) stops()
+    return placing(ids, work)
+  })
+  let passed: Promise<unknown> | undefined
+  vi.spyOn(disk, 'look').mockImplementation(async (path) => {
+    if (path === full(here, 'Work 2/Plan.md') && !passed) {
+      await disk.rmdir(full(here, 'Work'))
+      passed = here.engine.pass('sim').finally(stops)
+      await stopped
+    }
+    return await look(path)
+  })
+  await restore('Work 2')
+  await passed
+  await passes(here, there)
+  const words = SEEDED[0]?.text
+  expect((await account.view()).texts.n1).toBe(words)
+  for (const one of [here, there]) expect(await one.disk.read(full(one, 'Work/Plan.md'))).toBe(words)
+  expect([...here.space().entries.values()].map((one) => one.local_path).sort()).toEqual([
+    'Ideas.md',
+    'Work',
+    'Work/Plan.md',
+  ])
+})
 test('an older delete restored while a pass moves its files keeps the words written since (lxorb/orden-issues#3291)', async () => {
   const { account, network, here, there } = await two()
   await here.disk.mkdir(full(here, 'Work'))

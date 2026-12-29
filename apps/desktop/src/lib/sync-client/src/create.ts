@@ -388,11 +388,19 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     }
     return 'fold'
   }
-  for (const one of back) {
-    const { entry } = one
-    const took = await space.placing([entry.id], () => takenUp(one))
-    if (took === 'nowhere' && entry === top) return false
-    if (took !== 'fold' || !holdsDocument(entry.kind)) continue
+  const above = space.heldAt(folderOf(path))
+  const still = [...(above ? [above.id] : []), ...back.map(({ entry }) => entry.id)]
+  const folds = await space.placing(still, async () => {
+    const taken: EntryRow[] = []
+    for (const one of back) {
+      const took = await takenUp(one)
+      if (took === 'nowhere' && one.entry === top) return null
+      if (took === 'fold' && holdsDocument(one.entry.kind)) taken.push(one.entry)
+    }
+    return taken
+  })
+  if (!folds) return false
+  for (const entry of folds) {
     if ((await core.unbinned(entry.id)) ?? (await core.doc(entry.id))) await foldedOut(core, space, entry)
     else core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
   }
