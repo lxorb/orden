@@ -33,8 +33,6 @@ const MANY: readonly Gone[] = [
   ['note_pictures', OF_NOTES],
   ['vouched_pictures', OF_NOTES],
   ['tree_ops', IN_SPACES],
-  ['space_entries', IN_SPACES],
-  ['web_chunks', THEIRS, leftover("'web/' || user_id || '/chunks/' || name")],
   ['pad_updates', THEIRS],
   ['time_entries', THEIRS],
   ['machine_events', 'machine in (select id from machines where user_id = ?1)'],
@@ -62,7 +60,6 @@ const GONE: readonly Gone[] = [
   ['folders', IN_SPACES],
   ['space_cursor', IN_SPACES],
   ['space_nicks', `${THEIRS} or ${IN_SPACES}`],
-  ['push_reminders', `${THEIRS} or ${IN_SPACES}`],
   [
     'limits',
     `key in (?1, ?2) or key in (${OWNED})
@@ -92,8 +89,6 @@ const GONE: readonly Gone[] = [
   ['login_codes', 'email = ?2'],
   ['mailed', 'email = ?2'],
   ['mailed_days', 'email = ?2'],
-  ['web_keys', THEIRS],
-  ['web_states', THEIRS, leftover("'web/' || user_id || '/' || key")],
   ['devices', THEIRS],
   ['ai_vaults', THEIRS],
   ['ai_devices', THEIRS],

@@ -47,7 +47,7 @@ export async function markSeen(env: Env, user: string, device: string): Promise<
 }
 export function endingDevices(env: Env, user: string, which: string, value: string): D1PreparedStatement[] {
   const bound = `user_id = ?1 and session_id in (select id from sessions where user_id = ?1 and ${which})`
-  const theirs = ['web_keys', 'app_catalogues', 'push_targets'].map((table) =>
+  const theirs = ['app_catalogues', 'push_targets'].map((table) =>
     env.DB.prepare(
       `delete from ${table} where user_id = ?1 and device_id in (select id from devices where ${bound})`,
     ).bind(user, value),

@@ -16,6 +16,7 @@ const FORMER: readonly Step[] = [
   ...(isNative
     ? []
     : [['former sync stores', carrySyncStores] as const, ['former scratchpad', carryScratchpad] as const]),
+  ['former health data', async () => (await import('./held-database/src/api')).dropDatabase('orden-health')],
 ]
 export function startLater(stops: Stops): void {
   void import('./sync-client/src/api').then(({ connect }) => {

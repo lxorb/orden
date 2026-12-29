@@ -22,6 +22,7 @@ const KEPT: Record<string, string> = {
   'user_addresses.email': 'goes by whose address it is',
   'users.email': 'goes by its id',
 }
+const UNUSED = ['push_reminders', 'space_entries', 'web_chunks', 'web_keys', 'web_states']
 function tables(database: DatabaseSync): string[] {
   const rows = database.prepare("select name, sql from sqlite_master where type = 'table'").all() as {
     name: string
@@ -30,7 +31,7 @@ function tables(database: DatabaseSync): string[] {
   const virtual = rows.filter((one) => /^create virtual table/i.test(one.sql)).map((one) => one.name)
   return rows
     .map((one) => one.name)
-    .filter((name) => !name.startsWith('sqlite_'))
+    .filter((name) => !name.startsWith('sqlite_') && !UNUSED.includes(name))
     .filter((name) => !virtual.some((one) => name.startsWith(`${one}_`)))
     .sort()
 }
@@ -157,7 +158,7 @@ function seed(database: DatabaseSync, who: Person): void {
   run(
     `insert into limits (scope, key, count, until) values
        ('ask', ?1, 1, 9e15), ('mail-to', ?2, 1, 9e15), ('waiting', ?3, 1, 9e15),
-       ('guess-from', ?3 || ':203.0.113.9', 1, 9e15)`,
+       ('guess-from', ?3 || ':203.0.113.9', 1, 9e15), ('ask', ?1 || ':device', 1, 9e15)`,
     who.id,
     who.email,
     who.space,
@@ -220,36 +221,11 @@ function seed(database: DatabaseSync, who: Person): void {
     `session-id-${who.id}`,
   )
   run(
-    `insert into web_keys (user_id, device_id, wrapped, generation) values (?, ?, 'wrapped', 1)`,
-    who.id,
-    `device-${who.id}`,
-  )
-  run(
-    `insert into web_states (user_id, key, fence, version, generation, size, device_id, at)
-     values (?, 'site-key', 1, 1, 1, 1, ?, 1)`,
-    who.id,
-    `device-${who.id}`,
-  )
-  run(`insert into web_chunks (user_id, name, size, at) values (?, 'chunk-name', 1, 1)`, who.id)
-  run(
     `insert into push_targets (id, user_id, kind, token, zone, created_at)
      values (?, ?, 'fcm', ?, 'Europe/Zurich', 1)`,
     `target-${who.id}`,
     who.id,
     `token-${who.id}`,
-  )
-  run(
-    `insert into push_reminders (note_id, id, user_id, space_id, at, title, body, path, hash, line)
-     values (?, '00ff00ff00ff00ff', ?, ?, 1, 'Call', 'Plan', 'a.md', 'h', 0)`,
-    who.note,
-    who.id,
-    who.space,
-  )
-  run(
-    `insert into limits (scope, key, count, until) values
-       ('lease', ?1 || ':device', 1, 9e15), ('web-up', ?1 || ':site-key', 1, 9e15),
-       ('web-key', ?1, 1, 9e15)`,
-    who.id,
   )
   run("insert into machines (id, user_id, created_at) values ('m-' || ?1, ?1, 1)", who.id)
   run("insert into machine_usage (user_id, month, awake_s) values (?, '2026-10', 60)", who.id)
@@ -337,8 +313,6 @@ describe('deleting one of two accounts', () => {
       await env.NOTES.put(`spaces/${who.space}/${who.note}`, 'abc')
       await env.NOTES.put(`versions/${who.version}`, 'abc')
       await env.NOTES.put(`blobs/${who.blob}`, new Uint8Array([1]))
-      await env.NOTES.put(`web/${who.id}/site-key`, new Uint8Array([1]))
-      await env.NOTES.put(`web/${who.id}/chunks/chunk-name`, new Uint8Array([1]))
     }
     await env.NOTES.put(`versions/${SHARED_VERSION}`, 'abc')
     await env.NOTES.put(`blobs/${SHARED_BLOB}`, new Uint8Array([1]))
@@ -376,8 +350,6 @@ describe('deleting one of two accounts', () => {
         `versions/${SHARED_VERSION}`,
         `blobs/${STAYING.blob}`,
         `blobs/${SHARED_BLOB}`,
-        `web/${STAYING.id}/site-key`,
-        `web/${STAYING.id}/chunks/chunk-name`,
       ].sort(),
     )
     expect(env.db.prepare('select count(*) as many from leftovers').get()).toEqual({ many: 0 })

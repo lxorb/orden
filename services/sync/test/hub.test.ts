@@ -62,12 +62,9 @@ describe('ending a device', () => {
     env.HUB = running.HUB
   })
   afterEach(() => vi.useRealTimers())
-  test('closes its socket, ends its session and takes the web key wrapped to it, and only its own', async () => {
+  test('closes its socket and ends its session, and only its own', async () => {
     const laptop = await computer(env, running, 'end@example.com', 'Laptop')
     const desktop = await computer(env, running, 'end@example.com', 'Desktop')
-    const wrap = env.db.prepare(`insert into web_keys (user_id, device_id, wrapped, generation) values (?, ?, 'w', 1)`)
-    wrap.run(laptop.user, laptop.id)
-    wrap.run(desktop.user, desktop.id)
     const ended = await call(env, `/v1/sessions/${laptop.session}`, {
       method: 'DELETE',
       token: desktop.token,
@@ -76,7 +73,6 @@ describe('ending a device', () => {
     expect(laptop.socket.closedWith).toEqual({ code: 1008, reason: 'this device was signed out' })
     expect(desktop.socket.closedWith).toBeNull()
     expect((await call(env, '/v1/me', { token: laptop.token })).status).toBe(401)
-    expect(env.db.prepare('select device_id as device from web_keys').all()).toEqual([{ device: desktop.id }])
     expect(env.db.prepare('select id from devices where revoked_at is not null').all()).toEqual([{ id: laptop.id }])
   })
   test('is what ending every other session does, and signing out', async () => {

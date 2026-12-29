@@ -2,7 +2,9 @@ import './lib/backend-ports'
 import './lib/no-workspace-ports'
 import '@orden/themes'
 import { account } from './lib/accounts/src/api'
+import { dropDatabase } from './lib/held-database/src/api'
 import { startPhoneApp } from './lib/phone-app/src/api'
+import { quietly } from './lib/platform/src/api'
 import { loadTrackApp, TrackNav } from './lib/track-app/src/api'
 
 const nav = new TrackNav()
@@ -19,3 +21,4 @@ await startPhoneApp(async () => {
   ])
   return [TrackApp, { screens, nav }]
 })
+void dropDatabase('orden-health').catch(quietly)

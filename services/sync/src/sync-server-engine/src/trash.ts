@@ -284,7 +284,7 @@ async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null
     await env.DB.batch([
       ...noteUnused(env, space.id, marker?.theme ? [...listed, marker.theme] : listed, at),
       noteChatFiles(env, 'c.space_id = ?2', at, space.id),
-      ...['folders', 'tree_ops', 'space_entries', ...SHARING, ...TOLD].map((table) =>
+      ...['folders', 'tree_ops', ...SHARING, ...TOLD].map((table) =>
         env.DB.prepare(`delete from ${table} where space_id = ?`).bind(space.id),
       ),
       ...seatsGone(env, 'space_id = ?1', space.id),
