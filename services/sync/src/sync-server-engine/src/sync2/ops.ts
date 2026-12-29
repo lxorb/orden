@@ -194,12 +194,12 @@ export async function createByPath(
   content: Content,
   meta: ItemMeta | undefined,
   maker: string | null,
-  versionOfMade: (id: string) => D1PreparedStatement,
+  beside: (id: string) => D1PreparedStatement[],
 ): Promise<{ made: string } | { taken: string }> {
   const { reach, work } = creatingAt(path, device, content, meta)
   const make = (tree: Tree) => {
     const placed = work(tree)
-    if ('made' in placed) tree.after.push(versionOfMade(placed.made))
+    if ('made' in placed) tree.after.push(...beside(placed.made))
     return placed
   }
   return (await changeTree(env, spaceId, device, make, [], reach, maker)).value

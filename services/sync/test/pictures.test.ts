@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { picturesOf } from '../src/sync-server/src/pictures'
-import { call, mail, signIn, type TestEnv, testEnv } from './harness'
+import { asBeforeTheTree, call, mail, signIn, type TestEnv, testEnv } from './harness'
 
 const HASH = 'ab'.repeat(32)
 const URL = `https://orden.so/i/${HASH}.png`
@@ -117,5 +117,32 @@ describe('what a saved note writes down', () => {
     )
     await call(env, `/v1/spaces/${space}/notes`, { token, body: { path: 'A.md', content: body } })
     expect(kept()).toEqual([])
+  })
+  test('are of the words that stand, where one save overtakes another', async () => {
+    asBeforeTheTree(env)
+    const made = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path: 'A.md', content: 'words' } })
+    const save = (content: string) =>
+      call(env, `/v1/notes/${made.json.note.id}`, { method: 'PUT', token, body: { content } })
+    env.beforeBatch(/insert or ignore into note_pictures/, async () => {
+      await save('no picture')
+    })
+    await save(body)
+    const read = await call(env, `/v1/notes/${made.json.note.id}`, { token })
+    expect(read.json.content).toBe('no picture')
+    expect(kept()).toEqual([])
+    expect(env.db.prepare('select front_rev > 0 as read from notes where path = ?').get('A.md')).toEqual({ read: 1 })
+  })
+  test('and of the icon that stands, where one is chosen as the words are saved', async () => {
+    const icon = 'cd'.repeat(32)
+    const made = await call(env, `/v1/spaces/${space}/notes`, { token, body: { path: 'A.md', content: 'words' } })
+    const save = () => call(env, `/v1/notes/${made.json.note.id}`, { method: 'PUT', token, body: { content: body } })
+    env.beforeBatch(/insert or ignore into note_pictures/, () => {
+      const meta = JSON.stringify({ icon: `https://orden.so/i/${icon}.png` })
+      env.db.prepare('update notes set meta = ? where path = ?').run(meta, 'A.md')
+      return Promise.resolve()
+    })
+    await vi.waitFor(async () => expect((await save()).status).toBe(200))
+    expect(kept()).toEqual([{ hash: HASH }, { hash: icon }])
+    expect(env.db.prepare('select front_rev > 0 as read from notes where path = ?').get('A.md')).toEqual({ read: 1 })
   })
 })

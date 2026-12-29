@@ -263,6 +263,18 @@ test.each([
   expect((await call(env, `/i/${paper.hash}.pdf`)).status).toBe(200)
   expect(await fillPublished(env)).toBe(0)
 })
+test('a published note whose reading broke off is read again whole', async () => {
+  const note = await addNote('Trip.md', '---\ntitle: New\n---\n')
+  env.db.prepare(`update notes set front = '{"title":"Old"}', front_rev = 4 where id = ?`).run(note)
+  publish(note, 'trip-a1')
+  env.justBefore(/update notes\s+set front = /, () => {
+    throw new Error('the database is away')
+  })
+  await expect(fillPublished(env)).rejects.toThrow()
+  expect(await fillPublished(env)).toBe(1)
+  const { front } = env.db.prepare('select front from notes where id = ?').get(note) as { front: string }
+  expect(front).toContain('New')
+})
 test.each(['[[!pay.pdf]]', '![[!pay.pdf]]', '[it](!pay.pdf)', '![it](!pay.pdf)'])(
   'a published note leads to the file of the very name it says: %s',
   async (content) => {

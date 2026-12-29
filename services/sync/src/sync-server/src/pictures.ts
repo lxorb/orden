@@ -4,7 +4,7 @@ import { diagramKey, isDiagram } from '@orden/markdown/diagrams'
 import { frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
 import { decodeTarget, foldName, isNoteTarget, isPdfTarget, withoutBlockIds } from '@orden/markdown/links'
 import { metaFromText } from '@orden/sync-core'
-import { now, sha256 } from './crypto'
+import { now } from './crypto'
 import { NAMES_REV } from './site/front'
 import type { Env } from './types'
 
@@ -148,77 +148,71 @@ function cardsOf(source: string): Card[] | null {
     return null
   }
 }
-export async function keepPictures(
+interface Reading {
+  id?: string
+  space_id: string
+  hash: string
+  meta: string | null
+}
+export async function picturesRead(
   env: Env,
-  note: { id: string; space_id: string },
+  note: Reading,
   content: string,
   vouch = false,
   unvouched: readonly string[] = [],
-): Promise<boolean> {
-  try {
-    const live = await htmlIsLive(env, note.space_id)
-    const { results: before } = await env.DB.prepare('select hash from note_pictures where note_id = ?')
-      .bind(note.id)
-      .all<{ hash: string }>()
-    const row = await env.DB.prepare('select meta from notes where id = ?')
-      .bind(note.id)
-      .first<{ meta: string | null }>()
-    const pictures = picturesOf(content, live)
-    for (const hash of picturesOfMeta(metaFromText(row?.meta))) pictures.add(hash)
-    for (const hash of await assetsShown(env, note.space_id, content)) pictures.add(hash)
-    const shown = live ? pictures : new Set([...pictures, ...picturesOf(content, true)])
-    const drawn = (await diagramsNamed(note.space_id, noteWithoutComments(content)))
-      .flatMap((one) => [one.light, one.dark])
-      .map((hash) => DIAGRAM + hash)
-    const blocked = new Set(unvouched)
-    for (const hash of await assetsShown(env, note.space_id, unvouched.join(' '))) blocked.add(hash)
-    const named = JSON.stringify([...pictures, ...drawn])
-    const fresh = [...pictures].filter((hash) => !blocked.has(hash) && !before.some((one) => one.hash === hash))
-    const vouched = [...drawn, ...(vouch ? fresh : [])]
-    await env.DB.batch([
+): Promise<(id: string) => D1PreparedStatement[]> {
+  const live = await htmlIsLive(env, note.space_id)
+  const { results: before } = await env.DB.prepare('select hash from note_pictures where note_id = ?')
+    .bind(note.id ?? '')
+    .all<{ hash: string }>()
+  const pictures = picturesOf(content, live)
+  for (const hash of picturesOfMeta(metaFromText(note.meta))) pictures.add(hash)
+  for (const hash of await assetsShown(env, note.space_id, content)) pictures.add(hash)
+  const shown = live ? pictures : new Set([...pictures, ...picturesOf(content, true)])
+  const drawn = (await diagramsNamed(note.space_id, noteWithoutComments(content)))
+    .flatMap((one) => [one.light, one.dark])
+    .map((hash) => DIAGRAM + hash)
+  const blocked = new Set(unvouched)
+  for (const hash of await assetsShown(env, note.space_id, unvouched.join(' '))) blocked.add(hash)
+  const named = JSON.stringify([...pictures, ...drawn])
+  const fresh = [...pictures].filter((hash) => !blocked.has(hash) && !before.some((one) => one.hash === hash))
+  const vouched = JSON.stringify([...drawn, ...(vouch ? fresh : [])])
+  const at = now()
+  return (id) => {
+    const whileSo = (sql: string, ...values: unknown[]) =>
+      env.DB.prepare(
+        `${sql} and exists (select 1 from notes so where so.id = ?1 and so.hash = ?2 and so.meta is ?3)`,
+      ).bind(id, note.hash, note.meta, ...values)
+    return [
       env.DB.prepare(
         `insert into unused_blobs (user_id, hash, since)
-           select distinct b.user_id, b.hash, ?3
-             from note_pictures p
-             join notes n on n.id = p.note_id
-             join spaces sp on sp.id = n.space_id
-             join blobs b on b.hash = p.hash
-            where p.note_id = ?1 and p.hash not in (select value from json_each(?2))
-              and (b.user_id = sp.user_id
-                   or exists (select 1 from space_members m join users u on u.email = m.email
-                               where m.space_id = sp.id and u.id = b.user_id))
-         ${RESTAMP}`,
-      ).bind(note.id, JSON.stringify([...shown]), now()),
-      env.DB.prepare('delete from note_pictures where note_id = ?').bind(note.id),
-      env.DB.prepare(
-        `insert or ignore into note_pictures (note_id, hash)
-           select ?1, value from json_each(?2)`,
-      ).bind(note.id, named),
-      env.DB.prepare(
-        `delete from vouched_pictures
-          where note_id = ?1 and hash not in (select value from json_each(?2))`,
-      ).bind(note.id, named),
-      env.DB.prepare('update notes set front_rev = ?3 where id = ?1 and hash = ?2 and front_rev < ?3').bind(
-        note.id,
-        await sha256(content),
-        NAMES_REV,
+             select distinct b.user_id, b.hash, ?5
+               from note_pictures p
+               join notes n on n.id = p.note_id
+               join spaces sp on sp.id = n.space_id
+               join blobs b on b.hash = p.hash
+              where p.note_id = ?1 and p.hash not in (select value from json_each(?4))
+                and n.hash = ?2 and n.meta is ?3
+                and (b.user_id = sp.user_id
+                     or exists (select 1 from space_members m join users u on u.email = m.email
+                                 where m.space_id = sp.id and u.id = b.user_id))
+           ${RESTAMP}`,
+      ).bind(id, note.hash, note.meta, JSON.stringify([...shown]), at),
+      whileSo('delete from note_pictures where note_id = ?1'),
+      whileSo(
+        'insert or ignore into note_pictures (note_id, hash) select ?1, value from json_each(?4) where true',
+        named,
       ),
-      ...(vouched.length
-        ? [
-            env.DB.prepare(
-              `insert or ignore into vouched_pictures (note_id, hash)
-                 select ?1, value from json_each(?2)`,
-            ).bind(note.id, JSON.stringify(vouched)),
-          ]
-        : []),
-    ])
-    return true
-  } catch {
-    await env.DB.prepare('update notes set front_rev = 0 where id = ?')
-      .bind(note.id)
-      .run()
-      .catch(() => undefined)
-    return false
+      whileSo(
+        'delete from vouched_pictures where note_id = ?1 and hash not in (select value from json_each(?4))',
+        named,
+      ),
+      whileSo(
+        'insert or ignore into vouched_pictures (note_id, hash) select ?1, value from json_each(?4) where true',
+        vouched,
+      ),
+      whileSo('update notes set front_rev = ?4 where id = ?1', NAMES_REV),
+    ]
   }
 }
 export async function htmlIsLive(env: Env, spaceId: string): Promise<boolean> {

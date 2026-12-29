@@ -8,7 +8,7 @@ import {
   hooks,
   hashNamed,
   isHash,
-  keepPictures,
+  picturesRead,
   NAMES_REV,
   picturesOf,
   madeByAnother,
@@ -134,8 +134,8 @@ export async function addNote(
   }
   const insert = env.DB.prepare(
     `insert into notes (id, space_id, path, seq, version, updated_at, deleted, size, hash, front,
-                        front_rev, meta, made_by)
-     values (?2, ?1, ?3, ${TAKEN_SEQ}, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11)`,
+                        meta, made_by)
+     values (?2, ?1, ?3, ${TAKEN_SEQ}, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10)`,
   ).bind(
     note.space_id,
     note.id,
@@ -145,22 +145,22 @@ export async function addNote(
     note.size,
     note.hash,
     note.front,
-    NAMES_REV,
     note.meta,
     maker,
   )
+  const pictures = await picturesRead(env, { ...note, meta: note.meta ?? null }, content, vouch)
   const made = await storedFirst(env, note.hash, content, () =>
-    atNextSeq(env, spaceId, device, insert, [versionOf(env, note, content, by, null)]),
+    atNextSeq(env, spaceId, device, insert, [versionOf(env, note, content, by, null), ...pictures(note.id)]),
   )
   if (made) note.seq = made.seq
-  await keepBeside(env, note, content, { vouches: vouch, writers: maker ? [maker] : [] })
+  await keepBeside(env, note, content, { writers: maker ? [maker] : [] })
   return note
 }
 const versionDevice = (saving: Saving): string | null => saving.docBy ?? saving.versionBy ?? null
 async function keepBeside(env: Env, note: Note, content: string, saving: Saving): Promise<void> {
   await copyText(env, note, content)
   await foldVersions(env, note.id, versionDevice(saving)).catch(() => undefined)
-  await keepAssets(env, note, content, saving.vouches, saving.unvouched, saving.writers)
+  await keepAssets(env, note, saving.writers)
   await hooks()
     .chats.linkPointer(env, note, content)
     .catch(() => undefined)
@@ -185,16 +185,18 @@ async function placeNote(
     epoch: document ? 1 : 0,
     epochBase: document ? hash : null,
   }
+  const pictures = await picturesRead(env, { space_id: spaceId, hash, meta: metaText(meta) }, content, vouch)
   const made = await storedFirst(env, hash, content, async () => {
-    const placed = await createByPath(env, spaceId, device, path, placing, meta, maker, (id) =>
+    const placed = await createByPath(env, spaceId, device, path, placing, meta, maker, (id) => [
       versionOf(env, { id, hash }, content, by, null),
-    )
+      ...pictures(id),
+    ])
     if ('taken' in placed) throw new NoteTaken(placed.taken)
     return placed.made
   })
   const note = made && (await noteById(env, made))
   if (!note) throw new Error('a note made in the tree is not there')
-  await keepBeside(env, note, content, { vouches: vouch, writers: maker ? [maker] : [] })
+  await keepBeside(env, note, content, { writers: maker ? [maker] : [] })
   return note
 }
 export class NoteTaken extends Error {
@@ -269,16 +271,15 @@ export async function saveNote(
     size,
     hash,
     front: writeFront(content),
-    front_rev: NAMES_REV,
     doc_by: device,
     updated_by: note.deleted ? (note.updated_by ?? null) : device,
   }
   const update = env.DB.prepare(
     `update notes set seq = ${TAKEN_SEQ}, version = ?2, updated_at = ?3,
-                      size = ?4, hash = ?5, front = ?6, front_rev = ?7,
-                      doc_seq = ${TAKEN_SEQ}, doc_by = ?8, updated_by = ?9, ${changesBy('?8')},
+                      size = ?4, hash = ?5, front = ?6, front_rev = 0,
+                      doc_seq = ${TAKEN_SEQ}, doc_by = ?7, updated_by = ?8, ${changesBy('?7')},
                       ${PLACED_ON_WORDS}
-      where id = ?10 and version = ?11 and epoch = ?12`,
+      where id = ?9 and version = ?10 and epoch = ?11 and meta is ?12`,
   ).bind(
     note.space_id,
     updated.version,
@@ -286,16 +287,18 @@ export async function saveNote(
     updated.size,
     updated.hash,
     updated.front,
-    NAMES_REV,
     device,
     updated.updated_by ?? null,
     note.id,
     note.version,
     saving.epoch ?? note.epoch ?? 0,
+    note.meta ?? null,
   )
+  const reading = { ...updated, meta: note.meta ?? null }
+  const pictures = await picturesRead(env, reading, content, saving.vouches, unvouched)
   const written = await storedFirst(env, updated.hash, content, async () => {
     const version = versionOf(env, updated, content, by, versionDevice(saving))
-    const done = await atNextSeq(env, note.space_id, device, update, [version])
+    const done = await atNextSeq(env, note.space_id, device, update, [version, ...pictures(note.id)])
     return done.changes ? done : null
   })
   if (!written) return null
@@ -303,7 +306,7 @@ export async function saveNote(
   await forgetWords(env, note.id)
     .run()
     .catch(() => undefined)
-  await keepBeside(env, updated, content, { ...saving, unvouched })
+  await keepBeside(env, updated, content, saving)
   return updated
 }
 export async function toldAgain(env: Env, note: Note): Promise<{ seq: number; changes: number }> {
@@ -629,13 +632,8 @@ async function homePictures(env: Env, note: { id: string; space_id: string }, wr
 export async function keepAssets(
   env: Env,
   note: { id: string; space_id: string },
-  content: string,
-  vouch = false,
-  unvouched: readonly string[] = [],
   writers: readonly string[] = [],
-): Promise<boolean> {
-  const kept = await keepPictures(env, note, content, vouch, unvouched)
-  if (!kept) return false
+): Promise<void> {
   if (writers.length) await homePictures(env, note, writers).catch(() => undefined)
   const { results } = await env.DB.prepare(
     `select n.id from note_pictures p join notes n on n.hash = p.hash and n.space_id = ?2
@@ -646,5 +644,4 @@ export async function keepAssets(
   for (const one of results) {
     await revive(env, note.space_id, undefined, one.id, null).catch(() => undefined)
   }
-  return true
 }
