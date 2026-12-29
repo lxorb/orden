@@ -7,6 +7,7 @@ import { everySurface } from '@orden/themes/write'
 import { brandIcons } from './brand-icons'
 import { emojiOutlines } from './emoji-outlines'
 import { woff2Faces } from './font-faces'
+import { licences } from './licences'
 import { dirOnWords } from './svelte-dir'
 import tauri from './src-tauri/tauri.conf.json'
 import { CSP } from './src/csp'
@@ -34,7 +35,7 @@ function without(named: RegExp, inside: RegExp, strict: boolean): Plugin {
       if (!name) return null
       return ABSENT + name + ((options as { kind?: string }).kind === 'dynamic-import' ? LOADED : '')
     },
-    load: (id) => (id.startsWith(ABSENT) ? 'export {}' : null),
+    load: (id) => (id.startsWith(ABSENT) ? { code: 'export {}', meta: { from: [] } } : null),
     generateBundle(_options, bundle) {
       if (!strict) return
       const chunks = Object.values(bundle).filter((one) => one.type === 'chunk')
@@ -251,6 +252,7 @@ export default defineConfig(({ command, mode }) => {
           pass: resolve(import.meta.dirname, 'pass.html'),
         }
       : {}
+  const licence = licences(mode === 'production')
   return {
     plugins: [
       svelte(),
@@ -261,6 +263,7 @@ export default defineConfig(({ command, mode }) => {
       floor,
       startWhole,
       pageAhead,
+      licence.app,
       ...(ai ? [] : [without(NAMES_AI, AI_MODULES, app !== 'orden')]),
       ...(entryOf(app) === 'index.html' ? [] : [asIndex(entryOf(app))]),
       ...(left.length ? [without(new RegExp(names), new RegExp(`/src/lib/(${names})/src/`), true)] : []),
@@ -278,7 +281,7 @@ export default defineConfig(({ command, mode }) => {
       __CLAUDE_CODE__: JSON.stringify(!['off', '0', 'false'].includes(process.env.ORDEN_CLAUDE_CODE ?? '')),
       __DRIVEABLE__: JSON.stringify(command === 'serve' || mode === 'drive' || mode === 'development'),
     },
-    css: { postcss: { plugins: [everyPage, woff2Faces] }, lightningcss: LIGHTNINGCSS },
+    css: { postcss: { plugins: [everyPage, woff2Faces, licence.styles] }, lightningcss: LIGHTNINGCSS },
     clearScreen: false,
     optimizeDeps: { entries: ['*.html', 'src/**/*.svelte'] },
     server: {
@@ -293,7 +296,7 @@ export default defineConfig(({ command, mode }) => {
       headers: { 'Content-Security-Policy': CSP },
     },
     envPrefix: ['VITE_', 'TAURI_ENV_*'],
-    worker: { plugins: () => [floor] },
+    worker: { plugins: () => [floor, licence.worker] },
     build: {
       target: ENGINES,
       outDir: distOf(app),

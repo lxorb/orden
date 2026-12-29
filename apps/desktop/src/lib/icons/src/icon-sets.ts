@@ -49,7 +49,6 @@ export type IconPlace = { same: string } | { after: string } | { group: string }
 export interface IconSet {
   id: string
   label: string
-  credit: string
   load(): Promise<LoadedSet>
 }
 interface EmojiGroup {
@@ -289,44 +288,20 @@ function spaced(name: string): string {
 }
 export const FLAT_COLOUR = 'flat-color-icons'
 export const ICON_SETS: readonly IconSet[] = [
-  ...(__ORDEN_ICON_SETS__.lucide ? [{ id: LUCIDE, label: 'Line', credit: 'Lucide, ISC', load: loadLucide }] : []),
-  ...(__ORDEN_ICON_SETS__.emoji ? [{ id: EMOJI_SET, label: 'Emoji', credit: '', load: loadEmoji }] : []),
-  ...(__ORDEN_ICON_SETS__.flatColorIcons
-    ? [{ id: FLAT_COLOUR, label: 'Colour', credit: 'Flat Color Icons by Icons8, MIT', load: loadFlatColour }]
-    : []),
+  ...(__ORDEN_ICON_SETS__.lucide ? [{ id: LUCIDE, label: 'Line', load: loadLucide }] : []),
+  ...(__ORDEN_ICON_SETS__.emoji ? [{ id: EMOJI_SET, label: 'Emoji', load: loadEmoji }] : []),
+  ...(__ORDEN_ICON_SETS__.flatColorIcons ? [{ id: FLAT_COLOUR, label: 'Colour', load: loadFlatColour }] : []),
   ...(__ORDEN_ICON_SETS__.fluentEmojiHighContrast
-    ? [
-        {
-          id: EMOJI_OUTLINE,
-          label: 'One colour',
-          credit: 'Fluent Emoji High Contrast by Microsoft, MIT; Noto Emoji by Google, OFL 1.1',
-          load: loadOutlines,
-        },
-      ]
+    ? [{ id: EMOJI_OUTLINE, label: 'One colour', load: loadOutlines }]
     : []),
-  ...(__ORDEN_ICON_SETS__.site ? [{ id: SITE_ICONS, label: 'Web icons', credit: '', load: loadSites }] : []),
-  ...(__ORDEN_ICON_SETS__.simpleIcons
-    ? [
-        {
-          id: BRANDS,
-          label: 'Brands',
-          credit: 'Simple Icons, CC0 1.0. Brand names and logos are trademarks of their owners',
-          load: loadBrands,
-        },
-      ]
-    : []),
+  ...(__ORDEN_ICON_SETS__.site ? [{ id: SITE_ICONS, label: 'Web icons', load: loadSites }] : []),
+  ...(__ORDEN_ICON_SETS__.simpleIcons ? [{ id: BRANDS, label: 'Brands', load: loadBrands }] : []),
 ]
 export function setNamed(id: string): IconSet | null {
   return ICON_SETS.find((one) => one.id === id) ?? null
 }
 export const PICKER_SETS: readonly string[] = [EMOJI_SET, FLAT_COLOUR, LUCIDE, BRANDS]
 export const LATER_SETS: ReadonlySet<string> = new Set([BRANDS])
-export function pickerCredit(): string {
-  return [...PICKER_SETS, EMOJI_OUTLINE]
-    .map((id) => setNamed(id)?.credit ?? '')
-    .filter(Boolean)
-    .join('; ')
-}
 export interface TabHeld {
   entries: IconEntry[]
   groups: { label: string; names: string[] }[]

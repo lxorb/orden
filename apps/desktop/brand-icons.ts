@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 
 const BRAND_ICONS = 'virtual:brand-icons'
 const RESOLVED = `\0${BRAND_ICONS}`
+const meta = { from: ['@iconify-json/simple-icons'] }
 const IN_ONE_PART = 32
 type Drawn = [name: string, icon: { body: string }]
 function brandParts(): Drawn[][] {
@@ -22,13 +23,13 @@ export function brandIcons() {
       parts ??= brandParts()
       if (id !== RESOLVED) {
         const part = parts[Number(id.slice(RESOLVED.length + 1))] ?? []
-        return `export default ${JSON.stringify(Object.fromEntries(part))}\n`
+        return { code: `export default ${JSON.stringify(Object.fromEntries(part))}\n`, meta }
       }
       const listed = parts.map((part, at) => {
         const names = JSON.stringify(part.map(([name]) => name))
         return `{ names: ${names}, open: () => import('${BRAND_ICONS}/${String(at)}') }`
       })
-      return `export default [${listed.join(',\n')}]\n`
+      return { code: `export default [${listed.join(',\n')}]\n`, meta }
     },
   }
 }

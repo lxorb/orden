@@ -6,9 +6,10 @@
   import { Avatar } from '../../faces/src/api'
   import { statusChoice } from '../../status-choice/src/api'
   import { accentColour, ACCENTS, type SchemeChoice, theme } from '../../theme/src/api'
-  import { Segmented } from '../../ui-controls/src/api'
+  import { loadLicences, Segmented } from '../../ui-controls/src/api'
   import { Unloaded, wayBack } from '../../ui-kit/src/api'
   import { leaveAsked } from './leave'
+  import NextRow from './NextRow.svelte'
   import PhonePage from './PhonePage.svelte'
 
   const {
@@ -23,6 +24,7 @@
   } & HTMLAttributes<HTMLDivElement> = $props()
   const back = wayBack()
   let syncing = $state(false)
+  let licences = $state<boolean | null>(null)
   function sync() {
     syncing = true
     void onrefresh?.()
@@ -98,6 +100,16 @@
         >
       {/if}
     </div>
+  {/if}
+  <div class="card">
+    <NextRow label="Open source licences" onclick={() => (licences = true)} />
+  </div>
+  {#if licences !== null}
+    {#await loadLicences() then { default: Licences }}
+      <Licences open={licences} onclose={() => (licences = false)} />
+    {:catch}
+      <Unloaded />
+    {/await}
   {/if}
 </PhonePage>
 

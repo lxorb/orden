@@ -13,7 +13,6 @@ vi.mock('../../icons/src/api', () => {
       return {
         id,
         label: id,
-        credit: '',
         load: async () => {
           asked.push(id)
           if (id === 'refuses') throw new Error('not in this build')

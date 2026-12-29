@@ -1,0 +1,20 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+import { Licences } from '../licences'
+
+function shipped(more: Record<string, string>) {
+  const dir = mkdtempSync(join(tmpdir(), 'orden-licences-'))
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'borrowed', version: '1.2.3', license: 'MIT' }))
+  for (const [name, text] of Object.entries(more)) writeFileSync(join(dir, name), text)
+  return [join(dir, 'index.js')]
+}
+test('a library is named with the whole of its licence, and one without a licence stops the build', () => {
+  const all = new Licences()
+  all.files(shipped({ LICENSE: 'Copyright (c) Somebody\n\nPermission is hereby granted', 'notice.ts': 'let code' }))
+  expect(String(all)).toMatch(/borrowed 1\.2\.3\n\nCopyright \(c\) Somebody\n\nPermission is hereby granted$/)
+  expect(String(all)).not.toContain('let code')
+  all.files(shipped({}))
+  expect(() => String(all)).toThrow('borrowed (MIT) comes without its licence')
+})

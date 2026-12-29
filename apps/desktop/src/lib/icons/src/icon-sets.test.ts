@@ -24,7 +24,6 @@ import {
   mergeSets,
   ORDEN,
   PICKER_SETS,
-  pickerCredit,
   setNamed,
 } from './icon-sets'
 import { FILLS_ITS_BOX } from './outline-names'
@@ -47,10 +46,7 @@ describe('the sets an icon can come from', () => {
     expect(new Set(ICON_SETS.map((one) => one.id)).size).toBe(ICON_SETS.length)
     for (const set of ICON_SETS) expect(set.label, set.id).toBeTruthy()
   })
-  test('a set of drawings says who drew it and under what licence, and a set nothing knows is nothing', () => {
-    expect(setNamed(LUCIDE)?.credit).toContain('ISC')
-    expect(setNamed(FLAT_COLOUR)?.credit).toContain('MIT')
-    expect(setNamed(EMOJI_SET)?.credit).toBe('')
+  test('a set nothing knows is nothing', () => {
     expect(setNamed('some-future-set')).toBeNull()
   })
 })
@@ -156,11 +152,10 @@ describe('the stroked set', () => {
   })
 })
 describe('the sets the picker searches', () => {
-  test('are every set, each once, the brands waiting for a search, each credited', () => {
+  test('are every set, each once, the brands waiting for a search', () => {
     expect([...PICKER_SETS, EMOJI_OUTLINE, SITE_ICONS].sort()).toEqual(ICON_SETS.map((one) => one.id).sort())
     expect(new Set(PICKER_SETS).size).toBe(PICKER_SETS.length)
     expect([...LATER_SETS]).toEqual([BRANDS])
-    for (const set of ICON_SETS) expect(pickerCredit()).toContain(set.credit)
   })
   test('are one list: the emoji s groups, then the line icons and the brands', async () => {
     const held = mergeSets(await Promise.all(PICKER_SETS.map(async (id) => ({ id, held: await load(id) }))))
@@ -272,12 +267,9 @@ describe('the brands', () => {
     expect(mark.body).toContain('currentColor')
     expect(mark.box).toBe('0 0 24 24')
   })
-  test('are asked for by slug, and credit the set, its licence and the owners of the marks', () => {
+  test('are asked for by slug', () => {
     expect(brandIcon('claude')).toBe('simple-icons:claude')
     expect(readIcon(brandIcon('openai'))).toEqual({ kind: 'set', set: BRANDS, name: 'openai' })
-    const credit = setNamed(BRANDS)!.credit
-    for (const part of ['Simple Icons', 'CC0', 'trademarks']) expect(credit).toContain(part)
-    expect(pickerCredit()).toContain(credit)
   })
 })
 describe('the emoji in one colour', () => {
@@ -348,12 +340,5 @@ describe('the emoji in one colour', () => {
       if (tint !== null) expect(takesTint(readIcon(icon)), icon).toBe(tint)
     }
     expect(takesTint(null)).toBe(false)
-  })
-  test('credit Microsoft, Google and the licences', () => {
-    const credit = setNamed(EMOJI_OUTLINE)!.credit
-    for (const part of ['Fluent Emoji High Contrast', 'MIT', 'Noto Emoji', 'OFL']) {
-      expect(credit).toContain(part)
-    }
-    expect(pickerCredit()).toContain(credit)
   })
 })

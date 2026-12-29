@@ -17,6 +17,7 @@ export function places(): Place[] {
     ...(account.user ? ownPlaces(account.user.email) : []),
     ...(account.user || account.unreached ? [] : [{ section: 'account' as const, label: 'Sign in', text: [] }]),
     { section: 'appearance', label: 'Themes', text: ['Browse', 'Install'] },
+    { section: 'general', label: 'Open source licences', text: ['license', 'credits', 'copyright', 'about', 'legal'] },
   ]
   if (isDesktop) all.push({ section: 'browser', label: 'Default browser', text: ['Make default'] })
   for (const part of settingsPartsIn()) {

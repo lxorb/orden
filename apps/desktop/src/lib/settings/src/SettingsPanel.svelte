@@ -28,6 +28,7 @@
     EditRow,
     Glyph,
     Hint,
+    loadLicences,
     SearchField,
     Segmented,
     Select,
@@ -82,6 +83,7 @@
   const { paged = false, searching = false }: { paged?: boolean; searching?: boolean } = $props()
   let refused = $state<string | null>(null)
   let leaving = $state(false)
+  let licences = $state<boolean | null>(null)
   const LIT = 1400
   const GROUPS = $derived(sectionGroups())
   const SECTIONS = $derived(GROUPS.flatMap((group) => group.items))
@@ -423,10 +425,7 @@
         {#if hit.kind === 'field'}
           {@render row(hit.field, hit.pane.label)}
         {:else if hit.kind === 'place'}
-          <button class="orden-setting" onclick={() => goTo(hit.section, hit.label)}>
-            <span class="name">{hit.label}<small>{titleOf(hit.section)}</small></span>
-            <svg class="chevron orden-mirror" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
-          </button>
+          {@render jump(hit.label, () => goTo(hit.section, hit.label), titleOf(hit.section))}
         {/if}
       {/each}
     </div>
@@ -434,6 +433,15 @@
     <p class="note">Nothing matches.</p>
   {/if}
   {@render asker()}
+{/snippet}
+
+{#snippet jump(label: string, go: () => void, where?: string)}
+  <button class="orden-setting" onclick={go}>
+    <span class="name"
+      >{label}{#if where}<small>{where}</small>{/if}</span
+    >
+    <svg class="chevron orden-mirror" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
+  </button>
 {/snippet}
 
 {#snippet glyph(field: Field)}
@@ -663,12 +671,22 @@
           {@render row(field)}
           {#if field.key === 'appearance.mode'}{@render themeTools()}{/if}
         {/each}
+        {#if current.id === 'general' && group === current.groups.at(-1)}
+          {@render jump('Open source licences', () => (licences = true))}
+        {/if}
       </div>
 
       {#if group.caption}
         <p class="hint caption">{group.caption}</p>
       {/if}
     {/each}
+    {#if licences !== null}
+      {#await loadLicences() then { default: Licences }}
+        <Licences open={licences} onclose={() => (licences = false)} />
+      {:catch}
+        <Unloaded />
+      {/await}
+    {/if}
 
     {@render parts(settings.section)}
   {:else if settings.section === 'account'}

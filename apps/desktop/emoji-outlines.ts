@@ -97,6 +97,9 @@ export function emojiOutlines() {
   return {
     name: 'orden-emoji-outlines',
     resolveId: (source: string) => (source === NOTO_OUTLINES ? RESOLVED : null),
-    load: (id: string) => (id === RESOLVED ? `export default ${JSON.stringify(notoOutlines())}\n` : null),
+    load: (id: string) =>
+      id === RESOLVED
+        ? { code: `export default ${JSON.stringify(notoOutlines())}\n`, meta: { from: ['@fontsource/noto-emoji'] } }
+        : null,
   }
 }

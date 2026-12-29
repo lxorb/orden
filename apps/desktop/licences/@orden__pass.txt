@@ -1,0 +1,6 @@
+EFF long word list
+
+The words of made-up passphrases are the long word list of the Electronic
+Frontier Foundation, https://www.eff.org/dice, without its four hyphenated
+words, under the Creative Commons Attribution 3.0 United States License,
+https://creativecommons.org/licenses/by/3.0/us/.

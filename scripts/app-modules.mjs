@@ -20,6 +20,7 @@ async function builtOf(app, platform = 'android') {
   let bytes = 0
   for (const output of [built].flat()) {
     for (const chunk of output.output) {
+      if (chunk.fileName === 'licences.txt') continue
       bytes += Buffer.byteLength(chunk.type === 'chunk' ? chunk.code : chunk.source)
       files.push(chunk.fileName)
       if (chunk.type !== 'chunk') continue

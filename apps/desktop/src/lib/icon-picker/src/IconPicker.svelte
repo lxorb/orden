@@ -28,7 +28,6 @@
     LATER_SETS,
     mergeSets,
     PICKER_SETS,
-    pickerCredit,
     rankIcons,
     refreshSites,
     siteMasks,
@@ -81,6 +80,7 @@
   })
   const signedIn = $derived(account.me !== null)
   const offered = $derived(target !== null && offersPlain(target))
+  const removable = $derived(target !== null && target.kind !== 'pass' && (worn !== null || tint !== null))
   const siteSet = $derived.by(() => {
     const set = signedIn ? iconLibrary.loaded[SITE_ICONS] : undefined
     return set && !set.unoffered ? set : null
@@ -268,11 +268,11 @@
 
     <div class="grid" bind:contentRect={box}>
       {#if absent}
-        <p class="empty">That set is not here</p>
+        <p class="orden-quiet empty">That set is not here</p>
       {:else if !held}
-        <p class="empty">Loading…</p>
+        <p class="orden-quiet empty">Loading…</p>
       {:else if !cells.length}
-        <div class="empty orden-nothing">
+        <div class="orden-quiet orden-nothing empty">
           <Mascot mood="shrug" size={24} />
           <p>Nothing found</p>
         </div>
@@ -312,18 +312,18 @@
       </div>
     {/if}
 
-    <div class="ends">
-      {#if offered}
-        <button class="clear" onclick={() => chose(null)}>
-          {target.kind === 'space' ? 'Use the first letter instead' : 'Use the plain mark instead'}
-        </button>
-      {/if}
-      {#if target.kind !== 'pass' && (worn !== null || tint !== null)}
-        <button class="clear" onclick={() => chose(null)}>Remove icon</button>
-      {/if}
-    </div>
-
-    <p class="credit">{pickerCredit()}</p>
+    {#if offered || removable}
+      <div class="ends">
+        {#if offered}
+          <button class="clear" onclick={() => chose(null)}>
+            {target.kind === 'space' ? 'Use the first letter instead' : 'Use the plain mark instead'}
+          </button>
+        {/if}
+        {#if removable}
+          <button class="clear" onclick={() => chose(null)}>Remove icon</button>
+        {/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -413,16 +413,9 @@
     stroke: currentColor;
     stroke-width: 1.8;
   }
-  .empty,
-  .credit {
-    margin: 0;
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
   .empty {
     padding: var(--space-5) 0;
     text-align: center;
-    font-size: var(--text-sm);
   }
   .tints {
     display: flex;

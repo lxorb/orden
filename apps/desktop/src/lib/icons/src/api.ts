@@ -8,7 +8,6 @@ export {
   type LoadedSet,
   mergeSets,
   PICKER_SETS,
-  pickerCredit,
   setNamed,
   tonedEmoji,
 } from './icon-sets'
