@@ -1,34 +1,91 @@
 import { describe, expect, test } from 'vitest'
-import { cornerOf, flightMs, framesOf, landing, PRESS_LASTS, startOf } from '../src/path'
+import { arcOf, cornerOf, flightMs, framesOf, landing, PRESS_LASTS, startOf, type Glyph } from '../src/path'
 
-describe('where a download flies from and to', () => {
-  const area = { x: 0, y: 0, width: 1000, height: 600 }
-  const press = { target: null, x: 40, y: 50, at: 1_000 }
-  test('from the element that made it, else the page point, else a recent press, else the middle', () => {
-    const element = { x: 100, y: 100, width: 20, height: 10 }
-    const base = { element: null, page: null, press: null, pressed: null, now: 1_000, area }
-    expect(startOf({ ...base, element })).toEqual({ x: 110, y: 105 })
-    expect(startOf({ ...base, page: { x: 7, y: 8 } })).toEqual({ x: 7, y: 8 })
-    expect(startOf({ ...base, press })).toEqual({ x: 40, y: 50 })
-    expect(startOf({ ...base, press, now: 1_000 + PRESS_LASTS + 1 })).toEqual({ x: 500, y: 300 })
+const AREA = { x: 0, y: 40, width: 1000, height: 600 }
+const BUTTON = { x: 100, y: 100, width: 20, height: 20 }
+const asked = (change: Partial<Parameters<typeof startOf>[0]> = {}) => ({
+  element: null,
+  page: null,
+  press: null,
+  pressed: null,
+  now: 1000,
+  area: AREA,
+  ...change,
+})
+describe('where a flight starts', () => {
+  test('at the control it was asked for by', () => {
+    const press = { target: null, x: 5, y: 5, at: 999 }
+    expect(startOf(asked({ element: BUTTON, press }))).toEqual({ x: 110, y: 110 })
   })
-  test("to its own tab's downloads, else the focused one, else the first, else the corner", () => {
-    const box = { x: 0, y: 0, width: 1, height: 1 }
-    const glyphs = [
-      { box, tab: 'a', focused: false },
-      { box, tab: 'b', focused: true },
-    ]
-    expect(landing(glyphs, 'a')?.tab).toBe('a')
-    expect(landing(glyphs, null)?.tab).toBe('b')
-    expect(landing([], null)).toBeNull()
-    expect(cornerOf({ width: 800, height: 600 })).toEqual({ x: 768, y: 32 })
+  test('in the page, for a page that is saving a file', () => {
+    const press = { target: null, x: 5, y: 5, at: 999 }
+    expect(startOf(asked({ page: { x: 500, y: 300 }, press }))).toEqual({ x: 500, y: 300 })
   })
-  test('a flight takes longer the farther it goes, starts unseen and ends where it lands', () => {
-    const from = { x: 0, y: 0 }
-    expect(flightMs(from, { x: 0, y: 0 })).toBe(400)
-    expect(flightMs(from, { x: 1200, y: 0 })).toBe(600)
-    const frames = framesOf(from, { x: 100, y: 0 }, true)
-    expect(frames[0]?.opacity).toBe('0')
-    expect(frames.at(-1)?.transform).toContain('translate(100px, 0px)')
+  test('at the pressed element, if it is still on screen', () => {
+    const press = { target: null, x: 5, y: 5, at: 999 }
+    expect(startOf(asked({ press, pressed: BUTTON }))).toEqual({ x: 110, y: 110 })
+  })
+  test('where the pointer was, once the element has gone', () => {
+    const press = { target: null, x: 5, y: 7, at: 999 }
+    expect(startOf(asked({ press }))).toEqual({ x: 5, y: 7 })
+  })
+  test('in the middle of the panes for a key with nothing left on screen', () => {
+    const press = { target: null, x: null, y: null, at: 999 }
+    expect(startOf(asked({ press }))).toEqual({ x: 500, y: 340 })
+  })
+  test('and not at a press from long ago', () => {
+    const press = { target: null, x: 5, y: 7, at: 0 }
+    expect(startOf(asked({ press, now: PRESS_LASTS + 1 }))).toEqual({ x: 500, y: 340 })
+  })
+})
+describe('where a flight lands', () => {
+  const box = { x: 0, y: 0, width: 28, height: 28 }
+  const glyph = (tab: string | null, focused = false): Glyph => ({ box, tab, focused })
+  test('in the bar of the tab saving the file', () => {
+    const own = glyph('b')
+    expect(landing([glyph('a', true), own], 'b')).toBe(own)
+  })
+  test('else in the pane with the focus', () => {
+    const focused = glyph('c', true)
+    expect(landing([glyph('a'), focused], 'gone')).toBe(focused)
+    expect(landing([glyph('a'), focused], null)).toBe(focused)
+  })
+  test('else on any glyph on screen, and on none when there is none', () => {
+    const first = glyph('a')
+    expect(landing([first, glyph('b')], null)).toBe(first)
+    expect(landing([], 'a')).toBeNull()
+  })
+  test('and with no glyph, in the corner at the end of the strip', () => {
+    expect(cornerOf({ width: 1000, height: 600 })).toEqual({ x: 968, y: 32 })
+  })
+})
+describe('the flight', () => {
+  const from = { x: 500, y: 400 }
+  const to = { x: 960, y: 20 }
+  test('takes 400 to 600 milliseconds, longer the further it goes', () => {
+    expect(flightMs(from, from)).toBe(400)
+    expect(flightMs({ x: 0, y: 0 }, { x: 1200, y: 0 })).toBe(600)
+    expect(flightMs({ x: 0, y: 0 }, { x: 5000, y: 0 })).toBe(600)
+    const near = flightMs(from, { x: 520, y: 380 })
+    const far = flightMs(from, to)
+    expect(near).toBeLessThan(far)
+  })
+  test('is an arc from one end to the other that rises above both', () => {
+    const points = arcOf(from, to)
+    expect(points[0]).toEqual(from)
+    expect(points.at(-1)?.x).toBeCloseTo(to.x)
+    expect(points.at(-1)?.y).toBeCloseTo(to.y)
+    expect(Math.min(...points.map((one) => one.y))).toBeLessThan(to.y)
+  })
+  test('moves only a transform and an opacity, so the compositor draws it', () => {
+    const frames = framesOf(from, to, true)
+    expect(frames.length).toBeGreaterThan(8)
+    for (const frame of frames) {
+      expect(Object.keys(frame).sort()).toEqual(['offset', 'opacity', 'transform'])
+    }
+    expect(frames[0]).toMatchObject({ offset: 0, opacity: '0' })
+    expect(frames.at(-1)?.offset).toBe(1)
+    expect(frames.at(-1)?.opacity).toBe('0')
+    expect(frames.at(-1)?.transform).toContain('translate(460px, -380px)')
   })
 })

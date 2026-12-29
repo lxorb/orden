@@ -2,7 +2,7 @@ export interface Feel {
   response: number
   damping: number
 }
-export const FLIGHT: Feel = { response: 0.38, damping: 0.86 }
+const FLIGHT: Feel = { response: 0.38, damping: 0.86 }
 const LONGEST = 1 / 240
 export const PIXELS = 0.5
 export const SHARE = 0.004

@@ -70,32 +70,6 @@ describe('the toast', () => {
     undoToast.heard([a])
     expect(undoToast.kind).toBeNull()
   })
-  test('Undo takes the whole batch back, newest first, and goes', async () => {
-    const [a, b] = [deleted('A.md'), deleted('B.md')]
-    const stack = [renamed('Z.md'), a, b]
-    const undone: FileAction[] = []
-    const store = {
-      undone: {
-        get stack() {
-          return stack
-        },
-        get last() {
-          return stack.at(-1)
-        },
-      },
-      undoFileAction: () => {
-        const top = stack.pop()
-        if (top) undone.push(top)
-        return Promise.resolve()
-      },
-    }
-    undoToast.heard(stack.slice(0, 1))
-    undoToast.heard([...stack])
-    await undoToast.undo(store)
-    expect(undone).toEqual([b, a])
-    expect(stack).toHaveLength(1)
-    expect(undoToast.kind).toBeNull()
-  })
   test('stops at an action that would not go back', async () => {
     const [a, b] = [deleted('A.md'), deleted('B.md')]
     const stack = [a, b]

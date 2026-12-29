@@ -8,13 +8,13 @@ describe('the module stands on its own', () => {
     expect(typeof emojiRecent).toBe('object')
   })
 })
-describe('a skin tone', () => {
-  const TONED = new Set(['👍', '👋'])
-  test('goes after the first character of an emoji that takes one', () => {
-    expect(inTone('👍', 3, TONED)).toBe('👍🏽')
-  })
-  test('leaves alone an emoji that takes none, and every emoji at the default tone', () => {
-    expect(inTone('🎉', 3, TONED)).toBe('🎉')
-    expect(inTone('👍', 0, TONED)).toBe('👍')
-  })
+const toned = new Set(['👍', '✌️', '🧑‍💻'])
+test('a tone goes straight after the person, in place of the colour selector', () => {
+  expect(inTone('👍', 3, toned)).toBe('👍🏽')
+  expect(inTone('✌️', 1, toned)).toBe('✌🏻')
+  expect(inTone('🧑‍💻', 5, toned)).toBe('🧑🏿‍💻')
+})
+test('an emoji that takes no tone, or no tone at all, is left as it is', () => {
+  expect(inTone('🚀', 3, toned)).toBe('🚀')
+  expect(inTone('👍', 0, toned)).toBe('👍')
 })

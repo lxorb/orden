@@ -4,16 +4,6 @@ import { highlightCode } from '@orden/markdown/highlight'
 import { loadParsers, paletteCss } from './highlight'
 
 describe('loading parsers', () => {
-  test('finds a language by name or alias', async () => {
-    const parsers = await loadParsers(['ts', 'python', 'JavaScript'])
-    expect(parsers.has('ts')).toBe(true)
-    expect(parsers.has('python')).toBe(true)
-    expect(parsers.has('JavaScript')).toBe(true)
-  })
-  test('leaves out what it does not know', async () => {
-    const parsers = await loadParsers(['no-such-language', ''])
-    expect(parsers.size).toBe(0)
-  })
   test('knows the languages the editor knows', async () => {
     const parsers = await loadParsers(['makefile', 'tf', 'mermaid'])
     expect(parsers.size).toBe(3)

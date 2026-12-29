@@ -7,7 +7,7 @@ import { sync } from '../../sync-store/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 
-export const LOCKED_KEY = 'locked'
+const LOCKED_KEY = 'locked'
 export type PageState = 'locked' | 'archived' | null
 const KINDS: readonly [RegExp, string][] = [
   [/\.(md|markdown|mdown|mkd)$/i, 'note'],
