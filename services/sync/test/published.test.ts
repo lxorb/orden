@@ -398,6 +398,9 @@ describe('a published database', () => {
     await addNote('Elsewhere.md', '# Not a book\n')
     const yaml = [
       'filters: file.inFolder("Books")',
+      'properties:',
+      '  note.status:',
+      '    displayName: "With [@Mira](orden://person/ab-12)"',
       'views:',
       '  - type: table',
       '    name: All',
@@ -417,7 +420,7 @@ describe('a published database', () => {
     publish('base-1', 'books-a1')
     const page = await open('/p/books-a1')
     expect(page.status).toBe(200)
-    expect(page.text).toContain('<th>Name</th><th>status</th>')
+    expect(page.text).toContain('<th>Name</th><th>With @Mira</th>')
     expect(page.text).toContain('<a href="/p/dune-a1">Dune</a>')
     expect(page.text).toContain('<td>Emma</td><td>@Mira</td>')
     expect(page.text).not.toContain('Elsewhere')
