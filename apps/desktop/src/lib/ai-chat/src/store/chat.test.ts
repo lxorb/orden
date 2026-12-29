@@ -1351,6 +1351,38 @@ describe('where a chat stands', () => {
     await settled()
     expect(chat.thread?.goal?.state).toBe('paused')
   })
+  test('waiting for as long as another window waits in it, opened here or not, and then as its last answer ended (lxorb/orden-issues#3316)', async () => {
+    const chats = [await working({ state: 'error' }), await working({ state: 'done' })]
+    const names = [...chats.map(({ id }) => `orden-ai-waits:${id}:window-b`), 'orden:window:window-b']
+    const over = await Promise.all(names.map(lockedByB))
+    const chat = await opened()
+    fromWindowB('hello', {})
+    await chat.openThread(chats[0]!.id, false)
+    const seen = () => chats.map(({ id }) => chat.states.get(id))
+    await waitFor(() => expect(seen()).toEqual(['waiting', 'waiting']))
+    answers('Hello.')
+    say(chat, 'hello')
+    await sends('hello')
+    await rests(chat)
+    expect([chat.states.get(chats[0]!.id), onDisk(chats[0]!.id)?.state]).toEqual(['waiting', 'done'])
+    for (const free of over) free()
+    await waitFor(() => expect(seen()).toEqual(['done', 'done']))
+  })
+  test('waiting while this window waits in it, which its lock says and never its file (lxorb/orden-issues#3316)', async () => {
+    const { chat, id, thread } = await asked()
+    thread.state = 'error'
+    const tasks = await tasksHere()
+    const isHeld = async () =>
+      !!(await navigator.locks.query()).held?.some(({ name }) => name?.includes(`waits:${id}:`))
+    const written = () => [onDisk(id)?.state, (kept.get('work')?.get(id)?.head as { state?: string }).state]
+    const task = tasks.add({ thread: id, kind: 'loop', label: 'again', stop: () => undefined })
+    await waitFor(async () => expect(await isHeld()).toBe(true))
+    await waitFor(() => expect(written()).toEqual(['error', 'error']))
+    expect(chat.states.get(id)).toBe('waiting')
+    tasks.done(task.id)
+    await waitFor(async () => expect(await isHeld()).toBe(false))
+    expect([chat.states.get(id), ...written()]).toEqual(['error', 'error', 'error'])
+  })
   test('at work in the list while another window answers it, and interrupted once that window has closed, opened here or not (lxorb/orden-issues#3315)', async () => {
     const at = { answering: 'a1', answeringAt: Date.now() }
     const { id } = await working(at)

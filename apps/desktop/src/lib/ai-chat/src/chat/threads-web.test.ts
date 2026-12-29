@@ -100,6 +100,27 @@ test('a record of an earlier version goes over an older file only (lxorb/orden-i
   expect(await said(9)).toEqual(['one', 'two'])
   expect(await said(11)).toEqual(['one', 'three'])
 })
+test('a chat one window waits in is listed so in both, each told as it begins and ends, and no list keeps it (lxorb/orden-issues#3316)', async () => {
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() })
+  onTestFinished(() => void Reflect.deleteProperty(navigator, 'locks'))
+  const one = await another()
+  const [{ waitsHere }, { headOf }] = await Promise.all([import('./claims'), import('./thread-file')])
+  const two = await another()
+  const thread = { ...one.newThread('space-7', 'anthropic', 'claude-opus-5-5'), state: 'error' as const }
+  const told = vi.fn()
+  two.otherWindowWrote(told)
+  const listed = async () =>
+    (await Promise.all([one, two].map((it) => it.listThreads('space-7')))).flat().map((it) => it.state)
+  waitsHere(thread.id, true)
+  await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(1))
+  await one.keepThread(thread)
+  await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(2))
+  expect(await listed()).toEqual(['waiting', 'waiting'])
+  waitsHere(thread.id, false)
+  expect(headOf(thread).state).toBe('error')
+  await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(3))
+  expect(await listed()).toEqual(['error', 'error'])
+})
 test('what two windows write at once is all in the file, and nothing once one of them deletes the chat, though neither hears the other (lxorb/orden-issues#3263)', async () => {
   vi.stubGlobal('BroadcastChannel', undefined)
   Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() })

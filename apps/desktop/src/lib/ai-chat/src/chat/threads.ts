@@ -1,5 +1,4 @@
 import {
-  isNumber,
   isRecord,
   isString,
   isNative,
@@ -240,7 +239,7 @@ class Hand {
     const thread = asWritten(given)
     const { id } = thread
     const [ids, text, fields] = [askedIn(thread), jsonOf(thread), ownFields(given)]
-    await this.store.put(id, text, [{ ...headOf(thread), ...aliveIn(thread) }])
+    await this.store.put(id, text, [{ ...headOf(thread), ...aliveIn(thread), state: thread.state }])
     bases.set(given, { text, elsewhere: false, goal: thread.goal?.state, fields })
     turns.step(id, { type: 'file', ids, whole: false })
     return true
@@ -361,8 +360,7 @@ async function shelfOf(space: string): Promise<Shelf> {
 }
 export async function listThreads(space: string): Promise<ThreadHead[]> {
   const lines = listIn(await (await shelf(space)).heads())
-  const marked = lines.some((one) => isRecord(one) && isNumber(one.answeringAt))
-  const answering = marked ? await whoAnswers() : () => 'nowhere' as const
+  const answering = await whoAnswers()
   const heads = lines.map((one) => headIn(one, answering)).filter((one) => one !== null)
   return heads.sort((a, b) => b.updated - a.updated)
 }

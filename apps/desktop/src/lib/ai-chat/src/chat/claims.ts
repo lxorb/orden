@@ -1,4 +1,4 @@
-import { answerFor, freed, inTurn, locksHere, stillHeld } from '../../../platform/src/api'
+import { answerFor, freed, inTurn, locksHere, stillHeld, windows } from '../../../platform/src/api'
 
 export interface Claim {
   release: () => void
@@ -60,8 +60,32 @@ async function locksHeld(): Promise<(string | undefined)[] | undefined> {
   const locks = await locksHere()
   return (await locks?.query().catch(() => undefined))?.held?.map((one) => one.name)
 }
+const WAITS = 'orden-ai-waits:'
+const waits = new Map<string, () => void>()
+let waitsThere: ReadonlySet<string> = new Set()
+export function waitsHere(id: string, on: boolean): void {
+  if (waits.has(id) === on) return
+  waits.get(id)?.()
+  waits.delete(id)
+  if (!on) return
+  const over = new Promise<void>((free) => waits.set(id, free))
+  const say = () => windows.say('thread-written', { id })
+  void locksHere()
+    .then((locks) =>
+      locks
+        ?.request(`${WAITS}${id}:${windows.me}`, () => {
+          say()
+          return over
+        })
+        .then(say),
+    )
+    .catch(() => undefined)
+}
+export const isWaitedFor = (id: string): boolean => waits.has(id) || waitsThere.has(id)
 export async function whoAnswers(): Promise<(id: string) => Answering> {
   const held = await locksHeld()
+  const there = held?.filter((name) => name?.startsWith(WAITS) && !name.endsWith(`:${windows.me}`)) ?? []
+  waitsThere = new Set(there.map((name) => name?.slice(WAITS.length, name.lastIndexOf(':')) ?? ''))
   return (id) => (claims.has(id) ? 'nowhere' : !held ? 'unknown' : held.includes(answerKey(id)) ? 'there' : 'nowhere')
 }
 const goalKey = (id: string) => `orden-ai-goal:${id}`

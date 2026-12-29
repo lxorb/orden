@@ -7,7 +7,7 @@ import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
 import { prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
-import { answerFreed, goalFreed } from '../chat/claims'
+import { answerFreed, goalFreed, waitsHere } from '../chat/claims'
 import { until } from '../chat/stopping'
 import { chosenIn } from '../chat/thread-file'
 import {
@@ -209,7 +209,11 @@ class Chat implements Panel {
   private async kept(thread: Thread): Promise<void> {
     if (!isNew(thread)) await keepThread(thread).catch(() => undefined)
   }
+  private standsBy(id: string): void {
+    waitsHere(id, turns.of(id).turn.at === 'waiting' || !!tasks.of(id).length)
+  }
   worked(id: string): void {
+    this.standsBy(id)
     const thread = this.threadOf(id)
     if (thread && !this.running.includes(id)) void this.changedHead(thread)
   }
@@ -558,6 +562,7 @@ class Chat implements Panel {
     const { turn, words } = now
     for (const one of dropped(was, now)) one.settle?.(endedBy('stopped'))
     if (turn === was.turn) return
+    this.standsBy(id)
     const thread = this.live.get(id)
     if (thread && turn.at === 'lost') leaveTo(thread)
     if (turn.at === 'stopping' || !('run' in turn) || turn.at === 'lost') this.stoppers.get(id)?.abort()

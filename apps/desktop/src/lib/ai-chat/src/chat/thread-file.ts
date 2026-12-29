@@ -20,9 +20,8 @@ import {
   type Usage,
 } from '../../../ai-providers/src/api'
 import { asksOf } from './asks'
-import type { Answering } from './claims'
+import { type Answering, isWaitedFor } from './claims'
 import { isEffort } from './effort'
-import { tasks } from '../commands/tasks.svelte'
 import { textOf } from './transcript'
 import { isLive } from './turn'
 import { turns } from './turns.svelte'
@@ -66,12 +65,14 @@ function stateKept({ id, state }: Thread): SessionState | undefined {
   if (at === 'answering' && asksOf(id).length) return 'needs-input'
   return at === 'answering' || at === 'stopping' ? 'running' : state
 }
+const stateShown = (id: string, state: SessionState | undefined): SessionState | undefined =>
+  isWaitedFor(id) && !(state && isAtWork(state)) ? 'waiting' : state
 function stateNow(thread: Thread): SessionState | undefined {
   const { turn } = turns.of(thread.id)
   const kept = stateKept(thread)
   if (kept && isAtWork(kept)) return kept
   if (isLive(turn) || turn.at === 'elsewhere') return 'running'
-  return turn.at === 'waiting' || (kept !== 'error' && tasks.of(thread.id).length) ? 'waiting' : kept
+  return stateShown(thread.id, kept)
 }
 export type Chosen = Pick<Thread, 'provider' | 'model' | 'effort' | 'fast'>
 export const chosenIn = (thread: Thread): Chosen => ({ ...thread, ...thread.own })
@@ -213,11 +214,13 @@ export function headIn(value: unknown, answering: (id: string) => Answering): Th
   if (!isRecord(value) || !isString(value.id)) return null
   const at = isNumber(value.answeringAt) ? answering(value.id) : 'nowhere'
   const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value))
+  const place = placeIn(value, elsewhere)
   const updated = number(value.updated)
   return {
     id: value.id,
     title: text(value.title),
-    ...placeIn(value, elsewhere),
+    ...place,
+    ...present({ state: stateShown(value.id, place.state) }),
     provider: movedSince(text(value.provider), updated),
     model: text(value.model),
     updated,
