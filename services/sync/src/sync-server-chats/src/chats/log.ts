@@ -7,6 +7,7 @@ import {
   amended,
   Attendance,
   closedBack,
+  endRight,
   isObject,
   type May,
   OPEN_HEADER,
@@ -155,7 +156,6 @@ export class ChatLog implements DurableObject {
       loginOf: (socket) => attachedTo(socket)?.login ?? '',
       access: (chat, logins) => this.access(chat, logins),
       keeps: (socket, role) => !!amend(socket, { role }),
-      shut: (socket, code, reason) => socket.close(code, reason),
       elsewhere: (chat, who) => askChat(this.env, chat, 'open', { [OPEN_HEADER]: who }),
       left: (closed) => this.sayHere(closed),
     })
@@ -272,7 +272,7 @@ export class ChatLog implements DurableObject {
     if (typeof message === 'string') await this.inside(() => this.hear(socket, message))
   }
   private async hear(socket: WebSocket, message: string): Promise<void> {
-    if ((await this.attendance.ask()).has(socket)) return
+    await this.attendance.ask()
     const me = attachedTo(socket)
     if (!me) return
     const frame = clientFrameOf(message)
@@ -839,7 +839,7 @@ export class ChatLog implements DurableObject {
     await Promise.allSettled(this.under)
     await this.inTurn(() =>
       this.followsInTurn(async () => {
-        for (const socket of this.ctx.getWebSockets()) socket.close(1008, 'this chat is gone')
+        for (const socket of this.ctx.getWebSockets()) endRight(socket, 1008, 'this chat is gone')
         await this.ctx.storage.deleteAlarm()
         await this.ctx.storage.deleteAll()
       }),

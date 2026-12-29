@@ -87,7 +87,7 @@ export { machineOf, mailCeilings, once, within } from './limits'
 export { deviceName } from './locks/device-name'
 export { closedBack } from './locks/closing'
 export { SocketLock } from './locks/sockets'
-export { amended, askObject, erasedOf, inRounds, inTime, LATE, onAlarm, turns } from './objects'
+export { amended, askObject, endRight, erasedOf, inRounds, inTime, LATE, onAlarm, turns } from './objects'
 export { Attendance, type May, NOT_IN_SPACE } from './attendance'
 export { ITEM_HEADER, OPEN_HEADER, openAnswer, PUSHER_HEADER, WRITTEN_HEADER } from './opened'
 export {

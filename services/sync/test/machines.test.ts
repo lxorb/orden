@@ -104,6 +104,7 @@ function withSession(machine: string, columns = '', values = ''): string {
     values ('term-1', '${machine}', 'session-1', '${user}', 1)`)
   return user
 }
+const writersType = () => env.db.prepare("update term_sessions set typing = 'writers'").run()
 const knock = (term: string, token: string) =>
   call(env, `/v2/online/${term}/socket`, {
     headers: {
@@ -743,7 +744,7 @@ describe('a machine', () => {
   })
   test('does not wake for a watcher, nor for an owner the gate refuses', async () => {
     const running = await machine(env, ID, user)
-    await join(running, { who: 'someone' })
+    await join(running, { who: idOf(READER) })
     expect(await running.machine.state()).toBe('asleep')
     const owner = await join(running, { who: user, owns: true, role: 'owner' }, 'budget')
     expect(await running.machine.state()).toBe('asleep')
@@ -757,7 +758,7 @@ describe('a machine', () => {
     await ordend(running, { t: 'out', session: 'session-1', seq: 0, data: bytes('hello') })
     await ordend(running, { t: 'out', session: 'session-1', seq: 5, data: bytes(' world') })
     expect(owner.bytes).toHaveLength(2)
-    const reader = await join(running, { who: 'reader' })
+    const reader = await join(running, { who: idOf(READER) })
     await say(running, reader, { t: 'hello', cols: 80, rows: 24 })
     await ordend(running, {
       t: 'screen',
@@ -781,7 +782,8 @@ describe('a machine', () => {
     running.host.link_?.take()
     const reader = await join(running, { who: idOf(READER), role: 'read' })
     await say(running, reader, { t: 'hello', cols: 80, rows: 24 })
-    const guest = await join(running, { who: 'guest', role: 'read', guest: true })
+    env.db.prepare("update guest_members set item = 'term-1' where guest_id = 'guest-read'").run()
+    const guest = await join(running, { who: 'guest-read', role: 'read', guest: true })
     await say(running, guest, { t: 'hello', cols: 80, rows: 24 })
     await say(running, guest, { t: 'start' })
     expect(guest.of('refused')).toEqual([{ t: 'refused', error: 'role' }])
@@ -803,7 +805,7 @@ describe('a machine', () => {
     running.state.drop(owner as never)
     const again = { ...running, machine: new Machine(running.state as never, env, running.host) }
     const opens = () => (running.host.link_?.take() ?? []).filter((frame) => frame.t === 'open')
-    const reader = await join(again, { who: 'reader', role: 'read' })
+    const reader = await join(again, { who: idOf(READER), role: 'read' })
     await say(again, reader, { t: 'hello', cols: 80, rows: 24 })
     await vi.waitFor(() => {
       expect(opens()).toEqual([{ t: 'open', session: 'session-1', cols: 80, rows: 24, watching: true }])
@@ -841,7 +843,7 @@ describe('a machine', () => {
   test('a key and its echo pass through with no storage, no query and no wait', async () => {
     const running = await machine(env, ID, user)
     const owner = await ownerIn(running)
-    const watcher = await join(running, { who: 'reader', role: 'read' })
+    const watcher = await join(running, { who: idOf(READER), role: 'read' })
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     await say(running, watcher, { t: 'hello', cols: 80, rows: 24 })
     running.host.link_?.take()
@@ -873,7 +875,7 @@ describe('a machine', () => {
   test('refuses a reader’s keys and sends nothing of them down', async () => {
     const running = await machine(env, ID, user)
     await ownerIn(running)
-    const reader = await join(running, { who: 'reader', role: 'read' })
+    const reader = await join(running, { who: idOf(READER), role: 'read' })
     running.host.link_?.take()
     await say(running, reader, { t: 'in', data: 'rm -rf ~\r' })
     expect(reader.of('refused')).toEqual([{ t: 'refused', error: 'role' }])
@@ -919,6 +921,7 @@ describe('a machine', () => {
     const late = await join(running, { who: idOf(READER), role: 'read' })
     const again = await join(running, { who: user, owns: true, role: 'owner', login }, 'yes')
     expect([waiting, reader, late, again].map((one) => one.closedWith?.code)).toEqual([4401, 4403, 4403, 4401])
+    for (const one of [waiting, reader, late, again]) expect(one.deserializeAttachment()).toBeNull()
     env.justBefore(/^with pairs/, () => {
       throw new Error('the database is away')
     })
@@ -1236,7 +1239,8 @@ describe('a machine', () => {
     const running = await machine(env, ID, user)
     const owner = await ownerIn(running)
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
-    const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
+    writersType()
+    const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
     await say(running, writer, { t: 'in', data: 'a', key: { shell: 'first', line: 'line', n: 1 } })
     const typed = running.host.link_?.take().find((one) => one.t === 'in')
     const line = typed?.t === 'in' ? typed.key?.line : undefined
@@ -1269,7 +1273,8 @@ describe('a machine', () => {
   })
   test('somebody who may type but not start the machine is told so when it sleeps', async () => {
     const running = await machine(env, ID, user)
-    const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
+    writersType()
+    const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
     await say(running, writer, { t: 'wake' })
     await vi.waitFor(() => expect(writer.of('refused')).toEqual([{ t: 'refused', error: 'owner' }]))
     expect(await running.machine.state()).toBe('asleep')
@@ -1303,7 +1308,8 @@ describe('a machine', () => {
   test('keys that wait are typed only for somebody who may still type', async () => {
     const running = await machine(env, ID, user)
     const owner = await ownerIn(running)
-    const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
+    writersType()
+    const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     await running.machine.sleep('idle')
     await say(running, writer, { t: 'in', data: 'a' })
@@ -1466,7 +1472,8 @@ describe('a machine', () => {
     expect(resumeOf('bash')).toBeNull()
     const running = await machine(env, ID, user)
     const owner = await ownerIn(running)
-    const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
+    writersType()
+    const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
     await ordend(running, {
       t: 'screen',
       session: 'session-1',
@@ -1487,8 +1494,9 @@ describe('a machine', () => {
     const running = await machine(env, ID, user)
     const laptop = await join(running, { who: user, device: 'laptop', owns: true, role: 'owner' }, 'yes')
     const phone = await join(running, { who: user, device: 'phone', owns: true, role: 'owner' })
-    const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
-    const reader = await join(running, { who: 'reader', role: 'read' })
+    writersType()
+    const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
+    const reader = await join(running, { who: idOf(READER), role: 'read' })
     const url = 'https://github.com/login/device'
     await say(running, phone, { t: 'in', data: 'x' })
     await say(running, writer, { t: 'in', data: 'y' })
@@ -1522,7 +1530,8 @@ describe('a machine', () => {
   test('a sign-in callback is made on the machine for the owner alone, and its answer is theirs', async () => {
     const running = await machine(env, ID, user)
     const owner = await ownerIn(running)
-    const writer = await join(running, { who: 'writer', role: 'write', typing: 'writers' })
+    writersType()
+    const writer = await join(running, { who: idOf(WRITER), role: 'write', typing: 'writers' })
     const url = 'http://localhost:54545/callback?code=c&state=s'
     running.host.link_?.take()
     await say(running, writer, { t: 'callback', url })
@@ -1539,7 +1548,7 @@ describe('a machine', () => {
   test('a pasted picture goes down as bytes from who may type, and where it landed back to them', async () => {
     const running = await machine(env, ID, user)
     const owner = await ownerIn(running)
-    const reader = await join(running, { who: 'reader', role: 'read' })
+    const reader = await join(running, { who: idOf(READER), role: 'read' })
     const id = '0123456789abcdef0123'
     running.host.link_?.take()
     await say(running, reader, { t: 'image', id, kind: 'png', part: 'AQI=', last: true })
@@ -2221,7 +2230,7 @@ describe('one device at a time (issue 1055)', () => {
   test('who may only watch, and an Orden from before the lock, are never held off', async () => {
     const running = await machine(env, ID, user)
     await on(running, 'laptop')
-    const reader = await join(running, { who: 'reader', device: 'theirs' })
+    const reader = await join(running, { who: idOf(READER), device: 'theirs' })
     await say(running, reader, { t: 'hello', cols: 80, rows: 24, hold: true })
     const older = await join(running, { who: user, owns: true, role: 'owner', device: 'old' })
     await say(running, older, { t: 'hello', cols: 80, rows: 24 })

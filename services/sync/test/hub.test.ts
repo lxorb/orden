@@ -156,6 +156,7 @@ describe('ending a device', () => {
     await guest.hub.alarm()
     expect(laptop.socket.closedWith?.code).toBe(1008)
     expect(watching.closedWith?.code).toBe(1008)
+    expect([laptop.socket, watching].map((one) => one.deserializeAttachment())).toEqual([null, null])
     expect(desktop.socket.closedWith).toBeNull()
   })
   test('is what a guest signing out does, to that one sign-in', async () => {

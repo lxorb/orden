@@ -73,6 +73,10 @@ export function amended<Held extends object>(
   socket.serializeAttachment(now)
   return now
 }
+export function endRight(socket: WebSocket, code: number, reason: string): void {
+  socket.serializeAttachment(null)
+  socket.close(code, reason)
+}
 export async function erasedOf(
   namespace: DurableObjectNamespace | undefined,
   ids: readonly string[],

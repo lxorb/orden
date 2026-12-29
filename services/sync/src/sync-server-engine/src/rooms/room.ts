@@ -22,13 +22,13 @@ import {
   mergedOn,
   MOST_UPDATE_BYTES,
   NEW_EPOCH,
-  NOW_READS,
   type PushAnswer,
   unframe,
 } from '@orden/sync-core'
 import * as Y from 'yjs'
 import {
   amended,
+  endRight,
   byteLength,
   type Env,
   assetsNamedIn,
@@ -129,9 +129,10 @@ function heldIn(value: unknown): Held | null {
   }
 }
 const textIn = (value: unknown): string => (typeof value === 'string' ? value : '')
-function attachedTo(socket: WebSocket): Attached {
-  const attached: unknown = socket.deserializeAttachment()
-  const held = isObject(attached) ? attached : {}
+const NOBODY: Attached = { clients: [], mayWrite: false, who: '', v2: false, device: '', login: '', item: false }
+function heldBy(socket: WebSocket): Attached | null {
+  const held: unknown = socket.deserializeAttachment()
+  if (!isObject(held)) return null
   return {
     clients: Array.isArray(held.clients) ? held.clients.filter((one) => typeof one === 'number') : [],
     mayWrite: held.mayWrite === true,
@@ -142,7 +143,11 @@ function attachedTo(socket: WebSocket): Attached {
     item: held.item === true,
   }
 }
-const attach = (socket: WebSocket, change: Partial<Attached>) => amended(socket, attachedTo, change)
+const attachedTo = (socket: WebSocket): Attached => heldBy(socket) ?? NOBODY
+function takes(socket: WebSocket, said: Uint8Array): boolean {
+  const held = heldBy(socket)
+  return !!held && (held.mayWrite || onlyAsks(said))
+}
 const announcedBy = (socket: WebSocket): number[] => attachedTo(socket).clients
 const mayWrite = (socket: WebSocket): boolean => attachedTo(socket).mayWrite
 const whoOf = (socket: WebSocket): string => attachedTo(socket).who
@@ -256,8 +261,8 @@ export class NoteRoom implements DurableObject {
       whoOf,
       loginOf,
       access: (noteId, logins) => accessOf(this.env, noteId, logins),
-      keeps: (socket, role) => this.keeps(socket, role !== 'read'),
-      shut: (socket, code, reason) => this.shut(socket, code, reason),
+      keeps: (socket, role) => mayWrite(socket) === (role !== 'read'),
+      ending: (socket) => forget(this.awareness, announcedBy(socket), socket),
       elsewhere: (noteId, who) => tellRoom(this.env, noteId, { [OPEN_HEADER]: who }),
     })
     this.listen()
@@ -330,7 +335,8 @@ export class NoteRoom implements DurableObject {
     const { writes, who, v2 = false, device = '', login = '', item = false } = joining
     const accept = () => {
       this.ctx.acceptWebSocket(server)
-      attach(server, { mayWrite: writes, who, v2, device, login, item })
+      const attached: Attached = { clients: [], mayWrite: writes, who, v2, device, login, item }
+      server.serializeAttachment(attached)
       const { epoch = 0, epochBase = '' } = this.held ?? {}
       if (v2 && epoch) server.send(epochFrame(epoch, epochBase))
       return server
@@ -347,16 +353,6 @@ export class NoteRoom implements DurableObject {
     this.outlasted()
     const present = awarenessState(this.awareness)
     if (present) server.send(present)
-  }
-  private shut(socket: WebSocket, code: number, reason: string) {
-    forget(this.awareness, announcedBy(socket), socket)
-    socket.close(code, reason)
-  }
-  private keeps(socket: WebSocket, writes: boolean): boolean {
-    if (mayWrite(socket) === writes) return true
-    attach(socket, { mayWrite: false })
-    this.shut(socket, NOW_READS, 'may do something else here now')
-    return false
   }
   private async arrive(held: Held): Promise<void> {
     const here = this.held ?? heldIn(await this.ctx.storage.get('note'))
@@ -376,7 +372,7 @@ export class NoteRoom implements DurableObject {
       throw new Error(`this room still holds the ${held.kind} its file was`)
     }
     await this.attendance.forget()
-    for (const socket of this.ctx.getWebSockets()) this.shut(socket, REBUILT, 'this file is another kind of room now')
+    for (const socket of this.ctx.getWebSockets()) socket.close(REBUILT, 'this file is another kind of room now')
     await this.ctx.storage.deleteAll()
     this.held = null
     this.opened = null
@@ -391,7 +387,7 @@ export class NoteRoom implements DurableObject {
     return new Response(null, { status: 204 })
   }
   private async erased(): Promise<Response> {
-    for (const socket of this.ctx.getWebSockets()) this.shut(socket, ...NOT_IN_SPACE)
+    for (const socket of this.ctx.getWebSockets()) endRight(socket, ...NOT_IN_SPACE)
     this.held = null
     this.opened = null
     this.settleAt = null
@@ -410,10 +406,10 @@ export class NoteRoom implements DurableObject {
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string) {
     if (typeof message === 'string') return
     const said = new Uint8Array(message)
-    if (!mayWrite(socket) && !onlyAsks(said)) return
+    if (!takes(socket, said)) return
     await this.woken()
-    if ((await this.attendance.ask()).has(socket)) return
-    if (!mayWrite(socket) && !onlyAsks(said)) return
+    await this.attendance.ask()
+    if (!takes(socket, said)) return
     const former = this.former.get(socket)
     if (former) {
       receive(said, former.doc, former.awareness, socket, { mayAnnounce: () => false })
@@ -422,7 +418,8 @@ export class NoteRoom implements DurableObject {
     }
     if (isEdit(said) && this.state.full()) {
       noted(`room ${this.held?.noteId ?? 'unknown'}`, new Error(TOO_LARGE_IN_A_ROOM), null)
-      this.shut(socket, TOO_LARGE, TOO_LARGE_IN_A_ROOM)
+      forget(this.awareness, announcedBy(socket), socket)
+      socket.close(TOO_LARGE, TOO_LARGE_IN_A_ROOM)
       return
     }
     this.outlasted()
@@ -679,7 +676,7 @@ export class NoteRoom implements DurableObject {
     const clients = [...new Set([...announcedBy(origin), ...changed.added])]
       .filter((one) => !gone.has(one))
       .slice(-MOST_ANNOUNCED)
-    attach(origin, { clients })
+    amended(origin, heldBy, { clients })
   }
   private settle(): Promise<boolean> {
     return this.inTurn(() => this.settleOnce())

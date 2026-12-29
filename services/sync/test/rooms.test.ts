@@ -1364,7 +1364,7 @@ describe('somebody who stops being in the space while the file is open', () => {
       })
     })
     expect(socket.closedWith?.code).toBe(NOW_READS)
-    expect((socket.deserializeAttachment() as { mayWrite: boolean }).mayWrite).toBe(false)
+    expect(socket.deserializeAttachment()).toBeNull()
   })
   test('has a row a day old cleared once its room has nobody of theirs in it', async () => {
     env.db
@@ -1469,7 +1469,7 @@ describe('somebody who stops being in the space while the file is open', () => {
       await live.of(noteId).room.alarm()
     })
     expect(socket.closedWith?.code).toBe(NOW_READS)
-    expect((socket.deserializeAttachment() as { mayWrite: boolean }).mayWrite).toBe(false)
+    expect(socket.deserializeAttachment()).toBeNull()
     const read = await call(env, `/v1/notes/${noteId}`, { token: owner })
     expect(read.json.content).toBe(OPENING)
   })

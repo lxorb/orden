@@ -1,6 +1,7 @@
 import { isWho } from '@orden/chats/wire'
 import {
   closedBack,
+  endRight,
   type Env,
   note,
   onAlarm,
@@ -230,11 +231,10 @@ export class AccountHub implements DurableObject {
       ? (await stillSignedIn(this.env, [me.session])).has(me.session)
       : await register(this.env, me.who, me.session, frame)
     if (!signedIn) {
-      socket.close(1008, ENDED)
+      await this.signedOut(socket, me)
       return
     }
-    amend(socket, { hello: true })
-    if (me.guest) return
+    if (!amend(socket, { hello: true }) || me.guest) return
     if ((await this.ctx.storage.get(WHO)) !== me.who) await this.ctx.storage.put(WHO, me.who)
     await this.present(me.who)
     await rollOn(this.env, me.who).catch((error: unknown) => note('sync rollout', error, null))
@@ -246,8 +246,11 @@ export class AccountHub implements DurableObject {
     amend(socket, { active, closed })
     if (!me.guest) await this.present(me.who)
   }
-  private async gone(socket: WebSocket): Promise<void> {
-    const me = attachedTo(socket)
+  private async signedOut(socket: WebSocket, me: Attached): Promise<void> {
+    endRight(socket, 1008, ENDED)
+    await this.gone(socket, me)
+  }
+  private async gone(socket: WebSocket, me = attachedTo(socket)): Promise<void> {
     if (!me || me.guest) return
     const here = everySocket(this.ctx, socket).some(({ attached }) => attached.device === me.device)
     if (me.hello && !here) await markSeen(this.env, me.who, me.device)
@@ -265,10 +268,11 @@ export class AccountHub implements DurableObject {
       this.env,
       open.map(({ attached }) => attached.session),
     )
-    for (const { socket, attached } of open) if (!live.has(attached.session)) socket.close(1008, ENDED)
+    const ended = open.filter(({ attached }) => !live.has(attached.session))
+    await Promise.all(ended.map(({ socket, attached }) => this.signedOut(socket, attached)))
   }
   private async erase(): Promise<void> {
-    for (const socket of this.ctx.getWebSockets()) socket.close(1008, 'no longer an account')
+    for (const socket of this.ctx.getWebSockets()) endRight(socket, 1008, 'no longer an account')
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
   }

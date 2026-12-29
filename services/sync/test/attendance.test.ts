@@ -74,13 +74,16 @@ async function leaves(place: Place, socket: Socket): Promise<void> {
   held.state.drop(socket as FakeSocket & ChatSocket)
 }
 async function stands(place: Place, socket: Socket): Promise<Stands> {
-  const said = socket.deserializeAttachment() as { mayWrite?: boolean; role?: 'read' | 'write' }
+  const said = socket.deserializeAttachment() as { mayWrite?: boolean; role?: 'read' | 'write' } | null
   const closed = socket.closedWith?.code ?? null
-  if (closed !== null) await leaves(place, socket)
+  if (closed !== null) {
+    expect(said).toBeNull()
+    await leaves(place, socket)
+  }
   const table = place === 'note' ? 'room_sockets' : 'chat_sockets'
   return {
     closed,
-    role: closed === null ? (said.role ?? (said.mayWrite ? 'write' : 'read')) : null,
+    role: said && (said.role ?? (said.mayWrite ? 'write' : 'read')),
     row: env.db.prepare(`select 1 as one from ${table} where who = ?`).get(writerId) !== undefined,
   }
 }

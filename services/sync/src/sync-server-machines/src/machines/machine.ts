@@ -3,6 +3,7 @@ import {
   amended,
   askHub,
   closedBack,
+  endRight,
   fromBase64,
   inTime,
   isObject,
@@ -133,10 +134,6 @@ async function capped<T>(promise: Promise<T>, ms: number, what: string): Promise
   if (answer === LATE) throw new Error(`${what} took longer than ${String(ms)} ms`)
   return answer
 }
-const sentBack = (sockets: () => WebSocket[]) => (error: unknown) => {
-  note('machine recheck', error, null)
-  for (const socket of sockets()) socket.close(1012, 'ask at the door again')
-}
 function viewerOf(socket: WebSocket): Viewer | null {
   const held: unknown = socket.deserializeAttachment()
   return isObject(held) && typeof held.who === 'string' && typeof held.session === 'string'
@@ -212,10 +209,10 @@ export class Machine implements DurableObject {
         return new Response(null, { status: 204 })
       case 'signedout':
       case 'revoke':
-        await this.recheck().catch(sentBack(() => this.viewers().map(({ socket }) => socket)))
+        await this.recheck().catch(this.sentBack(() => this.viewers()))
         return new Response(null, { status: 204 })
       case 'end':
-        await this.end(headers.get('x-orden-session') ?? '')
+        await this.endSession(headers.get('x-orden-session') ?? '')
         return new Response(null, { status: 204 })
       case 'erase':
         return await this.change(() => this.erase(headers.get('x-orden-id')))
@@ -255,7 +252,7 @@ export class Machine implements DurableObject {
     this.ctx.acceptWebSocket(server, [viewer.session])
     server.serializeAttachment(viewer)
     this.next.set(server, -1)
-    await this.recheck().catch(sentBack(() => [server]))
+    await this.recheck().catch(this.sentBack(() => [{ socket: server, viewer }]))
     if (server.readyState !== OPEN) return
     const state = await this.state()
     this.tellRole(server, viewer)
@@ -338,7 +335,7 @@ export class Machine implements DurableObject {
         }
         break
       case 'resume':
-        await this.resume(socket, viewer)
+        await this.resume(socket)
         break
       case 'callback':
         this.callback(socket, viewer, frame.url)
@@ -354,9 +351,17 @@ export class Machine implements DurableObject {
   async webSocketError(socket: WebSocket): Promise<void> {
     await this.gone(socket)
   }
-  private async gone(socket: WebSocket): Promise<void> {
+  private readonly sentBack = (held: () => Held[]) => (error: unknown) => {
+    note('machine recheck', error, null)
+    for (const one of held()) this.end(one, 1012, 'ask at the door again')
+  }
+  private end({ socket, viewer }: Held, code: number, reason: string): void {
+    if (!viewerOf(socket)) return
+    endRight(socket, code, reason)
+    aside('machine gone', this.gone(socket, viewer))
+  }
+  private async gone(socket: WebSocket, viewer = viewerOf(socket)): Promise<void> {
     this.next.delete(socket)
-    const viewer = viewerOf(socket)
     if (!viewer) return
     if (drives(viewer) && !viewer.parked) await this.lock.settle(viewer.session, socket)
     this.people(viewer.session, socket)
@@ -498,12 +503,14 @@ export class Machine implements DurableObject {
   private sizeFor(viewer: Viewer): { cols: number; rows: number } {
     return sizeOf(this.typed.get(viewer.session) ?? []) ?? { cols: viewer.cols, rows: viewer.rows }
   }
-  private async resume(socket: WebSocket, viewer: Viewer): Promise<void> {
+  private async resume(socket: WebSocket): Promise<void> {
+    const restored = (await this.ctx.storage.get<Record<string, string | null>>(RESTORED)) ?? {}
+    const viewer = viewerOf(socket)
+    if (!viewer) return
     if (!viewer.owns) {
       this.say(socket, { t: 'refused', error: 'role' })
       return
     }
-    const restored = (await this.ctx.storage.get<Record<string, string | null>>(RESTORED)) ?? {}
     const command = resumeOf(restored[viewer.session] ?? null)
     if (!command) return
     this.input(socket, viewer, encoder.encode(command), false)
@@ -1057,7 +1064,7 @@ export class Machine implements DurableObject {
   private admitOnly(sockets: readonly Held[], reached: ReadonlyMap<string, Reached>): void {
     for (const { socket, viewer } of sockets) {
       const one = reached.get(placeOf(viewer))
-      if (one?.session !== viewer.session) socket.close(4403, UNREACHED)
+      if (one?.session !== viewer.session) this.end({ socket, viewer }, 4403, UNREACHED)
       else this.reattach(socket, { role: one.role, owns: one.owns, typing: one.typing })
     }
   }
@@ -1084,9 +1091,9 @@ export class Machine implements DurableObject {
       this.env,
       signedIn.map(({ viewer }) => viewer.login ?? ''),
     )
-    for (const { socket, viewer } of signedIn) if (!live.has(viewer.login ?? '')) socket.close(4401, 'signed out')
+    for (const one of signedIn) if (!live.has(one.viewer.login ?? '')) this.end(one, 4401, 'signed out')
   }
-  private async end(session: string): Promise<void> {
+  private async endSession(session: string): Promise<void> {
     if (this.link) this.tell({ t: 'close', session })
     else {
       const ending = (await this.ctx.storage.get<string[]>(ENDING)) ?? []
@@ -1094,15 +1101,15 @@ export class Machine implements DurableObject {
     }
     this.opened.delete(session)
     await this.lock.drop(session)
-    for (const socket of this.ctx.getWebSockets(session)) {
-      this.say(socket, { t: 'ended', code: null })
-      socket.close(4404, 'this session ended')
+    for (const one of this.viewers(session)) {
+      this.say(one.socket, { t: 'ended', code: null })
+      this.end(one, 4404, 'this session ended')
     }
   }
   private async erase(id: string | null): Promise<Response> {
     const me = await this.me()
     const machine = me?.id ?? id
-    for (const socket of this.ctx.getWebSockets()) socket.close(1008, 'no longer a machine')
+    for (const socket of this.ctx.getWebSockets()) endRight(socket, 1008, 'no longer a machine')
     this.dropLink(1000, 'erased')
     if (machine) {
       try {
