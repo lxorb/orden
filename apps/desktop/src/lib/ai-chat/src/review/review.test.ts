@@ -26,12 +26,8 @@ const fake = vi.hoisted(() => ({
   unwritable: new Set<string>(),
   shared: new Set<string>(),
   arriving: new Map<string, string>(),
-  rewound: [] as string[],
   summed: [] as string[],
   held: new Map<string, Thread>(),
-}))
-vi.mock('../store/setup', () => ({
-  engineOf: () => Promise.resolve({ rewound: (thread: Thread) => fake.rewound.push(thread.id) }),
 }))
 vi.mock('../../../automation/src/api', async () => {
   const movedIn = async (root: string, from: string, to: string) => {
@@ -146,7 +142,8 @@ vi.mock('../../../file-writes/src/api', () => ({
 }))
 const { deskWith } = await import('../../../agent-docs/src/test-desk')
 const { editNote } = await import('../../../agent-docs/src/edit')
-const { review, switchBranch } = await import('./review.svelte')
+const { switchBranch } = await import('./branches')
+const { review } = await import('./review.svelte')
 const { COMPACTED, compactionIn, readOutside, toldTurn } = await import('../chat/transcript')
 const { estimateText } = await import('../chat/usage')
 const { busy } = await import('../../../ui-kit/src/busy.svelte')
@@ -442,20 +439,12 @@ describe('a local session', () => {
   beforeEach(() => {
     fake.desk = deskWith({})
     fake.documents = []
-    fake.rewound = []
     vi.spyOn(ai, 'provider').mockReturnValue({
       id: 'p',
       kind: 'claude-code',
     } as unknown as ReturnType<typeof ai.provider>)
   })
-  test('is told of a rewind, so it forgets the turns cut', async () => {
-    const thread = aThread()
-    await message(thread, 'first', [])
-    await message(thread, 'second', [])
-    await review.rewind(thread, 'second', 'conversation', panelOf())
-    await vi.waitFor(() => expect(fake.rewound).toEqual([thread.id]))
-  })
-  test('is told of an edit and a Redo', async () => {
+  test('goes on after an edit and a Redo', async () => {
     const thread = aThread()
     await message(thread, 'first', [])
     await message(thread, 'second', [])
@@ -467,29 +456,13 @@ describe('a local session', () => {
     expect(thread.turns).toHaveLength(4)
     await review.edit(thread, 'second', 'again', panel)
     expect(panel.send).toHaveBeenCalledExactlyOnceWith('again', thread)
-    expect(fake.rewound).toEqual([thread.id])
     await message(thread, 'third', [])
     await review.rewind(thread, 'third', 'conversation', panelOf())
     const redoing = panelOf()
     await review.putBack(thread, redoing)
     expect(redoing.unfill).toHaveBeenCalledExactlyOnceWith(thread, 'third')
-    await vi.waitFor(() => expect(fake.rewound).toEqual([thread.id, thread.id, thread.id]))
   })
-  test('that cannot be told of a Redo gets its turns back once', async () => {
-    const thread = aThread()
-    await message(thread, 'first', [])
-    await message(thread, 'second', [])
-    await review.rewind(thread, 'second', 'conversation', panelOf())
-    await vi.waitFor(() => expect(fake.rewound).toEqual([thread.id]))
-    vi.spyOn(ai, 'provider').mockImplementation(() => {
-      throw new Error('no provider')
-    })
-    await review.putBack(thread, panelOf())
-    await review.putBack(thread, panelOf())
-    expect(review.canRedo(thread)).toBe(false)
-    expect(thread.turns).toHaveLength(4)
-  })
-  test('is told of a switch to another branch, whose summary stays with it (lxorb/orden-issues#3147)', async () => {
+  test('follows a switch to another branch, whose summary stays with it (lxorb/orden-issues#3147)', async () => {
     const thread = aThread()
     await message(thread, 'first', [])
     await message(thread, 'second', [])
@@ -497,11 +470,9 @@ describe('a local session', () => {
     await message(thread, 'other', [])
     const compaction = { upTo: 'first-answer', kind: 'summary', model: 'm', summary: 'short' } as const
     thread.turns.push(toldTurn({ ...COMPACTED, compaction }))
-    fake.rewound = []
     expect(switchBranch(thread, 'other', -1)).toBe(true)
     expect(thread.turns.map((one) => one.id)).toEqual(['first', 'first-answer', 'second', 'second-answer'])
     expect(compactionIn(thread.turns)).toBeUndefined()
-    await vi.waitFor(() => expect(fake.rewound).toEqual([thread.id]))
     expect(switchBranch(thread, 'second', 1)).toBe(true)
     expect(compactionIn(thread.turns)).toEqual(compaction)
   })

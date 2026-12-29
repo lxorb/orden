@@ -2,7 +2,7 @@ import { unawaited } from '@orden/contracts'
 import { helperCalled } from '../chat/asks'
 import { reachOf } from '../chat/reach'
 import { ending, until } from '../chat/stopping'
-import { COMPACTED, compactionIn, compactThread, type Step, summed, userStep } from '../chat/transcript'
+import { COMPACTED, compactThread, type Step, summed, toldIn, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
 import { limitOf, windowOf } from '../chat/window'
 import { type End, goesOn, type Pen, type Sent, type Setup, standingFor, written } from '../chat/writing'
@@ -35,7 +35,6 @@ interface Live {
   session: Session
   reach: string
   standing: string
-  compacted: string | undefined
   model: string
   effort: Effort
   fast: boolean
@@ -47,8 +46,6 @@ interface Live {
   total: NonNullable<Read['total']>
 }
 const NOTHING = { input: 0, cached: 0, output: 0 }
-const lastAsked = (turns: readonly Turn[]): string | null =>
-  [...turns].reverse().find((one) => one.role === 'you')?.id ?? null
 function pay(thread: Thread, live: Live, { spent, total }: Read): void {
   if (spent) spend(thread, spent, 'answer')
   if (!total) return
@@ -91,7 +88,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
   async function liveFor(
     thread: Thread,
     provider: Provider,
-    asked: string | null,
+    asked: string,
     signal: AbortSignal,
     seeding: () => Promise<Asked>,
   ): Promise<Live> {
@@ -99,7 +96,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     const held = sessions.get(thread.id)
     const mine = held?.session.opening.login === login && held.account === provider.id
     const fits = mine && held.reach === reachKey(thread) && held.standing === instructionsKept.text
-    const knows = asked !== null && held?.told === asked && held.compacted === compactionIn(thread.turns)?.upTo
+    const knows = held?.told === asked
     if (held && !held.session.ended && fits && knows && (await until(signal, held.session.rest(false)))) return held
     if (held) await until(signal, held.session.close())
     const standing = instructionsKept.text
@@ -130,7 +127,6 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       session,
       reach: reachKey(thread),
       standing,
-      compacted: compactionIn(thread.turns)?.upTo,
       model: thread.model,
       effort: thread.effort,
       fast: !!thread.fast,
@@ -185,7 +181,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     const step = userStep(message)
     const upTo = before.at(-1)?.id
     const keep = (made: Compacted) => compactThread(thread, made, { upTo, say: pen.say })
-    const live = await liveFor(thread, provider, lastAsked(before), signal, () => seeded(sent, before, step, keep))
+    const live = await liveFor(thread, provider, toldIn(before), signal, () => seeded(sent, before, step, keep))
     await retell(live, thread, signal)
     const read: (line: string) => Read = PROGRAMS[kind].reader()
     const heard: Read = {}
@@ -245,7 +241,6 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
         }
         if (said.compacted && upTo) {
           keep(summed(thread.model, said.compacted))
-          live.compacted = upTo
         } else if (said.compacted !== undefined) pen.say(COMPACTED)
         pay(thread, live, said)
         if (said.usage) counted(said.usage)
@@ -277,18 +272,17 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       if (live.told === null) for (const said of early) hear(said)
     })
     const steered = (text: string) => {
-      live.told = pen.steered(text).id
+      pen.steered(text)
       pen.begin()
     }
     running.set(thread.id, steered)
     try {
       const { text, images } = live.seed ?? step
-      const words = lastAsked(thread.turns)
       const asked = live.session.say({ kind: 'turn', text, images })
       return await ending(
         signal,
         asked.then(() => {
-          live.told = words
+          live.told = ''
           live.seed = null
           return finished
         }),
@@ -303,6 +297,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       )
     } finally {
       live.hear = null
+      if (live.told !== null) live.told = toldIn(thread.turns)
     }
   }
   return {
@@ -335,12 +330,6 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       return true
     },
     compact: (thread, focus, signal) => summarize(thread, thread.turns, focus, signal),
-    rewound(thread) {
-      const live = sessions.get(thread.id)
-      if (!live || running.has(thread.id)) return
-      sessions.delete(thread.id)
-      void live.session.close()
-    },
     release(thread) {
       if (running.has(thread.id)) releasing.add(thread.id)
       else letGo(thread.id)

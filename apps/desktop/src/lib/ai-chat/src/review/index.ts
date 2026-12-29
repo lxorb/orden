@@ -1,7 +1,8 @@
 import type { Thread } from '../../../ai-providers/src/api'
 import { review, type ReviewPanel } from './review.svelte'
 
-export { type ReviewPanel, switchBranch } from './review.svelte'
+export type { ReviewPanel } from './review.svelte'
+export { switchBranch } from './branches'
 export function openRewind(thread: Thread | null, panel: ReviewPanel, turn: string | null = null): void {
   if (!thread?.turns.length) return
   review.listing = null
