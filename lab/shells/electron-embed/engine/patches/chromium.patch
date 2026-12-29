@@ -1,0 +1,575 @@
+diff --git a/components/input/child_frame_input_helper.cc b/components/input/child_frame_input_helper.cc
+index d0b475297d..3b2bcbbf47 100644
+--- a/components/input/child_frame_input_helper.cc
++++ b/components/input/child_frame_input_helper.cc
+@@ -192,20 +192,20 @@ void ChildFrameInputHelper::TransformPointToRootSurface(gfx::PointF* point) {
+ 
+ blink::mojom::InputEventResultState ChildFrameInputHelper::FilterInputEvent(
+     const blink::WebInputEvent& input_event) {
+-  // A child renderer should never receive a GesturePinch event. Pinch events
+-  // can still be targeted to a child, but they must be processed without
+-  // sending the pinch event to the child (e.g. touchpad pinch synthesizes
+-  // wheel events to send to the child renderer).
++  // Pinch events normally scale the page containing a child frame rather than
++  // being sent to that child. A separately embedded WebContents may opt into
++  // handling pinch directly.
+   if (blink::WebInputEvent::IsPinchGestureEventType(input_event.GetType())) {
+     const blink::WebGestureEvent& gesture_event =
+         static_cast<const blink::WebGestureEvent&>(input_event);
+-    // Touchscreen pinch events may be targeted to a child in order to have the
+-    // child's TouchActionFilter filter them, but we may encounter
+-    // https://crbug.com/771330 which would let the pinch events through.
+-    if (gesture_event.SourceDevice() == blink::WebGestureDevice::kTouchscreen) {
+-      return blink::mojom::InputEventResultState::kConsumed;
++    if (gesture_event.SourceDevice() == blink::WebGestureDevice::kTouchscreen ||
++        gesture_event.SourceDevice() == blink::WebGestureDevice::kTouchpad) {
++      if (view_->GetPinchZoomTarget() != view_) {
++        return blink::mojom::InputEventResultState::kConsumed;
++      }
++    } else {
++      DUMP_WILL_BE_NOTREACHED();
+     }
+-    DUMP_WILL_BE_NOTREACHED();
+   }
+ 
+   if (input_event.GetType() == blink::WebInputEvent::Type::kGestureFlingStart) {
+@@ -269,7 +269,7 @@ void ChildFrameInputHelper::GestureEventAckHelper(
+   StopFlingingIfNecessary(event, ack_result);
+ 
+   if (event.IsTouchpadZoomEvent()) {
+-    ProcessTouchpadZoomEventAckInRoot(event, ack_source, ack_result);
++    ProcessTouchpadZoomEventAckInPinchTarget(event, ack_source, ack_result);
+   }
+ 
+   // GestureScrollBegin is a blocking event; It is forwarded for bubbling if
+@@ -311,29 +311,45 @@ void ChildFrameInputHelper::GestureEventAckHelper(
+ void ChildFrameInputHelper::ForwardTouchpadZoomEventIfNecessary(
+     const blink::WebGestureEvent& event,
+     blink::mojom::InputEventResultState ack_result) {
+-  // ACKs of synthetic wheel events for touchpad pinch or double tap are
+-  // processed in the root RWHV.
++  // Touchpad zoom ACKs from child frames are processed directly by
++  // ProcessTouchpadZoomEventAckInPinchTarget().
+   NOTREACHED();
+ }
+ 
+-void ChildFrameInputHelper::ProcessTouchpadZoomEventAckInRoot(
++void ChildFrameInputHelper::ProcessTouchpadZoomEventAckInPinchTarget(
+     const blink::WebGestureEvent& event,
+     blink::mojom::InputEventResultSource ack_source,
+     blink::mojom::InputEventResultState ack_result) {
+   DCHECK(event.IsTouchpadZoomEvent());
+-  if (!delegate_) {
+-    return;
++  if (event.GetType() == blink::WebInputEvent::Type::kGesturePinchBegin) {
++    RenderWidgetHostViewInput* pinch_zoom_target = view_->GetPinchZoomTarget();
++    touchpad_pinch_zoom_target_ =
++        pinch_zoom_target ? pinch_zoom_target->GetInputWeakPtr() : nullptr;
+   }
+-  auto* root_view = delegate_->GetRootViewInput();
+-  if (!root_view) {
++
++  RenderWidgetHostViewInput* pinch_zoom_target =
++      event.GetType() == blink::WebInputEvent::Type::kGestureDoubleTap
++          ? view_->GetPinchZoomTarget()
++          : touchpad_pinch_zoom_target_.get();
++  if (!pinch_zoom_target) {
+     return;
+   }
+ 
+-  blink::WebGestureEvent root_event(event);
+-  const gfx::PointF root_point =
+-      TransformPointToRootCoordSpaceF(event.PositionInWidget());
+-  root_event.SetPositionInWidget(root_point);
+-  root_view->GestureEventAck(root_event, ack_source, ack_result);
++  gfx::PointF point_in_target = event.PositionInWidget();
++  TransformPointToCoordSpaceForView(event.PositionInWidget(), pinch_zoom_target,
++                                    &point_in_target);
++
++  blink::WebGestureEvent target_event(event);
++  target_event.SetPositionInWidget(point_in_target);
++  if (delegate_ && pinch_zoom_target == delegate_->GetRootViewInput()) {
++    pinch_zoom_target->GestureEventAck(target_event, ack_source, ack_result);
++  } else {
++    pinch_zoom_target->ProcessTouchpadZoomEventAck(target_event, ack_result);
++  }
++
++  if (event.GetType() == blink::WebInputEvent::Type::kGesturePinchEnd) {
++    touchpad_pinch_zoom_target_.reset();
++  }
+ }
+ 
+ bool ChildFrameInputHelper::BubbleScrollEvent(
+diff --git a/components/input/child_frame_input_helper.h b/components/input/child_frame_input_helper.h
+index 73100c4514..8b3652d66f 100644
+--- a/components/input/child_frame_input_helper.h
++++ b/components/input/child_frame_input_helper.h
+@@ -76,9 +76,9 @@ class COMPONENT_EXPORT(INPUT) ChildFrameInputHelper {
+       const blink::WebGestureEvent& event,
+       blink::mojom::InputEventResultState ack_result);
+ 
+-  // Pass acked touchpad pinch or double tap gesture events to the root view
+-  // for processing.
+-  void ProcessTouchpadZoomEventAckInRoot(
++  // Pass acked touchpad pinch or double tap gesture events to the view that
++  // owns page scale for processing.
++  void ProcessTouchpadZoomEventAckInPinchTarget(
+       const blink::WebGestureEvent& event,
+       blink::mojom::InputEventResultSource ack_source,
+       blink::mojom::InputEventResultState ack_result);
+@@ -110,6 +110,8 @@ class COMPONENT_EXPORT(INPUT) ChildFrameInputHelper {
+ 
+   // |delegate_| can be NULL.
+   raw_ptr<Delegate> delegate_;
++
++  base::WeakPtr<RenderWidgetHostViewInput> touchpad_pinch_zoom_target_;
+ };
+ 
+ }  // namespace input
+diff --git a/components/input/render_widget_host_input_event_router.cc b/components/input/render_widget_host_input_event_router.cc
+index d26424b53c..181ffcfbcf 100644
+--- a/components/input/render_widget_host_input_event_router.cc
++++ b/components/input/render_widget_host_input_event_router.cc
+@@ -441,6 +441,15 @@ void RenderWidgetHostInputEventRouter::OnRenderWidgetHostViewInputDestroyed(
+     ClearTouchscreenGestureTarget();
+   }
+ 
++  if (view == embedded_touchscreen_pinch_source_.get()) {
++    embedded_touchscreen_pinch_source_.reset();
++  }
++  if (view == embedded_touchscreen_pinch_zoom_target_.get()) {
++    embedded_touchscreen_pinch_zoom_target_.reset();
++    embedded_touchscreen_pinch_in_progress_ = false;
++    embedded_touchscreen_pinch_needs_wrapping_scroll_sequence_ = false;
++  }
++
+   // With |bubbling_view_is_being_destroyed| set, this does not dispatch a
+   // GestureScrollEnd to |view|.
+   if (view == bubbling_gesture_scroll_target_) {
+@@ -1331,7 +1340,34 @@ bool RenderWidgetHostInputEventRouter::BubbleScrollEvent(
+ 
+   ui::LatencyInfo latency_info;
+ 
++  if (resending_view == embedded_touchscreen_pinch_zoom_target_.get()) {
++    return false;
++  }
++
+   if (event.GetType() == blink::WebInputEvent::Type::kGestureScrollBegin) {
++    if (embedded_touchscreen_pinch_in_progress_ &&
++        embedded_touchscreen_pinch_needs_wrapping_scroll_sequence_ &&
++        target_view == embedded_touchscreen_pinch_zoom_target_.get()) {
++      if (bubbling_gesture_scroll_target_) {
++        if (bubbling_gesture_scroll_origin_ !=
++                embedded_touchscreen_pinch_source_.get() ||
++            bubbling_gesture_scroll_target_ != resending_view) {
++          return false;
++        }
++        SendGestureScrollEnd(resending_view,
++                             GestureEventInTarget(event, resending_view));
++      } else {
++        if (resending_view != embedded_touchscreen_pinch_source_.get()) {
++          return false;
++        }
++        bubbling_gesture_scroll_origin_ = resending_view;
++      }
++      bubbling_gesture_scroll_target_ = target_view;
++      bubbling_gesture_scroll_source_device_ = event.SourceDevice();
++      embedded_touchscreen_pinch_needs_wrapping_scroll_sequence_ = false;
++      return true;
++    }
++
+     forced_last_fling_start_target_to_stop_flinging_for_test_ = false;
+     // If target_view has unrelated gesture events in progress, do
+     // not proceed. This could cause confusion between independent
+@@ -1714,9 +1750,38 @@ void RenderWidgetHostInputEventRouter::DispatchTouchscreenGestureEvent(
+       "RenderWidgetHostInputEventRouter::DispatchTouchscreenGestureEvent",
+       "type", blink::WebInputEvent::GetName(gesture_event.GetType()), "target",
+       static_cast<const void*>(target));
++
+   if (gesture_event.GetType() ==
+-      blink::WebInputEvent::Type::kGesturePinchBegin) {
+-    if (root_view == touchscreen_gesture_target_.get()) {
++      blink::WebInputEvent::Type::kGestureScrollBegin) {
++    if (!embedded_touchscreen_pinch_in_progress_) {
++      embedded_touchscreen_pinch_zoom_target_.reset();
++      embedded_touchscreen_pinch_source_.reset();
++    }
++  } else if (gesture_event.GetType() ==
++             blink::WebInputEvent::Type::kGesturePinchBegin) {
++    RenderWidgetHostViewInput* pinch_zoom_target =
++        touchscreen_gesture_target_
++            ? touchscreen_gesture_target_->GetPinchZoomTarget()
++            : nullptr;
++    if (pinch_zoom_target && pinch_zoom_target != root_view &&
++        IsPinchCurrentlyAllowedInTarget(touchscreen_gesture_target_.get())) {
++      embedded_touchscreen_pinch_zoom_target_ =
++          pinch_zoom_target->GetInputWeakPtr();
++      embedded_touchscreen_pinch_source_ =
++          touchscreen_gesture_target_->GetInputWeakPtr();
++      embedded_touchscreen_pinch_in_progress_ = true;
++
++      if (pinch_zoom_target != touchscreen_gesture_target_.get()) {
++        auto* rir = pinch_zoom_target->GetViewRenderInputRouter();
++        rir->input_router()->ForceSetTouchActionAuto();
++        if (!rir->is_in_touchscreen_gesture_scroll()) {
++          SendGestureScrollBegin(
++              pinch_zoom_target,
++              GestureEventInTarget(gesture_event, pinch_zoom_target));
++          embedded_touchscreen_pinch_needs_wrapping_scroll_sequence_ = true;
++        }
++      }
++    } else if (root_view == touchscreen_gesture_target_.get()) {
+       // If the root view is the current gesture target, there is no need to
+       // wrap the pinch events ourselves.
+       touchscreen_pinch_state_.DidStartPinchInRoot();
+@@ -1735,7 +1800,7 @@ void RenderWidgetHostInputEventRouter::DispatchTouchscreenGestureEvent(
+       if (touchscreen_pinch_state_.NeedsWrappingScrollSequence()) {
+         // If the root view is not the gesture target, and a scroll gesture has
+         // not already started in the root from scroll bubbling, then we need
+-        // to warp the diverted pinch events in a GestureScrollBegin/End.
++        // to wrap the diverted pinch events in a GestureScrollBegin/End.
+         DCHECK(!rir->is_in_touchscreen_gesture_scroll());
+         SendGestureScrollBegin(root_view, gesture_event);
+       }
+@@ -1744,6 +1809,35 @@ void RenderWidgetHostInputEventRouter::DispatchTouchscreenGestureEvent(
+     }
+   }
+ 
++  if (embedded_touchscreen_pinch_in_progress_) {
++    RenderWidgetHostViewInput* pinch_zoom_target =
++        embedded_touchscreen_pinch_zoom_target_.get();
++    if (!pinch_zoom_target) {
++      embedded_touchscreen_pinch_in_progress_ = false;
++      embedded_touchscreen_pinch_needs_wrapping_scroll_sequence_ = false;
++      root_view->GestureEventAck(
++          gesture_event, blink::mojom::InputEventResultSource::kBrowser,
++          blink::mojom::InputEventResultState::kNoConsumerExists);
++      return;
++    }
++
++    ScopedInputDispatchPin pin(pinch_zoom_target);
++    pinch_zoom_target->ProcessGestureEvent(
++        GestureEventInTarget(gesture_event, pinch_zoom_target), latency);
++
++    if (gesture_event.GetType() ==
++        blink::WebInputEvent::Type::kGesturePinchEnd) {
++      if (embedded_touchscreen_pinch_needs_wrapping_scroll_sequence_) {
++        SendGestureScrollEnd(
++            pinch_zoom_target,
++            GestureEventInTarget(gesture_event, pinch_zoom_target));
++      }
++      embedded_touchscreen_pinch_in_progress_ = false;
++      embedded_touchscreen_pinch_needs_wrapping_scroll_sequence_ = false;
++    }
++    return;
++  }
++
+   if (touchscreen_pinch_state_.IsInPinch()) {
+     ScopedInputDispatchPin pin(root_view);
+     root_view->ProcessGestureEvent(gesture_event, latency);
+diff --git a/components/input/render_widget_host_input_event_router.h b/components/input/render_widget_host_input_event_router.h
+index 46683f5ac7..a7d8d96d06 100644
+--- a/components/input/render_widget_host_input_event_router.h
++++ b/components/input/render_widget_host_input_event_router.h
+@@ -512,6 +512,14 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
+   };
+   TouchscreenPinchState touchscreen_pinch_state_;
+ 
++  // An OOPIF delegates touchscreen pinch to the page-scale owner of its
++  // WebContents. Keep that target latched for the duration of the pinch.
++  base::WeakPtr<RenderWidgetHostViewInput>
++      embedded_touchscreen_pinch_zoom_target_;
++  base::WeakPtr<RenderWidgetHostViewInput> embedded_touchscreen_pinch_source_;
++  bool embedded_touchscreen_pinch_in_progress_ = false;
++  bool embedded_touchscreen_pinch_needs_wrapping_scroll_sequence_ = false;
++
+   // Logs debug data for https://crbug.com/346629231.
+   struct TouchscreenGestureEventDebugData {
+     blink::mojom::EventType type;
+diff --git a/components/input/render_widget_host_view_input.cc b/components/input/render_widget_host_view_input.cc
+index 4ebd47831e..7c3dd81d23 100644
+--- a/components/input/render_widget_host_view_input.cc
++++ b/components/input/render_widget_host_view_input.cc
+@@ -33,6 +33,10 @@ viz::FrameSinkId RenderWidgetHostViewInput::GetRootFrameSinkId() {
+   return viz::FrameSinkId();
+ }
+ 
++RenderWidgetHostViewInput* RenderWidgetHostViewInput::GetPinchZoomTarget() {
++  return GetRootView();
++}
++
+ bool RenderWidgetHostViewInput::ScreenRectIsUnstableFor(
+     const blink::WebInputEvent& event) {
+   return false;
+@@ -185,6 +189,13 @@ void RenderWidgetHostViewInput::GestureEventAck(
+     blink::mojom::InputEventResultSource ack_source,
+     blink::mojom::InputEventResultState ack_result) {}
+ 
++void RenderWidgetHostViewInput::ProcessTouchpadZoomEventAck(
++    const blink::WebGestureEvent& event,
++    blink::mojom::InputEventResultState ack_result) {
++  RenderWidgetHostViewInput::ForwardTouchpadZoomEventIfNecessary(event,
++                                                                 ack_result);
++}
++
+ void RenderWidgetHostViewInput::ChildDidAckGestureEvent(
+     const blink::WebGestureEvent& event,
+     blink::mojom::InputEventResultState ack_result) {}
+diff --git a/components/input/render_widget_host_view_input.h b/components/input/render_widget_host_view_input.h
+index d1482d5ccf..238feab2be 100644
+--- a/components/input/render_widget_host_view_input.h
++++ b/components/input/render_widget_host_view_input.h
+@@ -93,6 +93,10 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostViewInput
+   // instance.
+   virtual RenderWidgetHostViewInput* GetRootView() = 0;
+ 
++  // Returns the view whose page scale should be changed by pinch zoom
++  // originating in this view. Defaults to the root view.
++  virtual RenderWidgetHostViewInput* GetPinchZoomTarget();
++
+   // Obtains the root window FrameSinkId.
+   virtual viz::FrameSinkId GetRootFrameSinkId();
+ 
+@@ -205,6 +209,11 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostViewInput
+   virtual void GestureEventAck(const blink::WebGestureEvent& event,
+                                blink::mojom::InputEventResultSource ack_source,
+                                blink::mojom::InputEventResultState ack_result);
++  // Processes an ACK for a synthetic wheel generated from a touchpad zoom
++  // event without re-entering child-frame ACK forwarding.
++  void ProcessTouchpadZoomEventAck(
++      const blink::WebGestureEvent& event,
++      blink::mojom::InputEventResultState ack_result);
+   virtual void WheelEventAck(const blink::WebMouseWheelEvent& event,
+                              blink::mojom::InputEventResultState ack_result);
+ 
+diff --git a/content/browser/renderer_host/cross_process_frame_connector.cc b/content/browser/renderer_host/cross_process_frame_connector.cc
+index 8161b333e5..e7bca66c01 100644
+--- a/content/browser/renderer_host/cross_process_frame_connector.cc
++++ b/content/browser/renderer_host/cross_process_frame_connector.cc
+@@ -470,6 +470,12 @@ CrossProcessFrameConnector::GetRootRenderWidgetHostView() {
+   return view;
+ }
+ 
++input::RenderWidgetHostViewInput*
++CrossProcessFrameConnector::GetPinchZoomTarget() {
++  input::RenderWidgetHostViewInput* parent = GetParentViewInput();
++  return parent ? parent->GetPinchZoomTarget() : nullptr;
++}
++
+ bool CrossProcessFrameConnector::EvictIfInBackForwardCache(uint64_t reason) {
+   RenderFrameHostImpl* child_rfh = current_child_frame_host();
+   return child_rfh &&
+diff --git a/content/browser/renderer_host/cross_process_frame_connector.h b/content/browser/renderer_host/cross_process_frame_connector.h
+index a2dc8b06e3..31e626f173 100644
+--- a/content/browser/renderer_host/cross_process_frame_connector.h
++++ b/content/browser/renderer_host/cross_process_frame_connector.h
+@@ -108,6 +108,7 @@ class CONTENT_EXPORT CrossProcessFrameConnector : public FrameConnector {
+   RenderWidgetHostViewBase* GetParentRenderWidgetHostView() override;
+ 
+   RenderWidgetHostViewBase* GetRootRenderWidgetHostView() override;
++  input::RenderWidgetHostViewInput* GetPinchZoomTarget() override;
+   bool EvictIfInBackForwardCache(uint64_t reason) override;
+ 
+   void RenderProcessGone() override;
+diff --git a/content/browser/renderer_host/frame_connector.h b/content/browser/renderer_host/frame_connector.h
+index 8af8150b76..2ca326dadf 100644
+--- a/content/browser/renderer_host/frame_connector.h
++++ b/content/browser/renderer_host/frame_connector.h
+@@ -90,6 +90,8 @@ class FrameConnector : public input::ChildFrameInputHelper::Delegate {
+   // Returns the view for the top-level frame under the same WebContents.
+   virtual RenderWidgetHostViewBase* GetRootRenderWidgetHostView() = 0;
+ 
++  virtual input::RenderWidgetHostViewInput* GetPinchZoomTarget() = 0;
++
+   // If the child frame is in the back-forward cache, evicts the cached page
+   // with `reason` (a DisallowActivationReasonId) and returns true. Otherwise
+   // returns false.
+diff --git a/content/browser/renderer_host/render_widget_host_view_child_frame.cc b/content/browser/renderer_host/render_widget_host_view_child_frame.cc
+index 21be8ad0ba..7e57d1b4af 100644
+--- a/content/browser/renderer_host/render_widget_host_view_child_frame.cc
++++ b/content/browser/renderer_host/render_widget_host_view_child_frame.cc
+@@ -503,6 +503,11 @@ RenderWidgetHostViewBase* RenderWidgetHostViewChildFrame::GetRootView() {
+                           : nullptr;
+ }
+ 
++input::RenderWidgetHostViewInput*
++RenderWidgetHostViewChildFrame::GetPinchZoomTarget() {
++  return frame_connector_ ? frame_connector_->GetPinchZoomTarget() : nullptr;
++}
++
+ bool RenderWidgetHostViewChildFrame::EvictIfInBackForwardCache(
+     uint64_t reason) {
+   if (RenderWidgetHostViewBase::EvictIfInBackForwardCache(reason)) {
+diff --git a/content/browser/renderer_host/render_widget_host_view_child_frame.h b/content/browser/renderer_host/render_widget_host_view_child_frame.h
+index fb798de891..03c4ac7663 100644
+--- a/content/browser/renderer_host/render_widget_host_view_child_frame.h
++++ b/content/browser/renderer_host/render_widget_host_view_child_frame.h
+@@ -124,6 +124,7 @@ class CONTENT_EXPORT RenderWidgetHostViewChildFrame
+                              uint32_t janky_frames) override;
+ #endif
+   RenderWidgetHostViewBase* GetRootView() override;
++  input::RenderWidgetHostViewInput* GetPinchZoomTarget() override;
+ #if BUILDFLAG(IS_WIN)
+   bool ShouldInitiateStylusWriting() override;
+   void OnStartStylusWriting() override;
+diff --git a/content/browser/surface_embed/surface_embed_connector_impl.cc b/content/browser/surface_embed/surface_embed_connector_impl.cc
+index eb1e7c324c..040ed587dd 100644
+--- a/content/browser/surface_embed/surface_embed_connector_impl.cc
++++ b/content/browser/surface_embed/surface_embed_connector_impl.cc
+@@ -104,7 +104,8 @@ class SurfaceEmbedConnectorImpl::ParentWCObserver : public WebContentsObserver {
+ // static
+ void SurfaceEmbedConnector::Attach(WebContents* child_web_contents,
+                                    RenderFrameHost* outer_document_rfh,
+-                                   SurfaceEmbedConnector::Delegate* delegate) {
++                                   SurfaceEmbedConnector::Delegate* delegate,
++                                   PinchGestureMode pinch_gesture_mode) {
+   CHECK(child_web_contents);
+   CHECK(outer_document_rfh);
+   WebContents* parent_web_contents =
+@@ -113,7 +114,8 @@ void SurfaceEmbedConnector::Attach(WebContents* child_web_contents,
+   // Must Detach the child before re-Attaching.
+   CHECK(!child_web_contents->GetSurfaceEmbedConnector());
+   auto connector = base::WrapUnique(new SurfaceEmbedConnectorImpl(
+-      child_web_contents, parent_web_contents, outer_document_rfh, delegate));
++      child_web_contents, parent_web_contents, outer_document_rfh, delegate,
++      pinch_gesture_mode));
+   static_cast<WebContentsImpl*>(child_web_contents)
+       ->SetSurfaceEmbedConnector(std::move(connector));
+ }
+@@ -142,14 +144,16 @@ SurfaceEmbedConnectorImpl::SurfaceEmbedConnectorImpl(
+     WebContents* child_web_contents,
+     WebContents* parent_web_contents,
+     RenderFrameHost* embedder_rfh,
+-    SurfaceEmbedConnector::Delegate* delegate)
++    SurfaceEmbedConnector::Delegate* delegate,
++    PinchGestureMode pinch_gesture_mode)
+     : delegate_(delegate),
+       child_web_contents_(static_cast<WebContentsImpl*>(child_web_contents)),
+       // Rely on Chromium's WeakPtrFactory to automatically invalidate this
+       // pointer safely at the start of parent_web_contents's destructor.
+       parent_web_contents_(parent_web_contents->GetWeakPtr()),
+       embedder_rfh_(
+-          static_cast<RenderFrameHostImpl*>(embedder_rfh)->GetWeakPtr()) {
++          static_cast<RenderFrameHostImpl*>(embedder_rfh)->GetWeakPtr()),
++      pinch_gesture_mode_(pinch_gesture_mode) {
+   CHECK_EQ(WebContents::FromRenderFrameHost(embedder_rfh), parent_web_contents);
+   wc_observer_ = std::make_unique<WCObserver>(this, child_web_contents);
+   parent_wc_observer_ =
+@@ -443,6 +447,15 @@ SurfaceEmbedConnectorImpl::GetRootRenderWidgetHostView() {
+       GetRootWebContents(parent_web_contents())->GetRenderWidgetHostView());
+ }
+ 
++input::RenderWidgetHostViewInput*
++SurfaceEmbedConnectorImpl::GetPinchZoomTarget() {
++  if (pinch_gesture_mode_ == PinchGestureMode::kScaleChildWebContents) {
++    return view_;
++  }
++  input::RenderWidgetHostViewInput* parent = GetParentViewInput();
++  return parent ? parent->GetPinchZoomTarget() : nullptr;
++}
++
+ bool SurfaceEmbedConnectorImpl::EvictIfInBackForwardCache(uint64_t reason) {
+   RenderFrameHostImpl* child_rfh = current_child_frame_host();
+   return child_rfh &&
+@@ -609,6 +622,15 @@ bool SurfaceEmbedConnectorImpl::IsDisplayLockedForTesting() {
+   return IsDisplayLocked();
+ }
+ 
++SurfaceEmbedConnector::PinchGestureMode
++SurfaceEmbedConnectorImpl::GetPinchGestureModeForTesting() const {
++  return pinch_gesture_mode_;
++}
++
++void SurfaceEmbedConnectorImpl::SetPinchGestureMode(PinchGestureMode mode) {
++  pinch_gesture_mode_ = mode;
++}
++
+ void SurfaceEmbedConnectorImpl::EnableAutoResize(const gfx::Size& min_size,
+                                                  const gfx::Size& max_size) {}
+ 
+diff --git a/content/browser/surface_embed/surface_embed_connector_impl.h b/content/browser/surface_embed/surface_embed_connector_impl.h
+index 6b337e5a9b..eb179d2101 100644
+--- a/content/browser/surface_embed/surface_embed_connector_impl.h
++++ b/content/browser/surface_embed/surface_embed_connector_impl.h
+@@ -86,6 +86,8 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
+   bool IsThrottledForTesting() override;
+   bool IsSubtreeThrottledForTesting() override;
+   bool IsDisplayLockedForTesting() override;
++  PinchGestureMode GetPinchGestureModeForTesting() const override;
++  void SetPinchGestureMode(PinchGestureMode mode) override;
+   void SetParentAccessibilityInfo(ui::AXNodeID ax_node_id,
+                                   const ui::AXTreeID& ax_tree_id) override;
+   ui::AXTreeID GetParentAXTreeID() const override;
+@@ -97,6 +99,7 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
+                bool allow_paint_holding) override;
+   RenderWidgetHostViewBase* GetParentRenderWidgetHostView() override;
+   RenderWidgetHostViewBase* GetRootRenderWidgetHostView() override;
++  input::RenderWidgetHostViewInput* GetPinchZoomTarget() override;
+   bool EvictIfInBackForwardCache(uint64_t reason) override;
+   void RenderProcessGone() override;
+   void FirstSurfaceActivation(const viz::SurfaceInfo& surface_info) override;
+@@ -193,7 +196,8 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
+   SurfaceEmbedConnectorImpl(WebContents* child_web_contents,
+                             WebContents* parent_web_contents,
+                             RenderFrameHost* embedder_rfh,
+-                            SurfaceEmbedConnector::Delegate* delegate);
++                            SurfaceEmbedConnector::Delegate* delegate,
++                            PinchGestureMode pinch_gesture_mode);
+ 
+   static WebContentsImpl* GetParentWebContents(WebContentsImpl* web_contents);
+   static WebContentsImpl* GetRootWebContents(WebContentsImpl* web_contents);
+@@ -226,6 +230,7 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
+   // The RenderFrameHost in the parent that hosts the embed element.
+   base::WeakPtr<RenderFrameHostImpl> embedder_rfh_;
+   raw_ptr<RenderWidgetHostViewChildFrame> view_ = nullptr;
++  PinchGestureMode pinch_gesture_mode_;
+ 
+   // The last received FrameSinkId from the guest WebContents's view.
+   viz::FrameSinkId frame_sink_id_;
+diff --git a/content/public/browser/surface_embed_connector.h b/content/public/browser/surface_embed_connector.h
+index 45b087aefd..70bdfc5be2 100644
+--- a/content/public/browser/surface_embed_connector.h
++++ b/content/public/browser/surface_embed_connector.h
+@@ -34,6 +34,15 @@ class WebContents;
+ // when the child is detached.
+ class CONTENT_EXPORT SurfaceEmbedConnector {
+  public:
++  // Controls how touchscreen pinch gestures originating in the child
++  // WebContents affect page scale.
++  enum class PinchGestureMode {
++    // Scale the child WebContents independently of its embedder.
++    kScaleChildWebContents,
++    // Delegate to the parent WebContents, which may delegate to its own parent.
++    kDelegateToParentWebContents,
++  };
++
+   // The SurfaceEmbedConnector::Delegate class is implemented by
+   // surface_embed::SurfaceEmbedHost.
+   class Delegate {
+@@ -76,7 +85,9 @@ class CONTENT_EXPORT SurfaceEmbedConnector {
+   // SurfaceEmbedConnector owned by the child WebContents.
+   static void Attach(WebContents* child_web_contents,
+                      RenderFrameHost* outer_document_rfh,
+-                     SurfaceEmbedConnector::Delegate* delegate);
++                     SurfaceEmbedConnector::Delegate* delegate,
++                     PinchGestureMode pinch_gesture_mode =
++                         PinchGestureMode::kScaleChildWebContents);
+ 
+   // Detach the SurfaceEmbedConnector from the child WebContents. This destroys
+   // the SurfaceEmbedConnector owned by the child WebContents.
+@@ -125,6 +136,15 @@ class CONTENT_EXPORT SurfaceEmbedConnector {
+   // Exposed for testing to verify throttling propagation.
+   virtual bool IsDisplayLockedForTesting() = 0;
+ 
++  // Returns how touchscreen pinch gestures originating in the child
++  // WebContents are handled.
++  virtual PinchGestureMode GetPinchGestureModeForTesting() const = 0;
++
++  // Updates how future touchscreen pinch gestures originating in the child
++  // WebContents affect page scale. A pinch sequence already in progress keeps
++  // the target selected when that sequence began.
++  virtual void SetPinchGestureMode(PinchGestureMode mode) = 0;
++
+   // Sets the accessibility node ID and tree ID of the container element
+   // in the parent document. This is used to stitch the accessibility trees.
+   virtual void SetParentAccessibilityInfo(ui::AXNodeID ax_node_id,
