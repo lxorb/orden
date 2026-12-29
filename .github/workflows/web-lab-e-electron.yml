@@ -14,6 +14,7 @@ permissions:
 
 env:
   ELECTRON: 44.12.2
+  FFMPEG: 2b68d2babae73714846961fb0ee47e3b3d2e39a9 # in that Electron's Chromium
   GOT: https://github.com/electron/electron/releases/download/v44.12.2
   SHIM: https://github.com/HonkBoard-App/patent-free-ffmpeg/releases/download/electron-v44.12.2-2/electron-ffmpeg-mf-v44.12.2-win32-x64.zip
 
@@ -38,6 +39,7 @@ jobs:
         include:
           - { target: win32-x64, runner: windows-2025, library: ffmpeg.dll }
           - { target: linux-x64, runner: ubuntu-24.04, library: libffmpeg.so }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, library: libffmpeg.so }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     defaults: { run: { shell: bash } }
@@ -60,16 +62,21 @@ jobs:
             7z x -y -osystem shim.zip >/dev/null
           fi
           ls -l own/${{ matrix.library }} free/${{ matrix.library }} system/*ffmpeg* || true
-      - if: matrix.target == 'linux-x64'
+      # ffmpeg brings the system's libavcodec; the sysctl lets Electron's sandbox work.
+      - name: Put the shim before the library
+        if: runner.os == 'Linux'
         run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           sudo apt-get update -q
-          sudo apt-get install -y -q xvfb libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libgbm1 libasound2t64 libgtk-3-0t64
+          sudo apt-get install -y -q ffmpeg patchelf xvfb libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libgbm1 libasound2t64 libgtk-3-0t64
+          cp -r free system
+          bash lab/shells/electron-system-codecs/linux/build.sh system "$FFMPEG"
       - name: Play
         run: |
           for one in own free system; do
             [ -d $one ] || continue
-            if [ "${{ matrix.target }}" = linux-x64 ]; then
-              CASE=$one OUT=$PWD/out/$one timeout 180 xvfb-run -a $one/electron --no-sandbox lab/shells/electron-system-codecs/main.cjs || echo "$one: exit $?"
+            if [ "$RUNNER_OS" = Linux ]; then
+              CASE=$one OUT=$PWD/out/$one timeout 90 xvfb-run -a $one/electron lab/shells/electron-system-codecs/main.cjs || echo "$one: exit $?"
             else
               CASE=$one OUT=$PWD/out/$one timeout 180 $one/electron.exe lab/shells/electron-system-codecs/main.cjs || echo "$one: exit $?"
             fi
