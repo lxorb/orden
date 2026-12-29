@@ -193,7 +193,9 @@ async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: str
     versions,
     leftover(wordsLeftover(note.id)),
     forgetPictures(env, note.id),
-    env.DB.prepare("update notes set size = 0, hash = '', paper = null, deleted_at = null where id = ?").bind(note.id),
+    env.DB.prepare(
+      "update notes set size = 0, hash = '', paper = null, deleted_at = null, version = version + 1 where id = ?",
+    ).bind(note.id),
     ...noteUnused(env, note.space_id, used, at),
     leftover(`rooms/${note.id}`),
     ...['form_answers', 'blog_paths', ...TOLD].map((table) =>

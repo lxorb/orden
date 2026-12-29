@@ -4,6 +4,7 @@ import { hash32, type PullResponse, type PushResponse, roomNews, seedPlane, seed
 import { receive, syncStep1, syncStep2Of, syncUpdate, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
+import { sweepLeftovers } from '../src/sync-server-engine/src/api'
 import { NoteRoom } from '../src/sync-server-engine/src/rooms/room'
 import { call, revOf, signIn, type TestEnv, testEnv, rpc, toolSays } from './harness'
 import { hubs } from './hub-fakes'
@@ -227,11 +228,12 @@ describe('a room holding a note on sync v2', () => {
   })
 })
 describe('a room between its document and the row that names it', () => {
-  async function typedThen(work: (id: string) => Promise<unknown>) {
+  async function typedThen(work: (id: string) => Promise<unknown>, deleted = false) {
     const id = await made('Plan.md', 'one\n')
     await prepare()
     const device = new Device(id, 'one\n', 'laptop')
     await device.push(device.type(4, 'two\n'))
+    if (deleted) await call(env, `/v1/notes/${id}`, { method: 'DELETE', token })
     const put = env.NOTES.put.bind(env.NOTES)
     env.NOTES.put = (async (...sent: Parameters<typeof put>) => {
       const kept = await put(...sent)
@@ -277,6 +279,17 @@ describe('a room between its document and the row that names it', () => {
     await rooms.settle()
     if (row(id).deleted) await call(env, `/v1/trash/notes/${id}/restore`, { method: 'POST', token })
     expect([row(id).deleted, await says(id)]).toEqual([0, 'one\ntwo\n'])
+  })
+  test('that finds the note purged writes nothing into it, and its document goes with the rest', async () => {
+    const { id } = await typedThen(async (one) => {
+      await call(env, `/v1/trash/notes/${one}`, { method: 'DELETE', token })
+      await env.NOTES.put(`crdt/${one}`, 'kept while it was purged')
+    }, true)
+    await rooms.settle()
+    expect(row(id)).toMatchObject({ deleted: 1, hash: '' })
+    await sweepLeftovers(env)
+    const left = await Promise.all([`crdt/${id}`, `spaces/${space}/${id}`].map((key) => env.NOTES.head(key)))
+    expect(left).toEqual([null, null])
   })
   test('that finds another epoch carries the words into it, once', async () => {
     const { id } = await typedThen((one) => {
