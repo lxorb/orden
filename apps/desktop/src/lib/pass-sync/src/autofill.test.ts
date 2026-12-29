@@ -4,7 +4,7 @@ import type { Card, Content, Identity, Login, Website } from '@orden/pass/types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import '../test/no-device'
 import type { FieldRole, FillTarget, FormKind, PassForms, PassFrame, PassMark, PassSubmitted } from './channel'
-import type { Pause, Paused } from './settings'
+import type { Pause } from './settings'
 
 const heard = vi.hoisted(() => ({
   forms: null as ((said: unknown) => void) | null,
@@ -42,7 +42,7 @@ const { configurePass, PassStore } = await import('./store.svelte')
 const { Autofill } = await import('./autofill')
 const { passBubbles } = await import('./fill-bubbles.svelte')
 const { FLOW_WINDOW } = await import('./sign-in-flow')
-const { PAUSES } = await import('./settings')
+const { pausedOn } = await import('./settings')
 const { EXPERIMENTAL_WORD, hiddenKinds, PASS_WORD } = await import('../../gates/src/api')
 configurePass({ kdf: { m: 64, t: 1, p: 1 }, pinKdf: { m: 64, t: 1, p: 1 } })
 const TAB = 'tab-1'
@@ -83,8 +83,7 @@ function loginPage(url = `${BANK}/login`): PassForms {
   return forms(frameAt(url), 'login', SIGN_IN)
 }
 function pausedAt(pause: Pause): void {
-  const paused = Object.fromEntries(PAUSES.map((one) => [one, one === pause])) as Paused
-  store.setSetting('paused', { 'bank.com': paused })
+  store.setSetting('paused', pausedOn({}, 'bank.com', { [pause]: true }))
 }
 function site(url: string, match: Website['match'] = 'domain'): Website {
   return { url, match }
@@ -348,6 +347,17 @@ describe('the mark', () => {
     pausedAt('autofill')
     made()
     await marked(frameAt('https://bank.com/login'), 'login', SIGN_IN)
+    expect(shown()).toBeNull()
+  })
+  test('a site stays off on its subdomain after a login there was never to be saved', async () => {
+    await kept(login({ username: 'alice', password: 'pw' }))
+    pausedAt('autofill')
+    const autofill = made()
+    const frame = frameAt('https://login.bank.com/login')
+    await said('submitted', submitted(frame, { username: 'bob', password: 'other' }))
+    autofill.never(TAB)
+    expect(Object.keys(store.settings.paused)).toEqual(['bank.com', 'login.bank.com'])
+    await marked(frame, 'login', SIGN_IN)
     expect(shown()).toBeNull()
   })
 })

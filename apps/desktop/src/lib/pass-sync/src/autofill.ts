@@ -11,7 +11,7 @@ import type { FillChoice, PassBubble } from './fill-bubble'
 import { passBubbles } from './fill-bubbles.svelte'
 import { cardValues, generatedValues, identityValues, loginValues } from './fill-values'
 import { subtitleOf } from './list'
-import { PAUSES, type Pause, type Paused } from './settings'
+import { type Pause, pausedOn } from './settings'
 import { savingOf } from './saving'
 import { mayEditItem } from './share-rules'
 import { FLOW_WINDOW, flowGoes, isSignInKind, pageOf, type Flow, type Step } from './sign-in-flow'
@@ -77,7 +77,6 @@ async function filled({ frame, form }: Offer, values: Record<string, string>, su
 function titleOf(origin: string): string {
   return (hostOf(origin) ?? origin).replace(/^www\./, '')
 }
-const NOTHING_PAUSED = Object.fromEntries(PAUSES.map((one) => [one, false])) as Paused
 export class Autofill {
   private readonly tabs = new Map<string, TabHeld>()
   private session: AbortSignal | null = null
@@ -161,11 +160,7 @@ export class Autofill {
     const pending = this.saveTaken(tab)
     const host = pending ? hostOf(pending.origin) : null
     if (host === null) return
-    const paused = this.store.settings.paused
-    this.store.setSetting('paused', {
-      ...paused,
-      [host]: { ...(paused[host] ?? NOTHING_PAUSED), save: true },
-    })
+    this.store.setSetting('paused', pausedOn(this.store.settings.paused, host, { save: true }))
   }
   stop(tab: string): void {
     this.ended(tab, this.at(tab).flow)
@@ -242,11 +237,8 @@ export class Autofill {
     return this.store.state === 'loading' ? this.opened() : Promise.resolve()
   }
   private paused(origin: string, pause: Pause): boolean {
-    const all = this.store.settings.paused
-    const host = hostOf(origin)
-    const site = siteOf(origin)
-    const found = (host === null ? undefined : all[host]) ?? (site === null ? undefined : all[site])
-    return found?.[pause] === true
+    const { paused } = this.store.settings
+    return [hostOf(origin), siteOf(origin)].some((one) => one !== null && paused[one]?.[pause] === true)
   }
   private fillsOn(origin: string, kind: FormKind): boolean {
     const settings = this.store.settings

@@ -6,9 +6,9 @@ export const RELOCK_AFTER = [1, 2, 5, 10, 60, 0] as const
 export type RelockAfter = (typeof RELOCK_AFTER)[number]
 export const CLIPBOARD_CLEAR = [15, 60, 120, 0] as const
 export type ClipboardClear = (typeof CLIPBOARD_CLEAR)[number]
-export const PAUSES = ['autofill', 'totp', 'suggest', 'save', 'passkeys', 'autoLogin'] as const
+export const PAUSES = ['autofill', 'totp', 'suggest', 'save', 'autoLogin'] as const
 export type Pause = (typeof PAUSES)[number]
-export type Paused = Record<Pause, boolean>
+type Paused = Record<Pause, boolean>
 export interface PassSettings {
   lock: LockWay
   relockAfter: RelockAfter
@@ -39,6 +39,14 @@ const DEFAULT_SETTINGS: PassSettings = {
   defaultVault: null,
   checkBreaches: false,
   paused: {},
+}
+const allPaused = (on: boolean) => Object.fromEntries(PAUSES.map((one) => [one, on])) as Paused
+export function pausedOn(
+  paused: PassSettings['paused'],
+  site: string,
+  change: Partial<Paused> = allPaused(true),
+): PassSettings['paused'] {
+  return { ...paused, [site]: { ...allPaused(false), ...paused[site], ...change } }
 }
 function pausedSitesIn(value: unknown): Record<string, Paused> {
   const sites = Object.entries(recordIn(value) ?? {}).map(([site, given]) => {

@@ -117,7 +117,6 @@ export const pauseWord = wordOf<Pause>({
   totp: 'Autofill 2FA codes',
   suggest: 'Suggestions',
   save: 'Offer to save logins',
-  passkeys: 'Passkeys',
   autoLogin: 'Sign in automatically',
 })
 export const roleName = wordOf<Role>({
