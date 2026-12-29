@@ -174,10 +174,6 @@ fn private(path: &std::path::Path, mode: u32) {
     let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
 }
 pub(crate) use store::{delete, get, set};
-pub(crate) fn delete_with_copies(app: &AppHandle, account: &str) -> Result<(), String> {
-    delete(app, account)?;
-    secret_copies_forget(app.clone())
-}
 const SHIPPED: &str = "so.orden.Orden";
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) const SERVICE: &str = "orden";
@@ -296,11 +292,10 @@ mod tests {
         };
         assert_eq!(ours.matches("forget_copies(").count(), 1);
         assert!(body(ours, "secret_copies_forget").contains("SECRETS.forget_copies("));
-        assert_eq!(ours.matches("secret_copies_forget(").count(), 2);
-        assert!(body(ours, "delete_with_copies").contains("secret_copies_forget("));
+        assert_eq!(ours.matches("secret_copies_forget(").count(), 1);
         let chatgpt = include_str!("chatgpt.rs");
-        assert!(body(chatgpt, "chatgpt_sign_out").contains("delete_with_copies(&app, "));
-        assert_eq!(chatgpt.matches("delete_with_copies(").count(), 1);
+        assert!(body(chatgpt, "chatgpt_sign_out").contains("secret_copies_forget("));
+        assert_eq!(chatgpt.matches("secret_copies_forget(").count(), 1);
     }
     #[cfg(not(target_os = "macos"))]
     #[test]

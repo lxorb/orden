@@ -258,7 +258,8 @@ pub async fn chatgpt_sign_out(app: AppHandle, name: String) -> Result<(), String
     let state = app.state::<ChatGpt>();
     let mut access = state.access.lock().await;
     let found = login(&app, &name)?;
-    crate::secrets::delete_with_copies(&app, &filed(&name)?)?;
+    crate::secrets::delete(&app, &filed(&name)?)?;
+    crate::secrets::secret_copies_forget(app.clone())?;
     access.remove(&name);
     ended(found);
     earlier_gone(&app, &name)
