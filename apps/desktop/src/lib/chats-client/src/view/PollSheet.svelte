@@ -1,5 +1,6 @@
 <script lang="ts">
   import { FEWEST_ANSWERS, LONGEST_ANSWER, LONGEST_QUESTION, MOST_ANSWERS } from '@orden/chats/limits'
+  import { tick } from 'svelte'
   import { Select, Setting, Sheet, SwitchSetting } from '../../../ui-controls/src/api'
   import { Cross } from '../../../ui-kit/src/api'
   import { pollKeyOf } from '../shapes'
@@ -33,6 +34,12 @@
   function answered(next: string[]) {
     const wanting = next.length < FEWEST_ANSWERS || (next.at(-1)?.trim() && next.length < MOST_ANSWERS)
     write({ answers: wanting ? [...next, ''] : next })
+  }
+  async function remove(index: number, cross: HTMLElement) {
+    const field = cross.parentElement?.querySelector('input')
+    answered(answers.filter((_, at) => at !== index))
+    await tick()
+    if (!cross.isConnected) field?.focus()
   }
   function send() {
     if (!ready) return
@@ -74,7 +81,7 @@
               class="remove orden-glyph"
               title="Remove"
               aria-label="Remove"
-              onclick={() => answered(answers.filter((_, at) => at !== index))}><Cross /></button
+              onclick={(event) => void remove(index, event.currentTarget)}><Cross /></button
             >
           {/if}
         </div>

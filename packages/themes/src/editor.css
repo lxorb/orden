@@ -542,7 +542,6 @@
   border: 1.5px solid var(--muted);
   border-radius: 4px;
   background: transparent;
-  cursor: pointer;
   position: relative;
   transition:
     border-color var(--dur-fast) var(--ease-out),
@@ -559,7 +558,8 @@
 .orden-task-box > .orden-checkbox {
   margin: 0;
 }
-.orden-checkbox:hover {
+.orden-checkbox:enabled:hover {
+  cursor: pointer;
   border-color: var(--accent);
   transform: scale(1.12);
 }

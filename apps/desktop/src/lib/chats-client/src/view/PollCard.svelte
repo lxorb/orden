@@ -85,11 +85,15 @@
 
 <style>
   .poll {
+    --reach: var(--space-3);
     width: min(420px, 100%);
     margin-top: var(--space-1);
     padding: var(--space-4);
     border-radius: var(--radius-md);
     background: var(--surface-2);
+  }
+  :global([data-touch]) .poll {
+    --reach: var(--space-4);
   }
   .question,
   .about {
@@ -108,7 +112,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-2);
-    margin-block: var(--space-3);
+    margin-block: var(--space-3) var(--reach);
     font-size: var(--text-row);
   }
   .answers.has-checks {
@@ -155,6 +159,16 @@
       border-color: var(--line-strong);
     }
   }
+  .answer:has(:enabled):active {
+    background: var(--surface-press);
+  }
+  .answer:has(:enabled):active .fill {
+    opacity: 0.5;
+  }
+  :global(:root:not([data-pointing])) .answer:has(:focus-visible) {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+  }
   .said {
     display: flex;
     align-items: center;
@@ -173,6 +187,7 @@
   }
   .check {
     margin: 0;
+    outline: none;
   }
   .check:disabled {
     opacity: 1;
@@ -197,10 +212,13 @@
     font-size: var(--text-xs);
   }
   .end {
-    margin-block: calc(-1 * var(--space-3)) calc(-1 * var(--space-4));
+    margin-block: calc(-1 * var(--reach)) calc(-1 * var(--space-4));
     margin-inline: auto calc(-1 * var(--space-4));
-    padding: var(--space-3) var(--space-4) var(--space-4);
+    padding: var(--reach) var(--space-4) var(--space-4);
     color: var(--muted-strong);
     font-weight: var(--weight-strong);
+  }
+  :global([data-touch]) .end {
+    min-height: var(--touch-target);
   }
 </style>
