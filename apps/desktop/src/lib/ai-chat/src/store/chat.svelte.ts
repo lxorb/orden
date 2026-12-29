@@ -997,11 +997,13 @@ class Chat implements Panel {
     unawaited(this.changedHead(thread))
   }
   async branch(name?: string, from?: string, id = this.open?.id): Promise<void> {
+    const choice = this.choices
     const thread = await this.held(id)
     const last = from ? thread?.turns.find((one) => one.id === from) : thread?.turns.at(-1)
     if (!thread || !last || (this.answers(thread) && last === thread.turns.at(-1))) return
-    this.adopt(branchThread(thread, last.id, name ?? thread.title), true)
-    this.focus()
+    const opens = choice === this.choices
+    this.adopt(branchThread(thread, last.id, name ?? thread.title), opens)
+    if (opens) this.focus()
   }
   voice(on?: boolean): void {
     void pressLoaded(dictating).then(({ dictation }) => dictation.toggle(on))

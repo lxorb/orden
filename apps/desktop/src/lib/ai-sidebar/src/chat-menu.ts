@@ -39,10 +39,11 @@ function chatMenu(head: ThreadHead): MenuEntry[] {
   ]
 }
 export function showChatMenu(event: MouseEvent, id: string, isHeld = false): void {
-  const head = chat.every.find((one) => one.id === id)
+  const open = chat.head?.id === id ? chat.head : undefined
+  const head = chat.every.find((one) => one.id === id) ?? open
   if (head) menu.show('chat', event, chatMenu(head), isHeld ? { title: head.title || 'Untitled' } : {})
 }
-export const hasChatMenu = (id: string) => (node: HTMLElement) => {
-  const held = longPress(node, (event) => showChatMenu(event, id, true))
-  return together(hear(node, { contextmenu: (event) => showChatMenu(event, id) }), () => held.destroy())
+export const hasChatMenu = (id: () => string) => (node: HTMLElement) => {
+  const held = longPress(node, (event) => showChatMenu(event, id(), true))
+  return together(hear(node, { contextmenu: (event) => showChatMenu(event, id()) }), () => held.destroy())
 }

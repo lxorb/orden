@@ -1,3 +1,4 @@
+import { flushSync } from 'svelte'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ai } from '../../ai-providers/src/api'
 import { menu } from '../../ui-kit/src/api'
@@ -34,6 +35,10 @@ function pressed(node: Element | null | undefined): string[] {
   node?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
   return offered()
 }
+function touched(node: Element | null | undefined, type: 'touchstart' | 'touchend'): boolean {
+  const touches = type === 'touchstart' ? [{ clientX: 4, clientY: 4 }] : []
+  return !!node?.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches }))
+}
 test('a chat has one menu wherever it is listed, by right click, long press and button (lxorb/orden-issues#3347)', async () => {
   for (const listing of [false, true]) {
     const { target, button, close } = shown({ listing })
@@ -41,8 +46,7 @@ test('a chat has one menu wherever it is listed, by right click, long press and 
     expect(pressed(row)).toEqual(all)
     button('More')?.click()
     expect(offered()).toEqual(listing ? all : [])
-    const touches = [{ clientX: 4, clientY: 4 }]
-    row?.dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true }), { touches }))
+    touched(row, 'touchstart')
     await vi.waitFor(() => expect(menu.open).toBe(true))
     expect(offered()).toEqual(all)
     close()
@@ -59,6 +63,26 @@ test('a helper chat has it without the pin of a list it is not in, and so has th
   const { target } = shown(opened(helper))
   expect(pressed(target.querySelector('.title'))).toEqual(without('Pin'))
   expect(pressed(target.querySelector('.up'))).toEqual(all)
+})
+test('a chat held down gets its menu though its lists and the answer are drawn anew meanwhile, and does not open as the finger lifts', async () => {
+  const { target } = shown(opened(helper))
+  const row = target.querySelector('.up')
+  const redraw = () => {
+    panel.every = panel.every.map((one) => ({ ...(one as object) }))
+    panel.head = { ...panel.head }
+    flushSync()
+  }
+  touched(row, 'touchstart')
+  await vi.waitFor(() => {
+    redraw()
+    expect(menu.open).toBe(true)
+  })
+  redraw()
+  expect(touched(row, 'touchend')).toBe(false)
+})
+test('an open chat of no space, so in no list, has its menu in its title', () => {
+  const { target } = shown({ heads: [], every: [], ...opened(heron) })
+  expect(pressed(target.querySelector('.title'))).toEqual(without('Pin'))
 })
 test('says what a chat is, and offers no branch from an answer not yet written', () => {
   const kept = { ...heron, pinned: 1, archived: true }

@@ -48,7 +48,7 @@
     draggable="true"
     ondragstart={(event) => chatDrag.carry(event.dataTransfer, { id: head.id, title: head.title })}
     onclick={() => void chat.openThread(head.id)}
-    {@attach hasChatMenu(head.id)}
+    {@attach hasChatMenu(() => head.id)}
   >
     <span class="main">
       <span class="logo" aria-hidden="true"

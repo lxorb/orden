@@ -185,7 +185,7 @@
           {#if head?.kept && !listing && session === null}
             <button
               class="orden-glyph is-worded title"
-              {@attach hasChatMenu(head.id)}
+              {@attach hasChatMenu(() => head.id)}
               onclick={(event) => showChatMenu(event, head.id)}
               aria-haspopup="menu"
             >

@@ -225,7 +225,7 @@
       {#if parent}
         <button
           class="orden-row is-short up"
-          {@attach hasChatMenu(parent.id)}
+          {@attach hasChatMenu(() => parent.id)}
           onclick={() => void chat.openThread(parent.id)}
         >
           <span class="orden-row-label">↰ {parent.title || 'Untitled'}</span>

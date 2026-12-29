@@ -1579,6 +1579,11 @@ test('a chat acted on from a list is the one meant, whatever is open and still a
   await chat.branch(undefined, undefined, herons.id)
   expect(chat.thread).toMatchObject({ title: 'Herons', space: 'home', turns: [{ id: 'g1' }] })
   expect(chat.thread?.id).not.toBe(herons.id)
+  const branching = chat.branch(undefined, undefined, herons.id)
+  await chat.openThread(id)
+  await branching
+  expect(chat.thread?.id).toBe(id)
+  expect(chat.heads.filter((one) => one.title === 'Herons')).toHaveLength(3)
   place.noteFrom.mockResolvedValueOnce(null)
   await chat.exportThread(herons.id)
   expect(chat.thread?.id).toBe(herons.id)
