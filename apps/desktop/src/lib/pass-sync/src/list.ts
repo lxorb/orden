@@ -1,5 +1,6 @@
 import { sought } from '@orden/markdown/words'
 import { nameOf } from '@orden/pass/fields'
+import type { Flag } from '@orden/pass/monitor'
 import type { Content, Folder, Item, Vault } from '@orden/pass/types'
 import { hostOf } from '@orden/pass/urls'
 
@@ -9,6 +10,11 @@ export type Scope =
   | { kind: 'trash' }
   | { kind: 'shared-with-me' }
   | { kind: 'shared-by-me' }
+export interface Flagged {
+  kind: 'flagged'
+  flag: Flag
+  ids: readonly string[]
+}
 export const TYPE_FILTERS = ['all', 'login', 'card', 'note', 'identity', 'other'] as const
 export type TypeFilter = (typeof TYPE_FILTERS)[number]
 export const SORTS = ['recent', 'title', 'newest', 'oldest'] as const
@@ -28,7 +34,7 @@ export function subtreeOf(folders: readonly Folder[], root: string): Set<string>
   }
   return inside
 }
-function inScope(scope: Scope, vaults: readonly Vault[]): (item: Item) => boolean {
+function inScope(scope: Scope | Flagged, vaults: readonly Vault[]): (item: Item) => boolean {
   const byId = new Map(vaults.map((vault) => [vault.id, vault]))
   const live = (item: Item) => item.trashed === null
   switch (scope.kind) {
@@ -36,6 +42,8 @@ function inScope(scope: Scope, vaults: readonly Vault[]): (item: Item) => boolea
       return live
     case 'trash':
       return (item) => item.trashed !== null
+    case 'flagged':
+      return (item) => live(item) && scope.ids.includes(item.id)
     case 'vault': {
       const folders = byId.get(scope.vault)?.folders ?? []
       const inside = scope.folder === null ? null : subtreeOf(folders, scope.folder)
@@ -106,7 +114,7 @@ const ORDERS: Record<Sort, (a: Item, b: Item) => number> = {
 export function listed(
   items: readonly Item[],
   vaults: readonly Vault[],
-  scope: Scope,
+  scope: Scope | Flagged,
   filter: TypeFilter,
   sort: Sort,
   query: string,
@@ -114,8 +122,8 @@ export function listed(
   const within = items.filter(inScope(scope, vaults)).filter(matchesQuery(query))
   const of = (one: TypeFilter) => (one === 'all' ? within : within.filter((item) => filterOf(item) === one))
   const counts = Object.fromEntries(TYPE_FILTERS.map((one) => [one, of(one).length])) as Listed['counts']
-  const rows = of(filter).sort(ORDERS[sort])
-  const pinned = scope.kind === 'trash' ? [] : rows.filter((item) => item.pinned)
+  const rows = of(scope.kind === 'flagged' ? 'all' : filter).sort(ORDERS[sort])
+  const pinned = scope.kind === 'trash' || scope.kind === 'flagged' ? [] : rows.filter((item) => item.pinned)
   return { pinned, rows, counts }
 }
 export function subtitleOf(item: Item): string {

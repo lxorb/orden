@@ -7,7 +7,7 @@ import { ITEM_TOO_LONG, type LinkRow, type MemberState, TOO_MANY_ITEMS, TOO_MANY
 import { NOT_YOUR_ROLE } from './sync'
 import type { FieldRole } from './channel'
 import type { LinkLife } from './link-make'
-import type { Scope, Sort, TypeFilter } from './list'
+import type { Flagged, Scope, Sort, TypeFilter } from './list'
 import type { ClipboardClear, Pause, RelockAfter } from './settings'
 import type { PassSyncState } from './syncing.svelte'
 
@@ -60,7 +60,7 @@ export const sortName = wordOf<Sort>({
   newest: 'Newest',
   oldest: 'Oldest',
 })
-export function scopeName(scope: Scope, vaults: readonly Vault[]): string {
+export function scopeName(scope: Scope | Flagged, vaults: readonly Vault[]): string {
   switch (scope.kind) {
     case 'all':
       return 'All items'
@@ -70,6 +70,8 @@ export function scopeName(scope: Scope, vaults: readonly Vault[]): string {
       return 'Shared with me'
     case 'shared-by-me':
       return 'Shared by me'
+    case 'flagged':
+      return flagName(scope.flag)
     case 'vault': {
       const vault = vaults.find((one) => one.id === scope.vault)
       const folder = vault?.folders.find((one) => one.id === scope.folder)

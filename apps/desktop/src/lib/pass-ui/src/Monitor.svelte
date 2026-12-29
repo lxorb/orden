@@ -76,26 +76,19 @@
       breaches = { ...next }
     }
   }
+  const settled = $derived(pass.settings.checkBreaches && !checking && !wrong)
+  const breachLine = $derived.by(() => {
+    if (!pass.settings.checkBreaches) return 'Check your passwords against known data breaches.'
+    return checking ? 'Checking…' : wrong || 'Found in a data breach. Change them now.'
+  })
   const cards = $derived<[Flag, IconNode, string[], string][]>([
+    ['compromised', ShieldOff, found.compromised, breachLine],
     ['weak', ShieldAlert, found.weak, 'Easy to guess. Change them to generated ones.'],
     ['reused', Repeat, [...found.reused.keys()], 'Used for more than one login.'],
     ['inactive2fa', Smartphone, found.inactive2fa, 'These sites offer two-factor authentication.'],
     ['excluded', EyeOff, found.excluded, 'Left out of Monitor.'],
   ])
-  function opened(flag: Flag, ids: string[]) {
-    if (!ids.length) return
-    ui.flagged = ids
-    ui.flag = flag
-  }
 </script>
-
-{#snippet counted(count: number)}
-  {#if count}
-    <span class="count">{count}</span>
-  {:else}
-    <span class="clear"><Glyph icon={CircleCheck} /></span>
-  {/if}
-{/snippet}
 
 <section class="monitor" aria-label="Monitor" data-scrolls>
   <header class="head">
@@ -103,39 +96,6 @@
   </header>
 
   <div class="cards">
-    <div class="pass-stack is-first" class:is-bad={found.compromised.length > 0}>
-      <button
-        class="orden-row press"
-        type="button"
-        disabled={!found.compromised.length}
-        onclick={() => opened('compromised', found.compromised)}
-      >
-        <span class="mark"><Glyph icon={ShieldOff} /></span>
-        <span class="words">
-          <span class="name">{flagName('compromised')}</span>
-          <span class="line">
-            {#if !pass.settings.checkBreaches}
-              Check your passwords against known data breaches.
-            {:else if checking}
-              Checking…
-            {:else if wrong}
-              {wrong}
-            {:else}
-              Found in a data breach. Change them now.
-            {/if}
-          </span>
-        </span>
-        {#if pass.settings.checkBreaches && !checking && !wrong}
-          {@render counted(found.compromised.length)}
-        {/if}
-      </button>
-      {#if !pass.settings.checkBreaches}
-        <button class="orden-button check" type="button" onclick={turnOn}>Check</button>
-      {:else if wrong}
-        <button class="orden-chip check" type="button" onclick={() => void check()}> Try again </button>
-      {/if}
-    </div>
-
     {#each cards as [flag, icon, ids, line] (flag)}
       <div class="pass-stack" class:is-bad={ids.length > 0 && flag !== 'excluded'}>
         <button
@@ -143,16 +103,25 @@
           type="button"
           data-flag={flag}
           disabled={!ids.length}
-          onclick={() => opened(flag, ids)}
+          onclick={() => (ui.flagged = { kind: 'flagged', flag, ids })}
         >
           <span class="mark"><Glyph {icon} /></span>
           <span class="words">
             <span class="name">{flagName(flag)}</span>
             <span class="line">{line}</span>
           </span>
-          {@render counted(ids.length)}
-          {#if ids.length}<Glyph icon={ChevronRight} class="chevron" />{/if}
+          {#if ids.length}
+            <span class="count">{ids.length}</span>
+            <Glyph icon={ChevronRight} class="chevron" />
+          {:else if flag !== 'compromised' || settled}
+            <span class="clear"><Glyph icon={CircleCheck} /></span>
+          {/if}
         </button>
+        {#if flag === 'compromised' && !pass.settings.checkBreaches}
+          <button class="orden-button check" type="button" onclick={turnOn}>Check</button>
+        {:else if flag === 'compromised' && wrong}
+          <button class="orden-chip check" type="button" onclick={() => void check()}> Try again </button>
+        {/if}
       </div>
     {/each}
   </div>
@@ -242,7 +211,7 @@
     background: color-mix(in srgb, var(--callout-warning) 20%, transparent);
     color: var(--callout-warning);
   }
-  .is-first.is-bad .mark {
+  .is-bad [data-flag='compromised'] .mark {
     background: color-mix(in srgb, var(--danger) 18%, transparent);
     color: var(--danger);
   }
