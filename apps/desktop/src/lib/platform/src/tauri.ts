@@ -32,12 +32,14 @@ export const internal: {
   file: ((path: string) => string | null) | null
 } = { routed: null, file: null }
 const SPACE_COMMANDS = new Set(['list_spaces', 'create_space', 'rename_space'])
+export const HALF_SPACE = /[\\/]\.orden[\\/](\.[^\\/]+\.orden\.tmp)[\\/]\1$/
 export function invoke(command: 'scan_links', args: { root: string }): Promise<SpaceLinks>
 export function invoke<K extends Command>(command: K, ...sent: Sent<K>): Promise<Gives<K>>
 export async function invoke<K extends Command>(command: K | 'scan_links', ...sent: Sent<K>): Promise<unknown> {
   const args = sent[0] as Record<string, unknown> | undefined
   if (!isNative) return needPort('backend.web').invoke(command, args)
-  if (command === 'scan_links' || internal.routed?.(command, args) || (isDesktop && SPACE_COMMANDS.has(command))) {
+  const ofSpaces = isDesktop && (SPACE_COMMANDS.has(command) || HALF_SPACE.test(String(args?.path)))
+  if (command === 'scan_links' || ofSpaces || internal.routed?.(command, args)) {
     return needPort('backend.internal').invoke(command, args)
   }
   const call = ++calls

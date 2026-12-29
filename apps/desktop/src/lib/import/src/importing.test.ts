@@ -4,6 +4,7 @@ import { folderNameFor } from './folder-name'
 
 interface Bring {
   name: string | ((format: string) => string)
+  rows?: string
   read: () => Promise<{ sources?: { path: string }[] }>
 }
 const started = vi.hoisted((): Bring[] => [])
@@ -73,6 +74,17 @@ describe('a folder picked whole', () => {
     expect(typeof bring?.name === 'function' && bring.name('markdown')).toBe('Vault')
     const read = await bring?.read()
     expect(read?.sources?.map((one) => one.path)).toEqual(['Home.md', 'Sub/Leaf.md'])
+  })
+  test('that is a table is asked for as a table or a note for each row, and either comes in at once', async () => {
+    for (const rows of ['table', 'notes'] as const) {
+      started.length = 0
+      importing.open = true
+      await importing.take([inFolder('Books/Books.csv', 'Name\nDune\n')])
+      expect([importing.open, importing.asks, started]).toEqual([true, 'table', []])
+      importing.bring(rows)
+      await vi.waitFor(() => expect(started.map((one) => one.rows)).toEqual([rows]))
+      expect([importing.open, importing.asks]).toEqual([false, null])
+    }
   })
   test('that finishes reading after the sheet was closed brings nothing', async () => {
     started.length = 0

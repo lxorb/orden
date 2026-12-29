@@ -32,11 +32,14 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 vi.mock('./apply', () => ({
   UNWRITABLE: 'unwritable',
-  writeable: () => (path: string) => path,
-  arrived: () => Promise.resolve(),
-  written: (files: Planned[], root: string) => {
-    written.push({ root, files })
-    return Promise.resolve(files)
+  importSpace: async (placed: (named: (path: string) => string) => Planned[], wanted: string) => {
+    const { workspace } = await import('../../workspace/src/api')
+    const space = await workspace.addSpace(wanted)
+    if (!space) throw new Error('unwritable')
+    const named = (path: string) => path
+    const files = placed(named)
+    written.push({ root: space.root, files })
+    return { space, landed: files, named }
   },
 }))
 vi.mock('../../workspace/src/api', () => {

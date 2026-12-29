@@ -39,7 +39,6 @@ EVERNOTE = f"""<?xml version="1.0" encoding="UTF-8"?>
 </note></en-export>"""
 BOOKS = 'Name,Status,Pages\nDune,Read,412\nUbik,Reading,224\n'
 DUE = "📅 2026-10-06"
-DEADLINE = "[deadline:: 2026-10-06]"
 SHIP = f"The plan.\n\n- [ ] Ship it {DUE}\n- [ ] Water the plants 🔁 every day {DUE}\n"
 PICTURES = {
     "![[.dots/dot.png]]": (".dots/dot.png", 51),
@@ -66,11 +65,13 @@ def folder(name: str, held: dict[str, Any]) -> Path:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_bytes(body if isinstance(body, bytes) else body.encode())
     return root
-def bring(page: Any, path: Path) -> None:
+def bring(page: Any, path: Path, form: str | None = None) -> None:
     page.evaluate("() => window.ordenApp.importing.show()")
     with page.expect_file_chooser() as chooser:
         page.locator("button.drop").click()
     chooser.value.set_files(str(path))
+    if form:
+        page.get_by_role("button", name=form, exact=True).click()
     open_imported(page)
 def bring_vault(page: Any, root: Path) -> None:
     page.evaluate("() => window.ordenApp.settings.show('import')")
@@ -119,11 +120,16 @@ def exports(page) -> None:
     books = FIXTURES / "Books.csv"
     books.write_text(BOOKS, encoding="utf-8")
     for name in ("Books", "Books 2"):
-        bring(page, books)
+        bring(page, books, "As a table")
         opened = f"window.ordenApp.workspace.active?.path?.endsWith('/{name}/Books.md') && !!document.activeElement?.closest('.cm-content')"
         DRIVE.wait_for(page, opened, f"the table open in a folder {name} of its own")
     DRIVE.check("| Dune | Read | 412 |" in page.evaluate(TEXT), "a table lost its rows")
-    for left in (1, 0):
+    bring(page, books, "One note per row")
+    reads(page, "Dune")
+    DRIVE.check("status: Read\npages: '412'" in page.evaluate(TEXT), "a row's note does not hold its columns")
+    rows = {"Books 3/Books/Dune.md", "Books 3/Books/Ubik.md", "Books 3/Books.base"}
+    DRIVE.check(rows <= set(files(page)), "a table brought in a note per row did not make one for each")
+    for left in (2, 1, 0):
         page.locator("aside .row[data-path]").first.focus()
         page.keyboard.press("Control+z")
         DRIVE.waited(page, f"window.ordenApp.workspace.files.length === {len(before) + left}", "the import undone")
@@ -131,17 +137,23 @@ def exports(page) -> None:
 @DRIVE.part(viewport={"width": 1180, "height": 1400})
 def vault(page) -> None:
     DRIVE.choosers(page)
-    before = set(files(page))
-    bring_vault(page, folder("Brain",{**VAULT, **SETTINGS, **dict.fromkeys(HOUSEKEEPING, "{}")}))
+    bring_vault(page, folder("Brain", {**VAULT, **SETTINGS, **dict.fromkeys(HOUSEKEEPING, "{}")}))
+    DRIVE.check(page.evaluate("() => window.ordenApp.workspace.activeSpace.name") == "Brain", "the vault is no space of its own")
     page.evaluate("async () => { const ws = window.ordenApp.workspace; Object.defineProperty(ws, 'treeOptions', { value: { showHidden: true, every: true, papers: true } }); await ws.loadTree() }")
-    came = {unicodedata.normalize("NFC", one) for one in files(page) if one not in before}
-    want = {"Brain/" + unicodedata.normalize("NFC", one).replace(".dots", "_dots") for one in VAULT}
+    came = {unicodedata.normalize("NFC", one) for one in files(page)} - {".vault.json"}
+    want = {unicodedata.normalize("NFC", one).replace(".dots", "_dots") for one in VAULT}
     DRIVE.check(came == want, f"the vault left out {want - came} and brought {came - want}")
     for when in ("", " after a restart"):
         reads(page, "Home", "See")
         pictured(page, *(width for _path, width in PICTURES.values()))
         reads(page, "Plan", "Ship it")
         DRIVE.waited(page, f"{DEADLINES} >= 2", f"the vault's due dates as deadlines{when}")
+        DRIVE.check(page.evaluate(TEXT) == SHIP, "the import changed the words of a note")
+        page.keyboard.press("Control+O")
+        page.locator(".palette input").fill(">template")
+        page.locator(".palette [role=option]", has_text="template").first.click()
+        page.locator("[role=option], [role=menuitem]").filter(has_text="Meeting").first.wait_for()
+        page.keyboard.press("Escape")
         if not when:
             page.reload(wait_until="domcontentloaded")
             DRIVE.ready(page)
@@ -153,7 +165,7 @@ def synced(browser) -> None:
     DRIVE.choosers(desk)
     bring_vault(desk, folder("Shared brain", {"Plan.md": SHIP, "Extras/Templates/Meeting.md": "x\n", **SETTINGS}))
     def words() -> str:
-        rows = WORKER.query("select id from notes where path = 'Shared brain/Plan.md' and deleted = 0")
+        rows = WORKER.query("select id from notes where path = 'Plan.md' and deleted = 0")
         return WORKER.request(f"/v1/notes/{rows[0]['id']}", token)["content"] if rows else ""
     def until(look: Any, what: str) -> None:
         end = time.monotonic() + 60
@@ -161,11 +173,10 @@ def synced(browser) -> None:
             if time.monotonic() > end:
                 raise SystemExit(f"gave up waiting for {what}")
             desk.wait_for_timeout(500)
-    until(lambda: DEADLINE in words(), "the note on the account")
-    came = words()
-    name = desk.evaluate("() => window.ordenApp.workspace.activeSpace.name")
+    until(lambda: DUE in words(), "the note on the account")
+    until(lambda: WORKER.query("select vault from spaces where name = 'Shared brain'")[0]["vault"], "the account to know the vault")
     other = WORKER.page(browser, token, **kit.DESK)
-    here = f"window.ordenApp.workspace.spaces.find((one) => one.name === {json.dumps(name)})"
+    here = "window.ordenApp.workspace.spaces.find((one) => one.name === 'Shared brain')"
     DRIVE.wait_for(other, here, "the space on another device", 60)
     other.evaluate(f"() => window.ordenApp.workspace.showSpace({here}.id)")
     reads(other, "Plan", "Ship it")
@@ -174,5 +185,5 @@ def synced(browser) -> None:
     boxes.nth(1).click()
     boxes.nth(0).click()
     until(lambda: words().count("- [x]") == 2, "both ticks on the account")
-    DRIVE.check(words() == came.replace("[ ]", "[x]"), f"ticking on another device rewrote the dates: {words()!r}")
+    DRIVE.check(words() == SHIP.replace("[ ]", "[x]"), f"ticking on another device rewrote the dates: {words()!r}")
 raise SystemExit(DRIVE.play("what other apps wrote comes in whole, and goes again with one undo"))

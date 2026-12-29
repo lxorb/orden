@@ -3,11 +3,11 @@ import { vi } from 'vitest'
 import { webInvoke } from '../../web-backend/src/api'
 import { saved } from '../../../../test/look'
 
-type Command = (command: string, args: Record<string, unknown>) => Promise<unknown>
+type Command = (command: string, args?: Record<string, unknown>) => Promise<unknown>
 export const disk = {
   before: (_command: string, _args: Record<string, unknown>): unknown => undefined,
   there: (path: string) => webInvoke<boolean>('path_exists', { path }),
-  invoke: (async (command, args) => (await disk.before(command, args)) ?? webInvoke(command, args)) as Command,
+  invoke: (async (command, args = {}) => (await disk.before(command, args)) ?? webInvoke(command, args)) as Command,
 }
 export const put = (path: string, text: string) => saved(webInvoke, path, text)
 export const words = (path: string) => webInvoke<string>('read_note', { path })
@@ -54,17 +54,29 @@ export const desk = {
     desk.activeSpaceId = name
     return `/${name}`
   },
+  addSpace: async (name: string, from: string) => {
+    const wanted = await desk.freeNameOnDisk('', name)
+    const made = await disk.invoke('rename_space', { from, name: wanted }).catch(() => null)
+    if (!made) return
+    const space = { id: wanted, name: wanted, root: (made as { path: string }).path }
+    desk.spaces.push(space)
+    await desk.showSpace(space.id)
+    return space
+  },
+  sets: { carry: () => void desk.tabIn.push(desk.activeSpaceId) },
+  tabIn: [] as (string | null)[],
+  panes: { focusedId: 'pane' },
+  activate: () => undefined,
   showSpace: async (id: string) => {
     desk.activeSpaceId = id
     await desk.loadTree()
   },
-  openUnsaved: (kind: string, doc: string, name: string) => ({
-    id: `tab-${kind}`,
-    kind,
-    doc,
-    name,
-    note: { replace: () => undefined },
-  }),
+  tabs: [] as { id: string }[],
+  openUnsaved: (kind: string, doc: string, name: string) => {
+    const tab = { id: `tab-${kind}`, kind, doc, name, note: { replace: () => undefined } }
+    desk.tabs = [tab]
+    return tab
+  },
   close: (id: string) => void desk.closed.push(id),
   openEntry: async (path: string) => void desk.opened.push(path),
   showPanel: () => undefined,

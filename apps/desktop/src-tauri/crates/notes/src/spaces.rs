@@ -95,7 +95,7 @@ pub async fn rename_space(app: AppHandle, from: String, name: String) -> Result<
         .await
 }
 pub(crate) fn renamed(base: &Path, from: &str, wanted: &str) -> Result<Space, String> {
-    let source = judged_space(base, from)?;
+    let source = judged_space(base, from).or_else(|_| paths::judged_half_space(base, from))?;
     let target = source.with_file_name(wanted);
     if !source.is_dir() {
         return Err(format!("{from} is not a space"));
@@ -133,7 +133,7 @@ pub(crate) fn folder_name(input: &str) -> Option<String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{folder_name, kept_in};
+    use super::{folder_name, kept_in, renamed};
     use crate::notes::looked;
     use crate::tree::{tree_at, TreeOptions};
     use orden_base::paths::put;
@@ -174,6 +174,35 @@ mod tests {
         );
         assert_eq!(plans["folder"]["children"][0]["name"], "Plans");
         assert!(told(Err("in use".into())).is_err());
+    }
+
+    #[test]
+    fn only_a_real_half_copy_directly_beside_the_spaces_becomes_one() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let base = dir.path();
+        for at in ["Work/.a.orden.tmp", ".orden/.a.orden.tmp", ".trash", ".a", "Out"] {
+            fs::create_dir_all(base.join(at)).expect("made");
+        }
+        put(base.join(".file.orden.tmp"), "x").expect("written");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(base.join("Out"), base.join(".link.orden.tmp")).expect("a link");
+        let goes = |from: &str| renamed(base, &base.join(from).to_string_lossy(), "Vault").is_ok();
+        for from in [
+            "Work/.a.orden.tmp",
+            ".orden/.a.orden.tmp",
+            ".orden",
+            ".trash",
+            ".a",
+            ".file.orden.tmp",
+            ".link.orden.tmp",
+            "Work/../../.a.orden.tmp",
+        ] {
+            assert!(!goes(from), "{from}");
+        }
+        fs::create_dir_all(base.join(".a.orden.tmp/In")).expect("made");
+        put(base.join(".a.orden.tmp/In/a.md"), "one").expect("written");
+        assert!(goes(".a.orden.tmp"));
+        assert_eq!(fs::read_to_string(base.join("Vault/In/a.md")).expect("read"), "one");
     }
 
     #[test]

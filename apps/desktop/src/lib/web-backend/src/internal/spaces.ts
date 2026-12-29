@@ -147,6 +147,16 @@ export async function makeKept(name: string): Promise<Space> {
   await crate('create_folder', { path: folder })
   return { name: chosen, path: await mountKept(folder, chosen) }
 }
+export async function makeHalf(root: string): Promise<void> {
+  await crate('create_folder', { path: folderOf(root) })
+  await mountKept(folderOf(root), nameOf(root))
+}
+export async function dropHalf(root: string): Promise<void> {
+  await rootAt(root)?.folder.retire()
+  letGo.get(root)?.()
+  letGo.delete(root)
+  await crate('delete_folder', { path: folderOf(root) })
+}
 export async function mountKept(folder: string, name: string, from?: string): Promise<string> {
   const root = joinPath(folder, name)
   await keepOwn(crate, root, '')

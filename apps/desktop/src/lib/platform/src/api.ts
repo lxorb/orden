@@ -75,6 +75,7 @@ export {
   windowNumber,
   isThisWindow,
   internal,
+  HALF_SPACE,
   isDesktop,
   isMobile,
   isNative,

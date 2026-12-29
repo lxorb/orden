@@ -7,8 +7,10 @@ import {
   holdWhenFree,
   insideOnly,
   invoke,
+  isDesktop,
   isMarkdownPath,
   joinPath,
+  KEPT_HOME,
   landedAt,
   log,
   nameOf,
@@ -20,7 +22,7 @@ import {
 } from '../../platform/src/api'
 import { broughtLinks, pathsAs } from '../../link-index/src/late'
 import { canWriteAt } from '../../sharing/src/api'
-import { workspace } from '../../workspace/src/api'
+import { type Space, workspace } from '../../workspace/src/api'
 import { nameKey } from './names'
 import type { Planned, Trouble } from './plan'
 import { baseFollowed, basesFollowed, canvasFollowed, isBase, isCanvas } from './rewrite'
@@ -42,11 +44,7 @@ export async function importFolder(
   told: Telling,
 ): Promise<string | null> {
   if (!canWriteAt(root)) throw new Error(UNWRITABLE)
-  const freed = await holdWhenFree('orden:import')
-  const stage = joinPath(root, STAGE)
-  const cleared = () => invoke('delete_folder', { path: stage })
-  try {
-    await cleared()
+  return staged(joinPath(root, STAGE), async (stage) => {
     const named = writeable(root)
     const name = await workspace.freeNameOnDisk(root, named(wanted))
     const placed = placedIn(files, name, await filesIn(root), named)
@@ -60,10 +58,7 @@ export async function importFolder(
       if (file.kind === 'file' && file.pages) await workspace.pageNoteForPdf(joinPath(path, file.path))
     await arrived([path], 'folder')
     return path
-  } finally {
-    await cleared().catch(quietly)
-    freed?.()
-  }
+  })
 }
 export async function arrived(paths: string[], kind: 'file' | 'folder'): Promise<void> {
   for (const path of paths) await workspace.fileCame(path, kind, null)
@@ -71,7 +66,38 @@ export async function arrived(paths: string[], kind: 'file' | 'folder'): Promise
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge({ paths })
 }
-export async function written(files: readonly Planned[], home: string, told: Telling): Promise<Planned[]> {
+export async function importSpace(
+  placed: (named: Named) => readonly Planned[],
+  wanted: string,
+  told: Telling,
+  mark: readonly Planned[] = [],
+): Promise<{ space: Space; landed: Planned[]; named: Named } | null> {
+  return staged(await spaceStage(), async (stage) => {
+    const named = writeable(stage)
+    const files = placed(named)
+    await invoke('create_folder', { path: stage })
+    await written(mark, stage, { onFailed: told.onFailed })
+    const landed = await written(files, stage, told)
+    if (told.stopped?.()) return null
+    const space = files.length && !landed.length ? undefined : await workspace.addSpace(wanted, stage)
+    if (!space) throw new Error(UNWRITABLE)
+    return { space, landed, named }
+  })
+}
+const spaceStage = async () =>
+  joinPath((await invoke('spaces_root')).replace(/^\/$/, ''), isDesktop ? `${KEPT_HOME}/${STAGE}/${STAGE}` : STAGE)
+async function staged<T>(stage: string, make: (stage: string) => Promise<T>): Promise<T> {
+  const freed = await holdWhenFree('orden:import')
+  const cleared = (path: string) => invoke('delete_folder', { path })
+  try {
+    for (const path of new Set([await spaceStage(), stage])) await cleared(path)
+    return await make(stage)
+  } finally {
+    await cleared(stage).catch(quietly)
+    freed?.()
+  }
+}
+async function written(files: readonly Planned[], home: string, told: Telling): Promise<Planned[]> {
   const going = judged(files, home)
   const landed: Planned[] = []
   for (const file of going) {
@@ -124,7 +150,7 @@ async function filesIn(root: string): Promise<string[]> {
   if (tree) walk(tree)
   return files
 }
-type Named = (path: string) => string
+export type Named = (path: string) => string
 export const writeable = (root: string): Named =>
   filesOnDisk(root) ? (path) => path.split('/').map(nameOnDisk).join('/') : (path) => path
 function placesOf(files: readonly { path: string }[], named: Named): string[] {
@@ -147,7 +173,7 @@ function placesOf(files: readonly { path: string }[], named: Named): string[] {
 export function placedIn(files: readonly Planned[], folder: string, there: readonly string[], named: Named): Planned[] {
   const places = placesOf(files, named)
   const moved = new Map(files.map(({ path }, at) => [path, places[at] ?? path]))
-  const whole = (path: string) => `${folder}/${path}`
+  const whole = (path: string) => (folder ? `${folder}/${path}` : path)
   const landed = new Map([...moved].map(([was, now]) => [was, whole(now)]))
   const stepped = (path: string) => moved.get(path) ?? named(path)
   const renamed = (path: string) => stepped(path) !== path

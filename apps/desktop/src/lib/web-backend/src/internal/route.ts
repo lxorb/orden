@@ -1,6 +1,7 @@
 import type { Entry, Took } from '@orden/contracts'
 import { freePath } from '@orden/markdown/paths'
 import {
+  HALF_SPACE,
   folderOf,
   joinPath,
   log,
@@ -96,6 +97,10 @@ export async function internalInvoke<T>(command: string, args: Record<string, un
   const spaces = () => import('./spaces')
   if (command === 'list_spaces') return (await spaces()).listedWith(await crate(command)) as T
   if (command === 'create_space') return (await spaces()).makeKept(String(args.name)) as T
+  if (HALF_SPACE.test(String(args.path))) {
+    if (command === 'create_folder') return (await spaces()).makeHalf(String(args.path)) as T
+    if (command === 'delete_folder') return (await spaces()).dropHalf(String(args.path)) as T
+  }
   const own = [args.from, args.path].find((path): path is string => typeof path === 'string' && rootAt(path) !== null)
   if (own !== undefined) {
     if (command === 'rename_space') return (await spaces()).renameKept(own, String(args.name)) as T
