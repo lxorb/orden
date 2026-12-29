@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flagsOf, report, type Flag } from '@orden/pass/monitor'
+  import { flagsOf, type Flag } from '@orden/pass/monitor'
   import type { Item } from '@orden/pass/types'
   import { hostOf } from '@orden/pass/urls'
   import { wifiUri } from '@orden/pass/wifi'
@@ -52,9 +52,8 @@
   const editable = $derived(mayEdit(vault))
   const trashed = $derived(item.trashed !== null)
   const groups = $derived(groupsOf(content))
-  const monitored = $derived(report(pass.items, ui.compromised))
-  const flags = $derived(flagsOf(item, monitored))
-  const reusedWith = $derived(monitored.reused.get(item.id)?.length ?? 0)
+  const flags = $derived(flagsOf(item, ui.report))
+  const reusedWith = $derived(ui.report.reused.get(item.id)?.length ?? 0)
   const note = $derived(content.note.trim() === '' ? '' : noteHtml(content.note))
   let showingQr = $state(false)
   const wifiCode = $derived(

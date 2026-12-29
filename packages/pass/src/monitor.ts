@@ -58,14 +58,17 @@ function reusedOf(logins: readonly LoginItem[]): Map<string, string[]> {
   }
   return reused
 }
+const judged = new WeakMap<Login, boolean>()
+function isWeak(login: Login): boolean {
+  const weak = judged.get(login) ?? (login.password !== '' && strengthOf(login.password).strength !== 'strong')
+  judged.set(login, weak)
+  return weak
+}
 export function report(items: readonly Item[], compromised: ReadonlySet<string> = new Set()): Report {
   const active = activeLogins(items)
   const watched = active.filter((item) => item.monitored)
   return {
-    weak: watched
-      .filter((item) => item.content.password !== '')
-      .filter((item) => strengthOf(item.content.password).strength !== 'strong')
-      .map((item) => item.id),
+    weak: watched.filter((item) => isWeak(item.content)).map((item) => item.id),
     reused: reusedOf(watched),
     inactive2fa: watched
       .filter((item) => !hasTwoFactor(item.content) && offersTwoFactorFor(item.content))

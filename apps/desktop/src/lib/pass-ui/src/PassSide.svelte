@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { report } from '@orden/pass/monitor'
   import type { IconNode } from 'lucide'
   import type { Snippet } from 'svelte'
   import ChevronDown from 'lucide/dist/esm/icons/chevron-down.mjs'
@@ -39,10 +38,8 @@
   const shared = $derived(
     account.user !== null || invited > 0 || pass.vaults.some((one) => one.shared || one.role !== 'owner'),
   )
-  const issues = $derived.by(() => {
-    const found = report(pass.items, ui.compromised)
-    return found.weak.length + found.reused.size + found.inactive2fa.length + found.compromised.length
-  })
+  const found = $derived(ui.report)
+  const issues = $derived(found.weak.length + found.reused.size + found.inactive2fa.length + found.compromised.length)
   function countIn(vault: string, folder: string | null = null): number {
     return live.filter((one) => one.vault === vault && (folder === null || one.folder === folder)).length
   }

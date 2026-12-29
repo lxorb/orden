@@ -1,4 +1,4 @@
-import type { Flag } from '@orden/pass/monitor'
+import { type Flag, report } from '@orden/pass/monitor'
 import type { Content, Item } from '@orden/pass/types'
 import { reloading } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
@@ -56,6 +56,7 @@ export class PassUi {
   flagged = $state.raw<string[]>([])
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole after each check, never changed in place
   compromised = $state.raw<ReadonlySet<string>>(new Set())
+  readonly report = $derived(report(pass.items, this.compromised))
   searchField: HTMLInputElement | null = null
   asTyped: () => Editing | null = () => this.editing
   sealing: Sealer | null = null
