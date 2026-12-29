@@ -1,18 +1,21 @@
-// libsystemcodec.so.<n>: needs libavcodec.so.<n>, and is loaded with RTLD_DEEPBIND so that the
-// system's libraries call their own av_* functions and not those that Electron exports. That
-// would also give them another malloc than the rest of the process has; these give them the
-// same one.
-#define _GNU_SOURCE
-#include <dlfcn.h>
-#include <stddef.h>
+// Compiled twice (see build.sh).
+//
+// As libsystemcodec.so.<n> it needs libavcodec.so.<n> and is loaded with RTLD_DEEPBIND, so that
+// the system's libraries call their own av_* functions and not those that Electron exports.
+// That would also give them another malloc than the rest of the process has. So this exports a
+// malloc to them that calls process_malloc, which the shim (built with -DSHIM) has: a call to
+// the malloc that the whole process uses.
+#include <malloc.h>
+#include <stdlib.h>
 
+#ifdef SHIM
 #define FORWARD(type, name, arguments, call)                                                       \
-  __attribute__((visibility("default"))) type name arguments {                                     \
-    static type(*real) arguments;                                                                  \
-    if (!real)                                                                                     \
-      real = dlsym(RTLD_DEFAULT, #name);                                                           \
-    return real call;                                                                              \
-  }
+  __attribute__((visibility("default"))) type process_##name arguments { return name call; }
+#else
+#define FORWARD(type, name, arguments, call)                                                       \
+  type process_##name arguments;                                                                   \
+  __attribute__((visibility("default"))) type name arguments { return process_##name call; }
+#endif
 
 FORWARD(void *, malloc, (size_t size), (size))
 FORWARD(void, free, (void *at), (at))
