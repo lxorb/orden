@@ -483,7 +483,8 @@ function laws(world: World): void {
       law(next(chat, { type: 'claimed', run: turn.run }) === chat, 'what was stopped before its claim is never asked')
     if (turn.at === 'claiming') {
       const read = next(chat, { type: 'file', ids: ids(words), whole: false })
-      law(next(read, { type: 'claimed', run: turn.run }) === read, 'a word the chat holds already is not asked again')
+      const claimed = next(read, { type: 'claimed', run: turn.run }).turn
+      law(claimed.at === 'withdrawn', 'a word the chat holds already is not asked again, and its turn is over')
     }
     const isBetween = turn.at === 'ending' || turn.at === 'withdrawn'
     const isAgain = words.some((one) => isQueued(one) && one.work)

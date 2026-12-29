@@ -32,7 +32,7 @@ function goalStatus(goal: Goal): string {
   return [goalLine(goal, goal.condition), spent, goal.reason].filter(Boolean).join('\n')
 }
 const road = (panel: Panel, thread: Thread, signal: AbortSignal): GoalRoad => ({
-  turn: (text) => panel.turn(thread, text, { signal }),
+  turn: (text, _signal, goes) => panel.turn(thread, text, { signal, goes }),
   evaluate: async (condition, since) =>
     verdictIn(await askOnce(thread, evaluatorMessages(condition, shown(thread, since)), signal)),
   changed: () => panel.touched(thread),
@@ -42,16 +42,9 @@ const road = (panel: Panel, thread: Thread, signal: AbortSignal): GoalRoad => ({
 })
 function start(panel: Panel, thread: Thread, { condition }: Goal, first?: string): void {
   tasks.stop(thread.id, 'goal')
-  void tasks.during({ thread: thread.id, kind: 'goal', label: condition }, (signal) => {
-    signal.addEventListener('abort', () => {
-      if (thread.goal?.state !== 'pursuing') return
-      thread.goal.state = 'paused'
-      panel.touched(thread)
-    })
-    return whilePursuing(thread.id, async () => {
-      if (!signal.aborted) await pursue(thread, road(panel, thread, signal), signal, first)
-    })
-  })
+  void tasks.during({ thread: thread.id, kind: 'goal', label: condition }, (signal) =>
+    pursue(thread, road(panel, thread, signal), signal, first, (work) => whilePursuing(thread.id, work)),
+  )
 }
 export function goal(panel: Panel, thread: Thread, args: string): void {
   const asked = goalAsk(args)
@@ -77,6 +70,7 @@ export function goal(panel: Panel, thread: Thread, args: string): void {
     case 'set': {
       const made = newGoal(thread, asked.condition, Date.now())
       thread.goal = made
+      panel.touched(thread)
       start(panel, thread, made)
     }
   }

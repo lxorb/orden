@@ -18,6 +18,7 @@ export interface Way {
 }
 export interface Once extends Way {
   signal?: AbortSignal
+  goes?: () => boolean
 }
 export interface Ended {
   stop: Stop

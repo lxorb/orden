@@ -22,7 +22,8 @@ function scripted(turns: (() => Ended)[], verdicts: (Verdict | Error)[]) {
   let clock = 0
   let asked = 0
   const road: GoalRoad = {
-    turn: (text) => {
+    turn: (text, _signal, goes) => {
+      if (!goes()) return Promise.resolve({ stop: 'stopped', turn: null })
       sent.push(text)
       const make = turns[Math.min(sent.length - 1, turns.length - 1)] ?? worked
       return Promise.resolve(make())
@@ -160,27 +161,48 @@ describe('/goal', () => {
   test('ends quietly when its task is stopped', async () => {
     const goal = goalOf()
     const stopper = new AbortController()
-    const { road, sent } = scripted([worked], [notYet('')])
-    const turn = road.turn.bind(road)
-    road.turn = (text, signal) => {
-      stopper.abort()
-      return turn(text, signal)
-    }
+    const { road, sent } = scripted(
+      [
+        () => {
+          stopper.abort()
+          return worked()
+        },
+      ],
+      [notYet('')],
+    )
     await pursue({ goal }, road, stopper.signal)
-    expect(sent).toHaveLength(1)
+    expect([sent.length, goal.state]).toEqual([1, 'paused'])
   })
-  test('counts on the goal the chat holds now, and ends when another window cleared it', async () => {
-    const chat: { goal?: Goal } = { goal: goalOf() }
+  test.each<[string, (goal: Goal) => Goal | undefined]>([
+    ['cleared it', () => undefined],
+    ['set a goal of its own', () => goalOf()],
+    ['went on with it', (goal) => ({ ...goal, run: 'of the other' })],
+  ])('counts on the goal the chat holds now, and ends when another window %s', async (_how, other) => {
+    const chat: { goal?: Goal | undefined } = { goal: goalOf() }
     const { road, sent, lines } = scripted([worked], [notYet('more')])
     const turn = road.turn.bind(road)
-    road.turn = (text, signal) => {
-      if (sent.length < 2) chat.goal = { ...goalOf(), turns: sent.length }
-      else delete chat.goal
-      return turn(text, signal)
+    road.turn = (text, signal, goes) => {
+      if (chat.goal) chat.goal = sent.length < 2 ? { ...chat.goal, turns: sent.length } : other(chat.goal)
+      return turn(text, signal, goes)
     }
-    await pursue(chat, road, new AbortController().signal)
-    expect(sent).toHaveLength(3)
+    await pursue(chat as { goal?: Goal }, road, new AbortController().signal)
+    expect(sent).toHaveLength(2)
     expect(lines).toEqual([])
+  })
+  test('is gone on with by one window only, though both were asked while they saw it paused (lxorb/orden-issues#3330)', async () => {
+    const chat = { goal: { ...goalOf(), state: 'paused' as const, reason: '' } as Goal }
+    let before = Promise.resolve()
+    const alone = (work: () => Promise<void>) => (before = before.then(work))
+    const windows = [1, 2].map(() => scripted([talked], [notYet('more')]))
+    const asked = windows.map(({ road }) => pursue(chat, road, new AbortController().signal, 'go on', alone))
+    await Promise.all(asked)
+    expect([windows.map(({ sent }) => sent.length), chat.goal.state]).toEqual([[IDLE, 0], 'paused'])
+  })
+  test('is not gone on with once another window cleared it (lxorb/orden-issues#3330)', async () => {
+    const chat = { goal: { ...goalOf(), state: 'cleared' as const } }
+    const { road, sent } = scripted([worked], [notYet('more')])
+    await pursue(chat, road, new AbortController().signal)
+    expect([sent, chat.goal.state]).toEqual([[], 'cleared'])
   })
   test('knows which errors last', () => {
     expect(fatal({ error: 'Claude Code is not signed in' })).toBe(true)

@@ -585,6 +585,9 @@ class Chat implements Panel {
     word.once?.signal?.addEventListener('abort', stop, { once: true })
     if (word.once?.signal?.aborted) stop()
     const taken = await take(thread, () => tell({ type: 'lost' })).catch(() => null)
+    const { goes } = word.once ?? {}
+    if (taken && goes && now() === 'claiming' && !(goes() && (await taken.put().catch(() => false))))
+      turns.step(id, { type: 'drop', id: word.id })
     if (taken) tell({ type: 'claimed' })
     if (!taken || now() !== 'answering') {
       taken?.release()

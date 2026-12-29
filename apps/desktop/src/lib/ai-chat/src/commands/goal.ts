@@ -19,7 +19,7 @@ export function goalAsk(args: string): GoalAsk {
   return { do: 'set', condition: said.slice(0, LONGEST) }
 }
 export interface GoalRoad {
-  turn(text: string, signal: AbortSignal): Promise<Ended>
+  turn(text: string, signal: AbortSignal, goes: () => boolean): Promise<Ended>
   evaluate(condition: string, since: number, signal: AbortSignal): Promise<Verdict>
   changed(): void
   ended(goal: Goal, why: string): void
@@ -31,6 +31,7 @@ export function newGoal(thread: Pick<Thread, 'usage' | 'autocompact'>, condition
   return {
     condition,
     state: 'pursuing',
+    run: crypto.randomUUID(),
     started: now,
     turns: 0,
     tokens: 0,
@@ -52,22 +53,47 @@ function finish(goal: Goal, state: GoalState, road: GoalRoad, why: string): void
   road.changed()
   road.ended(goal, why)
 }
+const GOES_ON: ReadonlySet<GoalState> = new Set(['paused', 'pursuing'])
 export async function pursue(
   thread: Pick<Thread, 'goal'>,
   road: GoalRoad,
   signal: AbortSignal,
   first = thread.goal?.condition ?? '',
+  alone = (work: () => Promise<void>) => work(),
 ): Promise<void> {
-  if (!thread.goal) return
-  thread.goal.state = 'pursuing'
-  road.changed()
+  const from = thread.goal?.run
+  const run = crypto.randomUUID()
+  const goes = () => {
+    const { goal } = thread
+    if (goal && goal.run === from && GOES_ON.has(goal.state)) Object.assign(goal, { run, state: 'pursuing' })
+    return goal?.run === run && goal.state === 'pursuing'
+  }
+  signal.addEventListener('abort', () => {
+    const { goal } = thread
+    if (goal?.state !== 'pursuing' || (goal.run !== run && goal.run !== from)) return
+    goal.state = 'paused'
+    road.changed()
+  })
+  await alone(async () => {
+    if (!signal.aborted) await turnsToward(thread, road, signal, first, run, goes)
+  })
+}
+async function turnsToward(
+  thread: Pick<Thread, 'goal'>,
+  road: GoalRoad,
+  signal: AbortSignal,
+  first: string,
+  run: string,
+  goes: () => boolean,
+): Promise<void> {
   let text = first
   let idle = 0
   let failed = 0
   let outside = false
-  const pursued = () => (!signal.aborted && thread.goal?.state === 'pursuing' ? thread.goal : null)
-  while (pursued()) {
-    const ended = await road.turn(text, signal)
+  const pursued = () =>
+    !signal.aborted && thread.goal?.run === run && thread.goal.state === 'pursuing' ? thread.goal : null
+  do {
+    const ended = await road.turn(text, signal, goes)
     let goal = pursued()
     if (!goal) return
     goal.turns++
@@ -114,5 +140,5 @@ export async function pursue(
     }
     road.changed()
     text = guidance(goal.condition, verdict.reason, outside)
-  }
+  } while (pursued())
 }

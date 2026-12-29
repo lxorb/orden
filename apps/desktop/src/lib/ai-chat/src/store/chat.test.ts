@@ -1388,6 +1388,44 @@ describe('where a chat stands', () => {
     await waitFor(() => expect(told()).toBe(before + 4))
     expect([chat.states.get(id), ...written(), await isHeld()]).toEqual(['error', 'error', 'error', false])
   })
+  test('words that go only if the file still says so are sent once it says that they went, and not at all where another window was first (lxorb/orden-issues#3330)', async () => {
+    const paused = { ...goal, state: 'paused' as const, run: 'first' }
+    const { chat, id, thread } = await asked()
+    await lockedByB(`orden-ai-goal:${id}`)
+    changedByB(id, (one) => (one.goal = paused))
+    const held = holds()
+    const goes = () => thread.goal?.run === 'first' && !!Object.assign(thread.goal, { run: 'mine', state: 'pursuing' })
+    const going = chat.turn(thread, 'go on', { goes })
+    await sends('go on')
+    const written = onDisk(id)?.goal
+    held.end()
+    await going
+    expect(written).toMatchObject({ run: 'mine', state: 'pursuing' })
+    expect((await chat.turn(thread, 'go on', { goes })).stop).toBe('stopped')
+    changedByB(id, (one) => (one.goal = paused))
+    refusing.write = true
+    expect((await chat.turn(thread, 'go on', { goes })).stop).toBe('stopped')
+    refusing.write = false
+    expect(sent()).toEqual(['go on'])
+  })
+  test('a chat whose words do not go after all is at rest again, and asks for its lock no more than it writes (lxorb/orden-issues#3330)', async () => {
+    const locks = fakeLocks()
+    let asks = 0
+    const request = (name: string, ...rest: [LockGrantedCallback<unknown>]) =>
+      name.startsWith('orden-ai-answer:') && ++asks > 20 ? new Promise(() => undefined) : locks.request(name, ...rest)
+    withLocks({ request, query: () => locks.query() })
+    const { chat, thread } = await asked()
+    const before = asks
+    refusing.write = true
+    thread.goal = goal
+    await chat.turn(thread, 'go on', { goes: () => true }).then(() => {
+      thread.goal = { ...goal, state: 'paused' }
+      chat.touched(thread)
+    })
+    await settled()
+    expect([asks - before, chat.answeredElsewhere, sent()]).toEqual([2, false, []])
+    refusing.write = false
+  })
   test('at work in the list while another window answers it, and interrupted once that window has closed, opened here or not (lxorb/orden-issues#3315)', async () => {
     const at = { answering: 'a1', answeringAt: Date.now() }
     const { id } = await working(at)

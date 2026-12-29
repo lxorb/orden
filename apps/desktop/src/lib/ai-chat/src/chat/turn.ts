@@ -114,8 +114,8 @@ function ofRun(chat: Chat, run: number, event: RunEvent): Chat {
       return { ...mark(workless(chat), isUnasked, 'next'), turn: { at: 'elsewhere' } }
     }
     case 'claimed':
-      if (turn.at !== 'claiming' || !chat.words.some((one) => one.at === 'going')) return chat
-      return { ...chat, turn: { at: 'answering', run } }
+      if (turn.at !== 'claiming') return chat
+      return { ...chat, turn: { at: chat.words.some((one) => one.at === 'going') ? 'answering' : 'withdrawn', run } }
     case 'asked':
       return mark(
         without(chat, (one) => one.at === 'going' && isProgram(one)),
