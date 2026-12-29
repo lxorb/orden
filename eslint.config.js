@@ -593,10 +593,15 @@ export default tseslint.config(
         ...globals.serviceworker,
         ...globals.webextensions,
         ...Object.fromEntries(
-          ['ORDEN_SAYS', 'ORDEN_HELD', 'ORDEN_WINDOW', 'ORDEN_TAB', 'ORDEN_ADDRESS', 'ORDEN_MESSAGE'].map((one) => [
-            one,
-            'readonly',
-          ]),
+          [
+            'ORDEN_SAYS',
+            'ORDEN_HELD',
+            'ORDEN_WINDOW',
+            'ORDEN_TAB',
+            'ORDEN_ADDRESS',
+            'ORDEN_MESSAGE',
+            'ORDEN_COMMAND',
+          ].map((one) => [one, 'readonly']),
         ),
       },
     },
