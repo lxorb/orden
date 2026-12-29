@@ -7,6 +7,7 @@ function rounded(one: { x: number; y: number }) {
 function learnt() {
   const free = new FreeScroll()
   free.fingers(2)
+  free.wheel({ deltaX: 0, deltaY: 40, timeStamp: 11 })
   free.pan(3, 4, 20)
   free.wheel({ deltaX: 0, deltaY: 40, timeStamp: 21 })
   return free
@@ -28,6 +29,7 @@ describe('two fingers on a touchpad the engine holds to one axis', () => {
   test('pan the way the fingers go, whichever way round the wheel counts', () => {
     const free = new FreeScroll()
     free.fingers(2)
+    free.wheel(wheel(-12, 5))
     free.pan(3, 4, 10)
     expect(rounded(free.wheel(wheel(-48, 11)))).toEqual({ x: -36, y: -48 })
     expect(rounded(free.wheel(wheel(-24, 21)))).toEqual({ x: -18, y: -24 })
@@ -40,14 +42,25 @@ describe('two fingers on a touchpad the engine holds to one axis', () => {
   test('lifted, the glide the engine sends on keeps the way the fingers went', () => {
     const free = learnt()
     free.fingers(0)
-    expect(rounded(free.wheel(wheel(8, 300)))).toEqual({ x: 6, y: 8 })
-    expect(rounded(free.wheel(wheel(4, 350)))).toEqual({ x: 3, y: 4 })
+    expect(rounded(free.wheel(wheel(8, 100)))).toEqual({ x: 6, y: 8 })
+    expect(rounded(free.wheel(wheel(4, 150)))).toEqual({ x: 3, y: 4 })
   })
-  test('fingers going nearly across the held axis are left as the engine sends them', () => {
+  test('fingers that go down and then across in the same touch take the view with them both ways', () => {
     const free = new FreeScroll()
     free.fingers(2)
-    free.pan(10, 0.5, 10)
-    expect(free.wheel(wheel(5, 11))).toEqual({ x: 0, y: 5 })
+    const stands = { x: 0, y: 0 }
+    for (let at = 0; at < 60; at++) {
+      const [dx, dy] = at < 20 ? [0, -3] : [-3, -0.1]
+      if (at) free.pan(dx, dy, at * PACE - 4)
+      const out = free.wheel(wheel(dy * -8, at * PACE))
+      stands.x += out.x
+      stands.y += out.y
+    }
+    expect(stands.y).toBeCloseTo(8 * (20 * 3 + 40 * 0.1), 6)
+    expect(stands.x).toBeGreaterThan(8 * 40 * 3 * 0.95)
+    expect(stands.x).toBeLessThan(8 * 40 * 3 * 1.07)
+    free.fingers(0)
+    expect(free.wheel(wheel(6, 60 * PACE)).x).toBeCloseTo(0, 6)
   })
 })
 describe('anything else', () => {
@@ -77,8 +90,8 @@ describe('a mouse wheel beside the touchpad', () => {
   test('is not bent along the way the fingers last went', () => {
     const free = learnt()
     free.fingers(0)
-    expect(rounded(free.wheel({ deltaX: 0, deltaY: 8, timeStamp: 300 }))).toEqual({ x: 6, y: 8 })
-    for (let at = 350; at < 1200; at += 50) {
+    expect(rounded(free.wheel({ deltaX: 0, deltaY: 8, timeStamp: 100 }))).toEqual({ x: 6, y: 8 })
+    for (let at = 180; at < 1200; at += 50) {
       expect(free.wheel({ deltaX: 0, deltaY: 100, timeStamp: at })).toEqual({ x: 0, y: 100 })
     }
   })

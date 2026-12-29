@@ -3,8 +3,8 @@ import { wheelPixels } from '../../ui-kit/src/api'
 
 const FRESH = 150
 const KEPT = 0.5
+const LEARNT = 1.5
 const STEADY = 0.3
-const GLIDE = 400
 const SLOWING = 2
 const PAUSE = 300
 const NOTCHED = 50
@@ -19,8 +19,14 @@ export interface Wheeled {
   timeStamp: number
 }
 const STILL: Vector = { x: 0, y: 0 }
+const plus = ({ x, y }: Vector, dx: number, dy: number): Vector => ({ x: x + dx, y: y + dy })
 export class FreeScroll {
   private heading = STILL
+  private owed = STILL
+  private raw = STILL
+  private went = 0
+  private furthest = LEARNT
+  private ratio = 0
   private touching = false
   private lastRaw = -Infinity
   private lastWheel = -Infinity
@@ -31,11 +37,18 @@ export class FreeScroll {
   flipped = false
   fingers(count: number): void {
     const touching = count === 2
-    if (touching && !this.touching) this.heading = STILL
+    if (touching && !this.touching) this.begin()
     this.touching = touching
   }
+  private begin(): void {
+    this.heading = this.owed = this.raw = STILL
+    this.went = 0
+    this.furthest = LEARNT
+  }
   pan(dx: number, dy: number, now: number): void {
-    this.heading = { x: this.heading.x * KEPT + dx, y: this.heading.y * KEPT + dy }
+    this.heading = plus({ x: this.heading.x * KEPT, y: this.heading.y * KEPT }, dx, dy)
+    this.owed = plus(this.owed, dx, dy)
+    this.raw = plus(this.raw, dx, dy)
     this.lastRaw = now
   }
   notched(event: Wheeled): boolean {
@@ -59,14 +72,21 @@ export class FreeScroll {
     const now = event.timeStamp
     const asked = wheelPixels(event)
     const size = Math.hypot(asked.x, asked.y)
-    const gliding = now - this.lastWheel < GLIDE && size <= this.lastSize * SLOWING
+    if (now - this.lastWheel >= FRESH) this.begin()
+    else if (now - this.lastRaw >= FRESH && size > this.lastSize * SLOWING) this.heading = STILL
     this.lastWheel = now
     this.lastSize = size
-    if (!gliding && now - this.lastRaw >= FRESH) this.heading = STILL
-    const { heading } = this
     const [held, free] = Math.abs(asked.x) >= Math.abs(asked.y) ? (['x', 'y'] as const) : (['y', 'x'] as const)
-    if (asked[free] || Math.abs(heading[held]) <= STEADY * Math.hypot(heading.x, heading.y)) return asked
-    return { ...asked, [free]: (asked[held] * heading[free]) / heading[held] }
+    this.went += asked[held]
+    if (Math.abs(this.raw[held]) >= this.furthest) {
+      this.furthest = Math.abs(this.raw[held])
+      this.ratio = this.went / this.raw[held]
+    }
+    const { heading, owed } = this
+    this.owed = STILL
+    if (asked[free]) return asked
+    const steady = Math.abs(heading[held]) > STEADY * Math.hypot(heading.x, heading.y)
+    return { ...asked, [free]: steady ? (asked[held] * heading[free]) / heading[held] : owed[free] * this.ratio }
   }
 }
 export const freeScroll = new FreeScroll()
