@@ -36,6 +36,7 @@ class FakeEngine implements Engine {
     placed: [],
     due: [],
     folder: [],
+    returned: [],
   }
   readonly store = {
     read: <const Q extends readonly Query[]>(queries: Q): Promise<Answers<Q>> =>

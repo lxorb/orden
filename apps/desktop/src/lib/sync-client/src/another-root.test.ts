@@ -144,6 +144,27 @@ describe('a root that is not the one its files were last seen in', () => {
     await pass()
     expect(await names()).toEqual(left.slice(9))
   })
+  test('says which came back, and names those not changed since to be deleted everywhere', async () => {
+    const { engine, disk, pass, names, root } = await started(NAMES)
+    const told: number[] = []
+    let unchanged = () => Promise.resolve<string[]>([])
+    engine.on('returned', (event) => {
+      told.push(event.files.size)
+      unchanged = () => event.unchanged(event.files)
+    })
+    const lost = NAMES.slice(0, 12).map((name) => `${root}/${name}`)
+    for (const path of lost) disk.files.delete(path)
+    await pass()
+    await pass()
+    expect(told).toEqual([lost.length])
+    expect([...disk.files.keys()]).toEqual(expect.arrayContaining(lost))
+    await disk.typed(`${root}/${nameOf(1)}`, 'written since\n')
+    const going = await unchanged()
+    expect(going).toEqual(lost.filter((_, at) => at !== 1))
+    for (const path of going) await engine.removing(path, () => disk.remove(path))
+    await pass()
+    expect(await names()).toEqual(NAMES.filter((_, at) => at === 1 || at > 11))
+  })
   test('is told for a drive mounted inside the space too: away it has nothing deleted or written, back it has its deletes sent', async () => {
     const { disk, engine, pass, names, root } = await started(['Stays.md'])
     at.stick = 'stick'

@@ -194,6 +194,7 @@ export class SpaceState {
   )
   readonly rootId: RootId | null = null
   folderGone = false
+  readonly returning = new Set<string>()
   readonly left: RootId | undefined
   readonly settling = new Map<string, Promise<unknown>>()
   private readonly ending = new Map<string, Promise<void>>()

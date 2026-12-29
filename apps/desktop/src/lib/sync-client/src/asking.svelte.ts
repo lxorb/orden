@@ -6,6 +6,7 @@ import { message, overlays } from '../../ui-kit/src/api'
 import { whenQuiet } from '../../platform/src/api'
 import { workspace } from './ports'
 import { back } from './resurrected.svelte'
+import { returned } from './returned.svelte'
 import type { SyncStore } from './store'
 import { syncTrouble } from './trouble.svelte'
 import { unsynced } from './unsynced.svelte'
@@ -38,6 +39,10 @@ interface Unsynced {
   id: string
   name: string
 }
+export interface Returned {
+  files: ReadonlyMap<string, string | null>
+  unchanged: (files: Returned['files']) => Promise<string[]>
+}
 export interface EngineEvents {
   resurrected: Resurrected
   unsynced: Unsynced
@@ -47,6 +52,7 @@ export interface EngineEvents {
   placed: { moved: number }
   due: { space: string }
   folder: { gone: boolean }
+  returned: Returned
 }
 export interface ForeignCopies {
   foreignCopies(): readonly { space: { id: string } }[]
@@ -91,6 +97,7 @@ class Asking {
     const heard = engine.on('resurrected', (event) => back.say(event))
     const unheard = engine.on('unsynced', (event) => unsynced.show(event.name))
     const troubled = engine.on('said', (event) => syncTrouble.say(event.words))
+    const restored = engine.on('returned', (event) => returned.add(event))
     const watched = $effect.root(() => {
       $effect(() => {
         if (this.held.length) untrack(() => void Promise.all([sheet(), askSheet('sync-mark')]))
@@ -113,6 +120,8 @@ class Asking {
       heard()
       unheard()
       troubled()
+      restored()
+      returned.only()
       watching()
       typing.cancel()
       window.removeEventListener('keydown', typed, true)

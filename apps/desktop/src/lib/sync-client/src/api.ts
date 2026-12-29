@@ -9,6 +9,7 @@ export { manages } from './manages'
 export { MemoryDisk } from './memory-disk'
 export { MemoryStore } from './memory-store'
 export { back } from './resurrected.svelte'
+export { returned } from './returned.svelte'
 export { eachDue } from './rounds'
 export { type IdAt, runner } from './runner.svelte'
 export {

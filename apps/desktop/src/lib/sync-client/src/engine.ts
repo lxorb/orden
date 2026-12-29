@@ -1,7 +1,7 @@
 import { absurd } from '@orden/contracts'
 import { foreignCopy, repositioned, type ItemMeta, type MetaPatch, type TreeEntry } from '@orden/sync-core'
 import { Alone } from './alone'
-import type { EngineEvents, Engine as AskedEngine } from './asking.svelte'
+import type { EngineEvents, Engine as AskedEngine, Returned } from './asking.svelte'
 import { type Answer, Core, failed, type Stamp } from './core'
 import {
   atOrUnder,
@@ -25,7 +25,7 @@ import { arrived, holdsDocuments, proofIn, standingIn, UNPROVEN } from './arrive
 import type { First } from './migrate'
 import type { Doc } from './docs'
 import { HeldList, type Names } from './held'
-import { holdsDocument } from './kinds'
+import { holdsDocument, unixLines } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
 import { claimed, restNoLonger, waitsForBytes, waitsForRight } from './files'
 import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
@@ -86,6 +86,7 @@ export class Engine implements AskedEngine {
     placed: new Set(),
     due: new Set(),
     folder: new Set(),
+    returned: new Set(),
   }
   private constructor(
     readonly core: Core,
@@ -127,6 +128,7 @@ export class Engine implements AskedEngine {
       return await this.core.use(async () => {
         const stranger = (await this.takenUp(space)) === 'stranger'
         const passed = await (isLocal(space.id) ? localPass(this.core, space) : pass(this.core, space, told))
+        this.tellReturned(space)
         return { ...passed, stranger }
       }, space)
     } finally {
@@ -779,8 +781,41 @@ export class Engine implements AskedEngine {
     return lost
   }
   private async comeBack(space: SpaceState, lost: ReadonlySet<EntryRow>): Promise<void> {
-    for (const one of lost) if (one.kind !== 'file' || one.seq !== null) space.put(one, { local_path: '' })
+    for (const one of lost) {
+      if (one.kind === 'file' && one.seq === null) continue
+      space.put(one, { local_path: '' })
+      if (one.kind !== 'folder') space.returning.add(one.id)
+    }
     await this.settle(space)
+  }
+  private tellReturned(space: SpaceState): void {
+    const files = new Map<string, string | null>()
+    for (const id of space.returning) {
+      const { local_path, written_hash } = space.entries.get(id) ?? {}
+      if (!local_path || !written_hash) continue
+      space.returning.delete(id)
+      files.set(id, space.row.role === 'read' ? null : written_hash)
+    }
+    if (files.size) this.emit('returned', { files, unchanged: (all) => this.unchanged(all) })
+  }
+  private unchanged(files: Returned['files']): Promise<string[]> {
+    return this.core.use(async () => {
+      const out: string[] = []
+      for (const [id, hash] of files) {
+        const { space, entry } = this.row(id) ?? {}
+        if (!space?.isLive(id) || !entry?.local_path || this.core.isHeld(id)) continue
+        if (!hash || entry.written_hash !== hash) continue
+        const path = space.full(entry.local_path)
+        const says = async (words: string) => (await this.core.world.digest(unixLines(words))) === hash
+        const doc = await this.core.doc(id)
+        const seen = doc && (await space.disk.look(path))
+        const same = seen
+          ? seen.kind === 'text' && (await says(seen.text)) && (await says(doc.says().text))
+          : (await space.disk.hashOf(path)) === hash
+        if (same) out.push(path)
+      }
+      return out
+    })
   }
   rooted(space: SpaceState): Promise<boolean> {
     return this.core.use(async () => (await this.takenUp(space, true)) === true, space)

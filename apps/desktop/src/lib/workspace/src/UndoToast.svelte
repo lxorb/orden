@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { hear, notice, toastDoor } from '../../ui-kit/src/api'
-  import { back, syncTrouble, unsynced } from '../../sync-client/src/api'
+  import { back, returned, syncTrouble, unsynced } from '../../sync-client/src/api'
   import { UNDO_WORDS, undoToast } from '../../undo-toast/src/api'
   import { failed } from './notices.svelte'
   import { workspace } from './workspace.svelte'
@@ -23,9 +23,15 @@
     failed: () => turn === 'failed',
     undo: () => turn === 'undo',
     back: () => !!back.now,
+    returned: () => !!returned.now,
     notice: () => !!notice.now,
     unsynced: () => !!unsynced.now,
     trouble: () => !!syncTrouble.now,
+  }
+  async function deletesReturned() {
+    const all = returned.now
+    returned.dismiss()
+    if (all) await workspace.removeMany(await all.unchanged(all.files), true)
   }
   let holding: { card: HTMLElement; name: keyof typeof up; from: HTMLElement | null } | null = null
   function handBack() {
@@ -95,6 +101,20 @@
       ongone={() => back.dismiss()}
       {@attach kept('back')}
       {@attach back.card}
+    />
+  {/if}{#if returned.now}
+    {@const { files } = returned.now}
+    <Toast
+      words={files.size === 1 ? '1 missing file was brought back' : `${files.size} missing files were brought back`}
+      stacked
+      actions={[
+        { label: 'Dismiss', look: 'quieter', run: () => returned.dismiss() },
+        ...([...files.values()].some(Boolean)
+          ? [{ label: 'Delete everywhere', look: 'link' as const, run: () => void deletesReturned() }]
+          : []),
+      ]}
+      ongone={() => returned.dismiss()}
+      {@attach kept('returned')}
     />
   {/if}{#if notice.now}
     <Toast words={notice.now} ongone={() => notice.dismiss()} {@attach kept('notice')} {@attach notice.card} />
