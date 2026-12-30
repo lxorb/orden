@@ -409,6 +409,14 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
     await call('rename_space', { from: kept('Notes'), name: 'Work' })
     expect(await call('list_spaces')).toEqual([{ name: 'Work', path: kept('Work') }])
   })
+  test('is heard when another window moves a folder in under a name this one has open', async () => {
+    await made('Notes')
+    disk.fill('/spaces/Notes', { 'Plan.md': 'ship it' })
+    disk.put('/spaces/.orden/Notes/.from', '/spaces/Notes')
+    expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: kept('Notes') }])
+    await call('trash_item', { path: kept('Notes'), kind: 'space' })
+    expect(await call('list_spaces')).toEqual([])
+  })
   test('is never taken for empty, so no folder is moved in again', async () => {
     await moved()
     disk.put('/spaces/Other', null)
