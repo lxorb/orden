@@ -38,8 +38,11 @@ function names(mine: Who, ...others: Who[]) {
 describe('who else is in a note', () => {
   test('is somebody who said who they are, before any caret, and never the device asking', () => {
     const here = new End().says({ name: 'Mac', accent: 'blue' })
-    expect(here.peers()).toEqual({ present: 0, carets: [], seen: { people: [], mine: 0 } })
-    expect(here.sees(new End(here).says({ name: 'Phone', accent: 'blue' }))).toMatchObject({ present: 1, carets: [] })
+    expect(here.peers()).toEqual({ carets: [], people: [] })
+    expect(here.sees(new End(here).says({ name: 'Phone', accent: 'blue', person: 'Ada' }))).toMatchObject({
+      carets: [],
+      people: [{ name: 'Ada' }],
+    })
   })
   test('has a caret in the shade the scheme needs, which moves along when words are written above it', () => {
     const here = new End()
@@ -78,14 +81,14 @@ describe('what nothing in this app would have sent', () => {
     ],
   ])('leaves a peer and no caret, for a caret at %s', (_what, caret) => {
     const here = new End()
-    expect(here.sees(new End(here).says({ name: 'Mac', accent: 'blue' }, caret))).toMatchObject({
-      present: 1,
+    expect(here.sees(new End(here).says({ name: 'Mac', accent: 'blue', person: 'Ada' }, caret))).toMatchObject({
       carets: [],
+      people: [{ name: 'Ada' }],
     })
   })
   test('is nobody, for a presence that says no name', () => {
     const here = new End()
-    expect(here.sees(new End(here).says('Mac'), new End(here).says(undefined)).present).toBe(0)
+    expect(here.sees(new End(here).says('Mac'), new End(here).says(undefined)).people).toEqual([])
   })
 })
 describe('the faces of who else is in a note', () => {
@@ -97,20 +100,17 @@ describe('the faces of who else is in a note', () => {
   }
   test('are another person’s, with their picture and their account, whatever tint an older build sends', () => {
     const found = heard({ name: 'Mac', accent: 'blue', person: 'Lucile', id: 'u-lucile', face: FACE, tint: 'teal' })
-    expect(found.seen).toEqual({
-      people: [{ key: 'u-lucile', name: 'Lucile', avatar: { s: FACE, l: FACE } }],
-      mine: 0,
-    })
+    expect(found.people).toEqual([{ key: 'u-lucile', name: 'Lucile', avatar: { s: FACE, l: FACE } }])
     expect(found.carets[0]).toMatchObject({ name: 'Lucile', face: `https://orden.so/i/${FACE}.webp` })
   })
-  test('leave this account’s own other devices as dots, named by the device', () => {
+  test('are never this account’s own other devices, whose carets are named by the device', () => {
     const found = heard({ ...emil, name: 'Phone', face: FACE })
-    expect(found.seen).toEqual({ people: [], mine: 1 })
+    expect(found.people).toEqual([])
     expect(found.carets[0]).toMatchObject({ name: 'Phone', face: undefined })
   })
   test('take nothing for a face that is not a hash', () => {
     const found = heard({ name: 'Mac', accent: 'blue', person: 'Mia', id: 'u-mia', face: 'javascript:alert(1)' })
-    expect(found.seen.people[0]?.avatar).toBeNull()
+    expect(found.people[0]?.avatar).toBeNull()
     expect(found.carets[0]?.face).toBeUndefined()
   })
 })

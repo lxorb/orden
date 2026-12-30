@@ -30,16 +30,14 @@ export interface Trailing {
   shared?: boolean
   draft?: boolean
   faces?: number
-  dots?: number
 }
 export function trailing(marks: Trailing): number {
-  const people = (marks.faces ?? 0) * 14 + (marks.dots ?? 0) * 3
   return (
     (marks.reading ? 6 + 13 : 0) +
     (marks.sound ? 6 + 13 : 0) +
     (marks.shared ? 4 + 13 : 0) +
     (marks.draft ? 6 + 6 : 0) +
-    (people > 0 ? 6 + people : 0)
+    (marks.faces ? 6 + marks.faces * 14 : 0)
   )
 }
 export function fitted(name: number, trailing = 0): number {

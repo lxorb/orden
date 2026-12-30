@@ -5,7 +5,7 @@ import { accentColour } from '../../theme/src/api'
 import { type Hand, type Point } from '@orden/markdown/plane'
 import { isNumber, isRecord } from '../../platform/src/api'
 import type { OwnCursor, TheirCursors } from './cursor'
-import { type Here, type Seen, whoElse } from './peers'
+import { type Here, type Someone, whoElse } from './peers'
 
 const HAND = 'hand'
 const LINES = 'lines'
@@ -50,8 +50,8 @@ export class Hands {
         },
     )
   }
-  seen(scheme: 'dark' | 'light'): { present: number; hands: Hand[]; seen: Seen } {
-    const { here, nameOf, seen } = whoElse(this.awareness, this.doc)
+  seen(scheme: 'dark' | 'light'): { hands: Hand[]; people: Someone[] } {
+    const { here, nameOf, people } = whoElse(this.awareness, this.doc)
     this.follow(here)
     const hands: Hand[] = []
     for (const { id, who, said } of this.theirs.moving(here, HAND)) {
@@ -65,7 +65,7 @@ export class Hands {
         stroke: this.lines.get(id)?.stroke ?? null,
       })
     }
-    return { present: here.length, hands, seen }
+    return { hands, people }
   }
   private said(drawing: InkStroke): Record<string, unknown> {
     const { tool, color, size, opacity, unit, points } = drawing

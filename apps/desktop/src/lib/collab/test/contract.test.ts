@@ -26,13 +26,12 @@ test('the notes a room is asked for on their own are those shared alone; the eng
   ).toEqual([{ key: 'k2', noteId: 'shared-c', note: theirs }])
 })
 describe('the room store', () => {
-  test('remembers who is present per key and forgets a key nobody is in', () => {
-    rooms.heard('k', 2, { people: [], mine: 1 })
-    expect(rooms.present.k).toBe(2)
-    expect(rooms.seen.k).toEqual({ people: [], mine: 1 })
-    rooms.heard('k', 0)
-    expect(rooms.present).not.toHaveProperty('k')
-    expect(rooms.seen).not.toHaveProperty('k')
+  test('remembers who else is in a note per key and forgets a key nobody is in', () => {
+    const people = [{ key: 'u-ada', name: 'Ada' }]
+    rooms.heard('k', people)
+    expect(rooms.people.k).toEqual(people)
+    rooms.heard('k', [])
+    expect(rooms.people).not.toHaveProperty('k')
   })
   test('carries no note until a room has settled', () => {
     expect(rooms.carries('note-1')).toBe(false)

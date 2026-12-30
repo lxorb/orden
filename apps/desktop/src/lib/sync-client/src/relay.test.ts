@@ -144,8 +144,7 @@ function drawingOf(key: string, surface: Surface, onDisk: string | null = null) 
 }
 beforeEach(() => {
   for (const key of rooms.planes.keys()) rooms.drawing(key, null)
-  rooms.present = {}
-  rooms.seen = {}
+  rooms.people = {}
   rooms.clear()
 })
 describe('a note open in a window that does not sync', () => {
@@ -222,7 +221,7 @@ describe('a note open in a window that does not sync', () => {
     const remote = new Awareness(new Y.Doc())
     remote.setLocalStateField('who', { name: 'Mac', accent: 'red', id: 'u2', person: 'Ana' })
     applyAwarenessUpdate(device.awareness, encodeAwarenessUpdate(remote, [remote.clientID]), 'room')
-    expect(rooms.seen.k1?.people.map((one) => one.key)).toEqual(['u2'])
+    expect(rooms.people.k1?.map((one) => one.key)).toEqual(['u2'])
   })
   test('meets again once a refused meeting may go, and keeps nothing heard meanwhile', async () => {
     const device = new Device('# Plan\n')

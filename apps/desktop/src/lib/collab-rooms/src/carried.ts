@@ -105,9 +105,9 @@ export class CarriedRoom extends JoinedRoom {
     this.carried.note.announce([setPeers.of([])])
   }
   protected showPresent() {
-    const { present, carets, seen } = peersIn(this.awareness, this.door.doc, this.scheme, this.theirs)
+    const { carets, people } = peersIn(this.awareness, this.door.doc, this.scheme, this.theirs)
     this.carried.note.announce([setPeers.of(this.shows() ? carets : [])])
-    this.carried.onPeers(present, seen)
+    this.carried.onPeers(people)
   }
 }
 export interface CarriedPlane extends Entering {
@@ -129,8 +129,8 @@ export class CarriedPlaneRoom extends JoinedRoom {
     this.carried.surface.handsAre([])
   }
   protected showPresent() {
-    const { present, hands, seen } = this.hands.seen(this.scheme)
+    const { hands, people } = this.hands.seen(this.scheme)
     this.carried.surface.handsAre(hands)
-    this.carried.onPeers(present, seen)
+    this.carried.onPeers(people)
   }
 }
