@@ -15,7 +15,8 @@ import {
   placeOf,
   Refused,
 } from '../../../agent-verbs/src/api'
-import { MOST_LINE, onTheList, osOf, plainOf, programOf, startsOnlyOne, Tail } from './shell-text'
+import { plainOf } from '../previews'
+import { MOST_LINE, onTheList, osOf, programOf, startsOnlyOne, Tail } from './shell-text'
 import { shutNothingFor } from './free'
 
 const WAIT = 60_000

@@ -4,9 +4,10 @@ import { peekHistory } from './history'
 import { readSpec } from './spec'
 
 // eslint-disable-next-line no-control-regex -- the terminal's own control characters are what is taken out
-const ESCAPES = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|\r/g
+const CONTROLS = /\x1b\[[^@-~]*[@-~]?|\x1b\](?:[^\x07\x1b]|\x1b(?!\\))*(?:\x07|\x1b\\)?|\x1b[^]?|[\0-\x08\v-\x1f]/g
+export const plainOf = (printed: string): string => printed.replace(CONTROLS, '')
 export function screenText(serialized: string, rows: number): string {
-  const lines = serialized.replace(ESCAPES, '').split('\n')
+  const lines = plainOf(serialized).split('\n')
   while (lines.length && !lines[lines.length - 1]?.trim()) lines.pop()
   return lines.slice(-Math.max(rows, 1)).join('\n')
 }

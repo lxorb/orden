@@ -321,48 +321,16 @@ function readAlikeEverywhere(command: string, os: Os): boolean {
 export function startsOnlyOne(command: string): boolean {
   return !/[;&|`<>!(){}$*?[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u.test(command)
 }
-export function plainOf(printed: string): string {
-  let out = ''
-  for (let at = 0; at < printed.length; at++) {
-    const code = printed.charCodeAt(at)
-    if (code === 27) {
-      const next = printed[at + 1]
-      if (next === '[') {
-        at += 2
-        while (at < printed.length && !/[@-~]/.test(printed[at] ?? '')) at++
-      } else if (next === ']') {
-        at += 2
-        while (at < printed.length) {
-          if (printed.charCodeAt(at) === 7) break
-          if (printed.charCodeAt(at) === 27 && printed[at + 1] === '\\') {
-            at++
-            break
-          }
-          at++
-        }
-      } else at++
-      continue
-    }
-    if (code === 10 || code === 9 || code >= 32) out += printed[at] ?? ''
-  }
-  return out
-}
 export class Tail {
-  #text = ''
-  #dropped = false
+  text = ''
+  dropped = false
   constructor(private readonly most: number) {}
   push(more: string) {
-    this.#text += more
-    if (this.#text.length <= this.most * 2) return
-    const from = this.#text.length - this.most
-    const line = this.#text.indexOf('\n', from)
-    this.#text = this.#text.slice(line === -1 ? from : line + 1)
-    this.#dropped = true
-  }
-  get text(): string {
-    return this.#text
-  }
-  get dropped(): boolean {
-    return this.#dropped
+    this.text += more
+    if (this.text.length <= this.most * 2) return
+    const from = this.text.length - this.most
+    const line = this.text.indexOf('\n', from)
+    this.text = this.text.slice(line === -1 ? from : line + 1)
+    this.dropped = true
   }
 }

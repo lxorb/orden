@@ -1,13 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { onTheList, plainOf, programOf, startsOnlyOne, Tail } from './shell-text'
+import { onTheList, programOf, startsOnlyOne, Tail } from './shell-text'
 
 function onBoth(command: string, programs: readonly string[]): boolean | string {
   const windows = onTheList(command, programs, 'windows')
   const unix = onTheList(command, programs, 'unix')
   return windows === unix ? windows : `windows ${windows}, unix ${unix}`
 }
-const ESC = String.fromCharCode(27)
-const BELL = String.fromCharCode(7)
 describe('the program a command starts', () => {
   test('is the first word: on Windows in lower case, elsewhere as it is', () => {
     for (const os of ['windows', 'unix'] as const) {
@@ -68,12 +66,6 @@ describe('the program a command starts', () => {
     ]) {
       expect(startsOnlyOne(line), line).toBe(false)
     }
-  })
-})
-describe('what a terminal printed', () => {
-  test('comes back as its words, the colours, titles and carriage returns taken out', () => {
-    const printed = `${ESC}]0;title${BELL}${ESC}[32mok${ESC}[0m\r\nnext ${ESC}[2K${ESC}]8;;x${ESC}\\line\tend\r\n`
-    expect(plainOf(printed)).toBe('ok\nnext line\tend\n')
   })
 })
 describe('what actually runs', () => {
