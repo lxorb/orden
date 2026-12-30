@@ -312,9 +312,12 @@
     const frame = requestAnimationFrame(() => (settledYet = true))
     return () => cancelAnimationFrame(frame)
   })
-  let scrolled = $state(0)
+  let scrolled = 0
+  let stands = $state(0)
   const beyond = $derived(
-    tabs.filter(waits).map((tab) => side(scrolled, stripWidth, lead + (layout.boxes[tab.id]?.x ?? 0) + INSET + MARK)),
+    tabs
+      .filter((tab) => waits(tab) && !tabOverview.out.includes(tab.id))
+      .map((tab) => side(stands, stripWidth, lead + (layout.boxes[tab.id]?.x ?? 0) + INSET + MARK)),
   )
   $effect(() => {
     const id = activeId
@@ -610,7 +613,7 @@
 
   <span class="reach" class:quiet aria-hidden="true"></span>
   <span class="beyond">
-    {#if beyond.includes(-1)}<UnreadDot />{/if}
+    {#if beyond.includes(-1)}<UnreadDot ringed />{/if}
   </span>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -621,7 +624,7 @@
     bind:this={strip}
     bind:clientWidth={stripWidth}
     onwheel={turned}
-    onscroll={(event) => (scrolled = event.currentTarget.scrollLeft)}
+    onscroll={(event) => (scrolled = stands = event.currentTarget.scrollLeft)}
     style:--lead="{lead}px"
     style:--tab-top="{TOP}px"
     use:roving={{
@@ -828,7 +831,7 @@
   </div>
   <span class="reach" class:quiet aria-hidden="true"></span>
   <span class="beyond">
-    {#if beyond.includes(1)}<UnreadDot />{/if}
+    {#if beyond.includes(1)}<UnreadDot ringed />{/if}
   </span>
 
   {#if caption}
