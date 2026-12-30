@@ -42,7 +42,7 @@ export * from './menu.svelte'
 export { attachmentsMissing, Left, message, reasonOf } from './message'
 export const overlays: Omit<typeof stack, 'show'> = stack
 export { type Box, keptIn, popupRoom, type Size } from './popup-room'
-export { hang, type Hanging, layerHolds, leaveField, partView, portal } from './portal'
+export { hang, type Hanging, layerHolds, leaveField, partView, placeOf, portal } from './portal'
 export { stopsIn } from './tab-through'
 export { prompt } from './prompt.svelte'
 export { byHand } from './by-hand'

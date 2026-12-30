@@ -58,7 +58,7 @@
 
 <style>
   .pop.rows {
-    max-height: 280px;
+    --hung-most: 280px;
     overflow-y: auto;
   }
   .scrim {

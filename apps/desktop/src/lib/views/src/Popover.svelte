@@ -55,7 +55,7 @@
     flex-direction: column;
     gap: var(--space-2);
     width: min(440px, calc(100vw - 32px));
-    max-height: min(60vh, 520px);
+    --hung-most: min(60vh, 520px);
     padding: var(--space-3);
     overflow-y: auto;
     font-family: var(--font-ui);

@@ -153,7 +153,7 @@ def by_keys(page) -> None:
         page.locator(f"{PANEL} .picker").wait_for()
         page.wait_for_function(SETTLED)
         now = wheel.bounding_box()
-        DRIVE.check(abs(now["y"] - was["y"]) < 2, f"[{dock}] the dot that was pressed went from {was['y']} to {now['y']}")
+        DRIVE.check(abs(now["y"] + now["height"] / 2 - was["y"] - was["height"] / 2) < 1, f"[{dock}] the dot that was pressed went from {was['y']} to {now['y']}")
         page.locator(f'{PANEL} input[aria-label="Hex"]').focus()
         page.keyboard.press("Tab")
         DRIVE.check(page.evaluate(AT)[0] is False and page.evaluate(AT)[1] != "Colour", f"[{dock}] Tab from the end of the panel went to {page.evaluate(AT)}")

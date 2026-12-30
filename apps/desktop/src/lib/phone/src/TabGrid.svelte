@@ -62,7 +62,6 @@
 </script>
 
 <svelte:window onkeydown={keyed} />
-<BackLayer onback={onclose} />
 
 <div
   class="grid-sheet"
@@ -74,6 +73,7 @@
   use:toCurrent
   transition:pushed|global
 >
+  <BackLayer onback={onclose} />
   <div class="cards" data-scrolls>
     {#each tabs as tab (tab.id)}
       {@const on = tab.id === workspace.activeTabId}

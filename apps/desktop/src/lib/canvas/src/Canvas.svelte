@@ -543,10 +543,15 @@
         onBar: about,
         locked: under?.locked ? under.id : null,
         again: (rows, title) =>
-          menu.show({ note: tab.note }, new MouseEvent('contextmenu', { clientX: menu.x, clientY: menu.y }), rows, {
-            title,
-            near,
-          }),
+          menu.show(
+            { note: tab.note },
+            new MouseEvent('contextmenu', { clientX: menu.at.left, clientY: menu.at.bottom }),
+            rows,
+            {
+              title,
+              near,
+            },
+          ),
         drawn: (id) => host?.querySelector<HTMLImageElement>(`[data-id="${CSS.escape(id)}"] > img.picture`) ?? null,
         path: tab.path,
         name: tab.name,

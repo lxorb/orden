@@ -128,6 +128,33 @@ const LAWS: { law: string; example: string; wrong: (one: Placed, style: string) 
       ),
   },
 ]
+function* crowded(node: unknown): Generator<string> {
+  if (!node || typeof node !== 'object') return
+  if (Array.isArray(node)) {
+    for (const one of node) yield* crowded(one)
+    return
+  }
+  const { type, nodes } = node as Partial<AST.Fragment>
+  if (type === 'Fragment' && nodes) {
+    const drawn = nodes.filter(
+      (one) =>
+        !/^(?:Comment|SnippetBlock|ConstTag|DebugTag|Svelte(?:Window|Document|Body|Head|Options))$/.test(one.type) &&
+        !(one.type === 'Text' && !one.data.trim()),
+    )
+    for (const one of [drawn[0], drawn.at(-1)])
+      if (drawn.length > 1 && one?.type === 'RegularElement')
+        for (const use of one.attributes)
+          if (use.type === 'UseDirective' && ['hang', 'portal'].includes(use.name))
+            yield `<${one.name} use:${use.name}>`
+  }
+  for (const value of Object.values(node)) yield* crowded(value)
+}
+test('what moves to the end of the window is alone in its block, or closing it takes its neighbours along', () => {
+  const inside = (text: string) => [...crowded(parse(text, { modern: true }).fragment)]
+  expect(inside('{#if open}<i></i><div use:hang></div>{/if}')).toEqual(['<div use:hang>'])
+  expect(inside('<i></i>{#if open}<div use:hang></div>{/if}')).toEqual([])
+  expect(files.flatMap(({ name, text }) => inside(text).map((one) => `${name}: ${one}`))).toEqual([])
+})
 test('the scan reads the app', () => {
   expect(files.length).toBeGreaterThan(100)
 })

@@ -46,7 +46,6 @@
     gap: var(--space-2);
     box-sizing: border-box;
     width: min(21rem, calc(100vw - 2 * var(--space-2)));
-    max-height: var(--popup-most);
     padding: var(--space-2);
     overflow: hidden auto;
   }

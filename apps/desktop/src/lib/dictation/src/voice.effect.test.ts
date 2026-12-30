@@ -148,13 +148,13 @@ describe('with no engine chosen', () => {
   test('a press asks where the voice goes, and opens nothing', async () => {
     await click()
     expect(world.started).toEqual([])
-    expect(target.querySelector('[role="dialog"]')?.textContent).toContain('Orden account')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Orden account')
   })
   test('the key asks too, and a choice is kept for this device and starts listening on that road', async () => {
     key('keydown', { key: 'v', altKey: true })
     await settle()
     expect(world.started).toEqual([])
-    target.querySelector<HTMLElement>('[role="dialog"] button')!.click()
+    document.querySelector<HTMLElement>('[role="dialog"] button')!.click()
     await settle()
     expect(localStorage.getItem('orden:dictation-engine')).toBe('account')
     expect(world.started).toEqual([{ engine: 'account', words: ['Sync Worker'] }])
@@ -164,7 +164,7 @@ describe('with no engine chosen', () => {
     world.local.fits = true
     world.provider = { id: 'p', kind: 'compatible', name: 'Whisper here', baseUrl: 'http://localhost:8080' }
     await click()
-    const rows = [...target.querySelectorAll('[role="dialog"] button')].map((one) => one.textContent)
+    const rows = [...document.querySelectorAll('[role="dialog"] button')].map((one) => one.textContent)
     delete (globalThis as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
     const said = [
       /^Auto.*670 MB.*until then Whisper here/,

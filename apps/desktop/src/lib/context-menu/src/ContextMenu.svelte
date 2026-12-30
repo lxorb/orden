@@ -8,7 +8,9 @@
     type Spelling,
     spelled,
     layer,
-    keptIn,
+    hang,
+    type Hanging,
+    placeOf,
     popupRoom,
     viewport,
     DIVIDER,
@@ -26,10 +28,13 @@
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
 
   let element = $state<HTMLDivElement>()
-  let position = $state({ x: 0, y: 0 })
-  let above = $state(false)
   const sheet = $derived(viewport.touch && !menu.near)
   const callout = $derived(viewport.touch && menu.near)
+  const hung = $derived.by((): Hanging | null => {
+    if (sheet) return null
+    if (callout) return { at: menu.at, side: 'above', align: 'middle', gap: 16 }
+    return { at: menu.at, side: menu.up ? 'above' : 'below', gap: menu.from ? 4 : 0 }
+  })
   const entries = $derived.by((): MenuEntry[] => {
     if (!viewport.touch) return menu.items
     const danger = menu.items.filter((item) => item?.danger)
@@ -122,14 +127,11 @@
     const edge = parent.getBoundingClientRect()
     const home = element.getBoundingClientRect()
     const size = { width: node.offsetWidth, height: node.offsetHeight }
-    const gap = 2
-    const right = edge.right + gap
-    const room = popupRoom()
-    const beside = right + size.width > room.right ? edge.left - gap - size.width : right
-    const lift = node.querySelector<HTMLElement>('.orden-row')?.offsetTop ?? 0
-    const { x, y } = keptIn(room, beside, at.top - lift, size)
-    node.style.left = `${x - home.left - element.clientLeft}px`
-    node.style.top = `${y - home.top - element.clientTop}px`
+    const top = at.top - (node.querySelector<HTMLElement>('.orden-row')?.offsetTop ?? 0)
+    const beside = { left: edge.left, right: edge.right, top, bottom: at.bottom }
+    const spot = placeOf(beside, size, popupRoom(), { side: 'right', gap: 2, inset: 0 }, false)
+    node.style.left = `${spot.left - home.left - element.clientLeft}px`
+    node.style.top = `${spot.top - home.top - element.clientTop}px`
   }
   function covering(node: HTMLElement, level: number) {
     const from = sides[level - 1]?.from
@@ -153,20 +155,6 @@
       menu.opener ?? undefined,
     ),
   )
-  $effect(() => {
-    if (!menu.open || !element || sheet) return
-    const size = { width: element.offsetWidth, height: element.offsetHeight }
-    const clear = callout ? 16 : 0
-    const over = menu.y - clear - size.height
-    const room = popupRoom()
-    above = callout && over >= room.top
-    position = keptIn(
-      room,
-      callout ? menu.x - size.width / 2 : menu.x,
-      above || (menu.up && !callout) ? over : menu.y + clear,
-      size,
-    )
-  })
   $effect(() => {
     const seen = window.visualViewport
     if (!menu.open || !viewport.touch || !seen) return
@@ -277,60 +265,59 @@
   onpointerupcapture={onRelease}
 />
 
-{#if menu.open}
-  {#if viewport.touch}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div
-      class="orden-scrim scrim"
-      class:is-clear={!sheet}
-      transition:fade={{ duration: dur(130) }}
-      onclick={() => menu.hide()}
-    ></div>
-  {/if}
-
+{#if menu.open && viewport.touch}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
-    bind:this={element}
-    class="orden-layer orden-host menu"
-    class:touch={viewport.touch}
-    class:sheet
-    class:orden-screen={sheet}
-    class:above
-    style:left={sheet ? undefined : `${position.x}px`}
-    style:top={sheet ? undefined : `${position.y}px`}
-    transition:arrive
-    data-lands={menu.keys ? undefined : ''}
-    use:trap={!menu.keepFocus}
-    use:pullsAway={sheet ? () => menu.hide() : null}
-    onkeydown={onKey}
-    role="menu"
-    tabindex="-1"
-    aria-label={menu.title ?? 'Menu'}
-    onpointerleave={left}
-  >
-    {#if sheet}
-      <div class="grip" aria-hidden="true"></div>
-      {#if menu.title}<p class="title orden-one-line orden-title">{menu.title}</p>{/if}
-    {/if}
+    class="orden-scrim scrim"
+    class:is-clear={!sheet}
+    transition:fade={{ duration: dur(130) }}
+    onclick={() => menu.hide()}
+  ></div>
+{/if}
+{#if menu.open}
+  {#key sheet}
+    <div
+      bind:this={element}
+      class="orden-layer orden-host menu"
+      class:touch={viewport.touch}
+      class:sheet
+      class:orden-screen={sheet}
+      use:hang={hung}
+      transition:arrive|global
+      data-lands={menu.keys ? undefined : ''}
+      use:trap={!menu.keepFocus}
+      use:pullsAway={sheet ? () => menu.hide() : null}
+      onkeydown={onKey}
+      role="menu"
+      tabindex="-1"
+      aria-label={menu.title ?? 'Menu'}
+      onpointerleave={left}
+    >
+      {#if sheet}
+        <div class="grip" aria-hidden="true"></div>
+        {#if menu.title}<p class="title orden-one-line orden-title">{menu.title}</p>{/if}
+      {/if}
 
-    <div class="rows" data-level="0">
-      {@render rowsOf(entries, 0)}
-    </div>
-    {#each sides as side, at (side)}
-      <div
-        class="orden-layer side"
-        role="menu"
-        tabindex="-1"
-        aria-label={side.title}
-        use:place={at + 1}
-        use:covering={at + 1}
-        onpointermove={() => stayIn(at + 1)}
-      >
-        <div class="rows" data-level={at + 1}>
-          {@render rowsOf(side.items, at + 1)}
-        </div>
+      <div class="rows" data-level="0">
+        {@render rowsOf(entries, 0)}
       </div>
-    {/each}
-  </div>
+      {#each sides as side, at (side)}
+        <div
+          class="orden-layer side"
+          role="menu"
+          tabindex="-1"
+          aria-label={side.title}
+          use:place={at + 1}
+          use:covering={at + 1}
+          onpointermove={() => stayIn(at + 1)}
+        >
+          <div class="rows" data-level={at + 1}>
+            {@render rowsOf(side.items, at + 1)}
+          </div>
+        </div>
+      {/each}
+    </div>
+  {/key}
 {/if}
 
 {#snippet rowsOf(items: MenuEntry[], level: number)}
@@ -400,7 +387,6 @@
     min-width: 11rem;
     padding: var(--space-1);
     transform-origin: top left;
-    max-height: var(--popup-most);
     display: flex;
     flex-direction: column;
     user-select: none;
@@ -522,7 +508,7 @@
     max-width: calc(100vw - 16px);
     transform-origin: top center;
   }
-  .touch.above {
+  .touch:global([data-side='above']) {
     transform-origin: bottom center;
   }
   .sheet {

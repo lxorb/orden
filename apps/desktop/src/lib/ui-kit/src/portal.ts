@@ -38,6 +38,7 @@ export function portal(node: HTMLElement) {
 type Side = 'below' | 'above' | 'left' | 'right'
 type Align = 'start' | 'middle' | 'end'
 const OTHER: Record<Side, Side> = { below: 'above', above: 'below', left: 'right', right: 'left' }
+const ROOM = '--hung-room'
 export interface Hanging {
   side?: Side
   align?: Align
@@ -45,16 +46,31 @@ export interface Hanging {
   inset?: number | `--${string}`
   stretch?: boolean
   from?: HTMLElement | null
+  at?: Box | null
 }
+const LEAST = 120
 export function placeOf(
   at: Box,
   size: Size,
   room: Box,
   hanging: { side: Side; gap: number; inset: number; align?: Align },
   rtl: boolean,
-): { left: number; top: number; side: Side } {
+): { left: number; top: number; side: Side; most: number } {
   const { gap, inset, align = 'start' } = hanging
-  const { width, height } = size
+  const upright = hanging.side === 'below' || hanging.side === 'above'
+  const free: Record<Side, number> = {
+    below: room.bottom - at.bottom - gap,
+    above: at.top - gap - room.top,
+    right: room.right - at.right - gap,
+    left: at.left - gap - room.left,
+  }
+  const needed = upright ? size.height : size.width
+  const both = [hanging.side, OTHER[hanging.side]].sort((a, b) => free[b] - free[a])
+  const side = [hanging.side, OTHER[hanging.side]].find((one) => free[one] >= needed) ?? both[0] ?? hanging.side
+  const point = at.left === at.right && at.top === at.bottom
+  const most = upright && !point ? Math.max(LEAST, free[side]) : room.bottom - room.top
+  const width = size.width
+  const height = Math.min(size.height, most)
   const along = (from: number, to: number, long: number, back: boolean) => {
     if (align === 'middle') return (from + to - long) / 2
     return back === (align === 'start') ? to - inset - long : from + inset
@@ -67,15 +83,8 @@ export function placeOf(
     right: { left: at.right + gap, top: down },
     left: { left: at.left - gap - width, top: down },
   }
-  const fits = (side: Side) => {
-    const { left, top } = spots[side]
-    if (side === 'below' || side === 'above') return top >= room.top && top + height <= room.bottom
-    return left >= room.left && left + width <= room.right
-  }
-  const other = OTHER[hanging.side]
-  const side = !fits(hanging.side) && fits(other) ? other : hanging.side
-  const { x, y } = keptIn(room, spots[side].left, spots[side].top, size)
-  return { left: x, top: y, side }
+  const { x, y } = keptIn(room, spots[side].left, spots[side].top, { width, height })
+  return { left: x, top: y, side, most }
 }
 export function inSight(at: Box, clips: readonly Box[]): boolean {
   const { left, top, right, bottom } = clips.reduce(
@@ -113,12 +122,14 @@ function holderOf(node: HTMLElement): HTMLElement | null {
   }
   return node.parentElement
 }
-export function hang(node: HTMLElement, hanging: Hanging = {}) {
+export function hang(node: HTMLElement, hanging: Hanging | null = {}) {
+  if (!hanging) return {}
   let options = hanging
-  const from = options.from ?? holderOf(node)
-  if (!from) return {}
-  const clips = clipsOf(from)
-  origins.set(node, from)
+  const from = options.at ? null : (options.from ?? holderOf(node))
+  const origin = from ?? node.parentElement
+  if (!origin) return {}
+  const clips = from ? clipsOf(from) : []
+  origins.set(node, origin)
   const focused = node.contains(document.activeElement) ? document.activeElement : null
   document.body.append(node)
   node.style.position = 'fixed'
@@ -126,31 +137,34 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   node.style.margin = '0'
   node.dataset.hung = ''
   let frame = 0
-  const put = (what: 'visibility' | 'width' | 'left' | 'top', value: string) => {
-    if (node.style[what] !== value) node.style[what] = value
+  const put = (what: string, value: string) => {
+    if (node.style.getPropertyValue(what) !== value) node.style.setProperty(what, value)
   }
   const place = () => {
     frame = 0
-    if (!from.isConnected) return
-    const at = from.getBoundingClientRect()
+    const at = options.at ?? from?.getBoundingClientRect()
+    if (!at || !origin.isConnected) return
     const seen =
-      drawn(from) &&
-      inSight(
-        at,
-        clips.map((one) => one.getBoundingClientRect()),
-      )
+      !from ||
+      (drawn(from) &&
+        inSight(
+          at,
+          clips.map((one) => one.getBoundingClientRect()),
+        ))
     put('visibility', seen ? '' : 'hidden')
     if (options.stretch) put('width', `${at.right - at.left}px`)
-    const style = getComputedStyle(from)
+    const style = getComputedStyle(origin)
+    const [tall, cap] = [node.offsetHeight, parseFloat(node.style.getPropertyValue(ROOM))]
     const inset =
       typeof options.inset === 'string' ? parseFloat(style.getPropertyValue(options.inset)) || 0 : (options.inset ?? 0)
     const spot = placeOf(
       at,
-      { width: node.offsetWidth, height: node.offsetHeight },
+      { width: node.offsetWidth, height: tall >= cap - 1 ? Infinity : tall },
       popupRoom(),
       { side: options.side ?? 'below', gap: options.gap ?? 4, inset, align: options.align ?? 'start' },
       style.direction === 'rtl',
     )
+    put(ROOM, `${spot.most}px`)
     put('left', `${spot.left}px`)
     put('top', `${spot.top}px`)
     if (node.dataset.side !== spot.side) node.dataset.side = spot.side
@@ -164,7 +178,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   const moved = ['scroll', 'resize', 'transitionrun', 'animationstart'] as const
   const unheard = hear(window, each(moved, soon), { capture: true, passive: true })
   const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
-  const untabbed = tabThrough(node, from)
+  const untabbed = from ? tabThrough(node, from) : null
   const styled = new MutationObserver(soon)
   sized?.observe(node)
   for (let up: HTMLElement | null = from; up; up = up.parentElement) {
@@ -172,14 +186,14 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
     styled.observe(up, { attributeFilter: ['style', 'class'] })
   }
   return {
-    update(next: Hanging = {}) {
-      options = next
-      soon()
+    update(next: Hanging | null = {}) {
+      options = next ?? {}
+      place()
     },
     destroy() {
       cancelAnimationFrame(frame)
       unheard()
-      untabbed()
+      untabbed?.()
       sized?.disconnect()
       styled.disconnect()
       takeOff(node)

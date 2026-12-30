@@ -2,25 +2,13 @@
   import { cubicOut } from 'svelte/easing'
   import { transcriberNow } from '../../ai-providers/src/api'
   import { dur, fly } from '../../platform/src/api'
-  import { layer, popupRoom } from '../../ui-kit/src/api'
+  import { hang, layer } from '../../ui-kit/src/api'
   import { type Engine, engines, whereTo } from './engines.svelte'
   import { local } from './local.svelte'
   import { type Dictates, voice } from './voice.svelte'
 
   const { owner, button, below }: { owner: Dictates; button: HTMLButtonElement; below: boolean } = $props()
   let chooser = $state<HTMLElement>()
-  const place = $derived.by(() => {
-    const at = button.getBoundingClientRect()
-    const gap = 6
-    const room = popupRoom()
-    const right = Math.min(at.right, room.right)
-    return {
-      right: `${window.innerWidth - right}px`,
-      top: below ? `${at.bottom + gap}px` : 'auto',
-      bottom: below ? 'auto' : `${window.innerHeight - at.top + gap}px`,
-      most: `${Math.max(160, right - room.left)}px`,
-    }
-  })
   $effect(() =>
     layer(
       'app',
@@ -65,10 +53,7 @@
 <div
   bind:this={chooser}
   class="orden-layer chooser"
-  style:right={place.right}
-  style:top={place.top}
-  style:bottom={place.bottom}
-  style:--most={place.most}
+  use:hang={{ from: button, side: below ? 'below' : 'above', align: 'end', gap: 6 }}
   role="dialog"
   aria-label="Dictate with"
   transition:fly={{ y: below ? -4 : 4, duration: dur(130), easing: cubicOut }}
@@ -92,10 +77,9 @@
 
 <style>
   .chooser {
-    position: fixed;
-    z-index: var(--z-popover);
     width: max-content;
-    max-width: min(20rem, var(--most));
+    max-width: min(20rem, calc(100vw - 16px));
+    overflow-y: auto;
     padding: var(--space-1);
   }
   .head {
