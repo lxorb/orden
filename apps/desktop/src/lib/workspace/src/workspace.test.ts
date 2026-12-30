@@ -1273,7 +1273,7 @@ describe('a note being read', () => {
     expect(workspace.device.opensReading('/space/renamed.md')).toBe(true)
     workspace.device.lastReading('/space/renamed.md', false)
   })
-  test('is read again once it has a file, and a new note by an old name is not', async () => {
+  test('is read again once it has a file, also when it is had back, and a new note by its name is not', async () => {
     workspace.openBlank('Fresh', '# Fresh')
     const tab = workspace.active!
     workspace.toggleReading()
@@ -1281,8 +1281,14 @@ describe('a note being read', () => {
     const path = tab.path!
     expect(workspace.device.opensReading(path)).toBe(true)
     onePane()
+    await workspace.fileGone(path, 'file', 'trashed')
+    await workspace.fileCame(path, 'file', 'trashed')
+    expect(workspace.device.opensReading(path)).toBe(true)
     await workspace.fileCame(path, 'file', null)
     expect(workspace.device.opensReading(path)).toBe(false)
+    workspace.device.lastReading('/space/Fern.md', true)
+    expect(await workspace.noteFrom('# Fern', '/space')).toBe('/space/Fern.md')
+    expect(workspace.device.opensReading('/space/Fern.md')).toBe(false)
   })
   test('keeps the place the editor left, for the editor to find again', async () => {
     const tab = await openTab('/space/c.md')

@@ -75,7 +75,10 @@ export async function writeNewNote(path: string, content: string, by?: Made): Pr
   await told(made, content, by)
   return made
 }
+const newNotes = new Set<(path: string) => void>()
+export const hearNewNotes = (heard: (path: string) => void) => newNotes.add(heard)
 async function told(made: string, content: string, by?: Made) {
+  for (const one of newNotes) one(made)
   links.noteSaved(made, content, 'here', by?.(made))
   await heard()?.made(made)
   unawaited(wroteHere(made))
