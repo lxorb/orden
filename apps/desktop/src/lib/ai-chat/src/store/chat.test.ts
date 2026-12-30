@@ -1643,11 +1643,20 @@ describe('a running chat', () => {
     expect(signals[0]?.aborted).toBe(true)
     expect(toldOthers('thread-stopped')).toContainEqual(expect.objectContaining({ id }))
   })
-  test('deleted, stops its answer, its loop and its goal', async () => {
+  test('deleted, stops its answer, its loop and its goal, and takes what was not sent beside it along', async () => {
     const { chat, id, signals, stopped } = await running()
+    const { side } = await import('../quick.svelte')
+    const main = { id, title: '', turns: [] }
+    side.aside(main as never)
+    side.now.question = 'Half a thought'
+    side.take('Birds', 'They rest.')
     await chat.remove(id)
     await stopped()
     expect(signals[0]?.aborted).toBe(true)
+    expect(side.of).toBeNull()
+    side.aside(main as never)
+    expect([side.now.question, side.now.texts]).toEqual(['', []])
+    side.end()
   })
   test('stopped in another window, stops here what it runs here, its helpers too, and tells nobody again', async () => {
     const { chat, id, signals, stopped } = await running()

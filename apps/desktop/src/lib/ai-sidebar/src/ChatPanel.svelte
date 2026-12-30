@@ -50,7 +50,7 @@
   })
   let root = $state<HTMLElement>()
   let conversation = $state<HTMLElement>()
-  let composer = $state<{ addFiles: (files: readonly File[]) => void }>()
+  let composer = $state<{ addFiles: (files: readonly File[]) => void; focus: () => void }>()
   let railed = $state(railOpen())
   let railOver = $state(false)
   const room = new Room()
@@ -227,7 +227,7 @@
         <div class="conversation" data-chat-view bind:this={conversation}>
           <Conversation {ready} />
           {#if ready && side.of !== null && side.of === head?.id && chat.host === host}
-            <QuickQuestion quick={side} docked />
+            <QuickQuestion quick={side} docked={{ focus: () => composer?.focus() }} />
           {/if}
           {#if ready}
             <Composer bind:this={composer} focused={!tab || front} />
