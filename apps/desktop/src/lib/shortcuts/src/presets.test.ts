@@ -1,10 +1,12 @@
 import { describe, expect, test, vi } from 'vitest'
+import { APP_KEY, isKey, keysIn } from '@orden/contracts'
 import { defaultKeyFor } from '@orden/editor'
+import { writeTap } from '../../double-tap/src/api'
 import { parseCombination, type Platform, sameCombination } from '../../ui-kit/src/keys'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { BY_ID, SHORTCUTS } = await import('./registry')
-const { APP_KEY, keyboardOf, keysOf, presetKeys, PRESETS } = await import('./presets')
+const { keyboardOf, keysOf, presetKeys, PRESETS } = await import('./presets')
 const PLATFORMS: Platform[] = ['mac', 'win', 'linux']
 const PLACES = ['tree', 'list', 'canvas', 'pages', 'tabs', 'chat', 'terminal', 'field', 'palette']
 describe.each(PRESETS)('the $id keyboard', ({ keys = {} }) => {
@@ -50,6 +52,14 @@ describe.each(PRESETS)('one’s own keys on top of $id', ({ id: set }) => {
   test('are none where only the set is named, whatever keys stand beside the name', () => {
     expect(keyboardOf({ preset: set, shortcuts: own, ownShortcuts: own }, 'win')).toEqual({ set, own: {} })
   })
+})
+test('an account holds a key of one’s own for every shortcut, and every key the app has by itself', () => {
+  for (const platform of PLATFORMS) {
+    const own = Object.fromEntries(SHORTCUTS.map((one) => [one.id, defaultKeyFor(one, platform)]))
+    expect(keysIn(own), platform).toEqual(own)
+    for (const { id } of PRESETS) expect(keysIn(presetKeys(id, platform)), id).toEqual(presetKeys(id, platform))
+    for (const key of ['Shift', 'Control', 'Alt', 'Meta'] as const) expect(isKey(writeTap(key, platform))).toBe(true)
+  }
 })
 test('keys with no name, or one this version has never heard of, stand on their own', () => {
   const own = { 'app.print': null, 'format.clear': null, 'format.bold': 'Mod-Alt-F9' }

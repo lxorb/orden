@@ -1,3 +1,4 @@
+import { APP_KEY, isKey, isPrinted } from '@orden/contracts'
 import { defaultKeyFor, type EditorView, type KeyOverrides, setShortcutKeys } from '@orden/editor'
 import { untrack } from 'svelte'
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
@@ -12,7 +13,7 @@ import {
   viewport,
   watchLayout,
 } from '../../ui-kit/src/api'
-import { APP_KEY, type Keyboard, keyboardOf, keysOf, MOST_OVERRIDES, type PresetId, presetKeys } from './presets'
+import { type Keyboard, keyboardOf, keysOf, type PresetId, presetKeys } from './presets'
 import { without, isRecord, Kept, isNative, storedText } from '../../platform/src/api'
 import {
   type AppContext,
@@ -31,10 +32,7 @@ import { saveFront } from '../../save-place/src/api'
 
 const WRITE_CHORD = 'Mod-s'
 const NO_COMBINATION = 'That is not a key combination.'
-const NAMED_KEY = /^[A-Z][A-Za-z0-9]*$/
-const PRINTED_ELSEWHERE = /^[^\s!-~]{1,4}$/u
 const TYPING_KEY = /^(Enter|Tab|Backspace|Delete|Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/
-const printed = (key: string) => key.length === 1 || PRINTED_ELSEWHERE.test(key)
 class Shortcuts {
   readonly platform = currentPlatform()
   private readonly kept = new Kept('orden:shortcuts', (saved) =>
@@ -79,7 +77,6 @@ class Shortcuts {
     this.change(() => ({ set, own: {} }), set)
   }
   set(id: string, key: string | null) {
-    if (Object.keys(this.overrides).length >= MOST_OVERRIDES && !(id in this.overrides)) return
     this.change(({ set, own }) => ({ set, own: { ...own, [id]: key } }))
   }
   reset(id: string) {
@@ -185,9 +182,8 @@ class Shortcuts {
   refuse(key: string, id = ''): string | null {
     const mac = this.platform === 'mac'
     const pressed = parseCombination(key, this.platform)
-    if (!pressed || (pressed.meta && !mac)) return NO_COMBINATION
-    const typed = printed(pressed.key)
-    if (!typed && !NAMED_KEY.test(pressed.key) && !tapOf(key, this.platform)) return NO_COMBINATION
+    if (!pressed || !isKey(key) || (pressed.meta && !mac)) return NO_COMBINATION
+    const typed = isPrinted(pressed.key)
     if (BY_ID.get(id)?.scope === 'panel' || this.defaultFor(id) === key) return null
     if (!pressed.ctrl && !pressed.meta && !pressed.alt && (typed || TYPING_KEY.test(pressed.key)))
       return mac ? 'Hold ⌃, ⌥ or ⌘ as well.' : 'Hold Ctrl or Alt as well.'
