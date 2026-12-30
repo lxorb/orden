@@ -3,10 +3,10 @@ import type { Block, Item, Paragraph, Word } from './tokens'
 
 const breaksIn = (words: readonly Word[]): number =>
   words.reduce((sum, one) => sum + (one.type === 'br' ? 1 : 'tokens' in one ? breaksIn(one.tokens) : 0), 0)
-function markOf({ task, checked }: Item, line: string, depth: number): string {
+function markOf({ task }: Item, line: string, depth: number): string {
   const lead = leadOf(line)
   const indent = line.slice(lead.quote, lead.indent)
-  if (task) return `${indent}<input ${checked ? 'checked="" ' : ''}disabled="" type="checkbox">`
+  if (task) return indent
   if (isNumbered(lead)) return `${indent}<span class="orden-ordered-mark">${lead.marker}</span> `
   return `${indent}<span class="orden-bullet" data-depth="${Math.min(depth, 2)}"></span> `
 }
@@ -22,7 +22,8 @@ export function rowsOf(tokens: readonly Block[], read: string): Block[] {
     for (; at >= 0 && /[\s>]/.test(read.charAt(at)); at--) if (read.charAt(at) === '\n') lines++
     return blank(at < 0 ? lines : lines - 1)
   }
-  function said({ from = 0, tokens }: Paragraph, item: boolean, mark?: string, done = false): Block[] {
+  function said({ from = 0, tokens }: Paragraph, item?: Item, mark?: string): Block[] {
+    const done = mark !== undefined && item?.checked === true
     const rows: Word[][] = [[]]
     for (const one of tokens) {
       if (one.type === 'br') rows.push([])
@@ -39,24 +40,24 @@ export function rowsOf(tokens: readonly Block[], read: string): Block[] {
         return { ...one, text: at < words.length - 1 ? said : said.trimEnd() }
       })
       const after = words.length ? line.slice(line.trimEnd().length) : ''
-      return { type: 'row', raw: '', item, before: count ? indent : (mark ?? indent), after, done, tokens: own }
+      const before = count ? indent : (mark ?? indent)
+      const box = !count && mark !== undefined && item?.task === true
+      return { type: 'row', raw: '', item: item !== undefined, before, box, done, tokens: own, after }
     })
   }
   function listed(item: Item, depth: number): Block[] {
-    let mark: string | undefined = markOf(item, lineOn(item.from).line, depth)
+    const mark = markOf(item, lineOn(item.from).line, depth)
     const own = item.tokens.filter(({ type }) => type !== 'checkbox')
     const [first] = own
     if (first?.type !== 'text' && first?.type !== 'paragraph')
       own.unshift({ type: 'text', raw: '', text: '', from: item.from, tokens: [] })
     return own.flatMap((block, at) => {
       if (block.type !== 'text' && block.type !== 'paragraph') return [...gap(block.from), ...rowed(block, depth + 1)]
-      const rows = said(block, true, mark, at === 0 && item.checked)
-      mark = undefined
-      return at ? [...gap(block.from), ...rows] : rows
+      return at ? [...gap(block.from), ...said(block, item)] : said(block, item, mark)
     })
   }
   function rowed(block: Block, depth = 0): Block[] {
-    if (block.type === 'text' || block.type === 'paragraph') return said(block, false)
+    if (block.type === 'text' || block.type === 'paragraph') return said(block)
     if (block.type === 'blockquote' && !calloutEnd(block.text)) return [{ ...block, tokens: apart(block.tokens) }]
     if (block.type !== 'list') return [block]
     return block.items.flatMap((item, at) => [...(at ? gap(item.from) : []), ...listed(item, depth)])

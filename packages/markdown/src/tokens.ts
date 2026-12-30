@@ -58,7 +58,7 @@ export type Block =
   | Base<'space' | 'hr' | 'abbrDef' | 'def' | 'toc'>
   | (Base<'sourceLine'> & { line: number })
   | Base<'gap'>
-  | (Base<'row'> & { item: boolean; before: string; after: string; done: boolean; tokens: Word[] })
+  | (Base<'row'> & { item: boolean; before: string; box: boolean; done: boolean; tokens: Word[]; after: string })
   | Said<'blockMath'>
   | (Base<'footnoteDef'> & { id: string; tokens: Word[] })
   | Named<'embed'>

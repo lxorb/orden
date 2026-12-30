@@ -98,6 +98,7 @@ const LINE_BREAK = /^<br\s*\/?>$/i
 const linksFrom = (resolve: LinkResolver, from: EmbeddedNote | undefined): LinkResolver =>
   from ? (link) => resolve(link, from) : resolve
 const holdsWords = (one: Block): one is Paragraph => one.type === 'paragraph' || one.type === 'text'
+const tickBox = (checked: boolean): string => `<input ${checked ? 'checked="" ' : ''}disabled="" type="checkbox">`
 function listItem({ task, checked, tokens }: Item, draw: Draw): string {
   if (!task) return `<li>${draw.blocks(tokens)}</li>\n`
   const box = /(type="checkbox">) /
@@ -146,13 +147,13 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds): 
     br: () => '<br>',
     sourceLine: ({ line }) => `<!--line ${line}-->`,
     gap: () => '<br>',
-    row: ({ item, before, after, done, tokens }, draw) => {
+    row: ({ item, before, box, done, tokens, after }, draw) => {
       const words = draw.words(tokens)
       const said = done ? `<span class="task-done">${words}</span>` : words
-      return `<p${item ? ' class="orden-li"' : ''}>${before}${said}${after}</p>\n`
+      return `<p${item ? ' class="orden-li"' : ''}>${before}${box ? tickBox(done) : ''}${said}${after}</p>\n`
     },
     place: ({ from, to }) => `<!--${from} ${to}-->`,
-    checkbox: ({ checked }) => `<input ${checked ? 'checked="" ' : ''}disabled="" type="checkbox"> `,
+    checkbox: ({ checked }) => `${tickBox(checked)} `,
     words: ({ text }) => escape(text),
     emoji: ({ text }) => text,
     codespan: ({ text }) => `<code>${escapeAll(text)}</code>`,

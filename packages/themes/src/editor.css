@@ -235,7 +235,6 @@
 .cm-editor {
   --code-size: 0.88em;
 }
-.orden-inline-code,
 .cm-line.orden-code {
   --code-size: 1em;
 }
