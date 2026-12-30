@@ -60,6 +60,7 @@ interface Tile extends Spot {
   used: number
 }
 const NONE: ReadonlySet<string> = new Set()
+const NOWHERE: readonly Box[] = []
 const NOTHING: Point = { x: 0, y: 0 }
 const ROOM = 2
 const WHOLE: Box = { x: 0, y: 0, width: SIDE, height: SIDE }
@@ -114,7 +115,9 @@ class Surfaces {
   }
 }
 class Level {
-  readonly tiles = new Map<number, Tile>()
+  readonly #tiles = new Map<number, Tile>()
+  readonly tiles: ReadonlyMap<number, Tile> = this.#tiles
+  #standing: readonly Box[] | null = null
   readonly #surfaces: Surfaces
   constructor(
     readonly scale: number,
@@ -131,6 +134,27 @@ class Level {
   release(tile: Tile) {
     if (tile.surface) this.#surfaces.give(tile.surface)
     tile.surface = null
+  }
+  keep(tile: Tile) {
+    this.#tiles.set(keyOf(tile.across, tile.down), tile)
+    this.#standing = null
+  }
+  drop(tile: Tile) {
+    this.release(tile)
+    this.#tiles.delete(keyOf(tile.across, tile.down))
+    this.#standing = null
+  }
+  stands(tile: Tile, patch: Box) {
+    const bare = tile.bare.filter((piece) => !holds(patch, piece))
+    if (bare.length === tile.bare.length) return
+    tile.bare = bare
+    this.#standing = null
+  }
+  get standing(): readonly Box[] {
+    return (this.#standing ??= [...this.tiles.values()].flatMap((tile) => {
+      const pieces = tile.bare.length ? PIECES.filter((piece) => !tile.bare.includes(piece)) : [WHOLE]
+      return pieces.map((piece) => within(tile, this.scale, piece))
+    }))
   }
   under(box: Box): Tile[] {
     const under = cellsUnder(grown(box, (BLEED + 1) / this.scale), TILE / this.scale)
@@ -196,13 +220,8 @@ export class InkTiles {
     this.#letGo(level, wanted)
     return pending
   }
-  drawn(): Box[] {
-    const level = this.#shown
-    if (!level) return []
-    return [...level.tiles.values()].flatMap((tile) => {
-      const pieces = tile.bare.length ? PIECES.filter((piece) => !tile.bare.includes(piece)) : [WHOLE]
-      return pieces.map((piece) => within(tile, level.scale, piece))
-    })
+  drawn(): readonly Box[] {
+    return this.#shown?.standing ?? NOWHERE
   }
   write(stroke: InkStroke) {
     const changed = this.#live.follow(stroke)
@@ -246,7 +265,7 @@ export class InkTiles {
   }
   #begun(level: Level, { across, down }: Spot): Tile {
     const tile = { across, down, surface: null, used: this.#repaints, stale: false, patches: [...PIECES], bare: PIECES }
-    level.tiles.set(keyOf(across, down), tile)
+    level.keep(tile)
     return tile
   }
   #swap(level: Level, view: View) {
@@ -332,9 +351,11 @@ export class InkTiles {
       } else if (!tile || tile.stale) {
         const members = this.#members(level, spot, WHOLE)
         const crowded = members.length > FILLED_A_FRAME / 2
-        const begun = { ...spot, surface: tile?.surface ?? null, used: this.#repaints, stale: false }
-        const made: Tile = { ...begun, patches: crowded ? [...PIECES] : [], bare: tile?.bare ?? PIECES }
-        if (crowded || painted(made, WHOLE, members)) level.tiles.set(keyOf(spot.across, spot.down), made)
+        const made = tile ?? { ...spot, surface: null, used: this.#repaints, stale: false, patches: [], bare: PIECES }
+        if (crowded) made.patches = [...PIECES]
+        else if (!painted(made, WHOLE, members)) continue
+        made.stale = false
+        if (!tile) level.keep(made)
       }
     }
     return wanted.some((spot) => owes(level.tile(spot)))
@@ -354,7 +375,7 @@ export class InkTiles {
     plain(ctx)
   }
   #repair(level: Level, tile: Tile, patch: Box, members: readonly InkStroke[]) {
-    tile.bare = tile.bare.filter((piece) => !holds(patch, piece))
+    level.stands(tile, patch)
     if (patch === WHOLE && !members.length) {
       level.release(tile)
       return
@@ -372,13 +393,10 @@ export class InkTiles {
     }
     const most = Math.max(16, wanted.length * KEPT)
     if (level.tiles.size <= most) return
-    const oldest = [...level.tiles.entries()]
-      .filter(([, tile]) => tile.used < this.#repaints)
-      .sort(([, one], [, other]) => one.used - other.used)
-    for (const [key, tile] of oldest.slice(0, level.tiles.size - most)) {
-      level.release(tile)
-      level.tiles.delete(key)
-    }
+    const oldest = [...level.tiles.values()]
+      .filter((tile) => tile.used < this.#repaints)
+      .sort((one, other) => one.used - other.used)
+    for (const tile of oldest.slice(0, level.tiles.size - most)) level.drop(tile)
   }
 }
 export function wantedBy(view: View, scale: number, beyond: Point = NOTHING): Spot[] {

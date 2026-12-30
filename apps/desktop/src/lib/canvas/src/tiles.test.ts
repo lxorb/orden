@@ -462,6 +462,9 @@ describe('moving over a plane already painted', () => {
     expect(covered(first)).toBe(wantedBy(view(3000, 3000), 1).length)
     paint(strokes, view(3600, 3000))
     for (const box of first) expect(tiles.drawn()).toContainEqual(box)
+    const stood = tiles.drawn()
+    paint([...strokes, drawn('new', 3600, 3000, { color: 'red' })], view(3600, 3000), { ink: 'black' })
+    expect(tiles.drawn()).toBe(stood)
     const crowded = surfaces().tiles
     const crowd = plane(1500, 40, 12)
     const seen: number[] = []
