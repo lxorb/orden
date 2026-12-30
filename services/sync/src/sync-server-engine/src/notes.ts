@@ -42,7 +42,7 @@ import {
 import { metaText, isName, type ItemMeta } from '@orden/sync-core'
 import { isPagesTarget } from '@orden/markdown/links'
 import { keptBeside } from '@orden/markdown/paths'
-import { allows, atLeast, holdsWhole, refusal, spaceOf, type Standing, standingAt } from './spaces/space'
+import { allows, atLeast, type Doors, holdsWhole, refusal, spaceOf, type Standing, standingAt } from './spaces/space'
 import { ingestInto, writtenPastRoom } from './rooms'
 import { noteKind, readsAs } from './rooms/kind'
 import { deviceOf } from './sync2/device'
@@ -407,13 +407,14 @@ export async function reachedNote(
   env: Env,
   who: Variables['who'],
   noteId: string,
+  doors?: Doors,
 ): Promise<(Standing & { note: Note }) | null> {
   const note = await noteById(env, noteId)
   if (!note || HIDDEN_FROM_V1.has(note.kind ?? 'note')) return null
   if ((await programShut(env, who))?.(note.space_id, note.path)) return null
   if (note.deleted && note.deleted_at === null) return null
   if (await madeByAnother(env, note, who)) return null
-  const standing = await standingAt(env, who, note)
+  const standing = await standingAt(env, who, note, undefined, doors)
   return standing && { ...standing, note }
 }
 notes.get('/notes/:id', async (context) => {
@@ -423,13 +424,13 @@ notes.get('/notes/:id', async (context) => {
   return context.json({ note: presentNote(note), content: await noteText(context.env, note.space_id, note) })
 })
 notes.get('/notes/:id/versions', async (context) => {
-  const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
+  const found = await reachedNote(context.env, context.get('who'), context.req.param('id'), 'the pad too')
   if (!found) return context.json({ error: NO_SUCH_NOTE }, 404)
   const held = await versionsOf(context.env, found.note.id)
   return context.json({ versions: held.map(presentVersion) })
 })
 notes.get('/notes/:id/versions/:at', async (context) => {
-  const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
+  const found = await reachedNote(context.env, context.get('who'), context.req.param('id'), 'the pad too')
   if (!found) return context.json({ error: NO_SUCH_NOTE }, 404)
   const asked = Math.floor(Number(context.req.param('at')))
   const content = Number.isFinite(asked) ? await versionAt(context.env, found.note.id, asked) : null

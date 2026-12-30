@@ -20,6 +20,7 @@ import { spaceSeen } from './seen'
 import type { Bookmark } from './bookmarks'
 import { readArranged, readGraph, readSort } from './columns'
 import { listsOf } from './lists'
+import { isPad } from './pad-id'
 
 export const LISTED = [
   'id',
@@ -52,6 +53,8 @@ function isRole(value: unknown): value is Role {
   return value === 'owner' || isGiven(value)
 }
 export const allows = (held: Role, needed: Role): boolean => roleFor('words', { whole: held, page: needed }) === held
+export type Asking = Whoever & { program?: true }
+export type Doors = 'spaces' | 'the pad too'
 export const MOST_OWN_SPACES = 500
 export const TOO_MANY_SPACES = `that is as many spaces as one account keeps (${MOST_OWN_SPACES})`
 export function spaceMade(
@@ -93,13 +96,20 @@ const GUEST_ITEM_REACHED = `select sp.*, g.role as role
   from spaces sp
   join guest_members g on ${heldUnder('g', true, '?2', 'sp.id', '?3')}
  where sp.id = ?1 and sp.deleted = 0`
-export async function reachedSpace(env: Env, who: Whoever, spaceId: string): Promise<Reached | null> {
+export async function reachedSpace(
+  env: Env,
+  who: Asking,
+  spaceId: string,
+  doors: Doors = 'spaces',
+): Promise<Reached | null> {
+  const pad = isPad(spaceId)
+  if (pad && (doors === 'spaces' || who.program)) return null
   const asked =
     who.kind === 'guest'
       ? env.DB.prepare(GUEST_REACHED).bind(spaceId, who.guest.id)
       : env.DB.prepare(REACHED).bind(spaceId, who.user.id, who.user.email)
   const row = await asked.first<Space & { role: string | null; manages: number }>()
-  if (!row || !isRole(row.role)) return null
+  if (!row || !isRole(row.role) || (pad && row.role !== 'owner')) return null
   return { ...row, role: row.role, manages: row.manages === 1 }
 }
 async function reachedItem(env: Env, who: Whoever, note: { id: string; space_id: string }): Promise<Reached | null> {
@@ -122,11 +132,13 @@ export const holdsWhole = ({ whole }: Pick<Standing, 'whole'>, needed: Role): bo
   whole !== null && allows(whole, needed)
 export async function standingAt(
   env: Env,
-  who: Whoever,
+  who: Asking,
   note: Pick<Note, 'id' | 'space_id' | 'deleted'>,
   known?: Reached | null,
+  doors: Doors = 'spaces',
 ): Promise<Standing | null> {
-  const space = known === undefined ? await reachedSpace(env, who, note.space_id) : known
+  const space = known === undefined ? await reachedSpace(env, who, note.space_id, doors) : known
+  if (!space && isPad(note.space_id)) return null
   const whole = space?.role ?? null
   const asksThePage = !note.deleted && (!space || (whole === 'read' && space.writes_a_page === 1))
   const page = asksThePage ? await reachedItem(env, who, note) : null
@@ -134,9 +146,9 @@ export async function standingAt(
   const role = roleFor('words', { whole, page: page?.role ?? null })
   return held && role && { space: { ...held, role }, whole }
 }
-function gate(param: string, refused: (space: Reached) => string | null): MiddlewareHandler<App> {
+function gate(param: string, refused: (space: Reached) => string | null, doors?: Doors): MiddlewareHandler<App> {
   return async (context, next) => {
-    const space = await reachedSpace(context.env, context.get('who'), context.req.param(param) ?? '')
+    const space = await reachedSpace(context.env, context.get('who'), context.req.param(param) ?? '', doors)
     if (!space) return context.json({ error: NO_SUCH_SPACE }, 404)
     const refusal = refused(space)
     if (refusal) return context.json({ error: refusal }, 403)
@@ -145,8 +157,8 @@ function gate(param: string, refused: (space: Reached) => string | null): Middle
     await next()
   }
 }
-export function atLeast(needed: Role, param = 'id') {
-  return gate(param, (space) => (allows(space.role, needed) ? null : refusal(needed)))
+export function atLeast(needed: Role, param = 'id', doors?: Doors) {
+  return gate(param, (space) => (allows(space.role, needed) ? null : refusal(needed)), doors)
 }
 export const ONLY_THOSE_WHO_MANAGE = 'only the owner or an admin can do that'
 export function manages() {

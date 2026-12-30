@@ -13,6 +13,7 @@ import {
   whoIs,
   within,
 } from '../../../sync-server/src/api'
+import { isPad } from '../spaces/pad-id'
 import { atLeast, refusal, spaceOf } from '../spaces/space'
 import { deviceOf } from './device'
 import { keepDoc, pullDocs, pushDocs } from './docs'
@@ -25,12 +26,12 @@ import { indexItems, searchPage } from './reading'
 
 const NOT_A_REQUEST = 'that is not a request this route reads'
 export const v2Spaces = new Hono<App>()
-v2Spaces.post('/:space/prepare', atLeast('read', 'space'), async (context) => {
+v2Spaces.post('/:space/prepare', atLeast('read', 'space', 'the pad too'), async (context) => {
   const space = spaceOf(context)
   const cursor = await prepareSpace(context.env, space.id, await deviceOf(context))
   return answer(context, { cursor })
 })
-v2Spaces.post('/:space/ops', atLeast('read', 'space'), async (context) => {
+v2Spaces.post('/:space/ops', atLeast('read', 'space', 'the pad too'), async (context) => {
   const space = spaceOf(context)
   const request = opsRequestOf(await requestBody(context))
   if (!request) return context.json({ error: NOT_A_REQUEST }, 400)
@@ -41,13 +42,14 @@ v2Spaces.post('/:space/ops', atLeast('read', 'space'), async (context) => {
   await preparedSpace(context.env, space, device)
   const who = context.get('who')
   const asker = who.kind === 'user' ? who.user.id : null
-  const done = await applyOps(context.env, space, asker, device, request.ops, whoIs(who))
+  const allowed = isPad(space.id) ? { ...space, role: 'read' as const } : space
+  const done = await applyOps(context.env, allowed, asker, device, request.ops, whoIs(who))
   return answer(context, { results: done.value.map(heldNamed), cursor: done.cursor })
 })
 function heldNamed(result: OpResult): OpResult {
   return 'name' in result ? { ...result, name: heldName(result.name) } : result
 }
-v2Spaces.get('/:space/feed', atLeast('read', 'space'), async (context) => {
+v2Spaces.get('/:space/feed', atLeast('read', 'space', 'the pad too'), async (context) => {
   const space = spaceOf(context)
   if (await programKeptFrom(context.env, context.get('who'), space.id)) {
     return context.json({ error: KEPT_FROM_TOKENS }, 403)

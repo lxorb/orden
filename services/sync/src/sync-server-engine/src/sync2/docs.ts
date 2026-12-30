@@ -23,18 +23,16 @@ import {
   madeByAnother,
   programShut,
   versionsFit,
-  type Whoever,
   whoIs,
 } from '../../../sync-server/src/api'
 import { askRoom } from '../rooms'
 import { historyOf, seedOf, seedsAnything } from '../rooms/epoch'
 import { noteKind } from '../rooms/kind'
-import { allows, holdsWhole, reachedSpace, type Standing, standingAt } from '../spaces/space'
+import { allows, type Asking, holdsWhole, reachedSpace, type Standing, standingAt } from '../spaces/space'
 import { noteText } from '../text'
 import { prepareSpace } from './prepare'
 import { DOCUMENT_KINDS } from './tree'
 
-type Asking = Whoever & { program?: true }
 type Held = Standing & { note: Note }
 async function reachedNotes(env: Env, who: Asking, ids: readonly string[]): Promise<Map<string, Held>> {
   const shut = await programShut(env, who)
@@ -49,7 +47,8 @@ async function reachedNotes(env: Env, who: Asking, ids: readonly string[]): Prom
   for (const note of results) {
     if (shut?.(note.space_id, note.path)) continue
     if (await madeByAnother(env, note, who)) continue
-    if (!spaces.has(note.space_id)) spaces.set(note.space_id, await reachedSpace(env, who, note.space_id))
+    if (!spaces.has(note.space_id))
+      spaces.set(note.space_id, await reachedSpace(env, who, note.space_id, 'the pad too'))
     const standing = await standingAt(env, who, note, spaces.get(note.space_id) ?? null)
     if (standing) out.set(note.id, { ...standing, note })
   }
