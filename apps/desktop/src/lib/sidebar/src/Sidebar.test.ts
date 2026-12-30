@@ -14,7 +14,6 @@ await (await import('../../../../test/sidebar-parts')).registerSidebarParts()
 const { loadPhoneTabs, loadPhoneYou } = await import('../../phone/src/api')
 const PhoneTabs = (await loadPhoneTabs()).default
 const PhoneYou = (await loadPhoneYou()).default
-const { edgePeek } = await import('../../ui-kit/src/api')
 const { appCommands } = await import('../../commands/src/api')
 type Panel = Parameters<typeof workspace.showPanel>[0]
 type Device = typeof viewport.device
@@ -28,7 +27,6 @@ beforeEach(() => {
   chatSpaces.everywhere = false
   agentMarks.heard = false
   agentMarks.asks = []
-  edgePeek.out = false
   open('# Head\n')
 })
 function open(text: string) {
@@ -143,13 +141,6 @@ describe('a shut side', () => {
     workspace.closePanel()
     expect(side('left')).toMatch(shut)
     expect(side('left')).toContain('<aside')
-  })
-  test('the window’s edge that keeps the peek out is cut from a web page with it, and a shut sidebar is not', () => {
-    const aside = () => /<aside[^>]*>/.exec(side('left'))?.[0] ?? ''
-    edgePeek.out = true
-    expect(aside()).toContain('data-covers="edge"')
-    edgePeek.out = false
-    expect(aside()).not.toContain('data-covers="edge"')
   })
   test('on the right is built on the panel it would open on, never the file list', () => {
     expect(side('right')).toContain(`data-panel="${workspace.nextRight}"`)

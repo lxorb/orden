@@ -500,6 +500,22 @@ describe('what had the keyboard being taken away', () => {
     field.blur()
     await vi.waitFor(() => expect(document.activeElement).toBe(pane))
   })
+  test('hands it over under a sidebar that lies over the page and leaves the keyboard alone', async () => {
+    onTestFinished(
+      layer(
+        'names',
+        true,
+        () => undefined,
+        () => [],
+        null,
+        true,
+      ),
+    )
+    const field = control('<input aria-label="Name">')
+    field.focus()
+    field.remove()
+    await vi.waitFor(() => expect(document.activeElement).toBe(pane))
+  })
   test('and still holding it out of reach hands it over at the next key', () => {
     const field = control('<div><input aria-label="Find"></div>').querySelector('input')
     field?.focus()

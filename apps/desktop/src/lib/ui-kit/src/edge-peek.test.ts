@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { EDGE, EdgePeek, GRACE, type Room } from './edge-peek.svelte'
+import { GRACE } from './api'
+import { EDGE, EdgePeek, type Room } from './edge-peek.svelte'
 
-const WIDTH = 1200
 const LIST = 250
 let room: Room & { allowed: boolean; busied: boolean; rightToLeft: boolean }
 let peek: EdgePeek
@@ -13,7 +13,6 @@ beforeEach(() => {
     busied: false,
     rightToLeft: false,
     may: () => room.allowed,
-    width: () => WIDTH,
     over: (x) => x <= LIST,
     busy: () => room.busied,
   }

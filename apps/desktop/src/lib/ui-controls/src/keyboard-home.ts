@@ -102,7 +102,7 @@ class KeyboardHome {
     this.held.disconnect()
     this.held.observe(at)
     this.letGo = false
-    this.lastInLayer = overlays.depth > 0 || at.closest(LAYERS) !== null
+    this.lastInLayer = overlays.keyed > 0 || at.closest(LAYERS) !== null
     if (this.lastInLayer || this.regaining || handingBack()) return
     if (!document.hasFocus() && !keyboardLent()) {
       this.settle()
@@ -116,7 +116,7 @@ class KeyboardHome {
     if (!event.isTrusted) return
     if (['Alt', 'Control', 'Shift', 'Meta', 'AltGraph'].includes(event.key)) return
     if (event.key !== 'Escape') document.documentElement.removeAttribute(POINTING)
-    if (overlays.depth > 0) return
+    if (overlays.keyed > 0) return
     if (inAPage() && !this.letGo && adrift(document.activeElement)) {
       if (!mayBeCommand(event)) this.orHome()
       return
@@ -137,7 +137,7 @@ class KeyboardHome {
     const look = (first: boolean) => {
       this.settling = requestAnimationFrame(() => {
         count()
-        if (overlays.depth > 0) return
+        if (overlays.keyed > 0) return
         const at = document.activeElement
         const leaving = !adrift(at) && at === this.last && this.lastInLayer
         if (first || (leaving && performance.now() < until)) {
@@ -162,7 +162,7 @@ class KeyboardHome {
     return !standing(this.last)
   }
   private orHome() {
-    if (overlays.depth === 0 && this.lost()) this.home()
+    if (overlays.keyed === 0 && this.lost()) this.home()
   }
   private home() {
     if (this.taken() && !this.lastInLayer && handedBack(this.places)) this.here = this.last
