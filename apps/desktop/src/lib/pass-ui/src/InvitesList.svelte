@@ -103,6 +103,7 @@
     min-width: 10rem;
     display: flex;
     flex-direction: column;
+    overflow-wrap: anywhere;
   }
   .name {
     color: var(--text-strong);

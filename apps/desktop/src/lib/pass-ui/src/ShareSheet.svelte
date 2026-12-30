@@ -2,9 +2,9 @@
   import type { Member } from '@orden/pass/wire'
   import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs'
   import UserMinus from 'lucide/dist/esm/icons/user-minus.mjs'
-  import { account } from '../../accounts/src/api'
+  import { account, called } from '../../accounts/src/api'
   import { message, prompt, said } from '../../ui-kit/src/api'
-  import { Select, Sheet, SwitchSetting } from '../../ui-controls/src/api'
+  import { Address, Select, Sheet, SwitchSetting } from '../../ui-controls/src/api'
   import {
     emailOf,
     hidesPasswords,
@@ -52,7 +52,7 @@
   const heirs = $derived(
     now.members.filter((one) => one.state === 'active' && one.role !== 'owner' && one.email !== me),
   )
-  const nameOf = (member: Member) => member.name || member.email
+  const whole = ({ name, email }: Member) => (name ? `${name} (${email})` : email)
   const changeable = (member: Member) => managing && member.role !== 'owner' && member.email !== me
   const waiting = (member: Member) => managing && member.state === 'confirm'
   async function reread(here: Opening, id: string) {
@@ -112,7 +112,7 @@
   async function removed(member: Member) {
     const here = now
     const agreed = await asks({
-      title: `Remove ${nameOf(member)}?`,
+      title: `Remove ${whole(member)}?`,
       detail: 'The vault gets a new key. What they kept from before stays readable to them.',
       confirmLabel: 'Remove',
     })
@@ -122,12 +122,12 @@
     const [here, able] = [now, heirs]
     const to = await prompt.choose('pass', {
       title: 'Transfer ownership to',
-      options: able.map((one) => ({ id: one.email, label: nameOf(one) })),
+      options: able.map((one) => ({ id: one.email, label: whole(one) })),
     })
     if (!to) return
     const heir = able.find((one) => one.email === to)
     const agreed = await asks({
-      title: `Make ${heir ? nameOf(heir) : to} the owner?`,
+      title: `Make ${heir ? whole(heir) : to} the owner?`,
       detail: 'You stay a manager of the vault.',
       confirmLabel: 'Transfer',
       danger: false,
@@ -205,14 +205,14 @@
           <div class="member" data-member={member.email}>
             <div class="orden-setting">
               <span class="name">
-                {nameOf(member)}{member.email === me ? ` (you)` : ''}
-                {#if member.name}<small class="orden-one-line">{member.email}</small>{/if}
+                {called(member)}{member.email === me ? ` (you)` : ''}
+                <Address email={member.email} />
                 <small class="state" data-state={member.state}>{stateName(member.state, managing)}</small>
               </span>
               <span class="orden-acts is-beside">
                 {#if changeable(member)}
                   <Select
-                    label="Role of {nameOf(member)}"
+                    label="Role of {called(member)}"
                     value={member.role}
                     options={roles}
                     disabled={doing.busy}
@@ -236,7 +236,7 @@
                 {#if changeable(member)}
                   <Act
                     icon={UserMinus}
-                    label="Remove {nameOf(member)}"
+                    label="Remove {called(member)}"
                     disabled={doing.busy}
                     onclick={() => void removed(member)}
                   />

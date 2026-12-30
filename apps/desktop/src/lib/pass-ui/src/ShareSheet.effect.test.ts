@@ -38,6 +38,7 @@ const fake = vi.hoisted(() => {
 vi.mock('../../pass-sync/src/store.svelte', () => ({ pass: fake.pass }))
 vi.mock('../../accounts/src/api', () => ({
   account: fake.account,
+  called: ({ name, email }: { name: string; email: string }) => name || email,
 }))
 vi.mock('../../pass-sync/src/api', () => ({
   pass: fake.pass,

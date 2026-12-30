@@ -1,3 +1,4 @@
+export { default as Address } from './Address.svelte'
 export { default as CanvasColours } from './CanvasColours.svelte'
 export { default as CanvasKey } from './CanvasKey.svelte'
 export { default as CanvasPanel } from './CanvasPanel.svelte'

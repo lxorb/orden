@@ -579,7 +579,11 @@ select option {
   align-items: center;
   margin-inline-start: auto;
 }
-.orden-setting > .orden-acts > :not(.orden-glyph) {
+.orden-setting > .orden-acts > :is(.orden-chip, .orden-glyph) {
+  flex: none;
+}
+.orden-setting > .orden-acts > :not(.orden-chip, .orden-glyph),
+.orden-setting > .orden-acts:not(:has(> :not(.orden-chip, .orden-glyph))) > .orden-chip {
   flex: 0 1 auto;
   min-inline-size: 0;
 }
@@ -587,9 +591,6 @@ select option {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.orden-setting > .orden-acts > :is(.orden-quiet, .hint) {
-  flex-shrink: 999;
 }
 .orden-setting > .name:has(+ .orden-acts) {
   flex-basis: 6rem;
