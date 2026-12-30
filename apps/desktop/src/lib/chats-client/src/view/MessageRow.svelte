@@ -123,7 +123,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class="orden-over message"
+  class="message"
   class:head
   class:lit={!inReplies && page.lit === message.id}
   class:flash={flashed}
