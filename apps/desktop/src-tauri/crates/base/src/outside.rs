@@ -79,6 +79,10 @@ pub fn open(target: impl AsRef<OsStr>) -> std::io::Result<()> {
             .map_err(|why| io::Error::other(why.to_string()))
     }
 }
+#[cfg(desktop)]
+pub fn show(path: impl AsRef<std::path::Path>) -> Result<(), String> {
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|why| why.to_string())
+}
 #[cfg(test)]
 mod tests {
     use super::{command, env};

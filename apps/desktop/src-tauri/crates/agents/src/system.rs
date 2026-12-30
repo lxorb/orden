@@ -47,9 +47,7 @@ fn handed(app: &AppHandle, caller: &Caller, asked: &System) -> Result<Answer, An
     }
     match (&target, asked.op) {
         (Target::Url(url), _) => orden_base::outside::open(url).map_err(|why| why.to_string()),
-        (Target::Path(path), SystemOp::Reveal) => {
-            tauri_plugin_opener::reveal_item_in_dir(path).map_err(|why| why.to_string())
-        }
+        (Target::Path(path), SystemOp::Reveal) => orden_base::outside::show(path),
         (Target::Path(path), _) => orden_base::outside::open(path).map_err(|why| why.to_string()),
     }
     .map_err(failed)?;

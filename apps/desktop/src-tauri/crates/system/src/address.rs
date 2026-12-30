@@ -16,6 +16,10 @@ pub async fn open_address(address: String) -> Result<(), String> {
         .await
         .map_err(|why| format!("{address} could not be opened: {why}"))
 }
+#[tauri::command]
+pub async fn show_in_folder(path: String) -> Result<(), String> {
+    orden_base::lane::off_the_runtime(move || orden_base::outside::show(path)).await
+}
 #[cfg(test)]
 mod tests {
     use super::handed;

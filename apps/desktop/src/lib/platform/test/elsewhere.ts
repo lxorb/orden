@@ -263,6 +263,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'shortcuts_left_inbox',
     'shortcuts_offered',
     'show_document',
+    'show_in_folder',
     'show_window',
     'snapshot_note',
     'space_from',

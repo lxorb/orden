@@ -21,6 +21,7 @@ const given: { name: string; blob: Blob }[] = []
 const disk = vi.hoisted(() => new Map<string, string>())
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
+  invoke: (_: string, { path }: { path: string }) => Promise.resolve(void reached.push(`system ${path}`)),
   fileBytes: (path: string) => Promise.resolve(new TextEncoder().encode(disk.get(path) ?? '')),
 }))
 vi.mock('../../web-backend/src/api', () => ({
@@ -40,12 +41,6 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
   save: () => {
     shown.push('save')
     return Promise.resolve('/dialog/Plan.md')
-  },
-}))
-vi.mock('@tauri-apps/plugin-opener', () => ({
-  revealItemInDir: (path: string) => {
-    reached.push(`system ${path}`)
-    return Promise.resolve()
   },
 }))
 
