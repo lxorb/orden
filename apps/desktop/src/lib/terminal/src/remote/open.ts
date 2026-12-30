@@ -5,16 +5,8 @@ import { workspace } from '../../../workspace/src/api'
 import { type Destination, hostFor } from './hosts'
 import { remote } from './hosts.svelte'
 
-const made = new Set<string>()
-export function madeNow(key: string): boolean {
-  return made.has(key)
-}
-export function markMade(key: string): void {
-  made.add(key)
-}
-export function begun(key: string): void {
-  made.delete(key)
-}
+export const madeNow = new Set<string>()
+export const plainHosts = new Set<string>()
 interface Where {
   beside?: string
   behind?: boolean
@@ -24,7 +16,7 @@ export async function openRemote(id: string, where: Where = {}): Promise<string 
   const host = remote.byId(id)
   if (!host) return null
   const key = identifier()
-  made.add(key)
+  madeNow.add(key)
   const text = writeSpec({ shell: hostShell(id), folder: null, key, name: null })
   return workspace.openUnsaved('terminal', text, host.name, where.beside ?? null, !where.behind).id
 }

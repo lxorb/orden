@@ -27,8 +27,7 @@ import type { Tab } from '../../documents/src/api'
 import { workspace, tabAsk } from '../../workspace/src/api'
 import { isMadeName, isOnlineTab, termName } from '../../online-terms/src/api'
 import { remote } from './remote/hosts.svelte'
-import { begun, madeNow, markMade } from './remote/open'
-import { markPlain } from './remote/plain'
+import { madeNow, plainHosts } from './remote/open'
 import { Arrival, CONNECTING, type Status } from './online/arrival.svelte'
 import { LocalEcho } from './online/echo-view'
 import { marks } from './online/marks.svelte'
@@ -230,7 +229,7 @@ class Session implements Fronted, Taker {
     term.parser.registerOscHandler(TMUX_HERE, () => {
       this.tmux = true
       const { key } = this.spec()
-      begun(key)
+      madeNow.delete(key)
       if (!this.online && this.fore.reachedHere) this.answered(key)
       this.steady()
       return true
@@ -360,7 +359,7 @@ class Session implements Fronted, Taker {
     const spec = this.spec()
     if (!spec.key || this.twin(spec.key)) {
       const key = identifier()
-      if (this.remote) markMade(key)
+      if (this.remote) madeNow.add(key)
       this.respec({ ...spec, key })
       return null
     }
@@ -397,7 +396,7 @@ class Session implements Fronted, Taker {
     })
   }
   private begin() {
-    if (!this.online && this.remote && !madeNow(this.spec().key) && !this.stillHeld) this.wait()
+    if (!this.online && this.remote && !madeNow.has(this.spec().key) && !this.stillHeld) this.wait()
     else void this.start()
   }
   private wait() {
@@ -827,7 +826,7 @@ class Session implements Fronted, Taker {
       this.shell = { is: 'exited', run: null, code }
       this.say(`Exited with code ${code}`)
     } else {
-      markPlain(host)
+      plainHosts.add(host)
       this.say(`${this.tab.shown} has no tmux, so this session is not persistent`)
       void this.start()
     }

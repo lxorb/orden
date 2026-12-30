@@ -15,11 +15,7 @@ answering({
   pty_spawn: () => ({ pid: 1, fresh: !stillHeld }),
   terminal_history_read: () => ({ cols: 80, rows: 24, at: 1, text: 'saved-before' }),
 })
-const plainHosts = new Set<string>()
-vi.mock('../../src/lib/terminal/src/remote/plain', () => ({
-  isPlain: (host: string) => plainHosts.has(host),
-  markPlain: (host: string) => void plainHosts.add(host),
-}))
+const { plainHosts } = await import('../../src/lib/terminal/src/remote/open')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { writeSpec } = await import('../../src/lib/terminal/src/spec')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
