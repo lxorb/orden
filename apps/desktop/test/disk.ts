@@ -233,6 +233,10 @@ export class Disk {
         return !this.files.has(path) && this.holdsUnder(path) ? this.drive : null
       case 'web_downloads':
         return []
+      case 'own_place':
+        return args.which === 'scratchpad' ? '/app/Scratchpad.md' : undefined
+      case 'spaces_root':
+        return '/spaces'
       default:
         return undefined
     }

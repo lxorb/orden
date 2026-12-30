@@ -13,7 +13,7 @@ import { merges } from './rejoin'
 import { absentFrom, isRoot, judgeRoot, missedBy, rootBy, sayRoot } from '../../platform/src/api'
 import { wrote } from './project'
 import type { EntryRow } from './store'
-import type { FeedItem } from '@orden/sync-core'
+import { type FeedItem, isPad } from '@orden/sync-core'
 import type { Looks } from './root-disk'
 import { Turn, unlessOver } from './turn'
 import { type InList, wordsToKeep } from './world'
@@ -394,7 +394,7 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
       merges(core, space, doc, sides, { t: 'file', base: ancestor, local })
     } else if (local.includes(remote)) {
       doc.becomes(remote, local)
-    } else if (!one.tracked && !remote.includes(local)) {
+    } else if (!one.tracked && !isPad(space.id) && !remote.includes(local)) {
       const path = await copyPath(core, space, one.entry.name, folderOf(one.entry.local_path))
       const copy = space.entries.get((await made(core, space, { path, folder: false, text: local })) ?? '')
       if (copy) space.put(copy, { local_path: '', written_hash: null })

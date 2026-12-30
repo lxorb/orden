@@ -5,10 +5,10 @@ import {
   passing,
   log,
   onDisk,
-  KEPT_HOME,
   nameOf,
   movedTo,
-  padRoots,
+  pads,
+  padsHome,
   pathKey,
   samePath,
   sinceNow,
@@ -99,10 +99,12 @@ import { holder, send, spacesOwe } from '../../space-owed/src/api'
 import {
   accountHolds,
   dropLeft,
+  dropPad,
   hearUnheard,
   leaveUnsent,
   ownRoots,
   type Sent,
+  sentPad,
   sentRoots,
   unsentIn,
   unsentSomewhere,
@@ -116,9 +118,9 @@ const ASK_ALIVE_EVERY = 10_000
 const ASK_LONGEST = 10 * 60_000
 const SIGN_OUT_WAITS = 10_000
 const NOTHING_SENT: Sent = new Map()
-const PADS = `${KEPT_HOME}/.pads`
 async function leftIn(accountId: string, spaceId: string, root: string): Promise<LeftKnown | null> {
-  const { spacesLeft } = await leftRecord()
+  const { spaceIn, spacesLeft } = await leftRecord()
+  if (isPad(spaceId)) return spaceIn(root, pads().now[accountId]?.left)
   const all = Object.values(spacesLeft(accountId))
   const left = all.filter((one) => one.spaceId === spaceId).at(-1)
   if (!left) return null
@@ -634,9 +636,14 @@ class Runner {
     if (!done.size) return
     const found = await leftFrom(engine.core, (id) => done.has(id))
     const { leaveRecord } = await leftRecord()
+    const [own, listed] = [true, false].map((pad) =>
+      Object.entries(found).filter(([, { spaceId }]) => isPad(spaceId) === pad),
+    )
+    for (const [root, left] of own ?? [])
+      pads().change((all) => ({ ...all, [accountId]: { folder: nameOf(root), left } }))
     leaveRecord(accountId, (held) => ({
       ...Object.fromEntries(Object.entries(held).filter(([, { spaceId }]) => !done.has(spaceId))),
-      ...found,
+      ...Object.fromEntries(listed ?? []),
     }))
   }
   signedOut(accountId: string, keepHere = false): Promise<void> {
@@ -675,9 +682,10 @@ class Runner {
     const passed = sinceNow()
     for (let round = 0; ; round += 1) {
       const sent = await this.sentNow(engine, roots)
-      if (sent.size === roots.length) return sent
+      const all = sent.size === roots.length
+      if (all && (await sentPad(engine))) return sent
       if (round >= SENDING_ROUNDS || passed() >= SIGN_OUT_WAITS || this.status === 'offline') {
-        return (await leaveUnsent()) ? sent : null
+        return all || (await leaveUnsent()) ? sent : null
       }
       if (this.engine !== engine) return sent
       await Promise.race([this.passNow().catch(() => false), waited(SIGN_OUT_WAITS - passed())])
@@ -701,6 +709,7 @@ class Runner {
         }
       }
     }
+    const pad = engine && proven !== NOTHING_SENT ? await sentPad(engine).catch(() => null) : null
     const led = !!engine || !!this.lead || !!this.storeLead
     await this.halt(true)
     if (led) {
@@ -710,6 +719,11 @@ class Runner {
           .then(() => dropLeft(accountId, sent))
           .finally(end)
         await dropped()
+        if (pad && pad !== 'none') {
+          await dropPad(accountId, pad).catch((error: unknown) => {
+            log('warn', `sync: the scratchpad stays on this device - ${String(error)}`)
+          })
+        }
       } finally {
         this.letGoLead()
       }
@@ -859,6 +873,7 @@ class Runner {
         async (id) => {
           const space = engine.core.spaces.get(id)
           if (!space || account.lockedSpaces.includes(id)) return true
+          if (isPad(id) && (await space.disk.missing())) await this.placedApart(engine, id)
           if (!engine.core.firsts.has(id) && !(await engine.rooted(space)) && space.folderGone) return true
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
@@ -892,7 +907,7 @@ class Runner {
             log('warn', `sync: files left at a hidden name were not looked for - ${String(error)}`)
           })
           const passed = await engine.pass(id, hub.state === 'open')
-          if (passed?.stranger || (isPad(id) && space.folderGone)) await this.placedApart(engine, id)
+          if (passed?.stranger) await this.placedApart(engine, id)
           await this.awayHeard(engine, true)
           if (passed?.reached) await this.indexHeard(engine)
           if (isPad(id)) this.padHere(space.row.root, passed?.finished === true)
@@ -958,12 +973,14 @@ class Runner {
     const from = space.row.root
     const own = `moved:${from}`
     this.own.add(own)
-    const placed = isPad(id) ? invoke('fresh_folder', { path: from }) : spacePairing().placedApart(from, id)
+    const placed = isPad(id) ? this.freshPad() : spacePairing().placedApart(from, id)
     const root = await placed.finally(() => this.own.delete(own))
     if (root === null || this.current !== engine) return
     log('warn', `sync: ${from} could not be known as the folder of its space, which goes on in ${root}`)
-    if (isPad(id)) engine.core.rootCopied(space, root)
-    else engine.core.rootMoved(id, root)
+    if (isPad(id)) {
+      engine.core.rootCopied(space, root)
+      for (const entry of space.entries.values()) if (entry.local_path) space.put(entry, { local_path: '' })
+    } else engine.core.rootMoved(id, root)
     await engine.core.commit()
     this.push({ space: id })
   }
@@ -1060,19 +1077,33 @@ class Runner {
       ),
     )
   }
+  private async freshPad(): Promise<string | null> {
+    const { accountId } = this
+    if (accountId === null) return null
+    try {
+      const home = await padsHome()
+      await invoke('create_folder', { path: home })
+      return await invoke('fresh_folder', { path: joinPath(home, accountId) })
+    } catch (error) {
+      log('warn', `sync: the folder of the scratchpad could not be made again - ${String(error)}`)
+      return null
+    }
+  }
   private async padMet(engine: Engine, signIn: SyncSignIn): Promise<void> {
     const { accountId } = this
     if (padOf(engine) || accountId === null || account.guest) return
     const space = await api.padSpace(signIn)
     if (space === null) return
-    const root = joinPath((await invoke('spaces_root')).replace(/^\/$/, ''), `${PADS}/${accountId}`)
+    const root = joinPath(await padsHome(), pads().now[accountId]?.folder ?? accountId)
     await invoke('create_folder', { path: root })
     engine.core.addSpace(space, root, 'owner')
   }
   private padHere(root: string, whole: boolean): void {
     const { accountId } = this
-    if (!whole || accountId === null || padRoots.now[accountId] === root) return
-    padRoots.change((all) => ({ ...all, [accountId]: root }))
+    if (!whole || accountId === null) return
+    const [held, folder] = [pads().now[accountId], nameOf(root)]
+    if (held?.folder === folder && held.left === undefined) return
+    pads().change((all) => ({ ...all, [accountId]: { folder } }))
   }
   private async unpairedHeard(core: Engine['core']) {
     const synced = [...core.spaces.values()].map((space) => space.row.root)

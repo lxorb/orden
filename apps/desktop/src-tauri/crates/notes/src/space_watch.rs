@@ -14,7 +14,6 @@ use orden_base::trees::{trees_of, Trees};
 use orden_base::Held as _;
 use serde::Serialize;
 use std::collections::HashMap;
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::ipc::Channel;
@@ -23,7 +22,7 @@ use tauri::{AppHandle, Manager};
 use crate::aside::restored_in;
 use crate::tree::MAX_ENTRIES;
 use known::Seen;
-use orden_base::paths::{a_space, cannot, folded, openable, same_path, spaces_dir};
+use orden_base::paths::{a_space, cannot, in_orden_dir, openable, spaces_dir};
 use orden_base::pours;
 use walk::Walked;
 use watching::{armed, Root, Said, Sink, Watch};
@@ -113,15 +112,8 @@ fn judged_root(app: &AppHandle, root: &str) -> Result<Root, String> {
     rooted(a_space(app, root)?, root)
 }
 fn working_copy(spaces: &Path, path: &str) -> Result<PathBuf, String> {
-    let target = folded(Path::new(path));
-    let home = spaces.join(KEPT).join(WORKING);
-    let directly_inside = target.parent().is_some_and(|parent| same_path(&home, parent));
-    let hidden =
-        target.file_name().and_then(OsStr::to_str).is_none_or(|name| name.starts_with('.'));
-    if !directly_inside || hidden {
-        return Err(format!("{path} is not a space's working folder"));
-    }
-    Ok(target)
+    in_orden_dir(spaces, WORKING, path)
+        .ok_or_else(|| format!("{path} is not a space's working folder"))
 }
 fn judged_working(app: &AppHandle, root: &str) -> Result<Root, String> {
     rooted(working_copy(&spaces_dir(app)?, root)?, root)
