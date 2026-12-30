@@ -308,7 +308,7 @@ mod native {
         found.is_some_and(look)
     }
     pub fn in_front(window: &str) -> bool {
-        seen(window, system::in_front)
+        seen(window, page_in_front)
     }
     pub fn pressed_in(mut under: impl Iterator<Item = u64>) -> Option<String> {
         let (view, window) = under.find_map(|at| {
@@ -321,7 +321,7 @@ mod native {
     }
     #[cfg(target_os = "linux")]
     mod system {
-        pub use crate::web_keys::{button_down as pressing, in_front};
+        pub use crate::web_keys::{button_down as pressing, page_in_front};
         pub fn holder(pages: &[u64]) -> Option<u64> {
             let pages: Vec<u32> = pages.iter().filter_map(|one| u32::try_from(*one).ok()).collect();
             crate::web_keys::focus_in(&pages).map(u64::from)
@@ -354,14 +354,14 @@ mod native {
                 in_the_key_window(*page).is_some_and(|page| typed_in.isDescendantOf(&page))
             })
         }
-        pub fn in_front(own: u64) -> bool {
+        pub fn page_in_front(own: u64) -> bool {
             in_the_key_window(own).is_some()
         }
     }
     pub fn let_go_of(label: &str) {
         PAGES.held().retain(|(one, _, _)| one != label);
     }
-    pub use system::pressing;
+    pub use system::{page_in_front, pressing};
     #[cfg(windows)]
     #[allow(
         unsafe_code,
@@ -370,16 +370,17 @@ mod native {
     mod system {
         use std::sync::Once;
 
+        pub use orden_base::labels::page_in_front;
         use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
         use windows::Win32::System::Threading::GetCurrentThreadId;
         use windows::Win32::UI::Input::KeyboardAndMouse::{
             GetKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
         };
         use windows::Win32::UI::WindowsAndMessaging::{
-            CallNextHookEx, GetAncestor, GetForegroundWindow, GetGUIThreadInfo, IsChild,
-            SetWindowsHookExW, GA_PARENT, GA_ROOT, GUITHREADINFO, HC_ACTION, HHOOK, MSG, PM_REMOVE,
-            WH_GETMESSAGE, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN,
-            WM_POINTERDOWN, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN,
+            CallNextHookEx, GetAncestor, GetGUIThreadInfo, IsChild, SetWindowsHookExW, GA_PARENT,
+            GUITHREADINFO, HC_ACTION, HHOOK, MSG, PM_REMOVE, WH_GETMESSAGE, WM_LBUTTONDBLCLK,
+            WM_LBUTTONDOWN, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_POINTERDOWN, WM_RBUTTONDBLCLK,
+            WM_RBUTTONDOWN, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN,
         };
 
         const PRESSES: [u32; 9] = [
@@ -425,10 +426,6 @@ mod native {
         }
         fn view(page: u64) -> Option<HWND> {
             usize::try_from(page).ok().map(|at| HWND(at as *mut _))
-        }
-        pub fn in_front(own: u64) -> bool {
-            view(own)
-                .is_some_and(|own| unsafe { GetAncestor(own, GA_ROOT) == GetForegroundWindow() })
         }
         pub fn pressing() -> bool {
             let down = |button: i32| unsafe { GetKeyState(button) } < 0;
@@ -491,7 +488,7 @@ mod native {
 pub fn pressed_in(under: &[u64]) {
     native::pressed_in(under.iter().copied());
 }
-pub use native::page;
+pub use native::{page, page_in_front};
 #[cfg(target_os = "linux")]
 pub use native::{x11_moved, x11_pressed};
 

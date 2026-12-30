@@ -188,7 +188,7 @@ fn page_took_focus(mode: u8, detail: u8) -> bool {
     !matches!(mode, 1 | 2) && !matches!(detail, 5..=7)
 }
 #[cfg(target_os = "linux")]
-pub use x11::{button_down, focus_in, focus_to, follow, in_front};
+pub use x11::{button_down, focus_in, focus_to, follow, page_in_front};
 
 #[cfg(not(target_os = "linux"))]
 pub fn follow(_webview: &tauri::webview::PlatformWebview, _app: &tauri::AppHandle) {}
@@ -304,7 +304,7 @@ mod x11 {
     pub fn focus_in(pages: &[u32]) -> Option<u32> {
         HEARD.get()?.as_ref()?.holder(pages)
     }
-    pub fn in_front(page: u64) -> bool {
+    pub fn page_in_front(page: u64) -> bool {
         let heard = HEARD.get().and_then(Option::as_ref);
         u32::try_from(page).is_ok_and(|page| heard.is_none_or(|heard| heard.in_front(page)))
     }
