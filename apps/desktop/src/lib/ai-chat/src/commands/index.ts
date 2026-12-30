@@ -95,10 +95,7 @@ const ROWS: readonly Row[] = [
   row('btw [question]', ['side'], 'A side chat beside this one', async ({ args, here }) => {
     const { side } = await import('../quick.svelte')
     side.aside(here())
-    if (args && side.open) {
-      side.now.question = args
-      await side.ask()
-    }
+    if (args && side.open) await side.askBeside(args)
   }),
   row('copy [n]', [], 'Copy an answer', ({ args, thread }) => thread && copy(thread, args)),
   row('export [note]', ['save'], 'Save as a note', ({ args, thread, panel }) =>

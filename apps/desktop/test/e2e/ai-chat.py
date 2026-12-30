@@ -189,9 +189,12 @@ def beside(page: Any) -> None:
     words("They ", "fish.")
     ask(page, "What else?", "They fish.")
     DRIVE.check("egrets" not in MODEL.heard(), "the side question went into the chat")
-    page.locator('.ask .side button[aria-label="Hide the side chat"]').click()
+    page.locator('.ask .side button[aria-label="Minimize the side chat"]').click()
     page.locator(".ask .tucked .orden-chip").click()
     page.locator(".ask .side .talk", has_text="Egrets too.").wait_for()
+    page.locator('.ask .side button[aria-label="Close the side chat"]').click()
+    page.locator(".ask .side").wait_for(state="detached")
+    DRIVE.check(page.locator(".ask .tucked").count() == 0, "the side chat was closed and its small overlay is still there")
 @DRIVE.part(**kit.DESK, **CLIPBOARD)
 def drawn(page: Any) -> None:
     def opens(small: str) -> None:
