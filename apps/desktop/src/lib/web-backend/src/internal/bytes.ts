@@ -2,7 +2,7 @@ import { type Entry, sentWas, type Was } from '@orden/contracts'
 import { HOUSEKEEPING_FOLDERS, isHousekeeping } from '@orden/markdown/housekeeping'
 import { invoke } from '../../../crate/src/api'
 import { asRead, formerKeysGone, joinPath, mustRead, utf8Of } from '../../../platform/src/api'
-import { MOST_NOTE_BYTES } from '../web/commands'
+import { firstSpot, MOST_NOTE_BYTES } from '../web/commands'
 import { readWords } from '../web/reads'
 import { readsAsText } from '../web/store'
 import type { Arriving, At, InternalBytes, Piece } from './folder'
@@ -52,12 +52,8 @@ export async function contents(root: string, beside: readonly string[]): Promise
   }
   return found
 }
-export async function freeIn(folder: string, name: string): Promise<string> {
-  for (let counter = 1; ; counter += 1) {
-    const path = joinPath(folder, counter === 1 ? name : `${name} ${String(counter)}`)
-    if (!(await invoke('path_taken', { path }))) return path
-  }
-}
+export const freeIn = (folder: string, name: string) =>
+  firstSpot(joinPath(folder, name), false, async (path) => !(await invoke('path_taken', { path })))
 export const overOwn = (was: Was) => sentWas(was) as { token?: string } | 'none'
 export const formerGoes = () => formerKeysGone(() => invoke('start_without_former')).catch(() => false)
 export const indexIn = (folder: string) =>
