@@ -52,7 +52,13 @@ const kept = new Kept('orden:scratchpad', (saved) => {
   const { on, width } = isRecord(saved) ? saved : {}
   return { on: on === true, width: typeof width === 'number' ? width : WIDTH }
 })
+export type Held = NonNullable<Awaited<ReturnType<typeof workspace.glance>>>
+export interface Card {
+  path: string
+  turn(held: Held, path: string): void
+}
 class Shown {
+  card: Card | null = null
   on = $state(kept.value.on)
   width = $state(kept.value.width)
   calling = $state(false)

@@ -15,6 +15,7 @@ export interface PadDisk {
 export interface PadText {
   onDisk(): Promise<string>
   arrived(over: string, edits: readonly Edit[]): Promise<string | null>
+  turned(over: string): Promise<boolean>
 }
 type InTurn = <T>(name: string, run: (turn: Turn) => Promise<T>) => Promise<T>
 interface Shared {
@@ -77,18 +78,21 @@ export class PadSync {
     return this.inTurn(ONE_PAD, async (turn) => {
       await this.handedTo(owner, turn)
       for (let round = 0; round < MOST_ROUNDS; round++) {
-        const more = await this.owesMore(owner, server, turn).finally(this.rest)
-        if (!more) return
+        const both = await this.traded(owner, server, turn).finally(this.rest)
+        if (both !== null) return
       }
     })
   }
   joins(owner: string, server: PadServer): Promise<void> {
     return this.inTurn(ONE_PAD, async (turn) => {
-      if (!(await this.owes(owner))) return
+      if (!(await this.owes(owner))) {
+        await this.text.turned(await this.text.onDisk())
+        return
+      }
       await this.handedTo(owner, turn)
       for (let round = 0; round < MOST_ROUNDS; round++) {
-        const more = await this.owesMore(owner, server, turn).finally(this.rest)
-        if (!more) return this.handedTo(null, turn)
+        const both = await this.traded(owner, server, turn).finally(this.rest)
+        if (both !== null && (await this.text.turned(both))) return this.handedTo(null, turn)
       }
     })
   }
@@ -135,7 +139,7 @@ export class PadSync {
     }
     throw new Error('the scratchpad of the last account is still being written')
   }
-  private async owesMore(owner: string, server: PadServer, turn: Turn): Promise<boolean> {
+  private async traded(owner: string, server: PadServer, turn: Turn): Promise<string | null> {
     const now = await this.text.onDisk()
     const shared = sharedLast(await this.disk.read(owner), now)
     const last = await this.last()
@@ -153,14 +157,14 @@ export class PadSync {
     const joining = joins(last, shared)
     if (!joining && caughtUp(words, shared, now)) await keep(sent, now)
     const answer = await server.trade({ sv: Y.encodeStateVector(doc), update: Y.encodeStateAsUpdateV2(doc, sent) })
-    if (!answer) return false
+    if (!answer) return now
     Y.applyUpdateV2(doc, answer.update)
     if (joining) carried(words, now)
     const wrote = words.toJSON()
     await keep(answer.sv, now)
     const after = await turn.write(() => this.text.arrived(now, padEdits(now, wrote)))
-    if (after === null) return true
+    if (after === null) return null
     await keep(answer.sv, wrote)
-    return after !== wrote || !covers(answer.sv, Y.encodeStateVector(doc))
+    return after === wrote && covers(answer.sv, Y.encodeStateVector(doc)) ? wrote : null
   }
 }

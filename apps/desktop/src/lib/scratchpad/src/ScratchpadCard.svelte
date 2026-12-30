@@ -5,14 +5,14 @@
 <script lang="ts">
   import { HERE, unawaited } from '@orden/contracts'
   import { createEditor, EditorView, flushTableEdits, letGo, setNoteIndex } from '@orden/editor'
-  import { onDestroy, untrack } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { followHref, followNoteFrom, unread, workspace } from '../../workspace/src/api'
   import { pickedLink } from '../../link-format/src/api'
   import { links } from '../../link-index/src/api'
   import { modes } from '../../modes/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { handedOver, scratchpad } from './pad'
-  import { closeScratchpad, padRoot, padTab, shown, WIDTH } from './is.svelte'
+  import { scratchpad } from './pad'
+  import { closeScratchpad, type Held, padRoot, padTab, shown, WIDTH } from './is.svelte'
   import { drags, type Grip, viewport } from '../../ui-kit/src/api'
   import { adrift, pressedThrough } from '../../ui-controls/src/api'
 
@@ -25,8 +25,9 @@
   let path: string | null = null
   let resizing = $state(false)
   let release: (() => void) | null = null
+  let away = false
   function closed() {
-    if (shown.view === view) shown.view = null
+    if (shown.view === view) shown.view = shown.card = null
     if (view) {
       flushTableEdits()
       caret = view.state.selection.main.head
@@ -39,19 +40,22 @@
     release?.()
     release = null
   }
-  async function opened(going: AbortSignal) {
-    if (view) await handedOver()
+  async function opened(): Promise<void> {
+    const root = padRoot()
     const at = await scratchpad.where()
     const held = await workspace.glance(at)
-    if (going.aborted) {
+    if (away || padRoot() !== root) {
       held?.release()
-      return
+      return away ? undefined : opened()
     }
     if (!held) {
       shown.hide()
       unawaited(unread.there(at))
       return
     }
+    turn(held, at)
+  }
+  function turn(held: Held, at: string) {
     closed()
     path = at
     release = held.release
@@ -70,13 +74,12 @@
     modes.apply(made)
     view = made
     shown.view = made
+    shown.card = { path, turn }
   }
-  onDestroy(closed)
-  $effect(() => {
-    void padRoot()
-    const going = new AbortController()
-    untrack(() => void opened(going.signal))
-    return () => going.abort()
+  onMount(() => void opened())
+  onDestroy(() => {
+    away = true
+    closed()
   })
   $effect(() => {
     const index = links.index(HERE)
