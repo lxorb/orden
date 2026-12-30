@@ -17,9 +17,10 @@ use orden_base::gone::{is_gone, leads_nowhere, says_gone};
 use orden_base::mark::{look, FileMark, Looked};
 use orden_base::paths::{
     at_most, below, below_spaces, cannot, chosen, claimed_as, copy_held, drop_held, if_there,
-    in_spaces, is_pdf, made, made_new, move_held, move_paper, named_for_every_machine, openable,
-    opened_file, opened_to_pour, own_path, paper_in_the_way, picked_write, pour_into, replace_if,
-    same_entry, slashed, spaces_dir, within_reach, write_atomically, write_in_place, Put,
+    in_spaces, is_pages, is_pdf, lands_free, made, made_new, move_with, named_for_every_machine,
+    openable, opened_file, opened_to_pour, own_path, paper_in_the_way, parts_between, picked_write,
+    pour_into, replace_if, same_entry, slashed, spaces_dir, within_reach, write_atomically,
+    write_in_place, Put,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
@@ -624,16 +625,28 @@ pub(crate) fn renamed_as(
         target.parent().map_or(Ok(()), new_names_judged)?;
     }
     let holding = hold && is_pdf(target) && source.parent() == target.parent();
-    if let Some(there) = paper_in_the_way(source, target, same_entry).filter(|_| !holding) {
+    let none = source.is_dir() || is_gone(source);
+    let parts = if none { Vec::new() } else { parts_between(source, target, alone) };
+    let free = |(own, lying): &(PathBuf, PathBuf)| lands_free(own, lying, false).unwrap_or(false);
+    let left = is_pages(source) && is_pages(target) && !none && parts.iter().all(free);
+    if let Some(there) = paper_in_the_way(source, target, same_entry).filter(|_| !holding && !left)
+    {
         return Err(format!("{} is already there", there.display()));
     }
-    move_entry(source, target, respelling)?;
-    crate::trash::folder_moved(base, source, target);
-    if alone {
-        move_paper(source, target);
+    if respelling {
+        for (own, now) in parts.iter().filter(|(own, now)| same_entry(own, now)) {
+            respell(own, now)?;
+        }
+        respell(source, target)?;
     } else {
-        move_held(source, target);
+        room_at(target)?;
+        for (_, lying) in parts.iter().filter(|(own, _)| is_gone(own)) {
+            orden_base::kept::delete_own_file(lying)
+                .map_err(|error| cannot("rename", source, &error))?;
+        }
+        move_with(&parts, source, target, "rename")?;
     }
+    crate::trash::folder_moved(base, source, target);
     Ok(())
 }
 pub(crate) fn respelled(source: &Path, target: &Path, same: impl Fn(&Path, &Path) -> bool) -> bool {
@@ -643,13 +656,14 @@ pub(crate) fn move_entry(source: &Path, target: &Path, respelling: bool) -> Resu
     if respelling {
         return respell(source, target);
     }
+    room_at(target)?;
+    move_whole(source, target, "rename")
+}
+fn room_at(target: &Path) -> Result<(), String> {
     if there_or_unsure(target) {
         return Err("something already lives there".into());
     }
-    if let Some(parent) = target.parent() {
-        made(parent)?;
-    }
-    move_whole(source, target, "rename")
+    target.parent().map_or(Ok(()), made)
 }
 #[tauri::command]
 pub async fn copy_path(app: AppHandle, from: String, to: String) -> Result<(), String> {
@@ -1548,6 +1562,122 @@ mod tests {
         move_entry(&decomposed, &composed, true).expect("the rename");
         assert_eq!(names(dir.path()).len(), 1);
         assert_eq!(fs::read_to_string(&composed).expect("the note"), "overview");
+    }
+    const WITH_PARTS: [(&str, &[&str]); 2] =
+        [("pdf", &["", ".highlights.json"]), ("pages", &["", ".pdf", ".pdf.highlights.json"])];
+    fn is_whole(at: &Path, parts: &[&str]) -> bool {
+        parts.iter().all(|part| {
+            let words = fs::read_to_string(format!("{}{part}", at.display()));
+            words.is_ok_and(|words| words == format!("words{part}"))
+        })
+    }
+    fn with_parts(dir: &Path, kind: &str, parts: &[&str]) -> std::path::PathBuf {
+        let at = dir.join(format!("x.{kind}"));
+        for part in parts {
+            orden_base::paths::put(format!("{}{part}", at.display()), format!("words{part}"))
+                .expect("a part");
+        }
+        at
+    }
+    #[test]
+    fn a_file_renamed_is_whole_at_one_of_its_names_wherever_a_stop_falls() {
+        use orden_base::carry::STOP_AFTER;
+
+        for ((kind, parts), after) in
+            WITH_PARTS.into_iter().flat_map(|one| (0..20).map(move |after| (one, after)))
+        {
+            let dir = tempfile::tempdir().expect("a temp folder");
+            let was = with_parts(dir.path(), kind, parts);
+            let now = dir.path().join(format!("y.{kind}"));
+            STOP_AFTER.set(after);
+            let ended = std::panic::catch_unwind(|| renamed(&was, &now, false, false));
+            STOP_AFTER.set(usize::MAX);
+            let said = format!("{kind}, stopped after {after}");
+            assert!(if after < 2 { ended.is_err() } else { after < 19 || ended.is_ok() }, "{said}");
+            assert_ne!(was.exists(), now.exists(), "{said}");
+            if was.exists() {
+                assert!(is_whole(&was, parts), "{said}: not whole at its old name");
+                renamed(&was, &now, false, false).expect("once more");
+            }
+            assert!(is_whole(&now, parts), "{said}: not whole at its new name");
+        }
+    }
+    #[test]
+    fn a_page_note_never_takes_the_highlights_of_a_pdf_that_only_looks_like_its_paper() {
+        for own in [None, Some("mine"), Some("linked")] {
+            let dir = tempfile::tempdir().expect("a temp folder");
+            let was = with_parts(dir.path(), "pages", &["", ".pdf"]);
+            let marks = dir.path().join("x.pages.pdf.highlights.json");
+            match own {
+                Some("linked") if cfg!(windows) => continue,
+                Some("linked") => orden_base::paths::link_to(&dir.path().join("away/m"), &marks),
+                Some(words) => orden_base::paths::put(&marks, words).expect("its highlights"),
+                None => {}
+            }
+            let paper = dir.path().join("y.pages.pdf");
+            let theirs = dir.path().join("y.pages.pdf.highlights.json");
+            orden_base::paths::put(&paper, "words.pdf").expect("the same PDF");
+            orden_base::paths::put(&theirs, "theirs").expect("its own highlights");
+            assert!(renamed(&was, &dir.path().join("y.pages"), false, false).is_err(), "{own:?}");
+            assert!(was.exists() && paper.exists(), "{own:?}");
+            assert_eq!(fs::read_to_string(&theirs).expect("kept"), "theirs", "{own:?}");
+        }
+    }
+    #[test]
+    fn a_pdf_renamed_to_a_page_note_never_takes_a_pdf_for_its_paper() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let was = with_parts(dir.path(), "pdf", &["", ".highlights.json"]);
+        let theirs = dir.path().join("y.pages.pdf");
+        orden_base::paths::put(&theirs, "theirs").expect("somebody's own PDF");
+        assert!(renamed(&was, &dir.path().join("y.pages"), false, false).is_err());
+        assert!(was.exists() && theirs.exists());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_paper_is_no_copy_of_it() {
+        let parts = ["", ".pdf", ".pdf.highlights.json"];
+        for linked in [".pdf", ".pdf.highlights.json"] {
+            let dir = tempfile::tempdir().expect("a temp folder");
+            let was = with_parts(dir.path(), "pages", &parts);
+            let link = dir.path().join(format!("y.pages{linked}"));
+            orden_base::paths::link_to(&dir.path().join(format!("x.pages{linked}")), &link);
+            let now = dir.path().join("y.pages");
+            let at = if renamed(&was, &now, false, false).is_ok() { now } else { was };
+            assert!(is_whole(&at, &parts), "{linked}");
+        }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_rename_that_is_refused_removes_only_what_it_made() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let was = with_parts(dir.path(), "pages", &["", ".pdf"]);
+        let marks = dir.path().join("x.pages.pdf.highlights.json");
+        orden_base::paths::link_to(&dir.path().join("away/m"), &marks);
+        let (now, paper) = (dir.path().join("y.pages"), dir.path().join("y.pages.pdf"));
+        assert!(renamed(&was, &now, false, false).is_err());
+        assert!(!paper.exists(), "a copy was left");
+        orden_base::paths::put(&paper, "words.pdf").expect("the same PDF");
+        assert!(renamed(&was, &now, false, false).is_err());
+        assert!(was.exists() && paper.exists(), "a PDF it did not make");
+    }
+    #[test]
+    fn a_pdf_moved_never_shows_highlights_left_behind() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let was = with_parts(dir.path(), "pdf", &[""]);
+        let left = dir.path().join("y.pdf.highlights.json");
+        orden_base::paths::put(&left, "old").expect("leftovers");
+        renamed(&was, &dir.path().join("y.pdf"), false, false).expect("moved");
+        assert!(!left.exists());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_file_with_a_part_nobody_could_look_at_is_not_renamed() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let was = with_parts(dir.path(), "pdf", &[""]);
+        let marks = dir.path().join("x.pdf.highlights.json");
+        orden_base::paths::link_to(&dir.path().join("away/marks"), &marks);
+        assert!(renamed(&was, &dir.path().join("y.pdf"), false, false).is_err());
+        assert!(was.exists() && fs::symlink_metadata(&marks).is_ok());
     }
     #[test]
     fn a_file_whose_capitals_alone_change_keeps_its_parts() {

@@ -57,7 +57,6 @@ export const TOO_LARGE = 'that note is too large'
 const sizeOf = (words: string) => new TextEncoder().encode(words).byteLength
 const tooLarge = (words: string) => words.length * 3 > MOST_NOTE_BYTES && sizeOf(words) > MOST_NOTE_BYTES
 const isNote = (held: Held): held is { content: string } => 'content' in held && !tooLarge(held.content)
-const sidecarOf = (path: string) => `${normalise(path)}${PDF_SIDECAR}`
 export function besideOf(path: string, alone = false): string[] {
   const paper = paperOf('')
   const all = isPages(path) ? [paper, `${paper}${PDF_SIDECAR}`] : isPdf(path) ? [PDF_SIDECAR] : []
@@ -202,8 +201,9 @@ export async function firstSpot(path: string, isFile: boolean, fits: (one: strin
 }
 const pairOf = (path: string) => holderOf(path) ?? (isPages(path) ? paperOf(path) : null)
 function claimed(path: string, apart = false): string[] {
-  const pair = pairOf(path)
-  return [path, ...(pair === null ? [] : [pair]), ...(isPdf(path) && !apart ? [sidecarOf(path)] : [])]
+  const holder = holderOf(path)
+  const parts = besideOf(path, apart).map((part) => `${normalise(path)}${part}`)
+  return [path, ...(holder === null ? [] : [holder]), ...parts]
 }
 async function taken(path: string): Promise<boolean> {
   for (const one of claimed(path)) if (await held(one)) return true
