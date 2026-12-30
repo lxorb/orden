@@ -2,12 +2,12 @@ import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { hub } from '../../hub/src/api'
 import { links } from '../../link-index/src/api'
-import { every, RECONCILE_INTERVAL, inTurn, isNative, log, samePath, sentQuiet, waited } from '../../platform/src/api'
+import { every, RECONCILE_INTERVAL, inTurn, isNative, log, sentQuiet, waited } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { padDisk } from './disk'
-import { inSide, isScratchpad, padRoot, padTab } from './is.svelte'
+import { inSide, isScratchpad, padRoot, padTab, shown } from './is.svelte'
 import { takeFromDeleted, takeLeftBehind } from './left-behind'
-import { handedOver, handing, scratchpad } from './pad'
+import { scratchpad } from './pad'
 import { accountPad } from './server'
 import { PadSync } from './sync'
 
@@ -27,20 +27,21 @@ const sync = new PadSync(
   (owner) => account.isGone(owner),
   rests,
 )
-let again = false
+let [trading, again] = [false, false]
 function exchange(): void {
   const owner = account.user?.id ?? null
   const { me } = account
   if (!owner || !me) return
-  if (handing.over) {
+  if (trading) {
     again = true
     return
   }
   const server = accountPad(me)
-  handing.over = (padRoot() === null ? sync.exchange(owner, server) : sync.joins(owner, server))
+  trading = true
+  void (padRoot() === null ? sync.exchange(owner, server) : sync.joins(owner, server))
     .catch((error: unknown) => log('info', `scratchpad: not traded with the account: ${String(error)}`))
     .finally(() => {
-      handing.over = null
+      trading = false
       if (!again) return
       again = false
       exchange()
@@ -61,20 +62,6 @@ async function belongs(): Promise<void> {
   await sync.belongsTo(() => account.accountId)
   await takeFromDeleted()
 }
-async function followedBy(tabs: typeof workspace.tabs): Promise<void> {
-  await handedOver()
-  const path = await scratchpad.where()
-  for (const { id, path: before } of tabs) {
-    if (before === null || samePath(before, path)) continue
-    const [was, now] = [await workspace.glance(before), await workspace.glance(path)]
-    const tab = workspace.tabById(id)
-    if (now && tab) {
-      workspace.turnTo(tab, now.note, path, tab)
-      workspace.scheduleSession()
-    }
-    for (const one of [now, was]) one?.release()
-  }
-}
 function unlessFails(what: string, done: Promise<void>): void {
   done.catch((error: unknown) => log('warn', `scratchpad: ${what}: ${String(error)}`))
 }
@@ -86,9 +73,13 @@ $effect.root(() => {
       untrack(() => unlessFails('not put away yet', belongs()))
   })
   $effect(() => {
-    void padRoot()
-    const tabs = workspace.tabs.filter((one) => isScratchpad(one.path))
-    untrack(() => unlessFails('a tab stays on the pad of before', followedBy(tabs)))
+    const root = padRoot()
+    const shows = !!shown.view || workspace.tabs.some((one) => isScratchpad(one.path))
+    untrack(() => {
+      if (!shows) return
+      unlessFails('it stays on the pad of before', scratchpad.follows())
+      if (root !== null) exchange()
+    })
   })
   $effect(() => {
     if (account.me) untrack(exchange)
