@@ -12,12 +12,9 @@ import time
 import mss
 import numpy
 from PIL import Image
-
-HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from drive_scheme import clicked  # noqa: E402
-from native_app import Driven, Hand, run, to_screen, waited  # noqa: E402
-from probe_app import descendants, family  # noqa: E402
+from drive_scheme import clicked
+from native_app import Driven, Hand, run, to_screen, waited
+from probe_app import descendants, family
 
 MOST_BLACK = 0.1
 MOST_CHANGED = 0.005
