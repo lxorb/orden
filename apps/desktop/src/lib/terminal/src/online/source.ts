@@ -116,78 +116,64 @@ export class OnlineSource implements Source {
           this.lostPictures()
           said({ connected: false })
         } else if (heard.t === 'signedout') said({ refused: refusalWords('signed-out') })
-        else this.heard(heard, said)
+        else {
+          const what = this.heard(heard)
+          if (what) said(what)
+        }
       },
       { cols, rows },
     )
   }
-  private heard(frame: ServerFrame, said: (what: Said) => void): void {
+  private heard(frame: ServerFrame): Said | null {
     switch (frame.t) {
       case 'screen':
-        said({
-          screen: frame.data,
-          cols: frame.cols,
-          rows: frame.rows,
-          restored: frame.restored ?? null,
-        })
-        return
+        return { screen: frame.data, cols: frame.cols, rows: frame.rows, restored: frame.restored ?? null }
       case 'size':
-        said({ size: { cols: frame.cols, rows: frame.rows } })
-        return
+        return { size: { cols: frame.cols, rows: frame.rows } }
       case 'program':
-        said({ program: frame.name, title: frame.title })
-        return
+        return { program: frame.name, title: frame.title }
       case 'machine':
         machine.heard(frame.state)
-        said({
+        return {
           machine: frame.state === 'awake' && machine.near ? 'near' : frame.state,
           ...(frame.reason ? { reason: frame.reason } : {}),
-        })
-        return
+        }
       case 'link':
-        said({ link: frame.up })
-        return
+        return { link: frame.up }
       case 'role':
-        said({ typing: frame.type })
-        return
+        return { typing: frame.type }
       case 'ended':
-        said({ exit: frame.code })
-        return
+        return { exit: frame.code }
       case 'refused': {
-        if (frame.error === 'role') said({ typing: false })
+        if (frame.error === 'role') return { typing: false }
         if (endsLine(frame.error)) this.lostPictures()
-        const words = refusalWords(frame.error)
-        if (words) said(frame.error === 'gone' ? { refused: words, gone: true } : { refused: words })
-        return
+        const refused = refusalWords(frame.error)
+        return refused && { refused, ...(frame.error === 'gone' ? { gone: true } : {}) }
       }
       case 'browse':
         this.opener.open(frame.url, this.place.front())
-        return
+        return null
       case 'called':
         this.opener.called(frame.url, frame.status)
-        return
+        return null
       case 'image':
         this.pictures.get(frame.id)?.(frame.path)
-        return
+        return null
       case 'note':
-        if (frame.note === 'restore') said({ note: 'Your home folder could not be restored' })
-        else if (!this.diskSaid) {
-          this.diskSaid = true
-          said({ note: 'Your machine’s disk is almost full' })
-        }
-        return
+        if (frame.note === 'restore') return { note: 'Your home folder could not be restored' }
+        if (this.diskSaid) return null
+        this.diskSaid = true
+        return { note: 'Your machine’s disk is almost full' }
       case 'held':
-        said({ held: { by: frame.by, since: frame.since, taken: frame.taken } })
-        return
+        return { held: { by: frame.by, since: frame.since, taken: frame.taken } }
       case 'hold':
-        said({ held: null })
-        return
+        return { held: null }
       case 'shell':
       case 'took':
       case 'back':
       case 'people':
       case 'typed':
-        return
+        return null
     }
   }
   async write(data: string, binary: boolean): Promise<string> {
