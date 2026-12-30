@@ -174,6 +174,12 @@ CHECK = r"""
     const box = clipped(front)
     if (box.r - box.l < Math.min(front.getBoundingClientRect().width, 38) - 1) say(`the tab in front is left ${px(Math.max(0, box.r - box.l))}`)
   }
+  for (const row of visible.filter((el) => el.matches('.orden-setting') && !pulled(el) && css(el.parentElement).display !== 'contents')) {
+    const [r, s] = [row.getBoundingClientRect(), css(row.parentElement)]
+    const p = row.parentElement.getBoundingClientRect()
+    const past = Math.max(r.right + parseFloat(css(row).marginRight) - p.right + parseFloat(s.paddingRight), p.left + parseFloat(s.paddingLeft) - r.left)
+    if (past > 2) say(`${named(row)} is wider than what holds it by ${px(past)}`)
+  }
   for (const name of visible.filter((el) => el.matches('.orden-setting > .name'))) {
     const pen = document.createElement('canvas').getContext('2d')
     pen.font = css(name).font
@@ -332,6 +338,9 @@ def walk(page: Any, path: str, phone: bool, layers: tuple[tuple[str, str, str], 
             command(page, opened)
         page.wait_for_selector(selector)
         yield name, selector
+        if name == "export":
+            page.locator(f"{selector} [data-format=html]").click()
+            yield "export with an option", selector
         shut(page, selector)
     page.evaluate("() => window.__held?.stop()")
     window = "[data-pushed=you]" if phone else SETTINGS
