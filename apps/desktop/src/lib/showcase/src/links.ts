@@ -87,18 +87,18 @@ function onArm({ userAgent, architecture }: Visitor): boolean {
   return ARM_AGENT.test(userAgent) || /^arm/i.test(architecture ?? '')
 }
 export const DOWNLOAD_ENDINGS = {
-  'windows-x64': ['-windows-x64-setup.exe'],
-  'windows-arm64': ['-windows-arm64-setup.exe'],
-  'macos-arm64': ['-macos-arm64.dmg', '-macos-universal.dmg'],
-  'macos-x64': ['-macos-x64.dmg', '-macos-universal.dmg'],
-  macos: ['-macos-universal.dmg', '-macos-x64.dmg'],
-  'linux-x64': ['-linux-x64.AppImage'],
-  'linux-arm64': ['-linux-arm64.AppImage'],
-  android: ['-notes-android-arm64.apk'],
-  'android-notes': ['-notes-android-arm64.apk'],
-  'android-todo': ['-todo-android-arm64.apk'],
-  'android-chat': ['-chat-android-arm64.apk'],
-  'android-track': ['-track-android-arm64.apk'],
+  'windows-x64': '-windows-x64-setup.exe',
+  'windows-arm64': '-windows-arm64-setup.exe',
+  'macos-arm64': '-macos-arm64.dmg',
+  'macos-x64': '-macos-x64.dmg',
+  macos: '-macos-arm64.dmg',
+  'linux-x64': '-linux-x64.AppImage',
+  'linux-arm64': '-linux-arm64.AppImage',
+  android: '-notes-android-arm64.apk',
+  'android-notes': '-notes-android-arm64.apk',
+  'android-todo': '-todo-android-arm64.apk',
+  'android-chat': '-chat-android-arm64.apk',
+  'android-track': '-track-android-arm64.apk',
 } as const
 export type DownloadPlatform = keyof typeof DOWNLOAD_ENDINGS
 export const DOWNLOAD_PATH = '/download'
@@ -114,6 +114,7 @@ function platformOf(system: Exclude<System, 'ios' | 'android'>, visitor: Visitor
   }
   return `${system}-${onArm(visitor) ? 'arm64' : 'x64'}`
 }
+export const chipUnknown = (visitor: Visitor) => systemOf(visitor) === 'macos' && !visitor.architecture
 export function downloadFor(visitor: Visitor, site = SITE_ORIGIN, app = `${APP_ORIGIN}/`): Download {
   const system = systemOf(visitor)
   if (system === 'ios') return { label: 'Open the web app', href: app }
@@ -124,11 +125,7 @@ export function downloadFor(visitor: Visitor, site = SITE_ORIGIN, app = `${APP_O
 export function assetFor(platform: DownloadPlatform | null, assets: readonly ReleaseAsset[]): string {
   if (!platform) return LATEST_RELEASE
   const ours = assets.filter(({ name, url }) => name.startsWith('Orden-') && url.startsWith(ASSET_HOME))
-  for (const ending of DOWNLOAD_ENDINGS[platform]) {
-    const asset = ours.find(({ name }) => name.endsWith(ending))
-    if (asset) return asset.url
-  }
-  return LATEST_RELEASE
+  return ours.find(({ name }) => name.endsWith(DOWNLOAD_ENDINGS[platform]))?.url ?? LATEST_RELEASE
 }
 export function releaseTag(body: unknown): string | null {
   const tag = (body as { tag_name?: unknown } | null)?.tag_name
