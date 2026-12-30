@@ -112,7 +112,9 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
     def playing(tab: str) -> Any:
         return app.eval(f"return orden.pages.of({json.dumps(tab)}).playing")
     def rested(tab: str) -> bool:
-        app.eval(f"const one = orden.pages.of({json.dumps(tab)}); one.looked -= {AWAY}; one.heard = 0; await orden.pages.rest({json.dumps(tab)}); return true")
+        asked = app.eval(f"const one = orden.pages.of({json.dumps(tab)}); one.looked = () => {AWAY}; one.heard = () => Infinity; await orden.pages.rest({json.dumps(tab)}); return true")
+        if asked is not True:
+            raise SystemExit(f"the drive could not ask a page to rest: {asked}")
         return waited(lambda: app.eval(f"return orden.pages.of({json.dumps(tab)}).frozen"), 3) is True
     for kind in (*SOUNDS, "muted", "silent"):
         tab = pressed(kind)
