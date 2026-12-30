@@ -29,6 +29,13 @@ test('two writers never make the same stamp, and what a person did ranks above a
   for (const stamp of mends)
     expect(inboxChangeOf({ id: 'a', fields: { text: 'x' }, stamps: { text: stamp } })).not.toBeNull()
 })
+test('a day and done carry one stamp when a tick or its mend wrote them, and never when a person did', () => {
+  const writer = new InboxWriter(() => 1_000)
+  const fields = { deadline: '2026-11-14', done: false, doneAt: null }
+  const stamped = (['tick', 'mend', 'change'] as const).map((by) => writer[by](null, 'a', fields).stamps)
+  expect(stamped.map(({ deadline, done }) => deadline === done)).toEqual([true, true, false])
+  expect(stamped.every(({ done, doneAt }) => done === doneAt)).toBe(true)
+})
 describe('merging a change into a to-do', () => {
   test('takes each field whose stamp is later and says whether anything changed', () => {
     const held = {

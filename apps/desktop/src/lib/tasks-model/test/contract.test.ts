@@ -133,7 +133,7 @@ test('what the app mends never wins over what a person did to the same todo in t
   ]
   await app.change([{ id: 'a', fields: { deadline: '2026-11-14' } }], null)
   for (const one of [app, person]) await one.exchange(server)
-  await app.change([{ id: 'a', fields: { deadline: '2026-11-17' } }], null, true)
+  await app.change([{ id: 'a', fields: { deadline: '2026-11-17' }, by: 'mend' }], null)
   await person.change([{ id: 'a', fields: { deadline: '2026-11-20' } }], null)
   for (const one of [app, person, app]) await one.exchange(server)
   expect([app, person].map((one) => one.fieldsOf('a')?.deadline)).toEqual(['2026-11-20', '2026-11-20'])
@@ -263,17 +263,17 @@ describe('a repeating todo', () => {
         expect(store.todos.filter((one) => one.done)).toHaveLength(3)
       }
     })
-    test('is done when the date it is left on is its last and was done elsewhere, until that tick is undone', async () => {
+    test.each([null, TODAY])('is done on its last date, done elsewhere, until undone: start %s', async (start) => {
       const server = new MemoryTodoServer()
       const [ahead, behind] = [world(server), world(server)]
       for (const one of [ahead, behind]) await one.open('u')
-      const { id } = await added(ahead.store, { title: 'Pay', repeat: 'every day for 3 times', deadline: TODAY })
+      const { id } = await added(ahead.store, { title: 'Pay', repeat: 'every day for 3 times', start, deadline: TODAY })
       for (const { store } of [ahead, behind]) await store.exchange()
       const tick = (store: TodoStore) => store.change(BY_HAND, id, { done: true })
       await tick(ahead.store)
       await tick(ahead.store)
       await tick(behind.store)
-      await behind.store.change(BY_HAND, id, { deadline: TODAY })
+      await behind.store.change(BY_HAND, id, { start, deadline: TODAY })
       await tick(behind.store)
       expect(behind.store.todo(id)).toMatchObject({ deadline: '2026-11-15', repeat: 'every day for 1 time' })
       for (const { store } of [ahead, behind, ahead, behind]) await store.exchange()
