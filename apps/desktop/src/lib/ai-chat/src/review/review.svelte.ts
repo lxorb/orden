@@ -291,7 +291,7 @@ class Review {
       const { summary } = await summedUp(thread, gone, signal)
       const outside = readOutside(gone) ? SUMMED_OUTSIDE : ''
       const told = toldTurn({ kind: 'notice', code: 'compacted', text: outside }, { kind: 'text', text: summary })
-      thread.turns.splice(place, gone.length, told)
+      thread.turns.splice(place, gone.length, { ...told, ...present({ goal: gone[0]?.goal }) })
       panel.fill(thread, wordsOf(plan.turn))
       this.cut(thread, panel)
     } else if (choice === 'summarize-to') {

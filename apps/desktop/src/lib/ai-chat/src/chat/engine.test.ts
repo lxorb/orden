@@ -701,6 +701,17 @@ describe('a send that ends early', () => {
     })
   })
 })
+test('every turn made under a goal names it, and no other does', async () => {
+  answers = [stream('anthropic-2'), stream('anthropic-2'), stream('anthropic-2')]
+  const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
+  await send(thread, 'one')
+  const old = { condition: 'herons', state: 'pursuing' as const, started: 5, turns: 0, tokens: 0, budget: { turns: 9 } }
+  thread.goal = old
+  await send(thread, 'two')
+  thread.goal = { ...old, id: 'g' }
+  await send(thread, 'three')
+  expect(thread.turns.map(({ goal }) => goal)).toEqual([undefined, undefined, '5', '5', 'g', 'g'])
+})
 describe('compaction', () => {
   test('Claude’s own: one signed block, first in every request after it', async () => {
     answers = [

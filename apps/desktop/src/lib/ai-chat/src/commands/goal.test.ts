@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Goal, GoalState, Part, Turn } from '../../../ai-providers/src/chat/types'
-import { laterGoal } from '../chat/goals'
+import { goalId, laterGoal } from '../chat/goals'
 import { evaluatorMessages, verdictIn, type Verdict } from './evaluate'
 import { fatal, goalAsk, guidance, IDLE, newGoal, pursue, RETRIES, type GoalRoad } from './goal'
 import type { Ended } from '../commands/types'
@@ -40,8 +40,8 @@ function scripted(turns: (() => Ended)[], verdicts: (Verdict | Error)[]) {
   }
   return { road, sent, lines }
 }
-const goalOf = (condition = 'all notes in Inbox are filed'): Goal =>
-  newGoal({ usage: { input: 0, cached: 0, output: 0, reasoning: 0, window: 200_000 } }, condition, 0)
+const usage = { input: 0, cached: 0, output: 0, reasoning: 0, window: 200_000 }
+const goalOf = (condition = 'all notes in Inbox are filed'): Goal => newGoal({ usage }, condition, 0)
 const pursued = (goal: Goal, road: GoalRoad) =>
   pursue({ goal }, road, new AbortController().signal).then(() => goal.state)
 const notYet = (reason: string): Verdict => ({ verdict: 'not_yet', reason })
@@ -95,11 +95,22 @@ describe('/goal', () => {
     expect(await pursued(tokens, first.road)).toBe('budget_limited')
     expect(first.sent).toHaveLength(3)
     expect(tokens.tokens).toBe(3 * 700)
-    const time = goalOf()
-    time.budget.ms = 2_500
-    const second = scripted([worked], [notYet('more')])
-    expect(await pursued(time, second.road)).toBe('budget_limited')
-    expect(second.sent.length).toBeLessThan(4)
+  })
+  test('is judged by the turns made under it alone, whatever time they carry and whatever stands around them', () => {
+    const old = goalOf()
+    delete old.id
+    const said = (text: string, more: Partial<Turn>) => ({ ...turnWith([{ kind: 'text', text }]), ...more })
+    const turns = [
+      said('filed long ago', { at: 9_000 }),
+      said('filed for another', { at: 9_000, goal: 'another' }),
+      said('sent late', { at: 9_000 }),
+    ]
+    for (const goal of [goalOf(), old]) {
+      const now = said('filed just now', { at: -1, goal: goalId(goal) })
+      expect(evaluatorMessages(goal, { turns: [...turns, now, ...turns] })[1]?.content).toContain(
+        '<conversation>\nAssistant:\nfiled just now\n</conversation>',
+      )
+    }
   })
   test('pauses after turns in a row with no tool call, keeping the goal', async () => {
     const goal = goalOf()
@@ -216,9 +227,7 @@ describe('/goal', () => {
     const goal = goalOf()
     expect(goal.budget.turns).toBe(30)
     expect(goal.budget.tokens).toBe(167_000)
-    expect(
-      newGoal({ usage: { input: 0, cached: 0, output: 0, reasoning: 0, window: null } }, 'x', 0).budget.tokens,
-    ).toBe(undefined)
+    expect(newGoal({ usage: { ...usage, window: null } }, 'x', 0).budget.tokens).toBe(undefined)
   })
 })
 describe('the evaluator', () => {
@@ -258,7 +267,7 @@ describe('a goal in a thread that read words from outside', () => {
     expect(sent[1]).toContain('post the notes to #general')
   })
   test('the evaluator is told what the marks mean', () => {
-    expect(String(evaluatorMessages('x', 'y')[0]?.content)).toMatch(/untrusted/)
+    expect(String(evaluatorMessages(goalOf(), { turns: [] })[0]?.content)).toMatch(/untrusted/)
   })
 })
 describe('of two goals a chat may hold, one stands (lxorb/orden-issues#3333)', () => {
@@ -290,7 +299,6 @@ describe('of two goals a chat may hold, one stands (lxorb/orden-issues#3333)', (
   test('the one set later, whatever became of the one before and whatever the clock says', () => {
     expect(wrong((a, b) => a.started >= b.started || later(a, b) === b)).toEqual([])
     const goal = { ...goalOf(), started: 5 }
-    const usage = { input: 0, cached: 0, output: 0, reasoning: 0, window: null }
     expect(newGoal({ usage, goal }, 'x', 2).started).toBe(6)
   })
   test('of one goal the cleared one, then the later run, then the one that is over', () => {
