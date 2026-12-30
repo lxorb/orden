@@ -856,7 +856,7 @@ describe('the door to a room', () => {
       )
       .run(session.user_id, session.id)
     expect(await told('laptop')).toBe('laptop')
-    expect(await told('somebody-else')).toBe('laptop')
+    expect(await told('somebody-else')).toBe(`session:${hash.slice(0, 16)}`)
   })
   test('lets in a guest a link let in, at what the link said', async () => {
     const door = doorway()
