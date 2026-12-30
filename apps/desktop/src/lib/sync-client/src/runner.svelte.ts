@@ -7,6 +7,7 @@ import {
   onDisk,
   nameOf,
   movedTo,
+  padGone,
   pads,
   padsHome,
   pathKey,
@@ -99,7 +100,6 @@ import { holder, send, spacesOwe } from '../../space-owed/src/api'
 import {
   accountHolds,
   dropLeft,
-  dropPad,
   hearUnheard,
   leaveUnsent,
   ownRoots,
@@ -720,7 +720,7 @@ class Runner {
           .finally(end)
         await dropped()
         if (pad && pad !== 'none') {
-          await dropPad(accountId, pad).catch((error: unknown) => {
+          await padGone(accountId, pad).catch((error: unknown) => {
             log('warn', `sync: the scratchpad stays on this device - ${String(error)}`)
           })
         }

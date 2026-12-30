@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { machine } from '../../../../test/machine'
 
 const right = vi.hoisted(() => ({ shows: null as string | null, closed: 0 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -17,7 +16,10 @@ vi.mock('../../workspace/src/api', () => ({
     },
   },
 }))
-vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../platform/src/api', () => ({
+  invoke: () => Promise.resolve('/app/Scratchpad.md'),
+  padsHome: () => Promise.resolve('/spaces/.orden/.pads'),
+}))
 const api = await import('../src/api')
 beforeEach(() => {
   right.shows = null
