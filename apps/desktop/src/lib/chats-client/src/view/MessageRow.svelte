@@ -106,7 +106,8 @@
       void page.jump(link.message)
       return
     }
-    if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith('//')) host().followHref(href, event)
+    const web = !anchor.matches('.wikilink') && /^[a-z][a-z\d+.-]*:|^\/\//i.test(href)
+    if (web) host().followHref(href, event)
     else host().openPlace(placeWritten(href), page.home)
   }
   const profiled = $derived(host().showProfile !== null && accountOf(message.author) !== null)
