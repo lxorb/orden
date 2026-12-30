@@ -26,7 +26,7 @@ function idle({ busy, page }: Resting, now: number): boolean {
 }
 export function rest(one: Resting, saver: Saver, now: number): { act: 'freeze' | 'park' | null; again: number | null } {
   const { page } = one
-  const away = now - page.looked
+  const away = Math.max(0, now - page.looked)
   const saving = saver === 'off' ? null : SAVING[saver]
   if (saving && away >= saving.after && mayPark(one, now)) return { act: 'park', again: FROZEN_AFTER }
   const answered = saving === null || page.edited !== null

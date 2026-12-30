@@ -26,6 +26,9 @@ describe('with Memory saver off, which is where it starts', () => {
     expect(rest(page('a', 4), 'off', NOW)).toEqual({ act: null, again: MINUTES })
     expect(rest(page('a', 5), 'off', NOW)).toEqual({ act: 'freeze', again: null })
   })
+  test('is asked about again five minutes on when the clock was set back since it was looked at', () => {
+    expect(rest(page('a', -60 * 24 * 60), 'off', NOW)).toEqual({ act: null, again: FROZEN_AFTER })
+  })
   test('is never taken down, however long it is out of sight', () => {
     expect(rest(page('a', 10 * 60), 'off', NOW).act).toBe('freeze')
     expect(rest(page('a', 10 * 60, { frozen: true }), 'off', NOW)).toEqual({
