@@ -38,7 +38,7 @@ test('the bubbles ask for no frame once their windows stand still, and for frame
   const cells = [{ key: 'a', name: 'A', tint: null, on: true }]
   const made = mount(Cells, {
     target,
-    props: { cells, inside: () => [box], pushed: () => null, holding: false },
+    props: { cells, inside: () => [box] },
   }) as unknown as { wake: () => void }
   flushSync()
   expect(waiting.size).toBe(1)
@@ -84,8 +84,6 @@ test('each bubble wobbles on its own, endlessly, with no frame asked of the page
   const props = {
     cells,
     inside: (key: string) => [{ x: key === 'a' ? 0 : 520, y: 0, w: 400, h: 300 }],
-    pushed: () => null,
-    holding: false,
   }
   try {
     const made = mount(Cells, { target, props })

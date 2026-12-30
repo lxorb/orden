@@ -2,7 +2,7 @@
   import { tick as laidOut, untrack } from 'svelte'
   import { chorded, HOLD_TO_LIFT, layer, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
   import { resting as sprung, land, spring, step } from '../../springs/src/api'
-  import { stillness, keep, storedText } from '../../platform/src/api'
+  import { fade, keep, LAYER, stillness, storedText } from '../../platform/src/api'
   import { Motion } from '../../camera/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { paletteWords, tabOverview, workspace } from '../../workspace/src/api'
@@ -12,7 +12,7 @@
   import { isDraft, type Tab } from '../../documents/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { type Frame, panesIn } from '../../panes/src/api'
+  import { type Frame, paneInUse, panesIn } from '../../panes/src/api'
   import { outlineOf } from './bubble'
   import {
     aimed,
@@ -33,18 +33,21 @@
   import { sizeOf as faceSize } from './faces'
   import { faces } from './faces.svelte'
   import { drawn, FINEST_SHARE, Flight, type Laid, paneDrawn, type Pose } from './flight'
-  import { readsBefore, roomFor, settled, stripLanding, stripPlace } from './free'
+  import { groundUnder, parted, readsBefore, settled, stripPlace } from './free'
   import { forgetLater, holdLater, later, laterFirst, letLaterGo } from './later'
   import {
     around,
     type Box,
+    captioned,
+    type Ground,
+    groundsOf,
+    groundsShown,
     lay,
     most,
+    NAMES_MOST,
     pageFor,
     paneSizes,
     type Point,
-    seamPath,
-    seamsAmong,
     type Size,
     type Slot,
     WIDEST,
@@ -130,14 +133,11 @@
   })
   const unzoom = $derived(Math.max(1, 1 / restZoom))
 
-  const NAMES_MOST = 2.5
   const SPACE_NAMES_MOST = 2
   const NAME_SIZE = 1.6
   const NAME_ROOM = 72
   const NAME_OVER = 12
-  const CAPTION_ROOM = 8 + 20 * NAMES_MOST
   const CELLS_APART = 4
-  const captioned = ({ x, y, w, h }: Box): Box => ({ x, y, w, h: h + CAPTION_ROOM })
   function standIn(place: Box): Box {
     const w = (place.w * WIDEST) / 2
     const { h } = windowOf({ w, h: (w * place.h) / Math.max(place.w, 1) }, w)
@@ -157,8 +157,13 @@
     measurer.font = nameFont
     return measurer.measureText(nameOf(key)).width * SPACE_NAMES_MOST
   }
-  const outlineFor = (key: string, inside: readonly Box[], place: Box): Outline =>
-    outlineOf(inside.length ? inside.map(captioned) : [standIn(place)], NAME_ROOM, nameWide(key))
+  function filled(inside: readonly Slot[], place: Box): Box[] {
+    if (!inside.length) return [standIn(place)]
+    const grounds = groundsShown(inside)
+    return grounds.length ? grounds : inside.map(captioned)
+  }
+  const outlineFor = (key: string, inside: readonly Slot[], place: Box): Outline =>
+    outlineOf(filled(inside, place), NAME_ROOM, nameWide(key))
 
   const ALL = 'orden:overview-spaces'
   let all = $state(showsAllAtFirst(storedText(ALL)))
@@ -178,6 +183,11 @@
       return frame ? [{ key, frame }] : []
     }),
   )
+  const spaces = $derived(
+    new Map(frames.flatMap(({ key, frame }) => panesIn(frame).map((pane) => [pane.id, key] as const))),
+  )
+  const spaceOf = (paneId: string) => spaces.get(paneId)
+  const lyingIn = (key: string, windows: readonly Slot[]) => windows.filter((one) => spaceOf(one.paneId) === key)
   const byId = $derived(new Map(workspace.tabs.map((tab) => [tab.id, tab])))
   const onStrip = (id: string) => !byId.get(id)?.essential
   const laidSizes = $derived(
@@ -232,7 +242,7 @@
     const lying = grids.flatMap((one) =>
       one.slots.map((slot) => ({ ...slot, x: put[slot.id]?.x ?? slot.x, y: put[slot.id]?.y ?? slot.y })),
     )
-    return settled(lying, new Set(Object.keys(put)))
+    return parted(settled(lying, new Set(Object.keys(put))), spaceOf)
   })
 
   interface Finger extends Point {
@@ -251,8 +261,11 @@
     at: Point
     group: readonly (Size & { id: string; dx: number; dy: number })[]
     ids: ReadonlySet<string>
+    left: readonly Slot[]
     from: string
     goes: readonly string[]
+    turns: boolean
+    pane: string | null
     landing: string | null
   }
   interface Carry extends Finger {
@@ -277,38 +290,33 @@
   const NOWHERE: Readonly<Record<string, Point>> = {}
   const aside = $derived((hand.kind === 'space' ? hand.aside : null) ?? NOWHERE)
   let chosen = $state<readonly string[]>([])
-  const landing = $derived(held?.landing ?? null)
-  const cellOf = $derived(
-    new Map([
-      ...grids.flatMap(({ key, slots }) => slots.map((slot) => [slot.id, key] as const)),
-      ...(landing ? [...heldIds].map((id) => [id, landing] as const) : []),
-    ]),
-  )
+  const standing = $derived([...resting.filter((slot) => !heldIds.has(slot.id)), ...(held?.left ?? [])])
   const cells = $derived(
-    grids.map(({ key, slots }) => {
-      const inside = resting.filter((slot) => cellOf.get(slot.id) === key && !heldIds.has(slot.id))
-      const taken = resting.filter((slot) => heldIds.has(slot.id) && slots.some((own) => own.id === slot.id))
-      const lying = around(inside) ?? around(taken)
-      const place = placeOf(key)
-      return { key, box: lying ? captioned(lying) : standIn(place), outline: outlineFor(key, inside, place) }
+    grids.map(({ key }) => {
+      const own = lyingIn(key, standing)
+      const box = around(own.map(captioned)) ?? standIn(placeOf(key))
+      return { key, box, outline: outlineFor(key, own, placeOf(key)) }
     }),
   )
-  const slots = $derived.by((): Slot[] => {
-    const key = held && cellOf.get(held.id)
-    const made = held ? roomFor(resting, heldBoxes, (one) => cellOf.get(one) === key) : resting
-    return made.map((slot) => {
-      const by = aside[cellOf.get(slot.id) ?? '']
+  function handedOver({ ids, pane, left }: Drag): Slot[] {
+    const over = resting.map((slot) => (pane && ids.has(slot.id) ? { ...slot, paneId: pane } : slot))
+    return [...over, ...left.filter((one) => over.every(({ paneId }) => paneId !== one.paneId))]
+  }
+  const slots = $derived.by((): Slot[] =>
+    (held ? parted(handedOver(held), spaceOf, heldBoxes) : resting).map((slot) => {
+      const by = aside[spaceOf(slot.paneId) ?? '']
       return by ? { ...slot, x: slot.x + by.x, y: slot.y + by.y } : slot
-    })
-  })
+    }),
+  )
   const slotOf = $derived(new Map(slots.map((slot) => [slot.id, slot])))
-  const seams = $derived(
-    grids.flatMap(({ key, frame }) =>
-      seamsAmong(
-        frame,
-        slots.filter((slot) => cellOf.get(slot.id) === key && !heldIds.has(slot.id)),
-      ),
-    ),
+  const taking = $derived(new Set(slots.filter((slot) => heldIds.has(slot.id)).map((slot) => slot.paneId)))
+  const grounds = $derived(
+    shownKeys
+      .filter((key) => !leaving.includes(key))
+      .flatMap((key) => {
+        const tint = workspace.tintFor(key)
+        return groundsShown(lyingIn(key, slots)).map((one) => ({ ...one, tint, takes: taking.has(one.id) }))
+      }),
   )
   const windows = $derived(
     slots.flatMap((slot) => {
@@ -408,7 +416,7 @@
     }
   }
   function shiftSpace(key: string, { x, y }: Point) {
-    const own = resting.filter((one) => cellOf.get(one.id) === key)
+    const own = lyingIn(key, resting)
     places.keepWindows(
       Object.fromEntries(own.map((one) => [one.id, { ...one, x: one.x + x, y: one.y + y }])),
       workspace.tabs,
@@ -453,22 +461,13 @@
     return { update: (next: HTMLElement) => node.replaceChildren(next) }
   }
   function insideOf(key: string): Box[] {
-    const own = slots.filter((slot) => cellOf.get(slot.id) === key)
-    if (own.length)
-      return own
-        .filter((slot) => !heldIds.has(slot.id))
-        .map((slot) => {
-          const card = cards.get(slot.id)
-          return captioned((card?.arrived ? card.flight?.pose : null) ?? slot)
-        })
-    const { x, y, ...size } = standIn(placeOf(key))
-    const by = aside[key] ?? ORIGIN
-    return [{ x: x + by.x, y: y + by.y, ...size }]
-  }
-  function pushedNow(): { key: string; boxes: Box[] } | null {
-    if (!held) return null
-    const boxes = [...held.ids].flatMap((id) => cards.get(id)?.flight?.pose ?? []).map(captioned)
-    return { key: held.landing ?? held.from, boxes }
+    const own = lyingIn(key, slots).map((slot) => {
+      const card = cards.get(slot.id)
+      return card?.arrived ? { ...slot, ...card.flight?.pose } : slot
+    })
+    const { x, y } = aside[key] ?? ORIGIN
+    const place = placeOf(key)
+    return filled(own, { ...place, x: place.x + x, y: place.y + y })
   }
   const belowHead = ({ box, head }: Laid) => new DOMRect(box.x, box.y + head, box.width, box.height - head)
   const onCanvas = ({ x, y, width: w, height: h }: DOMRect, tab: number): Pose => ({
@@ -476,7 +475,7 @@
     tab,
     alpha: 1,
   })
-  const lying = ({ x, y, w, h }: Slot, alpha = 1): Pose => ({ x, y, w, h, tab: 0, alpha })
+  const lying = ({ x, y, w, h }: Box, alpha = 1): Pose => ({ x, y, w, h, tab: 0, alpha })
   function lifted({ x, y, w, h }: Slot): Pose {
     const less = 0.9
     return { x: x + (w * (1 - less)) / 2, y: y + (h * (1 - less)) / 2, w: w * less, h: h * less, tab: 0, alpha: 0 }
@@ -500,6 +499,21 @@
   let last = 0
   const opening = spring(0, FINEST_SHARE)
   let bubbles = $state<{ wake: () => void }>()
+  let trays: { node: HTMLElement; flight: Flight }[] = []
+  function layTray(node: HTMLElement, { pose }: Flight) {
+    node.style.translate = `${pose.x}px ${pose.y}px`
+    node.style.width = `${pose.w}px`
+    node.style.height = `${pose.h}px`
+  }
+  function tray(node: HTMLElement, ground: Ground) {
+    const flight = new Flight(lying(ground))
+    trays.push({ node, flight })
+    layTray(node, flight)
+    return {
+      update: (next: Ground) => flight.aim(lying(next), camera.zoom),
+      destroy: () => (trays = trays.filter((one) => one.node !== node)),
+    }
+  }
   function run() {
     if (stillness()) {
       cancelAnimationFrame(frameAsked)
@@ -532,6 +546,11 @@
       if (camera === trip.goal) trip = null
     }
     let moving = trip !== null || !sprung(opening)
+    for (const { node, flight } of trays) {
+      if (still || hand.kind === 'space') flight.land()
+      if (!flight.step(seconds)) moving = true
+      layTray(node, flight)
+    }
     for (const [id, card] of cards) {
       if (!card.flight) continue
       if (still) card.flight.land()
@@ -681,7 +700,7 @@
         paint(tab.id)
       }
       if (heldIds.has(tab.id)) continue
-      const key = cellOf.get(tab.id) ?? ''
+      const key = spaceOf(slot.paneId) ?? ''
       const to = open ? lying(slot, leaving.includes(key) ? 0 : 1) : card.home
       if (to) card.flight.aim(to, camera.zoom)
       if (open && aside[key]) card.flight.land()
@@ -911,16 +930,21 @@
     const ids = [id, ...chosen.filter((one) => one !== id)]
     const lying = ids.flatMap((one) => resting.find((slot) => slot.id === one) ?? [])
     const tabs = lying.flatMap((one) => byId.get(one.id) ?? [])
-    const from = cellOf.get(id) ?? spaceKey
-    const goes =
-      tabs.length && lying.every((one) => cellOf.get(one.id) === from && onStrip(one.id))
-        ? spacesFor(
-            tabs.map((tab) => ({ ...movingOf(tab), at: workspace.spaceOfTab(tab) })),
-            workspace,
-            canWriteAt,
-            mayCarry,
-          ).map((one) => one.id)
-        : []
+    const from = spaceOf(own.paneId) ?? spaceKey
+    const moves = tabs.length > 0 && lying.every((one) => spaceOf(one.paneId) === from && onStrip(one.id))
+    const goes = moves
+      ? spacesFor(
+          tabs.map((tab) => ({ ...movingOf(tab), at: workspace.spaceOfTab(tab) })),
+          workspace,
+          canWriteAt,
+          mayCarry,
+        ).map((one) => one.id)
+      : []
+    const others = resting.filter((one) => !ids.includes(one.id))
+    const left = lying
+      .filter((one) => others.every(({ paneId }) => paneId !== one.paneId))
+      .map((one) => ({ ...one, id: `${one.id} left` }))
+    const turns = moves && from === spaceKey
     const point = toCanvas(camera, { x, y })
     at = id
     return {
@@ -934,8 +958,11 @@
       at: own,
       group: lying.map((one) => ({ id: one.id, dx: one.x - own.x, dy: one.y - own.y, w: one.w, h: one.h })),
       ids: new Set(lying.map((one) => one.id)),
+      left,
       from,
       goes,
+      turns,
+      pane: turns ? own.paneId : null,
       landing: null,
     }
   }
@@ -946,26 +973,34 @@
     const open = cells.filter((one) => one.key === from || goes.includes(one.key))
     const cell = all ? cellAt(open, now, point.x, point.y, camera.zoom) : from
     const at = { x: point.x - was.grip.x, y: point.y - was.grip.y }
-    hand = { ...was, at, landing: cell === from ? null : cell }
+    const landing = cell === from ? null : cell
+    const { w, h } = was.group[0] ?? { w: 0, h: 0 }
+    const near = groundUnder(groundsOf(lyingIn(cell, standing)), { ...at, w, h }, was.pane)
+    const desk = landing === null ? null : workspace.sets.deskOf(landing)
+    const pane = near ?? (desk ? paneInUse(desk.frame, desk.focusedId).id : null)
+    hand = { ...was, at, landing, pane: landing || was.turns ? pane : null }
     for (const [id, box] of heldBoxes) {
       cards.get(id)?.flight?.hold(box)
       paint(id)
     }
     run()
   }
-  function setDown({ id, ids, from, landing }: Drag, lying: readonly Slot[]) {
+  function setDown({ id, ids, from, landing, pane }: Drag, lying: readonly Slot[]) {
     const stay = landing ? lying.filter((one) => !ids.has(one.id)) : lying
     places.keepWindows(Object.fromEntries(stay.map((one) => [one.id, one])), workspace.tabs)
-    if (landing) return void carry([...ids], landing)
-    const own = lying.filter((one) => cellOf.get(one.id) === spaceKey && onStrip(one.id))
+    if (landing) return void carry([...ids], landing, pane ?? undefined)
+    const own = lyingIn(spaceKey, lying).filter((one) => onStrip(one.id))
     const group = own.filter((one) => ids.has(one.id)).sort(readsBefore)
-    const box = own.find((one) => one.id === id)
-    const strip = box && group.length === ids.size ? stripLanding(own, id, box) : null
-    if (strip) for (const one of group) drop(one.id, strip.paneId, strip.before)
+    const box = group.find((one) => one.id === id)
+    if (box && group.length === ids.size) {
+      const strip = own.filter((one) => one.paneId === box.paneId && !ids.has(one.id)).sort(readsBefore)
+      const before = strip.find((one) => readsBefore(box, one) < 0)?.id ?? null
+      for (const one of group) drop(one.id, box.paneId, before)
+    }
     partSpaces(from)
   }
-  async function carry(ids: readonly string[], into: string) {
-    const went = await moveToSpace(ids, into)
+  async function carry(ids: readonly string[], into: string, pane?: string) {
+    const went = await moveToSpace(ids, into, pane)
     if (went !== null) for (const id of ids) places.forgetWindow(id, workspace.tabs)
   }
   function drop(id: string, paneId: string, before: string | null) {
@@ -1059,14 +1094,18 @@
     >
       {#if cellsShown.length}
         <div class="bubbles" style:opacity={bubblesSeen ? 1 : 0} style:--scope-ms="{stillness() ? 0 : SCOPE_MS}ms">
-          <Cells bind:this={bubbles} cells={cellsShown} pushed={pushedNow} holding={held !== null} inside={insideOf} />
+          <Cells bind:this={bubbles} cells={cellsShown} inside={insideOf} />
         </div>
       {/if}
-      <svg class="seams" width="1" height="1">
-        {#each seams as seam (seam.id)}
-          <path d={seamPath(seam)} />
-        {/each}
-      </svg>
+      {#each grounds as ground (ground.id)}
+        <div
+          class="ground"
+          class:is-taking={ground.takes}
+          style:--tint={ground.tint ?? 'var(--accent)'}
+          transition:fade={{ duration: LAYER.fade }}
+          use:tray={ground}
+        ></div>
+      {/each}
       {#each windows.slice(0, extras) as { slot, tab } (tab.id)}
         <span
           class="caption"
@@ -1265,8 +1304,8 @@
     -webkit-user-select: none;
   }
   .world,
-  .seams,
   .bubbles,
+  .ground,
   .face-box,
   .chip,
   .caption {
@@ -1279,17 +1318,19 @@
     width: 0;
     height: 0;
   }
-  .seams {
-    overflow: visible;
-  }
   .bubbles {
     transition: opacity var(--scope-ms) var(--ease-in-out);
   }
-  .seams path {
-    fill: none;
-    stroke: color-mix(in srgb, var(--accent) 55%, var(--muted));
-    stroke-width: calc(2.5px * var(--overview-line, 1));
-    stroke-linecap: round;
+  .ground {
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--page) 50%, transparent);
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  :global([data-theme='dark']) .ground {
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+  }
+  .ground.ground.is-taking {
+    background: color-mix(in srgb, var(--tint) 14%, transparent);
   }
   .window,
   .rider,

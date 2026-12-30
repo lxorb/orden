@@ -15,11 +15,8 @@ export interface Slot extends Box {
   id: string
   paneId: string
 }
-export interface Seam {
+export interface Ground extends Box {
   id: string
-  along: 'row' | 'column'
-  from: Point
-  to: Point
 }
 export interface Panes {
   tabsOf: (paneId: string) => readonly string[]
@@ -31,7 +28,11 @@ export function paneSizes(frame: Frame, { w, h }: Size): Map<string, Size> {
 }
 const GAP = 28
 const ROW_GAP = 60
-const SEAM_GAP = 56
+export const NAMES_MOST = 2.5
+const CAPTION_ROOM = 8 + 20 * NAMES_MOST
+const PAD = 20
+const FOOT = 8
+export const GROUNDS_APART: Point = { x: 16, y: 16 }
 export const WIDEST = 0.46
 const NARROWEST = 3 / 7
 const TALLEST = 3 / 4
@@ -74,6 +75,19 @@ export function around([first, ...rest]: readonly Box[]): Box | null {
     return { x, y, w: Math.max(all.x + all.w, one.x + one.w) - x, h: Math.max(all.y + all.h, one.y + one.h) - y }
   }, first)
 }
+export const captioned = ({ x, y, w, h }: Box): Box => ({ x, y, w, h: h + CAPTION_ROOM })
+export function groundsOf(windows: readonly Slot[]): Ground[] {
+  return [...new Set(windows.map((one) => one.paneId))].flatMap((id) => {
+    const box = around(windows.filter((one) => one.paneId === id).map(captioned))
+    if (!box) return []
+    const { x, y, w, h } = box
+    return [{ id, x: x - PAD, y: y - PAD, w: w + 2 * PAD, h: h + PAD + FOOT }]
+  })
+}
+export function groundsShown(windows: readonly Slot[]): Ground[] {
+  const grounds = groundsOf(windows)
+  return grounds.length > 1 ? grounds : []
+}
 function roomsOf({ along, parts }: Split, room: Box, panes: Panes): { frame: Frame; room: Box }[] {
   const wanted = parts.map(({ frame }) =>
     Math.sqrt(Math.max(panesIn(frame).flatMap((one) => panes.tabsOf(one.id)).length, 1)),
@@ -81,13 +95,14 @@ function roomsOf({ along, parts }: Split, room: Box, panes: Panes): { frame: Fra
   const heaviest = most(wanted)
   const weights = wanted.map((one) => Math.max(one, heaviest * NARROWEST))
   const across = along === 'row'
-  const length = (across ? room.w : room.h) - SEAM_GAP * (parts.length - 1)
+  const gap = across ? 2 * PAD + GROUNDS_APART.x : CAPTION_ROOM + FOOT + GROUNDS_APART.y + PAD
+  const length = (across ? room.w : room.h) - gap * (parts.length - 1)
   const each = length / weights.reduce((sum, one) => sum + one, 0)
   let from = across ? room.x : room.y
   return parts.map(({ frame }, at) => {
     const long = each * (weights[at] ?? 0)
     const box = across ? { ...room, x: from, w: long } : { ...room, y: from, h: long }
-    from += long + SEAM_GAP
+    from += long + gap
     return { frame, room: box }
   })
 }
@@ -117,34 +132,4 @@ export function lay(
 ): Slot[] {
   if (frame.kind === 'pane') return grid(frame.id, room, panes, widest, scale)
   return roomsOf(frame, room, panes).flatMap((one) => lay(one.frame, one.room, panes, scale, widest))
-}
-export function seamsAmong(frame: Frame, slots: readonly Slot[]): Seam[] {
-  if (frame.kind === 'pane') return []
-  const { id, along } = frame
-  const across = along === 'row'
-  const boxes = frame.parts
-    .flatMap((part) => {
-      const ids = new Set(panesIn(part.frame).map((one) => one.id))
-      return around(slots.filter((one) => ids.has(one.paneId))) ?? []
-    })
-    .sort((a, b) => (across ? a.x - b.x : a.y - b.y))
-  const seams = boxes.slice(1).flatMap((hi, at): Seam[] => {
-    const lo = boxes[at]
-    const reach = lo && around([lo, hi])
-    if (!reach) return []
-    const gap = across ? hi.x - (lo.x + lo.w) : hi.y - (lo.y + lo.h)
-    if (gap < SEAM_GAP / 3) return []
-    const from = across ? { x: hi.x - gap / 2, y: reach.y } : { x: reach.x, y: hi.y - gap / 2 }
-    const to = across ? { x: from.x, y: reach.y + reach.h } : { x: reach.x + reach.w, y: from.y }
-    return [{ id: `${id}-${at}`, along, from, to }]
-  })
-  return [...frame.parts.flatMap((one) => seamsAmong(one.frame, slots)), ...seams]
-}
-export function seamPath({ along, from, to }: Seam): string {
-  const bow = Math.min(SEAM_GAP / 3, Math.hypot(to.x - from.x, to.y - from.y) / 10)
-  const [dx, dy] = along === 'row' ? [bow, 0] : [0, bow]
-  const n = (value: number) => Math.round(value * 10) / 10
-  const at = (t: number, by: number) =>
-    `${n(from.x + (to.x - from.x) * t + dx * by)} ${n(from.y + (to.y - from.y) * t + dy * by)}`
-  return `M${at(0, 0)} C${at(1 / 3, 1)} ${at(2 / 3, -1)} ${at(1, 0)}`
 }
