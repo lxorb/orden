@@ -57,11 +57,10 @@ const look = (now: Run | null, before: Run[] = [], looks: [conclusion: string, a
   for (const name of ['gh', 'curl']) writeFileSync(join(bin, name), STUB, { mode: 0o755 })
   const output = join(bin, 'output')
   writeFileSync(output, '')
-  const { GITHUB_STEP_SUMMARY: _, ...env } = process.env
-  const own = { PATH: `${bin}:${env.PATH}`, BIN: bin, GH_TOKEN: 'token', GITHUB_RUN_ID: 'this', GITHUB_OUTPUT: output }
+  const own = { PATH: `${bin}:${process.env.PATH}`, BIN: bin, GH_TOKEN: 'token', GITHUB_RUN_ID: 'this' }
   const { status, stdout, stderr } = spawnSync('bash', [join(ROOT, 'scripts/failed-runs.sh')], {
     encoding: 'utf8',
-    env: { ...env, ...own },
+    env: { ...process.env, ...own, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: '' },
   })
   const told = Number(/^told=(\d+)$/m.exec(readFileSync(output, 'utf8'))?.[1] ?? NaN)
   return { status, stderr, told, said: stdout.replaceAll('%0A', '\n') }
