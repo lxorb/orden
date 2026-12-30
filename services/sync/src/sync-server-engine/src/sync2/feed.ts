@@ -1,5 +1,6 @@
 import { FEED_PAGE, heldName, isEntryId, metaFromText, type FeedItem } from '@orden/sync-core'
 import { type Env, makerOf, webNoteIn } from '../../../sync-server/src/api'
+import { isPad } from '../spaces/pad-id'
 import { KEPT, kindOfName } from './tree'
 import { prepareSpace } from './prepare'
 
@@ -46,7 +47,7 @@ export async function feedPage(
   more: boolean
   order: true
   meta: true
-  index: true
+  index?: true
   owns: true
 }> {
   let rows = await changedSince(env, spaceId, since)
@@ -69,7 +70,7 @@ export async function feedPage(
     more: unnamed === -1 ? rows.length > FEED_PAGE : page.length > 0,
     order: true,
     meta: true,
-    index: true,
+    ...(isPad(spaceId) ? {} : { index: true }),
     owns: true,
   }
 }

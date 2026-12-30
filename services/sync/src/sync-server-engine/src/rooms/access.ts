@@ -1,11 +1,13 @@
 import { type Env, heldUnder, keptFrom, type Role, SIGNED_IN_ME } from '../../../sync-server/src/api'
 import { boundDevice } from '../hub/devices'
+import { padIn } from '../spaces/pad-id'
 
 const REACHED = `with ${SIGNED_IN_ME},
 reached as (
   select n.space_id as space_id, n.path as path, n.epoch as epoch, n.kind as kind, n.deleted as gone,
          case when sp.deleted = 1 or ${keptFrom('n', 'coalesce(me.user_id, me.guest_id)')} then null
               when sp.user_id = me.user_id then 'owner'
+              when ${padIn('sp.id')} then null
               when 'write' in (coalesce(ms.role, ''), coalesce(mi.role, ''), coalesce(gi.role, '')) then 'write'
               when ms.role is not null or mi.role is not null or gi.role is not null then 'read'
               end as role,

@@ -40,6 +40,7 @@ import {
   spaceMade,
   spaceOf,
 } from './space'
+import { padIn } from './pad-id'
 
 const SPACE_NAME_LIMIT = 80
 function spaceName(given: string): string {
@@ -63,7 +64,7 @@ const reachableBy = (said: string) => `select ${said},
     coalesce(m.admin, 0) as admin
   from spaces sp
   left join space_members m on m.space_id = sp.id and m.email = ?2 and m.item = ''
- where sp.deleted = ?3 and (sp.user_id = ?1 or m.role is not null)
+ where sp.deleted = ?3 and (sp.user_id = ?1 or m.role is not null) and not ${padIn('sp.id')}
  order by case when sp.user_id = ?1 then 0 else 1 end, sp.position, sp.created_at
  limit ?4`
 const reachableByGuest = (said: string) => `select ${said}, g.role as role

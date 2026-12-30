@@ -1,4 +1,5 @@
 import type { Env } from '../../../sync-server/src/api'
+import { padIn } from './pad-id'
 
 const MOST_SPACES = 500
 export interface ListedSpace {
@@ -28,7 +29,7 @@ export async function spacesFor(env: Env, userId: string): Promise<ListedSpace[]
           or exists (select 1 from guest_members g where g.space_id = sp.id and g.item <> ''
                       and g.joined_at is not null)
           or exists (select 1 from once_shared x where x.space_id = sp.id and x.item <> '')) as items
-      from mine cross join spaces sp on sp.id = mine.id
+      from mine cross join spaces sp on sp.id = mine.id and not ${padIn('sp.id')}
      order by sp.name limit ?2`,
   )
     .bind(userId, MOST_SPACES)

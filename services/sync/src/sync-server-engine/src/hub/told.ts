@@ -38,6 +38,7 @@ export const UNTOLD = {
     'DELETE /v2/me/avatar',
     'PUT /v2/spaces/:id/nick',
     'PUT /v2/ai/accounts',
+    'PUT /v2/pad',
     'POST /v2/pad',
     'PUT /v2/pass/keyring',
     'PUT /v2/pass/vaults/:id',
