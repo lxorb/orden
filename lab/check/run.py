@@ -769,10 +769,47 @@ class Check:
         self.scene("moves", lambda: self.moves(page, "mark"))
         self.ask("close", id=page)
         self.scene("codecs", self.codecs)
+        full = self.open("full.html", "full")
+        self.scene("full screen", lambda: self.full(full, "full"))
+        self.ask("close", id=full)
         long = self.open("long.html", "long")
         self.scene("scroll", lambda: self.scroll(long))
         self.scene("rest", self.rest)
         self.results["size MB"] = self.options.size
+
+    def full(self, target, name):
+        slot = self.ask("sheet", id=target)["slot"]
+        x, y = slot[0] + slot[2] / 2, slot[1] + slot[3] / 2
+        said = {}
+        for turn in ("", ", second time"):
+            since = time.perf_counter()
+            hands.click(*self.at(x, y))
+            whole = self.line.page(name, 5, since, kind="size", full=True)
+            time.sleep(2)
+            self.shot(f"full{turn[2:3]}")
+            sizes = [one for one in self.line.told if one["page"] == name and one.get("kind") == "size"]
+            said[f"a click fills the screen{turn}"] = bool(whole) and sizes[-1]["seen"] and sizes[-1]["width"] > slot[2] + 20
+            since = time.perf_counter()
+            hands.chord("t")
+            said[f"typing lands{turn}"] = bool(self.line.page(name, 2, since, kind="keydown", key="t"))
+            hands.chord("escape")
+            left = self.line.page(name, 4, since, kind="size", full=False)
+            time.sleep(2)
+            sizes = [one for one in self.line.told if one["page"] == name and one.get("kind") == "size"]
+            said[f"Escape leaves it{turn}"] = bool(left) and not sizes[-1]["full"]
+            slot = self.ask("sheet", id=target)["slot"]
+            x, y = slot[0] + slot[2] / 2, slot[1] + slot[3] / 2
+            try:
+                self.calibrate()
+            except SystemExit:
+                said[f"the window is back{turn}"] = False
+                break
+            said[f"the page is back in its place{turn}"] = sizes[-1]["seen"] and abs(sizes[-1]["width"] - slot[2]) < 2 and abs(sizes[-1]["height"] - slot[3]) < 2
+            since = time.perf_counter()
+            hands.chord("t")
+            said[f"typing lands after it{turn}"] = bool(self.line.page(name, 2, since, kind="keydown", key="t"))
+        self.shot("full-left")
+        return said
 
     def codecs(self):
         page = self.open("video.html", "video")
@@ -781,7 +818,8 @@ class Check:
         self.ask("close", id=page)
         if not said:
             raise Fault("the page did not tell")
-        return {one["name"]: one["played"] if one["played"] == "yes" else f"{one['played']}; says {one['says']}" for one in said["formats"]}
+        formats = {one["name"]: one["played"] if one["played"] == "yes" else f"{one['played']}; says {one['says']}" for one in said["formats"]}
+        return {**formats, "hardware decoder for H.264": said["hardware"]}
 
     def end(self):
         (self.out / "report.json").write_text(json.dumps(self.results, indent=2), encoding="utf-8")

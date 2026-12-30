@@ -2,6 +2,7 @@
 
 #import <Cocoa/Cocoa.h>
 #include <dlfcn.h>
+#include <objc/runtime.h>
 
 #include "include/cef_application_mac.h"
 #include "include/cef_surface_embed.h"
@@ -36,6 +37,33 @@ NSMenuItem* Item(NSMenu* menu, NSString* title, SEL action, NSString* key) {
 }
 
 }  // namespace
+
+void StayHidden(void* view) {
+  // On the window itself: @NO while it is not in full screen, @YES while it is said to be. Other windows have neither.
+  static const char kFull = 0;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    const SEL toggle = @selector(toggleFullScreen:);
+    Method method = class_getInstanceMethod(NSWindow.class, toggle);
+    auto plain = reinterpret_cast<void (*)(NSWindow*, SEL, id)>(method_getImplementation(method));
+    method_setImplementation(method, imp_implementationWithBlock(^(NSWindow* window, id sender) {
+      NSNumber* full = objc_getAssociatedObject(window, &kFull);
+      id<NSWindowDelegate> told = window.delegate;
+      if (!full) {
+        plain(window, toggle, sender);
+      } else if (!full.boolValue) {
+        objc_setAssociatedObject(window, &kFull, @YES, OBJC_ASSOCIATION_RETAIN);
+        [told windowWillEnterFullScreen:[NSNotification notificationWithName:NSWindowWillEnterFullScreenNotification object:window]];
+        [told windowDidEnterFullScreen:[NSNotification notificationWithName:NSWindowDidEnterFullScreenNotification object:window]];
+      } else {
+        objc_setAssociatedObject(window, &kFull, @NO, OBJC_ASSOCIATION_RETAIN);
+        [told windowWillExitFullScreen:[NSNotification notificationWithName:NSWindowWillExitFullScreenNotification object:window]];
+        [told windowDidExitFullScreen:[NSNotification notificationWithName:NSWindowDidExitFullScreenNotification object:window]];
+      }
+    }));
+  });
+  objc_setAssociatedObject([(__bridge NSView*)view window], &kFull, @NO, OBJC_ASSOCIATION_RETAIN);
+}
 
 std::string Resources() {
   return NSBundle.mainBundle.resourcePath.fileSystemRepresentation;

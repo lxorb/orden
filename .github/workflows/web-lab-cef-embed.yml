@@ -65,6 +65,10 @@ jobs:
         run: |
           bash lab/shells/cef-embed/pack.sh web-lab-b-${{ matrix.name }}.zip
           echo "size=$(($(wc -c <web-lab-b-${{ matrix.name }}.zip) / 1000000))" >>"$GITHUB_OUTPUT"
+          openssl dgst -sha256 web-lab-b-${{ matrix.name }}.zip
+          mkdir lab/unpacked
+          cd lab/unpacked
+          cmake -E tar xf ../../web-lab-b-${{ matrix.name }}.zip
       - uses: actions/upload-artifact@v4
         with:
           name: web-lab-b-${{ matrix.name }}
@@ -73,11 +77,21 @@ jobs:
       - uses: ./lab/check
         with:
           name: cef-embed-${{ matrix.name }}
-          command: shells/cef-embed/build/Release/${{ matrix.program }} --disable-features=LocalNetworkAccessChecks
+          command: unpacked/${{ matrix.program }} --disable-features=LocalNetworkAccessChecks
           size: ${{ steps.pack.outputs.size }}
+      - if: always() && steps.pack.outcome == 'success'
+        timeout-minutes: 5
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          "$CHECK_PYTHON" -m pip install -q websocket-client
+          cd lab
+          ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} "$CHECK_PYTHON" shells/cef-embed/engine/cures.py unpacked/${{ matrix.program }} --disable-features=LocalNetworkAccessChecks
 
-  # A quick look on the official engine, opened in place. Only for tests.
+  # A quick look on the official engine, opened in place. Only for tests, and only while there is no engine of ours.
   probe:
+    needs: built
+    if: needs.built.outputs.built == '[]'
     strategy:
       fail-fast: false
       matrix:

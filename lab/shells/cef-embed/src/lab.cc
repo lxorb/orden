@@ -24,6 +24,12 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
+#if defined(OS_WIN)
+#include <windows.h>
+#elif defined(OS_MAC)
+#include "mac.h"
+#endif
+
 #if defined(LAB_PROBE)
 void ProbeFocus(int browser_id);
 #endif
@@ -140,6 +146,12 @@ class Nest : public CefWindowDelegate {
     window->SetToFillLayout();
     window->AddChildView(view_);
     view_ = nullptr;
+    // The full screen of a page would show it.
+#if defined(OS_WIN)
+    SetParent(window->GetWindowHandle(), HWND_MESSAGE);  // Windows below this one are never on the screen.
+#elif defined(OS_MAC)
+    StayHidden(window->GetWindowHandle());
+#endif
   }
   CefRect GetInitialBounds(CefRefPtr<CefWindow>) override { return {0, 0, 1200, 800}; }
   cef_show_state_t GetInitialShowState(CefRefPtr<CefWindow>) override { return CEF_SHOW_STATE_HIDDEN; }
@@ -280,7 +292,12 @@ class PageClient : public CefClient,
   void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool full) override {
     auto event = Make();
     event->SetBool("full", full);
-    lab->Event(lab->Find(browser), "full", event);
+    auto* page = lab->Find(browser);
+    lab->Event(page, "full", event);
+    // The hidden window goes full screen as well and takes the keyboard with it.
+    if (page) {
+      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> window) { window->Activate(); }, page->ui->window));
+    }
   }
 
   bool OnBeforeDownload(CefRefPtr<CefBrowser>,
@@ -851,6 +868,9 @@ Dict Lab::Start(Ui* ui) {
       "Chromium: a pinch enlarges the page. Its own change of October 2026, brought to version 156.",
 #endif
       "Each page belongs to a window that is never shown, because CEF makes no browser without one.",
+#if defined(OS_WIN) || defined(OS_MAC)
+      "That window would show itself when its page fills the screen. It is kept hidden, and the interface keeps the keys.",
+#endif
   };
   auto patches = CefListValue::Create();
   for (size_t at = 0; at < said.size(); at++) {

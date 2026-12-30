@@ -5,6 +5,7 @@
   <title>Video and sound</title>
   <link rel="stylesheet" href="page.css" />
   <h1>Video and sound</h1>
+  <p><strong id="h264">Trying H.264 on this computer.</strong></p>
   <video id="film" src="clip-h264-aac.mp4" controls loop muted autoplay playsinline></video>
   <h2>What plays here</h2>
   <table>
@@ -53,7 +54,12 @@
         return { name, says, mse, played }
       }),
     )
-    tell({ formats: results })
+    const h264 = { codec: 'avc1.640028', codedWidth: 1920, codedHeight: 1080, hardwareAcceleration: 'prefer-hardware' }
+    const hardware = await window.VideoDecoder?.isConfigSupported(h264).then((one) => one.supported, () => undefined)
+    const plays = results.slice(0, 2).every((one) => one.played === 'yes')
+    const decoder = { true: 'The engine reports a hardware decoder for it.', false: 'The engine finds no hardware decoder for it.' }
+    document.querySelector('#h264').textContent = `H.264 ${plays ? 'plays' : 'does not play'} on this computer. ${decoder[hardware] ?? 'The engine does not say whether there is a hardware decoder.'}`
+    tell({ formats: results, hardware: { true: 'yes', false: 'no' }[hardware] ?? 'not known' })
     const film = document.querySelector('#film')
     const said = document.querySelector('#said')
     document.querySelector('#pip').onclick = () => film.requestPictureInPicture().catch((fault) => (said.textContent = fault.message))

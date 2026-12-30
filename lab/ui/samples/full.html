@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Whole screen</title>
+  <link rel="stylesheet" href="page.css" />
+  <style>
+    button { position: fixed; inset: 40% 20%; }
+  </style>
+  <h1>Whole screen</h1>
+  <button>Whole screen</button>
+  <script type="module">
+    import { tell } from './page.js'
+    document.querySelector('button').onclick = () => document.documentElement.requestFullscreen().catch((fault) => tell({ kind: 'fault', text: fault.message }))
+    const size = () => tell({ kind: 'size', full: !!document.fullscreenElement, width: innerWidth, height: innerHeight, seen: document.visibilityState === 'visible' })
+    for (const what of ['fullscreenchange', 'visibilitychange']) document.addEventListener(what, size)
+    addEventListener('resize', size)
+    addEventListener('keydown', (event) => tell({ kind: 'keydown', key: event.key }))
+    size()
+  </script>
+</html>
