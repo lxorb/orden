@@ -52,18 +52,6 @@
       <Icon icon={ExternalLink} />
     </a>
   </div>
-{/if}
-{#if !kept}
-  <div class="page" aria-hidden="true">
-    <div class="window">
-      <div class="bar"><i></i><i></i><i></i><i class="address"></i></div>
-      <div class="words">
-        <i class="title"></i><i></i><i></i><i></i><i class="short"></i><i class="picture"></i>
-      </div>
-    </div>
-  </div>
-{/if}
-{#if published}
   {#each OPTIONS as [key, label] (key)}
     <div class="option">
       <span class="name">{label}</span>
@@ -91,6 +79,14 @@
     </button>
   </div>
 {:else if !kept}
+  <div class="page" aria-hidden="true">
+    <div class="window">
+      <div class="bar"><i></i><i></i><i></i><i class="address"></i></div>
+      <div class="words">
+        <i class="title"></i><i></i><i></i><i></i><i class="short"></i><i class="picture"></i>
+      </div>
+    </div>
+  </div>
   <button class="orden-button publish" type="button" disabled={still} onclick={() => publish(undefined, view())}>
     <Icon icon={Globe} />Publish
   </button>
