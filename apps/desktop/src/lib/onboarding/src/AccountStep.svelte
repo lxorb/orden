@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { whenLoaded } from '@orden/contracts'
+  import { account } from '../../accounts/src/api'
   import { joining } from '../../sharing/src/api'
   import { SignIn } from '../../sign-in/src/api'
   import { settling } from '../../sync-left/src/api'
@@ -8,9 +10,12 @@
 
   const { phone = null, alone = true }: { phone?: string | null; alone?: boolean } = $props()
   const leave = () => (phone ? setup.finish() : setup.next('account'))
+  $effect(() => {
+    if (account.form.step !== 'in') return
+    untrack(() => (phone || !gate.owes ? gate.keep('done') : setup.entered()))
+  })
   function entered() {
-    setup.signedIn = true
-    if (phone || gate.owes) leave()
+    if (phone || gate.kept !== 'done') leave()
     else gate.finish()
   }
   function accepted() {

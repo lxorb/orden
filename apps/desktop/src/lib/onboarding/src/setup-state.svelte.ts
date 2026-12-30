@@ -79,6 +79,10 @@ class Setup {
     setCoding(writes)
     this.answers = { ...this.answers, code: writes ? 'yes' : 'no' }
   }
+  entered() {
+    this.signedIn = true
+    this.keep([...this.trail, stepAfter('account', this.answers, this.reach)])
+  }
   next(from: Step) {
     if (from !== this.step) return
     this.go([...this.trail, stepAfter(from, this.answers, this.reach)], true)
@@ -107,8 +111,8 @@ class Setup {
     gate.guiding = true
     stepped('setup-guide')
   }
-  private keep() {
-    gate.keep({ step: this.step, answers: this.answers, trail: this.trail, signedIn: this.signedIn })
+  private keep(trail = this.trail) {
+    gate.keep({ step: trail.at(-1), answers: this.answers, trail, signedIn: this.signedIn })
   }
 }
 export const setup = new Setup()
