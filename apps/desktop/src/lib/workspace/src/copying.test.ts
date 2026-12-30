@@ -75,13 +75,7 @@ function rig(entries: Entry[]) {
     itemMeta: meta,
     protection: { copied: () => undefined, moved: () => undefined },
     rootHolding: () => '/s',
-    shown: new Set<string>(),
-    showEntry(one: Entry) {
-      this.shown.add(one.path)
-    },
-    heardGone(path: string) {
-      this.shown.delete(path)
-    },
+    showEntry: () => undefined,
     freshEntry: (path: string) => entry(path),
     freeNameOnDisk: async (_dir: string, wanted: string) => (wanted === 'Trip' ? 'Trip x' : wanted),
     fileMoved: async (from: string, to: string) => void told.push(`moved ${from} -> ${to}`),
@@ -214,13 +208,12 @@ describe('a copy keeps what Orden keeps about the item', () => {
   })
 })
 describe('a copy that fails', () => {
-  test('takes its placeholder row out of the tree again', async () => {
+  test('is among what is left', async () => {
     disk.clear()
     disk.set('/s/Locked.md', '# Locked\n')
     const ws = rig([entry('/s/Locked.md')])
     const made = await copyRows(ws as never, ['/s/Locked.md'], () => '/s/Box')
     expect([made.landed, made.left.map(({ path }) => path)]).toEqual([[], ['/s/Locked.md']])
-    expect([...ws.shown]).toEqual([])
   })
 })
 describe('a note copied into another folder', () => {

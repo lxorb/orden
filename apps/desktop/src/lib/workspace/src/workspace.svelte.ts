@@ -2793,7 +2793,7 @@ class Workspace {
   }
   async duplicateMany(paths: string[], asked = false) {
     const writable = this.takesWritesOf(paths)
-    if (!asked && !(await this.mayChange('Duplicate', writable))) return
+    if (!writable.length || (!asked && !(await this.mayChange('Duplicate', writable)))) return
     const { landed, left } = await (await import('./copying')).copyRows(this, outermost(writable), folderOf)
     await this.copied(landed, null)
     ;(await import('./left')).tellLeft(left, 'Not done', (again) => this.duplicateMany(again, true))
@@ -2825,7 +2825,7 @@ class Workspace {
     await (await services().pdfPages()).keepPaper(this, note, path)
   }
   private async copied(landed: string[], into: string | null) {
-    if (!landed.length) return
+    if (!landed.length) return this.loadTree()
     if (into !== null && !samePath(into, this.activeSpace?.root)) this.device.expand(into)
     await this.loadTree()
     this.picked.all(landed)

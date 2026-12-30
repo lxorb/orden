@@ -36,7 +36,6 @@ export type Copies = HoldsOpen &
     | 'rootHolding'
     | 'itemMeta'
     | 'showEntry'
-    | 'heardGone'
     | 'freshEntry'
     | 'freeNameOnDisk'
     | 'fileCame'
@@ -96,7 +95,6 @@ async function copyEntry(ws: Copies, entry: Entry, copy: Copied, cause: Cause | 
     if (!landed) throw new Error(SHARED_TO_READ)
   } catch (error) {
     notCopied()
-    ws.heardGone(path)
     throw error
   }
   ws.undone.recordFor(cause?.act ?? {}, { kind: 'copy', ...copy })

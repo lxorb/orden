@@ -5,9 +5,11 @@ import { beforeEach, expect, test } from 'vitest'
 const { Disk } = await import('../../../../test/disk')
 const d = new Disk()
 const stuck = new Set<string>()
+let first: ((to: string) => Promise<unknown>) | null = null
 providePort('backend.web', {
   invoke: async <T>(command: string, args?: Record<string, unknown>) => {
     if (command === 'rename_note' && stuck.has(String(args?.from))) throw new Error('used by another program')
+    if (command === 'copy_path') await first?.(String(args?.to))
     return (await d.invoke(command, args)) as T
   },
 })
@@ -20,6 +22,7 @@ beforeEach(async () => {
   await workspace.writesSettled()
   failed.dismiss()
   stuck.clear()
+  first = null
   d.reset()
   d.folders.add(ROOT)
   for (const one of ['a', 'b', 'c', 'x']) d.files.set(`${ROOT}/${one}.md`, `# ${one}\n`)
@@ -66,6 +69,25 @@ test('Skip after a redo that stopped part way lets go of what is left and keeps 
   failed.giveUp()
   await workspace.redoFileAction()
   expect(names()).toEqual(['a2.md', 'b.md', 'c.md', 'x2.md'])
+})
+test('a copy that cannot be made leaves the row of what came there first, and none where nothing lies', async () => {
+  const [note, copy] = [`${ROOT}/x.md`, `${ROOT}/Box/x.md`]
+  d.folders.add(`${ROOT}/Box`)
+  first = async () => Promise.reject(new Error('no room'))
+  await workspace.copyMany([note], `${ROOT}/Box`)
+  expect(workspace.entryAt(copy)).toBeNull()
+  first = async (to) => {
+    d.files.set(to, 'another\n')
+    await workspace.loadTree()
+  }
+  await workspace.copyMany([note], `${ROOT}/Box`)
+  expect([d.files.get(copy), workspace.entryAt(copy)?.name]).toEqual(['another\n', 'x.md'])
+  await workspace.duplicateMany([note])
+  expect(workspace.entryAt(`${ROOT}/x copy.md`)?.name).toBe('x copy.md')
+  d.files.set(`${ROOT}/Trip/own.md`, 'own\n')
+  first = (to) => Promise.resolve(d.files.set(`${to}/another.md`, 'another\n'))
+  await workspace.copyMany([`${ROOT}/Trip`], `${ROOT}/Box`)
+  expect(workspace.entryAt(`${ROOT}/Box/Trip`)?.children.map(({ name }) => name)).toEqual(['another.md'])
 })
 test('something new after a redo that stopped part way leaves nothing to redo', async () => {
   await redonePartWay()
