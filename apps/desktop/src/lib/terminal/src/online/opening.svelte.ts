@@ -56,8 +56,6 @@ export class Opener {
   }
   private watch(id: string, url: string): void {
     const over = whenQuiet(() => this.forget(id), WATCHED_FOR)
-    const one: Watched = { stop: () => over.cancel(), landed: null }
-    this.watched.set(id, one)
     const stop = $effect.root(() => {
       $effect(() => {
         const at = webPages().of(id).url
@@ -67,11 +65,10 @@ export class Opener {
           else if (one.landed === null && at !== null && isCallbackOf(url, at)) this.callback((one.landed = at))
         })
       })
+      return () => over.cancel()
     })
-    one.stop = () => {
-      over.cancel()
-      stop()
-    }
+    const one: Watched = { stop, landed: null }
+    this.watched.set(id, one)
     over()
   }
   private forget(id: string): void {

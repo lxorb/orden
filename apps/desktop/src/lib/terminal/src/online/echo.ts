@@ -26,7 +26,7 @@ export class Predictor {
   constructor(private readonly now: () => number) {}
   typed(data: string, screen: EchoScreen, may: boolean): void {
     if (!may) {
-      this.drop()
+      this.reset()
       return
     }
     for (const char of data) {
@@ -43,7 +43,7 @@ export class Predictor {
     }
   }
   check(screen: EchoScreen, may: boolean): boolean {
-    if (!may) return this.drop()
+    if (!may) return this.reset()
     const before = this.guesses.length
     const cursor = screen.cursor()
     while (this.guesses.length) {
@@ -79,8 +79,12 @@ export class Predictor {
     const sorted = [...this.latencies].sort((a, b) => a - b)
     return sorted[Math.floor(sorted.length / 2)] ?? null
   }
-  reset(): void {
-    this.drop()
+  reset(): boolean {
+    const shown = this.shown.length > 0
+    this.guesses = []
+    this.trusted = false
+    this.sealed = false
+    return shown
   }
   private seal(): void {
     if (this.guesses.length) this.sealed = true
@@ -98,15 +102,8 @@ export class Predictor {
   private wrong(): boolean {
     keep(this.outcomes, false)
     this.decide()
-    this.drop()
+    this.reset()
     return true
-  }
-  private drop(): boolean {
-    const shown = this.shown.length > 0
-    this.guesses = []
-    this.trusted = false
-    this.sealed = false
-    return shown
   }
   private decide(): void {
     const median = this.latency
