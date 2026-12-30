@@ -1,3 +1,4 @@
+import { unturned } from '@orden/markdown/note-name'
 import type { Context } from 'hono'
 import { escape } from './site/head'
 import { now } from './crypto'
@@ -158,9 +159,10 @@ export function leavingSoonMessage(day: string) {
   return leavingMail(day, ', as you asked.')
 }
 export function oneLine(value: string): string {
-  return value.replace(/\s+/g, ' ').trim()
+  return unturned(value).replace(/\s+/g, ' ').trim()
 }
-function letter(lines: readonly string[], action: { label: string; href: string }) {
+function letter(said: readonly string[], action: { label: string; href: string }) {
+  const lines = said.map(unturned)
   const paragraphs = lines.map((line) => `  <p style="margin:0 0 14px">${escape(line)}</p>`).join('\n')
   return {
     text: [...lines, '', action.href].join('\n\n'),
@@ -192,7 +194,7 @@ export function inviteMessage(invite: {
   }
 }
 export function fixedMessage(report: string, version: string, link: string) {
-  const said = oneLine(report.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, ' '))
+  const said = oneLine(report.replace(/\p{Cc}/gu, ' '))
   const quoted = said.replace(/^(.{119}).{2,}$/u, '$1…')
   return {
     subject: 'Your Orden report is fixed',

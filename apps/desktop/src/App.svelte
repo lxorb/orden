@@ -72,7 +72,7 @@
     writeNew,
     pull,
   } from './lib/workspace/src/api'
-  import { assetUrl, invoke, isDesktop, platform, storedText } from './lib/platform/src/api'
+  import { assetUrl, invoke, isDesktop, platform, storedText, unturned } from './lib/platform/src/api'
   import { chrome, theme } from './lib/theme/src/api'
   import { paintCodePalette } from './lib/highlight/src/api'
   import { pages } from './lib/pages/src/api'
@@ -189,7 +189,7 @@
   const onMac = platform() === 'macos'
   $effect(() => {
     const active = workspace.active
-    const facts = active && { shown: active.shown, path: active.path, draft: isDraft(active.note) }
+    const facts = active && { shown: unturned(active.shown), path: active.path, draft: isDraft(active.note) }
     return whenLoaded(windowDocuments, ({ windowDocument }) => {
       const inWindow = windowDocument(facts, onMac)
       document.title = inWindow.title

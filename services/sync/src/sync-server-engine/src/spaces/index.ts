@@ -1,3 +1,4 @@
+import { unturned } from '@orden/markdown/note-name'
 import { isIcon, LONGEST_PICTURE_ICON } from '@orden/sync-core'
 import { Hono } from 'hono'
 import {
@@ -42,7 +43,9 @@ import {
 
 const SPACE_NAME_LIMIT = 80
 function spaceName(given: string): string {
-  return given.replace(/\p{Cc}/gu, '').replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu, '')
+  return unturned(given)
+    .replace(/\p{Cc}/gu, '')
+    .replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu, '')
 }
 const ID_LIMIT = 64
 const SPACE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/

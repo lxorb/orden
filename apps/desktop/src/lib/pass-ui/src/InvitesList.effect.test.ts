@@ -60,7 +60,7 @@ describe('invitations to a vault', () => {
   test('name the sender, the vault and the role', async () => {
     shown([invite('v1')])
     await vi.waitFor(() => expect(row('v1').textContent).toContain('Family'))
-    expect(row('v1').textContent).toContain('Ada (ada@example.com) invited you: Can edit')
+    expect(row('v1').textContent).toContain('ada@example.com (Ada) invited you: Can edit')
     expect(fake.pass.inviteMeta).toHaveBeenCalledWith(fake.passSync.invites[0])
     await vi.waitFor(() => expect(row('v1').textContent).toContain('Their safety code: 1a2b 3c4d'))
   })

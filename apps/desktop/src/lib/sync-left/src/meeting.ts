@@ -1,7 +1,7 @@
 import { isPdfTarget, isPlaneTarget, isWebTarget } from '@orden/markdown/links'
 import { isUntouchedAgents } from '../../agents-seed/src/api'
 import type { By } from '../../accounts/src/api'
-import { relativeTo, invokeArriving, quietly, readText } from '../../platform/src/api'
+import { relativeTo, invokeArriving, quietly, readText, unturned } from '../../platform/src/api'
 import { isUntouchedWelcome } from '@orden/contracts'
 import { behind, hashesOf } from './ancestry'
 import { filesOf, notesOf } from './whole'
@@ -25,7 +25,7 @@ export async function meeting(token: By, local: readonly Here[], remote: readonl
   return met
 }
 async function standingOf(token: By, { name, root }: Here, remote: readonly There[]): Promise<Standing> {
-  const namesake = remote.find((one) => one.role === 'owner' && one.name === name)
+  const namesake = remote.find((one) => one.role === 'owner' && unturned(one.name) === unturned(name))
   if (!namesake) return 'same'
   const held = await notesOf(token, namesake.id)
   if (!held.size) return 'same'

@@ -181,18 +181,18 @@ describe('sharing a vault', () => {
   })
   test('changes a role and removes somebody once asked', async () => {
     await shown()
-    button('Role of Bob').click()
+    button('Role of bob@example.com (Bob)').click()
     flushSync()
     const viewer = [...document.querySelectorAll('[role="option"]')].find(
       (one) => one.textContent.trim() === 'Can view',
     ) as HTMLElement
     viewer.click()
     await vi.waitFor(() => expect(fake.pass.setRole).toHaveBeenCalledWith('v1', 'bob@example.com', 'viewer'))
-    await vi.waitFor(() => expect(button('Remove Bob').disabled).toBe(false))
-    button('Remove Bob').click()
+    await vi.waitFor(() => expect(button('Remove bob@example.com (Bob)').disabled).toBe(false))
+    button('Remove bob@example.com (Bob)').click()
     await vi.waitFor(() => expect(fake.pass.removeMember).toHaveBeenCalledWith('v1', 'bob@example.com'))
     expect(fake.prompt.confirm).toHaveBeenCalledOnce()
-    expect(() => button('Remove Ada')).toThrow()
+    expect(() => button('Remove ada@example.com (Ada)')).toThrow()
   })
   test('hides passwords from viewers and hands the vault on, for its owner', async () => {
     fake.prompt.choose.mockResolvedValue('bob@example.com')
@@ -215,7 +215,7 @@ describe('sharing a vault', () => {
     expect(target.querySelector('input[type="email"]')).toBe(null)
     expect(target.querySelector('[role="switch"]')).toBe(null)
     expect(target.querySelector('[role="combobox"]')).toBe(null)
-    expect(() => button('Remove Bob')).toThrow()
+    expect(() => button('Remove bob@example.com (Bob)')).toThrow()
     expect(() => button('Confirm')).toThrow()
     expect(() => button('Transfer ownership')).toThrow()
     expect(target.textContent).toContain('Passwords in this vault are hidden from you.')

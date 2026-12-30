@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { clipNoteText } from './clip-note'
-import { bodyFor, titleFrom } from './note-name'
+import { addressed, bodyFor, titleFrom, unturned } from './note-name'
 
 describe('bodyFor, the words of a note whose name is shown above them', () => {
   test.each([
@@ -51,4 +51,16 @@ test.each([
   ['    indented words\n', 'indented words'],
 ])('the name of %j is not taken from code, wherever it stands', (text, name) => {
   expect(titleFrom(text.split('\n'))).toBe(name)
+})
+describe('a name that somebody else chose', () => {
+  test('holds nothing that turns the words around it, and keeps its own letters', () => {
+    const turning = [0x61c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]
+    for (const one of turning) expect(unturned(`Ada${String.fromCodePoint(one)} L`)).toBe('Ada L')
+    for (const name of ['שרה', 'می\u200Cخواهم', '👩\u200D💻 Ada']) expect(unturned(name)).toBe(name)
+  })
+  test('stands behind the address', () => {
+    expect(addressed({ name: ' Ada ', email: 'ada@example.com' })).toBe('ada@example.com (Ada)')
+    expect(addressed({ name: null, email: 'ada@example.com' })).toBe('ada@example.com')
+    expect(addressed({ name: 'Ada', email: null })).toBe('Ada')
+  })
 })

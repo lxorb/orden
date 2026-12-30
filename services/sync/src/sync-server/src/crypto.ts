@@ -1,3 +1,4 @@
+import { unturned } from '@orden/markdown/note-name'
 const encoder = new TextEncoder()
 export const A_DAY = 24 * 60 * 60 * 1000
 export function now(): number {
@@ -63,7 +64,7 @@ export function isEmail(email: string): boolean {
 }
 export const NAME_LIMIT = 60
 export function cleanPersonName(given: string): string {
-  return given
+  return unturned(given)
     .replace(/\s+/g, ' ')
     .replace(/\p{Cc}/gu, '')
     .trim()

@@ -506,6 +506,17 @@ mod tests {
         assert_ne!(heard(asking(), &[], |_| {}), Some(first));
     }
     #[test]
+    fn a_question_spells_out_what_would_change_how_it_is_read() {
+        let grant = grant("renaming-agent", None);
+        for one in ['\u{61c}', '\u{200f}', '\u{202e}', '\u{2066}', '\u{2069}'] {
+            let summary = format!("Rename plan{one}fdp.md to report");
+            let asking = Asking::of(&grant, Category::Writing, summary, key("rename", &["plan"]));
+            let shown = asking.held(ApprovalAnswer::Allowed, Spent::No).approval.summary;
+            let spelled = one.escape_unicode();
+            assert_eq!(shown, format!("Rename plan{spelled}fdp.md to report"));
+        }
+    }
+    #[test]
     fn a_shown_tab_opens_in_the_one_window_that_said_yes_or_else_the_host() {
         let grant = grant("showing-agent", None);
         let told = |category, answer| {

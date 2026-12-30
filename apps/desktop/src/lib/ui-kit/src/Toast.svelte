@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { HTMLAttributes } from 'svelte/elements'
   import { backOut, cubicIn, cubicOut } from 'svelte/easing'
-  import { dur, fly, platform } from '../../platform/src/api'
+  import { dur, fly, platform, unturned } from '../../platform/src/api'
   import { drags, type Grip } from './drags'
   import { told } from './said.svelte'
   import { caught } from './settling'
@@ -75,7 +75,7 @@
   use:drags={sweeps}
   {@attach told(said ? said() : words)}
 >
-  <p>{words}</p>
+  <p>{unturned(words)}</p>
   {#if actions.length}
     <div class="actions">
       {#each actions as action (action.label)}
