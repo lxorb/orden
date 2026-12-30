@@ -65,7 +65,7 @@ const EXISTS = {
   'crates/agents/src/files.rs': 1,
   'crates/base/src/carry.rs': 1,
   'crates/base/src/one_app.rs': 3,
-  'crates/base/src/paths.rs': 11,
+  'crates/base/src/paths.rs': 10,
   'crates/documents/src/pandoc.rs': 1,
   'crates/extensions/src/extensions/library.rs': 1,
   'crates/notes/src/history.rs': 1,
