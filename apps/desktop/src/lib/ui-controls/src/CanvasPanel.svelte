@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { hang, type Hanging, keepFocus, layer } from '../../ui-kit/src/api'
+  import { cubicOut } from 'svelte/easing'
+  import { LAYER, scale } from '../../platform/src/api'
+  import { hang, type Hanging, hear, keepFocus, layer } from '../../ui-kit/src/api'
 
   const {
     from,
@@ -22,16 +24,17 @@
     children: Snippet
   } = $props()
   let node = $state<HTMLElement>()
+  const pressed = (event: MouseEvent) => !(event.target instanceof HTMLInputElement) && keepFocus(event)
+  $effect(() => node && hear(node, { mousedown: pressed }))
   $effect(() => layer('app', true, onclose, () => [beside, node]))
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="orden-layer panel"
   class:row
   bind:this={node}
   use:hang={{ side, align, gap, from: from ?? null }}
-  onmousedown={(event) => !(event.target instanceof HTMLInputElement) && keepFocus(event)}
+  in:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
 >
   {@render children()}
 </div>
@@ -46,18 +49,11 @@
     max-height: var(--popup-most);
     padding: var(--space-2);
     overflow: hidden auto;
-    animation: arrive var(--dur-fast) var(--ease-out);
   }
   .row {
     flex-direction: row;
     gap: 1px;
     width: max-content;
     padding: var(--space-1);
-  }
-  @keyframes arrive {
-    from {
-      opacity: 0;
-      scale: 0.96;
-    }
   }
 </style>

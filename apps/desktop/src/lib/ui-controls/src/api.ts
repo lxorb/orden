@@ -1,5 +1,6 @@
 export { default as CanvasColours } from './CanvasColours.svelte'
 export { default as CanvasKey } from './CanvasKey.svelte'
+export { default as CanvasPanel } from './CanvasPanel.svelte'
 export { act, copyOn, copySelection, copyText, cutSelection } from './clipboard'
 export { writeField } from './write-field'
 export { copyPictureRow } from './copy-picture'

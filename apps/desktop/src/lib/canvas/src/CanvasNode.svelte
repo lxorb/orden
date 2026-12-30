@@ -232,8 +232,9 @@
   const lean = $derived(leanOf(node))
   const sized = $derived(node.type === 'text' && node.size ? `${node.size}px` : null)
   const align = $derived(node.type === 'text' ? node.align : undefined)
+  const layout = $derived([align, lean, hug, sized].join())
   $effect(() => {
-    if (editor && [align, lean, hug, sized]) remeasure(editor)
+    if (layout && editor) remeasure(editor)
   })
   const fitting = $derived({
     fit: node.type === 'text' && node.fit === true,
