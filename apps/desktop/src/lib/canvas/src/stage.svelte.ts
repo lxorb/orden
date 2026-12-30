@@ -1,5 +1,6 @@
+import { caretInSight, type SeenAt } from '@orden/editor'
 import { untrack } from 'svelte'
-import { type Camera, graphPoint, intoSight, screenPoint } from '../../camera/src/api'
+import { type Camera, graphPoint, intoSight, panned, screenPoint } from '../../camera/src/api'
 import { rooms } from '../../collab/src/api'
 import { views } from '../../panes/src/api'
 import { type Box, type Palette, readPalette } from '../../plane/src/api'
@@ -17,7 +18,6 @@ interface Size {
   width: number
   height: number
 }
-type Edges = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 function screenBox(camera: Camera, { width, height }: Size, box: Box, lean = 0.5) {
   const seen = (across: number, down: number) =>
     screenPoint(camera, width, height, { x: box.x + box.width * across, y: box.y + box.height * down })
@@ -36,16 +36,6 @@ export function barOver(camera: Camera, size: Size, box: Box, lean = 0.5): BarPl
   const lowest = size.height - viewport.covered - UNDER_WORDS + CARD_MARGIN
   return { at: { x, y: below ? Math.min(bottom, lowest) : top }, lean, below }
 }
-function caretIn({ host, strayed }: Surface): Edges | null {
-  const view = views.writing
-  const within = host()
-  if (!view || !within?.contains(view.dom)) return null
-  const at = view.coordsAtPos(view.state.selection.main.head)
-  if (!at) return null
-  const { left, top } = within.getBoundingClientRect()
-  const { x, y } = strayed?.() ?? { x: 0, y: 0 }
-  return { left: at.left - left + x, right: at.right - left + x, top: at.top - top + y, bottom: at.bottom - top + y }
-}
 export function undoKeys(store: CanvasStore, event: KeyboardEvent): boolean {
   const undo = shortcuts.pressed('edit.undo', event)
   if (!undo && !shortcuts.pressed('edit.redo', event) && !shortcuts.pressed('edit.redo.alt', event)) return false
@@ -56,8 +46,29 @@ export function undoKeys(store: CanvasStore, event: KeyboardEvent): boolean {
 }
 export class Stage {
   palette = $state.raw<Palette>({})
+  private readonly on: Surface
+  readonly show = (at: SeenAt): boolean => {
+    const { store, host, size, strayed } = this.on
+    const within = host()?.getBoundingClientRect()
+    const node = store.canvas.nodes.find((one) => one.id === store.editing)
+    if (!within || !node) return false
+    const { camera } = store
+    const { width, height } = size()
+    const { x, y } = strayed?.() ?? { x: 0, y: 0 }
+    const [left, right] = [at.left - within.left + x, at.right - within.left + x]
+    const [top, bottom] = [at.top - within.top + y, at.bottom - within.top + y]
+    store.foot = graphPoint(camera, width, height, left, bottom).y
+    const room = height - viewport.covered + CARD_MARGIN
+    const down = (under: number) => intoSight(top, bottom + under, room, CARD_MARGIN)
+    const across = intoSight(left, right, width, CARD_MARGIN)
+    const next = panned(camera, -across, -down(BAR_ROOM))
+    const under = barOver(next, { width, height }, store.asWritten(node)).below ? UNDER_WORDS : BAR_ROOM
+    if (across || down(under)) store.pan(-across, -down(under))
+    return Math.hypot(store.camera.x - camera.x, store.camera.y - camera.y) * camera.scale > 1
+  }
   constructor(pointing: Pointing, measure: (element: HTMLElement) => void) {
     const { on } = pointing
+    this.on = on
     const { store } = on
     const { tab } = store
     $effect(() => {
@@ -94,25 +105,16 @@ export class Stage {
     })
     $effect(() => store.plane.shared?.hand(pointing.at, pointing.live))
     const edited = $derived(store.canvas.nodes.find((one) => one.id === store.editing))
-    const written = $derived.by(() => {
-      if (edited?.type === 'text') return [edited.size, edited.align, edited.text].join()
-      return edited?.type === 'shape' ? (edited.text ?? '') : null
-    })
+    const look = $derived(edited?.type === 'text' ? [edited.size, edited.align].join() : edited?.id)
+    let begun: string | null = null
     $effect(() => {
-      const size = on.size()
-      const room = size.height - viewport.covered
-      if (store.editing === null || written === null || room <= 0) return
+      const { width, height } = on.size()
+      const begins = begun !== store.editing
+      begun = store.editing
+      if (look === undefined || !width || height <= viewport.covered) return
       untrack(() => {
-        const [node, was] = [edited, store.camera]
-        if (!node) return
-        if (viewport.touch) store.comesNear?.(node)
-        const caret = store.camera === was ? caretIn(on) : null
-        if (!caret) return
-        store.foot = graphPoint(was, size.width, size.height, caret.left, caret.bottom).y
-        const under = barOver(was, size, store.asWritten(node)).below ? UNDER_WORDS : BAR_ROOM
-        const x = intoSight(caret.left, caret.right, size.width, CARD_MARGIN)
-        const y = intoSight(caret.top, caret.bottom + under, room + CARD_MARGIN, CARD_MARGIN)
-        if (x || y) store.pan(-x, -y)
+        if (viewport.touch && edited) store.comesNear?.(edited)
+        if (views.writing && (viewport.touch || !begins)) caretInSight(views.writing)
       })
     })
   }

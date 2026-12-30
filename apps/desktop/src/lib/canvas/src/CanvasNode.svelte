@@ -14,6 +14,7 @@
     remeasure,
     setReadOnlyMode,
     SharedDoc,
+    type SeenAt,
   } from '@orden/editor'
   import { oneEdit } from '@orden/markdown/edits'
   import type { CanvasNode } from '@orden/markdown/canvas'
@@ -58,6 +59,7 @@
     scale = 1,
     seen = null,
     ontext,
+    onsight,
     onleave,
     onfollow,
     onplaying,
@@ -77,6 +79,7 @@
     scale?: number
     seen?: Box | null
     ontext?: (text: string) => void
+    onsight?: (at: SeenAt) => boolean
     onleave?: () => void
     onfollow?: (jump: NoteJump, press: LinkPress | undefined, from: Into) => void
     onplaying?: (on: boolean) => void
@@ -151,6 +154,7 @@
       parent: host,
       shared: live,
       onCard: true,
+      onSight: (at: SeenAt) => onsight?.(at) === true,
       notes: links.index(canvasPath),
       writeLink: pickedLink,
       trustedMarkup: trusted,
@@ -183,7 +187,7 @@
     }
     const unheard = hear(host, { contextmenu: menu, pointerdown: pressed, focusin: focused, focusout: blurred })
     const clicked = caret ? view.posAtCoords(caret) : null
-    if (clicked !== null) view.dispatch({ selection: { anchor: clicked } })
+    view.dispatch(clicked === null ? { scrollIntoView: true } : { selection: { anchor: clicked } })
     view.focus()
     views.hold(view)
     return {
