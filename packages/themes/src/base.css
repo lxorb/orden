@@ -542,7 +542,7 @@ select option {
   min-height: var(--touch-row);
   font-size: var(--touch-text);
 }
-.orden-setting > .orden-quiet {
+:is(.orden-setting, .orden-setting > .orden-acts) > .orden-quiet {
   font-size: inherit;
 }
 [data-touch] .orden-setting > .name > small {
@@ -565,13 +565,42 @@ select option {
 }
 .orden-setting > .name {
   flex: 1 1 0;
-  min-inline-size: min(9rem, 100%) !important;
+  min-inline-size: min(9rem, 100%);
 }
 .orden-setting:has(> .name) {
   justify-content: flex-end;
 }
 .orden-setting > .name ~ * {
   max-inline-size: 100%;
+}
+.orden-setting > .orden-acts {
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin-inline-start: auto;
+}
+.orden-setting > .orden-acts > :not(.orden-glyph) {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+.orden-setting > .orden-acts > :is(.orden-chip, .orden-quiet, .hint) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.orden-setting > .orden-acts > :is(.orden-quiet, .hint) {
+  flex-shrink: 999;
+}
+.orden-setting > .name:has(+ .orden-acts) {
+  flex-basis: 6rem;
+  min-inline-size: 0;
+  overflow: clip;
+  overflow-clip-margin: var(--space-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.orden-setting > .name:has(+ .orden-acts) > small:not(.orden-one-line) {
+  white-space: normal;
 }
 .orden-setting > .orden-segmented {
   flex: none;
@@ -1708,6 +1737,9 @@ select option {
   padding: 0 var(--space-4);
   font-size: var(--touch-text);
 }
+[data-touch] .orden-setting > .orden-acts > .orden-chip {
+  padding-inline: var(--space-3);
+}
 .orden-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1893,7 +1925,7 @@ textarea.orden-field.is-value {
   flex-wrap: nowrap;
 }
 .orden-setting:has(> .orden-segmented, > .name + .orden-setting-value:not(.is-wrapping)) > .name {
-  min-inline-size: 5rem !important;
+  min-inline-size: 5rem;
 }
 .orden-setting-value.is-wrapping {
   inline-size: calc(var(--setting-value) * 1.5);
@@ -1908,7 +1940,7 @@ textarea.orden-field.is-value {
 }
 [data-touch] .orden-setting:has(> .orden-field.is-value) > .name {
   flex: 0 1 auto;
-  min-inline-size: 0 !important;
+  min-inline-size: 0;
 }
 [data-touch] .orden-setting > .orden-field.is-value {
   flex: 1 1 0;

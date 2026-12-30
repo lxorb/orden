@@ -148,7 +148,7 @@
     <div class="orden-box boxed" data-account={provider.id} transition:slide={{ duration: dur(160) }}>
       <div class="orden-setting">
         <span class="name strong orden-one-line"><ProviderMark account={provider} />{named(vendorOf(provider))}</span>
-        <div class="row">
+        <div class="orden-acts is-beside">
           {#if fallback}
             <span class="hint on">Default</span>
           {:else}
@@ -188,7 +188,7 @@
         {/await}
       {:else if keyed[provider.id]}
         <Setting label="API key">
-          <div class="row">
+          <div class="orden-acts is-beside">
             <span class="hint">Set</span>
             <button class="orden-chip is-danger" onclick={() => void drop(provider)}>Remove</button>
           </div>
@@ -310,12 +310,6 @@
 <style>
   .strong {
     font-weight: 600;
-  }
-  .row {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
   }
   .name > :global(.mark) {
     margin-inline-end: var(--space-2);

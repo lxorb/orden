@@ -62,7 +62,7 @@
         <path d="M12 3v10m0 0 3.5-3.5M12 13 8.5 9.5" />
         <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
       </svg>
-      <span class="name">
+      <span>
         {importing.reading ? 'Reading' : viewport.touch ? 'Choose an export' : 'Drop an export here'}
       </span>
       <span class="hint">A zip, a folder, or a file another app wrote</span>

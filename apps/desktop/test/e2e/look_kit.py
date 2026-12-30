@@ -195,7 +195,12 @@ PANES = (
 OVER = """() => [...document.querySelectorAll('.orden-setting')].filter((row) => {
   const { left, right, width } = row.getBoundingClientRect()
   const sides = [...row.children].map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0)
-  return width > 0 && sides.some((one) => one.right > right + 8 || one.left < left - 8)
+  const name = row.querySelector(':scope > .name:has(+ .orden-acts)')
+  const group = [...row.querySelectorAll(':scope > .name + .orden-acts > *')]
+  const lines = group.map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0).map((one) => one.top + one.height / 2)
+  const cut = group.some((one) => one.matches('.orden-chip') && one.scrollWidth > one.clientWidth)
+  const thin = name && name.getBoundingClientRect().width < 88
+  return width > 0 && (sides.some((one) => one.right > right + 8 || one.left < left - 8) || Math.max(...lines) - Math.min(...lines) > 8 || cut || thin)
 }).map((row) => row.textContent.trim().slice(0, 60))"""
 HOLD = """
 (path) => {
