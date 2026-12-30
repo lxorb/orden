@@ -1,7 +1,7 @@
 import type { Into } from '@orden/contracts'
-import { asksToFollow, followAnchor, ModifierMark } from '@orden/editor'
+import { asksToFollow, followAnchor, loadEmbed, ModifierMark } from '@orden/editor'
 import { links } from '../../link-index/src/api'
-import { followHref, followNoteFrom } from '../../workspace/src/api'
+import { followHref, followNoteFrom, MIDDLE, opensLink } from '../../workspace/src/api'
 import { tools } from './tools.svelte'
 
 export const modifierMark = (node: HTMLElement) => new ModifierMark(node)
@@ -15,9 +15,15 @@ function linkAt({ target }: Event): { link: Element; place: Into } | null {
 }
 export const pressesLink = (event: MouseEvent): boolean =>
   tools.follows && asksToFollow(event) && linkAt(event) !== null
-export function followPressed(event: PointerEvent): boolean {
+export function followPressed(event: MouseEvent): boolean {
   const at = linkAt(event)
   if (!at) return false
   const { link, place } = at
   return followAnchor({ index: links.index(place), openLink: followHref, openNote: followNoteFrom(place) }, link, event)
+}
+export function linkClicked(event: MouseEvent) {
+  const embed = event.target instanceof Element ? event.target.closest<HTMLElement>('.embed-web') : null
+  if (!opensLink(event) || (!embed && event.detail)) return
+  if (embed && event.button !== MIDDLE && loadEmbed(embed)) return
+  followPressed(event)
 }
