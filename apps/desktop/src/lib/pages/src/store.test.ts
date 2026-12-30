@@ -398,25 +398,28 @@ describe('turning to a page', () => {
     expect(store.showing).toBe(3)
   })
 })
-describe('a scroll that comes to rest', () => {
-  test.each([
-    [30, 1, true],
-    [-30, 1, true],
-    [200, 1, false],
-    [30, 4, true],
-    [60, 4, false],
-  ])('%s px from the top of a page, at a zoom of %s, settles on it: %s', (by, zoom, settles) => {
-    const { store } = ofPages(3)
-    store.zoomTo(zoom)
-    store.turnTo(2)
-    const { left, top } = store.room.at
-    store.scrolled(left, top + by)
-    store.snapToPage()
-    expect(store.glides).toBe(settles)
-    expect(store.room.at.top).toBeCloseTo(settles ? top : top + by, 3)
-  })
-})
 describe('the scroll position is where the view stands', () => {
+  test('is set only where a person asks for a place, never by a scroll or its end (lxorb/orden-issues#3452)', () => {
+    const sources = import.meta.glob<string>(['./*.{ts,svelte}', '!./*.test.ts'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    })
+    const settersOf = (file: string, sets: RegExp) => {
+      let inside = ''
+      return (sources[file] ?? '').split('\n').flatMap((line) => {
+        inside = /^ {2}(?:[a-z]+ )*(\$?\w+)\(.*\{$/.exec(line)?.[1] ?? inside
+        return sets.test(line) ? [inside] : []
+      })
+    }
+    const scrolls = /scroll(?:To|By|IntoView)\(|scroll(?:Top|Left) [-+]?= |onscrollend/
+    const scrollers = Object.keys(sources).filter((file) => settersOf(file, scrolls).length)
+    expect(scrollers).toEqual(['./Pages.svelte'])
+    expect(settersOf('./Pages.svelte', scrolls)).toEqual(['$effect', 'onscroll'])
+    expect(new Set(settersOf('./store.svelte.ts', /\.(?:look|zoomNow)\(|this\.camera = /))).toEqual(
+      new Set(['coveredBy', 'show', 'scrolled', 'turnTo', 'stand', 'zoomAt', 'pinch', 'fitPage', 'zoomTo']),
+    )
+  })
   test('a view set and read back through the scroller is the same view, at both ends too', () => {
     const { store } = ofPages(3)
     store.zoomTo(2.5)

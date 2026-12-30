@@ -417,7 +417,6 @@
   }
   function onpointerdown(event: PointerEvent) {
     const { target } = event
-    scrolls = null
     if (target instanceof Element && target.closest('.orden-scrollbar')) return
     onscroll()
     if (!pointing.down(event)) return
@@ -562,25 +561,15 @@
     const behavior = store.glides && !stillness() ? 'smooth' : 'instant'
     store.glides = false
     if (stands({ left, top }, { left: glass.scrollLeft, top: glass.scrollTop })) return
-    scrolls = null
     glass.scrollTo({ left, top, behavior })
   })
-  let scrolls: typeof camera | null = null
   function onscroll() {
     if (!glass || !height) return
     if (inks) glass.scrollTo({ ...room.at, behavior: 'instant' })
     else store.scrolled(glass.scrollLeft, glass.scrollTop)
   }
-  function onscrollend() {
-    const from = scrolls
-    scrolls = null
-    if (from && !gesture && Math.abs(camera.y - from.y) > Math.abs(camera.x - from.x)) store.snapToPage()
-  }
   function onwheel(event: WheelEvent) {
-    if (!event.ctrlKey && !event.metaKey) {
-      scrolls ??= camera
-      return
-    }
+    if (!event.ctrlKey && !event.metaKey) return
     event.preventDefault()
     if (!pinching()) store.glideAt(pointing.screenAt(event), ctrlWheelZoom(event), wheelEase(event))
   }
@@ -716,7 +705,6 @@
     bind:this={glass}
     use:scrollbar
     {onscroll}
-    {onscrollend}
     style:touch-action={pans ? 'pan-x pan-y' : 'none'}
     style:overflow={inks ? 'hidden' : undefined}
   >
