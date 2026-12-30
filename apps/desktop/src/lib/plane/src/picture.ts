@@ -45,10 +45,12 @@ import { inkSvg } from './svg'
 import { paletteOf } from './palette'
 import { inkColour, type Palette } from './paint'
 import { cardHtml, fileUrl, isPicture } from './render'
+import { ticked } from './tick'
 import { type Faces, faceOf, pdfFaces } from './faces'
 import { message } from '../../ui-kit/src/api'
 import { choices } from '../../modes/src/api'
 import { stemOf } from '@orden/markdown/shown'
+import { ROWS_CSS } from '@orden/themes/rows'
 import { inkOnPaper, isPaper, onPaper, paperPalette } from './ground'
 
 const PADDING = 32
@@ -69,8 +71,9 @@ export function styles(palette: Palette): string {
     .card h1, .card h2, .card h3 { margin: 0 0 4px; font-size: 1.15em; line-height: 1.3 }
     .card p, .card ul, .card ol { margin: 0 0 6px }
     .card ul, .card ol { padding-left: 1.2em }
-    .bare :is(p, ul, ol, h1, h2, h3) { margin-top: 0; margin-bottom: 0 }
-    .bare :is(p, ul, ol) + p { margin-top: 1.55em }
+    .bare :is(p, h1, h2, h3, blockquote) { margin: 0; white-space: pre-wrap }
+    .bare { --muted: ${palette.muted ?? 'currentColor'} }
+    ${ROWS_CSS}
     .card img { max-width: 100% }
     .card svg.tick { vertical-align: -2px; fill: ${palette.line ?? '#d6d9de'} }
     .card code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em }
@@ -161,12 +164,13 @@ interface Way {
   trusted?: boolean
   faces?: Faces
 }
-const markup = (text: string, { path, trusted }: Way): string => asXml(cardHtml(text, path, trusted ?? false))
+const markup = (text: string, { path, trusted }: Way, rows = false): string =>
+  asXml(ticked(cardHtml(text, path, trusted ?? false, rows)))
 function cardBody(node: CanvasNode, palette: Palette, way: Way): string {
   switch (node.type) {
     case 'text': {
       const look = `${node.bare ? `${groundless(palette)}padding:5px 7px;height:auto;overflow:visible;` : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
-      return `<div ${node.bare ? BARE_CARD : CARD}${look ? ` style="${look}"` : ''}>${markup(node.text, way)}</div>`
+      return `<div ${node.bare ? BARE_CARD : CARD}${look ? ` style="${look}"` : ''}>${markup(node.text, way, node.bare)}</div>`
     }
     case 'link':
       return `<div ${CARD}><strong>${escapeAll(shownHost(node.url))}</strong><br/><span style="opacity:.6">${escapeAll(node.url)}</span></div>`

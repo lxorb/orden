@@ -58,9 +58,7 @@ body {
 #write .plane .card > :last-child {
   margin-bottom: 0;
 }
-#write .plane .card h1,
-#write .plane .card h2,
-#write .plane .card h3 {
+#write .plane .card :is(h1, h2, h3, h4, h5, h6) {
   margin: 0 0 var(--space-1);
   font-size: 1.15em;
   border: none;
@@ -73,6 +71,9 @@ body {
   pointer-events: none;
 }
 #write .plane .bare {
+  --block-gap: 0px;
+  --table-least: 0px;
+  --paragraph-gap: 0px;
   width: max-content;
   max-width: 100%;
   height: auto;
@@ -80,14 +81,9 @@ body {
   border: 1px solid transparent;
   padding: var(--space-1) var(--card-inset);
 }
-#write .plane .bare :is(p, ul, ol, li, h1, h2, h3) {
-  margin-block: 0;
-}
-#write .plane .bare :is(ul, ol) {
-  padding-left: 1.2em;
-}
-#write .plane .bare :is(p, ul, ol) + p {
-  margin-top: 1.55em;
+#write .plane .bare :is(p, h1, h2, h3, h4, h5, h6, blockquote) {
+  margin: 0;
+  white-space: pre-wrap;
 }
 #write .plane .card img {
   max-width: 100%;

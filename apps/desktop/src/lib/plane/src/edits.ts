@@ -221,24 +221,34 @@ export interface WordsSize {
 }
 export const LEAST_TEXT = GRID * 2
 const LINE_OF_WORDS = 40
-function roomAround({ nodes }: Canvas, node: TextNode): number {
+const LEAST_LINE = 10
+export interface WordsMeasure {
+  size: (node: TextNode) => WordsSize
+  sight: () => Box
+}
+function roomAround({ nodes }: Canvas, node: TextNode, sight: Box): number {
   const lean = leanOf(node)
   const at = { x: node.x + node.width * lean, y: node.y }
   const paper = nodes.find((one) => (one.type === 'page' || isPaper(one)) && within(one, at))
-  if (!paper) return LINE_OF_WORDS * shownSize(node)
-  const [before, after] = [at.x - paper.x, paper.x + paper.width - at.x]
-  const room = lean === 0.5 ? 2 * Math.min(before, after) : lean ? before : after
-  return Math.floor(Math.max(LEAST_TEXT, node.width, room))
+  const between = ({ x, width }: Box) => {
+    const [before, after] = [at.x - x, x + width - at.x]
+    return lean === 0.5 ? 2 * Math.min(before, after) : lean ? before : after
+  }
+  const letter = shownSize(node)
+  const most = paper ? between(paper) : LINE_OF_WORDS * letter
+  const seen = Math.max(LEAST_LINE * letter, between(sight))
+  return Math.floor(Math.max(LEAST_TEXT, node.width, Math.min(most, seen)))
 }
-export function grownWithWords(before: Canvas, after: Canvas, sizeOf: (node: TextNode) => WordsSize): Canvas {
+export function grownWithWords(before: Canvas, after: Canvas, { size, sight }: WordsMeasure): Canvas {
   if (after.nodes === before.nodes) return after
   const held = new Map(before.nodes.map((node) => [node.id, node]))
   const nodes = after.nodes.map((node) => {
     if (!growsWithWords(node)) return node
     const was = held.get(node.id)
     if (was?.type === 'text' && WORDS_FILL.every((key) => was[key] === node[key])) return node
-    const asked = node.hug === undefined ? node : { ...node, hug: roomAround(after, node) }
-    const words = sizeOf(asked)
+    const filled = node.hug === undefined || (node.hug > 0 && node.width >= node.hug)
+    const asked = filled ? node : { ...node, hug: roomAround(after, node, sight()) }
+    const words = size(asked)
     if (!words.height) return asked
     if (asked.hug === undefined) return { ...asked, height: words.height }
     const lean = leanOf(node)

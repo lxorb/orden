@@ -111,8 +111,8 @@ function card(box: Box, html: string, filled: string | null, dress = 'class="car
       : `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="8" style="${filled}"/>`
   return `<g>${back}<foreignObject x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"><div ${dress}>${html}</div></foreignObject></g>`
 }
-function words(around: Around, from: string, text: string): string {
-  return renderMarkdown(text, { escapeHtml: true, ...resolvers(around, from) })
+function words(around: Around, from: string, text: string, rows = false): string {
+  return renderMarkdown(text, { escapeHtml: true, rows, ...resolvers(around, from) })
 }
 function shapeSvg(node: CanvasNode & { type: 'shape' }, box: Box, around: Around, from: string): string {
   const stroke = colour(node.color, 'var(--text)')
@@ -183,7 +183,7 @@ function nodeSvg(node: CanvasNode, around: Around, from: string): string {
         node.bare ? `color:${colour(node.color, 'var(--text)')}` : '',
       ]
       const dress = `class="card${node.bare ? ' bare' : ''}" style="${look.filter(Boolean).join(';')}"`
-      return card(wordsRoom(node), words(around, from, node.text), node.bare ? null : filled, dress)
+      return card(wordsRoom(node), words(around, from, node.text, node.bare), node.bare ? null : filled, dress)
     }
     case 'link': {
       const href = /^https?:\/\//i.test(node.url) ? escape(node.url) : ''

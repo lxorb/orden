@@ -226,6 +226,48 @@ def written(page, kind: str) -> None:
     page.keyboard.press("Escape")
     ck.keeps(DRIVE, page, "plane.nodes.some((one) => one.text?.startsWith('*Photo'))", "a picked text slanted whole")
     DRIVE.shot(page, f"{kind}-picked")
+SPOTS = """() => {
+  const node = [...document.querySelectorAll('.node')].find((one) => one.getClientRects().length)
+  const { left, top, width } = node.getBoundingClientRect()
+  const scale = width / parseFloat(getComputedStyle(node).width)
+  const walk = document.createTreeWalker(node.querySelector('.cm-content, .card'), NodeFilter.SHOW_TEXT)
+  const spots = []
+  for (let one = walk.nextNode(); one; one = walk.nextNode())
+    if (!one.parentElement.closest('.orden-fence-controls')) for (const { 0: word, index } of one.data.matchAll(/[\\w,.]+/g)) {
+      const range = document.createRange()
+      range.setStart(one, index)
+      range.setEnd(one, index + word.length)
+      const at = range.getClientRects()[0]
+      if (at?.width) spots.push([word, Math.round((at.left - left) / scale), Math.round((at.top + at.height / 2 - top) / scale)])
+    }
+  return spots
+}"""
+ROWS = f"# Head\n\nTwo  gaps \n  {WORDS}\n\n\n- one\n\n- {WORDS}\n  - `code` and **bold**\n\n1. first\n\n- [x] done\n\n> said\n\n| a | b |\n| - | - |\n| c | d |\n\n```\nword\n```\n\nend"
+def one_layout(page, kind: str) -> None:
+    (ck.board if kind == "canvas" else ck.notebook)(DRIVE, page)
+    page.locator('.cluster:visible button[aria-label="Text"]').first.click()
+    page.mouse.click(*ck.middle(page, -60, -100))
+    page.locator(".node:visible .cm-content").wait_for()
+    page.keyboard.insert_text(ROWS)
+    for name in ("Left", "Centre"):
+        key(page, name)
+    ck.still(DRIVE, page)
+    writing = page.evaluate(SPOTS)
+    page.keyboard.press("Escape")
+    page.locator(".node:visible .cm-content").wait_for(state="detached")
+    done = page.evaluate(SPOTS)
+    moved = [(one, two) for one, two in zip(writing, done) if one[0] != two[0] or abs(one[1] - two[1]) > 1 or abs(one[2] - two[2]) > 1]
+    DRIVE.check(len(writing) == len(done) and not moved, f"{kind}: {len(writing)} words while writing and {len(done)} after, moved: {moved[:6]}")
+    box = page.locator(".node:visible").first.bounding_box()
+    DRIVE.check(box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"], f"{kind}: the text stands at {box}")
+@DRIVE.part(**kit.DESK)
+def layout(page) -> None:
+    for kind in ("canvas", "notebook"):
+        one_layout(page, kind)
+@DRIVE.part(**kit.PHONE)
+def layout_on_phone(page) -> None:
+    for kind in ("canvas", "notebook"):
+        one_layout(page, kind)
 @DRIVE.part(**kit.DESK)
 def text_on_canvas(page) -> None:
     written(page, "canvas")

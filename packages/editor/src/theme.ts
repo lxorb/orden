@@ -53,7 +53,7 @@ export const ordenHighlightStyle = HighlightStyle.define([
   { tag: tags.strikethrough, textDecoration: 'line-through', color: 'var(--muted)' },
   { tag: tags.link, color: 'var(--accent)' },
   { tag: tags.url, color: 'var(--muted)' },
-  { tag: tags.monospace, fontFamily: 'var(--font-mono)', fontSize: '0.88em' },
+  { tag: tags.monospace, fontFamily: 'var(--font-mono)', fontSize: 'var(--code-size)' },
   { tag: tags.quote, color: 'var(--quote-text, var(--muted-strong))' },
   { tag: tags.contentSeparator, color: 'var(--muted)' },
   { tag: tags.meta, color: 'var(--md-char-color)' },

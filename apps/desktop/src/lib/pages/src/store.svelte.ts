@@ -1,7 +1,7 @@
 import { added, columnHeight, GUTTER, grown, lowestOf, pagesOf, pageShowing, settled } from '@orden/markdown/pages'
 import { untrack } from 'svelte'
 import { type Camera, clampScale, PAPER_CLOSEST, screenPoint } from '../../camera/src/api'
-import { isPage, type PageNode } from '@orden/markdown/canvas'
+import { type CanvasNode, isPage, leanOf, type PageNode } from '@orden/markdown/canvas'
 import { type Box, steady, strokeBox } from '../../plane/src/api'
 import { type BarRoom, CANVAS, type KeptView, CanvasStore, type PlaneKind, UNDER_WORDS } from '../../canvas/src/api'
 import type { Highlight, PaperAt, PdfHeading } from '../../pdf/src/api'
@@ -43,11 +43,13 @@ export class PagesStore extends CanvasStore {
     if (this.near) this.near = next
     else super.camera = next
   }
-  override comesNear(node: Box) {
+  override comesNear(node: CanvasNode) {
     if (this.editing === null || this.near || !this.framed) return
     const { x, y, width, height } = node
-    const scale = Math.max(this.camera.scale, Math.min(1, (this.pane.width - 2 * ASIDE) / width))
-    this.near = this.held({ x: x + width / 2, y: y + height / 2, scale })
+    const room = this.pane.width - 2 * ASIDE
+    const scale = Math.max(this.camera.scale, Math.min(1, room / width))
+    const lean = leanOf(node)
+    this.near = this.held({ x: x + width * lean + (0.5 - lean) * (room / scale), y: y + height / 2, scale })
   }
   protected override left(id: string) {
     this.onPaper()

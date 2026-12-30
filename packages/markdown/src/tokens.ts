@@ -57,6 +57,8 @@ export type Block =
   | Checkbox
   | Base<'space' | 'hr' | 'abbrDef' | 'def' | 'toc'>
   | (Base<'sourceLine'> & { line: number })
+  | Base<'gap'>
+  | (Base<'row'> & { item: boolean; before: string; after: string; done: boolean; tokens: Word[] })
   | Said<'blockMath'>
   | (Base<'footnoteDef'> & { id: string; tokens: Word[] })
   | Named<'embed'>

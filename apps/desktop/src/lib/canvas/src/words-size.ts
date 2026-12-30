@@ -11,7 +11,7 @@ export function wordsSize(host: HTMLElement, node: TextNode, from: { path: Into;
   const card = mount(CanvasNode, {
     target,
     props: {
-      node: { ...node, text: node.text.replace(/\n$/, '\n.'), height: 0 },
+      node: { ...node, height: 0 },
       canvasPath: from.path,
       trusted: from.trusted,
       root: null,

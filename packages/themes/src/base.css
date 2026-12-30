@@ -467,14 +467,14 @@ select option {
 #write p {
   margin: 0 0 var(--paragraph-gap);
 }
-#write strong {
+:is(#write, .orden-on-card) strong {
   font-weight: 650;
   color: var(--text-strong);
 }
 #write em {
   font-style: italic;
 }
-#write del {
+:is(#write, .orden-on-card) del {
   color: var(--muted);
   text-decoration-color: var(--muted);
 }
@@ -2353,13 +2353,16 @@ select:focus-visible,
     }
   }
 }
-#write code {
+.orden-inline-code,
+:is(#write, .orden-on-card) code {
   font-family: var(--font-mono);
   font-size: 0.88em;
   background: var(--ink-wash);
   border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   border-radius: var(--radius-sm);
-  padding: 0.08em 0.26em;
+  padding: 0.1em 0.3em 0.14em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 #write pre {
   direction: ltr;
@@ -2372,7 +2375,7 @@ select:focus-visible,
   padding: var(--space-4);
   margin: 1.5em 0;
 }
-#write pre code {
+:is(#write, .orden-on-card) pre code {
   background: none;
   border: none;
   padding: 0;
@@ -2505,7 +2508,7 @@ select:focus-visible,
     transform: rotate(43deg) scale(1);
   }
 }
-#write .task-done {
+:is(#write, .orden-on-card) .task-done {
   color: var(--muted);
   text-decoration: line-through;
   text-decoration-color: var(--line-strong);
@@ -2520,17 +2523,17 @@ select:focus-visible,
 #write blockquote:hover {
   border-inline-start-color: var(--accent);
 }
-#write table {
+:is(#write, .orden-on-card) table {
   border-collapse: collapse;
   width: 100%;
   margin: 1.6em 0;
   font-size: 0.94em;
 }
-#write .reading-table {
+:is(#write, .orden-on-card) .reading-table {
   width: max-content;
   min-width: 100%;
   max-width: 100%;
-  margin: 1.6em 0;
+  margin: var(--block-gap, 1.6em) 0;
 }
 @container reading (width > 0) {
   #write > .reading-table {
@@ -2544,19 +2547,19 @@ select:focus-visible,
     translate: max(0px, -1 * var(--past));
   }
 }
-#write .reading-table > table {
+:is(#write, .orden-on-card) .reading-table > table {
   width: auto;
-  min-width: 60%;
+  min-width: var(--table-least, 60%);
   margin: 0;
 }
-#write th,
-#write td {
+:is(#write, .orden-on-card) th,
+:is(#write, .orden-on-card) td {
   border: 1px solid var(--table-border-color);
   padding: 0.44em 0.7em;
   text-align: start;
 }
-#write .reading-table th,
-#write .reading-table td {
+:is(#write, .orden-on-card) .reading-table th,
+:is(#write, .orden-on-card) .reading-table td {
   min-width: 3.5em;
   vertical-align: top;
 }
@@ -2572,7 +2575,7 @@ select:focus-visible,
 #write td[align='right'] {
   text-align: right;
 }
-#write th {
+:is(#write, .orden-on-card) th {
   background: var(--surface);
   border-bottom-color: var(--line-strong);
   font-weight: 620;
@@ -2661,12 +2664,12 @@ select:focus-visible,
   color: var(--accent-word);
   transform: translateX(2px);
 }
-#write .math-block {
+:is(#write, .orden-on-card) .math-block {
   display: flow-root;
   margin: var(--paragraph-gap) 0;
   text-align: center;
 }
-#write .katex-display {
+:is(#write, .orden-on-card) .katex-display {
   direction: ltr;
   margin: -0.6em 0;
   padding: 0.6em 0;
@@ -2728,9 +2731,6 @@ select:focus-visible,
     overflow-x: auto;
   }
 }
-#write .math-inline {
-  padding: 0 0.1em;
-}
 @property --math-room {
   syntax: '<length>';
   inherits: true;
@@ -2739,8 +2739,6 @@ select:focus-visible,
 .math-inline,
 .orden-math-inline {
   --math-room: calc((1lh - 1em) / 2);
-}
-.orden-math-inline {
   padding: 0 0.12em;
 }
 .katex-strut.math-high {

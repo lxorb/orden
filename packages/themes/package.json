@@ -11,6 +11,7 @@
     "./graphite": "./src/graphite.ts",
     "./wallpaper": "./src/wallpaper.ts",
     "./raw": "./src/raw.ts",
+    "./rows": "./src/rows.ts",
     "./write": "./src/write.ts",
     "./tokens.css": "./src/tokens.css",
     "./base.css": "./src/base.css",

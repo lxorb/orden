@@ -354,7 +354,7 @@ describe('writing on a small screen', () => {
   }
   test('comes near the text, and the view is as before once the writing ends', () => {
     const { store, was } = near()
-    expect(store.camera).toMatchObject({ x: 160, scale: 1 })
+    expect(store.camera).toMatchObject({ x: 219, scale: 1 })
     viewport.typing = true
     store.measured(390, 380)
     viewport.typing = false
