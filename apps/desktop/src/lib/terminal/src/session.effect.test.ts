@@ -1,5 +1,5 @@
 import { flushSync } from 'svelte'
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 
 type Seen = { contentRect: { width: number; height: number } }[]
 const watchers: ((seen: Seen) => void)[] = []
@@ -52,7 +52,7 @@ const typedInto = (id: unknown) =>
     .join('')
 const { FitAddon } = await import('@xterm/addon-fit')
 const fits = vi.spyOn(FitAddon.prototype, 'fit').mockImplementation(() => undefined)
-vi.spyOn(FitAddon.prototype, 'proposeDimensions').mockReturnValue({ cols: 80, rows: 24 })
+const rooms = vi.spyOn(FitAddon.prototype, 'proposeDimensions').mockReturnValue({ cols: 80, rows: 24 })
 const { workspace } = await import('../../workspace/src/api')
 const { asks } = await import('../../ui-kit/src/api')
 const { sessionOf } = await import('./sessions.svelte')
@@ -84,56 +84,89 @@ test('a terminal brought back fits in a later frame, and only when its size chan
   sized([{ contentRect: { width: 900, height: 600 } }])
   await vi.waitFor(() => expect(fits).toHaveBeenCalledTimes(1))
 })
-test('while its box is dragged a terminal keeps its grid, and takes the new one once, with the answer of its program (lxorb/orden-issues#3431)', async () => {
-  const tab = workspace.openUnsaved('terminal', JSON.stringify({ shell: 'bash', folder: null, key: 'k11' }), 'Drag')
+async function boxed(key: string) {
+  const tab = workspace.openUnsaved('terminal', JSON.stringify({ shell: 'bash', folder: null, key }), key)
   const before = watchers.length
   const session = sessionOf(tab)
   const sized = watchers.slice(before).at(-1)
   if (!sized) throw new Error('the terminal watches no size')
   const { term } = session
   const room = { cols: 80, rows: 24 }
-  const rooms = vi.spyOn(FitAddon.prototype, 'proposeDimensions').mockImplementation(() => room)
+  rooms.mockImplementation(() => ({ ...room }))
   fits.mockImplementation(() => term.resize(room.cols, room.rows))
+  onTestFinished(() => {
+    rooms.mockReturnValue({ cols: 80, rows: 24 })
+    fits.mockImplementation(() => undefined)
+  })
+  const started = await attached(session)
+  await vi.waitFor(() => expect(session.agentBlocked()).toBeNull())
+  sized([{ contentRect: { width: 800, height: 600 } }])
+  asked.length = 0
+  return {
+    term,
+    sizes: () =>
+      asked.filter((one) => one.command === 'pty_resize' && one.args.id === started.id).map((one) => one.args.cols),
+    box: (cols: number) => {
+      room.cols = cols || Number.NaN
+      sized([{ contentRect: { width: cols * 10, height: cols && 600 } }])
+    },
+    says: (words: string) =>
+      (started.output as Output).onmessage?.(Uint8Array.from(words, (one) => one.charCodeAt(0)).buffer),
+  }
+}
+test('while its box is dragged a terminal keeps its grid, and takes the new one once, with the answer of its program (lxorb/orden-issues#3431)', async () => {
+  const { term, sizes, box, says } = await boxed('k11')
   const grids: number[] = []
   term.parser.registerCsiHandler({ final: 'J' }, () => {
     grids.push(term.cols)
     return false
   })
-  sized([{ contentRect: { width: 800, height: 600 } }])
-  const started = await attached(session)
-  await vi.waitFor(() => expect(session.agentBlocked()).toBeNull())
-  const sizes = () => asked.filter((one) => one.command === 'pty_resize' && one.args.id === started.id)
-  const steps = async (to: number) => {
+  const steps = async (from: number, to: number) => {
     asked.length = 0
-    while (room.cols > to) {
-      room.cols -= 1
-      sized([{ contentRect: { width: room.cols * 10, height: 600 } }])
+    for (let cols = from - 1; cols >= to; cols -= 1) {
+      box(cols)
       await frame()
     }
     expect(sizes()).toEqual([])
   }
-  await steps(70)
+  await steps(80, 70)
   expect(term.cols).toBe(80)
-  await vi.waitFor(() => expect(sizes().map((one) => one.args.cols)).toEqual([70]))
+  await vi.waitFor(() => expect(sizes()).toEqual([70]))
   expect(term.cols).toBe(80)
-  const says = (words: string) =>
-    (started.output as Output).onmessage?.(Uint8Array.from(words, (one) => one.charCodeAt(0)).buffer)
   says('\x1b[2Janew')
   await vi.waitFor(() => expect(grids).toEqual([70]))
-  await steps(60)
-  await vi.waitFor(() => expect(sizes()).toHaveLength(1))
+  await steps(70, 60)
+  await vi.waitFor(() => expect(sizes()).toEqual([60]))
   expect(term.cols).toBe(70)
   await vi.waitFor(() => expect(term.cols).toBe(60))
   says('\x1b[?2026hhalf')
-  await steps(50)
-  await vi.waitFor(() => expect(sizes()).toHaveLength(1))
+  await steps(60, 50)
+  await vi.waitFor(() => expect(sizes()).toEqual([50]))
   says(' of an update')
   await new Promise((done) => term.write('', () => done(null)))
   expect(term.cols).toBe(60)
   says('\x1b[?2026l')
   await vi.waitFor(() => expect(term.cols).toBe(50))
-  rooms.mockReturnValue({ cols: 80, rows: 24 })
-  fits.mockImplementation(() => undefined)
+  expect(sizes()).toEqual([50])
+})
+test('a box back at its old size before the program answered leaves one size to the grid and the program (lxorb/orden-issues#3431)', async () => {
+  const { term, sizes, box } = await boxed('k12')
+  box(70)
+  await vi.waitFor(() => expect(sizes()).toEqual([70]))
+  box(80)
+  await vi.waitFor(() => expect(sizes()).toEqual([70, 80]))
+  expect(term.cols).toBe(80)
+})
+test('a box hidden before the program answered, and shown at its old size, leaves them one size too (lxorb/orden-issues#3431)', async () => {
+  const { term, sizes, box } = await boxed('k13')
+  box(70)
+  await vi.waitFor(() => expect(sizes()).toEqual([70]))
+  box(0)
+  rooms.mockClear()
+  await vi.waitFor(() => expect(rooms).toHaveBeenCalled())
+  box(80)
+  expect(sizes()).toEqual([70, 80])
+  expect(term.cols).toBe(80)
 })
 test('a terminal comes in front of a field in use without its keyboard, and takes it once chosen', async () => {
   const tab = workspace.openUnsaved('terminal', JSON.stringify({ shell: 'bash', folder: null, key: 'k6' }), 'Late')

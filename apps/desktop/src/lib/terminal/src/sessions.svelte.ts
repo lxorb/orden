@@ -98,7 +98,6 @@ class Session implements Fronted, Taker {
   private onlineKey = ''
   private readonly notes: string[] = []
   private mayType = $state(true)
-  private applying = false
   private stillHeld = false
   private tmux = false
   private tries = 0
@@ -225,7 +224,6 @@ class Session implements Fronted, Taker {
     }
     term.onData(pressed(false))
     term.onBinary(pressed(true))
-    term.onResize(({ cols, rows }) => this.sized(cols, rows))
     term.attachCustomKeyEventHandler((event) => this.pressed(event))
     term.parser.registerOscHandler(7, (data) => this.reported(7, data))
     term.parser.registerOscHandler(9, (data) =>
@@ -540,7 +538,11 @@ class Session implements Fronted, Taker {
     if (!this.room()) return false
     this.fitting.fit()
     this.measuredNow()
+    this.tellSize()
     return true
+  }
+  private tellSize() {
+    if (this.shell.is !== 'starting') this.source?.resize(this.term.cols, this.term.rows)
   }
   private reshape() {
     if (this.term.modes.synchronizedOutputMode) this.asked()
@@ -552,6 +554,7 @@ class Session implements Fronted, Taker {
       this.reshape()
       return
     }
+    this.boxed = ''
     this.source?.resize(size.cols, size.rows)
     this.asked()
   }
@@ -577,6 +580,8 @@ class Session implements Fronted, Taker {
     this.retrying.rest()
     this.steady.cancel()
     this.waitingIdle.cancel()
+    this.resting.cancel()
+    this.asked.cancel()
     this.offerGoes.cancel()
     this.unwatch()
     if (this.online) this.remember()
@@ -648,7 +653,7 @@ class Session implements Fronted, Taker {
     if (away) unawaited(remote.refresh())
     if (this.pty !== id) return
     if (this.shell.is === 'starting') this.shell = { ...this.shell, is: 'running' }
-    if (this.term.cols !== cols || this.term.rows !== rows) this.sized(this.term.cols, this.term.rows)
+    this.tellSize()
   }
   private async onlineSource(): Promise<Source> {
     const { onlineSource } = await import('./online/source')
@@ -770,13 +775,7 @@ class Session implements Fronted, Taker {
     })
   }
   private applied(cols: number, rows: number) {
-    if (cols === this.term.cols && rows === this.term.rows) return
-    this.applying = true
-    try {
-      this.term.resize(cols, rows)
-    } finally {
-      this.applying = false
-    }
+    if (cols !== this.term.cols || rows !== this.term.rows) this.term.resize(cols, rows)
   }
   resume() {
     const command = this.resumable
@@ -904,9 +903,6 @@ class Session implements Fronted, Taker {
     if (!this.mayType) return
     this.echo?.typed(binary ? '' : data)
     this.typing.push(data, binary)
-  }
-  private sized(cols: number, rows: number) {
-    if (!this.applying && this.shell.is !== 'starting') this.source?.resize(cols, rows)
   }
   private async lookWhere() {
     const folder = await this.local?.where()

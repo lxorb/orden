@@ -137,7 +137,7 @@
     follows(repaints.now)
     const watcher = new ResizeObserver(() => resize())
     watcher.observe(element)
-    resize()
+    untrack(resize)
     return () => watcher.disconnect()
   })
   $effect(() => {
@@ -180,7 +180,7 @@
     const surface = canvas
     if (!element || !surface) return
     const box = element.getBoundingClientRect()
-    ratio = untrack(() => pixelRatio.now)
+    ratio = pixelRatio.now
     const next = { width: Math.round(box.width), height: Math.round(box.height) }
     if (!next.width || !next.height) return
     width = next.width

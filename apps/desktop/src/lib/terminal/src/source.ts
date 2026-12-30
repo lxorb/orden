@@ -78,6 +78,7 @@ export class PtySource implements Source {
       else if (typeof message.screen === 'string' && isNumber(message.cols) && isNumber(message.rows))
         said({ screen: message.screen, cols: message.cols, rows: message.rows, restored: null })
     }
+    this.size = { cols, rows }
     this.spawned = invoke('pty_spawn', {
       id: this.id,
       shell: this.shell,
@@ -96,6 +97,7 @@ export class PtySource implements Source {
     return ''
   }
   resize(cols: number, rows: number): void {
+    if (cols === this.size.cols && rows === this.size.rows) return
     this.size = { cols, rows }
     void this.sizing()
   }
