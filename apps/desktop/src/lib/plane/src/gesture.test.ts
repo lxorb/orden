@@ -55,6 +55,7 @@ const down = (over: Partial<Down> = {}): Down => ({
   adds: false,
   alt: false,
   stills: false,
+  link: false,
   asks: null,
   sample: ink(0),
   hit: NOTHING,
@@ -349,7 +350,7 @@ describe('on a notebook page', () => {
   })
   test('a tap follows a link and makes the page of the slot, unless it stopped the view', () => {
     for (const pointer of POINTERS) {
-      expect(taps({ pointer, ...page({ on: 'link' }) }).at(-1)).toEqual({ do: 'follow', at: HERE })
+      expect(taps({ pointer, ...page({ on: 'link' }) }).at(-1)).toEqual({ do: 'follow' })
       expect(taps({ pointer, ...page({ on: 'slot', pans: true }) })).toEqual([{ do: 'page' }])
       for (const target of ['link', 'slot'] as const) {
         expect(taps({ pointer, stills: true, ...page({ on: target, pans: true }) })).toEqual([{ do: 'clear' }])
@@ -360,7 +361,16 @@ describe('on a notebook page', () => {
         expect(moved.verbs).toEqual(['pan'])
       }
     }
-    expect(taps({ button: 1, asks: 'lasso', ...page({ on: 'link' }) })).toEqual([{ do: 'follow', at: HERE }])
+    expect(taps({ button: 1, asks: 'lasso', ...page({ on: 'link' }) })).toEqual([{ do: 'follow' }])
+  })
+  test('a press that asks for the link of a card follows it, and pans once it moves', () => {
+    for (const where of [on({ node: 'a' }), page({}, { node: 'a' })]) {
+      for (const asks of [null, 'lasso', 'hand'] as const) {
+        const press = down({ link: true, adds: true, asks, ...where })
+        expect(play([press, up(HERE)], context({ picked: ['a'] })).verbs.at(-1)).toBe('follow')
+        expect(play([press, move(at(20)), up(at(20))], context()).verbs.at(-1)).toBe('pan')
+      }
+    }
   })
   test('a finger pans over a card it has not picked, and picks it on a tap', () => {
     const card = page({}, { node: 'a' })

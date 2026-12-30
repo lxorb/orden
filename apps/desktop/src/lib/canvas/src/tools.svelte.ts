@@ -11,6 +11,7 @@ interface Held {
 class Tools {
   which = $state<Tool>('select')
   colour = $state<string>(DEFAULT_INK)
+  readonly follows = $derived(this.which === 'select' || this.which === 'hand')
   inkAt(scale: number): { tool: InkTool; size: number; color: string; opacity: number; unit?: number } {
     const nib = pens.current
     return {

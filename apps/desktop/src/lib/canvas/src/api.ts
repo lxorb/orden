@@ -4,6 +4,7 @@ export { arriving, atRest, eachFrame } from './each-frame'
 export { matches } from './find'
 export { hand } from './hand.svelte'
 export const handwriting = () => import('./handwrite')
+export { modifierMark } from './card-links'
 export { middleDrag } from './middle-drag'
 export { CANVAS, NotePlane, type PlaneKind } from './note-plane.svelte'
 export { type BarRoom, pens } from './pens.svelte'

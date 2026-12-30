@@ -198,17 +198,15 @@ button {
   ):not(:disabled, [aria-disabled='true']) {
   cursor: pointer;
 }
-:is(.cm-content, .orden-unfollowed) a[href] {
+:is(.cm-content, [data-links]) a[href] {
   cursor: inherit;
 }
-:is(
-  .orden-text,
-  .is-link,
-  .embed-play,
-  .orden-table .footnote-ref,
-  a[href]:not(:is(.cm-content, .orden-unfollowed) a)
-):not(:disabled, [aria-disabled='true']),
-.cm-content:is(.orden-modifier, [aria-readonly='true']) :is(.orden-link, .tag[title], a[href]:not(.tag)) {
+:is(.orden-text, .is-link, .embed-play, .orden-table .footnote-ref, a[href]:not(:is(.cm-content, [data-links]) a)):not(
+  :disabled,
+  [aria-disabled='true']
+),
+:is(.cm-content:is(.orden-modifier, [aria-readonly='true']), .orden-modifier[data-links='asked'])
+  :is(.orden-link, .tag[title], a[href]:not(.tag, .orden-rendered [href^='#'])) {
   cursor: pointer !important;
 }
 :where(button, a[href], input, select, textarea, summary, [tabindex], [contenteditable]):focus-visible {

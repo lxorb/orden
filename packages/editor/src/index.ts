@@ -53,7 +53,8 @@ export type { OnSight } from './sight'
 export { setCaretClock } from './selection/layer'
 export { selectedImage } from './live-preview/image/selection'
 export { type CarriedFiles, wordsBesidePicture } from './images'
-export { type LinkPress, modifier as linkModifier } from './links'
+export { type LinkPress, modifier as linkModifier, ModifierMark } from './links'
+export { asksToFollow, followAnchor, keepAnchors } from './wikilink/follow'
 export {
   type FileDrawing,
   linkNameAt,

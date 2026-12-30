@@ -1,4 +1,4 @@
-import { type EditorView, ViewPlugin } from '@codemirror/view'
+import { ViewPlugin } from '@codemirror/view'
 import { unescaped } from '@orden/markdown/html'
 import { given } from './given'
 
@@ -37,31 +37,27 @@ export interface Modified {
 export const modifier = (event: Modified): boolean => (MAC ? event.metaKey : event.ctrlKey)
 export const modifierHeld = (): boolean => held
 let held = false
-export const modifierWatch = ViewPlugin.fromClass(
-  class {
-    constructor(private readonly view: EditorView) {
-      window.addEventListener('keydown', this.watch, true)
-      window.addEventListener('keyup', this.watch, true)
-      window.addEventListener('blur', this.drop)
-    }
-    private readonly watch = (event: KeyboardEvent) => {
-      held = modifier(event)
-      this.mark()
-    }
-    private readonly drop = () => {
-      held = false
-      this.mark()
-    }
-    update() {
-      this.mark()
-    }
-    private mark() {
-      this.view.contentDOM.classList.toggle('orden-modifier', held)
-    }
-    destroy() {
-      window.removeEventListener('keydown', this.watch, true)
-      window.removeEventListener('keyup', this.watch, true)
-      window.removeEventListener('blur', this.drop)
-    }
-  },
-)
+export class ModifierMark {
+  constructor(private readonly on: HTMLElement) {
+    window.addEventListener('keydown', this.watch, true)
+    window.addEventListener('keyup', this.watch, true)
+    window.addEventListener('blur', this.drop)
+  }
+  private readonly watch = (event: KeyboardEvent) => {
+    held = modifier(event)
+    this.update()
+  }
+  private readonly drop = () => {
+    held = false
+    this.update()
+  }
+  update() {
+    this.on.classList.toggle('orden-modifier', held)
+  }
+  destroy() {
+    window.removeEventListener('keydown', this.watch, true)
+    window.removeEventListener('keyup', this.watch, true)
+    window.removeEventListener('blur', this.drop)
+  }
+}
+export const modifierWatch = ViewPlugin.define((view) => new ModifierMark(view.contentDOM))

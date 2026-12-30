@@ -1,4 +1,5 @@
 from playwright.sync_api import Page
+import canvas_kit as ck
 from harness import Drive
 from kit import DESK
 from tabs_kit import WS, choose
@@ -20,6 +21,40 @@ def pressed(page: Page, link: str, address: str, front: bool, *keys: str, button
     kind = page.evaluate(f"() => {WS}.active.kind")
     DRIVE.check((kind == "web") == front, f"{how}: a {kind} is in front")
     page.evaluate(f"() => {{ for (const one of [...{WS}.tabs]) if (one.kind === 'web') {WS}.close(one.id) }}")
+@DRIVE.part(**DESK)
+def cards(page: Page) -> None:
+    text = f"[Svelte]({SITE}) [[Heron#Later]] [new](Crane.md)"
+    DRIVE.seed(page, "# Heron\n\n" + "water\n\n" * 60 + "## Later\n\nend\n")
+    names = f"{WS}.notes.map((one) => one.name).join()"
+    for kind in ("canvas", "notebook"):
+        if kind == "canvas":
+            ck.board(DRIVE, page, ck.card("a", text, 0, 0, 400, 200))
+        else:
+            ck.notebook(DRIVE, page)
+            page.locator('.cluster:visible button[aria-label="Text"]').first.click()
+            page.mouse.click(*ck.middle(page, -100, -100))
+            page.locator(".node:visible .cm-content").wait_for()
+            page.keyboard.insert_text(text)
+            page.keyboard.press("Escape")
+            page.keyboard.press("Escape")
+        ck.still(DRIVE, page)
+        web, note, new = (f".node .orden-rendered a[href{one}]" for one in ("^='https'", "^='Heron'", "^='Crane'"))
+        page.locator(f"{web}:visible").click()
+        page.locator(".node.picked:visible").wait_for()
+        DRIVE.check(page.evaluate(f"{PAGES} === ''"), f"{kind}: a plain click followed a link")
+        hand = f"getComputedStyle([...document.querySelectorAll(\"{web}\")].find((one) => one.getClientRects().length)).cursor === 'pointer'"
+        DRIVE.check(not page.evaluate(hand), f"{kind}: the hand shows before a click would follow")
+        page.keyboard.down("Control")
+        DRIVE.check(page.evaluate(hand), f"{kind}: no hand while Ctrl is held")
+        page.keyboard.up("Control")
+        pressed(page, web, SITE, False, "Control")
+        pressed(page, web, SITE, False, button="middle")
+        pressed(page, web, SITE, True, "Control", "Shift")
+        page.locator(f"{new}:visible").click(modifiers=["Control"])
+        DRIVE.waited(page, f"{names}.includes('Crane')", f"{kind}: the note a link names made", 10)
+        page.locator(f"{note}:visible").click(modifiers=["Control", "Shift"])
+        DRIVE.waited(page, f"{WS}.active.name.startsWith('Heron')", f"{kind}: the linked note in front", 10)
+        page.locator(".cm-line:visible", has_text="Later").wait_for()
 def reading(page: Page, on: bool) -> None:
     page.evaluate(f"() => {WS}.toggleReading()")
     page.locator(".read a").first.wait_for(state="visible" if on else "detached")

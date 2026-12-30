@@ -37,6 +37,7 @@
     hand,
     matches,
     middleDrag,
+    modifierMark,
     nudged,
     pasteText,
     Pointing,
@@ -370,7 +371,7 @@
     const page = { on: ink ? null : printed(point, over, node), pans: !writable || !pageAt(pages, point) }
     return { ...NOTHING, node, ink, page }
   }
-  function apply(effect: Asked, event?: PointerEvent) {
+  function apply(effect: Asked, pressed: PointerEvent | null) {
     switch (effect.do) {
       case 'place':
         writeText(store, effect.at, pointing.inWindow(effect.at))
@@ -385,7 +386,7 @@
         madePage()
         break
       case 'follow':
-        if (event) follow(effect.at, event)
+        if (pressed) follow(pressed)
         break
       case 'choose':
         choose(effect.at, effect.from)
@@ -399,9 +400,8 @@
         break
     }
   }
-  function follow(point: Point, event: PointerEvent) {
-    const { x, y } = pointing.inWindow(point)
-    const link = document.elementFromPoint(x, y)?.closest<HTMLElement>('.link.live')
+  function follow(event: PointerEvent) {
+    const link = event.target instanceof Element ? event.target.closest<HTMLElement>('.link.live') : null
     if (link?.dataset.url) {
       followHref(link.dataset.url, event)
       return
@@ -649,6 +649,7 @@
 <div
   class="pages"
   data-gesture={gesture?.kind}
+  data-links={tools.follows ? 'asked' : 'off'}
   bind:this={host}
   tabindex="0"
   role="application"
@@ -673,6 +674,7 @@
   oncut={(event) => writable && !chosenIn(host) && copyPicked(store, event, pickedThings) && deletePicked()}
   {onpaste}
   use:middleDrag
+  use:modifierMark
   style:cursor={!viewport.touch && tools.which === 'lasso' ? 'crosshair' : undefined}
 >
   <div
@@ -700,7 +702,7 @@
             {seen}
             {still}
             selectable={tools.which === 'select'}
-            following={tools.which === 'select' || tools.which === 'hand'}
+            following={tools.follows}
             term={paperOf(page) ? wanted : ''}
             {marking}
             current={typeof here === 'object' && here.page === page.id ? here : null}
