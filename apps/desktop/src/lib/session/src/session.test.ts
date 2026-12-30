@@ -260,12 +260,12 @@ describe('reading an arrangement of panes', () => {
 })
 describe('an arrangement, there and back', () => {
   test('keeps the tree, the tabs and the share of the room', () => {
-    const second = pane('p2', 't2')
+    const second = pane('p2')
     second.linked = true
     const frame = joined('s1', 'column', [
-      { share: 0.25, frame: pane('p1', 't1') },
+      { share: 0.25, frame: pane('p1') },
       { share: 0.25, frame: second },
-      { share: 0.5, frame: pane('p3', 't3') },
+      { share: 0.5, frame: pane('p3') },
     ])
     const written = frameDraft(frame, (one) => ({ tabs: [draft(`/Notes/${one.id}.md`, '')], active: 0 }))
     expect(written).toMatchObject({
@@ -274,7 +274,7 @@ describe('an arrangement, there and back', () => {
       sides: [{ kind: 'pane' }, { kind: 'split', id: 's1-1', along: 'column', sides: [{}, { kind: 'pane' }] }],
     })
     const read = readLayout({ frame: JSON.parse(JSON.stringify(written)), focused: 'p2', panel: null })
-    expect(read && frameOf(read.frame, (one) => one.id.replace('p', 't'))).toEqual(frame)
+    expect(read && frameOf(read.frame)).toEqual(frame)
   })
 })
 describe('an arrangement kept under a name', () => {

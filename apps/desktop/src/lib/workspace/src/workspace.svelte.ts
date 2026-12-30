@@ -146,8 +146,8 @@ import {
   arrivingWith,
   type Draft,
   frameDraft,
-  frameOf,
   type Layout,
+  type PaneDraft,
   panesOf,
   readSession,
   type Session,
@@ -182,8 +182,9 @@ import { DeviceView } from './device.svelte'
 import { changeText, hearNewFiles, writeIfAbsent, writeNewNote } from '../../file-writes/src/api'
 import {
   type Along,
-  type Desk,
-  settledAll,
+  paneIn,
+  paneInUse,
+  panesIn,
   boxOfPane,
   successor,
   type Landing,
@@ -350,9 +351,6 @@ function lineOfTarget(doc: string, jump: Landmark): number | null {
   return lineOfHeading(scanHeadings(doc), jump.heading)
 }
 const treeOptionsFrom = (saved: unknown): TreeOptions => ({ showHidden: isRecord(saved) && saved.showHidden === true })
-function emptyMap<T>(): Map<string, T> {
-  return new Map<string, T>()
-}
 let paperIndex: ReturnType<ReturnType<typeof services>['papers']> | null = null
 function papers() {
   paperIndex ??= services()
@@ -550,11 +548,14 @@ class Workspace {
     pages.named(tab.id, url, title)
     pages.privately(tab.id, keeper.inPrivate)
   }
-  readonly panes = new Panes(() => {
-    this.scheduleSession()
-    this.saving.hurry()
-    this.writePutAway()
-  })
+  readonly panes = new Panes(
+    () => {
+      this.scheduleSession()
+      this.saving.hurry()
+      this.writePutAway()
+    },
+    () => !!this.sets.coming,
+  )
   private readonly openNow = $derived(
     JSON.stringify([
       this.panes.all.map(({ id, activeTabId }) => [id, activeTabId]),
@@ -946,7 +947,6 @@ class Workspace {
     }
     await this.sets.land()
     if (state.sets !== undefined) unawaited(startup.turn('doors').then(sets))
-    this.onePane()
     await this.leaveArchived()
     for (const one of this.closed.stack) unawaited(this.closedWritten(one))
     unawaited(import('./what-was-left').then((one) => one.lookForLeft(slot)))
@@ -955,8 +955,6 @@ class Workspace {
   private takeUp(state: Session) {
     this.changeSpaces((all) => (all.length ? all : state.spaces))
     this.positions = new Positions(state.positions ?? {})
-    this.closed.restore(state.closed ?? [])
-    this.away = state.away ?? []
     this.right = panels.rightFrom(state.right, state.known)
     if (!this.panelChosen) {
       this.showLeft(panels.leftPanelFrom(state.panel, this.rightHere))
@@ -964,7 +962,10 @@ class Workspace {
     }
     this.lastRight ??= state.lastRight ?? null
     this.activeSpaceId = state.activeSpace ?? this.shownSpaces[0]?.id ?? this.spaces[0]?.id ?? null
-    this.sets.read(state.layout, state.sets)
+    const names = this.sets.read(state.layout, state.sets)
+    const named = (one: ClosedTab) => ({ ...one, paneId: names[one.paneId] ?? one.paneId })
+    this.closed.restore((state.closed ?? []).map(named))
+    this.away = (state.away ?? []).map(named)
   }
   private async closedWritten(owed: ClosedTab) {
     const { path, dirty, kind } = owed.draft
@@ -1194,18 +1195,24 @@ class Workspace {
     const space = spaceHolding(this.spaces, path)
     return space === null || this.essentialsOf(space.root).some((one) => samePath(one, path))
   }
-  async built(layout: Layout): Promise<Desk & { made: Tab[] }> {
-    const showing = emptyMap<string | null>()
-    const made: Tab[] = []
-    const ones = new Set<string>()
-    const panes = panesOf(layout.frame)
-    const read = await this.opened.arranging(async () => {
-      const all: (Tab | null)[][] = []
-      for (const draft of panes) all.push(await this.tabsAlong(draft.tabs, draft.id))
-      return all.map((tabs) => tabs.map((tab) => this.opened.still(tab)))
+  async built(layout: Layout): Promise<Strip[]> {
+    return this.opened.arranging(async () => {
+      const all: Strip[] = []
+      for (const draft of panesOf(layout.frame)) all.push({ draft, read: await this.tabsAlong(draft.tabs, draft.id) })
+      return all.map(({ draft, read }) => ({ draft, read: read.map((tab) => this.opened.still(tab)) }))
     })
-    for (const [index, draft] of panes.entries()) {
-      const along = firstOnes(read[index] ?? [], ones)
+  }
+  arrange(strips: readonly Strip[], key = this.sets.on) {
+    const { frame, focusedId } = this.sets.deskOf(key) ?? this.panes
+    const open = this.sets.tabsOf(key)
+    const made: Tab[] = []
+    const ones = new Set<string>(open.map((tab) => tab.kind))
+    for (const { draft, read } of strips) {
+      const into = paneIn(frame, draft.id) ?? paneInUse(frame, focusedId)
+      const there = open.filter((one) => one.paneId === into.id)
+      const along = firstOnes(read, ones).map(
+        (tab) => there.find((one) => one.note === tab?.note && one.essential === tab.essential) ?? tab,
+      )
       const tabs = [...new Set(along)].filter((one) => one !== null)
       const order = (draft.recent ?? []).flatMap((at) => {
         const one = along[at]
@@ -1225,35 +1232,13 @@ class Workspace {
             )
           : undefined) ??
         along.slice(draft.active).find((one) => one !== null)
-      showing.set(draft.id, (shown ?? tabs.at(-1))?.id ?? null)
+      if (into.id === draft.id) into.activeTabId ??= shown?.id ?? null
+      for (const tab of tabs) tab.paneId = into.id
       made.push(...tabs)
     }
-    const desk = { frame: frameOf(layout.frame, (draft) => showing.get(draft.id) ?? null), focusedId: layout.focused }
-    return { ...settledAll(desk, made, () => null), made }
-  }
-  arrange(
-    { frame, focusedId, made }: Desk & { made: Tab[] },
-    rescued = this.sets.tabsOf(this.sets.on),
-    inFront = this.active,
-  ) {
-    const aside = this.tabs.filter((tab) => !this.panes.at(tab.paneId))
-    this.tabs = [...made, ...aside]
-    this.panes.restore(frame, focusedId)
-    for (const tab of rescued) {
-      if (made.some((one) => one.note === tab.note)) continue
-      tab.paneId = this.panes.focusedId
-      this.tabs = this.placed(tab, this.panes.focusedId, null)
-    }
-    const still =
-      inFront && (this.tabs.includes(inFront) ? inFront : this.tabs.find((one) => one.note === inFront.note))
-    if (still) {
-      this.panes.restore(this.panes.frame, still.paneId)
-      this.panes.show(still.paneId, still.id)
-    } else if (!this.activeTabId && this.tabs.length) {
-      const { focusedId } = this.panes
-      this.panes.show(focusedId, this.panes.successorOf(this.tabsIn(focusedId).map((one) => one.id)))
-    }
-    this.onePane()
+    this.tabs = [...new Set([...this.tabs.filter((tab) => !open.includes(tab)), ...made, ...open])]
+    for (const one of panesIn(frame)) one.activeTabId ??= this.heldIn(one.id).at(-1)?.id ?? null
+    this.sets.tidied(key)
     webPages().keepOnly(this.tabs.map((tab) => tab.id))
     this.persist()
   }
@@ -3709,6 +3694,10 @@ function shellWords(doc: string): object | null {
   } catch {
     return null
   }
+}
+export interface Strip {
+  draft: PaneDraft
+  read: (Tab | null)[]
 }
 export function firstOnes(tabs: (Tab | null)[], ones: Set<string>): (Tab | null)[] {
   return tabs.map((tab) => {
