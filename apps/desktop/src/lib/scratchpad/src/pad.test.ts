@@ -93,7 +93,7 @@ test('a tab turns to the note once both read the same, and not while something i
   tab?.note.live?.edit([{ from: 5, to: 5, insert: 'eggs' }], { userEvent: 'input.type' })
   expect([await scratchpad.turned('milk\n'), tab?.path]).toEqual([false, PAD])
   expect(file()).toBe('milk\neggs')
-  disk.files.set(mine, 'milk\neggs')
+  disk.files.set(mine, 'milk\r\neggs')
   expect([await scratchpad.turned('milk\neggs'), tab?.path]).toEqual([true, mine])
   Object.assign(account, { user: null })
   await scratchpad.follows()

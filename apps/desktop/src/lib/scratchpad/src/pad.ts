@@ -51,7 +51,9 @@ class Scratchpad {
   async turned(over: string): Promise<boolean> {
     const loose = await this.loose()
     const alike = async (note: string) =>
-      (await this.onDisk()) === over && !workspace.documentAt(loose)?.dirty && (!over.trim() || note === over)
+      (await this.onDisk()) === over &&
+      !workspace.documentAt(loose)?.dirty &&
+      (!over.trim() || unixLines(note) === over)
     const turned = await this.turn((path) => samePath(path, loose), alike)
     if (!turned) await sync.pass()
     return turned
