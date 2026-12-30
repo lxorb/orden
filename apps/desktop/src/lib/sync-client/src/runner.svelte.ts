@@ -5,8 +5,10 @@ import {
   passing,
   log,
   onDisk,
+  KEPT_HOME,
   nameOf,
   movedTo,
+  padRoots,
   pathKey,
   samePath,
   sinceNow,
@@ -20,7 +22,7 @@ import {
   unturned,
 } from '../../platform/src/api'
 import { asides, leftRecord } from '../../sync-left/src/api'
-import type { HoldCheck } from '@orden/sync-core'
+import { type HoldCheck, isPad } from '@orden/sync-core'
 import { calledAlso, landing, revived } from './revived'
 import {
   providePort,
@@ -41,7 +43,7 @@ import { Indexing } from './indexing'
 import type { Leaving } from './keeping'
 import { type IndexStore, openIndex } from './index-store'
 import { followRoots } from './roots'
-import { isDesktop, isNative, joinPath, spacePairing, waited, workspace, type LiveNote } from './ports'
+import { invoke, isDesktop, isNative, joinPath, spacePairing, waited, workspace, type LiveNote } from './ports'
 import { appWorld, lettingGo, readingFor, type Telling } from './app-world'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { inWords, type InWords } from '@orden/editor'
@@ -114,6 +116,7 @@ const ASK_ALIVE_EVERY = 10_000
 const ASK_LONGEST = 10 * 60_000
 const SIGN_OUT_WAITS = 10_000
 const NOTHING_SENT: Sent = new Map()
+const PADS = `${KEPT_HOME}/.pads`
 async function leftIn(accountId: string, spaceId: string, root: string): Promise<LeftKnown | null> {
   const { spacesLeft } = await leftRecord()
   const all = Object.values(spacesLeft(accountId))
@@ -394,6 +397,12 @@ class Runner {
       hub.on('poke', ({ space, seq }) => {
         if (!seq && this.current?.core.spaces.has(space)) this.namesOwed = true
         this.kick({ space })
+      }),
+    )
+    this.stops.push(
+      hub.on('pad', () => {
+        const space = padOf(engine)
+        if (space) this.kick({ space })
       }),
     )
     this.stops.push(hub.opened(() => this.kick('everywhere')))
@@ -883,10 +892,11 @@ class Runner {
             log('warn', `sync: files left at a hidden name were not looked for - ${String(error)}`)
           })
           const passed = await engine.pass(id, hub.state === 'open')
-          if (passed?.stranger) await this.placedApart(engine, id)
+          if (passed?.stranger || (isPad(id) && space.folderGone)) await this.placedApart(engine, id)
           await this.awayHeard(engine, true)
           if (passed?.reached) await this.indexHeard(engine)
-          if (!this.local) {
+          if (isPad(id)) this.padHere(space.row.root, passed?.finished === true)
+          else if (!this.local) {
             this.placesHeard(engine, space.row.root)
             unawaited(
               this.describedHeard(space.row.root).catch((error: unknown) =>
@@ -943,16 +953,17 @@ class Runner {
     }
   }
   private async placedApart(engine: Engine, id: string): Promise<void> {
-    const from = engine.core.spaces.get(id)?.row.root
-    if (from === undefined) return
+    const space = engine.core.spaces.get(id)
+    if (!space) return
+    const from = space.row.root
     const own = `moved:${from}`
     this.own.add(own)
-    const root = await spacePairing()
-      .placedApart(from, id)
-      .finally(() => this.own.delete(own))
+    const placed = isPad(id) ? invoke('fresh_folder', { path: from }) : spacePairing().placedApart(from, id)
+    const root = await placed.finally(() => this.own.delete(own))
     if (root === null || this.current !== engine) return
     log('warn', `sync: ${from} could not be known as the folder of its space, which goes on in ${root}`)
-    engine.core.rootMoved(id, root)
+    if (isPad(id)) engine.core.rootCopied(space, root)
+    else engine.core.rootMoved(id, root)
     await engine.core.commit()
     this.push({ space: id })
   }
@@ -996,11 +1007,13 @@ class Runner {
     const paired = new Set(core.spaces.keys())
     const pairing: SyncPairing = {
       pairs: () =>
-        [...core.spaces.values()].map((space) => ({
-          root: space.row.root,
-          spaceId: space.id,
-          shared: space.row.role !== null && space.row.role !== 'owner',
-        })),
+        [...core.spaces.values()]
+          .filter((space) => !isPad(space.id))
+          .map((space) => ({
+            root: space.row.root,
+            spaceId: space.id,
+            shared: space.row.role !== null && space.row.role !== 'owner',
+          })),
       pair: (root, spaceId, shared) => {
         if (core.spaces.has(spaceId)) core.rootMoved(spaceId, root)
         else core.addSpace(spaceId, root, shared ? 'write' : 'owner')
@@ -1033,6 +1046,9 @@ class Runner {
       }
     }
     await spacePairing().pairSpaces(signIn, pairing)
+    await this.padMet(engine, signIn).catch((error: unknown) => {
+      log('info', `sync: the scratchpad is not a note here yet - ${String(error)}`)
+    })
     const met = [...core.spaces.values()].filter(({ id }) => !paired.has(id))
     await earlyOver(await Promise.all(met.map(({ row }) => workspace().listedSpaceAt(row.root))))
     await core.commit()
@@ -1043,6 +1059,20 @@ class Runner {
         log('warn', `sync: spaces kept on this device not heard: ${String(error)}`),
       ),
     )
+  }
+  private async padMet(engine: Engine, signIn: SyncSignIn): Promise<void> {
+    const { accountId } = this
+    if (padOf(engine) || accountId === null || account.guest) return
+    const space = await api.padSpace(signIn)
+    if (space === null) return
+    const root = joinPath((await invoke('spaces_root')).replace(/^\/$/, ''), `${PADS}/${accountId}`)
+    await invoke('create_folder', { path: root })
+    engine.core.addSpace(space, root, 'owner')
+  }
+  private padHere(root: string, whole: boolean): void {
+    const { accountId } = this
+    if (!whole || accountId === null || padRoots.now[accountId] === root) return
+    padRoots.change((all) => ({ ...all, [accountId]: root }))
   }
   private async unpairedHeard(core: Engine['core']) {
     const synced = [...core.spaces.values()].map((space) => space.row.root)
@@ -2112,6 +2142,7 @@ class Runner {
     )
   }
 }
+const padOf = (engine: Engine): string | undefined => [...engine.core.spaces.keys()].find(isPad)
 interface Rows {
   spaces: { id: string; root: string; role: string | null; done: boolean; gone: boolean }[]
   notes: Row[]

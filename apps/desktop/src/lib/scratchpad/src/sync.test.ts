@@ -57,6 +57,53 @@ function device(words = '', kept = disk()) {
   pad.words = words
   return { pad, kept, sync: new PadSync(pad, kept, now, (owner) => owner === 'deleted', atOnce) }
 }
+describe('the file of nobody, once the scratchpad of an account is a note', () => {
+  const note = (account: Account) => account.doc.getText('note').toJSON()
+  test('hands its words to the note once, and stays empty, wherever the device stops', async () => {
+    let steps = 0
+    for (let stops = 0; stops === 0 || steps >= stops - 1; stops++) {
+      const account = new Account()
+      account.doc.getText('note').insert(0, 'milk')
+      const desk = device('written signed out')
+      steps = 0
+      const step = <T>(run: () => Promise<T>) => {
+        steps += 1
+        return steps === stops ? Promise.reject(new Error('the device stopped')) : run()
+      }
+      const { pad, kept } = desk
+      const cut = new PadSync(
+        { onDisk: () => step(() => pad.onDisk()), arrived: (over, edits) => step(() => pad.arrived(over, edits)) },
+        { read: (key) => kept.read(key), keep: (changes) => step(() => kept.keep(changes)) },
+        now,
+        () => false,
+        atOnce,
+      )
+      await cut.joins('me', account).catch(() => undefined)
+      await desk.sync.joins('me', account)
+      expect([pad.words, note(account)], `stopped at ${stops}`).toEqual(['', 'milk\n\nwritten signed out\n'])
+    }
+    expect(steps).toBeGreaterThan(5)
+  })
+  test('sends what an account had not taken yet, and asks for nothing where nothing waits', async () => {
+    const account = new Account()
+    const trades = vi.spyOn(account, 'trade')
+    const desk = device()
+    await desk.sync.joins('me', account)
+    expect(trades).not.toHaveBeenCalled()
+    await desk.sync.belongsTo(() => 'me')
+    desk.pad.words = 'written offline'
+    account.down = true
+    await expect(desk.sync.exchange('me', account)).rejects.toThrow('offline')
+    await expect(desk.sync.joins('me', account)).rejects.toThrow('offline')
+    expect(desk.pad.words).toBe('written offline')
+    account.down = false
+    await desk.sync.joins('me', account)
+    expect([desk.pad.words, note(account)]).toEqual(['', 'written offline'])
+    trades.mockClear()
+    await desk.sync.joins('me', account)
+    expect(trades).not.toHaveBeenCalled()
+  })
+})
 describe('the scratchpad on every device of the account', () => {
   test('reaches a second device', async () => {
     const account = new Account()
