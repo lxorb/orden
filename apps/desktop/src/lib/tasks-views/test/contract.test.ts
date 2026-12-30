@@ -48,8 +48,8 @@ function world(list: ReturnType<typeof todo>[], active: string | null = 'home') 
 }
 describe('tasks-views contract', () => {
   test('a note chip opens only a note that is there and tells of one that is not, first in the space in sight, then in the other spaces, and after a rename the renamed one', async () => {
-    const opened = (path: string, target: string, root: string) => [
-      { path, target, heading: null, block: null, page: null },
+    const opened = (path: string, target: string, root: string, at = {}) => [
+      { path, target, heading: null, block: null, page: null, ...at },
       'plain',
       root,
     ]
@@ -65,9 +65,12 @@ describe('tasks-views contract', () => {
     ])
     desk.notes.set('/s/home', { Roadmap: 'Work/Roadmap.md' })
     desk.notes.set('/s/work', {})
-    for (const name of ['Plan', 'Roadmap']) await openNote(name)
+    for (const name of ['Plan', 'Roadmap#Later|then', 'Roadmap#^day-1']) await openNote(name)
     unhear()
-    expect(desk.followed).toEqual([opened('Work/Roadmap.md', 'Roadmap', '/s/home')])
+    expect(desk.followed).toEqual([
+      opened('Work/Roadmap.md', 'Roadmap', '/s/home', { heading: 'Later' }),
+      opened('Work/Roadmap.md', 'Roadmap', '/s/home', { block: 'day-1' }),
+    ])
   })
   test('the sort and the label filter are kept between openings, kept apart for the panel and the board, and an old kept "only this space" is left out (#2505)', () => {
     const { world: w, read } = world([todo({ id: 'a', labels: ['x'] }), todo({ id: 'b' })])

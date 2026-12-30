@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { HERE, providePort } from '@orden/contracts'
+import { placeWritten } from '@orden/markdown/links'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ChatEntry } from '../shapes'
 
@@ -57,7 +58,7 @@ test('with no workspace every link to a note goes to Orden, and one that nothing
   const press = { button: 0, ctrlKey: false, metaKey: false, shiftKey: false }
   const jump = { path: null, target: 'A&B', heading: 'Then', block: null, page: null }
   const each = [
-    () => host().openRelative('Work/Trip plans.md', HERE),
+    () => host().openPlace(placeWritten('Work/Trip%20plans.md#%5Eday%2D1'), HERE),
     () => host().followNote(HERE, jump, press),
     () => host().openNote('Plan.md'),
     () => host().followHref('https://orden.so/', press),
@@ -67,8 +68,8 @@ test('with no workspace every link to a note goes to Orden, and one that nothing
   await vi.waitFor(() => expect(opened).toHaveLength(4))
   expect([opened, said]).toEqual([
     [
-      'orden://open?path=Work%2FTrip%20plans.md',
-      'orden://open?path=A%26B',
+      'orden://open?path=Work%2FTrip+plans.md&block=day-1',
+      'orden://open?path=A%26B&heading=Then',
       'orden://open?path=Plan.md',
       'https://orden.so/',
     ],
@@ -79,7 +80,7 @@ test('with no workspace every link to a note goes to Orden, and one that nothing
       throw new Error('no app takes it')
     },
   })
-  for (const one of [...each, () => host().openRelative('', HERE)]) one()
+  for (const one of [...each, () => host().openPlace(placeWritten('#Then'), HERE)]) one()
   await vi.waitFor(() => expect(said).toHaveLength(5))
   const [orden, link] = ['Could not open Orden.', 'This link can’t be opened']
   expect([...said].sort()).toEqual([orden, orden, orden, link, link])

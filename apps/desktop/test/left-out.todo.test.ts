@@ -20,8 +20,10 @@ test('a note linked from a todo there opens in Orden Notes, by a link only Orden
       opened.push(url)
     },
   })
-  await openNote('Trip plans#Packing|what to pack')
-  expect([opened, said]).toEqual([['orden://open?path=Trip%20plans'], []])
+  for (const link of ['Trip plans', 'Trip plans#To pack|what to pack', 'Trip plans#^day-1']) await openNote(link)
+  const asked = opened.map((url) => Object.fromEntries(new URL(url).searchParams))
+  const path = 'Trip plans'
+  expect([asked, said]).toEqual([[{ path }, { path, heading: 'To pack' }, { path, block: 'day-1' }], []])
   await openNote('Gone')
   expect(said).toEqual(['Could not open Orden.'])
   expect(

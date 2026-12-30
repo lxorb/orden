@@ -15,6 +15,7 @@ export interface Wikilink {
   alias: string | null
   embed: boolean
 }
+export type LinkedPlace = Pick<Wikilink, 'target' | 'heading' | 'block'>
 export type LinkKind = 'wikilink' | 'markdown'
 export interface FoundLink extends Wikilink {
   kind: LinkKind
@@ -313,24 +314,28 @@ function defined(line: string, offset: number, at: number, found: FoundLink[], l
   })
   if (link) found.push(link)
 }
+export function placeWritten(address: string): LinkedPlace {
+  const hash = `${address}#`.indexOf('#')
+  const fragment = decodeFragment(address.slice(hash + 1))
+  const block = fragment.startsWith('^') ? fragment.slice(1) : null
+  return {
+    target: decodeTarget(address.slice(0, hash)),
+    heading: block === null ? fragment || null : null,
+    block,
+  }
+}
 function markdownFound(
   written: string,
   targetFrom: number,
   rest: Pick<FoundLink, 'alias' | 'embed' | 'from' | 'to' | 'line'>,
 ): FoundLink | null {
-  const hash = written.indexOf('#')
-  const target = hash === -1 ? written : written.slice(0, hash)
-  const fragment = hash === -1 ? '' : decodeFragment(written.slice(hash + 1))
-  if (!target && !fragment) return null
-  const block = fragment.startsWith('^') ? fragment.slice(1) : null
+  if (!written || written === '#') return null
   return {
     ...rest,
-    target: decodeTarget(target),
-    heading: block === null ? fragment || null : null,
-    block,
+    ...placeWritten(written),
     kind: 'markdown',
     targetFrom,
-    targetTo: targetFrom + target.length,
+    targetTo: targetFrom + `${written}#`.indexOf('#'),
   }
 }
 function blanked(text: string, mark: RegExp, endOf: (at: number, after: number) => number): string {

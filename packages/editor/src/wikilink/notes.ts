@@ -2,13 +2,12 @@ import { type EditorState, type Extension, StateEffect, StateField } from '@code
 import type { EditorView } from '@codemirror/view'
 import type { Source } from '@orden/contracts'
 import {
-  decodeFragment,
-  decodeTarget,
   endsAs,
   foldName,
   isTabFile,
   type LinkKind,
   pageFragment,
+  placeWritten,
   type Wikilink,
 } from '@orden/markdown/links'
 import { shownName } from '@orden/markdown/note-name'
@@ -231,18 +230,15 @@ export function jumpFor(index: NoteIndex, link: Wikilink, kind: LinkKind): NoteJ
   }
 }
 export function jumpForHref(index: NoteIndex, href: string, wiki: boolean, makes = false): NoteJump | null {
-  const hash = href.indexOf('#')
-  const target = decodeTarget(hash === -1 ? href : href.slice(0, hash))
-  const said = hash === -1 ? null : decodeFragment(href.slice(hash + 1)) || null
+  const { target, heading, block } = placeWritten(href)
   if (!target) return null
   if (isTabFile(target)) {
     const path = wiki ? target : resolveFile(index, target, 'markdown')
-    return path === null ? null : { path, target, heading: null, block: null, page: pageFragment(said) }
+    return path === null ? null : { path, target, heading: null, block: null, page: pageFragment(heading) }
   }
   const found = wiki ? { path: target } : (resolveRelative(index, target) ?? resolveNote(index, target))
   if (!found && !makes) return null
-  const block = said?.startsWith('^') ? said.slice(1) : null
-  const at = { target, heading: block === null ? said : null, block, page: null }
+  const at = { target, heading, block, page: null }
   return found ? { path: found.path, ...at } : { path: null, ...at, kind: 'markdown' }
 }
 const MARKDOWN_NAME = /\.(md|markdown|mdown|mkd)$/i

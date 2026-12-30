@@ -43,7 +43,7 @@ test('an address that is not one of the own schemes, letter for letter, is refus
   ]
   expect(others.filter(isOwnLink)).toEqual([])
 })
-test('own links go out only through openInOrden, which no link written in a note chooses', () => {
+test('own links go out only through openInOrden, where a link names the note and its place but never the scheme or the action', () => {
   expect(readFileSync(join(SOURCE, 'lib/platform/src/tauri.ts'), 'utf8')).toContain('if (!isOwnLink(url)) throw')
   expect(using('openOwn(')).toEqual([])
   expect(using('openInOrden(').sort()).toEqual(['lib/chats-client/src/view/host.ts', 'lib/tasks-views/src/notes.ts'])
