@@ -87,7 +87,7 @@
       {/each}
     </div>
   {/if}
-  <button class="orden-button is-quiet is-soft attach" type="button" onclick={choose}>
+  <button class="orden-button is-soft attach" type="button" onclick={choose}>
     <Glyph icon={Paperclip} />Attach file
   </button>
   {#if wrong}<p class="orden-wrong" role="alert">{wrong}</p>{/if}

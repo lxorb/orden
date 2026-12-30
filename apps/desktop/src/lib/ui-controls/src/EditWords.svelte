@@ -44,7 +44,7 @@
     aria-label="Edit message"
     onkeydown={onKey}></textarea>
   <div class="orden-acts">
-    <button type="button" class="orden-button is-quiet is-soft" onclick={oncancel}>Cancel</button>
+    <button type="button" class="orden-button is-soft" onclick={oncancel}>Cancel</button>
     <button type="button" class="orden-button" disabled={empty} onclick={send}>{label}</button>
   </div>
 </div>

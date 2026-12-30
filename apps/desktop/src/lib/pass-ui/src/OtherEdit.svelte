@@ -63,7 +63,7 @@
   </EditCard>
   {#if canGenerate}
     <button
-      class="orden-button is-quiet is-soft generate"
+      class="orden-button is-soft generate"
       type="button"
       aria-busy={generating.busy}
       disabled={generating.busy}

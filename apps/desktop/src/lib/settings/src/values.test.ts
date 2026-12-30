@@ -99,9 +99,7 @@ describe('a button in Settings', () => {
     expect(own).toEqual([])
   })
   test('at the end of a row is never a dialog’s soft button', () => {
-    const soft = ROWS.filter(({ source }) =>
-      rowsIn(source).some((row) => row.includes('orden-button is-quiet is-soft')),
-    )
+    const soft = ROWS.filter(({ source }) => rowsIn(source).some((row) => row.includes('orden-button is-soft')))
     expect(soft.map((one) => one.path)).toEqual([])
   })
 })

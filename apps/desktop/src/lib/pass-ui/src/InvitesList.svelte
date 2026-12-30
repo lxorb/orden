@@ -58,7 +58,7 @@
         </span>
         <div class="buttons">
           <button
-            class="orden-button is-quiet is-soft"
+            class="orden-button is-soft"
             type="button"
             disabled={doing.busy}
             onclick={() => answered(invite, false)}>Decline</button

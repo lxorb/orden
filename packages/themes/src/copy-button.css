@@ -13,7 +13,7 @@
   align-items: center;
   justify-content: center;
 }
-.orden-button.orden-copy:not(.is-quiet) {
+.orden-button.orden-copy:not(.is-quiet, .is-soft) {
   --copy-done: currentColor;
 }
 .orden-copy-faces {

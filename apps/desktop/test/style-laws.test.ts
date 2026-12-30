@@ -250,6 +250,68 @@ test('a :has() or sibling rule names the element it hangs on, so a change anywhe
   ])
 })
 
+const classesOf = (parts: Part[]): string[][] =>
+  parts.reduce<string[][]>(
+    (asked, part) => {
+      if (part.type === 'class') return asked.map((one) => [...one, part.name])
+      if (!['is', 'where', 'not'].some((kind) => isKind(part, kind))) return asked
+      const either = alternatives(part).flatMap((one) => classesOf(compoundsOf(one).at(-1)?.parts ?? []))
+      const named = asked.flatMap((one) => either.map((other) => [...one, ...other]))
+      return isKind(part, 'not') ? [...asked, ...named] : named
+    },
+    [[]],
+  )
+function askedIn(css: string): string[][] {
+  const found: string[][] = []
+  transform({
+    filename: 'one.css',
+    code: Buffer.from(css.replace(/:global\(/g, ':is(').replace(/:global\s+/g, '')),
+    errorRecovery: true,
+    visitor: {
+      Selector(one) {
+        found.push(...compoundsOf(one).flatMap(({ parts }) => classesOf(parts)))
+      },
+    },
+  })
+  return found
+}
+function idle(written: typeof components, kit: string[][]): string[] {
+  const worn = written.flatMap(({ name, markup, css }) => {
+    const asked = [...kit, ...askedIn(css)]
+    return [...markup.matchAll(/(["'`])([^"'`{}]*\borden-[^"'`{}]*)\1/g)].map(([, , said = '']) => ({
+      where: `${name}: ${said}`,
+      asked,
+      classes: said.split(/\s+/),
+    }))
+  })
+  const always = new Set(worn.flatMap(({ classes }) => classes))
+  return worn.flatMap(({ where, asked, classes }) =>
+    classes
+      .filter((kind) => kind.startsWith('is-'))
+      .filter(
+        (kind) =>
+          !asked.some(
+            (one) => one.includes(kind) && one.every((other) => classes.includes(other) || !always.has(other)),
+          ),
+      )
+      .map((kind) => `${where} (${kind})`),
+  )
+}
+test('a kind of a kit part does its work with the classes it is written with, never only beside another one', () => {
+  const kit = askedIn('.orden-a.is-b, .orden-a:where(.is-b).is-c, .orden-a.is-d.on, .orden-a:not(.is-e) {}')
+  const part = (markup: string) => component('lib/somewhere/src/Part.svelte', markup)
+  expect(idle([part('<a class="orden-a is-b is-c">'), part('<a class="orden-a is-d is-e">')], kit)).toEqual([])
+  expect(idle([part('<a class="orden-a is-b">'), part('<a class="orden-a is-c">')], kit)).toEqual([
+    'lib/somewhere/src/Part.svelte: orden-a is-c (is-c)',
+  ])
+  const drawn = [
+    ...themes.map((one) => one.css),
+    ...walk(SOURCE, (path) => path.endsWith('.css')).map((path) => readFileSync(path, 'utf8')),
+  ].flatMap(askedIn)
+  const home = { name: 'home.html', markup: readFileSync(join(SOURCE, '../home.html'), 'utf8'), css: '' }
+  expect(idle([...components, home], drawn)).toEqual([])
+})
+
 test('a class a :global() rule names is written somewhere outside a stylesheet, so a renamed one leaves no dead rule', () => {
   const written = [
     ...components.map((one) => one.markup),

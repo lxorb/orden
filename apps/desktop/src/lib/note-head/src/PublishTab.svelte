@@ -79,7 +79,7 @@
   <div class="foot orden-acts">
     {#if drawn}
       <button
-        class="orden-button is-quiet is-soft unpublish"
+        class="orden-button is-soft unpublish"
         type="button"
         disabled={still}
         onclick={() => publish(undefined, view())}
@@ -88,7 +88,7 @@
       </button>
     {/if}
     <button
-      class="orden-button is-quiet is-soft unpublish"
+      class="orden-button is-soft unpublish"
       type="button"
       disabled={still}
       onclick={() => ids && void publishing.unpublish(ids)}

@@ -167,7 +167,7 @@
         {@render act('Move', () => (ui.sheet = { kind: 'move', ids: picked }))}
         {@render act('Trash', () => unpick(pass.trash(picked)), true)}
       {/if}
-      <button class="orden-button is-quiet is-soft" type="button" onclick={() => (ui.picked = null)}>Done</button>
+      <button class="orden-button is-soft" type="button" onclick={() => (ui.picked = null)}>Done</button>
     </div>
   {:else}
     <div class="bar">
@@ -250,7 +250,7 @@
           <p>Nothing here</p>
         {:else}
           <p>Nothing here yet</p>
-          <button class="orden-button is-quiet is-soft" type="button" onclick={() => void ui.newItem(blank('login'))}
+          <button class="orden-button is-soft" type="button" onclick={() => void ui.newItem(blank('login'))}
             >New login</button
           >
         {/if}
