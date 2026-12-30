@@ -95,10 +95,8 @@ class Blocks {
     switch (node.name) {
       case 'Paragraph':
         return this.prose(this.words(this.indented(node.from, holder), node.to, holder), node.from, prose)
-      case 'Task': {
-        const from = node.to - this.src.slice(node.from + 3, node.to).trimStart().length
-        return this.prose(this.words(from, node.to, holder), from, prose)
-      }
+      case 'Task':
+        return this.prose(this.words(node.from + 3, node.to, holder).trimStart(), node.from, prose)
       case 'HorizontalRule':
         return [{ type: 'hr', raw }]
       case 'Blockquote': {
