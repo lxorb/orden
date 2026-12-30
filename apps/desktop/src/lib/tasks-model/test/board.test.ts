@@ -91,9 +91,9 @@ describe('the board', () => {
     const columns = columnsOf([todo({ id: 'a', labels: ['b'] }), todo({ id: 'c', labels: ['a', 'c'] })], 'label', NOW)
     expect(orderedColumns(columns, ['c', 'b']).map((one) => one.key)).toEqual(['c', 'b', 'a', ''])
     const shown = ['3', '2', '1', '0']
-    expect(movedColumns([], 'priority', shown, shown, '0', 0)).toEqual(['0', '3', '2', '1'])
-    expect(movedColumns([], 'priority', [], shown, '3', 9)).toEqual(['2', '1', '0', '3'])
-    expect(movedColumns([], 'label', ['a', 'b', 'c', ''], ['c', ''], '', 0)).toEqual(['a', 'b', '', 'c'])
+    expect(movedColumns([], 'priority', NOW, shown, shown, '0', 0)).toEqual(['0', '3', '2', '1'])
+    expect(movedColumns([], 'priority', NOW, [], shown, '3', 9)).toEqual(['2', '1', '0', '3'])
+    expect(movedColumns([], 'label', NOW, ['a', 'b', 'c', ''], ['c', ''], '', 0)).toEqual(['a', 'b', '', 'c'])
   })
   test('a new label column comes just before No label, which stays last, unless the column was moved', () => {
     const columns = columnsOf(

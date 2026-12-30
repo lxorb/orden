@@ -50,28 +50,6 @@ export function keepsSort(todos: readonly Todo[], sort: Sort): boolean {
     return !before || (finished(before) - finished(one) || order(before, one)) <= 0
   })
 }
-interface Group {
-  readonly label: string | null
-  readonly todos: Todo[]
-}
-export function groupedByLabel(todos: readonly Todo[]): Group[] {
-  const groups = new Map<string, Todo[]>()
-  const unlabeled: Todo[] = []
-  for (const todo of todos) {
-    if (!todo.labels.length) {
-      unlabeled.push(todo)
-      continue
-    }
-    for (const label of todo.labels) {
-      const held = groups.get(label)
-      if (held) held.push(todo)
-      else groups.set(label, [todo])
-    }
-  }
-  const out: Group[] = [...groups].sort(([a], [b]) => byName(a, b)).map(([label, held]) => ({ label, todos: held }))
-  if (unlabeled.length) out.push({ label: null, todos: unlabeled })
-  return out
-}
 export function placedBetween(before: Todo | undefined, after: Todo | undefined): number {
   if (before && after) return (before.order + after.order) / 2
   if (before) return before.order + 1

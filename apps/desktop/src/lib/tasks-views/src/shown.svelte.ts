@@ -159,7 +159,7 @@ export class Shown implements TodoList {
     const board = this.world.board()
     const saved = board.columns[board.grouping]
     const shown = this.columns.map((one) => one.key)
-    const keys = movedColumns(this.world.todos(), board.grouping, saved, shown, key, to)
+    const keys = movedColumns(this.world.todos(), board.grouping, this.now, saved, shown, key, to)
     await this.world.arrange({ columns: { [board.grouping]: keys } })
   }
   setSort(value: Sort): void {
