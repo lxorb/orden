@@ -4,9 +4,10 @@ import { folderOf, listedSpaceAt, within } from './platform/src/api'
 import { outsideHearing, workspace, howFor } from './workspace/src/api'
 import { forgetRootsMoved, rootsMoved } from './workspace/src/roots-moved'
 import { hearWrites } from './file-writes/src/api'
-import { isShared } from './sharing/src/api'
+import { carry, isCarried, isShared } from './sharing/src/api'
 
 workspace.sharedRoot = isShared
+protection.onCopied = carry
 workspace.fileOps.doneBy(async (op, run) => {
   const client = await import('./sync-client/src/api').catch(() => null)
   await (client ? client.runner.doer(op, run) : run())
@@ -51,6 +52,8 @@ providePort('sync.workspace', {
   listedSpaceAt: (root) => Promise.resolve(listedSpaceAt(root)),
   locked: (path) => protection.locked(path),
   copied: (from, to, root, into) => protection.copied(from, to, root, into),
+  carried: isCarried,
+  carries: carry,
   open: (path) => workspace.open(path),
   openBehind: (path) => workspace.openRow(path, howFor('behind')),
   lookSpace: async (path) => needPort('backend.web').invoke<SpaceLook>('look_space', { path }),

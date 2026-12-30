@@ -215,6 +215,7 @@ import {
   canTrustAgain,
   canWriteAt,
   canWriteWordsAt,
+  carry,
   isShared,
   hasOwnLink,
   isSharedItem,
@@ -236,9 +237,10 @@ import type { NoteDoc } from '../../documents/src/api'
 import { memoryStorage } from '../../../../test/storage'
 const storage = memoryStorage()
 vi.stubGlobal('localStorage', storage)
+const kept = (key: string) => window.dispatchEvent(Object.assign(new Event('storage'), { key }))
 function rolesOnDevice(roles: Record<string, unknown>) {
   storage.setItem('orden:space-roles', JSON.stringify(roles))
-  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'orden:space-roles' }))
+  kept('orden:space-roles')
 }
 function remote(id: string, role: 'owner' | 'write' | 'read', shared = false, sharedItems: string[] = []): RemoteSpace {
   return { id, name: id, role, shared, sharedItems } as RemoteSpace
@@ -306,6 +308,7 @@ beforeEach(() => {
   account.spaces = []
   Object.assign(account, { listed: false })
   storage.clear()
+  kept('orden:words-carried')
   rolesOnDevice({})
   share.forget()
   share.role = 'write'
@@ -779,6 +782,63 @@ describe('a space somebody has left', () => {
     expect(canTrustAgain(local('Home'))).toBe(false)
     expect(canTrustAgain(local('Theirs'))).toBe(false)
     expect(canTrustAgain(local('Solo'))).toBe(false)
+  })
+})
+describe('what others could write, once it lies elsewhere', () => {
+  const moves = (from: string, to: string, root: string | null, into: string | null, kind: 'file' | 'folder' = 'file') =>
+    workspace.fileOps.tell({ op: 'moved', kind, from, to, root, into })
+  function twoSpaces(home: Partial<RemoteSpace>): void {
+    world.mirrors = { Home: 'space-1', Work: 'space-2' }
+    world.locals = ['Disk']
+    account.spaces = [{ ...remote('space-1', 'owner'), ...home }, remote('space-2', 'owner')]
+    Object.assign(account, { listed: true })
+  }
+  test('stays reached by others in another space, one never synced and none, and in the trash and back', async () => {
+    twoSpaces({ onceShared: true })
+    await moves('Home/a.md', 'Work/a.md', 'Home', 'Work')
+    expect([reachedAs('Work/a.md'), reachedAs('Work/own.md'), reachedByOthersIn('Work')]).toEqual(['note', null, true])
+    await moves('Work/a.md', 'Disk/In/a.md', 'Work', 'Disk')
+    expect([reachedAs('Work/a.md'), reachedAs('Disk/In/a.md')]).toEqual([null, 'note'])
+    await moves('Disk/In', 'Disk/Out', 'Disk', 'Disk', 'folder')
+    expect([reachedAs('Disk/In/a.md'), trustsHtmlAt('Disk/Out/a.md')]).toEqual([null, false])
+    const folder = { kind: 'folder', path: 'Disk/Out', root: 'Disk', back: 'b1' } as const
+    await workspace.fileOps.tell({ op: 'removed', ...folder })
+    expect(reachedAs('Disk/Out/a.md')).toBe(null)
+    await workspace.fileOps.tell({ op: 'created', ...folder })
+    expect(reachedAs('Disk/Out/a.md')).toBe('note')
+    await moves('Disk/Out/a.md', 'Loose/a.md', 'Disk', null)
+    expect([reachedAs('Disk/Out/a.md'), reachedAs('Loose/a.md')]).toEqual([null, 'note'])
+    await workspace.fileOps.tell({ op: 'removed', kind: 'file', path: 'Loose/a.md', root: null })
+    expect(reachedAs('Loose/a.md')).toBe(null)
+  })
+  test('is told apart from the reader’s own words that go with it', async () => {
+    twoSpaces({ onceSharedItems: ['n1'], onceSharedFolders: ['f1'] })
+    world.notes = { 'Home/Trip': 'f0', 'Home/Trip/Team': 'f1', 'Home/Trip/note.md': 'n1', 'Home/Trip/own.md': 'n2' }
+    await moves('Home/Trip', 'Work/Trip', 'Home', 'Work', 'folder')
+    const there = ['note.md', 'own.md', 'Team/below.md'].map((one) => reachedAs(`Work/Trip/${one}`))
+    expect(there).toEqual(['note', null, 'note'])
+    await moves('Home/Trip/own.md', 'Work/own.md', 'Home', 'Work')
+    expect(reachedAs('Work/own.md')).toBe(null)
+    world.notes = {}
+    await moves('Home/unknown.md', 'Work/unknown.md', 'Home', 'Work')
+    expect(reachedAs('Work/unknown.md')).toBe('note')
+  })
+  test('and a copy of it is no more the reader’s own', () => {
+    twoSpaces({ onceSharedItems: ['n1'] })
+    world.notes = { 'Home/note.md': 'n1', 'Home/own.md': 'n2' }
+    carry('Home/note.md', 'Home/note 2.md')
+    carry('Home/own.md', 'Home/own 2.md')
+    carry('Home/note 2.md', 'Work/note.md')
+    Object.assign(world.notes, { 'Home/note 2.md': 'n3', 'Home/own 2.md': 'n4' })
+    expect(['Home/note 2.md', 'Home/own 2.md', 'Work/note.md'].map(reachedAs)).toEqual(['note', null, 'note'])
+  })
+  test('is the reader’s own again once its owner says so, in that space alone', async () => {
+    twoSpaces({ onceShared: true })
+    await moves('Home/a.md', 'Work/a.md', 'Home', 'Work')
+    await moves('Home/b.md', 'Disk/b.md', 'Home', 'Disk')
+    expect(canTrustAgain(local('Work'))).toBe(true)
+    await trustAgain(local('Work'))
+    expect([reachedAs('Work/a.md'), reachedAs('Disk/b.md')]).toEqual([null, 'note'])
   })
 })
 test('nobody may open the Share sheet while signed out', () => {

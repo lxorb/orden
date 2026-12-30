@@ -103,6 +103,8 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   listedSpaceAt(root: string): Promise<string | null>
   locked(path: string): boolean
   copied(from: string, to: string, root: string | null, into: string | null): void
+  carried(path: string): boolean
+  carries(from: string, to: string): void
   open(path: string): Promise<unknown>
   openBehind(path: string): Promise<unknown>
   lookSpace(root: string): Promise<SpaceLook>

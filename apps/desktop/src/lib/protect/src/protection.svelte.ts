@@ -361,7 +361,9 @@ export class Protection {
     const came = Object.entries(went).map(([rest, way]) => [landed(now, rest), way] as const)
     this.put(there, (held) => ({ ...held, ...Object.fromEntries(came) }))
   }
+  onCopied: (from: string, to: string) => void = () => undefined
   copied(from: string, to: string, root: string | null, into: string | null): void {
+    this.onCopied(from, to)
     this.keptSpaces.reread()
     if (root === null || into === null) return
     this.insideCopiesKept(from, root)

@@ -30,9 +30,10 @@ import {
   without,
 } from '../../platform/src/api'
 import { covers, headsFolder } from './subtree'
+import { carriedIn, carriedNow, carryTo, dropCarried, isCarried } from './carried'
 import { roleFor } from '@orden/sync-core'
 import type { NoteDoc } from '../../documents/src/api'
-import { keeping } from '../../file-ops/src/api'
+import { keeping, keepingShared } from '../../file-ops/src/api'
 import {
   HERE,
   type Into,
@@ -112,11 +113,25 @@ function rekeep(from: string, to: string | null): void {
     return to === null ? without(held, at) : { ...without(held, at), [to]: one }
   })
 }
-whenPortProvided('workspace.view', (view) =>
+const went = (from: string, to: string) => carryTo(from, to, [], true)
+const binned = (back: string) => `trash:${back}`
+whenPortProvided('workspace.view', (view) => {
   view.follow(
     keeping({ spaceMoved: (from, to) => rekeep(from, to), forget: (root) => rekeep(root, null), moved: tookOut }),
-  ),
-)
+  )
+  view.follow(
+    keepingShared({
+      moved: (from, to, root, into) => {
+        if (root !== null && !samePath(root, into)) carry(from, to)
+        went(from, to)
+      },
+      spaceMoved: went,
+      gone: (path, _root, back) => (back ? went(path, binned(back)) : dropCarried(path)),
+      forget: (root, back) => back && went(root, binned(back)),
+      cameBack: (path, _root, back) => went(binned(back), path),
+    }),
+  )
+})
 function roleListed(one: RemoteSpace, left: string[] = []): KeptRole {
   const items = one.sharedItems ?? []
   const once = one.shared || !!one.onceShared
@@ -149,6 +164,21 @@ function tookOut(from: string, to: string, root: string | null): void {
     const was = held[root] ?? one
     return { ...held, [root]: { ...was, left: [...new Set([...was.left, ...went])] } }
   })
+}
+function theirsIn(root: string, from: string, to: string): string[] {
+  if (reached(root, null) === 'space') return [from]
+  const one = heldOf(root)
+  const marks = [...(one?.onceItems ?? []), ...(one?.left ?? [])]
+  if (!marks.length) return []
+  const above = [idOf(from) ?? idOf(to), ...idsUp(root, folderOf(from))]
+  const unknown = !syncStore()?.idsIn(root).length
+  if (above.some((id) => (id === null ? unknown : marks.includes(id)))) return [from]
+  return marks.flatMap((id) => syncStore()?.pathOf(id) ?? [])
+}
+export function carry(from: string, to: string): void {
+  const root = spaceAt(from)?.root
+  const within = root !== undefined && samePath(root, spaceAt(to)?.root) && reached(root, null) === 'space'
+  if (!within) carryTo(from, to, root === undefined ? [] : theirsIn(root, from, to))
 }
 export function rememberRoles(): void {
   const paired = workspaceView().spaces.filter(({ root }) => remoteIdFor(root))
@@ -222,7 +252,7 @@ export function reachedByOthers(path: string | null): boolean {
 export function reachedAs(path: string | null): Reach {
   if (path === null) return null
   const space = spaceAt(path)
-  return space ? reached(space.root, path) : null
+  return (space && reached(space.root, path)) ?? (isCarried(path) ? 'note' : null)
 }
 export type Reach = 'space' | 'note' | null
 export function reachedByOthersIn(root: string): boolean {
@@ -233,6 +263,7 @@ function reached(root: string, path: string | null): Reach {
   const one = heldOf(root)
   const unheard = !one && !account.listed && remoteIdFor(root) !== null
   if (unheard || one?.shared || one?.once || roleOf(root) !== 'owner') return 'space'
+  if (path === null && carriedIn(root)) return 'note'
   if (!one?.onceItems.length && !one?.left.length) return null
   return path === null || isMarked(one, root, path) ? 'note' : null
 }
@@ -246,7 +277,9 @@ export async function trustAgain(space: WorkspaceSpace): Promise<void> {
   const { me } = account
   const id = remoteIdFor(space.root)
   if (!me || !id || !canTrustAgain(space)) return
+  const trusted = carriedNow()
   await api.trustSpace(me, id)
+  dropCarried(space.root, trusted)
   await account.loadSpaces().catch(quietly)
 }
 export function placeOf({ path, shared }: { path: string | null; shared: string | null }): Into {

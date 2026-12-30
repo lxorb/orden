@@ -56,6 +56,7 @@ export interface CreateOp extends OpBase {
   hash?: string
   mergeable?: { text: string }
   pos?: string
+  theirs?: true
 }
 interface RenameOp extends OpBase {
   t: 'rename'
@@ -241,6 +242,7 @@ export function opOf(value: unknown): Op | null {
       const made: CreateOp = { op, t: 'create', id, kind, parent, name, seen }
       if (value.pos !== undefined) made.pos = value.pos
       if (hash !== undefined) made.hash = hash
+      if (value.theirs === true) made.theirs = true
       if (isRecord(mergeable) && typeof mergeable.text === 'string') {
         made.mergeable = { text: mergeable.text }
       }

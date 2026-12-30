@@ -6,6 +6,7 @@ export {
   canWriteAt,
   canWriteIn,
   canWriteWordsAt,
+  carry,
   hasOwnLink,
   isShared,
   isSharedItem,
@@ -27,6 +28,7 @@ export {
   trustsHtmlAt,
   trustsHtmlIn,
 } from './sharing.svelte'
+export { isCarried } from './carried'
 export { pastesMarkup } from './trust'
 export { default as JoinShell } from './JoinShell.svelte'
 export const loadJoinSheet = () => import('./JoinSheet.svelte')

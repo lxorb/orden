@@ -479,6 +479,7 @@ export class Engine implements AskedEngine {
         .map(({ kind, local_path }) => ({ kind, at: rerooted(local_path, was.path, now.path) }))
         .sort((a, b) => a.at.split('/').length - b.at.split('/').length)
       this.core.went.push({ from, to })
+      this.core.world.carries?.(from, to)
       await this.remove(this.entryAt(from)?.id, 'person')
       if (!inside.length && !this.leavesOut(to)) {
         const seen = await now.space.disk.look(to)

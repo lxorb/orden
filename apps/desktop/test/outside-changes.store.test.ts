@@ -308,6 +308,21 @@ test("another program's change counts as made on this device, open or not, and o
     [shut, 'arrived'],
   ])
 })
+test('what others wrote is still theirs in the copy another program made of it, for sync too', async () => {
+  const { reachedAs } = await import('../src/lib/sharing/src/api')
+  const { needPort } = await import('@orden/contracts')
+  await import('../src/lib/sync-ports')
+  const [theirs, copy] = ['/s/Theirs.md', '/t/Theirs.md']
+  await fresh({ [theirs]: 'theirs\n', [copy]: 'theirs\n', '/t/Own.md': 'own\n' })
+  holdSpaces({ id: 'S', name: 's', root: '/s' }, { id: 'T', name: 't', root: '/t' })
+  localStorage.setItem('orden:words-carried', JSON.stringify([theirs]))
+  await renamed(theirs, copy)
+  const { carried } = needPort('sync.workspace')
+  expect([copy, '/t/Own.md'].map((path) => [reachedAs(path), carried(path)])).toEqual([
+    ['note', true],
+    [null, false],
+  ])
+})
 test('a PDF another program changed is drawn again by its notebooks, and its highlights by its pages', async () => {
   const [paper, beside] = ['/s/Paper.pdf', '/s/Paper.pdf.highlights.json']
   const drawnAs = (file: string) => paperEdition({ file, note: '/s/Paper.pages', root: '/s', card: false })

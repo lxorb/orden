@@ -16,6 +16,8 @@ providePort('sync.workspace', {
   listedSpaceAt: async (root) => (await import('./platform/src/api')).listedSpaceAt(root),
   locked: () => false,
   copied: nothing,
+  carried: () => false,
+  carries: nothing,
   open: done,
   openBehind: done,
   lookSpace: () => Promise.resolve([]),

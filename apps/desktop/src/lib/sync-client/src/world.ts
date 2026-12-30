@@ -54,6 +54,8 @@ export interface World {
   drives?: boolean
   rootIdentity?(root: string): Promise<RootId | null>
   left?(path: string): Promise<boolean>
+  theirs?(path: string): boolean
+  carries?(from: string, to: string): void
   unshownIn?(folder: string): Promise<readonly InFolder[] | null>
 }
 export async function wordsToKeep(disk: Pick<Disk, 'look'>, path: string): Promise<{ text?: string } | null> {

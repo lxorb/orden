@@ -30,7 +30,7 @@ import { isBaseTarget } from '@orden/markdown/links'
 import { holderOf } from '@orden/markdown/pages'
 import { scanSpace } from '../../crate/src/api'
 import { windowsPath } from './places'
-import { invoke, isDesktop, isNative, joinPath, platform } from './ports'
+import { invoke, isDesktop, isNative, joinPath, platform, workspace } from './ports'
 import { classifier } from './classify'
 import { madeDeviceId } from './made-device'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
@@ -243,6 +243,8 @@ export function appWorld(signIn: () => SyncSignIn | null, telling: Telling, devi
     lazy: !isNative(),
     rootIdentity,
     left: telling.left,
+    theirs: (path) => workspace().carried(path),
+    carries: (from, to) => workspace().carries(from, to),
     unshownIn: (path) => invoke('unshown_in', { path }).catch(() => null),
     drives: isDesktop(),
     blobs: {

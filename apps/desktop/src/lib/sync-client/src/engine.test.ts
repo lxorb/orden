@@ -1652,6 +1652,26 @@ describe('a move to another space', () => {
     const doc = await noteOf(here.engine, here.engine.entryAt(`${to}/New.md`)?.id ?? '')
     expect(doc?.text()).toBe('words mk5z')
   })
+  test('what others wrote says so in the step that makes it there, asked before the note is let go of', async () => {
+    const here = await twoSpaces()
+    const [from, to] = [`${ROOT}/Theirs.md`, `${WORK_ROOT}/Theirs.md`]
+    await here.disk.typed(from, 'theirs\n')
+    await here.engine.created(from, false, 'theirs\n')
+    const carried: string[] = []
+    Object.assign(here.engine.core.world, {
+      carries: (at: string, now: string) => here.engine.entryAt(at) && carried.push(now),
+      theirs: (path: string) => carried.includes(path),
+    } satisfies Partial<World>)
+    await here.disk.move(from, to)
+    await here.engine.moved(from, to)
+    await here.disk.typed(`${WORK_ROOT}/Own.md`, 'own\n')
+    await here.engine.created(`${WORK_ROOT}/Own.md`, false, 'own\n')
+    const steps = here.engine.core.spaces.get(WORK)?.ops() ?? []
+    expect(steps.flatMap(({ op }) => (op.t === 'create' ? [[op.name, op.theirs]] : []))).toEqual([
+      ['Theirs.md', true],
+      ['Own.md', undefined],
+    ])
+  })
   test('a note that will not read is made in another space without words, to wait for them', async () => {
     const here = await twoSpaces()
     await here.disk.mkdir(`${ROOT}/Trip`)

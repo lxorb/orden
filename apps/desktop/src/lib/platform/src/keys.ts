@@ -226,6 +226,7 @@ export const KEYS = {
   'orden:week-start': 'stays',
   'orden:week-start-owed': 'stays',
   'orden:week-start-owed:holder': 'stays',
+  'orden:words-carried': 'stays',
   'orden:workspace': 'stays',
 } as const satisfies Readonly<Record<string, Goes>>
 export const KEYS_FOR = {

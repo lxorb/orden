@@ -8,6 +8,7 @@ import {
   type ItemMeta,
 } from '@orden/sync-core'
 import { type Env, newId, type Reached } from '../../../sync-server/src/api'
+import { marked } from '../spaces/space'
 import { type Changed, changeTree, type Content, kindOfName, type Reach, reachOf, type Tree } from './tree'
 
 const SAW_EVERYTHING = Number.MAX_SAFE_INTEGER
@@ -71,7 +72,14 @@ export async function applyOps(
     env,
     space.id,
     device,
-    (tree) => ops.map((op) => applied(tree, op, context, sizes, taken)),
+    (tree) =>
+      ops.map((op) => {
+        const theirs = op.t === 'create' && op.theirs && !tree.answers(op.op)
+        const result = applied(tree, op, context, sizes, taken)
+        if (theirs && !('refused' in result))
+          tree.after.push(marked(env, space.id, 'merged' in result ? result.merged : op.id, 'true'))
+        return result
+      }),
     ops.map((op) => op.op),
     reachOf(ops),
     maker,
