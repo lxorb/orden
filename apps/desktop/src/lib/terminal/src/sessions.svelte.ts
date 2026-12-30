@@ -59,8 +59,9 @@ const onlineOpening = onceLoaded(() => import('./online/open'))
 const SCROLLBACK = 5000
 const RESTING = 300
 const AT_REST = 100
-const UNANSWERED = 300
+const UNANSWERED = 1000
 const ANSWERED = 100
+const ANSWERING = 300
 const KERNEL_SAYS = ['linux', 'macos']
 const AFTER_ENTER = 500
 const NOTICE_EVERY = 4000
@@ -126,7 +127,7 @@ class Session implements Fronted, Taker {
   private readonly resting = whenQuiet(() => this.ask(), AT_REST)
   private flight: { cols: number; rows: number; box: string } | null = null
   private readonly asked = whenQuiet(() => this.sized(), UNANSWERED)
-  private readonly settling = whenQuiet(() => this.term.write('', () => this.sized()), ANSWERED, UNANSWERED)
+  private readonly settling = whenQuiet(() => this.term.write('', () => this.sized()), ANSWERED, ANSWERING)
   private readonly watching = new ResizeObserver((seen) => {
     const { width = 0, height = 0 } = seen.at(-1)?.contentRect ?? {}
     const before = this.box
