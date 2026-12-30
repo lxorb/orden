@@ -20,7 +20,7 @@ import { pointer, withPictures } from '../../reading/src/api'
 import { ticked } from './tick'
 
 const MOST = 600
-const WITHIN = /(<a\b[^>]*?) href="#[^"]*"/g
+const WITHIN = /(<a\b[^>]*?) href="\s*(?:#[^"]*)?"/g
 const cache = new Map<string, string>()
 let at = -1
 export function cardHtml(text: string, path: Into, trusted: boolean, rows = false): string {
