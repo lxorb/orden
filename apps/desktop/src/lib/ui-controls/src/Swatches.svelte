@@ -138,6 +138,6 @@
     }
   }
   :global([data-touch]) .swatches {
-    --size: 40px;
+    --size: var(--touch-target);
   }
 </style>

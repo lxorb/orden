@@ -114,7 +114,7 @@ body {
 .orden-dots > ::before {
   content: '';
   position: absolute;
-  inset: calc(var(--between) / -2);
+  inset: calc(var(--between) / -2 - var(--edge, 0px));
 }
 .orden-nothing {
   display: flex;

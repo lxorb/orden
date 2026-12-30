@@ -411,7 +411,8 @@
   }
   .tint {
     flex: none;
-    border: 1px solid var(--line-strong);
+    --edge: 1px;
+    border: var(--edge) solid var(--line-strong);
     border-radius: 50%;
     background: var(--dot);
   }
