@@ -4,7 +4,7 @@
   import { account, called } from '../../accounts/src/api'
   import type { Member, MemberRole, Sharing } from '../../accounts/src/api'
   import { Address, agoShort, Facts, Select } from '../../ui-controls/src/api'
-  import { dur, every, fade, localDate } from '../../platform/src/api'
+  import { addressed, dur, every, fade, localDate } from '../../platform/src/api'
   import { showProfile } from './card.svelte'
   import { ADMIN, ROLES } from './roles'
 
@@ -96,11 +96,17 @@
           {#if person.email}<Address email={person.email} />{:else}<small>Guest</small>{/if}
         </span>
         <span class="orden-acts is-beside">
-          <button class="orden-chip" disabled={store.busy || !manages} onclick={() => void store.accept(person)}>
+          <button
+            class="orden-chip"
+            aria-label="Accept {addressed(person)}"
+            disabled={store.busy || !manages}
+            onclick={() => void store.accept(person)}
+          >
             Accept
           </button>
           <button
             class="orden-chip is-danger"
+            aria-label="Decline {addressed(person)}"
             disabled={store.busy || !manages}
             onclick={() => void store.decline(person)}
           >
@@ -155,7 +161,7 @@
         value={person.admin ? 'admin' : person.role}
         options={menuFor(person)}
         onchange={(choice: string) => chose(person, choice)}
-        label="Role"
+        label="Role of {addressed(person)}"
         disabled={store.busy || !manages}
       />
     </div>

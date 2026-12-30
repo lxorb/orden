@@ -20,6 +20,16 @@ export function isReserved(name: string): boolean {
 const OWN = /\.(md|markdown|mdown|mkd|canvas|pages|url|webloc|chat|base|term|application)$/i
 export const shownName = (name: string): string => name.replace(OWN, '') || name
 export const rowName = (name: string, isFolder: boolean): string => (isFolder ? name : shownName(name))
+export const unturned = (words: string): string => words.replace(/\p{Bidi_Control}/gu, '')
+interface Addressed {
+  name?: string | null
+  email?: string | null
+}
+export function addressed({ name, email }: Addressed): string {
+  const chosen = name?.trim() ?? ''
+  if (!email) return chosen
+  return chosen ? `${email} (${chosen})` : email
+}
 export function endingOf(name: string): string | null {
   const own = OWN.exec(name)
   if (own) return own[0]

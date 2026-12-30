@@ -433,6 +433,15 @@ describe('what may be done before the account has listed its spaces', () => {
     expect(canWriteAt('Theirs/plan.md')).toBe(false)
     expect(canWriteAt('Mine/plan.md')).toBe(true)
   })
+  test('a listing brings the names others gave their spaces cleaned, and your own as your folders have them', async () => {
+    const turning = { name: '\u202EPlans' }
+    account.spaces = [
+      { ...remote('space-1', 'read', true), ...turning },
+      { ...remote('space-2', 'owner'), ...turning },
+    ]
+    await account.loadSpaces()
+    expect(account.spaces.map((one) => one.name)).toEqual(['Plans', turning.name])
+  })
   test('is what the last listing said, on a launch that cannot ask the account', async () => {
     world.mirrors = { Theirs: 'space-1', Mine: 'space-2' }
     account.spaces = [remote('space-1', 'read', true), remote('space-2', 'owner')]

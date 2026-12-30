@@ -1,3 +1,4 @@
+import { addressed } from '@orden/markdown/note-name'
 import { Hono, type Context } from 'hono'
 import {
   type App,
@@ -181,7 +182,12 @@ async function writeGuestMember(
   await sendLetter(env, letter)
   return true
 }
-async function letterToTheOwner(context: Reply, found: Leads, place: Place, who: string): Promise<Letter | null> {
+async function letterToTheOwner(
+  context: Reply,
+  found: Leads,
+  place: Place,
+  who: { name: string | null; email: string | null },
+): Promise<Letter | null> {
   const { env } = context
   const owner = await ownerOf(env, found.space)
   if (!owner) return null
@@ -191,7 +197,7 @@ async function letterToTheOwner(context: Reply, found: Leads, place: Place, who:
   return {
     key: `request/${place.join('/')}`,
     to: owner.email,
-    message: requestMessage({ space: named, who, link: env.APP_ORIGIN }),
+    message: requestMessage({ space: named, who: addressed(who), link: env.APP_ORIGIN }),
     about: ['request', JSON.stringify(place)],
   }
 }
@@ -281,7 +287,7 @@ async function asAnAccount(context: Reply, found: Leads, user: User) {
      select ?1, ?2, ?3, ?4, ?5 where ${waitingIn} < ?6 and not exists (select 1 ${seatFor('?1', '?2', '?3', '?4')})
      on conflict(space_id, email, item) do update set created_at = created_at`,
   ).bind(...place, found.role, now(), MOST_WAITING)
-  const letter = await letterToTheOwner(context, found, place, personName(user))
+  const letter = await letterToTheOwner(context, found, place, user)
   const [waits] = await env.DB.batch(withLetter(env, request, letter))
   if (!waits?.meta.changes) return (await letIn()) ?? tooManyWaiting(context)
   await sendLetter(env, letter)
@@ -300,7 +306,7 @@ async function asAGuest(context: Reply, found: Link, guest: Guest) {
   if (!(await roomForAGuest(env, found))) return linkIsBusy(context)
   const asks = found.mode === 'approval'
   if (asks && !(await roomToWait(env, found))) return tooManyWaiting(context)
-  const letter = asks ? await letterToTheOwner(context, found, place, guest.name) : null
+  const letter = asks ? await letterToTheOwner(context, found, place, guest) : null
   if (!(await writeGuestMember(env, place, found.role, asks, letter))) {
     return asks ? tooManyWaiting(context) : await noSeat(context, place)
   }
@@ -328,7 +334,7 @@ async function asNobody(context: Reply, found: Link) {
   }
   const { guest, token, arrives } = await newGuest(env, device, named, email)
   const place = placeOf(found, guest.id)
-  const letter = asks ? await letterToTheOwner(context, found, place, guest.name) : null
+  const letter = asks ? await letterToTheOwner(context, found, place, guest) : null
   if (!(await writeGuestMember(env, place, found.role, asks, letter, arrives))) {
     return asks ? tooManyWaiting(context) : await noSeat(context, place)
   }

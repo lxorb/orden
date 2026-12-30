@@ -1,6 +1,6 @@
 import { type NoticeLead, portOf } from '@orden/contracts'
 import type { NoticesPressed } from '../../crate/src/api'
-import { invoke, isDesktop, oneAtATime, parsed, quietly, retrying } from '../../platform/src/api'
+import { invoke, isDesktop, oneAtATime, parsed, quietly, retrying, unturned } from '../../platform/src/api'
 
 export interface Notice {
   title: string
@@ -15,7 +15,8 @@ const up = new Map<string, { shown: Notification; lead: NoticeLead | undefined }
 export function notify(title: string, body: string, tag?: string, lead?: NoticeLead): void {
   show({ title, body, ...(tag ? { tag } : {}), ...(lead ? { lead } : {}) })
 }
-export function show(one: Notice): void {
+export function show(asked: Notice): void {
+  const one = { ...asked, title: unturned(asked.title), body: unturned(asked.body) }
   if (isDesktop) {
     shownByTheCrate(one)
     return

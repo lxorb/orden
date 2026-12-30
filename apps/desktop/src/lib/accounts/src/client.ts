@@ -1,6 +1,15 @@
 import type { SyncSignIn } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
-import { deviceName, fetchInTime, imageUrl, isRecord, isString, parsed, passing } from '../../platform/src/api'
+import {
+  deviceName,
+  fetchInTime,
+  imageUrl,
+  isRecord,
+  isString,
+  parsed,
+  passing,
+  unturned,
+} from '../../platform/src/api'
 import { Left } from '../../ui-kit/src/api'
 
 export const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
@@ -54,6 +63,13 @@ interface Options {
   method?: string
   body?: unknown
   device?: boolean
+  raw?: boolean
+}
+const NAMES = new Set(['name', 'nick', 'from', 'fromName', 'space', 'spaceName'])
+function plainlyNamed(key: string, value: unknown): unknown {
+  if (NAMES.has(key) && isString(value)) return unturned(value)
+  if (key !== 'nicks' || !isRecord(value)) return value
+  return Object.fromEntries(Object.entries(value).map(([id, nick]) => [id, plainlyNamed('nick', nick)]))
 }
 export function request<T>(path: string, { token = '', ...options }: Options & { token?: By } = {}): Promise<T> {
   return through((own) => requested<T>(path, own, options))(token)
@@ -95,7 +111,7 @@ export async function answered(
     response.status >= 500 ? 'could not reach the server - try again' : `request failed (${response.status})`
   throw new ApiError(response.status, said ?? otherwise, body)
 }
-async function requested<T>(path: string, token: string, { method, body, device }: Options): Promise<T> {
+async function requested<T>(path: string, token: string, { method, body, device, raw }: Options): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['content-type'] = 'application/json'
   if (device) headers['x-orden-device'] = deviceName()
@@ -104,7 +120,7 @@ async function requested<T>(path: string, token: string, { method, body, device 
     headers,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }
-  return parsed(await (await answered(path, token, init)).text()) as T
+  return parsed(await (await answered(path, token, init)).text(), raw ? undefined : plainlyNamed) as T
 }
 type Routes = (typeof import('./routes'))['routes']
 let table: Routes | null = null

@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import {
+  cleanPersonName,
   type Env,
   fallbackName,
   listIn,
@@ -29,7 +30,7 @@ const FULL = failure('temporarily_unavailable', 'this server is not taking new c
 const UNUSED_FOR = 30 * 24 * 60 * 60 * 1000
 const LONGEST_DOCUMENT = 64_000
 function clientName(value: unknown): string {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, 80) : ''
+  return typeof value === 'string' ? cleanPersonName(value).slice(0, 80) : ''
 }
 function uriList(value: unknown): [string, ...string[]] | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > MOST_REDIRECTS) return null
@@ -78,7 +79,7 @@ export async function clientFor(env: Env, id: string): Promise<Client | null> {
   if (!registered) return null
   return {
     id: row.id,
-    name: row.name,
+    name: clientName(row.name),
     redirectUris: registered,
     secretHash: row.secret_hash,
   }

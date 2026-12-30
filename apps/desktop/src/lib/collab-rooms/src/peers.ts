@@ -3,7 +3,7 @@ import type { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { accentColour } from '../../theme/src/api'
 import { type Face, faceUrl } from '../../accounts/src/api'
-import { isNumber, isRecord, isString } from '../../platform/src/api'
+import { isNumber, isRecord, isString, unturned } from '../../platform/src/api'
 import type { TheirCursors } from './cursor'
 import type { Who } from './door'
 
@@ -41,9 +41,9 @@ function namedIn(value: unknown): Who | null {
   if (!isString(value.who.name) || !isString(value.who.accent)) return null
   const { person, id, face } = value.who
   return {
-    name: value.who.name.slice(0, LONGEST_NAME),
+    name: unturned(value.who.name).slice(0, LONGEST_NAME),
     accent: value.who.accent,
-    ...(isString(person) ? { person: person.slice(0, LONGEST_NAME) } : {}),
+    ...(isString(person) ? { person: unturned(person).slice(0, LONGEST_NAME) } : {}),
     ...(isString(id) && WORD.test(id) ? { id } : {}),
     ...(isString(face) && faceUrl(face) ? { face } : {}),
   }

@@ -36,6 +36,7 @@ export * from './mime'
 export * from './motion'
 export * from './naming'
 export {
+  addressed,
   copyName,
   draftName,
   endingOf,
@@ -45,6 +46,7 @@ export {
   rowName,
   shownName,
   TITLE_CHARS,
+  unturned,
 } from '@orden/markdown/note-name'
 export * from './on-disk'
 export * from './records'

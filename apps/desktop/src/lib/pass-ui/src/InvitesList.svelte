@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { addressed } from '../../platform/src/api'
   import type { VaultMeta } from '@orden/pass/types'
   import type { Invite } from '@orden/pass/wire'
   import { said } from '../../ui-kit/src/api'
@@ -27,7 +28,6 @@
       (found) => (codes = found),
     ),
   )
-  const fromOf = (invite: Invite) => (invite.fromName ? `${invite.fromName} (${invite.from})` : invite.from)
   function answered(invite: Invite, accept: boolean) {
     const name = metas[invite.vault]?.name ?? 'the vault'
     void doing.run(async () => {
@@ -48,7 +48,9 @@
         {#if meta}<VaultMark color={meta.color} icon={meta.icon} mark={meta.mark} />{/if}
         <span class="what">
           <span class="name">{meta?.name ?? 'A shared vault'}</span>
-          <span class="orden-quiet">{fromOf(invite)} invited you: {roleName(invite.role)}</span>
+          <span class="orden-quiet"
+            >{addressed({ name: invite.fromName, email: invite.from })} invited you: {roleName(invite.role)}</span
+          >
           {#if codes[invite.vault]}
             <span class="orden-quiet" data-inviter-code>Their safety code: {codes[invite.vault] ?? ''}</span>
           {/if}

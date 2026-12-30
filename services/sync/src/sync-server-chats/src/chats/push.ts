@@ -2,6 +2,7 @@ import type { Logged, Post, Who } from '@orden/chats'
 import { type ChatPush, type ChatPushReason, pushText } from '@orden/chats/push'
 import {
   askHub,
+  cleanPersonName,
   inRounds,
   liveTarget,
   PUSH_WAITS,
@@ -60,7 +61,7 @@ async function nameOf(env: Env, who: Who): Promise<string> {
   const row = await env.DB.prepare(`select name from ${table} where id = ?`)
     .bind(hubIdOf(who))
     .first<{ name: string | null }>()
-  return row?.name ?? ''
+  return cleanPersonName(row?.name ?? '')
 }
 export async function pushPost(env: Env, posted: Posted, now: number): Promise<number> {
   if (!env.FCM_SERVICE_ACCOUNT && !env.APNS_KEY) return 0

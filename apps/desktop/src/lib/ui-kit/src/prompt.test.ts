@@ -58,3 +58,9 @@ describe('asks that come while another is open', () => {
     expect(await third).toBeNull()
   })
 })
+test('a name in a question never changes how the words around it are read', () => {
+  prompt.dismissAll()
+  void prompt.confirm('names', { title: 'Delete \u202Efdp.Plan?', detail: '\u2067Plan goes to Recently deleted.' })
+  expect([prompt.title, prompt.detail]).toEqual(['Delete fdp.Plan?', 'Plan goes to Recently deleted.'])
+  prompt.dismissAll()
+})

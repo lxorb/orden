@@ -1,5 +1,5 @@
 import { api, type Asked, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
-import { forget, inFront, keep, quietly, retrying, shownName, storedText } from '../../platform/src/api'
+import { forget, inFront, keep, quietly, retrying, shownName, storedText, unturned } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
 import { settling } from '../../sync-left/src/api'
@@ -17,7 +17,7 @@ function said(text: string): { name: string } | { email: string } {
 }
 export const whoShares = (one: Invitation | null): string => one?.from ?? 'Somebody'
 export const whatIsShared = (one: Invitation | null): string | null =>
-  one && `${whoShares(one)} shared ${one.note ? shownName(one.note) : one.space} with you`
+  one && unturned(`${whoShares(one)} shared ${one.note ? shownName(one.note) : one.space} with you`)
 class Joining {
   invitation = $state.raw<Invitation | null>(null)
   step = $state<Step | null>(null)

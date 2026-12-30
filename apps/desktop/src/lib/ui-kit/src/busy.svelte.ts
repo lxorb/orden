@@ -1,3 +1,4 @@
+import { unturned } from '../../platform/src/api'
 import { DROPPED } from './reloading.svelte'
 import { Standing } from './standing.svelte'
 
@@ -17,7 +18,7 @@ class Busy {
   async run<T>(label: string, work: () => Promise<T>): Promise<T> {
     if (this.depth === 0) this.troubles.pass()
     this.depth += 1
-    this.label = label
+    this.label = unturned(label)
     try {
       return await work()
     } finally {
@@ -35,7 +36,7 @@ class Busy {
     this.told = said
   }
   failed(reason: string, shown?: number) {
-    if (reason) this.troubles.say(reason, shown)
+    if (reason) this.troubles.say(unturned(reason), shown)
   }
   start(label: string, work: () => Promise<unknown>, once?: string) {
     void this.doing(label, work, once)

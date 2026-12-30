@@ -284,7 +284,10 @@ export const routes = {
   me: (token: By) => get<{ user?: Account; guest?: Guest }>('/v1/me', token),
   rename: (token: By, name: string) => kept<{ user?: Account; guest?: Guest }>('/v1/me', token, { name }),
   listSpaces: (token: By) =>
-    get<{ spaces: RemoteSpace[]; deleted: string[]; locked?: string[] }>('/v1/spaces?setup=apart', token),
+    request<{ spaces: RemoteSpace[]; deleted: string[]; locked?: string[] }>('/v1/spaces?setup=apart', {
+      token,
+      raw: true,
+    }),
   spaceSetup: (token: By, id: string) => get<SpaceSetup>(`/v1/spaces/${id}/setup`, token),
   createSpace: (token: By, name: string, id: string) => post<{ space: RemoteSpace }>('/v1/spaces', token, { name, id }),
   usage: (token: By) => get<{ used: number; limit: number }>('/v1/usage', token),

@@ -16,7 +16,7 @@ export function settingMerged(name: Name, base: unknown, mine: unknown, theirs: 
   return shape === shapeOf(before) && shape === shapeOf(there) ? byPart(now, before, there, now) : now
 }
 export const readSettings = (token: By) =>
-  request<{ settings: AccountSettings; key?: KeyState }>('/v1/settings', { token })
+  request<{ settings: AccountSettings; key?: KeyState }>('/v1/settings', { token, raw: true })
 export async function saveSettings(
   token: By,
   patch: AccountSettings,
@@ -34,5 +34,5 @@ export async function saveSettings(
     )
     if (!Object.keys(sending).length) return { settings: held }
   }
-  return request<{ settings: AccountSettings }>('/v1/settings', { method: 'PATCH', token, body: sending })
+  return request<{ settings: AccountSettings }>('/v1/settings', { method: 'PATCH', token, raw: true, body: sending })
 }

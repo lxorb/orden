@@ -1,5 +1,6 @@
 import type { FileMark, Source } from '@orden/contracts'
 import { untrack } from 'svelte'
+import { unturned } from '../../platform/src/api'
 import { asking, opened, readable, stands } from './backstack.svelte'
 
 interface Held {
@@ -85,7 +86,9 @@ class Prompt implements Shown {
   pick(id: string) {
     this.answer({ id, ticked: this.ticked })
   }
-  private show(source: Source, shown: Partial<Shown>): Promise<Answer | null> {
+  private show(source: Source, asked: Partial<Shown>): Promise<Answer | null> {
+    const { title = '', tip = '', detail = '' } = asked
+    const shown = { ...asked, title: unturned(title), tip: unturned(tip), detail: unturned(detail) }
     return new Promise((resolve) => {
       const left = stands(source, () => this.drop(one))
       const one: Asked = {

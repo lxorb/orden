@@ -1,3 +1,4 @@
+import { unturned } from '../../platform/src/api'
 const HELD = 4000
 class Said {
   words = $state('')
@@ -5,7 +6,7 @@ class Said {
   private showing = ''
   private turn = 0
   say(words: string): void {
-    const asked = words.trim()
+    const asked = unturned(words).trim()
     if (!asked) return
     clearTimeout(this.clearing)
     const mine = ++this.turn
