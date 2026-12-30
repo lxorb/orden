@@ -60,6 +60,37 @@ test('a part of the tab with a tip of its own shows that tip alone, and the card
   await elapse(300)
   expect(bubbles()).toEqual([null, 'Close'])
 })
+test('a mark in the tab says its name in a tip of its own, and no card stands beside it', async () => {
+  await rest(part(0, '.label'))
+  expect(bubbles()).toEqual(['One', null])
+  await rest(part(0, '.orden-unsaved'))
+  expect(bubbles()).toEqual([null, 'Unsaved'])
+})
+test('a tab that was pressed stays without a card while the pointer is in it, wherever the keyboard goes', async () => {
+  const pick = part(0, '.pick')
+  focused = pick
+  pick.dispatchEvent(new FocusEvent('focus'))
+  await rest(part(0, '.label'))
+  expect(bubbles()).toEqual(['One', null])
+  part(0, '.label').dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true }))
+  focused = null
+  pick.dispatchEvent(new FocusEvent('blur'))
+  for (const inside of ['.mark', '.shut', '.label']) await rest(part(0, inside))
+  expect(bubbles()).toEqual([null, null])
+  await rest(null)
+  await rest(part(0, '.label'))
+  expect(bubbles()).toEqual(['One', null])
+})
+test('the card the keyboard brought to another tab stays while the pointer moves inside its own', async () => {
+  await rest(part(0, '.label'))
+  focused = part(1, '.pick')
+  focused.dispatchEvent(new FocusEvent('focus'))
+  await elapse(100)
+  expect(bubbles()).toEqual(['Two', null])
+  await rest(part(0, '.mark'))
+  expect(bubbles()).toEqual(['Two', null])
+  focused.dispatchEvent(new FocusEvent('blur'))
+})
 test('the card goes on to the next tab when the pointer only passes over the cross between them', async () => {
   await rest(part(0, '.label'))
   await rest(part(0, '.shut'), 50)

@@ -5,7 +5,7 @@
   const { label = 'Shared', icon = SHARED_MARK }: { label?: string; icon?: IconNode } = $props()
 </script>
 
-<span class="shared" title={label} aria-label={label} role="img">
+<span class="shared" aria-label={label} role="img" data-tip>
   <svg class="orden-stroked" viewBox="0 0 24 24" aria-hidden="true">
     {#each icon as [tag, attrs], index (index)}
       <svelte:element this={tag} {...attrs} />

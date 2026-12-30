@@ -5,29 +5,26 @@
   const { large = false }: { large?: boolean } = $props()
 </script>
 
-<svg
-  class="private orden-stroked"
-  class:large
-  viewBox="0 0 24 24"
-  role="img"
-  aria-label="Private"
-  transition:fade={{ duration: dur(140) }}
->
-  <title>Private</title>
-  {#each HatGlasses as [tag, attrs], at (at)}
-    <svelte:element this={tag} {...attrs} />
-  {/each}
-</svg>
+<span class="private" class:large role="img" aria-label="Private" data-tip transition:fade={{ duration: dur(140) }}>
+  <svg class="orden-stroked" viewBox="0 0 24 24" aria-hidden="true">
+    {#each HatGlasses as [tag, attrs], at (at)}
+      <svelte:element this={tag} {...attrs} />
+    {/each}
+  </svg>
+</span>
 
 <style>
   .private {
-    width: var(--icon-sm);
-    height: var(--icon-sm);
     flex: none;
-    stroke-width: 2;
+    display: grid;
     opacity: 0.8;
   }
-  .large {
+  svg {
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+    stroke-width: 2;
+  }
+  .large svg {
     width: var(--icon-md);
     height: var(--icon-md);
     stroke-width: 1.6;
