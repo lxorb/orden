@@ -22,6 +22,7 @@ export { type AiAsk, setAiRunner } from './ai/run'
 export { calloutSign, insertAiBlock, setCalloutSign } from './commands'
 export {
   type FindAsk,
+  findFirst,
   findNext,
   findPrevious,
   type FindSpec,

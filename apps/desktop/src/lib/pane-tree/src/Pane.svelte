@@ -7,6 +7,7 @@
     caretInSight,
     type EditorView,
     type FindAsk,
+    findFirst,
     type FindSpec,
     findReady,
     findTally,
@@ -170,6 +171,10 @@
     await setFind(asked, next)
     if (asked === view) tally = findTally(asked.state)
   }
+  async function seek(next: FindSpec) {
+    await look(next)
+    await amongMatches(findFirst)
+  }
   function tallySlow(slowed: EditorView) {
     if (slowed === view) tally = findTally(slowed.state)
   }
@@ -278,7 +283,7 @@
           capped={tally.capped}
           slow={tally.slow ?? false}
           flags={spec}
-          onflags={(flags: FindFlags) => void look({ ...spec, ...flags })}
+          onflags={(flags: FindFlags) => void seek({ ...spec, ...flags })}
           {replacing}
           replacement={spec.replace}
           onreplacing={(open: boolean) => {
@@ -293,7 +298,7 @@
             if (view && tally.current >= 0) caretInSight(view)
           }}
           onclose={shutFinding}
-          onquery={(typed: string) => void look({ ...spec, query: typed })}
+          onquery={(typed: string) => void seek({ ...spec, query: typed })}
         />
       {/snippet}
     </Door>
