@@ -1,3 +1,6 @@
+import type { EditorView } from '@codemirror/view'
+import type { Side } from './navigation'
+
 export function selectionIn(element: HTMLElement): { from: number; to: number } | null {
   const selection = window.getSelection()
   if (!selection || selection.rangeCount === 0) return null
@@ -92,4 +95,14 @@ function apply(range: Range) {
   const selection = window.getSelection()
   selection?.removeAllRanges()
   selection?.addRange(range)
+}
+export function posOnRow(view: EditorView, line: { from: number; to: number }, side: Side, x: number) {
+  const anchor = side === 'above' ? view.coordsAtPos(line.to, -1) : view.coordsAtPos(line.from, 1)
+  if (!anchor) return side === 'above' ? line.to : line.from
+  const pos = view.posAtCoords({ x, y: (anchor.top + anchor.bottom) / 2 })
+  return pos === null ? line.from : Math.max(line.from, Math.min(line.to, pos))
+}
+export function collapsedAt(cell: HTMLElement, offset: number): boolean {
+  const selection = selectionIn(cell)
+  return selection !== null && selection.from === offset && selection.to === offset
 }

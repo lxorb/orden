@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { expect, test } from 'vitest'
 import { ROOT } from '../../../../test/files'
-import { COVERS } from '../../ui-kit/src/api'
+import { COVERS } from '../../ui-kit/src/late'
 
 const LIB = join(ROOT, 'apps', 'desktop', 'src', 'lib')
 const NEVER_OVER_A_PAGE = new Set(['terminal/src/online/OnlineStatus.svelte'])

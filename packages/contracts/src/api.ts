@@ -133,9 +133,7 @@ export {
   type AgentTabKind,
   type AgentVerb,
   type AgentVerbs,
-  AGENT_ALIASES,
   agentRefusal,
-  aliasedArgs,
   agentTabKindLoaded,
   agentTabKindParts,
   agentVerbNames,
@@ -147,6 +145,7 @@ export {
   runAgentVerb,
   STOPPED,
 } from './agents'
+export { AGENT_ALIASES, aliasedArgs } from './agent-aliases'
 export {
   type ChatPlace,
   type ChatPlaces,

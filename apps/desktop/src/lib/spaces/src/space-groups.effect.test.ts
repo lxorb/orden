@@ -9,7 +9,7 @@ vi.mock('../../sync-store/src/api', () => ({
   },
 }))
 const { workspace } = await import('../../workspace/src/api')
-const { spaceMenu } = await import('./api')
+const { spaceMenu } = await import('./late')
 
 const SHARED = new Set(['/b', '/d'])
 const ids = () => workspace.shownSpaces.map((one) => one.id)

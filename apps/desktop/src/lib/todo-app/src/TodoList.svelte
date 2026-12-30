@@ -3,7 +3,7 @@
   import { pickedTodos, todos } from '../../tasks-model/src/api'
   import { previewed, rowKeys, type Shown, TodoRow, TodoRows } from '../../tasks-views/src/api'
   import { dayWords, Segmented } from '../../ui-controls/src/api'
-  import { pulls } from '../../ui-kit/src/api'
+  import { pulls } from '../../ui-kit/src/late'
   import type { TodoNav, TodoView } from './nav.svelte'
   import { countsOf, groupsOf } from './views'
 

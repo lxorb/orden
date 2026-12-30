@@ -39,10 +39,10 @@ vi.mock('../../link-index/src/api', () => ({
   },
   picturesOf: () => () => null,
   pictureBeside: () => (path: string) => path,
-  picturesWrittenOut: (source: string) => source,
   picturePath: (src: string) =>
     ({ 'R&D.png': '/space/Notes/R&D.png', 'attachments/cat.png': '/space/attachments/cat.png' })[src] ?? null,
 }))
+vi.mock('../../link-index/src/late', () => ({ picturesWrittenOut: (source: string) => source }))
 const lands = vi.hoisted(() => new Map<string, string>())
 const themeFiles = vi.hoisted(() => new Map<string, string>())
 vi.mock('../../platform/src/tauri', () => ({

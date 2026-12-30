@@ -5,9 +5,11 @@ import {
   embedSize,
   encodeTarget,
   findLinks,
+  foldName,
   type FoundLink,
   isNoteTarget,
   isTabFile,
+  type LinkKind,
   wikilinkCannotName,
 } from '@orden/markdown/links'
 import { appliedEdits, type TextEdit as Edit } from '@orden/markdown/edits'
@@ -112,4 +114,33 @@ function targetFor(link: FoundLink, source: string, placed: string | Placed): st
     if (reaches(written)) return written
   }
   return reaches(fromTop) ? fromTop : `/${to}`
+}
+export function stillReaches(
+  source: string,
+  link: { kind: LinkKind; target: string },
+  there: string,
+  folded: boolean,
+): boolean {
+  const spelled = (path: string) => {
+    const plain = path.replace(/\\/g, '/').normalize('NFC')
+    return folded ? foldName(plain) : plain
+  }
+  const ends = (path: string, written: string) => path === written || path.endsWith(`/${written}`)
+  const at = spelled(there)
+  if (link.kind === 'markdown') {
+    const target = spelled(link.target)
+    const parts = target.startsWith('/') ? [] : spelled(folderOf(source)).split('/').filter(Boolean)
+    for (const part of target.split('/')) {
+      if (part === '' || part === '.') continue
+      if (part === '..' && !parts.pop()) return false
+      if (part !== '..') parts.push(part)
+    }
+    return at === parts.join('/')
+  }
+  const written = spelled(link.target)
+  if (written.startsWith('/')) {
+    const whole = written.slice(1)
+    return at === whole || shownName(at) === whole
+  }
+  return ends(at, written) || ends(shownName(at), written)
 }

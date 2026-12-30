@@ -1,4 +1,4 @@
-import { COVERS } from '../../ui-kit/src/api'
+import { COVERS } from '../../ui-kit/src/late'
 import { type Cut, meets, type Rect, same } from './placing'
 
 export interface Layer {

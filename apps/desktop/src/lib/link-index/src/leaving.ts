@@ -1,6 +1,6 @@
 import { insideSpace, samePath, within } from '../../platform/src/api'
-import { retargetLinks } from './link-rewrite'
-import { type links, readsWords, stillReaches } from './links.svelte'
+import { retargetLinks, stillReaches } from './link-rewrite'
+import { type links, readsWords } from './links.svelte'
 
 export function leaving(
   index: typeof links,

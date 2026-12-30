@@ -1,7 +1,8 @@
 import { flushSync } from 'svelte'
 import { fromEdge, opensDrawer } from './swipe'
 import { dur } from '../../platform/src/api'
-import { follows, fullscreen, goesOver, keepsSwipe, settleMs, viewport } from '../../ui-kit/src/api'
+import { follows, fullscreen, goesOver, settleMs, viewport } from '../../ui-kit/src/api'
+import { keepsSwipe } from '../../ui-kit/src/late'
 import { CLAIM, claimsGesture, drawer, isFinger, rightDrawer } from './drawer.svelte'
 
 type Drawer = typeof drawer

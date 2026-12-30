@@ -1,6 +1,7 @@
 import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { alignedColumn, type Edit, type Focus, insertedColumn, insertedRow, removedColumn, removedRow } from './edits'
-import { type Align, duplicateColumn, duplicateRow, type Order, type TableModel } from './model'
+import { type Align, type Order, type TableModel } from './model'
+import { duplicateColumn, duplicateRow } from './changed'
 import type { CellAddress } from './navigation'
 import { type CellRange, columnRange, filled, rectOf, rowRange } from './range'
 

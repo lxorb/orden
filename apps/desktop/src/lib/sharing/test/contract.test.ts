@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { joining, managesSpace, members, share } from '../src/api'
+import { joining, managesSpace } from '../src/api'
+import { members, share } from '../src/late'
 
 describe('the module stands on its own', () => {
   test('the invitation is there to read', () => {

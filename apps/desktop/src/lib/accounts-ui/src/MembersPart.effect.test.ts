@@ -13,10 +13,8 @@ const store = vi.hoisted(() => ({
   waiting: () => false,
   look: () => Promise.resolve(),
 }))
-vi.mock('../../sharing/src/api', () => ({
-  members: store,
-  managesSpace: () => store.manages,
-}))
+vi.mock('../../sharing/src/api', () => ({ managesSpace: () => store.manages }))
+vi.mock('../../sharing/src/late', () => ({ members: store }))
 providePort('settings.window', { open: true, at: null, historyOpen: false, space: '/space', show: () => undefined })
 const MembersPart = (await import('./MembersPart.svelte')).default
 let target: HTMLElement
