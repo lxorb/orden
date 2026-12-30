@@ -146,24 +146,12 @@ ${points.join('\n')}
 `
 }
 export function forReading(css: string): string {
-  let out = ''
-  let at = 0
-  for (;;) {
-    const start = css.indexOf('@media print', at)
-    if (start < 0) return out + css.slice(at)
-    const opened = css.indexOf('{', start)
-    if (opened < 0) return out + css.slice(at)
-    let depth = 1
-    let scan = opened + 1
-    while (scan < css.length && depth > 0) {
-      const character = css[scan]
-      if (character === '{') depth++
-      else if (character === '}') depth--
-      scan++
-    }
-    out += css.slice(at, start)
-    at = scan
-  }
+  let depth = 0
+  return css.replace(/@media print[^{]*\{|[^@{}]+|[@{}]/g, (part) => {
+    if (depth === 0 && !part.startsWith('@media print')) return part
+    depth += part.endsWith('{') ? 1 : part === '}' ? -1 : 0
+    return ''
+  })
 }
 interface ManifestItem {
   id: string
