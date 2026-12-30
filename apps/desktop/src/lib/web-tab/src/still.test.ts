@@ -7,7 +7,6 @@ const placed: unknown[] = []
 const heard = new Map<string, (said: { payload: unknown }) => void>()
 let told: (list: { getEntries: () => { element: Element }[] }) => void = () => undefined
 vi.stubGlobal('window', new EventTarget())
-vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0))
 vi.stubGlobal(
   'PerformanceObserver',
   class {
@@ -18,7 +17,7 @@ vi.stubGlobal(
     observe = () => undefined
   },
 )
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   invoke: (command: string, args?: Record<string, unknown>) => {
     if (command === 'web_shot') return Promise.resolve('data:image/jpeg;base64,now')
@@ -64,4 +63,18 @@ test('a page goes only once the screen shows the picture that stands in for it (
   await holding
   expect(placed).toEqual([expect.objectContaining({ x: expect.any(Number) as number, width: PANE.width })])
   expect(placed).not.toEqual([PANE])
+})
+test('a page whose picture is the one already behind it goes without waiting to be told of it again (lxorb/orden-issues#3460)', async () => {
+  const picture = 'data:image/jpeg;base64,now'
+  await pages.letGo()
+  await pages.show('a', SITE, PANE, { cut: null, shaded: { all: false, hollows: [] }, dimmed: false, frame: null })
+  await settle()
+  const page = pages.of('a')
+  page.under = { picture, scene: '' }
+  page.shot = null
+  heard.get('orden://web-drew')?.({ payload: { tab: 'a', picture } })
+  await vi.waitFor(() => expect(page.shot).toBe(picture))
+  placed.length = 0
+  void pages.holdStill()
+  await vi.waitFor(() => expect(placed).toHaveLength(1))
 })
