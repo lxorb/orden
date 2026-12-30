@@ -87,6 +87,8 @@ beforeEach(async () => {
   await workspace.showSpace(WORK.id)
   workspace.openBlank('Mountain hut', 'soup')
   await workspace.loadTree()
+  await workspace.writesSettled()
+  await settle()
   localStorage.clear()
   for (const key of frecency.latest('', 400)) frecency.forget(key)
   scope.reread()

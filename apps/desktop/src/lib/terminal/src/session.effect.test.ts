@@ -165,7 +165,7 @@ test('a box hidden before the program answered, and shown at its old size, leave
   rooms.mockClear()
   await vi.waitFor(() => expect(rooms).toHaveBeenCalled())
   box(80)
-  expect(sizes()).toEqual([70, 80])
+  await vi.waitFor(() => expect(sizes()).toEqual([70, 80]))
   expect(term.cols).toBe(80)
 })
 test('a terminal comes in front of a field in use without its keyboard, and takes it once chosen', async () => {

@@ -92,9 +92,9 @@ describe('the icon an open web page is given', () => {
     await workspace.open('/space/Docs.url')
     expect(workspace.tabs.some((one) => one.path === '/space/Docs.url')).toBe(true)
     await setFileIcon('/space/Docs.url', 'rocket')
-    const file = written('/space/Docs.url') ?? ''
-    expect(file).toBe(`${SPACE['/space/Docs.url'] ?? ''}Orden-Chosen-Icon=rocket\r\n`)
-    expect(tabAt('/space/Docs.url')?.doc).toBe(file.replace(/\r\n/g, '\n'))
+    const file = `${SPACE['/space/Docs.url'] ?? ''}Orden-Chosen-Icon=rocket\r\n`
+    await vi.waitFor(() => expect(written('/space/Docs.url')).toBe(file))
+    await vi.waitFor(() => expect(tabAt('/space/Docs.url')?.doc).toBe(file.replace(/\r\n/g, '\n')))
   })
 })
 describe('the icon an online terminal is given', () => {
