@@ -326,8 +326,15 @@ def opened(page, kind: str, touch: bool) -> None:
         DRIVE.wait_for(page, f"({CARET})() < 2", f"{kind}: the caret at the end of the words after a press on {name}")
     key(page, "Colour")
     whole(page, f"{kind}, the colours")
-    key(page, "Another colour")
-    whole(page, f"{kind}, another colour")
+    for tint in ("Colour 4", "The ink of the page"):
+        key(page, tint)
+        real = page.locator(f'.orden-layer.panel button[aria-label="{tint}"]').evaluate("(one) => getComputedStyle(one, '::after').backgroundColor")
+        if tint == "Colour 4":
+            key(page, "Another colour")
+            whole(page, f"{kind}, another colour")
+        DRIVE.wait_for(page, f"getComputedStyle(document.querySelector('.picker .chosen')).backgroundColor === '{real}'", f"{kind}: the picker at {tint}, {real}")
+        marked = page.locator(".orden-layer.panel .dot.on").evaluate_all("(dots) => dots.map((one) => one.title)")
+        DRIVE.check(marked == [tint], f"{kind}: marked as chosen are {marked}, not {tint}")
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     if touch:
