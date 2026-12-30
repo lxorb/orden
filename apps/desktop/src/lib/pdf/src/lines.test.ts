@@ -71,16 +71,21 @@ test('a gap between two columns, a space or not, parts them, and does not stretc
   expect(lines.map((one) => Number.parseFloat(one.style.left))).toEqual([0, 310 * FINE])
 })
 test('a line ends where the paper says, where the height changes and where the words are turned', () => {
+  const up = { transform: [0, 10, -10, 0, 100, 400] }
   const { layer, spans, lines } = laid(
     word('one', 0, 700, 15, { hasEOL: true }),
     word('', 0, 690, 0, { hasEOL: true }),
     { type: 'beginMarkedContent' },
     word('two', 0, 680, 15),
     word('2', 16, 684, 5),
-    word('up', 100, 400, 10, { transform: [0, 10, -10, 0, 100, 400] }),
+    word('up', 100, 400, 10, up),
+    word('on', 100, 412, 10, { transform: [0, 10, -10, 0, 100, 412] }),
+    word('by', 113, 400, 10, { transform: [0, 10, -10, 0, 113, 400] }),
+    word('flat', -390, 687, 10),
   )
-  expect(lines.map((one) => one.textContent)).toEqual(['one', 'two', '2', 'up'])
+  expect(lines.map((one) => one.textContent)).toEqual(['one', 'two', '2', 'upon', 'by', 'flat'])
   expect(layer.querySelectorAll('br')).toHaveLength(2)
-  expect(spans.map((one) => one.textContent)).toEqual(['one', '', 'two', '2', 'up'])
-  expect(spans[4]?.style.rotate).toBe('-1.5708rad')
+  expect(spans.map((one) => one.textContent)).toEqual(['one', '', 'two', '2', 'up', 'on', 'by', 'flat'])
+  expect(lines.map((one) => one.style.rotate)).toEqual(['', '', '', '-1.5708rad', '-1.5708rad', ''])
+  expect(Number.parseFloat(spans[5]!.style.marginLeft)).toBe(2 * FINE)
 })
