@@ -16,7 +16,7 @@ import {
 } from '../../platform/src/api'
 import { firstScreen } from '../../first-screen/src/api'
 import { type Desk, pane, paneIn, settledAll } from '../../panes/src/api'
-import { arrivingWith, type Layout, readLayout } from '../../session/src/api'
+import { arrivingWith, frameOf, type Layout, readLayout, withNewPanes } from '../../session/src/api'
 import { homeOf, leftByAnother } from '../../left-spaces/src/api'
 import { listedWith } from '../../web-backend/src/api'
 import type { HoldsSpaces } from './space-changes'
@@ -107,6 +107,8 @@ interface Aside extends Desk {
   held?: string | null
   inPage?: boolean
 }
+export const standing = (layout?: Layout): Desk =>
+  layout ? { frame: frameOf(layout.frame), focusedId: layout.focused } : { frame: pane(identifier()), focusedId: '' }
 export interface SetsDraft {
   on: string
   aside: Record<string, { layout: Layout }>
@@ -129,14 +131,24 @@ export class SpaceSets {
   get aways(): string[] {
     return Object.keys(this.aside)
   }
-  read(on: Layout | undefined, value: unknown) {
+  read(on: Layout | undefined, value: unknown): Record<string, string> {
+    const names: Record<string, string> = {}
     const kept = isRecord(value) ? value : {}
     const sets = isRecord(kept.aside) ? kept.aside : {}
     const shown = typeof kept.on === 'string' && this.on in sets ? kept.on : this.on
     for (const [key, one] of Object.entries({ ...sets, ...(on && { [shown]: { layout: on } }) })) {
       const layout = isRecord(one) && readLayout(one.layout)
-      if (layout) this.drafted = { ...this.drafted, [key]: layout }
+      if (layout) this.drafted = { ...this.drafted, [key]: withNewPanes(layout, names) }
     }
+    if (this.coming) this.sit(standing(this.coming), this.tabsOf(this.on), this.ws.active)
+    return names
+  }
+  sit({ frame, focusedId }: Desk, open: readonly Tab[], front: Tab | null, fills: string | null = null) {
+    const { ws } = this
+    ws.panes.restore(frame, focusedId, fills)
+    this.carry(open, ws.panes.focusedId)
+    if (front) ws.panes.show(ws.panes.focusedId, front.id)
+    ws.onePane()
   }
   written(): SetsDraft | undefined {
     const { ws, on } = this
@@ -160,18 +172,18 @@ export class SpaceSets {
     if (on === GLOBAL || (left === null && !coming && !this.coming)) return
     firstScreen.leave()
     const { frame, focusedId, fills } = ws.panes
-    const open = left === null ? this.tabsOf(on) : []
+    const desk = coming ? this.tidy(on, coming) : standing(this.coming)
+    const stays = left === null || paneIn(desk.frame, focusedId) !== null
+    const [open, front] = stays ? [this.tabsOf(on), ws.active] : [[], null]
     this.aside = without(this.aside, on)
-    if (left !== null)
+    if (!stays)
       this.putBy(left, {
         ...{ frame, focusedId, fills, preview: ws.previewTabId, held: ws.heldTabId },
         inPage: typeof document !== 'undefined' && document.documentElement.hasAttribute(IN_A_PAGE),
       })
-    const desk = coming ? this.tidy(coming) : { frame: pane(identifier()), focusedId: '' }
-    ws.panes.swapped(() => ws.panes.restore(desk.frame, desk.focusedId, coming?.fills ?? null))
+    ws.panes.swapped(() => this.sit(desk, open, front, coming?.fills))
     ws.previewTabId = coming?.preview ?? null
     ws.heldTabId = coming?.held ?? null
-    this.carry(open, ws.panes.focusedId)
     unawaited(this.settle(left, coming?.inPage))
   }
   land(key = this.on): Promise<void> {
@@ -182,17 +194,10 @@ export class SpaceSets {
     const { ws } = this
     const landing = ws.opened
       .arranging(async () => {
-        const desk = await ws.built(draft)
+        const strips = await ws.built(draft)
         this.drafted = without(this.drafted, key)
-        if (key === this.on) {
-          ws.arrange(desk)
-          return
-        }
-        const open = this.tabsOf(key)
-        const own = open.filter((tab) => !desk.made.some((one) => one.note === tab.note))
-        ws.tabs = [...ws.tabs.filter((tab) => !open.includes(tab)), ...desk.made]
-        this.putBy(key, desk)
-        this.carry(own, desk.focusedId)
+        if (!this.deskOf(key)) this.putBy(key, standing(draft))
+        ws.arrange(strips, key)
       })
       .finally(() => (this.under = without(this.under, key)))
     this.under = { ...this.under, [key]: landing }
@@ -228,13 +233,14 @@ export class SpaceSets {
   setOf(tab: Tab): string | null {
     return Object.entries(this.aside).find(([, { frame }]) => paneIn(frame, tab.paneId))?.[0] ?? null
   }
-  tidy(desk: Desk): Desk {
+  private tidy(key: string, desk: Desk): Desk {
+    if (this.drafted[key]) return desk
     return settledAll(desk, this.ws.tabs, (strip) => this.ws.panes.successorOf(strip))
   }
   tidied(key: string) {
     const was = this.deskOf(key)
     if (!was) return
-    const { frame, focusedId } = this.tidy(was)
+    const { frame, focusedId } = this.tidy(key, was)
     if (key === this.on) this.ws.panes.restore(frame, focusedId)
     else this.putBy(key, { ...was, frame, focusedId })
   }

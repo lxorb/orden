@@ -8,12 +8,14 @@ export {
   frameOf,
   isPanel,
   type Layout,
+  type PaneDraft,
   panesOf,
   readDraft,
   readLayout,
   readSession,
   type Session,
   unlent,
+  withNewPanes,
 } from './session'
 export { ClosedTabs, type LeftTab, tabMoved, wordless } from './closed.svelte'
 export { Layouts } from './layouts.svelte'

@@ -37,6 +37,7 @@ const { views } = await import('../../panes/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { counted } = await import('../test/counted')
 const Pane = (await import('./Pane.svelte')).default
+const Beside = (await import('../test/Beside.svelte')).default
 const PaneTree = (await import('./PaneTree.svelte')).default
 const { recentLog } = await import('../../platform/src/api')
 const coming = new SvelteSet<string>()
@@ -106,6 +107,28 @@ test('a note switched away from and back to keeps its editor, and is shown after
   expect(views.of(paneId)).toBe(first)
   expect(swapped).not.toHaveBeenCalled()
   expect(vi.mocked(createEditor)).toHaveBeenCalledTimes(2)
+})
+test.each(['one', 'shell'] as const)('a tab opened before the session is back stays as mounted: %s', async (which) => {
+  const front = opened()[which]
+  workspace.activate(front)
+  await workspace.writesSettled()
+  const { frame } = workspace.layout()
+  if (frame.kind !== 'pane') throw new Error('one pane')
+  const side = (id: string) => ({ kind: 'pane' as const, pane: { ...frame.pane, id } })
+  const both = { id: 'both', along: 'row' as const, fraction: 0.5, sides: [side('left'), side('right')] }
+  workspace.sets.read({ frame: { kind: 'split', ...both }, focused: 'right', panel: null } as never, undefined)
+  shown = mount(Beside, { target })
+  const node = () => target.querySelector(`[data-kept="${front}"]`)?.firstElementChild
+  await vi.waitFor(() => {
+    flushSync()
+    expect(node()).toBeTruthy()
+  })
+  const before = node()
+  await workspace.sets.land()
+  flushSync()
+  expect(workspace.panes.all.map(({ id }) => workspace.tabsIn(id).length)).toEqual([3, 3])
+  expect(workspace.activeTabId).toBe(front)
+  expect(node()).toBe(before)
 })
 test('the caret is kept in the tab, also in an editor that was away for the reading view', async () => {
   const tall = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500)
