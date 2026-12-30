@@ -62,6 +62,7 @@ import {
 import { NOTHING_TO_COMPACT } from '../chat/notices'
 import { noUsage } from '../chat/usage'
 import { tasks } from '../commands/tasks.svelte'
+import { side } from '../quick.svelte'
 import { chatsUnread, panelKeepsUnread } from '../unread.svelte'
 import { threadMarkdown } from './export'
 import { compactThread, readOutside, toldTurn } from '../chat/transcript'
@@ -1081,6 +1082,7 @@ class Chat implements Panel {
     if (how === 'archive') return
     void helpersLoaded().then(({ helpers }) => helpers.forget(id))
     this.saidEdit.end(id)
+    side.forget(id)
     this.live.delete(id)
     if (this.open?.id === id) {
       this.open = null

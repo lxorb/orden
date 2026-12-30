@@ -131,11 +131,20 @@ test('what was not sent in a side chat stays with its chat when it is closed, an
   expect([side.open, side.of]).toEqual([false, null])
   side.aside(main as never)
   expect(unsent()).toEqual(['Half a thought', ['Birds']])
-  await side.askBeside('And egrets?')
-  expect([started, carried]).toEqual([['And egrets?'], [[]]])
+  const asked = side.askBeside('And egrets?')
   expect(unsent()).toEqual(['Half a thought', ['Birds']])
+  await side.askBeside('And storks?')
+  await asked
+  expect([started, carried]).toEqual([['And egrets?'], [[]]])
+  expect(unsent()).toEqual(['And storks?\n\nHalf a thought', ['Birds']])
   side.aside({ ...main, id: 'l' } as never)
   expect(unsent()).toEqual(['', []])
+  quick.show()
+  quick.take('Birds', 'They rest.')
+  quick.close()
+  quick.show()
+  expect(quick.now.texts).toEqual([])
+  quick.close()
 })
 test('a question typed and not asked is there again after the app ended, until the sheet is closed (lxorb/orden-issues#3048)', async () => {
   const again = async () => {

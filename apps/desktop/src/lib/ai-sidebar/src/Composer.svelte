@@ -345,6 +345,7 @@
   export function addFiles(files: readonly File[]) {
     files.forEach(take)
   }
+  export const focus = () => field?.focus()
   function modeMenu(event: MouseEvent) {
     const row = (one: Mode) => ({
       label: modeWord(one),

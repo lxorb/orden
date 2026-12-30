@@ -21,7 +21,7 @@
   import { DictateButton, dictating, showsDictateButton } from '../../dictation/src/api'
   import type { Dictates } from '../../dictation/src/api'
 
-  const { quick = sheet, docked = false }: { quick?: typeof sheet; docked?: boolean } = $props()
+  const { quick = sheet, docked }: { quick?: typeof sheet; docked?: { focus: () => void } } = $props()
   let talk = $state<HTMLElement>()
   let lines = $state<HTMLElement>()
   let field = $state<HTMLTextAreaElement>()
@@ -70,10 +70,14 @@
     if (text.length > 2_000_000) now.failed = 'Text was not added: a chat takes pictures, and text files up to 2 MB.'
     else quick.take('Text', text)
   }
+  function leave(how: 'close' | 'end') {
+    docked?.focus()
+    quick[how]()
+  }
   function onKey(event: KeyboardEvent) {
     if (docked && event.key === 'Escape') {
       event.preventDefault()
-      quick.close()
+      leave('close')
       return
     }
     if (!enterSends(event)) return
@@ -221,15 +225,15 @@
   <section class="side" data-chat-view aria-label="Side chat" transition:fly={rise()}>
     <header class="head">
       <span class="name">Side chat</span>
-      <Tool title="Minimize" label="Minimize the side chat" onpress={() => quick.close()}><Glyph node={Minus} /></Tool>
-      <Tool title="Close" label="Close the side chat" onpress={() => quick.end()}><Cross /></Tool>
+      <Tool title="Minimize" label="Minimize the side chat" onpress={() => leave('close')}><Glyph node={Minus} /></Tool>
+      <Tool title="Close" label="Close the side chat" onpress={() => leave('end')}><Cross /></Tool>
     </header>
     {@render body()}
   </section>
 {:else if docked && quick.of}
   <div class="tucked" transition:fade={{ duration: dur(120) }}>
     <button class="orden-chip" onclick={() => (quick.open = true)}>Side chat</button>
-    {@render drop('Close', 'Close the side chat', () => quick.end())}
+    {@render drop('Close', 'Close the side chat', () => leave('end'))}
   </div>
 {:else if quick.open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

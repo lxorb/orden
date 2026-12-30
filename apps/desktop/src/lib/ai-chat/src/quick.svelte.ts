@@ -55,6 +55,10 @@ class Talk {
   set question(text: string) {
     this.words.value = text
   }
+  clear() {
+    this.question = ''
+    pasted.delete(this.key)
+  }
 }
 class Quick {
   open = $state(false)
@@ -105,7 +109,9 @@ class Quick {
   }
   close() {
     this.open = false
-    if (!this.docked) this.drop()
+    if (this.docked) return
+    this.now.clear()
+    this.reset()
   }
   aside(main: Thread) {
     if (this.of !== main.id) {
@@ -124,10 +130,9 @@ class Quick {
     this.of = null
     this.reset()
   }
-  private drop() {
-    this.now.question = ''
-    this.now.texts = []
-    this.reset()
+  forget(chat: string) {
+    if (this.of === chat) this.end()
+    new Talk(chat).clear()
   }
   private reset() {
     if (this.now.thread) this.chat?.unwatch(this.now.thread)
