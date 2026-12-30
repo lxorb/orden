@@ -232,4 +232,5 @@ export {
 export { SomeUnwritten, type WriteGate, WriteRefused } from './writes'
 export { type AgentTool, missingArgument, refusedArguments, withoutNulls } from './arguments'
 export { default as TODO_TOOLS } from './todo-tools.json'
-export { APP_KEY, COMMAND_ID, doubledKey, isKey, isPrinted, keyParts, keysIn } from './keys'
+export { APP_KEY, doubledKey, isKey, isPrinted, keyParts, keysIn } from './keys'
+export { kindsIn } from './kinds'

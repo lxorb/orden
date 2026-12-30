@@ -60,25 +60,8 @@ const TAKES: [name: string, taken: unknown[], refused: unknown[]][] = [
   ['recoveryEvery', [0, 1, 5, 15], [3, '5']],
   ['recoveryDays', [1, 7, 30], [0, 365]],
   ['weekStart', [1, 6, 0, null], [3, '1', true]],
-  ['archivedSpaces', [['a1B2-c3', 'x_9'], []], ['a1', ['a/b'], ['a1', 'a1'], many(101, (at) => `s${at}`), null]],
-  [
-    'hiddenKinds',
-    [['canvas', 'online'], null, ['something-new']],
-    ['canvas', ['Canvas'], ['canvas', 'canvas'], [1], many(33, (at) => `k${letter(at % 26)}${letter(at >> 4)}`)],
-  ],
-  [
-    'toolbar',
-    [['format.bold', 'paragraph.quote'], null, [], ['something.new']],
-    [
-      ['Format Bold'],
-      ['../etc'],
-      [7],
-      'format.bold',
-      ['format.bold', 'format.bold'],
-      ['a'.repeat(65)],
-      many(25, (at) => `app.thing-${at}`),
-    ],
-  ],
+  ['archivedSpaces', [[]], ['a1', null, {}]],
+  ['hiddenKinds', [['canvas', 'online'], null, ['something-new']], ['canvas', 7, {}]],
   [
     'shortcuts',
     [
@@ -108,13 +91,31 @@ describe('account settings', () => {
       expect(set.json.settings).toEqual({ [name]: value })
       expect(await kept()).toEqual({ [name]: value })
     }
-    for (const value of refused) expect((await patch({ [name]: value })).status, JSON.stringify(value)).toBe(400)
-    expect(await kept()).toEqual({ [name]: taken.at(-1) })
+    const other = name === 'tourSeen' ? 'vim' : 'tourSeen'
+    for (const [at, value] of refused.entries()) {
+      const said = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const { settings } = (await patch({ [name]: value, [other]: at % 2 > 0 })).json
+      expect(settings, JSON.stringify(value)).toEqual({ [name]: taken.at(-1), [other]: at % 2 > 0 })
+      expect(said.mock.calls.join(), JSON.stringify(value)).toContain(`"names":"${name}"`)
+      said.mockRestore()
+    }
   })
-  test('a refusal says what is taken', async () => {
-    expect((await patch({ attachments: 'vault' })).json.error).toBe('attachments must be one of space, note, named')
-    expect((await patch({ vim: 1 })).json.error).toBe('vim must be true or false')
-    expect((await patch({ toolbar: ['a', 'a'] })).json.error).toBe('a is on the toolbar twice')
+  test('one archived space or kind that is none leaves the ones beside it', async () => {
+    const stranger = await signIn(env, 'c@d.dev')
+    const made = async (as: string, name: string): Promise<string> =>
+      (await call(env, '/v1/spaces', { token: as, body: { name } })).json.space.id
+    const [old, binned, gone, theirs] = [
+      await made(token, 'Old'),
+      await made(token, 'Binned'),
+      await made(token, 'Gone'),
+      await made(stranger, 'Theirs'),
+    ]
+    for (const id of [binned, gone]) await call(env, `/v1/spaces/${id}`, { method: 'DELETE', token })
+    env.db.prepare('update spaces set deleted_at = null where id = ?').run(gone)
+    const archivedSpaces = [gone, old, 7, theirs, binned, 'none', old]
+    const kinds = many(40, (at) => `k${letter(at % 26)}${letter(at >> 4)}`)
+    const { settings } = (await patch({ archivedSpaces, hiddenKinds: ['Canvas', 1, ...kinds, ...kinds] })).json
+    expect(settings).toEqual({ archivedSpaces: [old, binned], hiddenKinds: kinds.slice(0, 32) })
   })
   test('a change leaves the rest as it was', async () => {
     await patch({ vim: true, look: LOOK })
@@ -133,18 +134,15 @@ describe('account settings', () => {
     const set = await patch({ shortcuts: { ...bad, ...good }, ownShortcuts: { ...bad, ...good }, vim: true })
     expect(set.json.settings).toEqual({ shortcuts: good, ownShortcuts: good, vim: true })
   })
-  test('hold a key of one’s own for every command, and 32 KB in all beside a theme of any size', async () => {
-    const css = `:root { --bg: #000; }${' '.repeat(20 * 1024)}`
-    expect((await patch({ look: { ...LOOK, css } })).status).toBe(200)
-    expect((await patch({ vim: true })).status).toBe(200)
-    const keys = (count: number, word: string) =>
-      Object.fromEntries(many(count, (at) => `app.${word}-${at}`).map((id) => [id, 'Mod-Alt-Shift-F12']))
-    const every = keys(310, 'a-command-of-this')
-    expect((await patch({ shortcuts: every, ownShortcuts: every })).status).toBe(200)
-    expect((await patch({ shortcuts: keys(400, 'thing'.repeat(11)) })).status).toBe(413)
+  test('hold a key of one’s own for every command beside a long stylesheet', async () => {
+    const look = { ...LOOK, css: `:root { --bg: #000; }${' '.repeat(20 * 1024)}` }
+    const ids = many(310, (at) => `app.a-command-of-this-${at}`)
+    const every = Object.fromEntries(ids.map((id) => [id, 'Mod-Alt-Shift-F12']))
+    const all = { look, shortcuts: every, ownShortcuts: every }
+    expect((await patch(all)).json.settings).toEqual(all)
   })
   test('never carry the key, and say only whether there is one', async () => {
-    expect((await patch({ glassesKey: 'sk-proj-AbC123-_xyz' })).status).toBe(400)
+    await patch({ glassesKey: 'sk-proj-AbC123-_xyz' })
     const read = await call(env, '/v1/settings', { token })
     expect(read.json.settings).toEqual({})
     expect(read.json.key).toEqual({ set: false, tail: '' })
@@ -167,19 +165,12 @@ describe('account settings', () => {
   })
 })
 describe('a name that is not a setting', () => {
-  test('is refused, even when Object has one of its own, and nothing changes', async () => {
+  test('is left out, even when Object has one of its own, and nothing else changes', async () => {
     await patch({ vim: true })
     expect((await patch([true])).status).toBe(400)
-    for (const name of ['colour', '__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
-      const answer = await raw(`{"${name}":{"vim":false}}`)
-      expect(answer.status, name).toBe(400)
-      expect(answer.json.error, name).toBe(`unknown setting ${name}`)
-    }
-    expect(await kept()).toEqual({ vim: true })
-  })
-  test('is said back only as far as it is worth saying', async () => {
-    const { error } = (await patch({ [`weather${'A'.repeat(5000)}`]: true })).json
-    expect(error).toBe(`unknown setting weather${'A'.repeat(57)}`)
+    for (const name of ['colour', '__proto__', 'constructor', 'toString', 'hasOwnProperty'])
+      expect((await raw(`{"${name}":{"vim":false}}`)).json, name).toEqual({ settings: { vim: true } })
+    expect(env.db.prepare('select settings from users').get()).toEqual({ settings: '{"vim":true}' })
   })
 })
 describe('a setting the app no longer has', () => {

@@ -42,7 +42,7 @@ function over(owed: Kept, patch: AccountSettings, from: AccountSettings): Kept {
   }
   return { patch: { ...owed.patch, ...patch }, base }
 }
-export const only = (settings: AccountSettings, names: readonly string[]): AccountSettings =>
+const only = (settings: AccountSettings, names: readonly string[]): AccountSettings =>
   Object.fromEntries(Object.entries(settings).filter(([name]) => names.includes(name)))
 function apart({ patch, base }: Kept, from: AccountSettings): Kept | null {
   const names = (Object.keys(patch) as Name[]).filter((name) => said(patch[name]) !== said(from[name]))
@@ -139,10 +139,7 @@ export class AccountOwed<N extends Name = Name> {
     )
   }
   private saved(me: SignIn, kept: Kept): Promise<AccountSettings | boolean> {
-    return api.saveSettings(me, kept.patch, kept.base).then(
-      (one) => one?.settings ?? true,
-      async (error: unknown) => turnedDown(error) && (await import('./owed-settle')).oneByOne(me, kept),
-    )
+    return api.saveSettings(me, kept.patch, kept.base).then((one) => one?.settings ?? true, turnedDown)
   }
   private answered(who: string, kept: Kept, answer: AccountSettings | true): void {
     if (this.who !== who) return
