@@ -55,7 +55,8 @@
     --fold-room: calc(var(--touch-target) + var(--space-1));
   }
   #write.page {
-    padding-inline-start: max(var(--space-5), var(--fold-room) - max(0px, 50cqi - var(--measure) / 2));
+    --page-start: max(var(--space-5), var(--fold-room) - max(0px, 50cqi - var(--measure) / 2));
+    padding-inline-start: var(--page-start);
   }
   .cm-editor #write {
     --block-room: var(--space-5);

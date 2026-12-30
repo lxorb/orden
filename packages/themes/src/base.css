@@ -2501,11 +2501,11 @@ select:focus-visible,
 }
 @container reading (width > 0) {
   #write .reading-table {
-    max-width: calc(100% + max(0px, (100cqi - 100%) / 2 - var(--space-5)));
+    --page-sides: calc(var(--page-start, var(--space-5)) + var(--space-5));
+    max-width: calc(100% + max(0px, (100cqi - 100% - var(--page-sides)) / 2));
   }
   #write > .reading-table {
-    --column: calc(min(var(--measure), 100cqi) - 2 * var(--space-5));
-    --past: calc(var(--column) + max(0px, (100cqi - var(--column)) / 2 - var(--space-5)) - 100%);
+    --past: calc((100cqi + min(var(--measure), 100cqi)) / 2 - var(--page-sides) - 100%);
     position: relative;
     max-width: calc(100% + 2 * max(0px, (100cqi - 100%) / 2 - var(--space-5)));
     translate: min(0px, var(--past));
