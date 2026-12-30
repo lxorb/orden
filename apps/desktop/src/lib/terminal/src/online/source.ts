@@ -1,7 +1,7 @@
 import type { Term } from '@orden/online'
 import { IMAGE_PART, type ImageKind, inputChunks, MOST_INPUT, INPUT_RATE, type ServerFrame } from '@orden/online/wire'
 import { account, ApiError, BASE } from '../../../accounts/src/api'
-import { found, inTime, toBase64, isDesktop, isNative, readText, waited } from '../../../platform/src/api'
+import { found, inTime, toBase64, isDesktop, isNative, readText, sinceNow, waited } from '../../../platform/src/api'
 import type { Said, Source } from '../source'
 import { viewport } from '../../../ui-kit/src/api'
 import { changeText } from '../../../file-writes/src/api'
@@ -18,15 +18,15 @@ const LOOKS = { first: 100, most: 2_000 }
 const PASS_AT_MOST = 3_000
 const ASKS = { first: 250, most: 2_000 }
 type At = () => string
-async function termIdOf(at: At, until: number): Promise<string | null> {
+async function termIdOf(at: At, left: () => number): Promise<string | null> {
   const { runner } = await import('../../../sync-client/src/api')
   const idNow = async () => {
     const one = await runner.idAt(at())
     return 'id' in one ? one.id : null
   }
-  return await found(idNow, { waits: LOOKS, within: until - Date.now() })
+  return await found(idNow, { waits: LOOKS, within: left() })
 }
-async function answeredFor(id: string, at: At, until: number): Promise<Term> {
+async function answeredFor(id: string, at: At, left: () => number): Promise<Term> {
   const { runner } = await import('../../../sync-client/src/api')
   const named = sessionIn(await readText(at()))
   let unknown: unknown
@@ -40,15 +40,15 @@ async function answeredFor(id: string, at: At, until: number): Promise<Term> {
       return null
     }
   }
-  const term = await found(once, { waits: ASKS, within: until - Date.now() })
+  const term = await found(once, { waits: ASKS, within: left() })
   if (!term) throw unknown
   return term
 }
-async function socketName(at: At, until: number): Promise<{ name: string } | { refused: string }> {
-  const id = await termIdOf(at, until)
+async function socketName(at: At, left: () => number): Promise<{ name: string } | { refused: string }> {
+  const id = await termIdOf(at, left)
   if (id === null) return { refused: refusalWords('other') }
   try {
-    const term = await answeredFor(id, at, until)
+    const term = await answeredFor(id, at, left)
     await changeText(workspace, at(), (now) => wordsFor(now, term))
   } catch (error) {
     const why = refusedOf(error)
@@ -98,7 +98,9 @@ export class OnlineSource implements Source {
       said({ refused: refusalWords('other') })
       return
     }
-    const found = unsaved ? { name: unsaved } : await socketName(() => this.path() ?? path ?? '', Date.now() + WAIT)
+    const passed = sinceNow()
+    const at = () => this.path() ?? path ?? ''
+    const found = unsaved ? { name: unsaved } : await socketName(at, () => WAIT - passed())
     if ('refused' in found) {
       said({ refused: found.refused })
       return

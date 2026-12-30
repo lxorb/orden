@@ -1,4 +1,4 @@
-import { waited } from '../../platform/src/api'
+import { longAgo, sinceNow, waited } from '../../platform/src/api'
 import { Front } from './naming'
 import { hostReached } from './remote/hosts'
 import { remote } from './remote/hosts.svelte'
@@ -18,7 +18,7 @@ export class Foreground {
   front = new Front(false)
   marks = false
   private asking = false
-  private asked = 0
+  private asked = longAgo
   private unmatched: string | null = null
   constructor(private readonly of: Fronted) {}
   get wsl(): boolean {
@@ -63,7 +63,7 @@ export class Foreground {
   private askSoon(after = ASK_AFTER) {
     if (this.asking || this.wsl || this.reachedHere) return
     this.asking = true
-    void waited(Math.max(after, this.asked + ASK_EVERY - Date.now())).then(() => {
+    void waited(Math.max(after, ASK_EVERY - this.asked())).then(() => {
       this.asking = false
       return this.ask()
     })
@@ -71,7 +71,7 @@ export class Foreground {
   private async ask() {
     const { local } = this.of
     if (!local) return
-    this.asked = Date.now()
+    this.asked = sinceNow()
     const found = await local.program()
     if (local !== this.of.local || found === undefined) return
     this.front.looked(found)

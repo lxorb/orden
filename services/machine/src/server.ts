@@ -30,19 +30,19 @@ export function serve(ordend: Ordend, secret: string, options: Options = {}): Se
     const behind = current?.bufferedAmount ?? 0
     if (!paused && behind > BEHIND) ordend.pause((paused = true))
     else if (paused && behind < CAUGHT_UP) ordend.pause((paused = false))
-    if (current && pinged && Date.now() - heard > silentFor) current.terminate()
+    if (current && pinged && performance.now() - heard > silentFor) current.terminate()
   }, 50)
   watch.unref()
   sockets.on('connection', (socket) => {
     current?.close(4000, 'replaced')
     current = socket
-    heard = Date.now()
+    heard = performance.now()
     pinged = false
     ordend.attach((frame) => {
       if (socket.readyState === socket.OPEN) socket.send(linkFrame(frame))
     })
     socket.on('message', (data, binary) => {
-      if (current === socket) heard = Date.now()
+      if (current === socket) heard = performance.now()
       if (!binary || !(data instanceof Buffer)) return
       const frame = machineFrameOf(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
       if (frame?.t === 'ping') {

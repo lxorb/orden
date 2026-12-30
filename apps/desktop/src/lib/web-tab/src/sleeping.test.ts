@@ -9,7 +9,6 @@ const { bound, rest } = await import('./sleeping')
 type Page = import('./pages.svelte').Page
 type Held = import('./sleeping').Held
 function held(count: number): Held {
-  const now = Date.now()
   const pages = new Map<string, Page>()
   for (let one = 0; one < count; one++) {
     pages.set(`tab-${one}`, {
@@ -17,10 +16,10 @@ function held(count: number): Held {
       live: true,
       onScreen: false,
       frozen: false,
-      looked: now,
+      looked: () => 0,
       loading: false,
       playing: false,
-      heard: 0,
+      heard: () => Infinity,
       lent: false,
       edited: false,
       inPrivate: false,

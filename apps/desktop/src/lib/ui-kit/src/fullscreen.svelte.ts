@@ -36,7 +36,7 @@ class FullScreen {
   on = $state(false)
   idle = $state(false)
   private readonly fading = whenQuiet(() => (this.idle = true), IDLE)
-  private stirred = 0
+  private stirred = -Infinity
   private panes: Panes | null = null
   private filledBefore: string | null = null
   private unheard: (() => void) | null = null
@@ -73,7 +73,7 @@ class FullScreen {
   windowIs(on: boolean) {
     if (keepsChrome()) this.on = on
   }
-  stir(now: number = Date.now()) {
+  stir(now: number = performance.now()) {
     if (!this.hides || (!this.idle && now - this.stirred < STIR)) return
     this.stirred = now
     this.wake()

@@ -12,10 +12,12 @@ import {
   identifier,
   invoke,
   localDate,
+  longAgo,
   platform,
   quietly,
   retrying,
   samePath,
+  sinceNow,
   systemFacts,
   waited,
   whenQuiet,
@@ -106,10 +108,10 @@ class Session implements Fronted, Taker {
   resumable = $state<string | null>(null)
   offered = $state<string | null>(null)
   private readonly offerGoes = whenQuiet(() => (this.offered = null), OFFERED_FOR)
-  private lastNotice = -Infinity
+  private noticedLast = longAgo
   private started = 0
   private opened = false
-  private stirred = -Infinity
+  private stirred = longAgo
   spawning: Promise<unknown> = Promise.resolve()
   private drawn = false
   private measuredNow: () => void = () => undefined
@@ -418,7 +420,7 @@ class Session implements Fronted, Taker {
     return (await this.source?.usage?.()) ?? null
   }
   private broke() {
-    this.stirred = Date.now()
+    this.stirred = sinceNow()
     this.term.write('', () => {
       const off = this.status && tidied(this.left(), true, false)
       if (off) this.term.write(off)
@@ -426,7 +428,7 @@ class Session implements Fronted, Taker {
     })
   }
   private entered(data: string): boolean {
-    return data === '\r' && Date.now() - this.stirred >= STILL_TYPING
+    return data === '\r' && this.stirred() >= STILL_TYPING
   }
   retry() {
     if (this.ended && this.live) {
@@ -711,7 +713,7 @@ class Session implements Fronted, Taker {
     if (id !== this.pty) return
     if (this.online) this.arrival.heard()
     if ('out' in what || 'screen' in what) this.stirs()
-    if ('held' in what || 'refused' in what) this.stirred = Date.now()
+    if ('held' in what || 'refused' in what) this.stirred = sinceNow()
     if ('out' in what) {
       const bytes = what.out
       if (this.online && !this.live) this.landed()
@@ -870,7 +872,7 @@ class Session implements Fronted, Taker {
     this.term.write(`\r\n${dim(words)}`)
   }
   private typed(data: string, binary: boolean) {
-    if (data !== '\r' && !data.startsWith('\x1b')) this.stirred = Date.now()
+    if (data !== '\r' && !data.startsWith('\x1b')) this.stirred = sinceNow()
     if (this.online) {
       this.typedOnline(data, binary)
       return
@@ -926,9 +928,8 @@ class Session implements Fronted, Taker {
   }
   private noticed(notice: Notice | null): boolean {
     if (!notice) return false
-    const now = Date.now()
-    if (this.inFront || now - this.lastNotice < NOTICE_EVERY) return true
-    this.lastNotice = now
+    if (this.inFront || this.noticedLast() < NOTICE_EVERY) return true
+    this.noticedLast = sinceNow()
     const name = this.tab.running?.name ?? this.tab.shown
     notify(notice.title ?? name, notice.body, `terminal-${this.tab.id}`, { to: 'tab', tab: this.tab.id })
     return true

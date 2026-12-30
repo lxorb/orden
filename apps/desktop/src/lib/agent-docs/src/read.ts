@@ -95,7 +95,7 @@ export function whereIn(view: EditorView, longest = Infinity): Where {
 }
 function typingIn(open: NoteDoc | null): boolean {
   const last = open?.live?.readerAt ?? null
-  return last !== null && Date.now() - last < TYPING
+  return last !== null && performance.now() - last < TYPING
 }
 export async function readNote(desk: Desk, at: NoteAt, include?: unknown): Promise<NoteRead> {
   const asked = new Set(readIncludes(include))

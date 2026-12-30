@@ -44,7 +44,7 @@ export class Opener {
     private readonly callback: (url: string) => void,
     private readonly offer: (url: string) => void,
   ) {}
-  open(url: string, front: boolean, now = Date.now()): void {
+  open(url: string, front: boolean, now = performance.now()): void {
     const where = whereToOpen(url, this.build)
     if (where === 'none' || !this.pace.allows(url, now)) return
     if (where === 'system') void openExternal(url)

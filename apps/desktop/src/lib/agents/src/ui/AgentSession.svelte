@@ -37,10 +37,10 @@
     const about = last.tab === null ? null : titleOf(last.tab)
     return [word, about]
   })
-  const latest = $derived(activity.seen.doing[agent]?.at ?? 0)
+  const latest = $derived(activity.seen.doing[agent]?.at)
   const readSoon = whenQuiet(() => void activity.readLog().catch(quietly), LOG_EVERY, LOG_EVERY)
   $effect(() => {
-    if (latest !== 0) readSoon()
+    if (latest !== undefined) readSoon()
   })
   onMount(() => {
     void activity.readLog().catch(quietly)

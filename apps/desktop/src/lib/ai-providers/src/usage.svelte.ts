@@ -1,4 +1,4 @@
-import { invoke, quietly } from '../../platform/src/api'
+import { invoke, longAgo, type Passed, quietly, sinceNow } from '../../platform/src/api'
 import type { ProviderKind } from './kinds'
 import type { Provider } from './providers'
 import { list, record } from './read'
@@ -31,7 +31,7 @@ export function weeklyIn(kind: ProviderKind, said: unknown): Weekly | null {
 }
 class Usage {
   weeks = $state.raw<Record<string, Weekly | null>>({})
-  private asked = new Map<string, number>()
+  private asked = new Map<string, Passed>()
   of(id: string): Weekly | null {
     return this.weeks[ai.logins[id] ?? ''] ?? null
   }
@@ -39,8 +39,8 @@ class Usage {
     if (kind !== 'claude-code' && kind !== 'codex') return
     const login = await ai.login(id).catch(quietly)
     if (!login) return
-    if (!force && Date.now() - (this.asked.get(login) ?? -Infinity) < USAGE_EVERY) return
-    this.asked.set(login, Date.now())
+    if (!force && (this.asked.get(login) ?? longAgo)() < USAGE_EVERY) return
+    this.asked.set(login, sinceNow())
     const said = await invoke('ai_cli_usage', { tool: kind, home: nameIn(login) }).catch(quietly)
     if (said === undefined) return
     this.weeks = { ...this.weeks, [login]: weeklyIn(kind, said) }

@@ -1,6 +1,6 @@
 import { sought } from '@orden/markdown/words'
 import { message } from '../../../ui-kit/src/api'
-import { log, Kept, stringList, invoke } from '../../../platform/src/api'
+import { log, longAgo, Kept, sinceNow, stringList, invoke } from '../../../platform/src/api'
 import { isBuiltIn, theme, stamped } from '../../../theme/src/api'
 import { indexUrl, isNewer, readIndex, type StoreTheme, styleUrl } from './registry'
 import { review } from './validate'
@@ -38,7 +38,7 @@ class Store {
   error = $state<string | null>(null)
   refused = $state<{ id: string; notes: string[] }>({ id: '', notes: [] })
   working = $state<string | null>(null)
-  private fetchedAt = 0
+  private fetched = longAgo
   readonly shown = $derived(arrange(this.themes, this.query, this.order))
   readonly chosen = $derived(this.themes.find((one) => one.id === this.opened) ?? null)
   installed(id: string): boolean {
@@ -65,7 +65,7 @@ class Store {
     this.refused = { id: '', notes: [] }
   }
   async load() {
-    if (this.themes.length && Date.now() - this.fetchedAt < FRESH_FOR) return
+    if (this.themes.length && this.fetched() < FRESH_FOR) return
     this.loading = true
     this.error = null
     try {
@@ -73,7 +73,7 @@ class Store {
       if (!response.ok) throw new Error('could not reach the theme store')
       const body: unknown = await response.json()
       this.themes = readIndex(body).filter((one) => !isBuiltIn(one.id) && !isRetired(one.id))
-      this.fetchedAt = Date.now()
+      this.fetched = sinceNow()
     } catch (error) {
       this.error = message(error, 'could not reach the theme store')
     } finally {

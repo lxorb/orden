@@ -2,7 +2,7 @@ import type { Message, Who } from '@orden/chats'
 import { ulid } from '@orden/chats/ids'
 import { isWho } from '@orden/chats/wire'
 import { account } from '../../../accounts/src/api'
-import { isNumber, isRecord, isString } from '../../../platform/src/api'
+import { atMoment, isNumber, isRecord, isString } from '../../../platform/src/api'
 import { said } from '../../../ui-kit/src/api'
 import { dropReminder, listReminders, putReminder } from '../http'
 import { firstLine } from './body'
@@ -21,7 +21,6 @@ export interface Ringing {
   ring: (reminder: Reminder) => void
   leads: () => boolean
 }
-const LONGEST_WAIT = 2 ** 31 - 1
 function reminderOf(value: unknown): Reminder | null {
   if (!isRecord(value)) return null
   const { id, chat, message, author, seq, line, at, sentAt } = value
@@ -45,7 +44,7 @@ export class Reminders {
   private rung = $state.raw<Readonly<Record<string, number>>>({})
   private last: Promise<Change | null> = Promise.resolve(null)
   private session = new AbortController()
-  private timer: ReturnType<typeof setTimeout> | undefined
+  private rest = (): void => undefined
   private ringing: Ringing | null = null
   readonly list: Reminder[] = $derived(
     this.asking
@@ -112,7 +111,7 @@ export class Reminders {
     return this.ask(gone, async () => ((await dropReminder(id)) ? gone : null), 'The reminder could not be cancelled')
   }
   forget(): void {
-    clearTimeout(this.timer)
+    this.rest()
     this.session.abort()
     this.session = new AbortController()
     this.last = Promise.resolve(null)
@@ -121,10 +120,9 @@ export class Reminders {
     this.rung = {}
   }
   private arm(): void {
-    clearTimeout(this.timer)
+    this.rest()
     const next = this.waiting[0]
-    if (!next || !this.ringing) return
-    this.timer = setTimeout(() => this.due(), Math.min(LONGEST_WAIT, Math.max(0, next.at - Date.now())))
+    if (next && this.ringing) this.rest = atMoment(next.at, () => this.due())
   }
   private due(): void {
     const at = Date.now()

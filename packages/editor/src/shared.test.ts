@@ -427,7 +427,7 @@ describe('where the reader typed lately', () => {
     const note = new SharedDoc('one')
     const pane = new Pane(note)
     pane.type(3, '!')
-    expect(note.touchedWithin(2000, Date.now() + 5000)).toEqual([])
+    expect(note.touchedWithin(2000, performance.now() + 5000)).toEqual([])
   })
   test('counts nothing somebody else wrote', () => {
     const note = new SharedDoc('one')

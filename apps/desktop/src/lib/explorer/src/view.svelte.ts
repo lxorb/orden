@@ -1,5 +1,5 @@
 import { message } from '../../ui-kit/src/api'
-import { nameOf, samePath, waited, whenQuiet, quietly } from '../../platform/src/api'
+import { nameOf, samePath, sinceNow, waited, whenQuiet, quietly } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Entry, type Listing, listFolder, watchFolder } from './commands'
@@ -186,10 +186,10 @@ export class ExplorerView {
     }))
   }
   async #readAgain(): Promise<number> {
-    const began = Date.now()
+    const passed = sinceNow()
     const folder = this.folder
     if (folder && !this.#going) await this.#read(folder, (listing) => this.#take(listing))
-    return Math.min(Date.now() - began, MOST_REST)
+    return Math.min(passed(), MOST_REST)
   }
   async #show(folder: string, next: Next, wanted: Wanted | null = null) {
     this.#going = true

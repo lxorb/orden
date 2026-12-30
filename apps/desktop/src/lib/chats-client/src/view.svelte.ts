@@ -2,7 +2,7 @@ import type { Event, Kept, Message, Who } from '@orden/chats'
 import type { Refusal } from '@orden/chats/wire'
 import { unawaited } from '@orden/contracts'
 import { TYPING_EVERY, TYPING_SHOWN } from '@orden/chats/limits'
-import { retrying } from '../../platform/src/api'
+import { longAgo, type Passed, retrying, sinceNow, whenQuiet } from '../../platform/src/api'
 import type { ChatEntry, ChatMember, Presence, Scheduled, Shown } from './shapes'
 import { scheduledAfter, type Step, stepOf } from './scheduled'
 import { type ChatCache, isMain } from './cache'
@@ -218,9 +218,12 @@ export class View extends Listing {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who is told; nothing renders from it
   private readonly replying = new Set<Replies>()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- `presence` is what renders
-  private readonly typists = new Map<string, { who: Who; parent?: string; until: number }>()
-  private typingTimer: ReturnType<typeof setTimeout> | undefined
-  private typedAt = 0
+  private readonly typists = new Map<string, { who: Who; parent?: string; typed: Passed }>()
+  private readonly typingOver = whenQuiet(
+    () => this.drawPresence(),
+    () => TYPING_SHOWN - Math.max(...[...this.typists.values()].map((one) => one.typed())),
+  )
+  private typedLast = longAgo
   private relists = 0
   private stopListening: (() => void) | null = null
   constructor(chat: string, host: Host) {
@@ -331,9 +334,8 @@ export class View extends Listing {
     unawaited(this.host.engine.readTo(this.chat, place, true).catch(() => undefined))
   }
   typed(parent?: string): void {
-    const now = Date.now()
-    if (now - this.typedAt < TYPING_EVERY) return
-    if (this.socket?.typing(parent)) this.typedAt = now
+    if (this.typedLast() < TYPING_EVERY) return
+    if (this.socket?.typing(parent)) this.typedLast = sinceNow()
   }
   close(): void {
     if (this.closed || !this.host.release(this.chat)) return
@@ -344,7 +346,7 @@ export class View extends Listing {
     this.stopListening?.()
     this.scheduledOwed.rest()
     this.membersOwed.rest()
-    clearTimeout(this.typingTimer)
+    this.typingOver.cancel()
   }
   private async connect(): Promise<void> {
     const engine = this.host.engine
@@ -376,7 +378,7 @@ export class View extends Listing {
     this.typists.set(typistOf(who, parent), {
       who,
       ...(parent ? { parent } : {}),
-      until: Date.now() + TYPING_SHOWN,
+      typed: sinceNow(),
     })
     this.drawPresence()
   }
@@ -385,14 +387,10 @@ export class View extends Listing {
     if (done.length) this.drawPresence()
   }
   private drawPresence(): void {
-    const now = Date.now()
-    for (const [key, one] of this.typists) if (one.until <= now) this.typists.delete(key)
+    for (const [key, one] of this.typists) if (one.typed() >= TYPING_SHOWN) this.typists.delete(key)
     const typing = [...this.typists.values()].map(({ who, parent }) => (parent ? { who, parent } : { who }))
     this.presence = { here: this.presence.here, typing }
-    clearTimeout(this.typingTimer)
-    const next = [...this.typists.values()].reduce((low, one) => Math.min(low, one.until), Infinity)
-    if (Number.isFinite(next)) {
-      this.typingTimer = setTimeout(() => this.drawPresence(), Math.max(0, next - now))
-    }
+    if (typing.length) this.typingOver()
+    else this.typingOver.cancel()
   }
 }
