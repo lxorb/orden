@@ -5,7 +5,7 @@ shopt -s inherit_errexit
 repo=repos/${GITHUB_REPOSITORY:-lxorb/orden}
 runs=$repo/actions
 until=${2:-$(gh api "$runs/runs/$GITHUB_RUN_ID" --jq .created_at)}
-since=${1:-$(gh api "$runs/workflows/failed-runs.yml/runs?event=schedule&created=<$until&per_page=1" --jq ".workflow_runs[0].created_at // \"$until\"")}
+since=${1:-$(gh api "$runs/workflows/failed-runs.yml/runs?event=schedule&created=<$until&per_page=100" --jq "[.workflow_runs[] | select(.conclusion == \"success\" or .conclusion == \"failure\")][0].created_at // \"$until\"")}
 started=$(date -u -d "$since - 3 days" +%Y-%m-%dT%H:%M:%SZ)
 unsaid='its log gives no reason'
 unnumbered() { sed 's/[0-9][0-9.,]*/N/g'; }
