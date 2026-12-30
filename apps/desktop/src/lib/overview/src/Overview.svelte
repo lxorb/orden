@@ -5,7 +5,7 @@
   import { stillness, keep, storedText } from '../../platform/src/api'
   import { Motion } from '../../camera/src/api'
   import { trap } from '../../ui-controls/src/api'
-  import { tabOverview, workspace } from '../../workspace/src/api'
+  import { paletteWords, tabOverview, workspace } from '../../workspace/src/api'
   import { mayCarry, movingOf, moveToSpace, spacesFor } from '../../workspace/src/late'
   import { TabMark } from '../../marks/src/api'
   import { webPages } from '@orden/contracts'
@@ -1011,8 +1011,14 @@
       void (undo ? workspace.undoFileAction() : workspace.redoFileAction())
       return
     }
+    if (chorded(event)) return
+    if (event.key.length === 1 && event.key !== ' ') {
+      event.preventDefault()
+      paletteWords.words = (paletteWords.words ?? '') + event.key
+      return
+    }
     const way = wayOf(event.key)
-    if (!way || chorded(event)) return
+    if (!way) return
     const from = windows.findIndex((one) => one.tab.id === at)
     const boxes = windows.map((one) => one.slot)
     const next = windows[walk(boxes, Math.max(from, 0), way)]

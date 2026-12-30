@@ -1,5 +1,7 @@
 <script lang="ts">
+  import Slash from 'lucide/dist/esm/icons/slash.mjs'
   import { keepFocus } from '../../ui-kit/src/api'
+  import { Glyph } from '../../ui-controls/src/api'
   import { fly } from '../../platform/src/api'
   import MentionMark from './MentionMark.svelte'
   import { rise } from './motion'
@@ -29,10 +31,12 @@
       onpointermove={() => onlight(index)}
       onclick={() => onpick(index)}
     >
-      {#if row.mark}<MentionMark kind={row.mark} />{/if}
+      {#if row.mark === 'command'}<Glyph node={Slash} />{:else if row.mark}<MentionMark kind={row.mark} />{/if}
       <span class="label orden-one-line" dir="auto">{row.label}</span>
       {#if row.hint}<span class="hint orden-one-line">{row.hint}</span>{/if}
     </button>
+  {:else}
+    <p class="orden-quiet">Nothing matches</p>
   {/each}
 </div>
 
@@ -49,6 +53,7 @@
     padding: var(--space-1);
   }
   .row {
+    --mark: 12px;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -60,6 +65,10 @@
     color: var(--text);
     font-size: var(--text-sm);
     text-align: start;
+  }
+  p {
+    margin: 0;
+    padding: var(--space-1) var(--space-2);
   }
   .row.lit {
     --veil: var(--surface-hover);

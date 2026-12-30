@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { BackButton, BackLayer, Cross, layer, scrollbar, viewport } from '../../ui-kit/src/api'
+  import { BackButton, BackLayer, Cross, layer, scrollbar, Unloaded, viewport } from '../../ui-kit/src/api'
   import { Facts, SearchField, Select, trap } from '../../ui-controls/src/api'
   import { type Scheme, theme } from '../../theme/src/api'
   import {
@@ -141,8 +141,10 @@
               </button>
             {/each}
           </div>
+        {:else if store.themes.length}
+          <p class="note orden-quiet">Nothing matches.</p>
         {:else}
-          <p class="note orden-quiet">{store.error ?? 'Nothing matches.'}</p>
+          <Unloaded onretry={() => void store.load()} />
         {/if}
       </div>
     </div>

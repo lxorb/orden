@@ -43,7 +43,7 @@ async function choose(name: string) {
   await settle()
 }
 test('a file read after another was chosen does not stand in for the one chosen last', async () => {
-  shown = mount(SettingsImport, { target: document.body })
+  shown = mount(SettingsImport, { target: document.body, props: { onopen: () => undefined } })
   flushSync()
   await choose('old.csv')
   await choose('new.csv')
@@ -57,7 +57,7 @@ test('a file read after another was chosen does not stand in for the one chosen 
   expect(document.body.textContent).not.toContain('Old')
 })
 test('a read that fails after another file was chosen says nothing over it, and leaves it pressable', async () => {
-  shown = mount(SettingsImport, { target: document.body })
+  shown = mount(SettingsImport, { target: document.body, props: { onopen: () => undefined } })
   flushSync()
   await choose('old.csv')
   document.querySelector<HTMLButtonElement>('button.source')?.click()
@@ -76,7 +76,7 @@ test('a read that fails after another file was chosen says nothing over it, and 
 test('while the items are written nothing else can be pressed, and a refusal is said', async () => {
   let refuse: ((error: Error) => void) | undefined
   vi.spyOn(pass, 'importItems').mockReturnValue(new Promise((_, reject) => (refuse = reject)))
-  shown = mount(SettingsImport, { target: document.body })
+  shown = mount(SettingsImport, { target: document.body, props: { onopen: () => undefined } })
   flushSync()
   await choose('new.csv')
   asked[0]?.answer([{ name: 'New', items: [{}] }])

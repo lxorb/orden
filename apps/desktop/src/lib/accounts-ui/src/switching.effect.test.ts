@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 import type { SignIn } from '../../accounts/src/api'
 
-const server = vi.hoisted(() => ({ held: [] as { token: string; go: () => void }[] }))
+const server = vi.hoisted(() => ({ held: [] as { token: string; go: () => void }[], away: false }))
 vi.mock('../../accounts/src/api', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/api')>()
   const later = <T>(token: string, value: T) =>
@@ -17,9 +17,11 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
       ),
     },
     request: (_path: string, options: { token: SignIn }) =>
-      original.through((token) => later(token, { email: `${token}@example.org`, second: `${token}-too@example.org` }))(
-        options.token,
-      ),
+      original.through((token) =>
+        server.away
+          ? Promise.reject(new TypeError('offline'))
+          : later(token, { email: `${token}@example.org`, second: `${token}-too@example.org` }),
+      )(options.token),
   }
 })
 const { account } = await import('../../accounts/src/api')
@@ -53,6 +55,18 @@ function draw(shown: Record<string, unknown>) {
   flushSync()
 }
 const addresses = () => draw(mount(Addresses, { target, intro: false }))
+test('a second address that could not be asked for says so, and Retry asks again', async () => {
+  server.away = true
+  addresses()
+  await settle()
+  expect(target.textContent).toContain('Could not load')
+  server.away = false
+  target.querySelector<HTMLButtonElement>('button[aria-label="Retry second email"]')?.click()
+  flushSync()
+  await answer('ada')
+  expect(target.textContent).toContain('ada-too@example.org')
+  expect(target.textContent).not.toContain('Could not load')
+})
 describe('another account signing in while Settings is open', () => {
   test('sees its own sessions, never the last account’s arriving late', async () => {
     draw(mount(Security, { target, intro: false, props: { tried: () => Promise.resolve() } }))

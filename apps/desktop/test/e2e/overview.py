@@ -200,8 +200,7 @@ def lies_over_the_app(page: Page) -> None:
     DRIVE.check(
         "LEAK" not in page.evaluate(f"() => {WS}.active.note.text"), "words typed over the overview went into the note behind it"
     )
-    page.keyboard.press("Control+k")
-    page.locator(".palette input").click()
+    DRIVE.wait_for(page, "document.querySelector('.palette input')?.value === 'LEAK'", "the words typed to be looked for")
     page.keyboard.press("Escape")
     page.locator(".palette").wait_for(state="detached")
     page.keyboard.press("Escape")

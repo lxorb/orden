@@ -130,6 +130,7 @@
     })
   })
   const commandRows = $derived(slash !== null && hushed !== chat.text ? matching(commands, slash) : [])
+  const unmatched = $derived(slash !== null && hushed !== chat.text && commands.length > 0 && !commandRows.length)
   const rows = $derived.by((): Row[] => {
     if (commandRows.length) {
       const kind = chat.provider?.kind
@@ -137,7 +138,8 @@
         const why = kind ? one.available(kind) : true
         return {
           key: one.name,
-          label: `/${one.name}`,
+          label: one.name,
+          mark: 'command',
           hint: one.description ?? [one.args, ...one.synonyms.map((word) => `/${word}`)].filter(Boolean).join('  '),
           ...(why === true ? {} : { dim: why }),
         }
@@ -250,8 +252,8 @@
     if (rows.length) {
       if (key === 'ArrowDown' || key === 'ArrowUp') return () => lit.step(key)
       if (key === 'Tab' || (key === 'Enter' && !event.shiftKey)) return () => pick(lit.at, key === 'Tab')
-      if (key === 'Escape') return () => (hushed = chat.text)
     }
+    if (key === 'Escape' && (rows.length || unmatched)) return () => (hushed = chat.text)
     const bound = KEYS.find(([id]) => shortcuts.pressed(id, event))
     if (bound) return bound[1]
     if (shortcuts.pressed('ai.stop', event)) {
@@ -459,7 +461,7 @@
     {/if}
   {/if}
   <div class="box-wrap">
-    {#if rows.length}
+    {#if rows.length || unmatched}
       <Suggest
         {rows}
         active={lit.at}
