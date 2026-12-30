@@ -15,6 +15,7 @@ import {
   isRecord,
   saidElsewhere,
   writeArrivedOver,
+  unturned,
 } from '../../platform/src/api'
 import { asides, leftRecord } from '../../sync-left/src/api'
 import type { HoldCheck } from '@orden/sync-core'
@@ -1337,7 +1338,7 @@ class Runner {
     const { signIn } = account
     const accountId = holder()
     const listed = account.spaces.find((one) => one.id === spaceId)
-    const name = workspace().spaces.find((one) => samePath(one.root, root))?.name ?? nameOf(root)
+    const name = unturned(workspace().spaces.find((one) => samePath(one.root, root))?.name ?? nameOf(root))
     if (!signIn || !accountId || !listed || !manages(listed) || !name || listed.name === name) return
     await send(signIn, accountId, 'name', spaceId, name)
     await account.loadSpaces().catch(() => undefined)

@@ -1,5 +1,5 @@
 import { portOf } from '@orden/contracts'
-import { InOrder, quietly, unturned } from '../../platform/src/api'
+import { InOrder, quietly } from '../../platform/src/api'
 import { api, type SignIn } from './client'
 import type { RemoteSpace } from './routes'
 
@@ -54,7 +54,7 @@ export abstract class SpaceList {
     const newest = this.listings.ask()
     const { spaces, deleted, locked = [] } = await api.listSpaces(signIn)
     if (!newest()) return
-    this.spaces = spaces.map((one) => (one.role === 'owner' ? one : { ...one, name: unturned(one.name) }))
+    this.spaces = spaces
     this.deletedSpaces = deleted
     this.lockedSpaces = locked
     this.listedFor = signIn

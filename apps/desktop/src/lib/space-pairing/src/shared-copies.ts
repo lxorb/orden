@@ -9,6 +9,7 @@ import {
   samePath,
   stored,
   stringList,
+  unturned,
   within,
   quietly,
 } from '../../platform/src/api'
@@ -18,6 +19,7 @@ import { type Entry, workspace } from '../../workspace/src/api'
 
 const MENDED = 'orden:shared-copies-mended'
 const MOST = 200
+export const spacesHere = () => workspace.spaces.map((one) => ({ ...one, name: unturned(one.name) }))
 interface Pair {
   readonly root: string
   readonly spaceId: string
@@ -113,7 +115,7 @@ export async function mendSharedCopies(
   const pairs = pairing
     .pairs()
     .filter((one) => before.some((was) => was.spaceId === one.spaceId && samePath(was.root, one.root)))
-  const named = (root: string) => workspace.spaces.find((one) => samePath(one.root, root))?.name
+  const named = (root: string) => spacesHere().find((one) => samePath(one.root, root))?.name
   for (const original of pairs) {
     const theirs = account.space(original.spaceId)
     if (!theirs || theirs.role === 'owner' || named(original.root) === undefined) continue

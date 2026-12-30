@@ -25,7 +25,7 @@ export async function meeting(token: By, local: readonly Here[], remote: readonl
   return met
 }
 async function standingOf(token: By, { name, root }: Here, remote: readonly There[]): Promise<Standing> {
-  const namesake = remote.find((one) => one.role === 'owner' && unturned(one.name) === unturned(name))
+  const namesake = remote.find((one) => one.role === 'owner' && one.name === unturned(name))
   if (!namesake) return 'same'
   const held = await notesOf(token, namesake.id)
   if (!held.size) return 'same'

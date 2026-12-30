@@ -329,6 +329,14 @@ describe('a space whose making was not answered', () => {
     expect(pairs).toEqual([{ root: '/Plans', spaceId: world.asked[1], shared: false }])
   })
 })
+test('a folder whose name holds a character that turns text is the space of its cleaned name, not a second one', async () => {
+  world.spaces = [{ id: '1', name: 'C++\u200E plans', root: '/C++\u200E plans' }]
+  signedIn('a', ['C++ plans'])
+  const { pairs, pairing: held } = pairing()
+  await pairSpaces('token-a', held)
+  expect(pairs).toEqual([{ root: '/C++\u200E plans', spaceId: 'a-C++ plans', shared: false }])
+  expect([world.made, world.adopted, world.ended]).toEqual([[], [], []])
+})
 test('the default space of a new device takes the name and the notes of the account’s own, and is never deleted', async () => {
   world.spaces = [{ id: '1', name: 'Notes', root: '/Notes' }]
   world.seed = '/Notes'
