@@ -604,6 +604,11 @@ class Driven(App):
     def launched(self) -> None:
         if self.until(LAUNCHED, 90) is not True:
             raise SystemExit("the app never finished its launch")
+    def brought_in(self, seconds: float = 120) -> None:
+        assert self.config is not None
+        said = self.config / "extensions" / ".preinstalled"
+        if not waited(said.exists, seconds):
+            raise SystemExit(f"the first start is not over after {seconds:g} s: the app has not written {said}, so the ad blocker it brings in is not in place")
     def reload(self) -> None:
         self.eval("window.__leaving = true; requestAnimationFrame(() => location.reload()); return true", 5)
         self.launched()
