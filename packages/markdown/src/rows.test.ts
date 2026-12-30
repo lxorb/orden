@@ -18,8 +18,18 @@ test.each([
   ['- [ ] open\n- [x] done\n- \n- end', ['open', 'done', '•0 ', '•0 end']],
   ['> a\n>\n> - b\n\nafter', ['a', '', '•0 b', '', 'after']],
   ['**a\nb** c\n d', ['a', 'b c', ' d']],
+  ['- - a\n  1. b\n- c', ['•0 •1 a', '  1. b', '•0 c']],
+  ['a\n\n    b\n      c\n\nd', ['a', '', '    b', '      c', '', 'd']],
+  ['<div>\na\n</div>\n\nb', ['&lt;div&gt;', 'a', '&lt;/div&gt;', '', 'b']],
 ])('a text on a plane has a row for every line of its source: %j', (source, wanted) => {
   expect(rows(source).map((row) => row.replace(/^\n/, ''))).toEqual(wanted)
+})
+test('a list mark stands in the heading or the quote it leads, and a callout keeps its own rows', () => {
+  const drawn = (source: string) => renderMarkdown(source, { rows: true }).replace(/ id="[^"]*"/g, '')
+  const mark = '<span class="orden-bullet" data-depth="0"></span> '
+  expect(drawn('- # a\n\nb')).toBe(`<h1>${mark}a</h1>\n<br><p>b</p>\n`)
+  expect(drawn('- > a')).toBe(`<blockquote>\n<p class="orden-li">${mark}a</p>\n</blockquote>\n`)
+  expect(drawn('> [!note]\n> a')).toContain('class="callout')
 })
 test('the cost of its rows grows with its length', () => {
   readsLongLines((text) => renderMarkdown(text, { rows: true }))

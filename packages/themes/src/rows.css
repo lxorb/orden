@@ -1,4 +1,12 @@
-p.orden-li {
+p.orden-code {
+  padding: 0 var(--space-4);
+  background: var(--code-block-bg-color);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  line-height: 1.62;
+}
+p.orden-li,
+:is(h1, h2, h3, h4, h5, h6):has(> :is(.orden-bullet, .orden-ordered-mark)) {
   padding-inline-start: 1.5em;
   text-indent: -1.5em;
 }
