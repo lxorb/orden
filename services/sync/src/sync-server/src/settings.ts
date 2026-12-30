@@ -6,7 +6,7 @@ import { record } from './failed'
 import type { App, Env } from './types'
 import { KEEP_DAYS } from './versions'
 import { hoursIn } from '@orden/chats/notify'
-import { keysIn, kindsIn } from '@orden/contracts'
+import { keysIn } from '@orden/contracts'
 import { lookIn } from '@orden/sync-core'
 import { askHub } from './hub/reach'
 
@@ -21,6 +21,13 @@ const orNull =
   (value) =>
     value === null ? null : take(value)
 const keyMap: Take = (value) => (isObject(value) ? keysIn(value) : undefined)
+const MOST_KINDS = 32
+const KIND = /^[a-z][a-z-]{0,23}$/
+function kindsIn(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const words = value.filter((one): one is string => typeof one === 'string' && KIND.test(one))
+  return [...new Set(words)].slice(0, MOST_KINDS)
+}
 const KEY_SETS = ['default', 'notion', 'obsidian', 'vscode']
 const KNOWN: Record<string, Take> = {
   mobileSeen: switched,
