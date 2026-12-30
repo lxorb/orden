@@ -63,18 +63,18 @@ async function staged(): Promise<Stage> {
   )
   await until(() => CanvasStore.drawing(canvas.note, workspace.tabs))
   const look = scheme()
-  const here = (tab: Tab, version: number, team: readonly (typeof TEAM)[number][]) => {
+  const here = (tab: Tab, team: readonly (typeof TEAM)[number][]) => {
     const people = team.map((one) => ({
       key: `demo-${TEAM.indexOf(one)}`,
       name: one.name,
       face: null,
       fill: one[look],
     }))
-    rooms.heard(tab.note.key, version, { people, mine: 0 })
+    rooms.heard(tab.note.key, people)
   }
-  here(canvas, 3, TEAM)
-  here(plan, 2, TEAM.slice(0, 2))
-  if (page) here(page, 1, TEAM.slice(2))
+  here(canvas, TEAM)
+  here(plan, TEAM.slice(0, 2))
+  if (page) here(page, TEAM.slice(2))
   return { canvas, page }
 }
 export async function play(): Promise<void> {

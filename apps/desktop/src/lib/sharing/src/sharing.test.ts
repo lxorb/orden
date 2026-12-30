@@ -299,8 +299,7 @@ beforeEach(() => {
   world.closed = []
   world.showing = []
   world.listing = null
-  rooms.present = {}
-  rooms.seen = {}
+  rooms.people = {}
   sharedWithYou.stop()
   sharedWithYou.items = []
   sharedWithYou.trees = {}

@@ -13,7 +13,7 @@ import type {
   Carrying,
   LentPlane,
   LentWords,
-  Seen,
+  Someone,
   Worn,
 } from '../../collab-rooms/src/api'
 import { ownAccent, whoHere } from './who'
@@ -50,12 +50,10 @@ const roomsCode = door(() => import('../../collab-rooms/src/api'))
 type Engine = Awaited<ReturnType<typeof roomsCode>>
 const NOBODY = { announce: () => undefined }
 class Rooms {
-  present = $state.raw<Record<string, number>>({})
-  seen = $state.raw<Record<string, Seen>>({})
+  people = $state.raw<Record<string, Someone[]>>({})
   surfaces = $state.raw<ReadonlyMap<string, PlaneSurface>>(new Map())
-  heard(key: string, count: number, seen?: Seen) {
-    this.present = count ? { ...this.present, [key]: count } : without(this.present, key)
-    this.seen = count && seen ? { ...this.seen, [key]: seen } : without(this.seen, key)
+  heard(key: string, people: Someone[]) {
+    this.people = people.length ? { ...this.people, [key]: people } : without(this.people, key)
   }
   private engine: Engine | null = null
   private readonly places = new Map<string, Place>()
@@ -157,7 +155,7 @@ class Rooms {
     this.places.delete(key)
     if (place.note) place.note.reads = false
     place.joined?.room.leave()
-    this.heard(key, 0)
+    this.heard(key, [])
   }
   mirrored(key: string, live: unknown, room: Standing) {
     this.letGo(key)
@@ -260,7 +258,7 @@ class Rooms {
       noteId,
       signIn,
       scheme: theme.current,
-      onPeers: (count: number, seen?: Seen) => this.heard(key, count, seen),
+      onPeers: (people: Someone[]) => this.heard(key, people),
       reads,
       gone: (otherRole: boolean) => {
         log('info', `live: ${noteId} left its room to start again${otherRole ? ' in another role' : ''}`)
