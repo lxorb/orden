@@ -16,7 +16,7 @@ Frame = tuple[int, int, int, int]
 NORMAL = (1180, 760)
 DO = "const i = window.__TAURI_INTERNALS__;"
 BAR = 19
-DOCK_SETTLES = 8
+DOCK_WITH_ROOM = 32
 SPOTS = f"""
 const first = (wanted) => {{
   for (let x = 90; x < innerWidth - 20; x += 4) {{
@@ -52,6 +52,7 @@ def wear(size: tuple[int, int]) -> None:
     time.sleep(4)
 def dock(side: str) -> None:
     subprocess.run(["defaults", "write", "com.apple.dock", "orientation", side], check=True)
+    subprocess.run(["defaults", "write", "com.apple.dock", "tilesize", "-int", str(DOCK_WITH_ROOM)], check=True)
     subprocess.run(["killall", "Dock"], check=False)
     time.sleep(6)
 def work() -> Frame:
@@ -160,9 +161,10 @@ def driven(drive: Drive) -> None:
     print(f"display modes {found}", flush=True)
     large = next((one for one in [(1920, 1080), (1680, 1050), (1600, 900)] if one in found), found[-1])
     small = next((one for one in [(1280, 800), (1280, 720), (1280, 960), (1024, 768)] if one in found), found[0])
+    dock("bottom")
     wear(large)
-    area = work()
-    drive.same("first", drive.start("first"), area)
+    first, area = drive.start("first"), work()
+    drive.same("first", first, area)
     drive.asked("new_window")
     time.sleep(4)
     print(f"  with a second window {windows(drive.process.pid)}", flush=True)
@@ -206,8 +208,7 @@ def driven(drive: Drive) -> None:
     cornered = drive.zoomed()
     drive.quit()
     wear(small)
-    smaller = work()
-    fitted = drive.start("a smaller screen")
+    fitted, smaller = drive.start("a smaller screen"), work()
     print(f"  {cornered} is now {fitted}", flush=True)
     if not within(fitted, smaller):
         drive.wrong(f"{fitted} is over the edge of {smaller}")
@@ -218,10 +219,7 @@ def driven(drive: Drive) -> None:
     drive.case = "the screen changes under an open window"
     for size in [small, large]:
         wear(size)
-        frame, area = drive.settled(), work()
-        print(f"  on {size}: {frame}, wanted {area}", flush=True)
-        if frame[:3] != area[:3] or abs(frame[3] - area[3]) > DOCK_SETTLES:
-            drive.wrong(f"on {size} the window is {frame} and does not fill {area}")
+        drive.same(f"on {size}", drive.settled(), work())
     drive.case = "pulled by the tab bar"
     keyed(drive.process.pid, drive.app)
     drive.zoomed()
@@ -233,8 +231,7 @@ def driven(drive: Drive) -> None:
     for side in ["left", "right"]:
         dock(side)
         (drive.config / "window.json").unlink(missing_ok=True)
-        beside = work()
-        drive.same("first", drive.start(f"first with the Dock {side}"), beside)
+        drive.same("first", drive.start(f"first with the Dock {side}"), work())
         drive.quit()
     dock("bottom")
 def walk(app: Driven, args: argparse.Namespace) -> None:
