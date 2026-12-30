@@ -19,8 +19,21 @@ interface Ways<T> {
   settling?: number | undefined
   form?: Form<T>
 }
+class Cell<T> {
+  value = $state.raw<T>() as T
+  constructor(value: T) {
+    this.value = value
+  }
+}
+function apart<T>(make: () => T): T {
+  let made: { of: T } | undefined
+  $effect.root(() => {
+    made = { of: make() }
+  })()
+  return made ? made.of : make()
+}
 export class Kept<T> {
-  private held = $state.raw<T>(undefined as T)
+  private readonly cell: Cell<T>
   private text: string | null
   private unwritten: ((value: T) => T)[] = []
   private readonly changed: () => void
@@ -34,9 +47,15 @@ export class Kept<T> {
     this.heard = heard
     this.form = form
     this.text = storedText(key)
-    this.held = read(form.read(this.text))
+    this.cell = apart(() => new Cell(read(form.read(this.text))))
     this.changed = settling ? afterQuiet(() => this.write(), settling) : () => this.write()
     heardElsewhere([key], () => this.reread())
+  }
+  private get held(): T {
+    return this.cell.value
+  }
+  private set held(value: T) {
+    this.cell.value = value
   }
   get value(): T {
     return this.held
