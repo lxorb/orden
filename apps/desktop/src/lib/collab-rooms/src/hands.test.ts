@@ -35,23 +35,22 @@ describe('whose hand is on the plane', () => {
   test('is nobody when nobody has said anything, and never the device asking', () => {
     const { one } = pair()
     one.hands.moved({ x: 5, y: 6 }, null)
-    expect(one.seen()).toEqual({ present: 0, hands: [], seen: { people: [], mine: 0 } })
+    expect(one.seen()).toEqual({ hands: [], people: [] })
   })
   test('is somebody there before they have moved a pointer, and after it has left', () => {
-    const { one, two } = pair()
+    const [one, two] = [someone({ ...mac, person: 'Ada' }), someone()]
     tell(one, two)
-    expect(two.seen()).toMatchObject({ present: 1, hands: [] })
+    expect(two.seen()).toMatchObject({ hands: [], people: [{ name: 'Ada' }] })
     one.hands.moved(null, null)
     tell(one, two)
-    expect(two.seen()).toMatchObject({ present: 1, hands: [] })
+    expect(two.seen()).toMatchObject({ hands: [], people: [{ name: 'Ada' }] })
   })
   test('carries a name, a pointer and the shade the scheme needs', () => {
     const one = someone({ name: 'Android', accent: 'teal' })
     const two = someone()
     one.hands.moved({ x: 12.34, y: -8.7 }, null)
     tell(one, two)
-    const { present, hands } = two.seen()
-    expect(present).toBe(1)
+    const { hands } = two.seen()
     expect(hands).toEqual([{ id: one.id, name: 'Android', at: { x: 12.3, y: -8.7 }, colour: '#33c7ba', stroke: null }])
     expect(two.hands.seen('light').hands[0]?.colour).not.toBe('#33c7ba')
   })

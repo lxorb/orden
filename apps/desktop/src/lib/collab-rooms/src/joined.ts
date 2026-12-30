@@ -1,11 +1,11 @@
 import type { Awareness } from 'y-protocols/awareness'
 import { OwnCursor, TheirCursors } from './cursor'
 import type { Opening, RoomDoor, Worn } from './door'
-import type { Seen } from './peers'
+import type { Someone } from './peers'
 
 export interface Entering extends Omit<Opening, 'present'> {
   scheme: 'dark' | 'light'
-  onPeers: (present: number, seen?: Seen) => void
+  onPeers: (people: Someone[]) => void
 }
 export abstract class JoinedRoom {
   protected readonly door: RoomDoor
@@ -32,7 +32,7 @@ export abstract class JoinedRoom {
     this.left = true
     this.door.leave()
     this.nobody()
-    this.entering.onPeers(0)
+    this.entering.onPeers([])
   }
   rename(person: string | undefined, worn?: Worn) {
     this.door.rename(person, worn)

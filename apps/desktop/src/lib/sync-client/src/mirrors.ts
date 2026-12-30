@@ -244,14 +244,14 @@ export class Mirror {
   private showPresent() {
     if (this.left) return
     if (this.surface) {
-      const { present, hands, seen } = this.hands.seen(this.scheme)
+      const { hands, people } = this.hands.seen(this.scheme)
       if (this.joined) this.surface.handsAre(hands)
-      rooms.heard(this.key, present, seen)
+      rooms.heard(this.key, people)
       return
     }
-    const { present, carets, seen } = peersIn(this.awareness, this.doc, this.scheme, this.theirs)
+    const { carets, people } = peersIn(this.awareness, this.doc, this.scheme, this.theirs)
     this.note?.live.announce([setPeers.of(this.joined ? carets : [])])
-    rooms.heard(this.key, present, seen)
+    rooms.heard(this.key, people)
   }
 }
 export class Mirrors {

@@ -171,20 +171,13 @@
     pen.font = font
     return pen.measureText(name).width
   }
-  function met(tab: Tab) {
-    const seen = rooms.seen[tab.note.key]
-    return {
-      faces: seen?.people.slice(0, 3) ?? [],
-      elsewhere: Math.min(seen?.mine ?? rooms.present[tab.note.key] ?? 0, 3),
-    }
-  }
+  const FACES = 3
   const fits = $derived.by(() => {
     const next: Record<string, number> = {}
     if (fitTabs.on && font) {
       for (const tab of tabs) {
         const name = measured(tab.shown)
         if (name <= 0) continue
-        const { faces, elsewhere } = met(tab)
         next[tab.id] = fitted(
           name,
           trailing({
@@ -192,8 +185,7 @@
             sound: tab.kind === 'web' && webPages().of(tab.id).playing,
             shared: !!tab.note.shared,
             draft: dotted(tab),
-            faces: faces.length,
-            dots: elsewhere,
+            faces: Math.min(rooms.people[tab.note.key]?.length ?? 0, FACES),
           }),
         )
       }
@@ -663,7 +655,7 @@
     <span class="measure" aria-hidden="true" bind:this={measurer}>Mm</span>
     <div class="lane" class:shrinking style:width="max(100%, {span}px)">
       {#each tabs as tab, at (tab.id)}
-        {@const { faces, elsewhere } = met(tab)}
+        {@const people = rooms.people[tab.note.key]}
         {@const box = layout.boxes[tab.id] ?? { x: 0, width: 0 }}
         {@const icon = icons && tab.id !== activeId && tab.id !== opened}
         {@const parts = partsFor(box.width, { icon, active: tab.id === activeId }, viewport.touch)}
@@ -787,13 +779,11 @@
             {#if syncMark.asked && parts.title}
               {#await syncMark.asked then Held}<Held path={tab.path} />{/await}
             {/if}
-            {#if (elsewhere || faces.length) && parts.title}
-              <span class="here" role="img" aria-label="Also open elsewhere" title="Also open elsewhere">
-                {#each faces as one (one.key)}
-                  <span class="who face" transition:fade={{ duration: dur(190) }}><Avatar face={one} size={16} /></span>
-                {/each}
-                {#each { length: elsewhere } as _, at (at)}
-                  <span class="who" transition:fade={{ duration: dur(190) }}></span>
+            {#if people && parts.title}
+              {@const names = people.map((one) => one.name).join(', ')}
+              <span class="here" role="img" aria-label={names} {@attach shortcuts.tip(() => names)}>
+                {#each people.slice(0, FACES) as one (one.key)}
+                  <span class="who" transition:fade={{ duration: dur(190) }}><Avatar face={one} size={16} /></span>
                 {/each}
               </span>
             {/if}
@@ -1203,18 +1193,11 @@
     margin-inline-end: -2px;
   }
   .who {
-    width: 5px;
-    height: 5px;
+    display: flex;
     flex: none;
     margin-inline-end: -2px;
     border-radius: 50%;
-    background: var(--accent);
     box-shadow: 0 0 0 1.5px var(--bg);
-  }
-  .who.face {
-    width: 16px;
-    height: 16px;
-    background: none;
   }
   .shut {
     position: absolute;

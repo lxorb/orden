@@ -1279,7 +1279,7 @@ class Worker:
         return token
     def meet(self, *pages: Any) -> None:
         for page in pages:
-            here = "window.ordenApp.rooms.present[window.ordenApp.workspace.active?.note.key] > 0"
+            here = "window.ordenApp.rooms.people[window.ordenApp.workspace.active?.note.key]?.length > 0"
             self.drive.wait_for(page, here, "the other in the note", 60)
     def page(self, browser: Any, token: str = "", **options: Any) -> Any:
         page = self.drive.page(browser, **options)

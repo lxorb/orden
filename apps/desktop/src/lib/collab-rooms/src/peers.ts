@@ -7,12 +7,8 @@ import { isNumber, isRecord, isString, unturned } from '../../platform/src/api'
 import type { TheirCursors } from './cursor'
 import type { Who } from './door'
 
-interface Someone extends Face {
+export interface Someone extends Face {
   key: string
-}
-export interface Seen {
-  people: Someone[]
-  mine: number
 }
 export interface Here {
   id: number
@@ -48,25 +44,24 @@ function namedIn(value: unknown): Who | null {
     ...(isString(face) && faceUrl(face) ? { face } : {}),
   }
 }
-function seenIn(here: readonly Here[], mine: Who | null): Seen {
+function peopleIn(here: readonly Here[], mine: Who | null): Someone[] {
   const self = mine?.id ?? mine?.person
   const people = new Map<string, Someone>()
-  let own = 0
   for (const { who } of here) {
     const key = who.id ?? who.person
-    if (!key || key === self) {
-      own++
-      continue
-    }
+    if (!key || key === self) continue
     people.set(key, {
       key,
       name: who.person ?? who.name,
       avatar: who.face ? { s: who.face, l: who.face } : null,
     })
   }
-  return { people: [...people.values()], mine: own }
+  return [...people.values()]
 }
-export function whoElse(awareness: Awareness, doc: Y.Doc): { here: Here[]; nameOf: (who: Who) => string; seen: Seen } {
+export function whoElse(
+  awareness: Awareness,
+  doc: Y.Doc,
+): { here: Here[]; nameOf: (who: Who) => string; people: Someone[] } {
   const here: Here[] = []
   for (const [id, state] of awareness.getStates()) {
     if (id === doc.clientID) continue
@@ -74,14 +69,14 @@ export function whoElse(awareness: Awareness, doc: Y.Doc): { here: Here[]; nameO
     if (who && isRecord(state)) here.push({ id, who, said: state })
   }
   const mine = namedIn(awareness.getLocalState())
-  const people = new Set(
+  const names = new Set(
     [mine, ...here.map((one) => one.who)].map((one) => one?.person).filter((one): one is string => !!one),
   )
-  const byPerson = people.size > 1
+  const byPerson = names.size > 1
   return {
     here,
     nameOf: (who) => (byPerson ? who.person : who.name) ?? who.name,
-    seen: seenIn(here, mine),
+    people: peopleIn(here, mine),
   }
 }
 export function peersIn(
@@ -89,8 +84,8 @@ export function peersIn(
   doc: Y.Doc,
   scheme: 'dark' | 'light',
   theirs: Pick<TheirCursors, 'moving'>,
-): { present: number; carets: Peer[]; seen: Seen } {
-  const { here, nameOf, seen } = whoElse(awareness, doc)
+): { carets: Peer[]; people: Someone[] } {
+  const { here, nameOf, people } = whoElse(awareness, doc)
   const carets: Peer[] = []
   for (const { id, who, said } of theirs.moving(here, 'caret')) {
     if (!isRecord(said.caret)) continue
@@ -107,5 +102,5 @@ export function peersIn(
       anchor: anchor ?? head,
     })
   }
-  return { present: here.length, carets, seen }
+  return { carets, people }
 }
