@@ -1,5 +1,6 @@
 import type { Edit } from './merge3'
 import { edits } from '@orden/rooms/diff'
+import { isRecord } from './read'
 
 export const MOST_PAD_BYTES = 1024 * 1024
 export interface PadTrade {
@@ -7,8 +8,6 @@ export interface PadTrade {
   update: Uint8Array
 }
 export type PadAnswer = PadTrade
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 const CHUNK = 0x8000
 export function padBase64(bytes: Uint8Array): string {
   let text = ''

@@ -1,3 +1,5 @@
+import { bytesOf, changesIn, isRecord, pageIn } from './read'
+
 export const TIME_KIND = /^[a-z]{1,16}$/
 export const TIME_ID = /^[A-Za-z0-9_-]{1,64}$/
 export const MOST_TIME_CHANGES = 200
@@ -19,9 +21,6 @@ export interface TimePage {
   cursor: number
   more: boolean
 }
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-const bytesOf = (text: string): number => new TextEncoder().encode(text).length
 export function timeChangeOf(value: unknown): TimeChange | null {
   if (!isRecord(value)) return null
   const { kind, id } = value
@@ -33,27 +32,8 @@ export function timeChangeOf(value: unknown): TimeChange | null {
   if (held !== null && (!isRecord(held) || bytesOf(JSON.stringify(held)) > MOST_TIME_BYTES)) return null
   return { kind, id, value: held, ...(after === undefined ? {} : { after }) }
 }
-export function timeChangesOf(body: unknown): TimeChange[] | null {
-  if (!isRecord(body) || !Array.isArray(body.changes)) return null
-  if (body.changes.length > MOST_TIME_CHANGES) return null
-  const out: TimeChange[] = []
-  for (const one of body.changes as unknown[]) {
-    const change = timeChangeOf(one)
-    if (!change) return null
-    out.push(change)
-  }
-  return out
-}
+export const timeChangesOf = (body: unknown): TimeChange[] | null => changesIn(body, timeChangeOf, MOST_TIME_CHANGES)
 export function timePageOf(body: unknown): TimePage | null {
-  if (!isRecord(body) || !Array.isArray(body.entries)) return null
-  if (typeof body.cursor !== 'number' || !Number.isInteger(body.cursor)) return null
-  const entries: TimeEntry[] = []
-  for (const one of body.entries as unknown[]) {
-    const change = timeChangeOf(one)
-    if (!change || !isRecord(one) || typeof one.seq !== 'number' || typeof one.at !== 'number') {
-      continue
-    }
-    entries.push({ ...change, seq: one.seq, at: one.at })
-  }
-  return { entries, cursor: body.cursor, more: body.more === true }
+  const page = pageIn(body, 'entries', timeChangeOf)
+  return page && { entries: page.read, cursor: page.cursor, more: page.more }
 }
