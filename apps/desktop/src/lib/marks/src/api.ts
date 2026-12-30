@@ -3,3 +3,4 @@ export { faceOf, fileMark, initialOf, MARKS, registerMarks, terminalMark } from 
 export { default as FileMark } from './FileMark.svelte'
 export { default as SpaceMark } from './SpaceMark.svelte'
 export { default as TabMark } from './TabMark.svelte'
+export { spoken, waits } from './waits'

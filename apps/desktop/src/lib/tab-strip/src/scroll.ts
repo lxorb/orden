@@ -4,6 +4,7 @@ export function revealed(at: number, page: number, length: number, start: number
   const nearest = start < at ? start : end > at + page ? end - page : at
   return Math.min(Math.max(nearest, 0), Math.max(length - page, 0))
 }
+export const side = (at: number, page: number, x: number): number => (x < at ? -1 : x > at + page ? 1 : 0)
 export interface Turn {
   deltaX: number
   deltaY: number

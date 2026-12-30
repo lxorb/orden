@@ -138,6 +138,13 @@ describe('a tab holding a website', () => {
     for (const stroke of strokes(MARKS.note)) expect(body).toContain(stroke)
   })
 })
+test('a page whose question waits behind another tab bears one dot, and only the page that asks', () => {
+  const tab = tabFor('web', null)
+  expect(drawn(tab)).not.toContain('unread')
+  pages.asksIn = (id) => id === tab.id
+  expect(drawn(tab).split('unread')).toHaveLength(2)
+  expect(drawn(tabFor('web', null))).not.toContain('unread')
+})
 describe('one box for every kind', () => {
   const source = readFileSync(join(import.meta.dirname, './TabMark.svelte'), 'utf8')
   const mark = readFileSync(join(import.meta.dirname, './FileMark.svelte'), 'utf8')
