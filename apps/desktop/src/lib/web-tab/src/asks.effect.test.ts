@@ -66,11 +66,13 @@ test('a row of the page’s menu, or of its submenu, answers the page with its c
     await settle()
   }
   const row = (label: string) =>
-    [...target.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((one) => one.textContent.includes(label))
+    [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((one) =>
+      one.textContent.includes(label),
+    )
   const picks = () => asked.filter((one) => one.command === 'web_menu_pick').map((one) => one.args)
   asked.length = 0
   await open(5, false)
-  expect(document.activeElement).toBe(target.querySelector('[role="menu"]'))
+  expect(document.activeElement).toBe(document.querySelector('[role="menu"]'))
   row('Copy image')?.click()
   flushSync()
   await settle()
