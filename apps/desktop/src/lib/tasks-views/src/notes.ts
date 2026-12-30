@@ -1,4 +1,4 @@
-import { onceLoaded, pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded, sayNotice } from '@orden/contracts'
 import { openOwn } from '../../platform/src/api'
 
 const notes = onceLoaded(async () => {
@@ -9,7 +9,7 @@ const targetOf = (name: string): string => name.split(/[#|]/)[0]?.trim() ?? name
 export const noteLink = (name: string): string => `orden://open?path=${encodeURIComponent(targetOf(name))}`
 export async function openNote(name: string): Promise<void> {
   if (__ORDEN_APP__ !== 'orden') {
-    await openOwn(noteLink(name))
+    await openOwn(noteLink(name)).catch(() => sayNotice('Could not open Orden.'))
     return
   }
   const [{ workspace }, { links }] = await pressLoaded(notes)
@@ -26,4 +26,5 @@ export async function openNote(name: string): Promise<void> {
     await workspace.followLink({ path, target, heading: null, block: null, page: null }, 'plain', root)
     return
   }
+  sayNotice('This note no longer exists.')
 }

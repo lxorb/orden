@@ -167,22 +167,20 @@ export function openableAddress(written: string): string | null {
     return null
   }
 }
-async function handedOver(address: string): Promise<true> {
+async function handedOver(address: string): Promise<void> {
   if (isNative) await (await import('@tauri-apps/plugin-opener')).openUrl(address)
   else window.open(address, '_blank', 'noopener')
-  return true
 }
 export async function openExternal(url: string): Promise<boolean> {
   const address = openableAddress(url)
   if (address === null) return false
-  if (!isDesktop) return handedOver(address)
-  await invoke('open_address', { address })
+  await (isDesktop ? invoke('open_address', { address }) : handedOver(address))
   return true
 }
 export const OWN_SCHEMES = ['orden', 'orden-todo', 'orden-chat', 'orden-track'] as const
 const OWN = new RegExp(`^(?:${OWN_SCHEMES.join('|')})://`)
 export const isOwnLink = (url: string): boolean => OWN.test(url)
-export async function openOwn(url: string): Promise<boolean> {
-  if (!isOwnLink(url)) return false
-  return handedOver(url).catch(() => false)
+export async function openOwn(url: string): Promise<void> {
+  if (!isOwnLink(url)) throw new Error(`${url} is not a link of Orden's own`)
+  await handedOver(url)
 }
