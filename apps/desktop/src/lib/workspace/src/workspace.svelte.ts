@@ -169,7 +169,7 @@ import {
 } from '../../space-kept/src/api'
 import { noteBehind, protection, unlocks } from '../../protect/src/api'
 import { DeviceView } from './device.svelte'
-import { changeText, hearNewNotes, writeIfAbsent, writeNewNote } from '../../file-writes/src/api'
+import { changeText, hearNewFiles, writeIfAbsent, writeNewNote } from '../../file-writes/src/api'
 import {
   type Along,
   type Desk,
@@ -718,12 +718,12 @@ class Workspace {
     })
     this.fileOps.follow((op) => this.positions.follow(op))
     this.fileOps.follow((op) => this.unshown(op) && this.device.follow(op))
-    hearNewNotes((path) => this.device.lastReading(path, false))
+    hearNewFiles((path) => this.device.lastReading(path, false))
     this.fileOps.follow((op) => {
       if (doneElsewhere(op)) return
       if (op.op === 'moved') this.device.readingMoved(op)
-      if (op.op !== 'created' || op.back || op.outside) return
-      const read = this.tabs.some((tab) => tab.reading && samePath(tab.path, op.path))
+      if (op.op !== 'created' || !op.key) return
+      const read = this.tabs.some((tab) => tab.reading && tab.note.key === op.key)
       this.device.lastReading(op.path, read)
     })
     this.fileOps.follow((op) => this.closed.follow(op))
