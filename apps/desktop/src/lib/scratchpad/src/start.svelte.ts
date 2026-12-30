@@ -1,5 +1,6 @@
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
+import { hub } from '../../hub/src/api'
 import { links } from '../../link-index/src/api'
 import { every, RECONCILE_INTERVAL, inTurn, isNative, log, sentQuiet } from '../../platform/src/api'
 import { padDisk } from './disk'
@@ -42,6 +43,8 @@ const soon = sentQuiet(exchange, AFTER_WRITING)
 links.hearSaves((path, _words, by) => {
   if (by !== 'arrived' && isScratchpad(path)) soon()
 })
+hub.on('pad', exchange)
+hub.opened(exchange)
 takeLeftBehind().catch((error: unknown) => {
   log('warn', `scratchpad: what the last run left is not written yet: ${String(error)}`)
 })

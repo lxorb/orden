@@ -10,7 +10,7 @@ export type FromDevice =
 export type FromHub =
   | { t: 'poke'; space: string; seq: number }
   | { t: 'machine'; state: 'asleep' | 'starting' | 'awake' | 'stopping' }
-  | { t: 'terms' | 'ai' | 'pass' | 'settings' | 'me' }
+  | { t: 'terms' | 'ai' | 'pass' | 'settings' | 'me' | 'pad' }
   | { t: 'chats'; space: string }
   | ChatPoke
 function text(value: unknown, most: number): string | null {

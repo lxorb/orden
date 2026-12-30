@@ -126,6 +126,7 @@ export class AccountHub implements DurableObject {
       case 'ai':
       case 'pass':
       case 'settings':
+      case 'pad':
       case 'me':
         this.tell({ t: ask }, (one) => !one.guest && one.device !== from)
         break
