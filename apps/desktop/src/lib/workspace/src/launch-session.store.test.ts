@@ -184,6 +184,20 @@ test('typed words go into their file and not into the session too, unless the fi
   held.stuck = null
   vi.useRealTimers()
 })
+test('a note last open for reading is read again after a start, in its tab and when it is opened', async () => {
+  const tabs = [draft({ path: `${ONE}/slow.md`, name: 'slow.md' }), draft({ path: `${ONE}/b.md`, name: 'b.md' })]
+  freshRound({ version: 2, spaces: SESSION.spaces, activeSpace: 'one', panel: null, layout: one('p1', tabs) })
+  held.stopAt = -1
+  const before = await newWindow()
+  await before.restore()
+  for (const { id } of before.tabs) before.toggleReading(id)
+  before.close(before.tabs[1]!.id)
+  await allIn(before)
+  const workspace = await newWindow()
+  await workspace.restore()
+  await workspace.open(`${ONE}/b.md`)
+  expect(workspace.tabs.map((tab) => tab.reading)).toEqual([true, true])
+})
 describe('a persist while the session is coming back', () => {
   test('changes nothing before the session is read', async () => {
     freshRound()

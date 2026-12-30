@@ -1231,6 +1231,50 @@ describe('a note being read', () => {
     expect(tab.path).toBe('/space/b.md')
     expect(tab.reading).toBe(false)
   })
+  test.each<[string, (path: string) => Promise<unknown>]>([
+    ['opened', (path) => workspace.open(path)],
+    ['looked at in a preview', preview],
+    ['reopened as the tab closed last', () => workspace.reopenClosed()],
+  ])('is read again when it is closed and then %s, and written in again once it was left so', async (_how, back) => {
+    for (const reading of [true, false]) {
+      const tab = await openTab('/space/a.md')
+      workspace.toggleReading(tab.id)
+      workspace.close(tab.id)
+      await back('/space/a.md')
+      expect(workspace.active).toMatchObject({ path: '/space/a.md', reading })
+      onePane()
+    }
+  })
+  test('is read again on the way back along a trail', async () => {
+    const tab = await preview('/space/a.md')
+    workspace.toggleReading(tab.id)
+    await preview('/space/b.md')
+    await workspace.walk(0, tab.id)
+    expect(tab.reading).toBe(true)
+    workspace.toggleReading(tab.id)
+  })
+  test('opens as it was last turned, while two panes that show it each stay as they are', async () => {
+    const left = await openTab('/space/a.md')
+    workspace.split('row')
+    const right = workspace.active!
+    workspace.toggleReading(right.id)
+    workspace.noteView(left.id, 1, 40)
+    expect([left.reading, right.reading]).toEqual([false, true])
+    onePane()
+    expect((await openTab('/space/a.md')).reading).toBe(true)
+    workspace.toggleReading()
+  })
+  test('is read again once it has a file, and a new note by an old name is not', async () => {
+    workspace.openBlank('Fresh', '# Fresh')
+    const tab = workspace.active!
+    workspace.toggleReading()
+    await workspace.save(tab)
+    const path = tab.path!
+    expect(workspace.device.opensReading(path)).toBe(true)
+    onePane()
+    await workspace.fileCame(path, 'file', null)
+    expect(workspace.device.opensReading(path)).toBe(false)
+  })
   test('keeps the place the editor left, for the editor to find again', async () => {
     const tab = await openTab('/space/c.md')
     tab.cursor = 12

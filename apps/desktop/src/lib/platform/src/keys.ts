@@ -140,6 +140,7 @@ export const KEYS = {
   'orden:protected-crossing': 'stays',
   'orden:quick-add-anywhere': 'stays',
   'orden:quick-add-smart': 'stays',
+  'orden:reading': 'spaceless',
   'orden:recent': 'spaceless',
   'orden:recovery': 'stays',
   'orden:recovery-owed': 'stays',

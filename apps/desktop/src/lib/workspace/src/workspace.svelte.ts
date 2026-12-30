@@ -709,6 +709,10 @@ class Workspace {
     })
     this.fileOps.follow((op) => this.positions.follow(op))
     this.fileOps.follow((op) => this.unshown(op) && this.device.follow(op))
+    this.fileOps.follow((op) => {
+      if (op.op !== 'created' || op.outside) return
+      if (this.tabs.some((tab) => tab.reading && samePath(tab.path, op.path))) this.device.lastReading(op.path, true)
+    })
     this.fileOps.follow((op) => this.closed.follow(op))
     this.fileOps.follow((op) => this.undone.follow(op))
     this.fileOps.follow((op) => {
@@ -959,7 +963,6 @@ class Workspace {
       return
     }
     await this.sets.land()
-    for (const tab of this.tabs) tab.reading = false
     if (state.sets !== undefined) unawaited(startup.turn('doors').then(sets))
     this.onePane()
     await this.leaveArchived()
@@ -1417,6 +1420,7 @@ class Workspace {
     const tab = this.tabById(tabId)
     if (tab?.kind !== 'note') return
     tab.reading = !tab.reading
+    if (tab.path !== null) this.device.lastReading(tab.path, tab.reading)
     this.scheduleSession()
   }
   openBlank(name = UNTITLED, doc = ''): boolean {
@@ -2357,8 +2361,7 @@ class Workspace {
         dirty: false,
         waits: 'sync',
       })
-      const tab = new Tab(waiting, this.panes.focusedId)
-      this.arrive(tab, options)
+      this.arrive(this.tabOn(waiting), options)
       return waiting
     }
     if (refused) return refused()
@@ -2370,7 +2373,6 @@ class Workspace {
     const kept = here?.kind === 'note' ? here : null
     const was = kept?.note
     const tab = kept ?? new Tab(note, this.panes.focusedId)
-    tab.reading = false
     this.walked(tab, path)
     this.turnTo(tab, note, path)
     if (was) this.saving.closed(was)
@@ -2386,6 +2388,7 @@ class Workspace {
     tab.note = note
     tab.spot = undefined
     putAt(tab, this.positions.of(path))
+    tab.reading = this.device.opensReading(path)
   }
   openRelative(relative: string, how: OpenHow, from: Into) {
     const root = this.rootAround(from)
@@ -2440,7 +2443,6 @@ class Workspace {
     if (!note) return
     this.turnTo(tab, note, path)
     tab.at = to
-    tab.reading = false
     this.activeTabId = tab.id
     this.device.remember(path)
     this.scheduleSession()
@@ -2596,7 +2598,9 @@ class Workspace {
         }
         const { reopening } = await import('./moving-space')
         const draft = await reopening(closed.draft)
-        if (draft) back = (await this.tabBack({ ...closed, draft }, after)) ?? back
+        if (!draft) continue
+        if (draft.path !== null) draft.reading = this.device.opensReading(draft.path)
+        back = (await this.tabBack({ ...closed, draft }, after)) ?? back
       }
       if (!back) continue
       this.activate(back.id)
@@ -3548,6 +3552,7 @@ class Workspace {
   }
   copyOf(tab: Tab, paneId: string): Tab {
     const copy = this.plainCopyOf(tab, paneId)
+    copy.reading = tab.reading
     copy.behind = tab.behind
     copy.camera = tab.camera
     copy.zoomChosen = tab.zoomChosen
