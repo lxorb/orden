@@ -206,7 +206,7 @@ button {
   [aria-disabled='true']
 ),
 :is(.cm-content:is(.orden-modifier, [aria-readonly='true']), .orden-modifier[data-links='asked'])
-  :is(.orden-link, .tag[title], a[href]:not(.tag, .orden-rendered [href^='#'])) {
+  :is(.orden-link, .tag[title], a[href]:not(.tag)) {
   cursor: pointer !important;
 }
 :where(button, a[href], input, select, textarea, summary, [tabindex], [contenteditable]):focus-visible {

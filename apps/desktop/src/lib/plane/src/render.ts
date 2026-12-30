@@ -20,6 +20,7 @@ import { pointer, withPictures } from '../../reading/src/api'
 import { ticked } from './tick'
 
 const MOST = 600
+const WITHIN = /(<a\b[^>]*?) href="#[^"]*"/g
 const cache = new Map<string, string>()
 let at = -1
 export function cardHtml(text: string, path: Into, trusted: boolean, rows = false): string {
@@ -38,7 +39,7 @@ export function cardHtml(text: string, path: Into, trusted: boolean, rows = fals
       resolveLink: pointer({ text, path }),
     }),
     { text, path },
-  )
+  ).replace(WITHIN, '$1')
   const html = rows ? shown : ticked(shown)
   if (cache.size >= MOST) cache.clear()
   cache.set(key, html)

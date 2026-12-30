@@ -8,7 +8,7 @@ export const modifierMark = (node: HTMLElement) => new ModifierMark(node)
 const drawnFrom = new WeakMap<Element, Into>()
 export const linksFrom = (card: Element, place: Into) => void drawnFrom.set(card, place)
 function linkAt({ target }: Event): { link: Element; place: Into } | null {
-  const link = target instanceof Element ? target.closest("a[href]:not([href^='#'])") : null
+  const link = target instanceof Element ? target.closest('a[href]') : null
   const card = link?.closest('.orden-rendered')
   const place = card && drawnFrom.get(card)
   return link && place ? { link, place } : null
