@@ -340,6 +340,7 @@ class Runner {
   }
   runs(engine: Engine) {
     this.current = engine
+    this.status = 'idle'
     if (isNative()) return
     keptAway.reach(
       (path) => engine.awayAt(path),
@@ -435,7 +436,6 @@ class Runner {
     await this.settleOwed(engine)
     if (isDesktop()) await this.watch(engine)
     else unawaited(this.unheardHeard(engine))
-    this.status = 'idle'
     this.kick('everywhere')
     return engine
   }
