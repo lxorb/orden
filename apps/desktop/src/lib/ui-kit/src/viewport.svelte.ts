@@ -29,6 +29,7 @@ class Viewport {
   covered = $state(0)
   panned = $state(0)
   height = $state(0)
+  width = $state(Infinity)
   device = $state<Device>('desktop')
   portrait = $state(false)
   narrow = $state(false)
@@ -70,6 +71,7 @@ class Viewport {
     this.device = deviceFor(width, height, this.machine())
     this.portrait = height >= width
     this.narrow = width <= NARROW
+    this.width = width
     const root = document.documentElement
     root.dataset.device = this.device
     root.toggleAttribute('data-touch', this.touch)

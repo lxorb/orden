@@ -63,7 +63,7 @@ export { claimsGesture, drawer, isFinger, rightDrawer } from './drawer.svelte'
 export const drawerFollowing = () => import('./drawer-follow')
 export { writeNew } from './write-new'
 export { onTwist, treeStep, TREE_MOVES } from '../../ui-kit/src/api'
-export { inPadTab, scratchpadOn } from './services'
+export { inPadTab } from './services'
 export type { Across } from './across'
 export const acrossStarting = () => import('./across')
 export const blankTabs = () => import('./blank-tabs.svelte')

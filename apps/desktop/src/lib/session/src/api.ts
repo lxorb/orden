@@ -1,5 +1,5 @@
 export * as panels from './panels'
-export type { Panel, PanelSide, PhoneTab, Sides } from './panels'
+export type { Panel, PanelSide, PhoneTab, Shown, Sides } from './panels'
 export {
   arrivingWith,
   type ClosedTab,

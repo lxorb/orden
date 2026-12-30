@@ -10,7 +10,7 @@
 
   const { toggle: Toggle }: { toggle: Component<{ shows: boolean; flip: () => void }> } = $props()
   const sideOf = (id: string): KeyFor<'orden:shared-side'> => `orden:shared-side:${id}`
-  const drawer = $derived(viewport.drawer || viewport.narrow)
+  const drawer = $derived(viewport.drawer || !workspace.hasRoom('left'))
   const host = new SharedHost({
     chosen: () => {
       if (drawer) drawn = false
@@ -83,7 +83,7 @@
     flex: none;
     display: flex;
     min-height: 0;
-    width: var(--sidebar-width);
+    width: min(var(--sidebar-width), 100vw - var(--panes-floor));
     --scrim-z: var(--z-drawer);
   }
   .shared-sidebar:not(.open) {
@@ -93,7 +93,7 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    width: var(--sidebar-width);
+    width: inherit;
     min-height: 0;
     padding-top: var(--inset-top);
     padding-inline-start: var(--inset-left);

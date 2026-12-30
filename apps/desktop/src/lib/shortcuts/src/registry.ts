@@ -257,7 +257,7 @@ const APP_ENTRIES: Shortcut[] = [
   app('view', 'app.sidebar', 'Left sidebar', 'Mod-Shift-l', () => workspace.toggleSidebar(), {
     mac: 'Mod-Ctrl-s',
     shows: 'app.sidebar.alt',
-    ticked: () => !!workspace.panel,
+    ticked: () => !!workspace.openOn('left'),
   }),
   app('view', 'app.sidebar.alt', 'Left sidebar', 'Mod-b', () => workspace.toggleSidebar(), { shares: 'format.bold' }),
   app('view', 'app.right-sidebar', 'Right sidebar', 'Mod-.', () => workspace.toggleSidebar('right'), {

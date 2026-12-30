@@ -37,7 +37,7 @@ beforeEach(async () => {
         scratched.push('opened')
         return Promise.resolve()
       },
-      show: () => undefined,
+      show: () => false,
       hide: () => undefined,
     },
   })
