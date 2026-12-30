@@ -391,6 +391,7 @@ export function rests(core: Core, id: string): boolean {
   return was >= 0 && was < refused.wait
 }
 function resting(core: Core, id: string, hash: string, room: Room): boolean {
+  if (room.unanswered.get(id) === hash) return true
   const refused = core.refusedBytes.get(id)
   if (!refused) return false
   if (refused.hash !== hash) {
