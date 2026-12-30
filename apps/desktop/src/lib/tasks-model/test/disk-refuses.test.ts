@@ -32,6 +32,15 @@ test('todos the disk would not open once are opened by the next look or the next
   expect(store.todos.map((one) => one.title)).toEqual(['Kept'])
   expect((await store.add(NO_LIST, { title: 'Now' })).ok).toBe(true)
 })
+test('the todos of one account are gone from view when those of the next do not open', async () => {
+  const openDisk = (owner: string | null) =>
+    owner === 'bob' ? Promise.reject(new Error('disk full')) : Promise.resolve(new MemoryTodoDisk())
+  const store = storeOn(new MemoryTodoDisk(), { openDisk })
+  await store.opened({ owner: 'alice', server: null })
+  await added(store, { title: 'Of Alice' })
+  await store.opened({ owner: 'bob', server: null })
+  expect([store.openedFor, store.todos]).toEqual([undefined, []])
+})
 test('what the disk took is told as kept, though the account changed hands before it answered', async () => {
   const disk = new MemoryTodoDisk()
   const store = storeOn(disk, { openDisk: (owner) => Promise.resolve(owner === null ? disk : new MemoryTodoDisk()) })
