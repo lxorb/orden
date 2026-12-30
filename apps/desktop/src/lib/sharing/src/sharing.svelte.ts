@@ -140,16 +140,18 @@ function heldOf(root: string): KeptRole | null {
   const [remote, kept] = [remoteOf(root), keptAt(root)]
   return remote ? roleListed(remote, kept?.left) : kept
 }
+function idsUp(root: string, path: string): (string | null)[] {
+  const ids = []
+  for (let at = within(root, path); at; at = folderOf(at)) ids.push(idOf(joinPath(root, at)))
+  return ids
+}
 function isMarked({ onceItems, left }: KeptRole, root: string, path: string): boolean {
-  for (let at = within(root, path); at; at = folderOf(at)) {
-    const id = idOf(joinPath(root, at))
-    if (id === null || onceItems.includes(id)) return true
-  }
-  return left.includes(idOf(path) ?? '')
+  const ids = idsUp(root, path)
+  return ids.some((id) => id === null || onceItems.includes(id)) || left.includes(ids[0] ?? '')
 }
 function tookOut(from: string, to: string, root: string | null): void {
   const one = root === null ? null : heldOf(root)
-  if (root === null || !one || !isMarked(one, root, folderOf(from))) return
+  if (root === null || !one || !idsUp(root, folderOf(from)).some((id) => one.onceItems.includes(id ?? ''))) return
   const went = [from, to].flatMap((path) => syncStore()?.idsIn(path) ?? [])
   roles.change((held) => {
     const was = held[root] ?? one
