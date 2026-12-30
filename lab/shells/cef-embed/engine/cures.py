@@ -109,8 +109,11 @@ try:
     said = page.js("document.documentElement.requestFullscreen().then(() => 'given', (fault) => String(fault))", gesture=True)
     time.sleep(2)
     told("full screen without the focus", app.poll() is None and said == "given", said)
-    page.js("document.exitFullscreen?.().catch(() => {})")
-    time.sleep(2)
+    page.js("void document.exitFullscreen().catch(() => {})")
+    time.sleep(3)
+    seen = [one.js("document.visibilityState") for one in (page, ui)]
+    now = page.js("[innerWidth, innerHeight]")
+    told("the full screen ends and nothing covers the window", seen == ["visible", "visible"] and now == layout, seen, now)
 
     ui.js(CROSS)
     time.sleep(3)

@@ -89,6 +89,7 @@ ROWS = [
     *[(f"Over the page: {name}", lambda report, name=name: layer(report, name)) for name in LAYERS],
     ("Round corners", flags("shape")),
     ("Keys, focus, pointer", flags("keys")),
+    ("Full screen of a page", flags("full screen")),
     ("Key to picture, ms", quick),
     ("Scrolling", scroll),
     ("Drag out of the page", flags("drag")),

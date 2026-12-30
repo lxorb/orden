@@ -24,6 +24,10 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
+#if defined(OS_WIN)
+#include <windows.h>
+#endif
+
 #if defined(LAB_PROBE)
 void ProbeFocus(int browser_id);
 #endif
@@ -140,6 +144,10 @@ class Nest : public CefWindowDelegate {
     window->SetToFillLayout();
     window->AddChildView(view_);
     view_ = nullptr;
+#if defined(OS_WIN)
+    // The full screen of a page would show it. A window below HWND_MESSAGE is never on the screen.
+    SetParent(window->GetWindowHandle(), HWND_MESSAGE);
+#endif
   }
   CefRect GetInitialBounds(CefRefPtr<CefWindow>) override { return {0, 0, 1200, 800}; }
   cef_show_state_t GetInitialShowState(CefRefPtr<CefWindow>) override { return CEF_SHOW_STATE_HIDDEN; }
@@ -280,7 +288,12 @@ class PageClient : public CefClient,
   void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool full) override {
     auto event = Make();
     event->SetBool("full", full);
-    lab->Event(lab->Find(browser), "full", event);
+    auto* page = lab->Find(browser);
+    lab->Event(page, "full", event);
+    // The hidden window goes full screen as well and takes the keyboard with it.
+    if (page) {
+      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> window) { window->Activate(); }, page->ui->window));
+    }
   }
 
   bool OnBeforeDownload(CefRefPtr<CefBrowser>,
