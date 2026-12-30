@@ -14,7 +14,6 @@ const ASIDE = 16
 export const READING = 1.15
 export const MOST_OF_A_PAGE = 0.6
 export const PEEK = 88
-const SNAP_REACH = 40
 const TALLEST = 8_000_000
 interface Scroll {
   left: number
@@ -213,23 +212,15 @@ export class PagesStore extends CanvasStore {
     const at = this.pages.findIndex((one) => one.page === paper)
     this.turnTo(at >= 0 ? at + 1 : paper)
   }
-  private atPage(number: number): number | null {
-    const page = this.pages[Math.min(Math.max(1, Math.round(number)), this.pages.length) - 1]
-    return page ? page.y + (this.pane.height / 2 - MARGIN) / this.camera.scale : null
-  }
   turnTo(number: number) {
     this.onPaper()
-    const y = this.atPage(number)
-    if (y !== null) this.look({ ...this.camera, y })
-  }
-  glideTo(number: number) {
-    this.onPaper()
-    const y = this.atPage(number)
-    if (y !== null) this.glide(y)
+    const page = this.pages[Math.min(Math.max(1, Math.round(number)), this.pages.length) - 1]
+    const { scale } = this.camera
+    if (page) this.look({ ...this.camera, y: page.y + (this.pane.height / 2 - MARGIN) / scale })
   }
   glides = false
-  private glide(y: number) {
-    this.look({ ...this.camera, y })
+  glideTo(number: number) {
+    this.turnTo(number)
     this.glides = true
   }
   open(keepTop = true) {
@@ -301,11 +292,5 @@ export class PagesStore extends CanvasStore {
     if (!this.canAdd) return 0
     const made = this.make((canvas) => added(canvas, after))
     return pagesOf(this.canvas).findIndex((one) => one.id === made?.id) + 1
-  }
-  snapToPage() {
-    const { y, scale } = this.camera
-    const at = this.top + MARGIN / scale
-    const [by] = this.pages.map((page) => page.y - at).sort((one, other) => Math.abs(one) - Math.abs(other))
-    if (by && Math.abs(by) * scale <= SNAP_REACH) this.glide(y + by)
   }
 }
