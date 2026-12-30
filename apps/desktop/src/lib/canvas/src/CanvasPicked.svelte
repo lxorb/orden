@@ -36,6 +36,7 @@
     ondelete: () => void
     onmore: (event: MouseEvent) => void
   } = $props()
+  const bare = $derived(text ? { css: 'var(--text)', title: 'The ink of the page' } : undefined)
   const words = $derived(wordsLook(store.canvas, store.picked))
   const line = $derived(store.pickedInk[0])
   const onwords = (change: WordsChange, during?: string) =>
@@ -96,7 +97,12 @@
 >
   {#if panel === 'colour'}
     <CanvasPanel from={bar} {side} firm onclose={shut}>
-      <CanvasColours {colour} recent={pens.held.recent} oncolour={(next: string | null) => oncolour(next, opened)} />
+      <CanvasColours
+        {colour}
+        {bare}
+        recent={pens.held.recent}
+        oncolour={(next: string | null) => oncolour(next, opened)}
+      />
       {#if line}
         {@const size = shownWidth(line.size, store.camera.scale)}
         <CanvasDial
@@ -129,9 +135,9 @@
   <div class="bar" bind:this={bar}>
     <CanvasKey
       kind="over"
-      look={colour === null && !text ? 'swatch bare' : 'swatch'}
+      look={colour === null && !bare ? 'swatch bare' : 'swatch'}
       name="Colour"
-      ink={shownColour(colour ?? undefined) ?? (text ? 'var(--text)' : 'transparent')}
+      ink={shownColour(colour ?? undefined) ?? bare?.css ?? 'transparent'}
       onpress={() => toggle('colour')}
     />
 

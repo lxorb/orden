@@ -12,18 +12,29 @@
   }: {
     colour: string | null
     recent?: readonly string[]
-    bare?: { css: string; title: string }
+    bare?: { css: string; title: string } | undefined
     wheel?: boolean
     oncolour: (colour: string | null, kept: boolean) => void
   } = $props()
   let picking = $state(false)
+  let seen = $state('')
+  const cssOf = (value: string | null) =>
+    value === null ? bare?.css : PRESET_COLOURS.some((one) => one === value) ? `var(--canvas-${value})` : value
+  const others = $derived(colour !== null && ![...PRESET_COLOURS, ...recent].includes(colour))
+  function sees(own: HTMLElement) {
+    const css = cssOf(colour)
+    own.style.color = css ?? ''
+    seen = css ? getComputedStyle(own).color : ''
+    own.style.color = ''
+  }
   function choose(next: string | null) {
     tick()
     oncolour(next, true)
   }
 </script>
 
-{#snippet dot(value: string | null, name: string, css: string | undefined)}
+{#snippet dot(value: string | null, name: string)}
+  {@const css = cssOf(value)}
   <button
     type="button"
     class="orden-dot orden-reach dot"
@@ -38,15 +49,16 @@
 {/snippet}
 
 <div class="colours">
-  {#each PRESET_COLOURS as one (one)}{@render dot(one, `Colour ${one}`, `var(--canvas-${one})`)}{/each}
-  {@render dot(null, bare?.title ?? 'No colour', bare?.css)}
+  {#each PRESET_COLOURS as one (one)}{@render dot(one, `Colour ${one}`)}{/each}
+  {@render dot(null, bare?.title ?? 'No colour')}
   {#if wheel}
     <button
       type="button"
       class="orden-dot orden-reach dot wheel"
-      class:on={picking}
+      class:on={others}
       title="Another colour"
       aria-label="Another colour"
+      aria-pressed={others}
       aria-expanded={picking}
       onclick={() => {
         tick()
@@ -54,12 +66,12 @@
       }}
     ></button>
   {/if}
-  {#each recent as one (one)}{@render dot(one, 'The colour you used before', one)}{/each}
+  {#each recent as one (one)}{@render dot(one, 'The colour you used before')}{/each}
 
   {#if wheel && picking}
-    <div class="own" {@attach (own: HTMLElement) => own.scrollIntoView({ block: 'nearest' })}>
+    <div class="own" {@attach sees} {@attach (own: HTMLElement) => own.scrollIntoView({ block: 'nearest' })}>
       <ColourPicker
-        colour={colour?.startsWith('#') ? colour : '#7c5cff'}
+        colour={seen}
         oninput={(hex: string) => oncolour(hex, false)}
         onchange={(hex: string) => choose(hex)}
       />
