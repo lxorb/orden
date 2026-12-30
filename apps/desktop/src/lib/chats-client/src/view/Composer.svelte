@@ -13,7 +13,7 @@
   import { onMount, untrack } from 'svelte'
   import { chooseFiles, Lit } from '../../../ui-controls/src/api'
   import { localNumber, dur, fade, scale, insideSpace, afterQuiet } from '../../../platform/src/api'
-  import { enterSends, imeTook, keepFocus, longPress, menu, viewport } from '../../../ui-kit/src/api'
+  import { boxOf, enterSends, imeTook, keepFocus, longPress, menu, viewport } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
   import { draftKeyOf, editKeyOf, type Filed, joined, without } from '../shapes'
@@ -25,7 +25,7 @@
   import MentionMenu from './MentionMenu.svelte'
   import NoteReach from './NoteReach.svelte'
   import Recorder from './Recorder.svelte'
-  import { boxOf, tip } from './tips.svelte'
+  import { tip } from './tips.svelte'
   import { fileUrl } from './urls.svelte'
 
   const {

@@ -10,6 +10,7 @@
     side,
     align = 'start',
     gap = 4,
+    firm = false,
     row = false,
     onclose,
     children,
@@ -19,6 +20,7 @@
     side: NonNullable<Hanging['side']>
     align?: NonNullable<Hanging['align']>
     gap?: number
+    firm?: boolean
     row?: boolean
     onclose: () => void
     children: Snippet
@@ -33,7 +35,7 @@
   class="orden-layer panel"
   class:row
   bind:this={node}
-  use:hang={{ side, align, gap, from: from ?? null }}
+  use:hang={{ side, align, gap, firm, from: from ?? null }}
   in:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
 >
   {@render children()}

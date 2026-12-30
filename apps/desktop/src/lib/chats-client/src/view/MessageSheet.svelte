@@ -3,12 +3,11 @@
   import { emojiRecent } from '../../../emoji/src/api'
   import type { Box } from '../../../chat-kit/src/api'
   import { BottomSheet, SheetRows } from '../../../ui-controls/src/api'
-  import { DIVIDER, menu, type MenuItem, trim, viewport } from '../../../ui-kit/src/api'
+  import { boxOf, DIVIDER, menu, type MenuItem, trim, viewport } from '../../../ui-kit/src/api'
   import { firstLine } from './body'
   import type { ChatPage } from './chat.svelte'
   import { messageMenu, TILED } from './message-menu'
   import { quickReactions } from './quick-reactions.svelte'
-  import { boxOf } from './tips.svelte'
 
   const { page, answer }: { page: ChatPage; answer?: () => void } = $props()
   let held = $state.raw<{ message: Message; at: Box } | null>(null)

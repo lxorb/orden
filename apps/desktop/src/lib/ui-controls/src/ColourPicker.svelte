@@ -187,7 +187,7 @@
     border-color: var(--accent);
   }
   :global([data-touch]) .area {
-    height: min(var(--touch-target) * 3.5, (100dvh - var(--keyboard)) / 6);
+    height: min(var(--touch-target) * 3.5, (100dvh - var(--keyboard)) / 8);
   }
   :global([data-touch]) .hue {
     height: var(--touch-icon);

@@ -2,6 +2,7 @@ import type { Source } from '@orden/contracts'
 import { DIVIDER, type MenuEntry, walkableRows } from './menu-item'
 import type { Box } from './popup-room'
 import { readable } from './backstack.svelte'
+import { boxOf } from './portal'
 
 export const POINTING = 'data-pointing'
 interface MenuOptions {
@@ -48,7 +49,7 @@ class ContextMenu {
     this.from = event.type === 'click' ? openerOf(event) : null
     if (!options.sub || !this.open) this.opener = options.opener ?? this.from
     const { clientX: x, clientY: y } = event
-    this.at = this.from?.getBoundingClientRect() ?? { left: x, top: y, right: x, bottom: y }
+    this.at = this.from ? boxOf(this.from) : { left: x, top: y, right: x, bottom: y }
     this.heldAt = event.buttons ? { x: event.clientX, y: event.clientY } : null
     this.open = true
     return this.root

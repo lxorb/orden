@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
   import { onMount, untrack } from 'svelte'
+  import { boxOf } from '../../../ui-kit/src/api'
   import { dur, fade, localNumber, stillness } from '../../../platform/src/api'
   import { account } from '../../../accounts/src/api'
   import { attending } from '../on-screen'
@@ -14,7 +15,6 @@
   import { saved } from './saved.svelte'
   import { type Swiping, swipeReply } from './swipe'
   import { atBottom, bottomOf, glides } from './scroll'
-  import { boxOf } from './tips.svelte'
   import { dayLine } from './when'
   import { anchorAt, anchored, Heights } from '../../../windows/src/api'
 

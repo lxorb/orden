@@ -95,7 +95,7 @@
   ondblclick={(event) => event.stopPropagation()}
 >
   {#if panel === 'colour'}
-    <CanvasPanel from={bar} {side} onclose={shut}>
+    <CanvasPanel from={bar} {side} firm onclose={shut}>
       <CanvasColours {colour} recent={pens.held.recent} oncolour={(next: string | null) => oncolour(next, opened)} />
       {#if line}
         {@const size = shownWidth(line.size, store.camera.scale)}
@@ -112,7 +112,7 @@
       {/if}
     </CanvasPanel>
   {:else if panel === 'size'}
-    <CanvasPanel from={bar} {side} row onclose={shut}>
+    <CanvasPanel from={bar} {side} firm row onclose={shut}>
       {#each SIZES as one (one.name)}
         <CanvasKey
           kind="over"

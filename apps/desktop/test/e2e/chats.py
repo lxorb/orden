@@ -43,6 +43,11 @@ def menu(page: Any, *path: str) -> None:
         page.get_by_role("menuitem", name=one).last.click()
 def adds(page: Any, *path: str) -> None:
     page.locator(".chat-tab .main .composer .tool[aria-label='Add']").click()
+    opened = page.locator(".orden-layer.menu")
+    opened.wait_for()
+    page.wait_for_function("() => document.getAnimations().every((one) => one.playState !== 'running')")
+    field, over = page.locator(".chat-tab .main .composer .orden-field").bounding_box(), opened.bounding_box()
+    DRIVE.check(over["y"] + over["height"] <= field["y"], f"the menu of Add covers its field: {over} over {field}")
     menu(page, *path)
 @DRIVE.part(bare=True)
 def live(browser: Any) -> None:

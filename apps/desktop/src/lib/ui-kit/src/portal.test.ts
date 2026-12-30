@@ -45,6 +45,13 @@ describe('where a bubble goes', () => {
     const low = { left: 100, top: 420, right: 300, bottom: 440 }
     expect(placeOf(low, tall, room, below, false)).toEqual({ left: 97, top: 8, side: 'above', most: 406 })
   })
+  test('on its own side while something of it fits there, when the other side holds what it is about', () => {
+    const tall = { width: 150, height: 300 }
+    const above = { ...below, side: 'above' as const, firm: true }
+    const under = (top: number) => placeOf({ left: 100, top, right: 300, bottom: top + 20 }, tall, room, above, false)
+    expect(under(200)).toMatchObject({ side: 'above', top: 8, most: 186 })
+    expect(under(100).side).toBe('below')
+  })
   test('whole at a point, which nothing can cover', () => {
     const point = { left: 100, top: 400, right: 100, bottom: 400 }
     const { top, most } = placeOf(point, { width: 150, height: 700 }, room, { ...below, gap: 0 }, false)

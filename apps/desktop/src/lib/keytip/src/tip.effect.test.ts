@@ -230,3 +230,11 @@ test('a button the pointer was over before it went onto a page says nothing, tho
   await hover(back)
   expect(shown()).toBeNull()
 })
+test('makes way for what its button opened', async () => {
+  const add = button('Add', null)
+  await hover(add)
+  expect(shown()?.[0]).toBe('Add')
+  add.setAttribute('data-opened', '')
+  await elapse(250)
+  expect(shown()).toBeNull()
+})

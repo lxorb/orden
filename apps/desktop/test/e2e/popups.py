@@ -45,6 +45,18 @@ CUT = """
     .some(([x, y]) => !one.contains(document.elementFromPoint(x, y)))
 }).map((one) => one.className)
 """
+OVER = """
+([button, floating]) => {
+  const key = document.querySelector(button)
+  if (!key) return []
+  const at = (key.closest('.orden-field') ?? key).getBoundingClientRect()
+  return [...document.querySelectorAll(floating)].filter((one) => {
+    if (one.matches('.orden-scrim') || one.contains(key) || !one.checkVisibility({ visibilityProperty: true })) return false
+    const box = one.getBoundingClientRect()
+    return Math.min(at.right, box.right) - Math.max(at.left, box.left) > 1 && Math.min(at.bottom, box.bottom) - Math.max(at.top, box.top) > 1
+  }).map((one) => one.className)
+}
+"""
 MODAL ="() => [...document.querySelectorAll('[aria-modal=true]')].some((one) => one.checkVisibility())"
 def became(page: Any, test: str) -> bool:
     try:
@@ -64,6 +76,8 @@ def closes(page: Any, name: str, opening: Any, area: str, button: str = "") -> N
         if way == "a press past it":
             cut = page.evaluate(CUT, FLOATING)
             DRIVE.check(not cut, f"{name} opens cut off or covered: {cut}")
+            over = page.evaluate(OVER, [button, FLOATING]) if button and not page.evaluate(MODAL) else []
+            DRIVE.check(not over, f"{name} covers the key that opened it: {over}")
             spot = page.evaluate(CLEAR, [area, FLOATING])
             if not spot:
                 continue
