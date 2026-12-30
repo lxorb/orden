@@ -24,19 +24,31 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          name: web-lab-b-windows
-          run-id: 52759600931
+          name: cef-distrib-windows64
+          path: engine
+          run-id: 52622927469
           github-token: ${{ github.token }}
       - run: |
-          mkdir app
+          git apply lab/try/change.patch
+          (cd lab && npm install --no-audit --no-fund)
+          mkdir engine/cef
+          cd engine/cef
+          cmake -E tar xf ../cef_binary_*_minimal.tar.bz2
+          bash "$GITHUB_WORKSPACE/lab/shells/cef-embed/build.sh" windows64 cef_binary_*
+      - run: |
+          mv lab/shells/cef-embed/build/Release app
           cd app
-          cmake -E tar xf ../web-lab-b-windows.zip
           python -m pip install -q mss websocket-client
           mkdir ../shots
           cd ../shots
           PYTHONUTF8=1 timeout 300 python ../lab/try/full.py ../app/web-lab.exe
+          pwd
+          PYTHONUTF8=1 timeout 200 python ../lab/shells/cef-embed/engine/cures.py ../app/web-lab.exe --disable-features=LocalNetworkAccessChecks
       - if: always()
         uses: actions/upload-artifact@v4
         with:

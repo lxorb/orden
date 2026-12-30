@@ -1,0 +1,40 @@
+diff --git a/lab/shells/cef-embed/src/lab.cc b/lab/shells/cef-embed/src/lab.cc
+index 3b0c365d0b..30be59a59c 100644
+--- a/lab/shells/cef-embed/src/lab.cc
++++ b/lab/shells/cef-embed/src/lab.cc
+@@ -24,6 +24,11 @@
+ #include "include/wrapper/cef_closure_task.h"
+ #include "include/wrapper/cef_helpers.h"
+ 
++#if defined(OS_WIN)
++#include <commctrl.h>
++#include <windows.h>
++#endif
++
+ #if defined(LAB_PROBE)
+ void ProbeFocus(int browser_id);
+ #endif
+@@ -133,10 +138,23 @@ Lab* lab = nullptr;
+ 
+ // A window that is never shown and only holds a page's browser. The page is
+ // seen in the embed element of the interface.
++#if defined(OS_WIN)
++// Whatever wants to show the window of a page, such as the page's full screen, it stays hidden.
++LRESULT CALLBACK Hidden(HWND window, UINT message, WPARAM word, LPARAM about, UINT_PTR, DWORD_PTR) {
++  if (message == WM_WINDOWPOSCHANGING) {
++    reinterpret_cast<WINDOWPOS*>(about)->flags &= ~SWP_SHOWWINDOW;
++  }
++  return DefSubclassProc(window, message, word, about);
++}
++#endif
++
+ class Nest : public CefWindowDelegate {
+  public:
+   explicit Nest(CefRefPtr<CefBrowserView> view) : view_(view) {}
+   void OnWindowCreated(CefRefPtr<CefWindow> window) override {
++#if defined(OS_WIN)
++    SetWindowSubclass(window->GetWindowHandle(), Hidden, 0, 0);
++#endif
+     window->SetToFillLayout();
+     window->AddChildView(view_);
+     view_ = nullptr;
