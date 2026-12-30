@@ -153,7 +153,7 @@ describe('a page’s alert, confirm and prompt', () => {
     default: null,
     origin: 'https://example.com',
     reload: false,
-    popup: false,
+    front: false,
   }
   test('waits in its tab and is answered once', async () => {
     const confirm = { ...base, kind: 'confirm' }

@@ -17,7 +17,7 @@ pub struct JsDialog {
   pub default: Option<String>,
   pub origin: Option<String>,
   pub reload: bool,
-  pub popup: bool,
+  pub front: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -33,7 +33,7 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 
 enum Answering {
   Script(JsdialogCallback),
-  SignIn { from: SignIn, requests: Vec<AuthCallback> },
+  SignIn { from: SignIn, requests: Vec<AuthCallback>, dialog: JsDialog },
 }
 
 #[derive(Clone, PartialEq)]
@@ -77,13 +77,38 @@ pub fn answer_js_dialog(id: u64, ok: bool, text: Option<&str>, user: Option<&str
   {
     REFUSED.with_borrow_mut(|all| all.push((waiting.browser, from.clone())));
   }
-  let popup = browser_host_get_browser_by_identifier(waiting.browser).filter(|one| one.is_popup() != 0);
+  let popup = browser_host_get_browser_by_identifier(waiting.browser);
   waiting.answer(ok, text, user);
-  let view = popup.and_then(|mut one| browser_view_get_for_browser(Some(&mut one)));
-  if let Some(window) = view.and_then(|one| one.window()) {
+  if let Some(window) = popup.as_ref().and_then(popup_window) {
     window.activate();
   }
   true
+}
+
+fn popup_window(browser: &Browser) -> Option<Window> {
+  let mut popup = Some(browser.clone()).filter(|one| one.is_popup() != 0)?;
+  browser_view_get_for_browser(Some(&mut popup))?.window()
+}
+
+fn popup_in_front(browser: &Browser) -> bool {
+  popup_window(browser).is_some_and(|one| one.is_active() != 0)
+}
+
+pub(crate) fn popup_took_focus(browser: &Browser) {
+  if !popup_in_front(browser) {
+    return;
+  }
+  let page = browser.identifier();
+  let waiting: Vec<_> = ASKED.with_borrow(|all| {
+    let asked = |one: &Waiting| match &one.answering {
+      Answering::SignIn { dialog, .. } if one.browser == page => Some((one.handler.clone(), dialog.clone())),
+      _ => None,
+    };
+    all.values().filter_map(asked).collect()
+  });
+  for (handler, dialog) in waiting {
+    handler(JsDialogEvent::Asked(JsDialog { front: true, ..dialog }));
+  }
 }
 
 pub(crate) fn page_goes_on(browser: i32) {
@@ -130,7 +155,7 @@ pub(crate) fn asked(
     default: (kind == "prompt").then(|| text(default).unwrap_or_default()),
     origin: text(origin),
     reload,
-    popup: false,
+    front: false,
   };
   told(handler, window, browser, dialog, Answering::Script(callback.clone()))
 }
@@ -172,7 +197,7 @@ wrap_task! {
       }
       let joined = ASKED.with_borrow_mut(|all| {
         all.values_mut().any(|one| match &mut one.answering {
-          Answering::SignIn { from, requests } if one.browser == page && *from == self.from => {
+          Answering::SignIn { from, requests, .. } if one.browser == page && *from == self.from => {
             requests.push(self.request.clone());
             true
           }
@@ -189,9 +214,13 @@ wrap_task! {
         default: None,
         origin: self.from.origin.clone(),
         reload: false,
-        popup: self.browser.is_popup() != 0,
+        front: popup_in_front(&self.browser),
       };
-      let answering = Answering::SignIn { from: self.from.clone(), requests: vec![self.request.clone()] };
+      let answering = Answering::SignIn {
+        from: self.from.clone(),
+        requests: vec![self.request.clone()],
+        dialog: dialog.clone(),
+      };
       told(&self.handler, self.window, &self.browser, dialog, answering);
     }
   }
@@ -233,12 +262,12 @@ mod tests {
       default: Some(String::new()),
       origin: Some("https://a.example".into()),
       reload: false,
-      popup: false,
+      front: false,
     });
     assert_eq!(
       serde_json::to_value(&asked).unwrap(),
       serde_json::json!({ "asked": { "id": 3, "kind": "prompt", "message": "Name?", "default": "",
-        "origin": "https://a.example", "reload": false, "popup": false } })
+        "origin": "https://a.example", "reload": false, "front": false } })
     );
     assert_eq!(serde_json::to_value(JsDialogEvent::Gone(3)).unwrap(), serde_json::json!({ "gone": 3 }));
     assert!(!answer_js_dialog(u64::MAX, true, None, None));
