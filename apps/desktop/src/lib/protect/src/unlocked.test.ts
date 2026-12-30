@@ -10,7 +10,10 @@ beforeEach(() => {
   vi.useFakeTimers()
   unlocks.lockAll()
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 describe('a lock', () => {
   test('in front of a path keeps it shut while any one of them is', () => {
     unlocks.unlock([NOTE])
@@ -161,6 +164,29 @@ describe('locking the windows of a device', () => {
     vi.setSystemTime(Date.now() + 5 * MINUTE)
     later(MINUTE)
     expect(locked).toEqual(['one', 'one'])
+  })
+  test('comes no later for a clock set back while no window was in front', () => {
+    for (const back of [2 * MINUTE, 24 * 60 * MINUTE]) {
+      locked = []
+      windowOf('one').moved(false)
+      later(MINUTE)
+      vi.setSystemTime(Date.now() - back)
+      later(4 * MINUTE)
+      expect(locked).toEqual(['one'])
+    }
+  })
+  test('comes in time to a window that heard of the last look before the clock was set back', () => {
+    const page = new EventTarget()
+    vi.stubGlobal('window', page)
+    windowOf('one').moved(false)
+    later(4 * MINUTE)
+    localStorage.setItem('orden:protect-lock-seen', String(Date.now()))
+    page.dispatchEvent(Object.assign(new Event('storage'), { key: 'orden:protect-lock-seen' }))
+    vi.setSystemTime(Date.now() - 4 * MINUTE)
+    later(5 * MINUTE - 1)
+    expect(locked).toEqual([])
+    later(1)
+    expect(locked).toEqual(['one'])
   })
   test('never comes at 0', () => {
     minutes = 0

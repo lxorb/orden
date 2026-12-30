@@ -22,5 +22,6 @@ export function laterGoal(held?: Goal, put?: Goal): Goal | undefined {
   const at = now.findIndex((one, i) => one !== was[i])
   return (now[at] ?? 0) >= (was[at] ?? 0) ? put : held
 }
+export const goalId = ({ id, started }: Goal): string => id ?? String(started)
 export const isSameGoal = (one?: Goal, other?: Goal): boolean =>
   one?.id === other?.id && one?.started === other?.started

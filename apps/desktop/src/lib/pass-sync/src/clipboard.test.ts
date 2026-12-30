@@ -78,7 +78,7 @@ describe('a copied secret', () => {
     await clearedWhenDue(clipboard)
     expect(clipboard.held).toBe('a page')
   })
-  test('is cleared by the next window when its own was closed before the time', async () => {
+  test('is cleared by the next window when its own was closed before the time, at once for a clock set back', async () => {
     const clipboard = board()
     await copySecret('s3cret', 15, clipboard)
     expect([...fake.secrets.values()]).toEqual([expect.stringMatching(/^[0-9a-f]{4}$/)])
@@ -88,6 +88,10 @@ describe('a copied secret', () => {
     await next.clearedWhenDue(clipboard)
     expect(clipboard.held).toBe('s3cret')
     await vi.advanceTimersByTimeAsync(15_000)
+    expect(clipboard.held).toBe('')
+    await copySecret('s3cret', 15, clipboard)
+    vi.setSystemTime(Date.now() - 5_000)
+    await next.clearedWhenDue(clipboard)
     expect(clipboard.held).toBe('')
   })
   test('is never cleared when the reader chose never', async () => {

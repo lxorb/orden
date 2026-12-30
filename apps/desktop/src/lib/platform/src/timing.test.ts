@@ -1,6 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settleUp, stillWriting, written } from '../../parting/src/api'
-import { afterQuiet, atMoment, found, onceAFrame, oncePassed, retrying, sinceNow, waited, whenQuiet } from './api'
+import {
+  afterQuiet,
+  atMoment,
+  found,
+  onceAFrame,
+  oncePassed,
+  retrying,
+  sinceKept,
+  sinceNow,
+  waited,
+  whenQuiet,
+} from './api'
 import { elapse } from '../../../../test/effects/settle'
 import { signedIn } from '../../../../test/signed-in'
 import { fakeSockets, newest } from '../../../../test/web-sockets'
@@ -45,6 +56,20 @@ test('how long has passed counts a sleep, and goes on when the clock is set back
   expect(passed()).toBe(3_000)
   vi.setSystemTime(Date.now() + 41 * 86_400_000)
   expect(passed()).toBe(86_400_000 + 3_000)
+})
+test('how long a kept moment is past goes on when the clock is set back, and is over for one that lies ahead', async () => {
+  let kept: string | null = null
+  const passed = sinceKept(() => kept)
+  expect(passed()).toBe(Infinity)
+  kept = `${String(Date.now() - 5_000)} 30`
+  expect(passed()).toBe(5_000)
+  vi.setSystemTime(Date.now() - 2_000)
+  await elapse(1_000)
+  expect(passed()).toBe(6_000)
+  expect(sinceKept(() => kept)()).toBe(4_000)
+  expect(sinceKept(() => String(Date.now() + 500))()).toBe(0)
+  vi.setSystemTime(Date.now() - 86_400_000)
+  expect([passed(), sinceKept(() => kept)()]).toEqual([6_000, Infinity])
 })
 describe('a call for a moment on the clock', () => {
   test('comes once at that moment, however far off, and within a minute of waking from a sleep past it', async () => {

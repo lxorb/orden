@@ -18,7 +18,7 @@ export async function askOnce(thread: Thread, messages: readonly Message[], sign
 export async function recap(thread: Thread): Promise<string> {
   const said = await askOnce(thread, [
     { role: 'system', content: RECAP },
-    { role: 'user', content: shown(thread) || thread.title },
+    { role: 'user', content: shown(thread.turns) || thread.title },
   ])
   const [line = ''] = said.trim().split('\n')
   return line.replace(/^["“'`]+|["”'`.]+$/g, '').slice(0, 80)

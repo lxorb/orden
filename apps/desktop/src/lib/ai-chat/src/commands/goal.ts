@@ -21,7 +21,7 @@ export function goalAsk(args: string): GoalAsk {
 }
 export interface GoalRoad {
   turn(text: string, signal: AbortSignal, goes: () => boolean): Promise<Ended>
-  evaluate(condition: string, since: number, signal: AbortSignal): Promise<Verdict>
+  evaluate(goal: Goal): Promise<Verdict>
   changed(): void
   ended(goal: Goal, why: string): void
   wait(ms: number, signal: AbortSignal): Promise<void>
@@ -115,7 +115,7 @@ async function turnsToward(
     let verdict: Verdict | null = null
     let error = ended.error ?? ''
     if (ended.stop !== 'error') {
-      verdict = await road.evaluate(goal.condition, goal.started, signal).catch((thrown: unknown) => {
+      verdict = await road.evaluate(goal).catch((thrown: unknown) => {
         error = errorText(thrown)
         return null
       })
@@ -135,10 +135,7 @@ async function turnsToward(
     failed = 0
     goal.reason = verdict.reason
     const { budget } = goal
-    const over =
-      goal.turns >= budget.turns ||
-      (budget.tokens !== undefined && goal.tokens >= budget.tokens) ||
-      (budget.ms !== undefined && road.now() - goal.started >= budget.ms)
+    const over = goal.turns >= budget.turns || (budget.tokens !== undefined && goal.tokens >= budget.tokens)
     const called = ended.turn?.parts.some((part) => part.kind === 'tool') ?? false
     idle = called ? 0 : idle + 1
     const decided = verdict.verdict === 'met' || verdict.verdict === 'impossible' ? verdict.verdict : null

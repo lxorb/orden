@@ -11,7 +11,8 @@ import type {
   ToolOutput,
   Turn,
 } from '../../../ai-providers/src/api'
-import { movedSince } from '../../../ai-providers/src/api'
+import { movedSince, present } from '../../../ai-providers/src/api'
+import { goalId } from './goals'
 import { estimateText, noUsage } from './usage'
 
 export type Step =
@@ -26,8 +27,10 @@ export interface Call {
   name: string
   args: unknown
 }
-export function modelTurn({ provider, model, effort }: Thread): Turn {
-  return { ...toldTurn(), provider, model, effort }
+const goalOf = ({ goal }: Thread) => present({ goal: goal && goalId(goal) })
+export function modelTurn(thread: Thread): Turn {
+  const { provider, model, effort } = thread
+  return { ...toldTurn(), provider, model, effort, ...goalOf(thread) }
 }
 export const toldTurn = (...parts: Part[]): Turn => ({
   id: crypto.randomUUID(),
@@ -74,7 +77,17 @@ export function answeredBy(thread: Pick<Thread, 'turns'>): { provider: string; m
 }
 export function youTurn(thread: Thread, draft: Draft, more: Partial<Turn> = {}): Turn {
   const { effort, mode } = thread
-  return { id: crypto.randomUUID(), role: 'you', at: Date.now(), draft, parts: [], effort, mode, ...more }
+  return {
+    id: crypto.randomUUID(),
+    role: 'you',
+    at: Date.now(),
+    draft,
+    parts: [],
+    effort,
+    mode,
+    ...goalOf(thread),
+    ...more,
+  }
 }
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const MARK = 'untrusted'
