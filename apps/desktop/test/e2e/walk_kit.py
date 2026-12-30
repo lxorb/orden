@@ -122,7 +122,7 @@ LIB = r"""
     if (!mine(x, y)) return null
     const far = (dx, dy) => {
       let at = 0
-      while (at < 30 && mine(x + dx * (at + 1), y + dy * (at + 1))) at++
+      while (at < 48 && mine(x + dx * (at + 1), y + dy * (at + 1))) at++
       return at
     }
     return [far(-1, 0) + far(1, 0) + 1, far(0, -1) + far(0, 1) + 1]

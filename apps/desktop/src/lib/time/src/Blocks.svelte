@@ -552,6 +552,11 @@
     font: inherit;
     cursor: default;
   }
+  :global([data-touch]) .body {
+    align-self: center;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
   .long {
     white-space: nowrap;
     color: var(--muted-strong);

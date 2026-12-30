@@ -91,6 +91,26 @@ body {
     font-size: var(--text-sm);
   }
 }
+.orden-dots {
+  --size: 24px;
+  --between: var(--space-and-half);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--between);
+}
+[data-touch] .orden-dots {
+  --between: max(var(--space-2), var(--touch-target) - var(--size));
+  padding-block: calc(var(--between) / 2);
+}
+.orden-dots > * {
+  position: relative;
+  width: var(--size);
+}
+.orden-dots > ::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--between) / -2);
+}
 .orden-nothing {
   display: flex;
   flex-direction: column;
@@ -1310,8 +1330,12 @@ select option {
 [data-touch] .orden-glyph.is-add {
   width: var(--touch-target);
   height: var(--touch-target);
-  margin-block: calc((var(--space-3) - var(--touch-target)) / 2);
+  margin-block: 0;
   margin-inline-end: calc((18px - var(--touch-target)) / 2);
+}
+[data-touch] .orden-section:has(> .orden-glyph.is-add) {
+  margin-top: 0;
+  padding-block: 0;
 }
 .orden-section:first-child {
   margin-top: 0;
@@ -1527,6 +1551,7 @@ select option {
   letter-spacing: 0.02em;
 }
 [data-touch] .orden-button {
+  min-width: var(--touch-target);
   font-size: var(--touch-text);
 }
 .orden-action {
@@ -2107,7 +2132,7 @@ select:focus-visible,
   flex-wrap: wrap;
 }
 [data-touch] .orden-segmented:not(.has-names) > button {
-  flex: 1 1 0;
+  flex: 1 0 var(--touch-target);
   min-width: max-content;
 }
 .orden-slider {
