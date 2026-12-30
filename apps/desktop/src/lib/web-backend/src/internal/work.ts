@@ -48,18 +48,15 @@ export const WORK_KEPT = '.work.json'
 const SINCE_KEPT = '.work.since.json'
 const MOST_SINCE = 64
 type Hash = string | null
-export interface Was {
-  size: number
-  mtime: number
-  mark?: string | undefined
-  modified: number
-  hash?: string
-  dir?: true
-}
 export interface Stamp {
   size: number
   mtime: number
   mark?: string | undefined
+}
+export interface Was extends Stamp {
+  modified: number
+  hash?: string
+  dir?: true
 }
 const stampOf = ({ size, mtime, mark }: Stamp): Stamp => ({ size, mtime, mark })
 type Renamed = Extract<SpaceChange, { kind: 'renamed' }>

@@ -68,7 +68,6 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
         size,
         turn: `${key} ${modified} ${nameOf(path)}`,
       })),
-    learn: () => Promise.resolve(),
     scans: {
       below: () => Promise.resolve([...kept.values()]),
       keep(found) {
