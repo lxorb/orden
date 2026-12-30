@@ -148,7 +148,20 @@ pub fn before_installer(app: &AppHandle) {
     if !settle(app, &listening(app)) {
         orden_base::trace::mark("update: installer starting with a window not settled");
     }
+    write_cookies(app);
     orden_crashes::crashes::written();
+}
+fn write_cookies(app: &AppHandle) {
+    let Ok(engine) = orden_web::engine::engine() else {
+        return;
+    };
+    let (held, written) = std::sync::mpsc::channel::<()>();
+    for page in app.webviews().into_values() {
+        let held = held.clone();
+        (engine.save_cookies)(&page, Box::new(move || drop(held)));
+    }
+    drop(held);
+    let _ = written.recv_timeout(SETTLE_WAIT);
 }
 fn settle(app: &AppHandle, windows: &[String]) -> bool {
     change(app, |quit| quit.unsettled = windows.iter().cloned().collect());
@@ -188,15 +201,11 @@ fn quit_and(app: &AppHandle, then: Then) {
     for window in windows {
         let label = window.label().to_owned();
         let listening = pending.as_ref().is_some_and(|pending| pending.is_listening(&label));
-        let (app, going) = (app.clone(), window.clone());
-        let ask = move || {
-            if listening {
-                let _ = QUIT.tell(&app, &label, &());
-            } else {
-                let _ = going.destroy();
-            }
-        };
-        orden_web::web_cookies::kept(&window, ask);
+        if listening {
+            let _ = QUIT.tell(app, &label, &());
+        } else {
+            let _ = window.destroy();
+        }
     }
 }
 #[cfg(target_os = "macos")]

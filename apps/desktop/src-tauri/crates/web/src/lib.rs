@@ -19,7 +19,6 @@ pub mod pinch;
 pub mod web_asks;
 pub mod web_certificate;
 pub mod web_clear;
-pub mod web_cookies;
 pub mod web_cut;
 pub mod web_drawing;
 pub mod web_find;

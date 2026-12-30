@@ -142,7 +142,7 @@ fn steps_of(engine: Option<crate::engine::Entries>, kept: Option<&Kept>) -> Step
     }
 }
 pub fn managed(builder: tauri::Builder<orden_base::Engine>) -> tauri::Builder<orden_base::Engine> {
-    let builder = crate::pinch::managed(builder.on_window_event(crate::web_cookies::leaving));
+    let builder = crate::pinch::managed(builder);
     builder.on_window_event(crate::web_follow::heard).manage(WebTabs::default())
 }
 #[derive(Default)]
