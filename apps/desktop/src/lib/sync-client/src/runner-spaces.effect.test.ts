@@ -79,6 +79,26 @@ test('a space heard to be gone just after the list was read has the list read ag
     vi.restoreAllMocks()
   }
 })
+test('a round that begins while the engine still starts is said to be syncing until it ends (lxorb/orden-issues#3409)', async () => {
+  let answers: () => void = () => undefined
+  vi.spyOn(account, 'loadSpaces').mockReturnValue(new Promise<void>((resolve) => (answers = resolve)))
+  const runs = runner.runs.bind(runner)
+  vi.spyOn(runner, 'runs').mockImplementation((engine) => {
+    runs(engine)
+    runner.kick('everywhere')
+  })
+  Object.assign(account, { user: { id: 'u8' }, token: 'session' })
+  try {
+    await runner.start()
+    expect(runner.status).toBe('syncing')
+    answers()
+    await vi.waitFor(() => expect(runner.status).not.toBe('syncing'), 4000)
+  } finally {
+    await runner.stop()
+    Object.assign(account, { user: null, token: null })
+    vi.restoreAllMocks()
+  }
+})
 describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
   const asked: string[] = []
   const away = new Set<string>()
