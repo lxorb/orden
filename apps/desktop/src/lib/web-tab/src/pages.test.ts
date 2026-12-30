@@ -56,7 +56,7 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'web_shot') return photo
     if (command === 'web_watch_drawing' && args?.on && photo) {
       const drawn = { tab: args.tab, picture: photo }
-      setTimeout(() => heard.get('orden://web-drew')?.(drawn), 0)
+      void turn().then(() => heard.get('orden://web-drew')?.(drawn))
     }
     if (command === 'pressed_since') return pressing ?? false
     if (command === 'web_pause') return !(refusing && args?.paused === true)
