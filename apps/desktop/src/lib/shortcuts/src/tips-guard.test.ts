@@ -10,6 +10,7 @@ const NATIVE = [
   /\.tooltip\(/,
   /setAttribute\(\s*['"]title['"][^)\n]*shortcuts\./,
 ]
+const MARK_TITLES = [/<[\w.:]+(?=[^<>]*\brole="img")[^<>]*\btitle=/, /<svg\b(?=[^<>]*\brole="img")[^<>]*>\s*<title>/]
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
@@ -17,6 +18,15 @@ function sources(dir: string): string[] {
     return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
   })
 }
+test('a mark says its name in the Orden tooltip, never in the browser’s own title', () => {
+  expect(MARK_TITLES.map((one) => one.test('<svg role="img" title="Private">\n  <title>Private</title>'))).toEqual([
+    true,
+    true,
+  ])
+  const files = sources(LIB).filter((path) => path.endsWith('.svelte'))
+  const found = files.filter((path) => MARK_TITLES.some((rule) => rule.test(readFileSync(path, 'utf8'))))
+  expect(found.map((path) => relative(LIB, path))).toEqual([])
+})
 describe('a shortcut on a button', () => {
   test('is shown by the Orden tooltip, never by the browser’s own title', () => {
     const files = sources(LIB)

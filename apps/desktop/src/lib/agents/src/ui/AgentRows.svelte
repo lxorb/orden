@@ -47,7 +47,7 @@
           <span class="asks" title="Waiting for you">{one.asks}</span>
         {/if}
         {#if one.connected}
-          <span class="connected" role="img" title="Connected" aria-label="Connected"></span>
+          <span class="connected" role="img" aria-label="Connected" data-tip></span>
         {/if}
       </button>
     </li>

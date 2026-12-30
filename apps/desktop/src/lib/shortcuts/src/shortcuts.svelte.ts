@@ -253,10 +253,13 @@ function usable(value: unknown): KeyOverrides {
 export const shortcuts = new Shortcuts()
 const owned = new WeakSet<Element>()
 const ICON = 'button[aria-label]:not(.orden-hint > *, [data-captioned]), [role="button"][aria-label]'
+const MARK = '[data-tip][aria-label]'
+const wordless = (node: Element | null): node is HTMLElement => node instanceof HTMLElement && !node.textContent.trim()
 function iconTip(event: Event): void {
   if (event instanceof PointerEvent && event.pointerType !== 'mouse') return
-  const node = event.target instanceof Element ? event.target.closest(ICON) : null
-  if (!(node instanceof HTMLElement) || owned.has(node) || node.title || node.textContent.trim()) return
+  const at = event.target instanceof Element ? event.target : null
+  const node = [ICON, MARK].map((one) => at?.closest(one) ?? null).find(wordless)
+  if (!node || owned.has(node) || node.title) return
   shortcuts.tip(() => node.getAttribute('aria-label') ?? '')(node)
 }
 if (typeof document !== 'undefined') {
