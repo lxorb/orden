@@ -47,12 +47,13 @@ vi.mock('./workspace.svelte', () => ({
 const { movePane } = await import('./api')
 const { followPointer, keyboardStays } = await import('./pane-moves')
 followPointer()
+Element.prototype.getClientRects = () => [new DOMRect()] as unknown as DOMRectList
 function panes() {
   document.body.innerHTML =
     ['a', 'b']
       .map(
         (id) =>
-          `<div data-pane="${id}"><button class="tab">${id}</button><div class="cm-content" contenteditable="true" tabindex="0"></div></div>`,
+          `<div data-pane="${id}"><button class="tab">${id}</button><div data-region="editor"><div class="cm-content" contenteditable="true" tabindex="0"></div></div></div>`,
       )
       .join('') + '<aside><input class="search"></aside>'
 }
@@ -77,7 +78,7 @@ describe('Alt and a way', () => {
     expect(document.activeElement).toBe(note('b'))
   })
   test('into the shown terminal, never one kept hidden before it in the same pane', () => {
-    const box = document.querySelector('[data-pane="b"]')!
+    const box = document.querySelector('[data-pane="b"] [data-region]')!
     box.innerHTML =
       '<div class="kept" hidden inert><div class="xterm"><textarea class="away"></textarea></div></div>' +
       '<div class="xterm"><textarea class="here"></textarea></div>'
@@ -99,7 +100,7 @@ describe('Alt and a way', () => {
   test('into the column in use of a pane that stacks its notes, not into its first', () => {
     const column = (name: string) =>
       `<div class="column ${name}"><div class="cm-content" contenteditable="true" tabindex="0"></div></div>`
-    const box = document.querySelector('[data-pane="b"]')!
+    const box = document.querySelector('[data-pane="b"] [data-region]')!
     box.innerHTML = column('first') + column('is-active')
     movePane('right')
     expect(document.activeElement).toBe(box.querySelector('.is-active .cm-content'))

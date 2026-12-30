@@ -1,5 +1,5 @@
 import type { Tab } from '../../documents/src/api'
-import { boxOfPane, paneAround, type Toward, views, Walk } from '../../panes/src/api'
+import { paneAround, type Toward, views, Walk } from '../../panes/src/api'
 import { IN_A_PAGE, KeptSwitch } from '../../platform/src/api'
 import type { Panel } from '../../session/src/api'
 import { frontTakes, staysOn } from '../../ui-kit/src/api'
@@ -43,9 +43,8 @@ function regionsOn(): Region[] {
 }
 function regionHere(): Region | null {
   const at = document.activeElement
-  const box = at instanceof Element ? at.closest('[data-region],[data-note-head]') : null
-  if (!box) return document.documentElement.hasAttribute(IN_A_PAGE) ? 'editor' : null
-  const name = box.getAttribute('data-region') ?? 'editor'
+  const name = at?.closest('[data-region]')?.getAttribute('data-region')
+  if (name === undefined) return document.documentElement.hasAttribute(IN_A_PAGE) ? 'editor' : null
   return isRegion(name) ? name : null
 }
 function within(name: Region, panel?: Panel, pane?: string): HTMLElement | null {
@@ -53,14 +52,13 @@ function within(name: Region, panel?: Panel, pane?: string): HTMLElement | null 
   return (panel ? region?.querySelector<HTMLElement>(`[data-panel="${panel}"]`) : null) ?? region
 }
 function entryOf(name: Region, panel?: Panel, pane = workspace.panes.focusedId): HTMLElement | null {
-  const own = within(name, panel, pane)
-  const region = own ?? (name === 'editor' ? boxOfPane(pane) : null)
+  const region = within(name, panel, pane)
   const box = shownIn(region, '.column.is-active') ?? region
   if (!box) return null
   const writing = shownIn(box, '.cm-content, .xterm textarea, [data-entry]')
   if (writing) return writing
   for (const one of box.querySelectorAll<HTMLElement>(FOCUSABLE)) {
-    if (!own && one.closest('[data-region],[data-note-head]')) continue
+    if (one.closest('[data-note-head]')) continue
     if (reachable(one) && one.getAttribute('role') !== 'separator') return one
   }
   if (box.tabIndex < 0 && !box.hasAttribute('tabindex')) box.tabIndex = -1

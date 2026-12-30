@@ -697,6 +697,7 @@
   class:narrowed
   style:cursor
   data-gesture={gesture?.kind}
+  data-entry={store.editing === null ? '' : undefined}
   bind:this={host}
   role="application"
   aria-roledescription="Canvas"

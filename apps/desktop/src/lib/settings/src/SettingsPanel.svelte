@@ -310,15 +310,7 @@
   }
 </script>
 
-<div
-  bind:this={sheet}
-  class="sheet"
-  class:phone={stacked}
-  bind:clientWidth={width}
-  role="region"
-  aria-label="Settings"
-  data-region="editor"
->
+<div bind:this={sheet} class="sheet" class:phone={stacked} bind:clientWidth={width} role="region" aria-label="Settings">
   {#if stacked && !settings.listing && !paged}
     <header class="bar">
       <BackButton onback={() => (settings.listing = true)}>

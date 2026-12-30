@@ -15,7 +15,7 @@ MARKS = {
     "settings": '[role="region"][aria-label="Settings"]',
     "canvas": ".canvas.orden-host",
     "pages": ".pages",
-    "note": '.editor[data-region="editor"], .read',
+    "note": ".editor[data-kept], .read",
 }
 KINDS = {
     "note": f"async () => {{ const ws = {WS}; await ws.openEntry(await ws.noteFrom('# Kestrel\\n\\nIt hangs on the wind.\\n', ws.activeSpace.root), {{ activate: true }}) }}",
@@ -125,7 +125,7 @@ def any_run_of_acts(page: Page) -> None:
 def notes_side_by_side(page: Page) -> None:
     names = ["First", "Second", "Third", "Fourth", "Fifth"]
     opened(DRIVE, page, *names)
-    stack = '.stack[data-region="editor"]'
+    stack = "[data-pane] .card > .stack"
     page.evaluate(f"() => {WS}.toggleStacked()")
     page.locator(f"{stack} .column .cm-content").nth(4).wait_for()
     spines = [one.strip() for one in page.locator(f"{stack} .column .spine").all_inner_texts()]

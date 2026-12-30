@@ -149,9 +149,12 @@ test('a pane without its view keeps the keyboard itself, never its status bar, a
   const status = pane.appendChild(document.createElement('footer'))
   status.dataset.region = 'status'
   status.tabIndex = 0
+  const card = pane.appendChild(document.createElement('div'))
+  card.dataset.region = 'editor'
+  card.append(document.createElement('div'))
   expect(focusEditor()).toBe(true)
-  expect(document.activeElement).toBe(pane)
-  shown = mount(NewHere, { target: pane, props: { paneId: workspace.panes.focusedId } })
+  expect(document.activeElement).toBe(card)
+  shown = mount(NewHere, { target: card, props: { paneId: workspace.panes.focusedId } })
   flushSync()
   expect(document.activeElement).toBe(wheel())
   status.focus()
@@ -166,13 +169,15 @@ test.each([true, false])('a note that leaves hands the keyboard to the wheel of 
   const pane = document.body.appendChild(document.createElement('div'))
   pane.dataset.pane = workspace.panes.focusedId
   pane.appendChild(document.createElement('button'))
-  const note = pane.appendChild(document.createElement('textarea'))
+  const card = pane.appendChild(document.createElement('div'))
+  card.dataset.region = 'editor'
+  const note = card.appendChild(document.createElement('textarea'))
   note.focus()
   workspace.openWebsite()
   on.desktop = at
   note.hidden = true
   const props = { paneId: workspace.panes.focusedId, chosenOn: workspace.active?.id ?? '' }
-  shown = mount(NewHere, { target: pane, props })
+  shown = mount(NewHere, { target: card, props })
   flushSync()
   expect(document.activeElement).toBe(note)
   note.blur()

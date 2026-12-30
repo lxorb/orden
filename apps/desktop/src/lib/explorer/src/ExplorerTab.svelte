@@ -101,7 +101,7 @@
   }
 </script>
 
-<div class="explorer" data-region="editor" {@attach tabKeys(() => focused, onkey)}>
+<div class="explorer" {@attach tabKeys(() => focused, onkey)}>
   <ExplorerBar {view} bind:typing bind:filtering onleave={() => list?.focus()} />
   <div class="body">
     {#if explorerPrefs.places}

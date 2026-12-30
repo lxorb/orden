@@ -551,7 +551,7 @@
   </div>
 {/snippet}
 
-<div class="web" data-region="editor" bind:this={root}>
+<div class="web" bind:this={root}>
   <div class="head" class:gone={fullscreen.hides} bind:this={head}>
     <WebBar
       {page}

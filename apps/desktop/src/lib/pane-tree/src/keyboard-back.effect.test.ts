@@ -9,6 +9,7 @@ vi.mock('../../windows/src/api', () => ({
   hearPresses: () => Promise.resolve(),
 }))
 Element.prototype.scrollIntoView = () => undefined
+Element.prototype.getClientRects = () => [new DOMRect()] as unknown as DOMRectList
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { providePort } = await import('@orden/contracts')
@@ -153,7 +154,10 @@ test('a keyboard that lost its place goes back to the note it was in, not to the
   workspace.split('row')
   const pointed = workspace.panes.focusedId
   target.innerHTML = [written, pointed]
-    .map((id) => `<div data-pane="${id}"><div class="cm-content" contenteditable="true" tabindex="0"></div></div>`)
+    .map(
+      (id) =>
+        `<div data-pane="${id}"><div data-region="editor"><div class="cm-content" contenteditable="true" tabindex="0"></div></div></div>`,
+    )
     .join('')
   workspace.focusPane(written)
   workspace.panes.pointAt(pointed)

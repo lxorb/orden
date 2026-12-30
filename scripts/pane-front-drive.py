@@ -18,7 +18,7 @@ const ws = orden.workspace
 const pane = ws.panes.focused
 const node = document.querySelector(`[data-pane="${pane.id}"]`)
 const card = node ? node.querySelector(':scope > .card') : null
-const kinds = { terminal: '.terminal', web: '.web', note: '.editor[data-region="editor"]' }
+const kinds = { terminal: '.terminal', web: '.web', note: '.editor[data-kept]' }
 const shown = card
   ? Object.entries(kinds).filter(([, mark]) => [...card.querySelectorAll(mark)].some((one) => one.checkVisibility())).map(([kind]) => kind)
   : []

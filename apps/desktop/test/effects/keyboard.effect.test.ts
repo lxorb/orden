@@ -142,10 +142,10 @@ test('F6 walks the regions round, past one that is shut, with the note and its h
   document.body.replaceChildren()
   const at = () => focused()?.closest<HTMLElement>('[data-region]')?.dataset.region
   region('tabs')
-  const head = added('div')
+  const head = document.createElement('div')
   head.setAttribute('data-note-head', '')
   const share = head.appendChild(document.createElement('button'))
-  region('editor')
+  region('editor').prepend(head)
   region('status')
   const right = region('right')
   share.focus()

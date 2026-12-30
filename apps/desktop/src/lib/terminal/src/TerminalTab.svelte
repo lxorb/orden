@@ -30,7 +30,7 @@
   $effect(() => session.show(shown, focused))
 </script>
 
-<div class="terminal" data-region="editor">
+<div class="terminal">
   {#if finding.shown}
     <FindBar
       asked={finding.shown}

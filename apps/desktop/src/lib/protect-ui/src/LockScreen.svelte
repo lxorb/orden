@@ -45,7 +45,7 @@
   }
 </script>
 
-<div class="locked" data-region="editor" role="group" aria-label="Protected">
+<div class="locked" role="group" aria-label="Protected">
   <span class="mark" aria-hidden="true"><Icon icon={null} fallback={Lock} /></span>
   <p class="name orden-one-line">{shownName(nameOf(path))}</p>
   {#if device}

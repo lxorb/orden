@@ -22,7 +22,7 @@
   })
 </script>
 
-<div class="view-tab" data-region="editor">
+<div class="view-tab">
   {#key made}
     <ViewFrame kit={made.kit} title={tab.shown} {focused} />
   {/key}
