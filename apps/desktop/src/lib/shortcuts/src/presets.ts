@@ -1,3 +1,4 @@
+import { APP_KEY, keysIn } from '@orden/contracts'
 import type { KeyOverrides } from '@orden/editor'
 import { isRecord } from '../../platform/src/api'
 import type { Platform } from '../../ui-kit/src/api'
@@ -93,8 +94,6 @@ export function presetKeys(id: unknown, platform: Platform): KeyOverrides {
   const { keys, mac } = PRESETS.find((one) => one.id === id) ?? {}
   return { ...keys, ...(platform === 'mac' ? mac : {}) }
 }
-export const MOST_OVERRIDES = 200
-export const APP_KEY = 'default'
 export interface Keyboard {
   set: Preset['id']
   own: KeyOverrides
@@ -128,11 +127,4 @@ function nearest(whole: KeyOverrides, platform: Platform): Keyboard {
   const count = (one: Keyboard) => Object.keys(one.own).length
   return tries.reduce((best, one) => (count(one) < count(best) ? one : best))
 }
-function usable(value: unknown): KeyOverrides {
-  const all = Object.entries(isRecord(value) ? value : {})
-  const fits = all.filter((one): one is [string, string | null] => {
-    const key = one[1]
-    return key === null || (typeof key === 'string' && key.length > 0 && key.length <= 40)
-  })
-  return Object.fromEntries(fits.slice(0, MOST_OVERRIDES))
-}
+const usable = (value: unknown): KeyOverrides => keysIn(isRecord(value) ? value : {})

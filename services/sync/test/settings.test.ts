@@ -30,6 +30,7 @@ const AWKWARD_KEYS = {
   'app.zoom-in': 'Mod-Shift-=',
   'table.below': 'ArrowDown',
   'edit.redo.alt': 'Ctrl-Shift-z',
+  'app.quick-question': 'Mod Mod',
 }
 const SWITCHES = [
   'mobileSeen',
@@ -86,20 +87,7 @@ const TAKES: [name: string, taken: unknown[], refused: unknown[]][] = [
       { 'something.new': 'Mod-9' },
       AWKWARD_KEYS,
     ],
-    [
-      { 'Format Bold': 'Mod-b' },
-      { '../etc': 'Mod-b' },
-      { ['a'.repeat(65)]: 'Mod-b' },
-      { 'format.bold': 'Hyper-b' },
-      { 'format.bold': 'Mod b' },
-      { 'format.bold': '' },
-      { 'format.bold': 7 },
-      { 'format.bold': { key: 'Mod-b' } },
-      [],
-      'Mod-b',
-      null,
-      Object.fromEntries(many(201, (at) => `app.thing-${at}`).map((id) => [id, 'Mod-b'])),
-    ],
+    [[], 'Mod-b', null],
   ],
   [
     'chatHours',
@@ -139,13 +127,21 @@ describe('account settings', () => {
     expect((await call(env, '/v1/settings', { token: other })).json.settings).not.toHaveProperty('vim')
     expect((await call(env, '/v1/settings')).status).toBe(401)
   })
-  test('hold 8 KB in all, beside a theme of any size', async () => {
+  test('a key the account cannot hold leaves the keys beside it changed', async () => {
+    const good = { 'format.bold': 'Mod-Alt-b', 'app.quick-question': 'Ctrl Ctrl' }
+    const bad = { 'format.italic': 'Hyper-b', 'format.code': 7, '../etc': 'Mod-b' }
+    const set = await patch({ shortcuts: { ...bad, ...good }, ownShortcuts: { ...bad, ...good }, vim: true })
+    expect(set.json.settings).toEqual({ shortcuts: good, ownShortcuts: good, vim: true })
+  })
+  test('hold a key of one’s own for every command, and 32 KB in all beside a theme of any size', async () => {
     const css = `:root { --bg: #000; }${' '.repeat(20 * 1024)}`
     expect((await patch({ look: { ...LOOK, css } })).status).toBe(200)
     expect((await patch({ vim: true })).status).toBe(200)
-    const ids = many(199, (at) => `app.${'thing'.repeat(10)}-${at}`)
-    const shortcuts = Object.fromEntries(ids.map((id) => [id, 'Mod-Alt-Shift-ArrowDown']))
-    expect((await patch({ shortcuts })).status).toBe(413)
+    const keys = (count: number, word: string) =>
+      Object.fromEntries(many(count, (at) => `app.${word}-${at}`).map((id) => [id, 'Mod-Alt-Shift-F12']))
+    const every = keys(310, 'a-command-of-this')
+    expect((await patch({ shortcuts: every, ownShortcuts: every })).status).toBe(200)
+    expect((await patch({ shortcuts: keys(400, 'thing'.repeat(11)) })).status).toBe(413)
   })
   test('never carry the key, and say only whether there is one', async () => {
     expect((await patch({ glassesKey: 'sk-proj-AbC123-_xyz' })).status).toBe(400)
