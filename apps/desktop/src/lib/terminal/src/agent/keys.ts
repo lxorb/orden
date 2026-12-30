@@ -1,3 +1,5 @@
+import type { IBufferLine, IMarker, Terminal } from '@xterm/xterm'
+
 const KEYS: Record<string, string> = {
   Enter: '\r',
   Tab: '\t',
@@ -30,10 +32,7 @@ export function keyBytes(
 export function typesFreely(text: string, enter: boolean, keys: readonly string[]): boolean {
   return !text && !enter && keys.length > 0 && keys.every((name) => FREE.has(name))
 }
-export interface Row {
-  isWrapped: boolean
-  translateToString(trimRight?: boolean): string
-}
+export type Row = Pick<IBufferLine, 'isWrapped' | 'translateToString'>
 export function linesOf(
   rows: { length: number; getLine(at: number): Row | undefined },
   from: number,
@@ -52,20 +51,8 @@ export function linesOf(
   const truncated = lines.length > most
   return { text: (truncated ? lines.slice(-most) : lines).join('\n'), truncated }
 }
-interface Rows {
-  length: number
-  baseY: number
-  cursorY: number
-  getLine(at: number): Row | undefined
-}
-interface Marker {
-  readonly line: number
-  readonly isDisposed: boolean
-  dispose(): void
-}
-interface Screen {
-  buffer: { active: Rows; normal: Rows }
-  registerMarker(offset?: number): Marker | undefined
+interface Screen extends Pick<Terminal, 'buffer'> {
+  registerMarker(offset?: number): IMarker | undefined
 }
 export function linesFrom(term: Screen): (most: number) => { text: string; truncated: boolean } {
   const rows = term.buffer.active
