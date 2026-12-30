@@ -1,4 +1,5 @@
-import { caretInSight, type OnSight } from '@orden/editor'
+import { caretInSight } from '@orden/editor'
+import type { OnSight } from '@orden/editor/sight'
 import { untrack } from 'svelte'
 import { type Camera, graphPoint, intoSight, panned, screenPoint } from '../../camera/src/api'
 import { rooms } from '../../collab/src/api'

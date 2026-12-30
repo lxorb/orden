@@ -18,6 +18,7 @@
     "./review": "./src/review/marks.ts",
     "./sequence": "./src/live-preview/sequence.ts",
     "./setext": "./src/markdown/setext.ts",
+    "./sight": "./src/sight.ts",
     "./task-days": "./src/task-days.ts"
   },
   "scripts": {
