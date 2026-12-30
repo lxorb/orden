@@ -244,11 +244,11 @@
     position: absolute;
     width: max-content;
     white-space: pre;
+    transform-origin: 0 0;
   }
   .words :global(span) {
     pointer-events: none;
     vertical-align: top;
-    transform-origin: 0 0;
   }
   .words.live > :global(div) {
     pointer-events: auto;
