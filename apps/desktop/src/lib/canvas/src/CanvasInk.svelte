@@ -128,6 +128,7 @@
     follows(ratio)
     follows(width)
     follows(height)
+    if (!width || !height) return
     if (everDrawn) {
       edited.now()
       return

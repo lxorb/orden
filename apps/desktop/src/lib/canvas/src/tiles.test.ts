@@ -463,7 +463,7 @@ describe('moving over a plane already painted', () => {
     paint(strokes, view(3600, 3000))
     for (const box of first) expect(tiles.drawn()).toContainEqual(box)
     const stood = tiles.drawn()
-    paint([...strokes, drawn('new', 3600, 3000, { color: 'red' })], view(3600, 3000), { ink: 'black' })
+    paint([...strokes, drawn('new', 3600, 3000)], view(3600, 3000))
     expect(tiles.drawn()).toBe(stood)
     const crowded = surfaces().tiles
     const crowd = plane(1500, 40, 12)
@@ -607,11 +607,15 @@ describe('a zoom and a theme', () => {
     const shown = shelves.find((one) => one.shown && !one.gone)
     check(shown?.made ?? [], grown, shown?.scale === 0.05 ? whole : closer)
   })
-  test('a new theme paints every tile again', () => {
+  test('a new theme takes the old colours off the screen at once and paints every tile again', () => {
     const strokes = plane(10_000)
     const at = view(3000, 3000)
-    const filled = painted(strokes, at).paint(strokes, at, { ink: 'white' })
-    expect(sum(filled)).toBe(sum(expected(strokes, at).values()))
+    const { tiles, shelves, paint } = painted(strokes, at)
+    tiles.paint(strokes, at, { ink: 'white' })
+    expect(shelves.map(({ gone, shown }) => gone || shown)).toEqual([true, true])
+    expect(shelves[0]?.gone).toBe(true)
+    paint(strokes, at, { ink: 'white' })
+    check(shelves[1]?.made ?? [], strokes, at)
   })
 })
 describe('what is kept beside the canvas may be dropped at any step', () => {

@@ -207,9 +207,9 @@ export class InkTiles {
     beyond: Point = NOTHING,
   ): boolean {
     this.#repaints++
-    const level = this.#at(scale, view.ratio)
-    if (!equal(palette, this.#palette)) this.#stale()
+    if (!equal(palette, this.#palette)) this.remove()
     this.#palette = palette
+    const level = this.#at(scale, view.ratio)
     if (strokes !== this.#strokes) this.#follow(strokes)
     if (picked !== this.#picked) this.#pick(picked)
     const filed = this.#index.file(FILLED_A_FRAME / FILE_WEIGHT)

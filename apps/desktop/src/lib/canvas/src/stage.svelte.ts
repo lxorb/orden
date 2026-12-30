@@ -1,4 +1,5 @@
 import { caretInSight } from '@orden/editor'
+import { equal } from '@orden/markdown/canvas-diff'
 import type { OnSight } from '@orden/editor/sight'
 import { untrack } from 'svelte'
 import { type Camera, graphPoint, intoSight, panned, screenPoint } from '../../camera/src/api'
@@ -84,8 +85,12 @@ export class Stage {
       const sized = new ResizeObserver(() => measure(element))
       sized.observe(element)
       untrack(() => measure(element))
-      this.palette = readPalette(element)
-      const themed = new MutationObserver(() => (this.palette = readPalette(element)))
+      const coloured = () => {
+        const palette = readPalette(element)
+        if (!equal(palette, this.palette)) this.palette = palette
+      }
+      untrack(coloured)
+      const themed = new MutationObserver(coloured)
       themed.observe(document.documentElement, { attributeFilter: ['class', 'style', 'data-theme'] })
       const { note } = tab
       store.words = {
