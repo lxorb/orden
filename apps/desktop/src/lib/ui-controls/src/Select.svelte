@@ -160,6 +160,7 @@
   .plain {
     width: auto;
     min-width: 0;
+    margin-inline-end: calc(-1 * var(--space-and-half));
   }
   .trigger {
     width: 100%;
@@ -200,7 +201,6 @@
   }
   .plain .trigger {
     justify-content: flex-end;
-    margin-inline-end: calc(-1 * var(--space-and-half));
     padding: var(--space-and-half);
     border: none;
     background: none;
