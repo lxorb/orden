@@ -1,4 +1,4 @@
-import { atMoment } from '../../../platform/src/api'
+import { oncePassed } from '../../../platform/src/api'
 import { whilePursuing } from '../chat/claims'
 import { until } from '../chat/stopping'
 import { readOutside } from '../chat/transcript'
@@ -22,7 +22,7 @@ const GOAL_WORDS: Record<GoalState, string> = {
 const goalLine = ({ state }: Goal, more: string) => `◎ ${GOAL_WORDS[state]}${more && `: ${more}`}`
 async function waitFor(ms: number, signal: AbortSignal): Promise<void> {
   let stop = (): void => undefined
-  const moment = new Promise<void>((done) => (stop = atMoment(Date.now() + ms, done)))
+  const moment = new Promise<void>((done) => (stop = oncePassed(ms, done)))
   await until(signal, moment).catch(() => undefined)
   stop()
 }

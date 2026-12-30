@@ -95,8 +95,8 @@ export class Held {
       started.gone = true
     })
     child.unref()
-    const until = Date.now() + START_WITHIN
-    while (!started.gone && !this.letGo && Date.now() < until) {
+    const until = performance.now() + START_WITHIN
+    while (!started.gone && !this.letGo && performance.now() < until) {
       const hello = await this.find()
       if (hello) return hello
       await waited(LOOK_EVERY)
