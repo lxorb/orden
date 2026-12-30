@@ -162,10 +162,10 @@ function theirsIn(root: string, from: string, to: string): string[] {
   return marks.flatMap((id) => syncStore()?.pathOf(id) ?? [])
 }
 const went = (from: string, to: string) => carryTo(from, to, [], true)
-function copied(from: string, to: string, leaves = false): void {
+function copied(from: string, to: string, leaves = false): () => void {
   const root = spaceAt(from)?.root
   const stays = root !== undefined && samePath(root, spaceAt(to)?.root) && reached(root, null) === 'space'
-  if (!stays) carryTo(from, to, root === undefined ? [] : theirsIn(root, from, to), leaves)
+  return stays ? () => undefined : carryTo(from, to, root === undefined ? [] : theirsIn(root, from, to), leaves)
 }
 export const othersWords = {
   brought: (path: string) => carryTo(path, path, [path]),

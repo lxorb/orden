@@ -86,7 +86,7 @@ export async function copyAgain(ws: Copies, { path, folder, from }: Copied): Pro
 async function copyEntry(ws: Copies, entry: Entry, copy: Copied, cause: Cause | null): Promise<void> {
   const { path } = copy
   const own = ownNoteRenamed(entry, path)
-  othersWords.copied(entry.path, path)
+  const notCopied = othersWords.copied(entry.path, path)
   ws.showEntry(ws.freshEntry(path, entry.is_dir))
   try {
     const landed = await asked(async () => {
@@ -95,7 +95,7 @@ async function copyEntry(ws: Copies, entry: Entry, copy: Copied, cause: Cause | 
     })
     if (!landed) throw new Error(SHARED_TO_READ)
   } catch (error) {
-    othersWords.gone(path, null)
+    notCopied()
     ws.heardGone(path)
     throw error
   }

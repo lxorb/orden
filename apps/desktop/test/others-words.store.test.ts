@@ -15,7 +15,7 @@ providePort('backend.web', {
 })
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
-const { reachedAs } = await import('../src/lib/sharing/src/api')
+const { othersWords, reachedAs } = await import('../src/lib/sharing/src/api')
 const { hearWrites } = await import('../src/lib/file-writes/src/api')
 const { prompt } = await import('../src/lib/ui-kit/src/api')
 const carried = (path: string) => needPort('sync.workspace').carried(path)
@@ -59,6 +59,15 @@ test('a copy that could not be made leaves no mark', async () => {
   await workspace.copyMany(['/s/Theirs.md'], '/t', true)
   full = false
   expect([files.has('/t/Theirs.md'), localStorage.getItem(KEY)]).toEqual([false, before])
+})
+test('a copy done again where a note of others lies by then leaves that note theirs', async () => {
+  files.set('/s/Own.md', 'own\n')
+  await workspace.copyMany(['/s/Own.md'], '/t', true)
+  await workspace.undoFileAction()
+  files.set('/t/Own.md', 'theirs\n')
+  othersWords.brought('/t/Own.md')
+  await workspace.redoFileAction()
+  expect([files.get('/t/Own.md'), reachedAs('/t/Own.md')]).toEqual(['theirs\n', 'note'])
 })
 test('a note split off is known as theirs when sync is told of it', async () => {
   const told: [string, boolean][] = []
