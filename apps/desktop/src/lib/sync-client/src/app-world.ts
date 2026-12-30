@@ -32,6 +32,7 @@ import { scanSpace } from '../../crate/src/api'
 import { windowsPath } from './places'
 import { invoke, isDesktop, isNative, joinPath, platform } from './ports'
 import { classifier } from './classify'
+import { madeDeviceId } from './made-device'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
 import { type Read, sentWas, type SyncSignIn, wasOf } from '@orden/contracts'
 import { ChangedSince, type Disk, type FileKind, type InList, type World } from './world'
@@ -212,26 +213,21 @@ async function listedAll(root: string): Promise<InList[] | null> {
   return stands === 'unread' ? null : out
 }
 const BYTES = /^\/v2\/(blobs|files)\//
-function reachingOf(signIn: () => SyncSignIn | null, deviceId: () => string | null) {
+function reachingOf(signIn: () => SyncSignIn | null, device = () => madeDeviceId(null)) {
   return {
     base: BASE,
     signIn,
-    device: deviceName,
-    deviceId,
+    device,
     fetch: (request: Request) =>
       fetchInTime(request, {}, BYTES.test(new URL(request.url).pathname) ? BYTES_WITHIN : undefined),
   }
 }
-export function readingFor(signIn: () => SyncSignIn | null, deviceId: () => string | null = () => null): Reading {
-  return readingOver(reachingOf(signIn, deviceId))
+export function readingFor(signIn: () => SyncSignIn | null, device?: () => string): Reading {
+  return readingOver(reachingOf(signIn, device))
 }
-export function appWorld(
-  signIn: () => SyncSignIn | null,
-  telling: Telling,
-  deviceId: () => string | null = () => null,
-): World {
+export function appWorld(signIn: () => SyncSignIn | null, telling: Telling, device?: () => string): World {
   const os = platform()
-  const reaching = reachingOf(signIn, deviceId)
+  const reaching = reachingOf(signIn, device)
   return {
     disk: diskOf(telling),
     account: accountOver(reaching),

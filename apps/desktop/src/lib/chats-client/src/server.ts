@@ -26,9 +26,8 @@ export interface Grounds {
 async function live(chat: string, since: () => number, heard: Heard): Promise<Live | null> {
   const { signIn } = account
   if (!signIn) return null
-  const { hub, deviceId } = await import('../../hub/src/api')
-  const device = hub.device ?? (await deviceId().catch(() => null))
-  return new ChatSocket(chat, signIn, device, since, heard)
+  const { deviceHere } = await import('../../hub/src/api')
+  return new ChatSocket(chat, signIn, await deviceHere(), since, heard)
 }
 function me(): Who | null {
   const { who, accountId } = account

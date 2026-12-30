@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, test, vi } from 'vitest'
 import { signedIn } from '../../../../test/signed-in'
+import { deviceName } from '../../platform/src/api'
 import { frame, unframe } from '@orden/sync-core'
 import { testDevice } from '../test/test-device'
 import { Engine } from './engine'
@@ -58,7 +59,7 @@ describe('the engine over the network', () => {
     expect(ops?.method).toBe('POST')
     expect(new URL(ops?.url ?? '').pathname).toBe(`/v2/spaces/${SPACE}/ops`)
     expect(ops?.headers.get('authorization')).toBe('Bearer token-1')
-    expect(ops?.headers.get('x-orden-device')).toBe('one')
+    expect(ops?.headers.get('x-orden-device-id')).toBe('one')
     expect(ops?.headers.get('content-type')).toBe('application/octet-stream')
     const body = unframe(new Uint8Array(await ops!.arrayBuffer())) as {
       ops: { t: string; name: string }[]
@@ -87,12 +88,11 @@ describe('a request made while the window goes (#2269)', () => {
 })
 describe('which device asks (#2280)', () => {
   const HUB_DEVICE = 'a1b2c3d4e5f60718'
-  function reaching(asked: Request[], deviceId?: () => string | null) {
+  function reaching(asked: Request[]) {
     return {
       base: 'https://sync.test',
       signIn: () => signedIn('token-1'),
-      device: () => 'Laptop',
-      ...(deviceId ? { deviceId } : {}),
+      device: () => HUB_DEVICE,
       fetch: (request: Request) => {
         asked.push(request)
         return Promise.resolve(new Response('', { status: 503 }))
@@ -101,30 +101,20 @@ describe('which device asks (#2280)', () => {
   }
   test('every v2 request names the device the hub knows, beside its name', async () => {
     const asked: Request[] = []
-    const over = reaching(asked, () => HUB_DEVICE)
+    const over = reaching(asked)
     await accountOver(over).ask('push', { docs: [] }, 's')
     await accountOver(over).ask('feed', { since: 0 }, 's')
     await remoteFiles(over).replace('s', 'f', 'h', 'b')
     await readingOver(over).index('s', ['f'])
-    expect(asked.map((one) => one.headers.get('x-orden-device-id'))).toEqual([
-      HUB_DEVICE,
-      HUB_DEVICE,
-      HUB_DEVICE,
-      HUB_DEVICE,
-    ])
-    expect(asked.map((one) => one.headers.get('x-orden-device'))).toEqual(['Laptop', 'Laptop', 'Laptop', 'Laptop'])
+    const both = [HUB_DEVICE, deviceName()]
+    const named = (one: Request) => ['x-orden-device-id', 'x-orden-device'].map((name) => one.headers.get(name))
+    expect(asked.map(named)).toEqual([both, both, both, both])
   })
   test('no v2 request is answered from what the browser kept', async () => {
     const asked: Request[] = []
     await accountOver(reaching(asked)).ask('feed', { since: 0 }, 's')
     await remoteFiles(reaching(asked)).down('s', 'f')
     expect(asked.map((one) => one.cache)).toEqual(['no-store', 'no-store'])
-  })
-  test('with no device id known yet, sends no such header', async () => {
-    const asked: Request[] = []
-    await accountOver(reaching(asked, () => null)).ask('push', { docs: [] }, 's')
-    await accountOver(reaching(asked)).ask('push', { docs: [] }, 's')
-    expect(asked.map((one) => one.headers.has('x-orden-device-id'))).toEqual([false, false])
   })
 })
 describe('a file’s bytes over the network', () => {
