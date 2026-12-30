@@ -2,7 +2,7 @@ import type { SettingsPartHost, SettingsPartView } from '@orden/contracts'
 import type { Component } from 'svelte'
 import { mountInTab } from '../../platform/src/api'
 import { each, hear } from './hear'
-import { type Box, popupRoom, type Size } from './popup-room'
+import { type Box, keptIn, popupRoom, type Size } from './popup-room'
 
 const origins = new WeakMap<object, Element>()
 function originOf(node: Node): Element | null {
@@ -34,9 +34,12 @@ export function portal(node: HTMLElement) {
   document.body.append(node)
   return { destroy: () => takeOff(node) }
 }
+type Side = 'below' | 'above' | 'left' | 'right'
+type Align = 'start' | 'middle' | 'end'
+const OTHER: Record<Side, Side> = { below: 'above', above: 'below', left: 'right', right: 'left' }
 export interface Hanging {
-  side?: 'below' | 'above'
-  align?: 'start' | 'end'
+  side?: Side
+  align?: Align
   gap?: number
   inset?: number | `--${string}`
   stretch?: boolean
@@ -46,20 +49,32 @@ export function placeOf(
   at: Box,
   size: Size,
   room: Box,
-  hanging: { side: 'below' | 'above'; gap: number; inset: number; align?: 'start' | 'end' },
+  hanging: { side: Side; gap: number; inset: number; align?: Align },
   rtl: boolean,
-): { left: number; top: number; side: 'below' | 'above' } {
-  const { gap, inset } = hanging
-  const width = size.width
-  const fromRight = rtl !== (hanging.align === 'end')
-  const start = fromRight ? at.right - inset - width : at.left + inset
-  const left = Math.max(room.left, Math.min(start, room.right - width))
-  const below = at.bottom + gap
-  const above = at.top - gap - size.height
-  const fitsBelow = below + size.height <= room.bottom
-  const fitsAbove = above >= room.top
-  const side = fitsBelow === fitsAbove ? hanging.side : fitsBelow ? 'below' : 'above'
-  return { left, top: side === 'below' ? below : above, side }
+): { left: number; top: number; side: Side } {
+  const { gap, inset, align = 'start' } = hanging
+  const { width, height } = size
+  const along = (from: number, to: number, long: number, back: boolean) => {
+    if (align === 'middle') return (from + to - long) / 2
+    return back === (align === 'start') ? to - inset - long : from + inset
+  }
+  const across = along(at.left, at.right, width, rtl)
+  const down = along(at.top, at.bottom, height, false)
+  const spots: Record<Side, { left: number; top: number }> = {
+    below: { left: across, top: at.bottom + gap },
+    above: { left: across, top: at.top - gap - height },
+    right: { left: at.right + gap, top: down },
+    left: { left: at.left - gap - width, top: down },
+  }
+  const fits = (side: Side) => {
+    const { left, top } = spots[side]
+    if (side === 'below' || side === 'above') return top >= room.top && top + height <= room.bottom
+    return left >= room.left && left + width <= room.right
+  }
+  const other = OTHER[hanging.side]
+  const side = !fits(hanging.side) && fits(other) ? other : hanging.side
+  const { x, y } = keptIn(room, spots[side].left, spots[side].top, size)
+  return { left: x, top: y, side }
 }
 export function inSight(at: Box, clips: readonly Box[]): boolean {
   const { left, top, right, bottom } = clips.reduce(
@@ -108,6 +123,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   node.style.position = 'fixed'
   node.style.inset = 'auto'
   node.style.margin = '0'
+  node.style.zIndex = 'var(--z-menu)'
   let frame = 0
   const put = (what: 'visibility' | 'width' | 'left' | 'top', value: string) => {
     if (node.style[what] !== value) node.style[what] = value
@@ -147,8 +163,12 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   const moved = ['scroll', 'resize', 'transitionrun', 'animationstart'] as const
   const unheard = hear(window, each(moved, soon), { capture: true, passive: true })
   const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null
+  const styled = new MutationObserver(soon)
   sized?.observe(node)
-  for (let up: HTMLElement | null = from; up && up !== document.body; up = up.parentElement) sized?.observe(up)
+  for (let up: HTMLElement | null = from; up; up = up.parentElement) {
+    sized?.observe(up)
+    styled.observe(up, { attributeFilter: ['style', 'class'] })
+  }
   return {
     update(next: Hanging = {}) {
       options = next
@@ -158,6 +178,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
       cancelAnimationFrame(frame)
       unheard()
       sized?.disconnect()
+      styled.disconnect()
       takeOff(node)
     },
   }

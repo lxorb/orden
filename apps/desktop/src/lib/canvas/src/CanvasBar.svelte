@@ -6,6 +6,7 @@
   import type { CanvasStore } from './store.svelte'
   import CanvasCatch from './CanvasCatch.svelte'
   import { CanvasColours, CanvasKey, Glyph, tick } from '../../ui-controls/src/api'
+  import CanvasPanel from './CanvasPanel.svelte'
   import CanvasPen from './CanvasPen.svelte'
   import CanvasPlace from './CanvasPlace.svelte'
   import CanvasRub from './CanvasRub.svelte'
@@ -13,7 +14,7 @@
   import { DEFAULT_INK, shownInk, type Tool } from '../../plane/src/api'
   import { type BarRoom, carriedMiddle, type Dock, nearestDock, pens, upright } from './pens.svelte'
   import { holdBottom } from './bottom-room'
-  import { drags, fades, frameOf, type Grip, layer, viewport } from '../../ui-kit/src/api'
+  import { drags, fades, frameOf, type Grip, viewport } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { tools } from './tools.svelte'
 
@@ -38,7 +39,7 @@
   const early = $derived(viewport.device === 'phone')
   type Panel = 'pen' | 'rub' | 'catch' | 'put' | 'colour' | 'sheet'
   let open = $state<Panel | null>(null)
-  let popAt = $state(0)
+  let opener = $state<HTMLElement>()
   let cluster = $state<HTMLElement>()
   const A_TWITCH = 12
   const nib = $derived(pens.current)
@@ -47,22 +48,15 @@
   function shut() {
     open = null
   }
-  $effect(() => layer('app', open !== null, shut, () => [cluster]))
   let was = tools.which
   $effect(() => {
     if (tools.which === was) return
     was = tools.which
     open = null
   })
-  function anchor(event: Event) {
-    const button = event.currentTarget
-    const box = cluster?.getBoundingClientRect()
-    if (!(button instanceof HTMLElement) || !box) return
-    const own = button.getBoundingClientRect()
-    popAt = upright(pens.held.dock) ? own.top + own.height / 2 - box.top : own.left + own.width / 2 - box.left
-  }
+  const SIDES = { bottom: 'above', top: 'below', left: 'right', right: 'left' } as const
   function toggle(panel: Panel, event: Event) {
-    anchor(event)
+    if (event.currentTarget instanceof HTMLElement) opener = event.currentTarget
     open = open === panel ? null : panel
   }
   function panelFor(tool: Tool): Panel | null {
@@ -182,33 +176,35 @@
       onpress={() => pens.keep({ shut: false })}
     />
   {:else}
-    {#if open}
-      <div class="orden-layer panel" style:--pop="{popAt}px">
-        {#if open === 'pen'}
-          <CanvasPen {nib} />
-        {:else if open === 'rub'}
-          <CanvasRub onerase={() => run.eraseAll(store)} />
-        {:else if open === 'catch'}
-          <CanvasCatch />
-        {:else if open === 'put'}
-          <CanvasPlace
-            onchoose={(tool: Tool) => {
-              tools.choose(tool)
-              shut()
-            }}
-          />
-        {:else if open === 'sheet' && sheet}
-          {@render sheet.panel()}
-        {:else}
-          <CanvasColours
-            colour={nib.colour === DEFAULT_INK ? null : nib.colour}
-            recent={pens.held.recent}
-            bare={{ css: 'var(--text-strong)', title: 'The ink of the page' }}
-            oncolour={(colour: string | null, kept: boolean) => pens.set({ colour: colour ?? DEFAULT_INK }, kept)}
-          />
-        {/if}
-      </div>
-    {/if}
+    {#key open}
+      {#if open}
+        <CanvasPanel from={opener} beside={cluster} side={SIDES[pens.held.dock]} align="middle" gap={12} onclose={shut}>
+          {#if open === 'pen'}
+            <CanvasPen {nib} />
+          {:else if open === 'rub'}
+            <CanvasRub onerase={() => run.eraseAll(store)} />
+          {:else if open === 'catch'}
+            <CanvasCatch />
+          {:else if open === 'put'}
+            <CanvasPlace
+              onchoose={(tool: Tool) => {
+                tools.choose(tool)
+                shut()
+              }}
+            />
+          {:else if open === 'sheet' && sheet}
+            {@render sheet.panel()}
+          {:else}
+            <CanvasColours
+              colour={nib.colour === DEFAULT_INK ? null : nib.colour}
+              recent={pens.held.recent}
+              bare={{ css: 'var(--text-strong)', title: 'The ink of the page' }}
+              oncolour={(colour: string | null, kept: boolean) => pens.set({ colour: colour ?? DEFAULT_INK }, kept)}
+            />
+          {/if}
+        </CanvasPanel>
+      {/if}
+    {/key}
 
     <div class="bar" bind:this={bar} use:drags={carries}>
       <span class="grip" role="separator" aria-label="Move the bar" title="Move the bar" {@attach folds}>
@@ -452,12 +448,6 @@
   .cluster.standing .grip :global(svg) {
     rotate: 90deg;
   }
-  .cluster.standing .panel {
-    align-self: flex-start;
-    width: min(21rem, 60vw);
-    margin-left: 0;
-    margin-top: clamp(0px, calc(var(--pop) - 6rem), max(0px, calc(100% - 12rem)));
-  }
   :global([data-touch]) .cluster.standing .grip {
     width: auto;
     height: 30px;
@@ -518,29 +508,6 @@
     padding: 0;
     min-width: 32px;
     min-height: 58px;
-  }
-  .panel {
-    box-sizing: border-box;
-    align-self: flex-start;
-    width: min(21rem, 100%);
-    margin-left: clamp(0px, calc(var(--pop) - 10.5rem), calc(100% - 21rem));
-    padding: var(--space-2);
-    animation: lift var(--dur-fast) var(--ease-out);
-  }
-  @keyframes lift {
-    from {
-      opacity: 0;
-      translate: 0 6px;
-    }
-  }
-  .cluster.top .panel {
-    animation-name: sink;
-  }
-  @keyframes sink {
-    from {
-      opacity: 0;
-      translate: 0 -6px;
-    }
   }
   :global([data-touch]) .grip {
     --mark: var(--touch-icon);

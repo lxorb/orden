@@ -32,6 +32,18 @@ describe('where a bubble goes', () => {
     const start = { left: 2, top: 100, right: 40, bottom: 120 }
     expect(placeOf(start, size, room, below, false).left).toBe(8)
   })
+  test('beside the element, level with its middle, and on the other side where there is no room', () => {
+    const beside = { side: 'right', gap: 6, inset: 0, align: 'middle' } as const
+    expect(placeOf(at, size, room, beside, false)).toEqual({ left: 306, top: 90, side: 'right' })
+    const edge = { left: 940, top: 780, right: 990, bottom: 792 }
+    expect(placeOf(edge, size, room, beside, false)).toEqual({ left: 784, top: 752, side: 'left' })
+  })
+  test('whole inside the window where neither side has room for it', () => {
+    const tall = { width: 150, height: 700 }
+    const middle = { left: 100, top: 380, right: 300, bottom: 420 }
+    expect(placeOf(middle, tall, room, below, false).top).toBe(92)
+    expect(placeOf(middle, tall, room, { ...below, side: 'above' }, false).top).toBe(8)
+  })
   test('end aligned, its end edge in from the element’s, and still inside the window (#2258)', () => {
     const end = { ...below, align: 'end' } as const
     expect(placeOf(at, size, room, end, false).left).toBe(300 + 3 - 150)

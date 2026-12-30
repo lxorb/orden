@@ -164,7 +164,6 @@
     transform: rotate(180deg);
   }
   .list {
-    z-index: var(--z-menu);
     display: flex;
     flex-direction: column;
     gap: 1px;

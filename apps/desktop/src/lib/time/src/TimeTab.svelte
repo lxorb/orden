@@ -299,7 +299,6 @@
     font-weight: var(--weight-strong);
   }
   .custom {
-    z-index: var(--z-menu);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);

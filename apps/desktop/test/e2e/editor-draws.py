@@ -326,7 +326,7 @@ def card_text(page) -> None:
     note.keys("Escape")
     node.click()
     page.locator('.over button[aria-label="Size"]').click()
-    page.locator('.over button[aria-label="L"]').click()
+    page.locator('.orden-layer.panel button[aria-label="L"]').click()
     note.keys("Escape")
     page.locator('.over button[aria-label="Left"]').click()
     look = "(() => { const one = getComputedStyle(document.querySelector('.node .card')); return one.fontSize + ' ' + one.textAlign })()"

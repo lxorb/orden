@@ -51,7 +51,6 @@
 
 <style>
   .pop {
-    z-index: var(--z-menu);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);

@@ -6,7 +6,7 @@ from look_kit import SETTINGS, sides, still
 DRIVE = Drive(__file__)
 FLOATING = (
     ".orden-layer, .orden-screen, .orden-bubble, .orden-scrim, [role=menu], [role=dialog], [role=listbox],"
-    " .cluster .panel, .over .panel, .graph .corner .card, .guest-corner .pop"
+    " .graph .corner .card, .guest-corner .pop"
 )
 UP = f"[...document.querySelectorAll('{FLOATING}')].filter((one) => one.checkVisibility({{ visibilityProperty: true }})).length"
 MARKED = """

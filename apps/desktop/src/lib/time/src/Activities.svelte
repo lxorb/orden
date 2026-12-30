@@ -314,7 +314,6 @@
     color: var(--muted);
   }
   .swatch-layer {
-    z-index: var(--z-menu);
     width: max-content;
     padding: var(--space-3);
   }

@@ -125,7 +125,7 @@ def hand_rests(page) -> None:
         ck.strokes(DRIVE, page, 2, f"[{kind}] two lines and nothing drawn by the hand")
         chosen = page.locator(".cluster:visible button.pen").first.bounding_box()
         tip = chosen["x"] + chosen["width"] / 2, chosen["y"] + chosen["height"] / 2
-        panel = page.locator(".cluster:visible .panel")
+        panel = page.locator(".orden-layer.panel:visible")
         for _ in range(3):
             if not panel.count():
                 ck.pen(page, tip)

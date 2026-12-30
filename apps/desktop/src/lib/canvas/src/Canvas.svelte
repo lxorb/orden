@@ -196,7 +196,10 @@
     sketch: () => sketched,
     aim: () => pullTo,
     apply,
-    menu: (point, buttons) => showMenu(point, false, buttons),
+    menu: (point, buttons) => {
+      const { x: clientX, y: clientY } = pointing.inWindow(point)
+      showMenu(new MouseEvent('contextmenu', { clientX, clientY, buttons }), point)
+    },
     drop: () => menu.hide(),
   })
   const stage = new Stage(pointing, measure)
@@ -520,23 +523,24 @@
     if (invites) void run.open(store, NOTHING, pointing.planeAt(event))
     else store.undo()
   }
-  function showMenu(point: Point, about = false, buttons = 0) {
+  function showMenu(event: MouseEvent, point: Point, about = false) {
     const found = hitFor(point, viewport.touch)
     const thing = found.node ?? found.edge ?? found.stroke
     if (thing && !store.isPicked(thing)) store.pick(thing)
     const bare = !about && !thing && !found.ink && !found.handle
     const under = about ? null : nodeAt(shown.nodes, point, 12)
-    const { x: clientX, y: clientY } = pointing.inWindow(point)
-    const screen = { clientX, clientY }
     const near = viewport.touch
     menu.show(
       { note: tab.note },
-      new MouseEvent('contextmenu', { ...screen, buttons }),
+      event,
       canvasMenu(store, point, {
         bare,
         locked: under?.locked ? under.id : null,
         again: (rows, title) =>
-          menu.show({ note: tab.note }, new MouseEvent('contextmenu', screen), rows, { title, near }),
+          menu.show({ note: tab.note }, new MouseEvent('contextmenu', { clientX: menu.x, clientY: menu.y }), rows, {
+            title,
+            near,
+          }),
         drawn: (id) => host?.querySelector<HTMLImageElement>(`[data-id="${CSS.escape(id)}"] > img.picture`) ?? null,
         path: tab.path,
         name: tab.name,
@@ -558,7 +562,7 @@
     event.preventDefault()
     if (pointing.ownsMenu(event)) return
     if (pointing.lastPen || (hand.penSeen && viewport.touch)) return
-    showMenu(pointing.planeAt(event), false, event.buttons)
+    showMenu(event, pointing.planeAt(event))
   }
   function onKeyDown(event: KeyboardEvent) {
     if (typing(event.target)) return
@@ -896,8 +900,8 @@
       grouping={onFrame ? 'ungroup' : store.picked.length > 1 ? 'group' : null}
       oncolour={colourPicked}
       ondelete={() => run.remove(store)}
-      onmore={() => {
-        if (pickedSpan) showMenu({ x: pickedSpan.x + pickedSpan.width / 2, y: pickedSpan.y }, true)
+      onmore={(event: MouseEvent) => {
+        if (pickedSpan) showMenu(event, { x: pickedSpan.x + pickedSpan.width / 2, y: pickedSpan.y }, true)
       }}
     />
   {/if}

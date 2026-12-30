@@ -134,7 +134,6 @@
     padding: var(--space-1);
     list-style: none;
     overflow-y: auto;
-    z-index: var(--z-menu);
   }
   .list li {
     min-height: 30px;

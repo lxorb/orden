@@ -5,6 +5,7 @@
   import { flushSync } from 'svelte'
   import { CanvasColours, CanvasKey } from '../../ui-controls/src/api'
   import CanvasDial from './CanvasDial.svelte'
+  import CanvasPanel from './CanvasPanel.svelte'
   import { freshId } from '@orden/markdown/canvas'
   import { run } from './actions'
   import { MARKS } from './glyphs'
@@ -14,7 +15,7 @@
   import { drawnWidth, LEAST_WIDTH, MOST_WIDTH, pens, shownWidth } from './pens.svelte'
   import type { BarPlace } from './stage.svelte'
   import type { CanvasStore } from './store.svelte'
-  import { keepFocus, layer, viewport } from '../../ui-kit/src/api'
+  import { keepFocus, viewport } from '../../ui-kit/src/api'
 
   const {
     store,
@@ -22,7 +23,6 @@
     at,
     lean,
     below,
-    up,
     colour,
     grouping = null,
     oncolour,
@@ -71,7 +71,8 @@
     runEntry(id, { view, palette: () => undefined, fullscreen: () => undefined }, 'button')
   }
   let opened = freshId()
-  let over = $state<HTMLElement>()
+  let bar = $state<HTMLElement>()
+  const side = $derived(below ? 'below' : 'above')
   function shut() {
     panel = null
   }
@@ -79,15 +80,12 @@
     panel = panel === asked ? null : asked
     opened = freshId()
   }
-  $effect(() => layer('app', panel !== null, shut, () => [over]))
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="over"
   class:below
-  class:up
-  bind:this={over}
   style:top="{at.y}px"
   style:--at="{at.x}px"
   style:--lean={lean}
@@ -98,7 +96,7 @@
   ondblclick={(event) => event.stopPropagation()}
 >
   {#if panel === 'colour'}
-    <div class="panel">
+    <CanvasPanel from={bar} {side} onclose={shut}>
       <CanvasColours {colour} recent={pens.held.recent} oncolour={(next: string | null) => oncolour(next, opened)} />
       {#if line}
         {@const size = shownWidth(line.size, store.camera.scale)}
@@ -113,9 +111,9 @@
             store.edit((canvas) => sized(canvas, store.picked, drawnWidth(next, store.camera.scale)), opened)}
         />
       {/if}
-    </div>
+    </CanvasPanel>
   {:else if panel === 'size'}
-    <div class="panel sizes">
+    <CanvasPanel from={bar} {side} row onclose={shut}>
       {#each SIZES as one (one.name)}
         <CanvasKey
           kind="over"
@@ -126,10 +124,10 @@
           onpress={() => onwords({ size: one.size }, opened)}
         />
       {/each}
-    </div>
+    </CanvasPanel>
   {/if}
 
-  <div class="bar">
+  <div class="bar" bind:this={bar}>
     <CanvasKey
       kind="over"
       look={colour === null && !text ? 'swatch bare' : 'swatch'}
@@ -238,30 +236,6 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-md);
-  }
-  .panel {
-    position: absolute;
-    top: calc(100% + var(--space-1));
-    left: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    box-sizing: border-box;
-    max-width: 21rem;
-    padding: var(--space-2);
-    background: var(--surface);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-  }
-  .up .panel {
-    top: auto;
-    bottom: calc(100% + var(--space-1));
-  }
-  .sizes {
-    flex-direction: row;
-    gap: 1px;
-    padding: var(--space-1);
   }
   .split {
     width: 1px;

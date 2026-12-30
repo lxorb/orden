@@ -12,7 +12,6 @@ import { wordsSize } from './words-size'
 
 const CARD_MARGIN = 24
 const BAR_ROOM = 72
-const PANEL_ROOM = 264
 export const UNDER_WORDS = 136
 interface Size {
   width: number
@@ -30,14 +29,12 @@ export interface BarPlace {
   at: { x: number; y: number }
   lean: number
   below: boolean
-  up: boolean
 }
 export function barOver(camera: Camera, size: Size, box: Box, lean = 0.5): BarPlace {
   const { x, top, bottom } = screenBox(camera, size, box, lean)
   const below = top < BAR_ROOM
-  const end = size.height - viewport.covered
-  const y = below ? Math.min(bottom, end - UNDER_WORDS + CARD_MARGIN) : top
-  return { at: { x, y }, lean, below, up: below ? y + PANEL_ROOM > end : y >= PANEL_ROOM }
+  const lowest = size.height - viewport.covered - UNDER_WORDS + CARD_MARGIN
+  return { at: { x, y: below ? Math.min(bottom, lowest) : top }, lean, below }
 }
 function caretIn({ host, strayed }: Surface): Edges | null {
   const view = views.writing

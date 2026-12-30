@@ -189,7 +189,7 @@ def beside(page, where: str) -> None:
     DRIVE.check(0 <= bar["y"] and bar["foot"] <= seen["foot"] and text["foot"] <= seen["foot"], f"{where}: the keyboard at {seen['foot']} covers {seen}")
 WORDS = "Photosynthesis turns light into sugar inside the green parts of a leaf"
 def key(page, name: str) -> None:
-    page.locator(f'.over button[aria-label="{name}"]:visible').click()
+    page.locator(f':is(.over, .orden-layer.panel) button[aria-label="{name}"]:visible').click()
 def written(page, kind: str) -> None:
     (ck.board if kind == "canvas" else ck.notebook)(DRIVE, page)
     ck.still(DRIVE, page)
@@ -255,4 +255,63 @@ def text_on_phone(page) -> None:
     DRIVE.check(ck.still(DRIVE, page) == was, f"after writing the page is at {ck.camera(page)}, and was at {was}")
     beside(page, "a picked text on a phone")
     DRIVE.shot(page, "phone-picked")
+CARET = """() => {
+  const caret = [...document.querySelectorAll('.node .cm-cursor-primary')].at(-1).getBoundingClientRect()
+  const range = document.createRange()
+  range.selectNodeContents([...document.querySelectorAll('.node .cm-line')].at(-1))
+  return Math.abs(caret.left - range.getBoundingClientRect().right)
+}"""
+PANEL = """() => {
+  const panel = document.querySelector('.orden-layer.panel')
+  const { left, top, right, bottom } = panel.getBoundingClientRect()
+  const seen = (x, y) => panel.contains(document.elementFromPoint(x, y))
+  const bars = [...document.querySelectorAll('.orden-bar.docked')].filter((one) => one.checkVisibility()).map((one) => one.getBoundingClientRect().bottom)
+  return bottom <= Math.min(innerHeight, ...bars) && [left + 9, (left + right) / 2, right - 9].every((x) => seen(x, top + 9) && seen(x, bottom - 9))
+}"""
+def whole(page, where: str) -> None:
+    page.locator(".orden-layer.panel").wait_for()
+    page.wait_for_timeout(300)
+    DRIVE.check(page.evaluate(PANEL), f"{where}: what the key opened is cut off or covered")
+def opened(page, kind: str, touch: bool) -> None:
+    (ck.board if kind == "canvas" else ck.notebook)(DRIVE, page)
+    page.locator('.cluster:visible button[aria-label="Text"]').first.click()
+    page.mouse.click(*ck.middle(page, -60, 60))
+    page.locator(".node:visible .cm-content").wait_for()
+    if touch:
+        page.evaluate(KEYBOARD, 320)
+    page.keyboard.type("Herons stand\nstill")
+    for name in ("Left", "Centre", "Right"):
+        key(page, name)
+        page.wait_for_timeout(300)
+        off = page.evaluate(CARET)
+        DRIVE.check(off < 2, f"{kind}: the caret stands {off}px from the words after a press on {name}")
+    key(page, "Colour")
+    whole(page, f"{kind}, the colours")
+    key(page, "Another colour")
+    whole(page, f"{kind}, another colour")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    if touch:
+        page.evaluate(KEYBOARD, 0)
+    page.wait_for_timeout(300)
+    more = page.locator('.over button[aria-label="More"]:visible')
+    at = more.bounding_box()
+    more.click()
+    menu = page.locator("[role=menu]").first.bounding_box()
+    if not touch:
+        DRIVE.check(abs(menu["x"] - at["x"]) < 9, f"{kind}: the menu of More opens at {menu['x']}, its key is at {at['x']}")
+    page.keyboard.press("Escape")
+    ck.surface(page).focus()
+    pen = page.locator(".cluster:visible button.pen").first
+    pen.click()
+    pen.click()
+    whole(page, f"{kind}, the pen")
+@DRIVE.part(**kit.DESK)
+def openings(page) -> None:
+    for kind in ("canvas", "notebook"):
+        opened(page, kind, False)
+@DRIVE.part(**kit.PHONE)
+def openings_on_phone(page) -> None:
+    for kind in ("canvas", "notebook"):
+        opened(page, kind, True)
 raise SystemExit(DRIVE.play("cards are made, joined, grouped, written in and kept on a canvas"))

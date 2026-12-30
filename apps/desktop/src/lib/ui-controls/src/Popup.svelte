@@ -57,9 +57,6 @@
 {/if}
 
 <style>
-  .pop {
-    z-index: var(--z-menu);
-  }
   .pop.rows {
     max-height: 280px;
     overflow-y: auto;

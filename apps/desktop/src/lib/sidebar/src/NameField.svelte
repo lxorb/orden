@@ -100,6 +100,5 @@
   }
   .reason {
     position: fixed;
-    z-index: var(--z-bubble);
   }
 </style>

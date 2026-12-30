@@ -4,7 +4,7 @@ from harness import Drive
 
 DRIVE = Drive(__file__)
 BAR = ".cluster:visible .bar"
-PANEL = ".cluster:visible .panel"
+PANEL = ".orden-layer.panel:visible"
 PENS = "JSON.parse(localStorage.getItem('orden:pens') ?? '{}')"
 UNDER = """() => {
   const shown = (one) => one.getClientRects().length > 0 && getComputedStyle(one).opacity !== '0'
@@ -49,7 +49,7 @@ def settings_kept(page) -> None:
     ck.board(DRIVE, page)
     pen(page).tap()
     pen(page).tap()
-    page.locator('.cluster .panel [aria-label="Colour 4"]').first.tap()
+    page.locator(f'{PANEL} [aria-label="Colour 4"]').tap()
     page.locator('input[aria-label="Opacity"]').fill("0.2")
     page.locator('input[aria-label="Width"]').first.fill("9")
     page.keyboard.press("Escape")
@@ -111,14 +111,14 @@ def panels(page) -> None:
 def colours(page) -> None:
     ck.board(DRIVE, page)
     page.locator('.cluster:visible button[aria-label="Colour"]').click()
-    page.locator('.cluster:visible button[aria-label="Another colour"]').click()
-    hue, area = (page.locator(f".cluster .picker {part}").bounding_box() for part in (".hue", ".area"))
+    page.locator(f'{PANEL} [aria-label="Another colour"]').click()
+    hue, area = (page.locator(f"{PANEL} .picker {part}").bounding_box() for part in (".hue", ".area"))
     page.mouse.click(hue["x"] + hue["width"] / 3, hue["y"] + hue["height"] / 2)
     ck.drag(page, (area["x"] + 4, area["y"] + 4), (area["x"] + area["width"] - 2, area["y"] + 2))
     picked = page.evaluate(f"() => {{ const kept = {PENS}; return kept.pens[kept.at ?? 0].colour }}")
     red, green, blue = (int(picked[at : at + 2], 16) for at in (1, 3, 5))
     DRIVE.check(green > 220 and red < 40 and blue < 40, f"the pen took {picked}, not the green picked for it")
-    page.locator('.cluster .picker input[aria-label="Hex"]').fill("#e0895c")
+    page.locator(f'{PANEL} input[aria-label="Hex"]').fill("#e0895c")
     page.keyboard.press("Enter")
     page.keyboard.press("Escape")
     ck.surface(page).focus()
