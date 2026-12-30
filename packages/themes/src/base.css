@@ -68,8 +68,25 @@ body {
 }
 .orden-acts {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+.orden-acts:not(.is-beside) {
+  align-self: stretch;
+  container: acts / inline-size;
+}
+@container acts (width < 42rem) {
+  .orden-acts > .orden-button > .orden-keys {
+    display: none;
+  }
+}
+@container acts (width < 19rem) {
+  .orden-acts > .orden-button {
+    flex: 1 1 auto;
+    padding-inline: var(--space-2);
+    font-size: var(--text-sm);
+  }
 }
 .orden-nothing {
   display: flex;

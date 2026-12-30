@@ -276,7 +276,7 @@
                 <Chip activity={row.span.activity} onclick={(event: MouseEvent) => changeOf(id, event.currentTarget)} />
                 <button
                   type="button"
-                  class="orden-press is-bare body orden-acts"
+                  class="orden-press is-bare body orden-acts is-beside"
                   aria-pressed={picking.has(id)}
                   aria-expanded={only === id && open}
                   onclick={(event) => clicked(event, id)}

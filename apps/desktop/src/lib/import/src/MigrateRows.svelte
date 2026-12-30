@@ -21,7 +21,7 @@
   <div class="orden-setting">
     {@render mark(null, FolderOpen)}
     <span class="name orden-one-line">Import a folder</span>
-    <span class="pair orden-acts">
+    <span class="orden-acts is-beside">
       {@render press('Back', () => migrating.back())}
       {@render press('Import', () => void migrating.folder())}
     </span>
@@ -69,7 +69,7 @@
   <div class="orden-setting">
     {@render mark(null, FolderOpen)}
     <span class="name orden-one-line">Another app</span>
-    <span class="pair orden-acts">
+    <span class="orden-acts is-beside">
       {@render press('Import', () => void migrating.files())}
       {#if folders}
         {@render press('Import a folder', () => void migrating.folder())}
@@ -125,8 +125,5 @@
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-  }
-  .pair {
-    flex-wrap: wrap;
   }
 </style>

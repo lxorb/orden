@@ -205,10 +205,6 @@
     height: var(--touch-target);
     font-size: var(--text-base);
   }
-  .docked .swatch {
-    flex: none;
-    margin-inline: auto;
-  }
   button :global(svg) {
     --mark: 1.2em;
     display: block;

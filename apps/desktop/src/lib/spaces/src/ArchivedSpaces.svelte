@@ -31,7 +31,7 @@
         <span class="title orden-one-line">{space.name}</span>
         {#if given(space)}<small>Shared with you</small>{/if}
       </span>
-      <span class="acts orden-acts">
+      <span class="orden-acts is-beside">
         <button
           class="orden-chip"
           disabled={busy || workspace.openedArchived === space.id}
@@ -72,9 +72,6 @@
   .row small {
     margin-block-start: var(--space-half);
     font-weight: 400;
-  }
-  .acts {
-    flex-wrap: wrap;
   }
   .empty {
     display: flex;

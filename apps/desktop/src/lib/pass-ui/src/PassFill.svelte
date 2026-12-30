@@ -160,7 +160,6 @@
     font-size: var(--text-sm);
   }
   .rows {
-    flex-wrap: wrap;
     margin-top: var(--space-2);
   }
 </style>

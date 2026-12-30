@@ -6,7 +6,7 @@
 
 <div class="asking">
   {@render children()}
-  <div class="answers">{@render answers()}</div>
+  <div class="orden-acts answers">{@render answers()}</div>
 </div>
 
 <style>
@@ -27,14 +27,6 @@
     overflow-wrap: anywhere;
   }
   .answers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    container: answers / inline-size;
-  }
-  @container answers (width < 24rem) {
-    .answers :global(.orden-keys) {
-      display: none;
-    }
+    justify-content: flex-start;
   }
 </style>

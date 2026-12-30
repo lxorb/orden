@@ -46,7 +46,7 @@
           onclick={() => prompt.pick(one.id)}>{one.label}</button
         >
       {/each}
-      <div class="acts orden-acts">
+      <div class="acts orden-acts is-beside">
         <button type="button" class="orden-button is-quiet" onclick={() => prompt.dismiss()}>Cancel</button>
         {#if prompt.mode === 'text' || prompt.mode === 'confirm'}
           <button

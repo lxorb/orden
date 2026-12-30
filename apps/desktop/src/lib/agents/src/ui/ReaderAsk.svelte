@@ -65,7 +65,6 @@
     min-width: 0;
   }
   .rows {
-    flex-wrap: wrap;
     margin-top: var(--space-2);
   }
 </style>

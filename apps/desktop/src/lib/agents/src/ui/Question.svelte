@@ -107,7 +107,6 @@
     overflow-wrap: anywhere;
   }
   .rows {
-    flex-wrap: wrap;
     margin-top: var(--space-2);
   }
   .always {
