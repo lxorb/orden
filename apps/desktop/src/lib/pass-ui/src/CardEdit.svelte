@@ -36,7 +36,6 @@
     label="Card type"
     value={content.brand}
     options={brands}
-    width="min(12rem, 50%)"
     indented
     onchange={(value: string) => {
       content.brand = CARD_BRANDS.find((brand) => brand === value) ?? 'other'

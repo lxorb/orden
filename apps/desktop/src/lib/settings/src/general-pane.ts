@@ -123,10 +123,11 @@ function keptGroup(): Group {
       {
         kind: 'value',
         label: 'Persistent storage',
-        hint: 'Whether this browser keeps what Orden holds here, unsent changes too, when it runs short of space. Press to ask it again.',
+        hint: 'Whether this browser keeps what Orden holds here, unsent changes too, when it runs short of space.',
         words: ['storage', 'offline', 'persist', 'evict', 'quota', 'browser', 'kept'],
         get: () => (keptForGood.held === null ? '…' : keptForGood.held ? 'Allowed' : 'Blocked'),
         does: 'Try again',
+        button: keptForGood.held === false,
         press: () => void keptForGood.again(),
       },
     ],

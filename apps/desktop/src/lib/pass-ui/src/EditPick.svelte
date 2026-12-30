@@ -5,20 +5,18 @@
     label,
     value,
     options,
-    width,
     indented = false,
     onchange,
   }: {
     label: string
     value: string
     options: { value: string; label: string }[]
-    width: string
     indented?: boolean
     onchange: (value: string) => void
   } = $props()
 </script>
 
-<div class="pick orden-edit-row" class:is-indented={indented} style:--pick={width}>
+<div class="pick orden-edit-row" class:is-indented={indented}>
   <span class="pass-label">{label}</span>
   <Select plain {label} {value} {options} {onchange} />
 </div>
@@ -34,9 +32,5 @@
   }
   .is-indented .pass-label {
     padding-inline-start: calc(var(--icon-md) + var(--space-2));
-  }
-  .pick > :global(:last-child) {
-    flex: none;
-    width: var(--pick);
   }
 </style>

@@ -2,6 +2,7 @@ import json
 
 import harness
 import kit
+import look_kit
 from online_kit import AWAKE, Online
 
 from harness import Drive
@@ -285,6 +286,18 @@ def shared(browser) -> None:
     comes(bob, ".pass [data-item]", "Family bank")
     item(bob, "Family bank").click()
     reads_secret(bob)
+
+    ada.locator(f"{SIDE} [data-vault]", has_text="Family").click(button="right")
+    ada.get_by_role("menuitem", name="Share", exact=True).click()
+    sheet.get_by_role("button", name="Safety code", exact=True).wait_for()
+    wide = ada.viewport_size
+    for size in (wide, {"width": kit.PHONE["viewport"]["width"], "height": wide["height"]}, wide):
+        ada.set_viewport_size(size)
+        look_kit.still(ada)
+        over = ada.evaluate(look_kit.OVER)
+        DRIVE.check(not over, f"a control of a member leaves its row at {size['width']} px: {over}")
+    ada.keyboard.press("Escape")
+    sheet.wait_for(state="detached")
 
     item(ada, "Family bank").click()
     ada.locator(".pass main").get_by_role("button", name="More", exact=True).click()

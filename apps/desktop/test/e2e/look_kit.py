@@ -192,6 +192,11 @@ PANES = (
     "account", "sync", "space", "general", "editor", "kinds", "shortcuts", "appearance",
     "ai", "experimental", "trash", "archived", "import",
 )
+OVER = """() => [...document.querySelectorAll('.orden-setting')].filter((row) => {
+  const { left, right, width } = row.getBoundingClientRect()
+  const sides = [...row.children].map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0)
+  return width > 0 && sides.some((one) => one.right > right + 8 || one.left < left - 8)
+}).map((row) => row.textContent.trim().slice(0, 60))"""
 HOLD = """
 (path) => {
   const side = (device, text) => ({ device, at: Date.now() - 3600000, excerpt: { text, marks: [] } })

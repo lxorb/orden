@@ -145,7 +145,7 @@
     {@const fallback = ai.defaultAccount?.id === provider.id}
     {@const siblings = ai.accountsOf(vendorOf(provider)).length}
     {@const week = usage.of(provider.id)}
-    <div class="orden-box boxed" class:fallback data-account={provider.id} transition:slide={{ duration: dur(160) }}>
+    <div class="orden-box boxed" data-account={provider.id} transition:slide={{ duration: dur(160) }}>
       <div class="orden-setting">
         <span class="name strong orden-one-line"><ProviderMark account={provider} />{named(vendorOf(provider))}</span>
         <div class="row">
@@ -250,15 +250,12 @@
   <div class="orden-box" transition:slide={{ duration: dur(160) }}>
     {#each FEATURES as feature (feature.id)}
       <Setting label={feature.label} hint="Which of your AI accounts this feature asks.">
-        <div class="orden-setting-value">
-          <Select
-            value={ai.uses[feature.id] ?? ''}
-            options={[{ value: '', label: 'Default' }, ...ai.vendors.map((one) => ({ value: one, label: named(one) }))]}
-            onchange={(value: string) => ai.use(feature.id, value)}
-            label={feature.label}
-            plain
-          />
-        </div>
+        <Select
+          value={ai.uses[feature.id] ?? ''}
+          options={[{ value: '', label: 'Default' }, ...ai.vendors.map((one) => ({ value: one, label: named(one) }))]}
+          onchange={(value: string) => ai.use(feature.id, value)}
+          label={feature.label}
+        />
       </Setting>
     {/each}
   </div>
@@ -270,37 +267,32 @@
   <h3>Dictation</h3>
   <div class="orden-box">
     <Setting label="Dictate with" hint="Where your voice goes to be turned into words.">
-      <div class="orden-setting-value">
-        <Select
-          value={engines.chosen ?? ''}
-          options={[
-            { value: '', label: 'Ask on first use' },
-            ...engines.offered().map((one) => ({ value: one, label: engineName(one) })),
-          ]}
-          onchange={(value: string) => engines.choose(engines.offered().find((one) => one === value) ?? null)}
-          label="Dictate with"
-          plain
-        />
-      </div>
+      <Select
+        value={engines.chosen ?? ''}
+        options={[
+          { value: '', label: 'Ask on first use' },
+          ...engines.offered().map((one) => ({ value: one, label: engineName(one) })),
+        ]}
+        onchange={(value: string) => engines.choose(engines.offered().find((one) => one === value) ?? null)}
+        label="Dictate with"
+      />
     </Setting>
     {#if local.fits}
       <Setting
         label="Speech model"
         hint={`${local.machine?.model.name ?? ''}, on this computer. Nothing you say leaves it.`}
       >
-        <div class="orden-setting-value">
-          {#if local.fetching}
-            <span class="caption"
-              >Downloading {Math.floor((100 * local.fetching.done) / Math.max(1, local.fetching.total))}%</span
-            >
-          {:else if local.ready}
-            <button class="orden-chip is-danger" onclick={() => void local.remove()}>Remove</button>
-          {:else}
-            <button class="orden-chip" onclick={() => void local.fetch()}
-              >Download ({Math.round((local.machine?.model.bytes ?? 0) / 1e6)} MB)</button
-            >
-          {/if}
-        </div>
+        {#if local.fetching}
+          <span class="caption"
+            >Downloading {Math.floor((100 * local.fetching.done) / Math.max(1, local.fetching.total))}%</span
+          >
+        {:else if local.ready}
+          <button class="orden-chip is-danger" onclick={() => void local.remove()}>Remove</button>
+        {:else}
+          <button class="orden-chip" onclick={() => void local.fetch()}
+            >Download ({Math.round((local.machine?.model.bytes ?? 0) / 1e6)} MB)</button
+          >
+        {/if}
       </Setting>
       {#if local.trouble}
         <p class="hint caption">{local.trouble}</p>
@@ -337,9 +329,6 @@
   .boxed > p.hint {
     padding-block: var(--space-2);
   }
-  .boxed.fallback {
-    border-color: var(--accent);
-  }
   .week {
     display: flex;
     flex-direction: column;
@@ -353,8 +342,5 @@
     gap: var(--space-1) var(--space-3);
     font-size: var(--text-sm);
     color: var(--muted);
-  }
-  :global(.sheet.phone) .boxed.fallback {
-    border-color: var(--accent);
   }
 </style>

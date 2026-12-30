@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { MCP_URL, connectors } from '../../../accounts/src/api'
-  import { Copyable, CopyButton, Fold, Outward, Switch } from '../../../ui-controls/src/api'
+  import { Copyable, CopyButton, Fold, Outward, SwitchSetting } from '../../../ui-controls/src/api'
   import { openExternal, dur, fly, slide } from '../../../platform/src/api'
   import type { AccountChoice } from './choices'
 
@@ -89,15 +89,11 @@
         <CopyButton copy={config()} look="chip" alone />
 
         <p class="hint">A client that cannot sign in can be given a token instead. It is shown only once.</p>
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="switch" onclick={() => connectors.setReadOnly(!connectors.readOnly)}>
-          <span class="name">Let it write to my notes, not only read them</span>
-          <Switch
-            on={!connectors.readOnly}
-            label="Let it write to my notes, not only read them"
-            onchange={(on: boolean) => connectors.setReadOnly(!on)}
-          />
-        </div>
+        <SwitchSetting
+          label="Let it write to my notes, not only read them"
+          on={!connectors.readOnly}
+          onchange={(on: boolean) => connectors.setReadOnly(!on)}
+        />
 
         {#if connectors.freshToken}
           <div class="fresh" transition:slide={{ duration: dur(200), easing: cubicOut }}>
@@ -124,9 +120,8 @@
     color: var(--muted-strong);
     line-height: 1.6;
   }
-  .switch .name {
-    flex: 1;
-    min-width: 0;
+  :global([data-touch]) :is(.note, .go, .steps li > p:first-child) {
+    font-size: var(--touch-text);
   }
   .steps-wrap {
     display: flex;
@@ -183,21 +178,5 @@
   }
   .orden-button {
     align-self: flex-start;
-  }
-  .switch {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    width: 100%;
-    min-height: 38px;
-    margin: 0;
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--text);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    text-align: start;
-    cursor: default;
   }
 </style>

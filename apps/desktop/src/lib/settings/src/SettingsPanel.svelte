@@ -121,7 +121,9 @@
         text: [shown(shortcuts.keyFor(one.id)) ?? '', 'Shortcuts'],
       })),
     ]
-    return all.map((place) => ({ ...place, text: [...place.text, titleOf(place.section)] }))
+    return all
+      .filter((place) => SECTIONS.some((one) => one.id === place.section))
+      .map((place) => ({ ...place, text: [...place.text, titleOf(place.section)] }))
   })
   const found = $derived(search(wanted, panes, places))
   $effect(() => {
@@ -489,8 +491,14 @@
 {/snippet}
 
 {#snippet row(field: Field, where?: string)}
-  {#if field.kind === 'value' && field.button}
-    <EditRow label={field.label} value={field.get()} word={field.does} onedit={() => field.press()} />
+  {#if field.kind === 'value' && field.button !== undefined}
+    <EditRow
+      label={field.label}
+      hint={field.hint}
+      value={field.get()}
+      word={field.does}
+      onedit={field.button ? () => field.press() : undefined}
+    />
   {:else}
     {#snippet mark()}{@render glyph(field)}{/snippet}
     <Setting
@@ -587,11 +595,11 @@
       {/if}
     </span>
   {:else if field.kind === 'value' && field.copies !== undefined}
-    <span class="value said">{field.get()}</span>
+    <span class="value said orden-setting-value orden-one-line">{field.get()}</span>
     <CopyButton bind:this={copiers[field.label]} copy={field.copies} short />
   {:else if field.kind === 'value'}
     <span
-      class="value said"
+      class="value said orden-setting-value orden-one-line"
       role="button"
       tabindex="0"
       onkeydown={(event) => {
@@ -624,15 +632,12 @@
   {:else if field.kind === 'select' && listed(field) && !where}
     {@render radios(field, 'choices', choice)}
   {:else if field.kind === 'select'}
-    <div class="orden-setting-value">
-      <Select
-        value={field.get()}
-        options={field.options}
-        onchange={(value: string) => field.set(value)}
-        label={field.label}
-        plain
-      />
-    </div>
+    <Select
+      value={field.get()}
+      options={field.options}
+      onchange={(value: string) => field.set(value)}
+      label={field.label}
+    />
   {/if}
 {/snippet}
 

@@ -118,7 +118,6 @@
 
   <Setting label="Group">
     <Select
-      plain
       label="Group"
       value={host.group ?? ''}
       options={groupChoices}

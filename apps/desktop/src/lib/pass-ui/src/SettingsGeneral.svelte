@@ -38,7 +38,6 @@
 <div class="orden-box">
   <Setting label="Default vault">
     <Select
-      plain
       label="Default vault"
       value={settings.defaultVault ?? ''}
       options={[

@@ -25,15 +25,12 @@
 
 <div class="orden-box">
   <Setting label="Do with AI" hint="Whether a task done with AI asks before each change or makes them on its own.">
-    <div class="orden-setting-value">
-      <Select
-        value={task.mode}
-        options={MODES.map((one) => ({ value: one, label: modeWord(one) }))}
-        onchange={(value: string) => rememberTaskMode(modeIn(value) ?? task.mode)}
-        label="Do with AI"
-        plain
-      />
-    </div>
+    <Select
+      value={task.mode}
+      options={MODES.map((one) => ({ value: one, label: modeWord(one) }))}
+      onchange={(value: string) => rememberTaskMode(modeIn(value) ?? task.mode)}
+      label="Do with AI"
+    />
   </Setting>
   <TextSetting
     label="Instructions"

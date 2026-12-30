@@ -83,7 +83,6 @@
         {@render slider('Words', rule.words, MEMORABLE_WORDS, (next) => setRule(words, { words: next }))}
         <Setting label="Separator">
           <Select
-            plain
             label="Separator"
             value={rule.separator}
             options={prefs.mode === 'username' ? usernameSeparators : separators}

@@ -65,7 +65,6 @@
 <div class="orden-box">
   <Setting label="Unlock with">
     <Select
-      plain
       label="Unlock with"
       value={choosingPin ? 'pin' : pass.settings.lock}
       options={ways}
@@ -85,7 +84,6 @@
   {/if}
   <Setting label="Lock after">
     <Select
-      plain
       label="Lock after"
       value={String(pass.settings.relockAfter)}
       options={RELOCK_AFTER.map((one) => ({ value: String(one), label: relockWord(one) }))}
@@ -94,7 +92,6 @@
   </Setting>
   <Setting label="Clear clipboard after">
     <Select
-      plain
       label="Clear clipboard after"
       value={String(pass.settings.clipboardClear)}
       options={CLIPBOARD_CLEAR.map((one) => ({ value: String(one), label: clearWord(one) }))}

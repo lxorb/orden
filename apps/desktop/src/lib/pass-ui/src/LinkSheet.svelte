@@ -71,17 +71,14 @@
     {:else}
       <form class="pass-form" onsubmit={made}>
         <p class="orden-quiet">Anybody with the link sees this item without an account. Its attachments stay out.</p>
-        <div class="orden-setting">
-          <span class="name">Expires after</span>
-          <div class="pick">
-            <Select
-              label="Expires after"
-              value={String(now.expires)}
-              options={lives}
-              onchange={(next: string) => (now.expires = Number(next))}
-            />
-          </div>
-        </div>
+        <Setting label="Expires after">
+          <Select
+            label="Expires after"
+            value={String(now.expires)}
+            options={lives}
+            onchange={(next: string) => (now.expires = Number(next))}
+          />
+        </Setting>
         <Setting as="label" label="Max views">
           <input
             class="orden-field is-value views"
@@ -113,10 +110,6 @@
     gap: var(--space-2);
     padding: var(--space-1) 0;
   }
-  .name {
-    flex: 1;
-  }
-  .pick,
   .views {
     flex: none;
     width: 10rem;

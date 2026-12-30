@@ -3,7 +3,7 @@ import re
 from typing import Any
 import kit
 from harness import MOD, Drive
-from look_kit import PALETTE, SETTINGS, command, sides
+from look_kit import OVER, PALETTE, PANES, SETTINGS, command, sides
 
 DRIVE = Drive(__file__)
 TABS = "() => window.ordenApp.workspace.tabs.filter((one) => one.kind === 'settings').length"
@@ -53,6 +53,17 @@ def pages_on_a_phone(page: Any) -> None:
     page.locator(f"[data-pushed=settings-search] {SEARCH}").fill("spell")
     page.wait_for_selector(f"[data-pushed=settings-search] {SETTINGS} .orden-box")
     DRIVE.check(page.evaluate(TABS) == 0, "Settings is a tab on a phone")
+def rows_fit(page: Any) -> None:
+    for pane in PANES:
+        show(page, pane)
+        over = page.evaluate(OVER)
+        DRIVE.check(not over, f"a control leaves its row in {pane}: {over}")
+@DRIVE.part(**kit.DESK)
+def rows_on_a_desktop(page: Any) -> None:
+    rows_fit(page)
+@DRIVE.part(**kit.PHONE)
+def rows_on_a_phone(page: Any) -> None:
+    rows_fit(page)
 @DRIVE.part(**kit.DESK)
 def ask_ai(page: Any) -> None:
     def answer(route: Any) -> None:
