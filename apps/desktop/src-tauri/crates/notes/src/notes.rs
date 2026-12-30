@@ -1550,6 +1550,47 @@ mod tests {
         assert_eq!(fs::read_to_string(&composed).expect("the note"), "overview");
     }
     #[test]
+    fn a_file_whose_capitals_alone_change_keeps_its_parts() {
+        let marks = ".highlights.json";
+        for (kind, parts) in
+            [("pdf", &["", marks][..]), ("pages", &["", ".pdf", ".pdf.highlights.json"])]
+        {
+            for linked in [false, true] {
+                let dir = tempfile::tempdir().expect("a temp folder");
+                let at = |name: &str| dir.path().join(name);
+                for part in parts {
+                    let own = at(&format!("x.{kind}{part}"));
+                    orden_base::paths::put(&own, format!("words{part}")).expect("a part");
+                    if linked && part.ends_with(marks) {
+                        fs::hard_link(&own, at("second")).expect("a second link");
+                    }
+                }
+                for [was, now] in [["x", "X"], ["X", "x"]] {
+                    let [was, now] = [was, now].map(|name| format!("{name}.{kind}"));
+                    renamed(&at(&was), &at(&now), false, false).expect("renamed");
+                    for part in parts {
+                        let words = fs::read_to_string(at(&format!("{now}{part}")));
+                        let kept = words.is_ok_and(|words| words == format!("words{part}"));
+                        assert!(kept, "{now}{part}, linked: {linked}");
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn a_folder_whose_capitals_alone_change_keeps_what_lies_beside_it() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        for kind in ["pdf", "pages"] {
+            let was = dir.path().join(format!("x.{kind}"));
+            fs::create_dir(&was).expect("a folder");
+            let inside = was.join("a.pdf.highlights.json");
+            orden_base::paths::put(&inside, "in it").expect("highlights in it");
+            renamed(&was, &dir.path().join(format!("X.{kind}")), false, false).expect("renamed");
+            let now = dir.path().join(format!("X.{kind}/a.pdf.highlights.json"));
+            assert_eq!(fs::read_to_string(now).expect("still in it"), "in it");
+        }
+    }
+    #[test]
     fn a_pdf_moved_alone_keeps_the_highlights_that_came_ahead_of_it() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let was = dir.path().join("A.pdf");

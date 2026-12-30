@@ -182,10 +182,12 @@ pub fn move_held(from: &Path, to: &Path) {
     if !is_pdf(from) {
         return;
     }
-    let source = highlights_of(from);
-    let _ = raw::remove_file(&highlights_of(to));
+    let (source, lying) = (highlights_of(from), highlights_of(to));
+    if is_gone(&source) || same_bytes(&source, &lying).is_ok_and(|same| !same) {
+        let _ = raw::remove_file(&lying);
+    }
     if source.exists() {
-        let _ = crate::carry::move_whole(&source, &highlights_of(to), "move");
+        let _ = crate::carry::move_whole(&source, &lying, "move");
     }
 }
 pub fn move_paper(from: &Path, to: &Path) -> bool {
