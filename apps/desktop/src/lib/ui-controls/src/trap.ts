@@ -1,13 +1,6 @@
 import { IN_A_PAGE } from '../../platform/src/api'
-import { handedBack, hear, keysFrom, placesOf, POINTING } from '../../ui-kit/src/api'
+import { handedBack, hear, keysFrom, placesOf, POINTING, stopsIn } from '../../ui-kit/src/api'
 
-const STOPS = ['button', '[href]', 'input', 'select', 'textarea', 'summary', '[tabindex]', '[contenteditable="true"]']
-const FOCUSABLE = STOPS.map((one) => `${one}:not(:disabled):not([tabindex="-1"])`).join(', ')
-function within(node: HTMLElement): HTMLElement[] {
-  return [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (one) => one.getClientRects().length > 0 && one.getAttribute('aria-hidden') !== 'true',
-  )
-}
 function lands(node: HTMLElement): HTMLElement | null {
   if (node.matches('[data-lands]')) return node
   if (document.documentElement.hasAttribute('data-touch')) {
@@ -29,7 +22,7 @@ export function trap(node: HTMLElement, holds = true) {
   function take() {
     opened.set(node, wayBack())
     if (node.contains(document.activeElement)) return
-    const first = lands(node) ?? within(node)[0]
+    const first = lands(node) ?? stopsIn(node)[0]
     if (first) first.focus()
     else {
       if (!node.hasAttribute('tabindex')) node.tabIndex = -1
@@ -39,7 +32,7 @@ export function trap(node: HTMLElement, holds = true) {
   take()
   function onKey(event: KeyboardEvent) {
     if (event.key !== 'Tab') return
-    const stops = within(node)
+    const stops = stopsIn(node)
     const [edge, turn] = event.shiftKey ? [stops[0], stops.at(-1)] : [stops.at(-1), stops[0]]
     const at = document.activeElement
     if (edge && at !== edge && node.contains(at)) return

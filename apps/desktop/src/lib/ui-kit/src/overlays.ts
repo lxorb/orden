@@ -2,8 +2,9 @@ import type { Unlocked } from '@orden/contracts'
 import { imeTook } from './keys'
 import { judgeTouches } from './palm'
 import { layerHolds } from './portal'
+import { OPENED } from './tab-through'
 
-export const OPENED = 'data-opened'
+export { OPENED }
 const OPENS_WITHIN = 2000
 interface Open {
   close: () => void

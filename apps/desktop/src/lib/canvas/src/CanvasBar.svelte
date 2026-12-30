@@ -177,7 +177,14 @@
   {:else}
     {#key open}
       {#if open}
-        <CanvasPanel from={opener} beside={cluster} side={SIDES[pens.held.dock]} align="middle" gap={12} onclose={shut}>
+        <CanvasPanel
+          from={opener}
+          beside={cluster}
+          side={SIDES[pens.held.dock]}
+          align={standing ? 'start' : 'middle'}
+          gap={12}
+          onclose={shut}
+        >
           {#if open === 'pen'}
             <CanvasPen {nib} />
           {:else if open === 'rub'}
