@@ -4,13 +4,6 @@ use tauri::AppHandle;
 
 use crate::secrets::{delete, filed, get};
 
-const SIDECAR_SECRET: &str = "sidecar-signal-cli";
-fn sidecars_under(local: &Path) -> PathBuf {
-    local.join("sidecars")
-}
-fn retire_sidecars(sidecars: &Path) -> bool {
-    sidecars.exists() && orden_base::carry::delete(sidecars).is_ok()
-}
 fn real_folder(root: &Path, names: &[&str]) -> Option<PathBuf> {
     let real = |one: &Path| std::fs::symlink_metadata(one).is_ok_and(|one| one.is_dir());
     let mut at = root.to_path_buf();
@@ -70,39 +63,14 @@ pub fn clear_leftovers(app: &AppHandle) {
     if opencode.exists() {
         orden_base::lane::aside(move || retire_opencode(&opencode));
     }
-    let sidecars = sidecars_under(&local);
-    if !sidecars.exists() {
-        return;
-    }
-    let app = app.clone();
-    orden_base::lane::aside(move || {
-        retire_sidecars(&sidecars);
-        if let Ok(name) = filed(SIDECAR_SECRET, &app.config().identifier) {
-            let _ = delete(&app, &name);
-        }
-    });
 }
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
     use std::collections::BTreeMap;
 
-    use super::{retire_opencode, retire_opencode_keys, retire_sidecars, sidecars_under};
+    use super::{retire_opencode, retire_opencode_keys};
 
-    #[test]
-    fn the_downloaded_chat_programs_and_their_state_go() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let sidecars = sidecars_under(dir.path());
-        let program = sidecars.join("signal-cli").join("program").join("0.14.9-25.0.5");
-        std::fs::create_dir_all(&program).expect("program");
-        orden_base::paths::put(program.join("signal-cli.jar"), "PK").expect("jar");
-        orden_base::paths::put(sidecars.join("signal-cli").join("state.sealed"), "OSS1")
-            .expect("state");
-        orden_base::paths::put(dir.path().join("secrets.json"), "{}").expect("other");
-        assert!(retire_sidecars(&sidecars));
-        assert!(!sidecars.exists());
-        assert!(dir.path().join("secrets.json").exists());
-    }
     #[test]
     fn the_downloaded_opencode_goes_and_what_was_written_with_it_stays() {
         let dir = tempfile::tempdir().expect("a folder");
@@ -177,10 +145,5 @@ mod tests {
         assert_eq!(kept.borrow().get("withheld.opencode-keys"), Some(&index));
         clear("");
         assert_eq!(*kept.borrow(), BTreeMap::from_iter(all.into_iter().take(3)));
-    }
-    #[test]
-    fn nothing_to_clear_is_no_trouble() {
-        let dir = tempfile::tempdir().expect("a folder");
-        assert!(!retire_sidecars(&sidecars_under(dir.path())));
     }
 }

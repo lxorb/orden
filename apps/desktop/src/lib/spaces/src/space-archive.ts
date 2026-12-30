@@ -1,6 +1,5 @@
 import type { SpaceMade } from '@orden/contracts'
 import { account, AccountOwed, type AccountSettings, heardSettings } from '../../accounts/src/api'
-import { stored } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 
@@ -25,7 +24,6 @@ function withIds(): SpaceMade[] {
     return id === null ? [] : [{ id, root }]
   })
 }
-const owedBefore = () => stored(OWED_KEY) === true
 export async function archiveSpace(space: Space): Promise<void> {
   const shown = workspace.shownSpaces
   const at = shown.findIndex((one) => one.id === space.id)
@@ -44,13 +42,12 @@ export async function receive(remote: AccountSettings): Promise<void> {
   if (owed.receive(remote)) await listed()
 }
 export async function listed(): Promise<void> {
-  if (owedBefore()) tell()
-  else if (!owed.standing) await reconcile()
+  if (!owed.standing) await reconcile()
   else if (account.me) await owed.settle(account.me)
 }
 async function reconcile(): Promise<void> {
   const ids = heard()
-  if (ids === null || owed.standing || owedBefore()) return
+  if (ids === null || owed.standing) return
   for (const { id, root } of withIds()) {
     const away = ids.includes(id)
     const last = workspace.shownSpaces.length < 2 && !workspace.archivedSpaces.has(root)

@@ -26,7 +26,6 @@ test.each(['online', 'focus'])('chats that could not be found at the start are f
         rootOf: () => '/space',
         remoteOf: () => 'space',
         nudge: () => undefined,
-        retired: () => false,
         find: () => Promise.resolve(new Map([[CHAT, { root: '/space', path: '/space/Plans.chat' }]])),
         follow: (one: ChatPlacesHeard) => void heard.push(one),
       } as never)

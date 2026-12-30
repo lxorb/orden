@@ -1041,23 +1041,6 @@ describe('a chat while it answers', () => {
     expect(queue(chat)).toEqual(['my new question'])
   })
 })
-test('take the helpers kept before they said whose they were out of the list, once', async () => {
-  const { keepThread, readThread } = await import('../chat/threads')
-  const parent = await had('work', 'Serie 6', 3_000)
-  const helper = await had('work', '↳ Aufgabe 5', 4_000)
-  const deeper = await had('work', '↳ Aufgabe 5b', 4_500)
-  const subtask = await had('work', 'check the proof', 4_200)
-  const fork = await had('work', 'Serie 6', 5_000)
-  await keepThread(Object.assign(parent, { helpers: [helper.id, deeper.id, subtask.id, fork.id] }))
-  await keepThread(Object.assign(helper, { helpers: [deeper.id] }))
-  const chat = await opened()
-  await waitFor(() => expect(titles(chat)).toEqual(['Serie 6', 'Serie 6']))
-  expect(listed(chat).sort()).toEqual([parent.id, fork.id].sort())
-  expect((await readThread('work', deeper.id))?.parent).toBe(helper.id)
-  expect((await readThread('work', subtask.id))?.parent).toBe(parent.id)
-  expect(localStorage.getItem('orden:ai-helpers-parented:work')).toBe('true')
-  expect(chat.every).toHaveLength(5)
-})
 describe('a chat’s unread mark (#1064)', () => {
   test('comes with an answer, goes once seen, and both outlast a restart', async () => {
     answers('Far.')

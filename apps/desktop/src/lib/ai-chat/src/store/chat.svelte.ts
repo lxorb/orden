@@ -69,7 +69,7 @@ import { threadMarkdown } from './export'
 import { compactThread, readOutside, toldTurn } from '../chat/transcript'
 import { type Chat as Register, dropped, type Running, saidNow, type Turn as At, type Word } from '../chat/turn'
 import { turns } from '../chat/turns.svelte'
-import { adoptOldAsk, findParentsOnce } from './adopted'
+import { adoptOldAsk } from './adopted'
 import { ANSWER_BEAT, AnswerWrites, KEEP_AT_MOST, KEEP_QUIET } from './answer-writes'
 import { type Around, draftOf } from './gather'
 import { Listing } from './listing.svelte'
@@ -197,7 +197,6 @@ class Chat implements Panel {
     for (const space of spaces) await adoptOldAsk(space)
     if (this.list.spaces !== spaces || !(await this.list.read())) return
     const heads = this.every
-    unawaited(findParentsOnce(spaces).then((found) => found && this.list.read()))
     if (this.arrived || !spaces.length) return
     this.arrived = true
     await this.lookForWords()

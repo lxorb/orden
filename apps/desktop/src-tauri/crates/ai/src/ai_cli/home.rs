@@ -13,18 +13,6 @@ const GEMINI_OVERRIDES: [&str; 2] = ["GEMINI_API_KEY", "GOOGLE_API_KEY"];
 const CODEX_CONFIG: &str = "cli_auth_credentials_store = \"keyring\"\n";
 #[cfg(target_os = "macos")]
 const CODEX_CONFIG: &str = "cli_auth_credentials_store = \"file\"\n";
-#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
-const CODEX_CONFIG_BEFORE: &str = "cli_auth_credentials_store = \"keyring\"\n";
-#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
-fn config_now(held: Option<&str>, now: &str) -> Option<&'static str> {
-    match held {
-        None => Some(CODEX_CONFIG),
-        Some(text) if text == CODEX_CONFIG_BEFORE && now != CODEX_CONFIG_BEFORE => {
-            Some(CODEX_CONFIG)
-        }
-        Some(_) => None,
-    }
-}
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Home {
     tool: Tool,
@@ -55,19 +43,18 @@ impl Home {
     fn config(&self) -> PathBuf {
         self.dir.join("config.toml")
     }
-    fn config_owed(&self) -> Option<&'static str> {
-        let held = || std::fs::read_to_string(self.config()).ok();
-        (self.tool == Tool::Codex).then(|| config_now(held().as_deref(), CODEX_CONFIG)).flatten()
+    fn config_owed(&self) -> bool {
+        self.tool == Tool::Codex && orden_base::gone::is_gone(&self.config())
     }
     pub fn ready(&self) -> bool {
-        self.dir.is_dir() && self.config_owed().is_none()
+        self.dir.is_dir() && !self.config_owed()
     }
     pub fn made(&self) -> Result<(), String> {
         orden_base::paths::made(&self.dir)?;
-        match self.config_owed() {
-            Some(text) => orden_base::paths::write_atomically(&self.config(), text.as_bytes()),
-            None => Ok(()),
+        if self.config_owed() {
+            orden_base::paths::write_atomically(&self.config(), CODEX_CONFIG.as_bytes())?;
         }
+        Ok(())
     }
 }
 pub fn under(root: &Path, tool: Tool, name: &str) -> Result<Home, String> {
@@ -106,16 +93,6 @@ mod tests {
         assert!(home.dir().is_dir());
         assert!(under(&dir, Tool::Codex, "../accounts").is_err());
         let _ = orden_base::carry::delete(&dir);
-    }
-    #[test]
-    fn a_codex_home_keeps_its_login_out_of_a_macs_keychain() {
-        assert_eq!(config_now(None, CODEX_CONFIG), Some(CODEX_CONFIG));
-        let file = "cli_auth_credentials_store = \"file\"\n";
-        assert_eq!(config_now(Some(CODEX_CONFIG_BEFORE), file), Some(CODEX_CONFIG));
-        assert_eq!(config_now(Some(CODEX_CONFIG_BEFORE), CODEX_CONFIG_BEFORE), None);
-        assert_eq!(config_now(Some("model = \"o3\"\n"), file), None);
-        #[cfg(target_os = "macos")]
-        assert_eq!(CODEX_CONFIG, file);
     }
     #[test]
     fn a_program_is_started_with_its_home_and_no_key_from_the_shell() {

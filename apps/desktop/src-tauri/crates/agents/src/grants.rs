@@ -254,8 +254,6 @@ struct File {
     agents: Vec<Kept>,
     chats: bool,
     helpers: bool,
-    orden: bool,
-    carried: u32,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     threads: Threads,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -272,8 +270,7 @@ fn begun(start: Start, _dir: &Path) -> File {
         Start::Missing => None,
         Start::Broken(aside) => Some(aside.display().to_string()),
     };
-    let (chats, helpers, orden) = (true, true, true);
-    File { chats, helpers, orden, carried: CARRIED, recovered, ..File::default() }
+    File { chats: true, helpers: true, recovered, ..File::default() }
 }
 pub type Threads = BTreeMap<String, Vec<String>>;
 pub fn kind_shaped(kind: &str) -> bool {
@@ -296,19 +293,8 @@ pub fn carried_kinds(threads: &mut Threads, thread: &str, kinds: Vec<String>) ->
     }
     threads.contains_key(thread)
 }
-const CARRIED: u32 = 1;
 pub const SIDEBAR: &str = "Orden ";
-const SIDEBAR_DOTTED: &str = "Orden \u{b7} ";
 pub const BUILT_IN: &str = "orden-";
-fn undotted(grant: &mut Grant) {
-    if grant.client.starts_with(SIDEBAR_DOTTED) {
-        for label in [&mut grant.client, &mut grant.name] {
-            if let Some(rest) = label.strip_prefix(SIDEBAR_DOTTED) {
-                *label = format!("{SIDEBAR}{rest}");
-            }
-        }
-    }
-}
 const BUSY: &str = "the agents cannot be read just now";
 pub trait Home {
     fn dir(&self) -> Result<PathBuf, String>;
@@ -332,7 +318,7 @@ impl Grants {
     fn with<T>(&self, home: &impl Home, with: impl FnOnce(&mut File) -> T) -> Result<T, String> {
         let dir = home.dir()?;
         let loaded = self.held.held().is_some();
-        let fresh = (!loaded).then(|| read_carried(&dir));
+        let fresh = (!loaded).then(|| KEPT.read(&dir));
         let mut held = self.held.held();
         if held.is_none() {
             let read = fresh.ok_or(BUSY)?;
@@ -341,11 +327,7 @@ impl Grants {
             if let (Some(why), false) = (trouble, told) {
                 home.say(why);
             }
-            let (read, trouble) = read?;
-            if let Some(why) = trouble {
-                home.say(&why);
-            }
-            *held = Some(read);
+            *held = Some(read?);
         }
         Ok(with(held.as_mut().ok_or(BUSY)?))
     }
@@ -473,45 +455,6 @@ fn known_scopes<'de, D: serde::Deserializer<'de>>(said: D) -> Result<Vec<Scope>,
     let all = Vec::<serde_json::Value>::deserialize(said)?;
     Ok(all.into_iter().filter_map(|one| serde_json::from_value(one).ok()).collect())
 }
-fn read_carried(dir: &Path) -> Result<(File, Option<String>), String> {
-    let mut file = KEPT.read(dir)?;
-    let carried = file.carried >= CARRIED;
-    carry(&mut file);
-    if carried {
-        return Ok((file, None));
-    }
-    let written = KEPT.update(dir, |now| {
-        carry(now);
-        Ok(now.clone())
-    });
-    Ok(match written {
-        Ok(now) => (now, None),
-        Err(error) => {
-            (file, Some(format!("the agents stay under their former ids on disk: {error}")))
-        }
-    })
-}
-fn carry(file: &mut File) {
-    for Kept { grant, .. } in &mut file.agents {
-        for (carried, held, given) in [
-            (file.chats, Scope::NotesRead, Scope::ChatsRead),
-            (file.chats, Scope::NotesWrite, Scope::ChatsWrite),
-            (file.helpers, Scope::Context, Scope::Agents),
-        ] {
-            let due = !carried && grant.holds(Scope::Context) && grant.holds(held);
-            if due && !grant.holds(given) {
-                grant.scopes.push(given);
-            }
-        }
-        undotted(grant);
-    }
-    if file.carried < CARRIED {
-        let mut grants: Vec<_> = file.agents.iter_mut().map(|one| &mut one.grant).collect();
-        crate::former_grants::carried(&mut grants, file.orden);
-        file.carried = CARRIED;
-    }
-    (file.chats, file.helpers, file.orden) = (true, true, true);
-}
 fn free_id(client: &str, taken: &[&str]) -> String {
     let stem = orden_base::letters::dashed(client, 32);
     let stem = if stem.is_empty() { "agent" } else { &stem };
@@ -575,16 +518,6 @@ mod tests {
     fn kept(id: &str, token: &str) -> Kept {
         Kept { grant: Grant::own(id.into(), id), token: hashed(token) }
     }
-    fn labelled(id: &str, client: &str, name: &str) -> Kept {
-        let grant = Grant { name: name.into(), ..Grant::own(id.into(), client) };
-        Kept { grant, token: hashed("t") }
-    }
-    fn labels(agents: &[Kept]) -> Vec<(&str, &str, &str, bool)> {
-        let grants = agents.iter().map(|one| &one.grant);
-        grants
-            .map(|one| (one.id.as_str(), one.client.as_str(), one.name.as_str(), one.built_in))
-            .collect()
-    }
     fn built_in(id: String, client: &str) -> Grant {
         Grant { built_in: true, ..Grant::own(id, client) }
     }
@@ -595,7 +528,7 @@ mod tests {
         Grants { held: Mutex::new(Some(File { agents, ..empty() })), ..Grants::default() }
     }
     fn file_in(dir: &Path) -> File {
-        read_carried(dir).expect("read").0
+        KEPT.read(dir).expect("read")
     }
     fn written(bytes: impl AsRef<[u8]>) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("dir");
@@ -688,7 +621,7 @@ mod tests {
             let moved = at.join("agents.unread 2.json");
             let recovered = File { recovered: Some(moved.display().to_string()), ..empty() };
             assert_eq!(store.with(&home, |held| held.clone()), Ok(recovered.clone()));
-            assert_eq!(read_carried(at), Ok((recovered, None)));
+            assert_eq!(KEPT.read(at), Ok(recovered));
             let mut ids = Vec::new();
             let again = Grants::default();
             for (store, client, make, mode) in [
@@ -773,88 +706,6 @@ mod tests {
         scopes.push("someday".into());
         let read = file_in(written(value.to_string()).path()).agents;
         assert_eq!(read, [Kept { grant, token: hashed("t") }]);
-    }
-    #[test]
-    fn the_file_from_before_the_rename_is_carried_once_and_kept_carried() {
-        let text = serde_json::json!({
-            "agents": [
-                labelled("nib-anthropic", "nib \u{b7} Claude", "nib \u{b7} Claude"),
-                labelled("nib-openai", "nib \u{b7} OpenAI", "My own OpenAI"),
-                labelled("claude-code", "Claude Code", "Claude Code"),
-            ],
-            "chats": true,
-            "helpers": true,
-        });
-        let dir = written(text.to_string());
-        let (held, trouble) = read_carried(dir.path()).expect("read");
-        assert_eq!(trouble, None);
-        assert_eq!(
-            labels(&held.agents),
-            [
-                ("orden-anthropic", "Orden Claude", "Orden Claude", true),
-                ("orden-openai", "Orden OpenAI", "My own OpenAI", true),
-                ("claude-code", "Claude Code", "Claude Code", false),
-            ]
-        );
-        assert_eq!(KEPT.read(dir.path()), Ok(held.clone()));
-        let later = labelled("nib-mine", "Orden mine", "nib \u{b7} mine");
-        let agents = vec![later.clone()];
-        let kept = serde_json::to_string(&File { agents, ..held }).expect("json");
-        assert_eq!(file_in(written(kept).path()).agents, [later]);
-    }
-    #[cfg(unix)]
-    #[test]
-    fn a_file_that_cannot_be_carried_keeps_its_former_words_and_says_so() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let former = labelled("nib-anthropic", "nib \u{b7} Claude", "Claude");
-        let text = serde_json::json!({ "agents": [former] }).to_string();
-        let dir = written(&text);
-        let mode = |mode: u32| {
-            fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode)).expect("mode");
-        };
-        mode(0o555);
-        let read = read_carried(dir.path());
-        mode(0o755);
-        let (held, trouble) = read.expect("read");
-        assert_eq!(held.agents[0].grant.id, "orden-anthropic");
-        assert!(trouble.expect("said").contains("former ids"));
-        let on_disk = fs::read_to_string(dir.path().join("agents.json"));
-        assert_eq!(on_disk.expect("the file"), text);
-    }
-    #[test]
-    fn a_sidebar_grant_named_with_a_dot_loses_the_dot_and_nothing_else() {
-        let agents = vec![
-            labelled("orden-anthropic", "Orden \u{b7} Claude", "Orden \u{b7} Claude"),
-            labelled("orden-openai", "Orden \u{b7} OpenAI", "Mine"),
-            labelled("claude-code", "Claude Code", "Orden \u{b7} mine"),
-        ];
-        let mut file = File { agents, carried: 0, ..empty() };
-        carry(&mut file);
-        assert_eq!(
-            labels(&file.agents),
-            [
-                ("orden-anthropic", "Orden Claude", "Orden Claude", false),
-                ("orden-openai", "Orden OpenAI", "Mine", false),
-                ("claude-code", "Claude Code", "Orden \u{b7} mine", false),
-            ]
-        );
-    }
-    #[test]
-    fn a_grant_from_before_chats_reads_and_posts_where_it_reads_and_writes_notes() {
-        let with = |scopes: &[Scope]| {
-            let mut one = kept("a", "t");
-            one.grant.scopes = scopes.to_vec();
-            one
-        };
-        let agents = vec![with(&[Scope::Context, Scope::NotesRead]), with(&[Scope::NotesRead])];
-        let mut file = File { agents, chats: false, helpers: false, ..empty() };
-        carry(&mut file);
-        let read = [Scope::Context, Scope::NotesRead, Scope::ChatsRead, Scope::Agents];
-        assert_eq!(file.agents[0].grant.scopes, read);
-        assert_eq!(file.agents[1].grant.scopes, [Scope::NotesRead]);
-        file.agents[0].grant.scopes.truncate(2);
-        carry(&mut file);
-        assert_eq!(file.agents[0].grant.scopes.len(), 2);
     }
     #[test]
     fn every_space_is_the_word_all() {

@@ -13,8 +13,17 @@ const SESSION = {
   spaces: [{ id: 'one', name: 'One', root: '/spaces/One' }],
   activeSpace: 'one',
   panel: null,
-  tabs: [{ kind: 'note', path: '/spaces/One/a.md', name: 'a.md', doc: '', dirty: false }],
-  active: 0,
+  layout: {
+    focused: 'p1',
+    frame: {
+      kind: 'pane',
+      pane: {
+        id: 'p1',
+        tabs: [{ kind: 'note', path: '/spaces/One/a.md', name: 'a.md', doc: '', dirty: false }],
+        active: 0,
+      },
+    },
+  },
 }
 async function launch(session: object | null, failing: 'loadSpaces' | 'loadTree') {
   localStorage.clear()

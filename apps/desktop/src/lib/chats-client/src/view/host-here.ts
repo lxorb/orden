@@ -2,7 +2,7 @@ import { chatText } from '@orden/chats'
 import { onceLoaded, type OpenHow, webPages, pressLoaded } from '@orden/contracts'
 import { showProfile } from '../../../accounts-ui/src/api'
 import { chatReplies } from '../../../ai-chat/src/api'
-import { isRetiredChat, type Tab } from '../../../documents/src/api'
+import { type Tab } from '../../../documents/src/api'
 import { chatsMadeHere } from '../../../gates/src/api'
 import { links } from '../../../link-index/src/api'
 import { pickedLink } from '../../../link-format/src/api'
@@ -74,7 +74,6 @@ hostChats({
   noteLocked: (path) => protection.locked(path),
   noteText: (path) => workspace.noteText(path),
   openNote: (path) => void workspace.openAside(path),
-  retired: (chat) => isRetiredChat(chat),
   membersWidth: () => width,
   pressed: (id, event) => shortcuts.pressed(id, event),
   editorKeys: () => shortcuts.forEditor,

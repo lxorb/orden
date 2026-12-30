@@ -48,16 +48,12 @@ const NAME = 'orden-overview-faces'
 const STORE = 'face'
 const held = heldDatabase(NAME, 2, (request, oldVersion) => {
   if (oldVersion < 1) request.result.createObjectStore(STORE)
-  else request.transaction?.objectStore(STORE).delete(IDBKeyRange.bound('web:', 'web:\uffff'))
 })
 const change = (ask: (store: IDBObjectStore) => IDBRequest): Promise<void> =>
   held
     .within<unknown>(STORE, 'readwrite', ask)
     .then(() => undefined)
     .catch(quietly)
-export async function upgradeFaces(): Promise<void> {
-  await held.shape().catch(quietly)
-}
 export const readFaces = (): Promise<[string, Face][]> =>
   held
     .within(STORE, 'readonly', function* (store) {

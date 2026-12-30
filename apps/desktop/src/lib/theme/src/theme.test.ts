@@ -179,7 +179,6 @@ beforeEach(async () => {
   vi.unstubAllGlobals()
   stubs()
   kept.setItem('orden:theme', 'default')
-  kept.setItem('orden:theme-moved', 'yes')
   await freshModules()
   folder.files.clear()
   folder.listing = true
@@ -350,26 +349,6 @@ describe('the switch in the panel foot', () => {
     expect(theme.scheme).toBe('system')
     theme.toggle()
     expect(theme.scheme).toBe('light')
-  })
-})
-describe('what an older device wrote down', () => {
-  test.each(['dark', 'light', 'system'] as const)(
-    'a theme of %s means Default in that scheme, written back in the new spelling',
-    (scheme) => {
-      kept.setItem('orden:theme', scheme)
-      theme.init()
-      expect(theme.id).toBe('default')
-      expect(theme.scheme).toBe(scheme)
-      if (scheme !== 'system') expect(theme.current).toBe(scheme)
-      expect(kept.getItem('orden:theme')).toBe('default')
-      expect(kept.getItem('orden:theme-scheme')).toBe(scheme)
-    },
-  )
-  test('a scheme already written down outranks either of those', () => {
-    kept.setItem('orden:theme', 'dark')
-    kept.setItem('orden:theme-scheme', 'system')
-    theme.init()
-    expect(theme.scheme).toBe('system')
   })
 })
 describe('a folder that will not answer', () => {
@@ -743,15 +722,8 @@ describe('a look nobody picked', () => {
     expect(theme.given()).toBe(true)
   })
 })
-describe('an install on the built-in', () => {
-  beforeEach(() => kept.removeItem('orden:theme-moved'))
-  test('moves to graphite once, in green where no accent was ever chosen', () => {
-    theme.init()
-    expect(theme.id).toBe('graphite')
-    expect(theme.accent).toBe('green')
-    expect(kept.getItem('orden:theme')).toBe(null)
-    expect(kept.getItem('orden:theme-moved')).toBe('yes')
-  })
+describe('an install on the first look', () => {
+  beforeEach(() => kept.removeItem('orden:theme'))
   test('drops a setting the app no longer has with the next change, and keeps the rest', () => {
     kept.setItem(
       'orden:theme-settings',
@@ -772,14 +744,7 @@ describe('an install on the built-in', () => {
     expect(theme.accent).toBe('teal')
     expect(theme.scheme).toBe('light')
   })
-  test('the old spellings of the built-in move too', () => {
-    kept.setItem('orden:theme', 'dark')
-    theme.init()
-    expect(theme.id).toBe('graphite')
-    expect(theme.scheme).toBe('dark')
-  })
-  test.each([true, false])('and one who picks the built-in again afterwards keeps it (new install: %s)', (fresh) => {
-    if (fresh) kept.removeItem('orden:theme')
+  test('and one who picks the built-in keeps it', () => {
     theme.init()
     theme.select('default')
     theme.init()
@@ -790,16 +755,6 @@ describe('an install on the built-in', () => {
 describe('an accent the first look gave', () => {
   beforeEach(() => kept.removeItem('orden:theme'))
   const given = (accent: string) => kept.setItem('orden:theme-settings', JSON.stringify({ '*': { accent } }))
-  test('the day’s yellow, on an install still on the first look, turns green once', () => {
-    given('yellow')
-    theme.init()
-    expect(theme.id).toBe('graphite')
-    expect(theme.accent).toBe('green')
-    expect(kept.getItem('orden:accent-given')).toBe('green')
-    theme.setAccent('yellow')
-    theme.init()
-    expect(theme.accent).toBe('yellow')
-  })
   test('but not once a theme was chosen, which is somebody in Appearance', () => {
     kept.setItem('orden:theme', 'glass')
     given('yellow')
@@ -808,14 +763,10 @@ describe('an accent the first look gave', () => {
     expect(theme.accent).toBe('yellow')
     expect(kept.getItem('orden:accent-given')).toBe('')
   })
-  test.each([
-    ['an older device kept its yellow under the old key', 'orden:accent', 'yellow'],
-    ['an install from before the marker holds another accent', 'orden:theme-settings', 'teal'],
-  ])('nor where %s', (_, key, accent) => {
-    if (key === 'orden:accent') kept.setItem(key, accent)
-    else given(accent)
+  test('nor where an install from before the marker holds another accent', () => {
+    given('teal')
     theme.init()
-    expect(theme.accent).toBe(accent)
+    expect(theme.accent).toBe('teal')
   })
   test('follows whatever the first look gives now, on any theme, until one is picked', () => {
     kept.setItem('orden:theme', 'wallpaper')
@@ -895,15 +846,6 @@ describe('the settings a theme offers', () => {
     expect(painted['--orden-warmth']).toBeUndefined()
     await warmChosen()
     expect(theme.values.warmth).toBe(75)
-  })
-  test('read the accent an older device wrote under a key of its own, until this one writes', () => {
-    kept.setItem('orden:accent', 'orange')
-    theme.init()
-    expect(theme.accent).toBe('orange')
-    expect(painted['--accent']).toBe('#f08437')
-    theme.setAccent('green')
-    theme.init()
-    expect(theme.accent).toBe('green')
   })
 })
 describe('the glass theme', () => {

@@ -4,7 +4,6 @@ import { type Keyed, lastingKeys } from './tab-keys'
 
 const KEY = 'orden:overview-places'
 const WINDOWS = 'orden:overview-windows-2'
-const WINDOWS_BEFORE = 'orden:overview-windows'
 const HAND = 'orden:overview-by-hand'
 export function readPlaces(value: unknown): Record<string, Box> {
   if (typeof value !== 'object' || value === null) return {}
@@ -24,13 +23,6 @@ type Key = typeof KEY | typeof WINDOWS | typeof HAND
 const scoped = (key: Key, slot: number): Key | KeyFor<Key> => (slot === 0 ? key : `${key}:${slot}`)
 const boxesOf = (key: Key, slot: number) =>
   new Kept(scoped(key, slot), (saved) => readPlaces(saved === null && slot ? stored(key) : saved))
-export function upgradeWindows() {
-  if (storedText(WINDOWS_BEFORE) === null) return
-  const before = readPlaces(stored(WINDOWS_BEFORE))
-  const left = Object.entries(before).filter(([name]) => !name.startsWith('web:~'))
-  boxesOf(WINDOWS, 0).change((held) => ({ ...Object.fromEntries(left), ...held }))
-  forget(WINDOWS_BEFORE)
-}
 class Places {
   private slot = 0
   private spaces = $state.raw(boxesOf(KEY, 0))
