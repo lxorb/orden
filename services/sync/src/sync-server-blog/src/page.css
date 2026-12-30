@@ -73,6 +73,7 @@ body {
 #write .plane .bare {
   --block-gap: 0px;
   --table-least: 0px;
+  --mark-room: 0px;
   --paragraph-gap: 0px;
   width: max-content;
   max-width: 100%;

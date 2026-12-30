@@ -107,6 +107,8 @@
 .orden-on-card {
   --block-gap: 0px;
   --table-least: 0px;
+  --mark-room: 0px;
+  tab-size: 4;
   --paragraph-gap: 0px;
 }
 .orden-on-card :is(.cm-lineWrapping, p, h1, h2, h3, h4, h5, h6) {
@@ -117,7 +119,7 @@
 }
 .orden-on-card
   :is(.cm-line:is(.orden-h1, .orden-h2, .orden-h3, .orden-h4, .orden-h5, .orden-h6), h1, h2, h3, h4, h5, h6) {
-  padding: 0;
+  padding-block: 0;
   color: var(--text-strong);
   font-family: inherit;
   font-size: 1.15em;
@@ -541,12 +543,24 @@
   background: none;
   color: inherit;
 }
+.orden-rule,
+.orden-on-card hr {
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--line-strong) 12%, var(--line-strong) 88%, transparent)
+    center / 100% 1px no-repeat;
+}
 .orden-rule {
   display: inline-block;
   width: 100%;
-  height: 1px;
   vertical-align: middle;
-  background: linear-gradient(to right, transparent, var(--line-strong) 12%, var(--line-strong) 88%, transparent);
+}
+.orden-on-card hr {
+  height: 1lh;
+  margin: 0;
+  border: none;
+}
+.orden-on-card :is(h1, h2, h3, h4, h5, h6):empty::before {
+  content: '\200b';
 }
 .cm-line.orden-table {
   font-family: var(--font-mono);
@@ -1078,13 +1092,16 @@
   color: var(--muted);
 }
 .orden-sub,
-.orden-sup {
+.orden-sup,
+.orden-on-card :is(sub, sup) {
   font-size: 0.72em;
 }
-.orden-sub {
+.orden-sub,
+.orden-on-card sub {
   vertical-align: -0.28em;
 }
-.orden-sup {
+.orden-sup,
+.orden-on-card sup {
   vertical-align: 0.42em;
 }
 .orden-math-block {

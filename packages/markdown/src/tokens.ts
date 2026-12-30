@@ -24,6 +24,8 @@ export type Word =
   | Html
   | Checkbox
   | Base<'br'>
+  | (Base<'lead'> & { text: string; box: boolean | null })
+  | (Base<'done'> & { tokens: Word[] })
   | (Base<'place'> & { from: number; to: number })
   | Said<'words' | 'codespan' | 'emoji'>
   | (Said<'inlineMath'> & { display: boolean })
@@ -58,7 +60,7 @@ export type Block =
   | Base<'space' | 'hr' | 'abbrDef' | 'def' | 'toc'>
   | (Base<'sourceLine'> & { line: number })
   | Base<'gap'>
-  | (Base<'row'> & { item: boolean; before: string; box: boolean; done: boolean; tokens: Word[]; after: string })
+  | (Base<'row'> & { look: 'li' | 'code' | null; tokens: Word[] })
   | Said<'blockMath'>
   | (Base<'footnoteDef'> & { id: string; tokens: Word[] })
   | Named<'embed'>

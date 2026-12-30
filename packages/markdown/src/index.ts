@@ -147,11 +147,9 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds): 
     br: () => '<br>',
     sourceLine: ({ line }) => `<!--line ${line}-->`,
     gap: () => '<br>',
-    row: ({ item, before, box, done, tokens, after }, draw) => {
-      const words = draw.words(tokens)
-      const said = done ? `<span class="task-done">${words}</span>` : words
-      return `<p${item ? ' class="orden-li"' : ''}>${before}${box ? tickBox(done) : ''}${said}${after}</p>\n`
-    },
+    row: ({ look, tokens }, draw) => `<p${look ? ` class="orden-${look}"` : ''}>${draw.words(tokens)}</p>\n`,
+    lead: ({ text, box }) => text + (box === null ? '' : tickBox(box)),
+    done: ({ tokens }, draw) => `<span class="task-done">${draw.words(tokens)}</span>`,
     place: ({ from, to }) => `<!--${from} ${to}-->`,
     checkbox: ({ checked }) => `${tickBox(checked)} `,
     words: ({ text }) => escape(text),
@@ -286,7 +284,11 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): str
   const body = withoutComments(withoutBlockIds(words, options.blockAnchors ? names : undefined), true)
   const tokens = lexed(body, { names, breaks: true, toc: options.toc === true })
   const first = linesIn(source.slice(0, source.length - written.length))
-  const drawn = options.rows ? rowsOf(tokens, body) : options.lines ? sourceLines(tokens, body, first) : tokens
+  const drawn = options.rows
+    ? rowsOf(tokens, body, options.escapeHtml === true)
+    : options.lines
+      ? sourceLines(tokens, body, first)
+      : tokens
   let html = draw.blocks(drawn)
   if (options.blockAnchors) html = blockAnchorsDrawn(html)
   html = markAbbreviations(html, collectAbbreviations(body))

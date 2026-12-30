@@ -343,7 +343,8 @@ describe('words given a size or an alignment', () => {
     grownWithWords(canvas, withText(canvas, 'bare', text), measured(sight))
   test('reach the edge of the screen at most, and stand still when they are aligned there', () => {
     const phone = { x: -100, y: 0, width: 350, height: 600 }
-    let canvas = written({ ...plane, nodes: [{ ...bare, width: LEAST_TEXT, hug: 0 }] }, 'word '.repeat(40), phone)
+    const fresh = { ...plane, nodes: [{ ...bare, width: LEAST_TEXT, hug: 0 }] }
+    let canvas = written(fresh, 'word '.repeat(40), phone)
     const box = { x: 0, width: 250, hug: 250 }
     expect(canvas.nodes[0]).toMatchObject(box)
     for (const align of ['center', 'right', null] as const) {
@@ -351,6 +352,7 @@ describe('words given a size or an alignment', () => {
       expect(canvas.nodes[0]).toMatchObject(box)
     }
     expect(written(canvas, 'word '.repeat(80), { ...phone, width: 4000 }).nodes[0]).toMatchObject(box)
+    expect(written(fresh, 'word '.repeat(40), { ...phone, width: 110 }).nodes[0]).toMatchObject({ width: 160 })
   })
   test.each([
     [null, 0],

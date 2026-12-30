@@ -482,7 +482,7 @@ select option {
   background: var(--accent-soft);
   color: var(--text-strong);
   border-radius: 3px;
-  padding: 0.1em 0.22em;
+  padding: var(--mark-room, 0.1em 0.22em);
   box-decoration-break: clone;
 }
 :is(#write, .orden-rendered) mark.tone-1 {

@@ -1,4 +1,5 @@
 import base64
+import itertools
 import canvas_kit as ck
 import kit
 from harness import Drive
@@ -243,12 +244,13 @@ SPOTS = """() => {
   return spots
 }"""
 ROWS = f"# Head\n\nTwo  gaps \n  {WORDS}\n\n\n- one\n\n- {WORDS}\n  - `code` and **bold**\n\n1. first\n\n- [x] done\n\n> said\n\n| a | b |\n| - | - |\n| c | d |\n\n```\nword\n```\n\nend"
-def one_layout(page, kind: str) -> None:
-    (ck.board if kind == "canvas" else ck.notebook)(DRIVE, page)
+MARKS = "x ==y== H~2~O z^2^ v\n\n---\n\n- - in\n\nw\n\n    far\n\nend"
+def one_layout(page, kind: str, rows: str) -> None:
+    (ck.board if kind == "canvas" else ck.notebook)(DRIVE, page, name=f"{kind} {len(rows)}")
     page.locator('.cluster:visible button[aria-label="Text"]').first.click()
     page.mouse.click(*ck.middle(page, -60, -100))
     page.locator(".node:visible .cm-content").wait_for()
-    page.keyboard.insert_text(ROWS)
+    page.keyboard.insert_text(rows)
     for name in ("Left", "Centre"):
         key(page, name)
     ck.still(DRIVE, page)
@@ -262,12 +264,12 @@ def one_layout(page, kind: str) -> None:
     DRIVE.check(box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"], f"{kind}: the text stands at {box}")
 @DRIVE.part(**kit.DESK)
 def layout(page) -> None:
-    for kind in ("canvas", "notebook"):
-        one_layout(page, kind)
+    for kind, rows in itertools.product(("canvas", "notebook"), (ROWS, MARKS)):
+        one_layout(page, kind, rows)
 @DRIVE.part(**kit.PHONE)
 def layout_on_phone(page) -> None:
-    for kind in ("canvas", "notebook"):
-        one_layout(page, kind)
+    for kind, rows in itertools.product(("canvas", "notebook"), (ROWS, MARKS)):
+        one_layout(page, kind, rows)
 @DRIVE.part(**kit.DESK)
 def text_on_canvas(page) -> None:
     written(page, "canvas")

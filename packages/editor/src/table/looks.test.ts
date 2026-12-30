@@ -11,7 +11,7 @@ function declared(css: string, selector: string): Record<string, string> {
   return found
 }
 const editing = read('editor.css')
-const reading = read('base.css')
+const reading = read('base.css').replaceAll(':is(#write, .orden-on-card)', '#write')
 test('on a touch screen the bars that add a row and a column are a finger wide', () => {
   expect(declared(editing, '.orden-table-add-row').height).toBe('36px')
   expect(declared(editing, '.orden-table-add-column').width).toBe('36px')
