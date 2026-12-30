@@ -56,7 +56,6 @@ async function mounted(root = 'C:\\Users\\me\\Orden\\Plans', web = WEB) {
     now: () => (clock += 1),
     key: () => `k${String((keys += 1))}`,
     foldsCase: true,
-    formerGoes: () => Promise.resolve(true),
   })
   undo.push(mountFolder(root, web, folder))
   return { bytes, folder, root }
@@ -78,7 +77,6 @@ describe('a root this browser or Orden keeps', () => {
         now: () => 1,
         key: () => crypto.randomUUID(),
         foldsCase: true,
-        formerGoes: () => Promise.resolve(true),
       })
     const again = await open(bytes)
     expect(await again.identity()).toBe(known)
@@ -346,7 +344,6 @@ beforeAll(async () => {
     now: () => (clock += 1),
     key: () => `w${String((keys += 1))}`,
     foldsCase: true,
-    formerGoes: () => Promise.resolve(true),
   })
   mountFolder(KEPT, KEPT, folder)
 })

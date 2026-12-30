@@ -36,7 +36,6 @@ async function kept(root: string) {
     now: () => 2000,
     key: () => `k${String((keys += 1))}`,
     foldsCase: true,
-    formerGoes: () => Promise.resolve(true),
   })
   undo.push(mountFolder(root, root, folder))
   return { bytes, folder }

@@ -10,7 +10,6 @@ function world(over: Partial<InternalWorld> = {}): InternalWorld {
     now: () => (clock += 1),
     key: () => `k${String((keys += 1))}`,
     foldsCase: true,
-    formerGoes: () => Promise.resolve(true),
     ...over,
   }
 }
@@ -79,17 +78,17 @@ describe('a folder Orden keeps', () => {
   test('a list read before a change and answered in the middle of it is not taken for the new one', async () => {
     const bytes = new MemoryBytes()
     await (await opened(bytes)).write('Plan.md', 'old')
-    bytes.locked.add(0)
+    bytes.inUse = true
     const folder = await opened(bytes, { key: () => 'new' })
-    bytes.locked.clear()
-    const read = bytes.slot.bind(bytes)
+    bytes.inUse = false
+    const read = bytes.log.bind(bytes)
     const land = bytes.land.bind(bytes)
     let release = (): void => undefined
     const held = new Promise<void>((done) => (release = done))
     let reads = 0
-    bytes.slot = async (at) => {
-      const said = await read(at)
-      if ((reads += 1) <= 2) await held
+    bytes.log = async () => {
+      const said = await read()
+      if ((reads += 1) === 1) await held
       return said
     }
     const looking = folder.list()
@@ -225,67 +224,52 @@ describe('a folder Orden keeps', () => {
       return JSON.stringify({ index: 1, gen, paths, trash: [], end: gen }).padEnd(200_000)
     }
     const listed = async (bytes: MemoryBytes) => (await (await opened(bytes)).list()).map((one) => one.path)
-    test('stay as they are until the first change, and then go, the newer last, wherever the power is cut', async () => {
+    test('are written as the log at the first look, and then go, the newer last, wherever the power is cut', async () => {
+      const went = () => Promise.reject(new Error('the power went'))
       for (const slots of [
         [slot(3, 'Old.md'), slot(4, 'New.md')],
         [slot(4, 'New.md'), slot(3, 'Old.md')],
         [null, slot(4, 'New.md')],
       ]) {
-        for (const steps of [0, 1, 2]) {
+        for (const steps of [0, 1, 2, 3]) {
           const bytes = new MemoryBytes()
           bytes.slots.splice(0, 2, ...slots)
           bytes.blobs.set('New.md.4', new Uint8Array(1))
-          expect(await listed(bytes)).toEqual(['New.md'])
-          expect([bytes.index, bytes.slots]).toEqual([null, slots])
-          const folder = await opened(bytes)
-          const drop = bytes.drop.bind(bytes)
+          const [land, drop] = [bytes.land.bind(bytes), bytes.drop.bind(bytes)]
           let done = 0
-          bytes.drop = (at) => ((done += 1) > steps ? Promise.reject(new Error('the power went')) : drop(at))
-          const moved = folder.move('New.md', 'Named.md')
-          await (steps < 2 ? expect(moved).rejects.toThrow('the power went') : moved)
-          bytes.drop = drop
-          if (steps < 2) expect(bytes.slots).toContain(slot(4, 'New.md'))
-          else expect(bytes.slots).toEqual([null, null])
-          expect(await listed(bytes)).toEqual(['Named.md'])
-          await (await opened(bytes)).write('A.md', 'a')
+          bytes.land = (...args) => ((done += 1) > steps ? went() : land(...args))
+          bytes.drop = (at) => ((done += 1) > steps ? went() : drop(at))
+          expect((await opened(bytes)).now.kind).toBe(steps < 3 ? 'unreadable' : 'readable')
+          Object.assign(bytes, { land, drop })
+          expect(bytes.index === null).toBe(!steps)
+          if (steps < 3) expect(bytes.slots).toContain(slot(4, 'New.md'))
+          expect(await listed(bytes)).toEqual(['New.md'])
           expect(bytes.slots).toEqual([null, null])
-          expect(await listed(bytes)).toEqual(['A.md', 'Named.md'])
+          await (await opened(bytes)).move('New.md', 'Named.md')
+          expect(await listed(bytes)).toEqual(['Named.md'])
         }
       }
     })
-    test('are written as they were while an older Orden may still have a record, and one form alone holds the space', async () => {
+    test('say everything where they were written over a log that then stayed', async () => {
       const bytes = new MemoryBytes()
-      bytes.slots.splice(0, 2, slot(3, 'Old.md'), slot(4, 'Gone.md', 'New.md'))
-      for (const key of ['Gone.md.4', 'New.md.4']) bytes.blobs.set(key, new Uint8Array(1))
-      let goes = false
-      const world = { formerGoes: () => Promise.resolve(goes) }
-      const turns = [
-        async (folder: InternalFolder) => {
-          await folder.write('New.md', 'one')
-          await folder.remove('Gone.md')
-        },
-        (folder: InternalFolder) => folder.move('New.md', 'Named.md'),
-      ]
-      for (const act of turns) {
-        await act(await opened(bytes, world))
-        expect([bytes.index, bytes.slots[0]]).toEqual([null, slot(3, 'Old.md')])
-        const said = JSON.parse(bytes.slots[1] ?? '') as { index: number; gen: number; end: number }
-        expect([said.index, said.end]).toEqual([1, said.gen])
+      await (await opened(bytes)).write('Gone.md', 'gone')
+      const over = Number(/"sum":(\d+)\}\n$/.exec(bytes.index ?? '')?.[1])
+      bytes.slots[1] = JSON.stringify({ ...(JSON.parse(slot(2, 'New.md')) as object), over })
+      bytes.blobs.set('New.md.2', new Uint8Array(1))
+      expect(await listed(bytes)).toEqual(['New.md'])
+      expect([...bytes.blobs.keys()]).toEqual(['New.md.2'])
+    })
+    test('bring nothing back that another window deleted while this one still read them', async () => {
+      const bytes = new MemoryBytes()
+      bytes.slots[0] = slot(1, 'Gone.md', 'New.md')
+      const slow = Object.create(bytes) as MemoryBytes
+      const land = bytes.land.bind(bytes)
+      slow.land = async (...args) => {
+        await (await opened(bytes)).remove('Gone.md')
+        return land(...args)
       }
-      goes = true
-      await (await opened(bytes, world)).write('Then.md', 'two')
-      expect(bytes.slots).toEqual([null, null])
-      expect([await listed(bytes), bytes.blobs.size]).toEqual([['Named.md', 'Then.md'], 2])
-      bytes.slots[0] = slot(1, 'Theirs.md')
-      goes = false
-      const drop = bytes.drop.bind(bytes)
-      bytes.drop = () => Promise.reject(new Error('the power went'))
-      await expect((await opened(bytes, world)).remove('Then.md')).rejects.toThrow('the power went')
-      bytes.drop = drop
-      expect(bytes.index).not.toBeNull()
-      expect(await listed(bytes)).toEqual(['Named.md', 'Theirs.md'])
-      await (await opened(bytes, world)).remove('Theirs.md')
-      expect([bytes.index, await listed(bytes)]).toEqual([null, ['Named.md']])
+      expect((await (await opened(slow)).list()).map((one) => one.path)).toEqual(['New.md'])
+      expect(await listed(bytes)).toEqual(['New.md'])
     })
     test('written by an older Orden since are taken in once, with a new mark for the folder, and what they cover goes to its trash', async () => {
       const bytes = new MemoryBytes()
@@ -714,11 +698,11 @@ describe('a folder Orden keeps', () => {
     const two = await opened(bytes, windows.world())
     const heard: string[] = []
     two.heard((changes) => heard.push(...changes.map((change) => change.path)))
-    bytes.locked.add(1)
+    bytes.inUse = true
     await one.write('Plan.md', 'ship it')
     await windows.settled()
     expect(heard).toEqual([])
-    bytes.locked.clear()
+    bytes.inUse = false
     expect((await two.list()).map((named) => named.path)).toEqual(['Plan.md'])
     expect(heard).toEqual(['Plan.md'])
   })

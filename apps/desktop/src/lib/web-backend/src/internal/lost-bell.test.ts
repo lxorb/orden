@@ -7,7 +7,6 @@ import { MemoryBytes, sharedWindows, spotsAt } from './memory'
 const opened = (bytes: MemoryBytes, windows: ReturnType<typeof sharedWindows>) =>
   InternalFolder.open('one', bytes, {
     foldsCase: true,
-    formerGoes: () => Promise.resolve(true),
     ...windows.world(),
   } as InternalWorld)
 class Window {

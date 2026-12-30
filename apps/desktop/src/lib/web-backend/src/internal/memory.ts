@@ -2,7 +2,7 @@ import { unmarked } from '../web/reads'
 import { shaped } from '../web/store'
 import { nameOf, saysTook, utf8Of as words } from '../../../platform/src/api'
 import { parentsOf } from './difference'
-import type { At, InternalBytes, InternalFolder, InternalWorld, Piece, Stood } from './folder'
+import type { InternalBytes, InternalFolder, InternalWorld, Piece, Stood } from './folder'
 import { stoodOf } from './log'
 import { mountRoot, unmount } from './roots'
 import { internalRows } from './rows'
@@ -18,7 +18,7 @@ export class MemoryBytes implements InternalBytes {
   readonly blobs = new Map<string, Uint8Array>()
   index: string | null = null
   readonly slots: (string | null)[] = [null, null]
-  readonly locked = new Set<number>()
+  inUse = false
   writes = 0
   failSlots = false
   readText(key: string) {
@@ -49,32 +49,24 @@ export class MemoryBytes implements InternalBytes {
     return Promise.resolve()
   }
   log() {
+    if (this.inUse) return Promise.reject(new Error('the file is in use'))
     return Promise.resolve(this.index === null ? null : bytesOf(this.index))
   }
   slot(at: 0 | 1) {
-    if (this.locked.has(at)) return Promise.reject(new Error('the file is in use'))
     const text = this.slots[at]
     return Promise.resolve(text == null ? null : bytesOf(text))
   }
-  private at(one: At) {
-    return one === 'log' ? this.index : (this.slots[one] ?? null)
+  stands(was: Stood | null) {
+    return Promise.resolve(standsAt(this.index, was))
   }
-  private put(one: At, text: string | null) {
-    if (one === 'log') this.index = text
-    else this.slots[one] = text
-  }
-  stands(was: Stood | null, one: At = 'log') {
-    return Promise.resolve(standsAt(this.at(one), was))
-  }
-  land(line: Uint8Array, was: Stood | null, whole: boolean, one: At = 'log') {
+  land(line: Uint8Array, was: Stood | null, whole: boolean) {
     if (this.failSlots) return Promise.reject(new Error('the disk is full'))
-    const held = this.at(one)
-    if (!standsAt(held, was)) return Promise.resolve(false)
-    this.put(one, `${whole ? '' : held}${new TextDecoder().decode(line)}`)
+    if (!standsAt(this.index, was)) return Promise.resolve(false)
+    this.index = `${whole ? '' : this.index}${new TextDecoder().decode(line)}`
     return Promise.resolve(true)
   }
-  drop(one: At) {
-    this.put(one, null)
+  drop(one: 0 | 1) {
+    this.slots[one] = null
     return Promise.resolve()
   }
   where(key: string) {

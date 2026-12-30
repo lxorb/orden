@@ -134,7 +134,6 @@ async function kept() {
     now: () => (moment += 1),
     key: () => crypto.randomUUID(),
     foldsCase: true,
-    formerGoes: () => Promise.resolve(true),
   }
   const folder = await InternalFolder.open('kept', bytes, world)
   stops.push(mountFolder('/kept', '/web', folder))

@@ -1,12 +1,13 @@
 import { hash32 } from '@orden/sync-core'
 import type { InternalEntry, Named } from './difference'
+import { stands } from '../../../platform/src/api'
 import type { InternalTrashed, Stood } from './folder'
 
 export interface Kept {
   paths: ReadonlyMap<string, Named>
   trashed: readonly InternalTrashed[]
 }
-interface Change {
+export interface Change {
   gen: number
   id?: string | undefined
   over?: number | undefined
@@ -31,7 +32,7 @@ function apart<T>(before: ReadonlyMap<string, T>, after: ReadonlyMap<string, T>)
   return { gone, now: [...after].flatMap(([key, one]) => (before.get(key) === one ? [] : [one])) }
 }
 const byId = ({ trashed }: Kept) => new Map(trashed.map((one) => [one.id, one]))
-const summed = (after: number, line: string) => hash32(after, line)
+export const summed = (after: number, line: string) => hash32(after, line)
 const SUM = /,"sum":(\d+)\}$/
 export function lineOf(before: Kept, after: Kept, { gen, id, over }: Told, last: number) {
   const paths = apart(before.paths, after.paths)
@@ -53,18 +54,6 @@ export function lineOf(before: Kept, after: Kept, { gen, id, over }: Told, last:
   const sum = summed(last, line)
   return { sum, bytes: new TextEncoder().encode(`${line},"sum":${String(sum)}}\n`) }
 }
-type Former = Told & { paths?: Change['paths']; trash?: InternalTrashed[]; end?: number }
-export function slotOf({ paths, trashed }: Kept, { gen, id, over }: Told) {
-  const all = Object.fromEntries([...paths.values()].map(({ path, entry }) => [path, entry]))
-  const text = JSON.stringify({ index: 1, gen, id, over, paths: all, trash: trashed, end: gen })
-  return { sum: summed(0, text), bytes: new TextEncoder().encode(text) }
-}
-function former(said: Former, sum: number) {
-  const { gen, id, over, paths = {}, trash = [], end = gen } = said
-  if (end !== gen) return 'torn'
-  const change = { gen, id, over, paths, trash: Object.fromEntries(trash.map((one) => [one.id, one])) }
-  return { changes: [change], gen, sum, first: 0, whole: true }
-}
 export function readLog(bytes: Uint8Array | null): Log | 'torn' | 'foreign' | null {
   if (!bytes) return null
   const text = new TextDecoder().decode(bytes)
@@ -75,8 +64,7 @@ export function readLog(bytes: Uint8Array | null): Log | 'torn' | 'foreign' | nu
   } catch {
     return 'torn'
   }
-  if (typeof said?.gen !== 'number' || (said.index !== 1 && said.index !== 2)) return 'foreign'
-  if (said.index === 1) return former(said as Former, summed(0, text))
+  if (typeof said?.gen !== 'number' || said.index !== 2) return 'foreign'
   const changes: Change[] = []
   const log = { changes, gen: 0, sum: 0, first: 0, whole: false }
   for (const line of lines.slice(0, -1)) {
@@ -91,4 +79,9 @@ export function readLog(bytes: Uint8Array | null): Log | 'torn' | 'foreign' | nu
   log.whole = left.length > 1 || left[0] !== ''
   const later = left.some((line) => Number(/^\{"index":2,"gen":(\d+)/.exec(line)?.[1]) > log.gen + 1)
   return later || !changes.length ? 'torn' : log
+}
+export function unlessRead(name: string, read: ReturnType<typeof readLog>): asserts read is Log | null {
+  if (typeof read !== 'string') return
+  stands(read === 'foreign', 'a kept space has an index this build can read')
+  throw new Error(`the index of ${name} cannot be read`)
 }

@@ -1,6 +1,6 @@
 import { busy } from '../../../ui-kit/src/api'
 import { basename, inTurn, platform, windows } from '../../../platform/src/api'
-import { folderBytes, formerGoes } from './bytes'
+import { folderBytes } from './bytes'
 import { InternalFolder, type InternalWorld, type Reading } from './folder'
 import { mountRoot } from './roots'
 import { internalRows } from './rows'
@@ -12,7 +12,6 @@ export const aloneWorld = (): InternalWorld => ({
   now: () => Date.now(),
   key: () => crypto.randomUUID(),
   foldsCase: foldsCase(),
-  formerGoes,
 })
 export async function mountInternal(root: string, folder: string) {
   const opened = await InternalFolder.open(folder, folderBytes(folder), {

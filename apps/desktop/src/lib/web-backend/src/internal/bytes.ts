@@ -5,7 +5,7 @@ import { asRead, formerKeysGone, joinPath, mustRead, utf8Of } from '../../../pla
 import { firstSpot, MOST_NOTE_BYTES } from '../web/commands'
 import { readWords } from '../web/reads'
 import { readsAsText } from '../web/store'
-import type { Arriving, At, InternalBytes, Piece } from './folder'
+import type { Arriving, InternalBytes, Piece } from './folder'
 
 export async function fromDisk(path: string): Promise<Uint8Array> {
   const bytes = new Uint8Array(await invoke('read_file', { path }))
@@ -61,15 +61,13 @@ export const indexIn = (folder: string) =>
 export function folderBytes(folder: string): InternalBytes {
   const at = (key: string) => joinPath(folder, `.entries/${key}`)
   const [log, ...slots] = indexIn(folder)
-  const index = (one: At = 'log') => (one === 'log' ? log : slots[one])
   const gone = (path: string) => async (error: unknown) => {
     if (await invoke('file_there', { path }).catch(() => true)) throw error
     return null
   }
   const bytesAt = (path: string, piece?: Piece) =>
     invoke('read_file', { path, ...piece }).then((bytes) => new Uint8Array(bytes), gone(path))
-  const land: InternalBytes['land'] = (bytes, was, whole, one) =>
-    invoke('land_own', { path: index(one), bytes, was, whole })
+  const land: InternalBytes['land'] = (bytes, was, whole) => invoke('land_own', { path: log, bytes, was, whole })
   let last: { key: string; text: string } | null = null
   return {
     readText: async (key) => {
@@ -91,9 +89,9 @@ export function folderBytes(folder: string): InternalBytes {
     remove: (key) => invoke('delete_own', { path: at(key) }),
     log: () => bytesAt(log),
     slot: (one) => bytesAt(slots[one]),
-    stands: (was, one) => land(new Uint8Array(), was, false, one),
+    stands: (was) => land(new Uint8Array(), was, false),
     land,
-    drop: (one) => invoke('delete_own', { path: index(one) }),
+    drop: (one) => invoke('delete_own', { path: slots[one] }),
     where: at,
   }
 }

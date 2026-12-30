@@ -210,7 +210,6 @@ async function store(bytes = new MemoryBytes(), foldsCase = false) {
     now: () => (clock += 1),
     key: () => `k${String((keys += 1))}`,
     foldsCase,
-    formerGoes: () => Promise.resolve(true),
   })
   open.push(folder)
   return folder
@@ -513,10 +512,10 @@ describe("a kept space's working folder", () => {
   test('a store whose index will not read at the start is carried out once it reads', async () => {
     const bytes = new MemoryBytes()
     await (await store(bytes)).write('Plan.md', 'ship it')
-    bytes.locked.add(0).add(1)
+    bytes.inUse = true
     const { folder, mirror, disk } = await seeded({}, new Disk(), await store(bytes))
     expect(disk.inside()).toEqual({})
-    bytes.locked.clear()
+    bytes.inUse = false
     await folder.list()
     await idle(mirror)
     await alike({ folder, disk }, { 'Plan.md': 'ship it' })
