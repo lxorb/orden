@@ -15,6 +15,7 @@ import {
 } from '@codemirror/search'
 import { unfoldEffect } from '@codemirror/language'
 import {
+  type EditorSelection,
   type EditorState,
   type Extension,
   RangeSetBuilder,
@@ -25,7 +26,16 @@ import {
 } from '@codemirror/state'
 import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { fold } from '@orden/markdown/words'
-import { type FindSpec, type FindTally, marksMatches, MOST_COUNTED, NO_TALLY, remark, SLOW_TALLY } from './find'
+import {
+  findAsked,
+  type FindSpec,
+  type FindTally,
+  marksMatches,
+  MOST_COUNTED,
+  NO_TALLY,
+  remark,
+  SLOW_TALLY,
+} from './find'
 import { TRIAL_MS, trialCost } from './find-trial'
 import { foldsIn } from './nodes'
 
@@ -209,7 +219,16 @@ const findHighlighter = ViewPlugin.fromClass(
   },
   { decorations: (plugin) => plugin.decorations },
 )
-export const searching = (): Extension => [search(), vetting, findHighlighter, highlightSelectionMatches()]
+const STEPPED = 'select.search'
+const begun = StateField.define<EditorSelection>({
+  create: (state) => state.selection,
+  update: (was, transaction) =>
+    (transaction.selection && !transaction.isUserEvent(STEPPED)) ||
+    transaction.effects.some((effect) => effect.is(findAsked))
+      ? transaction.newSelection
+      : was.map(transaction.changes),
+})
+export const searching = (): Extension => [search(), vetting, begun, findHighlighter, highlightSelectionMatches()]
 export function queryFor(spec: FindSpec): SearchQuery {
   return new SearchQuery({
     search: spec.query,
@@ -251,6 +270,12 @@ function unfolding<Target extends Parameters<StateCommand>[0]>(
 }
 export const next: Command = unfolding(libraryNext)
 export const previous: Command = unfolding(libraryPrevious)
+export const first: Command = (view) => {
+  const selection = view.state.field(begun)
+  view.dispatch({ selection: { anchor: selection.main.from }, userEvent: STEPPED })
+  if (!asked(view.state) || !next(view)) view.dispatch({ selection, userEvent: STEPPED, scrollIntoView: true })
+  return true
+}
 export const replaceOne: Command = unfolding(libraryReplaceNext)
 export const replaceEvery: Command = libraryReplaceAll
 export const gotoLine: Command = libraryGotoLine

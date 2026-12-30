@@ -8,6 +8,7 @@ import { createEditor } from './editor'
 import {
   type FindAsk,
   findExtensions,
+  findFirst,
   findNext,
   findReady,
   type FindSpec,
@@ -68,6 +69,19 @@ describe('with the engine here', () => {
   ])('in %j, %j is found %i times, the one picked being %i', async (marked, spec, count, current) => {
     const { state } = await looking(marked, spec)
     expect(findTally(state)).toEqual({ count, current, capped: count === 300 })
+  })
+  test('typing picks the first match from where the find began, and gives the caret back without one', async () => {
+    const view = noteView('wind, ‸ a wing, a wind and a windmill')
+    const at: number[] = []
+    for (const query of ['w', 'win', 'wind', 'windm', 'wind', 'win', 'windy', '']) {
+      await setFind(view, { ...NO_FIND, query })
+      findFirst(view)
+      at.push(view.state.selection.main.from)
+    }
+    expect(at).toEqual([9, 9, 17, 28, 17, 9, 6, 6])
+    view.dispatch({ changes: { from: 0, insert: 'a ' } })
+    findFirst(view)
+    expect(view.state.selection.main.head).toBe(8)
   })
   test.each([
     ['say «"\\n"» then a\nnew line', '"\\n"', '"\\n"'],

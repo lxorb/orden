@@ -22,7 +22,7 @@ export interface FindAsk {
   seed: string
   pattern: string
 }
-const findAsked = StateEffect.define<FindAsk>()
+export const findAsked = StateEffect.define<FindAsk>()
 export const remark = StateEffect.define()
 const marked = new WeakSet<EditorView>()
 export const marksMatches = (view: EditorView): boolean => marked.has(view)
@@ -114,6 +114,7 @@ const onMatches =
   }
 export const findNext = onMatches((found) => found.next, openFind)
 export const findPrevious = onMatches((found) => found.previous, openFind)
+export const findFirst = engine.command((found) => found.first)
 export const replaceHere = onMatches((found) => found.replaceOne)
 export const replaceEverywhere = onMatches((found) => found.replaceEvery)
 export const selectEveryMatch = onMatches((found) => found.selectEvery)
