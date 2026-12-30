@@ -132,6 +132,7 @@ const { providePort, webPages } = await import('@orden/contracts')
 const { settings } = await import('../../settings/src/api')
 providePort('settings.window', settings)
 const { panesOf, Positions } = await import('../../session/src/api')
+const { copyPath } = await import('../../file-writes/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const DEVICE = viewport.device
 const { pages } = await import('../../web-tab/src/pages.svelte')
@@ -1282,13 +1283,15 @@ describe('a note being read', () => {
     expect(workspace.device.opensReading(path)).toBe(true)
     onePane()
     await workspace.fileGone(path, 'file', 'trashed')
-    await workspace.fileCame(path, 'file', 'trashed')
-    expect(workspace.device.opensReading(path)).toBe(true)
     await workspace.fileCame(path, 'file', null)
-    expect(workspace.device.opensReading(path)).toBe(false)
-    workspace.device.lastReading('/space/Fern.md', true)
+    expect(workspace.device.opensReading(path)).toBe(true)
+    for (const at of ['/space/Fern.md', '/space/g/Moss.md']) workspace.device.lastReading(at, true)
     expect(await workspace.noteFrom('# Fern', '/space')).toBe('/space/Fern.md')
-    expect(workspace.device.opensReading('/space/Fern.md')).toBe(false)
+    await copyPath('/space/f', '/space/g')
+    expect(['/space/Fern.md', '/space/g/Moss.md'].map((at) => workspace.device.opensReading(at))).toEqual([
+      false,
+      false,
+    ])
   })
   test('keeps the place the editor left, for the editor to find again', async () => {
     const tab = await openTab('/space/c.md')

@@ -38,6 +38,9 @@ async function writtenBy(path: string, content: string | null, write: () => Prom
   else if (content === null) await ear.changed?.(path)
   else ear.wrote(path, content)
 }
+const hearNew = new Set<(path: string) => void>()
+export const hearNewFiles = (heard: (path: string) => void) => hearNew.add(heard)
+const newHere = (path: string) => hearNew.forEach((heard) => heard(path))
 type Made = (path: string) => Cause
 export async function writeIfAbsent(path: string, content: string, by?: Made): Promise<boolean> {
   const made = await oneWriteAt(path, (turn) => turn.write(() => writeNoteNew(path, content, 'refuse')))
@@ -65,6 +68,7 @@ export async function writeBytes(path: string, bytes: Uint8Array, was: Was | 'pi
 export async function writeFresh(path: string, bytes: Uint8Array, fresh = path): Promise<string> {
   const made = landedAt(fresh, await invoke('write_bytes', { path, bytes, was: { fresh, taken: 'next' } }))
   if (made === null) throw new Error(`${path} was not made`)
+  newHere(made)
   await links.cameBack(made, false)
   await heard()?.made(made)
   return made
@@ -75,10 +79,8 @@ export async function writeNewNote(path: string, content: string, by?: Made): Pr
   await told(made, content, by)
   return made
 }
-const newNotes = new Set<(path: string) => void>()
-export const hearNewNotes = (heard: (path: string) => void) => newNotes.add(heard)
 async function told(made: string, content: string, by?: Made) {
-  for (const one of newNotes) one(made)
+  newHere(made)
   links.noteSaved(made, content, 'here', by?.(made))
   await heard()?.made(made)
   unawaited(wroteHere(made))
@@ -97,4 +99,5 @@ export async function writeHighlights(path: string, content: string, was: Was): 
 }
 export async function copyPath(from: string, to: string): Promise<void> {
   await invoke('copy_path', { from, to })
+  newHere(to)
 }

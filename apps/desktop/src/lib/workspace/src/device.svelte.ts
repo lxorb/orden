@@ -89,7 +89,7 @@ export class DeviceView {
   lastReading(path: string, reading: boolean) {
     if (!reading && !this.holdsReading(path)) return
     this.kept.reading.change((held) =>
-      [...(reading ? [path] : []), ...held.filter((one) => !samePath(one, path))].slice(0, READING_LIMIT),
+      [...(reading ? [path] : []), ...held.filter((one) => within(path, one) === null)].slice(0, READING_LIMIT),
     )
   }
   readingMoved({ from, to, outside }: { from: string; to: string; outside?: true }) {
