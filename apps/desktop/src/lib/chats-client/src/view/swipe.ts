@@ -1,4 +1,5 @@
-import { atBackEdge, follows, keepsSwipe, turnOf } from '../../../ui-kit/src/api'
+import { follows } from '../../../ui-kit/src/api'
+import { atBackEdge, keepsSwipe, turnOf } from '../../../ui-kit/src/late'
 
 const MOST = 80
 const SLOP = 12

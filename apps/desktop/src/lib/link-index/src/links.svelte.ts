@@ -150,35 +150,6 @@ function resolvedIn(index: NoteIndex, link: { kind: LinkKind; target: string }):
   const found = link.kind === 'markdown' ? resolveRelative(index, link.target) : resolveNote(index, link.target)
   return found?.path ?? null
 }
-export function stillReaches(
-  source: string,
-  link: { kind: LinkKind; target: string },
-  there: string,
-  folded: boolean,
-): boolean {
-  const spelled = (path: string) => {
-    const plain = path.replace(/\\/g, '/').normalize('NFC')
-    return folded ? foldName(plain) : plain
-  }
-  const ends = (path: string, written: string) => path === written || path.endsWith(`/${written}`)
-  const at = spelled(there)
-  if (link.kind === 'markdown') {
-    const target = spelled(link.target)
-    const parts = target.startsWith('/') ? [] : spelled(folderOf(source)).split('/').filter(Boolean)
-    for (const part of target.split('/')) {
-      if (part === '' || part === '.') continue
-      if (part === '..' && !parts.pop()) return false
-      if (part !== '..') parts.push(part)
-    }
-    return at === parts.join('/')
-  }
-  const written = spelled(link.target)
-  if (written.startsWith('/')) {
-    const whole = written.slice(1)
-    return at === whole || shownName(at) === whole
-  }
-  return ends(at, written) || ends(shownName(at), written)
-}
 function beforeMove(shifts: readonly Shift[], how: Retargeting) {
   const carry = how.moved ? carried(shifts.map(({ was, now }) => ({ was: now, now: was }))) : () => null
   const path = (at: string) => carry(at) ?? at

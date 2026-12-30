@@ -208,8 +208,8 @@ import { account } from '../../accounts/src/account.svelte'
 import { rooms } from '../../collab/src/api'
 import { workspace } from '../../workspace/src/api'
 import { accentFor } from '../../theme/src/accents'
+import { addressesIn, looksLikeAddress, members, share } from './late'
 import {
-  addressesIn,
   canShare,
   canShareItem,
   canTrustAgain,
@@ -218,14 +218,11 @@ import {
   isShared,
   hasOwnLink,
   isSharedItem,
-  looksLikeAddress,
   managesSpace,
-  members,
   reachedByOthers,
   reachedAs,
   reachedByOthersIn,
   roleOf,
-  share,
   shareThisFile,
   sharedWithYou,
   trustsHtmlAt,

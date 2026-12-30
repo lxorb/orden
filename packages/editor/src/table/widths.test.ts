@@ -5,18 +5,8 @@ import { renderMarkdown } from '@orden/markdown'
 import { describe, expect, test } from 'vitest'
 import { createEditor } from '../editor'
 import { undoEdit } from '../shared'
-import {
-  insertColumn,
-  insertRow,
-  moveColumn,
-  moveRow,
-  parseTable,
-  removeColumn,
-  removeRow,
-  serializeTable,
-  setPixels,
-  type TableModel,
-} from './model'
+import { parseTable, serializeTable, type TableModel } from './model'
+import { insertColumn, insertRow, moveColumn, moveRow, removeColumn, removeRow, setPixels } from './changed'
 import { sortRows } from './sort'
 import { keptViews } from '../../test/views'
 

@@ -46,6 +46,7 @@
     "./note-blocks": "./src/note-blocks.ts",
     "./matter": "./src/matter.ts",
     "./matter-edits": "./src/matter-edits.ts",
+    "./matter-met": "./src/matter-met.ts",
     "./note-name": "./src/note-name.ts",
     "./pages": "./src/pages.ts",
     "./resolve": "./src/resolve.ts",

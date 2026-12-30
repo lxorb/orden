@@ -24,7 +24,20 @@ import { pointAt } from '../wikilink/pointed'
 import { composedBy, documentOf, redoEdit, undoEdit } from '../shared'
 import { element } from '../element'
 import { imeTook } from '../ime'
-import { AROUND, attached, collapsedAt, gapRow, GUESSED_ROW, PASTE_TEXT, posOnRow, sameCell, WINDOWED } from './cells'
+import { AROUND, attached, gapRow, GUESSED_ROW, PASTE_TEXT, sameCell, WINDOWED } from './cells'
+import {
+  collapsedAt,
+  posOnRow,
+  caretAtEdge,
+  caretOffset,
+  caretRect,
+  focusOffset,
+  offsetAtPoint,
+  selectAtPoint,
+  selectIn,
+  selectionIn,
+  textRows,
+} from './caret'
 import { type Axis, TableChrome } from './chrome'
 import { cellEntries, columnEntries, rowEntries, type TableAsk, type TableEntry } from './menu'
 import {
@@ -44,29 +57,8 @@ import {
   type Way,
   wholeTable,
 } from './range'
-import {
-  caretAtEdge,
-  caretOffset,
-  caretRect,
-  focusOffset,
-  offsetAtPoint,
-  selectAtPoint,
-  selectIn,
-  selectionIn,
-  textRows,
-} from './caret'
-import {
-  cellSpans,
-  led,
-  parseLedTable,
-  tableLead,
-  same,
-  sameModel,
-  serializeTable,
-  setCell,
-  setPixels,
-  type TableModel,
-} from './model'
+import { led, parseLedTable, tableLead, same, serializeTable, type TableModel } from './model'
+import { cellSpans, sameModel, setCell, setPixels } from './changed'
 import {
   type CellAddress,
   type Side,

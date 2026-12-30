@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Avatar } from '../../faces/src/api'
-  import { type share as shareStore, whoIs } from '../../sharing/src/api'
+  import { type share as shareStore, whoIs } from '../../sharing/src/late'
   import { account, called } from '../../accounts/src/api'
   import type { Member, MemberRole, Sharing } from '../../accounts/src/api'
   import { Address, agoShort, Facts, Select } from '../../ui-controls/src/api'

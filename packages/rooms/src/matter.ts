@@ -1,4 +1,5 @@
-import { isFence, isRow, metUnit, type Unit, unitsIn } from '@orden/markdown/matter'
+import { isFence, isRow, type Unit, unitsIn } from '@orden/markdown/matter'
+import { metUnit } from '@orden/markdown/matter-met'
 import * as Y from 'yjs'
 
 export interface Died {

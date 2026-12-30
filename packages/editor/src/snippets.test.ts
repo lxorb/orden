@@ -2,7 +2,8 @@
 import { CompletionContext } from '@codemirror/autocomplete'
 import { afterEach, describe, expect, test } from 'vitest'
 import { noteState } from '../test/notes'
-import { setSnippets, snippetCompletions } from './snippets'
+import { setSnippets } from './snippets'
+import { snippetCompletions } from './completions'
 
 afterEach(() => setSnippets({}))
 function offered(marked: string, triggers: string[], explicit = false) {

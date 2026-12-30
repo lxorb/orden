@@ -24,17 +24,8 @@ import {
   samePath,
   versionKept,
 } from '../../platform/src/api'
-import { type Placed, retargetLinks } from './link-rewrite'
-import {
-  BREATHE_EVERY,
-  comparable,
-  hearing,
-  namesOf,
-  nothing,
-  refOf,
-  type Retargeting,
-  stillReaches,
-} from './links.svelte'
+import { type Placed, retargetLinks, stillReaches } from './link-rewrite'
+import { BREATHE_EVERY, comparable, hearing, namesOf, nothing, refOf, type Retargeting } from './links.svelte'
 import { services } from './services'
 import { carried, grouped, type Shift } from './told'
 

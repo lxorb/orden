@@ -3,7 +3,8 @@ import type { CompletionContext } from '@codemirror/autocomplete'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { ordenMarkdownExtensions } from './markdown/extensions'
-import { isSlash, setBlocks, type SlashBlock, slashCompletions, slashShape } from './slash'
+import { setBlocks, type SlashBlock } from './slash'
+import { isSlash, slashCompletions, slashShape } from './completions'
 import { parsed } from '../test/parsed'
 
 const run = () => undefined

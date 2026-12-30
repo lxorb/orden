@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { share as shareStore } from '../../sharing/src/api'
+  import type { share as shareStore } from '../../sharing/src/late'
   import type { GivenRole } from '../../accounts/src/api'
   import { CopyButton, copyText, Select } from '../../ui-controls/src/api'
   import { ROLES } from './roles'

@@ -58,7 +58,7 @@
   import { loadUpdateNotice, loadWhatsNew, updates } from './lib/updates/src/api'
   import { startup } from './lib/launch/src/api'
   import { account, arriving, usage } from './lib/accounts/src/api'
-  import { joining, JoinShell, share, sharedWithYou } from './lib/sharing/src/api'
+  import { joining, JoinShell, sharedWithYou } from './lib/sharing/src/api'
   import { pageLock } from './lib/page-lock/src/api'
   import {
     drawer,
@@ -345,7 +345,6 @@
         overlays,
         pages,
         rooms,
-        share,
         sharedWithYou,
         sync,
         updates,

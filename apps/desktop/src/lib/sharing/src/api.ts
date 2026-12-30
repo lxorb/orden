@@ -12,7 +12,6 @@ export {
   managesSpace,
   mayLeaveShared,
   mayCarryBetween,
-  members,
   placeOf,
   reachedAs,
   reachedByOthers,
@@ -20,7 +19,6 @@ export {
   rememberRoles,
   roleAsked,
   roleOf,
-  share,
   sharedWithYou,
   shareAsk,
   shareThisFile,
@@ -28,7 +26,6 @@ export {
   trustAgain,
   trustsHtmlAt,
   trustsHtmlIn,
-  whoIs,
 } from './sharing.svelte'
 export { pastesMarkup } from './trust'
 export { default as JoinShell } from './JoinShell.svelte'

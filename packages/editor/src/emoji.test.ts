@@ -3,7 +3,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
 import { parsed } from '../test/parsed'
-import { emojiCompletions } from './emoji'
+import { emojiCompletions } from './completions'
 import { ordenMarkdownExtensions } from './markdown/extensions'
 
 async function offered(written: string): Promise<string[]> {

@@ -1,5 +1,6 @@
 import type { Edit } from './edits'
-import { insertColumn, insertRow, parseTable, rowTyped, setCell, type TableModel } from './model'
+import { parseTable, rowTyped, type TableModel } from './model'
+import { insertColumn, insertRow, setCell } from './changed'
 import type { CellAddress } from './navigation'
 
 export type Grid = string[][]

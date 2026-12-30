@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { fades } from './api'
+import { fades } from './late'
 
 function strip(whole: number, seen: number) {
   const node = document.createElement('div')

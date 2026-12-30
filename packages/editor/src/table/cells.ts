@@ -1,20 +1,8 @@
-import type { EditorView } from '@codemirror/view'
 import { headingWords } from '@orden/markdown/sections'
 import { element } from '../element'
-import { selectionIn } from './caret'
 import type { TableModel } from './model'
-import type { CellAddress, Side } from './navigation'
+import type { CellAddress } from './navigation'
 
-export function posOnRow(view: EditorView, line: { from: number; to: number }, side: Side, x: number) {
-  const anchor = side === 'above' ? view.coordsAtPos(line.to, -1) : view.coordsAtPos(line.from, 1)
-  if (!anchor) return side === 'above' ? line.to : line.from
-  const pos = view.posAtCoords({ x, y: (anchor.top + anchor.bottom) / 2 })
-  return pos === null ? line.from : Math.max(line.from, Math.min(line.to, pos))
-}
-export function collapsedAt(cell: HTMLElement, offset: number): boolean {
-  const selection = selectionIn(cell)
-  return selection !== null && selection.from === offset && selection.to === offset
-}
 export const attached = (node: Node): boolean => node.isConnected
 export const sameCell = (a: CellAddress, b: CellAddress | undefined): boolean =>
   a.row === b?.row && a.column === b.column

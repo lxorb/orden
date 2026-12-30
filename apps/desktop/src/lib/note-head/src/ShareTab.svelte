@@ -11,7 +11,8 @@
   import { InviteForm, LinkAccess, MemberRows } from '../../accounts-ui/src/api'
   import { Address } from '../../ui-controls/src/api'
   import { nameOf, shownName, spaceHolding } from '../../platform/src/api'
-  import { canShareItem, share, shareThisFile, syncedIds } from '../../sharing/src/api'
+  import { canShareItem, shareThisFile, syncedIds } from '../../sharing/src/api'
+  import { share } from '../../sharing/src/late'
   import Icon from './Icon.svelte'
 
   const { path }: { path: string } = $props()
