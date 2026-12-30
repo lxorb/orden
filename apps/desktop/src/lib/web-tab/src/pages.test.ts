@@ -293,6 +293,16 @@ describe('a page under something', () => {
       expect(last('web_watch_drawing')).toMatchObject({ tab: 'a', on: false })
     },
   )
+  test('has given way to a layer once it is first placed round it, not once what followed is placed as well', async () => {
+    await built()
+    await settle()
+    lateBy.set('web_place', 5)
+    const gives = pages.show('a', SITE, PANE, LAYER)
+    await turn()
+    void pages.show('a', SITE, PANE, { ...LAYER, cut: SHADED })
+    await gives
+    expect(pages.of('a').place.landed?.cut).toEqual(FLOATS)
+  })
   test('that goes elsewhere while a layer is over it gives up the cut round the shadow with its picture', async () => {
     photo = 'data:image/jpeg;base64,AAAA'
     await built('a', SITE, PANE, LAYER)
