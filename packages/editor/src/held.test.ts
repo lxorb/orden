@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { expect, test } from 'vitest'
+import { startCompletion } from '@codemirror/autocomplete'
+import { expect, test, vi } from 'vitest'
 import { keptViews } from '../test/views'
 import { createEditor, editorState } from './editor'
+import { findFirst, findTally, loadFind, NO_FIND, setFind } from './find'
 import { HeldState } from './held'
+import { loadCompletion } from './modes'
 import { documentOf, SharedDoc } from './shared'
 
 const open = keptViews()
@@ -17,6 +20,21 @@ test('a note that waits takes every change made to it and is shown with its care
   open.push(view)
   expect([words(view), view.state.selection.main.head]).toEqual(['zero\none\ntwo\nthree', 9])
   expect([documentOf(view), documentOf(held), note.panes]).toEqual([note, null, 1])
+})
+test('a note put away before the late parts of the editor came is shown with every one of them (lxorb/orden-issues#3400)', async () => {
+  const note = new SharedDoc('a wind and a $wind$')
+  const held = waiting(note)
+  const early = createEditor({ parent: document.body, doc: '$x$' })
+  open.push(early)
+  const [{ mathsPreview }] = await Promise.all([import('./maths-preview'), loadFind(), loadCompletion()])
+  await vi.waitFor(() => expect(early.plugin(mathsPreview)).not.toBeNull())
+  const view = held.show(document.body)
+  open.push(view)
+  expect(view.plugin(mathsPreview)).not.toBeNull()
+  expect(startCompletion(view)).toBe(true)
+  await setFind(view, { ...NO_FIND, query: 'wind' })
+  findFirst(view)
+  expect(findTally(view.state)).toEqual({ count: 2, current: 0, capped: false })
 })
 test('a note that waits passes what is written into it on, and is let go when its tab closes', () => {
   const note = new SharedDoc('hello')

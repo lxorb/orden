@@ -33,6 +33,9 @@ export function lazyCommands<Module>(
       },
   }
 }
+const parts: (() => StateEffect<unknown>)[] = []
+export const withLoadedParts = (state: EditorState): EditorState =>
+  state.update({ effects: parts.map((again) => again()) }).state
 export function lazyPart<Module>(fetch: () => Promise<Module>, extend: (module: Module) => Extension) {
   const place = new Compartment()
   const part = lazyCommands(fetch, (module) => {
@@ -42,9 +45,7 @@ export function lazyPart<Module>(fetch: () => Promise<Module>, extend: (module: 
     const module = part.loaded()
     return module ? extend(module) : []
   }
-  return {
-    ...part,
-    extension: (): Extension => [place.of(now()), enrolled],
-    again: (): StateEffect<unknown> => place.reconfigure(now()),
-  }
+  const again = (): StateEffect<unknown> => place.reconfigure(now())
+  parts.push(again)
+  return { ...part, extension: (): Extension => [place.of(now()), enrolled], again }
 }
