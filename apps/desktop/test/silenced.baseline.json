@@ -154,7 +154,7 @@
   "apps/desktop/src/lib/overview/src/Overview.svelte": 1,
   "apps/desktop/src/lib/overview/src/WindowFace.svelte": 1,
   "apps/desktop/src/lib/pages/src/Pages.svelte": 1,
-  "apps/desktop/src/lib/palette/src/Palette.svelte": 2,
+  "apps/desktop/src/lib/palette/src/Palette.svelte": 1,
   "apps/desktop/src/lib/pane-tree/src/Pane.svelte": 3,
   "apps/desktop/src/lib/pane-tree/src/PaneTree.svelte": 1,
   "apps/desktop/src/lib/pass-sync/src/store.svelte.ts": 1,
