@@ -169,6 +169,7 @@ export class Page {
   shotAt = 0
   shooting: Promise<void> | null = null
   watched: Watch = 'none'
+  watching: Latest | null = null
   drawn = Promise.resolve()
   stirred = true
   path: string | null = null
@@ -398,15 +399,17 @@ class Pages {
     this.watch(tabId, page)
   }
   private watch(tabId: string, page: Page): void {
-    const { room } = page.place
     const watch = watchOf(page.place, this.still)
     const turned = watch !== page.watched
     page.watched = watch
     if (watch !== 'sharp') page.under = null
-    const width = watch === 'sharp' ? null : (room?.pane.width ?? null)
-    if (turned) void invoke('web_watch_drawing', { tab: tabId, on: watch !== 'none', width }).catch(() => undefined)
+    if (turned) unawaited((page.watching ??= new Latest(() => this.follow(tabId, page))).put())
     if (watch === 'none' || watch === 'first' || (page.shot && !turned)) return
     unawaited(watch === 'sharp' ? this.retake(tabId, page) : this.shoot(tabId))
+  }
+  private async follow(tabId: string, { watched, place }: Page): Promise<void> {
+    const width = watched === 'sharp' ? null : (place.room?.pane.width ?? null)
+    await invoke('web_watch_drawing', { tab: tabId, on: watched !== 'none', width }).catch(() => undefined)
   }
   still = $state(false)
   private inPlace(): [string, Page][] {
