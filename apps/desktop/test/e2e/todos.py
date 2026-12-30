@@ -81,6 +81,15 @@ def quick_add_reads_the_words(page: Any) -> None:
     page.locator("[role=dialog][aria-label='Choose a date']").wait_for()
     page.keyboard.press("Escape")
     waited(page, f"document.activeElement.matches('{QUICK} input.field')", "Escape in the calendar to give the keyboard back")
+    page.locator(f"{QUICK} .control").first.click()
+    page.locator(".picker [role=menuitemradio], .picker [role=menuitem]", has_text="Set a time").click()
+    time = "[role=dialog][aria-label='Choose a time']"
+    page.locator(time).wait_for()
+    for _ in range(3):
+        page.keyboard.press("Tab")
+        check(page.evaluate("(time) => !!document.activeElement.closest(time)", time), "Tab left the time while it was open")
+    page.keyboard.press("Escape")
+    waited(page, f"document.activeElement.matches('{QUICK} input.field')", "Escape in the time to give the keyboard back")
     page.keyboard.press("Escape")
     page.locator(QUICK).wait_for(state="detached")
     page.evaluate("() => window.ordenApp.tasks().then(({ openTodos }) => openTodos())")

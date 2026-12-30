@@ -134,6 +134,33 @@ def other_tabs(page: Any) -> None:
     page.wait_for_selector(".web")
     every_button(page, "a web page", ".web")
 @DRIVE.part(**kit.PHONE)
+def a_press_past_it_on_a_phone(page: Any) -> None:
+    DRIVE.seed(page, "# Plan\n\nWhat we are doing.\n")
+    DRIVE.open_note(page, "Plan")
+    page.evaluate("""() => {
+      window.reached = []
+      for (const kind of ['mousedown', 'click'])
+        document.addEventListener(kind, ({ target }) => target.closest('.orden-scrim') || window.reached.push(`${kind} ${target.className}`), true)
+    }""")
+    under = page.locator("header button[aria-label='Back']:visible").bounding_box()
+    near = """() => {
+      const line = document.querySelector('.cm-content .cm-line')
+      const { left, top } = line.getBoundingClientRect()
+      const at = { clientX: left + 60, clientY: top + 10 }
+      line.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: 'touch', ...at }))
+    }"""
+    more = page.locator("header button[aria-label='More']:visible")
+    for name, opening in (("beside the finger", lambda: page.evaluate(near)), ("at the foot", more.tap)):
+        opening()
+        page.locator("[role=menu]").first.wait_for()
+        still(page)
+        page.evaluate("() => (window.reached = [])")
+        page.touchscreen.tap(under["x"] + under["width"] / 2, under["y"] + under["height"] / 2)
+        page.locator("[role=menu]").first.wait_for(state="detached")
+        still(page)
+        reached = page.evaluate("() => window.reached")
+        DRIVE.check(not reached, f"a tap past the menu {name} reached {reached}")
+@DRIVE.part(**kit.PHONE)
 def back_on_a_phone(page: Any) -> None:
     DRIVE.seed(page, "# Plan\n\nWhat we are doing.\n")
     DRIVE.open_note(page, "Plan")
