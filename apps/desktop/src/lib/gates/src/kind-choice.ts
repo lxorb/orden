@@ -1,20 +1,14 @@
+import { kindsIn } from '@orden/contracts'
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { gated, hiddenKinds, type KindName } from './gates.svelte'
-import { isRecord, isString, Kept } from '../../platform/src/api'
+import { isRecord, Kept } from '../../platform/src/api'
 
 const OWED_KEY = 'orden:kinds-owed'
 let owed: AccountOwed<'hiddenKinds' | 'developer'> | null = null
 const owing = () =>
   (owed ??= new AccountOwed(OWED_KEY, ['hiddenKinds', 'developer'], take, (theirs) =>
-    hiddenKinds.change(() => hiddenOf(theirs.hiddenKinds)),
+    hiddenKinds.change(() => kindsIn(theirs.hiddenKinds) ?? []),
   ))
-const MOST_KINDS = 32
-const KIND = /^[a-z][a-z-]{0,23}$/
-function hiddenOf(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  const words = value.filter((one): one is string => isString(one) && KIND.test(one))
-  return [...new Set(words)].slice(0, MOST_KINDS)
-}
 export function turnedOff(kind: KindName): boolean {
   return !hiddenKinds.chosen(kind) && !hiddenKinds.offers(kind)
 }
@@ -42,7 +36,7 @@ export function forgetDeveloper() {
   if (developer === false) setCoding(false)
 }
 function take({ hiddenKinds: theirs }: AccountSettings) {
-  const taken = hiddenOf(theirs)
+  const taken = kindsIn(theirs) ?? []
   if (theirs !== undefined && taken.join() !== hiddenKinds.hidden.join()) hiddenKinds.change(() => taken)
 }
 export function receive(remote: AccountSettings) {

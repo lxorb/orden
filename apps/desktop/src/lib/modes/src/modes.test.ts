@@ -445,13 +445,11 @@ describe('taking over what the account holds', () => {
     expect(await adopted).toBeNull()
     expect(modes.quietMarks).toBe(false)
   })
-  test('a setting the account refuses stays on the device, and holds back none of the rest (#1800)', async () => {
-    const { ApiError } = await import('../../accounts/src/api')
+  test('a setting the account leaves out stays on the device, and holds back none of the rest (#1800)', async () => {
     const patches: Held[] = []
-    api.saveSettings = async (_token: string, patch: Held) => {
-      patches.push(patch)
-      if ('highlightTone' in patch) throw new ApiError(400, 'refused', { error: 'refused' })
-      return { settings: {} }
+    api.saveSettings = async (_token: string, { highlightTone: _, ...taken }: Held & { highlightTone?: number }) => {
+      patches.push(taken)
+      return { settings: taken }
     }
     api.settings = async () => ({ settings: {} })
     modes.set('highlightTone', 2)

@@ -1,63 +1,48 @@
 import { Hono } from 'hono'
 import { NOT_AN_OBJECT } from './refused'
 import { isObject, objectBody, objectIn } from './body'
-import { byteLength } from './crypto'
 import { keyState } from './ai-key'
+import { record } from './failed'
 import type { App, Env } from './types'
 import { KEEP_DAYS } from './versions'
 import { isHours } from '@orden/chats/notify'
-import { COMMAND_ID, keysIn } from '@orden/contracts'
-import { lookWrong } from '@orden/sync-core'
+import { keysIn, kindsIn } from '@orden/contracts'
+import { lookIn } from '@orden/sync-core'
 import { askHub } from './hub/reach'
 
-type Check = (value: unknown, name: string) => string | null
-const switched: Check = (value, name) => (typeof value === 'boolean' ? null : `${name} must be true or false`)
-function oneOf(...allowed: readonly (string | number)[]): Check {
-  return (value, name) => (allowed.some((one) => one === value) ? null : `${name} must be one of ${allowed.join(', ')}`)
-}
+type Take = (value: unknown) => unknown
+const only =
+  (fits: (value: unknown) => boolean): Take =>
+  (value) =>
+    fits(value) ? value : undefined
+const switched = only((value) => typeof value === 'boolean')
+const oneOf = (...allowed: readonly (string | number)[]) => only((value) => allowed.some((one) => one === value))
 const orNull =
-  (check: Check): Check =>
-  (value, name) =>
-    value === null ? null : check(value, name)
-function listOf(things: string, thing: string, most: number, held: string, twice: string, form: RegExp): Check {
-  return (value, name) => {
-    if (!Array.isArray(value)) return `${name} must be a list of ${things}`
-    if (value.length > most) return `${name} holds at most ${most} ${held}`
-    const seen = new Set<unknown>()
-    for (const one of value as unknown[]) {
-      if (typeof one !== 'string' || !form.test(one)) return `${String(one)} is not a ${thing}`
-      if (seen.has(one)) return `${one} is ${twice} twice`
-      seen.add(one)
-    }
-    return null
-  }
-}
-const keyMap: Check = (value, name) => (isObject(value) ? null : `${name} must be an object`)
+  (take: Take): Take =>
+  (value) =>
+    value === null ? null : take(value)
+const keyMap: Take = (value) => (isObject(value) ? keysIn(value) : undefined)
 const KEY_SETS = ['default', 'notion', 'obsidian', 'vscode']
-const KNOWN: Record<string, Check> = {
+const KNOWN: Record<string, Take> = {
   mobileSeen: switched,
   vim: switched,
   attachments: oneOf('space', 'note', 'named'),
   preset: oneOf('vim', 'custom', ...KEY_SETS, ...KEY_SETS.map((one) => `custom-${one}`)),
   shortcuts: keyMap,
   ownShortcuts: keyMap,
-  toolbar: orNull(listOf('command ids or null', 'command id', 24, 'commands', 'on the toolbar', COMMAND_ID)),
-  hiddenKinds: orNull(listOf('kinds or null', 'kind', 32, 'kinds', 'in hiddenKinds', /^[a-z][a-z-]{0,23}$/)),
-  archivedSpaces: listOf('space ids', 'space id', 100, 'spaces', 'in archivedSpaces', /^[A-Za-z0-9_-]{1,64}$/),
+  hiddenKinds: orNull(kindsIn),
+  archivedSpaces: (value) =>
+    Array.isArray(value) ? [...new Set(value.filter((one) => typeof one === 'string'))] : undefined,
   recoveryEvery: oneOf(0, 1, 5, 15),
   recoveryDays: oneOf(1, 7, 30),
   keepVersions: oneOf(...KEEP_DAYS),
   conflicts: oneOf('both', 'newest', 'ask'),
   remindBefore: oneOf(0, 5, 15, 30, 60, -1),
   weekStart: orNull(oneOf(0, 1, 6)),
-  highlightTone: orNull((value) =>
-    Number.isInteger(value) && (value as number) >= 0 ? null : 'highlightTone must be a whole number or null',
-  ),
+  highlightTone: orNull(only((value) => Number.isInteger(value) && (value as number) >= 0)),
   linkFormat: oneOf('wikilink', 'shortest', 'relative', 'absolute'),
   properties: oneOf('properties', 'source', 'hidden'),
-  chatHours: orNull((value) =>
-    isHours(value) ? null : 'chatHours must be days of the week and two minutes of the day, or null',
-  ),
+  chatHours: orNull(only(isHours)),
   chatPreviews: switched,
   chatSound: switched,
   quietMarks: switched,
@@ -69,45 +54,34 @@ const KNOWN: Record<string, Check> = {
   tourSeen: switched,
   setupOwed: switched,
   developer: switched,
-  look: lookWrong,
+  look: (value) => lookIn(value) ?? undefined,
 }
-const RETIRED: ReadonlySet<string> = new Set([
-  'spellWords',
-  'pull',
-  'undatedInToday',
-  'glassesBreak',
-  'glassesLineNumbers',
-  'glassesPageNumber',
-  'glassesVoice',
-  'glassesCompaction',
-  'glassesScroll',
-  'glassesMarks',
-  'glassesWords',
-  'glassesSeen',
-  'glassesModel',
-  'glassesEffort',
-  'ligatures',
-  'silent',
-  'canvasTurns',
-  'canvasTurnSnaps',
-  'chatKeywords',
-  'hardBreaks',
-  'opencode',
-])
-const MOST_BYTES = 32 * 1024
-const current = (held: Record<string, unknown>) =>
+const known = (name: string) => Object.hasOwn(KNOWN, name)
+const taken = (held: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(
-    Object.entries(held)
-      .filter(([name]) => !RETIRED.has(name))
-      .map(([name, value]) => [name, KNOWN[name] === keyMap && isObject(value) ? keysIn(value) : value]),
+    Object.entries(held).flatMap(([name, value]) => {
+      const one = known(name) ? KNOWN[name]?.(value) : undefined
+      return one === undefined ? [] : [[name, one]]
+    }),
   )
 async function settingsOf(env: Env, userId: string): Promise<Record<string, unknown>> {
   const row = await env.DB.prepare('select settings from users where id = ?').bind(userId).first<{ settings: string }>()
-  return current(objectIn(row?.settings) ?? {})
+  return taken(objectIn(row?.settings) ?? {})
+}
+async function theirSpaces(env: Env, userId: string, ids: unknown): Promise<string[]> {
+  const { results } = await env.DB.prepare(
+    `select named.value as id from json_each(?2) named join spaces s on s.id = named.value
+      where (s.deleted = 0 or s.deleted_at > 0)
+        and (s.user_id = ?1 or exists (select 1 from space_members m
+              where m.space_id = s.id and m.item = '' and m.email = (select email from users where id = ?1)))
+      order by named.key`,
+  )
+    .bind(userId, JSON.stringify(ids))
+    .all<{ id: string }>()
+  return results.map((one) => one.id)
 }
 export async function shownWords(env: Env, userId: string): Promise<string[]> {
-  const hidden = (await settingsOf(env, userId)).hiddenKinds
-  return Array.isArray(hidden) ? hidden.filter((one): one is string => typeof one === 'string') : []
+  return kindsIn((await settingsOf(env, userId)).hiddenKinds) ?? []
 }
 export const settings = new Hono<App>()
 settings.get('/', async (context) => {
@@ -117,21 +91,15 @@ settings.get('/', async (context) => {
     key: await keyState(context.env, user.id),
   })
 })
-const NAMED = 64
+const size = (value: unknown) => (value === undefined ? 0 : JSON.stringify(value).length)
 settings.patch('/', async (context) => {
   const user = context.get('user')
   const sent = await objectBody(context)
   if (!sent) return context.json({ error: NOT_AN_OBJECT }, 400)
-  const body = current(sent)
-  for (const [name, value] of Object.entries(body)) {
-    const check = Object.hasOwn(KNOWN, name) ? KNOWN[name] : undefined
-    const wrong = check ? check(value, name) : `unknown setting ${name.slice(0, NAMED)}`
-    if (wrong) return context.json({ error: wrong }, 400)
-  }
-  const written = JSON.stringify({ ...(await settingsOf(context.env, user.id)), ...body, look: undefined })
-  if (byteLength(written) > MOST_BYTES) {
-    return context.json({ error: 'that is more settings than an account holds' }, 413)
-  }
+  const body = taken(sent)
+  const cut = Object.keys(sent).filter((name) => known(name) && size(body[name]) !== size(sent[name]))
+  if (cut.length) record('settings cut to what an account holds', { names: cut.join(' ') })
+  if (body.archivedSpaces) body.archivedSpaces = await theirSpaces(context.env, user.id, body.archivedSpaces)
   const keys = Object.keys(body)
   if (keys.length) {
     const places = keys.map(() => '?, json(?)').join(', ')

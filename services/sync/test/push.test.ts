@@ -113,7 +113,7 @@ describe('a push', () => {
 })
 test('the automatic reminder is an account setting, of the choices the app offers', async () => {
   const set = (remindBefore: number) =>
-    call(env, '/v1/settings', { method: 'PATCH', token, body: { remindBefore } }).then((one) => one.status)
-  expect(await set(15)).toBe(200)
-  expect(await set(7)).toBe(400)
+    call(env, '/v1/settings', { method: 'PATCH', token, body: { remindBefore } }).then((one) => one.json.settings)
+  expect(await set(15)).toMatchObject({ remindBefore: 15 })
+  expect(await set(7)).toMatchObject({ remindBefore: 15 })
 })

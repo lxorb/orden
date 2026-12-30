@@ -11,7 +11,7 @@ const NAMED = /^[A-Z][A-Za-z0-9]*$/
 const PRINTED = /^(?:\P{Cc}|[^\s\p{Cc}!-~]{1,4})$/u
 const LONGEST_KEY = 40
 const MOST_KEYS = 400
-export const COMMAND_ID = /^(?=.{1,64}$)[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/
+const COMMAND_ID = /^(?=.{1,64}$)[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/
 export const APP_KEY = 'default'
 export const isPrinted = (key: string): boolean => PRINTED.test(key)
 export const doubledKey = (text: string): string | null => DOUBLED.exec(text)?.[1]?.toLowerCase() ?? null

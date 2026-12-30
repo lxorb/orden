@@ -4,33 +4,29 @@ import { memoryStorage } from '../../../../test/storage'
 const server = vi.hoisted(() => ({
   sent: [] as Record<string, unknown>[],
   offline: false,
-  refuses: null as string | null,
+  holds: {},
 }))
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
-vi.mock('./client', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./client')>()
-  return {
-    api: {
-      saveSettings: (_token: string, patch: Record<string, unknown>) => {
-        if (server.offline) return Promise.reject(new Error('offline'))
-        if (server.refuses !== null && server.refuses in patch) {
-          return Promise.reject(new original.ApiError(400, 'refused', { error: 'refused' }))
-        }
-        server.sent.push(patch)
-        return Promise.resolve({ settings: patch })
-      },
+vi.mock('./client', () => ({
+  api: {
+    saveSettings: (_token: string, patch: Record<string, unknown>) => {
+      if (server.offline) return Promise.reject(new Error('offline'))
+      server.sent.push(patch)
+      return Promise.resolve({ settings: { ...patch, ...server.holds } })
     },
-  }
-})
+  },
+  turnedDown: () => false,
+}))
 const { account } = await import('./account.svelte')
 const { AccountOwed } = await import('./account-owed')
-const owed = new AccountOwed('orden:look-owed', ['chatSound', 'linkFormat', 'quietMarks'], () => undefined)
+const taken = vi.fn()
+const owed = new AccountOwed('orden:look-owed', ['chatSound', 'linkFormat', 'quietMarks'], taken)
 beforeEach(() => {
   held.clear()
   server.sent = []
   server.offline = false
-  server.refuses = null
+  server.holds = {}
   account.token = 'token'
   account.user = { id: 'u1' } as typeof account.user
 })
@@ -45,13 +41,13 @@ describe('what is owed to the account', () => {
     expect(server.sent).toEqual([{ chatSound: true, linkFormat: 'shortest' }])
     expect(owed.standing).toBe(false)
   })
-  test('lets go of a change the account turns down without losing the rest', async () => {
+  test('shows at once what the account holds where it did not take a change', async () => {
     server.offline = true
     owed.send({ chatSound: true, linkFormat: 'shortest' })
     server.offline = false
-    server.refuses = 'linkFormat'
+    server.holds = { linkFormat: 'relative' }
     await owed.settle(account.me!)
-    expect(server.sent).toEqual([{ chatSound: true }])
+    expect(taken).toHaveBeenLastCalledWith({ chatSound: true, linkFormat: 'relative' })
     expect(owed.standing).toBe(false)
   })
   test('counts every change, so a reader can tell one came in while it waited', () => {

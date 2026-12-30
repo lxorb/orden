@@ -473,12 +473,12 @@ describe('how long an account keeps its history', () => {
     expect(rows(env, note)).toHaveLength(1)
   })
   test('a setting nobody offered is not a horizon', async () => {
-    const refused = await call(env, '/v1/settings', {
+    const { json } = await call(env, '/v1/settings', {
       method: 'PATCH',
       token,
       body: { keepVersions: 3650 },
     })
-    expect(refused.status).toBe(400)
+    expect(json.settings).not.toHaveProperty('keepVersions')
   })
   test('and the two it offers go through', async () => {
     for (const days of [30, 365]) {
