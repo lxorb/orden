@@ -80,6 +80,7 @@
     padding: var(--touch-pad) calc(var(--space-4) + var(--space-1)) 0;
     font-family: var(--font-ui);
     font-weight: var(--weight-strong);
+    overflow-wrap: anywhere;
   }
   .rows > .heading {
     padding-bottom: var(--space-2);
