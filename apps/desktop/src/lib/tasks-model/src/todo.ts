@@ -14,6 +14,7 @@ import {
 } from '@orden/bases'
 import { err, failure, ok, type Result } from '@orden/contracts'
 import { inboxChangeOf, inboxStamp, type InboxFields, mergedWords } from '@orden/sync-core'
+import { isBoolean, isNumber, isRecord, isString } from '../../platform/src/api'
 
 export const PRIORITY_NAMES: Readonly<Record<Priority, string>> = {
   0: 'No priority',
@@ -63,20 +64,32 @@ export function titledOf(text: string): { title: string; description?: string } 
   }
 }
 export { cleanLabel, labelsChanged, occurrenceOf, TICK_NOT_AGAIN }
-const DAYS = ['start', 'deadline'] as const
-const CLOCKS = ['startTime', 'deadlineTime'] as const
-const KEYS = [
-  'title',
-  'description',
-  'labels',
-  ...DAYS,
-  ...CLOCKS,
-  'priority',
-  'done',
-  'subtasks',
-  'repeat',
-  'order',
-] as const
+type Is<T> = (value: unknown) => value is T
+const listOf =
+  <T>(is: Is<T>): Is<T[]> =>
+  (value): value is T[] =>
+    Array.isArray(value) && value.every(is)
+const orNull =
+  <T>(is: Is<T>): Is<T | null> =>
+  (value): value is T | null =>
+    value === null || is(value)
+const isSubtask: Is<Todo['subtasks'][number]> = (value): value is Todo['subtasks'][number] =>
+  isRecord(value) && isString(value.id) && isString(value.title) && isBoolean(value.done)
+const FIELDS: { readonly [K in keyof TodoPatch]-?: readonly [is: Is<Todo[K]>, what: string] } = {
+  title: [isString, 'text'],
+  description: [isString, 'text'],
+  labels: [listOf(isString), 'a list of words'],
+  start: [orNull(isDay), 'a day as YYYY-MM-DD'],
+  deadline: [orNull(isDay), 'a day as YYYY-MM-DD'],
+  startTime: [orNull(isClock), 'a time as HH:MM'],
+  deadlineTime: [orNull(isClock), 'a time as HH:MM'],
+  priority: [isPriority, '0, 1, 2 or 3'],
+  done: [isBoolean, 'true or false'],
+  subtasks: [listOf(isSubtask), 'a list of subtasks'],
+  repeat: [orNull(isString), 'text'],
+  order: [isNumber, 'a number'],
+}
+const KEYS = Object.keys(FIELDS) as (keyof TodoPatch)[]
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 const given = (patch: TodoPatch): Mutable<TodoPatch> =>
   Object.fromEntries(KEYS.filter((key) => patch[key] !== undefined).map((key) => [key, patch[key]]))
@@ -87,16 +100,13 @@ export function fieldsOf(patch: TodoPatch): InboxFields {
 const refused = (message: string) => err(failure('tasks-model', 'invalid', message))
 export function checkedPatch(patch: TodoPatch, was?: Todo): Result<TodoPatch> {
   const out = given(patch)
+  const wrong = KEYS.find((key) => key in out && !FIELDS[key][0](out[key]))
+  if (wrong) return refused(`${wrong} must be ${FIELDS[wrong][1]}`)
   if (out.title !== undefined) out.title = out.title.trim()
   if (out.title === '') return refused('a todo needs a title')
   if (out.labels) out.labels = [...new Set(out.labels.map(cleanLabel).filter((one) => one !== ''))]
   const over = overLimit(out, was)
   if (over) return refused(over)
-  const day = DAYS.find((key) => (out[key] ?? null) !== null && !isDay(out[key]))
-  if (day) return refused(`${day} must be a day as YYYY-MM-DD`)
-  const clock = CLOCKS.find((key) => (out[key] ?? null) !== null && !isClock(out[key]))
-  if (clock) return refused(`${clock} must be a time as HH:MM`)
-  if (!isPriority(out.priority ?? 0)) return refused('priority is 0, 1, 2 or 3')
   if (out.subtasks) {
     out.subtasks = out.subtasks
       .map((one) => ({ id: one.id, title: one.title.trim(), done: one.done }))
@@ -108,7 +118,6 @@ export function checkedPatch(patch: TodoPatch, was?: Todo): Result<TodoPatch> {
   }
   if (out.repeat) out.repeat = out.repeat.trim()
   if (out.repeat === '') out.repeat = null
-  if (!Number.isFinite(out.order ?? 0)) return refused('order must be a number')
   return ok(out)
 }
 export function fitsOneChange(id: string, fields: InboxFields): Result<void> {
