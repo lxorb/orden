@@ -3,7 +3,7 @@
   import { type share as shareStore, whoIs } from '../../sharing/src/api'
   import { account, called } from '../../accounts/src/api'
   import type { Member, MemberRole, Sharing } from '../../accounts/src/api'
-  import { agoShort, Facts, Select } from '../../ui-controls/src/api'
+  import { Address, agoShort, Facts, Select } from '../../ui-controls/src/api'
   import { dur, every, fade, localDate } from '../../platform/src/api'
   import { showProfile } from './card.svelte'
   import { ADMIN, ROLES } from './roles'
@@ -63,7 +63,8 @@
 {/snippet}
 {#snippet named(person: Member)}
   {name(person)}
-  <small><Facts parts={[person.email, person.guest ? 'Guest' : person.pending && 'Invited']} /></small>
+  {#if person.email}<Address email={person.email} />{/if}
+  {#if person.guest}<small>Guest</small>{:else if person.pending}<small>Invited</small>{/if}
 {/snippet}
 
 {#if !who}
@@ -92,7 +93,7 @@
         {@render face(person)}
         <span class="name">
           {name(person)}
-          <small>{person.email ?? 'Guest'}</small>
+          {#if person.email}<Address email={person.email} />{:else}<small>Guest</small>{/if}
         </span>
         <span class="orden-acts is-beside">
           <button class="orden-chip" disabled={store.busy || !manages} onclick={() => void store.accept(person)}>
@@ -119,7 +120,7 @@
         ><bdi class="who">{called(who.owner)}</bdi>
         {#if mine}<small class="you">(you)</small>{/if}</span
       >
-      <small>{who.owner.email}</small>
+      <Address email={who.owner.email} />
     </span>
     <span class="fixed text">Owner</span>
   </div>
@@ -174,9 +175,6 @@
     text-align: start;
     border-radius: var(--radius-sm);
   }
-  .name > small {
-    margin: 0;
-  }
   .person.titled {
     padding: var(--space-1) 0;
   }
@@ -187,10 +185,13 @@
     opacity: 0.45;
   }
   .asking {
+    background: var(--accent-soft);
+  }
+  .asking.titled {
+    width: calc(100% + 2 * var(--space-1));
     margin: 0 calc(-1 * var(--space-1)) 2px;
     padding: var(--space-1);
     border-radius: var(--radius-row);
-    background: var(--accent-soft);
   }
   .waiting {
     opacity: 0.55;

@@ -7,8 +7,9 @@
   import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs'
   import UserRound from 'lucide/dist/esm/icons/user-round.mjs'
   import { settingsWindow, syncStore, workspaceView } from '@orden/contracts'
-  import { account } from '../../accounts/src/api'
+  import { account, called } from '../../accounts/src/api'
   import { InviteForm, LinkAccess, MemberRows } from '../../accounts-ui/src/api'
+  import { Address } from '../../ui-controls/src/api'
   import { nameOf, shownName, spaceHolding } from '../../platform/src/api'
   import { canShareItem, share, shareThisFile, syncedIds } from '../../sharing/src/api'
   import Icon from './Icon.svelte'
@@ -59,10 +60,12 @@
   })
 </script>
 
-{#snippet given(name: string, role: string)}
-  <div class="via-person">
-    <span class="via-name orden-one-line">{name}</span>
-    <span class="via-role">{ROLE_WORDS[role] ?? ''}</span>
+{#snippet given(name: string, email: string | null, role: string)}
+  <div class="orden-setting">
+    <span class="name"
+      >{name}{#if email}<Address {email} />{/if}</span
+    >
+    <span class="orden-quiet">{ROLE_WORDS[role] ?? ''}</span>
   </div>
 {/snippet}
 
@@ -92,10 +95,14 @@
         >via {shownName(nameOf(via.path))}</button
       >
       {#each members as person, at (at)}
-        {@render given(person.name ?? person.email ?? '', person.role)}
+        {@render given(
+          person.email ? called({ name: person.name, email: person.email }) : (person.name ?? ''),
+          person.email,
+          person.role,
+        )}
       {/each}
       {#if link?.mode === 'open'}
-        {@render given('Anyone with the link', link.role)}
+        {@render given('Anyone with the link', null, link.role)}
       {/if}
     </div>
   {/each}
@@ -123,24 +130,9 @@
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
   }
-  .via-person {
-    display: flex;
-    align-items: center;
-    min-height: 32px;
-    gap: var(--space-2);
-    font-size: var(--text-row);
-  }
-  .via-name {
-    flex: 1;
-    color: var(--text-strong);
-  }
-  .via-role,
-  .subnotes {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   .subnotes {
     margin: var(--space-1) 0 0;
+    color: var(--muted);
     font-size: var(--text-xs);
   }
   .said {
