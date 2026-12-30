@@ -1,7 +1,7 @@
 <script lang="ts" generics="T extends string | number | boolean | object">
   import type { Snippet } from 'svelte'
-  import { atBackEdge, BackLayer, caught } from '../../ui-kit/src/api'
-  import { keepsTouch, PUSH_MS, pushed, UNDER_SHIFT } from './push'
+  import { BackLayer, caught } from '../../ui-kit/src/api'
+  import { PUSH_MS, pushed, UNDER_SHIFT } from './push'
   import { SideSwipe } from './side-swipe.svelte'
 
   const {
@@ -43,11 +43,6 @@
   const settle = $derived(drag?.settles?.ms ?? 0)
   const goes: boolean = $derived(!!drag?.settles?.to)
   const covered = $derived(drag ? 1 - drag.across / Math.max(1, wide) : shown === null ? 0 : 1)
-  function takes(node: HTMLElement, from: Element, { clientX, clientY }: Touch): boolean {
-    if (from.closest('[data-push-over]') !== node) return false
-    if (node.contains(from.closest('[data-covers]'))) return false
-    return !keepsTouch(document.elementFromPoint(clientX, clientY), node, atBackEdge(clientX, side))
-  }
 </script>
 
 <div class="stack" bind:this={host} bind:clientWidth={wide} data-push-stack={name || undefined}>
@@ -73,7 +68,7 @@
         style:transform={drag ? `translateX(${drag.across * side}px)` : undefined}
         style:transition-duration={settle ? `${settle}ms` : undefined}
         transition:pushed={{ ms: swiped ? 0 : PUSH_MS }}
-        use:swipe.follows={takes}
+        use:swipe.follows
         data-push-over
         data-pushed={name || undefined}
       >

@@ -48,12 +48,9 @@
       swipe.slide(to, to > held ? -1 : 1)
     })
   })
-  function takes(_node: HTMLElement, from: Element): boolean {
-    return !from.closest('input, textarea, select, [contenteditable], [data-no-swipe], [data-covers]')
-  }
 </script>
 
-<div class="pager" bind:this={pager} bind:clientWidth={wide} use:swipe.follows={takes}>
+<div class="pager" bind:this={pager} bind:clientWidth={wide} use:swipe.follows>
   <div
     bind:this={track}
     class="track"

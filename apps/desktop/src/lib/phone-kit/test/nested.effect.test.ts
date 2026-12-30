@@ -14,7 +14,6 @@ function touched(kind: string, target: Element, x: number): void {
   target.dispatchEvent(event)
 }
 function dragged(target: Element, from = 100): void {
-  document.elementFromPoint = () => target
   touched('touchstart', target, from)
   touched('touchmove', target, from + 40)
   touched('touchmove', target, from + 180)

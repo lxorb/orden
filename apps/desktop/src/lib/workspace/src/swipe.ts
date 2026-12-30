@@ -1,17 +1,3 @@
-export function ownsEveryTouch(action: string): boolean {
-  if (action === 'auto' || action === 'manipulation') return false
-  return !action.includes('pan-')
-}
-export function ownsGesture(from: Element | null, stopAt: Element, atDrawerEdge = false): boolean {
-  for (let node: Element | null = from; node && node !== stopAt; node = node.parentElement) {
-    if (node.hasAttribute('data-turns-pages') && !atDrawerEdge) return true
-    const style = getComputedStyle(node)
-    if (ownsEveryTouch(style.touchAction)) return true
-    if (node.scrollWidth <= node.clientWidth + 1) continue
-    if (style.overflowX === 'auto' || style.overflowX === 'scroll') return true
-  }
-  return false
-}
 export function fromEdge(x: number, sign: number): number {
   return sign === 1 ? x : window.innerWidth - x
 }

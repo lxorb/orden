@@ -1,5 +1,17 @@
 import { follows } from './follows'
 
+export const COVERS = ['orden-layer', 'orden-bubble', 'orden-screen', 'orden-swipe', 'cm-tooltip'] as const
+const OVER = ['[data-covers]', '[data-push-over]', '.orden-scrim', ...COVERS.map((one) => `.${one}`)].join()
+export function keepsSwipe(from: Element | null, page: Element, atEdge = false, rows = false): boolean {
+  for (let node = from; node && node !== page; node = node.parentElement) {
+    if (node.matches(OVER) || (!atEdge && node.matches('[data-turns-pages]'))) return true
+    const { touchAction, overflowX } = getComputedStyle(node)
+    if (/^(none|pinch-zoom)$/.test(touchAction) || (rows && touchAction.startsWith('pan-y'))) return true
+    if (node.scrollWidth <= node.clientWidth + 1) continue
+    if (overflowX === 'auto' || overflowX === 'scroll') return true
+  }
+  return false
+}
 const TURN = 56
 export const BACK_EDGE = 32
 export function atBackEdge(x: number, side: 1 | -1 = 1): boolean {

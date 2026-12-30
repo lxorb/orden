@@ -1317,7 +1317,6 @@
   "apps/desktop/src/lib/web-tab/src/read-only.test.ts": 2,
   "apps/desktop/src/lib/web-tab/src/reader.test.ts": 1,
   "apps/desktop/src/lib/web-tab/src/resting.test.ts": 1,
-  "apps/desktop/src/lib/web-tab/src/scrim-marks.test.ts": 1,
   "apps/desktop/src/lib/web-tab/src/search-engine.test.ts": 5,
   "apps/desktop/src/lib/web-tab/src/search-engine.windows.effect.test.ts": 1,
   "apps/desktop/src/lib/web-tab/src/seek.test.ts": 4,

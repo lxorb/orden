@@ -11,7 +11,7 @@ function box(overflowX: string, scrollWidth: number, touchAction = 'auto'): Elem
     clientWidth: 320,
     touchAction,
     parentElement: null,
-    hasAttribute: () => false,
+    matches: () => false,
   } as unknown as Element
 }
 const prose = box('visible', 320)
