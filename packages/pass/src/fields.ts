@@ -61,7 +61,6 @@ export interface ShownField {
   kind: FieldKind
   mono?: boolean
   strength?: boolean
-  multiline?: boolean
 }
 export interface ShownGroup {
   id: string
@@ -96,8 +95,8 @@ function mainOf(content: Content): ShownField[] {
       ]
     case 'ssh':
       return [
-        { id: 'public', label: 'Public key', value: content.publicKey, kind: 'text', mono: true, multiline: true },
-        { id: 'private', label: 'Private key', value: content.privateKey, kind: 'hidden', multiline: true },
+        { id: 'public', label: 'Public key', value: content.publicKey, kind: 'text', mono: true },
+        { id: 'private', label: 'Private key', value: content.privateKey, kind: 'hidden' },
       ]
     case 'wifi':
       return [

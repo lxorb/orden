@@ -33,7 +33,7 @@
       <div class="orden-setting" data-passkey={key.rpId}>
         <Glyph icon={KeyRound} />
         <span class="words">
-          <span class="orden-one-line">{key.userName || key.userDisplayName || 'Passkey'}</span>
+          <span>{key.userName || key.userDisplayName || 'Passkey'}</span>
           <span class="orden-quiet"
             ><Facts
               parts={[key.rpName || key.rpId, key.created ? localDate(key.created, { dateStyle: 'medium' }) : '']}
@@ -59,5 +59,6 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+    overflow-wrap: anywhere;
   }
 </style>

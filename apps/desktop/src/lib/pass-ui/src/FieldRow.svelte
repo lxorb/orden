@@ -13,7 +13,6 @@
     sealed = false,
     mono = false,
     strength = false,
-    multiline = false,
   }: {
     label: string
     value: string
@@ -21,29 +20,23 @@
     sealed?: boolean
     mono?: boolean
     strength?: boolean
-    multiline?: boolean
   } = $props()
   let copier = $state<{ press(): void }>()
   let shown = $state(false)
   const masked = $derived(sealed || (hidden && !shown))
-  const dots = $derived('•'.repeat(Math.min(Math.max(value.length, 8), 16)))
+  const dots = $derived('•'.repeat(Math.min(Math.max(value.length, 8), 12)))
 </script>
 
 <div class="orden-setting field" data-field={label} data-sealed={sealed || undefined}>
   {#if sealed}
     <span class="pass-tap" title="Hidden from viewers">
       <span class="pass-label">{label}</span>
-      <span class="value is-mono orden-one-line">{dots}</span>
+      <span class="value is-mono">{dots}</span>
     </span>
   {:else}
     <button class="orden-press pass-tap" type="button" title="Copy {label}" onclick={() => copier?.press()}>
       <span class="pass-label">{label}</span>
-      <span
-        class="value orden-one-line"
-        dir="auto"
-        class:is-mono={mono || hidden}
-        class:is-multiline={multiline && !masked}
-      >
+      <span class="value" dir="auto" class:is-mono={mono || hidden}>
         {masked ? dots : value}
       </span>
     </button>
@@ -82,21 +75,19 @@
     color: inherit;
     font: inherit;
     text-align: start;
+    overflow-wrap: anywhere;
     cursor: default;
   }
   .value {
     font-size: var(--text-row);
     color: var(--text-strong);
+    white-space: pre-wrap;
     -webkit-user-select: text;
     user-select: text;
   }
   .value.is-mono {
     font-family: var(--font-mono);
     letter-spacing: 0.02em;
-  }
-  .value.is-multiline {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
   .field > :global(.orden-glyph) {
     opacity: 0.7;

@@ -215,7 +215,6 @@
               sealed={sealed && field.kind === 'hidden'}
               mono={field.mono ?? false}
               strength={field.strength ?? false}
-              multiline={field.multiline ?? false}
             />
           {/if}
         {/each}
@@ -244,7 +243,7 @@
         <h3 class="orden-section">Websites</h3>
         {#each content.websites as website, index (index)}
           <button class="orden-action site" type="button" onclick={() => openSite(website.url)}>
-            <span class="orden-one-line">{hostOf(website.url) ?? website.url}</span>
+            <span>{hostOf(website.url) ?? website.url}</span>
             <Glyph icon={ExternalLink} />
           </button>
         {/each}
@@ -360,6 +359,7 @@
   }
   button.site {
     justify-content: space-between;
+    overflow-wrap: anywhere;
     color: var(--accent-word);
   }
   .qr {
