@@ -1,4 +1,4 @@
-import { type Entry, providePort, type SyncStorePort } from '@orden/contracts'
+import type { Entry } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   Arranged,
@@ -7,31 +7,12 @@ import {
   folderNote,
   orderedTree,
   rowIds,
-  SpaceSorting,
   withEntry,
   withMove,
   withoutEntry,
   withoutPictureFolders,
 } from '../src/api'
 
-const server = vi.hoisted(() => ({
-  signIn: null as object | null,
-  sent: 0,
-  answer: (sent: unknown): Promise<unknown> => Promise.resolve(sent),
-}))
-vi.mock('../../accounts/src/api', () => ({
-  account: {
-    get signIn() {
-      return server.signIn
-    },
-  },
-  api: {
-    saveSpacePart: (_by: unknown, _id: string, _part: string, body: object) => {
-      server.sent++
-      return server.answer(body)
-    },
-  },
-}))
 const file = (path: string, modified = 0): Entry => ({
   name: path.split('/').at(-1) ?? path,
   path,
@@ -128,33 +109,5 @@ describe('a move the tree shows before the disk has it', () => {
     arranged.moved('/s/Crate', '/s/Box', '/s')
     expect(arranged.listOf('/s')).toEqual(['b.md', 'a.md', 'c.md'])
     expect(arranged.listOf('/s/Box')).toEqual(['two.md', 'one.md'])
-  })
-})
-describe('what the account is told of how a space is ordered', () => {
-  let gone = () => undefined as unknown
-  async function told(run: () => unknown) {
-    const before = server.sent
-    run()
-    await vi.waitFor(() => expect(server.sent).toBe(before + 1))
-    await vi.advanceTimersByTimeAsync(1)
-  }
-  beforeEach(() => {
-    inMemory()
-    server.signIn = {}
-    gone = providePort('sync.store', { remoteIdFor: () => 'remote' } as unknown as SyncStorePort)
-  })
-  afterEach(() => {
-    gone()
-    server.signIn = null
-    server.answer = (sent) => Promise.resolve(sent)
-    outOfMemory()
-  })
-  test('a sort lands only when the answer keeps it', async () => {
-    server.answer = () => Promise.resolve({ sort: 'name' })
-    const sorting = new SpaceSorting()
-    void sorting.adopt('/s', { sort: 'name' }, 'me')
-    await told(() => sorting.settle('/s'))
-    void sorting.adopt('/s', { sort: 'name' }, 'me')
-    expect(sorting.formerOf('/s')).toBe('manual')
   })
 })

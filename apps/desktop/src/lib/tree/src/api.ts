@@ -1,4 +1,4 @@
-export { Arranged, SORT_KEY, SpaceSorting } from './arranged.svelte'
+export { Arranged } from './arranged.svelte'
 export {
   folderFor,
   folderNote,
@@ -28,8 +28,6 @@ export {
 } from './tree-edits'
 export { anyOpen, type FlatRow, flatRows, heldRows, rowIndex, standsOpen } from './tree-flat'
 export { orderedTree, placedBeside, shownNames, stepped, trimmed } from './tree-order'
-export const formerOrder = () => import('./former-order')
 export { dropTarget, targetFor } from './drop-target.svelte'
 export { copiesInto, landsIn, type MoveTarget, moveTargets, movesInto, type Space } from './move-targets'
 export type { TreeHost, TreeLook } from './tree-host'
-export const parts = () => import('./former-order')

@@ -180,36 +180,3 @@ export class Arranged extends SharedBySpace<Lists, Folders> {
   }
 }
 const placingKey = (root: string, at: string): string => `${root}\u0000${at}`
-export const SORT_KEY = 'orden:sorting'
-const FORMER_MODES = [
-  'name',
-  'name-desc',
-  'modified-desc',
-  'modified-asc',
-  'created-desc',
-  'created-asc',
-  'manual',
-] as const
-export type FormerMode = (typeof FORMER_MODES)[number]
-const FIRST_MODE: FormerMode = 'name'
-const isFormerMode = (value: unknown): value is FormerMode => FORMER_MODES.some((one) => one === value)
-
-const modeOf = (value: unknown): FormerMode => (isFormerMode(value) ? value : FIRST_MODE)
-export class SpaceSorting extends SharedBySpace<{ mode: FormerMode }> {
-  constructor() {
-    super(
-      SORT_KEY,
-      { mode: ['sort', modeOf] },
-      { fold: (theirs, mine, unsent) => (unsent || theirs.mode === FIRST_MODE ? mine : theirs) },
-    )
-  }
-  formerOf(root: string): FormerMode {
-    return this.held(root).mode
-  }
-  settle(root: string) {
-    this.mine(root, () => ({ mode: 'manual' }))
-  }
-  protected override body({ mode }: { mode: FormerMode }) {
-    return { sort: mode }
-  }
-}

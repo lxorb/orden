@@ -85,7 +85,6 @@ vi.mock('../../workspace/src/api', () => {
         return Promise.resolve()
       },
       arranged: { set: () => undefined },
-      sorting: { settle: () => undefined },
       setIcon: () => undefined,
       folderIcons: { iconOf: () => null },
       setFolderIcon: () => undefined,

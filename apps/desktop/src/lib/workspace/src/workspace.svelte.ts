@@ -242,10 +242,7 @@ import {
   withoutRows,
   rowIds,
   orderedTree,
-  formerOrder,
-  shownNames,
   Arranged,
-  SpaceSorting,
 } from '../../tree/src/api'
 import { plainOrigin } from '@orden/scan/web-address'
 import { apartOf, readWebFile } from '@orden/scan/shortcut'
@@ -604,7 +601,6 @@ class Workspace {
   readonly itemMeta = new ItemMetaStore((path) => this.rootHolding(path))
   readonly arranged = new Arranged(() => this.activeSpace?.root ?? null)
   readonly graphSettings = new SpaceGraphSettings(() => this.activeSpace?.root ?? null)
-  readonly sorting = new SpaceSorting()
   readonly excluded = new Excluded(() => this.activeSpace?.root ?? null)
   readonly archive = new Archive(() => this.activeSpace?.root ?? null)
   private readonly spaceStores = [
@@ -615,7 +611,6 @@ class Workspace {
     this.excluded,
     this.archive,
     this.graphSettings,
-    this.sorting,
   ]
   readonly protection = protection
   leftOutOf(root: string): string[] {
@@ -2203,7 +2198,6 @@ class Workspace {
     if (this.activeSpaceId !== space) return
     this.tree = tree && since.reduce((now, change) => change(now), tree)
     unawaited(this.arrived())
-    unawaited(this.settleOrder())
     acrossNow()?.listed()
     mark('tree read')
     unawaited(
@@ -2222,24 +2216,6 @@ class Workspace {
       unawaited(import('./new-root').then((one) => one.tidyRoot(root)))
     } else unawaited(links.seeVault(root))
     if (tree) unawaited(services().readPapers(root, this.files).catch(unfetched))
-  }
-  async settleOrder(heard = false) {
-    const root = this.activeSpace?.root
-    const tree = this.tree
-    if (root === undefined || !tree || !samePath(tree.path, root)) return
-    const mode = this.sorting.formerOf(root)
-    if (mode === 'manual' || mode === 'name') return
-    if (!heard && account.signIn && syncStore()?.remoteIdFor(root)) return
-    const { formerNames } = await formerOrder()
-    if (this.tree !== tree) return
-    const keep = (folder: Entry) => {
-      const seen = formerNames(folder.children, mode)
-      const drawn = shownNames(folder.children, this.arranged.listOf(folder.path))
-      if (seen.some((name, at) => drawn[at] !== name)) this.arranged.set(folder.path, seen)
-      for (const child of folder.children) if (child.is_dir) keep(child)
-    }
-    keep(tree)
-    this.sorting.settle(root)
   }
   toggleHidden() {
     const shown = !this.treeOptions.showHidden
@@ -2882,7 +2858,7 @@ class Workspace {
   }
   private readonly shown = new Map<string, Crossing>()
   private readonly listings = new Set<TreeChange[]>()
-  private readonly rowStores = new Set<KeptByPath>([this.arranged, this.sorting, this.excluded, this.archive])
+  private readonly rowStores = new Set<KeptByPath>([this.arranged, this.excluded, this.archive])
   private unshown(op: FileOp): boolean {
     return op.op !== 'moved' || !this.shown.has(`${op.from}\n${op.to}`)
   }

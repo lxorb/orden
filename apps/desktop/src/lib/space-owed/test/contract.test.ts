@@ -184,31 +184,3 @@ describe('two windows', () => {
     expect(owed.owed('u1', 'name')).toEqual({ s1: 'Job', s2: 'Home' })
   })
 })
-test('what v0.23.4 still owed is taken over once, for each account and kind, and stays where storage takes no more', async () => {
-  const former = {
-    'orden:chat-ends': { u1: { c1: true } },
-    'orden:space-ends': { u1: { s1: 'delete' }, 'guest:g1': { s2: 'leave', s3: 'other' } },
-    'orden:space-icons-owed': { u1: { s4: { icon: 'star', tint: null } } },
-    'orden:space-names-owed': { u1: { s5: 'Work' } },
-    'orden:space-order-owed': { u1: { order: ['s5', 's4'] } },
-  }
-  for (const [key, value] of Object.entries(former)) localStorage.setItem(key, JSON.stringify(value))
-  const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
-    throw new Error('full')
-  })
-  vi.resetModules()
-  await import('../src/api')
-  for (const [key, value] of Object.entries(former)) expect(localStorage.getItem(key)).toBe(JSON.stringify(value))
-  full.mockRestore()
-  vi.resetModules()
-  const next = await import('../src/api')
-  for (const key of Object.keys(former)) expect(localStorage.getItem(key)).toBeNull()
-  expect(next.owed('u1', 'chat')).toEqual({ c1: true })
-  expect(next.owed('u1', 'end')).toEqual({ s1: 'delete' })
-  expect(next.owed('guest:g1', 'end')).toEqual({ s2: 'leave' })
-  expect(next.owed('u1', 'icon')).toEqual({ s4: { icon: 'star', tint: null } })
-  expect(next.owed('u1', 'name')).toEqual({ s5: 'Work' })
-  world.answer = 200
-  expect((await next.settle('t', 'u1', 'order')).size).toBe(1)
-  expect(world.asked).toEqual(['order'])
-})

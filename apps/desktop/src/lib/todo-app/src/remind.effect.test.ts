@@ -48,18 +48,4 @@ describe('the reminders of Orden Todo', () => {
     await settle()
     expect(server.saved).toEqual([{ remindBefore: 60 }])
   })
-  test('switched off before they followed the account stay off and say so once, unless the account says a time', async () => {
-    localStorage.setItem('orden:todo-reminders', 'off')
-    const reminders = new Reminders()
-    expect(reminders.on).toBe(false)
-    await reminders.hear()
-    await settle()
-    expect(server.saved).toEqual([{ remindBefore: -1 }])
-    expect(localStorage.getItem('orden:todo-reminders')).toBe('on')
-    server.held = { remindBefore: 5 }
-    localStorage.setItem('orden:todo-reminders', 'off')
-    const other = new Reminders()
-    await other.hear()
-    expect(other.before).toBe(5)
-  })
 })

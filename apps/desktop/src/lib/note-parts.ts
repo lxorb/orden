@@ -10,7 +10,6 @@ import { parts as session } from './session/src/api'
 import { parts as sharing } from './sharing/src/api'
 import { parts as spaces } from './spaces/src/api'
 import { parts as syncLeft } from './sync-left/src/api'
-import { parts as tree } from './tree/src/api'
 import { parts as workspace } from './workspace/src/api'
 
 export const noteParts = () =>
@@ -27,7 +26,6 @@ export const noteParts = () =>
     sharing(),
     spaces(),
     syncLeft(),
-    tree(),
     workspace(),
     import('./archive/src/api').then((one) => one.parts()),
     __ORDEN_APP__ === 'orden' ? import('./tasks-model/src/api').then((one) => one.parts()) : undefined,

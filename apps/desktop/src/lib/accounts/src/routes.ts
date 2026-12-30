@@ -169,7 +169,6 @@ export interface SpaceSetup {
   excluded: unknown
   arranged: unknown
   archived?: unknown
-  sort?: unknown
   vault?: string | null
   updatedAt: number
 }

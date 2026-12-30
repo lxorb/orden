@@ -794,7 +794,7 @@ fn kept_listed(handle: &tauri::AppHandle<Engine>) {
     #[cfg(windows)]
     orden_system::default_browser::keep_registered(handle);
     orden_ai::ai_cli::keep_enrolled(handle);
-    orden_secrets::retired_chats::clear_leftovers(handle);
+    orden_secrets::leftovers::clear(handle);
 }
 #[cfg(desktop)]
 fn watched(handle: &tauri::AppHandle) {

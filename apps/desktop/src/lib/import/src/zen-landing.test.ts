@@ -43,7 +43,6 @@ vi.mock('./apply', () => ({
   },
 }))
 vi.mock('../../workspace/src/api', () => {
-  let active: string | null = null
   return {
     workspace: {
       spaces,
@@ -52,13 +51,11 @@ vi.mock('../../workspace/src/api', () => {
         const name = spaces.some((one) => one.name === asked) ? `${asked} 2` : asked
         const space = { id: name, name, root: `/spaces/${name}` }
         spaces.push(space)
-        active = space.id
         return Promise.resolve(space)
       },
       arranged: {
         set: (folder: string, names: string[]) => void done.push(`order ${folder}: ${names.join(', ')}`),
       },
-      sorting: { settle: () => void done.push(`sort ${String(active)} manual`) },
       setIcon: (id: string, icon: string, tint: string | null) => void done.push(`icon ${id} ${icon} ${String(tint)}`),
       setFolderIcon: (path: string, icon: string) => void done.push(`folder icon ${path} ${icon}`),
       bookmarks: {
@@ -97,7 +94,6 @@ describe('Zen brought into Orden', () => {
     ])
     expect(done).toContain('order /spaces/Work: Docs, Board.url, b - Search.url, Later.md')
     expect(done).toContain('order /spaces/Work/Docs: The guide.url, API, Left.url, Right.url')
-    expect(done).toContain('sort Work manual')
     expect(done).toContain('icon Home 🏡 null')
     expect(done).toContain('icon Work briefcase blue')
     expect(done).toContain('folder icon /spaces/Work/Docs book')

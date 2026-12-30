@@ -36,7 +36,6 @@ export async function landSpaces(
 function dress({ id, root }: Space, plan: SpacePlan, named: Named, here: ReadonlySet<string>) {
   const at = (folder: string) => (folder ? joinPath(root, named(folder)) : root)
   for (const [folder, names] of Object.entries(plan.order)) workspace.arranged.set(at(folder), names.map(named))
-  workspace.sorting.settle(root)
   if (plan.icon) workspace.setIcon(id, plan.icon, plan.tint)
   for (const [folder, icon] of Object.entries(plan.folderIcons)) workspace.setFolderIcon(at(folder), icon)
   const marks = plan.bookmarks.map(named).filter((path) => here.has(path))

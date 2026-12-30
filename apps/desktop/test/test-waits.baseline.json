@@ -195,7 +195,6 @@
   "apps/desktop/src/lib/workspace/src/restored-owed.store.test.ts": 2,
   "apps/desktop/src/lib/workspace/src/saving.test.ts": 17,
   "apps/desktop/src/lib/workspace/src/shared-reload.store.test.ts": 2,
-  "apps/desktop/src/lib/workspace/src/sorting.test.ts": 1,
   "apps/desktop/src/lib/workspace/src/space-ids.store.test.ts": 2,
   "apps/desktop/src/lib/workspace/src/spaces-listing.store.test.ts": 1,
   "apps/desktop/src/lib/workspace/src/tree-order.store.test.ts": 2,

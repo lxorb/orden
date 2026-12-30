@@ -1,16 +1,12 @@
 import { account, api, type By, turnedDown } from '../../accounts/src/api'
 import {
   amend,
-  asRecord,
   forget,
   isRecord,
   isString,
-  keepTogether,
   type KeyFor,
-  log,
   recordOf,
   stored,
-  type StoredKey,
   storedKeys,
   storedText,
   stringList,
@@ -50,24 +46,6 @@ export function paid<K extends Kind>(who: string, kind: K, id: string, value: Ow
   const row = rowOf(who, kind, id)
   if (storedText(row) === JSON.stringify(value)) forget(row)
 }
-const FORMER: readonly (readonly [StoredKey, Kind])[] = [
-  ['orden:chat-ends', 'chat'],
-  ['orden:space-ends', 'end'],
-  ['orden:space-icons-owed', 'icon'],
-  ['orden:space-names-owed', 'name'],
-  ['orden:space-order-owed', 'order'],
-]
-function carried(key: StoredKey, kind: Kind): void {
-  const rows = Object.entries(asRecord(stored(key))).flatMap(([who, left]) =>
-    Object.entries(asRecord(left)).map(([id, value]) => [rowOf(who, kind, id), JSON.stringify(value)] as const),
-  )
-  try {
-    keepTogether(new Map<StoredKey, string | null>([...rows, [key, null]]))
-  } catch (error) {
-    log('warn', `owed: ${key} is carried at the next start: ${String(error)}`)
-  }
-}
-for (const [key, kind] of FORMER) if (storedText(key) !== null) carried(key, kind)
 export async function settled(asking: Promise<unknown>): Promise<boolean> {
   return await asking.then(() => true, turnedDown)
 }

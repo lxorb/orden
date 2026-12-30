@@ -75,7 +75,6 @@ const EXISTS = {
   'crates/notes/src/trash.rs': 2,
   'crates/notes/src/tree.rs': 1,
   'crates/pty/src/terminal/shells.rs': 8,
-  'crates/secrets/src/retired_chats.rs': 2,
   'crates/system/src/app_place.rs': 1,
   'crates/system/src/device.rs': 3,
   'crates/system/src/package_manager.rs': 1,

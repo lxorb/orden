@@ -46,7 +46,6 @@ const remote = (role: Remote['role'], said: Partial<Remote> = {}): Remote =>
     icons: { 'ETHCC.md': 'sparkles' },
     graph: null,
     excluded: [],
-    sort: 'manual',
     arranged: {
       '': ['ETHCC.md', 'Important Links', 'advertisement ideas.md', 'Expenses.md', 'Google Docs', 'Sponsors.md'],
     },
@@ -56,7 +55,6 @@ const remote = (role: Remote['role'], said: Partial<Remote> = {}): Remote =>
 const OTHER: Partial<Remote> = {
   bookmarks: [{ kind: 'note', path: 'Sponsors.md', text: '' }],
   icons: { 'Expenses.md': 'bag' },
-  sort: 'name',
   arranged: { '': ['Sponsors.md', 'Expenses.md'] },
   archived: { 'Expenses.md': 1_600_000_000_000 },
 }
@@ -85,7 +83,6 @@ async function client(
     archived: [...workspace.archive.keysOf(ROOT)],
     icons: workspace.folderIcons.of(ROOT),
     pinned: workspace.bookmarks.of(ROOT).map((one) => one.path),
-    sort: workspace.sorting.formerOf(ROOT),
   }
 }
 async function asking() {
@@ -136,7 +133,7 @@ test('what a space keeps is asked for only when the list says it changed, or a c
   listed('owner', 1)
   expect(await asked(null)).toBe(false)
   listed('owner', 2)
-  const other: Partial<Remote> = { ...SENT, sort: 'manual', updatedAt: 3 }
+  const other: Partial<Remote> = { ...SENT, updatedAt: 3 }
   expect(await asked(remote('owner', other))).toBe(true)
   expect(workspace.folderIcons.of(ROOT)).toEqual({ 'Expenses.md': 'bag' })
   listed('owner', 3)

@@ -3,10 +3,10 @@
 pub mod chatgpt;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod former_keyring;
+#[cfg(desktop)]
+pub mod leftovers;
 pub mod owner;
 pub mod pass_stretch;
-#[cfg(desktop)]
-pub mod retired_chats;
 pub mod secrets;
 #[cfg(desktop)]
 pub mod signing_in;

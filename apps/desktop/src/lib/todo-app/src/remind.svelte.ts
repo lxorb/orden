@@ -1,14 +1,12 @@
 import { account, AccountOwed, type AccountSettings, api, heardSettings } from '../../accounts/src/api'
-import { keep, storedText, whenBack } from '../../platform/src/api'
+import { whenBack } from '../../platform/src/api'
 import { REMIND_BEFORE } from './phone'
 
 const OWED_KEY = 'orden:todo-remind-owed'
-const OLD_KEY = 'orden:todo-reminders'
 const OFF = -1
 function beforeOf(value: unknown): number | undefined {
   return typeof value === 'number' && REMIND_BEFORE.includes(value) ? value : undefined
 }
-const oldOff = (): boolean => storedText(OLD_KEY) === 'off'
 export class Reminders {
   before = $state(0)
   private readonly owed = new AccountOwed(
@@ -27,7 +25,6 @@ export class Reminders {
     const read = beforeOf(minutes)
     if (read === undefined) return
     this.before = read
-    this.forgetOld()
     this.owed.send({ remindBefore: read })
   }
   async hear(): Promise<void> {
@@ -36,15 +33,10 @@ export class Reminders {
     const { sends } = this.owed
     await this.owed.settle(me)
     const answer = await api.settings(me).catch(() => null)
-    if (!answer || !this.owed.take(answer.settings, sends)) return
-    if (beforeOf(answer.settings.remindBefore) === undefined && oldOff()) this.set(OFF)
-    else this.forgetOld()
+    if (answer) this.owed.take(answer.settings, sends)
   }
   private took(settings: AccountSettings): void {
-    this.before = beforeOf(settings.remindBefore) ?? (oldOff() ? OFF : 0)
-  }
-  private forgetOld(): void {
-    if (oldOff()) keep(OLD_KEY, 'on')
+    this.before = beforeOf(settings.remindBefore) ?? 0
   }
 }
 export function followReminders(reminders: Reminders): () => void {
