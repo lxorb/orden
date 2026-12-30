@@ -5,7 +5,7 @@ import { links } from '../../link-index/src/api'
 import { every, RECONCILE_INTERVAL, inTurn, isNative, log, samePath, sentQuiet, waited } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { padDisk } from './disk'
-import { inSide, isScratchpad, padRoot, padTab } from './is.svelte'
+import { inSide, handedOver, handing, isScratchpad, padRoot, padTab } from './is.svelte'
 import { takeFromDeleted, takeLeftBehind } from './left-behind'
 import { scratchpad } from './pad'
 import { accountPad } from './server'
@@ -15,28 +15,32 @@ const AFTER_WRITING = 1_500
 const BETWEEN_TRADES = 1_000
 const WHILE_SHOWN = 30_000
 const PATIENCE = 60_000
+let hurry = (): void => undefined
+const rests = () =>
+  padRoot() === null
+    ? Promise.race([waited(BETWEEN_TRADES), new Promise<void>((done) => (hurry = done))])
+    : Promise.resolve()
 const sync = new PadSync(
   scratchpad,
   padDisk(),
   (name, run) => inTurn(() => name, run, PATIENCE),
   (owner) => account.isGone(owner),
-  () => waited(BETWEEN_TRADES),
+  rests,
 )
-let going: Promise<unknown> | null = null
 let again = false
 function exchange(): void {
   const owner = account.user?.id ?? null
   const { me } = account
   if (!owner || !me) return
-  if (going) {
+  if (handing.over) {
     again = true
     return
   }
   const server = accountPad(me)
-  going = (padRoot() === null ? sync.exchange(owner, server) : sync.joins(owner, server))
+  handing.over = (padRoot() === null ? sync.exchange(owner, server) : sync.joins(owner, server))
     .catch((error: unknown) => log('info', `scratchpad: not traded with the account: ${String(error)}`))
     .finally(() => {
-      going = null
+      handing.over = null
       if (!again) return
       again = false
       exchange()
@@ -50,6 +54,7 @@ hub.on('pad', exchange)
 hub.opened(exchange)
 async function belongs(): Promise<void> {
   if (padRoot() !== null) {
+    hurry()
     exchange()
     return
   }
@@ -57,6 +62,7 @@ async function belongs(): Promise<void> {
   await takeFromDeleted()
 }
 async function followedBy(tabs: typeof workspace.tabs): Promise<void> {
+  await handedOver()
   const path = await scratchpad.where()
   for (const tab of tabs) if (!samePath(tab.path, path)) await workspace.turnTab(tab.id, path)
 }

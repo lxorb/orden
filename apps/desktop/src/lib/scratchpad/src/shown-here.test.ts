@@ -6,8 +6,8 @@ const kept = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(kept))
 vi.mock('../../platform/src/tauri', () => machine())
 const { spaceSets, workspace } = await import('../../workspace/src/api')
-const { padPlaces, padTab, shown } = await import('./is.svelte')
-await padPlaces()
+const { pad: thePad, padTab, shown } = await import('./api')
+await (await thePad()).loose()
 test.each([false, true])(
   'the scratchpad asked for in one space shows there while another space holds it as a tab, archived: %s (#2256)',
   async (archived) => {
