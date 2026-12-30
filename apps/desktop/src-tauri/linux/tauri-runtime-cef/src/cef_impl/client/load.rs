@@ -53,6 +53,9 @@ wrap_load_handler! {
         crate::js_dialog::drop_where(|_, one| one == window);
         crate::permission_ask::drop_for_window(window);
       }
+      if let Some(page) = browser.as_ref().filter(|_| frame.is_main() != 0) {
+        crate::js_dialog::drop_sign_ins(page.identifier());
+      }
       let url = cef::CefString::from(&frame.url()).to_string();
       if let Ok(url) = url::Url::parse(&url) {
         let is_main = frame.is_main() != 0;

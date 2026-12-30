@@ -17,6 +17,7 @@ pub struct JsDialog {
   pub default: Option<String>,
   pub origin: Option<String>,
   pub reload: bool,
+  pub popup: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -76,12 +77,21 @@ pub fn answer_js_dialog(id: u64, ok: bool, text: Option<&str>, user: Option<&str
   {
     REFUSED.with_borrow_mut(|all| all.push((waiting.browser, from.clone())));
   }
+  let popup = browser_host_get_browser_by_identifier(waiting.browser).filter(|one| one.is_popup() != 0);
   waiting.answer(ok, text, user);
+  let view = popup.and_then(|mut one| browser_view_get_for_browser(Some(&mut one)));
+  if let Some(window) = view.and_then(|one| one.window()) {
+    window.activate();
+  }
   true
 }
 
 pub(crate) fn page_goes_on(browser: i32) {
   REFUSED.with_borrow_mut(|all| all.retain(|(one, _)| *one != browser));
+  drop_sign_ins(browser);
+}
+
+pub(crate) fn drop_sign_ins(browser: i32) {
   drop_if(|one| one.browser == browser && matches!(one.answering, Answering::SignIn { .. }));
 }
 
@@ -120,6 +130,7 @@ pub(crate) fn asked(
     default: (kind == "prompt").then(|| text(default).unwrap_or_default()),
     origin: text(origin),
     reload,
+    popup: false,
   };
   told(handler, window, browser, dialog, Answering::Script(callback.clone()))
 }
@@ -178,6 +189,7 @@ wrap_task! {
         default: None,
         origin: self.from.origin.clone(),
         reload: false,
+        popup: self.browser.is_popup() != 0,
       };
       let answering = Answering::SignIn { from: self.from.clone(), requests: vec![self.request.clone()] };
       told(&self.handler, self.window, &self.browser, dialog, answering);
@@ -221,11 +233,12 @@ mod tests {
       default: Some(String::new()),
       origin: Some("https://a.example".into()),
       reload: false,
+      popup: false,
     });
     assert_eq!(
       serde_json::to_value(&asked).unwrap(),
       serde_json::json!({ "asked": { "id": 3, "kind": "prompt", "message": "Name?", "default": "",
-        "origin": "https://a.example", "reload": false } })
+        "origin": "https://a.example", "reload": false, "popup": false } })
     );
     assert_eq!(serde_json::to_value(JsDialogEvent::Gone(3)).unwrap(), serde_json::json!({ "gone": 3 }));
     assert!(!answer_js_dialog(u64::MAX, true, None, None));

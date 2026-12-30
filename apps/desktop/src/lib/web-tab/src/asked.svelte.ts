@@ -21,6 +21,11 @@ function onScreen(tab: string, at: Rect, zoom: number): Rect | null {
   if (!pane) return null
   return { x: pane.x + at.x * zoom, y: pane.y + at.y * zoom, width: at.width * zoom, height: at.height * zoom }
 }
+async function toFront(tab: string): Promise<void> {
+  const { workspace } = await import('../../workspace/src/api')
+  workspace.activate(tab)
+  await invoke('show_window').catch(() => undefined)
+}
 export interface OwnRows {
   open: (url: string) => void
   mark: (name: string | null, kind: MenuItemAsked['kind']) => IconNode
@@ -124,6 +129,7 @@ class Asked {
   }
   heardDialog(asked: DialogAsked) {
     this.dialogs = [...this.dialogs.filter((one) => !(one.tab === asked.tab && one.id === asked.id)), asked]
+    if (asked.popup) void toFront(asked.tab)
   }
   answerDialog(asked: DialogAsked, ok: boolean, typed: string | null = null, user: string | null = null) {
     this.dialogGone(asked.tab, asked.id)

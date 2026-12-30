@@ -181,6 +181,7 @@ wrap_with_args! {
       let new_window_handler = self.handlers.new_window_handler.clone();
       let download_handler = self.handlers.download_handler.clone();
       let permission_request_handler = self.handlers.permission_request_handler.clone();
+      let js_dialog_handler = self.handlers.js_dialog_handler.clone();
       let family = self.popup_family.clone();
       let create_popup: Arc<life_span::PopupClientFactory> = Arc::new(move |opener, state| {
         let events = state.clone();
@@ -239,7 +240,7 @@ wrap_with_args! {
             fullscreen_handler: None,
             zoom_command_handler: None,
             context_menu_handler: None,
-            js_dialog_handler: None,
+            js_dialog_handler: js_dialog_handler.clone(),
             permission_ask_handler: None,
             ipc_handler: None,
             on_page_load_handler: None,
@@ -302,6 +303,7 @@ wrap_with_args! {
         .handlers
         .js_dialog_handler
         .clone()
+        .filter(|_| self.opener.is_none())
         .map(|handler| TauriCefJsDialogHandler::new(self.window_id, handler))
     }
 
