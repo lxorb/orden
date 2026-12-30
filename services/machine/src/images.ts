@@ -63,7 +63,7 @@ export class Images {
     private readonly user: User | null,
     options: Options = {},
   ) {
-    this.now = options.now ?? Date.now
+    this.now = options.now ?? (() => performance.now())
     this.run = options.run ?? runChild
     this.has = options.has ?? existsSync
   }
@@ -115,7 +115,7 @@ export class Images {
     return path
   }
   private clear(folder: string): void {
-    const before = this.now() - KEPT
+    const before = Date.now() - KEPT
     let names: string[]
     try {
       names = readdirSync(folder)

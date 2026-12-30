@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settleUp, stillWriting, written } from '../../parting/src/api'
-import { afterQuiet, atMoment, found, onceAFrame, retrying, sinceNow, waited, whenQuiet } from './api'
+import { afterQuiet, atMoment, found, onceAFrame, oncePassed, retrying, sinceNow, waited, whenQuiet } from './api'
 import { elapse } from '../../../../test/effects/settle'
 import { signedIn } from '../../../../test/signed-in'
 import { fakeSockets, newest } from '../../../../test/web-sockets'
@@ -73,6 +73,19 @@ describe('a call for a moment on the clock', () => {
     await elapse(120_000)
     expect(run).toHaveBeenCalledTimes(1)
     vi.unstubAllGlobals()
+  })
+  test('of a length counts a sleep and is no longer for a clock set back meanwhile', async () => {
+    const run = vi.fn()
+    oncePassed(90_000, run)
+    vi.setSystemTime(Date.now() - 86_400_000)
+    await elapse(89_999)
+    expect(run).not.toHaveBeenCalled()
+    await elapse(1)
+    expect(run).toHaveBeenCalledTimes(1)
+    oncePassed(3_600_000, run)
+    vi.setSystemTime(Date.now() + 7_200_000)
+    await elapse(60_000)
+    expect(run).toHaveBeenCalledTimes(2)
   })
   test('does not come once it is taken back', async () => {
     const run = vi.fn()

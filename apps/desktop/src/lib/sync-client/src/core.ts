@@ -83,6 +83,10 @@ export interface Stamp {
   readonly size: number
   readonly mark?: string | null
 }
+export function waits({ world }: Pick<Core, 'world'>, { at, wait }: { at: number; wait: number }): boolean {
+  const passed = world.now() - at
+  return passed >= 0 && passed < wait
+}
 export interface Refusal {
   why: 'full' | 'refused' | 'unanswered'
   at: number
