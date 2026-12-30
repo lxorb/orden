@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import Meter from './Meter.svelte'
 
   const { label, share, said, top }: { label: string; share: number; said: string; top: Snippet } = $props()
 </script>
@@ -11,16 +12,7 @@
   </header>
   <div class="middle">
     <p>{label}</p>
-    <div
-      class="orden-meter"
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(share * 100)}
-    >
-      <div class="orden-meter-fill" style:width="{share * 100}%"></div>
-    </div>
+    <Meter {label} {share} />
     <p class="orden-quiet">{said || '\u00a0'}</p>
   </div>
 </div>

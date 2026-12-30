@@ -20,6 +20,7 @@ import {
   wheelPixels,
   writtenIcon,
 } from '../src/api'
+import { Meter } from '../src/late'
 
 describe('words for the reader', () => {
   test('an error speaks for itself unless it is a TypeError or has nothing to say', () => {
@@ -108,6 +109,11 @@ describe('the count badge (#2273)', () => {
     expect(shown({ count: 3, corner: true })).toMatch(/class="[^"]*\bcorner\b/)
     expect(shown({ count: 3 })).not.toContain('corner')
   })
+})
+test('a meter says its share in whole percent, and is full past its limit', () => {
+  const shown = (share: number) => render(Meter, { props: { label: 'Storage', share } }).body
+  expect(shown(0.256)).toMatch(/role="progressbar" aria-label="Storage".*aria-valuenow="26".*width: 25\.6%/s)
+  expect(shown(1.4)).toMatch(/aria-valuenow="100".*width: 100%/s)
 })
 describe('a wheel', () => {
   test('that counts lines or pages is read in pixels', () => {

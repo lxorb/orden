@@ -17,6 +17,7 @@
     Unloaded,
     held,
   } from '../../ui-kit/src/api'
+  import { Meter } from '../../ui-kit/src/late'
   import { type Snippet, tick } from 'svelte'
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
@@ -703,17 +704,7 @@
       <h3>Storage</h3>
       <div class="orden-box">
         <div class="stack">
-          <div
-            class="orden-meter"
-            class:is-full={usage.nearlyFull}
-            role="progressbar"
-            aria-label="Storage"
-            aria-valuemin={0}
-            aria-valuemax={usage.limit}
-            aria-valuenow={usage.used}
-          >
-            <div class="orden-meter-fill" style:width="{Math.min(100, usage.fraction * 100)}%"></div>
-          </div>
+          <Meter label="Storage" share={usage.fraction} full={usage.nearlyFull} />
           <p class="hint">
             {readableSize(usage.used)} of {readableSize(usage.limit)} used.
           </p>
