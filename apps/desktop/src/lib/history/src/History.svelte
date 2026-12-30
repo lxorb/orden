@@ -85,7 +85,6 @@
     }
     return out
   })
-  const restorable = $derived(!!shown?.text && pageLock.editable(workspace.active?.note))
   async function restore(text = shown?.text, tab = workspace.active) {
     if (!text || !tab?.path || !pageLock.editable(tab.note)) return
     if (await recovery.putBack(text, tab, () => void restore(text, tab))) onclose()
@@ -122,10 +121,17 @@
     transition:fade={{ duration: LAYER.fade }}
   >
     <header>
-      <h2>Version history</h2>
+      <h2 class="orden-one-line">Version history</h2>
       <span class="name orden-one-line">{workspace.active?.shown ?? ''}</span>
-      {#if restorable}
-        <button class="orden-button" onclick={() => void restore()}>Restore this version</button>
+      {#if pageLock.editable(workspace.active?.note)}
+        <button
+          class="orden-button restore"
+          aria-label="Restore this version"
+          disabled={!shown?.text}
+          onclick={() => void restore()}
+        >
+          Restore<span class="which">&nbsp;this version</span>
+        </button>
       {/if}
       <button class="orden-glyph shut" aria-label="Close" title="Close" onclick={onclose}>
         <Cross />
@@ -202,12 +208,15 @@
     font-size: var(--text-base);
     font-weight: var(--weight-strong);
     color: var(--text-strong);
-    white-space: nowrap;
   }
   .name {
     flex: 1;
     color: var(--muted);
     font-size: var(--text-sm);
+  }
+  .restore {
+    flex: none;
+    gap: 0;
   }
   .shut :global(.orden-cross) {
     width: var(--icon-sm);
@@ -288,6 +297,16 @@
     inset: 0;
     border-radius: 0;
     padding-bottom: var(--touch-bottom);
+  }
+  :global([data-narrow]) header {
+    gap: var(--space-2);
+    padding-inline-start: var(--space-4);
+  }
+  :global([data-narrow]) :is(.name, .which) {
+    display: none;
+  }
+  :global([data-narrow]) h2 {
+    flex: 1;
   }
   :global([data-touch]) .split {
     flex-direction: column;
