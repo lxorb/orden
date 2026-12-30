@@ -2,10 +2,6 @@ import { expect, test, vi } from 'vitest'
 import { keyHint, keyPressed, portProvided, providePort } from '@orden/contracts'
 
 const opened: string[] = []
-vi.mock('../src/lib/platform/src/api', () => ({
-  openOwn: (url: string) =>
-    url.includes('Trip') ? Promise.resolve(void opened.push(url)) : Promise.reject(new Error('no app takes it')),
-}))
 await import('../src/lib/no-workspace-ports')
 const { todosOn, timeOn } = await import('../src/lib/gates/src/api')
 const { openNote } = await import('../src/lib/tasks-views/src/notes')
@@ -18,7 +14,13 @@ test('Orden Todo is the todos of the account: no time tracker, no keys', () => {
 test('a note linked from a todo there opens in Orden Notes, by a link only Orden takes, or says that it does not', async () => {
   const said: string[] = []
   providePort('shell.notice', { say: (words) => void said.push(words) })
-  await openNote('Trip plans#Packing')
+  vi.stubGlobal('window', {
+    open: (url: string) => {
+      if (!url.includes('Trip')) throw new Error('no app takes it')
+      opened.push(url)
+    },
+  })
+  await openNote('Trip plans#Packing|what to pack')
   expect([opened, said]).toEqual([['orden://open?path=Trip%20plans'], []])
   await openNote('Gone')
   expect(said).toEqual(['Could not open Orden.'])

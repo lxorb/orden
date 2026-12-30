@@ -56,7 +56,7 @@ export {
 } from './focus'
 export { type Dropped, landingOver, landsAt, type Place, placeAt } from './landing'
 export { hasStatusBar } from './regions'
-export { followHref, followNote, followNoteFrom, MIDDLE, openHref, openOutside, opensLink, webHref } from './open-link'
+export { followHref, followNote, followNoteFrom, MIDDLE, openHref, opensLink, webHref } from './open-link'
 export { alone, swipeOpens } from './alone.svelte'
 export { filesUnder } from './space-files.svelte'
 export { claimsGesture, drawer, isFinger, rightDrawer } from './drawer.svelte'

@@ -43,9 +43,15 @@ test('an address that is not one of the own schemes, letter for letter, is refus
   ]
   expect(others.filter(isOwnLink)).toEqual([])
 })
-test('own links go out only through openOwn, which no link written in a note reaches', () => {
+test('own links go out only through openInOrden, which no link written in a note chooses', () => {
   expect(readFileSync(join(SOURCE, 'lib/platform/src/tauri.ts'), 'utf8')).toContain('if (!isOwnLink(url)) throw')
-  expect(using('openOwn(')).toEqual(['lib/tasks-views/src/notes.ts'])
+  expect(using('openOwn(')).toEqual([])
+  expect(using('openInOrden(').sort()).toEqual(['lib/chats-client/src/view/host.ts', 'lib/tasks-views/src/notes.ts'])
+})
+test('a phone app opens a link only by the ways that say so when it does not open', () => {
+  const phones = /^(?:chat|todo|track)\.ts$|^lib\/(?:(?:chat|todo|track|phone)-app|chats-client|tasks-views|time)\//
+  const silent = ['openExternal', 'openOwn', 'plugin-opener', 'window.open('].flatMap(using)
+  expect(silent.filter((name) => phones.test(name))).toEqual([])
 })
 test('each app hears and reads its own scheme alone', () => {
   const apps = ORDEN_APPS.filter((app) => SCHEMES[app] !== 'orden')

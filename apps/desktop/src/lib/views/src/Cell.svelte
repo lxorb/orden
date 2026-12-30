@@ -16,7 +16,7 @@
     typedAs,
   } from './columns'
   import { formatted } from './format'
-  import { openOutside } from '../../workspace/src/api'
+  import { openOutside } from '../../platform/src/api'
   import { layerHolds } from '../../ui-kit/src/api'
   import type { Kit } from './kit'
   import { writeDuration } from '@orden/markdown/task-line'

@@ -2,6 +2,7 @@ import type { Message } from '@orden/chats'
 import type { Into, OpenHow } from '@orden/contracts'
 import type { KeyOverrides, LinkPress, LinkWrite, ModeSettings, NoteOpener, PlacedIndex } from '@orden/editor'
 import type { Component } from 'svelte'
+import { openInOrden, openOutside } from '../../../platform/src/api'
 import type { Grip } from '../../../ui-kit/src/api'
 import type { ChatEntry } from '../shapes'
 import type { ChatPage } from './chat.svelte'
@@ -88,19 +89,19 @@ const NOWHERE: ChatsView = {
   remove: () => Promise.resolve(),
   rename: () => Promise.resolve(),
   carried: () => ({ notes: [], address: null }),
-  followHref: () => undefined,
-  openRelative: () => undefined,
+  followHref: (href) => void openOutside(href),
+  openRelative: (relative) => void openInOrden(relative),
   rootHolding: () => null,
   linkTarget: () => null,
   linksVersion: () => 0,
   locksSeen: () => '',
   noteIndex: () => undefined,
-  followNote: () => undefined,
+  followNote: (_from, { target }) => void openInOrden(target),
   writeLink: () => undefined,
   editorModes: () => null,
   noteLocked: () => false,
   noteText: () => Promise.resolve(null),
-  openNote: () => undefined,
+  openNote: (path) => void openInOrden(path),
   membersWidth: () => FIXED,
   pressed: () => false,
   editorKeys: () => undefined,

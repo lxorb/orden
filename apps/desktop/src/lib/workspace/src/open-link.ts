@@ -1,8 +1,8 @@
 import { type Into, portOf, settingsWindow } from '@orden/contracts'
 import type { LinkPress, NoteJump, NoteOpener } from '@orden/editor'
 import { howFor, linkAsk, type TabAsk, tabAsk } from './new-tab'
-import { asks, notice, viewport } from '../../ui-kit/src/api'
-import { log, openableAddress, openExternal } from '../../platform/src/api'
+import { asks, viewport } from '../../ui-kit/src/api'
+import { openableAddress, openOutside } from '../../platform/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
 import { workspace } from './workspace.svelte'
 
@@ -26,13 +26,6 @@ export function placeFor(href: string, ask: TabAsk, pages = holdsPages()): LinkP
 }
 export function settingsPane(href: string): 'import' | null {
   return /^orden:\/\/settings\/import\/?$/i.test(href.trim()) ? 'import' : null
-}
-export async function openOutside(href: string): Promise<void> {
-  const opened = await openExternal(href).catch((error: unknown) => {
-    log('warn', `link: ${String(error)}`)
-    return false
-  })
-  if (!opened) notice.say('This link can’t be opened')
 }
 export function followHref(href: string, press: LinkPress): void {
   asks()

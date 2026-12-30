@@ -1,7 +1,6 @@
-import { quietly } from '../../platform/src/api'
+import { openOutside, quietly } from '../../platform/src/api'
 import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { type Base, pressed, readButtons, type Row } from '@orden/bases'
-import { openOutside } from '../../workspace/src/api'
 import { writeRow } from './act'
 import { clockHere } from './days'
 

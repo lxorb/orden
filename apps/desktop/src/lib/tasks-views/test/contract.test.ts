@@ -1,7 +1,7 @@
 import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { todoOf as todo } from '../../tasks-model/test/fakes'
-import { noteLink, openNote } from '../src/notes'
+import { openNote } from '../src/notes'
 import { Shown, type ShownWorld } from '../src/shown.svelte'
 
 const desk = vi.hoisted(() => ({
@@ -47,10 +47,6 @@ function world(list: ReturnType<typeof todo>[], active: string | null = 'home') 
   return { world: made, read: () => kept, board: () => board }
 }
 describe('tasks-views contract', () => {
-  test('a note chip in an app without notes is a link into Orden Notes by the note’s name', () => {
-    expect(noteLink('Trip plans#Packing|what to pack')).toBe('orden://open?path=Trip%20plans')
-    expect(noteLink('A&B')).toBe('orden://open?path=A%26B')
-  })
   test('a note chip opens only a note that is there and tells of one that is not, first in the space in sight, then in the other spaces, and after a rename the renamed one', async () => {
     const opened = (path: string, target: string, root: string) => [
       { path, target, heading: null, block: null, page: null },
