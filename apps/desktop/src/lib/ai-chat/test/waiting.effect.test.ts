@@ -34,10 +34,11 @@ vi.mock('../../protect/src/api', () => ({
 vi.mock('../../platform/src/api', () => ({
   isNative: true,
   isDesktop: true,
-  invoke: async (command: string, { id, body }: { id: string; body: string }) => {
+  invoke: async (command: string, { space, id, body }: { space: string; id: string; body: string }) => {
     if (command === 'ai_agent_context') await engine.context()
     if (command === 'ai_thread_write') shelf.set(id, body)
     if (command === 'ai_thread_delete') shelf.delete(id)
+    if (space === 'former') return []
     if (command === 'ai_threads_list') return [...shelf.values()].map((one) => JSON.parse(one) as object)
     return command === 'ai_thread_read' ? (shelf.get(id) ?? null) : null
   },
