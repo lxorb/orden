@@ -21,6 +21,22 @@ export {
   type TodoTimes,
   todoTimes,
 } from './todo-times'
+export {
+  allOpen,
+  byDeadline,
+  byPriority,
+  doneCopy,
+  doneLast,
+  isPriority,
+  newTodo,
+  newTodoId,
+  PRIORITIES,
+  type Priority,
+  subtaskTexts,
+  textsIn,
+  type Todo,
+  todoOf,
+} from './todo'
 export { parseRule, ruleText } from './recurrence'
 export { countedRule, writtenRule } from './when-done'
 export {

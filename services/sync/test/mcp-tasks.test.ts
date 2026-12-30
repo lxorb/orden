@@ -194,11 +194,15 @@ describe('the todos, with Orden closed', () => {
         .prepare("update inbox_items set fields = json_set(fields, '$.subtasks', json_array(?)) where id = ?")
         .run(step, id)
       const moved = await onTheDay(() => json(key, 'update_task', { id, done: true, priority: 2 }))
-      expect(moved).toMatchObject({ id, done: false, deadline: '2026-12-01', repeat: added.repeat, priority: 2 })
+      const subtasks = [{ id: 's1', title: 'Log in', done: false }]
+      const now = { id, done: false, deadline: '2026-12-01', repeat: added.repeat, priority: 2, subtasks }
+      expect(moved).toMatchObject(now)
       expect(fields(id).subtasks).toEqual([JSON.stringify({ id: 's1', title: 'Log in', done: false })])
       const all = await json(key, 'list_tasks', { done: true })
       expect(all.total).toBe(2)
-      const copy = all.todos.find((one) => one.id !== id)
+      const [first, copy] = all.todos
+      expect(first?.id).toBe(id)
+      expect(fields(copy?.id ?? '').created).toBe(fields(copy?.id ?? '').doneAt)
       expect(copy).toMatchObject({
         title: 'Pay rent',
         done: true,
@@ -734,7 +738,7 @@ describe('words a person wrote in a todo', () => {
     expect(await tool(key, 'update_task', { id, priority: 2 })).toBe(
       `Other changes to todo ${String(id)} kept arriving first, so this one was not kept: try again.`,
     )
-    const stamps = { repeat: inboxStamp(Date.UTC(2026, 10, 19), 0, 'phone') }
+    const stamps = { repeat: inboxStamp(Date.now() + 1, 0, 'phone') }
     const changes = [{ id, fields: { repeat: 'every week' }, stamps }]
     expect((await call(env, '/v2/inbox', { token, body: { changes } })).status).toBe(503)
     racing.mockRestore()

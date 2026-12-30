@@ -1,20 +1,29 @@
 import {
+  allOpen,
+  byDeadline,
   type Context,
+  doneCopy,
+  doneLast,
+  isPriority,
   labelsChanged,
+  newTodo,
+  newTodoId,
   occurrenceOf,
   otherOccurrence,
   overLimit,
   TICK_NOT_AGAIN,
-  dueMoment,
   isClock,
   isDay,
   parseRule,
   type Row,
   ruleText,
+  subtaskTexts,
+  textsIn,
   tickedOver,
   timesWith,
   timeWithoutDay,
-  todoTimes,
+  type Todo,
+  todoOf,
   type TodoTimes,
 } from '@orden/bases'
 import { linkContext } from '@orden/bases/links'
@@ -164,39 +173,6 @@ async function writableSpace(env: Env, token: TokenRow, args: Args, seen: Space[
   return space
 }
 type Fields = Record<string, unknown>
-interface Todo {
-  id: string
-  title: string
-  description: string
-  labels: string[]
-  start: string | null
-  startTime: string | null
-  deadline: string | null
-  deadlineTime: string | null
-  repeat: string | null
-  priority: number
-  done: boolean
-  subtasks: unknown[]
-  order: number
-}
-const texts = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
-function todoOf(id: string, fields: Fields): Todo | null {
-  if (fields.kind !== 'todo' || fields.gone === true || typeof fields.title !== 'string') return null
-  const priority = fields.priority
-  return {
-    id,
-    title: fields.title,
-    description: typeof fields.description === 'string' ? fields.description : '',
-    labels: texts(fields.labels),
-    ...todoTimes(fields),
-    repeat: typeof fields.repeat === 'string' && fields.repeat !== '' ? fields.repeat : null,
-    priority: typeof priority === 'number' && [0, 1, 2, 3].includes(priority) ? priority : 0,
-    done: fields.done === true,
-    subtasks: Array.isArray(fields.subtasks) ? fields.subtasks : [],
-    order: typeof fields.order === 'number' ? fields.order : 0,
-  }
-}
 async function heldTodos(env: Env, userId: string): Promise<Map<string, Fields>> {
   const { results } = await env.DB.prepare('select id, fields from inbox_items where user_id = ? order by seq')
     .bind(userId)
@@ -208,6 +184,8 @@ async function heldTodos(env: Env, userId: string): Promise<Map<string, Fields>>
   }
   return out
 }
+const todosIn = (held: ReadonlyMap<string, Fields>): Todo[] =>
+  [...held].flatMap(([id, fields]) => todoOf(id, fields) ?? [])
 function clearedOr(args: Args, name: string, is: (value: unknown) => value is string, what: string) {
   const value = args[name]
   if (value === undefined) return undefined
@@ -223,10 +201,10 @@ function patchOf(args: Args, was?: Todo): Fields {
   if (title !== undefined) patch.title = title
   else if (args.title !== undefined && args.title !== null) throw new Said('A todo needs a title.')
   if (typeof args.description === 'string') patch.description = args.description
-  const add = Array.isArray(args.addLabels) ? texts(args.addLabels) : undefined
-  const remove = Array.isArray(args.removeLabels) ? texts(args.removeLabels) : undefined
+  const add = Array.isArray(args.addLabels) ? textsIn(args.addLabels) : undefined
+  const remove = Array.isArray(args.removeLabels) ? textsIn(args.removeLabels) : undefined
   if (Array.isArray(args.labels) || add || remove) {
-    const labels = Array.isArray(args.labels) ? texts(args.labels) : undefined
+    const labels = Array.isArray(args.labels) ? textsIn(args.labels) : undefined
     patch.labels = labelsChanged(was?.labels ?? [], {
       ...(labels ? { labels } : {}),
       ...(add ? { add } : {}),
@@ -246,7 +224,7 @@ function patchOf(args: Args, was?: Todo): Fields {
   if (dayless) throw new Said(`${dayless} needs a ${dayless === 'startTime' ? 'start' : 'deadline'}.`)
   Object.assign(patch, was ? timesWith(times, was) : times)
   if (args.priority != null) {
-    if (![0, 1, 2, 3].includes(args.priority as number)) throw new Said('priority is 0, 1, 2 or 3.')
+    if (!isPriority(args.priority)) throw new Said('priority is 0, 1, 2 or 3.')
     patch.priority = args.priority
   }
   if (args.repeat !== undefined) patch.repeat = ruleArg(args.repeat)
@@ -259,16 +237,8 @@ function ruleArg(value: unknown): string | null {
   if (!rule) throw new Said('repeat is a rule like "every 3 days", or "every! 10 days" to count from when it is done.')
   return ruleText(rule)
 }
-const newTodoId = () => `t${crypto.randomUUID().replace(/-/g, '').slice(0, 15)}`
-function undone(subtasks: unknown[]): unknown[] {
-  return subtasks.map((one) => {
-    if (typeof one !== 'string') return one
-    const held = objectIn(one)
-    return held ? JSON.stringify({ ...held, done: false }) : one
-  })
-}
 const NO_TODO = (id: string): string => `There is no todo ${id}.`
-const shown = (todo: Todo | null) => todo && { ...todo, rev: todoRev(todo) }
+const shown = (todo: Todo | null) => todo && { ...todo, doneAt: undefined, created: undefined, rev: todoRev(todo) }
 async function keep(
   env: Env,
   userId: string,
@@ -294,20 +264,10 @@ async function list(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   const limit = typeof args.limit === 'number' ? args.limit : 50
   const label = words(args, 'label')
   const withDone = args.done === true
-  const todos = [...(await heldTodos(env, token.user_id))]
-    .map(([id, fields]) => todoOf(id, fields))
-    .filter((one): one is Todo => one !== null)
+  const todos = todosIn(await heldTodos(env, token.user_id))
     .filter((one) => withDone || !one.done)
     .filter((one) => label === undefined || one.labels.includes(label))
-    .sort((a, b) => {
-      const [first, second] = [dueMoment(a), dueMoment(b)]
-      if (first !== second) {
-        if (first === null) return 1
-        if (second === null) return -1
-        return first < second ? -1 : 1
-      }
-      return b.priority - a.priority || a.order - b.order
-    })
+    .sort(doneLast(byDeadline))
   return { total: todos.length, todos: todos.slice(0, limit).map(shown) }
 }
 function mayWrite(token: TokenRow): void {
@@ -317,23 +277,8 @@ async function add(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   mayWrite(token)
   const patch = patchOf(args)
   if (typeof patch.title !== 'string') throw new Said('A todo needs a title.')
-  const held = await heldTodos(env, token.user_id)
-  const order = [...held].reduce((most, [id, fields]) => Math.max(most, todoOf(id, fields)?.order ?? 0), 0)
   const id = newTodoId()
-  const fields: Fields = {
-    kind: 'todo',
-    description: '',
-    labels: [],
-    start: null,
-    deadline: null,
-    priority: 0,
-    subtasks: [],
-    ...patch,
-    done: false,
-    doneAt: null,
-    order: order + 1,
-    created: Date.now(),
-  }
+  const fields = newTodo(patch, todosIn(await heldTodos(env, token.user_id)), Date.now())
   await keep(env, token.user_id, id, fields, null)
   return shown(todoOf(id, fields))
 }
@@ -367,9 +312,8 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
         await update(env, token, { id, title, description, if_rev })
         return update(env, token, tick)
       }
-      const copied = { ...was, ...patch, done: true, doneAt: Date.now(), repeat: null, gone: false }
-      await keep(env, token.user_id, over.copy, copied, null, 'doneCopy')
-      return change({ ...patch, ...over.next, done: false, subtasks: undone(to.subtasks) })
+      await keep(env, token.user_id, over.copy, doneCopy({ ...was, ...patch }, Date.now()), null, 'doneCopy')
+      return change({ ...patch, ...over.next, done: false, subtasks: subtaskTexts(allOpen(to.subtasks)) })
     }
   }
   if (patch.done === before.done) delete patch.done

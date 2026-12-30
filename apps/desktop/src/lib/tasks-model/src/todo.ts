@@ -2,48 +2,26 @@ import {
   cleanLabel,
   isClock,
   isDay,
+  isPriority,
   labelsChanged,
   occurrenceOf,
   overLimit,
+  type Priority,
+  subtaskTexts,
   TICK_NOT_AGAIN,
+  type Todo,
   TODO_LIMITS,
-  todoTimes,
 } from '@orden/bases'
 import { err, failure, ok, type Result } from '@orden/contracts'
-import { inboxChangeOf, inboxStamp, type InboxFields, type InboxValue, mergedWords } from '@orden/sync-core'
-import { asRecord, parsed } from '../../platform/src/api'
+import { inboxChangeOf, inboxStamp, type InboxFields, mergedWords } from '@orden/sync-core'
 
-export const PRIORITIES = [0, 1, 2, 3] as const
-export type Priority = (typeof PRIORITIES)[number]
 export const PRIORITY_NAMES: Readonly<Record<Priority, string>> = {
   0: 'No priority',
   1: 'Low',
   2: 'Medium',
   3: 'High',
 }
-export { priorityTone } from '@orden/bases'
-interface Subtask {
-  readonly id: string
-  readonly title: string
-  readonly done: boolean
-}
-export interface Todo {
-  readonly id: string
-  readonly title: string
-  readonly description: string
-  readonly labels: readonly string[]
-  readonly start: string | null
-  readonly startTime: string | null
-  readonly deadline: string | null
-  readonly deadlineTime: string | null
-  readonly priority: Priority
-  readonly done: boolean
-  readonly doneAt: number | null
-  readonly subtasks: readonly Subtask[]
-  readonly repeat: string | null
-  readonly order: number
-  readonly created: number
-}
+export { isPriority, PRIORITIES, type Priority, priorityTone, type Todo } from '@orden/bases'
 export type TodoPatch = Partial<Omit<Todo, 'id' | 'created' | 'doneAt'>>
 export type TodoChange = TodoPatch | ((now: Todo) => TodoPatch)
 export const typedOver =
@@ -57,7 +35,6 @@ export const occurrenceField = (todo: Pick<Todo, 'start' | 'deadline' | 'repeat'
 export const occurrenceSeen = (occurrence: string | undefined): string | null | undefined =>
   occurrence === '' ? null : occurrence
 export const LIMITS = TODO_LIMITS
-export const KIND = 'todo'
 const DESCRIPTION_BYTES = 12_000
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(JSON.stringify(text)).length
@@ -85,36 +62,7 @@ export function titledOf(text: string): { title: string; description?: string } 
     description: fittedDescription(text),
   }
 }
-export const isPriority = (value: unknown): value is Priority =>
-  typeof value === 'number' && (PRIORITIES as readonly number[]).includes(value)
 export { cleanLabel, labelsChanged, occurrenceOf, TICK_NOT_AGAIN }
-const text = (value: InboxValue | undefined, fallback = ''): string => (typeof value === 'string' ? value : fallback)
-const texts = (value: InboxValue | undefined): string[] =>
-  Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
-function subtaskOf(value: string): Subtask | null {
-  const { id, title, done } = asRecord(parsed(value))
-  return typeof id === 'string' && typeof title === 'string' ? { id, title, done: done === true } : null
-}
-export function todoOf(id: string, fields: InboxFields): Todo | null {
-  if (fields.kind !== KIND || fields.gone === true || typeof fields.title !== 'string') return null
-  const priority = fields.priority
-  return {
-    id,
-    title: fields.title,
-    description: text(fields.description),
-    labels: texts(fields.labels),
-    ...todoTimes(fields),
-    priority: isPriority(priority) ? priority : 0,
-    done: fields.done === true,
-    doneAt: fields.done === true && typeof fields.doneAt === 'number' ? fields.doneAt : null,
-    subtasks: texts(fields.subtasks)
-      .map(subtaskOf)
-      .filter((one): one is Subtask => one !== null),
-    repeat: typeof fields.repeat === 'string' && fields.repeat.trim() !== '' ? fields.repeat : null,
-    order: typeof fields.order === 'number' ? fields.order : 0,
-    created: typeof fields.created === 'number' ? fields.created : 0,
-  }
-}
 export function fieldsOf(patch: TodoPatch): InboxFields {
   const fields: InboxFields = {}
   if (patch.title !== undefined) fields.title = patch.title
@@ -126,9 +74,7 @@ export function fieldsOf(patch: TodoPatch): InboxFields {
   if (patch.deadlineTime !== undefined) fields.deadlineTime = patch.deadlineTime
   if (patch.priority !== undefined) fields.priority = patch.priority
   if (patch.done !== undefined) fields.done = patch.done
-  if (patch.subtasks !== undefined) {
-    fields.subtasks = patch.subtasks.map((one) => JSON.stringify({ id: one.id, title: one.title, done: one.done }))
-  }
+  if (patch.subtasks !== undefined) fields.subtasks = subtaskTexts(patch.subtasks)
   if (patch.repeat !== undefined) fields.repeat = patch.repeat
   if (patch.order !== undefined) fields.order = patch.order
   return fields
@@ -192,4 +138,3 @@ export function fitsOneChange(id: string, fields: InboxFields): Result<void> {
     ? ok(undefined)
     : refused('this todo is too long to keep; shorten its description or subtasks')
 }
-export const newId = (): string => `t${crypto.randomUUID().replace(/-/g, '').slice(0, 15)}`

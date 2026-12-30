@@ -1,22 +1,10 @@
-import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
+import { allOpen, doneCopy, newTodo, newTodoId, otherOccurrence, timesWith, timeWithoutDay, todoOf } from '@orden/bases'
 import { err, failure, ok, type Result, turned, unlike, unawaited } from '@orden/contracts'
 import type { InboxFields } from '@orden/sync-core'
 import { dayOf, log, oneAtATime, sentQuiet } from '../../platform/src/api'
 import { type Judge, type Kept, NO_TURNS, TodoRecords, type TodoDisk, type TodoServer, type Turns } from './records'
-import { nextOrder } from './query'
 import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
-import {
-  checkedPatch,
-  fieldsOf,
-  fitsOneChange,
-  KIND,
-  newId,
-  occurrenceOf,
-  type Todo,
-  type TodoChange,
-  todoOf,
-  type TodoPatch,
-} from './todo'
+import { checkedPatch, fieldsOf, fitsOneChange, occurrenceOf, type Todo, type TodoChange, type TodoPatch } from './todo'
 
 const SEND_AFTER = 1500
 export interface Opening {
@@ -191,7 +179,7 @@ export class TodoStore {
     const last = !done && !this.todo(id)?.done && this.moved.some((one) => one.copy === on.id)
     return on.id === id || last ? this.change(BY_HAND, id, { done }, seen) : this.change(BY_HAND, on.id, { done })
   }
-  async add(from: TodoList | null, patch: TodoPatch & { title: string }, id = newId()): Promise<Result<Todo>> {
+  async add(from: TodoList | null, patch: TodoPatch & { title: string }, id = newTodoId()): Promise<Result<Todo>> {
     const made = await this.made(patch, id)
     if (made.ok) from?.stay(made.value.id)()
     return made
@@ -201,20 +189,7 @@ export class TodoStore {
     if (!records) return NOT_KEPT
     const read = checked(patch, await tools())
     if (!read.ok) return read
-    const now = this.world.now()
-    const fields = fieldsOf({
-      description: '',
-      labels: [],
-      start: null,
-      deadline: null,
-      priority: 0,
-      done: false,
-      subtasks: [],
-      repeat: null,
-      order: nextOrder(this.todos),
-      ...read.value,
-    })
-    const whole = { ...fields, kind: KIND, created: now, doneAt: null }
+    const whole = newTodo(fieldsOf(read.value), this.todos, this.world.now())
     const fits = fitsOneChange(id, whole)
     return fits.ok ? this.wrote(records, id, whole, onlyNew) : fits
   }
@@ -283,18 +258,9 @@ export class TodoStore {
     { copy, next }: { copy: string; next: TodoPatch },
     judge: Judge | null,
   ): Promise<Result<Todo>> {
-    const now = this.world.now()
-    const subtasks = to.subtasks.map((one) => ({ ...one, done: false }))
-    const fields = fieldsOf({ ...patch, ...next, done: false, subtasks })
-    const done = {
-      ...fieldsOf({ ...to, done: true, repeat: null }),
-      kind: KIND,
-      created: now,
-      doneAt: now,
-      gone: false,
-    }
+    const fields = fieldsOf({ ...patch, ...next, done: false, subtasks: allOpen(to.subtasks) })
     const both = [
-      { id: copy, fields: done, doneCopy: true as const },
+      { id: copy, fields: doneCopy(fieldsOf(to), this.world.now()), doneCopy: true as const },
       { id: was.id, fields },
     ]
     const kept = await this.write(records, both, judge)
