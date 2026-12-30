@@ -723,7 +723,7 @@
               if (event.button === 1) closeTab(tab, 'mouse')
             }}
             onpointerdown={(event) => {
-              onMark = event.target instanceof Element && !!event.target.closest('.face')
+              onMark = event.target instanceof Element && !!event.target.closest('.mark')
               pressed(event, tab)
             }}
             onmousedown={(event) => {
@@ -732,7 +732,7 @@
             use:drags={carries(tab)}
             use:longPress={(event) => showMenu(event, tab)}
           >
-            <span class="face" class:hidden={!parts.mark} class:unloaded={tab.unloaded}
+            <span class="mark" class:hidden={!parts.mark} class:unloaded={tab.unloaded}
               ><TabMark {tab} />{#if icon && lettered.has(tab.id)}<span class="letter" aria-hidden="true"
                   >{initialOf(tab.shown)}</span
                 >{/if}{#if icon || !parts.title}{#if dotted(tab)}<UnsavedDot
@@ -1111,12 +1111,12 @@
   .tab.active .pick {
     color: var(--text-strong);
   }
-  .face {
+  .mark {
     position: relative;
     display: flex;
     flex: none;
   }
-  .face.unloaded {
+  .mark.unloaded {
     opacity: 0.45;
   }
   .letter {

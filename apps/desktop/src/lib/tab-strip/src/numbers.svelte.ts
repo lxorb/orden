@@ -100,7 +100,7 @@ class Numbers {
       const label = labels[at]
       const pick = strip.querySelector(`.pick[data-tab="${CSS.escape(tab.id)}"]`)
       if (!label || !pick) return []
-      const face = pick.querySelector('.face')
+      const face = pick.querySelector('.mark')
       const box = (face?.getClientRects().length ? face : pick).getBoundingClientRect()
       if (box.right < seen.left || box.left > seen.right) return []
       return [{ id: tab.id, label, x: box.right, y: box.bottom }]

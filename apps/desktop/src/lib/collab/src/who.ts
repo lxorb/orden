@@ -16,8 +16,8 @@ export function personFace(): {
   id?: string
   face?: string | undefined
 } {
-  const user = account.user
-  return user ? { id: user.id, face: user.avatar?.s } : {}
+  const id = account.known?.id ?? account.guest?.id
+  return id ? { id, face: account.user?.avatar?.s } : {}
 }
 export function ownAccent(): string {
   const user = account.user
