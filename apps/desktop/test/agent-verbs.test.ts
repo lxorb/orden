@@ -1243,7 +1243,7 @@ describe('what an agent draws or reads besides', () => {
     await vi.waitFor(() => expect(asked.some((one) => one.command === 'pty_write')).toBe(true))
     tellAgents({ kind: 'stopped', closed: false })
     expect(await going).toBe('stopped')
-    expect(asked.filter((one) => one.command === 'pty_kill')).toHaveLength(1)
+    await vi.waitFor(() => expect(asked.filter((one) => one.command === 'pty_kill')).toHaveLength(1))
   })
   test('a helper is refused to a grant narrower than the whole app, as it would reach more than its asker', async () => {
     const scopes = [...EVERY, 'chats.read', 'chats.write', 'browser.network', 'agents']
