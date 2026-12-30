@@ -736,6 +736,7 @@
       class="hole"
       role="presentation"
       data-web-tab={tab.id}
+      elementtiming="picture"
       data-entry={page.live ? '' : undefined}
       class:acted={worn !== null}
       class:resting={worn?.stopped}
