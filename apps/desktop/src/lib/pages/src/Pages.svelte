@@ -260,7 +260,8 @@
   let front = $state(1)
   const firstFound = $derived(found.before(front - 1) % (found.length || 1))
   const here = $derived(looking && found.indexOf(looking) >= 0 ? looking : found.at(firstFound))
-  const first = $derived(looking || !here ? null : JSON.stringify([wanted, here]))
+  const early = $derived(unread && found.before(front - 1) === found.before(pages.length))
+  const first = $derived(looking || !here || early ? null : JSON.stringify([wanted, here]))
   $effect(() => {
     if (first) untrack(() => here && arrive(here))
   })
