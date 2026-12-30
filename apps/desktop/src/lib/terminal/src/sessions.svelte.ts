@@ -545,8 +545,7 @@ class Session implements Fronted, Taker {
     if (this.shell.is !== 'starting') this.source?.resize(this.term.cols, this.term.rows)
   }
   private reshape() {
-    if (this.term.modes.synchronizedOutputMode) this.asked()
-    else if (this.fit()) this.boxed = this.box
+    if (this.fit()) this.boxed = this.box
   }
   private ask() {
     const size = this.runningPty === undefined ? null : this.room()

@@ -70,7 +70,8 @@
       "@codemirror/state@6.7.2": "patches/@codemirror__state@6.7.2.patch",
       "@codemirror/search@6.7.2": "patches/@codemirror__search@6.7.2.patch",
       "svelte@5.57.0": "patches/svelte@5.57.0.patch",
-      "@codemirror/autocomplete@6.20.3": "patches/@codemirror__autocomplete@6.20.3.patch"
+      "@codemirror/autocomplete@6.20.3": "patches/@codemirror__autocomplete@6.20.3.patch",
+      "@xterm/xterm@6.0.0": "patches/@xterm__xterm@6.0.0.patch"
     }
   }
 }
