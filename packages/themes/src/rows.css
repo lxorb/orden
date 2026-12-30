@@ -10,6 +10,9 @@ p.orden-li,
   padding-inline-start: 1.5em;
   text-indent: -1.5em;
 }
+p.orden-li > :is(input[type='checkbox'], svg.tick) {
+  margin-inline-end: 0.6em;
+}
 .orden-bullet {
   display: inline-block;
   width: 1em;
