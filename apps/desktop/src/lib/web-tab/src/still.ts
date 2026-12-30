@@ -36,6 +36,26 @@ function fills(image: HTMLImageElement | null, picture: string, pane: Rect | nul
   if (Math.abs(tall - pane.height) > SLACK) return false
   return picture.startsWith('data:image/jpeg') || opaque(image)
 }
+const waiting = new Map<string, () => void>()
+const tells = typeof PerformanceObserver === 'function' && PerformanceObserver.supportedEntryTypes.includes('element')
+if (tells)
+  new PerformanceObserver((list) => {
+    for (const { element } of list.getEntries() as (PerformanceEntry & { element?: Element | null })[]) {
+      const tabId = element?.getAttribute('data-web-tab') ?? ''
+      waiting.get(tabId)?.()
+      waiting.delete(tabId)
+    }
+  }).observe({ type: 'element' })
+function onScreen(tabId: string): Promise<void> {
+  if (!tells) return onceDrawn()
+  return new Promise((go) => {
+    const before = waiting.get(tabId)
+    waiting.set(tabId, () => {
+      before?.()
+      go()
+    })
+  })
+}
 interface Taken {
   picture: string
   scene: string
@@ -47,9 +67,9 @@ export async function pictured(pages: Held, tabId: string, page: Page, taken: Ta
   if ((!image && page.shot) || at < page.shotAt || scene !== sceneOf(page)) return
   const { grounded } = page
   const lies = page.watched === 'sharp' && fills(image, picture, page.pane)
+  if (page.shot !== picture) page.drawn = onScreen(tabId)
   page.shot = picture
   page.shotAt = at
-  page.drawn = onceDrawn()
   const lay = () => {
     if (page.shot === picture && page.watched === 'sharp' && scene === sceneOf(page)) page.under = { picture, scene }
     unawaited(pages.settle(tabId, page))
