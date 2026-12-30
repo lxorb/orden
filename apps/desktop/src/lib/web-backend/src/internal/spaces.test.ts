@@ -409,6 +409,20 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
     await call('rename_space', { from: kept('Notes'), name: 'Work' })
     expect(await call('list_spaces')).toEqual([{ name: 'Work', path: kept('Work') }])
   })
+  test('puts nothing back from the trash while it cannot tell where that belongs', async () => {
+    disk.fill('/spaces/Notes', { 'Old.md': 'old' })
+    await call('trash_item', { path: '/spaces/Notes/Old.md', kind: 'note' })
+    const [{ id } = { id: '' }] = await call<{ id: string }[]>('list_trash')
+    await made('Notes')
+    for (const again of [() => undefined, () => unmount(kept('Notes'))]) {
+      disk.put('/spaces/.orden/Notes/.from', odd)
+      again()
+      await expect(call('restore_trash', { id })).rejects.toThrow('could not be put back')
+      expect(await call('list_trash')).toMatchObject([{ id }])
+    }
+    disk.put('/spaces/.orden/Notes/.from', '/spaces/Notes')
+    expect(await call('restore_trash', { id })).toBe(`${kept('Notes')}/Old.md`)
+  })
   test('is heard when another window moves a folder in under a name this one has open', async () => {
     await made('Notes')
     disk.fill('/spaces/Notes', { 'Plan.md': 'ship it' })
@@ -425,6 +439,7 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
       ['/spaces/.orden/.retired', ''],
     ] as const) {
       disk.put(list, odd)
+      unmount(kept('Notes'))
       await expect(convertAll(workspace('Other').ws)).rejects.toThrow('will not read')
       disk.put(list, words)
     }

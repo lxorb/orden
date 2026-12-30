@@ -40,9 +40,9 @@ function treeOut(mount: Mounted, entry: Entry): Entry {
   }
 }
 const outOfAny = (path: string) => mounts().reduce((at, mount) => outOf(mount, at), path)
-async function movedIn(): Promise<(path: string) => string | undefined> {
+async function movedIn(whole = false): Promise<(path: string) => string | undefined> {
   const { keptCameFrom } = await import('./spaces')
-  const came = await keptCameFrom()
+  const came = await keptCameFrom(whole)
   return (path) => came.flatMap(({ root, from }) => (samePath(path, from) ? [] : (movedTo(path, from, root) ?? [])))[0]
 }
 async function whereKept(entries: readonly Trashed[]): Promise<Trashed[]> {
@@ -53,7 +53,7 @@ async function whereKept(entries: readonly Trashed[]): Promise<Trashed[]> {
   }))
 }
 async function putBack(args: Record<string, unknown>): Promise<string> {
-  const now = await movedIn()
+  const now = await movedIn(true)
   const from = await crate<string>('restore_trash', args)
   const lay = now(from)
   if (!lay) return from
