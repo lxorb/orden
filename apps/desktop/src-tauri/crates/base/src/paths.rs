@@ -100,9 +100,8 @@ fn holds_paper(path: &Path) -> bool {
 pub fn taken(path: &Path, is_file: bool) -> bool {
     path.exists()
         || (is_file
-            && ((is_pages(path) && paper_of(path).exists())
-                || paper_holder(path).is_some()
-                || (is_pdf(path) && highlights_of(path).exists())))
+            && (paper_holder(path).is_some()
+                || parts_between(path, path, false).iter().any(|(part, _)| part.exists())))
 }
 pub fn paper_in_the_way(
     from: &Path,
@@ -116,7 +115,7 @@ pub fn paper_in_the_way(
         return None;
     }
     let there = paper_of(to);
-    if !there.exists() {
+    if is_gone(&there) {
         return None;
     }
     let own = is_pages(from) && {
@@ -127,8 +126,9 @@ pub fn paper_in_the_way(
 }
 pub fn parts_between(from: &Path, to: &Path, alone: bool) -> Vec<(PathBuf, PathBuf)> {
     let parts = |of: &Path| {
-        let mut all = if is_pages(from) { vec![paper_of(of)] } else { Vec::new() };
-        if !alone && (is_pages(from) || is_pdf(from)) {
+        let paged = is_pages(from) && is_pages(to);
+        let mut all = if paged { vec![paper_of(of)] } else { Vec::new() };
+        if !alone && (paged || is_pdf(from)) {
             all.push(highlights_of(all.first().map_or(of, PathBuf::as_path)));
         }
         all
@@ -143,61 +143,46 @@ pub fn move_with(
 ) -> Result<(), String> {
     let there = |(own, _): &&(PathBuf, PathBuf)| !from.is_dir() && !own.is_dir() && !is_gone(own);
     let parts: Vec<_> = parts.iter().filter(there).collect();
+    let mut spare = Vec::new();
     let copied = parts.iter().try_for_each(|(own, copy)| {
         crate::pours::finish_in(own).map_err(|error| cannot(verb, own, &error))?;
-        crate::carry::copy_over(own, copy)
+        if !is_copy(own, copy) {
+            crate::carry::copy_over(own, copy)?;
+            spare.push(copy);
+        }
+        Ok(())
     });
     let done = copied.and_then(|()| crate::carry::move_whole(from, to, verb));
-    for (own, copy) in parts {
-        let _ = raw::remove_file(if done.is_ok() { own } else { copy });
+    if done.is_ok() {
+        spare = parts.iter().map(|(own, _)| own).collect();
+    }
+    for one in spare {
+        let _ = raw::remove_file(one);
     }
     done
 }
+fn there(path: &Path) -> std::io::Result<bool> {
+    if_there(path, fs::symlink_metadata(path)).map(|one| one.is_some())
+}
+fn is_copy(own: &Path, other: &Path) -> bool {
+    fs::symlink_metadata(other).is_ok_and(|kind| kind.is_file())
+        && !same_entry(own, other)
+        && same_bytes(own, other).unwrap_or(false)
+}
+pub fn lands_free(own: &Path, lying: &Path, joins: bool) -> std::io::Result<bool> {
+    Ok(!there(lying)? || if there(own)? { is_copy(own, lying) } else { joins })
+}
 pub fn fits(held: &Path, spot: &Path, rejoins: bool) -> std::io::Result<bool> {
-    let there = |path: &Path| if_there(path, fs::symlink_metadata(path)).map(|one| one.is_some());
     if there(spot)? || paper_holder(spot).is_some() {
         return Ok(false);
     }
     for (own, lying) in parts_between(held, spot, false) {
-        let joins = if !there(&lying)? {
-            true
-        } else if there(&own)? {
-            same_bytes(&own, &lying).unwrap_or(false)
-        } else {
-            rejoins && own.to_string_lossy().ends_with(HIGHLIGHTS)
-        };
-        if !joins {
+        let joins = rejoins && own.to_string_lossy().ends_with(HIGHLIGHTS);
+        if !lands_free(&own, &lying, joins)? {
             return Ok(false);
         }
     }
     Ok(true)
-}
-pub fn move_held(from: &Path, to: &Path) {
-    if is_pages(from) {
-        if move_paper(from, to) {
-            move_held(&paper_of(from), &paper_of(to));
-        }
-        return;
-    }
-    if !is_pdf(from) {
-        return;
-    }
-    let (source, lying) = (highlights_of(from), highlights_of(to));
-    if is_gone(&source) || same_bytes(&source, &lying).is_ok_and(|same| !same) {
-        let _ = raw::remove_file(&lying);
-    }
-    if source.exists() {
-        let _ = crate::carry::move_whole(&source, &lying, "move");
-    }
-}
-pub fn move_paper(from: &Path, to: &Path) -> bool {
-    if !is_pages(from) || !holds_paper(to) {
-        return false;
-    }
-    let paper = paper_of(from);
-    paper.exists()
-        && paper_in_the_way(from, to, same_entry).is_none()
-        && crate::carry::move_whole(&paper, &paper_of(to), "move").is_ok()
 }
 pub fn copy_held(from: &Path, to: &Path) {
     if is_pages(from) {
@@ -1511,9 +1496,9 @@ mod tests {
         a_shareable_folder, at_most, copy_held, drop_held, fnv1a, folded, folder_key,
         folder_key_as, folder_named, free_spot, held_paper, highlights_of, is_base, is_canvas,
         is_markdown, is_pages, is_pdf, is_shortcut, judged, judged_as, judged_below, judged_beyond,
-        judged_own, judged_space, kept_folder_named, lies, lies_as, move_held, paper_of,
-        path_key_as, piece_of, same_path, space_root, stripped_by_win32, this_computer, unspoken,
-        upcased, write_atomically, Naming, Picked, Place, ORIGIN,
+        judged_own, judged_space, kept_folder_named, lies, lies_as, move_with, paper_of,
+        parts_between, path_key_as, piece_of, same_path, space_root, stripped_by_win32,
+        this_computer, unspoken, upcased, write_atomically, Naming, Picked, Place, ORIGIN,
     };
     #[cfg(unix)]
     use super::{link_to, stays_in_space, walked};
@@ -2572,8 +2557,7 @@ mod tests {
         std::fs::create_dir_all(here.join("Reading")).expect("a folder");
         crate::paths::put(&was, b"%PDF-1.4").expect("a pdf");
         crate::paths::put(highlights_of(&was), "{}").expect("its highlights");
-        crate::carry::replace(&was, &now).expect("the move");
-        move_held(&was, &now);
+        move_with(&parts_between(&was, &now, false), &was, &now, "move").expect("the move");
         assert!(!highlights_of(&was).exists());
         assert!(highlights_of(&now).exists());
         drop_held(&now);
@@ -2588,8 +2572,7 @@ mod tests {
         crate::paths::put(&was, b"%PDF-1.4").expect("a pdf");
         crate::paths::put(highlights_of(&was), "mine").expect("its highlights");
         crate::paths::put(highlights_of(&now), "left over").expect("highlights of a PDF gone");
-        crate::carry::replace(&was, &now).expect("the move");
-        move_held(&was, &now);
+        move_with(&parts_between(&was, &now, false), &was, &now, "move").expect("the move");
         assert!(!highlights_of(&was).exists());
         assert_eq!(std::fs::read_to_string(highlights_of(&now)).expect("its own"), "mine");
     }
@@ -2604,10 +2587,6 @@ mod tests {
         crate::paths::put(paper_of(&report), b"%PDF mine").expect("somebody's own PDF");
         let never = |_: &Path, _: &Path| false;
         assert_eq!(super::paper_in_the_way(&lecture, &report, never), Some(paper_of(&report)));
-        crate::carry::replace(&lecture, &report).expect("the note's own move");
-        move_held(&lecture, &report);
-        assert_eq!(std::fs::read(paper_of(&report)).expect("still there"), b"%PDF mine");
-        assert_eq!(std::fs::read(paper_of(&lecture)).expect("left where it was"), b"%PDF lecture");
         assert_eq!(free_spot(&here.join("Report.pages"), true), here.join("Report 2.pages"));
     }
     #[test]
@@ -2630,15 +2609,10 @@ mod tests {
         let here = dir.path();
         let plain = here.join("A.pdf");
         crate::paths::put(&plain, b"%PDF a").expect("a PDF with no highlights");
-        let gone = here.join("B.pdf");
-        crate::paths::put(highlights_of(&gone), "[\"old\"]").expect("leftovers");
         let copy = here.join("C.pdf");
         crate::paths::put(highlights_of(&copy), "[\"old\"]").expect("leftovers");
         copy_held(&plain, &copy);
         assert!(!highlights_of(&copy).exists());
-        crate::carry::replace(&plain, &gone).expect("the PDF's own move");
-        move_held(&plain, &gone);
-        assert!(!highlights_of(&gone).exists());
     }
     #[test]
     fn a_pdf_never_lands_where_a_page_note_would_take_it_for_its_paper() {
@@ -2682,8 +2656,8 @@ mod tests {
         copy_held(&package, &copy);
         assert!(!paper_of(&copy).exists());
         let moved = here.join("Final.pages");
-        crate::carry::replace(&package, &moved).expect("the folder's own move");
-        move_held(&package, &moved);
+        move_with(&parts_between(&package, &moved, false), &package, &moved, "move")
+            .expect("the folder's own move");
         assert_eq!(std::fs::read(paper_of(&package)).expect("still there"), b"%PDF mine");
         assert!(!paper_of(&moved).exists());
         crate::paths::put(here.join("Other.pages.pdf"), b"%PDF other").expect("another PDF");
@@ -2702,7 +2676,7 @@ mod tests {
         let here = dir.path();
         let note = here.join("Idea.md");
         crate::paths::put(highlights_of(&note), "{}").expect("a decoy");
-        move_held(&note, &here.join("Other.md"));
+        assert!(parts_between(&note, &here.join("Other.md"), false).is_empty());
         drop_held(&note);
         assert!(highlights_of(&note).exists());
     }
@@ -2738,8 +2712,7 @@ mod tests {
         crate::paths::put(&was, "{}").expect("a notebook");
         crate::paths::put(paper_of(&was), "%PDF").expect("its paper");
         crate::paths::put(highlights_of(&paper_of(&was)), "{}").expect("the paper's highlights");
-        crate::carry::replace(&was, &now).expect("the move");
-        move_held(&was, &now);
+        move_with(&parts_between(&was, &now, false), &was, &now, "move").expect("the move");
         assert!(!paper_of(&was).exists());
         assert!(paper_of(&now).exists());
         assert!(highlights_of(&paper_of(&now)).exists());

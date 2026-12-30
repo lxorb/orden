@@ -493,6 +493,16 @@
     "after": { "b.pdf": "b", "b.pdf.highlights.json": "[b]" }
   },
   {
+    "name": "a notebook put back never takes the highlights of another paper",
+    "given": { "a.pages": "{}", "other.json": "[x]" },
+    "steps": [
+      ["trash_item", { "path": "a.pages", "kind": "note" }, { "kind": "note", "name": "a.pages" }],
+      ["rename_note", { "from": "other.json", "to": "a.pages.pdf.highlights.json" }],
+      ["restore_trash", { "id": "binned" }, "a 2.pages"]
+    ],
+    "after": { "a 2.pages": "{}", "a.pages.pdf.highlights.json": "[x]" }
+  },
+  {
     "name": "what is put back goes where it came from, or beside what took its place",
     "given": { "Work/a.md": "one", "Work/b.pdf": "two", "Work/b.pdf.highlights.json": "[2]" },
     "steps": [
