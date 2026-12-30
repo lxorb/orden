@@ -1210,7 +1210,7 @@ select option {
   vector-effect: non-scaling-stroke;
   stroke-width: var(--icon-stroke);
 }
-:is(button, [role='button'], a)[data-opened][data-opened] {
+:is(button, [role='button'], a)[data-opened][data-opened]:not(:where(.orden-dot)) {
   background: var(--surface-press);
   color: var(--lit, var(--text-strong));
 }
