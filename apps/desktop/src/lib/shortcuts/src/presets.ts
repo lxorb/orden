@@ -104,7 +104,6 @@ interface Sent {
   shortcuts?: unknown
   ownShortcuts?: unknown
 }
-export const keyboardName = ({ set, own }: Keyboard) => (Object.keys(own).length ? `custom-${set}` : set)
 export function keysOf({ set, own }: Keyboard, platform: Platform): KeyOverrides {
   const all = Object.entries({ ...presetKeys(set, platform), ...own })
   return Object.fromEntries(all.filter(([, key]) => key !== APP_KEY))

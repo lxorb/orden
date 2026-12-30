@@ -12,16 +12,7 @@ import {
   viewport,
   watchLayout,
 } from '../../ui-kit/src/api'
-import {
-  APP_KEY,
-  type Keyboard,
-  keyboardName,
-  keyboardOf,
-  keysOf,
-  MOST_OVERRIDES,
-  type PresetId,
-  presetKeys,
-} from './presets'
+import { APP_KEY, type Keyboard, keyboardOf, keysOf, MOST_OVERRIDES, type PresetId, presetKeys } from './presets'
 import { without, isRecord, Kept, isNative, storedText } from '../../platform/src/api'
 import {
   type AppContext,
@@ -80,12 +71,12 @@ class Shortcuts {
   forget(view: EditorView) {
     this.views.delete(view)
   }
-  private change(make: (held: Keyboard) => Keyboard) {
+  private change(make: (held: Keyboard) => Keyboard, chosen?: Keyboard['set']) {
     this.kept.change(make)
-    this.share()
+    this.share(chosen)
   }
   choose(set: Keyboard['set']) {
-    this.change(() => ({ set, own: {} }))
+    this.change(() => ({ set, own: {} }), set)
   }
   set(id: string, key: string | null) {
     if (Object.keys(this.overrides).length >= MOST_OVERRIDES && !(id in this.overrides)) return
@@ -103,9 +94,9 @@ class Shortcuts {
     (answer) => this.take(answer),
     (owed) => this.kept.change(() => keyboardOf(owed, this.platform)),
   )
-  private share() {
-    const held = this.kept.value
-    this.owed.send({ shortcuts: this.overrides, preset: keyboardName(held), ownShortcuts: held.own })
+  private share(chosen?: Keyboard['set']) {
+    const { set, own } = this.kept.value
+    this.owed.send({ shortcuts: this.overrides, preset: chosen ?? `custom-${set}`, ownShortcuts: own })
   }
   receive(remote: AccountSettings) {
     if (this.owed.receive(remote) && !isRecord(remote.shortcuts) && this.preset !== 'default') this.share()
