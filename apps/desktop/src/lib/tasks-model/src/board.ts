@@ -1,7 +1,7 @@
 import { addDays, isOverdue } from '@orden/bases'
 import type { InboxFields } from '@orden/sync-core'
-import { dayIn, groupedByLabel } from './query'
-import { isPriority, PRIORITY_NAMES, type Priority, type Todo, type TodoPatch } from './todo'
+import { dayIn, labelsOf } from './query'
+import { isPriority, PRIORITY_NAMES, type Todo, type TodoPatch } from './todo'
 
 export const GROUPINGS = ['label', 'deadline', 'priority'] as const
 export type Grouping = (typeof GROUPINGS)[number]
@@ -54,13 +54,13 @@ export function boardFields(change: BoardChange, held: InboxFields | null): Inbo
 }
 const WEEK = 7
 type Due = 'overdue' | 'today' | 'tomorrow' | 'week' | 'later' | 'none'
-const DUES: readonly { key: Due; name: string }[] = [
+const DUES: readonly { key: Due; name: string; day?: number | null }[] = [
   { key: 'overdue', name: 'Overdue' },
-  { key: 'today', name: 'Today' },
-  { key: 'tomorrow', name: 'Tomorrow' },
-  { key: 'week', name: 'Next 7 days' },
-  { key: 'later', name: 'Later' },
-  { key: 'none', name: 'No deadline' },
+  { key: 'today', name: 'Today', day: 0 },
+  { key: 'tomorrow', name: 'Tomorrow', day: 1 },
+  { key: 'week', name: 'Next 7 days', day: 2 },
+  { key: 'later', name: 'Later', day: WEEK + 1 },
+  { key: 'none', name: 'No deadline', day: null },
 ]
 export function dueOf(todo: Pick<Todo, 'deadline' | 'deadlineTime'>, now: string): Due {
   const { deadline } = todo
@@ -71,46 +71,25 @@ export function dueOf(todo: Pick<Todo, 'deadline' | 'deadlineTime'>, now: string
   if (deadline === addDays(today, 1)) return 'tomorrow'
   return deadline <= addDays(today, WEEK) ? 'week' : 'later'
 }
-const DUE_DAYS: Readonly<Record<Exclude<Due, 'overdue' | 'none'>, number>> = {
-  today: 0,
-  tomorrow: 1,
-  week: 2,
-  later: WEEK + 1,
-}
-const PRIORITY_KEYS = ['3', '2', '1', '0'] as const
-export function columnsOf(todos: readonly Todo[], grouping: Grouping, now: string): Column[] {
+const PRIORITY_KEYS = [3, 2, 1, 0] as const
+function everyColumn(todos: readonly Todo[], grouping: Grouping, now: string): Column[] {
+  const column = (key: string, name: string, holds: (one: Todo) => boolean, takes = true): Column => ({
+    key,
+    name,
+    todos: todos.filter(holds),
+    takes,
+  })
   if (grouping === 'label') {
-    const groups = groupedByLabel(todos)
-    const columns = groups.map((group) => ({
-      key: group.label ?? NONE,
-      name: group.label ?? 'No label',
-      todos: group.todos,
-      takes: true,
-    }))
-    return columns.some((one) => one.key === NONE)
-      ? columns
-      : [...columns, { key: NONE, name: 'No label', todos: [], takes: true }]
+    const labels = labelsOf(todos).map((label) => column(label, label, (one) => one.labels.includes(label)))
+    return [...labels, column(NONE, 'No label', (one) => !one.labels.length)]
   }
   if (grouping === 'deadline') {
-    return DUES.map(({ key, name }) => ({
-      key,
-      name,
-      todos: todos.filter((one) => dueOf(one, now) === key),
-      takes: key !== 'overdue',
-    })).filter((one) => one.key !== 'overdue' || one.todos.length)
+    return DUES.map(({ key, name, day }) => column(key, name, (one) => dueOf(one, now) === key, day !== undefined))
   }
-  return PRIORITY_KEYS.map((key) => ({
-    key,
-    name: PRIORITY_NAMES[Number(key) as Priority],
-    todos: todos.filter((one) => String(one.priority) === key),
-    takes: true,
-  }))
+  return PRIORITY_KEYS.map((key) => column(String(key), PRIORITY_NAMES[key], (one) => one.priority === key))
 }
-function keysOf(todos: readonly Todo[], grouping: Grouping): string[] {
-  if (grouping === 'deadline') return DUES.map((one) => one.key)
-  if (grouping === 'priority') return [...PRIORITY_KEYS]
-  return [...groupedByLabel(todos).map((one) => one.label ?? NONE), NONE]
-}
+export const columnsOf = (...of: Parameters<typeof everyColumn>): Column[] =>
+  everyColumn(...of).filter((one) => one.takes || one.todos.length)
 export function orderedColumns<T extends { readonly key: string }>(
   columns: readonly T[],
   saved: readonly string[],
@@ -129,12 +108,13 @@ export function orderedColumns<T extends { readonly key: string }>(
 export function movedColumns(
   todos: readonly Todo[],
   grouping: Grouping,
+  now: string,
   saved: readonly string[],
   shown: readonly string[],
   key: string,
   to: number,
 ): string[] {
-  const known = new Set([...keysOf(todos, grouping), ...saved])
+  const known = new Set([...everyColumn(todos, grouping, now).map((one) => one.key), ...saved])
   const whole = orderedColumns(
     [...known].map((one) => ({ key: one })),
     saved,
@@ -151,9 +131,8 @@ export function columnPatch(grouping: Grouping, key: string, today: string): Tod
     const priority = Number(key)
     return isPriority(priority) ? { priority } : null
   }
-  if (key === 'none') return { deadline: null }
-  if (key in DUE_DAYS) return { deadline: addDays(today, DUE_DAYS[key as keyof typeof DUE_DAYS]) }
-  return null
+  const day = DUES.find((one) => one.key === key)?.day
+  return day === undefined ? null : { deadline: day === null ? null : addDays(today, day) }
 }
 export function dueOn(todo: Todo, deadline: string | null, now: string): TodoPatch {
   return isOverdue({ ...todo, deadline }, now) ? { deadline, deadlineTime: null } : { deadline }

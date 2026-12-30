@@ -3,7 +3,7 @@ import {
   BY_HAND,
   NO_LIST,
   followingMoves,
-  groupedByLabel,
+  columnsOf,
   labelsOf,
   LIMITS,
   momentOf,
@@ -768,15 +768,11 @@ describe('tasks-model contract', () => {
     expect(sortedTodos(all, 'deadline', ['done']).map((t) => t.id)).toEqual(['done', 'p0d1', 'p1d2', 'p3dn'])
   })
   test('grouping by label puts a todo in every label it carries and the unlabeled last', () => {
-    const groups = groupedByLabel([
-      todo({ id: 'a', labels: ['work', 'calls'] }),
-      todo({ id: 'b', labels: ['calls'] }),
-      todo({ id: 'c' }),
-    ])
-    expect(groups.map((g) => [g.label, g.todos.map((t) => t.id)])).toEqual([
+    const all = [todo({ id: 'a', labels: ['work', 'calls'] }), todo({ id: 'b', labels: ['calls'] }), todo({ id: 'c' })]
+    expect(columnsOf(all, 'label', momentOf()).map((one) => [one.key, one.todos.map((t) => t.id)])).toEqual([
       ['calls', ['a', 'b']],
       ['work', ['a']],
-      [null, ['c']],
+      ['', ['c']],
     ])
   })
   test('todos are per user: another user sees none of them, and signed-out todos are carried into the account', async () => {

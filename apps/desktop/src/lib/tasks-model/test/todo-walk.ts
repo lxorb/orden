@@ -626,6 +626,7 @@ class Walk {
       const next = movedColumns(
         life.store.todos,
         grouping,
+        now,
         life.store.board.columns[grouping],
         keys,
         from.key,

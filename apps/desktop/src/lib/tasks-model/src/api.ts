@@ -22,7 +22,6 @@ export {
   ALL_LABELS,
   dayIn,
   type Filter,
-  groupedByLabel,
   isLate,
   isSort,
   keepsSort,
