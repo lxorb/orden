@@ -5,6 +5,7 @@
     "contracts",
     "accounts",
     "editor",
+    "hub",
     "platform",
     "rooms",
     "scan",

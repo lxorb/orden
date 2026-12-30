@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import * as Y from 'yjs'
 import { TEXT } from '@orden/rooms'
 import { MOST_PAD_BYTES, padTradeOf, padWire } from '@orden/sync-core'
 import { call, signIn, testEnv, type TestEnv } from './harness'
+import { computer, hubs } from './hub-fakes'
 
 let env: TestEnv
 let token: string
@@ -108,6 +109,49 @@ describe('the scratchpad an account keeps', () => {
     doc.getText(TEXT).insert(0, 'x'.repeat(MOST_PAD_BYTES + 10))
     expect((await trade(doc)).status).toBe(413)
     expect(rows().many).toBe(0)
+  })
+  test('tells the other devices of the account, and what they do about it ends', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const running = hubs(env)
+      env.HUB = running.HUB
+      const device = async (email: string, name: string) => {
+        const { id, socket, token } = await computer(env, running, email, name)
+        const doc = new Y.Doc()
+        let sent: Uint8Array = new Uint8Array([0])
+        const exchange = async () => {
+          const body = padWire({ sv: Y.encodeStateVector(doc), update: Y.encodeStateAsUpdateV2(doc, sent) })
+          const { json } = await call(env, '/v2/pad', { token, headers: { 'x-orden-device-id': id }, body })
+          const got = padTradeOf(json)
+          if (got) Y.applyUpdateV2(doc, got.update)
+          sent = got?.sv ?? sent
+        }
+        return { text: doc.getText(TEXT), exchange, heard: () => socket.take() }
+      }
+      const laptop = await device('owner@example.com', 'Laptop')
+      const phone = await device('owner@example.com', 'Phone')
+      const stranger = await device('stranger@example.com', 'Stranger')
+      laptop.text.insert(0, 'milk eggs')
+      await laptop.exchange()
+      expect(phone.heard()).toEqual([{ t: 'pad' }])
+      expect(laptop.heard()).toEqual([])
+      await phone.exchange()
+      expect(phone.text.toJSON()).toBe('milk eggs')
+      laptop.text.delete(0, 5)
+      phone.text.insert(9, ' bread')
+      await Promise.all([laptop.exchange(), phone.exchange()])
+      const rounds: number[] = []
+      do {
+        const woken = [laptop, phone].filter((one) => one.heard().length > 0)
+        rounds.push(woken.length)
+        await Promise.all(woken.map((one) => one.exchange()))
+      } while (rounds.at(-1) && rounds.length < 9)
+      expect(rounds).toEqual([2, 0])
+      expect([laptop, phone].map((one) => one.text.toJSON())).toEqual(['eggs bread', 'eggs bread'])
+      expect(stranger.heard()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
   })
   test('needs a signed-in account', async () => {
     const answer = await call(env, '/v2/pad', { body: { sv: 'AA==' } })

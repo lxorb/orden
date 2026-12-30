@@ -16,6 +16,7 @@ export type HubAsk =
   | 'pass'
   | 'settings'
   | 'me'
+  | 'pad'
 export const PUSH_WAITS = 202
 export const HUB_AWAY = 'sync is not answering - try again'
 export async function askHub(
