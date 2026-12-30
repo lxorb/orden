@@ -139,15 +139,51 @@ test('while its box is dragged a terminal keeps its grid, and takes the new one 
   await vi.waitFor(() => expect(sizes()).toEqual([60]))
   expect(term.cols).toBe(70)
   await vi.waitFor(() => expect(term.cols).toBe(60))
-  says('\x1b[?2026hhalf')
-  await steps(60, 50)
-  await vi.waitFor(() => expect(sizes()).toEqual([50]))
-  says(' of an update')
-  await new Promise((done) => term.write('', () => done(null)))
-  expect(term.cols).toBe(60)
-  says('\x1b[?2026l')
-  await vi.waitFor(() => expect(term.cols).toBe(50))
-  expect(sizes()).toEqual([50])
+})
+const OPEN = '\x1b[?2026h'
+const SHUT = '\x1b[?2026l'
+async function pictured(key: string) {
+  const at = await boxed(key)
+  const { term, says } = at
+  const drawn = (part: string) => term.element?.querySelector(`.xterm-${part}`)
+  const seen = () => drawn('rows')?.textContent.trim()
+  says('\x1b[H\x1b[2Jbefore')
+  await vi.waitFor(() => expect(seen()).toBe('before'))
+  return { ...at, seen, marked: () => drawn('selection')?.childElementCount }
+}
+test('while a change of a program is open the terminal shows the picture from before it, whatever else happens to it (lxorb/orden-issues#3438)', async () => {
+  const { term, says, seen, marked } = await pictured('k14')
+  const held = async (act: () => void) => {
+    act()
+    for (let at = 0; at < 2; at += 1) await frame()
+    expect([seen(), marked()]).toEqual(['before', 0])
+  }
+  await held(() => says(`${OPEN}\x1b[?1049h\x1b[?1049l${'half\r\n'.repeat(60)}`))
+  await held(() => term.focus())
+  await held(() => term.blur())
+  await held(() => term.scrollLines(-5))
+  await held(() => term.select(0, term.buffer.active.viewportY, 4))
+  await held(() => term.resize(70, 24))
+  says(`\x1b[H\x1b[2J\x1b[3Jafter${SHUT}`)
+  await vi.waitFor(() => expect(seen()).toBe('after'))
+  expect(marked()).toBeGreaterThan(0)
+})
+test('a program whose changes follow each other without a pause is drawn after each frame (lxorb/orden-issues#3438)', async () => {
+  const { says, seen } = await pictured('k15')
+  says(OPEN)
+  for (const word of ['one', 'two', 'three']) {
+    await frame()
+    await frame()
+    says(`\x1b[H\x1b[2J${word}${SHUT}${OPEN}half`)
+    await vi.waitFor(() => expect(seen()).toBe(word), { interval: 1 })
+  }
+})
+test('a change a program forgets to close is shown all the same, and what follows it too (lxorb/orden-issues#3438)', async () => {
+  const { says, seen } = await pictured('k16')
+  says(`${OPEN}\x1b[H\x1b[2Jforgotten`)
+  await vi.waitFor(() => expect(seen()).toBe('forgotten'))
+  says(' and more')
+  await vi.waitFor(() => expect(seen()).toBe('forgotten and more'))
 })
 test('a box back at its old size before the program answered leaves one size to the grid and the program (lxorb/orden-issues#3431)', async () => {
   const { term, sizes, box } = await boxed('k12')
