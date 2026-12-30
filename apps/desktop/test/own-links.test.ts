@@ -44,7 +44,7 @@ test('an address that is not one of the own schemes, letter for letter, is refus
   expect(others.filter(isOwnLink)).toEqual([])
 })
 test('own links go out only through openOwn, which no link written in a note reaches', () => {
-  expect(readFileSync(join(SOURCE, 'lib/platform/src/tauri.ts'), 'utf8')).toContain('if (!isOwnLink(url)) return false')
+  expect(readFileSync(join(SOURCE, 'lib/platform/src/tauri.ts'), 'utf8')).toContain('if (!isOwnLink(url)) throw')
   expect(using('openOwn(')).toEqual(['lib/tasks-views/src/notes.ts'])
 })
 test('each app hears and reads its own scheme alone', () => {

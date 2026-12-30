@@ -1,3 +1,4 @@
+import { providePort } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { todoOf as todo } from '../../tasks-model/test/fakes'
 import { noteLink, openNote } from '../src/notes'
@@ -47,7 +48,7 @@ describe('tasks-views contract', () => {
     expect(noteLink('Trip plans#Packing|what to pack')).toBe('orden://open?path=Trip%20plans')
     expect(noteLink('A&B')).toBe('orden://open?path=A%26B')
   })
-  test('a note chip opens only a note that is there, first in the space in sight, then in the other spaces, and after a rename the renamed one', async () => {
+  test('a note chip opens only a note that is there and tells of one that is not, first in the space in sight, then in the other spaces, and after a rename the renamed one', async () => {
     const opened = (path: string, target: string, root: string) => [
       { path, target, heading: null, block: null, page: null },
       'plain',
@@ -55,7 +56,10 @@ describe('tasks-views contract', () => {
     ]
     desk.notes.set('/s/home', { Plan: 'Work/Plan.md', Only: 'Only.md' })
     desk.notes.set('/s/work', { Plan: 'Plan.md' })
-    for (const name of ['Gone', 'Plan', 'Only']) await openNote(name)
+    const said: string[] = []
+    const unhear = providePort('shell.notice', { say: (words) => void said.push(words) })
+    for (const name of ['Gone#Then', 'Plan', 'Only']) await openNote(name)
+    expect(said).toEqual(['This note no longer exists.'])
     expect(desk.followed.splice(0)).toEqual([
       opened('Plan.md', 'Plan', '/s/work'),
       opened('Only.md', 'Only', '/s/home'),
@@ -63,6 +67,7 @@ describe('tasks-views contract', () => {
     desk.notes.set('/s/home', { Roadmap: 'Work/Roadmap.md' })
     desk.notes.set('/s/work', {})
     for (const name of ['Plan', 'Roadmap']) await openNote(name)
+    unhear()
     expect(desk.followed).toEqual([opened('Work/Roadmap.md', 'Roadmap', '/s/home')])
   })
   test('the sort and the label filter are kept between openings, kept apart for the panel and the board, and an old kept "only this space" is left out (#2505)', () => {
