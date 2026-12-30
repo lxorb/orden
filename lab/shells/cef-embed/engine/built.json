@@ -1,1 +1,4 @@
-[]
+[
+  { "runner": "windows-latest", "target": "windows64", "name": "windows", "run": 52622927469, "program": "web-lab.exe" },
+  { "runner": "macos-15", "target": "macosarm64", "name": "macos", "run": 52624486000, "program": "web-lab.app/Contents/MacOS/web-lab" }
+]

@@ -781,7 +781,8 @@ class Check:
         self.ask("close", id=page)
         if not said:
             raise Fault("the page did not tell")
-        return {one["name"]: one["played"] if one["played"] == "yes" else f"{one['played']}; says {one['says']}" for one in said["formats"]}
+        formats = {one["name"]: one["played"] if one["played"] == "yes" else f"{one['played']}; says {one['says']}" for one in said["formats"]}
+        return {**formats, "hardware decoder for H.264": said["hardware"]}
 
     def end(self):
         (self.out / "report.json").write_text(json.dumps(self.results, indent=2), encoding="utf-8")
