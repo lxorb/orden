@@ -77,8 +77,6 @@
   }
   .one {
     --glyph-size: 16px;
-    width: 28px;
-    height: 28px;
     border-radius: var(--radius-sm);
     color: var(--muted-strong);
   }

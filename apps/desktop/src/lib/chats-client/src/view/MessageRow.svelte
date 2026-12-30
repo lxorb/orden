@@ -157,7 +157,7 @@
     {#if head}
       <div class="meta">
         {#if profiled}
-          <button type="button" class="name orden-text is-link" onclick={profile}>{name}</button>
+          <button type="button" class="name orden-text is-link orden-reach is-up" onclick={profile}>{name}</button>
         {:else}
           <span class="name">{name}</span>
         {/if}
@@ -318,6 +318,9 @@
   }
   :global([data-touch]) .message {
     --message-end: 36px;
+  }
+  :global([data-touch]) .message.head {
+    padding-top: calc(2 * var(--line-room));
   }
   .message.editing {
     background: var(--surface-selected);

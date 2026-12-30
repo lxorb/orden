@@ -21,7 +21,7 @@
   >&#8288;<button
     class="orden-text orden-reach"
     type="button"
-    class:snug
+    class:is-up={snug}
     aria-label={text}
     onclick={(event) => {
       event.stopPropagation()
@@ -60,7 +60,6 @@
   }
   :global([data-touch] .orden-marked-hint) {
     --mark-size: var(--touch-icon);
-    --mark-reach: calc((var(--touch-target) - var(--touch-icon)) / 2);
   }
   button {
     --mark: var(--icon-sm);
@@ -76,11 +75,5 @@
   }
   :global([data-touch]) button {
     --mark: var(--touch-mark);
-    border-radius: var(--radius-sm);
-  }
-  :global([data-touch]) button.snug {
-    align-items: flex-end;
-    padding-block-end: calc((var(--touch-icon) - var(--touch-mark)) / 2);
-    inset-block-start: calc(50% - var(--mark-size) / 2 - 2 * var(--mark-reach));
   }
 </style>

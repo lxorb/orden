@@ -272,6 +272,7 @@
   .draw {
     position: absolute;
     inset: 0;
+    margin-block: auto;
     width: 15px;
     height: 15px;
     pointer-events: none;
@@ -346,7 +347,8 @@
     position: relative;
     flex: none;
     display: flex;
-    margin: 3px 0 0;
+    align-items: center;
+    height: 1lh;
   }
   .tick {
     margin: 0;
@@ -354,11 +356,15 @@
   :global([data-touch]) .meta {
     font-size: var(--text-sm);
   }
+  :global([data-touch]) .todo {
+    padding-block: var(--space-1);
+  }
   :global([data-touch]) .body {
-    min-height: var(--touch-target);
+    padding-block: var(--line-room);
   }
   :global([data-touch]) .box {
-    margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+    height: auto;
+    margin-inline-start: calc(-1 * var(--space-2));
   }
   :global([data-touch]) .tick {
     --box: var(--touch-mark);
@@ -467,11 +473,15 @@
   .acts {
     display: flex;
     flex: none;
-    align-self: center;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-1);
     max-width: 45%;
+    margin-block: calc(-1 * var(--line-room));
+  }
+  :global([data-touch]) .acts {
+    align-self: center;
+    margin-block: 0;
   }
   .act {
     gap: var(--space-1);

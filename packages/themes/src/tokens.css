@@ -74,6 +74,7 @@
   --icon-stroke: 1.5px;
   --row-height: 28px;
   --row-height-sm: 24px;
+  --line-room: calc((var(--row-height-sm) - 1lh) / 2);
   --row-height-lg: 32px;
   --setting-height: 52px;
   --box-pad: var(--space-5);

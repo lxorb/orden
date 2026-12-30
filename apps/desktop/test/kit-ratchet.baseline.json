@@ -802,7 +802,6 @@
   "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte icon": 17,
   "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte keyframes": 2,
   "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte new-style": 1,
-  "apps/desktop/src/lib/tasks-views/src/TodoRow.svelte spacing": 1,
   "apps/desktop/src/lib/tasks-views/src/TodosBoard.svelte icon": 1,
   "apps/desktop/src/lib/tasks-views/src/TodosBoard.svelte new-style": 1,
   "apps/desktop/src/lib/tasks-views/src/TodosPanel.svelte icon": 1,
