@@ -94,16 +94,18 @@
           {name(person)}
           <small>{person.email ?? 'Guest'}</small>
         </span>
-        <button class="orden-chip" disabled={store.busy || !manages} onclick={() => void store.accept(person)}>
-          Accept
-        </button>
-        <button
-          class="orden-chip is-danger"
-          disabled={store.busy || !manages}
-          onclick={() => void store.decline(person)}
-        >
-          Decline
-        </button>
+        <span class="orden-acts is-beside">
+          <button class="orden-chip" disabled={store.busy || !manages} onclick={() => void store.accept(person)}>
+            Accept
+          </button>
+          <button
+            class="orden-chip is-danger"
+            disabled={store.busy || !manages}
+            onclick={() => void store.decline(person)}
+          >
+            Decline
+          </button>
+        </span>
       </div>
     {/each}
   {/if}

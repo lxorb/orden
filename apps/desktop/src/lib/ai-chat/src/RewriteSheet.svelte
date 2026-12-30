@@ -30,7 +30,7 @@
 
     {#if now?.verb === 'translate'}
       <div class="row" transition:fade={{ duration: dur(130) }}>
-        <span class="name">Language</span>
+        <span class="lead">Language</span>
         <div class="pick">
           <Select
             value={rewriting.language}
@@ -82,6 +82,9 @@
     gap: var(--space-2);
     width: 100%;
     padding: var(--space-1) 0;
+  }
+  .lead {
+    flex: 1;
   }
   .pick {
     flex: none;

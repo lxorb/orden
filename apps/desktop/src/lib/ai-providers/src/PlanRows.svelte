@@ -66,7 +66,7 @@
 
 <div class="orden-setting">
   <span class="name orden-one-line">Account</span>
-  <div class="row">
+  <div class="orden-acts is-beside">
     {#if plan.state === 'unknown' && (kind === 'chatgpt' || !plan.program)}
       <span class="hint">Asking…</span>
     {:else if kind === 'chatgpt'}
@@ -106,12 +106,6 @@
 <style>
   .name.hint {
     white-space: normal;
-  }
-  .row {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
   }
   .continue {
     display: inline-flex;

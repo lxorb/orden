@@ -291,11 +291,11 @@ def shared(browser) -> None:
     ada.get_by_role("menuitem", name="Share", exact=True).click()
     sheet.get_by_role("button", name="Safety code", exact=True).wait_for()
     wide = ada.viewport_size
-    for size in (wide, {"width": kit.PHONE["viewport"]["width"], "height": wide["height"]}, wide):
-        ada.set_viewport_size(size)
+    for width in (wide["width"], 390, 320, wide["width"]):
+        ada.set_viewport_size({"width": width, "height": wide["height"]})
         look_kit.still(ada)
         over = ada.evaluate(look_kit.OVER)
-        DRIVE.check(not over, f"a control of a member leaves its row at {size['width']} px: {over}")
+        DRIVE.check(not over, f"the controls of a member leave their row, part, or squeeze the name at {width} px: {over}")
     ada.keyboard.press("Escape")
     sheet.wait_for(state="detached")
 

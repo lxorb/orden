@@ -148,26 +148,6 @@
     font-size: var(--text-sm);
     color: var(--text);
   }
-  .sheet :global(.name) {
-    flex: 1;
-    min-width: 0;
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .sheet :global(.name > *) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sheet :global(.name > small) {
-    display: block;
-    margin-top: 1px;
-  }
-  .sheet :global(.name small) {
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
   .sheet :global(.hint) {
     margin: 0;
     font-size: var(--text-sm);
