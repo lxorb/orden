@@ -42,7 +42,7 @@ import { placeOf } from './leaving.svelte'
 import { linkPresses } from './link-press'
 import { AddressLinks } from './links'
 import { monospace } from './look'
-import { type Left, pastesItself, promptEnd, reporting, tidied } from './modes'
+import { CHANGE, type Left, opensChange, pastesItself, promptEnd, reporting, tidied } from './modes'
 import { terminalName } from './naming'
 import { type Look, lookNow } from './painting.svelte'
 import { cdLine } from './paste'
@@ -238,6 +238,10 @@ class Session implements Fronted, Taker {
       if (!this.online && this.fore.reachedHere) this.answered(key)
       this.steady()
       return true
+    })
+    term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, (modes) => {
+      if (modes.includes(CHANGE)) this.asked.flush()
+      return false
     })
     term.onBell(() => this.noticed({ title: null, body: '' }))
     term.onTitleChange((title) => {
@@ -715,7 +719,7 @@ class Session implements Fronted, Taker {
     if ('out' in what) {
       const bytes = what.out
       if (this.online && !this.live) this.landed()
-      this.term.write('', () => this.asked.flush())
+      if (!opensChange(bytes)) this.term.write('', () => this.asked.flush())
       this.through(bytes, () => {
         this.source?.seen(bytes.length)
         if (!this.closed) this.record.heard()
