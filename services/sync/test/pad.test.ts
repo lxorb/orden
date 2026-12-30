@@ -153,6 +153,18 @@ describe('the scratchpad an account keeps', () => {
       vi.useRealTimers()
     }
   })
+  test('has kept the words before it tells of them, and keeps them where nobody can be told', async () => {
+    const keptWhenTold: number[] = []
+    const fetch = () => {
+      keptWhenTold.push(rows().many)
+      return Promise.reject(new Error('the hub is away'))
+    }
+    env.HUB = { idFromName: (name: string) => name, get: () => ({ fetch }) } as unknown as DurableObjectNamespace
+    const doc = new Y.Doc()
+    doc.getText(TEXT).insert(0, 'kept all the same')
+    expect((await trade(doc)).status).toBe(200)
+    expect(keptWhenTold[0]).toBe(1)
+  })
   test('needs a signed-in account', async () => {
     const answer = await call(env, '/v2/pad', { body: { sv: 'AA==' } })
     expect(answer.status).toBe(401)
