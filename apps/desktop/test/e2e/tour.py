@@ -69,11 +69,11 @@ def walked(page: Any) -> None:
     DRIVE.wait_for(page, "window.ordenApp.workspace.notes.some((one) => one.name.startsWith('A quiet morning'))", "the note written on the way")
 @DRIVE.part(bare=True)
 def mouse(browser) -> None:
-    page = device(browser, WORKER.account(EMAIL))
+    page = device(browser, WORKER.account(EMAIL, owes_setup=True))
     walked(page)
     DRIVE.waited(page, SEEN, "the account to know that the tour was seen")
     again(page, "after a reload")
-    second = device(browser, WORKER.account(EMAIL))
+    second = device(browser, WORKER.account(EMAIL, owes_setup=True))
     second.locator(".setup").wait_for(state="detached")
     DRIVE.check(not second.locator(".guide").count(), "the tour came again on the account's second device")
 @DRIVE.part(bare=True)
