@@ -3,9 +3,9 @@ import { vi } from 'vitest'
 import { type Accounts, accountsText, NONE, removed } from '../accounts'
 import type { ProviderKind } from '../kinds'
 import type { SignedIn } from '../providers'
-import { fingerprint, printIn } from './crypto'
+import { printIn } from './crypto'
 import { type Contents, only, same, without } from './merge'
-import { at, nameIn, type Shelf, shelfIn, shelfText, type Table, tableOf } from './shelf'
+import { at, nameIn, type Shelf, shelfIn, shelfText, START, type Table, tableOf } from './shelf'
 
 const byKey = ([a]: [string, unknown], [b]: [string, unknown]) => (a < b ? -1 : 1)
 const asRustWrites = (text: string) =>
@@ -140,14 +140,6 @@ export class Machine {
     const shared = this.table.base?.accounts.accounts ?? []
     const lost = this.accounts.accounts.filter((one) => one.id in agreed && shared.some((was) => same(was, one)))
     this.accounts = lost.reduce((state, one) => removed(state, one.id), this.accounts)
-  }
-  async wasOlder(accounts: Accounts, agreed: Record<string, string>): Promise<void> {
-    this.keep(accountsText(accounts))
-    if (!this.who) return
-    const keys: Record<string, string> = {}
-    for (const [id, key] of Object.entries(agreed)) keys[id] = await fingerprint(key)
-    this.storage.set('orden:ai-vault-account', this.who)
-    this.storage.set(`orden:ai-accounts-base:${this.who}`, JSON.stringify({ accounts, keys, seen: {} }))
   }
   keep(text: string): void {
     this.text = asRustWrites(text)
@@ -367,7 +359,8 @@ export async function opened(machine: Machine) {
 export type Device = Awaited<ReturnType<typeof opened>>
 export async function device(server: Server, accounts: Accounts = NONE, keys: Record<string, string> = {}) {
   const machine = new Machine(server)
-  if (accounts !== NONE) machine.keep(accountsText(accounts))
+  const names = Object.fromEntries(Object.keys(keys).map((id) => [id, id]))
+  if (accounts !== NONE) machine.keep(shelfText(at(START, '', (table) => ({ ...table, accounts, names }))))
   Object.assign(machine.ring, keys)
   return opened(machine)
 }

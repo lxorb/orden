@@ -55,7 +55,6 @@ function sharedBefore(change: (session: Kept) => void) {
   const session = JSON.parse(localStorage.getItem('orden:workspace') ?? '{}') as Kept
   change(session)
   localStorage.setItem('orden:workspace', JSON.stringify(session))
-  localStorage.setItem('orden:space-tabs', JSON.stringify({ work: 'space' }))
 }
 beforeEach(() => {
   disk.reset()
@@ -89,15 +88,6 @@ test('the shared set on screen becomes the space on screen’s own', async () =>
   await fetched('Plan.md')
   expect(await shownIn('work')).toEqual(['Plan.md'])
   expect(await shownIn('home')).toEqual(['Food.md'])
-})
-test('the set every Global space shared becomes the first such space’s own', async () => {
-  await firstLife('home', ['home', [FOOD]], ['work', [PLAN]])
-  sharedBefore((session) => (session.sets.aside = { global: session.sets.aside.home }))
-  const { onScreen, fetched, shownIn } = await nextLife()
-  expect(onScreen()).toEqual(['Plan.md'])
-  await fetched('Food.md')
-  expect(await shownIn('home')).toEqual(['Food.md'])
-  expect(localStorage.getItem('orden:space-tabs')).toBeNull()
 })
 test('tabs of the space on screen outlast starts while its drive is not there, and come back with it', async () => {
   await firstLife('home', ['home', [FOOD]], ['work', [PLAN, IDEAS]])

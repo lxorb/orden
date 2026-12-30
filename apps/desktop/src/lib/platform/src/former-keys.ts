@@ -2,21 +2,6 @@ import { type Keys, storage as kept } from '../../storage/src/api'
 import { log } from './log'
 
 const FORMER = 'orden:mirrors'
-const GONE: readonly string[] = [
-  'orden:device',
-  'orden:former-left-told',
-  'orden:home-carried',
-  'orden:keys-moved',
-  'orden:renamed',
-  'orden:setup-heard',
-  'orden:sync-log',
-  'orden:sync-version',
-  'orden:todos-device',
-  'orden:toolbar',
-  'orden:toolbar-owed',
-  'orden:protected-base',
-  'orden:protected-stirred',
-]
 function renamedOf(key: string | null): string | null {
   return key?.startsWith(FORMER) ? `orden:left-record${key.slice(FORMER.length)}` : null
 }
@@ -52,7 +37,6 @@ export function carryKeys(storage: Keys): void {
   if (stayed.length > 0) {
     log('warn', `orden: could not carry what was kept under the old name, so it stays there: ${stayed.join(', ')}`)
   }
-  for (const key of GONE) storage.removeItem(key)
 }
 try {
   carryKeys(kept)

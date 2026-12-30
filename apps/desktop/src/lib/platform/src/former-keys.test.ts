@@ -45,13 +45,6 @@ test('a value the storage has no room to copy stays where it was, to move on a l
   carryKeys(held)
   expect(Object.fromEntries(held.items)).toEqual({ 'orden:former-keys-left': '', 'orden:left-record': 'big' })
 })
-test('a key nothing reads any more is let go', () => {
-  const held = new Held()
-  held.setItem('orden:toolbar', '[]')
-  held.setItem('orden:theme', 'dark')
-  carryKeys(held)
-  expect(Object.fromEntries(held.items)).toEqual({ 'orden:theme': 'dark' })
-})
 test('a value the storage drops on the way is not taken for carried, and the old key stays', () => {
   class Dropping extends Held {
     override setItem(): void {

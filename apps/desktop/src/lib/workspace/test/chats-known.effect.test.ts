@@ -33,17 +33,10 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 const SESSION = { 'orden:session': 'kept' }
-const BEFORE = { ...SESSION, 'orden:todos-owner': 'ana' }
+const KNOWN = { ...SESSION, 'orden:account-known': JSON.stringify({ token: 'kept', who: 'ana', known: ANA }) }
 describe('an open chat at the start of the app (lxorb/orden-issues#3091)', () => {
-  test('stays when a version that kept the account in other keys was here before and the server is away', async () => {
-    const { account, open, wakes } = await started({ ...BEFORE, 'orden:chat-spaces': JSON.stringify([SPACE]) })
-    void account.restore()
-    await account.looked
-    expect([open(), account.chatSpaces]).toEqual([true, [SPACE]])
-    expect(wakes).toHaveBeenCalledOnce()
-  })
   test.each([
-    ['whose account is known', BEFORE],
+    ['whose account is known', KNOWN],
     ['whose account is not', SESSION],
   ])('stays in a session %s until the account says that no space has chats', async (_which, kept) => {
     const { account, open } = await started(kept)

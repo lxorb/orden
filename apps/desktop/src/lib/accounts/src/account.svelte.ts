@@ -34,9 +34,6 @@ import { SpaceList } from './space-list.svelte'
 
 const STORAGE_KEY = 'orden:session'
 const LAST_KNOWN = 'orden:account-known'
-const BEFORE_KNOWN = ['orden:todos-owner', 'orden:session-owner']
-const CHAT_SPACES = 'orden:chat-spaces'
-const OLD_KEYS = [CHAT_SPACES, ...BEFORE_KNOWN]
 const BECAME = 'orden:guests-became'
 const NOBODY = ''
 const idsIn = (saved: unknown): Held['chats'] => (Array.isArray(saved) ? saved.filter(isString) : undefined)
@@ -67,9 +64,8 @@ function knownIn(saved: unknown): Known | null {
   return { id: saved.id, email: saved.email, name: isString(saved.name) ? saved.name : null }
 }
 function heldIn(saved: unknown, token: string): Held | null {
-  const last = saved ?? { token, who: BEFORE_KNOWN.map(storedText).find(isString) }
-  if (!isRecord(last) || last.token !== token || !isString(last.who)) return null
-  return { token, who: last.who, known: knownIn(last.known), chats: idsIn(last.chats ?? stored(CHAT_SPACES)) }
+  if (!isRecord(saved) || saved.token !== token || !isString(saved.who)) return null
+  return { token, who: saved.who, known: knownIn(saved.known), chats: idsIn(saved.chats) }
 }
 export type End = 'told' | 'deleted' | 'expired'
 export type Ended = (how: End, user: string | null, here: boolean) => unknown
@@ -180,7 +176,6 @@ class Holder extends SpaceList {
     this.held = held
     if (!this.holdsSession) return
     amend(LAST_KNOWN, () => held ?? undefined)
-    for (const key of OLD_KEYS) forget(key)
   }
   private signedInAs(token: string, { user = null, guest = null }: SignedIn) {
     this.token = token
@@ -445,7 +440,7 @@ class Holder extends SpaceList {
     } finally {
       if (here) {
         this.store(null)
-        for (const key of [LAST_KNOWN, ...OLD_KEYS]) forget(key)
+        forget(LAST_KNOWN)
       }
     }
   }

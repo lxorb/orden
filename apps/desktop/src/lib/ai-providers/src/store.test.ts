@@ -46,6 +46,7 @@ const TWO = JSON.stringify({
   active: { claude: 'anthropic' },
   defaultVendor: 'claude',
   uses: { rewrite: 'claude' },
+  owner: '',
 })
 beforeEach(() => {
   file.text = null
@@ -122,6 +123,7 @@ describe('an account kept on a model nobody can talk to', () => {
       active: { openai: 'openai' },
       defaultVendor: 'openai',
       uses: {},
+      owner: '',
     })
   test('is moved to the one a key given now starts on, and written so', async () => {
     listModels.mockClear()

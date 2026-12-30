@@ -1,31 +1,15 @@
 import { askSheet, webPages } from '@orden/contracts'
-import { forget, identifier, isDesktop, isRecord, log, ownerOf, stored } from '../../platform/src/api'
+import { identifier, isDesktop, log, ownerOf } from '../../platform/src/api'
 import { hasWords, isDraft, type Tab } from '../../documents/src/api'
 import { pane, paneInUse } from '../../panes/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
-import { sharedGoesTo } from './sets'
 import { GLOBAL } from './spaces.svelte'
 import { workspace } from './workspace.svelte'
 
-const TABS_KEY = 'orden:space-tabs'
 const desks = workspace.sets
 const hiddenTabs = () => import('./hidden-tabs.svelte').then((one) => one.hiddenTabs)
-function handOver() {
-  const { [GLOBAL]: shared, ...rest } = desks.drafted
-  const kept = stored(TABS_KEY)
-  forget(TABS_KEY)
-  if (!shared || workspace.activeSpaceId === null) return
-  const owned = new Set(isRecord(kept) ? Object.keys(kept).filter((one) => kept[one] === 'space') : [])
-  const to = sharedGoesTo(
-    workspace.spaces.map((one) => one.id),
-    owned,
-    (space) => space === desks.on || space in rest,
-  )
-  if (to !== null) desks.drafted = { ...rest, [to]: shared }
-}
 class Sets {
   constructor() {
-    handOver()
     void askSheet('space-sound')
   }
   async wake(): Promise<void> {

@@ -1,4 +1,4 @@
-import { isDesktop, isRecord, isString, parsed, storedText } from '../../../platform/src/api'
+import { isDesktop, isRecord, isString } from '../../../platform/src/api'
 import { type Account, type Accounts, accountsIn, entries, type Entry, merged } from '../accounts'
 import { NONE, renamed, written } from '../accounts'
 import { isLocal, keyed } from '../kinds'
@@ -6,8 +6,6 @@ import { printIn } from './crypto'
 import { type Base, byId, freshFor, mergedAccounts, only, ordered, same, sameAddress, taking } from './merge'
 import { after, NOTHING, type Removed } from './removed'
 
-export const SERVED = 'orden:ai-vault-account'
-export const baseKey = (owner: string) => `orden:ai-accounts-base:${owner}`
 export const DEVICE = ''
 export interface Table {
   accounts: Accounts
@@ -58,6 +56,7 @@ export const EARLIER = 'chatgpt/refresh'
 const earlierLoose = isDesktop ? [EARLIER] : []
 const earlierLogins = (accounts: Accounts) =>
   loginsFor(accounts, ({ id, kind }) => (kind === 'chatgpt' ? EARLIER : `${String(kind)}/${id}`))
+export const START: Shelf = { owner: DEVICE, tables: { [DEVICE]: EMPTY }, loose: earlierLoose, came: {} }
 export function settled(before: Shelf, next: Shelf): Shelf {
   const tables: Record<string, Table> = {}
   for (const [owner, table] of Object.entries(next.tables)) {
@@ -70,17 +69,6 @@ export function settled(before: Shelf, next: Shelf): Shelf {
   const used = new Set(named({ ...next, tables }))
   const loose = [...new Set([...next.loose, ...named(before)])].filter((name) => !used.has(name))
   return { ...next, tables, loose }
-}
-export function earlier(accounts: Accounts): Shelf {
-  const owner = storedText(SERVED) ?? DEVICE
-  const names = Object.fromEntries(
-    entries(accounts)
-      .filter(keyed)
-      .map(({ id }) => [id, id]),
-  )
-  const base = parsed(storedText(baseKey(owner))) as Base | null
-  const logins = earlierLogins(accounts)
-  return { owner, tables: { [owner]: { ...EMPTY, accounts, names, logins, base } }, loose: earlierLoose, came: {} }
 }
 function tableIn(value: Record<string, unknown>): Table {
   const { names, logins, base, sent, removed } = value as Partial<Table>
@@ -95,7 +83,10 @@ function tableIn(value: Record<string, unknown>): Table {
 }
 export function shelfIn(value: Record<string, unknown>): Shelf {
   const { owner, others, loose, came } = value
-  if (!isString(owner)) return earlier(accountsIn(value))
+  if (!isString(owner)) {
+    const secrets = entries(accountsIn(value)).flatMap(({ id, kind }) => [id, `${String(kind)}/${id}`])
+    return { ...START, loose: [...earlierLoose, ...secrets] }
+  }
   const mine = { logins: earlierLogins(accountsIn(value)), ...value }
   const tables = { ...(isRecord(others) ? others : {}), [owner]: mine }
   return {

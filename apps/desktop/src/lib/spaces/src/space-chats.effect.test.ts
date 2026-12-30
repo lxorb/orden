@@ -20,9 +20,8 @@ afterEach(() => vi.unstubAllGlobals())
 test('started offline, a space paired before shows its chats to who is signed in here, and to nobody after a sign-out or in the session of another (lxorb/orden-issues#2679)', async () => {
   const { keepHomes } = await import('../../left-spaces/src/api')
   keepHomes('ana', [{ root: ROOT, spaceId: SPACE }])
-  localStorage.setItem('orden:chat-spaces', JSON.stringify([SPACE]))
   const { sync, chatsHere } = await started()
-  const account = await signedInOffline('ana')
+  const account = await signedInOffline('ana', [SPACE])
   await vi.waitFor(() => expect(account.unreached).toBe(true))
   expect([account.user, sync.engineReady, chatsHere(ROOT), chatsHere('/spaces/Other')]).toEqual([
     null,
@@ -32,7 +31,6 @@ test('started offline, a space paired before shows its chats to who is signed in
   ])
   await account.signOut()
   expect(chatsHere(ROOT)).toBe(false)
-  localStorage.setItem('orden:chat-spaces', JSON.stringify([SPACE]))
   const again = await started()
   const other = await signedInOffline('ben')
   await vi.waitFor(() => expect(other.unreached).toBe(true))

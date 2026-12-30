@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { type Accounts, added, NONE, resolve, updated } from '../accounts'
+import { type Accounts, accountsText, added, NONE, resolve, updated } from '../accounts'
 import { type Device, device, Machine, opened, Server } from './test-device'
 
 vi.useFakeTimers()
@@ -614,60 +614,51 @@ describe('a sign-in to a plan', () => {
     expect(pc.standing(id)).toMatchObject(into(B))
   })
   const claudes = added(NONE, 'claude-code').state
-  test.each(['before accounts had owners', 'since accounts have owners'])(
-    'that an older version left with no account, %s, goes from the device',
-    async (when) => {
-      const machine = new Machine(new Server())
-      if (when.startsWith('since')) {
-        machine.keep(JSON.stringify({ ...claudes, names: {}, owner: 'u1', others: {}, loose: [], came: {} }))
-      } else await machine.wasOlder(claudes, {})
-      machine.tokens = { refresh: A }
-      const pc = await opened(machine)
-      await pc.refresh()
-      expect([machine.tokens, machine.shelf.loose]).toEqual([{}, []])
+  test('that an older version left with no account goes from the device', async () => {
+    const machine = new Machine(new Server())
+    machine.keep(JSON.stringify({ ...claudes, names: {}, owner: 'u1', others: {}, loose: [], came: {} }))
+    machine.tokens = { refresh: A }
+    const pc = await opened(machine)
+    await pc.refresh()
+    expect([machine.tokens, machine.shelf.loose]).toEqual([{}, []])
+  })
+  const three = added(added(claudes, 'claude-code').state, 'chatgpt').state
+  test.each(['u1', null])(
+    'that an older version made while %s was in stays theirs, whatever step dies',
+    async (who) => {
+      for (let dies = 0; ; dies++) {
+        const [first, second] = [new Server(), new Server()]
+        const machine = new Machine(first)
+        machine.who = who
+        machine.keep(JSON.stringify({ ...three, names: {}, owner: who ?? '', others: {}, loose: [], came: {} }))
+        machine.tokens = { refresh: A }
+        machine.homes = { 'claude-code-2': A, 'claude-code-9': 'nobody Orden knows' }
+        const lived = await diesAt(machine, dies, async () => {
+          const pc = await opened(machine)
+          await pc.refresh()
+          await (who ? pc.person.signsOut() : undefined)
+        })
+        const where = `step ${dies}`
+        if (who) {
+          const pc = await opened(machine)
+          pc.person.signsIn('u2', second)
+          await pc.refresh()
+          expect(pc.shown(), where).toEqual([])
+          expect(second.contents ?? '', where).not.toContain(A)
+          await pc.person.signsOut()
+          pc.person.signsIn('u1', first)
+        }
+        const again = await opened(machine)
+        await again.refresh()
+        await shows(again, into(A))
+        expect([machine.tokens, machine.homes], where).toEqual([
+          { refresh: A },
+          { 'claude-code-2': A, 'claude-code-9': 'nobody Orden knows' },
+        ])
+        if (lived) break
+      }
     },
   )
-  const three = added(added(claudes, 'claude-code').state, 'chatgpt').state
-  test.each([
-    ['u1', 'before accounts had owners'],
-    ['u1', 'since accounts have owners'],
-    [null, 'before accounts had owners'],
-    [null, 'since accounts have owners'],
-  ])('that an older version made while %s was in, %s, stays theirs, whatever step dies', async (who, when) => {
-    for (let dies = 0; ; dies++) {
-      const [first, second] = [new Server(), new Server()]
-      const machine = new Machine(first)
-      machine.who = who
-      if (when.startsWith('since')) {
-        machine.keep(JSON.stringify({ ...three, names: {}, owner: who ?? '', others: {}, loose: [], came: {} }))
-      } else await machine.wasOlder(three, {})
-      machine.tokens = { refresh: A }
-      machine.homes = { 'claude-code-2': A, 'claude-code-9': 'nobody Orden knows' }
-      const lived = await diesAt(machine, dies, async () => {
-        const pc = await opened(machine)
-        await pc.refresh()
-        await (who ? pc.person.signsOut() : undefined)
-      })
-      const where = `step ${dies}`
-      if (who) {
-        const pc = await opened(machine)
-        pc.person.signsIn('u2', second)
-        await pc.refresh()
-        expect(pc.shown(), where).toEqual([])
-        expect(second.contents ?? '', where).not.toContain(A)
-        await pc.person.signsOut()
-        pc.person.signsIn('u1', first)
-      }
-      const again = await opened(machine)
-      await again.refresh()
-      await shows(again, into(A))
-      expect([machine.tokens, machine.homes], where).toEqual([
-        { refresh: A },
-        { 'claude-code-2': A, 'claude-code-9': 'nobody Orden knows' },
-      ])
-      if (lived) break
-    }
-  })
   test('removed or left is whole or gone, whatever step dies', async () => {
     for (let dies = 0; ; dies++) {
       const [first, second] = [new Server(), new Server()]
@@ -756,53 +747,18 @@ describe('a device that starts', () => {
     expect(laptop.machine.keys).toEqual(HELD)
   })
 })
-describe('what an older version kept on the device', () => {
-  const accounts = { ...NONE, accounts: [{ id: 'openai', kind: 'openai' as const, name: 'Old', model: 'm' }] }
-  const before = async (who: string | null, typed: string) => {
-    const server = new Server()
-    server.put(text(accounts.accounts, { openai: 'sk-old' }))
-    const machine = new Machine(server)
-    machine.who = who
-    await machine.wasOlder(accounts, { openai: 'sk-old' })
-    machine.ring = { openai: typed }
-    return { machine, server }
-  }
-  test.each(['sk-old', 'sk-typed'])('is the account’s that was signed in, whatever step dies (%s)', async (typed) => {
-    for (let dies = 0; ; dies++) {
-      const { machine, server } = await before('u1', typed)
-      const lived = await diesAt(machine, dies, async () => (await opened(machine)).refresh())
-      const again = await opened(machine)
-      await again.refresh()
-      const where = `step ${dies}`
-      expect(again.served(), where).toBe('u1')
-      expect(machine.keys, where).toEqual({ openai: typed })
-      expect(server.held().keys, where).toEqual({ openai: typed })
-      expect(
-        [...machine.storage.keys()].filter((key) => /^orden:.*(base|vault-account)/.test(key)),
-        where,
-      ).toEqual([])
-      if (lived) break
-    }
-  })
-  test('stays the account’s when another is signed in now', async () => {
-    const { machine } = await before('u1', 'sk-old')
-    const second = new Server()
-    second.put(text(accounts.accounts, {}))
-    const pc = await opened(machine)
-    pc.person.signsIn('u2', second)
-    await pc.refresh()
-    await pc.refresh()
-    expect(second.contents).not.toContain('sk-old')
-    expect(machine.keys).toEqual({})
-    expect(machine.parked()).toEqual({ openai: 'sk-old' })
-  })
-  test('is the device’s own when nobody was signed in', async () => {
-    const { machine } = await before(null, 'sk-own')
-    const pc = await opened(machine)
-    await pc.refresh()
-    expect(pc.served()).toBeNull()
-    expect(machine.keys).toEqual({ openai: 'sk-own' })
-  })
+test('of accounts kept before they had owners nothing stays, and those of the account come from it', async () => {
+  const one = { id: 'openai', kind: 'openai' as const, name: 'Old', model: 'm' }
+  const accounts = { ...NONE, accounts: [one, { ...one, id: 'gemini', kind: 'gemini' as const }] }
+  const server = new Server()
+  server.put(text([one], { openai: 'sk-server' }))
+  const machine = new Machine(server)
+  machine.keep(accountsText(accounts))
+  machine.ring = { openai: 'sk-old', gemini: 'sk-old' }
+  const pc = await opened(machine)
+  await pc.refresh()
+  expect(machine.keys).toEqual({ openai: 'sk-server' })
+  expect([Object.values(machine.ring), machine.shelf.loose]).toEqual([['sk-server'], []])
 })
 describe('what a device does not have is no removal', () => {
   test('of a key gone from the device, which is given back', async () => {

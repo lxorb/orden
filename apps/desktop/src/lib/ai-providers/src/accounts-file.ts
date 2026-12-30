@@ -2,8 +2,6 @@ import { keep, storedText, invoke, isNative } from '../../platform/src/api'
 import { hearThenTake } from '../../windows/src/api'
 
 export const COPY = 'orden:ai-shelf'
-const earlier = storedText('orden:ai-accounts')
-if (earlier !== null && storedText(COPY) === null) keep(COPY, earlier)
 export interface Kept {
   text: string | null
   stamp: string

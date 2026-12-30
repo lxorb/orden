@@ -1,5 +1,5 @@
 import { unawaited } from '@orden/contracts'
-import { forget, isNative, isRecord, log, keep, parsed, storedText } from '../../platform/src/api'
+import { isNative, isRecord, log, keep, parsed, storedText } from '../../platform/src/api'
 import { type Account, type Accounts, accountsOf } from './accounts'
 import { activated, activeOf, actives, added, defaulted, defaultOf, including } from './accounts'
 import { isActive, NONE, removed, resolve, updated, used, vendors } from './accounts'
@@ -8,7 +8,7 @@ import type { ProviderKind, Vendor } from './kinds'
 import { type Provider, stuck, transcribes, usable } from './providers'
 import { ordered } from './vault/merge'
 import { noted } from './vault/removed'
-import { at, baseKey, type Change, earlier, type Edit, loginsOf, SERVED } from './vault/shelf'
+import { at, type Change, type Edit, loginsOf, START } from './vault/shelf'
 import { settled, type Shelf, shelfIn, shelfText, tableOf } from './vault/shelf'
 
 export type Feature = 'ask' | 'block' | 'rewrite'
@@ -39,7 +39,7 @@ class Ai {
   readonly chosen = $derived(this.firstThat(usable))
   readonly ready = $derived(this.chosen !== null)
   readonly transcriber = $derived(this.firstThat(transcribes))
-  private kept: Shelf = earlier(NONE)
+  private kept: Shelf = START
   private shelf: Shelf = this.kept
   private shown = ''
   private pending: readonly Change[] = []
@@ -89,10 +89,8 @@ class Ai {
   }
   private async sync(): Promise<void> {
     try {
-      const served = storedText(SERVED)
       await this.reread()
       await this.write((shelf) => shelf)
-      if (served !== null) for (const key of [baseKey(served), SERVED]) forget(key)
     } catch (error) {
       unread(error)
     }
