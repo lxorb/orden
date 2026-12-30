@@ -347,6 +347,7 @@
     display: grid;
     place-items: center;
     border: none;
+    border-radius: 0;
     background: none;
     color: var(--muted-strong);
     cursor: default;

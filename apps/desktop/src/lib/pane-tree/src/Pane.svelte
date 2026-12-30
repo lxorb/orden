@@ -624,6 +624,7 @@
     flex: none;
     width: var(--titlebar-height);
     border: 0;
+    border-radius: 0;
     padding: var(--space-3) 0;
     background: var(--surface);
     color: var(--muted);
