@@ -8,6 +8,7 @@ import {
   type Thread,
   type Turn,
 } from '../../../ai-providers/src/api'
+import { compacting, whileCompacting } from '../chat/compacting'
 import { outputText, readOutside, type Step, stepsOf, summaryOf, summaryPrompt, summed } from '../chat/transcript'
 import { estimateText, PICTURE, spend } from '../chat/usage'
 import { cutToFit, limitOf } from '../chat/window'
@@ -39,7 +40,9 @@ interface Summing {
   window: number
   focus?: string | undefined
 }
-export async function summarized(of: Summing, signal: AbortSignal): Promise<Compacted> {
+export const summarized = (of: Summing, signal: AbortSignal): Promise<Compacted> =>
+  whileCompacting(of.thread.id, signal, () => inParts(of, signal))
+async function inParts(of: Summing, signal: AbortSignal): Promise<Compacted> {
   const { provider, window } = of
   const thread = { ...of.thread, turns: of.turns }
   const { model } = thread
@@ -47,6 +50,8 @@ export async function summarized(of: Summing, signal: AbortSignal): Promise<Comp
   const asked: Message = { role: 'user', content: summaryPrompt(of.focus) }
   const most = limitOf(window) - sizeOf([asked])
   let left = cutToFit(stepsIn(thread), (all) => sizeOf(all.flatMap(saidIn)), most).flatMap(saidIn)
+  const whole = sizeOf(left)
+  let share = 0
   for (let least = 1; ; least = 2) {
     const part: Message[] = []
     let room = most
@@ -55,10 +60,13 @@ export async function summarized(of: Summing, signal: AbortSignal): Promise<Comp
       if (room < 0 && part.length >= least) break
       part.push(one)
     }
+    const rest = left.slice(part.length)
+    if (rest.length || share) compacting.reached(of.thread.id, share)
     const all = [...part, asked]
     const messages: Message[] = isLocal(provider.kind) ? all : [{ role: 'user', content: localCli.promptFor(all) }]
     const made = summed(model, await complete({ provider, model, messages, signal, spent }))
-    if (part.length === left.length) return made
-    left = [{ role: 'user', content: summaryOf(made, readOutside(thread.turns)) ?? '' }, ...left.slice(part.length)]
+    if (!rest.length) return made
+    share = 1 - sizeOf(rest) / whole
+    left = [{ role: 'user', content: summaryOf(made, readOutside(thread.turns)) ?? '' }, ...rest]
   }
 }

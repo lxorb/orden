@@ -72,6 +72,7 @@ const { asksIn } = await import('../chat/asks')
 const { ai } = await import('../../../ai-providers/src/api')
 const { instructionsKept, standingInstructions } = await import('../store/standing.svelte')
 const { COMPACTED, compactionIn, compactThread, toldTurn } = await import('../chat/transcript')
+const { compacting: compactings } = await import('../late')
 const { estimateText } = await import('../chat/usage')
 const CLAUDE: Provider & { kind: 'claude-code' } = {
   id: 'cc',
@@ -875,8 +876,10 @@ describe('a long chat whose program session ended, seeded again', () => {
       answer = () => []
       const halt = new AbortController()
       const compacting = built.compact(on, undefined, halt.signal)
+      expect(compactings.of(on.id)).toMatchObject({ share: null })
       halt.abort()
       await expect(compacting).rejects.toThrow()
+      expect(compactings.of(on.id)).toBeUndefined()
       expect(on).toEqual(before)
 
       answer = (_, said) => (said.kind === 'turn' ? reply() : [])
@@ -897,7 +900,18 @@ describe('a long chat whose program session ended, seeded again', () => {
   )
   test('a chat longer than the window is summed up in parts, none left out (lxorb/orden-issues#3147)', async () => {
     const on = thread(CLAUDE, { turns: long(100), usage: usage(40_000) })
+    const shares: unknown[] = []
+    answer = (_, said) => {
+      if (said.kind !== 'turn') return []
+      shares.push(compactings.of(on.id)?.share)
+      return claudeTurn('Herons wait.')
+    }
     const made = await engine(CLAUDE).compact(on, undefined, new AbortController().signal)
+    expect(shares[0]).toBe(0)
+    expect(shares).toEqual([...new Set(shares)].sort())
+    expect(shares.at(-1)).toBeGreaterThan(0.5)
+    expect(shares.at(-1)).toBeLessThan(1)
+    expect(compactings.of(on.id)).toBeUndefined()
     expect(made.summary).toBe('Herons wait.')
     const asks = opened.map((one) => String(one.said[0]?.text))
     expect(asks.length).toBeGreaterThan(2)
@@ -957,9 +971,23 @@ describe('a long chat whose program session ended, seeded again', () => {
         message: { content: [{ type: 'text', text: 'They spoke.' }] },
       }),
     ]
-    answer = (_, said) => (said.kind === 'turn' ? [...own, ...claudeTurn('Herons wait.')] : [])
+    const status = (now: string | null) => JSON.stringify({ type: 'system', subtype: 'status', status: now })
+    const seen: boolean[] = []
+    answer = ({ channel }, said) => {
+      if (said.kind !== 'turn') return []
+      for (const now of ['compacting', 'requesting', null, 'compacting']) {
+        line(channel, status(now))
+        seen.push(!!compactings.of(on.id))
+      }
+      for (const one of own) line(channel, one)
+      seen.push(!!compactings.of(on.id))
+      line(channel, status('compacting'))
+      return claudeTurn('Herons wait.')
+    }
     const built = engine(CLAUDE)
     await send(CLAUDE, on, 'one', built)
+    expect(seen).toEqual([true, true, false, true, false])
+    expect(compactings.of(on.id)).toBeUndefined()
     expect(compactionIn(on.turns)).toEqual({ kind: 'summary', model: '', summary: 'They spoke.', upTo: 'm1' })
     expect(on.turns.at(-1)?.parts.filter((one) => one.kind === 'notice')).toHaveLength(1)
     await send(CLAUDE, on, 'two', built)

@@ -1,6 +1,6 @@
 import { flushSync, tick } from 'svelte'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { elapse } from '../../../../test/effects/settle'
+import { elapse, pass } from '../../../../test/effects/settle'
 import { agentMarks } from '../../workspace/src/api'
 import { draw, listed, model, panel, press, type, you } from '../test/stage.svelte'
 
@@ -28,6 +28,7 @@ vi.stubGlobal(
   },
 )
 const Conversation = (await import('./Conversation.svelte')).default
+const { compacting } = await import('../../ai-chat/src/late')
 const conversation = () => draw(Conversation, { ready: true })
 const HEAD = { id: 'c1', parent: null, kept: true }
 const words = (text: string) => ({ kind: 'text', text })
@@ -56,6 +57,28 @@ test('the face shimmers under an answer under way, whatever it holds so far, and
       close()
     }
   }
+})
+test('a chat being compacted says so, for how long, and how far where that is known (lxorb/orden-issues#3166)', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  panel.head = HEAD
+  panel.working = () => true
+  const { target } = conversation()
+  const said = () => [
+    target.querySelector('.thinking')?.textContent.trim(),
+    target.querySelector('[role=progressbar]')?.ariaValueNow,
+  ]
+  expect(said()).toEqual(['', undefined])
+  compacting.begin('c1')
+  await pass(65_000)
+  flushSync()
+  expect(said()).toEqual(['Compacting 1m 5s', undefined])
+  compacting.reached('c1', 0.4)
+  flushSync()
+  expect(said()).toEqual(['Compacting 1m 5s', '40'])
+  compacting.end('c1')
+  flushSync()
+  expect(said()).toEqual(['', undefined])
 })
 test('an unread chat open in the window in focus is read; with the window away, not', () => {
   panel.head = HEAD

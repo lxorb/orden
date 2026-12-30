@@ -25,6 +25,8 @@ export function claudeReader(): (line: string) => Heard {
     switch (event.type) {
       case 'system':
         if (event.subtype === 'compact_boundary') summing = true
+        if (event.subtype === 'status' && event.status !== 'requesting')
+          return { compacting: event.status === 'compacting' }
         return event.subtype === 'init' ? named(event.model) : {}
       case 'stream_event':
         return streamEvent(record(event.event))

@@ -33,6 +33,7 @@ export interface Heard {
   spent?: Spent
   total?: Spent
   ended?: 'end' | 'stopped' | 'error'
+  compacting?: boolean
   compacted?: string
   model?: string
   limit?: Limit
