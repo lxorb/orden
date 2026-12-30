@@ -43,6 +43,7 @@
         cx="21"
         cy="21"
         r="15.915"
+        class="orden-hand"
         class:unset={arc.slice.activity === null}
         class:lit={lit === keyOf(arc.slice)}
         class:dim={lit !== null && lit !== keyOf(arc.slice)}
