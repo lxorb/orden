@@ -39,6 +39,7 @@ async function written(device: string | undefined, path: string) {
   })
   expect(answer.status).toBe(201)
 }
+const session = () => `session:${web.login.slice(0, 16)}`
 const poked = (socket: HubSocket) => socket.take().filter((one) => (one as { t?: string }).t === 'poke')
 describe('two devices on one session', () => {
   test('both are bound to it', () => {
@@ -64,14 +65,16 @@ describe('two devices on one session', () => {
     const stranger = await computer(env, running, 'stranger@example.com', 'Stranger')
     const phone = await computer(env, running, 'owner@example.com', 'Phone')
     for (const claimed of [stranger.id, phone.id, 'device-made-up']) {
-      expect([web.id, NATIVE], claimed).toContain(await feedDevice(claimed))
+      expect(await feedDevice(claimed), claimed).toBe(session())
     }
   })
-  test('a request that names no device is one of the session’s, as before', async () => {
-    expect([web.id, NATIVE]).toContain(await feedDevice())
+  test('a request that names no device is the session’s, and a write by it pokes both', async () => {
+    expect(await feedDevice()).toBe(session())
+    await written(undefined, 'From a script.md')
+    expect([poked(web.socket).length, poked(native).length]).toEqual([1, 1])
   })
   test('a revoked device is not taken on its word', async () => {
     env.db.prepare('update devices set revoked_at = 1 where id = ?').run(NATIVE)
-    expect(await feedDevice(NATIVE)).toBe(web.id)
+    expect(await feedDevice(NATIVE)).toBe(session())
   })
 })
