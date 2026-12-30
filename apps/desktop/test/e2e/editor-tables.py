@@ -199,6 +199,14 @@ def wide(page) -> None:
             DRIVE.say(f"it stays {page.evaluate(last)}px past the window")
         if scroller == ".cm-scroller":
             DRIVE.reading(page)
+    seen = """(() => {
+      const box = [...document.querySelectorAll('blockquote .reading-table')].at(-1)
+      const last = [...box.querySelectorAll('th')].at(-1)
+      last.scrollIntoView({ block: 'center', inline: 'end' })
+      const { right, top, height } = last.getBoundingClientRect()
+      return last.contains(document.elementFromPoint(right - 3, top + height / 2))
+    })()"""
+    DRIVE.waited(page, seen, "the last column of a wide table in a quote to be seen", 5)
 @DRIVE.part(**kit.DESK)
 def wide_desk(page) -> None:
     wide(page)
