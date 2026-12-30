@@ -12,8 +12,17 @@ import {
   viewport,
   watchLayout,
 } from '../../ui-kit/src/api'
-import { knownPreset, type PresetId, presetKeys } from './presets'
-import { without, isRecord, Kept, KeptText, isNative } from '../../platform/src/api'
+import {
+  APP_KEY,
+  type Keyboard,
+  keyboardName,
+  keyboardOf,
+  keysOf,
+  MOST_OVERRIDES,
+  type PresetId,
+  presetKeys,
+} from './presets'
+import { without, isRecord, Kept, isNative, storedText } from '../../platform/src/api'
 import {
   type AppContext,
   BORROWED_KEYS,
@@ -30,26 +39,28 @@ import {
 import { saveFront } from '../../save-place/src/api'
 
 const WRITE_CHORD = 'Mod-s'
-const MOST_OVERRIDES = 200
 const NO_COMBINATION = 'That is not a key combination.'
 const NAMED_KEY = /^[A-Z][A-Za-z0-9]*$/
 const PRINTED_ELSEWHERE = /^[^\s!-~]{1,4}$/u
 const TYPING_KEY = /^(Enter|Tab|Backspace|Delete|Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/
 const printed = (key: string) => key.length === 1 || PRINTED_ELSEWHERE.test(key)
 class Shortcuts {
-  private readonly kept = new Kept('orden:shortcuts', usable)
-  private readonly chosen = new KeptText('orden:preset', knownPreset)
   readonly platform = currentPlatform()
+  private readonly kept = new Kept('orden:shortcuts', (saved) =>
+    isRecord(saved) && isRecord(saved.own)
+      ? keyboardOf({ preset: `custom-${String(saved.set)}`, ownShortcuts: saved.own }, this.platform)
+      : keyboardOf({ preset: storedText('orden:preset'), shortcuts: saved }, this.platform),
+  )
   get preset(): PresetId {
-    return this.chosen.value ?? (Object.keys(this.kept.value).length ? 'custom' : 'default')
+    const { set, own } = this.kept.value
+    return Object.keys(own).length ? 'custom' : set
   }
-  readonly overrides: KeyOverrides = $derived(presetKeys(this.preset, this.platform) ?? this.kept.value)
+  readonly overrides: KeyOverrides = $derived(keysOf(this.kept.value, this.platform))
   get forEditor(): KeyOverrides {
     return this.overrides
   }
   restore() {
     this.kept.reread()
-    this.chosen.reread()
   }
   private readonly views = new Set<EditorView>()
   constructor() {
@@ -69,47 +80,40 @@ class Shortcuts {
   forget(view: EditorView) {
     this.views.delete(view)
   }
-  private change(preset: PresetId | null, make: (held: KeyOverrides) => KeyOverrides) {
-    this.kept.change(presetKeys(preset, this.platform) ? () => ({}) : make)
-    this.chosen.change(() => preset)
-  }
-  private choice(preset: PresetId, make: (held: KeyOverrides) => KeyOverrides) {
-    this.change(preset, make)
+  private change(make: (held: Keyboard) => Keyboard) {
+    this.kept.change(make)
     this.share()
   }
-  choose(preset: Exclude<PresetId, 'custom'>) {
-    this.choice(preset, () => ({}))
-  }
-  private own(make: (held: KeyOverrides) => KeyOverrides) {
-    const set = presetKeys(this.chosen.now, this.platform)
-    this.choice('custom', (held) => make(set ?? held))
+  choose(set: Keyboard['set']) {
+    this.change(() => ({ set, own: {} }))
   }
   set(id: string, key: string | null) {
     if (Object.keys(this.overrides).length >= MOST_OVERRIDES && !(id in this.overrides)) return
-    this.own((held) => ({ ...held, [id]: key }))
+    this.change(({ set, own }) => ({ set, own: { ...own, [id]: key } }))
   }
   reset(id: string) {
-    this.own((held) => without(held, id))
+    this.change(({ set, own }) => ({
+      set,
+      own: id in presetKeys(set, this.platform) ? { ...own, [id]: APP_KEY } : without(own, id),
+    }))
   }
   private readonly owed = new AccountOwed(
     'orden:shortcuts-owed',
-    ['shortcuts', 'preset'],
+    ['shortcuts', 'preset', 'ownShortcuts'],
     (answer) => this.take(answer),
-    (owed) => this.change(knownPreset(owed.preset), () => usable(owed.shortcuts)),
+    (owed) => this.kept.change(() => keyboardOf(owed, this.platform)),
   )
   private share() {
-    this.owed.send({ shortcuts: this.overrides, preset: this.preset })
+    const held = this.kept.value
+    this.owed.send({ shortcuts: this.overrides, preset: keyboardName(held), ownShortcuts: held.own })
   }
   receive(remote: AccountSettings) {
-    if (!this.owed.receive(remote) || isRecord(remote.shortcuts)) return
-    if (Object.keys(this.overrides).length || this.preset !== 'default') this.share()
+    if (this.owed.receive(remote) && !isRecord(remote.shortcuts) && this.preset !== 'default') this.share()
   }
   private take(remote: AccountSettings) {
     if (!isRecord(remote.shortcuts)) return
-    const theirs = usable(remote.shortcuts)
-    const preset = knownPreset(remote.preset)
-    if (JSON.stringify(theirs) !== JSON.stringify(this.overrides) || preset !== this.chosen.value)
-      this.change(preset, () => theirs)
+    const theirs = keyboardOf(remote, this.platform)
+    if (JSON.stringify(theirs) !== JSON.stringify(this.kept.value)) this.kept.change(() => theirs)
   }
   defaultFor(id: string): string | null {
     const entry = BY_ID.get(id)
@@ -241,14 +245,6 @@ const goesWith = (one: Shortcut, other: Shortcut): boolean =>
 function placesOf(id: string): string[] {
   const prefix = id.split('.')[0] ?? id
   return [prefix, ...Object.keys(BORROWED_KEYS).filter((list) => BORROWED_KEYS[list]?.has(id))]
-}
-function usable(value: unknown): KeyOverrides {
-  const all = Object.entries(isRecord(value) ? value : {})
-  const fits = all.filter((one): one is [string, string | null] => {
-    const key = one[1]
-    return key === null || (typeof key === 'string' && key.length > 0 && key.length <= 40)
-  })
-  return Object.fromEntries(fits.slice(0, MOST_OVERRIDES))
 }
 export const shortcuts = new Shortcuts()
 const owned = new WeakSet<Element>()

@@ -1,4 +1,5 @@
 import type { KeyOverrides } from '@orden/editor'
+import { isRecord } from '../../platform/src/api'
 import type { Platform } from '../../ui-kit/src/api'
 
 interface Preset {
@@ -88,11 +89,51 @@ export const PRESETS: Preset[] = [
   { id: 'obsidian', label: () => 'Obsidian', keys: OBSIDIAN, mac: OBSIDIAN_MAC },
   { id: 'vscode', label: () => 'VS Code', keys: VSCODE },
 ]
-export function knownPreset(value: unknown): PresetId | null {
-  if (typeof value !== 'string' || !value) return null
-  return PRESETS.find((one) => one.id === (value === 'vim' ? 'default' : value))?.id ?? 'custom'
-}
-export function presetKeys(id: PresetId | null, platform: Platform): KeyOverrides | null {
+export function presetKeys(id: unknown, platform: Platform): KeyOverrides {
   const { keys, mac } = PRESETS.find((one) => one.id === id) ?? {}
-  return keys ? { ...keys, ...(platform === 'mac' ? mac : {}) } : null
+  return { ...keys, ...(platform === 'mac' ? mac : {}) }
+}
+export const MOST_OVERRIDES = 200
+export const APP_KEY = 'default'
+export interface Keyboard {
+  set: Preset['id']
+  own: KeyOverrides
+}
+interface Sent {
+  preset?: unknown
+  shortcuts?: unknown
+  ownShortcuts?: unknown
+}
+export const keyboardName = ({ set, own }: Keyboard) => (Object.keys(own).length ? `custom-${set}` : set)
+export function keysOf({ set, own }: Keyboard, platform: Platform): KeyOverrides {
+  const all = Object.entries({ ...presetKeys(set, platform), ...own })
+  return Object.fromEntries(all.filter(([, key]) => key !== APP_KEY))
+}
+export function keyboardOf({ preset, shortcuts, ownShortcuts }: Sent, platform: Platform): Keyboard {
+  const name = preset === 'vim' ? 'default' : preset
+  for (const { id } of PRESETS) {
+    if (name === id) return { set: id, own: {} }
+    if (name === `custom-${id}`) return { set: id, own: usable(ownShortcuts) }
+  }
+  return nearest(usable(shortcuts), platform)
+}
+function nearest(whole: KeyOverrides, platform: Platform): Keyboard {
+  const tries = PRESETS.flatMap(({ id }) =>
+    [platform, 'mac' as const, 'win' as const].map((from) => {
+      const keys = presetKeys(id, from)
+      const unset = Object.fromEntries(Object.keys(keys).map((one) => [one, APP_KEY]))
+      const own = Object.entries({ ...unset, ...whole }).filter(([one, key]) => keys[one] !== key)
+      return { set: id, own: Object.fromEntries(own) }
+    }),
+  )
+  const count = (one: Keyboard) => Object.keys(one.own).length
+  return tries.reduce((best, one) => (count(one) < count(best) ? one : best))
+}
+function usable(value: unknown): KeyOverrides {
+  const all = Object.entries(isRecord(value) ? value : {})
+  const fits = all.filter((one): one is [string, string | null] => {
+    const key = one[1]
+    return key === null || (typeof key === 'string' && key.length > 0 && key.length <= 40)
+  })
+  return Object.fromEntries(fits.slice(0, MOST_OVERRIDES))
 }

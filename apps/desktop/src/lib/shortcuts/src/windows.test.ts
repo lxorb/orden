@@ -20,6 +20,7 @@ function told(key: string, except: number) {
     if (at !== except) for (const listener of one) listener({ key })
   })
 }
+const kept = () => (JSON.parse(localStorage.getItem('orden:shortcuts') ?? '{}') as { own: object }).own
 beforeEach(() => {
   windows.length = 0
   localStorage.clear()
@@ -36,16 +37,14 @@ describe('shortcuts across two windows', () => {
     told('orden:shortcuts', 0)
     expect(b.shortcuts.keyFor('format.bold')).toBe('Mod-Alt-F9')
     b.shortcuts.set('format.italic', 'Mod-Alt-F8')
-    const kept = JSON.parse(localStorage.getItem('orden:shortcuts') ?? '{}') as object
-    expect(kept).toMatchObject({ 'format.bold': 'Mod-Alt-F9', 'format.italic': 'Mod-Alt-F8' })
+    expect(kept()).toMatchObject({ 'format.bold': 'Mod-Alt-F9', 'format.italic': 'Mod-Alt-F8' })
   })
   test('two changes before either window heard the other keep both', async () => {
     const a = await aWindow()
     const b = await aWindow()
     a.shortcuts.set('format.bold', 'Mod-Alt-F9')
     b.shortcuts.set('format.italic', 'Mod-Alt-F8')
-    const kept = JSON.parse(localStorage.getItem('orden:shortcuts') ?? '{}') as object
-    expect(kept).toMatchObject({ 'format.bold': 'Mod-Alt-F9', 'format.italic': 'Mod-Alt-F8' })
+    expect(kept()).toMatchObject({ 'format.bold': 'Mod-Alt-F9', 'format.italic': 'Mod-Alt-F8' })
   })
 })
 test('a set chosen in one window is what a key set in the other starts from, heard or not', async () => {
@@ -55,7 +54,7 @@ test('a set chosen in one window is what a key set in the other starts from, hea
   b.shortcuts.set('format.bold', 'Mod-Alt-F9')
   expect([b.shortcuts.keyFor('app.note-1'), b.shortcuts.keyFor('format.bold')]).toEqual(['Mod-1', 'Mod-Alt-F9'])
   a.shortcuts.choose('vscode')
-  told('orden:preset', 0)
+  told('orden:shortcuts', 0)
   expect([b.shortcuts.preset, b.shortcuts.keyFor('app.palette')]).toEqual(['vscode', 'Mod-p'])
 })
 describe('storage that takes no more', () => {
@@ -83,9 +82,6 @@ describe('storage that takes no more', () => {
     localStorage.setItem = setItem
     b.shortcuts.set('format.italic', 'Mod-Alt-F8')
     a.shortcuts.set('format.code', 'Mod-Alt-F7')
-    expect(JSON.parse(localStorage.getItem('orden:shortcuts') ?? '{}')).toMatchObject({
-      'format.italic': 'Mod-Alt-F8',
-      'format.code': 'Mod-Alt-F7',
-    })
+    expect(kept()).toMatchObject({ 'format.italic': 'Mod-Alt-F8', 'format.code': 'Mod-Alt-F7' })
   })
 })

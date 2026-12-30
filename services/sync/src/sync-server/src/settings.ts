@@ -32,12 +32,14 @@ function listOf(things: string, thing: string, most: number, held: string, twice
   }
 }
 const COMMAND = /^(?=.{1,64}$)[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/
+const KEY_SETS = ['default', 'notion', 'obsidian', 'vscode']
 const KNOWN: Record<string, Check> = {
   mobileSeen: switched,
   vim: switched,
   attachments: oneOf('space', 'note', 'named'),
-  preset: oneOf('default', 'notion', 'obsidian', 'vscode', 'vim', 'custom'),
+  preset: oneOf('vim', 'custom', ...KEY_SETS, ...KEY_SETS.map((one) => `custom-${one}`)),
   shortcuts: shortcutMap,
+  ownShortcuts: shortcutMap,
   toolbar: orNull(listOf('command ids or null', 'command id', 24, 'commands', 'on the toolbar', COMMAND)),
   hiddenKinds: orNull(listOf('kinds or null', 'kind', 32, 'kinds', 'in hiddenKinds', /^[a-z][a-z-]{0,23}$/)),
   archivedSpaces: listOf('space ids', 'space id', 100, 'spaces', 'in archivedSpaces', /^[A-Za-z0-9_-]{1,64}$/),
@@ -101,10 +103,10 @@ function isCombination(value: string): boolean {
   const key = parts.pop()
   return !!key && key.length <= 16 && parts.every((modifier) => MODIFIERS.has(modifier.toLowerCase()))
 }
-function shortcutMap(value: unknown): string | null {
-  if (!isObject(value)) return 'shortcuts must be an object'
+function shortcutMap(value: unknown, name: string): string | null {
+  if (!isObject(value)) return `${name} must be an object`
   const entries = Object.entries(value)
-  if (entries.length > MOST_SHORTCUTS) return `shortcuts holds at most ${MOST_SHORTCUTS} keys`
+  if (entries.length > MOST_SHORTCUTS) return `${name} holds at most ${MOST_SHORTCUTS} keys`
   for (const [id, key] of entries) {
     if (!COMMAND.test(id)) return `${id} is not a shortcut id`
     if (key !== null && (typeof key !== 'string' || !isCombination(key))) return `${id} is not set to a key combination`

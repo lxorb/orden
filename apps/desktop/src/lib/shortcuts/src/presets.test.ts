@@ -4,12 +4,11 @@ import { parseCombination, type Platform, sameCombination } from '../../ui-kit/s
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { BY_ID, SHORTCUTS } = await import('./registry')
-const { knownPreset, PRESETS } = await import('./presets')
+const { APP_KEY, keyboardName, keyboardOf, keysOf, presetKeys, PRESETS } = await import('./presets')
 const PLATFORMS: Platform[] = ['mac', 'win', 'linux']
 const PLACES = ['tree', 'list', 'canvas', 'pages', 'tabs', 'chat', 'terminal', 'field', 'palette']
-describe.each(PRESETS)('the $id keyboard', ({ id, keys = {} }) => {
-  test('is known by its name, and names only shortcuts that can be changed, in keys that do not fire while typing', () => {
-    expect(knownPreset(id)).toBe(id)
+describe.each(PRESETS)('the $id keyboard', ({ keys = {} }) => {
+  test('names only shortcuts that can be changed, in keys that do not fire while typing', () => {
     for (const [one, key] of Object.entries(keys)) {
       expect(BY_ID.get(one)?.scope ?? 'fixed', one).not.toBe('fixed')
       if (key === null) continue
@@ -38,9 +37,24 @@ describe.each(PRESETS)('the $id keyboard', ({ id, keys = {} }) => {
     expect(clashes).toEqual([])
   })
 })
-test('a name is no opinion when there is none, and Custom when it is unknown', () => {
-  expect([undefined, '', 7, 'custom', 'emacs', 'vim', 'toString'].map(knownPreset)).toEqual([
-    ...[null, null, null],
-    ...['custom', 'custom', 'default', 'custom'],
-  ])
+describe.each(PRESETS)('one’s own keys on top of $id', ({ id: set }) => {
+  const [cleared] = Object.keys(presetKeys(set, 'win'))
+  const own = { ...(cleared && { [cleared]: APP_KEY }), 'format.bold': 'Mod-Alt-F9', 'format.italic': null }
+  test.each(PLATFORMS)('are all that is read, sent from %s by this version or as a whole by an older one', (from) => {
+    const shortcuts = keysOf({ set, own }, from)
+    const named = keyboardName({ set, own })
+    for (const here of PLATFORMS) {
+      expect(keyboardOf({ preset: 'custom', shortcuts }, here), here).toEqual({ set, own })
+      expect(keyboardOf({ preset: named, shortcuts, ownShortcuts: own }, here), here).toEqual({ set, own })
+    }
+  })
+  test('are none where only the set is named, whatever keys stand beside the name', () => {
+    expect(keyboardOf({ preset: set, shortcuts: own, ownShortcuts: own }, 'win')).toEqual({ set, own: {} })
+  })
+})
+test('keys with no name, or one this version has never heard of, stand on their own', () => {
+  const own = { 'app.print': null, 'format.clear': null, 'format.bold': 'Mod-Alt-F9' }
+  for (const preset of [undefined, '', 7, 'custom', 'emacs', 'custom-emacs', 'toString'])
+    expect(keyboardOf({ preset, shortcuts: own }, 'win'), String(preset)).toEqual({ set: 'default', own })
+  expect(keyboardOf({ preset: 'vim' }, 'win')).toEqual({ set: 'default', own: {} })
 })

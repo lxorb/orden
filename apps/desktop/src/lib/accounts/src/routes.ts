@@ -222,6 +222,7 @@ export interface AccountSettings {
   chatSound?: boolean
   shortcuts?: Record<string, string | null>
   preset?: string
+  ownShortcuts?: Record<string, string | null>
   hiddenKinds?: string[] | null
   recoveryEvery?: number
   recoveryDays?: number
