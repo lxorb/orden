@@ -114,6 +114,7 @@ export const KEYS = {
   'orden:overview-places': 'stays',
   'orden:overview-spaces': 'stays',
   'orden:overview-windows-2': 'stays',
+  'orden:pads': 'stays',
   'orden:page': 'stays',
   'orden:palette-picks': 'spaceless',
   'orden:palette-scope': 'stays',

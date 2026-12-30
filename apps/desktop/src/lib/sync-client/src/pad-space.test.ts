@@ -1,0 +1,51 @@
+import '../../sync-ports'
+import { expect, test } from 'vitest'
+import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
+import { firstPass, freshDevice } from '../test/sim-device'
+
+const NOTE = 'Scratchpad.md'
+const WORDS = 'bread and milk\n'
+test('the file of the scratchpad, deleted or renamed by another program, is written again, and another file is let be', async () => {
+  const account = new ReferenceAccount(new Clock(), [{ id: 'pad', name: NOTE, text: WORDS }])
+  const refused = (route: string, body: unknown) =>
+    route === 'ops'
+      ? { results: (body as { ops: { op: string }[] }).ops.map(({ op }) => ({ op, refused: 'role' })), cursor: 0 }
+      : undefined
+  const { engine, disk, space } = await freshDevice(account, 'here', {}, refused, undefined, 'pad-1')
+  const { root } = space().row
+  const file = `${root}/${NOTE}`
+  const told: unknown[] = []
+  engine.on('said', (event) => told.push(event))
+  engine.on('unsynced', (event) => told.push(event))
+  expect(await firstPass(engine.core, space(), null)).toBe(true)
+  await engine.pass('pad-1')
+  expect(disk.files.get(file)).toBe(WORDS)
+  await disk.remove(file)
+  await engine.removed(file)
+  for (let round = 0; round < 3; round += 1) await engine.pass('pad-1')
+  expect(disk.files.get(file)).toBe(WORDS)
+  await disk.move(file, `${root}/Other.md`)
+  await engine.moved(file, `${root}/Other.md`)
+  for (let round = 0; round < 3; round += 1) await engine.pass('pad-1')
+  expect([...disk.files]).toEqual([[file, WORDS]])
+  const stray = `${root}/Stray.md`
+  await disk.typed(stray, 'of another program\n')
+  await engine.created(stray, false, 'of another program\n')
+  await engine.pass('pad-1')
+  expect(disk.files.get(stray)).toBe('of another program\n')
+  await disk.typed(file, `${WORDS}by another program\n`)
+  const phone = await freshDevice(account, 'phone', {}, refused, undefined, 'pad-1')
+  await firstPass(phone.engine.core, phone.space(), null)
+  await phone.engine.pass('pad-1')
+  const there = `${phone.space().row.root}/${NOTE}`
+  await phone.disk.typed(there, `from the phone\n${WORDS}`)
+  await phone.engine.foreign(there)
+  await phone.engine.pass('pad-1')
+  await engine.foreign(file)
+  for (let round = 0; round < 3; round += 1) await engine.pass('pad-1')
+  await phone.engine.pass('pad-1')
+  const both = `from the phone\n${WORDS}by another program\n`
+  expect([disk.files.get(file), [...phone.disk.files]]).toEqual([both, [[there, both]]])
+  expect(told).toEqual([])
+  expect(engine.waiting('pad-1')).toBe(false)
+})

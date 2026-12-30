@@ -5,14 +5,14 @@
 <script lang="ts">
   import { HERE, unawaited } from '@orden/contracts'
   import { createEditor, EditorView, flushTableEdits, letGo, setNoteIndex } from '@orden/editor'
-  import { onMount } from 'svelte'
+  import { untrack } from 'svelte'
   import { followHref, followNoteFrom, unread, workspace } from '../../workspace/src/api'
   import { pickedLink } from '../../link-format/src/api'
   import { links } from '../../link-index/src/api'
   import { modes } from '../../modes/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { scratchpad } from './pad'
-  import { closeScratchpad, padTab, shown, WIDTH } from './is.svelte'
+  import { closeScratchpad, padRoot, padTab, shown, WIDTH } from './is.svelte'
   import { drags, type Grip, viewport } from '../../ui-kit/src/api'
   import { adrift, pressedThrough } from '../../ui-controls/src/api'
 
@@ -24,7 +24,7 @@
   let view = $state<EditorView | null>(null)
   let path: string | null = null
   let resizing = $state(false)
-  onMount(() => {
+  function opened() {
     const going = new AbortController()
     let release: (() => void) | null = null
     void (async () => {
@@ -65,10 +65,16 @@
         caret = view.state.selection.main.head
         modes.forget(view)
         letGo(view)
+        shown.calling ||= view.hasFocus
         view.destroy()
+        view = null
       }
       release?.()
     }
+  }
+  $effect(() => {
+    void padRoot()
+    return untrack(opened)
   })
   $effect(() => {
     const index = links.index(HERE)
