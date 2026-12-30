@@ -97,7 +97,8 @@
             x: carriedMiddle(clientX - left, x - left, middle.x - left, width),
             y: carriedMiddle(clientY - top, y - top, middle.y - top, height),
           }
-          carried = { x: clientX - x, y: clientY - y, landing: nearestDock(at, width, height), long }
+          const landing = nearestDock(carried?.landing ?? pens.held.dock, at, width, height)
+          carried = { x: clientX - x, y: clientY - y, landing, long }
         },
         drop: () => {
           tick()
@@ -148,9 +149,11 @@
 </script>
 
 {#if carried}
-  <div class="cluster {carried.landing}" class:standing={upright(carried.landing)} aria-hidden="true">
-    <div class="bar landing" style:--long="{carried.long}px"></div>
-  </div>
+  {#key carried.landing}
+    <div class="cluster {carried.landing}" class:standing={upright(carried.landing)} aria-hidden="true">
+      <div class="bar landing" style:--long="{carried.long}px"></div>
+    </div>
+  {/key}
 {/if}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -339,9 +342,9 @@
     flex-direction: column;
     align-items: center;
     gap: var(--space-2);
-    animation: rise var(--dur-stage) var(--ease-out);
-    transition: translate var(--dur-slow) var(--ease-spring);
+    animation: land var(--dur-stage) var(--ease-out);
     pointer-events: none;
+    --from: 0 10px;
     --pads: var(--space-1) var(--space-1) calc(var(--space-1) + var(--inset-bottom));
     --edges: 1px 1px 0;
     --corners: var(--radius-md) var(--radius-md) 0 0;
@@ -350,6 +353,7 @@
     pointer-events: auto;
   }
   .cluster.top {
+    --from: 0 -10px;
     --pads: calc(var(--space-1) + var(--inset-top)) var(--space-1) var(--space-1);
     --edges: 0 1px 1px;
     --corners: 0 0 var(--radius-md) var(--radius-md);
@@ -357,7 +361,6 @@
     top: 0;
     inset-inline: var(--space-2) calc(var(--space-2) + var(--head-room));
     flex-direction: column-reverse;
-    animation: fall var(--dur-stage) var(--ease-out);
   }
   .cluster.left,
   .cluster.right {
@@ -366,9 +369,9 @@
     top: calc(var(--space-2) + var(--inset-top));
     bottom: calc(var(--space-2) + var(--inset-bottom));
     justify-content: center;
-    animation: none;
   }
   .cluster.left {
+    --from: -10px 0;
     --pads: var(--space-1);
     --edges: 1px 1px 1px 0;
     --corners: 0 var(--radius-md) var(--radius-md) 0;
@@ -376,6 +379,7 @@
     flex-direction: row-reverse;
   }
   .cluster.right {
+    --from: 10px 0;
     --pads: var(--space-1);
     --edges: 1px 0 1px 1px;
     --corners: var(--radius-md) 0 0 var(--radius-md);
@@ -383,19 +387,13 @@
     flex-direction: row;
   }
   .cluster.carrying {
-    transition: none;
+    animation: none;
     cursor: grabbing;
   }
-  @keyframes rise {
+  @keyframes land {
     from {
       opacity: 0;
-      translate: 0 10px;
-    }
-  }
-  @keyframes fall {
-    from {
-      opacity: 0;
-      translate: 0 -10px;
+      translate: var(--from);
     }
   }
   .bar {
