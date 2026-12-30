@@ -8,6 +8,7 @@ import {
   type InboxFields,
   type InboxHeld,
   type InboxPage,
+  type InboxWay,
   type InboxWords,
   inboxWords,
   newer,
@@ -130,16 +131,15 @@ export class TodoRecords {
     return landed
   }
   async change(
-    changes: readonly { id: string; fields: InboxFields; doneCopy?: true }[],
+    changes: readonly { id: string; fields: InboxFields; by?: InboxWay }[],
     judge: Judge | null,
-    mends = false,
   ): Promise<Turns> {
     const turns = new Map<string, Turn>()
-    const touched = changes.map(({ id, fields, doneCopy }): InboxChange => {
+    const touched = changes.map(({ id, fields, by = 'change' }): InboxChange => {
       const was = this.held.get(id)
-      if (doneCopy) return this.writer.doneCopy(was, id, fields)
-      const base = only(inboxWords(was?.fields ?? {}), Object.keys(fields))
-      return { ...this.writer.change(was, id, fields, mends), base }
+      const change = this.writer[by](was, id, fields)
+      if (by === 'doneCopy') return change
+      return { ...change, base: only(inboxWords(was?.fields ?? {}), Object.keys(fields)) }
     })
     const judged: Step = (was, change) => {
       judge?.(was, change)

@@ -51,7 +51,7 @@ import {
   rowWords,
   viewNamed,
 } from '@orden/bases/agent'
-import { type InboxFields, inboxFits, InboxWriter, mergedInbox } from '@orden/sync-core'
+import { type InboxFields, inboxFits, type InboxHeld, type InboxWay, InboxWriter, mergedInbox } from '@orden/sync-core'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { askedSpace, HIDDEN, hiddenPath, marked, putNote, type Space, spaceSource, wordsAt } from './tools'
 import { object, string, tool } from './tool'
@@ -245,7 +245,7 @@ async function keep(
   id: string,
   fields: Fields,
   judge: Parameters<typeof writeInbox>[4],
-  by: 'change' | 'doneCopy' = 'change',
+  by: InboxWay = 'change',
 ): Promise<void> {
   const held = await heldInbox(env, userId, id)
   const change = new InboxWriter(() => Date.now())[by](held, id, fields as InboxFields)
@@ -290,12 +290,13 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   const before = was ? todoOf(id, was) : null
   if (!was || !before) throw new Said(NO_TODO(id))
   const patch = patchOf(args, before)
-  const change = async (fields: Fields) => {
-    await keep(env, token.user_id, id, fields, (held) => {
+  const change = async (fields: Fields, by?: InboxWay) => {
+    const judge = (held: InboxHeld | null) => {
       const now = held && todoOf(id, held.fields)
       const refused = now ? unreadTodo(now, fields, words(args, 'if_rev')) : NO_TODO(id)
       if (refused !== null) throw new Said(refused)
-    })
+    }
+    await keep(env, token.user_id, id, fields, judge, by)
     return shown(todoOf(id, { ...was, ...fields }))
   }
   const seen = args.occurrence === null ? undefined : dayArg(args, 'occurrence')
@@ -313,7 +314,7 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
         return update(env, token, tick)
       }
       await keep(env, token.user_id, over.copy, doneCopy({ ...was, ...patch }, Date.now()), null, 'doneCopy')
-      return change({ ...patch, ...over.next, done: false, subtasks: subtaskTexts(allOpen(to.subtasks)) })
+      return change({ ...patch, ...over.next, done: false, subtasks: subtaskTexts(allOpen(to.subtasks)) }, 'tick')
     }
   }
   if (patch.done === before.done) delete patch.done

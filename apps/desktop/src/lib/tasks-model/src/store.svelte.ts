@@ -260,8 +260,8 @@ export class TodoStore {
   ): Promise<Result<Todo>> {
     const fields = fieldsOf({ ...patch, ...next, done: false, subtasks: allOpen(to.subtasks) })
     const both = [
-      { id: copy, fields: doneCopy(fieldsOf(to), this.world.now()), doneCopy: true as const },
-      { id: was.id, fields },
+      { id: copy, fields: doneCopy(fieldsOf(to), this.world.now()), by: 'doneCopy' as const },
+      { id: was.id, fields, by: 'tick' as const },
     ]
     const kept = await this.write(records, both, judge)
     const shown = this.shown(records, was.id, kept)
@@ -291,7 +291,7 @@ export class TodoStore {
     const moved = { ...fieldsOf({ start, deadline, repeat, done }), doneAt }
     const since = records.together(was.id, MOVED_BY_TICK) ? moved : {}
     const open = turnedBack(was.id, since, fieldsOf({ subtasks }))
-    const copy = { id: back.copy, fields: turnedBack(back.copy), doneCopy: true as const }
+    const copy = { id: back.copy, fields: turnedBack(back.copy), by: 'doneCopy' as const }
     const wrote = await this.wrote(records, was.id, open, null, copy)
     if (wrote.ok) this.moved = this.moved.filter((one) => one !== back)
     return wrote
@@ -304,9 +304,10 @@ export class TodoStore {
       const past = !one.done && records.together(one.id, MOVED_BY_TICK) ? movedPast(one, isDone, today) : null
       if (!past) return []
       const doneAt = past.last === null ? null : (this.todo(past.last)?.doneAt ?? null)
-      return [{ id: one.id, fields: { ...fieldsOf({ ...past.next, done: past.last !== null }), doneAt } }]
+      const fields = { ...fieldsOf({ ...past.next, done: past.last !== null }), doneAt }
+      return [{ id: one.id, fields, by: 'mend' as const }]
     })
-    if (changes.length) await this.write(records, changes, null, true)
+    if (changes.length) await this.write(records, changes, null)
   }
   async remove(id: string): Promise<Result<void>> {
     const records = await this.openRecords()

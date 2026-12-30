@@ -54,6 +54,9 @@ function justAfter(stamps: readonly (string | undefined)[]): number {
   return times.reduce((most, at) => (at >= most ? at + 1 : most), 0)
 }
 const GIVEN = ['created', 'title', 'description']
+const DONE = ['done', 'doneAt']
+type Was = InboxHeld | null | undefined
+export type InboxWay = 'change' | 'tick' | 'mend' | 'doneCopy'
 export class InboxWriter {
   private readonly name = crypto.randomUUID().replace(/-/g, '').slice(0, 20)
   private last = 0
@@ -66,13 +69,21 @@ export class InboxWriter {
     this.last = Math.max(this.last, this.now())
     return inboxStamp(Math.max(this.last, floor), this.count, this.name)
   }
-  change(held: InboxHeld | null | undefined, id: string, fields: InboxFields, mends = false): InboxChange {
+  tick(held: Was, id: string, fields: InboxFields, mends = false): InboxChange {
     const keys = Object.keys(fields)
     const over = keys.map((key) => held?.stamps[key])
     const stamp = this.stamp(over, mends)
     return { id, fields, stamps: Object.fromEntries(keys.map((key) => [key, stamp])) }
   }
-  doneCopy(held: InboxHeld | null | undefined, id: string, fields: InboxFields): InboxChange {
+  mend(held: Was, id: string, fields: InboxFields): InboxChange {
+    return this.tick(held, id, fields, true)
+  }
+  change(held: Was, id: string, fields: InboxFields): InboxChange {
+    const [rest, own] = [this.tick(held, id, fields), this.tick(held, id, fields)]
+    const done = Object.entries(own.stamps).filter(([key]) => DONE.includes(key))
+    return { id, fields, stamps: { ...rest.stamps, ...Object.fromEntries(done) } }
+  }
+  doneCopy(held: Was, id: string, fields: InboxFields): InboxChange {
     const over = held?.fields.gone === true ? GIVEN : ['created']
     const stamp = this.stamp(
       over.map((key) => held?.stamps[key]),
