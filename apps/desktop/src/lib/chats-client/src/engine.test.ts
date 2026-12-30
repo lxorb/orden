@@ -205,6 +205,102 @@ describe('three devices in one chat', () => {
       vi.useRealTimers()
     }
   })
+  test('a chat of which the account says there is more, and gives nothing, is asked for again by itself (lxorb/orden-issues#3412)', async () => {
+    const account = new Account()
+    const remote = account.remote('user:ana', () => true)
+    const engine = new ChatEngine(new MemoryCache(), remote, () => 'user:ana')
+    engines.push(engine)
+    await engine.load()
+    account.place('user:ben', { kind: 'post', id: 'e1', message: 'm1', body: 'Morning' })
+    await engine.sync(CHAT)
+    account.place('user:ben', { kind: 'post', id: 'e2', message: 'm2', body: 'Are you there?' })
+    const seq = engine.chats.get(CHAT)?.seq ?? 0
+    const events = vi.spyOn(remote, 'events').mockResolvedValueOnce({ events: [], more: true })
+    vi.useFakeTimers()
+    try {
+      await engine.sync(CHAT)
+      expect(engine.chats.get(CHAT)?.seq).toBe(seq)
+      await elapse(60_000)
+      expect(engine.chats.get(CHAT)?.seq).toBe(seq + 1)
+    } finally {
+      events.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+  test.each(['gives nothing', 'is not reached'])(
+    'a second fetch of a chat that %s while the first comes whole is made again by itself (lxorb/orden-issues#3412)',
+    async (fault) => {
+      const account = new Account()
+      const remote = account.remote('user:ana', () => true)
+      const engine = new ChatEngine(new MemoryCache(), remote, () => 'user:ana')
+      engines.push(engine)
+      await engine.load()
+      account.place('user:ben', { kind: 'post', id: 'e1', message: 'm1', body: 'Morning' })
+      await engine.sync(CHAT)
+      const seq = engine.chats.get(CHAT)?.seq ?? 0
+      const real = remote.events.bind(remote)
+      const events = vi.spyOn(remote, 'events')
+      events.mockImplementationOnce(async (id, since) => {
+        const page = await real(id, since)
+        account.place('user:ben', { kind: 'post', id: 'e2', message: 'm2', body: 'Are you there?' })
+        return page
+      })
+      if (fault === 'gives nothing') events.mockResolvedValueOnce({ events: [], more: true })
+      else events.mockRejectedValueOnce(new Error('offline'))
+      vi.useFakeTimers()
+      try {
+        await Promise.allSettled([engine.sync(CHAT), engine.sync(CHAT)])
+        expect(engine.chats.get(CHAT)?.seq).toBe(seq)
+        await elapse(60_000)
+        expect(engine.chats.get(CHAT)?.seq).toBe(seq + 1)
+      } finally {
+        events.mockRestore()
+        vi.useRealTimers()
+      }
+    },
+  )
+  test('a chat is fetched by one at a time, also when the hub tells of more while an own message goes up (lxorb/orden-issues#3412)', async () => {
+    const account = new Account()
+    const remote = account.remote('user:ana', () => true)
+    const engine = new ChatEngine(new MemoryCache(), remote, () => 'user:ana')
+    engines.push(engine)
+    await engine.load()
+    account.place('user:ben', { kind: 'post', id: 'e1', message: 'm1', body: 'Morning' })
+    await engine.refresh()
+    await engine.sync(CHAT)
+    const arrived: string[] = []
+    engine.listen((change) => {
+      if (change.t === 'messages') arrived.push(...change.arrived.map(({ id }) => id))
+    })
+    const real = remote.events.bind(remote)
+    let [open, most] = [0, 0]
+    let goesOn: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (goesOn = resolve))
+    const events = vi.spyOn(remote, 'events').mockImplementation(async (id, since) => {
+      open += 1
+      most = Math.max(most, open)
+      const page = await real(id, since)
+      await held
+      open -= 1
+      return page
+    })
+    account.place('user:ben', { kind: 'post', id: 'e2', message: 'm2', body: 'Are you there?' })
+    vi.useFakeTimers()
+    try {
+      await engine.queue(CHAT, { kind: 'post', id: 'e3', message: 'm3', body: 'Yes' })
+      await elapse(10)
+      expect(events).toHaveBeenCalledOnce()
+      engine.behind(CHAT, 3)
+      await elapse(10)
+      goesOn()
+      await engine.sync(CHAT)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(most).toBe(1)
+    expect(arrived.filter((id) => id === 'm2')).toHaveLength(1)
+    expect(engine.chats.get(CHAT)?.seq).toBe(3)
+  })
   test('a chat muted offline stays muted through a restart until the account takes it, and shows the account’s row once refused (lxorb/orden-issues#2526)', async () => {
     const account = new Account()
     const cache = new MemoryCache()

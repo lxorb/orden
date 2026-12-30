@@ -189,16 +189,9 @@ export class ChatEngine {
     if (!sameWho(hides, this.blocks)) unawaited(this.refresh().catch(() => false))
     return hides
   }
-  async sync(id: string): Promise<void> {
-    let came = false
-    try {
-      came = await this.fetched(id)
-    } finally {
-      if (!came) this.again(id)
-    }
-  }
-  private fetched(id: string): Promise<boolean> {
-    return this.line(id, async () => {
+  private readonly unfetched = new Set<string>()
+  sync(id: string): Promise<void> {
+    const toItsEnd = async (): Promise<boolean> => {
       if (this.halted()) return true
       let chat: CachedChat | null = this.chatOf(id)
       const head = chat.row?.lastSeq ?? 0
@@ -219,6 +212,14 @@ export class ChatEngine {
       }
       unawaited(this.sync(id))
       return true
+    }
+    return this.line(id, async () => {
+      this.unfetched.add(id)
+      try {
+        if (await toItsEnd()) this.unfetched.delete(id)
+      } finally {
+        if (this.unfetched.has(id)) this.again(id)
+      }
     })
   }
   heard(id: string, events: readonly Logged[]): Promise<void> {
@@ -562,13 +563,18 @@ export class ChatEngine {
       this.sending.delete(chat)
     }
     const owed = this.lags(chat) || this.outbox.some((row) => row.chat === chat && this.placed.has(row.id))
-    const came = !owed || (await this.fetched(chat).catch(() => false))
-    if (later || !came || this.outbox.some(this.settled)) this.again(chat)
-    else this.retries.get(chat)?.rest()
+    if (owed) await this.sync(chat).catch(() => undefined)
+    if (later || this.outbox.some(this.settled)) this.again(chat)
+    else if (!this.unfetched.has(chat)) this.retries.get(chat)?.rest()
   }
   private again(chat: string): void {
     if (this.stopped) return
-    const retry = this.retries.get(chat) ?? retrying(() => void this.flush(chat))
+    const retry =
+      this.retries.get(chat) ??
+      retrying(() => {
+        unawaited(this.flush(chat))
+        if (this.unfetched.has(chat) && this.lists(chat)) unawaited(this.sync(chat))
+      })
     this.retries.set(chat, retry)
     retry.again()
   }
