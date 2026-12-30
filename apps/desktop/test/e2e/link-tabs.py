@@ -50,7 +50,7 @@ def cards(page: Page) -> None:
         page.keyboard.down("Control")
         DRIVE.check(page.evaluate(hand), f"{kind}: no hand while Ctrl is held")
         page.keyboard.up("Control")
-        page.locator(".node .orden-rendered a[href='#top']:visible").click(modifiers=["Control"])
+        page.locator(".node .orden-rendered a:visible", has_text="top").click(modifiers=["Control"])
         pressed(page, web, SITE, False, "Control")
         page.evaluate("() => addEventListener('mouseup', (event) => { window.pastes = !event.defaultPrevented }, { once: true })")
         pressed(page, web, SITE, False, button="middle")
