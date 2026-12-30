@@ -1,5 +1,5 @@
 import { type CanvasNode, growsWithWords, shownSize, type TextNode, wordsRoom } from './canvas'
-import { bareOf, isHeading, isNumbered, leadOf } from './lead'
+import { bareOf, isNumbered, leadOf } from './lead'
 
 export type Wide = (text: string, size: number) => number
 const FULL_WIDTH = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/
@@ -22,10 +22,9 @@ const plainWords = (words: string): string =>
       (shown ?? target).trim(),
     )
     .replace(/!?\[([^[\]]*)\]\([^[)]*\)/g, '$1')
-function brokenLine(line: string, room: number, wide: (text: string) => number): string[] {
+function brokenLine(line: string, room: number, wide: (text: string) => number, across = 0): string[] {
   const out: string[] = []
   let row = ''
-  let across = 0
   const next = () => {
     if (row.trim()) out.push(row.trimEnd())
     row = ''
@@ -47,35 +46,22 @@ function brokenLine(line: string, room: number, wide: (text: string) => number):
   }
   return [...out, row.trimEnd()]
 }
-const LIST_INSET = 1.2
+const LIST_INSET = 1.5
 export const plainLines = (text: string, room: number, size: number, wide: Wide): string[] =>
   text.split('\n').flatMap((line) => {
     const { marker, words } = parted(line)
-    const inner = marker ? room - LIST_INSET * size : room
-    const [first = '', ...rest] = brokenLine(plainWords(words), inner, (part) => wide(part, size))
+    const inset = marker ? LIST_INSET * size : 0
+    const far = (part: string) => wide(part, size)
+    const [first = '', ...rest] = brokenLine(plainWords(words), room - inset, far, marker ? far(marker) - inset : 0)
     return [(marker + first).trimEnd(), ...rest]
   })
 
 const WORDS_LINE = 1.55
 const RIM = { across: 14, down: 10 }
-function withoutUnseenLines(text: string): string {
-  const paragraph = (line: string) => !!line.trim() && !isHeading(line)
-  let last = ''
-  const lines = text.split('\n')
-  const seen = lines.filter((line, at) => {
-    if (line.trim()) {
-      last = line
-      return true
-    }
-    const next = lines[at + 1] ?? ''
-    return paragraph(next) && !leadOf(next).marker && paragraph(last)
-  })
-  return seen.join('\n')
-}
 export function wordsLaid(node: TextNode, wide: Wide = guessedWide): { lines: string[]; step: number; height: number } {
   const size = shownSize(node)
   const step = WORDS_LINE * size
-  const lines = plainLines(withoutUnseenLines(node.text), wordsRoom(node).width - RIM.across, size, wide)
+  const lines = plainLines(node.text, wordsRoom(node).width - RIM.across, size, wide)
   return { lines, step, height: Math.ceil(lines.length * step) + RIM.down }
 }
 export const heightSeen = (node: CanvasNode, wide?: Wide): number =>

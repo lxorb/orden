@@ -30,6 +30,7 @@ export {
   type WordsChange,
   wordsChanged,
   wordsLook,
+  type WordsMeasure,
   type WordsSize,
   subset,
   ungrouped,

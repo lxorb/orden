@@ -70,11 +70,19 @@ export class Stage {
       const themed = new MutationObserver(() => (this.palette = readPalette(element)))
       themed.observe(document.documentElement, { attributeFilter: ['class', 'style', 'data-theme'] })
       const { note } = tab
-      store.wordsSize = (node) => wordsSize(element, node, { path: placeOf(note), trusted: trustsHtmlIn(note) })
+      store.words = {
+        size: (node) => wordsSize(element, node, { path: placeOf(note), trusted: trustsHtmlIn(note) }),
+        sight: () => {
+          const { x, y, scale } = store.camera
+          const { width, height } = on.size()
+          const [across, down] = [(width - 2 * CARD_MARGIN) / scale, height / scale]
+          return { x: x - across / 2, y: y - down / 2, width: across, height: down }
+        },
+      }
       return () => {
         sized.disconnect()
         themed.disconnect()
-        store.wordsSize = null
+        store.words = null
       }
     })
     $effect(() => {

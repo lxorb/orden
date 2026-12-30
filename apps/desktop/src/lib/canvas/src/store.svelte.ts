@@ -1,5 +1,5 @@
 import { type Camera, clampScale, CLOSEST, framingBox, Motion, panned, turnOf, zoomed } from '../../camera/src/api'
-import type { Canvas } from '@orden/markdown/canvas'
+import type { Canvas, CanvasNode } from '@orden/markdown/canvas'
 import {
   type Box,
   idSet,
@@ -9,7 +9,7 @@ import {
   type TextNode,
   withNode,
   withText,
-  type WordsSize,
+  type WordsMeasure,
 } from '../../plane/src/api'
 import { CANVAS, NotePlane } from './note-plane.svelte'
 import { type KeptView, viewKept, viewOf } from './place'
@@ -54,7 +54,7 @@ export class CanvasStore {
   asWritten(box: Box): Box {
     return { ...box, height: Math.max(box.height, (this.foot ?? box.y) - box.y) }
   }
-  wordsSize: ((node: TextNode) => WordsSize) | null = null
+  words: WordsMeasure | null = null
   size: { readonly width: number; readonly height: number } | null = null
   private placed: string | null = null
   place(node: TextNode) {
@@ -105,7 +105,7 @@ export class CanvasStore {
   set camera(next: Camera) {
     this.tab.camera = { ...next, scale: clampScale(next.scale, this.closest) }
   }
-  comesNear?(node: Box): void
+  comesNear?(node: CanvasNode): void
   protected get closest(): number {
     return CLOSEST
   }

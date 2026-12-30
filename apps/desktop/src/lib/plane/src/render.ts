@@ -22,24 +22,24 @@ import { ticked } from './tick'
 const MOST = 600
 const cache = new Map<string, string>()
 let at = -1
-export function cardHtml(text: string, path: Into, trusted: boolean): string {
+export function cardHtml(text: string, path: Into, trusted: boolean, rows = false): string {
   if (at !== links.version) {
     at = links.version
     cache.clear()
   }
-  const key = `${trusted ? 'own' : 'theirs'}\n${enginesArrived()}\n${String(picturesDrawn())}\n${placeKey(path)}\n${text}`
+  const key = `${trusted ? 'own' : 'theirs'}${rows ? ' rows' : ''}\n${enginesArrived()}\n${String(picturesDrawn())}\n${placeKey(path)}\n${text}`
   const held = cache.get(key)
   if (held !== undefined) return held
-  const html = ticked(
-    withPictures(
-      renderMarkdown(text, {
-        footnotes: true,
-        escapeHtml: !trusted,
-        resolveLink: pointer({ text, path }),
-      }),
-      { text, path },
-    ),
+  const shown = withPictures(
+    renderMarkdown(text, {
+      footnotes: true,
+      rows,
+      escapeHtml: !trusted,
+      resolveLink: pointer({ text, path }),
+    }),
+    { text, path },
   )
+  const html = rows ? shown : ticked(shown)
   if (cache.size >= MOST) cache.clear()
   cache.set(key, html)
   return html

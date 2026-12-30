@@ -22,9 +22,9 @@ import {
   withLabel,
   withText,
 } from './edits'
-import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke } from '@orden/markdown/canvas'
+import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke, type TextNode } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
-import { GRID } from './geometry'
+import { type Box, GRID } from './geometry'
 
 function card(id: string, x = 0, y = 0, width = 100, height = 100): CanvasNode {
   return { id, type: 'text', x, y, width, height, text: id }
@@ -335,6 +335,23 @@ describe('words given a size or an alignment', () => {
       { ...hugging, x: 0 },
     ])
   })
+  const measured = (sight: Box) => ({
+    size: ({ text, hug = 0 }: TextNode) => ({ width: Math.min(hug, 20 + text.length * 7.3), height: 22 }),
+    sight: () => sight,
+  })
+  const written = (canvas: Canvas, text: string, sight: Box) =>
+    grownWithWords(canvas, withText(canvas, 'bare', text), measured(sight))
+  test('reach the edge of the screen at most, and stand still when they are aligned there', () => {
+    const phone = { x: -100, y: 0, width: 350, height: 600 }
+    let canvas = written({ ...plane, nodes: [{ ...bare, width: LEAST_TEXT, hug: 0 }] }, 'word '.repeat(40), phone)
+    const box = { x: 0, width: 250, hug: 250 }
+    expect(canvas.nodes[0]).toMatchObject(box)
+    for (const align of ['center', 'right', null] as const) {
+      canvas = grownWithWords(canvas, wordsChanged(canvas, ['bare'], { align }), measured(phone))
+      expect(canvas.nodes[0]).toMatchObject(box)
+    }
+    expect(written(canvas, 'word '.repeat(80), { ...phone, width: 4000 }).nodes[0]).toMatchObject(box)
+  })
   test.each([
     [null, 0],
     ['center', 0.5],
@@ -342,10 +359,7 @@ describe('words given a size or an alignment', () => {
   ] as const)('aligned %s keep the point they were written at while their box follows them', (align, lean) => {
     let canvas: Canvas = { ...plane, nodes: [{ ...bare, hug: 0, ...(align ? { align } : {}) }] }
     for (const words of ['one', 'one long line', 'two', '這是一行中文', 'e', '']) {
-      canvas = grownWithWords(canvas, withText(canvas, 'bare', words), ({ text }) => ({
-        width: 20 + text.length * 7.3,
-        height: 22,
-      }))
+      canvas = written(canvas, words, { x: -1000, y: 0, width: 2000, height: 600 })
       const { x, width } = canvas.nodes[0]!
       expect(x + width * lean).toBe(100 * lean)
       expect(width - (20 + words.length * 7.3)).toBeGreaterThanOrEqual(0)

@@ -4,6 +4,7 @@ import { captionIn, languageIn } from './code'
 import { keptWidths, withoutComments } from './comments'
 import { type Cover, coverFigure, coverOf } from './cover'
 import { stripFrontMatter } from './front-matter'
+import { rowsOf } from './rows'
 import { newlines as linesIn, sourceLines } from './source-lines'
 import { attributeUrl, escape, escapeAll, pathHref, safeHref, safeSrc, unescaped } from './html'
 import { ownMarkup } from './html-block'
@@ -56,6 +57,7 @@ export interface RenderOptions {
   locale?: string
   headings?: Heading[]
   lines?: boolean
+  rows?: boolean
 }
 export interface CodeBlock {
   language: string
@@ -143,6 +145,12 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds): 
     hr: () => '<hr>\n',
     br: () => '<br>',
     sourceLine: ({ line }) => `<!--line ${line}-->`,
+    gap: () => '<br>',
+    row: ({ item, before, after, done, tokens }, draw) => {
+      const words = draw.words(tokens)
+      const said = done ? `<span class="task-done">${words}</span>` : words
+      return `<p${item ? ' class="orden-li"' : ''}>${before}${said}${after}</p>\n`
+    },
     place: ({ from, to }) => `<!--${from} ${to}-->`,
     checkbox: ({ checked }) => `<input ${checked ? 'checked="" ' : ''}disabled="" type="checkbox"> `,
     words: ({ text }) => escape(text),
@@ -264,6 +272,7 @@ function inside(options: RenderOptions): RenderOptions {
   delete rest.cover
   delete rest.blockAnchors
   delete rest.lines
+  delete rest.rows
   return rest
 }
 export function renderMarkdown(source: string, options: RenderOptions = {}): string {
@@ -276,7 +285,8 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): str
   const body = withoutComments(withoutBlockIds(words, options.blockAnchors ? names : undefined), true)
   const tokens = lexed(body, { names, breaks: true, toc: options.toc === true })
   const first = linesIn(source.slice(0, source.length - written.length))
-  let html = draw.blocks(options.lines ? sourceLines(tokens, body, first) : tokens)
+  const drawn = options.rows ? rowsOf(tokens, body) : options.lines ? sourceLines(tokens, body, first) : tokens
+  let html = draw.blocks(drawn)
   if (options.blockAnchors) html = blockAnchorsDrawn(html)
   html = markAbbreviations(html, collectAbbreviations(body))
   if (options.toc) {

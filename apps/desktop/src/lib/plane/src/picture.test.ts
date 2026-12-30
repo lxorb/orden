@@ -324,11 +324,11 @@ describe('words styled on the plane, in a picture', () => {
   describe.each([
     ['one line', 'end', 1],
     ['six lines', 'a\nb\nc\nd\ne\nend', 6],
-    ['four blank lines', 'One\n\n\n\n\nend', 3],
-    ['six blank lines', 'One\n\n\n\n\n\n\nend', 3],
-    ['lists', `${'Head\n\n- one\n\n'.repeat(5)}end`, 16],
-    ['a list with blank lines in it', '- one\n\n- two\n\nend', 4],
-    ['headings', '# One\n\nTwo\n\n## Three\n\nend', 4],
+    ['four blank lines', 'One\n\n\n\n\nend', 6],
+    ['six blank lines', 'One\n\n\n\n\n\n\nend', 8],
+    ['lists', `${'Head\n\n- one\n\n'.repeat(5)}end`, 21],
+    ['a list with blank lines in it', '- one\n\n- two\n\nend', 5],
+    ['headings', '# One\n\nTwo\n\n## Three\n\nend', 7],
     ['long lines', `${'little '.repeat(27)}end`, 7],
     ['Chinese', `${'长'.repeat(28)}\nend`, 3],
   ])('with %s', (_what, text, lines) => {

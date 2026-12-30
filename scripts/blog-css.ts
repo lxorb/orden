@@ -69,6 +69,7 @@ function pageCss(): string {
       `:root[data-theme='light'] {${light}}`,
       `@media print { :root, :root[data-theme='dark'] {${light}} }`,
       read(new URL('base.css', THEMES)),
+      read(new URL('rows.css', THEMES)),
       read(new URL('document.css', THEMES)),
       read(new URL('copy-button.css', THEMES)),
       read(new URL('fence-buttons.css', THEMES)),

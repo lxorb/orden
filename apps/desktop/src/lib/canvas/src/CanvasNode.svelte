@@ -97,12 +97,8 @@
   const words = $derived(node.type === 'text' ? node.text : node.type === 'shape' ? (node.text ?? '') : source?.text)
   const markup = $derived(trusted && !(node.type === 'file' && source?.escapeHtml !== false))
   const drawnFrom = $derived(node.type === 'file' ? (source?.path ?? canvasPath) : canvasPath)
-  const drawnHtml = $derived(words ? cardHtml(words, drawnFrom, markup) : '')
-  const html = $derived(
-    node.type === 'text' && node.bare
-      ? drawnHtml.replace(/(<\/(?:p|ul|ol)>\s*<p)(?=[\s>])/g, '$1 data-gap=""')
-      : drawnHtml,
-  )
+  const bare = $derived(node.type === 'text' && node.bare === true)
+  const html = $derived(words ? cardHtml(words, drawnFrom, markup, bare) : '')
   const drawing = $derived.by(() => {
     if (node.type !== 'shape') return null
     const points = shapePath(node).map((one) => ({ x: one.x - node.x, y: one.y - node.y }))
@@ -293,7 +289,7 @@
   class:dimmed
   class:group={node.type === 'group'}
   class:shape={node.type === 'shape'}
-  class:bare={node.type === 'text' && node.bare}
+  class:bare
   class:grows={growsWithWords(node)}
   class:hugs={hug}
   class:editing
@@ -320,8 +316,10 @@
     {#if editing}
       <div class="editor" use:edit={words} onkeydowncapture={onKey}></div>
     {:else}
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -- the reader's own note, through the same renderer the reading view uses -->
-      <div class="card page orden-rendered" use:embeds use:fitted={fitting}>{@html html}</div>
+      <div class={['card orden-rendered', bare ? 'orden-on-card' : 'page']} use:embeds use:fitted={fitting}>
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -- the reader's own note, through the same renderer the reading view uses -->
+        {@html html}
+      </div>
     {/if}
   {:else if node.type === 'file'}
     {@const shown = fileShown(node.file)}
@@ -487,6 +485,9 @@
     background: none;
     box-shadow: none;
   }
+  .node.bare.coloured {
+    --text-strong: var(--card-colour);
+  }
   .node.bare.picked,
   .node.bare.editing {
     border-color: color-mix(in srgb, var(--accent) 55%, transparent);
@@ -507,7 +508,7 @@
   .node.grows.picked {
     z-index: var(--z-grip);
   }
-  .node.grows > .page {
+  .node.grows > .card {
     height: auto;
     min-height: max(100%, calc(1.55em + 8px));
     overflow: visible;
@@ -522,14 +523,7 @@
   .node.hugs .editor :global(.cm-scroller) {
     container-type: normal;
   }
-  .node.bare .card :global(:is(p, ul, ol, h1, h2, h3)) {
-    margin-block: 0;
-  }
-  .node.bare .card :global(p[data-gap]) {
-    margin-top: 1.55em;
-  }
-  .node.bare .card,
-  .node.shape .card.inside {
+  .node:is(.bare, .shape) {
     text-shadow:
       0 0 2px var(--bg),
       0 0 1px var(--bg);
@@ -614,12 +608,8 @@
     vertical-align: -2px;
     fill: var(--line-strong);
   }
-  .card.page :global(img) {
+  .card :global(img) {
     max-width: 100%;
-  }
-  .card.page :global(a) {
-    color: var(--accent-word);
-    text-decoration: none;
   }
   .card.page :global(code) {
     font-family: var(--font-mono);
