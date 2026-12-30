@@ -1,14 +1,6 @@
-import {
-  CLOSES_PROTOCOL,
-  DEVICE_PROTOCOL,
-  deviceOffered,
-  type OfferedDevice,
-  SIGNED_OUT,
-  TOKEN_PROTOCOL,
-} from '@orden/sync-core'
+import { DEVICE_PROTOCOL, deviceOffered, type OfferedDevice, TOKEN_PROTOCOL } from '@orden/sync-core'
 
 export const DEVICE = /^[A-Za-z0-9_-]{8,64}$/
-const OLD_STATUS = 4000
 export function deviceAtDoor(offered: string | undefined): OfferedDevice | null {
   const named = deviceOffered(offered)
   return named && DEVICE.test(named.device) ? named : null
@@ -33,9 +25,6 @@ function answeredIn(offered: string | undefined): string | null {
   )
 }
 export function shutDoor(offered: string | undefined, code: number, reason: string, said?: string): Response {
-  if (code !== SIGNED_OUT && said === undefined && !offeredOf(offered).includes(CLOSES_PROTOCOL)) {
-    return Response.json({ error: reason }, { status: code - OLD_STATUS })
-  }
   const pair = new WebSocketPair()
   const server = pair[1]
   server.accept()

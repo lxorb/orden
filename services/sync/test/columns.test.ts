@@ -294,17 +294,15 @@ test('every one of the 400 folders a space dresses may wear a picture, and no mo
 })
 test('the list of spaces leaves out what one space keeps, however much that is (lxorb/orden-issues#3002)', async () => {
   const read = async (path: string, token = at.token) => await call(at.env, `/v1/spaces${path}`, { token })
+  const keys = async () => Object.keys((await read('')).json.spaces.find((one) => one.id === at.space)!)
+  const before = await keys()
   for (const { field, whole } of COLUMNS) await put(field, whole)
-  const here = async (path: string) => (await read(path)).json.spaces.find((one) => one.id === at.space)
-  const [full, apart] = [await here(''), await here('?setup=apart')]
   const setup = await read(`/${at.space}/setup`, await member('read'))
-  expect({ ...apart, ...setup.json }).toEqual(full)
-  const apartFrom = Object.keys(setup.json).filter((one) => !(one in apart!))
-  expect(apartFrom.sort()).toEqual(COLUMNS.map((one) => one.field).sort())
+  const apart = Object.keys(setup.json).filter((one) => !before.includes(one))
+  expect(apart.sort()).toEqual(COLUMNS.map((one) => one.field).sort())
   expect((await read(`/${at.space}/setup`, await signIn(at.env, 'e@f.dev'))).status).toBe(404)
   at.env.db.prepare('update spaces set icons = ? where id = ?').run('x'.repeat(8 * 1024 * 1024), at.space)
-  expect((await read('')).status).toBe(413)
-  expect(Object.keys((await here('?setup=apart'))!)).toEqual(Object.keys(apart!))
+  expect(await keys()).toEqual(before)
 })
 test('the colours stay when a request says nothing about them', async () => {
   await put('tints', { Work: 'violet' })

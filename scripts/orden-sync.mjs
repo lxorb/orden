@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
+import { version } from './app-version.mjs'
 
 const API = process.env.ORDEN_API ?? 'https://orden.so'
 const TOKEN = process.env.ORDEN_TOKEN ?? ''
@@ -14,6 +15,7 @@ async function ask(path, options = {}) {
     method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
     headers: {
       authorization: `Bearer ${TOKEN}`,
+      'x-orden-app': version,
       'x-orden-device': 'CI',
       ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
     },

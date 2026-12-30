@@ -1692,7 +1692,7 @@ describe('chats', () => {
     test('a pointer is never a room', async () => {
       const file = await pointer('Thesis', await newChat())
       const knock = await call(env, `/rooms/${file}`, {
-        headers: { upgrade: 'websocket', 'sec-websocket-protocol': `${subprotocol(people.owner)}, orden.closes` },
+        headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(people.owner) },
       })
       expect(knock.shut?.code).toBe(4404)
     })
@@ -1833,11 +1833,11 @@ describe('chats', () => {
     const chat = await newChat()
     const door = doorway()
     env.CHATS = door.ROOMS
-    const knock = (token: string, closes = ', orden.closes') =>
+    const knock = (token: string) =>
       call(env, `/v2/chats/${chat}/socket`, {
         headers: {
           upgrade: 'websocket',
-          'sec-websocket-protocol': `${subprotocol(token)}, orden.device.device-one${closes}`,
+          'sec-websocket-protocol': `${subprotocol(token)}, orden.device.device-one`,
         },
       })
     for (const [who, role] of ROLES) {
@@ -1856,7 +1856,5 @@ describe('chats', () => {
     expect(stranger.shut?.code).toBe(4404)
     expect(stranger.headers.get('sec-websocket-protocol')).toBe('orden.device.device-one')
     expect((await knock('not-a-session')).shut).toEqual({ code: 4401, reason: 'sign in first', said: [] })
-    expect((await knock(people.stranger, '')).status, 'an app that reads no close codes').toBe(404)
-    expect((await knock('not-a-session', '')).shut?.code, 'it reads 4401 all the same').toBe(4401)
   })
 })

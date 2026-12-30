@@ -7,7 +7,6 @@ import {
   A_DAY,
   askHub,
   guestIsIn,
-  IN_WORDS,
   inRounds,
   isHash,
   newId,
@@ -454,7 +453,7 @@ export async function searchable(env: Env, who: Whoever): Promise<Searchable[]> 
   const rows = await listed(env, who, null)
   return rows.map(({ id, space, role, name }) => ({ ...asker, chat: id, space, role, name: name ?? '' }))
 }
-chats.on(IN_WORDS, '/search', async (context) => {
+chats.post('/search', async (context) => {
   const who = context.get('who')
   const picked = await searchable(context.env, who)
   return context.json({ hits: await searched(context.env, who, await wordsOf(context), picked) })
@@ -464,7 +463,7 @@ const searchOne = inChat(async (context, reached) => {
   const hits = await searched(context.env, context.get('who'), await wordsOf(context), picked)
   return context.json({ hits: hits.map((one) => one.message) })
 })
-chats.on(IN_WORDS, '/:chat/search', searchOne)
+chats.post('/:chat/search', searchOne)
 const chatFile = inChat(async (context, reached) => {
   const env = context.env
   const hash = (context.req.param('hash') ?? '').toLowerCase()

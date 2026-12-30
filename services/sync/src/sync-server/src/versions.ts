@@ -170,9 +170,6 @@ export async function saidOnce(env: Env, note: Pick<Note, 'id' | 'hash'>, hash: 
     .first<{ one: number }>()
   return row !== null
 }
-export async function saidAs(env: Env, noteId: string, hash: string): Promise<string | null> {
-  return (await saidOnce(env, { id: noteId, hash: '' }, hash)) ? await bodyOf(env, hash) : null
-}
 const HORIZON = "coalesce(json_extract(u.settings, '$.keepVersions'), ?2) * 86400000"
 const SHELF = 'case when at < ?3 then ?4 when at < ?5 then ?6 else ?7 end'
 export async function sweepVersions(env: Env, at: number): Promise<number> {

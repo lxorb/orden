@@ -8,7 +8,7 @@ const IN_AN_ADDRESS = {
   ids: ['space', 'item', 'ids', 'note', 'group'],
   cursors: ['after', 'from', 'since', 'before'],
   numbers: ['limit', 'rev', 'part', 'parts', 'camera'],
-  choices: ['setup', 'closed', 'byline', 'indexed', 'theme', 'expired'],
+  choices: ['closed', 'byline', 'indexed', 'theme', 'expired'],
 }
 const PLAIN = new Set(Object.values(IN_AN_ADDRESS).flat())
 const ELSEWHERE: Record<string, string> = {
@@ -16,11 +16,9 @@ const ELSEWHERE: Record<string, string> = {
   'sync-server-chats/src/chats/log.ts searchParams': 'the log of a chat, asked from inside the service',
   'sync-server-chats/src/oauth/authorize.ts req.query': 'OAuth sends its ids and scopes in the address',
   'sync-server-chats/src/oauth/authorize.ts searchParams': 'OAuth takes its answer in the address',
-  'sync-server-machines/src/ask/index.ts like': 'apps before the next release',
   'sync-server/src/channel.ts searchParams': 'the channel a visitor came by, one of a list',
   'sync-server/src/email.ts console': 'a server under development, which mails nobody',
   'sync-server/src/failed.ts console': 'the one door to the log',
-  'sync-server/src/words.ts req.query': 'apps before the next release',
 }
 const LOOKED_FOR = /\breq\.quer(?:y|ies)\b(?:\(\s*'(\w+)'\s*\))?|\bsearchParams\b|\bconsole\b/g
 function filesIn(folder: string, at = ''): string[] {

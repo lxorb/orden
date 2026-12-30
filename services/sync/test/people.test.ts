@@ -274,8 +274,7 @@ describe('the routes', () => {
     } as unknown as DurableObjectNamespace
     const shown = async () => (await seen(owner, [memberId]))[0]
     const mine = async () => (await call(env, '/v1/me', { token: member })).json.user
-    const present = async (token: string) =>
-      (await call<PeopleReply>(env, `/v2/presence?ids=${memberId}`, { token })).json.presence[memberId]
+    const present = async (token: string) => (await seen(token, [memberId]))[0]?.presence
     await write(member, { availability: 'away' })
     expect(told).toEqual(['me'])
     await call(env, `/v2/spaces/${space}/nick`, { method: 'PUT', token: member, body: { nick: 'Lu' } })

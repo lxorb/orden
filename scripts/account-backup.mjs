@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
+import { version } from './app-version.mjs'
 
 const API = (process.env.ORDEN_API || 'https://orden.so').replace(/\/$/, '')
 const TOKEN = process.env.ORDEN_TOKEN ?? ''
@@ -18,7 +19,7 @@ async function get(path, { auth = true, bytes = false } = {}) {
     let response
     try {
       response = await fetch(`${API}${path}`, {
-        headers: auth ? { authorization: `Bearer ${TOKEN}`, 'x-orden-device': 'backup' } : {},
+        headers: auth ? { authorization: `Bearer ${TOKEN}`, 'x-orden-app': version, 'x-orden-device': 'backup' } : {},
       })
     } catch (error) {
       if (attempt >= TRIES) throw new Error(`GET ${path}: ${error.message}`, { cause: error })

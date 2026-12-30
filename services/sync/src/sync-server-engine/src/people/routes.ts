@@ -50,13 +50,6 @@ people.get('/people', async (context) => {
   const rows = await seenAmong(context.env, user, idsIn(context.req.query('ids')))
   return context.json({ people: rows.map((row) => presentProfile(row, row.state, at, user.id)) })
 })
-people.get('/presence', async (context) => {
-  const user = context.get('user')
-  const rows = await seenAmong(context.env, user, idsIn(context.req.query('ids')))
-  const presence: Record<string, string> = {}
-  for (const row of rows) presence[row.id] = presentProfile(row, row.state, 0, user.id).presence
-  return context.json({ presence })
-})
 people.put('/me/profile', async (context) => {
   const user = context.get('user')
   const fields = await objectBody(context)

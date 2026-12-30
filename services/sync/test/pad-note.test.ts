@@ -244,7 +244,7 @@ describe('a scratchpad is not there for anybody else', () => {
       const answer = await pulled(pad.note, token)
       expect(answer && 'update' in answer, `${who} pulls`).toBe(mine)
       const door = await call(env, `/rooms/${pad.note}`, {
-        headers: { upgrade: 'websocket', 'sec-websocket-protocol': `${subprotocol(token)}, orden.closes` },
+        headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(token) },
       })
       if (!mine) expect(door.shut?.code, `${who} knocks`).toBeGreaterThan(4400)
       if (mine) continue
@@ -288,7 +288,7 @@ describe('a scratchpad is not there for anybody else', () => {
       expect(feed.status, item).toBe(404)
       expect(await pulled(pad.note, member), item).toEqual({ id: pad.note, refused: 'gone' })
       const door = await call(env, `/rooms/${pad.note}`, {
-        headers: { upgrade: 'websocket', 'sec-websocket-protocol': `${subprotocol(member)}, orden.closes` },
+        headers: { upgrade: 'websocket', 'sec-websocket-protocol': subprotocol(member) },
       })
       expect(door.shut?.code, item).toBeGreaterThan(4400)
       env.db.prepare('delete from space_members where space_id = ?').run(pad.space)

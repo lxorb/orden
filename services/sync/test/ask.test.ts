@@ -82,13 +82,12 @@ describe('what the microphone heard', () => {
     new DataView(file.buffer).setUint32(28, 32_000, true)
     return file
   }
-  const heard = (body: BodyInit = wav(1), { query = '', as = token, headers = {} } = {}) =>
-    call(env, `/v1/ask/heard${query}`, {
-      method: 'POST',
-      token: as,
-      raw: body,
-      headers: { 'content-type': 'audio/wav', ...headers },
-    })
+  const heard = (piece = wav(1), { like = '', as = token, headers = {} } = {}) => {
+    const form = new FormData()
+    form.append('wav', new Blob([new Uint8Array(piece)], { type: 'audio/wav' }))
+    form.append('like', like)
+    return call(env, '/v1/ask/heard', { method: 'POST', token: as, raw: form, headers })
+  }
   function workersAi(answers: Record<string, unknown>) {
     const asked: { model: string; input: { audio?: unknown; initial_prompt?: unknown } }[] = []
     env.AI = {
@@ -156,17 +155,9 @@ describe('what the microphone heard', () => {
   })
   test('leans on the words hoped for, and on no more than 300 characters of them', async () => {
     const near = workersAi({ [TURBO]: { text: 'next' } })
-    const piece = (like: string) => {
-      const form = new FormData()
-      form.append('wav', new Blob([new Uint8Array(wav(1))], { type: 'audio/wav' }))
-      form.append('like', like)
-      return call(env, '/v1/ask/heard', { method: 'POST', token, raw: form })
-    }
-    expect((await piece('next, back, close')).status).toBe(200)
-    await piece('x'.repeat(900))
-    await heard(wav(1), { query: '?piece=1&like=an%20older%20app' })
-    expect(near.map((one) => one.input.initial_prompt)).toEqual(['next, back, close', 'x'.repeat(300), 'an older app'])
-    expect(near[0]?.input.audio).toBe(near[2]?.input.audio)
+    expect((await heard(wav(1), { like: 'next, back, close' })).status).toBe(200)
+    await heard(wav(1), { like: 'x'.repeat(900) })
+    expect(near.map((one) => one.input.initial_prompt)).toEqual(['next, back, close', 'x'.repeat(300)])
   })
   test('is refused unheard when it is silence, too long, too large, too often or from nobody', async () => {
     const near = workersAi({ [TURBO]: { text: 'heard' } })

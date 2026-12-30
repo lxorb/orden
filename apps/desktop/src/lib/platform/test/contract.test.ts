@@ -326,11 +326,10 @@ describe('links the phone opens the app with', () => {
 })
 describe('a start on a machine an older version kept', () => {
   afterEach(() => vi.unstubAllGlobals())
-  test('carries what is kept under a former key as the platform loads, and lets a key nothing reads go', async () => {
+  test('carries what is kept under a former key as the platform loads', async () => {
     const memory = new Map([
       ['orden:mirrors', '{}'],
       ['orden:workspace', '{"tabs":[]}'],
-      ['orden:renamed', 'told'],
       ['other', 'x'],
     ])
     vi.stubGlobal('localStorage', memoryStorage(memory))

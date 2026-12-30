@@ -72,23 +72,3 @@ describe('which copies a note once said', () => {
     expect(asked.status).toBe(400)
   })
 })
-describe('what a note said at a hash', () => {
-  test('is the words of that version', async () => {
-    const asked = await call<Said>(env, `/v1/notes/${note}/said/${await sha256('two')}`, { token })
-    expect(asked.status).toBe(200)
-    expect(asked.json.content).toBe('two')
-  })
-  test('is nothing for words it never said', async () => {
-    const asked = await call<Said>(env, `/v1/notes/${note}/said/${await sha256('nope')}`, {
-      token,
-    })
-    expect(asked.status).toBe(404)
-  })
-  test('is nothing to somebody who cannot reach the note', async () => {
-    const stranger = await signIn(env, 'c@d.dev')
-    const asked = await call<Said>(env, `/v1/notes/${note}/said/${await sha256('two')}`, {
-      token: stranger,
-    })
-    expect(asked.status).toBe(404)
-  })
-})

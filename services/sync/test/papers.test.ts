@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, test } from 'vitest'
-import { call, joined, signIn, type TestEnv, testEnv } from './harness'
+import { call, joined, keepsFiles, signIn, type TestEnv, testEnv } from './harness'
 
 const OWNER = 'owner@example.com'
 let env: TestEnv
@@ -127,11 +127,7 @@ describe('the paper a notebook holds', () => {
     const writer = await editor()
     const one = paper()
     await upload(one)
-    await call(env, `/v1/spaces/${space}/files`, {
-      method: 'PUT',
-      token: owner,
-      body: { files: [{ path: 'Lecture.pdf', hash: one.hash }] },
-    })
+    keepsFiles(env, space, [{ path: 'Lecture.pdf', hash: one.hash }])
     expect((await hold(pages, one.hash, writer)).status).toBe(200)
   })
   test('can name bytes of their own, for somebody who writes in it', async () => {

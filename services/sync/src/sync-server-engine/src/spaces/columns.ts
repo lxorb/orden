@@ -5,7 +5,6 @@ import { byteLength, type Env, isObject, isWebNote, now, objectIn, type Reached 
 export const MOST_BYTES = {
   graph: 4 * 1024,
   excluded: 16 * 1024,
-  files: 32 * 1024,
   icons: 1024 * 1024,
   arranged: 32 * 1024,
   archived: 96 * 1024,
@@ -15,7 +14,7 @@ export function fits(written: string, column: keyof typeof MOST_BYTES): boolean 
   return byteLength(written) <= MOST_BYTES[column]
 }
 export const stamped = (at: string): string => `updated_at = max(updated_at + 1, ${at})`
-type Column = 'arranged' | 'files' | 'graph' | 'sort'
+type Column = 'arranged' | 'graph' | 'sort'
 export async function writeColumns(
   env: Env,
   space: Reached,

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { version } from './app-version.mjs'
 import { migrateLocal, sqlLocal } from './local-d1.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -15,6 +16,7 @@ const ORDEND = process.env.E2E_ORDEND ?? 'http://127.0.0.1:7680'
 const TOKEN = 'e2e-token-0123456789abcdef'
 const USER = 'e2e-user'
 const DEVICE = 'e2edevice01'
+const PROTOCOLS = [`orden.token.${TOKEN}`, `orden.device.${DEVICE}`, `orden.app.${version}`]
 const windows = process.platform === 'win32'
 const WRANGLER = join(SYNC, 'node_modules/wrangler/bin/wrangler.js')
 const state = mkdtempSync(join(tmpdir(), 'orden-online-e2e-'))
@@ -45,7 +47,7 @@ function refusal(url) {
         upgrade: 'websocket',
         'sec-websocket-version': '13',
         'sec-websocket-key': 'ZTJlZTJlZTJlZTJlZTJlMg==',
-        'sec-websocket-protocol': `orden.token.${TOKEN}, orden.device.${DEVICE}`,
+        'sec-websocket-protocol': PROTOCOLS.join(', '),
       },
     })
     asked.on('upgrade', () => settle('it upgraded the second time'))
@@ -60,7 +62,7 @@ function refusal(url) {
 }
 async function socket(session, since) {
   const url = `${BASE.replace(/^http/, 'ws')}/v2/online/${encodeURIComponent(session)}/socket`
-  const ws = new WebSocket(url, [`orden.token.${TOKEN}`, `orden.device.${DEVICE}`])
+  const ws = new WebSocket(url, PROTOCOLS)
   ws.binaryType = 'arraybuffer'
   const born = performance.now()
   const at = {}
@@ -186,7 +188,7 @@ async function main() {
   const api = (path, init = {}) =>
     fetch(`${BASE}${path}`, {
       ...init,
-      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', 'x-orden-app': version },
     })
   await until(
     'the Worker',

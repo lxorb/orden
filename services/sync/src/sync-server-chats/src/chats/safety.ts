@@ -97,7 +97,7 @@ function reportMail(reports: readonly Report[]) {
     `Reported: ${one.reported}`,
     `Chat: ${one.chat_id} in space ${one.space_id}`,
     `Message: ${one.message_id ?? 'none, the person is reported'}`,
-    `Open it with: node scripts/sync-flip.mjs report ${one.id} --sign-in admin@email`,
+    `Open it with: node scripts/chat-report.mjs ${one.id} --sign-in admin@email`,
     '',
   ])
   const text = lines.join('\n')

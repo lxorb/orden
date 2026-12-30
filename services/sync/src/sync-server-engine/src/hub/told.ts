@@ -78,7 +78,6 @@ export const UNTOLD = {
   'signs in or out, and a device that does so asks for everything': [
     'POST /v1/auth/code',
     'POST /v1/auth/verify',
-    'POST /v1/auth/second',
     'POST /v1/auth/signout',
     'POST /v1/auth/signout/:session{[a-f0-9]{64}}',
     'DELETE /v1/sessions/:id',
@@ -120,9 +119,6 @@ export const UNTOLD = {
     'POST /v1/crashes',
     'POST /v1/crashes/groups/:signature/issue',
     'POST /v1/usage',
-    'POST /v2/admin/sync-version',
-    'POST /v2/admin/sync-rollout',
-    'POST /v2/admin/sync-rollout/back',
     'POST /v2/online/admin/service',
     'POST /v2/online/admin/allow',
     'POST /v2/online/admin/machines/:id/stop',

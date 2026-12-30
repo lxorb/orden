@@ -78,7 +78,6 @@ import {
   left,
   presentUser,
   requireWhoever,
-  second,
   sessions,
   sweepLeaving,
 } from './sync-server-accounts/src/api'
@@ -207,9 +206,6 @@ async function asProgram(env: Env, header: string | undefined): Promise<Asking |
 app.get('/v1/me', async (context) => {
   const who = context.get('who')
   if (who.kind === 'guest') return context.json({ guest: presentGuest(who.guest) })
-  const flags = await context.env.DB.prepare('select sync_version from users where id = ?')
-    .bind(who.user.id)
-    .first<{ sync_version: number }>()
   const [profile, nicks] = await Promise.all([
     ownProfile(context.env, who.user.id),
     context.env.DB.prepare('select space_id, nick from space_nicks where user_id = ?')
@@ -219,7 +215,6 @@ app.get('/v1/me', async (context) => {
   return context.json({
     user: {
       ...presentUser(who.user),
-      syncVersion: flags?.sync_version === 2 ? 2 : 1,
       ...(profile ? presentOwnProfile(profile, Date.now()) : {}),
       nicks: Object.fromEntries(nicks.results.map((row) => [row.space_id, row.nick])),
     },
@@ -260,7 +255,6 @@ app.route('/v1/protected', protectedRoutes)
 app.route('/v2/site-icons', siteIcons)
 app.route('/v1/mcp', mcpAdmin)
 app.route('/v1/sessions', sessions)
-app.route('/v1/second', second)
 app.route('/v1/account', account)
 app.route('/v1', activity)
 app.route('/v1', notes)

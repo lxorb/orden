@@ -9,7 +9,6 @@ import {
   headsFolder,
   holdsFile,
   holdsFolder,
-  IN_WORDS,
   NO_SUCH_NOTE,
   NOT_A_PATH,
   type Note,
@@ -105,7 +104,7 @@ async function fileFor(
   return null
 }
 export const sharedBelow = new Hono<App>()
-sharedBelow.on(IN_WORDS, '/:noteId/file', async (context) => {
+sharedBelow.post('/:noteId/file', async (context) => {
   const who = context.get('who')
   const found = await reachedNote(context.env, who, context.req.param('noteId').slice(0, ID_LIMIT))
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)

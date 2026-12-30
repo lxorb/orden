@@ -16,7 +16,6 @@ import { roomsRevoked } from '../rooms'
 import { facesIn } from '../people/seen'
 import { ownBookmarks } from './bookmarks'
 import { isTint, stamped } from './columns'
-import { spaceFiles } from './files'
 import { published } from './published'
 import { setup } from './setup'
 import { share } from './share'
@@ -34,8 +33,6 @@ import {
   presentSetups,
   presentSpace,
   ONLY_THOSE_WHO_MANAGE,
-  SETUP,
-  type Setup,
   sharedAmong,
   spaceMade,
   spaceOf,
@@ -55,10 +52,7 @@ const NOT_AN_ICON = 'that is not an icon: an icon name, an emoji, or a small PNG
 const NOT_A_TINT = 'that is not a colour an icon is drawn in'
 const MOST_IN_ORDER = 500
 export const spaces = new Hono<App>()
-const MOST_LISTED_WITH_SETUP = 8 * 1024 * 1024
-const UPDATE_ORDEN = 'your spaces keep more icons and settings than this version of Orden can load: update Orden'
-const HELD = `sum(${SETUP.map((one) => `coalesce(length(sp.${one}), 0)`).join(' + ')}) as held`
-const rowOf = (columns: readonly string[]) => columns.map((one) => `sp.${one}`).join(', ')
+const ROW = LISTED.map((one) => `sp.${one}`).join(', ')
 const reachableBy = (said: string) => `select ${said},
     case when sp.user_id = ?1 then 'owner' else m.role end as role,
     coalesce(m.admin, 0) as admin
@@ -93,13 +87,7 @@ async function lockedFor(env: Env, who: Whoever): Promise<string[]> {
 spaces.get('/', async (context) => {
   const who = context.get('who')
   const mine = who.kind === 'user' ? who.user.id : null
-  const whole = context.req.query('setup') !== 'apart'
-  if (whole) {
-    const [all] = await reachable<{ held: number | null }>(context.env, who, 0, HELD)
-    if ((all?.held ?? 0) > MOST_LISTED_WITH_SETUP) return context.json({ error: UPDATE_ORDEN }, 413)
-  }
-  const said = rowOf(whole ? [...LISTED, ...SETUP] : LISTED)
-  const results = await reachable<Listed & Partial<Setup>>(context.env, who, 0, said)
+  const results = await reachable<Listed>(context.env, who, 0, ROW)
   const every = results.map((one) => one.id)
   const own = results.filter((one) => one.user_id === mine).map((one) => one.id)
   const shared = await sharedAmong(context.env, own)
@@ -112,11 +100,9 @@ spaces.get('/', async (context) => {
   const gone = await reachable<{ id: string }>(context.env, who, 1, 'sp.id')
   const held = await notesAmong(context.env, every)
   const marks = await ownBookmarks(context.env, who, every)
-  const setups = whole ? await presentSetups(context.env, who, results as (Listed & Setup)[]) : []
   return context.json({
-    spaces: results.map((one, at) => {
+    spaces: results.map((one) => {
       return {
-        ...setups[at],
         ...presentListed(
           one,
           one.role,
@@ -232,5 +218,4 @@ spaces.delete('/:id', atLeast('owner'), async (context) => {
 })
 spaces.route('/', published)
 spaces.route('/', setup)
-spaces.route('/', spaceFiles)
 spaces.route('/', share)

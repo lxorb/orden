@@ -3,8 +3,19 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { KEPT_FOR, sweepLeaving } from '../src/sync-server-accounts/src/account'
 import { sessionFor, verifyCode } from '../src/sync-server-accounts/src/auth'
 import { finishErasing } from '../src/sync-server-engine/src/api'
-import { NO_SECOND_FACTOR } from '../src/sync-server/src/api'
-import { type Answer, call, file, joined, mail, signIn, stored, type TestEnv, testEnv, pastGuest } from './harness'
+import {
+  type Answer,
+  call,
+  file,
+  joined,
+  keepsFiles,
+  mail,
+  signIn,
+  stored,
+  type TestEnv,
+  testEnv,
+  pastGuest,
+} from './harness'
 
 interface LeavingView {
   resendIn?: number
@@ -554,12 +565,7 @@ describe('what is left', () => {
       ;[path, trashed] = [`/v1/notes/${pages}`, `/v1/trash/notes/${pages}`]
     } else {
       await upload(paper, 'application/pdf')
-      const listed = await call(env, `/v1/spaces/${theirs}/files`, {
-        method: 'PUT',
-        token,
-        body: { files: [{ path: 'a.pdf', hash: paper.hash }] },
-      })
-      expect(listed.status).toBe(200)
+      keepsFiles(env, theirs, [{ path: 'a.pdf', hash: paper.hash }])
     }
     await call(env, path, { method: 'DELETE', token: other })
     expect((await call(env, trashed, { method: 'DELETE', token: other })).status).toBe(200)
@@ -614,18 +620,4 @@ describe('what is left', () => {
     await leave()
     expect((await call(env, page)).status).toBe(404)
   })
-})
-test('an older app that still offers two-factor authentication hears it cannot be turned on', async () => {
-  const state = await call<LeavingView>(env, '/v1/second', { token })
-  expect(state.json).toEqual({ on: false, since: null, codesLeft: 0, possible: false })
-  for (const [path, method] of [
-    ['/v1/second', 'POST'],
-    ['/v1/second/confirm', 'POST'],
-    ['/v1/second', 'DELETE'],
-    ['/v1/auth/second', 'POST'],
-  ] as const) {
-    const refused = await call<LeavingView>(env, path, { method, token, body: {} })
-    expect(refused.status, `${method} ${path}`).toBe(410)
-    expect(refused.json.error).toBe(NO_SECOND_FACTOR)
-  }
 })

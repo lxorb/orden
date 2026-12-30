@@ -1,7 +1,7 @@
 import { diagramKey } from '@orden/markdown/diagrams'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { call, file, joined, type Reply, signIn, stored, eraseNow, type TestEnv, testEnv } from './harness'
+import { call, file, joined, keepsFiles, type Reply, signIn, stored, eraseNow, type TestEnv, testEnv } from './harness'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
 import { QUOTA } from '../src/sync-server/src/storage'
 
@@ -232,7 +232,7 @@ describe('serving an image', () => {
     const space = await makeSpace(token, 'Field notes')
     await make(space, 'Hello.md', '# Hello\n')
     await upload(picture, { type: JS })
-    await ask(token, 'PUT', `/v1/spaces/${space}/files`, { files: [{ path: 'publish.js', hash: picture.hash }] })
+    keepsFiles(env, space, [{ path: 'publish.js', hash: picture.hash }])
     for (const host of ['field.orden.so', 'orden.so']) {
       expect((await get(`${picture.hash}.js`, undefined, host)).status).toBe(404)
     }

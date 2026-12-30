@@ -17,7 +17,6 @@ import {
   machineOf,
   mailCeilings,
   newId,
-  NO_SECOND_FACTOR,
   NOT_AN_EMAIL,
   normaliseEmail,
   now,
@@ -44,7 +43,6 @@ import {
   ownProfile,
   presentOwnProfile,
   roomsSignedOut,
-  startingVersion,
   withFirstSpace,
 } from '../../sync-server-engine/src/api'
 
@@ -86,9 +84,12 @@ async function accountFor(env: Env, address: string): Promise<User> {
   const known = await held()
   if (known) return known
   const user: User = { id: newId(), email: address, name: null, created_at: now() }
-  const made = env.DB.prepare(
-    'insert into users (id, email, created_at, sync_version, settings) values (?, ?, ?, ?, ?)',
-  ).bind(user.id, user.email, user.created_at, await startingVersion(env), JSON.stringify({ setupOwed: true }))
+  const made = env.DB.prepare('insert into users (id, email, created_at, settings) values (?, ?, ?, ?)').bind(
+    user.id,
+    user.email,
+    user.created_at,
+    JSON.stringify({ setupOwed: true }),
+  )
   try {
     await withFirstSpace(env, user.id, made)
     return user
@@ -264,10 +265,6 @@ auth.post('/verify', async (context) => {
   const session = await sessionFor(context.env, verified, device)
   return session ? context.json(session) : context.json({ error: EXPIRED.error }, EXPIRED.status)
 })
-auth.post('/second', (context) => context.json({ error: NO_SECOND_FACTOR }, 410))
-export const second = new Hono<App>()
-second.get('/', (context) => context.json({ on: false, since: null, codesLeft: 0, possible: false }))
-second.all('*', (context) => context.json({ error: NO_SECOND_FACTOR }, 410))
 export function forgetExpired(env: Env, at: number): Promise<unknown> {
   return env.DB.prepare('delete from cached where until < ?').bind(at).run()
 }

@@ -161,7 +161,7 @@ test('the room door opens the shared file to the person handed it, and no other 
     expect(door.asked.at(-1)?.get('x-orden-write'), who).toBe(writes)
     expect(door.asked.at(-1)?.get('x-orden-space'), who).toBe(space)
   }
-  expect((await enter(friend, other)).status).toBe(404)
+  expect((await enter(friend, other)).shut?.code).toBe(4404)
 })
 describe('a link to one file', () => {
   test('says what it is about before there is a session to have', async () => {

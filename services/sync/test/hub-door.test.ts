@@ -37,11 +37,11 @@ describe('the hub door', () => {
     vi.setSystemTime(Date.now() + 31_000)
     return token
   }
-  const knock = (protocols: string[], upgrade = true, closes = true) =>
+  const knock = (protocols: string[], upgrade = true) =>
     call(env, '/v2/hub', {
       headers: {
         ...(upgrade ? { upgrade: 'websocket' } : {}),
-        'sec-websocket-protocol': [...protocols, ...(closes ? ['orden.closes'] : [])].join(', '),
+        'sec-websocket-protocol': protocols.join(', '),
       },
     })
   const userId = (email: string) =>
@@ -102,10 +102,6 @@ describe('the hub door', () => {
     expect(shutWith(theirs)).toBe(4403)
     const again = await session('a@example.com')
     expect(shutWith(await knock([subprotocol(again), `orden.device.${DEVICE}`]))).toBe(4409)
-    expect((await knock([subprotocol(other), `orden.device.${DEVICE}`], true, false)).status).toBe(403)
-    expect((await knock([subprotocol(again), `orden.device.${DEVICE}`], true, false)).status).toBe(409)
-    expect((await knock([subprotocol(again)], true, false)).status).toBe(400)
-    expect(shutWith(await knock([subprotocol('nope'), `orden.device.${DEVICE}`], true, false))).toBe(4401)
     expect((await knock([subprotocol(first), `orden.device.${DEVICE}`])).status).toBe(200)
   })
   test('lets a device bind to its next session once the last one has ended', async () => {

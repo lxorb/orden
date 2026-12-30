@@ -33,9 +33,11 @@ export const LISTED = [
   'created_at',
   'updated_at',
 ] as const
-export const SETUP = ['icons', 'tints', 'graph', 'excluded', 'arranged', 'archived', 'sort', 'vault'] as const
 export type Listed = Pick<Space, (typeof LISTED)[number]>
-export type Setup = Pick<Space, 'id' | (typeof SETUP)[number]>
+export type Setup = Pick<
+  Space,
+  'id' | 'icons' | 'tints' | 'graph' | 'excluded' | 'arranged' | 'archived' | 'sort' | 'vault'
+>
 const NO_BLOG = {
   enabled: false,
   subdomain: null,

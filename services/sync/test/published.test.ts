@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { previewPublished, servePublished } from '../src/sync-server-blog/src/api'
 import { PAGE_CSS_PATH } from '../src/sync-server-blog/src/style'
 import { fillPublished } from '../src/sync-server-engine/src/api'
-import { call, file, joined, signIn, testEnv, type TestEnv } from './harness'
+import { call, file, joined, keepsFiles, signIn, testEnv, type TestEnv } from './harness'
 import { live } from './sync2'
 
 let env: TestEnv
@@ -261,8 +261,7 @@ test.each([
   const paper = file(64, 5)
   const headers = { 'content-type': 'application/pdf' }
   await call(env, `/v1/blobs/${paper.hash}?space=${space}`, { method: 'PUT', token, raw: paper.bytes, headers })
-  const body = { files: [{ path: 'Papers/The paper.pdf', hash: paper.hash }] }
-  await call(env, `/v1/spaces/${space}/files`, { method: 'PUT', token, body })
+  keepsFiles(env, space, [{ path: 'Papers/The paper.pdf', hash: paper.hash }])
   const note = await addNote(path, content)
   env.db.prepare('delete from note_pictures').run()
   env.db.prepare('delete from vouched_pictures').run()
@@ -297,7 +296,7 @@ test.each(['[[!pay.pdf]]', '![[!pay.pdf]]', '[it](!pay.pdf)', '![it](!pay.pdf)']
       { path: 'Trips/!pay.pdf', hash: said.hash },
       { path: 'Papers/pay.pdf', hash: other.hash },
     ]
-    await call(env, `/v1/spaces/${space}/files`, { method: 'PUT', token, body: { files } })
+    keepsFiles(env, space, files)
     publish(await addNote('Trips/Trip.md', content), 'trip-a1')
     expect((await open('/p/trip-a1')).text).toContain(`/i/${said.hash}.pdf`)
     expect((await call(env, `/i/${said.hash}.pdf`)).status).toBe(200)

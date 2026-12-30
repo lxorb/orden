@@ -125,8 +125,6 @@ const makes = (token: string, via: string, path: string, content = '# New\n') =>
 async function gets(token: string, via: string, src: string, bytes?: string, plain = false): Promise<boolean> {
   const asked = { src, ...(plain ? { plain: '1' } : {}) }
   const answer = await ask(token, 'POST', `/v1/shared/${at(via)}/file`, asked)
-  const older = await ask(token, 'GET', `/v1/shared/${at(via)}/file?${new URLSearchParams(asked).toString()}`)
-  expect([older.status, older.text]).toEqual([answer.status, answer.text])
   if (answer.status !== 200 && answer.status !== 404) throw new Error(`answered ${String(answer.status)}`)
   if (answer.status === 200 && bytes !== undefined) expect(answer.text).toBe(bytes)
   return answer.status === 200

@@ -13,7 +13,6 @@ import {
   turns,
 } from '../../../sync-server/src/api'
 import { isPad } from '../spaces/pad-id'
-import { rollOn } from '../sync2/rollout'
 import { markSeen, register } from './devices'
 import { MINE } from './told'
 import { type FromDevice, type FromHub, readFrame, say } from './frames'
@@ -269,7 +268,6 @@ export class AccountHub implements DurableObject {
     if (!amend(socket, { hello: true, desktop: DESKTOPS.includes(frame.platform) }) || me.guest) return
     if ((await this.ctx.storage.get(WHO)) !== me.who) await this.ctx.storage.put(WHO, me.who)
     await this.present(me.who)
-    await rollOn(this.env, me.who).catch((error: unknown) => note('sync rollout', error, null))
   }
   private async activity(socket: WebSocket, me: Attached, said: 'active' | 'idle' | 'closed'): Promise<void> {
     const active = said === 'active'

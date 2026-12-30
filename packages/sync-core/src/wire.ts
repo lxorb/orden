@@ -168,7 +168,6 @@ export function shutOut(code: number): boolean {
 export const BEAT = 'beat'
 export const BEAT_ANSWER = 'ok'
 export const TOKEN_PROTOCOL = 'orden.token.'
-export const CLOSES_PROTOCOL = 'orden.closes'
 export const APP_PROTOCOL = 'orden.app.'
 export const DEVICE_PROTOCOL = 'orden.device.'
 export interface OfferedDevice {

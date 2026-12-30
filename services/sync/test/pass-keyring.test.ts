@@ -83,7 +83,7 @@ describe('somebody’s public key', () => {
     expect((await lookup()).json).toEqual({ pub: keyring.pub, signPub: null })
   })
   test('is null for an address with no account, and refused for no address', async () => {
-    expect((await passCall(env, ada, 'GET', '/people/key?email=nobody@example.com')).json).toEqual({
+    expect((await passCall(env, ada, 'POST', '/people/key', { email: 'nobody@example.com' })).json).toEqual({
       pub: null,
       signPub: null,
     })
@@ -92,7 +92,7 @@ describe('somebody’s public key', () => {
   test('is looked up only so often', async () => {
     let status = 200
     for (let tries = 0; tries < 301 && status === 200; tries++) {
-      status = (await passCall(env, ada, 'GET', '/people/key?email=x@example.com')).status
+      status = (await passCall(env, ada, 'POST', '/people/key', { email: 'x@example.com' })).status
     }
     expect(status).toBe(429)
   })

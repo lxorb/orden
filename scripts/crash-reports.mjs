@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { version } from './app-version.mjs'
 
 const LABELS = {
   panic: 'Panic',
@@ -186,6 +187,7 @@ async function api(path, init = {}) {
     ...init,
     headers: {
       authorization: `Bearer ${token}`,
+      'x-orden-app': version,
       ...(init.body ? { 'content-type': 'application/json' } : {}),
     },
   })

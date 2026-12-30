@@ -175,7 +175,8 @@ const ROUTES: [what: string, go: (token: string, id: string) => Promise<boolean>
     'the room door',
     async (token, id) => {
       env.ROOMS = doorway().ROOMS
-      return opened(await enter(token, id))
+      const { status, shut } = await enter(token, id)
+      return opened({ status: shut?.code === 4404 ? 404 : status })
     },
   ],
   ['the shared tree', async (token, id) => opened(await tree(token, id))],
@@ -229,7 +230,7 @@ describe('the bounds', () => {
     expect(listed).not.toContain(web)
     env.ROOMS = doorway().ROOMS
     for (const token of [holders.friend, holders.guest]) {
-      expect((await enter(token, term)).status).toBe(404)
+      expect((await enter(token, term)).shut?.code).toBe(4404)
       expect(await reads(token, web)).toBe(404)
     }
     expect((await enter(owner, term)).status).toBe(200)

@@ -137,7 +137,6 @@ export { push as sendPush, type Target as PushTarget } from './push/send'
 export { isZone, push } from './push/targets'
 export { fallbackName, privateHost, redirectAllowed, sameRedirect } from './redirects'
 export {
-  NO_SECOND_FACTOR,
   NO_SUCH_NOTE,
   NO_SUCH_SPACE,
   NOT_A_HASH,
@@ -189,7 +188,6 @@ export {
   keepVersionNow,
   picturesOfVersion,
   presentVersion,
-  saidAs,
   saidOnce,
   sweepVersions,
   versionAt,
@@ -211,4 +209,4 @@ export {
   whoseAt,
   whoIs,
 } from './web-notes'
-export { IN_WORDS, wordsOf } from './words'
+export { wordsOf } from './words'

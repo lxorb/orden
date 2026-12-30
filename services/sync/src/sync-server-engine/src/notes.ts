@@ -26,7 +26,6 @@ import {
   PROTECTED,
   readBody,
   ROOM_AWAY,
-  saidAs,
   saidOnce,
   sha256,
   storedFirst,
@@ -482,13 +481,6 @@ notes.post('/notes/said', async (context) => {
     if (found && (await saidOnce(context.env, found.note, note.hash))) said.push(note.id)
   }
   return context.json({ said })
-})
-notes.get('/notes/:id/said/:hash', async (context) => {
-  const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
-  if (!found) return context.json({ error: NO_SUCH_NOTE }, 404)
-  const content = await saidAs(context.env, found.note.id, context.req.param('hash'))
-  if (content === null) return context.json({ error: 'no such version' }, 404)
-  return context.json({ content })
 })
 notes.put('/notes/:id', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))

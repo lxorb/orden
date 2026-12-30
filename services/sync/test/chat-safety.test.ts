@@ -354,7 +354,7 @@ describe('blocking and reporting in chats', () => {
       expect(sent).toContain('[mail] reports@example.com - A chat report on Orden')
       expect(sent).toContain(`Reporter: account ${ids.writer}`)
       expect(sent).toContain(`Message: ${bad.message}`)
-      expect(sent).toContain(`Open it with: node scripts/sync-flip.mjs report ${answer?.json.id ?? 'none'} --sign-in`)
+      expect(sent).toContain(`Open it with: node scripts/chat-report.mjs ${answer?.json.id ?? 'none'} --sign-in`)
       expect(sent).not.toContain('Something unkind')
       expect(sent).not.toContain('Harassment')
       expect(sent).not.toContain('writer@example.com')

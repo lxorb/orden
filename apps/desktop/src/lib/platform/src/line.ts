@@ -1,5 +1,5 @@
 import type { SyncSignIn } from '@orden/contracts'
-import { APP_PROTOCOL, BEAT, BEAT_ANSWER, CLOSES_PROTOCOL, DEVICE_PROTOCOL, TOKEN_PROTOCOL } from '@orden/sync-core'
+import { APP_PROTOCOL, BEAT, BEAT_ANSWER, DEVICE_PROTOCOL, TOKEN_PROTOCOL } from '@orden/sync-core'
 import { BEAT_EVERY, LINK_WAITS, ROOM_WAITS } from './backoff'
 import { after, BYTES_WITHIN, everyHiddenToo, inFront, longAgo, retrying, sinceNow, whenReached } from './timing'
 
@@ -81,7 +81,7 @@ export class Line {
       const named = typeof device === 'function' ? await device() : device
       if (this.closed || this.socket || !signIn.stands()) return
       const own = named ? [`${DEVICE_PROTOCOL}${named}`] : []
-      const said = [...own, ...offers, CLOSES_PROTOCOL, `${APP_PROTOCOL}${__APP_VERSION__}`]
+      const said = [...own, ...offers, `${APP_PROTOCOL}${__APP_VERSION__}`]
       const socket = signIn.lend(
         (token) => new WebSocket(url.replace(/^http/, 'ws'), [`${TOKEN_PROTOCOL}${token}`, ...said]),
       )

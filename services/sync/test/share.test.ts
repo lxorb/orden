@@ -123,7 +123,6 @@ const ROUTES: Route[] = [
   ['drawing the graph', 'write', 'PUT', '/graph', { graph: {} }],
   ['leaving a note out of the search', 'write', 'PUT', '/excluded', { excluded: [] }],
   ['putting a note away', 'write', 'PUT', '/archived', { archived: { 'Plan.md': 1 } }],
-  ['keeping the files beside the notes', 'write', 'PUT', '/files', { files: [] }],
   ["choosing the space's icon", 'write', 'PATCH', '', { icon: 'Book', tint: 'red' }],
   ['renaming the space with its icon', 'owner', 'PATCH', '', { name: 'X', icon: 'Book' }],
   ['renaming the space', 'owner', 'PATCH', '', { name: 'X' }],
@@ -667,16 +666,6 @@ describe('what a member keeps in a shared space', () => {
     expect([await used(owner), await used(writer)]).toEqual([before + 500, theirs])
     blobRow(OWNER, 'f'.repeat(64), QUOTA, 'image/png')
     expect((await make('more.md')).status).toBe(507)
-  })
-  test('a PDF of somebody else is not dropped by a writer without its bytes, and one nobody keeps is left out', async () => {
-    const files = (as: string, list: object[]) => ask(as, 'PUT', '/files', { files: list })
-    const theirs = { path: 'paper.pdf', hash: 'a'.repeat(64) }
-    const mine = { path: 'notes.pdf', hash: 'b'.repeat(64) }
-    blobRow(OWNER, theirs.hash, 10, 'application/pdf')
-    await files(owner, [theirs])
-    expect((await files(writer, [theirs, mine])).json).toMatchObject({ files: [theirs], missing: [mine.hash] })
-    blobRow(WRITER, mine.hash, 10, 'application/pdf')
-    expect((await files(writer, [theirs, mine])).json).toMatchObject({ files: [theirs, mine], missing: [] })
   })
 })
 describe('recently deleted in a shared space', () => {

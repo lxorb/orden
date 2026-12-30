@@ -327,6 +327,9 @@ export function codeIn(said: string): string {
   if (!found) throw new Error(`no code was sent:\n${said}`)
   return `${found[1]}${found[2]}`
 }
+export function keepsFiles(env: TestEnv, space: string, files: readonly { path: string; hash: string }[]): void {
+  env.db.prepare('update spaces set files = ? where id = ?').run(JSON.stringify(files), space)
+}
 export async function logged(work: () => Promise<unknown>): Promise<string[]> {
   const lines: string[] = []
   vi.spyOn(console, 'error').mockImplementation((line: unknown) => {

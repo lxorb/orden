@@ -41,12 +41,7 @@ describe('a chat’s socket', () => {
   test('says hello with the place held, and hands on what it hears', () => {
     const { sockets, ears } = started('device-0001', 41)
     const [one] = sockets
-    expect(one?.protocols).toEqual([
-      'orden.token.token',
-      'orden.device.device-0001',
-      'orden.closes',
-      'orden.app.under test',
-    ])
+    expect(one?.protocols).toEqual(['orden.token.token', 'orden.device.device-0001', 'orden.app.under test'])
     one?.up()
     expect(one?.sent[0]).toBe(JSON.stringify({ t: 'hello', since: 41 }))
     one?.hears(JSON.stringify({ t: 'here', who: ['user:ana'] }))

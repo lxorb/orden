@@ -29,7 +29,7 @@ describe('a keyring’s signing key', () => {
     expect((await api.keyring(ada, 0, older)).status).toBe(200)
     const signed = { ...older, at: 2, sign: { pub: signPub(), private: sealed(120) } }
     expect((await api.keyring(ada, 1, signed)).status).toBe(200)
-    const looked = await passCall(env, bob, 'GET', '/people/key?email=ada@example.com')
+    const looked = await passCall(env, bob, 'POST', '/people/key', { email: 'ada@example.com' })
     expect(looked.json).toEqual({ pub: older.pub, signPub: signed.sign.pub })
     const swapped = { ...signed, at: 3, sign: { ...signed.sign, pub: signPub() } }
     expect((await api.keyring(ada, 2, swapped)).json.error).toBe('a keyring keeps its signing key')

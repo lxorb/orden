@@ -44,8 +44,11 @@ export function spaceFields() {
         body: { ...(field === 'tints' ? { icons: {} } : {}), [field]: value, was: options.was },
       })
     },
-    listed: async (field: Field | 'icon' | 'updatedAt', as = at.token) =>
-      (await call(at.env, '/v1/spaces', { token: as })).json.spaces.find((one) => one.id === at.space)?.[field],
+    listed: async (field: Field | 'icon' | 'updatedAt', as = at.token) => {
+      const { json } = await call(at.env, '/v1/spaces', { token: as })
+      const setup = await call<object>(at.env, `/v1/spaces/${at.space}/setup`, { token: as })
+      return { ...json.spaces.find((one) => one.id === at.space)!, ...setup.json }[field]
+    },
     member: (role: 'read' | 'write') => joined(at.env, at.token, at.space, 'c@d.dev', role),
   }
 }

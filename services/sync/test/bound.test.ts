@@ -62,27 +62,6 @@ test('putting a rail of many spaces in order', async () => {
   expect(rail.slice(0, ids.length)).toEqual([...ids].reverse())
   expect(rail).toHaveLength(ids.length + 1)
 })
-test('recording the many PDFs a space keeps', async () => {
-  const space = (await call(env, '/v1/spaces', { token, body: { name: 'Papers' } })).json.space.id
-  const files = Array.from({ length: 150 }, (_, at) => ({
-    path: `papers/${at}.pdf`,
-    hash: at.toString(16).padStart(64, '0'),
-  }))
-  for (const file of files) {
-    env.db
-      .prepare('insert into blobs (hash, user_id, size, type, created_at) values (?, ?, ?, ?, ?)')
-      .run(file.hash, user, 1, 'application/pdf', 1)
-  }
-  const recorded = await call(env, `/v1/spaces/${space}/files`, {
-    method: 'PUT',
-    token,
-    body: { files },
-  })
-  expect(recorded.status).toBe(200)
-  expect(recorded.json.files).toHaveLength(150)
-  expect(recorded.json.missing).toEqual([])
-  withinTheLimit()
-})
 async function bigDeletedSpace(): Promise<string> {
   const space = (await call(env, '/v1/spaces', { token, body: { name: 'Big' } })).json.space.id
   for (let at = 0; at < 600; at++) {

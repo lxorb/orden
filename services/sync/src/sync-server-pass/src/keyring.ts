@@ -2,7 +2,6 @@ import { keyringIn } from '@orden/pass/keyring'
 import { isCount, MOST_KEYRING_BYTES } from '@orden/pass/wire'
 import { Hono } from 'hono'
 import {
-  IN_WORDS,
   objectBody,
   objectIn,
   isEmail,
@@ -110,7 +109,7 @@ keyrings.put('/keyring', async (context) => {
   await tell(context)
   return context.json({ rev: rev + 1 })
 })
-keyrings.on(IN_WORDS, '/people/key', async (context) => {
+keyrings.post('/people/key', async (context) => {
   const user = context.get('user')
   const words = await wordsOf(context)
   const email = normaliseEmail(words('email') ?? '')

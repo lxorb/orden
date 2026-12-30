@@ -8,7 +8,6 @@ export {
   forgetExpired,
   presentUser,
   requireWhoever,
-  second,
   sendCode,
   sessions,
   type Verified,
