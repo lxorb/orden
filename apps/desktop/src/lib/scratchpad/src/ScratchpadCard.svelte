@@ -11,8 +11,8 @@
   import { links } from '../../link-index/src/api'
   import { modes } from '../../modes/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { scratchpad } from './pad'
-  import { closeScratchpad, handedOver, padRoot, padTab, shown, WIDTH } from './is.svelte'
+  import { handedOver, scratchpad } from './pad'
+  import { closeScratchpad, padRoot, padTab, shown, WIDTH } from './is.svelte'
   import { drags, type Grip, viewport } from '../../ui-kit/src/api'
   import { adrift, pressedThrough } from '../../ui-controls/src/api'
 

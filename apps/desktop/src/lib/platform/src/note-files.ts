@@ -11,11 +11,14 @@ import {
 } from '@orden/contracts'
 import type { Args, Gives, Invoke } from '../../crate/src/api'
 import { literal, PICTURE_HOST, pictureBytes } from './images'
+import { Kept } from './kept.svelte'
+import { readEach, without } from './records'
 import { fileThere } from './root-there'
 import { internal, isNative, joinPath } from './tauri'
 import { invoke, invokeArriving } from './writes'
 import { shownName } from '@orden/markdown/note-name'
-import { folderOf, nameOf } from './space-paths'
+import { folderOf, KEPT_HOME, nameOf } from './space-paths'
+import { isRecord, isString } from './stored'
 import { Unanswered } from './locks'
 import { BASE, waited } from './timing'
 import { turnsAt, windows } from './windows'
@@ -163,4 +166,23 @@ export function landedAt(fresh: string, answer: Took): string | null {
   if (!took) return null
   if (took.made === undefined) throw new Error(`${fresh} was not said to be made`)
   return joinPath(folderOf(fresh), took.made)
+}
+export const PAD_NOTE = 'Scratchpad.md'
+export interface Pad {
+  folder: string
+  left?: unknown
+}
+const padIn = (one: unknown): Pad | null =>
+  isRecord(one) && isString(one.folder)
+    ? { folder: one.folder, ...(one.left === undefined ? {} : { left: one.left }) }
+    : null
+let kept: Kept<Record<string, Pad>> | null = null
+export const pads = () => (kept ??= new Kept('orden:pads', (saved) => readEach(saved, padIn)))
+export async function padGone(accountId: string, root: string, look: Read): Promise<void> {
+  pads().change((all) => without(all, accountId))
+  await removeTaking(joinPath(root, PAD_NOTE), look)
+  await invoke('remove_empty_folder', { path: root })
+}
+export async function padsHome(): Promise<string> {
+  return joinPath((await invoke('spaces_root')).replace(/^\/$/, ''), `${KEPT_HOME}/.pads`)
 }

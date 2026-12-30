@@ -95,7 +95,16 @@ import { deviceOfSyncStore, forgetSyncStore, openSyncStore } from './store'
 import { eachDue } from './rounds'
 import { Cadence, type Moment, nextPassIn, NUDGE, RETRY_MOST, roundIn } from './cadence'
 import { pairsLeft } from './left-pairs'
-import { account, api, ApiError, type Claimed, storeRenewed, usage } from '../../accounts/src/api'
+import {
+  account,
+  api,
+  ApiError,
+  type Claimed,
+  request,
+  storeRenewed,
+  unlessMissing,
+  usage,
+} from '../../accounts/src/api'
 import { holder, send, spacesOwe } from '../../space-owed/src/api'
 import {
   accountHolds,
@@ -720,7 +729,7 @@ class Runner {
           .finally(end)
         await dropped()
         if (pad && pad !== 'none') {
-          await padGone(accountId, pad).catch((error: unknown) => {
+          await padGone(accountId, pad.root, pad.look).catch((error: unknown) => {
             log('warn', `sync: the scratchpad stays on this device - ${String(error)}`)
           })
         }
@@ -1092,11 +1101,11 @@ class Runner {
   private async padMet(engine: Engine, signIn: SyncSignIn): Promise<void> {
     const { accountId } = this
     if (padOf(engine) || accountId === null || account.guest) return
-    const space = await api.padSpace(signIn)
-    if (space === null) return
+    const met = await unlessMissing(request<{ space?: string }>('/v2/pad', { token: signIn, method: 'PUT' }))
+    if (!met?.space) return
     const root = joinPath(await padsHome(), pads().now[accountId]?.folder ?? accountId)
     await invoke('create_folder', { path: root })
-    engine.core.addSpace(space, root, 'owner')
+    engine.core.addSpace(met.space, root, 'owner')
   }
   private padHere(root: string, whole: boolean): void {
     const { accountId } = this
