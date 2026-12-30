@@ -64,7 +64,7 @@ export class Acting {
     if (!both) return
     this.asking = {
       ...both,
-      key: shortcuts.hint(both.id) ?? '',
+      key: showCombination(shortcuts.keyFor(both.id) ?? '', shortcuts.platform),
       label: BY_ID.get(both.id)?.label() ?? both.id,
       event,
     }

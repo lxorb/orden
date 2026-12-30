@@ -105,7 +105,7 @@ def by_keyboard_alone(page: Any) -> None:
     DRIVE.wait_for(page, f"{row} && document.activeElement.textContent.includes('Reading list')", "a name typed to find its file")
     for keys, name in (
         ("Control+o", "the palette"), ("Control+Shift+Slash", "the shortcuts"),
-        ("Control+Comma", "the settings"), ("Control+Shift+Space", "the spaces"),
+        ("Control+Comma", "the settings"), ("Control+Shift+S", "the spaces"),
     ):
         page.locator(".row[data-path*='Reading']").first.focus()
         page.keyboard.press(keys)

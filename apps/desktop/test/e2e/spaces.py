@@ -30,7 +30,7 @@ def tabs(page: Any, want: list[str], what: str) -> None:
 def picked(page) -> None:
     add(page, "Journal", "Reading", "Recipes")
     for keys, name in ((["r", "e", "c", "Enter"], "Recipes"), (["2"], "Journal"), (["ArrowDown", "Enter"], "Reading"), (["Alt+1"], "Notes")):
-        page.keyboard.press("Control+Space")
+        page.keyboard.press("Control+Shift+S")
         page.locator(".picker[data-spaces-open]").wait_for()
         for key in keys:
             page.keyboard.press(key)

@@ -298,7 +298,7 @@ def the_palette_and_the_spaces(page: Page) -> None:
     DRIVE.wait_for(page, PALETTE, "the palette from the sidebar's Search")
     page.keyboard.press("Escape")
     DRIVE.wait_for(page, f"!({PALETTE})", "the palette gone")
-    page.keyboard.press("Control+Space")
+    page.keyboard.press("Control+Shift+S")
     page.locator("[data-spaces-open][role=menu]").wait_for()
     page.keyboard.press("Escape")
     page.locator("[data-spaces-open]").wait_for(state="detached")

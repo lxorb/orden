@@ -139,16 +139,14 @@ test('with ten or more, a digit another could extend waits, and a second one goe
   expect(shown).toHaveBeenLastCalledWith('space-1')
 })
 test.each([
-  ['Ctrl+Space', false],
-  ['Ctrl+Shift+Space', true],
-])('%s again puts it away, as Escape does', async (_, shiftKey) => {
+  ['Ctrl+Shift+S', { key: 'S', code: 'KeyS', shiftKey: true }],
+  ['Ctrl+Space', { key: ' ', code: 'Space' }],
+])('%s again puts it away, as Escape does', async (_, pressed) => {
   await opened()
   expect(overlays.depth).toBe(1)
   const chord = new KeyboardEvent('keydown', {
-    key: ' ',
-    code: 'Space',
+    ...pressed,
     ctrlKey: true,
-    shiftKey,
     bubbles: true,
     cancelable: true,
   })

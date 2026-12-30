@@ -117,7 +117,8 @@ class Shortcuts {
   }
   shownAt(id: string): string {
     const other = BY_ID.get(id)?.shows
-    return other && !this.overrides[id] && this.keyFor(other) ? other : id
+    const key = other && !this.overrides[id] && this.keyFor(other)
+    return key && !this.conflicts(other, key).length ? other : id
   }
   hint(id: string): string | undefined {
     const key = this.keyFor(this.shownAt(id))
