@@ -1215,7 +1215,7 @@
   "apps/desktop/src/lib/updates/src/updates.test.ts": 11,
   "apps/desktop/src/lib/updates/src/web-channel.test.ts": 1,
   "apps/desktop/src/lib/updates/test/contract.test.ts": 1,
-  "apps/desktop/src/lib/usage/src/usage.effect.test.ts": 8,
+  "apps/desktop/src/lib/usage/src/usage.effect.test.ts": 4,
   "apps/desktop/src/lib/views/src/act.test.ts": 1,
   "apps/desktop/src/lib/views/src/add.test.ts": 5,
   "apps/desktop/src/lib/views/src/bases-gate.test.ts": 3,
