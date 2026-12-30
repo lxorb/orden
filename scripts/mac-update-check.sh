@@ -34,6 +34,7 @@ echo "running $app"
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"
 
 running() { pgrep -f "$1/Contents/MacOS/" >/dev/null; }
+chip() { lipo -archs "$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"; }
 
 carried() {
   [ ! -d "$app" ] && [ -d "$folder/Orden.app" ] && app="$folder/Orden.app"
@@ -78,8 +79,8 @@ quit_app
 carried
 launch || exit 1
 version="$(say_eval "await window.__TAURI_INTERNALS__.invoke('plugin:app|version')")"
-echo "running after a quit: $version"
-case "$version" in *"$expect"*)
+echo "running after a quit: $version $(chip)"
+case "$version $(chip)" in *"$expect"*arm64)
   quit_app
   hdiutil detach "$mount" >/dev/null 2>&1 || true
   echo "updated to $expect on the way out"
@@ -119,7 +120,7 @@ pgrep -fl "/Contents/MacOS/" || true
 carried
 installed="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || echo none)"
 ls "$folder"
-echo "on disk now: $installed"
+echo "on disk now: $installed $(chip)"
 logs
 
 [ "$back" = yes ] || launch || true
@@ -133,6 +134,7 @@ hdiutil detach "$mount" >/dev/null 2>&1 || true
 
 verdict=0
 [ "$installed" = "$expect" ] || { echo "FAILED ($where): the bundle on disk is $installed, not $expect"; verdict=1; }
+[ "$(chip)" = arm64 ] || { echo "FAILED ($where): the bundle on disk is built for $(chip), not arm64"; verdict=1; }
 case "$again" in *"$expect"*) echo "FAILED ($where): the notice came back after the restart"; verdict=1 ;; esac
 case "$version" in *"$expect"*) ;; *) echo "FAILED ($where): the app runs $version, not $expect"; verdict=1 ;; esac
 [ "$back" = yes ] || { echo "FAILED ($where): Restart now did not start the app again"; verdict=1; }

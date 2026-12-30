@@ -142,14 +142,18 @@ pub async fn update_look(app: AppHandle, channel: String) -> Result<Option<Strin
                 (lifecycle.before_installer)(&going);
             }
         });
+    let ours = crate::package_manager::install_manager().is_none();
     if let Some(target) = machine_target() {
         builder = builder.target(target);
+        if ours {
+            builder = builder.version_comparator(|current, release| release.version >= current);
+        }
     }
     let Some(update) = found(builder, &channel).await? else {
         return Ok(None);
     };
     let version = update.version.clone();
-    if crate::package_manager::install_manager().is_none() {
+    if ours {
         let bytes = update
             .download(|_, _| (), || ())
             .await
