@@ -7,13 +7,15 @@ export interface Mounted {
   web: string
   folder: InternalFolder
   rows: Rows
+  from: string | null
 }
 const mounted = new Map<string, Mounted>()
 const spelled = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '')
-export function mountRoot(one: Mounted): void {
+export function mountRoot(one: Mounted): Mounted {
   mounted.set(spelled(one.root), one)
   internal.routed = forInternal
   internal.file = bytesOf
+  return one
 }
 export const unmount = (root: string) => mounted.delete(spelled(root))
 export interface At {
