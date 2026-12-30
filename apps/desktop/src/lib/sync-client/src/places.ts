@@ -235,6 +235,10 @@ export class SpaceState {
   private tracked<V>(told: () => void): TrackedPaths<V> {
     return new TrackedPaths((path) => this.key(path), told)
   }
+  newsCame(): void {
+    this.news = true
+    this.heardOut = false
+  }
   get ordering(): Ordering {
     return this.order
   }
