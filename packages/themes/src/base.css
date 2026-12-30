@@ -1442,8 +1442,9 @@ select option {
 .orden-switch.off {
   opacity: 0.4;
 }
-:active:not(:disabled, [aria-disabled='true']) > .orden-switch::after,
-.orden-switch:active:not(:disabled)::after {
+.orden-switch:active:not([aria-disabled='true'])::after,
+:is(button, .pressable:not([role='button'])):active:not(:disabled, [aria-disabled='true'], :has(button:active))
+  > .orden-switch::after {
   scale: 1.2;
 }
 [data-touch] .orden-switch {
@@ -1569,7 +1570,7 @@ select option {
 :is(.orden-action, button.orden-setting, .orden-setting.pressable):is(:hover, :active):not(
     :disabled,
     [aria-disabled='true'],
-    :has(.orden-switch)
+    :not([role='button']):has(.orden-switch)
   ) {
   background: var(--row-lit, none);
   box-shadow:
