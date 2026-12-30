@@ -244,7 +244,7 @@ mod tests {
     impl There {
         fn new() -> Self {
             let dir = tempfile::tempdir().expect("a folder");
-            let user = dir.path().join("me");
+            let user = orden_base::paths::real(dir.path()).join("me");
             let space = user.join("Orden").join("Work");
             std::fs::create_dir_all(&space).expect("a space");
             Self { place: Place::of(&user, None), space, _dir: dir }
