@@ -18,6 +18,7 @@ from tree_kit import menu
 APP = pathlib.Path(__file__).resolve().parents[2]
 
 ASKED = [one for one in sys.argv[1:] if not one.startswith("-")]
+BUDGET = 3000
 DRIVE = Drive("-".join(["ui-walk", *ASKED]) + ".py")
 Surfaces = Iterator[tuple[str, str | None]]
 LOOKS = [(size, scheme) for size in ("desktop", "phone") for scheme in ("light", "dark")]
@@ -61,6 +62,7 @@ LIB = r"""
 (() => {
   const PRESSED = 'button, a[href], select, summary, input[type="checkbox"], input[type="radio"], [role="button"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="tab"], [role="switch"], [role="radio"], [role="checkbox"], [role="combobox"]:not(input), .orden-setting.pressable'
   const TYPED = 'textarea, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"])'
+  const TICK = 'input[type="checkbox"], input[type="radio"]'
   const PAPER = '#write, .cm-editor, .orden-write, .orden-rendered, iframe, [inert], [aria-hidden="true"], .orden-scrim'
   const SAID = ['color', 'backgroundColor', 'backgroundImage', 'opacity', 'transform', 'scale', 'translate', 'filter', 'boxShadow', 'outlineStyle', 'outlineColor', 'outlineWidth', 'borderTopColor', 'borderBottomColor', 'borderTopWidth', 'textDecorationLine', 'textDecorationColor', 'textDecorationThickness', 'visibility', 'fill', 'stroke', 'strokeWidth', 'width', 'height', 'fontWeight']
   const vw = () => document.documentElement.clientWidth
@@ -90,7 +92,7 @@ LIB = r"""
     return { kind, by: made(el), what: spelled(el), words: worded(el), detail, at: [r.left, r.top, r.width, r.height].map(Math.round) }
   }
   const drawn = (el) => {
-    const parts = [el, ...[...el.querySelectorAll('*')].slice(0, 40)]
+    const parts = [...new Set([el, ...el.children, ...[...el.querySelectorAll('*')].slice(0, 40)])]
     return JSON.stringify(parts.map((one) => ['', '::before', '::after'].map((part) => {
       const s = css(one, part || undefined)
       return part && s.content === 'none' ? 0 : SAID.map((name) => s[name])
@@ -177,6 +179,16 @@ LIB = r"""
             break
           }
         }
+        const at = s.alignItems === 'center' ? -1 : kids.findIndex((one) => one.matches(TICK) || one.matches('label') && !one.textContent.trim() && one.querySelector(TICK))
+        const words = kids[at + 1]
+        if (at >= 0 && words?.textContent.trim()) {
+          const tick = kids[at].matches(TICK) ? kids[at] : kids[at].querySelector(TICK)
+          const range = document.createRange()
+          const texts = document.createTreeWalker(words, NodeFilter.SHOW_TEXT, (one) => (one.data.trim() ? 1 : 3))
+          range.selectNodeContents(texts.nextNode())
+          const off = middle(box(tick)) - middle(range.getClientRects()[0])
+          if (Math.abs(off) > 0.9) out.push(told('tick off the first line', words, `${off.toFixed(1)} px`))
+        }
         const keys = kids.filter((one) => one.matches('button, .orden-chip, .orden-button, .orden-field, .orden-glyph, select'))
         for (let at = 1; at < keys.length; at++) {
           const off = box(keys[at]).height - box(keys[at - 1]).height
@@ -201,8 +213,10 @@ LIB = r"""
     }
     for (const el of within(scope, PRESSED)) {
       if (el.closest(PAPER) || el.disabled || !seen(el) || el.parentElement?.closest(PRESSED)) continue
+      const inner = el.matches('button, a[href]') && [...el.querySelectorAll('a[href], button, input, [tabindex]')].find((one) => one.tabIndex >= 0 && !one.closest('[inert]') && seen(one))
+      if (inner) out.push(told('a control in a control', el, inner.tagName.toLowerCase()))
       const size = reach(el)
-      const least = phone ? 44 : 20
+      const least = phone ? 48 : 20
       const r = box(el)
       if (el.matches('.orden-dot') && Math.abs(r.width - r.height) > 0.75) out.push(told('not round', el, `${r.width.toFixed(1)} x ${r.height.toFixed(1)} px`))
       const cut = r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > vw()
@@ -296,7 +310,13 @@ LIB = r"""
       }
       return out.join()
     }),
-    stops: () => kept.map((one) => one.tabIndex >= 0 && !one.matches(TYPED)),
+    unfocused: () => {
+      const at = document.activeElement
+      if (kept.some((one) => one.contains(at))) at.blur()
+      document.documentElement.removeAttribute('data-pointing')
+    },
+    gone: () => kept.map((one) => !one.isConnected),
+    stops: () => kept.map((one) => one.isConnected && one.tabIndex >= 0 && !one.matches(TYPED)),
     point: (at) => {
       const r = box(kept[at])
       const spots = [[0.5, 0.5], [0.2, 0.5], [0.8, 0.5], [0.5, 0.2], [0.5, 0.8]].map(([x, y]) => [r.left + r.width * x, r.top + r.height * y])
@@ -351,58 +371,73 @@ def faint(page: Any, where: str, state: str) -> None:
     for at, ratio in enumerate(page.evaluate("() => window.__walk.faint()")):
         if ratio is not None and ratio < 4.5:
             keep(where, page.evaluate("([kind, at, detail]) => window.__walk.told(kind, at, detail)", [f"words too faint {state}", at, f"{ratio:.1f}"]))
+OUT = (640, -9)
+REST = [*OUT]
+
+
+def hovered(page: Any, over: str, shows: str) -> None:
+    r = page.locator(over).last.bounding_box()
+    REST[:] = r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+    page.mouse.move(REST[0] - 2, REST[1])
+    page.mouse.move(*REST)
+    page.locator(shows).first.wait_for()
+
+
 def pressables(page: Any, where: str, scope: str | None, phone: bool) -> None:
+    page.mouse.move(*REST)
     count = page.evaluate("(scope) => window.__walk.pick(scope)", scope)
     if not count:
         return
-    page.mouse.move(640, -9)
-    states = (("does not answer a press", ("active", "hover")),) if phone else (("no hover", ("hover",)), ("does not answer a press", ("active", "hover")))
-    lit = page.evaluate("() => window.__walk.drawn()")
+
+    def tell(kind: str, at: int) -> None:
+        keep(where, page.evaluate("([kind, at]) => window.__walk.told(kind, at, '')", [kind, at]))
+
     around = page.evaluate("() => window.__walk.around()")
     faint(page, where, "at rest")
-    for kind, asked in states:
+    drawn = [page.evaluate("() => window.__walk.drawn()")]
+    for state, asked in (("pressed", ("active", "hover")),) if phone else (("hovered", ("hover",)), ("pressed", ("active", "hover"))):
         off = forced(page, range(count), *asked)
-        now = page.evaluate("() => window.__walk.drawn()")
-        faint(page, where, "hovered" if kind == "no hover" else "pressed")
+        drawn.append(page.evaluate("() => window.__walk.drawn()"))
+        faint(page, where, state)
         for at, lined in enumerate(page.evaluate("() => window.__walk.underlined()")):
             if lined:
-                keep(where, page.evaluate("([kind, at]) => window.__walk.told(kind, at, '')", ["looks like a link when " + asked[0], at]))
+                tell("looks like a link when " + asked[0], at)
         off()
-        for at, (was, own) in enumerate(zip(lit, now)):
-            if was != own or not was:
-                continue
-            if kind == "no hover":
-                spot = page.evaluate("(at) => window.__walk.point(at)", at)
-                if not spot:
-                    continue
-                page.mouse.move(*spot)
-                DRIVE.settled(page)
-                real = page.evaluate("() => window.__walk.around()")[at]
-                page.mouse.move(640, -9)
-                DRIVE.settled(page)
-                if real != around[at]:
-                    continue
-            else:
-                seen = []
-                for alone in (("hover",), asked):
-                    off = forced(page, [at], *alone)
-                    seen.append(page.evaluate("() => window.__walk.around()")[at])
-                    off()
-                if seen[0] != seen[1]:
-                    continue
-            keep(where, page.evaluate("([kind, at]) => window.__walk.told(kind, at, '')", [kind, at]))
-        lit = now if kind == "no hover" else lit
+    for at in [at for at, (was, own) in enumerate(zip(*drawn[-2:])) if was == own]:
+        seen = []
+        for alone in (("hover",), ("active", "hover")):
+            off = forced(page, [at], *alone)
+            seen.append(page.evaluate("() => window.__walk.around()")[at])
+            off()
+        if seen[0] == seen[1]:
+            tell("does not answer a press", at)
+    if not phone:
+        page.evaluate("() => window.__walk.unfocused()")
+        calm = page.evaluate("() => window.__walk.around()")
+        off = forced(page, range(count), "focus-visible", "focus")
+        now = page.evaluate("() => window.__walk.around()")
+        off()
+        for at, stops in enumerate(page.evaluate("() => window.__walk.stops()")):
+            if stops and calm[at] == now[at]:
+                tell("focus cannot be seen", at)
+    for at, gone in enumerate(page.evaluate("() => window.__walk.gone()")):
+        if gone:
+            tell("gone before it was looked at", at)
     if phone:
         return
-    page.evaluate("() => { document.activeElement?.blur(); document.documentElement.removeAttribute('data-pointing') }")
-    stops = page.evaluate("() => window.__walk.stops()")
-    calm = page.evaluate("() => window.__walk.around()")
-    off = forced(page, range(count), "focus-visible", "focus")
-    now = page.evaluate("() => window.__walk.around()")
-    off()
-    for at, (was, own) in enumerate(zip(calm, now)):
-        if stops[at] and was == own:
-            keep(where, page.evaluate("([kind, at]) => window.__walk.told(kind, at, '')", ["focus cannot be seen", at]))
+    for at in [at for at, (was, own) in enumerate(zip(*drawn[:2])) if was == own]:
+        spot = page.evaluate("(at) => window.__walk.point(at)", at)
+        if not spot:
+            continue
+        page.mouse.move(*spot)
+        DRIVE.settled(page)
+        real = page.evaluate("() => window.__walk.around()")[at]
+        page.mouse.move(*REST)
+        DRIVE.settled(page)
+        if real == around[at]:
+            tell("no hover", at)
+
+
 def inspect(page: Any, size: str, scheme: str, surface: str, scope: str | None) -> None:
     look_kit.still(page)
     where = f"{size} {scheme} {surface}"
@@ -415,6 +450,7 @@ def inspect(page: Any, size: str, scheme: str, surface: str, scope: str | None) 
     for words in page.evaluate(look_kit.CHECK, scope):
         keep(where, {"kind": "layout", "by": "", "what": words, "words": "", "detail": "", "at": []})
     pressables(page, where, scope, size == "phone")
+    REST[:] = OUT
 def shell(page: Any, phone: bool, path: str) -> Surfaces:
     yield from look_kit.walk(page, path, phone)
 def note(page: Any, phone: bool, _path: str) -> Surfaces:
@@ -583,10 +619,11 @@ def chats(page: Any, phone: bool) -> Surfaces:
     page.locator(".chats .entry", has_text="Talk").wait_for(timeout=60_000)
     yield "chats list", None
     page.locator(".chats .entry", has_text="Talk").click()
-    page.locator(".chat-tab .main .message").first.wait_for()
+    page.locator(".chat-tab .main .message .name", has_text="Lucile").first.wait_for()
     yield "chat", None
-    page.locator(".chat-tab .main .message").last.hover()
-    yield "chat message", None
+    if not phone:
+        hovered(page, ".chat-tab .main .message", "[role=toolbar].bar")
+        yield "chat message", None
     page.locator(".chat-tab .main .composer .tool[aria-label='Add']").click()
     page.locator("[role=menu]").first.wait_for()
     yield "chat add menu", "[role=menu]"
