@@ -8,7 +8,7 @@ import { mountRoot, unmount } from './roots'
 import { internalRows } from './rows'
 
 export function mountFolder(root: string, web: string, folder: InternalFolder): () => void {
-  mountRoot({ root, web, folder, rows: internalRows(folder, web) })
+  mountRoot({ root, web, folder, rows: internalRows(folder, web), from: null })
   return () => void unmount(root)
 }
 const bytesOf = (held: string | Uint8Array) => (typeof held === 'string' ? new TextEncoder().encode(held) : held)

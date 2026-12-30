@@ -14,7 +14,7 @@ export const aloneWorld = (): InternalWorld => ({
   foldsCase: foldsCase(),
   formerGoes,
 })
-export async function mountInternal(root: string, folder: string): Promise<void> {
+export async function mountInternal(root: string, folder: string) {
   const opened = await InternalFolder.open(folder, folderBytes(folder), {
     ...aloneWorld(),
     exclusive: (name, then) => inTurn(() => name, then, INDEX_TURN_AT_MOST),
@@ -28,5 +28,5 @@ export async function mountInternal(root: string, folder: string): Promise<void>
   opened.readable(told)
   count += 1
   const web = `/internal-${String(count)}`
-  mountRoot({ root, web, folder: opened, rows: internalRows(opened, web) })
+  return mountRoot({ root, web, folder: opened, rows: internalRows(opened, web), from: null })
 }
