@@ -214,6 +214,7 @@ macro_rules! desktop_commands {
             orden_secrets::chatgpt::chatgpt_token,
             orden_secrets::chatgpt::chatgpt_sign_out,
             orden_system::address::open_address,
+            orden_system::address::show_in_folder,
             orden_system::appearance::set_frame,
             orden_system::ground::remember_ground,
             orden_import::apple_notes::read_apple_media,
