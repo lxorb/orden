@@ -738,7 +738,7 @@ describe('words a person wrote in a todo', () => {
     expect(await tool(key, 'update_task', { id, priority: 2 })).toBe(
       `Other changes to todo ${String(id)} kept arriving first, so this one was not kept: try again.`,
     )
-    const stamps = { repeat: inboxStamp(Date.now() + 1, 0, 'phone') }
+    const stamps = { repeat: inboxStamp(Date.parse(`${today}T12:01:00.000Z`), 0, 'phone') }
     const changes = [{ id, fields: { repeat: 'every week' }, stamps }]
     expect((await call(env, '/v2/inbox', { token, body: { changes } })).status).toBe(503)
     racing.mockRestore()
