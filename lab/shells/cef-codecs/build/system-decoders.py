@@ -90,6 +90,12 @@ bool IsDefaultDecoderSupportedVideoType(const VideoType& type) {
         ),
     ],
     # The system's own software decoder where the hardware has none, as on Intel Macs.
+    # macOS always has a decoder of H.264, in software where there is no other, as in a virtual
+    # machine. Chromium asks for HEVC in the same way.
+    "media/gpu/mac/video_toolbox_video_decoder.cc": [(
+        "  return VTIsHardwareDecodeSupported(kCMVideoCodecType_H264);\n",
+        "  return true;\n",
+    )],
     "media/gpu/mac/video_toolbox_h264_accelerator.cc": [(
         "      /*allow_software_decoding=*/false,\n#endif  // defined(ARCH_CPU_X86_FAMILY)\n",
         "      /*allow_software_decoding=*/true,\n#endif  // defined(ARCH_CPU_X86_FAMILY)\n",

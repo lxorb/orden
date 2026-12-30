@@ -283,7 +283,7 @@ patched_targets() {
     case "$PLATFORM" in
       linux*) files="$files third_party/ffmpeg/libavcodec/systemdec.c" ;;
       windows*) files="$files media/filters/win/media_foundation_audio_decoder.cc" ;;
-      macos*) files="$files media/filters/mac/audio_toolbox_audio_decoder.cc media/gpu/mac/video_toolbox_h264_accelerator.cc" ;;
+      macos*) files="$files media/filters/mac/audio_toolbox_audio_decoder.cc media/gpu/mac/video_toolbox_h264_accelerator.cc media/gpu/mac/video_toolbox_video_decoder.cc" ;;
     esac
   fi
   for file in $files; do echo "../../$file^"; done
