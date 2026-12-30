@@ -39,7 +39,7 @@ export { edgePeek, GRACE } from './edge-peek.svelte'
 export type { Spelling, Walk } from './list-keys'
 export * from './menu-item'
 export * from './menu.svelte'
-export { attachmentsMissing, Left, message } from './message'
+export { attachmentsMissing, Left, message, reasonOf } from './message'
 export const overlays: Omit<typeof stack, 'show'> = stack
 export { type Box, keptIn, popupRoom, type Size } from './popup-room'
 export { hang, layerHolds, leaveField, partView, portal } from './portal'

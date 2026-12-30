@@ -22,6 +22,7 @@ import {
 } from '../../platform/src/api'
 import { broughtLinks, pathsAs } from '../../link-index/src/late'
 import { canWriteAt } from '../../sharing/src/api'
+import { reasonOf } from '../../ui-kit/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 import { nameKey } from './names'
 import type { Planned, Trouble } from './plan'
@@ -79,7 +80,10 @@ export async function importSpace(
     await written(mark, stage, { onFailed: told.onFailed })
     const landed = await written(files, stage, told)
     if (told.stopped?.()) return null
-    const space = files.length && !landed.length ? undefined : await workspace.addSpace(wanted, stage)
+    if (files.length && !landed.length) throw new Error(UNWRITABLE)
+    const space = await workspace.addSpace(wanted, stage, (error) => {
+      throw error
+    })
     if (!space) throw new Error(UNWRITABLE)
     return { space, landed, named }
   })
@@ -94,6 +98,8 @@ async function staged<T>(stage: string, make: (stage: string) => Promise<T>): Pr
     for (const path of [await spaceStage(), ...inSpaces]) await cleared(path).catch(quietly)
     await cleared(stage)
     return await make(stage)
+  } catch (error) {
+    throw error instanceof Error ? error : new Error(reasonOf(error), { cause: error })
   } finally {
     await cleared(stage).catch(quietly)
     freed?.()

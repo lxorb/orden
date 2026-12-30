@@ -77,6 +77,7 @@ const { spacesFrom } = await import('../../platform/src/api')
 const { forgetAccount, keepApart, keepHomes, leaveSpaces } = await import('../../left-spaces/src/api')
 const { addSpace, adoptSpace, applySpaceOrder, deleteSpace, moveSpace, renameSpace } = await import('./space-changes')
 const { chooseFolder, removeSpace } = await import('./space-folder')
+const { failed } = await import('./api')
 const { ArchivedSpaces } = await import('../../space-kept/src/api')
 type HoldsSpaces = Parameters<typeof addSpace>[0]
 type Space = import('./workspace.svelte').Space
@@ -102,7 +103,7 @@ function store(spaces: Space[]) {
     archivedSpaces: new ArchivedSpaces(),
     fileMoved: async (from: string, to: string, kind: string) => void told.push(`moved ${kind} ${from} -> ${to}`),
     fileGone: async (path: string, kind: string) => void told.push(`gone ${kind} ${path}`),
-    holdingUnder: (_path: string, run: () => Promise<void>) => run(),
+    holdingUnder: <T>(_path: string, run: () => Promise<T>) => run(),
     close: (id: string) => void told.push(`closed ${id}`),
     showSpace: (id: string) => {
       ws.activeSpaceId = id
@@ -344,7 +345,7 @@ describe('a space deleted', () => {
     expect(sent.map((one) => one.command)).toEqual(['trash_item'])
   })
 })
-test('a space the disk will not make, rename or delete is told with the disk’s reason and changes no list (lxorb/orden-issues#2528)', async () => {
+test('a space the disk will not make, rename or delete is told once, with the disk’s reason, and changes no list (lxorb/orden-issues#2528)', async () => {
   const { ws, told } = store([WORK, HOME])
   const said: string[] = []
   onTestFinished(providePort('shell.notice', { say: (words) => said.push(words) }))
@@ -353,6 +354,12 @@ test('a space the disk will not make, rename or delete is told with the disk’s
   await renameSpace(ws, 'w', 'Studio')
   expect(await deleteSpace(ws, 'w')).toBe(false)
   expect(said).toEqual(Array(3).fill('the disk said no'))
+  expect(failed.now).toBeNull()
+  const own = addSpace(ws, 'New', '/spaces/.half', (error) => {
+    throw error
+  })
+  await expect(own).rejects.toThrow('the disk said no')
+  expect(said).toHaveLength(3)
   expect([ws.spaces, told]).toEqual([[WORK, HOME], []])
   await expect(adoptSpace(ws, 'Notes', true)).rejects.toThrow('the disk said no')
 })

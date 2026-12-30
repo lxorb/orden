@@ -13,6 +13,7 @@ export async function landSpaces(
 ): Promise<Space> {
   if (!spaces.length) throw new Error(none)
   const made: Space[] = []
+  let why = UNWRITABLE
   for (const plan of spaces) {
     const placed = (named: Named) => plan.files.map((file) => ({ ...file, path: named(file.path) }))
     try {
@@ -23,11 +24,12 @@ export async function landSpaces(
       told.landed.push(...here)
       dress(came.space, plan, came.named, here)
     } catch (error) {
-      told.failed.push({ path: plan.name, why: message(error, UNWRITABLE) })
+      why = message(error, UNWRITABLE)
+      told.failed.push({ path: plan.name, why })
     }
   }
   const [first] = made
-  if (!first) throw new Error(UNWRITABLE)
+  if (!first) throw new Error(why)
   told.lost.push(...lost)
   return first
 }

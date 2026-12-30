@@ -54,8 +54,8 @@ export const desk = {
     desk.activeSpaceId = name
     return `/${name}`
   },
-  addSpace: async (name: string, from: string) => {
-    const made = await disk.invoke('rename_space', { from, name }).catch(() => null)
+  addSpace: async (name: string, from: string, refuse: (error: unknown) => null) => {
+    const made = await disk.invoke('rename_space', { from, name }).catch(refuse)
     if (!made) return
     const { name: given, path } = made as { name: string; path: string }
     const space = { id: given, name: given, root: path }

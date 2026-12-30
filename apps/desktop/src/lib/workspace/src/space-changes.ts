@@ -4,10 +4,10 @@ import { roleAsked } from '../../sharing/src/api'
 import { binned, identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
 import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftBy, leftByAnother, leftGone, leftMoved, meetsByName } from '../../left-spaces/src/api'
+import { reasonOf } from '../../ui-kit/src/api'
 import type { Space } from './workspace.svelte'
 import type { Listing } from './undoing'
 import { firstShown, isAnothers, sameName } from './spaces.svelte'
-import { failed } from './notices.svelte'
 import { services } from './services'
 import type { Workspace } from './services'
 
@@ -31,7 +31,7 @@ export type HoldsSpaces = Pick<
   | 'loadTree'
 >
 export function refused(error: unknown): null {
-  sayNotice(error instanceof Error ? error.message : String(error))
+  sayNotice(reasonOf(error))
   return null
 }
 export function moveSpace(ws: HoldsSpaces, id: string, beforeId: string | null): boolean {
@@ -88,10 +88,10 @@ async function keptFolder(
   const listed = await invoke('list_spaces')
   return listed.find((one) => one.name === name && fits(one.path)) ?? null
 }
-export async function addSpace(ws: HoldsSpaces, name: string, from?: string) {
+export async function addSpace(ws: HoldsSpaces, name: string, from?: string, refuse = refused) {
   if (!name.trim()) return
   const made = from === undefined ? invoke('create_space', { name }) : invoke('rename_space', { from, name })
-  const created = await made.catch(refused)
+  const created = await made.catch(refuse)
   if (!created) return
   forgetHome(created.path)
   const space = listedAt(ws, created.name, created.path)
@@ -102,21 +102,15 @@ export async function addSpace(ws: HoldsSpaces, name: string, from?: string) {
 export async function renameSpace(ws: HoldsSpaces, id: string, name: string, refuse = refused) {
   const space = ws.spaces.find((entry) => entry.id === id)
   if (!space || !name.trim()) return
-  const done = { moved: false }
-  await ws.holdingUnder(space.root, async () => {
+  const moved = await ws.holdingUnder(space.root, async () => {
     const renamed = await invoke('rename_space', {
       from: space.root,
       name: name.trim(),
     }).catch(refuse)
-    if (!renamed) return
-    await livesAt(ws, space, renamed)
-    done.moved = true
+    if (renamed) await livesAt(ws, space, renamed)
+    return renamed !== null
   })
-  if (!done.moved) {
-    failed.tell('Not done', () => void renameSpace(ws, id, name))
-    return
-  }
-  if (ws.activeSpaceId === id) await ws.loadTree()
+  if (moved && ws.activeSpaceId === id) await ws.loadTree()
 }
 export async function livesAt(
   ws: HoldsSpaces,

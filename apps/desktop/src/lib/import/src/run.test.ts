@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { SpaceRoles } from '../../../../test/roles'
 import { sourceOf, type Source } from './sources'
 
@@ -75,6 +76,18 @@ describe('an import', () => {
     expect(await words('/Brain 2/Plan.md')).toBe('again\n')
     expect(await under('/Mine')).toEqual(['/Mine/Old.md'])
     expect(await disk.invoke('list_spaces', {})).toHaveLength(3)
+  })
+  test('whose space or folder cannot be made says why, in the import alone, though the crate says it in a bare string', async () => {
+    const said: string[] = []
+    onTestFinished(providePort('shell.notice', { say: (words) => said.push(words) }))
+    const why = 'cannot rename Brain: Access is denied. (os error 5)'
+    const refused = vi.fn().mockRejectedValue(why)
+    disk.before = (command): unknown => (/^rename_(space|note)$/.test(command) ? refused() : undefined)
+    for (const sources of [[...VAULT, file('Plan.md')], [file('Plan.md')]]) {
+      const run = await brought(sources)
+      expect([run.phase, run.error, said]).toEqual(['failed', why, []])
+    }
+    expect(await under('/')).toEqual(['/Mine/Old.md'])
   })
   test('takes away the half another one left when the app was killed, in any space and beside the spaces', async () => {
     desk.spaces = [MINE, { id: 'other', name: 'Other', root: '/Other' }]

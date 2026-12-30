@@ -16,6 +16,7 @@ let places: unknown = BOOKMARKS
 let safari: unknown = null
 let arc: unknown = null
 let marksOf: Record<string, string> = {}
+let refuses = false
 const asked: string[] = []
 const written: { root: string; files: Planned[] }[] = []
 const spaces: { id: string; name: string; root: string }[] = []
@@ -73,6 +74,7 @@ vi.mock('../../workspace/src/api', () => {
         return active
       },
       addSpace: (name: string) => {
+        if (refuses) return Promise.reject(new Error('the disk said no'))
         const space = { id: name, name, root: `/spaces/${name}` }
         spaces.push(space)
         active = space.id
@@ -119,6 +121,7 @@ beforeEach(() => {
   safari = null
   arc = null
   marksOf = {}
+  refuses = false
   asked.length = 0
   written.length = 0
   spaces.length = 0
@@ -160,6 +163,11 @@ describe('a Firefox profile brought into Orden', () => {
     await landBrowser(FIREFOX, true, told)
     expect(spaces.map((one) => one.name)).toEqual(['Firefox (default-release)'])
     expect(written[0]?.files.map((one) => one.path)).toContain('Bookmarks/Bookmarks menu/Recipes.url')
+  })
+  test('says why when its space cannot be made', async () => {
+    files.set('sessionstore.jsonlz4', packed(SESSION))
+    refuses = true
+    await expect(landBrowser(FIREFOX, false, told)).rejects.toThrow('the disk said no')
   })
   test('says so when nothing of the profile can be read', async () => {
     places = null

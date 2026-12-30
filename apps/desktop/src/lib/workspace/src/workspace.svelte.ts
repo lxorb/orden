@@ -2170,8 +2170,8 @@ class Workspace {
   async adoptSpace(name: string, fresh = false, home?: string): Promise<string> {
     return (await changes()).adoptSpace(this, name, fresh, home)
   }
-  async addSpace(name: string, from?: string) {
-    return (await changes()).addSpace(this, name, from)
+  async addSpace(name: string, from?: string, refuse?: (error: unknown) => null) {
+    return (await changes()).addSpace(this, name, from, refuse)
   }
   async renameSpace(id: string, name: string, refuse?: (error: unknown) => null) {
     await (await changes()).renameSpace(this, id, name, refuse)
