@@ -17,10 +17,6 @@ on:
         description: 'Also run the drives of a Windows probe build, as the nightly run does'
         type: boolean
         default: false
-      report:
-        description: 'Say a failure on lxorb/orden-issues#1528, as the nightly run does'
-        type: boolean
-        default: false
 
 concurrency:
   group: drives-${{ github.ref }}
@@ -185,8 +181,6 @@ jobs:
     env:
       IDENTIFIER: so.orden.Orden.probe.drives
       PYTHONIOENCODING: utf-8
-    outputs:
-      failed: ${{ steps.failed.outputs.names }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -211,35 +205,23 @@ jobs:
           python -m playwright install chromium firefox
 
       - name: The drives that need a probe
-        id: run-all
         run: python apps/desktop/test/e2e/run-all.py --jobs 1 --only launch.py,drags.py
 
       - name: A web page keeps its own web data in the Essentials
-        id: essential-web-data-drive
         if: ${{ !cancelled() }}
         run: python scripts/essential-web-data-drive.py --exe "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER"
 
       - name: A web page fills the window in one step
-        id: full-window-drive
         if: ${{ !cancelled() }}
         run: python scripts/full-window-drive.py --exe "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER"
 
       - name: The window's look
-        id: appearance-e2e
         if: ${{ !cancelled() }}
         run: python scripts/appearance-e2e.py --exe "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER"
 
       - name: The recorder
-        id: recorder-e2e
         if: ${{ !cancelled() }}
         run: python scripts/recorder-e2e.py --exe "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER"
-
-      - name: The failed drives
-        id: failed
-        if: always()
-        env:
-          STEPS: ${{ toJSON(steps) }}
-        run: python scripts/failed-drives.py >>"$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -266,8 +248,6 @@ jobs:
       PYTHONIOENCODING: utf-8
       SYNCED: so.orden.Orden.probe.sync2280
       OTHER: so.orden.Orden.probe.capture
-    outputs:
-      failed: ${{ steps.failed.outputs.names }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -301,25 +281,15 @@ jobs:
           python -m playwright install chromium
 
       - name: Sync between the app and a browser
-        id: sync-latency-drive
         run: python scripts/sync-latency-drive.py --exe "$SYNCED_EXE" --identifier "$SYNCED" --out sync-latency
 
       - name: Capture by process
-        id: capture-e2e
         if: ${{ !cancelled() }}
         run: python scripts/capture-e2e.py --exe "$SYNCED_EXE" --identifier "$SYNCED" --other "$OTHER_EXE" --other-identifier "$OTHER"
 
       - name: Sidebar rows under a real pointer
-        id: sidebar-hover-drive
         if: ${{ !cancelled() }}
         run: python scripts/sidebar-hover-drive.py --exe "$SYNCED_EXE" --identifier "$SYNCED"
-
-      - name: The failed drives
-        id: failed
-        if: always()
-        env:
-          STEPS: ${{ toJSON(steps) }}
-        run: python scripts/failed-drives.py >>"$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -352,8 +322,6 @@ jobs:
     env:
       PYTHONIOENCODING: utf-8
       IDENTIFIER: so.orden.Orden.probe.suites
-    outputs:
-      failed: ${{ steps.failed.outputs.names }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -372,15 +340,7 @@ jobs:
           echo "ORDEN_PROBE_EXE=$(cygpath -w "$PWD/apps/desktop/src-tauri/target/release/orden.exe")" >>"$GITHUB_ENV"
 
       - name: The sway suites that need only the endpoint
-        id: suites
         run: python scripts/windows-suite.py --exe "$ORDEN_PROBE_EXE" --identifier "$IDENTIFIER" --out suites
-
-      - name: The failed drives
-        id: failed
-        if: always()
-        env:
-          STEPS: ${{ toJSON(steps) }}
-        run: python scripts/failed-drives.py >>"$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -410,53 +370,3 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/layers-over-page.yml
-
-  report:
-    needs: [which, drives, native, pair, suites, web-tab, layouts, layers]
-    if: ${{ failure() && (github.event_name == 'schedule' || needs.which.outputs.nightly == 'true' || inputs.report) }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-    env:
-      ISSUES_TOKEN: ${{ secrets.NIGHTLY_ISSUES_TOKEN }}
-      ISSUE: 1528
-      DRIVES_RESULT: ${{ needs.drives.result }}
-      NATIVE: ${{ needs.native.outputs.failed }}
-      NATIVE_RESULT: ${{ needs.native.result }}
-      PAIR: ${{ needs.pair.outputs.failed }}
-      PAIR_RESULT: ${{ needs.pair.result }}
-      SUITES: ${{ needs.suites.outputs.failed }}
-      SUITES_RESULT: ${{ needs.suites.result }}
-      WEB_TAB_RESULT: ${{ needs.web-tab.result }}
-      LAYOUTS_RESULT: ${{ needs.layouts.result }}
-      LAYERS_RESULT: ${{ needs.layers.result }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.which.outputs.ref }}
-          sparse-checkout: scripts
-
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        continue-on-error: true
-        with:
-          pattern: ${{ inputs.only == '' && 'drives{,-macos,-windows}-lane-*' || 'drives{,-macos,-windows}' }}
-          path: lanes
-
-      - name: The failed browser drives of every lane
-        id: web
-        run: python3 scripts/failed-drives.py lanes/*/results.json >>"$GITHUB_OUTPUT"
-
-      - name: Say so on the issue that collects failed nights
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WEB: ${{ steps.web.outputs.names }}
-        run: |
-          DETAIL=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
-            "- Browser drives ($DRIVES_RESULT): ${WEB:-none failed}" \
-            "- Probe drives ($NATIVE_RESULT): ${NATIVE:-none failed}" \
-            "- Sync and capture with two probes ($PAIR_RESULT): ${PAIR:-none failed}" \
-            "- The endpoint suites on Windows x64 and Arm ($SUITES_RESULT): ${SUITES:-none failed}" \
-            "- The web tab drives of web-tab.yml: $WEB_TAB_RESULT" \
-            "- Shortcuts on Colemak, Dvorak and Russian layouts (layout-keys.yml): $LAYOUTS_RESULT" \
-            "- Every layer over a live web tab (layers-over-page.yml): $LAYERS_RESULT") bash scripts/report-failed-run.sh

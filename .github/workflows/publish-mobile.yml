@@ -221,7 +221,6 @@ jobs:
     if: ${{ github.ref == 'refs/heads/unstable' && github.event_name == 'workflow_dispatch' && inputs.platforms == 'all' && inputs.apps == 'all' }}
     permissions:
       contents: read
-      actions: read
     uses: ./.github/workflows/phone.yml
     with:
       app: all
@@ -499,14 +498,3 @@ jobs:
 
       - name: Take the last build's files off edge
         run: find uploads -type f -printf '%f\n' | bash scripts/prune-edge.sh "$TAG" ios
-
-  told:
-    needs: [version, android, gates, ios, publish, publish-ios]
-    if: ${{ failure() }}
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/nightly-report.yml
-    with:
-      issue: ${{ startsWith(github.ref, 'refs/tags/') && 1451 || 1528 }}
-    secrets: inherit
