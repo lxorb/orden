@@ -2,8 +2,9 @@ from __future__ import annotations
 import base64
 import http.server
 import json
+import sys
 from typing import Any
-from native_app import Driven, press, run
+from native_app import Driven, press, quit_as_a_person, run
 
 USER, PASSWORD = "ada", "lovelace"
 RIGHT = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
@@ -22,6 +23,13 @@ def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, st
     if asked.path.startswith("/picture"):
         return 200, {"cache-control": "no-store", "content-type": "image/svg+xml"}, DOT
     return 200, {"cache-control": "no-store"}, b"<!doctype html><title>signed in</title><p>signed in"
+COOKIES = 60
+def session(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, Any], bytes]:
+    if asked.path == "/sign":
+        return 200, {"set-cookie": [f"kept{at}=yes; Path=/" for at in range(COOKIES)]}, b"signed"
+    if asked.path == "/asked":
+        return 200, {}, f"<title>{(asked.headers.get('cookie') or '').count('=yes')} kept</title>".encode()
+    return 200, {}, b"<title>in</title><script>onload = () => fetch('/sign').then(() => (document.title = 'signed'))</script>"
 ASK = "document.querySelector('.orden-screen.ask:not([inert])')"
 SHOWN = f"(() => {{ const one = {ASK}; return one ? {{ title: one.querySelector('.title')?.innerText ?? '', fields: [...one.querySelectorAll('input')].map((f) => f.type), buttons: [...one.querySelectorAll('button')].map((b) => b.innerText) }} : null }})()"
 TAKEN = f"const one = {ASK}; return !one || [...one.querySelectorAll('input')].every((field) => !field.value)"
@@ -67,5 +75,16 @@ def walk(app: Driven, _: object) -> None:
     for one in app.eval("return orden.workspace.tabs.filter((one) => one.kind === 'web').map((one) => one.id)"):
         app.eval(f"await orden.workspace.close({json.dumps(one)}); return true", 20)
     titled(app, "a page opened after all that asked were closed", app.opened(app.site(b"<title>after</title>").url), "after")
+    site = app.site(session).url
+    tab = app.opened(site + "in")
+    titled(app, "a page that signs in once it has loaded", tab, "signed")
+    app.eval(f"await orden.workspace.close({json.dumps(tab)}); return true", 20)
+    if sys.platform == "darwin":
+        app.wrong += filter(None, [quit_as_a_person(app.process)])
+    else:
+        app.eval("requestAnimationFrame(() => orden.invoke('plugin:window|close', { label: 'main' })); return true", 5)
+        app.process.wait(60)
+    app.start()
+    titled(app, "its sign-in, after its tab and the app were closed at once", app.opened(site + "asked"), f"{COOKIES} kept")
 if __name__ == "__main__":
     run(walk)
