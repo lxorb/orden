@@ -842,7 +842,6 @@
   "apps/desktop/src/lib/terminal/src/remote/HostMark.svelte new-style": 1,
   "apps/desktop/src/lib/terminal/src/remote/HostPicker.svelte new-style": 1,
   "apps/desktop/src/lib/terminal/src/remote/RemotePane.svelte icon": 2,
-  "apps/desktop/src/lib/terminal/src/remote/RemotePane.svelte new-style": 1,
   "apps/desktop/src/lib/theme-looks/src/gallery/sample.ts spacing": 1,
   "apps/desktop/src/lib/theme-looks/src/glass/reading.ts colour": 4,
   "apps/desktop/src/lib/theme-looks/src/picker/Mini.svelte fallback": 1,
