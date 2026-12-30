@@ -78,7 +78,7 @@
     () => backed && { ...boxOf(page), fit: 1, sharp: pixelRatio.now / unit, seen },
   )
   const uninked = $derived.by(() => {
-    if (!inked || (paperFile && !paper.paper)) return 'none'
+    if (!inked) return 'none'
     const part = (y: number) => Math.min(Math.max((y - page.y) / page.height, 0), 1) * 100
     const [above, below] = [part(inked.y), 100 - part(inked.y + inked.height)]
     return above > below ? `inset(0 0 ${100 - above}%)` : `inset(${100 - below}% 0 0)`
@@ -186,6 +186,9 @@
   style:--unit={unit}
   aria-hidden="true"
 >
+  {#if rough && paperFile}
+    <div class="rough"><PagesThumb {page} {store} {palette} {root} rough="paper" /></div>
+  {/if}
   {#if backed}
     <canvas {@attach paper.sheet} class:there={!!paper.paper}></canvas>
     {#if paper.part}
@@ -193,7 +196,7 @@
     {/if}
   {/if}
   {#if rough}
-    <div class="rough" style:clip-path={uninked}><PagesThumb {page} {store} {palette} {root} rough /></div>
+    <div class="rough" style:clip-path={uninked}><PagesThumb {page} {store} {palette} {root} rough="ink" /></div>
   {/if}
   {#each hits as hit, index (index)}
     <span class="hit" class:current={hit.current} style={partStyle(hit)}></span>

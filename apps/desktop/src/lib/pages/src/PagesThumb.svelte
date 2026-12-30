@@ -12,13 +12,19 @@
     store,
     palette,
     root,
-    rough = false,
-  }: { page: PageNode; store: PagesStore; palette: Palette; root: string | null; rough?: boolean } = $props()
+    rough,
+  }: {
+    page: PageNode
+    store: PagesStore
+    palette: Palette
+    root: string | null
+    rough?: 'paper' | 'ink'
+  } = $props()
   const ROUGH = 400
   const SETTLE = 600
   const follows = (..._values: unknown[]) => undefined
   let element = $state<HTMLCanvasElement>()
-  let near = $state(untrack(() => rough) || typeof IntersectionObserver === 'undefined')
+  let near = $state(untrack(() => !!rough) || typeof IntersectionObserver === 'undefined')
   let shown: SheetDrawn | null = null
   let inked: HTMLCanvasElement | null = null
   let drawing = new AbortController()
@@ -45,7 +51,7 @@
   })
   async function draw() {
     if (!near || !element) return
-    const { ink } = store
+    const ink = rough === 'paper' ? [] : store.ink
     const own = isPaper(page) ? inkOnPaper(ink, [page], paperInk()) : ink
     const sheet = sheetDrawn(page, own, palette, repaints.now)
     drawing.abort()
@@ -62,11 +68,11 @@
     const on = element
     const colours = palette
     const camera = { x: page.x + page.width / 2, y: page.y + page.height / 2, scale }
-    const backed = !!page.file && !!page.page
+    const file = rough === 'ink' ? undefined : page.file
+    const number = page.page
+    const backed = !!file && !!number
     const paper =
-      page.file && page.page
-        ? await paperOf(store.paperAt(page.file, root), page.page, signal, true, densityFor(scale * ratio))
-        : null
+      file && number ? await paperOf(store.paperAt(file, root), number, signal, true, densityFor(scale * ratio)) : null
     if (signal.aborted) return
     if (paper || !backed) shown = sheet
     const over = paper ? (inked ??= document.createElement('canvas')) : on
