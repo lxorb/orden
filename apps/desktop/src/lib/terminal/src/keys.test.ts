@@ -27,7 +27,7 @@ describe('on Windows and Linux', () => {
       ['ArrowRight', { ctrlKey: true, altKey: true }, 'pane.split-right'],
       ['E', ctrlShift, 'app.files'],
       ['D', ctrlShift, 'app.deselect-all'],
-      [' ', ctrlShift, 'space.switcher.alt'],
+      ['S', ctrlShift, 'space.switcher.alt'],
       ['u', { ctrlKey: true, altKey: true }, 'tab.flip'],
     ] as const) {
       expect(routeKey(press(key, held), platform, command, false), `${key} ${command}`).toBe('app')

@@ -328,8 +328,11 @@ const APP_ENTRIES: Shortcut[] = [
   app('view', 'app.region-previous', 'Previous section', 'Shift-F6', () => void stepRegionFocus(-1)),
   app('view', 'space.previous', 'Previous space', 'Mod-Shift-,', () => stepSpace(-1), { off: oneSpace }),
   app('view', 'space.next', 'Next space', 'Mod-Shift-.', () => stepSpace(1), { off: oneSpace }),
-  app('view', 'space.switcher', 'Spaces', 'Mod-Space', toggleSpacePicker, { mac: 'Mod-Shift-s' }),
-  app('view', 'space.switcher.alt', 'Spaces', 'Mod-Shift-Space', toggleSpacePicker, { mac: null }),
+  app('view', 'space.switcher', 'Spaces', 'Mod-Space', toggleSpacePicker, {
+    mac: 'Mod-Shift-s',
+    shows: 'space.switcher.alt',
+  }),
+  app('view', 'space.switcher.alt', 'Spaces', 'Mod-Shift-s', toggleSpacePicker, { mac: null }),
   app(
     'view',
     'app.explorer',

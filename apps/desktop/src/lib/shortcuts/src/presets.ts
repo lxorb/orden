@@ -37,6 +37,7 @@ const NOTION: KeyOverrides = {
   'format.code': 'Mod-e',
   'app.reading': null,
   'format.strikethrough': 'Mod-Shift-s',
+  'space.switcher.alt': null,
   'paragraph.heading-1': 'Mod-Shift-1',
   'paragraph.heading-2': 'Mod-Shift-2',
   'paragraph.heading-3': 'Mod-Shift-3',

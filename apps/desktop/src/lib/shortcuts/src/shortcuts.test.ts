@@ -235,6 +235,22 @@ describe('the left sidebar for somebody who updates from 0.23.4', () => {
     expect(shortcuts.hint('app.sidebar')).toBe(shown)
   })
 })
+describe('Spaces for somebody who updates from 0.23.4', () => {
+  test.each([
+    ['default', {}, 'space.switcher', 'space.switcher.alt', 'Ctrl+Shift+S'],
+    ['notion', { 'format.strikethrough': 'Mod-Shift-s' }, 'space.switcher', 'space.switcher.alt', 'Ctrl+Space'],
+    ['custom', { 'space.switcher': null }, undefined, 'space.switcher.alt', 'Ctrl+Shift+S'],
+    ['custom', { 'space.switcher': 'Mod-Alt-q' }, undefined, 'space.switcher.alt', 'Ctrl+Alt+Q'],
+    ['custom', { 'app.graph': 'Mod-Shift-s' }, 'space.switcher', 'app.graph', 'Ctrl+Space'],
+  ])('%s with %j keeps every key, and shows one that opens them', async (preset, stored, onSpace, onS, shown) => {
+    localStorage.setItem('orden:preset', preset)
+    localStorage.setItem('orden:shortcuts', JSON.stringify(stored))
+    const shortcuts = await restarted()
+    expect(shortcuts.commandOn(press(' ', { ctrl: true, code: 'Space' }))?.id).toBe(onSpace)
+    expect(shortcuts.commandOn(press('S', { ctrl: true, shift: true, code: 'KeyS' }))?.id).toBe(onS)
+    expect(shortcuts.hint('space.switcher')).toBe(shown)
+  })
+})
 describe('two shortcuts on one key', () => {
   const holders = (id: string, key: string) => shortcuts.conflicts(id, key).map((one) => one.id)
   test('counts across the app and the editor as the keys are now, but for a key the two share on purpose', () => {

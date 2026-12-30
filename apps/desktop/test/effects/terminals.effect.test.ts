@@ -334,6 +334,12 @@ test.each([
   expect(session.acting.asking === null).toBe(way !== null)
   window.removeEventListener('keydown', hear)
 })
+test('a key asked about is named as it was pressed, though menus show another for its command', async () => {
+  const session = await running(opened('named'))
+  press(session, ' ')
+  expect(session.acting.asking?.key).toBe('Ctrl+Space')
+  expect(shortcuts.hint('space.switcher')).toBe('Ctrl+Shift+S')
+})
 test('a key asked about on a Mac is answered with Cmd still held, by the app and by the terminal', async () => {
   const mac = vi.spyOn(shortcuts, 'platform', 'get').mockReturnValue('mac')
   const heard: string[] = []

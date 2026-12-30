@@ -43,10 +43,10 @@ describe('the keys a page hands the app', () => {
     expect(named('F11', { shift: true })).toBe(true)
     expect(named('KeyL', { ctrl: true, shift: true })).toBe(true)
     expect(named('F5')).toBe(true)
-    for (const code of ['KeyD', 'Space']) {
-      expect(named(code, { ctrl: true })).toBe(true)
-      expect(named(code, { ctrl: true, shift: true })).toBe(true)
-    }
+    expect(named('KeyD', { ctrl: true })).toBe(true)
+    expect(named('KeyD', { ctrl: true, shift: true })).toBe(true)
+    expect(named('KeyS', { ctrl: true, shift: true })).toBe(true)
+    expect(named('Space', { ctrl: true })).toBe(true)
     expect(named('KeyH', { ctrl: true })).toBe(true)
     expect(named('Delete', { ctrl: true, shift: true })).toBe(true)
   })
@@ -61,6 +61,7 @@ describe('the keys a page hands the app', () => {
     const { named } = tableOn('mac')
     expect(named('KeyO', { meta: true })).toBe(true)
     expect(named('KeyP', { meta: true, shift: true })).toBe(true)
+    expect(named('KeyS', { meta: true, shift: true })).toBe(true)
     expect(named('Digit1', { meta: true })).toBe(true)
     expect(named('Tab', { ctrl: true })).toBe(true)
     expect(named('KeyF', { meta: true, ctrl: true, shift: true })).toBe(true)

@@ -14,7 +14,7 @@ from native_app import Driven, run  # noqa: E402
 import tab_press  # noqa: E402
 
 pk = importlib.import_module("parity-keys-drive")
-PLATFORM, MAC = pk.PLATFORM, pk.MAC
+PLATFORM = pk.PLATFORM
 BLINK = b"<div id=blink style='position:fixed;right:24px;bottom:24px;width:60px;height:60px;background:#000'></div><script>let on=false;const flips=[];setInterval(()=>{on=!on;document.getElementById('blink').style.background=on?'#fff':'#000';flips.push([Date.now(),on?1:0,document.visibilityState[0]]);if(flips.length>40)flips.shift();said.flips=flips},150)</script>"
 PAGE = pk.PAGE.replace(b"</script>", b"</script>" + BLINK, 1)
 WHITE = b"<!doctype html><title>white</title><p>Seconds left: 0</p>"
@@ -303,7 +303,7 @@ class Layers:
                 row("probe", f"an idle live page (try {turn + 1})", self.watch(self.blink_at()), None)
         self.case("tab menu", ".orden-layer.menu", right_click_tab, escape)
         self.case("command palette", ".orden-screen.palette", lambda: keys.chord("Mod-Shift-p"), escape, dims=True)
-        self.case("space picker", ".orden-screen.picker", lambda: keys.chord("Mod-Shift-s" if MAC else "Mod-Space"), escape, dims=True)
+        self.case("space picker", ".orden-screen.picker", lambda: keys.chord("Mod-Shift-s"), escape, dims=True)
         def new_space() -> None:
             keys.chord("Mod-Shift-p")
             time.sleep(0.8)
