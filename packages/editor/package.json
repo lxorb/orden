@@ -7,7 +7,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./agent-hands": "./src/agent-hands.ts",
-    "./code-theme": "./src/code-theme.ts",
     "./flow": "./src/live-preview/flow.ts",
     "./ime": "./src/ime.ts",
     "./languages": "./src/languages.ts",

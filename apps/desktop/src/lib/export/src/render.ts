@@ -1,5 +1,4 @@
 import { escapeAll } from '@orden/markdown/html'
-import { CODE_PALETTE } from '@orden/editor'
 import {
   type EmbeddedNote,
   frontMatterValue,
@@ -25,7 +24,6 @@ import {
   inlinedOnly,
 } from '../../files-out/src/api'
 import { PANDOC_FORMATS, type PandocFormat } from '../../export-formats/src/api'
-import { paletteCss } from '../../highlight/src/api'
 import { mathCss } from './math-fonts'
 import { DEFAULT_PAGE_SETUP, type DialogAnswer, type PageSetup } from '@orden/contracts'
 import { diskPathOf } from '../../web-backend/src/api'
@@ -58,12 +56,7 @@ export const buildBody = (source: string, options: HtmlOptions = {}): string =>
     ...(options.escapeHtml ? { escapeHtml: true } : {}),
   })
 const laidOut = (body: string, source: string, options: HtmlOptions): string =>
-  [
-    mathCss(body),
-    exportCss,
-    paletteCss(CODE_PALETTE),
-    pageCss(pageSetupFor(source, options.page ?? DEFAULT_PAGE_SETUP)),
-  ].join('\n')
+  [mathCss(body), exportCss, pageCss(pageSetupFor(source, options.page ?? DEFAULT_PAGE_SETUP))].join('\n')
 export const buildStyles = (body: string, source: string, options: HtmlOptions = {}): string =>
   `${laidOut(body, source, options)}\n${worn(options)}`
 export function buildHtml(source: string, name: string, options: HtmlOptions = {}): string {

@@ -2,7 +2,7 @@ import { type Parser, type Tree, TreeFragment } from '@lezer/common'
 import { highlightTree, tagHighlighter, tags } from '@lezer/highlight'
 import { escape } from './html'
 
-const codeHighlighter = tagHighlighter([
+export const codeHighlighter = tagHighlighter([
   { tag: tags.keyword, class: 'hl-keyword' },
   { tag: [tags.string, tags.special(tags.string)], class: 'hl-string' },
   { tag: [tags.number, tags.bool, tags.null], class: 'hl-number' },

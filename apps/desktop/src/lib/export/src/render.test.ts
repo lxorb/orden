@@ -128,9 +128,6 @@ describe('a styled export', () => {
     } as const
     expect(buildHtml('# Plain', 'p.md', { page })).toContain('@page { size: Letter landscape; margin: 1in; }')
   })
-  test('writes the code palette in', () => {
-    expect(html).toContain('#write .hl-keyword { color: var(--accent); }')
-  })
   test('lets a theme file and custom css sit on top', () => {
     const styled = buildHtml(NOTE, 'x.md', { css: '#write { --custom: 1; }' })
     expect(styled.indexOf('--custom: 1')).toBeGreaterThan(styled.indexOf('@media print'))

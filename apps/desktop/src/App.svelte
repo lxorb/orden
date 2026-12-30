@@ -75,7 +75,6 @@
   } from './lib/workspace/src/api'
   import { assetUrl, invoke, isDesktop, platform, storedText, unturned } from './lib/platform/src/api'
   import { chrome, theme } from './lib/theme/src/api'
-  import { paintCodePalette } from './lib/highlight/src/api'
   import { pages } from './lib/pages/src/api'
   import { inRooms, personFace, rooms } from './lib/collab/src/api'
   import { search } from './lib/search/src/api'
@@ -253,7 +252,6 @@
     }
     if (written) caretInSight(written)
   })
-  paintCodePalette()
   $effect(() => {
     const panes = workspace.panes.all.filter((pane) => pane.linked)
     const stops = pairs(panes.map((pane) => pane.id))
