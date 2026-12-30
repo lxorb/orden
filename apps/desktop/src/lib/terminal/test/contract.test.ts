@@ -144,6 +144,11 @@ async function running(page: Page, key: string, folder?: string): Promise<Tab> {
 const session = (page: Page, tab: Tab) => page.sessions.sessionOf(tab)
 const screen = (page: Page, tab: Tab) => page.sessions.screenOf(tab)?.text ?? ''
 const type = (page: Page, tab: Tab, data: string) => page.act(() => session(page, tab).term.input(data, true))
+function boxed(page: Page, tab: Tab, size: Size) {
+  const at = session(page, tab).host.parentElement ?? expect.unreachable()
+  place.sized.set(at, size)
+  page.act(() => session(page, tab).fit())
+}
 const gone = (page: Page, tab: Tab) => page.act(() => page.desk.close(tab.id))
 async function close(page: Page, tab: Tab): Promise<void> {
   const ended = await page.act(() => page.api.mayEnd([tab]))
@@ -307,7 +312,7 @@ describe('a terminal tab runs one shell, kept by a holder under the tab key', ()
     await vi.waitFor(() => expect(session(page, tab).current).toBe(true))
     const release = holder.stall('pty_resize')
     const before = holder.asked('pty_resize').length
-    for (const cols of [100, 110, 120]) page.act(() => session(page, tab).term.resize(cols, 30))
+    for (const cols of [100, 110, 120]) boxed(page, tab, { cols, rows: 30 })
     await vi.waitFor(() => expect(holder.asked('pty_resize')).toHaveLength(before + 1))
     release()
     await vi.waitFor(() => expect(holder.size('size-1')).toEqual([120, 30]))
@@ -318,7 +323,7 @@ describe('a terminal tab runs one shell, kept by a holder under the tab key', ()
     const tab = await shown(page, 'early-1')
     await vi.waitFor(() => expect(holder.asked('pty_spawn')).toHaveLength(1))
     type(page, tab, 'ls\r')
-    page.act(() => session(page, tab).term.resize(90, 30))
+    boxed(page, tab, { cols: 90, rows: 30 })
     expect(holder.asked('pty_write')).toEqual([])
     release()
     await vi.waitFor(() => expect(holder.typed('early-1')).toBe('ls\r'))
@@ -667,8 +672,7 @@ describe('one shell shown in two windows', () => {
         if (mine === open.at(-1)) typed += `${step},`
       } else if (kind === 'print' && holder.runs(key)) holder.print(key, `line ${(printed += 1)}\r\n`)
       else if (kind === 'resize' && mine)
-        for (let one = 0; one < 3; one += 1)
-          page.act(() => session(page, mine.tab).term.resize(40 + below(60), 10 + below(30)))
+        for (let one = 0; one < 3; one += 1) boxed(page, mine.tab, { cols: 40 + below(60), rows: 10 + below(30) })
       else if (kind === 'take' && mine) {
         page.act(() => session(page, mine.tab).takeOver())
         open.push(...open.splice(at, 1))
