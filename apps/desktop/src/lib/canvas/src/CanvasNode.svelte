@@ -5,15 +5,7 @@
 <script lang="ts">
   import { commandRowsLoaded, type Into, onceLoaded, pressLoaded } from '@orden/contracts'
   import { onDestroy, type Snippet } from 'svelte'
-  import {
-    createEditor,
-    type EditorView,
-    embedClicks,
-    keepAnchors,
-    remeasure,
-    setReadOnlyMode,
-    SharedDoc,
-  } from '@orden/editor'
+  import { createEditor, type EditorView, keepAnchors, remeasure, setReadOnlyMode, SharedDoc } from '@orden/editor'
   import { type OnSight, sight } from '@orden/editor/sight'
   import { oneEdit } from '@orden/markdown/edits'
   import type { CanvasNode } from '@orden/markdown/canvas'
@@ -38,10 +30,10 @@
   import { pickedLink } from '../../link-format/src/api'
   import { links } from '../../link-index/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { hear, overlays, together } from '../../ui-kit/src/api'
+  import { hear, overlays } from '../../ui-kit/src/api'
   import { loadedFor } from '../../platform/src/api'
   import { followHref, followNoteFrom } from '../../workspace/src/api'
-  import { linksFrom } from './card-links'
+  import { linkClicked, linksFrom } from './card-links'
   import { views } from '../../panes/src/api'
 
   const {
@@ -219,10 +211,10 @@
     }
     const stays = (event: DragEvent) => event.preventDefault()
     linksFrom(host, from)
-    keepAnchors(host, 'a[href]:not(.embed-play)')
+    keepAnchors(host)
     return {
       update: (now: Into) => linksFrom(host, now),
-      destroy: together(hear(host, { pointerdown: held, dragstart: stays }), embedClicks(host)),
+      destroy: hear(host, { pointerdown: held, dragstart: stays, click: linkClicked, auxclick: linkClicked }),
     }
   }
   function sounding(event: Event) {

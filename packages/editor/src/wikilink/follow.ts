@@ -80,10 +80,10 @@ export function followAnchors(element: HTMLElement, editor: () => EditorView) {
   })
   keepAnchors(element)
 }
-export function keepAnchors(element: HTMLElement, which = 'a[href]') {
+export function keepAnchors(element: HTMLElement) {
   for (const type of ['click', 'auxclick']) {
     element.addEventListener(type, (event) => {
-      if (linkIn(event, which)) event.preventDefault()
+      if (linkIn(event, 'a[href]')) event.preventDefault()
     })
   }
 }
