@@ -97,6 +97,24 @@ def imported(page) -> None:
     DRIVE.wait_for(page, f"({LISTED})().includes('Lecture.pages')", "the notebook in the list")
     names = page.evaluate(LISTED)
     DRIVE.check(not any(one.endswith(".pdf") for one in names), f"the import left a PDF beside its notebook: {names}")
+def beyond(page) -> None:
+    box = span(page, "Line 7:")
+    y, left, right = box["y"] + box["height"] / 2, box["x"], box["x"] + box["width"]
+    word, middle = left + box["width"] * 0.38, left + box["width"] / 2
+    ways = {
+        "a finger": lambda _, end: (ck.touch(page, "touchStart", (word, y)), DRIVE.waited(page, f"({CHOSEN})() === 'kestrel'", "a finger held"), ck.touch(page, "touchMove", end), ck.touch(page, "touchEnd")),
+        "a mouse": lambda start, end: (ck.click(page, "mousePressed", start), ck.click(page, "mouseMoved", (middle, y)), ck.click(page, "mouseReleased", end)),
+        "a pen": lambda start, end: (ck.nib(page, "mousePressed", start, 1), ck.nib(page, "mouseMoved", (middle, y), 1), ck.nib(page, "mouseReleased", end, 1)),
+    }
+    for hand, way in ways.items():
+        for start, end, side in ((left + 1, right + 4, "end"), (right - 1, left - 4, "start")):
+            way((start, y), (end, y))
+            whole = WORDS[6] if hand != "a finger" else "kestrel hangs above the field." if side == "end" else "Line 7: the kestrel"
+            DRIVE.waited(page, f"({CHOSEN})().trim() === {json.dumps(whole)}", f"{hand} let go past the {side} of line 7 to choose up to it")
+            page.keyboard.press("Escape")
+            page.locator(COPY).first.wait_for(state="detached")
+            page.keyboard.press("Escape")
+            DRIVE.waited(page, f"!({CHOSEN})()", "Escape to let go of the words")
 @DRIVE.part(**{**kit.DESK, "has_touch": True, "permissions": ["clipboard-read", "clipboard-write"]})
 def words(page) -> None:
     ck.paper(DRIVE, page, kit.pdf([WORDS]))
@@ -105,6 +123,7 @@ def words(page) -> None:
     page.keyboard.press("Control+c")
     copied = page.evaluate("() => navigator.clipboard.readText()")
     DRIVE.check(copied.strip() == WORDS[2], f"a drag over line 3 copied {copied!r}")
+    beyond(page)
     sheet = page.locator(".pages:visible .sheet").first.bounding_box()
     beside = sheet["x"] + sheet["width"] - 40, along(span(page, "Line 3:"))[0][1]
     page.mouse.click(*beside)

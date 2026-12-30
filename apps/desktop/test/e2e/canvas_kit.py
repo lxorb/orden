@@ -117,6 +117,9 @@ def pen(page: Any, *way: Spot, held: bool = False) -> None:
         for step in range(1, far + 1):
             nib(page, "mouseMoved", (was[0] + (now[0] - was[0]) * step / far, was[1] + (now[1] - was[1]) * step / far), buttons)
     nib(page, "mouseReleased", way[-1], buttons)
+def click(page: Any, kind: str, at: Spot) -> None:
+    held = {"type": kind, "x": at[0], "y": at[1], "button": "left", "buttons": 0 if kind == "mouseReleased" else 1, "clickCount": 1}
+    wire(page).send("Input.dispatchMouseEvent", held)
 def touch(page: Any, kind: str, *fingers: Spot) -> None:
     points = [{"x": x, "y": y, "id": at, "radiusX": 8, "radiusY": 8} for at, (x, y) in enumerate(fingers)]
     wire(page).send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})

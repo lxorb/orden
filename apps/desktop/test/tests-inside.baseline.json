@@ -616,7 +616,6 @@
   "apps/desktop/src/lib/pages/src/sight.test.ts": 1,
   "apps/desktop/src/lib/pages/src/store.test.ts": 1,
   "apps/desktop/src/lib/pages/src/thumbs.test.ts": 1,
-  "apps/desktop/src/lib/pages/src/words-end.test.ts": 1,
   "apps/desktop/src/lib/palette/src/browse.test.ts": 3,
   "apps/desktop/src/lib/palette/src/choose.test.ts": 3,
   "apps/desktop/src/lib/palette/src/eval.test.ts": 6,

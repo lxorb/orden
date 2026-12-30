@@ -8,7 +8,7 @@ import { CanvasStore } from '../../src/lib/canvas/src/store.svelte'
 import { tools } from '../../src/lib/canvas/src/tools.svelte'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
 import Pages from '../../src/lib/pages/src/Pages.svelte'
-import { elapse, settle } from './settle'
+import { elapse, pass, settle } from './settle'
 
 const stored = vi.hoisted(() => ({ pictures: 0 }))
 vi.mock('../../src/lib/workspace/src/api', () => ({
@@ -208,26 +208,152 @@ test('the marks of a card are there only while the pointer is over it, whichever
   pointer('pointerleave', 1, 'mouse', 100, 50, 0)
   expect(marks()).toEqual([])
 })
-test('a press on the words of a page is the browser’s, also while a text is written, and one beside lets go of them', () => {
-  open('pages')
-  const layer = host.querySelector('.sheet')!.appendChild(document.createElement('div'))
-  layer.className = 'words live'
-  const words = layer.appendChild(document.createElement('div'))
-  words.textContent = 'the kestrel'
-  Object.assign(document, { caretPositionFromPoint: () => ({ offsetNode: words.firstChild, offset: 2 }) })
-  onTestFinished(() => void Reflect.deleteProperty(document, 'caretPositionFromPoint'))
-  for (const editing of [null, 'x']) {
-    getSelection()?.selectAllChildren(layer)
-    for (const [on, kept] of [
-      [words, 'the kestrel'],
-      [plane(), ''],
-    ] as const) {
-      store.editing = editing
-      pointer('pointerdown', 1, 'mouse', 300, 300, 1, on)
-      expect(String(getSelection())).toBe(kept)
-      pointer('pointerup', 1, 'mouse', 300, 300, 0, on)
+describe('the words of a page', () => {
+  const LETTER = 10
+  const TALL = 12
+  const FIELD = 'the kestrel hangs'
+  const PRINTED = [
+    { words: FIELD, x: 100, y: 100 },
+    { words: 'above the', x: 100, y: 120 },
+    { words: 'field as long as it', x: 100, y: 140 },
+    { words: 'second column', x: 400, y: 107 },
+  ]
+  const middle = (row: number) => PRINTED[row]!.y + TALL / 2
+  let lines: HTMLElement[]
+  let placed: Map<Node, (from: number, to: number) => DOMRect>
+  beforeEach(() => {
+    open('pages')
+    const layer = host.querySelector('.sheet')!.appendChild(document.createElement('div'))
+    layer.className = 'words live'
+    placed = new Map()
+    lines = PRINTED.map(({ words, x, y }) => {
+      const line = layer.appendChild(document.createElement('div'))
+      line.getBoundingClientRect = () => new DOMRect(x, y, words.length * LETTER, TALL)
+      let left = x
+      for (const word of words.split(/(?<= )/)) {
+        const span = line.appendChild(document.createElement('span'))
+        span.dir = 'ltr'
+        const start = left
+        placed.set(
+          span.appendChild(document.createTextNode(word)),
+          (from, to) => new DOMRect(start + from * LETTER, y, (to - from) * LETTER, TALL),
+        )
+        left += word.length * LETTER
+      }
+      layer.append(document.createElement('br'))
+      return line
+    })
+    Range.prototype.getBoundingClientRect = function () {
+      return placed.get(this.startContainer)!(this.startOffset, this.endOffset)
     }
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    getSelection()?.removeAllRanges()
+  })
+  const chosen = () => String(getSelection())
+  const press = async (kind: string, row: number, x: number, how: MouseEventInit = {}) => {
+    pointer('pointerdown', 1, kind, x, middle(row), 1, lines[row])
+    if (kind === 'touch') await pass(500)
+    const at = { bubbles: true, cancelable: true, clientX: x, clientY: middle(row), detail: 1, ...how }
+    const event = new MouseEvent('mousedown', at)
+    if (kind === 'mouse') lines[row]!.dispatchEvent(event)
+    flushSync()
+    return event.defaultPrevented
   }
+  const lift = (kind: string, x: number, y: number) => pointer('pointerup', 1, kind, x, y, 0)
+  describe.each(['mouse', 'pen', 'touch'])('chosen with a %s', (kind) => {
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => void vi.useRealTimers())
+    test.each([
+      ['past the end of a line', 142, 0, 290, 'kestrel hangs'],
+      ['before its start', 208, 0, 40, 'the kestrel'],
+      ['past the end of a short line, over a longer one', 102, 1, 286, 'above the'],
+    ])('up to the end when let go %s, with one move or none', async (_, down, row, up, words) => {
+      for (const move of [null, down + 15]) {
+        await press(kind, row, down)
+        if (move) pointer('pointermove', 1, kind, move, middle(row), 1)
+        lift(kind, up, middle(row))
+        expect(chosen().trim()).toBe(words)
+        getSelection()?.removeAllRanges()
+      }
+    })
+    test('between two lines and in the margins the choice stays in its own column', async () => {
+      await press(kind, 0, 142)
+      const to = (x: number, y: number) => {
+        pointer('pointermove', 1, kind, x, y, 1)
+        return chosen().replaceAll('\n', '').trim()
+      }
+      expect(to(172, 113)).toBe(kind === 'touch' ? 'kestrel' : 'kes')
+      expect(to(148, 118)).toBe('kestrel hangsabove')
+      expect(to(20, 126)).toBe('kestrel hangs')
+      expect(to(148, 900)).toBe('kestrel hangsabove thefield')
+      expect(to(300, 146)).toBe('kestrel hangsabove thefield as long as it')
+      lift(kind, 300, 146)
+    })
+  })
+  test('words that run to the left or downwards are chosen along their own way', async () => {
+    const alone = (at: number) => {
+      const [first, ...rest] = [...lines[at]!.children]
+      for (const one of rest) one.remove()
+      return { span: first as HTMLElement, node: first!.firstChild! }
+    }
+    const left = alone(1)
+    left.span.dir = 'rtl'
+    placed.set(left.node, (from, to) => new DOMRect(190 - to * LETTER, 120, (to - from) * LETTER, TALL))
+    await press('mouse', 1, 172)
+    lift('mouse', 40, middle(1))
+    expect(chosen()).toBe('ove ')
+    const down = alone(2)
+    down.span.style.rotate = '1.5708rad'
+    down.span.getBoundingClientRect = () => new DOMRect(700, 300, TALL, 60)
+    placed.set(down.node, (from, to) => new DOMRect(700, 300 + from * LETTER, TALL, (to - from) * LETTER))
+    pointer('pointerdown', 1, 'mouse', 706, 312, 1, lines[2])
+    lines[2]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 706, clientY: 312, detail: 1 }))
+    lift('mouse', 712, 900)
+    expect(chosen()).toBe('ield ')
+  })
+  test('a second press chooses the word and a third the line, and a drag goes on in the same steps', async () => {
+    await press('mouse', 0, 155)
+    lift('mouse', 155, middle(0))
+    expect(chosen()).toBe('')
+    await press('mouse', 0, 155, { detail: 2 })
+    expect(chosen().trim()).toBe('kestrel')
+    pointer('pointermove', 1, 'mouse', 115, middle(0), 1)
+    lift('mouse', 115, middle(0))
+    expect(chosen().trim()).toBe('the kestrel')
+    await press('mouse', 0, 155, { detail: 3 })
+    expect(chosen()).toBe(FIELD)
+    pointer('pointermove', 1, 'mouse', 115, middle(1), 1)
+    expect(chosen().replaceAll('\n', '')).toBe(`${FIELD}above the`)
+    lift('mouse', 115, middle(1))
+  })
+  test('Shift goes on from where the choice began', async () => {
+    await press('mouse', 0, 142)
+    lift('mouse', 172, middle(0))
+    expect(chosen()).toBe('kes')
+    await press('mouse', 0, 218, { shiftKey: true })
+    lift('mouse', 218, middle(0))
+    expect(chosen()).toBe('kestrel ')
+  })
+  test('a press on chosen words leaves them to the browser, which drags them, and one beside lets go of them', async () => {
+    for (const editing of [null, 'x']) {
+      await press('mouse', 0, 142)
+      lift('mouse', 218, middle(0))
+      store.editing = editing
+      expect(await press('mouse', 0, 155)).toBe(false)
+      pointer('pointermove', 1, 'mouse', 300, 300, 1)
+      expect(chosen()).toBe('kestrel ')
+      pointer('pointercancel', 1, 'mouse', 300, 300, 0)
+      expect(await press('mouse', 0, 252)).toBe(true)
+      expect(chosen()).toBe('')
+      lift('mouse', 290, middle(0))
+      expect(chosen()).toBe('gs')
+      pointer('pointerdown', 1, 'mouse', 300, 300, 1)
+      expect(chosen()).toBe('')
+      pointer('pointerup', 1, 'mouse', 300, 300, 0)
+    }
+  })
 })
 describe('on a canvas', () => {
   beforeEach(() => open('canvas'))

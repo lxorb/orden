@@ -280,7 +280,7 @@ function brokenOff({ press }: Machine, context: Context): Effect[] {
 function onCancel(machine: Machine, id: number, context: Context): Step {
   if (!drives(machine, id)) return stay(machine)
   const one = machine.press?.gesture
-  const chose = one?.kind === 'choose' || (one?.kind === 'pan' && one.words)
+  const chose = machine.press?.kind !== 'mouse' && (one?.kind === 'choose' || (one?.kind === 'pan' && one.words))
   return end(machine, ...(chose ? [{ do: 'chosen', at: null } as const] : brokenOff(machine, context)))
 }
 function begun(one: Gesture): boolean {
@@ -352,8 +352,8 @@ function pressed(held: Pressed, input: Down, context: Context): Step {
   const { pointer: kind, at, asks, hit } = input
   if (input.link) return go(held, panOver(input))
   if (hit.page?.on === 'words' && !asks && kind !== 'touch') {
-    if (kind === 'mouse') return end(held)
-    return go(held, { kind: 'choose' }, { do: 'choose', at, from: 'caret' })
+    if (kind !== 'mouse') return go(held, { kind: 'choose' }, { do: 'choose', at, from: 'caret' })
+    return input.button ? end(held) : go(held, { kind: 'choose' })
   }
   if (asks === 'erase') return holding(held, input, context, 'erase')
   if (held.spacing || asks === 'hand') return holding(held, input, context, 'hand')
@@ -547,8 +547,10 @@ function released(one: Gesture, press: Press, { at, screen, hit, lift }: Up, con
   switch (one.kind) {
     case 'pan':
       return one.pressed && one.tap ? [one.tap] : []
-    case 'choose':
-      return [{ do: 'chosen', at }]
+    case 'choose': {
+      const last: Effect[] = lift ? [{ do: 'choose', at: lift }] : []
+      return press.kind === 'mouse' ? last : [...last, { do: 'chosen', at }]
+    }
     case 'pinch':
     case 'band':
     case 'armed':
