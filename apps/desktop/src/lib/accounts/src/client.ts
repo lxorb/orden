@@ -1,7 +1,7 @@
 import type { SyncSignIn } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import {
-  deviceName,
+  deviceSaid,
   fetchInTime,
   imageUrl,
   isRecord,
@@ -62,7 +62,7 @@ export const through =
 interface Options {
   method?: string
   body?: unknown
-  device?: boolean
+  device?: string
   raw?: boolean
 }
 const NAMES = new Set(['name', 'nick', 'from', 'fromName', 'space', 'spaceName'])
@@ -74,6 +74,8 @@ function plainlyNamed(key: string, value: unknown): unknown {
 export function request<T>(path: string, { token = '', ...options }: Options & { token?: By } = {}): Promise<T> {
   return through((own) => requested<T>(path, own, options))(token)
 }
+export const signingIn = <T>(path: string, body: object): Promise<T> =>
+  requested<T>(path, '', { body }, deviceSaid(null))
 const MISSING = new Set([404, 405])
 export async function unlessMissing<T>(asked: Promise<T>): Promise<T | null> {
   try {
@@ -111,10 +113,13 @@ export async function answered(
     response.status >= 500 ? 'could not reach the server - try again' : `request failed (${response.status})`
   throw new ApiError(response.status, said ?? otherwise, body)
 }
-async function requested<T>(path: string, token: string, { method, body, device, raw }: Options): Promise<T> {
-  const headers: Record<string, string> = {}
+async function requested<T>(
+  path: string,
+  token: string,
+  { method, body, device, raw }: Options,
+  headers = device === undefined ? {} : deviceSaid(device),
+): Promise<T> {
   if (body !== undefined) headers['content-type'] = 'application/json'
-  if (device) headers['x-orden-device'] = deviceName()
   const init = {
     method: method ?? (body === undefined ? 'GET' : 'POST'),
     headers,
