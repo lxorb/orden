@@ -1,7 +1,16 @@
 import { Hono } from 'hono'
 import * as Y from 'yjs'
 import { MOST_PAD_BYTES, padBase64, padBytes, padTradeOf, padWire } from '@orden/sync-core'
-import { type App, type Env, NOT_AN_OBJECT, now, objectBody, TOO_MANY_CHANGES, within } from '../../sync-server/src/api'
+import {
+  type App,
+  askHub,
+  type Env,
+  NOT_AN_OBJECT,
+  now,
+  objectBody,
+  TOO_MANY_CHANGES,
+  within,
+} from '../../sync-server/src/api'
 import { deviceOf } from './sync2/device'
 
 const NOT_A_PAD_CHANGE = 'that is not a change to the scratchpad'
@@ -80,7 +89,9 @@ pad.post('/', async (context) => {
     if (!(await within(context.env, 'doc-push', user))) {
       return context.json({ error: TOO_MANY_CHANGES }, 429)
     }
-    await kept(context.env, user, await deviceOf(context), was, fresh)
+    const from = await deviceOf(context)
+    await kept(context.env, user, from, was, fresh)
+    await askHub(context.env, user, 'pad', { 'x-orden-from': from }).catch(() => null)
   }
   return context.json(padWire({ update, sv: Y.encodeStateVector(was.doc) }))
 })
