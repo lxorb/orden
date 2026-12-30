@@ -176,6 +176,9 @@
   .is-chip {
     width: auto;
   }
+  .is-chip > button {
+    width: 100%;
+  }
   .day {
     font-weight: var(--weight-strong);
   }
