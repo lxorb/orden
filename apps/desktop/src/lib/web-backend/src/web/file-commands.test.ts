@@ -10,7 +10,7 @@ import { MemoryBytes, mountFolder } from '../internal/memory'
 import { internalInvoke } from '../internal/route'
 import { webInvoke } from './commands'
 
-vi.mock('../../../crate/src/native', () => ({
+vi.mock('../../../crate/src/api', () => ({
   asked: (command: string) =>
     command === 'list_trash' ? Promise.resolve([]) : Promise.reject(new Error(`${command} went to the disk`)),
 }))
