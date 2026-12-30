@@ -225,7 +225,6 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: var(--surface);
-    cursor: pointer;
   }
   .page > :global(canvas) {
     display: block;
@@ -255,7 +254,6 @@
     background: none;
     color: var(--muted-strong);
     font: inherit;
-    cursor: pointer;
   }
   .add svg {
     width: 14px;

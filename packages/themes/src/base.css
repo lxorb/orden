@@ -184,24 +184,28 @@ button {
     button,
     select,
     summary,
-    label:has(> input[type='checkbox']),
+    input:is([type='checkbox'], [type='radio']),
+    label:has(> input:is([type='checkbox'], [type='radio']):enabled),
     [role='button'],
     [role='tab'],
-    [role='menuitem'],
-    [role='menuitemcheckbox'],
-    [role='menuitemradio'],
+    [role^='menuitem'],
     [role='option'],
     [role='switch'],
+    [role='radio'],
+    [role='checkbox'],
     .orden-setting.pressable,
     .orden-action,
-    .orden-row
+    .orden-row,
+    .orden-raise,
+    .orden-hand,
+    .opens-pictures img
   ):not(:disabled, [aria-disabled='true']) {
   cursor: pointer;
 }
 :is(.cm-content, [data-links]) a[href] {
   cursor: inherit;
 }
-:is(.orden-text, .is-link, .embed-play, .orden-table .footnote-ref, a[href]:not(:is(.cm-content, [data-links]) a)):not(
+:is(.is-link, .embed-play, .orden-table .footnote-ref, a[href]:not(:is(.cm-content, [data-links]) a)):not(
   :disabled,
   [aria-disabled='true']
 ),
@@ -298,22 +302,25 @@ button {
   color: var(--accent-word);
 }
 @media (hover: hover) {
-  .orden-text:hover:not(:disabled, .is-quiet) {
+  .orden-text.is-link:hover:not(:disabled) {
     text-decoration: underline;
   }
-  .orden-text.is-quiet:hover:not(:disabled) {
+  .orden-text:hover:not(:disabled):not(.is-link) {
     color: var(--text-strong);
   }
 }
-.orden-text:active:not(:disabled) {
+.orden-text.is-link:active:not(:disabled) {
   text-decoration: underline 2px;
+}
+.orden-text:active:not(:disabled):not(.is-link) {
+  color: var(--text-strong);
+  opacity: 0.7;
 }
 .orden-picture {
   position: relative;
   padding: 0;
   border: none;
   background: var(--surface-3);
-  cursor: pointer;
   transition: transform var(--dur-fast) var(--ease-out);
 }
 .orden-picture::after {
@@ -2473,7 +2480,6 @@ select:focus-visible,
   border: 1.5px solid var(--muted);
   border-radius: 4px;
   background: transparent;
-  cursor: pointer;
   transition:
     border-color var(--dur-fast) var(--ease-out),
     background var(--dur-fast) var(--ease-out),
@@ -2773,7 +2779,6 @@ select:focus-visible,
   flex: none;
 }
 #write summary.callout-title {
-  cursor: pointer;
   list-style: none;
   user-select: none;
   -webkit-user-select: none;

@@ -681,7 +681,6 @@
     padding: 0;
     border: none;
     background: none;
-    cursor: pointer;
   }
   .thumb img {
     width: 14px;

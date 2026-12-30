@@ -63,7 +63,7 @@
       <button
         type="button"
         role="option"
-        class="orden-text is-quiet word"
+        class="orden-text word"
         class:on={index === (lit ?? at)}
         aria-selected={index === at}
         tabindex={index === at ? 0 : -1}
@@ -113,11 +113,7 @@
     place-items: center;
     width: 100%;
     height: var(--touch-target);
-    padding: 0;
-    border: none;
-    background: none;
     color: var(--muted);
-    font: inherit;
     font-size: var(--text-row);
     font-variant-numeric: tabular-nums;
     scroll-snap-align: center;

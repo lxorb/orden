@@ -90,7 +90,7 @@ export function buildHtml(source: string, name: string, options: HtmlOptions = {
   const styles = Object.entries(looks).map(([on, look]) => `<style media="${on}">\n${worn(look)}\n</style>`)
   const page = withRunningText(`<div id="write">\n${body}</div>\n`, setup, title, date)
   return `<!doctype html>
-<html lang="${escapeAll(lang)}" data-theme="${scheme}">
+<html lang="${escapeAll(lang)}" data-theme="${scheme}" data-pointer="hand">
 <head>
 ${meta}
 <meta name="viewport" content="width=device-width,initial-scale=1">

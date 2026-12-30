@@ -50,7 +50,7 @@
       <div class="what">
         <button
           type="button"
-          class="orden-text is-quiet name orden-one-line"
+          class="orden-text name orden-one-line"
           aria-haspopup="listbox"
           aria-expanded={switching !== null}
           title="Change activity"
@@ -161,15 +161,10 @@
   }
   .name {
     max-width: 100%;
-    padding: 0;
-    border: none;
-    background: none;
     color: var(--text-strong);
     font-family: var(--font-ui);
     font-size: var(--text-row);
     font-weight: var(--weight-strong);
-    text-align: start;
-    cursor: default;
   }
   .since {
     color: var(--muted);

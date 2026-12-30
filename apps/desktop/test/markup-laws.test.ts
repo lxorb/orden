@@ -60,7 +60,7 @@ function control(element: Element): boolean {
 }
 
 const FOLLOWS = /"name":"(?:openExternal|openOutside|openHref|openNote|openRelative|followHref|followNote|followLink)"/
-const WEARS_LINK = /^(?:is-link|orden-(?:text|button|chip|glyph|row|action|setting))$/
+const WEARS_LINK = /^(?:is-link|orden-(?:button|chip|glyph|row|action|setting))$/
 const LAWS: { law: string; example: string; wrong: (one: Placed, style: string) => boolean }[] = [
   {
     law: 'no control holds another, which a screen reader cannot reach and a press reaches twice',

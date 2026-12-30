@@ -496,7 +496,7 @@
     {#if waiting.length}
       <button
         type="button"
-        class="waiting orden-text"
+        class="waiting orden-text is-link"
         aria-label="Scheduled"
         onclick={(event) => menu.show('chat', event, scheduledRows(page, focus), { title: 'Scheduled' })}
       >
@@ -705,6 +705,7 @@
   .waiting {
     --glyph-size: 12px;
     gap: var(--space-1);
+    color: inherit;
     font-variant-numeric: tabular-nums;
   }
   .tick {

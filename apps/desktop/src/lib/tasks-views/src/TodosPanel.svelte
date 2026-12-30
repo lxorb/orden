@@ -151,7 +151,6 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     text-align: start;
-    cursor: pointer;
   }
   .caret {
     flex: none;

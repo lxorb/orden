@@ -19,7 +19,7 @@
 
 <span class="explain orden-mark orden-hint" bind:this={host} use:marked={'hint'}
   >&#8288;<button
-    class="orden-text orden-reach is-quiet"
+    class="orden-text orden-reach"
     type="button"
     class:snug
     aria-label={text}
@@ -67,10 +67,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0;
-    border: none;
     border-radius: 50%;
-    background: none;
     color: var(--muted);
   }
   .sentence {

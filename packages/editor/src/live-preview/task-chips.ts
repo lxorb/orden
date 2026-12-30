@@ -85,7 +85,7 @@ export class TaskChipsWidget extends OrdenWidget {
     const drawn = this.chips.map(({ field, tone, text }) =>
       element('span', 'orden-task-chip', { 'data-field': field, 'data-tone': tone }, text),
     )
-    return element('span', 'orden-task-chips orden-task-chips-still', {}, ...drawn)
+    return element('span', 'orden-task-chips', {}, ...drawn)
   }
 }
 export function taskDrawing(

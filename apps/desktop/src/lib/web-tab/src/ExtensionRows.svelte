@@ -99,7 +99,6 @@
     color: inherit;
     font: inherit;
     text-align: start;
-    cursor: pointer;
   }
   .extension img,
   .extension :global(svg) {

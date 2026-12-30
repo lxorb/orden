@@ -198,7 +198,6 @@
     border-radius: var(--radius-sm);
     font: 500 var(--text-sm) / 1 var(--font-ui);
     white-space: nowrap;
-    cursor: pointer;
     height: auto;
   }
   .glyph {
@@ -219,10 +218,6 @@
     border-radius: var(--radius-lg);
     background: none;
     font: inherit;
-    cursor: pointer;
-  }
-  .icon.shown {
-    cursor: auto;
   }
   :global(:is(.orden-cover-block, .orden-cover) + .orden-note-head) .icon {
     margin-top: calc(-1.8em - 3rem);

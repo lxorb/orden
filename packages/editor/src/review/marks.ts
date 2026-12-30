@@ -150,7 +150,6 @@ const style = EditorView.baseTheme({
     borderRadius: 'var(--radius-sm)',
     background: 'transparent',
     color: 'var(--text)',
-    cursor: 'pointer',
     transition: 'background var(--dur-instant) var(--ease-out)',
   },
   '.cm-review-offer button:hover': { background: 'var(--surface-3)' },

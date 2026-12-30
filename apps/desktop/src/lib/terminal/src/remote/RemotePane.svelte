@@ -52,7 +52,7 @@
           {#each remote.hosts as one, at (one.id)}
             {@const about = [one.detail, one.group].filter(Boolean)}
             <div class="orden-setting" role="group" aria-label={one.name} use:reorder.row={one.id}>
-              <button class="orden-text is-quiet open" onclick={() => (chosen = one.id)}>
+              <button class="orden-text open" onclick={() => (chosen = one.id)}>
                 <HostMark colour={one.colour} />
                 <span class="name">
                   {one.name}
@@ -114,12 +114,5 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: 0;
-    border: none;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: default;
   }
 </style>

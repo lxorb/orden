@@ -164,6 +164,11 @@ const ONLY_IN: Law[] = [
     wrong: ["box.style.zIndex = '9'", '<p style:z-index={9}>', '<p style="top: 0; z-index: 9">'],
   },
   {
+    law: 'the hand over what is pressed is said in base.css, never by a script',
+    pattern: /\bcursor['"]?\s*[:=]\s*[^=\n]*['"`]pointer['"`]/,
+    wrong: ["{ cursor: 'pointer' }", "box.style.cursor = 'pointer'"],
+  },
+  {
     law: 'a page on screen is .orden-write, since #write is given to exported pages alone',
     pattern: /id="write"|id: 'write'|\.id = 'write'/,
     only: ['lib/export/src/epub.ts', 'lib/export/src/render.ts'],

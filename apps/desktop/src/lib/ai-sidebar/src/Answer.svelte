@@ -62,7 +62,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
-  class="words orden-write orden-answer"
+  class="words orden-write orden-answer opens-pictures"
   dir="auto"
   class:live
   class:waiting
@@ -103,9 +103,9 @@
   .words :global(img) {
     max-height: 400px;
     object-fit: contain;
-    cursor: pointer;
   }
   .words :global(.chat-path) {
+    color: inherit;
     text-decoration: underline dotted;
     text-decoration-color: var(--muted);
     text-underline-offset: 0.2em;

@@ -205,7 +205,7 @@
       >
         <button
           type="button"
-          class="orden-text is-quiet name orden-one-line"
+          class="orden-text name orden-one-line"
           disabled={!kit.writable}
           onclick={() => sortBy(column)}
         >
@@ -317,17 +317,12 @@
     flex: 1;
     height: 100%;
     padding: 0 var(--space-2);
-    border: none;
-    background: none;
     color: var(--muted-strong);
-    font: inherit;
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
-    text-align: start;
   }
   .name:disabled {
     opacity: 1;
-    cursor: default;
   }
   .arrow {
     margin-inline-start: 0.3em;

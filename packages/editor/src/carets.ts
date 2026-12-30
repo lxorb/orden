@@ -325,7 +325,7 @@ interface Held {
 }
 const heldRow = (side: Side) => element('div', `cm-orden-held is-${side}`, { 'aria-hidden': 'true' })
 function pill(one: Peer): HTMLElement {
-  const tag = element('span', 'cm-orden-held-name', { 'data-peer': one.id }, one.name)
+  const tag = element('span', 'cm-orden-held-name orden-hand', { 'data-peer': one.id }, one.name)
   tag.style.setProperty('--peer', one.colour)
   tag.style.setProperty('--peer-ink', inkOn(one.colour))
   return tag
@@ -444,7 +444,6 @@ const heldStyle = EditorView.baseTheme({
     whiteSpace: 'nowrap',
     userSelect: 'none',
     pointerEvents: 'auto',
-    cursor: 'pointer',
   },
   '.cm-orden-held-name::before': {
     content: '""',

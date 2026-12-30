@@ -76,7 +76,7 @@
         </span>
       {/if}
       {#if closable}
-        <button type="button" class="end orden-text" onclick={() => page.vote(message, mine, { close: true })}
+        <button type="button" class="end orden-text is-link" onclick={() => page.vote(message, mine, { close: true })}
           >End poll</button
         >
       {/if}

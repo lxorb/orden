@@ -91,7 +91,7 @@
   <MemberRows store={share} manages />
   {#each who?.inherited ?? [] as { via, members, link } (via.id)}
     <div class="via">
-      <button class="orden-text via-head" type="button" onclick={() => openVia(via.id)}
+      <button class="orden-text is-link via-head" type="button" onclick={() => openVia(via.id)}
         >via {shownName(nameOf(via.path))}</button
       >
       {#each members as person, at (at)}
