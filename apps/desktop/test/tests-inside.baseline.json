@@ -245,7 +245,6 @@
   "apps/desktop/src/lib/chat-app/src/share.effect.test.ts": 3,
   "apps/desktop/src/lib/chat-app/test/wide.effect.test.ts": 2,
   "apps/desktop/src/lib/chat-kit/src/markdown-view.test.ts": 1,
-  "apps/desktop/src/lib/chat-kit/src/place.test.ts": 1,
   "apps/desktop/src/lib/chat-push/src/registrar.test.ts": 1,
   "apps/desktop/src/lib/chat-push/src/taken.test.ts": 1,
   "apps/desktop/src/lib/chats-client/src/agent-verbs.test.ts": 4,

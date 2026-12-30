@@ -115,7 +115,6 @@
   "apps/desktop/src/lib/accounts-ui/src/AvatarSheet.svelte": 1,
   "apps/desktop/src/lib/accounts-ui/src/ProfileRows.svelte": 1,
   "apps/desktop/src/lib/accounts-ui/src/SignIn.svelte": 1,
-  "apps/desktop/src/lib/agents/src/access/AccountSteps.svelte": 1,
   "apps/desktop/src/lib/agents/src/page-facts.test.ts": 3,
   "apps/desktop/src/lib/agents/src/ui/activity.svelte.ts": 1,
   "apps/desktop/src/lib/agents/src/ui/live.svelte.ts": 1,
