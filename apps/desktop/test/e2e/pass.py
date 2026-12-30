@@ -232,7 +232,7 @@ def back_on_a_phone(browser) -> None:
     column(page, "list")
     item(page, "Pocket").click()
     column(page, "item")
-    page.locator(".pass main").get_by_role("button", name="Back", exact=True).click()
+    page.locator("[data-phone-back]").click()
     column(page, "list")
     page.locator(".pass .column.list").get_by_role("button", name="Vaults", exact=True).click()
     column(page, "side")

@@ -264,6 +264,9 @@
     flex: none;
     width: 8.5rem;
   }
+  :global([data-touch]) .sort {
+    width: auto;
+  }
   .title {
     flex: 1;
     min-width: 0;

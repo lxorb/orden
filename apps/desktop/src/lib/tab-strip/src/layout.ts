@@ -69,7 +69,9 @@ export function widthsFor(tabs: readonly Sized[], room: number | null): number[]
   const front = tabs[at]
   if (!front || room === null) return widths
   const least = Math.min(WIDTH.front, preferredOf(front), Math.max(room, WIDTH.active))
-  return (widths[at] ?? 0) >= least ? widths : shared(tabs.toSpliced(at, 1), room - least).toSpliced(at, 0, least)
+  if ((widths[at] ?? 0) >= least) return widths
+  const others = shared([...tabs.slice(0, at), ...tabs.slice(at + 1)], room - least)
+  return [...others.slice(0, at), least, ...others.slice(at)]
 }
 function shared(tabs: readonly Sized[], room: number | null): number[] {
   const sizes = tabs.map(limits)
