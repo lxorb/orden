@@ -454,6 +454,16 @@ describe('moving over a plane already painted', () => {
       expect(made).toHaveLength(tiles.length)
     }
   })
+  test('tells the part of the plane whose ink stands whole, and none of it where a tile is missing', () => {
+    const strokes = plane(10_000)
+    const at = view(3000, 3000)
+    const { tiles } = painted(strokes, at)
+    const rows = { y: 5 * TILE, height: 2 * TILE }
+    expect(tiles.drawn(at)).toEqual(rows)
+    expect(tiles.drawn(view(3000, 3400))).toEqual(rows)
+    expect(tiles.drawn(view(3000, 9000))).toBeNull()
+    expect(tiles.drawn(view(3900, 3000))).toBeNull()
+  })
   test('keeps a couple of screens of tiles however far it goes', () => {
     const strokes = plane(10_000)
     const { made, paint } = painted(strokes, view(400, 3000))

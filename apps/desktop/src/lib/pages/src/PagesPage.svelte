@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { Into } from '@orden/contracts'
   import { type PageNode, rulingStep } from '@orden/markdown/canvas'
-  import { arriving, boxStyle, partStyle, ShownPaper } from '../../canvas/src/api'
-  import { type Box, boxOf, overlaps, sideBySide } from '../../plane/src/api'
+  import { arriving, boxStyle, partStyle, type Rows, ShownPaper } from '../../canvas/src/api'
+  import { type Box, boxOf, overlaps, type Palette, sideBySide } from '../../plane/src/api'
+  import PagesThumb from './PagesThumb.svelte'
   import { rulingStyle } from './ruling'
   import {
     boxOf as quadBox,
@@ -22,14 +23,20 @@
     wordsOfRuns,
   } from '../../pdf/src/api'
   import type { PageHit } from './page-hits'
+  import type { PagesStore } from './store.svelte'
   import { pixelRatio } from '../../ui-controls/src/api'
 
   const {
     page,
     number,
     unit,
+    store,
+    palette,
     note,
     root,
+    near,
+    rough,
+    inked,
     seen = null,
     still = true,
     marks = [],
@@ -43,8 +50,13 @@
     page: PageNode
     number: number
     unit: number
+    store: PagesStore
+    palette: Palette
     note: Into
     root: string | null
+    near: boolean
+    rough: boolean
+    inked: Rows | null
     seen?: Box | null
     still?: boolean
     marks?: readonly Highlight[]
@@ -59,12 +71,18 @@
   const paperNumber = $derived(page.page)
   const sheetWide = $derived(page.width)
   const backed: { at: PaperAt; number: number } | null = $derived(
-    paperFile && paperNumber ? { at: { file: paperFile, note, root, card: false }, number: paperNumber } : null,
+    near && paperFile && paperNumber ? { at: { file: paperFile, note, root, card: false }, number: paperNumber } : null,
   )
   const paper = new ShownPaper(
     () => backed,
     () => backed && { ...boxOf(page), fit: 1, sharp: pixelRatio.now / unit, seen },
   )
+  const uninked = $derived.by(() => {
+    if (!inked || (paperFile && !paper.paper)) return 'none'
+    const part = (y: number) => Math.min(Math.max((y - page.y) / page.height, 0), 1) * 100
+    const [above, below] = [part(inked.y), 100 - part(inked.y + inked.height)]
+    return above > below ? `inset(0 0 ${100 - above}%)` : `inset(${100 - below}% 0 0)`
+  })
   const WORDS_AFTER = 200
   let words = $state<HTMLDivElement>()
   let read = $state.raw<Words | null>(null)
@@ -174,6 +192,9 @@
       <canvas {@attach paper.close} class="close" class:there={paper.there} style={paper.place}></canvas>
     {/if}
   {/if}
+  {#if rough}
+    <div class="rough" style:clip-path={uninked}><PagesThumb {page} {store} {palette} {root} rough /></div>
+  {/if}
   {#each hits as hit, index (index)}
     <span class="hit" class:current={hit.current} style={partStyle(hit)}></span>
   {/each}
@@ -213,20 +234,25 @@
     pointer-events: none;
     overflow: hidden;
   }
-  .sheet canvas {
+  .sheet > canvas {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     opacity: 0;
-    transition: opacity var(--dur-base) var(--ease-out);
   }
-  .sheet canvas.there {
+  .sheet > canvas.there {
     opacity: 1;
   }
-  .sheet canvas.close {
+  .rough,
+  .rough > :global(canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .sheet > canvas.close {
     inset: auto;
-    transition: none;
   }
   .words {
     position: absolute;
