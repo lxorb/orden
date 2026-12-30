@@ -2,7 +2,7 @@ import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { hub } from '../../hub/src/api'
 import { links } from '../../link-index/src/api'
-import { every, RECONCILE_INTERVAL, inTurn, isNative, log, sentQuiet } from '../../platform/src/api'
+import { every, RECONCILE_INTERVAL, inTurn, isNative, log, sentQuiet, waited } from '../../platform/src/api'
 import { padDisk } from './disk'
 import { isScratchpad, padTab, shown } from './is.svelte'
 import { takeLeftBehind } from './left-behind'
@@ -11,6 +11,7 @@ import { accountPad } from './server'
 import { PadSync } from './sync'
 
 const AFTER_WRITING = 1_500
+const BETWEEN_TRADES = 1_000
 const WHILE_SHOWN = 30_000
 const PATIENCE = 60_000
 const sync = new PadSync(
@@ -18,6 +19,7 @@ const sync = new PadSync(
   padDisk(),
   (name, run) => inTurn(() => name, run, PATIENCE),
   (owner) => account.isGone(owner),
+  () => waited(BETWEEN_TRADES),
 )
 let going: Promise<unknown> | null = null
 let again = false
