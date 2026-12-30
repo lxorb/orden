@@ -130,12 +130,13 @@ def scrolling(page) -> None:
     )
     ck.nib(page, "mouseMoved", (4, 4))
     page.set_viewport_size({"width": 900, "height": 620})
-    was = ck.still(DRIVE, page)
+    ck.still(DRIVE, page)
     sheet, whole = page.locator(".pages:visible .sheet").first.bounding_box(), ck.surface(page).bounding_box()
     DRIVE.check(
         whole["x"] <= sheet["x"] and sheet["x"] + sheet["width"] <= whole["x"] + whole["width"],
         "a page nobody zoomed does not fit a smaller window",
     )
+    was = ck.still(DRIVE, page)
     ck.fingers(page, *((ck.middle(page, side, 75), ck.middle(page, side, -75)) for side in (-60, 60)))
     now = ck.still(DRIVE, page)
     DRIVE.check(abs(was["y"] - now["y"] - 150) < 3, f"two fingers together did not take the pages along: {was} to {now}")
