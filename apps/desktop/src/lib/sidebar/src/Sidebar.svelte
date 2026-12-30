@@ -1,5 +1,6 @@
 <script module lang="ts">
   const panelMenus = onceLoaded(() => import('./panel-menu'))
+  const atEdge = onceLoaded(() => Promise.all([edgePeeks(), import('./at-edge')]))
 </script>
 
 <script lang="ts">
@@ -9,12 +10,12 @@
     CHATS_MARK,
     CountBadge,
     dropOver,
-    edgePeek,
+    type EdgePeek,
+    edgePeeks,
     FILES_MARK,
     GRAPH_MARK,
     hear,
     landing,
-    layer,
     LINKS_MARK,
     longPress,
     menu,
@@ -28,26 +29,25 @@
     scrollbar,
     SearchButton,
     segmented,
+    SideColumn,
     TASKS_MARK,
     TIME_MARK,
     UnreadDot,
     drags,
     viewport,
-    fullscreen,
     outlineKit,
     Door,
     retried,
     Unloaded,
     quietly,
   } from '../../ui-kit/src/api'
-  import { alone, swipeOpens, dropOnList, workspace, agentMarks, pullable } from '../../workspace/src/api'
+  import { swipeOpens, dropOnList, workspace, agentMarks, pullable } from '../../workspace/src/api'
   import { type Component, onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { on } from 'svelte/events'
   import { landsIn, dropTarget } from '../../tree/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { sync } from '../../sync-store/src/api'
-  import { HERE, onceLoaded, searching, sidebarPart, pressLoaded } from '@orden/contracts'
+  import { HERE, onceLoaded, searching, sidebarPart, pressLoaded, whenLoaded } from '@orden/contracts'
   import { chatsShownIn, chatsUnreadIn, folderGone, loadSharedSection, newSpace } from '../../spaces/src/api'
   import { panels, type Panel, type PanelSide } from '../../session/src/api'
   import {
@@ -66,7 +66,7 @@
   import { rowMenus } from '../../row-menu/src/api'
   import { DIALS } from '../../space-kept/src/api'
   import { SidebarWidth } from './sidebar-width.svelte'
-  import { dur, fly, KeptSwitch, untilDragOver } from '../../platform/src/api'
+  import { dur, fly, KeptSwitch } from '../../platform/src/api'
   import { chatsOn, hiddenKinds, timeOn } from '../../gates/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import Bookmarks from './Bookmarks.svelte'
@@ -130,69 +130,32 @@
     const open = workspace.openOn(side)
     const chosen = open ?? (side === 'right' ? workspace.nextRight : workspace.lastLeft) ?? 'tree'
     const twin = !open && workspace.openOn(side === 'left' ? 'right' : 'left') === chosen
-    if (!twin && offered(chosen)) return chosen
+    if (!twin && chosen !== 'scratchpad' && offered(chosen)) return chosen
     return mine.find((one) => one.id !== 'scratchpad' && !(twin && one.id === chosen))?.id ?? chosen
   })
-  const over = $derived(workspace.overOn(side) !== null)
+  const over = $derived(workspace.isOver(side))
   const shut = $derived(!open || over)
-  const peek = $derived(side === 'left' && !open && edgePeek.out)
-  const out = $derived(peek || over)
-  let floated = false
-  const floating = $derived.by(() => (floated = out || (floated && shut && !viewport.touch)))
-  const closeOver = () => (side === 'left' ? workspace.closePanel() : workspace.closeRight())
-  $effect(() => layer('names', over, closeOver, () => [aside]))
-  let carrying = false
-  let column = $state<HTMLElement>()
+  let edgePeek = $state.raw<EdgePeek | null>(null)
+  const peek = $derived(side === 'left' && !open && edgePeek?.out === true)
   $effect(() => {
     if (viewport.touch || side === 'right') return
-    const stop = edgePeek.watch({
-      may: () =>
-        workspace.openOn('left') === null &&
-        !viewport.drawer &&
-        !fullscreen.hides &&
-        !alone.on &&
-        workspace.panes.fills === null &&
-        overlays.depth === 0,
-      width: () => window.innerWidth,
-      top: () => column?.getBoundingClientRect().top ?? 0,
-      over: (x, y) => {
-        const box = aside?.getBoundingClientRect()
-        return !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
-      },
-      busy: () => {
-        const on = document.activeElement
-        const typing =
-          !!on &&
-          !!aside?.contains(on) &&
-          (on.matches('input, textarea') || on.closest('[contenteditable="true"]') !== null)
-        return carrying || typing || overlays.depth > 1
-      },
+    let stop = whenLoaded(atEdge, ([EdgePeek, { peekAtEdge }]) => {
+      edgePeek = new EdgePeek()
+      stop = peekAtEdge(edgePeek, () => aside)
     })
-    const dragged = (event: DragEvent) => {
-      carrying = !!aside?.contains(event.target as Node)
-      if (carrying) untilDragOver(() => (carrying = false))
-    }
-    const heard = [
-      stop,
-      on(window, 'pointermove', (event) => edgePeek.moved(event), { passive: true }),
-      on(document, 'mouseout', (event) => event.relatedTarget === null && edgePeek.away()),
-      on(window, 'dragstart', dragged, { capture: true }),
-    ]
-    return () => {
-      for (const unheard of heard) unheard()
-    }
+    return () => stop()
   })
   $effect(() =>
     peek
       ? overlays.peek(
           'names',
-          () => edgePeek.hide(),
+          () => edgePeek?.hide(),
           () => [aside],
         )
       : undefined,
   )
   $effect(() => {
-    if (open && side === 'left') untrack(() => edgePeek.hide())
+    if (open && side === 'left') untrack(() => edgePeek?.hide())
   })
   interface Tab {
     id: Shown
@@ -385,31 +348,28 @@
   }
 </script>
 
-<div
-  bind:this={column}
-  class="column"
-  class:shut
-  class:floating
-  class:peek={out}
-  class:over
-  inert={shut && !out && !viewport.drawer}
-  style:--panel-width={size.pixels !== null && !viewport.touch ? `${size.pixels}px` : undefined}
-  style:--panel-share={size.share}
-  style:--panel-other={size.share < 1 ? 'var(--panel-narrowest)' : '0px'}
+<SideColumn
+  {side}
+  {open}
+  {over}
+  {peek}
+  drawn={viewport.touch}
+  label={side === 'right' ? 'Right sidebar' : `${workspace.activeSpace?.name ?? 'Space'} panel`}
+  pixels={size.pixels}
+  share={size.share}
+  onclose={() => (side === 'left' ? workspace.closePanel() : workspace.closeRight())}
+  data-region={side === 'right' ? 'right' : undefined}
+  data-sidebar
+  drew={(node: HTMLElement) => {
+    aside = node
+  }}
 >
-  <aside
-    bind:this={aside}
-    bind:clientWidth={asideWidth}
-    data-region={side === 'right' ? 'right' : undefined}
-    data-sidebar
-    data-covers={floating ? (side === 'left' ? 'edge' : '') : undefined}
-    aria-label={side === 'right' ? 'Right sidebar' : `${workspace.activeSpace?.name ?? 'Space'} panel`}
-    class:resizing={size.dragging}
-    class:right={side === 'right'}
-  >
+  {#if !over}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="orden-edge edge"
+      class:right={side === 'right'}
+      class:resizing={size.dragging}
       role="separator"
       aria-orientation="vertical"
       aria-label="Panel width"
@@ -422,255 +382,260 @@
       ondblclick={() => size.reset()}
       onkeydown={onEdgeKey}
     ></div>
+  {/if}
 
-    {#snippet tools()}
-      <div class="tools" bind:clientWidth={toolsWidth}>
-        {#each tooled as tool (tool.id)}
-          {#if tool.id === 'graph' && graphing.on}
-            <button
-              class="orden-glyph depth"
-              title="Depth"
-              aria-label="Depth"
-              onclick={() =>
-                workspace.graphSettings.set({ depth: depth >= DIALS.depth.most ? DIALS.depth.least : depth + 1 })}
-              transition:fly={{ x: 10, duration: dur(130), easing: cubicOut }}
-            >
-              {depth}
-            </button>
-          {/if}
-          <button
-            class="orden-glyph tool"
-            class:active={tool.on}
-            data-tool={tool.id}
-            {@attach shortcuts.tip(tool.label, tool.command ?? null)}
-            aria-label={tool.label}
-            aria-pressed={tool.on}
-            aria-haspopup={tool.menu ? 'menu' : undefined}
-            onclick={tool.run}
-          >
-            <svg class="orden-stroked" viewBox="0 0 13 13"><path d={tool.mark} /></svg>
-          </button>
-        {/each}
-        {#if side === 'right' && viewport.drawer && viewport.device === 'tablet'}
-          <SidebarToggle side="right" />
-        {/if}
-      </div>
-    {/snippet}
-
-    {#if side === 'left'}
-      <div class="head" data-region="space">
-        {#if viewport.drawer || open}
-          <SidebarToggle unseen={phoneTabs && swipeOpens()} />
-        {/if}
-
-        <SpaceSwitcher />
-        {#if phoneTabs}
-          {@render tools()}
-          <Door open load={() => phoneYou()} loud>
-            {#snippet children(PhoneYou)}<PhoneYou />{/snippet}
-          </Door>
-        {/if}
-      </div>
-    {/if}
-
-    {#if side === 'left' && !phoneTabs}
-      <div class="find">
-        {#if showing !== 'search'}
-          <SearchButton field tip={shortcuts.tip('Search', 'app.palette')} onclick={onpalette} />
-        {/if}
-        {#if !picking}{@render tools()}{/if}
-      </div>
-    {/if}
-
-    <div class="switch" class:lone={!picking} hidden={side === 'left' && !picking} bind:clientWidth={rowWidth}>
-      {#if picking}
-        <div
-          bind:this={tablist}
-          class="orden-segmented has-names panels"
-          class:is-marks={!strip.named}
-          data-region={side === 'left' ? 'panels' : undefined}
-          use:roving={{
-            across: true,
-            rows: '[role=tab]',
-            current: '[aria-selected=true]',
-            wrap: true,
-            follow: (tab) => {
-              if (!tab.classList.contains('behind')) tab.click()
-            },
-          }}
-          role="tablist"
-          aria-label="Panels"
-          use:segmented
-        >
-          {#each strip.drawn as item (item.id)}
-            <button
-              class="orden-press"
-              class:on={showing === item.id}
-              data-tab={item.id}
-              role="tab"
-              {@attach shortcuts.tip(item.label, commandOf(item.id))}
-              aria-label={item.id === 'ask' && unread ? `${item.label}, unread` : item.label}
-              aria-selected={showing === item.id}
-              onclick={(event) => {
-                if (event.detail > 1) return
-                firstPress = item.id
-                choose(item.id)
-              }}
-              ondblclick={() => {
-                const id = firstPress ?? item.id
-                void sidebarPart(id)?.toTab?.()
-              }}
-              oncontextmenu={(event) => showTabMenu(event, item.id, item.label)}
-              use:longPress={(event) => showTabMenu(event, item.id, item.label)}
-            >
-              <svg class="orden-stroked" viewBox="0 0 13 13"><path d={item.path} /></svg>
-              <span class="orden-segmented-name" aria-hidden="true"><span>{item.label}</span></span>
-              {#if item.id === 'ask'}
-                <CountBadge count={agentMarks.asks.length} corner />
-              {/if}
-              {#if (item.id === 'ask' && unread) || (item.id === 'chats' && chatsUnreadIn(root))}
-                <UnreadDot corner />
-              {/if}
-            </button>
-          {/each}
-          {#if strip.behind.length}
-            <button
-              class="orden-press behind"
-              role="tab"
-              aria-selected="false"
-              aria-haspopup="menu"
-              title="More"
-              aria-label="More"
-              onclick={showBehind}
-            >
-              <svg class="orden-stroked" viewBox="0 0 13 13"><path d={MORE_MARK} /></svg>
-            </button>
-          {/if}
-        </div>
+  {#if side === 'left'}
+    <div class="head" data-region="space">
+      {#if viewport.drawer || open}
+        <SidebarToggle unseen={phoneTabs && swipeOpens()} />
       {/if}
 
-      {#if side === 'right' || picking}{@render tools()}{/if}
+      <SpaceSwitcher />
+      {#if phoneTabs}
+        {@render tools()}
+        <Door open load={() => phoneYou()} loud>
+          {#snippet children(PhoneYou)}<PhoneYou />{/snippet}
+        </Door>
+      {/if}
     </div>
+  {/if}
 
-    <div class="stack" bind:this={stack}>
-      {#each opened as id (id)}
-        <div
-          class="body"
-          data-region={side === 'left' && id === showing ? 'list' : undefined}
-          data-panel={id}
-          hidden={id !== showing}
-          inert={id !== showing}
-          use:scrollbar={id}
-          use:pullable
-          use:keeps={{ on: id === showing, shut }}
-        >
-          {#if held && holdable && id === showing}
-            <p class="holding orden-one-line">{workspace.panelTab?.shown ?? ''}</p>
-          {/if}
+  {#if side === 'left' && !phoneTabs}
+    <div class="find">
+      {#if showing !== 'search'}
+        <SearchButton field tip={shortcuts.tip('Search', 'app.palette')} onclick={onpalette} />
+      {/if}
+      {#if !picking}{@render tools()}{/if}
+    </div>
+  {/if}
 
-          {#if id === 'tree'}
-            {#await quietly(syncNotice()) then notice}
-              <notice.default />
-            {/await}
-            {#if workspace.activeSpace && sync.folderGone(workspace.activeSpace.root)}
-              {@render part(folderGone, { space: workspace.activeSpace })}
-            {:else if listing}
-              <Bookmarks
-                onsearch={(text: string) => searching()?.show(text)}
-                nameOf={headingName}
-                onlisted={(one: boolean) => (marksListed = one)}
-              />
+  <div
+    class="switch"
+    class:right={side === 'right'}
+    class:lone={!picking}
+    hidden={side === 'left' && !picking}
+    bind:clientWidth={rowWidth}
+  >
+    {#if picking}
+      <div
+        bind:this={tablist}
+        class="orden-segmented has-names panels"
+        class:is-marks={!strip.named}
+        data-region={side === 'left' ? 'panels' : undefined}
+        use:roving={{
+          across: true,
+          rows: '[role=tab]',
+          current: '[aria-selected=true]',
+          wrap: true,
+          follow: (tab) => {
+            if (!tab.classList.contains('behind')) tab.click()
+          },
+        }}
+        role="tablist"
+        aria-label="Panels"
+        use:segmented
+      >
+        {#each strip.drawn as item (item.id)}
+          <button
+            class="orden-press"
+            class:on={showing === item.id}
+            data-tab={item.id}
+            role="tab"
+            {@attach shortcuts.tip(item.label, commandOf(item.id))}
+            aria-label={item.id === 'ask' && unread ? `${item.label}, unread` : item.label}
+            aria-selected={showing === item.id}
+            onclick={(event) => {
+              if (event.detail > 1) return
+              firstPress = item.id
+              choose(item.id)
+            }}
+            ondblclick={() => {
+              const id = firstPress ?? item.id
+              void sidebarPart(id)?.toTab?.()
+            }}
+            oncontextmenu={(event) => showTabMenu(event, item.id, item.label)}
+            use:longPress={(event) => showTabMenu(event, item.id, item.label)}
+          >
+            <svg class="orden-stroked" viewBox="0 0 13 13"><path d={item.path} /></svg>
+            <span class="orden-segmented-name" aria-hidden="true"><span>{item.label}</span></span>
+            {#if item.id === 'ask'}
+              <CountBadge count={agentMarks.asks.length} corner />
+            {/if}
+            {#if (item.id === 'ask' && unread) || (item.id === 'chats' && chatsUnreadIn(root))}
+              <UnreadDot corner />
+            {/if}
+          </button>
+        {/each}
+        {#if strip.behind.length}
+          <button
+            class="orden-press behind"
+            role="tab"
+            aria-selected="false"
+            aria-haspopup="menu"
+            title="More"
+            aria-label="More"
+            onclick={showBehind}
+          >
+            <svg class="orden-stroked" viewBox="0 0 13 13"><path d={MORE_MARK} /></svg>
+          </button>
+        {/if}
+      </div>
+    {/if}
 
-              {#if marksListed || (workspace.archive.any && archived)}
-                <div class="orden-section">
-                  Workspace
-                  {#if !phoneTabs && writes}
-                    <button
-                      class="orden-glyph is-add"
-                      aria-label="New note"
-                      onclick={() => workspace.createNote(HERE)}
-                      oncontextmenu={showSpaceMenu}
-                      use:longPress={showSpaceMenu}
+    {#if side === 'right' || picking}{@render tools()}{/if}
+  </div>
+
+  <div class="stack" bind:this={stack} bind:clientWidth={asideWidth}>
+    {#each opened as id (id)}
+      <div
+        class="body"
+        data-region={side === 'left' && id === showing ? 'list' : undefined}
+        data-panel={id}
+        hidden={id !== showing}
+        inert={id !== showing}
+        use:scrollbar={id}
+        use:pullable
+        use:keeps={{ on: id === showing, shut }}
+      >
+        {#if held && holdable && id === showing}
+          <p class="holding orden-one-line">{workspace.panelTab?.shown ?? ''}</p>
+        {/if}
+
+        {#if id === 'tree'}
+          {#await quietly(syncNotice()) then notice}
+            <notice.default />
+          {/await}
+          {#if workspace.activeSpace && sync.folderGone(workspace.activeSpace.root)}
+            {@render part(folderGone, { space: workspace.activeSpace })}
+          {:else if listing}
+            <Bookmarks
+              onsearch={(text: string) => searching()?.show(text)}
+              nameOf={headingName}
+              onlisted={(one: boolean) => (marksListed = one)}
+            />
+
+            {#if marksListed || (workspace.archive.any && archived)}
+              <div class="orden-section">
+                Workspace
+                {#if !phoneTabs && writes}
+                  <button
+                    class="orden-glyph is-add"
+                    aria-label="New note"
+                    onclick={() => workspace.createNote(HERE)}
+                    oncontextmenu={showSpaceMenu}
+                    use:longPress={showSpaceMenu}
+                  >
+                    <svg class="orden-stroked" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg
                     >
-                      <svg class="orden-stroked" viewBox="0 0 24 24" aria-hidden="true"
-                        ><path d="M5 12h14M12 5v14" /></svg
-                      >
-                    </button>
-                  {/if}
-                </div>
-              {/if}
-              <Tree tree={listing} />
-
-              {#if !workspace.files.length && writes}
-                {#if phoneTabs}
-                  {#await quietly(mascot()) then { Mascot }}
-                    <div class="bare"><Mascot mood="bored" size={40} /><span>No notes yet</span></div>
-                  {/await}
-                {:else}
-                  <button class="orden-press empty" onclick={() => workspace.createNote(HERE)}>New note</button>
+                  </button>
                 {/if}
-              {/if}
-
-              {#if workspace.archive.any}
-                {@render part(archiveSection, { onshown: (one: boolean) => (archived = one) })}
-              {/if}
-
-              {#if workspace.active?.note.shared}
-                {#await loadSharedSection() then Shared}<Shared.default />{:catch}<Unloaded />{/await}
-              {/if}
-
-              <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-              <div
-                class="rest"
-                data-space-rest
-                class:dropping={root !== undefined && dropTarget.lit(root)}
-                oncontextmenu={showSpaceMenu}
-                use:longPress={showSpaceMenu}
-                onclick={() => workspace.leaveNaming()}
-                use:dropOver={overRoot}
-                ondragleave={() => dropTarget.clear()}
-                ondrop={dropOnRoot}
-              ></div>
-            {:else}
-              <button class="orden-press empty" onclick={() => newSpace()}>Create a space</button>
+              </div>
             {/if}
-          {:else if id === 'outline'}
-            {#if outlined?.covers?.()}
-              {@render part(pagesNavigator, {})}
-            {:else if workspace.panelFilling?.markdown}
-              {#await outline() then [Outline, kit]}
-                <Outline.default {kit} name={headingName} shown={showing === 'outline'} {ongoto} {onmovesection} />
-              {:catch}
-                <Unloaded />
-              {/await}
+            <Tree tree={listing} />
+
+            {#if !workspace.files.length && writes}
+              {#if phoneTabs}
+                {#await quietly(mascot()) then { Mascot }}
+                  <div class="bare"><Mascot mood="bored" size={40} /><span>No notes yet</span></div>
+                {/await}
+              {:else}
+                <button class="orden-press empty" onclick={() => workspace.createNote(HERE)}>New note</button>
+              {/if}
             {/if}
-          {:else if id === 'links'}
-            {@render part(linksPanel, {
-              shown: showing === 'links' && (open || peek),
-              ongoto,
-              graph: graphing.on,
-              depth,
-              onlist: () => graphing.set(false),
-            })}
-          {:else if id === 'scratchpad'}
-            {@render part(scratchpadCard, { docked: true })}
-          {:else if id === 'search'}
-            {@render part(searchPanel, { ongoto })}
-          {:else if PARTS[id] && (id !== 'chats' || chatsOn())}
-            {@render part(PARTS[id], {})}
+
+            {#if workspace.archive.any}
+              {@render part(archiveSection, { onshown: (one: boolean) => (archived = one) })}
+            {/if}
+
+            {#if workspace.active?.note.shared}
+              {#await loadSharedSection() then Shared}<Shared.default />{:catch}<Unloaded />{/await}
+            {/if}
+
+            <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+            <div
+              class="rest"
+              data-space-rest
+              class:dropping={root !== undefined && dropTarget.lit(root)}
+              oncontextmenu={showSpaceMenu}
+              use:longPress={showSpaceMenu}
+              onclick={() => workspace.leaveNaming()}
+              use:dropOver={overRoot}
+              ondragleave={() => dropTarget.clear()}
+              ondrop={dropOnRoot}
+            ></div>
+          {:else}
+            <button class="orden-press empty" onclick={() => newSpace()}>Create a space</button>
           {/if}
-        </div>
-      {/each}
-    </div>
+        {:else if id === 'outline'}
+          {#if outlined?.covers?.()}
+            {@render part(pagesNavigator, {})}
+          {:else if workspace.panelFilling?.markdown}
+            {#await outline() then [Outline, kit]}
+              <Outline.default {kit} name={headingName} shown={showing === 'outline'} {ongoto} {onmovesection} />
+            {:catch}
+              <Unloaded />
+            {/await}
+          {/if}
+        {:else if id === 'links'}
+          {@render part(linksPanel, {
+            shown: showing === 'links' && (open || peek),
+            ongoto,
+            graph: graphing.on,
+            depth,
+            onlist: () => graphing.set(false),
+          })}
+        {:else if id === 'scratchpad'}
+          {@render part(scratchpadCard, { docked: true })}
+        {:else if id === 'search'}
+          {@render part(searchPanel, { ongoto })}
+        {:else if PARTS[id] && (id !== 'chats' || chatsOn())}
+          {@render part(PARTS[id], {})}
+        {/if}
+      </div>
+    {/each}
+  </div>
 
-    {#if side === 'left' && !phoneTabs}
-      <SidebarFoot />
+  {#if side === 'left' && !phoneTabs}
+    <SidebarFoot />
+  {/if}
+  {#if phoneTabs}
+    {@render part(phoneTabsBar, { unread })}
+  {/if}
+</SideColumn>
+
+{#snippet tools()}
+  <div class="tools" bind:clientWidth={toolsWidth}>
+    {#each tooled as tool (tool.id)}
+      {#if tool.id === 'graph' && graphing.on}
+        <button
+          class="orden-glyph depth"
+          title="Depth"
+          aria-label="Depth"
+          onclick={() =>
+            workspace.graphSettings.set({ depth: depth >= DIALS.depth.most ? DIALS.depth.least : depth + 1 })}
+          transition:fly={{ x: 10, duration: dur(130), easing: cubicOut }}
+        >
+          {depth}
+        </button>
+      {/if}
+      <button
+        class="orden-glyph tool"
+        class:active={tool.on}
+        data-tool={tool.id}
+        {@attach shortcuts.tip(tool.label, tool.command ?? null)}
+        aria-label={tool.label}
+        aria-pressed={tool.on}
+        aria-haspopup={tool.menu ? 'menu' : undefined}
+        onclick={tool.run}
+      >
+        <svg class="orden-stroked" viewBox="0 0 13 13"><path d={tool.mark} /></svg>
+      </button>
+    {/each}
+    {#if side === 'right' && viewport.drawer && viewport.device === 'tablet'}
+      <SidebarToggle side="right" />
     {/if}
-    {#if phoneTabs}
-      {@render part(phoneTabsBar, { unread })}
-    {/if}
-  </aside>
-</div>
+  </div>
+{/snippet}
 
 {#snippet part<Props extends object>(load: () => Promise<Component<Props>>, given: Props)}
   {#await load() then Part}
@@ -681,82 +646,6 @@
 {/snippet}
 
 <style>
-  .column {
-    flex: none;
-    display: flex;
-    min-height: 0;
-    --panel-cap: clamp(
-      var(--panel-narrowest),
-      var(--panel-room) * var(--panel-share, 1),
-      var(--panel-room) - var(--panel-other)
-    );
-    width: min(var(--panel-width, var(--sidebar-width)), var(--panel-cap, 100vw));
-  }
-  .column.over {
-    --panel-cap: 85vw;
-  }
-  .column.shut {
-    width: 0;
-    overflow: clip;
-    visibility: hidden;
-  }
-  :global(:root:not([data-touch])) .column.shut:not(.peek) aside {
-    visibility: hidden;
-    transform: translateX(calc(var(--away) * (100% + var(--card-inset) + var(--space-6))));
-  }
-  .column.shut.floating {
-    position: relative;
-    visibility: visible;
-    overflow: visible;
-  }
-  .column.shut.floating aside {
-    position: absolute;
-    inset-block: var(--card-inset);
-    inset-inline-start: var(--card-inset);
-    z-index: var(--z-drawer);
-    border: 0;
-    border-radius: var(--card-radius);
-    background:
-      linear-gradient(var(--side-ground), var(--side-ground)),
-      linear-gradient(var(--chrome-ground), var(--chrome-ground)), var(--bg);
-    box-shadow:
-      var(--card-shadow),
-      0 0 0 1px var(--card-edge),
-      var(--shadow-lg);
-    transition: var(--dur-fast) var(--ease-out) -16ms;
-    transition-property: transform, visibility;
-  }
-  .column.shut.floating aside.right {
-    inset-inline: auto var(--card-inset);
-  }
-  .column.over .edge {
-    display: none;
-  }
-  :global([data-touch]) .column {
-    display: contents;
-  }
-  :global([data-touch]:not([data-drawer])) .column.shut aside {
-    display: none;
-  }
-  aside {
-    --away: -1;
-    position: relative;
-    width: min(var(--panel-width, var(--sidebar-width)), var(--panel-cap, 100vw));
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    border-inline-end: 1px solid var(--chrome-seam);
-    background: var(--side-ground, var(--side-bar-bg-color));
-  }
-  aside.right {
-    --away: 1;
-    border-inline-end: 0;
-    border-inline-start: 1px solid var(--chrome-seam);
-  }
-  :global([data-drawer][data-narrow]) aside {
-    border-inline: 0;
-  }
   .edge {
     position: absolute;
     top: 0;
@@ -766,11 +655,11 @@
     z-index: var(--z-lifted);
     cursor: col-resize;
   }
-  aside.right .edge {
+  .edge.right {
     inset-inline-end: auto;
     inset-inline-start: calc(-1 * var(--space-1));
   }
-  aside.right .edge::after {
+  .edge.right::after {
     inset-inline-start: auto;
     inset-inline-end: 3px;
   }
@@ -784,7 +673,7 @@
     background: transparent;
     transition: background var(--dur-fast) var(--ease-out);
   }
-  aside.resizing .edge::after {
+  .edge.resizing::after {
     background: var(--accent);
   }
   .head {
@@ -816,17 +705,17 @@
   .switch[hidden] {
     display: none;
   }
-  aside.right .switch.lone::before {
+  .switch.right.lone::before {
     content: '';
     height: calc(var(--row-height) + 6px);
   }
-  aside.right .switch {
+  .switch.right {
     padding-top: var(--space-2);
   }
-  :global([data-drawer]) aside.right .switch {
+  :global([data-drawer]) .switch.right {
     padding-top: calc(var(--space-2) + var(--inset-top));
   }
-  :global([data-device='tablet'][data-drawer]) aside.right .switch {
+  :global([data-device='tablet'][data-drawer]) .switch.right {
     padding-top: var(--inset-top);
     padding-inline-end: 0;
   }
@@ -890,7 +779,7 @@
     overscroll-behavior: contain;
     padding: 0 var(--space-1) var(--space-4);
   }
-  aside:has(:global([data-phone-add])) .body {
+  :global(aside:has([data-phone-add])) .body {
     padding-bottom: var(--float-room);
   }
   .rest {
@@ -933,20 +822,8 @@
     width: var(--icon-lg);
     height: var(--icon-lg);
   }
-  :global([data-drawer]) aside {
-    width: min(78vw, 20rem);
-  }
   :global([data-touch]) .edge {
     display: none;
-  }
-  :global([data-drawer][data-narrow]) aside {
-    flex: 1;
-    width: auto;
-    min-width: 0;
-    background: var(--bg);
-  }
-  :global([data-touch]:not([data-drawer])) aside {
-    width: 20rem;
   }
   :global([data-touch]) .head {
     padding-top: var(--inset-top);
@@ -961,7 +838,7 @@
   .body[data-panel='time'] {
     padding-bottom: 0;
   }
-  aside:has(:global(.ask.is-empty)) [data-tool='new-chat'] {
+  :global(aside:has(.ask.is-empty)) [data-tool='new-chat'] {
     display: none;
   }
   :global([data-touch]) .empty {

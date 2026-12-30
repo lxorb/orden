@@ -87,7 +87,8 @@ const levels = () => rows().map((one) => one.style.getPropertyValue('--level'))
 const on = () => target.querySelector('[role=tree] .is-on')?.textContent.trim()
 const twist = (name: string) => row(name)?.querySelector<HTMLElement>('.twist')
 const row = (name: string) => rows().find((one) => one.querySelector('.orden-row-label')?.textContent.trim() === name)
-const opened = () => target.querySelector('.shared-sidebar')?.classList.contains('open')
+const column = () => target.querySelector('aside')?.parentElement
+const opened = () => column()?.inert === false
 const toggle = () => target.querySelector<HTMLButtonElement>('[data-side-toggle]')
 
 describe('the sidebar beside a shared folder note (lxorb/orden-issues#1892)', () => {
@@ -158,7 +159,7 @@ describe('the sidebar of a shared link with notes inside, at first (lxorb/orden-
   }
   test('keeps the reader folding it away for that link, and opening it again', async () => {
     await draw()
-    expect(target.querySelector('aside')?.inert).toBe(false)
+    expect(opened()).toBe(true)
     expect(toggle()?.getAttribute('aria-label')).toBe('Hide left sidebar')
     toggle()?.click()
     await settle()
@@ -196,8 +197,7 @@ describe('the sidebar of a shared link with notes inside, at first (lxorb/orden-
     sharedWithYou.trees = {}
     const seen: boolean[] = []
     const watch = new MutationObserver(() => {
-      const side = target.querySelector('.shared-sidebar')
-      if (side) seen.push(side.classList.contains('open'))
+      if (column()) seen.push(opened())
     })
     watch.observe(target, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] })
     await draw()

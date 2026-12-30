@@ -159,7 +159,6 @@
   const rightOpen = $derived(padDocked ? workspace.rightShows !== null : workspace.openOn('right') !== null)
   const leftShut = $derived(!workspace.beside('left'))
   const rightShut = $derived(!workspace.beside('right'))
-  const docked = $derived(!bare && !filled && !(leftShut && rightShut))
   $effect(() => workspace.settleOver())
   const keptRight = $derived(
     (built.right ||= rightOpen || (startup.reached('right') && (workspace.nextRight !== null || padDocked))),
@@ -607,7 +606,6 @@
   class:added={onPhone && workspace.panel === 'tree' && hiddenKinds.offers('note') && !viewport.typing && !bare}
   inert={workspace.nothingToShow}
   style:height={pageHeight()}
-  style:--panel-room={docked ? 'calc(100vw - var(--panes-floor))' : undefined}
 >
   <h1 class="orden-said">{workspace.active?.shown ?? 'Orden'}</h1>
 
@@ -1008,13 +1006,16 @@
   main.full .panes {
     padding: var(--inset-top) 0 var(--inset-bottom);
   }
-  main.flush,
-  :global([data-touch]) main {
+  main.flush .document,
+  :global([data-touch]) main:not(.flush) {
     --card-radius: 0px;
     --card-inset: 0px;
     --card-gap: 1px;
     --card-edge: transparent;
     --card-shadow: none;
+  }
+  main.flush,
+  :global([data-touch]) main {
     --chrome-seam: var(--line);
   }
   :global([data-touch]) main {

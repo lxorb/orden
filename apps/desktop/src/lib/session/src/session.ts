@@ -16,7 +16,7 @@ import { roomKind } from '../../collab/src/api'
 import type { WorkspaceSpace } from '@orden/contracts'
 import { isRetiredTab, type Lent, type TabKind, type Unsent } from '../../documents/src/api'
 import { type Along, type Frame, joined, pane } from '../../panes/src/api'
-import { type Panel, PANELS } from './panels'
+import { type Panel, PANELS, type Shown } from './panels'
 import { builtinName, isTabKind, readViewSpec, TAB_KINDS } from '../../tab-kinds/src/api'
 
 export interface Draft {
@@ -88,7 +88,7 @@ export interface Session {
   panel: Panel | null
   right?: Panel[]
   rightPanel?: Panel | null
-  lastRight?: Panel | null
+  lastRight?: Shown | null
   known?: Panel[]
   sets?: unknown
 }
@@ -283,7 +283,7 @@ export function readSession(value: unknown): Session | null {
     panel: layout?.panel ?? panel,
     ...(Array.isArray(value.right) ? { right: [...new Set(value.right.filter(isPanel))] } : {}),
     ...(isPanel(value.rightPanel) ? { rightPanel: value.rightPanel } : {}),
-    ...(isPanel(value.lastRight) ? { lastRight: value.lastRight } : {}),
+    ...(isPanel(value.lastRight) || value.lastRight === 'scratchpad' ? { lastRight: value.lastRight } : {}),
     ...(Array.isArray(value.known) ? { known: value.known.filter(isPanel) } : {}),
     ...(value.sets === undefined ? {} : { sets: value.sets }),
     positions: readPositions(value.positions),
