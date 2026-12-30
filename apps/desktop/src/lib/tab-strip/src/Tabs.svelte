@@ -731,10 +731,10 @@
             <span class="face" class:hidden={!parts.mark} class:unloaded={tab.unloaded}
               ><TabMark {tab} />{#if icon && lettered.has(tab.id)}<span class="letter" aria-hidden="true"
                   >{initialOf(tab.shown)}</span
-                >{/if}{#if dotted(tab) && (icon || !parts.title)}<UnsavedDot
-                  corner
-                  pressable={isDraft(tab.note)}
-                />{/if}</span
+                >{/if}{#if icon || !parts.title}{#if dotted(tab)}<UnsavedDot
+                    corner
+                    pressable={isDraft(tab.note)}
+                  />{/if}{/if}</span
             >
             {#if tab.reading}
               <svg
@@ -757,8 +757,8 @@
               class:naming={tab.naming}
               use:autoDir={tab.shown}>{tab.shown}</span
             >
-            {#if dotted(tab) && !icon && parts.title}
-              <UnsavedDot pressable={isDraft(tab.note)} />
+            {#if !icon && parts.title}
+              {#if dotted(tab)}<UnsavedDot pressable={isDraft(tab.note)} />{/if}
             {/if}
             <Door open={tab.inPrivate} load={() => privateMark()}>
               {#snippet children(Private)}<Private />{/snippet}

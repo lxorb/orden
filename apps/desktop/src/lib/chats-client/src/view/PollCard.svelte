@@ -176,7 +176,7 @@
     font-variant-numeric: tabular-nums;
     text-align: end;
   }
-  @container (max-width: 240px) {
+  @container (max-width: 320px) {
     .said {
       grid-column: 1 / -1;
     }

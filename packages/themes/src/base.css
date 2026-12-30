@@ -1685,12 +1685,11 @@ textarea.orden-field {
   background: none;
   color: inherit;
   font: inherit;
+  text-overflow: ellipsis;
 }
 .orden-field::placeholder,
 .orden-field :is(input, textarea)::placeholder {
-  overflow: hidden;
   color: var(--muted);
-  text-overflow: ellipsis;
 }
 @media (hover: hover) {
   .orden-field:hover {

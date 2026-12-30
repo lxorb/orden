@@ -51,7 +51,7 @@ describe('how wide the tabs are', () => {
   test('the active tab keeps its name, and only the others go on shrinking', () => {
     const widths = widthsFor(strip('aaaaAaaaaa'), 380)
     expect(widths[4]).toBe(WIDTH.front)
-    expect(Math.max(...widths.toSpliced(4, 1))).toBeLessThan(WIDTH.active)
+    expect(Math.max(...widths.filter((_, at) => at !== 4))).toBeLessThan(WIDTH.active)
     expect(total(widths)).toBe(380)
   })
   test('two dozen tabs drawn as their marks stand beside the active one without scrolling', () => {
