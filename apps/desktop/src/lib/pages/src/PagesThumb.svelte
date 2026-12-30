@@ -43,12 +43,13 @@
     return () => watcher.disconnect()
   })
   $effect(() => {
+    follows(palette, repaints.now)
     if (!near) return
     untrack(() => void draw())
     return () => drawing.abort()
   })
   $effect(() => {
-    follows(store.ink, page, palette, repaints.now)
+    follows(store.ink, page)
     const timer = window.setTimeout(() => void draw(), SETTLE)
     return () => window.clearTimeout(timer)
   })
