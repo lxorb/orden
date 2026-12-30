@@ -27,6 +27,7 @@ export type Opener = Pick<Element, 'contains'> &
 export type Holds = () => readonly (Pick<Element, 'contains'> | null | undefined)[]
 interface Pointed {
   target: EventTarget | null
+  detail?: number
 }
 interface Press {
   preventDefault: () => void
@@ -36,6 +37,7 @@ class Overlays {
   private readonly stack: Open[] = []
   private shutBy: { holds: Holds; from: Opener | null }[] = []
   private clicking: Opener | null = null
+  private scrim: Element | null = null
   private forgetting: ReturnType<typeof setTimeout> | undefined
   private fresh = false
   beforePress: (() => void) | null = null
@@ -82,6 +84,7 @@ class Overlays {
       if (event.key === 'Escape' && !imeTook(event)) this.escape(event)
     })
     page.addEventListener('pointerdown', (event) => this.pressed(event), true)
+    page.addEventListener('mousedown', (event) => this.strays(event) && spend(event), true)
     page.addEventListener('click', (event) => this.clicked(event), true)
     page.addEventListener('blur', () => this.away())
   }
@@ -108,12 +111,16 @@ class Overlays {
     const popup = one.getAttribute?.('aria-haspopup')
     return popup && popup !== 'false' ? one : null
   }
+  private strays(press: Pointed): boolean {
+    return !!this.scrim && press.detail !== 0 && !this.scrim.contains(nodeOf(press))
+  }
   pressed(press: Pointed) {
     this.beforePress?.()
     this.dropLeaving?.()
     this.shutBy = []
     this.clicking = null
     const target = nodeOf(press)
+    this.scrim = elementOf(target)?.closest('.orden-scrim') ?? null
     for (let at = this.stack.length - 1; at >= 0; at--) {
       const one = this.stack[at]
       if (!one?.holds) return
@@ -126,6 +133,12 @@ class Overlays {
     this.dropLeaving?.()
     const shut = this.shutBy
     this.shutBy = []
+    const strays = this.strays(click)
+    this.scrim = null
+    if (strays) {
+      spend(click)
+      return
+    }
     const target = nodeOf(click)
     if (!target) return
     const landed = (held: Pick<Element, 'contains'> | null | undefined) => layerHolds(held, target)
@@ -194,10 +207,8 @@ function spend(press: Press) {
   press.stopImmediatePropagation()
 }
 const CONTROL = 'button, [role="button"], a[href], summary, [aria-haspopup]'
-function controlOf(target: Node): Opener | null {
-  const element = typeof Element !== 'undefined' && target instanceof Element ? target : null
-  return element?.closest(CONTROL) ?? null
-}
+const elementOf = (node: Node | null) => (typeof Element !== 'undefined' && node instanceof Element ? node : null)
+const controlOf = (target: Node): Opener | null => elementOf(target)?.closest(CONTROL) ?? null
 export function nowhere(): boolean {
   if (typeof document === 'undefined') return false
   const on = document.activeElement

@@ -134,6 +134,30 @@ describe('the action', () => {
     hung.destroy?.()
   })
 })
+describe('Tab through what hangs from a key', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.replaceChildren()
+  })
+  test('goes from the end of a layer in a layer to what follows its key there, and from the last one to the page', () => {
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)
+    document.body.innerHTML = `
+      <button id="first"></button><button id="custom"></button><button id="after"></button>
+      <div id="outer"><button id="from"></button><button id="to"></button></div>
+      <div id="inner"><button id="day"></button></div>`
+    const get = (id: string) => document.getElementById(id)!
+    const outer = hang(get('outer'), { from: get('custom') })
+    const inner = hang(get('inner'), { from: get('from') })
+    const tab = (from: string) => {
+      get(from).focus()
+      get(from).dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+      return document.activeElement?.id
+    }
+    expect(['custom', 'from', 'day', 'to'].map(tab)).toEqual(['from', 'day', 'to', 'after'])
+    inner.destroy?.()
+    outer.destroy?.()
+  })
+})
 describe('what a layer holds', () => {
   afterEach(() => document.body.replaceChildren())
   test('a list hung from inside it, a menu hung from that list and a portalled sheet, never a stranger', () => {

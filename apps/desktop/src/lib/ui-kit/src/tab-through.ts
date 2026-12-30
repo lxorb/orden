@@ -8,13 +8,21 @@ export function stopsIn(node: HTMLElement): HTMLElement[] {
     (one) => one.getClientRects().length > 0 && one.getAttribute('aria-hidden') !== 'true',
   )
 }
+const SCOPE = '[data-hung], [aria-modal="true"]'
+const openers = new WeakMap<Element, () => HTMLElement>()
+const scopeOf = (one: Element) => one.closest<HTMLElement>(SCOPE) ?? document.body
 function stopAfter(opener: HTMLElement): HTMLElement | undefined {
-  const page = stopsIn(document.body).filter((one) => !one.closest('[data-hung], [inert]'))
-  return page[page.indexOf(opener) + 1] ?? page[0]
+  const scope = scopeOf(opener)
+  const stops = stopsIn(scope).filter((one) => scopeOf(one) === scope && !one.closest('[inert]'))
+  const follows = (one: Element) =>
+    !opener.contains(one) && !!(opener.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING)
+  const over = openers.get(scope)?.()
+  return stops.find(follows) ?? (over ? stopAfter(over) : stops[0])
 }
 export function tabThrough(node: HTMLElement, from: HTMLElement): () => void {
   const mark = `[${OPENED}]`
   const opener = () => from.closest<HTMLElement>(mark) ?? from.querySelector<HTMLElement>(mark) ?? from
+  openers.set(node, opener)
   const keydown = (event: KeyboardEvent) => {
     if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
     const at = document.activeElement

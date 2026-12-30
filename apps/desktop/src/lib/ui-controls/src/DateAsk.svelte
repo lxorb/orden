@@ -4,6 +4,7 @@
   import { hang, layer, spendClick } from '../../ui-kit/src/api'
   import Calendar from './Calendar.svelte'
   import TimeField from './TimeField.svelte'
+  import { trap } from './trap'
 
   const {
     kind,
@@ -43,6 +44,7 @@
     aria-label={kind === 'date' ? 'Choose a date' : 'Choose a time'}
     tabindex="-1"
     use:hang={{ at }}
+    use:trap
     {onkeydown}
     transition:fade|global={{ duration: LAYER.fade }}
   >
