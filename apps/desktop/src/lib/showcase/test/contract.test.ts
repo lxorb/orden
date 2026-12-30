@@ -55,7 +55,8 @@ const NAMES = [
   'Orden-0.21.1-linux-arm64.deb',
   'Orden-0.21.1-linux-x64.AppImage',
   'Orden-0.21.1-linux-x64.rpm',
-  'Orden-0.21.1-macos-universal.dmg',
+  'Orden-0.21.1-macos-arm64.dmg',
+  'Orden-0.21.1-macos-x64.dmg',
   'Orden-0.21.1-notes-android-arm64.apk',
   'Orden-0.21.1-todo-android-arm64.apk',
   'Orden-0.21.1-track-android-arm64.apk',
@@ -222,7 +223,9 @@ describe('the download button', () => {
     expect(downloadFor({ userAgent: ANDROID }).href).toBe('#android')
   })
   test('finds the file of each platform in the latest release by its ending, and takes nothing but files of the release', () => {
-    expect(assetFor('macos', ASSETS)).toBe(asset('macos-universal.dmg'))
+    expect(assetFor('macos', ASSETS)).toBe(asset('macos-arm64.dmg'))
+    expect(assetFor('macos-arm64', ASSETS)).toBe(asset('macos-arm64.dmg'))
+    expect(assetFor('macos-x64', ASSETS)).toBe(asset('macos-x64.dmg'))
     expect(assetFor('windows-x64', ASSETS)).toBe(asset('windows-x64-setup.exe'))
     expect(assetFor('windows-arm64', ASSETS)).toBe(asset('windows-arm64-setup.exe'))
     expect(assetFor('linux-x64', ASSETS)).toBe(asset('linux-x64.AppImage'))
@@ -231,36 +234,11 @@ describe('the download button', () => {
     expect(assetFor(null, ASSETS)).toBe(LATEST_RELEASE)
     expect(assetFor('macos', [])).toBe(LATEST_RELEASE)
     const elsewhere = releaseAssets({
-      assets: [{ name: 'Orden-9.9.9-macos-universal.dmg', browser_download_url: 'https://example.com/x.dmg' }],
+      assets: [{ name: 'Orden-9.9.9-macos-arm64.dmg', browser_download_url: 'https://example.com/x.dmg' }],
     })
     expect(assetFor('macos', elsewhere)).toBe(LATEST_RELEASE)
-    const split = releaseAssets({
-      assets: [
-        'Orden-0.22.4-chat-android-arm64.apk',
-        'Orden-0.22.4-notes-android-arm64.apk',
-        'Orden-0.22.4-todo-android-arm64.apk',
-        'Orden-0.22.4-track-android-arm64.apk',
-        'Orden-0.22.4-linux-arm64.AppImage',
-        'Orden-0.22.4-linux-arm64.deb',
-        'Orden-0.22.4-linux-x64.AppImage',
-        'Orden-0.22.4-linux-x64.rpm',
-        'Orden-0.22.4-macos-arm64.dmg',
-        'Orden-0.22.4-macos-x64.dmg',
-        'Orden-0.22.4-windows-arm64-setup.exe',
-        'Orden-0.22.4-windows-x64-setup.exe',
-        'Orden-0.22.4-windows-x64.msi',
-      ].map((name) => ({
-        name,
-        browser_download_url: `https://github.com/lxorb/orden/releases/download/v0.22.4/${name}`,
-      })),
-    })
-    const split4 = (name: string) => `https://github.com/lxorb/orden/releases/download/v0.22.4/Orden-0.22.4-${name}`
-    expect(assetFor('macos-arm64', split)).toBe(split4('macos-arm64.dmg'))
-    expect(assetFor('macos-x64', split)).toBe(split4('macos-x64.dmg'))
-    expect(assetFor('macos', split)).toBe(split4('macos-x64.dmg'))
-    expect(assetFor('macos-arm64', ASSETS)).toBe(asset('macos-universal.dmg'))
     for (const platform of Object.keys(DOWNLOAD_ENDINGS))
-      if (isDownloadPlatform(platform)) expect(assetFor(platform, split), platform).not.toBe(LATEST_RELEASE)
+      if (isDownloadPlatform(platform)) expect(assetFor(platform, ASSETS), platform).not.toBe(LATEST_RELEASE)
     expect(releaseTag({ tag_name: 'v0.21.1' })).toBe('v0.21.1')
     expect(releaseTag(null)).toBe(null)
     expect(releaseAssets({ assets: [{ name: 1 }, null, 'x'] })).toEqual([])
@@ -279,13 +257,12 @@ describe('the download button', () => {
       const platform = `android-${app}`
       expect(isDownloadPlatform(platform), platform).toBe(true)
       if (isDownloadPlatform(platform)) {
-        expect(DOWNLOAD_ENDINGS[platform]).toEqual([`-${app}-android-arm64.apk`])
+        expect(DOWNLOAD_ENDINGS[platform]).toBe(`-${app}-android-arm64.apk`)
         expect(assetFor(platform, ASSETS)).toBe(asset(`${app}-android-arm64.apk`))
       }
     }
     expect(DOWNLOAD_ENDINGS.android).toEqual(DOWNLOAD_ENDINGS['android-notes'])
-    for (const endings of Object.values(DOWNLOAD_ENDINGS))
-      for (const one of endings) expect(one).not.toMatch(/\d+\.\d+/)
+    for (const ending of Object.values(DOWNLOAD_ENDINGS)) expect(ending).not.toMatch(/\d+\.\d+/)
     const old = releaseAssets({
       assets: [
         {
@@ -498,9 +475,8 @@ describe('the download short links on orden.so', () => {
   }
   test('sends each platform to its own file of the latest release', async () => {
     const { click } = world()
-    for (const [platform, endings] of Object.entries(DOWNLOAD_ENDINGS)) {
+    for (const [platform, ending] of Object.entries(DOWNLOAD_ENDINGS)) {
       const answer = await click(`/download/${platform}`)
-      const ending = endings.find((one) => NAMES.some((name) => name.endsWith(one))) ?? ''
       expect(answer.status, platform).toBe(302)
       expect(answer.headers.get('location'), platform).toBe(asset(ending.slice(1)))
       expect(answer.headers.get('cache-control')).toBe('no-store')
@@ -543,7 +519,7 @@ describe('the download short links on orden.so', () => {
     for (const capture of ['fails', 'throws'] as const) {
       const answer = await world(capture).click('/download/macos')
       expect(answer.status, capture).toBe(302)
-      expect(answer.headers.get('location'), capture).toBe(asset('macos-universal.dmg'))
+      expect(answer.headers.get('location'), capture).toBe(asset('macos-arm64.dmg'))
     }
     const { sent, click } = world('ok', 'fails')
     const answer = await click('/download/macos')

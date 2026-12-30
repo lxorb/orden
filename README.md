@@ -4,8 +4,11 @@
   <a href="https://github.com/lxorb/orden/releases/latest">
     <img alt="Download for Windows" src="https://img.shields.io/badge/Windows-x64%20%C2%B7%20arm64-0078D6?style=for-the-badge&logo=windows11&logoColor=white">
   </a>
-  <a href="https://github.com/lxorb/orden/releases/latest">
-    <img alt="Download for macOS" src="https://img.shields.io/badge/macOS-universal-1A1A1A?style=for-the-badge&logo=apple&logoColor=white">
+  <a href="https://orden.so/download/macos-arm64">
+    <img alt="Download for Macs with an Apple chip" src="https://img.shields.io/badge/macOS-Apple%20chip-1A1A1A?style=for-the-badge&logo=apple&logoColor=white">
+  </a>
+  <a href="https://orden.so/download/macos-x64">
+    <img alt="Download for Intel Macs" src="https://img.shields.io/badge/macOS-Intel-1A1A1A?style=for-the-badge&logo=apple&logoColor=white">
   </a>
   <a href="https://github.com/lxorb/orden/releases/latest">
     <img alt="Download for Linux" src="https://img.shields.io/badge/Linux-x64%20%C2%B7%20arm64-FCC624?style=for-the-badge&logo=linux&logoColor=black">

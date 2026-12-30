@@ -82,6 +82,34 @@ describe('the home page', () => {
     expect(apps).toHaveLength(2)
     for (const link of apps) expect(link.getAttribute('href')).toBe(`${location.origin}/`)
   })
+  test('gives a Mac the build for its chip, and offers the Intel one beside it only while the browser does not say which', async () => {
+    vi.stubGlobal('matchMedia', media([]))
+    vi.spyOn(Object.getPrototypeOf(navigator) as Navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+    )
+    for (const [told, file, offered] of [
+      [undefined, 'macos', true],
+      ['', 'macos', true],
+      ['arm', 'macos-arm64', false],
+      ['x86', 'macos-x64', false],
+    ] as const) {
+      document.body.innerHTML = BODY
+      const hints =
+        told === undefined ? undefined : { getHighEntropyValues: () => Promise.resolve({ architecture: told }) }
+      vi.stubGlobal('navigator', Object.create(navigator, { userAgentData: { value: hints } }))
+      showHome(window)
+      await elapse(0)
+      const [hero] = document.querySelectorAll<HTMLAnchorElement>('a[data-download]')
+      expect(hero?.href, told).toBe(`${location.origin}/download/${file}?from=hero`)
+      const intel = [...document.querySelectorAll<HTMLAnchorElement>('a[data-intel]')]
+      expect(
+        intel.map((link) => (link.hidden ? null : link.href)),
+        told,
+      ).toEqual(
+        ['hero', 'footer'].map((from) => (offered ? `${location.origin}/download/macos-x64?from=${from}` : null)),
+      )
+    }
+  })
   test('sends an Android phone to the list of the four apps, each through its own counted short link', () => {
     vi.stubGlobal('matchMedia', media(['(pointer: coarse)']))
     vi.spyOn(Object.getPrototypeOf(navigator) as Navigator, 'userAgent', 'get').mockReturnValue(

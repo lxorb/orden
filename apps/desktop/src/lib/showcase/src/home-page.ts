@@ -2,6 +2,7 @@ import { demoLoopSrc, isDemoLoopScene, isDemoReady, type DemoLoopScene, type Dem
 import {
   ageInWords,
   appHomeAt,
+  chipUnknown,
   DOWNLOAD_PATH,
   downloadFor,
   LATEST_RELEASE_API,
@@ -53,10 +54,11 @@ function followTheme(view: Window) {
 function offerDownload(view: Window, origins: Origins) {
   const { navigator } = view
   let visitor: Visitor = visitorOf(view)
+  const from = (link: Element) => `?from=${link.closest('.coda') ? 'footer' : 'hero'}`
   const paint = () => {
     const { label, href } = downloadFor(visitor, origins.site, `${origins.app}/`)
     for (const link of view.document.querySelectorAll<HTMLAnchorElement>('a[data-download]')) {
-      link.href = href.startsWith(origins.site) ? `${href}?from=${link.closest('.coda') ? 'footer' : 'hero'}` : href
+      link.href = href.startsWith(origins.site) ? href + from(link) : href
       const text = link.querySelector('[data-label]')
       if (text) text.textContent = label
     }
@@ -65,15 +67,16 @@ function offerDownload(view: Window, origins: Origins) {
   for (const link of view.document.querySelectorAll<HTMLAnchorElement>('a[data-app]')) link.href = `${origins.app}/`
   for (const link of view.document.querySelectorAll<HTMLAnchorElement>('a[data-apk]'))
     link.href = `${origins.site}${DOWNLOAD_PATH}/android-${link.dataset.apk ?? ''}?from=apps`
-  const asked = (navigator as Agent).userAgentData?.getHighEntropyValues?.(['architecture'])
-  asked?.then(
-    ({ architecture }) => {
-      if (!architecture) return
-      visitor = { ...visitor, architecture }
-      paint()
-    },
-    () => undefined,
-  )
+  const chipTold = async () => {
+    const said = await (navigator as Agent).userAgentData?.getHighEntropyValues?.(['architecture']).catch(() => null)
+    visitor = { ...visitor, architecture: said?.architecture ?? '' }
+    paint()
+    for (const link of view.document.querySelectorAll<HTMLAnchorElement>('a[data-intel]')) {
+      link.href = `${origins.site}${DOWNLOAD_PATH}/macos-x64${from(link)}`
+      link.hidden = !chipUnknown(visitor)
+    }
+  }
+  void chipTold()
   whenIdle(view, () => {
     view
       .fetch(LATEST_RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } })

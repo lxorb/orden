@@ -82,9 +82,16 @@ html:root[data-theme='light'] {
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: center;
   gap: var(--space-3);
   margin-top: clamp(28px, 5.5svh, 52px);
+}
+.get {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
 }
 a.orden-button.is-brand.is-big {
   background: var(--brand);
@@ -402,6 +409,9 @@ a.orden-button.is-brand.is-big {
   .coda-actions {
     flex-direction: column;
     align-items: center;
+  }
+  .coda .get {
+    width: 100%;
   }
   .coda .orden-button.is-big {
     width: min(340px, 100%);
