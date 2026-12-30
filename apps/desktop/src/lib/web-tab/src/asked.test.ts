@@ -146,7 +146,15 @@ describe('a page’s context menu', () => {
   })
 })
 describe('a page’s alert, confirm and prompt', () => {
-  const base = { tab: 't', id: 3, message: 'Sure?', default: null, origin: 'https://example.com', reload: false }
+  const base = {
+    tab: 't',
+    id: 3,
+    message: 'Sure?',
+    default: null,
+    origin: 'https://example.com',
+    reload: false,
+    popup: false,
+  }
   test('waits in its tab and is answered once', async () => {
     const confirm = { ...base, kind: 'confirm' }
     asked.heardDialog(confirm)

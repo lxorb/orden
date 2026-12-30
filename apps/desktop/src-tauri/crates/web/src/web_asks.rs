@@ -59,6 +59,7 @@ pub struct Dialog {
     pub default: Option<String>,
     pub origin: Option<String>,
     pub reload: bool,
+    pub popup: bool,
 }
 #[derive(Serialize)]
 pub struct Permission {

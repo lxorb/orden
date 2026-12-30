@@ -3,8 +3,9 @@ import base64
 import http.server
 import json
 import sys
+import threading
 from typing import Any
-from native_app import Driven, press, quit_as_a_person, run
+from native_app import Driven, Hand, box, middle, press, quit_as_a_person, run, to_screen
 
 USER, PASSWORD = "ada", "lovelace"
 RIGHT = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
@@ -23,6 +24,21 @@ def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, st
     if asked.path.startswith("/picture"):
         return 200, {"cache-control": "no-store", "content-type": "image/svg+xml"}, DOT
     return 200, {"cache-control": "no-store"}, b"<!doctype html><title>signed in</title><p>signed in"
+OPENED, BEHIND = threading.Event(), threading.Event()
+def opens(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
+    if asked.path == "/opens":
+        return 200, {}, b"<!doctype html><title>opens</title><script>onclick = () => open('/window', 'one', 'width=480,height=400'); onmessage = (said) => (document.title = said.data)</script>"
+    if asked.path == "/favicon.ico":
+        return 404, {}, b""
+    if asked.path == "/window":
+        OPENED.set()
+        return 200, {}, b"<title>window</title><script>fetch('/behind').then(() => (location.href = '/asks'))</script>"
+    if asked.path == "/behind":
+        BEHIND.wait(60)
+        return 200, {}, b""
+    if asked.headers.get("authorization") != RIGHT:
+        return 401, {"cache-control": "no-store", "www-authenticate": 'Basic realm="drive"'}, b"<title>refused</title><script>opener.postMessage('its window is refused', '*')</script>"
+    return 200, {}, b"<title>signed in</title><script>opener.postMessage('its window signed in', '*')</script>"
 COOKIES = 60
 def session(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, Any], bytes]:
     if asked.path == "/sign":
@@ -70,6 +86,18 @@ def walk(app: Driven, _: object) -> None:
     tab = app.opened(app.site(answer).url + "open")
     answered(app, "three pictures and a frame", PASSWORD, "Sign in")
     titled(app, "three pictures and a frame signed in with one answer", tab, "4 held")
+    tab = app.opened(app.site(opens).url + "opens")
+    titled(app, "a page that opens a window", tab, "opens")
+    app.front()
+    Hand().click(*to_screen(app)(*middle(box(app, tab))))
+    if not OPENED.wait(20):
+        app.wrong.append("a click on the page opened no window")
+    titled(app, "a tab before the one that opened it", app.opened(app.site(b"<title>before</title>").url), "before")
+    BEHIND.set()
+    answered(app, "a window of the page's own", PASSWORD, "Sign in")
+    if app.eval("return orden.workspace.activeTabId") != tab:
+        app.wrong.append("a window of the page's own: the tab that opened it did not come to the front to ask")
+    titled(app, "a window of the page's own", tab, "its window signed in")
     app.opened(app.site(answer).url + "open")
     asked(app, "a page closed while it asks")
     for one in app.eval("return orden.workspace.tabs.filter((one) => one.kind === 'web').map((one) => one.id)"):
