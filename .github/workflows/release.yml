@@ -165,6 +165,7 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             home="$(cygpath -w "$RUNNER_TEMP")\\orden-app"
             "/c/Program Files/7-Zip/7z.exe" x -y -o"$home" "$(cygpath -w "$(ls "$bundle"/nsis/*-setup.exe | head -1)")" >/dev/null
+            python scripts/built-for.py ${{ matrix.label }} "$home"
             python "${drive[@]}" "$home\\orden.exe"
             exit 0
           fi
@@ -173,6 +174,7 @@ jobs:
           screen=(xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session --)
           sudo apt-get update -q
           sudo apt-get install -y "$(realpath "$(ls "$bundle"/deb/*.deb | head -1)")"
+          python3 scripts/built-for.py ${{ matrix.label }} /usr/share/Orden
           "${screen[@]}" python3 "${drive[@]}" /usr/share/Orden/orden
           image=$(realpath "$(ls "$bundle"/appimage/*.AppImage | head -1)")
           chmod +x "$image"
@@ -273,6 +275,13 @@ jobs:
           app=$(ls -d apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -1)
           ls "$app/Contents/Frameworks"
           du -sh "$app" apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+
+      - name: Every program in the image is built for the chip in its name
+        shell: bash
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          python3 scripts/built-for.py ${{ matrix.label }} "$RUNNER_TEMP/image"
+          hdiutil detach "$RUNNER_TEMP/image"
 
       - name: Orden starts
         shell: bash
