@@ -18,6 +18,7 @@ import {
   cleanPersonName,
   NAME_LIMIT,
   failed,
+  floor,
   programMayReach,
   push,
   sendLetters,
@@ -134,6 +135,9 @@ const appOrigins = cors({
 })
 app.use('/v1/*', appOrigins)
 app.use('/v2/*', appOrigins)
+app.use('/v1/*', floor)
+app.use('/v2/*', floor)
+app.use('/rooms/*', floor)
 app.use('/v1/*', told)
 app.use('/v2/*', told)
 app.route('/v1/auth', auth)

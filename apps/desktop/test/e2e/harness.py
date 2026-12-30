@@ -38,6 +38,7 @@ DIST = APP / os.environ.get("ORDEN_DIST", "dist")
 OWN_BUILD = "ORDEN_DIST" not in os.environ
 WORKER_DIST = APP / os.environ.get("ORDEN_WORKER_DIST", "dist-worker")
 SERVICE = ROOT / "services" / "sync"
+UNRELEASED = json.loads((APP / "src-tauri" / "tauri.conf.json").read_text("utf-8"))["version"]
 MACHINE = ROOT / "services" / "machine"
 MACHINE_BUNDLE = MACHINE / "dist" / "machine.bin"
 SHOTS = HERE / "shots"
@@ -1121,6 +1122,7 @@ def request(
 ) -> Any:
     data = None if body is None else json.dumps(body).encode()
     call = urllib.request.Request(f"{worker_origin()}{path}", data=data, method=method)
+    call.add_header("x-orden-app", UNRELEASED)
     if token:
         call.add_header("authorization", f"Bearer {token}")
     if data is not None:

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import app from '../src'
+import app from './app'
 import { type Device, engineSpace, kit } from './engine-kit'
 import { signIn } from './harness'
 

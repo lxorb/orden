@@ -47,6 +47,19 @@ const ONLY_IN: Law[] = [
     ],
   },
   {
+    law: 'nor is fetch handed on under another name; these hand it to others, or call something of their own so',
+    pattern: /\b(?:globalThis|window|self)\??\.fetch\b|[=(,]\s*fetch(?=\s*(?:[,;)]|\n))/,
+    only: [
+      'lib/away/src/away.svelte.ts',
+      'lib/documents/src/in-turn.ts',
+      'lib/import/src/migrating.svelte.ts',
+      'lib/showcase/src/download.ts',
+      'lib/ui-kit/src/doors.svelte.ts',
+      'packages/contracts/src/loading.ts',
+      'packages/editor/src/lazy-part.ts',
+    ],
+  },
+  {
     law: 'a store hears another window write its key through heardElsewhere',
     pattern: /addEventListener\(\s*'storage'/,
     only: ['lib/platform/src/stored.ts'],

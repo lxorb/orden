@@ -1,27 +1,11 @@
-import { type Env, now, record } from '../../../sync-server/src/api'
+import { atLeastVersion, type Env, now, record } from '../../../sync-server/src/api'
 
 const FIRST_V2_APP = '0.12.0'
 export const NEEDS_MIN = 'min: the oldest app allowed on v2'
-const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$/
-function versionOf(text: string | null | undefined): number[] | null {
-  const parts = VERSION.exec((text ?? '').trim())
-  if (!parts) return null
-  return [Number(parts[1]), Number(parts[2]), Number(parts[3]), parts[4] === undefined ? Infinity : Number(parts[4])]
-}
-export function atLeastVersion(app: string | null | undefined, min: string): boolean {
-  const have = versionOf(app)
-  const need = versionOf(min)
-  if (!have || !need) return false
-  for (let at = 0; at < need.length; at++) {
-    const [one, two] = [have[at] ?? 0, need[at] ?? 0]
-    if (one !== two) return one > two
-  }
-  return true
-}
 export function minimum(given: string | undefined | null): { min: string } | { error: string } {
   const asked = given?.trim() ?? ''
   const min = asked === '' ? FIRST_V2_APP : asked
-  if (!versionOf(min)) return { error: 'min is a version like 0.14.0 or 0.13.1-57' }
+  if (!atLeastVersion(min, '0.0.0')) return { error: 'min is a version like 0.14.0 or 0.13.1-57' }
   if (!atLeastVersion(min, FIRST_V2_APP)) return { error: `min is at least ${FIRST_V2_APP}` }
   return { min }
 }
@@ -110,7 +94,7 @@ export async function standing(env: Env, account: Account, judging: Judging): Pr
         id: one.id,
         name: one.name,
         app: view.app,
-        why: versionOf(one.app) ? 'older' : 'unreadable',
+        why: atLeastVersion(one.app, '0.0.0') ? 'older' : 'unreadable',
       })
     }
     return view

@@ -1,7 +1,7 @@
 import { blank } from '@orden/pass/envelope'
 import type { Attachment, Envelope, Item, Note } from '@orden/pass/types'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import app from '../src'
+import app from './app'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
 import { signIn, type TestEnv, testEnv } from './harness'
 

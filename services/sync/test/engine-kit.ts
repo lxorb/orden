@@ -1,5 +1,5 @@
 import { beforeEach, expect } from 'vitest'
-import app from '../src'
+import app from './app'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 import { type Live, live } from './sync2'
 

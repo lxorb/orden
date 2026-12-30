@@ -155,6 +155,7 @@ export {
   TRY_IN_AN_HOUR,
   WRONG_CODE,
 } from './refused'
+export { atLeastVersion, floor } from './floor'
 export { SAID, said, sessionIn, tokenIn } from './said'
 export { settings, shownWords } from './settings'
 export { DEVICE, deviceAtDoor, offeredOf, openDoor, shutDoor } from './shut-door'

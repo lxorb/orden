@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import app from '../src'
+import app from './app'
 import { type Core, type Device, engineSpace, kit } from './engine-kit'
 import { call, rpc } from './harness'
 

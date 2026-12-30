@@ -1,6 +1,7 @@
 import type { SyncSignIn } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import {
+  BASE,
   deviceSaid,
   fetchInTime,
   imageUrl,
@@ -12,7 +13,7 @@ import {
 } from '../../platform/src/api'
 import { Left } from '../../ui-kit/src/api'
 
-export const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
+export { BASE }
 const FACE_HASH = /^[a-f0-9]{64}$/
 export function faceUrl(hash: string | null | undefined): string | null {
   return hash && FACE_HASH.test(hash) ? imageUrl(`${BASE}/i/${hash}.webp`) : null

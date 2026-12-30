@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { syncUpdate } from '@orden/rooms'
 import * as Y from 'yjs'
-import app from '../src'
+import app from './app'
 import { roomNews } from '@orden/sync-core'
 import { type Device, engineSpace, kit } from './engine-kit'
 import { join } from './room'

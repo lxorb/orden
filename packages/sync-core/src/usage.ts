@@ -16,7 +16,7 @@ export const MOST_USAGE_EVENTS = 64
 const MOST_USAGE_KEYS = 400
 const MOST_USAGE_COUNT = 1_000_000
 export const USAGE_DAYS_KEPT = 30
-export const UNRELEASED_VERSION = '0.0.1'
+export const UNRELEASED_VERSION = '99.0.0'
 const NAME = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/
 const SETTING = /^[a-z][a-zA-Z0-9]*(?:[.-][a-zA-Z0-9]+)*$/
 const MOST_NAME = 64
@@ -253,7 +253,7 @@ export function usageBatchOf(value: unknown): UsageBatch | string {
 }
 export function releasedVersion(version: string): boolean {
   const parts = /^(\d+)\.(\d+)\.(\d+)(?:-\d+)?$/.exec(version)
-  return !!parts && parts.slice(1).join('.') !== UNRELEASED_VERSION && parts.slice(1).every((one) => Number(one) < 99)
+  return !!parts && parts.slice(1).every((one) => Number(one) < 99)
 }
 export function counted(event: UsageEvent): boolean {
   return event.system.form === 'web' || releasedVersion(event.app.version)

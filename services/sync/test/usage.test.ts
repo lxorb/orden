@@ -113,14 +113,14 @@ describe('the usage door', () => {
     const web = { os: 'other', arch: 'other', form: 'web', engine: 'chromium' }
     const answer = await send({
       events: [
-        ...['0.0.1', '99.0.0', '0.99.0', '0.16.0-dev', '0.22.3-2240', '0.22.5-2482'].map((version) =>
+        ...['99.0.0', '0.99.0', '0.16.0-dev', '0.22.3-2240', '0.22.5-2482'].map((version) =>
           daily({ app: { version, channel: 'stable' } }),
         ),
-        ...['0.0.1', '0.22.3', '99.0.0-12', '0.16.0-dev', '0.22.6-rc.1', '0.0.1-7'].map((version) =>
+        ...['0.22.3', '99.0.0-12', '0.16.0-dev', '0.22.6-rc.1'].map((version) =>
           daily({ app: { version, channel: 'unstable' } }),
         ),
-        daily({ app: { version: '0.0.1', channel: 'stable' }, system: web }),
-        daily({ app: { version: '0.0.1', channel: 'unstable' }, system: web }),
+        daily({ app: { version: '99.0.0', channel: 'stable' }, system: web }),
+        daily({ app: { version: '99.0.0', channel: 'unstable' }, system: web }),
         daily({ app: { version: '0.22.5', channel: 'unstable' }, system: web }),
         daily({ app: { version: '0.22.2', channel: 'stable' } }),
         daily({ app: { version: '0.22.5', channel: 'stable' }, system: web }),

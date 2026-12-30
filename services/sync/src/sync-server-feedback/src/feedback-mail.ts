@@ -1,4 +1,5 @@
 import {
+  atLeastVersion,
   type Env,
   fixedMessage,
   type Letter,
@@ -7,7 +8,6 @@ import {
   sendLetter,
   withLetter,
 } from '../../sync-server/src/api'
-import { atLeastVersion } from '../../sync-server-engine/src/api'
 import { issueOf, read } from './feedback-issues'
 
 const FIRST_TO_PROMISE = '0.23.5'
