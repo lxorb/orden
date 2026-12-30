@@ -1,4 +1,4 @@
-import { caretInSight, type SeenAt } from '@orden/editor'
+import { caretInSight, type OnSight } from '@orden/editor'
 import { untrack } from 'svelte'
 import { type Camera, graphPoint, intoSight, panned, screenPoint } from '../../camera/src/api'
 import { rooms } from '../../collab/src/api'
@@ -47,11 +47,12 @@ export function undoKeys(store: CanvasStore, event: KeyboardEvent): boolean {
 export class Stage {
   palette = $state.raw<Palette>({})
   private readonly on: Surface
-  readonly show = (at: SeenAt): boolean => {
+  private moved = $state.raw<(() => void) | null>(null)
+  readonly show: OnSight = (at, again) => {
     const { store, host, size, strayed } = this.on
     const within = host()?.getBoundingClientRect()
     const node = store.canvas.nodes.find((one) => one.id === store.editing)
-    if (!within || !node) return false
+    if (!within || !node) return
     const { camera } = store
     const { width, height } = size()
     const { x, y } = strayed?.() ?? { x: 0, y: 0 }
@@ -64,13 +65,18 @@ export class Stage {
     const next = panned(camera, -across, -down(BAR_ROOM))
     const under = barOver(next, { width, height }, store.asWritten(node)).below ? UNDER_WORDS : BAR_ROOM
     if (across || down(under)) store.pan(-across, -down(under))
-    return Math.hypot(store.camera.x - camera.x, store.camera.y - camera.y) * camera.scale > 1
+    const far = Math.hypot(store.camera.x - camera.x, store.camera.y - camera.y) * camera.scale
+    if (far > 1) this.moved = again
   }
   constructor(pointing: Pointing, measure: (element: HTMLElement) => void) {
     const { on } = pointing
     this.on = on
     const { store } = on
     const { tab } = store
+    $effect(() => {
+      const again = this.moved
+      if (again) untrack(again)
+    })
     $effect(() => {
       const element = on.host()
       if (!element) return
