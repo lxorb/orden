@@ -1,5 +1,5 @@
 {
   "name": "sync-server",
   "layer": "foundation",
-  "dependsOn": ["chats", "markdown", "online", "sync-core"]
+  "dependsOn": ["chats", "contracts", "markdown", "online", "sync-core"]
 }

@@ -1,3 +1,4 @@
+import { doubledKey } from '@orden/contracts'
 import { imeTook, type Platform } from '../../ui-kit/src/api'
 
 export type Modifier = 'Shift' | 'Control' | 'Alt' | 'Meta'
@@ -15,10 +16,8 @@ export function writeTap(key: Modifier, platform: Platform): string {
   return `${name} ${name}`
 }
 export function tapOf(text: string, platform: Platform): Modifier | null {
-  const [one, other, ...rest] = text.trim().toLowerCase().split(/\s+/)
-  if (one === undefined || one !== other || rest.length) return null
-  if (one === 'mod') return primary(platform)
-  return MODIFIERS.find((key) => WRITTEN[key].toLowerCase() === one) ?? null
+  const name = doubledKey(text)
+  return name === 'mod' ? primary(platform) : (MODIFIERS.find((key) => WRITTEN[key].toLowerCase() === name) ?? null)
 }
 export const WITHIN = 350
 export interface Stroke {

@@ -1,4 +1,4 @@
-import type { PressedKey } from '@orden/contracts'
+import { keyParts, type PressedKey } from '@orden/contracts'
 import { imeTook } from '@orden/editor/ime'
 import { hear, together } from './hear'
 
@@ -18,24 +18,12 @@ interface Held {
 export interface Combination extends Held {
   key: string
 }
-const MODIFIERS: readonly (readonly [RegExp, keyof Held])[] = [
-  [/^(cmd|meta|m)$/, 'meta'],
-  [/^(ctrl|control|c)$/, 'ctrl'],
-  [/^(alt|option|a)$/, 'alt'],
-  [/^(shift|s)$/, 'shift'],
-]
 const primary = (platform: Platform) => (platform === 'mac' ? 'meta' : 'ctrl')
 export function parseCombination(text: string, platform: Platform): Combination | null {
-  if (!text) return null
-  const parts = text.split(/-(?!$)/)
-  const combination = { ctrl: false, meta: false, alt: false, shift: false, key: normalizeKey(parts.at(-1) ?? '') }
-  if (!combination.key) return null
-  for (const modifier of parts.slice(0, -1)) {
-    const name = modifier.toLowerCase()
-    const held = name === 'mod' ? primary(platform) : MODIFIERS.find(([named]) => named.test(name))?.[1]
-    if (!held) return null
-    combination[held] = true
-  }
+  const parts = keyParts(text)
+  if (!parts) return null
+  const combination = { ctrl: false, meta: false, alt: false, shift: false, key: normalizeKey(parts.key) }
+  for (const name of parts.held) combination[name === 'mod' ? primary(platform) : name] = true
   return combination
 }
 function normalizeKey(key: string): string {

@@ -6,6 +6,7 @@ import { keyState } from './ai-key'
 import type { App, Env } from './types'
 import { KEEP_DAYS } from './versions'
 import { isHours } from '@orden/chats/notify'
+import { COMMAND_ID, keysIn } from '@orden/contracts'
 import { lookWrong } from '@orden/sync-core'
 import { askHub } from './hub/reach'
 
@@ -31,16 +32,16 @@ function listOf(things: string, thing: string, most: number, held: string, twice
     return null
   }
 }
-const COMMAND = /^(?=.{1,64}$)[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/
+const keyMap: Check = (value, name) => (isObject(value) ? null : `${name} must be an object`)
 const KEY_SETS = ['default', 'notion', 'obsidian', 'vscode']
 const KNOWN: Record<string, Check> = {
   mobileSeen: switched,
   vim: switched,
   attachments: oneOf('space', 'note', 'named'),
   preset: oneOf('vim', 'custom', ...KEY_SETS, ...KEY_SETS.map((one) => `custom-${one}`)),
-  shortcuts: shortcutMap,
-  ownShortcuts: shortcutMap,
-  toolbar: orNull(listOf('command ids or null', 'command id', 24, 'commands', 'on the toolbar', COMMAND)),
+  shortcuts: keyMap,
+  ownShortcuts: keyMap,
+  toolbar: orNull(listOf('command ids or null', 'command id', 24, 'commands', 'on the toolbar', COMMAND_ID)),
   hiddenKinds: orNull(listOf('kinds or null', 'kind', 32, 'kinds', 'in hiddenKinds', /^[a-z][a-z-]{0,23}$/)),
   archivedSpaces: listOf('space ids', 'space id', 100, 'spaces', 'in archivedSpaces', /^[A-Za-z0-9_-]{1,64}$/),
   recoveryEvery: oneOf(0, 1, 5, 15),
@@ -93,28 +94,13 @@ const RETIRED: ReadonlySet<string> = new Set([
   'hardBreaks',
   'opencode',
 ])
-const MOST_SHORTCUTS = 200
-const LONGEST_KEY = 40
-const MOST_BYTES = 8 * 1024
-const MODIFIERS = new Set(['mod', 'cmd', 'meta', 'm', 'ctrl', 'control', 'c', 'alt', 'a', 'option', 'shift', 's'])
-function isCombination(value: string): boolean {
-  if (value.length > LONGEST_KEY || /\s|\p{Cc}/u.test(value)) return false
-  const parts = value.split(/-(?!$)/)
-  const key = parts.pop()
-  return !!key && key.length <= 16 && parts.every((modifier) => MODIFIERS.has(modifier.toLowerCase()))
-}
-function shortcutMap(value: unknown, name: string): string | null {
-  if (!isObject(value)) return `${name} must be an object`
-  const entries = Object.entries(value)
-  if (entries.length > MOST_SHORTCUTS) return `${name} holds at most ${MOST_SHORTCUTS} keys`
-  for (const [id, key] of entries) {
-    if (!COMMAND.test(id)) return `${id} is not a shortcut id`
-    if (key !== null && (typeof key !== 'string' || !isCombination(key))) return `${id} is not set to a key combination`
-  }
-  return null
-}
+const MOST_BYTES = 32 * 1024
 const current = (held: Record<string, unknown>) =>
-  Object.fromEntries(Object.entries(held).filter(([name]) => !RETIRED.has(name)))
+  Object.fromEntries(
+    Object.entries(held)
+      .filter(([name]) => !RETIRED.has(name))
+      .map(([name, value]) => [name, KNOWN[name] === keyMap && isObject(value) ? keysIn(value) : value]),
+  )
 async function settingsOf(env: Env, userId: string): Promise<Record<string, unknown>> {
   const row = await env.DB.prepare('select settings from users where id = ?').bind(userId).first<{ settings: string }>()
   return current(objectIn(row?.settings) ?? {})
