@@ -40,6 +40,7 @@ fn take(one: &mut Watched, now: Instant, data: String, ack: Option<Value>) -> Tu
     if one.window.is_none() {
         return Turn::default();
     }
+    one.unacked.retain(|owed| Some(owed) == ack.as_ref());
     one.unacked.extend(ack);
     one.waiting = Some(data);
     if one.flushing {
@@ -204,25 +205,25 @@ mod tests {
             take(&mut one, at(0), "a".into(), Some(json!(1))),
             turn(Some("a"), &[], ms(200))
         );
-        assert_eq!(take(&mut one, at(20), "b".into(), Some(json!(2))), Turn::default());
+        assert_eq!(take(&mut one, at(20), "b".into(), Some(json!(1))), Turn::default());
         assert_eq!(tick(&mut one, at(200)), turn(Some("b"), &[1], ms(200)));
-        assert_eq!(take(&mut one, at(216), "c".into(), Some(json!(3))), Turn::default());
-        assert_eq!(tick(&mut one, at(400)), turn(Some("c"), &[2], ms(200)));
-        assert_eq!(tick(&mut one, at(600)), turn(None, &[3], None));
+        assert_eq!(take(&mut one, at(216), "c".into(), Some(json!(1))), Turn::default());
+        assert_eq!(tick(&mut one, at(400)), turn(Some("c"), &[1], ms(200)));
+        assert_eq!(tick(&mut one, at(600)), turn(None, &[1], None));
         assert_eq!(tick(&mut one, at(800)), Turn::default());
-        assert_eq!(take(&mut one, at(700), "d".into(), Some(json!(4))), turn(None, &[], ms(100)));
-        assert_eq!(tick(&mut one, at(800)), turn(Some("d"), &[4], None));
+        assert_eq!(take(&mut one, at(700), "d".into(), Some(json!(1))), turn(None, &[], ms(100)));
+        assert_eq!(tick(&mut one, at(800)), turn(Some("d"), &[1], None));
         assert!(one.unacked.is_empty());
         assert_eq!(
-            take(&mut one, at(1500), "e".into(), Some(json!(5))),
+            take(&mut one, at(1500), "e".into(), Some(json!(1))),
             turn(Some("e"), &[], ms(200))
         );
-        assert_eq!(take(&mut one, at(1510), "f".into(), Some(json!(6))), Turn::default());
         one.turn_to(Some("w".into()));
-        assert_eq!(take(&mut one, at(1520), "g".into(), Some(json!(1))), Turn::default());
-        assert_eq!(tick(&mut one, at(1700)), turn(Some("g"), &[1], None));
+        assert_eq!(take(&mut one, at(1510), "late".into(), Some(json!(1))), Turn::default());
+        assert_eq!(take(&mut one, at(1520), "f".into(), Some(json!(2))), Turn::default());
+        assert_eq!(tick(&mut one, at(1700)), turn(Some("f"), &[2], None));
         one.turn_to(None);
-        assert_eq!(take(&mut one, at(2000), "h".into(), Some(json!(2))), Turn::default());
+        assert_eq!(take(&mut one, at(2000), "g".into(), Some(json!(2))), Turn::default());
         assert!(one.unacked.is_empty());
     }
     #[test]
