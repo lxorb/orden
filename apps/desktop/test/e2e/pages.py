@@ -201,7 +201,5 @@ def phone(page) -> None:
     page.keyboard.press("Control+Home")
     page.keyboard.type("x")
     page.keyboard.press("Control+End")
-    page.keyboard.type("y")
-    ck.still(DRIVE, page)
-    DRIVE.check(page.evaluate(f"() => {last}"), "words written at once after the caret left the view are out of sight")
+    DRIVE.waited(page, last, "the caret to be in sight after a key took it to the end")
 raise SystemExit(DRIVE.play("a notebook's pages are added, ruled, moved, written on, scrolled, printed and kept"))

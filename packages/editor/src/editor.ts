@@ -1,5 +1,5 @@
 import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language'
-import { EditorState, type Extension, Prec, type Text, Transaction } from '@codemirror/state'
+import { EditorState, type Extension, Prec, type SelectionRange, type Text, Transaction } from '@codemirror/state'
 import type { Cover } from '@orden/markdown/cover'
 import {
   crosshairCursor,
@@ -85,6 +85,7 @@ export interface StateOptions {
   notes?: PlacedIndex
   openNote?: NoteOpener
   onCard?: boolean
+  onSight?: (at: SeenAt) => boolean
   openTag?: TagOpener
   nameBlock?: (path: string, line: number) => Promise<string | null>
   writeLink?: (target: LinkWrite) => string
@@ -101,6 +102,10 @@ export interface StateOptions {
   coveredBelow?: () => number
   readOnly?: boolean
 }
+export type SeenAt = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
+interface Drawn {
+  docView: { coordsAt: (at: number, side: number) => SeenAt | null }
+}
 export interface EditorOptions extends StateOptions {
   parent: HTMLElement
 }
@@ -110,10 +115,17 @@ export function carryIntoEditors(extension: Extension): void {
 }
 const heldByAWidget = (_event: Event, { root, contentDOM }: EditorView) =>
   root.activeElement !== contentDOM && contentDOM.contains(root.activeElement)
+function whenDrawn(view: EditorView, range: SelectionRange) {
+  const { doc, selection } = view.state
+  requestAnimationFrame(() => {
+    if (view.state.doc !== doc || view.state.selection !== selection) return
+    view.dispatch({ effects: EditorView.scrollIntoView(range) })
+  })
+}
 export function editorState(options: StateOptions): EditorState {
   const { doc = '', onChange, onImage, resolveImage, onSelection } = options
   const { openLink, openNote, nameBlock, writeLink, shared, selection, folds } = options
-  const { editPreview, carriedNotes } = options
+  const { editPreview, carriedNotes, onSight } = options
   const text = shared ? shared.text : docOf(doc)
   const anchor = selection === 'end' ? text.length : Math.max(0, selection?.anchor ?? 0)
   const state = EditorState.create({
@@ -138,6 +150,14 @@ export function editorState(options: StateOptions): EditorState {
       sharing(),
       listsNumbered,
       folding(),
+      onSight
+        ? EditorView.scrollHandler.of((view, range) => {
+            const { docView } = view as unknown as Drawn
+            const at = docView.coordsAt(range.head, range.assoc || (range.head > range.anchor ? -1 : 1))
+            if (at && onSight(at)) whenDrawn(view, range)
+            return true
+          })
+        : [],
       options.onCard ? EditorView.editorAttributes.of({ class: 'orden-on-card' }) : blockHandles(),
       landing(),
       remoteCarets(),

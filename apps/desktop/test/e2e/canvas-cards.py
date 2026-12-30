@@ -354,6 +354,26 @@ def opened(page, kind: str, touch: bool) -> None:
     pen.click()
     whole(page, f"{kind}, the pen")
 @DRIVE.part(**kit.DESK)
+def long_text(page) -> None:
+    seen = "((at) => at?.top > 40 && at.bottom < innerHeight - 100)([...document.querySelectorAll('.node .cm-cursor-primary')].at(-1)?.getBoundingClientRect())"
+    for kind in ("canvas", "notebook"):
+        (ck.board if kind == "canvas" else ck.notebook)(DRIVE, page, name=f"Long {kind}")
+        ck.still(DRIVE, page)
+        page.locator('.cluster:visible button[aria-label="Text"]').first.click()
+        page.mouse.click(*ck.middle(page, -300, -120))
+        writing = page.locator(".node .cm-content:visible")
+        writing.wait_for()
+        page.keyboard.insert_text("\n".join(f"{'#' * (at % 4)} row {at}" for at in range(80)))
+        for name in ("Control+Home", "Control+End", "PageUp", "Control+Home", "Control+z", "Control+Shift+z"):
+            page.keyboard.press(name)
+            DRIVE.waited(page, seen, f"{kind}: the caret in sight after {name}")
+        page.keyboard.press("Control+Home")
+        view = ck.still(DRIVE, page)
+        words, pane = writing.bounding_box(), ck.surface(page).bounding_box()
+        for low in (60, pane["height"] / 2, pane["height"] - 20):
+            page.mouse.click(words["x"] + 20, pane["y"] + low)
+            DRIVE.check(ck.still(DRIVE, page) == view, f"{kind}: a press on words in sight moves the view")
+@DRIVE.part(**kit.DESK)
 def openings(page) -> None:
     for kind in ("canvas", "notebook"):
         opened(page, kind, False)

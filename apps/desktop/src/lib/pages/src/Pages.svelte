@@ -358,8 +358,8 @@
     return bounds(store.pickedInk.map(strokeBox))
   })
   const caught = $derived(pickedInk && grown(pickedInk, 12 * unit))
-  function printed(point: Point, over: EventTarget | null): 'words' | 'link' | 'slot' | null {
-    if (slot && writable && within(slot, point)) return 'slot'
+  function printed(point: Point, over: EventTarget | null, node: string | null): 'words' | 'link' | 'slot' | null {
+    if (slot && writable && node === null && within(slot, point)) return 'slot'
     if (!(over instanceof Element)) return null
     if (over.closest('.link.live')) return 'link'
     return over.closest('.words.live') && caretOver(point) ? 'words' : null
@@ -367,7 +367,7 @@
   function hitFor(point: Point, _coarse: boolean, over: EventTarget | null): Hit {
     const node = cards.find((one) => within(one, point))?.id ?? null
     const ink = writable && caught && within(caught, point) ? 'inside' : null
-    const page = { on: ink ? null : printed(point, over), pans: !writable || !pageAt(pages, point) }
+    const page = { on: ink ? null : printed(point, over, node), pans: !writable || !pageAt(pages, point) }
     return { ...NOTHING, node, ink, page }
   }
   function apply(effect: Asked, event?: PointerEvent) {
@@ -736,6 +736,7 @@
             scale={camera.scale}
             {seen}
             ontext={(text: string) => store.write(node.id, text)}
+            onsight={stage.show}
             onleave={() => (store.editing = null)}
           >
             {#if lone?.id === node.id && !gesture}<TextGrips {store} node={lone} {unit} />{/if}

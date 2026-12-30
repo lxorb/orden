@@ -784,6 +784,7 @@
           scale={camera.scale}
           seen={watched}
           ontext={(text: string) => store.write(node.id, text)}
+          onsight={stage.show}
           onleave={() => (store.editing = null)}
           onfollow={followNote}
           onplaying={(on: boolean) => heard(node.id, on)}
