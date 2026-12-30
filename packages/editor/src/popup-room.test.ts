@@ -27,7 +27,7 @@ test('a popup of an editor inside a field stands clear of the whole field', asyn
   vi.spyOn(view, 'coordsAtPos').mockReturnValue({ left: 90, right: 90, top: 220, bottom: 240 })
   const dom = document.createElement('div')
   await new Promise<Rect>((positioned) => {
-    const tooltip = { pos: 0, create: () => ({ dom, positioned }) }
+    const tooltip = { pos: 0, clip: false, create: () => ({ dom, positioned }) }
     view.dispatch({ effects: StateEffect.appendConfig.of(showTooltip.of(tooltip)) })
   })
   expect(dom.style.top).toBe('264px')
