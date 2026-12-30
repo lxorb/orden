@@ -12,7 +12,7 @@ import {
   samePath,
   withinSpace,
 } from '../../../platform/src/api'
-import { besideOf, webInvoke } from '../web/commands'
+import { besideOf } from '../web/commands'
 import { TAKEN } from '../web/store'
 import { arrivingFrom, below, overOwn, whole } from './bytes'
 import type { Arriving, Coming } from './folder'
@@ -32,10 +32,9 @@ interface Brought {
   was: ReturnType<typeof overOwn>
 }
 const undone = async (one: Brought) => tookOr(await crate('delete_note', one))
-function keptSide({ mount: { folder }, inside, web }: At): Side {
-  const at = (rest: string) => `${web}${rest}`
+function keptSide({ mount: { folder }, inside }: At, named: string): Side {
   return {
-    at,
+    at: (rest) => `${named}${rest}`,
     holds: (rest) => folder.holds(`${inside}${rest}`),
     all: async () =>
       (await folder.list())
@@ -48,7 +47,7 @@ function keptSide({ mount: { folder }, inside, web }: At): Side {
       if (!seen || !bytes) throw new Error(`${path} cannot be read`)
       return { bytes, modified: seen.modified, made: seen.made, drop: () => folder.remove(path, seen.modified) }
     },
-    empty: (rest) => webInvoke('remove_empty_folder', { path: at(rest) }),
+    empty: (rest) => folder.removeFolder(`${inside}${rest}`, {}),
     bring: (coming) => folder.bring(inside, coming),
   }
 }
@@ -119,8 +118,8 @@ export async function across(command: string, args: Record<string, unknown>) {
   const [from, to] = [String(args.from), String(args.to)]
   for (const path of [from, to]) if (inNoSpace(path)) throw new Error(`${path} is not in a space`)
   const [kept, into] = [mountOf(from), mountOf(to)]
-  const source = kept ? keptSide(kept) : diskSide(from)
-  const target = into ? keptSide(into) : diskSide(to)
+  const source = kept ? keptSide(kept, from) : diskSide(from)
+  const target = into ? keptSide(into, to) : diskSide(to)
   const going = await source.all()
   if (!going.length) throw new Error(`nothing is at ${from}`)
   for (const rest of going[0]?.dir ? [] : besideOf(from, kept !== null && args.alone === true)) {
