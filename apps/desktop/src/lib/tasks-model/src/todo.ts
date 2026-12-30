@@ -63,72 +63,52 @@ export function titledOf(text: string): { title: string; description?: string } 
   }
 }
 export { cleanLabel, labelsChanged, occurrenceOf, TICK_NOT_AGAIN }
+const DAYS = ['start', 'deadline'] as const
+const CLOCKS = ['startTime', 'deadlineTime'] as const
+const KEYS = [
+  'title',
+  'description',
+  'labels',
+  ...DAYS,
+  ...CLOCKS,
+  'priority',
+  'done',
+  'subtasks',
+  'repeat',
+  'order',
+] as const
+type Mutable<T> = { -readonly [K in keyof T]: T[K] }
+const given = (patch: TodoPatch): Mutable<TodoPatch> =>
+  Object.fromEntries(KEYS.filter((key) => patch[key] !== undefined).map((key) => [key, patch[key]]))
 export function fieldsOf(patch: TodoPatch): InboxFields {
-  const fields: InboxFields = {}
-  if (patch.title !== undefined) fields.title = patch.title
-  if (patch.description !== undefined) fields.description = patch.description
-  if (patch.labels !== undefined) fields.labels = [...patch.labels]
-  if (patch.start !== undefined) fields.start = patch.start
-  if (patch.deadline !== undefined) fields.deadline = patch.deadline
-  if (patch.startTime !== undefined) fields.startTime = patch.startTime
-  if (patch.deadlineTime !== undefined) fields.deadlineTime = patch.deadlineTime
-  if (patch.priority !== undefined) fields.priority = patch.priority
-  if (patch.done !== undefined) fields.done = patch.done
-  if (patch.subtasks !== undefined) fields.subtasks = subtaskTexts(patch.subtasks)
-  if (patch.repeat !== undefined) fields.repeat = patch.repeat
-  if (patch.order !== undefined) fields.order = patch.order
-  return fields
+  const { subtasks, ...fields } = given(patch)
+  return { ...fields, ...(subtasks && { subtasks: subtaskTexts(subtasks) }) }
 }
 const refused = (message: string) => err(failure('tasks-model', 'invalid', message))
-type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 export function checkedPatch(patch: TodoPatch, was?: Todo): Result<TodoPatch> {
-  const out: Mutable<TodoPatch> = {}
-  if (patch.title !== undefined) {
-    const title = patch.title.trim()
-    if (title === '') return refused('a todo needs a title')
-    out.title = title
-  }
-  if (patch.description !== undefined) out.description = patch.description
-  if (patch.labels !== undefined) out.labels = [...new Set(patch.labels.map(cleanLabel).filter((one) => one !== ''))]
+  const out = given(patch)
+  if (out.title !== undefined) out.title = out.title.trim()
+  if (out.title === '') return refused('a todo needs a title')
+  if (out.labels) out.labels = [...new Set(out.labels.map(cleanLabel).filter((one) => one !== ''))]
   const over = overLimit(out, was)
   if (over) return refused(over)
-  for (const key of ['start', 'deadline'] as const) {
-    const day = patch[key]
-    if (day === undefined) continue
-    if (day !== null && !isDay(day)) return refused(`${key} must be a day as YYYY-MM-DD`)
-    out[key] = day
-  }
-  for (const key of ['startTime', 'deadlineTime'] as const) {
-    const time = patch[key]
-    if (time === undefined) continue
-    if (time !== null && !isClock(time)) return refused(`${key} must be a time as HH:MM`)
-    out[key] = time
-  }
-  if (patch.priority !== undefined) {
-    if (!isPriority(patch.priority)) return refused('priority is 0, 1, 2 or 3')
-    out.priority = patch.priority
-  }
-  if (patch.done !== undefined) out.done = patch.done
-  if (patch.subtasks !== undefined) {
-    const subtasks = patch.subtasks
+  const day = DAYS.find((key) => (out[key] ?? null) !== null && !isDay(out[key]))
+  if (day) return refused(`${day} must be a day as YYYY-MM-DD`)
+  const clock = CLOCKS.find((key) => (out[key] ?? null) !== null && !isClock(out[key]))
+  if (clock) return refused(`${clock} must be a time as HH:MM`)
+  if (!isPriority(out.priority ?? 0)) return refused('priority is 0, 1, 2 or 3')
+  if (out.subtasks) {
+    out.subtasks = out.subtasks
       .map((one) => ({ id: one.id, title: one.title.trim(), done: one.done }))
       .filter((one) => one.title !== '')
-    if (subtasks.length > LIMITS.subtasks) {
-      return refused(`a todo has at most ${LIMITS.subtasks} subtasks`)
-    }
-    if (subtasks.some((one) => one.title.length > LIMITS.title)) {
+    if (out.subtasks.length > LIMITS.subtasks) return refused(`a todo has at most ${LIMITS.subtasks} subtasks`)
+    if (out.subtasks.some((one) => one.title.length > LIMITS.title)) {
       return refused(`a subtask title is at most ${LIMITS.title} characters`)
     }
-    out.subtasks = subtasks
   }
-  if (patch.repeat !== undefined) {
-    const typed = patch.repeat?.trim() ?? ''
-    out.repeat = typed === '' ? null : typed
-  }
-  if (patch.order !== undefined) {
-    if (!Number.isFinite(patch.order)) return refused('order must be a number')
-    out.order = patch.order
-  }
+  if (out.repeat) out.repeat = out.repeat.trim()
+  if (out.repeat === '') out.repeat = null
+  if (!Number.isFinite(out.order ?? 0)) return refused('order must be a number')
   return ok(out)
 }
 export function fitsOneChange(id: string, fields: InboxFields): Result<void> {
