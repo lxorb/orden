@@ -904,7 +904,7 @@ class Drive:
         self.wait_for(
             page,
             f"window.ordenApp.workspace.active?.note?.name?.startsWith({json.dumps(starts)})"
-            " && document.querySelector('.cm-content')",
+            " && document.querySelector('.cm-content, article.orden-write')",
             f"the {starts} note",
             patience,
         )
