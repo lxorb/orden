@@ -21,7 +21,7 @@ import {
   onceLoaded,
   pressLoaded,
 } from '@orden/contracts'
-import { chatsOn, explorerOn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
+import { chatsOn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
 import { isTodos } from '../../tab-kinds/src/api'
 import { closeWindow, invoke, isDesktop, reload, quietly } from '../../platform/src/api'
@@ -47,7 +47,6 @@ const NAMES = {
   pages: 'Pages',
   table: 'Tables',
   picture: 'Pictures',
-  explorer: 'File explorer',
   pass: 'Pass',
   fixed: 'Fixed keys',
 }
@@ -335,20 +334,6 @@ const APP_ENTRIES: Shortcut[] = [
   app('view', 'space.switcher.alt', 'Spaces', 'Mod-Shift-s', toggleSpacePicker, { mac: null }),
   app(
     'view',
-    'app.explorer',
-    'File explorer',
-    'Mod-Alt-e',
-    () => {
-      if (hiddenKinds.offers('explorer')) void runCommand('app.explorer')
-    },
-    { desktop: true },
-  ),
-  app('view', 'tab.flip', 'Switch between terminal and file explorer', 'Mod-Alt-u', () => flipTab(), {
-    desktop: true,
-    shown: () => explorerOn(),
-  }),
-  app(
-    'view',
     'app.pass',
     'Pass',
     'Mod-Alt-v',
@@ -413,7 +398,6 @@ const LIST_KEYS = [
   'tree.up',
 ]
 export const BORROWED_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
-  explorer: new Set([...LIST_KEYS, 'tree.open', 'tree.rename']),
   todos: new Set([...LIST_KEYS, 'tree.delete.alt', 'tree.move-down', 'tree.move-up']),
 }
 const PANEL_ENTRIES: Shortcut[] = [
@@ -436,21 +420,6 @@ const PANEL_ENTRIES: Shortcut[] = [
     ['tree.move-down', 'Move down', 'Alt-ArrowDown'],
     ['list.menu', 'Menu for this row', 'Shift-F10'],
     ['list.menu.alt', 'Menu for this row', 'ContextMenu'],
-  ]),
-  ...panel('explorer', [
-    ['explorer.parent', 'Folder above', 'Backspace', 'Mod-ArrowUp'],
-    ['explorer.parent.alt', 'Folder above', 'Alt-ArrowUp'],
-    ['explorer.location', 'Type a location', 'Mod-l', 'Mod-Shift-g'],
-    ['explorer.hidden', 'Hidden files', 'Mod-h', 'Mod-Shift-h'],
-    ['explorer.new-folder', 'New folder', 'Mod-Shift-n'],
-    ['explorer.delete', 'Delete for good', 'Shift-Delete', 'Mod-Alt-Backspace'],
-    ['explorer.filter', 'Filter', 'Mod-f'],
-    ['explorer.search', 'Search below this folder', 'Mod-Shift-f'],
-    ['explorer.look', 'Quick look', 'Space'],
-    ['explorer.preview', 'Preview', 'Alt-p', 'Mod-Alt-p'],
-    ['explorer.list', 'List', 'Mod-1'],
-    ['explorer.grid', 'Grid', 'Mod-2'],
-    ['explorer.columns', 'Columns', 'Mod-3'],
   ]),
   ...panel(
     'pass',
@@ -534,10 +503,6 @@ const PANEL_ENTRIES: Shortcut[] = [
   ...panel('edit', [['field.dictate', 'Dictate', 'Alt-v']]),
   ...panel('view', [['palette.scope', 'Search all spaces or only this one', 'Alt-a']]),
 ]
-function flipTab() {
-  const kind = workspace.active?.kind
-  if (kind === 'terminal' || kind === 'explorer') void runCommand(`${kind}.turn`)
-}
 function moveTab(direction: number) {
   const paneId = workspace.panes.focusedId
   const tabs = workspace.tabsIn(paneId)

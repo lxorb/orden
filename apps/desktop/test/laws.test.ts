@@ -203,7 +203,7 @@ const ONLY_IN: Law[] = [
   {
     law: 'the name of a tab or entry is drawn without the ending of Orden',
     pattern: />\s*\{(?:tab|entry)\.name\}/,
-    only: ['lib/explorer/src/ExplorerColumn.svelte'],
+    wrong: ['<span>{entry.name}</span>'],
   },
   {
     law: 'a layer closed by a press past it is on the stack of overlays.ts, not a listener of its own',
@@ -246,12 +246,7 @@ const ONLY_IN: Law[] = [
   {
     law: 'an arrow that goes back is BackButton, which closes on the Back of a phone; the rest step through a history',
     pattern: /label=(?:\{?["'`])(?:Go )?[Bb]ack["'`]/,
-    only: [
-      'lib/explorer/src/ExplorerBar.svelte',
-      'lib/tab-strip/src/Tabs.svelte',
-      'lib/ui-kit/src/BackButton.svelte',
-      'lib/web-tab/src/WebBar.svelte',
-    ],
+    only: ['lib/tab-strip/src/Tabs.svelte', 'lib/ui-kit/src/BackButton.svelte', 'lib/web-tab/src/WebBar.svelte'],
   },
   {
     law: 'a shortcut file that is there is rewritten with all it said, and written from its parts only when new',
@@ -311,7 +306,6 @@ const ONLY_IN: Law[] = [
     only: [
       'lib/back-swipe/src/swipes.ts',
       'lib/dictation/src/DictateButton.svelte',
-      'lib/explorer/src/ExplorerList.svelte',
       'lib/graph-view/src/Graph.svelte',
       'lib/overview/src/Overview.svelte',
       'lib/pane-tree/src/editor-states.ts',
@@ -334,7 +328,6 @@ const ONLY_IN: Law[] = [
       'lib/collab/src/rooms.svelte.ts',
       'lib/context-menu/src/ContextMenu.svelte',
       'lib/dictation/src/DictateButton.svelte',
-      'lib/explorer/src/ExplorerList.svelte',
       'lib/graph-view/src/Graph.svelte',
       'lib/overview/src/Overview.svelte',
       'lib/pages/src/Pages.svelte',
@@ -485,7 +478,6 @@ test('a card over a word says what it shows, so a lock closes it, unless it show
 test('a layer that leaves the lock to its parts has a part that asks it', () => {
   const ASKED_IN: Record<string, string> = {
     'lib/ai-sidebar/src/review/Rewind.svelte': 'lib/ai-sidebar/src/review/Changes.svelte',
-    'lib/explorer/src/ExplorerLook.svelte': 'lib/explorer/src/ExplorerPreview.svelte',
     'lib/overview/src/Overview.svelte': 'lib/overview/src/warm.ts',
     'lib/palette/src/Palette.svelte': 'lib/palette/src/Palette.svelte',
     'lib/surfaces/src/PromptSheet.svelte': 'lib/ui-kit/src/prompt.svelte.ts',

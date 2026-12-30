@@ -7,7 +7,6 @@ const SURFACES = [
   'ai-sidebar',
   'canvas',
   'chats-client',
-  'explorer',
   'graph',
   'pages',
   'pass-ui',

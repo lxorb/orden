@@ -2,7 +2,7 @@ import type { Terminal } from '@xterm/xterm'
 import {
   busy,
   dragged,
-  isExplorerDrag,
+  isOutsideDrag,
   isFileDrop,
   isTreeDrag,
   listenOver,
@@ -25,7 +25,7 @@ export interface Taker {
   focus(): void
 }
 const takesDrop = (transfer: DataTransfer | null): boolean =>
-  isTreeDrag(transfer) || isExplorerDrag(transfer) || isFileDrop(transfer)
+  isTreeDrag(transfer) || isOutsideDrag(transfer) || isFileDrop(transfer)
 const some = (pictures: (Picture | null)[]) => pictures.filter((one) => one !== null)
 export class Handing {
   constructor(private readonly to: Taker) {
@@ -70,7 +70,7 @@ export class Handing {
     const transfer = event.dataTransfer
     if (this.to.pty === null || !takesDrop(transfer)) return
     event.preventDefault()
-    const rows = isTreeDrag(transfer) ? dragged(transfer) : isExplorerDrag(transfer) ? outsideRows(transfer) : null
+    const rows = isTreeDrag(transfer) ? dragged(transfer) : isOutsideDrag(transfer) ? outsideRows(transfer) : null
     const pictures = this.to.remote ? some(rows?.map(pictureAt) ?? [...(transfer?.files ?? [])].map(pictureOf)) : []
     if (pictures.length) void this.carry(pictures)
     else if (rows && !this.to.online) void this.speak(rows)

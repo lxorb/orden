@@ -30,7 +30,6 @@ const closing = () => import('./closing')
 const renaming = () => import('./rename')
 const previews = () => import('./previews')
 const onlineOpening = onceLoaded(() => import('./online/open'))
-const turning = onceLoaded(() => import('./turn'))
 export const usageOfTab = async (...args: Parameters<typeof Sessions.usageOfTab>) =>
   (await sessions()).usageOfTab(...args)
 export const mayEnd = async (...args: Parameters<typeof Closing.mayEnd>) => (await closing()).mayEnd(...args)
@@ -50,7 +49,6 @@ export const openAll = async (...args: Parameters<typeof RemoteOpen.openAll>) =>
   (await pressLoaded(remoteOpening)).openAll(...args)
 export const connectTo = async (...args: Parameters<typeof RemoteOpen.connectTo>) =>
   (await pressLoaded(remoteOpening)).connectTo(...args)
-export const terminalGoing = () => import('./sessions.svelte').then((one) => one.goTo)
 export const terminalAgent = () => import('./agent/verbs')
 export const terminalTabKind = () => import('./tab-kind').then((one) => one.terminalTabKind)
 export const loadTerminalTab = () => import('./TerminalTab.svelte')
@@ -67,7 +65,6 @@ async function machineTo(on: boolean) {
 }
 export const terminalCommands = {
   'terminal.new': () => void openTerminal(),
-  'terminal.turn': () => void pressLoaded(turning).then((one) => one.turnActive()),
   'terminal.remote': () => void pickHost(),
   'terminal.online': () => void openOnline(),
   'terminal.machine-start': () => void machineTo(true),

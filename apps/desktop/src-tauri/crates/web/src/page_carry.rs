@@ -160,10 +160,7 @@ pub async fn page_carry(
     let root = root(&app)?;
     let sources = files
         .iter()
-        .map(|path| {
-            orden_base::paths::in_spaces(&app, path)
-                .or_else(|_| orden_explorer::explorer::lent(&app, path))
-        })
+        .map(|path| orden_base::paths::in_spaces(&app, path))
         .collect::<Result<Vec<_>, _>>()?;
     let addresses: Vec<String> = addresses.into_iter().filter(|one| is_address(one)).collect();
     orden_base::lane::off_the_runtime(move || {

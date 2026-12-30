@@ -1,14 +1,7 @@
 import { isNumber, isString, Kept } from '../../platform/src/api'
 import type { TabKind } from '@orden/contracts'
 
-export const SCROLL_KEPT: ReadonlySet<TabKind> = new Set<TabKind>([
-  'settings',
-  'pass',
-  'time',
-  'explorer',
-  'view',
-  'channel',
-])
+export const SCROLL_KEPT: ReadonlySet<TabKind> = new Set<TabKind>(['settings', 'pass', 'time', 'view', 'channel'])
 interface Showing {
   readonly kind: TabKind
   readonly path: string | null

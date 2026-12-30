@@ -10,11 +10,10 @@ export function placeOf(tab: Tab): Place {
   const home = (tab.note as { home?: string | null }).home ?? null
   return { space: home, key: readSpec(tab.doc)?.key ?? '' }
 }
-const everyTab = (): Tab[] => [...workspace.tabs, ...workspace.tucked]
-export const shellTabs = (): Tab[] => everyTab().filter((tab) => tab.kind === 'terminal' && !isOnlineTab(tab))
+export const shellTabs = (): Tab[] => workspace.tabs.filter((tab) => tab.kind === 'terminal' && !isOnlineTab(tab))
 export const named = (key: string): boolean => shellTabs().some((tab) => placeOf(tab).key === key)
 export function gone(tabs: readonly Tab[]): Tab[] {
-  const open = everyTab().map((tab) => tab.id)
+  const open = workspace.tabs.map((tab) => tab.id)
   return tabs.filter((tab) => !open.includes(tab.id))
 }
 let before: readonly Tab[] = []
@@ -33,11 +32,11 @@ export function left(tab: Tab, may: Allowed | null): void {
 }
 $effect.root(() => {
   $effect(() => {
-    everyTab()
+    const now = shellTabs()
     untrack(() => {
       const drawn = [...sessions.values()].map((one) => one.tab)
       for (const tab of new Set(gone([...before, ...drawn]))) left(tab, null)
-      before = shellTabs()
+      before = now
       keepReopened(() => before.map(placeOf))
     })
   })

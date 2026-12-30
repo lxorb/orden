@@ -34,13 +34,12 @@ describe('the surface a tab is drawn as', () => {
     expect(drawnAs(tab('view', null))).toBe('todos')
     expect(drawnAs(tab('view'))).toBe('view')
   })
-  test('is none for an explorer while the explorer is off, as it starts, and the chat panel for a chat', () => {
-    expect(drawnAs(tab('explorer'))).toBeNull()
+  test('is the chat panel for a chat', () => {
     expect(drawnAs(tab('chat'))).toBe('chat')
   })
   test('is its own kind for every other kind, each with a loader', () => {
     expect(drawnAs(tab('waiting'))).toBeNull()
-    const rest = TAB_KINDS.filter((kind) => !['note', 'view', 'explorer', 'chat', 'waiting'].includes(kind))
+    const rest = TAB_KINDS.filter((kind) => !['note', 'view', 'chat', 'waiting'].includes(kind))
     expect(rest.map((kind) => drawnAs(tab(kind)))).toEqual(rest)
     for (const kind of rest) expect((tabSurfaces as Record<string, unknown>)[kind], kind).toBeTypeOf('function')
   })

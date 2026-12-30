@@ -123,12 +123,7 @@ class HeldSessions {
   async end({ key }: HeldRow, may: Allowed): Promise<void> {
     this.list = this.list.filter((one) => one.key !== key)
     await endKept(key, may).catch(quietly)
-    const ended = holds(key)
-    for (const { id } of workspace.tabs) {
-      const behind = workspace.twinOf(id)
-      if (behind && ended(behind)) workspace.untuck(id)
-    }
-    const gone = workspace.tabs.filter(ended).map((tab) => tab.id)
+    const gone = workspace.tabs.filter(holds(key)).map((tab) => tab.id)
     workspace.closeEach(gone, false)
     await this.refresh()
   }

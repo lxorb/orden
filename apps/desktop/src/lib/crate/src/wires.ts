@@ -20,8 +20,6 @@ export type ApprovalsCallIn = { run: number; of: string; step?: string | null | 
 export type ArgsToolIn = 'claude-code' | 'codex' | 'gemini-cli'
 export type AskKind = 'notice' | 'choice' | 'text'
 export type AssetsKeptIn = { notePath: string; folder: string; name: string; fresh?: boolean | undefined }
-export type BinTicket = { path: string; back: string; at: number }
-export type BinTicketIn = { path: string; back: string; at: number }
 export type Blocked = { tab: string; url: string }
 export type BoundsIn = { x: number; y: number; width: number; height: number }
 export type Browser = { id: string; profiles: BrowserProfilesProfile[] }
@@ -33,18 +31,14 @@ export type CarryIdIn = { 'rows': number } | { 'system': number }
 export type Category = 'paying' | 'sending' | 'publishing' | 'deleting' | 'signing_in' | 'settings' | 'terminal' | 'files' | 'writing' | 'trashing' | 'unread' | 'showing' | 'takeover' | 'pairing' | 'tools'
 export type CategoryIn = 'paying' | 'sending' | 'publishing' | 'deleting' | 'signing_in' | 'settings' | 'terminal' | 'files' | 'writing' | 'trashing' | 'unread' | 'showing' | 'takeover' | 'pairing' | 'tools'
 export type Certificate = { secure: boolean; separately: boolean; chain: WebCertificateLink[] }
-export type Changed = { folders: string[] }
-export type ChangesWrittenIn = { folder: string; under: string; more?: boolean | undefined }
 export type ChatsAskIn = { t: 'chats' } | { t: 'window'; chat: string; parent?: string | null | undefined; before?: number | null | undefined; after?: number | null | undefined; around?: number | null | undefined; limit: number } | { t: 'messages'; chat: string; ids: readonly string[] } | { t: 'search'; chats?: readonly string[] | undefined; words?: readonly string[] | undefined; phrases?: readonly string[] | undefined; has?: readonly string[] | undefined; authors?: readonly string[] | undefined; reply?: boolean | undefined; since?: number | null | undefined; until?: number | null | undefined; limit: number } | { t: 'unread'; chat: string; after: number; me: string } | { t: 'outbox' } | { t: 'drafts' }
 export type ChatsChangeIn = { t: 'chat'; id: string; space: string; seq: number; readSeq: number; oldest?: number | null | undefined; complete: boolean; row?: string | null | undefined } | { t: 'message'; chat: string; id: string; seq: number; at: number; author: string; parent?: string | null | undefined; main: boolean; deleted: boolean; body: string; has: string; upto: number; json: string; marks?: string | null | undefined } | { t: 'unmessage'; chat: string; id: string } | { t: 'queue'; id: string; chat: string; event: string; madeAt: number; tries: number; refused?: string | null | undefined } | { t: 'unqueue'; id: string } | { t: 'mark'; id: string; tries: number; refused?: string | null | undefined } | { t: 'draft'; chat: string; text: string; at: number } | { t: 'undraft'; chat: string } | { t: 'forget'; chat: string }
 export type Chosen = { tab: string; press: number }
-export type ClashIn = 'replace' | 'skip' | 'keep'
 export type ClearingIn = { since: number; site: boolean; cache: boolean }
 export type Clipped = { url: string; title: string; html: string }
 export type Code = 'unsupported_on_this_engine' | 'bad_arguments' | 'not_granted' | 'site_denied' | 'no_such_tab' | 'no_such_ref' | 'stopped' | 'password_field' | 'limit' | 'timeout' | 'failed' | 'no_dialog' | 'denied'
 export type ConfigHost = { id: string; also: string[]; hostname?: string; user?: string; port?: number; group?: string }
 export type Copied = { checking: boolean; done: number; all: number }
-export type Count = { files: number; folders: number; bytes: number; cancelled: boolean }
 export type Crumb = { at: number; what: string }
 export type CutIn = { all?: boolean | undefined; hollows?: readonly HollowIn[] | undefined }
 export type Destination = { user: string | null; hostname: string; port: number | null }
@@ -76,7 +70,6 @@ export type FarIn = 'attach' | 'make' | 'plain'
 export type Fetching = { path: string; done: boolean }
 export type FileMark = string
 export type FilesListing = { files: SpaceFile[]; away: string[]; unread: boolean; done: boolean }
-export type Finding = { job: string; found: JobsFound[] }
 export type Fingers = { fingers: number }
 export type Fit = 'fits' | 'platform' | 'cores' | 'memory'
 export type FontsFamily = { name: string; mono: boolean }
@@ -98,15 +91,10 @@ export type HistorySnapshot = { taken_at: number; size: number; path: string }
 export type HollowIn = { x: number; y: number; width: number; height: number; radius?: number | undefined; through?: boolean | undefined }
 export type Hosts = { config: ConfigHost[]; kept: RemoteKept; file: string | null }
 export type HotkeysReach = 'system' | 'portal' | 'none'
-export type HowIn = 'copy' | 'move'
 export type Iconed = { tab: string; icon: string }
 export type Imported = { markdown: string; leftOut: string | null; pictures: PandocPicture[] }
 export type InFolder = { name: string; size: number; mtime: number; hidden: boolean }
 export type Input = { idleMs: number; front: boolean }
-export type JobsFailed = { path: string; why: string }
-export type JobsFound = { within: string } & (ListingEntry)
-export type JobsMoved = { from: string; to: string; stayed?: boolean }
-export type JobsPairIn = { from: string; to: string }
 export type KeptKept = { values: Record<string, string>; gone: string[]; written: Record<string, number> }
 export type KeptSpace = { folder: TreeEntry; converting: boolean; from: NotesLook }
 export type KeptSpaces = { folders: KeptSpace[]; retired: NotesLook }
@@ -123,11 +111,6 @@ export type LimitsIn = { tabs: number; calls: number; navigations: number; memor
 export type LinkAct = 'done' | 'open'
 export type LinkActIn = 'done' | 'open'
 export type LinkStore = 'chrome' | 'edge' | 'firefox'
-export type ListingEntry = { name: string; kind: ListingKind; folder: boolean; size: number; modified: number; mark: FileMark; created: number; hidden: boolean }
-export type ListingFacts = { path: string; born: number | null; accessed: number | null; readonly: boolean; mode: string | null; link: string | null } & (ListingEntry)
-export type ListingKind = 'file' | 'folder' | 'link'
-export type ListingListing = { path: string; parent: string | null; entries: ListingEntry[]; own: boolean; cut: boolean; refused: ReachRefusal[] }
-export type ListingPlace = { kind: PlaceKind; path: string; name: string | null }
 export type Load = { at: 'waiting' } | { at: 'slow'; url: string; over: boolean } | { at: 'shown'; more: boolean } | { at: 'failed'; url: string; why: Why } | { at: 'crashed' }
 export type Local = { device: Device; fit: Fit; model: DictationOffered; installed: boolean }
 export type ManifestAbout = { name: string; icon: string | null; popup: string | null; options: string | null; action: boolean; permissions: string[]; shortcuts: Shortcut[] }
@@ -135,7 +118,7 @@ export type Media = { path: string; at: string }
 export type Menu = { id: number; x: number; y: number; zoom: number; link: string | null; image: string | null; keys: boolean; items: MenuItem[] }
 export type MenuItem = { command: number; label: string; kind: string; enabled: boolean; checked: boolean; does: string | null; name: string | null; items: MenuItem[] }
 export type Minted = { grant: GrantsGrant; token: string }
-export type News = { root: string; changes: SpaceWatchChange[]; scan: boolean; gone: boolean; unwatched?: WatchingUnwatched }
+export type News = { root: string; changes: SpaceWatchChange[]; scan: boolean; gone: boolean; unwatched?: Unwatched }
 export type Note = { path: string; title: string; text: string; created: number; modified: number }
 export type NotesLook = { kind: 'text'; text: string; token?: string } | { kind: 'unread'; token?: string } | { kind: 'gone' }
 export type NotesNamedIn = { path: string }
@@ -165,13 +148,10 @@ export type PdfPageIn = { width: number; height: number; margin: number; landsca
 export type PhaseIn = 'over' | 'leave' | 'drop'
 export type PickIn = { source: string; name: string }
 export type PictureFromIn = { 'file': string } | { 'url': string } | { 'held': number }
-export type PlaceKind = 'home' | 'desktop' | 'documents' | 'downloads' | 'pictures' | 'music' | 'videos' | 'spaces' | 'root' | 'disk'
 export type PlannedIn = { id: string; at: number; title: string; body: string; space: string; path: string; hash: string; line: number; tomorrow?: number | null | undefined }
 export type Pointed = { tab: string; x: number; y: number; at: number }
 export type PopupSaid = { kind: 'size'; width: number; height: number } | { kind: 'failed'; problem: string } | { kind: 'closed' }
-export type Progress = { job: string; bytes: number; total: number; items: number; count: number; name: string }
 export type QueryIn = { t: 'get'; table: string; key: string } | { t: 'scan'; table: string; space?: string | null | undefined }
-export type ReachRefusal = { path: string; said: string }
 export type RealHeld = { root: string | null; written: string | null; path: string }
 export type RectIn = { x: number; y: number; width: number; height: number }
 export type RemindersPressed = { act: LinkAct; space: string; path: string; hash: string; line: number }
@@ -195,7 +175,6 @@ export type RunEnded = { code: number | null; timedOut: boolean; stopped: boolea
 export type RunSaid = { out: string } & (RunEnded)
 export type Scope = 'context' | 'notes.read' | 'notes.write' | 'chats.read' | 'chats.write' | 'tree' | 'workspace' | 'workspace.focus' | 'browser' | 'browser.reader' | 'browser.script' | 'browser.network' | 'browser.storage' | 'settings' | 'terminal' | 'files' | 'processes' | 'network' | 'clipboard' | 'ask' | 'editor' | 'time' | 'agents'
 export type ScopeIn = 'context' | 'notes.read' | 'notes.write' | 'chats.read' | 'chats.write' | 'tree' | 'workspace' | 'workspace.focus' | 'browser' | 'browser.reader' | 'browser.script' | 'browser.network' | 'browser.storage' | 'settings' | 'terminal' | 'files' | 'processes' | 'network' | 'clipboard' | 'ask' | 'editor' | 'time' | 'agents'
-export type Searched = { found: number; cut: boolean; cancelled: boolean }
 export type Sensed = { idleMs: number | null; front: boolean; app: string | null } & (Now) & (TimeSenseSlow)
 export type Server = { id: string; name: string; on: boolean; transport: Transport; tools: Record<string, TypesPermission>; from: string | null }
 export type ServerIn = { id: string; name: string; on: boolean; transport: TransportIn; tools?: Record<string, TypesPermissionIn> | undefined; from?: string | null | undefined }
@@ -234,7 +213,6 @@ export type TmuxFound = { name: string; attached: boolean; last: number; program
 export type Took<T> = { took: boolean | null; now: NotesLook; made?: T; why?: string }
 export type ToolInfo = { name: string; title: string | null; description: string; inputSchema: unknown; readOnly: boolean; permission: TypesPermission }
 export type TraceSaidIn = { step: string; at: number }
-export type Transferred = { done: JobsMoved[]; replaced: BinTicket[]; skipped: string[]; failed: JobsFailed[]; cancelled: boolean }
 export type Transport = { kind: 'stdio'; command: string; args: string[]; cwd: string | null; env: string[] } | { kind: 'http'; url: string; headers: string[] }
 export type TransportIn = { kind: 'stdio'; command: string; args?: readonly string[] | undefined; cwd?: string | null | undefined; env?: readonly string[] | undefined } | { kind: 'http'; url: string; headers?: readonly string[] | undefined }
 export type TrashEntry = { id: string; kind: string; name: string; from: string; trashedAt: number; apart?: boolean; arrived?: boolean }
@@ -245,6 +223,7 @@ export type TypesPermission = 'allow' | 'ask' | 'off'
 export type TypesPermissionIn = 'allow' | 'ask' | 'off'
 export type TypesSecretsIn = { env?: Record<string, string> | undefined; headers?: Record<string, string> | undefined }
 export type TypesState = 'off' | 'starting' | 'ready' | 'failed'
+export type Unwatched = 'folders' | 'limit'
 export type Up = { id: string; lead: string }
 export type UpdatesLook = { version: string; stand: Stand }
 export type Usage = { cpu: number; memory: number; gpu?: number }
@@ -258,7 +237,6 @@ export type VerbsQuestion = { id: string; agent: string; thread?: string; step?:
 export type VerbsStore = 'reader' | 'agent' | 'space'
 export type WalkFound = { dir: boolean; size: number; mtime: number; mark?: FileMark; id: string | null; unlisted?: boolean; drive?: string }
 export type WasIn = { token?: string | null | undefined } | NotesNothingIn
-export type WatchingUnwatched = 'folders' | 'limit'
 export type WebAsksAsked<T> = { tab: string } & (T)
 export type WebAsksDialog = { id: number; kind: string; message: string; default: string | null; origin: string | null; reload: boolean }
 export type WebAsksPermission = { id: number; origin: string; asks: string[] }
@@ -374,26 +352,7 @@ export interface Commands {
   dictation_local_hear: { args: Uint8Array; gives: string }
   dictation_local_open: { args: {  }; gives: DictationOpened }
   dictation_local_remove: { args: {  }; gives: undefined }
-  explorer_cancel: { args: { job: string }; gives: undefined }
-  explorer_clashes: { args: { sources: readonly string[]; folder: string }; gives: string[] }
-  explorer_count: { args: { job: string; path: string }; gives: Count }
-  explorer_delete: { args: { paths: readonly string[] }; gives: undefined }
-  explorer_facts: { args: { path: string }; gives: ListingFacts }
-  explorer_icon: { args: { ending: string }; gives: string | null }
-  explorer_list: { args: { path: string }; gives: ListingListing }
-  explorer_make: { args: { folder: string; name: string; file: boolean }; gives: string }
-  explorer_open: { args: { path: string }; gives: undefined }
-  explorer_peek: { args: { path: string; most: number }; gives: ArrayBuffer }
-  explorer_places: { args: {  }; gives: ListingPlace[] }
-  explorer_put: { args: { job: string; pairs: readonly JobsPairIn[]; how: HowIn }; gives: Transferred }
-  explorer_rename: { args: { path: string; name: string }; gives: string }
-  explorer_search: { args: { job: string; folder: string; query: string; hidden: boolean }; gives: Searched }
-  explorer_transfer: { args: { job: string; sources: readonly string[]; folder: string; how: HowIn; clash: ClashIn; staying?: readonly string[] | null | undefined; fenced?: boolean | null | undefined }; gives: Transferred }
-  explorer_trash: { args: { paths: readonly string[] }; gives: BinTicket[] }
-  explorer_untrash: { args: { tickets: readonly BinTicketIn[] }; gives: string[] }
-  explorer_unwatch: { args: { folder: string }; gives: undefined }
-  explorer_watch: { args: { folder: string }; gives: undefined }
-  explorer_write: { args: ChangesWrittenIn & { bytes: Uint8Array }; gives: string }
+  dropped_files: { args: { path: string }; gives: string[] | null }
   extension_popup_close: { args: { label?: string | null | undefined }; gives: undefined }
   extension_popup_open: { args: { id: string; tab: string; rect: RectIn }; gives: string | null }
   extension_popup_place: { args: { rect: RectIn }; gives: undefined }
@@ -649,9 +608,6 @@ export interface Commands {
   write_theme: { args: { id: string; css: string }; gives: string }
 }
 export interface Wires {
-  'explorer://changed': Changed
-  'explorer://found': Finding
-  'explorer://progress': Progress
   'orden://agent': VerbsEvent
   'orden://ai-accounts': null
   'orden://automation': EndpointAsking

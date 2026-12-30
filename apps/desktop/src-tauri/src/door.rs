@@ -75,7 +75,7 @@ mod tests {
     #[test]
     fn every_command_is_for_a_document_window_unless_the_table_gives_it_to_a_helper() {
         let commands = commands();
-        assert!(commands.len() > 350, "the scan found the commands ({})", commands.len());
+        assert!(commands.len() > 300, "the scan found the commands ({})", commands.len());
         for command in &commands {
             for own in ["main", "orden-2", "orden-31"] {
                 assert!(opens(own, command), "{own} may not ask for {command}");

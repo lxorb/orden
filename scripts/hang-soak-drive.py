@@ -328,7 +328,7 @@ def fallback(run: Run) -> list[str]:
                 return [f"the {what} stopped answering once calls went by postMessage"]
     print("fallback: the window answered every switch", flush=True)
     return []
-STEPS = ("note", "web", "web", "close", "switch", "switch", "keys", "terminal", "reload", "size", "sleep", "canvas", "explorer")
+STEPS = ("note", "web", "web", "close", "switch", "switch", "keys", "terminal", "reload", "size", "sleep", "canvas")
 def step(run: Run, rng: random.Random, name: str) -> None:
     app = run.app
     assert app is not None and run.process is not None
@@ -396,11 +396,6 @@ def step(run: Run, rng: random.Random, name: str) -> None:
             u32.SendMessageTimeoutW(hwnd, 0x0218, 7, 0, 0, 5000, None)
     elif name == "canvas" and rng.random() < 0.3:
         app.eval("orden.workspace.openUnsaved('canvas', '', 'Canvas'); return true", 30)
-    elif name == "explorer" and rng.random() < 0.2:
-        app.eval(
-            "orden.workspace.openUnsaved('explorer', JSON.stringify({ folder: 'C:\\\\Windows\\\\System32' }), 'Explorer'); return true",
-            30,
-        )
 WAYS = ("told", "pressed", "pressed", "rested", "slipped", "keyed", "overview", "overview", "burst", "burst", "burst")
 def switched(drive: Any, rng: random.Random, way: str) -> None:
     names = list(drive.tabs)

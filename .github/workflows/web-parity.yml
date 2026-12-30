@@ -7,8 +7,8 @@ on:
         description: 'The platforms to run on, space separated (windows macos linux), or all'
         required: true
       drives:
-        description: The parity drives to run, by name (look, motion, pointer, keys, menu, flight, reload, turn, explorer, ink, capture, session, scroll, pan).
-        default: look motion pointer keys menu flight reload ink capture session scroll pan explorer
+        description: The parity drives to run, by name (look, motion, pointer, keys, menu, flight, reload, ink, capture, session, scroll, pan).
+        default: look motion pointer keys menu flight reload ink capture session scroll pan
 
 concurrency:
   group: web-parity-${{ github.ref }}
@@ -44,7 +44,7 @@ jobs:
     env:
       IDENTIFIER: so.orden.Orden.probe.parity
       ROLLING: 'true'
-      DRIVES: ${{ inputs.drives || 'look motion pointer keys menu flight reload ink capture session scroll pan explorer' }}
+      DRIVES: ${{ inputs.drives || 'look motion pointer keys menu flight reload ink capture session scroll pan' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
@@ -157,24 +157,6 @@ jobs:
         if: ${{ !cancelled() && env.EXE != '' && contains(env.DRIVES, 'pan') && hashFiles('scripts/canvas-pan-drive.py') != '' }}
         timeout-minutes: 10
         run: bash scripts/parity-run.sh scripts/canvas-pan-drive.py
-
-      - name: Turn
-        if: ${{ !cancelled() && env.EXE != '' && contains(env.DRIVES, 'turn') && hashFiles('scripts/turn-drive.py') != '' }}
-        timeout-minutes: 25
-        run: |
-          if [ "$RUNNER_OS" != Windows ]; then
-            exec bash scripts/parity-run.sh scripts/turn-drive.py
-          fi
-          failed=0
-          for shell in powershell cmd; do
-            bash scripts/parity-run.sh scripts/turn-drive.py --shell "$shell" --out "parity/turn-$shell" || failed=1
-          done
-          exit $failed
-
-      - name: Explorer keys
-        if: ${{ !cancelled() && env.EXE != '' && contains(env.DRIVES, 'explorer') && hashFiles('scripts/explorer-keys-drive.py') != '' }}
-        timeout-minutes: 15
-        run: bash scripts/parity-run.sh scripts/explorer-keys-drive.py
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

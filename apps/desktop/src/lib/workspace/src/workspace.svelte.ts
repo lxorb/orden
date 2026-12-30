@@ -105,7 +105,6 @@ import {
   versionKept,
   picturesBeside,
   windowNumber,
-  without,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
@@ -498,52 +497,12 @@ class Workspace {
     }
     this.arrive(this.copyOf(tab, this.panes.focusedId), how)
   }
-  private tuckedBy = $state.raw<Record<string, Tab>>({})
-  get tucked(): readonly Tab[] {
-    return Object.entries(this.tuckedBy).flatMap(([id, twin]) => (this.tabs.some((one) => one.id === id) ? [twin] : []))
-  }
-  twinOf(id: string): Tab | null {
-    return this.tuckedBy[id] ?? null
-  }
-  turn(id: string, other?: { words: string; title: string }): Tab | null {
-    const tab = this.tabById(id)
-    if (!tab) return null
-    const kind = TAB_KINDS[tab.kind].turns
-    const twin = this.tuckedBy[id] ?? (other && kind ? this.twinMade(tab, { ...other, kind }) : null)
-    if (!twin) return null
-    const front = this.showing(tab.paneId) === tab
-    twin.paneId = tab.paneId
-    twin.essential = tab.essential
-    this.tabs = this.tabs.map((one) => (one === tab ? twin : one))
-    this.tuckedBy = { ...without(this.tuckedBy, id), [twin.id]: tab }
-    if (this.previewTabId === id) this.previewTabId = null
-    if (this.heldTabId === id) this.heldTabId = twin.id
-    if (front) this.activeTabId = twin.id
-    return twin
-  }
-  private twinMade(tab: Tab, other: { kind: TabKind; words: string; title: string }): Tab {
-    const here = this.panes.at(tab.paneId) ? this.activeSpaceId : null
-    return this.fresh(other.kind, other.title, other.words, tab.note.home ?? here, tab.paneId)
-  }
   private fresh(kind: TabKind, name: string, text = '', home: string | null = null, paneId = this.panes.focusedId) {
     return new Tab(this.document({ kind, path: null, name, text, dirty: false, home }), paneId)
-  }
-  untuck(id: string): void {
-    if (this.dropTwin(id)) this.scheduleSession()
-  }
-  private dropTwin(id: string): boolean {
-    const twin = this.tuckedBy[id]
-    if (!twin) return false
-    this.tuckedBy = without(this.tuckedBy, id)
-    this.gone(twin)
-    return true
   }
   private gone(tab: Tab) {
     webPages().forget(tab.id)
     this.saving.closed(tab.note)
-  }
-  private withTwins(tabs: readonly Tab[]): Tab[] {
-    return [...tabs, ...tabs.flatMap((one) => this.tuckedBy[one.id] ?? [])]
   }
   get shownTabs(): Tab[] {
     return this.tabs.filter((tab) => !this.archivedTab(tab))
@@ -1113,14 +1072,7 @@ class Workspace {
         if (note) return meet(note)
         return draft.dirty ? view(this.wordsAlone(draft)) : null
       }
-      for (const written of drafts) {
-        const tab = await tabOf(written)
-        made.push(tab)
-        const kept = written.twin
-        const twin = tab && kept ? await tabOf(kept) : null
-        if (tab && twin) this.tuckedBy = { ...this.tuckedBy, [tab.id]: twin }
-        if (twin?.note.dirty) this.saving.owed(twin.note)
-      }
+      for (const written of drafts) made.push(await tabOf(written))
       for (const tab of made) if (tab?.note.dirty) this.saving.owed(tab.note)
       return made.map((tab) => this.opened.still(tab))
     })
@@ -1326,9 +1278,7 @@ class Workspace {
     }
   }
   private draftOf(tab: Tab): Draft {
-    const twin = this.tuckedBy[tab.id]
     return {
-      ...(twin ? { twin: this.draftOf(twin) } : {}),
       kind: tab.note.wants,
       path: tab.path,
       name: tab.name,
@@ -1481,7 +1431,7 @@ class Workspace {
     if (this.takesBlanks()) this.openUnsaved('pages', await BLANK.pages())
   }
   openUnsaved(
-    kind: 'note' | 'canvas' | 'pages' | 'terminal' | 'explorer' | 'pass' | 'time' | 'settings' | 'import',
+    kind: 'note' | 'canvas' | 'pages' | 'terminal' | 'pass' | 'time' | 'settings' | 'import',
     text: string,
     name = UNTITLED,
     beside: string | null = null,
@@ -2510,7 +2460,6 @@ class Workspace {
     if (!tab) return
     if (ask !== 'plain') void this.stepAside(tab, by, ask)
     else if (tab.kind === 'web') void webPages().step(tab.id, by < 0 ? 'back' : 'forward')
-    else if (tab.kind === 'explorer') void services().explorerStep(tab, by)
     else void this.walk((tab.going?.to ?? tab.at) + by, tab.id)
   }
   private async stepAside(tab: Tab, by: -1 | 1, ask: TabAsk) {
@@ -2559,8 +2508,7 @@ class Workspace {
     const tab = this.tabById(id)
     return tab ? closedAround(this.tabsIn(tab.paneId), id, which).length : 0
   }
-  async mayClose(shown: readonly Tab[], again: () => void): Promise<(() => void) | null> {
-    const closing = this.withTwins(shown)
+  async mayClose(closing: readonly Tab[], again: () => void): Promise<(() => void) | null> {
     if (closing.some(unsaved)) {
       const { mayLose } = await import('./closing-unsaved')
       if (!(await mayLose(this, closing, again))) return null
@@ -2606,7 +2554,6 @@ class Workspace {
       if (last && isDraft(tab.note) && !this.opened.glancedAt(tab.note)) void this.trashWords(tab.note)
     }
     this.tabs = this.tabs.filter((one) => one.id !== id)
-    this.dropTwin(id)
     if (this.previewTabId === id) this.previewTabId = null
     this.gone(tab)
     this.panes.left(paneId, this.tabs, at)
@@ -2841,22 +2788,21 @@ class Workspace {
     await this.copied(landed, null)
     ;(await import('./left')).tellLeft(left, 'Not done', (again) => this.duplicateMany(again, true))
   }
-  async bringIn(given: readonly PickedFile[], intoFolder: string, asked = false, whole = false): Promise<PickedFile[]> {
-    if (!(await this.takesWritesAt(intoFolder))) return []
+  async bringIn(given: readonly PickedFile[], intoFolder: string): Promise<void> {
+    if (!(await this.takesWritesAt(intoFolder))) return
     const { bringIn, withoutHousekeeping } = await import('./copying')
-    const files = whole ? given : withoutHousekeeping(given)
-    if (!asked && files.length > 1 && modes.confirmCopy) {
+    const files = withoutHousekeeping(given)
+    if (files.length > 1 && modes.confirmCopy) {
       const { mayChange } = await import('./asking')
       const rows = files.map(({ name }) => ({ name, folder: false, files: 1 }))
-      if (!(await mayChange('Copy', rows, { to: intoFolder }))) return []
+      if (!(await mayChange('Copy', rows, { to: intoFolder }))) return
     }
     await this.nestFor(intoFolder, [])
-    const { landed, wrote, failed } = await bringIn(this, files, intoFolder)
+    const { landed, failed } = await bringIn(this, files, intoFolder)
     await this.copied(landed, intoFolder)
     if (failed !== null) {
       notice.say(message(failed, 'Not everything could be brought in'))
     }
-    return wrote
   }
   samePdfIn(from: string, root: string): Promise<string | null> {
     return invoke('same_pdf', { from, space: root }).catch(() => null)

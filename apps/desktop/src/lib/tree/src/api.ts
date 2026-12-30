@@ -27,7 +27,7 @@ export {
   withoutRows,
 } from './tree-edits'
 export { anyOpen, type FlatRow, flatRows, heldRows, rowIndex, standsOpen } from './tree-flat'
-export { byName, orderedTree, placedBeside, shownNames, stepped, trimmed } from './tree-order'
+export { orderedTree, placedBeside, shownNames, stepped, trimmed } from './tree-order'
 export const formerOrder = () => import('./former-order')
 export { dropTarget, targetFor } from './drop-target.svelte'
 export { copiesInto, landsIn, type MoveTarget, moveTargets, movesInto, type Space } from './move-targets'

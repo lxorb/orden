@@ -1,7 +1,6 @@
 {
   "apps/desktop/src/lib/away/src/away.svelte.ts": 1,
   "apps/desktop/src/lib/chats-client/src/leaving.ts": 1,
-  "apps/desktop/src/lib/explorer/src/follow.ts": 1,
   "apps/desktop/src/lib/files-out/src/save.ts": 1,
   "apps/desktop/src/lib/held-database/src/keep-only-owed.ts": 1,
   "apps/desktop/src/lib/protect/src/buried.ts": 1,

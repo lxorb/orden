@@ -143,22 +143,15 @@ describe('reading one tab', () => {
     const back = readDraft({ kind: 'terminal', path: null, name: 'PowerShell', doc })
     expect(back).toMatchObject({ kind: 'terminal', path: null, name: 'PowerShell', doc })
   })
-  test('brings back the tab it hides behind it, one deep, and leaves out one that cannot be read', () => {
-    const shell = {
-      kind: 'terminal',
-      path: null,
-      name: 'Shell',
-      doc: '{"shell":"bash","folder":"/s/Plans","key":"k1"}',
-    }
-    const files = { kind: 'explorer', path: null, name: 'Plans', doc: '/s/Plans', twin: shell }
-    const back = readDraft({ ...files, twin: { ...shell, twin: files } })
-    expect(back?.twin).toMatchObject({ kind: 'terminal', name: 'Shell', doc: shell.doc })
-    expect(back?.twin).not.toHaveProperty('twin')
-    expect(readDraft(JSON.parse(JSON.stringify(back)))).toEqual(back)
-    expect(readDraft(files)?.twin).toMatchObject({ kind: 'terminal' })
-    expect(readDraft({ ...files, twin: { kind: 'terminal', doc: '' } })).not.toHaveProperty('twin')
-    expect(readDraft({ ...files, twin: 'Shell' })).not.toHaveProperty('twin')
-    expect(readDraft({ ...files, twin: undefined })).not.toHaveProperty('twin')
+  test('leaves out a tab with no file whose kind is not known, unless it holds words not written down', () => {
+    const odd = { kind: 'puzzle', path: null, name: 'Odd', doc: '{}' }
+    expect(readDraft(odd)).toBeNull()
+    expect(readDraft({ ...odd, dirty: true })).toMatchObject({ kind: 'note', doc: '{}', dirty: true })
+    const tabs = [draft('/Notes/a.md', ''), odd, draft('/Notes/b.md', ''), draft('/Notes/c.md', '')]
+    const read = (active: number) =>
+      panesRead({ frame: { kind: 'pane', pane: { id: 'p1', tabs, active, recent: [1, 3, 0] } } })[0]
+    expect(read(3)).toMatchObject({ active: 2, recent: [2, 0] })
+    expect(read(1)).toMatchObject({ active: -1, recent: [2, 0] })
   })
   test('brings a tab with no file back in the space it was opened in', () => {
     expect(web({ space: 'w' })).toMatchObject({ space: 'w' })

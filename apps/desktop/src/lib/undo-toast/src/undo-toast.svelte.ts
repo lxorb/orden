@@ -1,4 +1,4 @@
-import { type FileAction, headOf, type OutsideStep, startsAs } from '../../file-undo/src/api'
+import { type FileAction, headOf, startsAs } from '../../file-undo/src/api'
 import { Standing } from '../../ui-kit/src/api'
 
 export type Said = 'done' | 'scheduled' | 'moved' | 'deleted'
@@ -18,10 +18,8 @@ type Told = 'delete' | 'move' | 'archive' | 'unarchive' | Said
 function toldOf(action: Offered): Told {
   const one = headOf(action)
   if (one.kind === 'replace') return told.get(one) ?? 'done'
-  if (one.kind === 'outside') return OUTSIDE_TOLD[one.op] ?? 'move'
   return one.kind as Exclude<Told, Said>
 }
-const OUTSIDE_TOLD: Partial<Record<OutsideStep['op'], 'delete' | 'move'>> = { trashed: 'delete', moved: 'move' }
 function offered(action: FileAction): boolean {
   action = headOf(action)
   return (
@@ -29,8 +27,7 @@ function offered(action: FileAction): boolean {
     action.kind === 'move' ||
     action.kind === 'archive' ||
     action.kind === 'unarchive' ||
-    (action.kind === 'replace' && told.has(action)) ||
-    (action.kind === 'outside' && action.op in OUTSIDE_TOLD)
+    (action.kind === 'replace' && told.has(action))
   )
 }
 export function nextBatch(

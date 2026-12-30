@@ -34,9 +34,6 @@ if (__ORDEN_APP__ === 'orden') {
   providePort('terminal.keys', {
     keys: async () => (await (await terminal()).terminalKeys()).terminalKeys,
   })
-  providePort('terminal.going', {
-    goTo: async (tabId, folder) => (await (await terminal()).terminalGoing())(tabId, folder),
-  })
   providePort('terminal.lines', {
     typeIn: async (line, pick) => {
       const { openTerminal, sessions, shells } = await terminal()

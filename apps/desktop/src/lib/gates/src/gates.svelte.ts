@@ -4,8 +4,7 @@ import { isDesktop, Kept, spaceHolding, stringList, UNLESS_EMPTY } from '../../p
 import { viewport } from '../../ui-kit/src/api'
 
 export const KINDS_KEY = 'orden:hidden-kinds'
-export type KindName =
-  'note' | 'canvas' | 'pages' | 'terminal' | 'remote' | 'online' | 'explorer' | 'pass' | 'web' | 'private'
+export type KindName = 'note' | 'canvas' | 'pages' | 'terminal' | 'remote' | 'online' | 'pass' | 'web' | 'private'
 export type OrdenApp = typeof __ORDEN_APP__
 const WHOLE = __ORDEN_APP__ === 'orden'
 const APP_PANELS: readonly string[] = ['tasks', 'chats', 'time']
@@ -21,13 +20,12 @@ export function kindsHere(app: OrdenApp = __ORDEN_APP__): KindName[] {
   if (app !== 'orden') return here
   if (isDesktop) here.push('terminal', 'remote')
   here.push('online')
-  if (isDesktop && explorerOn()) here.push('explorer')
   if (passOn()) here.push('pass')
   if (web) here.push('web')
   if (web && isDesktop) here.push('private')
   return here
 }
-const GATED: readonly KindName[] = ['explorer', 'pass']
+const GATED: readonly KindName[] = ['pass']
 export function gated(kind: KindName): boolean {
   return GATED.includes(kind)
 }
@@ -64,7 +62,6 @@ export function experimentalOn(): boolean {
 function tried(word: string): boolean {
   return experimentalOn() && hiddenKinds.hidden.includes(word)
 }
-export const EXPLORER_WORD = 'experimental-explorer'
 export const PASS_WORD = 'experimental-pass'
 export const TIME_WORD = 'experimental-time'
 export const BASES_WORD = 'experimental-bases'
@@ -89,9 +86,6 @@ export function chatsSaid(app: OrdenApp = __ORDEN_APP__): boolean | undefined {
 }
 export function chatsOn(app: OrdenApp = __ORDEN_APP__): boolean {
   return chatsSaid(app) === true
-}
-export function explorerOn(): boolean {
-  return tried(EXPLORER_WORD)
 }
 const passOnly = typeof document !== 'undefined' && document.documentElement.dataset.only === 'pass'
 export function passOn(): boolean {

@@ -16,7 +16,7 @@ use crate::{carry::raw, Held as _};
 
 pub const MARKDOWN: [&str; 4] = ["md", "markdown", "mdown", "mkd"];
 pub const TRASH: &str = ".trash";
-const ORDEN_DIR: &str = ".orden";
+pub const ORDEN_DIR: &str = ".orden";
 pub const MAX_DEPTH: usize = 32;
 static WRITES: AtomicU64 = AtomicU64::new(0);
 pub const HIGHLIGHTS: &str = ".highlights.json";

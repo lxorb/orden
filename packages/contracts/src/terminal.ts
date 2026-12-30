@@ -43,11 +43,7 @@ export interface TerminalKeys {
 interface TerminalKeysPort {
   readonly keys: () => Promise<TerminalKeys>
 }
-interface TerminalGoingPort {
-  readonly goTo: (tabId: string, folder: string) => Promise<boolean>
-}
 export interface TerminalPorts {
-  readonly 'terminal.going': TerminalGoingPort
   readonly 'terminal.judge': TerminalJudgePort
   readonly 'terminal.keys': TerminalKeysPort
   readonly 'terminal.lines': TerminalLinesPort

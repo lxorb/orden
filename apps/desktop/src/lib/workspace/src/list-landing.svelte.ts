@@ -4,15 +4,16 @@ import {
   caughtFiles,
   currentPlatform,
   dragged,
-  explorerDragged,
-  isExplorerDrag,
   isFileDrop,
   isLinkDrop,
-  isTreeDrag,
+  isOutsideDrag,
   landing,
+  message,
+  notice,
+  outsideRows,
 } from '../../ui-kit/src/api'
 import { keeping } from '../../file-ops/src/api'
-import { movedTo, spaceHolding } from '../../platform/src/api'
+import { movedTo } from '../../platform/src/api'
 import { workspace } from './workspace.svelte'
 
 const controls = onceLoaded(() => import('../../ui-controls/src/api'))
@@ -44,15 +45,8 @@ class FileClipboard {
   async paste(into: string) {
     const { paths, cut } = this
     if (!paths.length) return
-    const explorer = portOf('explorer.carry')
-    const outside = paths.some((one) => spaceHolding(workspace.spaces, one) === null)
     if (cut) this.hold([], false)
-    const left =
-      outside && explorer.ok
-        ? await explorer.value.carry(paths, into, cut ? 'move' : 'copy')
-        : cut
-          ? (await workspace.moveLeaving(paths, into)).left
-          : await workspace.copyMany(paths, into)
+    const left = cut ? (await workspace.moveLeaving(paths, into)).left : await workspace.copyMany(paths, into)
     if (cut && left.length && !this.paths.length) this.hold(left, true)
   }
 }
@@ -69,10 +63,13 @@ export function moving(change: () => void): void {
 }
 export function dropOnList(event: DragEvent): (folder: string) => void {
   const transfer = event.dataTransfer
-  const explorer = portOf('explorer.carry')
-  if (transfer && isExplorerDrag(transfer) && !isTreeDrag(transfer) && explorer.ok) {
-    const rows = explorerDragged(transfer)
-    return (folder) => void explorer.value.carry(rows, folder, 'copy')
+  if (isOutsideDrag(transfer)) {
+    const rows = outsideRows(transfer)
+    return (folder) =>
+      void pressLoaded(controls)
+        .then(({ filesAtPaths }) => filesAtPaths(rows))
+        .then((files) => workspace.bringIn(files, folder))
+        .catch((error: unknown) => notice.say(message(error, 'Not everything could be brought in')))
   }
   if (transfer && isFileDrop(transfer)) {
     const caught = caughtFiles(transfer)

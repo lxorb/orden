@@ -12,7 +12,6 @@ const at =
   (...keys: string[]): Named =>
   (args) =>
     keys.map((key) => args[key])
-const moving = (args: Args) => args.how !== 'copy'
 const NOWHERE = Symbol('nothing is there to write')
 async function trashedFrom(id: unknown): Promise<unknown> {
   const listed = await readDisk('list_trash')
@@ -43,24 +42,10 @@ export const WRITES: Readonly<Record<string, Named>> = {
   restore_trash: (args) => trashedFrom(args.id),
   print_pdf: at('output'),
   run_pandoc: at('output'),
-  explorer_make: at('folder'),
-  explorer_rename: at('path'),
-  explorer_write: at('folder'),
-  explorer_trash: at('paths'),
-  explorer_delete: at('paths'),
-  explorer_transfer: (args) => [args.folder, moving(args) ? args.sources : []],
-  explorer_put: (args) =>
-    (Array.isArray(args.pairs) ? (args.pairs as { from?: unknown; to?: unknown }[]) : []).map((pair) =>
-      moving(args) ? [pair.from, pair.to] : [pair.to],
-    ),
-  explorer_untrash: (args) =>
-    (Array.isArray(args.tickets) ? (args.tickets as { path?: unknown }[]) : []).map((ticket) => ticket.path),
 }
 function pathsOf(named: unknown): string[] | null {
-  if (typeof named === 'string') return [named]
-  if (!Array.isArray(named)) return null
-  const all = named.map(pathsOf)
-  return all.some((one) => one === null) ? null : (all.flat() as string[])
+  const all = [named].flat()
+  return all.every((one) => typeof one === 'string') ? all : null
 }
 const NO_GATE: WriteGate = { refuses: () => 'unguarded', holdsSpaceAt: () => false }
 const UNCLEAR = /(?:^|[\\/])\.{1,2}(?:[\\/]|$)/

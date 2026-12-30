@@ -19,7 +19,6 @@ const PLAIN = {
   panels: [],
   asksToMove: false,
   single: false,
-  turns: null,
 } as const
 const PAGED = ['outline', 'links'] as const
 export const TAB_KINDS = {
@@ -79,12 +78,10 @@ export const TAB_KINDS = {
     selection: 'terminal',
     outsideTitle: true,
     preview: 'scrollback',
-    turns: 'explorer',
   },
   view: { ...PLAIN, mark: 'base', fileDocument: false },
   chat: { ...PLAIN, mark: 'ask', takesDrops: true, asksToMove: true },
   channel: { ...PLAIN, mark: 'chat', takesDrops: true, fileDocument: false },
-  explorer: { ...PLAIN, fileDocument: false, takesKeys: true, mark: 'folder', turns: 'terminal' },
   pass: { ...PLAIN, fileDocument: false, mark: 'key', preview: 'mark', single: true },
   time: { ...PLAIN, fileDocument: false, mark: 'time', single: true },
   settings: { ...PLAIN, fileDocument: false, mark: 'settings', single: true },

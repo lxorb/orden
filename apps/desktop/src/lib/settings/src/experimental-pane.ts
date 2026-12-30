@@ -3,16 +3,14 @@ import {
   BASES_WORD,
   EXPERIMENTAL_WORD,
   experimentalOn,
-  EXPLORER_WORD,
   hiddenKinds,
   PASS_WORD,
   TIME_WORD,
 } from '../../gates/src/api'
 import { prompt } from '../../ui-kit/src/api'
-import { isDesktop } from '../../platform/src/api'
 import type { Field, Pane } from './fields'
 
-const FEATURE_WORDS = [EXPLORER_WORD, PASS_WORD, TIME_WORD, BASES_WORD]
+const FEATURE_WORDS = [PASS_WORD, TIME_WORD, BASES_WORD]
 const EXPERIMENTAL_WORDS = ['experimental', 'beta', 'preview', 'labs', 'unstable', 'early', 'flags']
 async function turnFeature(word: string, on: boolean): Promise<void> {
   if (!on || experimentalOn()) {
@@ -49,17 +47,6 @@ const featureField = (one: Feature): Field => ({
 })
 function features(): Feature[] {
   return [
-    ...(isDesktop
-      ? [
-          {
-            key: 'explorer',
-            word: EXPLORER_WORD,
-            label: 'File explorer',
-            hint: 'Adds a file explorer for the folders on this computer.',
-            words: ['explorer', 'files', 'folders', 'finder', 'show in folder'],
-          },
-        ]
-      : []),
     {
       key: 'passwordManager',
       word: PASS_WORD,

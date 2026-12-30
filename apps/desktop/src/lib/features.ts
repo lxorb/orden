@@ -28,7 +28,6 @@ import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
 import { keyboardDoors, notice, overlayScrollbar, partView } from './ui-kit/src/api'
 import { idle } from './platform/src/api'
-import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
 import { warmCalls } from './accounts/src/api'
@@ -177,7 +176,6 @@ registerSurfaces({
         time: () => import('./time/src/api').then((one) => one.loadTimeTab()),
         pass: () => import('./pass-ui/src/api').then((one) => one.loadPassTab()),
         terminal: () => import('./terminal/src/api').then((one) => one.loadTerminalTab()),
-        explorer: () => import('./explorer/src/api').then((one) => one.loadExplorerTab()),
         web: loadWebTab,
       }
     : {}),
@@ -246,10 +244,6 @@ if (__AI__) {
   )
   registerCommand('agents.stop', async () => (await (await import('./agents/src/api')).agentsUi()).stopAgents)
 }
-if (__ORDEN_APP__ === 'orden') {
-  registerCommand('app.explorer', async () => (await import('./explorer/src/api')).openExplorer)
-  registerCommand('explorer.turn', async () => (await import('./explorer/src/api')).turnExplorer)
-}
 registerCommand(
   'app.handwriting',
   async () => {
@@ -258,15 +252,6 @@ registerCommand(
   },
   'pressed',
 )
-if (__ORDEN_APP__ === 'orden') {
-  providePort('explorer.show', {
-    offered: () => hiddenKinds.offers('explorer'),
-    show: async (path) => (await import('./explorer/src/api')).showInExplorer(path),
-  })
-  providePort('explorer.carry', {
-    carry: async (paths, into, how) => (await import('./explorer/src/api')).carry(null, paths, into, how),
-  })
-}
 if (__ORDEN_APP__ === 'orden')
   providePort('web.sites', {
     dropped: async (folder, list, html) => {
