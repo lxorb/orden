@@ -17,6 +17,7 @@ use crate::{carry::raw, Held as _};
 pub const MARKDOWN: [&str; 4] = ["md", "markdown", "mdown", "mkd"];
 pub const TRASH: &str = ".trash";
 pub const ORDEN_DIR: &str = ".orden";
+pub const WORK_DIR: &str = ".work";
 pub const MAX_DEPTH: usize = 32;
 static WRITES: AtomicU64 = AtomicU64::new(0);
 pub const HIGHLIGHTS: &str = ".highlights.json";
@@ -468,7 +469,7 @@ pub fn really_under(space: &Path, folder: &Path) -> Result<(), String> {
 pub fn space_root(spaces: &Path, path: &Path) -> Option<PathBuf> {
     let spaces = folded(spaces);
     let path = folded(path);
-    [spaces.join(ORDEN_DIR).join(".work"), spaces]
+    [spaces.join(ORDEN_DIR).join(WORK_DIR), spaces]
         .iter()
         .find_map(|home| Some(home.join(below(home, &path)?.components().next()?)))
 }

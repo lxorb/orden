@@ -8,7 +8,6 @@ import {
   isLinkDrop,
   isOutsideDrag,
   landing,
-  message,
   notice,
   outsideRows,
 } from '../../ui-kit/src/api'
@@ -68,8 +67,10 @@ export function dropOnList(event: DragEvent): (folder: string) => void {
     return (folder) =>
       void pressLoaded(controls)
         .then(({ filesAtPaths }) => filesAtPaths(rows))
-        .then((files) => workspace.bringIn(files, folder))
-        .catch((error: unknown) => notice.say(message(error, 'Not everything could be brought in')))
+        .then(({ files, whole }) => {
+          if (!whole) notice.say('Not everything could be brought in')
+          return files.length ? workspace.bringIn(files, folder) : undefined
+        })
   }
   if (transfer && isFileDrop(transfer)) {
     const caught = caughtFiles(transfer)
