@@ -11,6 +11,7 @@
     embedClicks,
     type LinkPress,
     type NoteJump,
+    remeasure,
     setReadOnlyMode,
     SharedDoc,
   } from '@orden/editor'
@@ -230,6 +231,11 @@
   const hug = $derived(growsWithWords(node) ? node.hug : undefined)
   const lean = $derived(leanOf(node))
   const sized = $derived(node.type === 'text' && node.size ? `${node.size}px` : null)
+  const align = $derived(node.type === 'text' ? node.align : undefined)
+  $effect(() => {
+    void [align, lean, hug, sized]
+    if (editor) remeasure(editor)
+  })
   const fitting = $derived({
     fit: node.type === 'text' && node.fit === true,
     html,
@@ -304,7 +310,7 @@
   style:translate="{offset.x}px {offset.y}px"
   style:--card-colour={colour}
   style:--card-size={sized}
-  style:text-align={node.type === 'text' ? node.align : undefined}
+  style:text-align={align}
   onplaycapture={sounding}
   onpausecapture={sounding}
   onendedcapture={sounding}
