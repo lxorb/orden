@@ -42,7 +42,7 @@ beforeAll(() => {
   vi.stubGlobal('Path2D', CountingPath)
   vi.spyOn(performance, 'now').mockReturnValue(0)
 })
-const { BLEED, FILE_WEIGHT, FILLED_A_FRAME, InkTiles, OUTLINE_WEIGHT, SIDE, TILE } = await import('./tiles')
+const { BLEED, FILE_WEIGHT, FILLED_A_FRAME, InkTiles, OUTLINE_WEIGHT, SIDE, TILE, wantedBy } = await import('./tiles')
 const { CanvasStore } = await import('./api')
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { BoxIndex, PICKED_REACH } = await import('../../plane/src/api')
@@ -454,15 +454,26 @@ describe('moving over a plane already painted', () => {
       expect(made).toHaveLength(tiles.length)
     }
   })
-  test('tells the part of the plane whose ink stands whole, and none of it where a tile is missing', () => {
+  test('tells where its ink stands: every tile it keeps, and of a crowded one the pieces already painted', () => {
+    const covered = (boxes: readonly Box[]) => sum(boxes.map((box) => box.width * box.height)) / TILE ** 2
     const strokes = plane(10_000)
-    const at = view(3000, 3000)
-    const { tiles } = painted(strokes, at)
-    const rows = { y: 5 * TILE, height: 2 * TILE }
-    expect(tiles.drawn(at)).toEqual(rows)
-    expect(tiles.drawn(view(3000, 3400))).toEqual(rows)
-    expect(tiles.drawn(view(3000, 9000))).toBeNull()
-    expect(tiles.drawn(view(3900, 3000))).toBeNull()
+    const { tiles, paint } = painted(strokes, view(3000, 3000))
+    const first = tiles.drawn()
+    expect(covered(first)).toBe(wantedBy(view(3000, 3000), 1).length)
+    paint(strokes, view(3600, 3000))
+    for (const box of first) expect(tiles.drawn()).toContainEqual(box)
+    const crowded = surfaces().tiles
+    const crowd = plane(1500, 40, 12)
+    const seen: number[] = []
+    const frame = () => {
+      const owed = crowded.paint(crowd, view(256, 256), {})
+      seen.push(covered(crowded.drawn()))
+      return owed
+    }
+    settle(frame)
+    expect(seen.some((one) => one % 1 > 0)).toBe(true)
+    expect(seen).toEqual([...seen].sort((one, other) => one - other))
+    expect(seen.at(-1)).toBe(wantedBy(view(256, 256), 1).length)
   })
   test('keeps a couple of screens of tiles however far it goes', () => {
     const strokes = plane(10_000)

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import type { PageNode } from '@orden/markdown/canvas'
-  import { inkOnPaper, isPaper, paintSketch, type Palette, paperInk } from '../../plane/src/api'
+  import { type Box, inkOnPaper, isPaper, overlaps, paintSketch, type Palette, paperInk } from '../../plane/src/api'
   import { densityFor, paperOf } from '../../pdf/src/api'
   import { repaints } from '../../repaints/src/api'
   import type { PagesStore } from './store.svelte'
@@ -13,12 +13,14 @@
     palette,
     root,
     rough,
+    sharp = [],
   }: {
     page: PageNode
     store: PagesStore
     palette: Palette
     root: string | null
     rough?: 'paper' | 'ink'
+    sharp?: readonly Box[]
   } = $props()
   const ROUGH = 400
   const SETTLE = 600
@@ -27,6 +29,7 @@
   let near = $state(untrack(() => !!rough) || typeof IntersectionObserver === 'undefined')
   let shown: SheetDrawn | null = null
   let inked: HTMLCanvasElement | null = null
+  let whole: HTMLCanvasElement | null = null
   let drawing = new AbortController()
   $effect(() => {
     if (rough || !element || typeof IntersectionObserver === 'undefined') return
@@ -49,6 +52,10 @@
     const timer = window.setTimeout(() => void draw(), SETTLE)
     return () => window.clearTimeout(timer)
   })
+  $effect(() => {
+    follows(sharp, page)
+    untrack(cut)
+  })
   async function draw() {
     if (!near || !element) return
     const ink = rough === 'paper' ? [] : store.ink
@@ -60,8 +67,8 @@
     drawing = new AbortController()
     const { signal } = drawing
     const wide = rough ? Math.min(page.width / 2, ROUGH) : 104
-    const sharp = rough ? 1 : Math.min(2, window.devicePixelRatio || 1)
-    const { scale, tall, ratio, width, height } = thumbSize(page, wide, sharp)
+    const dense = rough ? 1 : Math.min(2, window.devicePixelRatio || 1)
+    const { scale, tall, ratio, width, height } = thumbSize(page, wide, dense)
     sized(element, width, height)
     const ctx = element.getContext('2d')
     if (!ctx) return
@@ -75,15 +82,39 @@
       file && number ? await paperOf(store.paperAt(file, root), number, signal, true, densityFor(scale * ratio)) : null
     if (signal.aborted) return
     if (paper || !backed) shown = sheet
-    const over = paper ? (inked ??= document.createElement('canvas')) : on
-    sized(over, width, height)
-    const into = over.getContext('2d')
+    const over = !paper ? on : sheet.ink.length ? (inked ??= document.createElement('canvas')) : null
+    if (over) sized(over, width, height)
+    const into = over?.getContext('2d')
     if (into) paintSketch(into, sheet.ink, { camera, width: wide, height: tall, ratio }, colours)
-    if (!paper) return
+    whole = null
+    if (!paper) return cut()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, width, height)
     ctx.drawImage(paper.image, 0, 0, width, height)
-    ctx.drawImage(over, 0, 0)
+    if (over) ctx.drawImage(over, 0, 0)
+  }
+  function cut() {
+    const ctx = element?.getContext('2d')
+    const holes = sharp.filter((box) => overlaps(box, page))
+    if (!element || !ctx || !(holes.length || whole)) return
+    const { width, height } = element
+    if (!whole) {
+      whole = document.createElement('canvas')
+      sized(whole, width, height)
+      whole.getContext('2d')?.drawImage(element, 0, 0)
+    }
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, width, height)
+    ctx.drawImage(whole, 0, 0)
+    ctx.scale(width / page.width, height / page.height)
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.fillStyle = 'black'
+    ctx.beginPath()
+    for (const { x, y, width: across, height: down } of holes) ctx.rect(x - page.x, y - page.y, across, down)
+    ctx.fill()
+    ctx.restore()
+    if (!holes.length) whole = null
   }
   function sized(on: HTMLCanvasElement, width: number, height: number) {
     if (on.width !== width) on.width = width

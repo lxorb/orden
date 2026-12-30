@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Into } from '@orden/contracts'
   import { type PageNode, rulingStep } from '@orden/markdown/canvas'
-  import { arriving, boxStyle, partStyle, type Rows, ShownPaper } from '../../canvas/src/api'
+  import { arriving, boxStyle, partStyle, ShownPaper } from '../../canvas/src/api'
   import { type Box, boxOf, overlaps, type Palette, sideBySide } from '../../plane/src/api'
   import PagesThumb from './PagesThumb.svelte'
   import { rulingStyle } from './ruling'
@@ -56,7 +56,7 @@
     root: string | null
     near: boolean
     rough: boolean
-    inked: Rows | null
+    inked: readonly Box[]
     seen?: Box | null
     still?: boolean
     marks?: readonly Highlight[]
@@ -77,12 +77,6 @@
     () => backed,
     () => backed && { ...boxOf(page), fit: 1, sharp: pixelRatio.now / unit, seen },
   )
-  const uninked = $derived.by(() => {
-    if (!inked) return 'none'
-    const part = (y: number) => Math.min(Math.max((y - page.y) / page.height, 0), 1) * 100
-    const [above, below] = [part(inked.y), 100 - part(inked.y + inked.height)]
-    return above > below ? `inset(0 0 ${100 - above}%)` : `inset(${100 - below}% 0 0)`
-  })
   const WORDS_AFTER = 200
   let words = $state<HTMLDivElement>()
   let read = $state.raw<Words | null>(null)
@@ -196,7 +190,7 @@
     {/if}
   {/if}
   {#if rough}
-    <div class="rough" style:clip-path={uninked}><PagesThumb {page} {store} {palette} {root} rough="ink" /></div>
+    <div class="rough"><PagesThumb {page} {store} {palette} {root} rough="ink" sharp={inked} /></div>
   {/if}
   {#each hits as hit, index (index)}
     <span class="hit" class:current={hit.current} style={partStyle(hit)}></span>

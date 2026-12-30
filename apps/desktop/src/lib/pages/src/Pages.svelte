@@ -42,7 +42,6 @@
     pasteText,
     Pointing,
     putWords,
-    type Rows,
     run,
     sections,
     Stage,
@@ -138,7 +137,7 @@
   const slot = $derived(store.slot)
   const sight = $derived(inSight(pages, camera, height))
   let rough = $state.raw<Sight>({ from: 0, to: 0 })
-  let inked = $state.raw<Rows | null>(null)
+  let inked = $state.raw<readonly Box[]>([])
   const laid = $derived(pages.flatMap((page, at) => (holds(sight, at) || holds(rough, at) ? [{ page, at }] : [])))
   const sheetsOfPaper = $derived(pages.filter(isPaper))
   const STILL = 250
@@ -809,7 +808,7 @@
         {origin}
         picked={store.pickedSet}
         {palette}
-        ondrawn={(rows: Rows | null) => (inked = rows)}
+        ondrawn={(boxes: readonly Box[]) => (inked = boxes)}
       />
     </div>
   </div>

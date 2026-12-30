@@ -2,8 +2,8 @@
   import { untrack } from 'svelte'
   import { type Camera, turnOf } from '../../camera/src/api'
   import type { CanvasNode, InkStroke } from '@orden/markdown/canvas'
-  import { inkOnPaper, liveOnPaper, type Palette, paperInk, type Point, type View } from '../../plane/src/api'
-  import { InkTiles, type Rows, wantedBy } from './tiles'
+  import { type Box, inkOnPaper, liveOnPaper, type Palette, paperInk, type Point, type View } from '../../plane/src/api'
+  import { InkTiles, wantedBy } from './tiles'
   import { TileShelf } from './shelf'
   import { repaints } from '../../repaints/src/api'
   import { pixelRatio } from '../../ui-controls/src/api'
@@ -30,7 +30,7 @@
     origin?: Point
     picked: ReadonlySet<string>
     palette: Palette
-    ondrawn?: (rows: Rows | null) => void
+    ondrawn?: (inked: readonly Box[]) => void
   } = $props()
   const follows = (_value: unknown) => undefined
   const inkOfPaper = $derived.by(() => {
@@ -91,7 +91,7 @@
       pending = tiles.paint(ink, view, palette, picked, scale, still ? undefined : MOVING_TIME, beyond())
       held = reach(scale, view)
       for (const shelf of shelves) place(shelf)
-      ondrawn?.(tiles.drawn(view))
+      ondrawn?.(tiles.drawn())
       if (pending) filling ||= requestAnimationFrame(fill)
     })
   }
