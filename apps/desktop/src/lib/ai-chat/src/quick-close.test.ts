@@ -121,6 +121,22 @@ test('a side chat carries the chat it was opened from, hides without ending, and
   expect(started).toEqual(['And egrets?', 'Fresh'])
   side.end()
 })
+test('what was not sent in a side chat stays with its chat when it is closed, and a question asked beside it leaves it there (lxorb/orden-issues#3404)', async () => {
+  const main = { id: 'k', title: '', space: 'work', turns: [] }
+  const unsent = () => [side.now.question, side.now.texts.map((one) => one.label)]
+  side.aside(main as never)
+  side.now.question = 'Half a thought'
+  side.take('Birds', 'They rest.')
+  side.end()
+  expect([side.open, side.of]).toEqual([false, null])
+  side.aside(main as never)
+  expect(unsent()).toEqual(['Half a thought', ['Birds']])
+  await side.askBeside('And egrets?')
+  expect([started, carried]).toEqual([['And egrets?'], [[]]])
+  expect(unsent()).toEqual(['Half a thought', ['Birds']])
+  side.aside({ ...main, id: 'l' } as never)
+  expect(unsent()).toEqual(['', []])
+})
 test('a question typed and not asked is there again after the app ended, until the sheet is closed (lxorb/orden-issues#3048)', async () => {
   const again = async () => {
     vi.resetModules()

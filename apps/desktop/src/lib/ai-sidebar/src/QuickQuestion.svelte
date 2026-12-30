@@ -1,6 +1,7 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity'
   import { cubicOut } from 'svelte/easing'
+  import Minus from 'lucide/dist/esm/icons/minus.mjs'
   import AnswerText from './AnswerText.svelte'
   import { type ContextKind, quick as sheet } from './chat-parts'
   import { dollarMaths } from '@orden/markdown/streamed'
@@ -11,8 +12,9 @@
   import { INSERT, NOTE } from './paths'
   import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
+  import Tool from './Tool.svelte'
   import { Cross, enterSends, hear, layer, scrollbar, together } from '../../ui-kit/src/api'
-  import { CopyButton, grow, longPaste, trap, writeField } from '../../ui-controls/src/api'
+  import { CopyButton, Glyph, grow, longPaste, trap, writeField } from '../../ui-controls/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import { settingsWindow } from '@orden/contracts'
@@ -219,14 +221,15 @@
   <section class="side" data-chat-view aria-label="Side chat" transition:fly={rise()}>
     <header class="head">
       <span class="name">Side chat</span>
-      {@render drop('Hide', 'Hide the side chat', () => quick.close())}
+      <Tool title="Minimize" label="Minimize the side chat" onpress={() => quick.close()}><Glyph node={Minus} /></Tool>
+      <Tool title="Close" label="Close the side chat" onpress={() => quick.end()}><Cross /></Tool>
     </header>
     {@render body()}
   </section>
 {:else if docked && quick.of}
   <div class="tucked" transition:fade={{ duration: dur(120) }}>
     <button class="orden-chip" onclick={() => (quick.open = true)}>Side chat</button>
-    {@render drop('End', 'End the side chat', () => quick.end())}
+    {@render drop('Close', 'Close the side chat', () => quick.end())}
   </div>
 {:else if quick.open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

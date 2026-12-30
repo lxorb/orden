@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity'
 import { askSheet, onceLoaded, type Source, unawaited, pressLoaded } from '@orden/contracts'
 import { documentOf, type EditorView, type SharedDoc, type Text, typedOver } from '@orden/editor'
 import { Draft } from '../../drafts/src/api'
@@ -28,17 +29,25 @@ function saidOf(turn: Turn): Said {
 }
 const nothing = (): Around => ({ front: null, selection: '', picked: null })
 const chatStore = onceLoaded<Chat>(() => import('./store/chat.svelte').then((one) => one.chat))
+const pasted = new SvelteMap<string, Mention[]>()
 class Talk {
+  private readonly key: string
   private readonly words: Draft
   context = $state.raw<Context | null>(null)
-  texts = $state.raw<Mention[]>([])
   thread = $state.raw<Thread | null>(null)
   failed = $state<string | null>(null)
   loading = false
   source = $state.raw<Source>('chat')
   target: { view: EditorView; at: number; doc: Text; shows: SharedDoc | null } | null = null
   constructor(about: string | null) {
-    this.words = new Draft(about === null ? 'ai-quick' : `ai-side:${about}`)
+    this.key = about === null ? 'ai-quick' : `ai-side:${about}`
+    this.words = new Draft(this.key)
+  }
+  get texts(): Mention[] {
+    return pasted.get(this.key) ?? []
+  }
+  set texts(texts: Mention[]) {
+    pasted.set(this.key, texts)
   }
   get question(): string {
     return this.words.value
@@ -111,12 +120,13 @@ class Quick {
     this.open = true
   }
   end() {
-    this.open = false
+    this.close()
     this.of = null
-    this.drop()
+    this.reset()
   }
   private drop() {
     this.now.question = ''
+    this.now.texts = []
     this.reset()
   }
   private reset() {
@@ -151,6 +161,16 @@ class Quick {
   }
   stop() {
     if (this.now.thread) this.chat?.stopIn(this.now.thread.id)
+  }
+  askBeside(words: string): Promise<void> {
+    const { now } = this
+    const { question, texts } = now
+    now.question = words
+    now.texts = []
+    const asked = this.ask()
+    now.question = [now.question, question].filter((one) => one.trim()).join('\n\n')
+    now.texts = texts
+    return asked
   }
   async ask() {
     const talk = this.now
