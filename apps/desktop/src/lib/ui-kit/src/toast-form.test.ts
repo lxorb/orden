@@ -16,6 +16,10 @@ describe('the form a toast takes (#2467)', () => {
     expect(toastForm('phone', '', IPHONE)).toBe('ios')
     expect(toastForm('phone', '', PIXEL)).toBe('android')
   })
+  test('of a notice that lasts lies at the bottom of every phone, off the bar one goes back with', () => {
+    expect(toastForm('phone', 'ios', IPHONE, true)).toBe('android')
+    expect(toastForm('desktop', '', PIXEL, true)).toBe('desktop')
+  })
   test('is swiped away up on an iPhone and sideways on Android, never by a nudge', () => {
     expect(swipedAway('ios', 0, -60)).toBe(true)
     expect(swipedAway('ios', 0, -20)).toBe(false)

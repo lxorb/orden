@@ -146,6 +146,8 @@ export class Core {
   readonly unsyncedKept = new Set<string>()
   readonly unsyncedTold = new Set<string>()
   readonly unwrittenFor = new Map<string, number>()
+  readonly stuck = new Set<string>()
+  gives = false
   readonly undone = new Set<SpaceState>()
   life = 0
   private writing: Promise<unknown> = Promise.resolve()

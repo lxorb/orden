@@ -12,6 +12,7 @@ describe('the frame', () => {
       'loadPullMark',
       'loadSizeBadge',
       'loadStorageWarning',
+      'loadSyncProgress',
     ])
     for (const part of Object.values(frame)) expect(typeof part).toBe('function')
   })

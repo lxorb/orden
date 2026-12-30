@@ -5,8 +5,9 @@ export interface ToastAction {
 }
 type ToastForm = 'desktop' | 'ios' | 'android'
 const APPLE = /iPhone|iPad|iPod/
-export function toastForm(device: 'phone' | 'tablet' | 'desktop', os: string, agent: string): ToastForm {
+export function toastForm(device: 'phone' | 'tablet' | 'desktop', os: string, agent: string, lasts = false): ToastForm {
   if (device !== 'phone') return 'desktop'
+  if (lasts) return 'android'
   return os === 'ios' || (!os && APPLE.test(agent)) ? 'ios' : 'android'
 }
 const SWIPED = 56

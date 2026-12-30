@@ -332,7 +332,10 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
         continue
       }
       core.refusedBytes.delete(entry.id)
-      if (bytes === 'gone') continue
+      if (bytes === 'gone') {
+        core.stuck.add(entry.id)
+        continue
+      }
       try {
         await space.placing([entry.id], async (act) => {
           if (core.inHand.has(entry.id) || space.belongsAt(entry) !== path) throw new ChangedSince(full)
@@ -340,9 +343,10 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
           await act(entry.id, { t: 'write', to: path, hash }, (disk) => disk.writeBytes(full, bytes, was))
           space.put(entry, { local_path: path, file_key: hash, written_hash: hash, size: bytes.byteLength })
         })
+        core.stuck.delete(entry.id)
       } catch (error) {
-        if (!(error instanceof ChangedSince)) continue
-        if (entry.local_path) core.touched.add(entry.id)
+        if (!(error instanceof ChangedSince)) core.stuck.add(entry.id)
+        else if (entry.local_path) core.touched.add(entry.id)
         else await claimed(core, space, entry, path)
         continue
       }
@@ -380,7 +384,7 @@ export async function recoverLost(turn: Turn, room: Room): Promise<void> {
     }
   }
 }
-function rests(core: Core, id: string): boolean {
+export function rests(core: Core, id: string): boolean {
   const refused = core.refusedBytes.get(id)
   if (!refused) return false
   const was = core.world.now() - refused.at

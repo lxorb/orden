@@ -404,6 +404,7 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
   const { core, space } = turn
   let since = core.filesHeard.has(space.id) ? space.row.cursor : 0
   space.news = false
+  space.heardOut = false
   for (;;) {
     const read = await turn.ask('feed', { since }, feedPageOf)
     if (read.device !== undefined) core.mine.add(read.device)
@@ -449,6 +450,7 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
     if (!read.more) {
       sure(space)
       core.heardFiles(space.id)
+      space.heardOut = true
     }
     await turn.commit()
     if (!read.more) return
@@ -491,7 +493,7 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
   await core.commit()
   if (moved.length) core.events.placed?.({ moved: moved.length })
 }
-function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
+export function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!Core.isDocument(entry) || entry.seq === null || !space.isLive(entry.id)) return false
   if (core.isHeld(entry.id) || core.carried.has(entry.id) || core.hasPending(entry.id)) return false
   if (core.binned.has(entry.id) || !keptHere(core, space, entry)) return false
@@ -541,12 +543,15 @@ async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<{ broug
     const left = batch.filter(({ id }) => !answered.has(id))
     if (left.length === batch.length) {
       whole = false
+      if (core.gives) for (const { id } of left) core.stuck.add(id)
       break
     }
+    core.gives = true
     due.push(...left)
     const filing: Promise<void>[] = []
     for (const one of answer.docs) {
       const entry = space.entries.get(one.id)
+      core.stuck.delete(one.id)
       if (!entry || 'refused' in one) continue
       const shape = shapeOf(entry.kind) ?? 'words'
       let doc = await core.doc(one.id)

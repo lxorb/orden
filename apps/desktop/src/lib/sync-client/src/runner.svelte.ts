@@ -78,6 +78,7 @@ import { acting, leaves, leftBy, owedBy, owedSync, type Owing, takeOwed } from '
 import { DeviceNames } from './device-names'
 import { placesOf } from './placing'
 import { manages } from './manages'
+import { isMissing, type Missing } from './missing'
 import type { Carried } from './papers-carried'
 import { carryNow } from './papers-carrying'
 import { holdsDocument, joinsAs, shapeOf } from './kinds'
@@ -714,6 +715,16 @@ class Runner {
   }
   get passing(): boolean {
     return this.cadence.running !== null
+  }
+  async missing(): Promise<Missing | null> {
+    const { engine } = this
+    if (!engine) {
+      const said = await this.ask('missing', {})
+      return isMissing(said) ? said : null
+    }
+    const { lockedSpaces } = account
+    const due = [...engine.core.spaces.values()].filter((one) => !one.folderGone && !lockedSpaces.includes(one.id))
+    return engine.lacking(due, (id) => account.space(id)?.notes)
   }
   async passNow(): Promise<boolean> {
     if (!this.current) {
@@ -1659,7 +1670,8 @@ class Runner {
         clearInterval(beat)
       }
     }
-    if (['search-away', 'fetch-many', 'live-file', 'live-hand', 'hold'].includes(String(said.what))) void answer()
+    if (['search-away', 'fetch-many', 'live-file', 'live-hand', 'hold', 'missing'].includes(String(said.what)))
+      void answer()
     else this.inTurn(answer)
   }
   private inTurn(run: () => Promise<void>) {
@@ -1709,6 +1721,7 @@ class Runner {
       this.sayRows()
       return moved
     }
+    if (said.what === 'missing') return await this.missing()
     if (said.what === 'unsent') {
       const engine = this.current
       if (!engine) return false

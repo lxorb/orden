@@ -263,6 +263,19 @@ describe('the engine’s window', () => {
     await vi.waitFor(() => expect(said).toHaveLength(1))
     expect(said[0]).toMatchObject({ id: 'q1', to: other.me, value: { id, own: true } })
   })
+  test('is told what is still missing at once, though another ask takes long (lxorb/orden-issues#3409)', async () => {
+    await leading('a')
+    let ended: (done: boolean) => void = () => undefined
+    const slow = vi.spyOn(runner, 'passNow').mockReturnValue(new Promise((done) => (ended = done)))
+    const said = heardByOther('sync-said')
+    other.say('sync-ask', { account: 'a', id: 'q1', what: 'pass', args: {} })
+    other.say('sync-ask', { account: 'a', id: 'q2', what: 'missing', args: {} })
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    expect(said[0]).toMatchObject({ id: 'q2', to: other.me, value: { left: 0, stuck: 0 } })
+    ended(true)
+    await vi.waitFor(() => expect(said).toHaveLength(2))
+    slow.mockRestore()
+  })
   test('a beat of another window asks for a round only while the live connection is not open (lxorb/orden-issues#3257)', async () => {
     await leading('a')
     const { hub } = await import('../../hub/src/api')

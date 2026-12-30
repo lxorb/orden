@@ -175,12 +175,32 @@ describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
       await runner.passNow()
       return runner.status
     }
-    expect(await light(true, false)).toBe('syncing')
     expect(await light(false, false)).toBe('offline')
+    expect(await light(true, false)).toBe('syncing')
     expect(await light(true, true)).toBe('idle')
-    await light(true, false)
-    passes.mockClear()
-    await vi.waitFor(() => expect(passes).toHaveBeenCalled(), 6000)
+    vi.useFakeTimers()
+    try {
+      await light(true, false)
+      passes.mockClear()
+      await elapse(5_000)
+      expect(passes).toHaveBeenCalled()
+      await elapse(120_000)
+      expect(passes.mock.calls.filter(([space]) => space === 'a').length).toBeLessThan(12)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  test('counts what is missing in every space but one that is locked or whose folder is gone (lxorb/orden-issues#3409)', async () => {
+    await forNow()
+    const spaces = [...runner.engine!.core.spaces.values()]
+    for (const one of spaces) one.put([...one.entries.values()][0]!, { local_path: '' })
+    const left = async () => (await runner.missing())?.left
+    expect(await left()).toBe(3)
+    const locked = vi.spyOn(account, 'lockedSpaces', 'get').mockReturnValue(['a'])
+    expect(await left()).toBe(2)
+    spaces[1]!.folderGone = true
+    expect(await left()).toBe(1)
+    locked.mockRestore()
   })
   test('with nothing to send asks for nothing while the live connection is open, and for the feed once it is not (lxorb/orden-issues#3244)', async () => {
     const saves = await forNow()

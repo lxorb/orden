@@ -57,6 +57,7 @@ function fixture(bytes: string, role = 'owner') {
   const core = {
     touched: new Unsent(),
     refusedBytes: new Map(),
+    stuck: new Set<string>(),
     stampWaiting: new Map(),
     unread: new Map(),
     unsyncedTold: new Set(),
