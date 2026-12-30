@@ -183,9 +183,9 @@ def main():
         process.kill()
     (out / "report.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1))
-    plays = all(report[k]["error"] is None and {"red", "green", "blue"} <= set(report[k]["colours"]) for k in ("clip", "gif", "mseClip"))
+    plays = all(report[k]["error"] is None and report[k]["frames"] > 0 and {"red", "green", "blue"} <= set(report[k]["colours"]) for k in ("clip", "gif", "mseClip"))
     plays = plays and report["clip"]["audioBytes"] > 0 and abs(report["aac"]["hertz"] - 440) < 10
-    webm = {"red", "green", "blue"} <= set(report["webm"]["colours"])
+    webm = report["webm"]["frames"] > 0 and {"red", "green", "blue"} <= set(report["webm"]["colours"])
     line = f"{platform} {version} {case.rsplit('/', 1)[-1]}: H.264/AAC {'PLAYS' if plays else 'does not play'}, WebM {'plays' if webm else 'does not play'}"
     print(line)
     if "GITHUB_STEP_SUMMARY" in os.environ:
