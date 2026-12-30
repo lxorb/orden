@@ -131,7 +131,8 @@ async function handedOver<T>({ root, folder, from }: Mounted, act: (working: str
 const mounting = onePerKey()
 async function mounted(root: string, folder: string, from: string | null): Promise<string | null> {
   const mount = await mounting(root, async () => rootAt(root) ?? (await mountInternal(root, folder)))
-  return (mount.from ??= from)
+  if (from || mount.from === null) mount.from = from
+  return mount.from
 }
 export function freeName(wanted: string, taken: readonly string[]): string {
   return freeWhole(wanted, (one) => taken.some((name) => same(name, one)))
