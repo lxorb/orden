@@ -113,7 +113,7 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         return app.eval(f"return orden.pages.of({json.dumps(tab)}).playing")
     def rested(tab: str) -> bool:
         def rests() -> bool:
-            frozen = app.eval(f"const one = orden.pages.of({json.dumps(tab)}); one.looked = () => {AWAY}; one.heard = () => Infinity; await orden.pages.rest({json.dumps(tab)}); return one.frozen")
+            frozen = app.eval(f"const one = orden.pages.of({json.dumps(tab)}); one.looked = () => {AWAY}; one.heard = () => Infinity; await orden.pages.rest({json.dumps(tab)}); await one.lulling; return one.frozen")
             if not isinstance(frozen, bool):
                 raise SystemExit(f"the drive could not ask a page to rest: {frozen}")
             return frozen
@@ -138,7 +138,8 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         if waited(lambda tab=tab: playing(tab) is False, 8) is not True:
             app.wrong.append(f"{kind}: the sound ended and the tab says it plays")
         elif not froze and not rested(tab):
-            app.wrong.append(f"{kind}: a tab whose sound ended never rests")
+            life = app.eval(f"const one = orden.pages.of({json.dumps(tab)}); return JSON.stringify([one.life, one.playing, one.edited])")
+            app.wrong.append(f"{kind}: a tab whose sound ended never rests: {life}")
     tab = pressed("fill")
     def filled() -> Any:
         return told("fill")[-1]
