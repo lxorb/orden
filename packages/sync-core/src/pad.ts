@@ -4,6 +4,20 @@ import { isRecord } from './read'
 
 export const PAD_SPACE = 'pad-'
 export const isPad = (spaceId: string): boolean => spaceId.startsWith(PAD_SPACE)
+export function rowsOnce(first: string, second: string): string {
+  const stand = new Map<string, number>()
+  const key = (row: string) => row.trimEnd()
+  for (const row of first.split('\n')) stand.set(key(row), (stand.get(key(row)) ?? 0) + 1)
+  const missing = second.split('\n').filter((row) => {
+    const left = stand.get(key(row)) ?? 0
+    stand.set(key(row), left - 1)
+    return !key(row) || left <= 0
+  })
+  const rest = missing.map((row) => (key(row) ? row : '')).join('\n')
+  const after = rest.replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '')
+  const head = first.replace(/\s+$/, '')
+  return after ? `${head && `${head}\n\n`}${after}\n` : first
+}
 export const MOST_PAD_BYTES = 1024 * 1024
 export interface PadTrade {
   sv: Uint8Array

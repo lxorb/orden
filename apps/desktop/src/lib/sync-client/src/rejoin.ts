@@ -52,8 +52,7 @@ export function merges(
 ): boolean {
   core.met(doc.shape, { id: doc.id, ...sides }, judged)
   if (judged.resolution === null) {
-    core.hold(doc, asks, by)
-    return false
+    return !core.hold(doc, asks, by)
   }
   doc.becomes(first?.() ?? sides.remote, judged.resolution)
   keepLosers(core, space, doc.id, judged.lost, sides.local, sides.remote)
