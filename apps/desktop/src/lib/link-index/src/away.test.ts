@@ -57,6 +57,19 @@ test('a link told while the space is read stays out once the read lands', async 
   scan.held = null
   scan.away = ['x.md']
 })
+test('whoever asks for the space in front while it is being read finds its notes (lxorb/orden-issues#3469)', async () => {
+  const links = spaceLinks()
+  let land: () => void = () => undefined
+  scan.held = new Promise<void>((done) => (land = done))
+  const built = links.build('/w')
+  const plan = () => links.reachedOf('/w', { kind: 'wikilink', target: 'Plan' })
+  const found = Promise.all([links.spaceRead('/w/Plan.md').then(plan), links.readOf('/w').then(plan)])
+  await links.cameBack('/w/y.md', false)
+  land()
+  scan.held = null
+  await built
+  expect(await found).toEqual(['Plan.md', 'Plan.md'])
+})
 test('a link no watcher told of is asked about before its note is taken', async () => {
   const links = spaceLinks()
   await links.build('/w')
