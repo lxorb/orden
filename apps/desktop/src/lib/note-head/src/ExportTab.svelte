@@ -11,7 +11,7 @@
   import Shapes from 'lucide/dist/esm/icons/shapes.mjs'
   import Text from 'lucide/dist/esm/icons/text-align-start.mjs'
   import { commandRows, commandRowsLoaded, runCommand } from '@orden/contracts'
-  import { EXPORT_FORMATS, EXPORT_VARIANTS, type ExportId, printable } from '../../export-formats/src/api'
+  import { type ExportId, NOTE_FORMATS, printable } from '../../export-formats/src/api'
   import { outsFor } from './outs'
   import { workspace } from '../../workspace/src/api'
   import { copyText } from '../../ui-controls/src/api'
@@ -29,7 +29,7 @@
     jpg: ImageIcon,
     svg: Shapes,
   }
-  const FORMATS = [...EXPORT_FORMATS, ...EXPORT_VARIANTS, { id: 'svg', label: 'SVG', extension: 'svg' } as const]
+  const FORMATS = [...NOTE_FORMATS, { id: 'svg', label: 'SVG', extension: 'svg' } as const]
   const outs = $derived(outsFor(kind))
   let more = $state(false)
   const shown = $derived(

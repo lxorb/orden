@@ -21,7 +21,7 @@ import {
 import { DEFAULT_PAGE_SETUP, type DialogAnswer, type Into, pathOf } from '@orden/contracts'
 import { nameOf, isKeptPicture } from '../../platform/src/api'
 import { documentOf, picturesIn } from './document'
-import { type Exportable, EXPORT_FORMATS, EXPORT_VARIANTS, extensionFor, TEXTPACK } from '../../export-formats/src/api'
+import { type Exportable, formatOf, TEXTPACK } from '../../export-formats/src/api'
 import { type FileOf, linksWritten, toMarkdown } from './markdown'
 import { isRemote, itself, type Picture, readPictures, sourcesIn } from './pictures'
 import { toPlainText } from './text'
@@ -170,8 +170,8 @@ const keepsPictures = (note: Note): boolean => picturesIn(documentOf(note.source
 async function written(id: Exportable, note: Note, options: Running, answer: DialogAnswer | undefined) {
   if (id === 'pdf') return pdfOut(note.name, answer, () => fullSheet(note, options))
   const as = id === 'md' && keepsPictures(note) ? 'md-assets' : id
-  const label = [...EXPORT_FORMATS, ...EXPORT_VARIANTS].find((one) => one.id === as)?.label ?? as
-  return deliver(note.name, extensionFor(as), label, await payloadFor(as, note, options), answer)
+  const { extension = as, label = as } = formatOf(as) ?? {}
+  return deliver(note.name, extension, label, await payloadFor(as, note, options), answer)
 }
 export async function runExport(
   id: Exportable,

@@ -5,7 +5,7 @@ import {
   EXPORT_KEYS,
   EXPORT_VARIANTS,
   exportKindOf,
-  extensionFor,
+  formatOf,
   isNoteFormat,
   labelOf,
   offeredBy,
@@ -30,8 +30,8 @@ describe('the formats', () => {
   })
   test('every row has words to show and every format an extension', () => {
     for (const id of EXPORT_KEYS) expect(labelOf(id)).not.toBe(id)
-    expect(extensionFor('md-assets')).toBe('md')
-    expect(extensionFor('docx')).toBe('docx')
+    expect(formatOf('md-assets')?.extension).toBe('md')
+    expect(formatOf('docx')?.extension).toBe('docx')
     expect(new Set(PANDOC_FORMATS.map((one) => one.id)).size).toBe(PANDOC_FORMATS.length)
   })
   test('a file with no path behind it has nothing to export', () => {
