@@ -33,7 +33,7 @@ import { away, awayUnder, goes, type LettingGo, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
 import { missing, type Missing } from './missing'
 import { hiddenPath, nameOf, norm, rerooted, type Saved, type SpaceState } from './places'
-import { handing, pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
+import { awaitsBytes, handing, pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
 import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
 import {
@@ -301,6 +301,9 @@ export class Engine implements AskedEngine {
   }
   lacking(spaces: readonly SpaceState[], listed: (space: string) => number | undefined): Missing {
     return missing(this.core, spaces, listed)
+  }
+  awaitsBytes(spaces: readonly SpaceState[]): boolean {
+    return spaces.some((space) => awaitsBytes(this.core, space))
   }
   awayAt(path: string): Pick<AwayFile, 'id' | 'path' | 'size' | 'modified'> | null {
     if (this.core.hands.size) return null
