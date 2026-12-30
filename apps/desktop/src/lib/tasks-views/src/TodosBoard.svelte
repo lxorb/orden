@@ -5,7 +5,8 @@
   import { tick, untrack } from 'svelte'
   import { dur, fly, onceHidden, slide } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { CONTENT_LEAST, Room } from '../../ui-kit/src/api'
+  import { CONTENT_LEAST, Room, viewport } from '../../ui-kit/src/api'
+  import { fades } from '../../ui-kit/src/late'
   import { addTodo, type Typing } from './acts'
   import Adder from './Adder.svelte'
   import { columnPreview } from './carrying.svelte'
@@ -83,6 +84,7 @@
       bind:this={row}
       use:rowKeys={rows}
       use:edgeScroll={'x'}
+      {@attach viewport.touch && fades()}
       use:carrying.row={(key: string, at: number) => shown.moveColumn(key, at)}
     >
       {#each shownColumns as column, at (column.key)}
@@ -212,6 +214,12 @@
     min-width: 0;
     overflow: auto;
     padding: var(--space-3);
+  }
+  :global([data-touch]) .columns {
+    scrollbar-width: none;
+  }
+  :global([data-touch]) .columns::-webkit-scrollbar {
+    display: none;
   }
   .bare .columns {
     padding: var(--space-1) var(--space-4) var(--space-4);

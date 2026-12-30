@@ -41,7 +41,7 @@
 
   <div
     bind:this={sheet}
-    class="orden-screen sheet"
+    class="orden-screen is-rising sheet"
     use:trap
     role="dialog"
     aria-modal="true"

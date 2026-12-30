@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
   import { onMount, untrack } from 'svelte'
-  import { boxOf } from '../../../ui-kit/src/api'
+  import { boxOf, viewport } from '../../../ui-kit/src/api'
   import { dur, fade, localNumber, stillness } from '../../../platform/src/api'
   import { account } from '../../../accounts/src/api'
   import { attending } from '../on-screen'
@@ -281,7 +281,7 @@
     }
   }
   function pointing(event: PointerEvent) {
-    if (event.pointerType !== 'mouse') return
+    if (event.pointerType !== 'mouse' || viewport.touch) return
     const row = (event.target as Element | null)?.closest('[data-message]')
     if (!(row instanceof HTMLElement)) return
     const id = row.dataset.message
