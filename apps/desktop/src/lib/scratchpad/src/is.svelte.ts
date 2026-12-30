@@ -43,10 +43,6 @@ export function padRoot(): string | null {
   const pad = pads().value[account.accountId ?? '']
   return pad && places ? joinPath(places.home, pad.folder) : null
 }
-export const handing: { over: Promise<unknown> | null } = { over: null }
-export async function handedOver(): Promise<void> {
-  while (handing.over) await handing.over
-}
 export function padTab(): { id: string } | null {
   return workspace.tabHere((one) => isScratchpad(one.path))
 }

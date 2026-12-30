@@ -2347,23 +2347,11 @@ class Workspace {
   private spelled(path: string): string {
     return this.entryAt(path)?.path ?? path
   }
-  private turnTo(tab: Tab, note: NoteDoc, path: string) {
+  turnTo(tab: Tab, note: NoteDoc, path: string, at: Place = this.positions.of(path)) {
     tab.note = note
     tab.spot = undefined
-    putAt(tab, this.positions.of(path))
+    putAt(tab, at)
     tab.reading = this.device.opensReading(path)
-  }
-  async turnTab(id: string, path: string): Promise<void> {
-    const held = await this.glance(path)
-    const tab = this.tabById(id)
-    if (held && tab) {
-      const { note: was, cursor, scroll, anchor, folds } = tab
-      this.turnTo(tab, held.note, path)
-      putAt(tab, { cursor, scroll, anchor, folds })
-      this.saving.closed(was)
-      this.scheduleSession()
-    }
-    held?.release()
   }
   openRelative(relative: string, how: OpenHow, from: Into) {
     const root = this.rootAround(from)

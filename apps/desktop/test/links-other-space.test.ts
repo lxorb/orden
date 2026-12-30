@@ -33,6 +33,7 @@ const { fileSource } = await import('../src/lib/plane/src/render')
 const { bodyHtml } = await import('../src/lib/chats-client/src/view/body')
 void (await import('../src/lib/launch/src/api')).startup.shown()
 await import('../src/lib/workspace-ports')
+await (await (await import('../src/lib/scratchpad/src/api')).pad()).loose()
 const [A, B, PAD, LETTER] = ['/home/me/A', '/home/me/B', '/app/Scratchpad.md', '/home/me/Downloads/Letter.md']
 const NOTE = `${A}/Note.md`
 const holdSpaces = (...spaces: { id: string; name: string; root: string }[]) => workspace.changeSpaces(() => spaces)

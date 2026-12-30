@@ -20,17 +20,17 @@ interface Ways<T> {
   form?: Form<T>
 }
 class Cell<T> {
-  value = $state.raw<T>() as T
+  value: T
   constructor(value: T) {
-    this.value = value
+    this.value = $state.raw(value)
   }
 }
-function apart<T>(make: () => T): T {
-  let made: { of: T } | undefined
+function cellOf<T>(value: T): Cell<T> {
+  let cell: Cell<T> | undefined
   $effect.root(() => {
-    made = { of: make() }
+    cell = new Cell(value)
   })()
-  return made ? made.of : make()
+  return cell ?? new Cell(value)
 }
 export class Kept<T> {
   private readonly cell: Cell<T>
@@ -47,28 +47,22 @@ export class Kept<T> {
     this.heard = heard
     this.form = form
     this.text = storedText(key)
-    this.cell = apart(() => new Cell(read(form.read(this.text))))
+    this.cell = cellOf(read(form.read(this.text)))
     this.changed = settling ? afterQuiet(() => this.write(), settling) : () => this.write()
     heardElsewhere([key], () => this.reread())
   }
-  private get held(): T {
-    return this.cell.value
-  }
-  private set held(value: T) {
-    this.cell.value = value
-  }
   get value(): T {
-    return this.held
+    return this.cell.value
   }
   get now(): T {
     const text = storedText(this.key)
-    return text === this.text ? untrack(() => this.held) : this.made(text)
+    return text === this.text ? untrack(() => this.cell.value) : this.made(text)
   }
   reread(): void {
     const now = storedText(this.key)
     if (now === this.text) return
     this.text = now
-    this.held = this.made(now)
+    this.cell.value = this.made(now)
     this.heard?.()
   }
   private made(text: string | null): T {
@@ -76,17 +70,17 @@ export class Kept<T> {
   }
   change(make: (value: T) => T): void {
     untrack(() => {
-      const before = this.held
+      const before = this.cell.value
       const next = make(before)
-      if (this.held !== before) throw new Error(`${this.key} was changed inside a change of it`)
-      this.held = next
+      if (this.cell.value !== before) throw new Error(`${this.key} was changed inside a change of it`)
+      this.cell.value = next
       this.unwritten.push(make)
       this.changed()
     })
   }
   private write(): void {
     this.reread()
-    const text = this.form.text(this.held)
+    const text = this.form.text(this.cell.value)
     if (text === null) forget(this.key)
     else if (text !== this.text && !keep(this.key, text)) return
     this.text = text
