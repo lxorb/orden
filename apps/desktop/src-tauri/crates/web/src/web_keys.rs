@@ -337,13 +337,6 @@ fn vk_of(keyval: u32) -> Option<u32> {
 fn page_took_focus(mode: u8, detail: u8) -> bool {
     !matches!(mode, 1 | 2) && !matches!(detail, 5..=7)
 }
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn leads(own: &[u32], focused: &[u32], active: Option<u32>) -> bool {
-    match focused.last() {
-        Some(top) => own.last() == Some(top),
-        None => active.is_none_or(|active| own.contains(&active)),
-    }
-}
 #[cfg(target_os = "linux")]
 pub use grabbed::{button_down, focus_in, focus_to, follow, in_front, listen};
 
@@ -376,8 +369,8 @@ mod grabbed {
     use x11rb::rust_connection::RustConnection;
 
     use super::{
-        app_chords, app_s, every_chord, heard_raw, leads, meaning, page_took_focus, reloading,
-        vk_of, Chord, Held, Pressed, PRESSED,
+        app_chords, app_s, every_chord, heard_raw, meaning, page_took_focus, reloading, vk_of,
+        Chord, Held, Pressed, PRESSED,
     };
 
     const KEYS: [Keysym; 20] = [
@@ -410,6 +403,12 @@ mod grabbed {
             }
         }
         every
+    }
+    fn leads(own: &[u32], focused: &[u32], active: Option<u32>) -> bool {
+        match focused.last() {
+            Some(top) => own.last() == Some(top),
+            None => active.is_none_or(|active| own.contains(&active)),
+        }
     }
     struct Grabs {
         x: RustConnection,
@@ -783,9 +782,19 @@ mod grabbed {
     }
     #[cfg(test)]
     mod tests {
-        use super::{chords, Keycode, Keysym, Map};
+        use super::{chords, leads, Keycode, Keysym, Map};
         use crate::web_keys::{Asked, Chord, Held};
 
+        #[test]
+        fn a_window_is_in_front_while_it_has_the_keyboard_or_nothing_has_and_the_desktop_says_so() {
+            let (own, frame, other) = ([3, 2, 1], 1, 9);
+            assert!(leads(&own, &[4, 2, frame], Some(other)));
+            assert!(!leads(&own, &[8, other], Some(2)));
+            assert!(leads(&own, &[], Some(2)));
+            assert!(!leads(&own, &[], Some(0)));
+            assert!(!leads(&own, &[], Some(other)));
+            assert!(leads(&own, &[], None));
+        }
         #[test]
         fn the_app_s_chords_are_grabbed_with_the_browser_s() {
             let asked = |code: &str| {
@@ -899,9 +908,9 @@ mod grabbed {
 #[cfg(test)]
 mod tests {
     use super::{
-        app_chords, app_key, app_s, every_chord, extension_key, hand_keys, heard_raw, leads,
-        meaning, page_took_focus, take, told, vk_of_code, AppKey, Asked, Chord, Cow, ExtensionKey,
-        Held, Press,
+        app_chords, app_key, app_s, every_chord, extension_key, hand_keys, heard_raw, meaning,
+        page_took_focus, take, told, vk_of_code, AppKey, Asked, Chord, Cow, ExtensionKey, Held,
+        Press,
     };
 
     const ALT: Held = Held { ctrl: false, shift: false, alt: true };
@@ -975,16 +984,6 @@ mod tests {
         assert_eq!(raw(0x12, shift, true, false, true), None);
         assert_eq!(heard_raw(0x12, ALT, true, true, &taken, false, || true), None);
         assert_eq!(raw(0x12, Held { ctrl: true, ..ALT }, true, false, true), None);
-    }
-    #[test]
-    fn a_window_is_in_front_while_it_has_the_keyboard_or_nothing_has_and_the_desktop_says_so() {
-        let (own, frame, other) = ([3, 2, 1], 1, 9);
-        assert!(leads(&own, &[4, 2, frame], Some(other)));
-        assert!(!leads(&own, &[8, other], Some(2)));
-        assert!(leads(&own, &[], Some(2)));
-        assert!(!leads(&own, &[], Some(0)));
-        assert!(!leads(&own, &[], Some(other)));
-        assert!(leads(&own, &[], None));
     }
     #[test]
     fn a_raw_key_asks_where_the_keyboard_is_only_when_it_has_to() {
