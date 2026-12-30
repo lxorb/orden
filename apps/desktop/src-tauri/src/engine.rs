@@ -209,16 +209,9 @@ pub(crate) fn asks(
         dialog(match said {
             JsDialogEvent::Gone(id) => Ask::DialogGone(id),
             JsDialogEvent::Asked(asked) => {
-                let tauri_runtime_cef::JsDialog {
-                    id,
-                    kind,
-                    message,
-                    default,
-                    origin,
-                    reload,
-                    front,
-                } = asked;
-                Ask::Dialog(Dialog { id, kind, message, default, origin, reload, front })
+                let tauri_runtime_cef::JsDialog { id, kind, message, default, origin, reload } =
+                    asked;
+                Ask::Dialog(Dialog { id, kind, message, default, origin, reload })
             }
         })
     })

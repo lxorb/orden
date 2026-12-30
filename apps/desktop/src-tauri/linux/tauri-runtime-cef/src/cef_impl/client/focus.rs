@@ -21,9 +21,6 @@ wrap_focus_handler! {
     }
 
     fn on_got_focus(&self, browser: Option<&mut Browser>) {
-      if let Some(browser) = browser.as_deref() {
-        crate::js_dialog::popup_took_focus(browser);
-      }
       if let Some(label) = self.label.as_deref()
         && self.shown.load(Ordering::Relaxed)
         && browser.is_some_and(|browser| browser.is_popup() == 0)

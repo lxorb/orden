@@ -21,11 +21,6 @@ function onScreen(tab: string, at: Rect, zoom: number): Rect | null {
   if (!pane) return null
   return { x: pane.x + at.x * zoom, y: pane.y + at.y * zoom, width: at.width * zoom, height: at.height * zoom }
 }
-async function toFront(tab: string): Promise<void> {
-  const { workspace } = await import('../../workspace/src/api')
-  workspace.activate(tab)
-  await invoke('show_window').catch(() => undefined)
-}
 export interface OwnRows {
   open: (url: string) => void
   mark: (name: string | null, kind: MenuItemAsked['kind']) => IconNode
@@ -128,9 +123,7 @@ class Asked {
     return invoke('web_menu_pick', { id, command }).catch(() => undefined)
   }
   heardDialog(asked: DialogAsked) {
-    const known = this.dialogs.some((one) => one.tab === asked.tab && one.id === asked.id)
-    if (!known) this.dialogs = [...this.dialogs, asked]
-    if (asked.front) void toFront(asked.tab)
+    this.dialogs = [...this.dialogs.filter((one) => !(one.tab === asked.tab && one.id === asked.id)), asked]
   }
   answerDialog(asked: DialogAsked, ok: boolean, typed: string | null = null, user: string | null = null) {
     this.dialogGone(asked.tab, asked.id)
@@ -176,6 +169,7 @@ class Asked {
 }
 export const asked = new Asked()
 export async function hearAsks(hear: Hear): Promise<void> {
+  pages.asksIn = (tab) => (asked.dialogOf(tab) ?? asked.permissionOf(tab)) !== null
   await hear('orden://web-menu', (said) => void asked.showMenu(said))
   await hear('orden://web-dialog', (said) => asked.heardDialog(said))
   await hear('orden://web-dialog-gone', ({ tab, id }) => asked.dialogGone(tab, id))

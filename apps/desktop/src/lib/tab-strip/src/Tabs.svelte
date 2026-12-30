@@ -18,6 +18,7 @@
     roving,
     SharedMark,
     staysOn,
+    UnreadDot,
     UnsavedDot,
     viewport,
     whileHere,
@@ -96,6 +97,7 @@
   import { pageLock } from '../../page-lock/src/api'
 
   const { paneId, caption = false }: { paneId: string; caption?: boolean } = $props()
+  const waits = (tab: Tab) => tab.kind === 'web' && tab.id !== activeId && webPages().asksIn(tab.id)
   const dotted = (tab: Tab) => isDraft(tab.note) || pageLock.strayed(tab)
   const pane = $derived(workspace.panes.at(paneId))
   const tabs = $derived(workspace.tabsIn(paneId))
@@ -698,7 +700,7 @@
             class="orden-press is-bare pick"
             class:centred={parts.centred}
             data-tab={tab.id}
-            aria-label={tab.shown}
+            aria-label={waits(tab) ? `${tab.shown}, waiting for an answer` : tab.shown}
             aria-current={tab.id === activeId ? 'page' : undefined}
             onfocus={(event) => {
               if (event.currentTarget.matches(':focus-visible')) card(tab, event.currentTarget, true)
@@ -734,7 +736,7 @@
                 >{/if}{#if icon || !parts.title}{#if dotted(tab)}<UnsavedDot
                     corner
                     pressable={isDraft(tab.note)}
-                  />{/if}{/if}</span
+                  />{/if}{/if}{#if waits(tab)}<UnreadDot onIcon />{/if}</span
             >
             {#if tab.reading}
               <svg

@@ -1,8 +1,8 @@
 <script lang="ts">
-  const { corner = false }: { corner?: boolean } = $props()
+  const { corner = false, onIcon = false }: { corner?: boolean; onIcon?: boolean } = $props()
 </script>
 
-<span class="unread" class:corner aria-hidden="true"></span>
+<span class="unread" class:corner class:on-icon={onIcon} aria-hidden="true"></span>
 
 <style>
   .unread {
@@ -17,5 +17,11 @@
     top: 3px;
     inset-inline-end: 3px;
     pointer-events: none;
+  }
+  .on-icon {
+    position: absolute;
+    top: calc(-1 * var(--space-half));
+    inset-inline-end: calc(-1 * var(--space-half));
+    outline: 1.5px solid var(--bg);
   }
 </style>

@@ -677,6 +677,7 @@ class Pages {
     for (const tabId of [...this.held.keys()]) if (!kept.has(tabId)) this.forget(tabId)
   }
   private readonly asked = new Map<string, string>()
+  asksIn = $state.raw<(tab: string) => boolean>(() => false)
   openBlocked(tabId: string): void {
     const page = this.held.get(tabId)
     const url = page?.blocked
@@ -820,6 +821,7 @@ providePort('web.pages', {
   addressOf: (tab) => pages.addressOf(tab),
   loadingOf: (tab) => pages.peek(tab)?.loading ?? false,
   lentOf: (tab) => pages.peek(tab)?.lent ?? false,
+  asksIn: (tab) => pages.asksIn(tab),
   losing: (tab) => pages.losing(tab),
   reload: (tab) => pages.step(tab, 'reload'),
   park: (tab, hidden) => pages.park(tab, (page) => !hidden || !page.onScreen),

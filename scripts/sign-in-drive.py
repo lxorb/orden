@@ -24,17 +24,17 @@ def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, st
     if asked.path.startswith("/picture"):
         return 200, {"cache-control": "no-store", "content-type": "image/svg+xml"}, DOT
     return 200, {"cache-control": "no-store"}, b"<!doctype html><title>signed in</title><p>signed in"
-OPENED, BEHIND, ASKS, FOCUS = (threading.Event() for _ in range(4))
+OPENED, BEHIND, ASKS = threading.Event(), threading.Event(), threading.Event()
 def opens(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
     if asked.path == "/opens":
-        return 200, {}, b"<!doctype html><title>opens</title><script>onclick = () => { const one = open('/window', 'one', 'width=480,height=400'); fetch('/focus').then(() => one.focus()) }; onmessage = (said) => (document.title = said.data)</script>"
+        return 200, {}, b"<!doctype html><title>opens</title><script>onclick = () => open('/window', 'one', 'width=480,height=400'); onmessage = (said) => (document.title = said.data)</script>"
     if asked.path == "/favicon.ico":
         return 404, {}, b""
     if asked.path == "/window":
         OPENED.set()
         return 200, {}, b"<title>window</title><script>fetch('/behind').then(() => (location.href = '/asks'))</script>"
-    if asked.path in ("/behind", "/focus"):
-        (BEHIND if asked.path == "/behind" else FOCUS).wait(60)
+    if asked.path == "/behind":
+        BEHIND.wait(60)
         return 200, {}, b""
     ASKS.set()
     if asked.headers.get("authorization") != RIGHT:
@@ -95,17 +95,16 @@ def walk(app: Driven, _: object) -> None:
         app.wrong.append("a click on the page opened no window")
     before = app.opened(app.site(b"<title>before</title>").url)
     titled(app, "a tab before the one that opened it", before, "before")
-    app.front()
     BEHIND.set()
     if not ASKS.wait(20):
         app.wrong.append("a window of the page's own never went to the page that asks")
-    if app.until(f"return orden.workspace.activeTabId !== {json.dumps(before)} || null", 5) is True:
-        app.wrong.append("a window that is not in front: its question took the place of the tab in front")
-    FOCUS.set()
-    answered(app, "a window of the page's own, once it is in front", "wrong", "Sign in")
+    if app.until(f"return !!document.querySelector(`[data-tab='{tab}'] .unread`) || null", 10) is not True:
+        app.wrong.append("a window of the page's own asks, and the tab that opened it bears no mark")
+    if app.eval("return orden.workspace.activeTabId") != before or app.eval(SHOWN) is not None:
+        app.wrong.append("a window of the page's own asks: the tab in front did not stay")
+    app.eval(f"orden.workspace.activate({json.dumps(tab)}); return true")
+    answered(app, "a window of the page's own", "wrong", "Sign in")
     answered(app, "a window of the page's own, after a wrong password", PASSWORD, "Sign in")
-    if app.eval("return orden.workspace.activeTabId") != tab:
-        app.wrong.append("a window of the page's own: the tab that opened it did not come to the front to ask")
     titled(app, "a window of the page's own", tab, "its window signed in")
     app.opened(app.site(answer).url + "open")
     asked(app, "a page closed while it asks")

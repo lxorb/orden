@@ -35,6 +35,7 @@ export interface WebPagesPort {
   addressOf(tab: string): string | null
   loadingOf(tab: string): boolean
   lentOf(tab: string): boolean
+  asksIn(tab: string): boolean
   losing(tab: string): Promise<boolean>
   reload(tab: string): Promise<void>
   park(tab: string, hidden: boolean): Promise<void>
@@ -121,6 +122,7 @@ export const NO_WEB_PAGES: WebPagesPort = {
   addressOf: () => null,
   loadingOf: () => false,
   lentOf: () => false,
+  asksIn: () => false,
   losing: () => Promise.resolve(false),
   reload: () => Promise.resolve(),
   park: () => Promise.resolve(),
