@@ -58,13 +58,14 @@ export function isHere(thread: Thread): Thread {
 }
 interface Base {
   text: string | null
-  elsewhere: boolean
+  elsewhere: string | null
   goal: string | undefined
   fields: Fields
   known: Known
 }
 const bases = new WeakMap<Thread, Base>()
 export const renewals = { heard: (_thread: Thread): void => undefined, gone: (_id: string): void => undefined }
+export const answerIn = (one: Thread): string | null => one.answering ?? bases.get(one)?.elsewhere ?? null
 const isVoid = (one: Thread): boolean => bases.has(one) && !bases.get(one)?.text
 function sinceBase(one: Thread, all: Thread): Thread {
   const base = bases.get(one)
@@ -197,7 +198,7 @@ export function hearDeleted(): () => void {
 const wasFiled = (thread: Thread): boolean => isString(bases.get(thread)?.text)
 export function leaveTo(thread: Thread): void {
   const text = wasFiled(thread) ? '' : null
-  bases.set(thread, { text, elsewhere: false, goal: undefined, fields: ownFields(thread), known: asRead(thread) })
+  bases.set(thread, { text, elsewhere: null, goal: undefined, fields: ownFields(thread), known: asRead(thread) })
   paid(thread.id, false)
 }
 function changedHere(thread: Thread): Fields {
@@ -240,7 +241,7 @@ class Hand {
     const { id } = thread
     const [ids, text, fields, known] = [askedIn(thread), jsonOf(thread), ownFields(given), knownOf(given)]
     await this.store.put(id, text, [{ ...headOf(thread), ...aliveIn(thread), state: thread.state }])
-    bases.set(given, { text, elsewhere: false, goal: thread.goal?.state, fields, known })
+    bases.set(given, { text, elsewhere: null, goal: thread.goal?.state, fields, known })
     turns.step(id, { type: 'file', ids, whole: false })
     return true
   }
@@ -437,7 +438,7 @@ interface File {
   thread: Thread
   value: unknown
   text: string
-  elsewhere: boolean
+  elsewhere: string | null
 }
 async function fileOf(space: string, id: string): Promise<File | null> {
   let over: string | null = null
@@ -445,11 +446,11 @@ async function fileOf(space: string, id: string): Promise<File | null> {
     const text = await threadText(space, id)
     const value = parsed(text)
     if (!text || !isRecord(value)) return null
-    const marked = isString(value.answering) && text !== over
-    const at = marked ? (await whoAnswers())(id) : 'nowhere'
-    const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value))
-    if (!marked || elsewhere) {
-      const thread = threadIn(value, elsewhere)
+    const answering = (text !== over && isString(value.answering) && value.answering) || null
+    const at = answering ? (await whoAnswers())(id) : 'nowhere'
+    const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value)) ? answering : null
+    if (!answering || elsewhere) {
+      const thread = threadIn(value, !!elsewhere)
       if (thread?.goal?.state === 'pursuing' && !(await isPursued(id))) thread.goal.state = 'paused'
       return thread && { thread, value, text, elsewhere }
     }

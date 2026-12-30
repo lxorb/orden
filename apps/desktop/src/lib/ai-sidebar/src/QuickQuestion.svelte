@@ -182,13 +182,7 @@
               </p>
             {/if}
           {:else}
-            <AnswerText
-              text={turn.text}
-              live={quick.running && at === turns.length - 1}
-              {root}
-              {pictures}
-              onleave={() => quick.close()}
-            />
+            <AnswerText text={turn.text} live={!!turn.live} {root} {pictures} onleave={() => quick.close()} />
           {/if}
         {/each}
         {#if quick.working}

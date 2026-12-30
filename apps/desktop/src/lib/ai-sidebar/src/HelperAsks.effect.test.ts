@@ -10,7 +10,7 @@ test('what a helper asks stands in the chat that waits for it, under the helperâ
   panel.peek = () => left
   panel.every = [{ id: 'h1', title: 'Nests' }]
   const question = { words: 'Which nest?', options: [] }
-  panel.watched = { h1: [model('m')] }
+  panel.watched = { h1: { turns: [model('m')] } }
   agentMarks.asks = [
     { id: 'ask_1', thread: 'h1', summary: '', question },
     { id: 'q1', thread: 'h1', summary: 'Edit Herons' },

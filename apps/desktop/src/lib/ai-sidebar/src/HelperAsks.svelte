@@ -8,6 +8,6 @@
 </script>
 
 <Spawned threads={[id]} />
-{#each asksIn(id, chat.watched[id] ?? []) as { ask, part } (ask.id)}
+{#each asksIn(id, chat.watched[id]?.turns ?? []) as { ask, part } (ask.id)}
   <Waiting {ask} {part} />
 {/each}
