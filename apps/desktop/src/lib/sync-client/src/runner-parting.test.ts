@@ -17,8 +17,8 @@ function engineOwing(...owed: string[]) {
   runner.runs({
     core: {
       spaces: new Map([
-        ['s1', { id: 's1', outbox: [], entries: new Map() }],
-        ['s2', { id: 's2', outbox: [], entries: new Map() }],
+        ['s1', { id: 's1', outbox: [], entries: new Map(), newsCame: () => undefined }],
+        ['s2', { id: 's2', outbox: [], entries: new Map(), newsCame: () => undefined }],
       ]),
       touched: new Set(),
       store: { close: () => Promise.resolve() },

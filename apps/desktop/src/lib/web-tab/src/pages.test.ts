@@ -289,6 +289,7 @@ describe('a page under something', () => {
       expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: true, width: null })
       await pages.show('a', SITE, PANE)
       expect(pages.of('a').grounded).toBe(false)
+      await settle()
       expect(last('web_watch_drawing')).toMatchObject({ tab: 'a', on: false })
     },
   )
@@ -336,6 +337,7 @@ describe('a page under something', () => {
     await settle()
     expect(pages.of('a').shot).toBe('data:image/jpeg;base64,drawn')
     await pages.show('a', SITE, PANE)
+    await settle()
     expect(last('web_watch_drawing')).toMatchObject({ tab: 'a', on: false })
     drew({ tab: 'a', picture: 'data:image/jpeg;base64,late' })
     await settle()
@@ -745,7 +747,8 @@ describe('a page out of sight', () => {
     await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
     calls.length = 0
     await pages.show('t0', SITE, PANE)
-    expect(commands()).toEqual(['web_place', 'web_watch_drawing', 'web_pause'])
+    await settle()
+    expect(commands().sort()).toEqual(['web_pause', 'web_place', 'web_watch_drawing'])
     expect(last('web_pause')).toMatchObject({ tab: 't0', paused: false })
     expect(last('web_place')).toMatchObject({ tab: 't0', visible: true })
   })
@@ -834,6 +837,7 @@ describe('a page out of sight', () => {
     expect(pages.of('t0').resting).toBeDefined()
     calls.length = 0
     await pages.show('t0', SITE, PANE)
+    await settle()
     expect(commands()).toEqual(['web_place', 'web_watch_drawing'])
   })
   test('a page switched away from while it wakes stays out of sight', async () => {

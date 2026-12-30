@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { elapse } from '../../../../../test/effects/settle'
+import { elapse, settle } from '../../../../../test/effects/settle'
 
 const disk = new Map<string, { head: unknown; body: string }>()
 const writes: string[] = []
 const carried: Record<string, unknown>[] = []
-const reads: string[] = []
 let carrying: Promise<void> = Promise.resolve()
 let slowly: Promise<void> = Promise.resolve()
 vi.mock('../../../platform/src/tauri', () => ({
@@ -19,7 +18,6 @@ vi.mock('../../../platform/src/tauri', () => ({
         disk.set(key, { head: JSON.parse(String(args.body)), body: String(args.body) })
         return null
       case 'ai_thread_read':
-        reads.push(key)
         return disk.get(key)?.body ?? null
       case 'agents_keep_always':
         carried.push(args)
@@ -121,9 +119,6 @@ function had(): Thread {
 }
 const writeThread = (thread: Thread) =>
   Promise.resolve(disk.set(`${thread.space}/${thread.id}`, { head: headOf(thread), body: JSON.stringify(thread) }))
-async function carriedOut(id: string): Promise<void> {
-  await vi.waitFor(() => expect(reads.filter((one) => one === `space-1/${id}`)).toHaveLength(2))
-}
 beforeEach(() => {
   disk.clear()
   writes.length = 0
@@ -171,7 +166,6 @@ describe('a thread kept', () => {
     })
     let letGo = (): void => undefined
     carrying = new Promise((resolve) => (letGo = resolve))
-    reads.length = 0
     try {
       await readThread('space-1', 'gone-always')
       await deleteThread('space-1', 'gone-always')
@@ -179,7 +173,7 @@ describe('a thread kept', () => {
       letGo()
       carrying = Promise.resolve()
     }
-    await carriedOut('gone-always')
+    await settle()
     await storedThread('space-1', 'gone-always')
     expect(disk.has('space-1/gone-always')).toBe(false)
   })
@@ -226,7 +220,6 @@ describe('a thread kept', () => {
       })
       let letGo = (): void => undefined
       carrying = new Promise((resolve) => (letGo = resolve))
-      reads.length = 0
       const after = await readThread('space-1', id)
         .then((read) => {
           if (!read) throw new Error('not read')
@@ -236,7 +229,7 @@ describe('a thread kept', () => {
           letGo()
           carrying = Promise.resolve()
         })
-      await carriedOut(id)
+      await settle()
       await after()
       expect(await storedThread('space-1', id)).toMatchObject({ title: 'Newer' })
     },

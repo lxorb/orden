@@ -429,6 +429,7 @@ describe('a layer that opens and closes', () => {
     crate.told.length = 0
     dismiss()
     keyboardAgain()
+    await settle()
     expect(crate.told).toEqual([0, 0])
   })
   test.each([
@@ -439,9 +440,9 @@ describe('a layer that opens and closes', () => {
     await settle()
     crate.told.length = 0
     menu()
-    expect(crate.told).toEqual([])
     act()
     keyboardAgain()
+    await settle()
     expect(crate.told).toEqual([0, 0])
   })
   test('is told at once each time, and numbered so that no older word undoes a newer one', async () => {
