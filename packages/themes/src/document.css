@@ -7,7 +7,7 @@
   opacity: 1;
 }
 #write .task-list-item input[type='checkbox']:disabled:hover {
-  border-color: var(--line-strong);
+  border-color: var(--muted);
   transform: none;
 }
 #write .task-list-item input[type='checkbox']:disabled:checked:hover {

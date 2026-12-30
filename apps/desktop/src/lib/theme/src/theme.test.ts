@@ -849,7 +849,6 @@ describe('the settings a theme offers', () => {
     expect(Object.keys(painted).sort()).toEqual([
       '--accent',
       '--accent-hover',
-      '--accent-inverse',
       '--accent-line',
       '--accent-press',
       '--accent-soft',
@@ -867,17 +866,13 @@ describe('the settings a theme offers', () => {
     await settled(() => painted['--accent'] === '#33c7ba')
     expect(theme.accent).toBe('teal')
   })
-  test('leave the inverse accent to a theme that brings an accent of its own, or states the inverse itself', async () => {
+  test('leave the accent to a theme that brings one of its own', async () => {
     theme.init()
     theme.setAccent('teal')
     await chosen('red', 'Red', `${PAIR}\n:root { --accent: #c01c28; }`)
     await settled(() => injected().includes('#c01c28'))
     expect(theme.accentIsTheme).toBe(true)
-    expect(painted['--accent-inverse']).toBeUndefined()
-    await chosen('quiet', 'Quiet', `${PAIR}\n:root { --accent-inverse: #444444; }`)
-    await settled(() => injected().includes('#444444'))
-    expect(theme.accentIsTheme).toBe(true)
-    expect(painted['--accent-inverse']).toBeUndefined()
+    expect(painted['--accent']).toBeUndefined()
   })
   test('include whatever the theme declared, kept when it is switched away from and found again', async () => {
     await warmChosen()

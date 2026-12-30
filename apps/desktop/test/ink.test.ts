@@ -54,7 +54,6 @@ test.each(THEMES)('every accent can be read as words and written on in $sheet, $
     const accent = accentTokens(id, scheme)
     const name = `${id} ${sheet} ${scheme}`
     expect(tooFaint(accent, ['--accent'], colours, ['--bg', '--surface']), name).toEqual([])
-    expect(tooFaint(accent, ['--accent-inverse'], colours, ['--text-strong']), name).toEqual([])
     if (sheet === 'tokens.css') expect(tooFaint(colours, ['--accent-ink'], accent, FILLS), name).toEqual([])
   }
 })

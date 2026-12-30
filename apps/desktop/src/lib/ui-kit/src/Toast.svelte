@@ -181,21 +181,9 @@
     padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
     border: none;
     border-radius: var(--radius-sm);
-    background: var(--text-strong);
     box-shadow:
       0 3px 5px -1px rgb(0 0 0 / 0.2),
       0 6px 10px 0 rgb(0 0 0 / 0.14);
-  }
-  .toast.android p {
-    color: var(--surface);
-  }
-  .toast.android .strong,
-  .toast.android .link {
-    color: var(--accent-inverse);
-  }
-  .toast.android .quiet,
-  .toast.android .quieter {
-    color: color-mix(in srgb, var(--surface) 70%, transparent);
   }
   .toast.phone p {
     font-size: var(--text-base);

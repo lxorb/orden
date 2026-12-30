@@ -1544,6 +1544,11 @@ select option {
   background: color-mix(in srgb, var(--danger) 74%, var(--text-strong));
   transform: none;
 }
+.orden-button:not(.is-quiet):is(:disabled, [aria-disabled='true']) {
+  background: var(--surface-3);
+  color: var(--muted);
+  opacity: 1;
+}
 .orden-keys {
   flex: none;
   padding: 0 var(--space-1);
@@ -2312,7 +2317,7 @@ select:focus-visible,
 #write code {
   font-family: var(--font-mono);
   font-size: 0.88em;
-  background: var(--surface-2);
+  background: var(--ink-wash);
   border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   border-radius: var(--radius-sm);
   padding: 0.08em 0.26em;
@@ -2363,7 +2368,19 @@ select:focus-visible,
   list-style: none;
 }
 #write ul > li {
+  --bullet: var(--muted);
+  --bullet-ring: none;
+  --bullet-round: 50%;
   position: relative;
+}
+#write ul ul > li {
+  --bullet: none;
+  --bullet-ring: inset 0 0 0 1.5px var(--muted);
+}
+#write ul ul ul > li {
+  --bullet: var(--muted);
+  --bullet-ring: none;
+  --bullet-round: 1px;
 }
 #write ul > li::before,
 #write ul > li:not(.task-list-item) > p:first-child::before {
@@ -2373,8 +2390,9 @@ select:focus-visible,
   vertical-align: middle;
   width: 5px;
   height: 5px;
-  border-radius: 50%;
-  background: var(--muted);
+  border-radius: var(--bullet-round);
+  background: var(--bullet);
+  box-shadow: var(--bullet-ring);
   transition: background var(--dur-fast) var(--ease-out);
 }
 #write ul > li:has(> p:first-child)::before {
@@ -2391,7 +2409,7 @@ select:focus-visible,
 #write ol {
   list-style: decimal;
 }
-#write ol::marker {
+#write ol > li::marker {
   color: var(--muted);
 }
 #write .task-list-item {
@@ -2409,7 +2427,7 @@ select:focus-visible,
   vertical-align: -2px;
   width: 15px;
   height: 15px;
-  border: 1.5px solid var(--line-strong);
+  border: 1.5px solid var(--muted);
   border-radius: 4px;
   background: transparent;
   cursor: pointer;
@@ -2448,8 +2466,10 @@ select:focus-visible,
     transform: rotate(43deg) scale(1);
   }
 }
-#write .task-list-item.is-done {
+#write .task-done {
   color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
 }
 #write blockquote {
   margin: 1.5em 0;

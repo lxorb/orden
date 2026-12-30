@@ -70,7 +70,7 @@ def a_new_note_and_the_settings_come_back_to_the_list(page: Any) -> None:
     page.locator("[data-pushed=you]").wait_for(state="detached")
     page.locator(BAR).wait_for(state="visible")
 def three_tabs(page: Any) -> None:
-    DRIVE.seed(page, "# Groceries\n\nmilk", "# Ideas\n\nA thought", "# Trip\n\n- passport")
+    DRIVE.seed(page, "# Groceries\n\nmilk", "# Ideas\n\nA thought", "# Trip\n\n## Bags\n\n**passport** for [[Ideas]]")
     for name in ("Groceries", "Ideas", "Trip"):
         page.evaluate(
             "(name) => { const { workspace } = window.ordenApp; return workspace.openEntry(workspace.notes.find((one) => one.name.startsWith(name)).path, { beside: true }) }",
@@ -96,6 +96,8 @@ def walks_the_grid(page: Any, phone: bool) -> None:
     held = page.evaluate("window.ordenApp.workspace.tabs.length")
     grid()
     check(page.locator(CARD).count() == held, f"the grid shows {page.locator(CARD).count()} of {held} tabs")
+    said = page.locator(CARD).filter(has_text="passport").locator(".words").inner_text()
+    check(said.split() == ["Bags", "passport", "for", "Ideas"], f"the card of a note reads {said!r}")
     swipe(page, f"{CARD}:has-text('A thought')", across=-220)
     wait_for(page, "!window.ordenApp.workspace.tabs.some((one) => one.shown === 'Ideas')", "a card swiped away closing its tab")
     page.locator(CARD).filter(has_text="A thought").wait_for(state="detached")

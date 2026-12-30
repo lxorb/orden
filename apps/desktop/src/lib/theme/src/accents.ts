@@ -73,7 +73,6 @@ export function accentTokens(id: string, scheme: Scheme): Record<string, string>
   const wash = (alpha: number) => `rgb(${own.join(' ')} / ${alpha})`
   return {
     '--accent': base,
-    '--accent-inverse': accentById(id)[dark ? 'light' : 'dark'],
     '--accent-hover': shift(own, scheme),
     '--accent-press': shift(own, scheme, 0.26),
     '--accent-soft': wash(dark ? 0.15 : 0.1),

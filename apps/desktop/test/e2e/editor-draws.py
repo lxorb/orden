@@ -375,4 +375,24 @@ def media_desk(page) -> None:
 @DRIVE.part(**{**kit.PHONE, "viewport": {"width": 390, "height": 3000}})
 def media_phone(page) -> None:
     media(page, True)
+@DRIVE.part(**kit.PHONE)
+def words_alike(page) -> None:
+    DRIVE.seed(page, "# Alike\n\nPlain words\n\n- [x] Done words\n  - Under words\n\nThen\n\n1. First words\n   - Inner words\n     - Deep words\n", verbatim=True)
+    DRIVE.open_note(page, "Alike")
+    page.get_by_text("Under words").first.wait_for()
+    looks = """() => ['Plain words', 'Done words', 'Under words', 'First words', 'Inner words', 'Deep words'].map((words) => {
+      const texts = document.createTreeWalker(document.querySelector('article.orden-write, .cm-content'), NodeFilter.SHOW_TEXT)
+      while (texts.nextNode()) if (texts.currentNode.data.includes(words)) break
+      const range = document.createRange()
+      range.selectNode(texts.currentNode)
+      const left = words === 'Plain words' ? Math.round(range.getBoundingClientRect().left) : 0
+      const line = texts.currentNode.parentElement.closest('.cm-line, li, p')
+      const number = line.querySelector('.orden-ordered-mark')
+      const mark = words !== 'First words' ? null : number ? getComputedStyle(number.querySelector('*') ?? number) : getComputedStyle(line, '::marker')
+      const dot = /Inner|Deep/.test(words) ? getComputedStyle(line.querySelector('.orden-bullet') ?? line, '::before') : null
+      return [words, left, getComputedStyle(texts.currentNode.parentElement).color, mark?.color, dot && [dot.backgroundColor, dot.boxShadow, dot.borderRadius]]
+    })"""
+    written = page.evaluate(looks)
+    check(written[0][2] == written[2][2] != written[1][2], f"only a done task is muted: {written}")
+    read_and_back(page, lambda: check(page.evaluate(looks) == written, f"read as {page.evaluate(looks)}, written as {written}"))
 raise SystemExit(DRIVE.play("every block is drawn where it is written, in both views, and nothing outside loads unasked"))
