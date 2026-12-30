@@ -14,7 +14,7 @@
     remeasure,
     setReadOnlyMode,
     SharedDoc,
-    type SeenAt,
+    type OnSight,
   } from '@orden/editor'
   import { oneEdit } from '@orden/markdown/edits'
   import type { CanvasNode } from '@orden/markdown/canvas'
@@ -79,7 +79,7 @@
     scale?: number
     seen?: Box | null
     ontext?: (text: string) => void
-    onsight?: (at: SeenAt) => boolean
+    onsight?: OnSight
     onleave?: () => void
     onfollow?: (jump: NoteJump, press: LinkPress | undefined, from: Into) => void
     onplaying?: (on: boolean) => void
@@ -154,7 +154,7 @@
       parent: host,
       shared: live,
       onCard: true,
-      onSight: (at: SeenAt) => onsight?.(at) === true,
+      onSight: (...seen: Parameters<OnSight>) => onsight?.(...seen),
       notes: links.index(canvasPath),
       writeLink: pickedLink,
       trustedMarkup: trusted,

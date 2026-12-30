@@ -373,6 +373,13 @@ def long_text(page) -> None:
         for low in (60, pane["height"] / 2, pane["height"] - 20):
             page.mouse.click(words["x"] + 20, pane["y"] + low)
             DRIVE.check(ck.still(DRIVE, page) == view, f"{kind}: a press on words in sight moves the view")
+        page.keyboard.press("Control+a")
+        page.keyboard.insert_text("\n".join([*(f"row {at} birds stand in the shallow water" for at in range(30)), "", "| a | b |", "| - | - |", *(f"| c{at} | d |" for at in range(60)), "", "end"]))
+        for _ in range(53):
+            page.keyboard.press("ArrowUp")
+        page.keyboard.type("typed ")
+        cell = "((cell, at) => cell?.textContent === 'c8typed ' && at.top > 40 && at.bottom < innerHeight - 100)(document.activeElement.closest('td'), document.activeElement.getBoundingClientRect())"
+        DRIVE.waited(page, cell, f"{kind}: the cell of a long table in sight, with the words typed in it")
 @DRIVE.part(**kit.DESK)
 def openings(page) -> None:
     for kind in ("canvas", "notebook"):
