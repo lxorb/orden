@@ -2,7 +2,8 @@ import { mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { elapse, settle } from '../../../../../test/effects/settle'
 import { account } from '../../../accounts/src/api'
-import { loadChatTab } from '../api'
+import { workspace } from '../../../workspace/src/api'
+import { chatHosting, loadChatTab } from '../api'
 import { ChatPage } from './chat.svelte'
 import { conversation } from './seed'
 
@@ -122,6 +123,34 @@ test('a chat in front is read only while somebody is here, and as soon as they a
   account.hereFrom(() => 'active')
   await settle()
   expect(read).toHaveBeenCalledWith(theirs.seq)
+  await tab.close()
+  page.close()
+})
+test('a press on a link in a message hands on the note, heading and block it names, and only an address goes to the web (lxorb/orden-issues#3476)', async () => {
+  const { page } = await conversation()
+  await loadChatTab()
+  const [openPlace, followHref] = [vi.fn(), vi.fn()]
+  const undo = (await chatHosting()).hostChats({ openPlace, followHref })
+  await page.post('[[Plan#To pack]] [[Plan#^day-1]] [plan](Trip%20plan.md#Later) [[//orden.so|Plan]] [web](//orden.so)')
+  const tab = await shown(page.id, 600)
+  const links = () => [...document.querySelectorAll<HTMLElement>('.message .body a')]
+  await vi.waitFor(() => expect(links()).toHaveLength(5))
+  for (const link of links()) link.click()
+  const place = (target: string, heading: string | null, block: string | null) => [
+    { target, heading, block },
+    page.home,
+  ]
+  expect(openPlace.mock.calls).toEqual([
+    place('Plan', 'to-pack', null),
+    place('Plan', null, 'day-1'),
+    place('Trip plan.md', 'Later', null),
+    place('//orden.so', null, null),
+  ])
+  expect(followHref.mock.calls.map(([href]: unknown[]) => href)).toEqual(['//orden.so'])
+  undo()
+  const opened = vi.spyOn(workspace, 'openRelative').mockReturnValue()
+  links()[0]?.click()
+  expect(opened).toHaveBeenCalledWith('Plan', {}, page.home, { heading: 'to-pack', block: null })
   await tab.close()
   page.close()
 })
