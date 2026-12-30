@@ -216,9 +216,9 @@ pub(crate) fn asks(
                     default,
                     origin,
                     reload,
-                    popup,
+                    front,
                 } = asked;
-                Ask::Dialog(Dialog { id, kind, message, default, origin, reload, popup })
+                Ask::Dialog(Dialog { id, kind, message, default, origin, reload, front })
             }
         })
     })

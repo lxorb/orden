@@ -90,6 +90,9 @@ wrap_load_handler! {
           && frame.as_deref().is_some_and(|frame| frame.is_main() != 0)
         {
           self.first_page.lock().unwrap().take();
+          if let Some(page) = browser.as_deref() {
+            crate::js_dialog::drop_sign_ins(page.identifier());
+          }
         }
         crate::frame::emit_frame_event(
           &self.frame_event_handler,

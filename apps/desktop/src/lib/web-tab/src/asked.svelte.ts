@@ -128,8 +128,9 @@ class Asked {
     return invoke('web_menu_pick', { id, command }).catch(() => undefined)
   }
   heardDialog(asked: DialogAsked) {
-    this.dialogs = [...this.dialogs.filter((one) => !(one.tab === asked.tab && one.id === asked.id)), asked]
-    if (asked.popup) void toFront(asked.tab)
+    const known = this.dialogs.some((one) => one.tab === asked.tab && one.id === asked.id)
+    if (!known) this.dialogs = [...this.dialogs, asked]
+    if (asked.front) void toFront(asked.tab)
   }
   answerDialog(asked: DialogAsked, ok: boolean, typed: string | null = null, user: string | null = null) {
     this.dialogGone(asked.tab, asked.id)
