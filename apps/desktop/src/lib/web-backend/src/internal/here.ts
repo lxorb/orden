@@ -46,10 +46,9 @@ async function placeOf(root: string): Promise<Place> {
     const { mountOf } = await import('./roots')
     const found = mountOf(root)
     if (found) {
-      const { web, root: top } = found.mount
-      const { rowsAt } = await import('../web/store')
+      const { web, root: top, rows } = found.mount
       return {
-        reads: rowsAt(found.web),
+        reads: rows,
         base: found.web,
         native: (path) => joinPath(top, path.slice(web.length + 1)),
         away: [],

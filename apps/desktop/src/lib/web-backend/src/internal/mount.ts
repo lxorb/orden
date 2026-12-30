@@ -1,6 +1,5 @@
 import { busy } from '../../../ui-kit/src/api'
 import { basename, inTurn, windows } from '../../../platform/src/api'
-import { mountRows } from '../web/store'
 import { folderBytes, formerGoes } from './bytes'
 import { InternalFolder, type InternalWorld, type Reading } from './folder'
 import { mountRoot } from './roots'
@@ -20,7 +19,7 @@ export async function mountInternal(
   root: string,
   folder: string,
   { foldsCase }: { foldsCase: boolean },
-): Promise<() => void> {
+): Promise<void> {
   const opened = await InternalFolder.open(folder, folderBytes(folder), desktopWorld(foldsCase))
   const told = (now: Reading) => {
     if (now.kind === 'unreadable')
@@ -30,11 +29,5 @@ export async function mountInternal(
   opened.readable(told)
   count += 1
   const web = `/internal-${String(count)}`
-  const unmount = mountRows(web, internalRows(opened, web))
-  const unroot = mountRoot({ root, web, folder: opened })
-  return () => {
-    unroot()
-    unmount()
-    opened.close()
-  }
+  mountRoot({ root, web, folder: opened, rows: internalRows(opened, web) })
 }

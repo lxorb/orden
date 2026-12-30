@@ -7,12 +7,9 @@ import { Engine } from '../../../sync-client/src/engine'
 import { MemoryDisk } from '../../../sync-client/src/memory-disk'
 import type { Disk, World } from '../../../sync-client/src/world'
 import { webInvoke } from '../web/commands'
-import { mountRows } from '../web/store'
 import { InternalFolder } from './folder'
-import { MemoryBytes } from './memory'
-import { mountRoot } from './roots'
+import { MemoryBytes, mountFolder } from './memory'
 import { internalInvoke } from './route'
-import { internalRows } from './rows'
 import { hearing } from '../../../sync-client/test/hearing'
 import { noteOf } from '../../../sync-client/test/note-of'
 import { noteRows, seededStore } from '../../../sync-client/test/sim-device'
@@ -41,8 +38,7 @@ async function kept(root: string) {
     foldsCase: true,
     formerGoes: () => Promise.resolve(true),
   })
-  undo.push(mountRows(root, internalRows(folder, root)))
-  undo.push(mountRoot({ root, web: root, folder }))
+  undo.push(mountFolder(root, root, folder))
   return { bytes, folder }
 }
 const write = (path: string, content: string) => saved(webInvoke, path, content)
@@ -155,7 +151,7 @@ describe('the engine over a space Orden keeps', () => {
     const { parseQuery } = await import('@orden/scan/search/query')
     const root = 'C:\\Orden\\Plans'
     const { folder } = await kept('/internal-s')
-    undo.push(mountRoot({ root, web: '/internal-s', folder }))
+    undo.push(mountFolder(root, '/internal-s', folder))
     await write('/internal-s/Work/Plan.md', 'ship the eggs')
     const hits = async (words: string) => {
       const found: string[] = []

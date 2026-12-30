@@ -23,7 +23,7 @@ import {
 } from '../../../platform/src/api'
 import type { Listing } from '../web/store'
 import { mountInternal } from './mount'
-import { type Mounted, mounts, rootAt } from './roots'
+import { type Mounted, mounts, rootAt, unmount } from './roots'
 
 interface Space {
   name: string
@@ -36,15 +36,16 @@ async function home(): Promise<string> {
   return joinPath(await crate('spaces_root'), KEPT_HOME)
 }
 export type Kept = Gives<'kept_spaces'>
-let finding: Promise<Space[]> | null = null
-export function keptSpaces(ahead: Kept | null = null): Promise<Space[]> {
+interface Found extends Space {
+  from: string | null
+}
+let finding: Promise<Found[]> | null = null
+export function keptSpaces(ahead: Kept | null = null): Promise<Found[]> {
   finding ??= find(ahead).finally(() => {
     finding = null
   })
   return finding
 }
-const fromOf = new Map<string, string>()
-const fromUnread = new Set<string>()
 const FROM = '.from'
 const RETIRED = '.retired'
 export const CONVERTING = '.converting'
@@ -67,46 +68,46 @@ async function listed(path: string): Promise<Entry[]> {
   return tree?.children ?? []
 }
 export const keptFolders = async (): Promise<Entry[]> => (await crate('kept_spaces')).folders.map((one) => one.folder)
-async function find(ahead: Kept | null): Promise<Space[]> {
+async function find(ahead: Kept | null): Promise<Found[]> {
   const { folders } = ahead ?? (await crate('kept_spaces'))
-  fromUnread.clear()
   const found = await Promise.all(folders.map(foundIn))
   return found.filter((one) => one !== null)
 }
-async function foundIn({ folder: one, converting, from }: Kept['folders'][number]): Promise<Space | null> {
+async function foundIn({ folder: one, converting, from }: Kept['folders'][number]): Promise<Found | null> {
   if (converting) return null
   const root = joinPath(one.path, one.name)
   if (!one.children.some((child) => !child.is_dir && child.name === one.name)) {
     await keepOwn(crate, root, '').catch(() => undefined)
   }
   await mounted(root, one.path)
-  if (from.kind === 'text' && from.text.trim()) fromOf.set(root, from.text.trim())
-  if (from.kind === 'unread') fromUnread.add(root)
-  return { name: one.name, path: root }
+  return { name: one.name, path: root, from: fromIn(from) }
 }
-const keptOnes = (retired: readonly string[]) => [...fromOf.values(), ...retired]
+const fromIn = (read: Read) => (read.kind === 'unread' ? null : read.kind === 'text' ? read.text.trim() : '')
+const keptOnes = (found: readonly Found[], retired: readonly string[] | null) => [
+  ...found.flatMap(({ from }) => (from ? [from] : [])),
+  ...(retired ?? []),
+]
 export async function keptFrom(): Promise<string[]> {
-  await keptSpaces()
+  const found = await keptSpaces()
   const retired = await lines(RETIRED)
-  const odd = [...fromUnread].map((root) => joinPath(folderOf(root), FROM))
+  const odd = found.filter((one) => one.from === null).map((one) => joinPath(folderOf(one.path), FROM))
   if (retired === null) odd.push(RETIRED)
   if (odd.length) throw new Error(`${odd.join(', ')} will not read, so nothing is converted`)
-  return keptOnes(retired ?? [])
+  return keptOnes(found, retired)
 }
 export async function keptCameFrom(): Promise<{ root: string; from: string }[]> {
-  await keptSpaces()
-  return [...fromOf].map(([root, from]) => ({ root, from }))
+  return (await keptSpaces()).flatMap(({ path: root, from }) => (from ? [{ root, from }] : []))
 }
 export const keptFolder = (root: string): Pick<Mounted['folder'], 'name' | 'readText' | 'read'> | null =>
   rootAt(root)?.folder ?? null
 export async function listedWith(folders: readonly Space[], ahead: Kept | null = null): Promise<Space[]> {
-  const kept = await keptSpaces(ahead)
-  const gone = new Set(keptOnes((await lines(RETIRED, ahead?.retired)) ?? []))
+  const found = await keptSpaces(ahead)
+  const kept = found.map(({ name, path }) => ({ name, path }))
+  const gone = new Set(keptOnes(found, await lines(RETIRED, ahead?.retired)))
   return [...folders.filter((one) => !gone.has(one.path)), ...kept].sort((a, b) =>
     a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1,
   )
 }
-const letGo = new Map<string, () => void>()
 const work = () => import('./work')
 function keptAt(root: string): Mounted {
   const mount = rootAt(root)
@@ -121,8 +122,7 @@ async function handedOver<T>({ root, folder }: Mounted, act: (working: string | 
     return null
   })
   await folder.retire()
-  letGo.get(root)?.()
-  letGo.delete(root)
+  unmount(root)
   return act(working).catch(async (error: unknown) => {
     await mounted(root, folder.name)
     await keepWorking(root)
@@ -132,7 +132,7 @@ async function handedOver<T>({ root, folder }: Mounted, act: (working: string | 
 const mounting = onePerKey()
 const mounted = (root: string, folder: string) =>
   mounting(root, async () => {
-    if (!rootAt(root)) letGo.set(root, await mountInternal(root, folder, { foldsCase: foldsCase() }))
+    if (!rootAt(root)) await mountInternal(root, folder, { foldsCase: foldsCase() })
   })
 export function freeName(wanted: string, taken: readonly string[]): string {
   return freeWhole(wanted, (one) => taken.some((name) => same(name, one)))
@@ -159,8 +159,7 @@ export async function makeHalf(root: string): Promise<void> {
 }
 export async function dropHalf(root: string): Promise<void> {
   await rootAt(root)?.folder.retire()
-  letGo.get(root)?.()
-  letGo.delete(root)
+  unmount(root)
   await crate('delete_folder', { path: folderOf(root) })
 }
 export async function mountKept(folder: string, name: string, from?: string): Promise<string> {
@@ -169,7 +168,6 @@ export async function mountKept(folder: string, name: string, from?: string): Pr
   if (from) {
     await keepOwn(crate, joinPath(folder, FROM), from)
     await crate('delete_own', { path: joinPath(folder, CONVERTING) })
-    fromOf.set(root, from)
   }
   await mounted(root, folder)
   return root
@@ -195,16 +193,16 @@ export async function renameSpace(from: string, name: string): Promise<Space> {
     })
   })
   await crate('delete_own', { path: joinPath(folder, old) }).catch(() => undefined)
-  const root = await mountKept(folder, wanted, fromOf.get(from))
-  fromOf.delete(from)
+  const root = await mountKept(folder, wanted)
   await keepWorking(root)
   return { name: wanted, path: root }
 }
 export async function removeKept(root: string, listing?: Listing): Promise<Took<unknown>> {
   const mount = keptAt(root)
   const path = mount.folder.name
-  const was = fromOf.get(root)
-  if (was) await addLine(RETIRED, was)
+  const from = fromIn(await lookThrough(crate, joinPath(path, FROM)))
+  if (from === null) throw new Error(`${joinPath(path, FROM)} will not read, so the space stays`)
+  if (from) await addLine(RETIRED, from)
   const { carriedFrom } = await work()
   const { gone, working, held } = await handedOver(mount, async (working) => {
     const held = working ? await carriedFrom(mount.folder, working) : {}
@@ -213,7 +211,6 @@ export async function removeKept(root: string, listing?: Listing): Promise<Took<
     await crate('delete_folder', { path })
     return { gone: { took: true, now: { kind: 'gone' } } as const, working, held }
   })
-  fromOf.delete(root)
   if (working) await clearWorking(working, held)
   return gone
 }

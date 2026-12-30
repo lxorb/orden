@@ -4,7 +4,13 @@ import { nameOf, saysTook, utf8Of as words } from '../../../platform/src/api'
 import { parentsOf } from './difference'
 import type { At, InternalBytes, InternalFolder, InternalWorld, Piece, Stood } from './folder'
 import { stoodOf } from './log'
+import { mountRoot, unmount } from './roots'
+import { internalRows } from './rows'
 
+export function mountFolder(root: string, web: string, folder: InternalFolder): () => void {
+  mountRoot({ root, web, folder, rows: internalRows(folder, web) })
+  return () => void unmount(root)
+}
 const bytesOf = (held: string | Uint8Array) => (typeof held === 'string' ? new TextEncoder().encode(held) : held)
 const standsAt = (held: string | Uint8Array | null, was: Stood | null) =>
   JSON.stringify(held === null ? null : stoodOf(bytesOf(held))) === JSON.stringify(was)

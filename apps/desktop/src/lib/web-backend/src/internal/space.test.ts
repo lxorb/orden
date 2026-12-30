@@ -3,11 +3,9 @@ import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { contentsOf, type Read, sentWas, type Token, wasOf } from '@orden/contracts'
 import { sha256 } from '../../../platform/src/api'
 import { webInvoke as webWholly } from '../web/commands'
-import { meta, mountRows } from '../web/store'
+import { meta, rowsAt } from '../web/store'
 import { InternalFolder } from './folder'
-import { insideOf, MemoryBytes, MemoryCrate } from './memory'
-import { mountRoot } from './roots'
-import { internalRows } from './rows'
+import { insideOf, MemoryBytes, MemoryCrate, mountFolder } from './memory'
 import { internalInvoke as wholly } from './route'
 import { inShort, overRead, saved } from '../../../../../test/look'
 
@@ -60,8 +58,7 @@ async function mounted(root = 'C:\\Users\\me\\Orden\\Plans', web = WEB) {
     foldsCase: true,
     formerGoes: () => Promise.resolve(true),
   })
-  undo.push(mountRows(web, internalRows(folder, web)))
-  undo.push(mountRoot({ root, web, folder }))
+  undo.push(mountFolder(root, web, folder))
   return { bytes, folder, root }
 }
 const keyAt = async (folder: InternalFolder, path: string) => (await folder.at(path))?.key
@@ -104,6 +101,14 @@ describe('a root this browser or Orden keeps', () => {
   })
 })
 describe('a space Orden keeps, through the file commands', () => {
+  test('answers at its address and under it, not beside it, and only while it is open', async () => {
+    await mounted()
+    const own = rowsAt('/')
+    const kept = () => [WEB, `${WEB}/a.md`, `${WEB} two/a.md`, '/a.md'].map((path) => rowsAt(path) !== own)
+    expect(kept()).toEqual([true, true, false, false])
+    for (const one of undo.splice(0)) one()
+    expect(kept()).toEqual([false, false, false, false])
+  })
   test('a file renamed to another kind has its bytes under that ending, and is the same file to sync', async () => {
     const { bytes, folder } = await mounted()
     await overRead(webInvoke, 'write_bytes', { path: `${WEB}/photo.png`, base64: 'aGk=' })
@@ -343,7 +348,7 @@ beforeAll(async () => {
     foldsCase: true,
     formerGoes: () => Promise.resolve(true),
   })
-  mountRows(KEPT, internalRows(folder, KEPT))
+  mountFolder(KEPT, KEPT, folder)
 })
 let count = 0
 const fresh = (root: string) => `${root}/Note ${String((count += 1))}.md`

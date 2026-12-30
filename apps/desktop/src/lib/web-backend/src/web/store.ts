@@ -29,6 +29,7 @@ import {
   versionOf,
 } from '../../../held-database/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
+import { mounts } from '../internal/roots'
 import { assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
 import { rehomed } from '../rehomed'
@@ -507,19 +508,13 @@ export const dropSeen = (space: string, look: SpaceLook, of: string): Promise<bo
     )
     return true
   })
-const mounts = new Map<string, Rows>()
-export function mountRows(root: string, rows: Rows): () => void {
-  mounts.set(root, rows)
-  return () => {
-    if (mounts.get(root) === rows) mounts.delete(root)
-  }
-}
 export function rowsAt(path: string): Rows {
-  for (const [root, rows] of mounts) if (path === root || path.startsWith(`${root}/`)) return rows
+  const kept = mounts().find(({ web }) => path === web || path.startsWith(`${web}/`))
+  if (kept) return kept.rows
   if (isNative) throw new Error(`${path} is in no space kept here`)
   return OWN
 }
-export const everyRows = (): Rows[] => [...(isNative ? [] : [OWN]), ...mounts.values()]
+export const everyRows = (): Rows[] => [...(isNative ? [] : [OWN]), ...mounts().map((one) => one.rows)]
 export const meta = {
   get: (key: string) => database.within<string | undefined>('meta', 'readonly', (s) => s.get(key)),
   put: (key: string, value: string) => database.within<IDBValidKey>('meta', 'readwrite', (s) => s.put(value, key)),
