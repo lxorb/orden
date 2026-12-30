@@ -8,8 +8,9 @@ let env: TestEnv
 let token: string
 let space: string
 const today = '2026-12-12'
+const noon = Date.parse(`${today}T12:00:00.000Z`)
 beforeEach(async () => {
-  vi.setSystemTime(new Date(`${today}T12:00:00.000Z`))
+  vi.setSystemTime(noon)
   env = testEnv()
   env.ROOMS = running(env).ROOMS
   token = await signIn(env, 'a@b.dev')
@@ -154,12 +155,11 @@ describe('the todos, with Orden closed', () => {
   })
   describe('a repeating todo', () => {
     async function onTheDay<T>(work: () => Promise<T>): Promise<T> {
-      vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(Date.UTC(2026, 10, 19, 22, 30))
       try {
         return await work()
       } finally {
-        vi.useRealTimers()
+        vi.setSystemTime(noon)
       }
     }
     const fields = (id: string) =>
