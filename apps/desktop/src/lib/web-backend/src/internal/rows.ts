@@ -41,11 +41,6 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
       return Promise.resolve(!there && (folders || !above || folder.atNow(above)?.key === null))
     }
   const listed = ({ held: _, from, ...one }: InternalTrashed): Trashed => ({ ...one, from: address(from) })
-  const whether = async (path: string, act: () => Promise<void>) => {
-    if (!(await folder.holds(inSpace(path)))) return false
-    await act()
-    return true
-  }
   return {
     at,
     async write(path, next) {
@@ -63,14 +58,10 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     },
     drop: (path, beside, seen) =>
       folder.remove(inSpace(path), seen ? holding(path, seen) : (there) => Promise.resolve(!!there?.key), beside),
-    async mkdir(path) {
-      const there = await folder.holds(inSpace(path))
-      await folder.mkdir(inSpace(path))
-      return !there
-    },
+    mkdir: async (path) => folder.mkdir(inSpace(path)),
     stamp: (path, modified, created) => folder.stamp(inSpace(path), modified, created),
-    move: (from, to, beside) => whether(from, () => folder.move(inSpace(from), inSpace(to), beside)),
-    copy: (from, to, beside) => whether(from, () => folder.copy(inSpace(from), inSpace(to), beside)),
+    move: async (from, to, beside) => folder.move(inSpace(from), inSpace(to), beside),
+    copy: async (from, to, beside) => folder.copy(inSpace(from), inSpace(to), beside),
     remove: (path, listing) => folder.removeFolder(inSpace(path), listing),
     holds: (path) => folder.holds(inSpace(path)),
     stats: async (from) =>

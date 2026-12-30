@@ -394,7 +394,7 @@ export class Mirror {
         const toWork = was && nameOf(was.path) === nameOf(path)
         const to = namedAs(path, stored)
         const moving = toWork ? this.disk.rename(path, to) : this.folder.move(stored, namedAs(stored, path))
-        if (!(await moving.then(() => true, this.failed(key)))) continue
+        if (!(await moving.then((moved) => moved !== false, this.failed(key)))) continue
         for (const under of toWork ? work.values() : [])
           if (under === one || under.path.startsWith(`${path}/`)) under.path = to + under.path.slice(path.length)
       }
@@ -504,13 +504,10 @@ export class Mirror {
     const own = this.key(path)
     return [...new Set(this.known())].filter((key) => key === own || key.startsWith(`${own}/`))
   }
-  private async renamed(from: string, to: string, move: (was: Known) => Promise<unknown>) {
+  private async renamed(from: string, to: string, move: (was: Known) => Promise<boolean>) {
     const was = this.seen[this.key(from)]
     if (!was || !carried(from) || !carried(to) || this.seen[this.key(to)]) return false
-    const moved = await move(was).then(
-      () => true,
-      () => false,
-    )
+    const moved = await move(was).catch(() => false)
     if (moved) this.moveSeen(from, to)
     return moved
   }
@@ -529,6 +526,7 @@ export class Mirror {
       await this.save()
       await this.disk.rename(was.path, to)
       for (const one of going) this.put(this.key(one.path), one)
+      return true
     })
   private readonly renamedInWork = async (one: Renamed) => {
     const { from, path: to, dir } = one
