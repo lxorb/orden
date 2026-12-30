@@ -14,6 +14,7 @@ export * from './drag-over'
 export * from './inside'
 export * from './invariant'
 export * from './asked'
+export * from './open-out'
 export {
   answerFor,
   freed,
@@ -84,7 +85,6 @@ export {
   joinPath,
   openableAddress,
   openExternal,
-  openOwn,
   isOwnLink,
   OWN_SCHEMES,
   platform,

@@ -93,8 +93,8 @@ import { composerCommands, highlightRows, inFront, rowOf, sourceRow } from '../.
 import { clipboardRows } from '../../context-menu/src/api'
 import { DIVIDER, type MenuEntry, type MenuItem, menu, prompt, viewport } from '../../ui-kit/src/api'
 import { modes } from '../../modes/src/api'
-import { openOutside, webHref, workspace } from '../../workspace/src/api'
-import { isMarkdownPath, noteName, relativeTo, quietly } from '../../platform/src/api'
+import { webHref, workspace } from '../../workspace/src/api'
+import { isMarkdownPath, noteName, openOutside, relativeTo, quietly } from '../../platform/src/api'
 import { croppable, cropPicture } from '../../picture-crop/src/api'
 
 const TABLE_ICONS: Record<TableIcon, IconNode> = {

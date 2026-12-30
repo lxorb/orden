@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { HERE } from '@orden/contracts'
+import { HERE, providePort } from '@orden/contracts'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ChatEntry } from '../shapes'
 
@@ -48,6 +48,41 @@ test('a chat with no file here but one on the account is renamed and deleted thr
 test('a note link in a message is drawn as words where no note can be found', () => {
   expect(bodyHtml('See [[Plans]] today', HERE)).toContain('Plans')
   expect(bodyHtml('See [[Plans]] today', HERE)).not.toContain('href="Plans')
+})
+test('with no workspace every link to a note goes to Orden, and one that nothing opens says so', async () => {
+  const [opened, said]: [string[], string[]] = [[], []]
+  const unhear = providePort('shell.notice', { say: (words) => void said.push(words) })
+  const press = { button: 0, ctrlKey: false, metaKey: false, shiftKey: false }
+  const jump = { path: null, target: 'A&B', heading: 'Then', block: null, page: null }
+  const each = [
+    () => host().openRelative('Work/Trip plans.md', HERE),
+    () => host().followNote(HERE, jump, press),
+    () => host().openNote('Plan.md'),
+    () => host().followHref('https://orden.so/', press),
+  ]
+  vi.stubGlobal('window', { open: (url: string) => void opened.push(url) })
+  for (const one of each) one()
+  await vi.waitFor(() => expect(opened).toHaveLength(4))
+  expect([opened, said]).toEqual([
+    [
+      'orden://open?path=Work%2FTrip%20plans.md',
+      'orden://open?path=A%26B',
+      'orden://open?path=Plan.md',
+      'https://orden.so/',
+    ],
+    [],
+  ])
+  vi.stubGlobal('window', {
+    open: () => {
+      throw new Error('no app takes it')
+    },
+  })
+  for (const one of [...each, () => host().openRelative('', HERE)]) one()
+  await vi.waitFor(() => expect(said).toHaveLength(5))
+  const [orden, link] = ['Could not open Orden.', 'This link can’t be opened']
+  expect([...said].sort()).toEqual([orden, orden, orden, link, link])
+  unhear()
+  vi.unstubAllGlobals()
 })
 test('a chat link opens the chat by what the host says, with no path to go by', async () => {
   const opened: [string, string | undefined][] = []

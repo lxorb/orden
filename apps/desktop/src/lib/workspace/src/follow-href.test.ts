@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { followHref, openOutside } from './open-link'
+import { providePort } from '@orden/contracts'
+import { openOutside } from '../../platform/src/api'
+import { followHref } from './open-link'
 import { notice } from '../../ui-kit/src/api'
 import { viewport } from '../../ui-kit/src/viewport.svelte'
 import { workspace } from './workspace.svelte'
@@ -10,6 +12,7 @@ const PRESSES = [
   ['Ctrl+click', { ...PLAIN, ctrlKey: true }],
   ['a middle click', { ...PLAIN, button: 1 }],
 ] as const
+providePort('shell.notice', notice)
 const CANNOT = 'This link can’t be opened'
 const was = viewport.device
 let pages: string[] = []

@@ -1,7 +1,6 @@
-import { sayNotice } from '@orden/contracts'
 import { chatLinkOf } from '@orden/chats/links'
 import { chatPushLinkOf } from '@orden/chats/push'
-import { KeptText, openExternal, quietly } from '../../platform/src/api'
+import { KeptText, openOutside } from '../../platform/src/api'
 
 export const WIDE = 600
 const LIST_LEAST = 280
@@ -92,12 +91,7 @@ export function hostFor<Remote>(
     openEntry: (entry: Counted, message?: string) =>
       nav.open(entry.id, entry.members === 0 ? null : entry.space, message),
     followHref: (href: string) => {
-      if (nav.follow(href, chats())) return
-      void openExternal(href)
-        .catch(quietly)
-        .then((opened) => {
-          if (!opened) sayNotice('This link can’t be opened')
-        })
+      if (!nav.follow(href, chats())) void openOutside(href)
     },
   }
 }
