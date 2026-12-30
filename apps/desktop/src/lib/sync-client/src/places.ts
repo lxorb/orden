@@ -653,6 +653,14 @@ export class SpaceState {
     const ids = [...(this.within.get(this.key(folder)) ?? [])]
     return ids.flatMap((id) => this.entries.get(id) ?? []).filter((entry) => entry.local_path)
   }
+  idsIn(path: string): string[] {
+    const at = this.key(path)
+    const paths = this.paths()
+    const isIn = (one?: string | null) => !!one && `${this.key(one)}/`.startsWith(`${at}/`)
+    return [...this.entries.values()]
+      .filter(({ id, kind, local_path }) => kind !== 'folder' && (isIn(local_path) || isIn(paths.get(id))))
+      .map(({ id }) => id)
+  }
   drives(path: string, below: boolean): EntryRow[] {
     const near = below ? this.inside(path) : []
     for (let at = path; at; at = folderOf(at)) near.push(...this.allHeldAt(at))

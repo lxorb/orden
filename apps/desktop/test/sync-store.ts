@@ -10,6 +10,7 @@ export const QUIET: SyncStorePort = {
   roleKept: () => null,
   pathOf: () => null,
   idOf: () => null,
+  idsIn: () => [],
   entryIdAt: () => null,
   entryPathOf: () => null,
 }

@@ -187,6 +187,7 @@ serveSyncStore({
   roleKept: (root) => world.kept[root] ?? null,
   idOf: (path) => world.notes[path] ?? null,
   pathOf: (id) => Object.keys(world.notes).find((path) => world.notes[path] === id) ?? null,
+  idsIn: (at) => Object.entries(world.notes).flatMap(([path, id]) => (path.startsWith(`${at}/`) ? [id] : [])),
 })
 providePort('workspace.view', {
   ...workspaceView(),
@@ -683,7 +684,8 @@ describe('a space somebody has left', () => {
     const to = 'Home/new/deep'
     await workspace.fileOps.tell({ op: 'moved', kind: 'folder', root: 'Home', from: 'Home/Team/deep', to })
     expect(trustsHtmlAt('Home/new/deep/below.md')).toBe(false)
-    world.notes['Home/new'] = 'f3'
+    Object.assign(world.notes, { 'Home/new': 'f3', 'Home/new/deep/own.md': 'n3' })
+    expect(trustsHtmlAt('Home/new/deep/own.md')).toBe(true)
     await account.loadSpaces()
     expect(trustsHtmlAt('Home/new/deep/below.md')).toBe(false)
     expect(trustsHtmlAt('Home/other.md')).toBe(true)

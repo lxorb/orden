@@ -18,6 +18,16 @@ async function listed() {
   if (!space) throw new Error('Home is not in the listing')
   return space
 }
+let sent = 0
+async function ops(some: Record<string, unknown>[]) {
+  const every = some.map((one) => {
+    sent += 1
+    const made = one.t === 'create' ? { id: `made${String(sent).padStart(8, '0')}abcdefgh`, kind: 'note' } : {}
+    return { op: `op-${String(sent)}`, seen: Number.MAX_SAFE_INTEGER, ...made, ...one }
+  })
+  const answer = await call(env, `/v2/spaces/${home}/ops`, { token, body: { ops: every } })
+  if (answer.status !== 200 || answer.text.includes('refused')) throw new Error(answer.text)
+}
 async function invite(item = '') {
   await call(env, `/v1/spaces/${home}/share/invite${item ? `?item=${item}` : ''}`, {
     token,
@@ -130,10 +140,22 @@ describe('a note somebody held on its own and has handed back', () => {
     expect(await listed()).toMatchObject({ sharedItems: [head], sharedWithFolder: [head], onceSharedItems: [head] })
     await call(env, `/v1/shared/${head}`, { token: friend, method: 'DELETE' })
     expect(await listed()).toMatchObject({ onceShared: false, onceSharedItems: [head], onceSharedFolders: team })
-    const mark = env.db.prepare('insert into once_shared (space_id, item, at) values (?, ?, 1)')
-    for (let at = 1; at < 1000; at++) mark.run(home, `n${String(at)}`)
+    const many = Array.from({ length: 1000 }, (_, at) => ({ t: 'create', name: `n${String(at)}.md`, parent: team[0] }))
+    for (let at = 0; at < 10; at++) await ops(many.slice(at * 100, at * 100 + 100))
+    await ops([{ t: 'rename', id: team[0], name: 'Crew' }])
     expect(await listed()).toMatchObject({ onceShared: false, onceSharedFolders: team })
-    mark.run(home, 'one more')
-    expect((await listed()).onceShared).toBe(true)
+    await ops([{ t: 'move', id: head, parent: null }])
+    expect(await listed()).toMatchObject({ onceShared: true, onceSharedFolders: [] })
+  })
+  test('keeps what lay beside it marked when it is shared again without its folder', async () => {
+    const head = await note(token, home, 'Team/Team.md', '# Team')
+    await invite(head)
+    await ops([{ t: 'rename', id: head, name: 'Intro.md' }])
+    const below = await note(token, home, 'Team/Below.md', 'friend writes here')
+    expect((await listed()).onceSharedItems).toEqual([head])
+    await call(env, `/v1/shared/${head}`, { token: friend, method: 'DELETE' })
+    await invite(head)
+    const { onceSharedItems = [], onceSharedFolders } = await listed()
+    expect([onceSharedItems.sort(), onceSharedFolders]).toEqual([[head, below].sort(), []])
   })
 })

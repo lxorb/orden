@@ -137,18 +137,18 @@ function heldOf(root: string): KeptRole | null {
   return remote ? roleListed(remote, kept?.left) : kept
 }
 function isMarked({ onceItems, left }: KeptRole, root: string, path: string): boolean {
-  const synced = idOf(path) !== null
+  const own = idOf(path)
   for (let at = within(root, path); at; at = folderOf(at)) {
     const id = idOf(joinPath(root, at))
-    if (id === null ? synced : onceItems.includes(id) || left.includes(id)) return true
+    if (id === null ? own : onceItems.includes(id)) return true
   }
-  return false
+  return !!own && left.includes(own)
 }
 function tookOut(from: string, to: string, root: string | null): void {
   const one = root === null ? null : heldOf(root)
-  const id = idOf(to) ?? idOf(from)
-  if (root === null || !one || !id || one.left.includes(id) || !isMarked(one, root, folderOf(from))) return
-  roles.change((held) => ({ ...held, [root]: { ...one, left: [...one.left, id] } }))
+  if (root === null || !one || !isMarked(one, root, folderOf(from))) return
+  const went = [from, to].flatMap((path) => syncStore()?.idsIn(path) ?? [])
+  roles.change((held) => ({ ...held, [root]: { ...one, left: [...new Set([...one.left, ...went])] } }))
 }
 export function rememberRoles(): void {
   const paired = workspaceView().spaces.filter(({ root }) => remoteIdFor(root))

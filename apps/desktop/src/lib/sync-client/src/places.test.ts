@@ -587,6 +587,25 @@ describe('a folder that stands where another folder is wanted', () => {
     expect([...disk.folders].sort()).toEqual(['/r', '/r/work'])
   })
 })
+test('the notes of a folder are those that lie in it or belong in it, also one that is not on this device', () => {
+  const entries = [
+    row('f', 'folder', null, 'New', 'Old'),
+    row('here', 'note', 'f', 'here.md', 'Old/here.md'),
+    row('away', 'note', 'f', 'away.md', ''),
+    row('beside', 'note', null, 'New.md', 'New.md'),
+  ]
+  const space = new SpaceState(spaceRow('s', '/r', 9), entries, [], 'd', {
+    platform: 'linux',
+    foldsCase: true,
+    disk: new MemoryDisk(),
+    join: (a: string, b: string) => `${a}/${b}`,
+  } as never)
+  expect([space.idsIn('Old'), space.idsIn('new'), space.idsIn('New/away.md')]).toEqual([
+    ['here'],
+    ['here', 'away'],
+    ['away'],
+  ])
+})
 test('a folder that moves takes along what is in it, however its accents are written (lxorb/orden-issues#3329)', () => {
   const [one, two] = ['Cafe\u0301', 'Caf\u00e9']
   const note = row('n', 'note', 'f', 'n.md', `${one}/n.md`)

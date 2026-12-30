@@ -145,6 +145,7 @@ export interface SyncStorePort {
   roleKept(root: string): string | null
   pathOf(id: string): string | null
   idOf(path: string): string | null
+  idsIn(path: string): string[]
   entryIdAt(root: string, path: string): string | null
   entryPathOf(root: string, id: string): string | null
 }

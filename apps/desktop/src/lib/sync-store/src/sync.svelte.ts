@@ -274,6 +274,7 @@ providePort('sync.store', {
   roleKept: (root) => sync.roleKept(root),
   pathOf: (id) => sync.pathOf(id),
   idOf: (path) => sync.tracked(path)?.id ?? null,
+  idsIn: (path) => sync.engine?.idsIn(path) ?? [],
   entryIdAt: (root, path) => sync.entryIdAt(root, path),
   entryPathOf: (root, id) => sync.entryPathOf(root, id),
 })

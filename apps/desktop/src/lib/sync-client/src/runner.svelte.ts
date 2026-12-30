@@ -1372,6 +1372,11 @@ class Runner {
     }
     return null
   }
+  idsIn(path: string): string[] {
+    if (!this.engine) return this.seen.notes.flatMap((one) => (within(path, one.path) === null ? [] : [one.id]))
+    const placed = this.engine.placed(path)
+    return placed?.space.idsIn(placed.path) ?? []
+  }
   tracked(path: string): { id: string; version: number; hash: string } | null {
     if (!this.engine) return this.seenAt.get(pathKey(path)) ?? null
     const engine = this.engine

@@ -179,7 +179,13 @@ const SHARED_OR_ONCE = `select item from space_members where space_id = ?1 and i
   union select item from guest_members where space_id = ?1 and item <> '' and joined_at is not null
   union select item from space_links where space_id = ?1 and item <> '' and mode = 'open'
   union select item from once_shared where space_id = ?1 and item <> ''`
-export function marksKept(env: Env, spaceId: string, ids: readonly string[]): D1PreparedStatement {
+export function marksKept(
+  env: Env,
+  spaceId: string,
+  ids: readonly string[],
+  when = 'true',
+  ...given: (string | null)[]
+): D1PreparedStatement {
   return env.DB.prepare(
     `insert or ignore into once_shared (space_id, item, at)
      select ?1, n.id, ?3 from notes n
@@ -189,8 +195,8 @@ export function marksKept(env: Env, spaceId: string, ids: readonly string[]): D1
      select ?1, n.id, ?3 from (${SHARED_OR_ONCE}) x
        cross join notes r on r.id = x.item and r.space_id = ?1 and r.deleted = 0
        cross join notes n on n.space_id = ?1 and n.deleted = 0 and ${inFolderOf('r', 'n')}
-      where x.item in (select value from json_each(?2)) and ${under('?1', 'x.item', 'n.id')}`,
-  ).bind(spaceId, JSON.stringify(ids), now())
+      where x.item in (select value from json_each(?2)) and ${under('?1', 'x.item', 'n.id')} and ${when}`,
+  ).bind(spaceId, JSON.stringify(ids), now(), ...given)
 }
 export async function trustAgain(env: Env, spaceId: string): Promise<void> {
   await env.DB.prepare(`delete from once_shared where space_id = ?1 and not ${somebodyIn('once_shared.item')}`)
@@ -212,23 +218,27 @@ export async function onceSharedAmong(
   const spaces = new Set<string>()
   const items = new Map<string, string[]>()
   const folders = new Map<string, string[]>()
-  const found = await among<{ space_id: string; item: string; folder: string | null }>(
+  const found = await among<{ space_id: string; item: string; folder: string | null; covered: number }>(
     env,
     spaceIds,
-    `select x.space_id, x.item, n.folder_id as folder
-       from (${ITEMS_SHARED}
-             union select space_id, item from once_shared where space_id in (select value from json_each(?1))) x
-       left join notes n on n.id = x.item and n.space_id = x.space_id and n.deleted = 0
-                        and n.shares_folder = n.folder_id`,
+    `with x as materialized (${ITEMS_SHARED}
+       union select space_id, item from once_shared where space_id in (select value from json_each(?1))),
+     wide as materialized (select r.id, r.space_id, r.folder_id, r.path from x join notes r on r.id = x.item and r.space_id = x.space_id
+       where r.deleted = 0 and r.shares_folder = r.folder_id)
+     select x.space_id, x.item, w.folder_id as folder, w.id is null and exists (
+         select 1 from wide r where r.space_id = x.space_id and ${inFolderOf('r', 'n')}) as covered
+       from x left join notes n on n.id = x.item and n.space_id = x.space_id and n.deleted = 0
+       left join wide w on w.id = n.id
+      where x.item = '' or n.id is not null order by covered`,
   )
   const add = (to: Map<string, string[]>, space: string, id: string) => {
     const held = to.get(space)
     if (held) held.push(id)
     else to.set(space, [id])
   }
-  for (const { space_id, item, folder } of found) {
+  for (const { space_id, item, folder, covered } of found) {
     if (!item || items.get(space_id)?.length === MOST_MARKS) {
-      spaces.add(space_id)
+      if (!covered) spaces.add(space_id)
       continue
     }
     add(items, space_id, item)

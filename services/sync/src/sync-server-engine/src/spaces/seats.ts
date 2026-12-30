@@ -14,7 +14,7 @@ import {
 import { type Telling, telling, UNTOLD } from '../activity'
 import { roomsRevoked } from '../rooms'
 import { prepareSpace } from '../sync2/prepare'
-import { type Given, marked, MOST_ITEMS } from './space'
+import { type Given, marked, marksKept, MOST_ITEMS } from './space'
 
 export const PERSON = { space_members: 'email', space_requests: 'email', guest_members: 'guest_id' } as const
 export type Seats = keyof typeof PERSON
@@ -178,6 +178,7 @@ async function widthFor(env: Env, space: string, item: string, shown?: string): 
   if (!item) return []
   await placed(env, space, item)
   return [
+    marksKept(env, space, [item], `${widthOf('r', '?1', '?4')} is null`, shown ?? null),
     env.DB.prepare(
       `update notes set shares_folder = ${widthOf('notes', '?1', '?3')} where id = ?2 and space_id = ?1`,
     ).bind(space, item, shown ?? null),
