@@ -1,9 +1,10 @@
-import { describe, expect, test } from 'vitest'
+import { isDeepStrictEqual } from 'node:util'
+import { describe, expect, test, vi } from 'vitest'
 import * as Y from 'yjs'
 import type { PadTrade } from '@orden/sync-core'
 import { applied, type Edit } from '@orden/scan/search/replace'
 import { type PadDisk, type PadServer, PadSync, type PadText } from './sync'
-import type { Turn } from '../../platform/src/api'
+import { oneAtATime, onePerKey, type Turn } from '../../platform/src/api'
 
 class Account implements PadServer {
   readonly doc = new Y.Doc()
@@ -49,11 +50,12 @@ function disk(): PadDisk & { held: Map<string, unknown> } {
     },
   }
 }
+const atOnce = () => Promise.resolve()
 const now = <T>(_name: string, run: (turn: Turn) => Promise<T>) => run({ write: async (work) => work() })
 function device(words = '', kept = disk()) {
   const pad = new Pad()
   pad.words = words
-  return { pad, kept, sync: new PadSync(pad, kept, now, (owner) => owner === 'deleted') }
+  return { pad, kept, sync: new PadSync(pad, kept, now, (owner) => owner === 'deleted', atOnce) }
 }
 describe('the scratchpad on every device of the account', () => {
   test('reaches a second device', async () => {
@@ -77,6 +79,62 @@ describe('the scratchpad on every device of the account', () => {
     await desk.sync.exchange('me', account)
     expect(desk.pad.words).toBe('oat milk\neggs\nbutter\n')
     expect(phone.pad.words).toBe(desk.pad.words)
+  })
+  test('trades once a second from a device, from all its windows together, however fast the news comes', async () => {
+    const account = new Account()
+    const devices = ['desk', 'phone'].map((name) => {
+      const { pad, kept } = device()
+      const lock = onePerKey()
+      const inTurn = <T>(key: string, run: (turn: Turn) => Promise<T>) => lock(key, () => now(key, run))
+      const one = { name, pad, trades: 0, asking: 0, goOn: null as (() => void) | null, ask: (): void => undefined }
+      const rest = () => new Promise<void>((over) => (one.goOn = over))
+      const server: PadServer = {
+        trade: (trade) => {
+          one.trades++
+          const before = Y.encodeStateAsUpdateV2(account.doc)
+          const answer = account.trade(trade)
+          if (!isDeepStrictEqual(before, Y.encodeStateAsUpdateV2(account.doc))) {
+            for (const other of devices) if (other !== one) other.ask()
+          }
+          return answer
+        },
+      }
+      const windows = [1, 2].map(() => {
+        const sync = new PadSync(pad, kept, inTurn, () => false, rest)
+        return oneAtATime(() => sync.exchange('me', server))
+      })
+      one.ask = () => {
+        for (const exchange of windows) {
+          one.asking++
+          void exchange().finally(() => one.asking--)
+        }
+      }
+      return one
+    })
+    const aSecond = async () => {
+      await vi.waitFor(() => expect(devices.every(({ goOn, asking }) => goOn ?? !asking)).toBe(true), { interval: 1 })
+      for (const one of devices) {
+        const { goOn } = one
+        one.goOn = null
+        goOn?.()
+      }
+    }
+    for (let second = 1; second <= 10; second++) {
+      for (let word = 0; word < 10; word++) {
+        for (const { name, pad, ask } of devices) {
+          pad.words += `${name}${String(second)}.${String(word)} `
+          ask()
+        }
+      }
+      await aSecond()
+      expect(devices.map(({ trades }) => trades)).toEqual([second, second])
+    }
+    for (let second = 0; second < 20; second++) await aSecond()
+    const [desk, phone] = devices
+    expect([desk?.asking, phone?.asking]).toEqual([0, 0])
+    expect(desk?.pad.words).toBe(phone?.pad.words)
+    expect(desk?.pad.words).toMatch(/desk10\.9 /)
+    expect(desk?.pad.words).toMatch(/phone10\.9 /)
   })
   test('sends what was written offline once the account answers again', async () => {
     const account = new Account()
@@ -172,7 +230,7 @@ describe('the scratchpad on every device of the account', () => {
     pad.failing = when.startsWith('before')
     const stopped = () => Promise.reject(new Error('the device stopped'))
     const keep: PadDisk['keep'] = (changes) => (pad.words === milk ? stopped() : kept.keep(changes))
-    await expect(new PadSync(pad, { ...kept, keep }, now, () => false).exchange('me', account)).rejects.toThrow(
+    await expect(new PadSync(pad, { ...kept, keep }, now, () => false, atOnce).exchange('me', account)).rejects.toThrow(
       'stopped',
     )
     expect(pad.words).toBe(pad.failing ? theirs : milk)

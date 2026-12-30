@@ -71,11 +71,15 @@ export class PadSync {
     private readonly disk: PadDisk,
     private readonly inTurn: InTurn,
     private readonly gone: (owner: string) => boolean,
+    private readonly rest: () => Promise<void>,
   ) {}
   exchange(owner: string, server: PadServer): Promise<void> {
     return this.inTurn(ONE_PAD, async (turn) => {
       await this.handedTo(owner, turn)
-      for (let round = 0; round < MOST_ROUNDS; round++) if (!(await this.owesMore(owner, server, turn))) return
+      for (let round = 0; round < MOST_ROUNDS; round++) {
+        const more = await this.owesMore(owner, server, turn).finally(this.rest)
+        if (!more) return
+      }
     })
   }
   belongsTo(owner: () => string | null): Promise<void> {
