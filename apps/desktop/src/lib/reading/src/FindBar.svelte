@@ -57,8 +57,19 @@
     landing?.select()
   })
   $effect(() => {
-    if (viewport.softKeys && viewport.height) untrack(() => onkeyboard?.())
+    if (!viewport.softKeys || !viewport.height) return
+    if (!strayed && within(document.activeElement)) untrack(() => onkeyboard?.())
   })
+  let bar = $state<HTMLElement>()
+  let strayed = false
+  const within = (one: EventTarget | null) => one instanceof Node && !!bar?.contains(one)
+  function stray({ target }: Event) {
+    if (!within(target)) strayed = true
+  }
+  function step(by: number) {
+    strayed = false
+    onstep(by)
+  }
   const tally = $derived.by(() => {
     if (!query) return ''
     if (slow) return UNFINISHED.slow
@@ -77,7 +88,7 @@
   }
   const found = keyed((event) => {
     if (event.altKey && onselectall) onselectall()
-    else onstep(event.shiftKey ? -1 : 1)
+    else step(event.shiftKey ? -1 : 1)
   })
   const replaced = keyed((event) => (event.shiftKey ? onreplaceall?.() : onreplace?.()))
 </script>
@@ -95,7 +106,9 @@
   </button>
 {/snippet}
 
-<div class="findbar" class:floating transition:arrive>
+<svelte:window onwheelcapture={stray} ontouchmovecapture={stray} />
+
+<div class="findbar" class:floating bind:this={bar} transition:arrive>
   <div class="line">
     <div class="box">
       <svg class="orden-field-mark mag" viewBox="0 0 13 13" aria-hidden="true"><path d={SEARCH_MARK} /></svg>
@@ -109,7 +122,10 @@
         value={query}
         placeholder="Find"
         aria-label="Find"
-        oninput={(event) => onquery(event.currentTarget.value)}
+        oninput={(event) => {
+          strayed = false
+          onquery(event.currentTarget.value)
+        }}
         onkeydown={found}
       />
 
@@ -134,7 +150,7 @@
           {@attach shortcuts.tip(name, command)}
           aria-label={name}
           disabled={!count}
-          onclick={() => onstep(by)}
+          onclick={() => step(by)}
         >
           <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M3.2 8.2 6.5 4.9l3.3 3.3" {transform} /></svg>
         </button>

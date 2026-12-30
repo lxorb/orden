@@ -40,7 +40,7 @@
     return host?.querySelector<HTMLInputElement>('input.query') ?? null
   }
   function go(step: number) {
-    const from = at < 0 ? first - Math.max(step, 0) : at
+    const from = at < 0 ? first : at
     const hit = hits.at((from + step + hits.length) % hits.length)
     if (hit !== undefined) onpick(hit)
   }

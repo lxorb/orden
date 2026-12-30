@@ -161,7 +161,7 @@ def found(page) -> None:
     DRIVE.waited(page, "document.querySelector('.pages .find .tally')?.textContent === '1 of 4'", "four found, one broken over two lines")
     DRIVE.waited(page, "document.querySelectorAll('.pages .sheet .hit').length === 3", "the broken word marked on both its lines")
     DRIVE.waited(page, "document.querySelectorAll('.pages .sheet .hit.current').length === 2", "the word the bar counts as the first to stand out")
-    for _ in range(3):
+    for _ in range(2):
         page.keyboard.press("Enter")
     DRIVE.waited(page, "document.querySelector('.pages .find .tally')?.textContent === '3 of 4'", "Enter to walk to the last one of the PDF")
     counter(page, "5 / 5")
@@ -179,7 +179,7 @@ def found_on_phone(page) -> None:
     ck.ready(DRIVE, page, "pages")
     page.keyboard.press("Control+f")
     page.locator(".pages:visible .find input").fill("kestrel")
-    for at in (1, 1, 2, 3):
+    for at in (1, 2, 3):
         DRIVE.waited(page, f"document.querySelector('.pages .find .tally')?.textContent === '{at} of 66'", f"word {at} of 66")
         DRIVE.waited(page, CLEAR, f"word {at} below the find panel and on the screen")
         page.keyboard.press("Enter")

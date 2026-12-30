@@ -99,7 +99,7 @@ export class PagesStore extends CanvasStore {
       })
     })
   }
-  found: Box | null = null
+  private found: Box | null = null
   get seesFound(): boolean {
     if (!this.found) return false
     const { camera, pane } = this
@@ -108,19 +108,25 @@ export class PagesStore extends CanvasStore {
     const across = x >= this.clear('left') && right <= pane.width - this.clear('right')
     return across && y >= this.clear('top') && bottom <= pane.height - this.clear('bottom')
   }
-  show(box: Box) {
-    this.found = box
-    if (this.seesFound) return
-    this.onPaper()
-    const { scale } = this.camera
-    const x = box.x + box.width / 2 + (this.clear('right') - this.clear('left')) / 2 / scale
-    const y = box.y + box.height / 2 + (this.clear('bottom') - this.clear('top')) / 2 / scale
-    this.look({ x, y, scale })
+  private shownAt: Camera | null = null
+  get asShown(): boolean {
+    return this.camera === this.shownAt
+  }
+  show(found: Box | null) {
+    this.found = found
+    if (found && !this.seesFound) {
+      this.onPaper()
+      const { scale } = this.camera
+      const x = found.x + found.width / 2 + (this.clear('right') - this.clear('left')) / 2 / scale
+      const y = found.y + found.height / 2 + (this.clear('bottom') - this.clear('top')) / 2 / scale
+      this.look({ x, y, scale })
+    }
+    this.shownAt = this.camera
   }
   private keepingFound(change: () => void) {
-    const kept = untrack(() => (this.seesFound ? this.found : null))
+    const kept = untrack(() => this.asShown)
     change()
-    if (kept) untrack(() => this.show(kept))
+    if (kept) untrack(() => this.show(this.found))
   }
   private chose() {
     if (!this.near) this.tab.zoomChosen = true
