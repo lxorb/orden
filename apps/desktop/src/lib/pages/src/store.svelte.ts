@@ -21,6 +21,7 @@ interface Scroll {
 }
 export const stands = (one: Scroll, other: Scroll): boolean =>
   Math.abs(one.left - other.left) < 1 && Math.abs(one.top - other.top) < 1
+const fine = (px: number): number => Math.round(px * 256) / 256
 const NOTEBOOK: PlaneKind = {
   parse: (text) => settled(CANVAS.parse(text)),
   print: (canvas) => CANVAS.print(settled(canvas)),
@@ -174,6 +175,12 @@ export class PagesStore extends CanvasStore {
     const { left, right, first, last } = this.limits(scale)
     return { x: Math.min(Math.max(next.x, left), right), y: Math.min(Math.max(next.y, first), last), scale }
   }
+  scroller = $state.raw<Scroll>({ left: 0, top: 0 })
+  get origin(): { x: number; y: number } {
+    const { pane, scroller } = this
+    const { x, y, scale } = this.camera
+    return { x: fine(pane.width / 2 - x * scale + scroller.left), y: fine(pane.height / 2 - y * scale + scroller.top) }
+  }
   get room() {
     const { width, height } = this.pane
     const { x, y, scale } = this.camera
@@ -181,15 +188,15 @@ export class PagesStore extends CanvasStore {
     return {
       width: (right - left) * scale + width,
       height: (last - first) * scale + height,
-      origin: { x: width / 2 - left * scale, y: height / 2 - first * scale },
       at: { left: (x - left) * scale, top: (y - first) * scale },
     }
   }
   scrolled(left: number, top: number) {
-    const { at } = this.room
+    const { scroller } = this
+    if (scroller.left === left && scroller.top === top) return
     const { x, y, scale } = this.camera
-    if (!stands(at, { left, top }))
-      this.camera = { x: x + (left - at.left) / scale, y: y + (top - at.top) / scale, scale }
+    this.scroller = { left, top }
+    this.camera = { x: x + (left - scroller.left) / scale, y: y + (top - scroller.top) / scale, scale }
   }
   private clear(dock: BarRoom['dock']): number {
     return MARGIN + (this.bar?.dock === dock ? this.bar.thick : 0) + (dock === 'top' ? this.finder : 0)

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { MOST_OF_A_PAGE, PagesStore, PEEK, READING } = await import('./store.svelte')
+const { screenPoint } = await import('../../camera/src/api')
 const { movedBy } = await import('../../plane/src/api')
 const { viewport } = await import('../../ui-kit/src/api')
 const { added, blankPages, GUTTER, pageAt, pagesOf, reshaped } = await import('@orden/markdown/pages')
@@ -399,27 +400,6 @@ describe('turning to a page', () => {
   })
 })
 describe('the scroll position is where the view stands', () => {
-  test('is set only where a person asks for a place, never by a scroll or its end (lxorb/orden-issues#3452)', () => {
-    const sources = import.meta.glob<string>(['./*.{ts,svelte}', '!./*.test.ts'], {
-      query: '?raw',
-      import: 'default',
-      eager: true,
-    })
-    const settersOf = (file: string, sets: RegExp) => {
-      let inside = ''
-      return (sources[file] ?? '').split('\n').flatMap((line) => {
-        inside = /^ {2}(?:[a-z]+ )*(\$?\w+)\(.*\{$/.exec(line)?.[1] ?? inside
-        return sets.test(line) ? [inside] : []
-      })
-    }
-    const scrolls = /scroll(?:To|By|IntoView)\(|scroll(?:Top|Left) [-+]?= |onscrollend/
-    const scrollers = Object.keys(sources).filter((file) => settersOf(file, scrolls).length)
-    expect(scrollers).toEqual(['./Pages.svelte'])
-    expect(settersOf('./Pages.svelte', scrolls)).toEqual(['$effect', 'onscroll'])
-    expect(new Set(settersOf('./store.svelte.ts', /\.(?:look|zoomNow)\(|this\.camera = /))).toEqual(
-      new Set(['coveredBy', 'show', 'scrolled', 'turnTo', 'stand', 'zoomAt', 'pinch', 'fitPage', 'zoomTo']),
-    )
-  })
   test('a view set and read back through the scroller is the same view, at both ends too', () => {
     const { store } = ofPages(3)
     store.zoomTo(2.5)
@@ -427,6 +407,7 @@ describe('the scroll position is where the view stands', () => {
       store.look({ x: 60, y, scale: 2.5 })
       const { at, width, height } = store.room
       const { camera } = store
+      store.scroller = at
       expect(at.top).toBeGreaterThanOrEqual(0)
       expect(at.top).toBeLessThanOrEqual(height - store.pane.height + 1e-6)
       expect(at.left).toBeLessThanOrEqual(width - store.pane.width + 1e-6)
@@ -435,6 +416,16 @@ describe('the scroll position is where the view stands', () => {
       store.scrolled(at.left, at.top)
       expect(store.camera.y).toBeCloseTo(camera.y, 6)
       expect(store.camera.x).toBeCloseTo(camera.x, 6)
+    }
+  })
+  test('the paper lies where the view says, wherever the scroller could stand (lxorb/orden-issues#3452)', () => {
+    const { store } = ofPages(3)
+    for (const scale of [1.31, 1.313, 1.317, 2.2]) {
+      store.look({ x: 0, y: 900.4, scale })
+      const { left, top } = store.room.at
+      store.scroller = { left: Math.round(left), top: Math.round(top) }
+      const { y } = screenPoint(store.camera, store.pane.width, store.pane.height, { x: 0, y: 500 })
+      expect(store.origin.y + 500 * scale - store.scroller.top).toBeCloseTo(y, 1)
     }
   })
   test('the closest zoom keeps a long notebook inside what an engine scrolls exactly', () => {

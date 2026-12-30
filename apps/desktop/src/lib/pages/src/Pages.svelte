@@ -123,6 +123,7 @@
   let penNear = $state(false)
   const pans = $derived(!penNear && !fingerInks(tools.which, hand))
   const room = $derived(store.room)
+  const origin = $derived(store.origin)
   const pages = $derived(store.pages)
   const canvas = $derived(store.canvas)
   const camera = $derived(store.camera)
@@ -199,7 +200,8 @@
     size: () => ({ width, height }),
     sheet: () => [camera.x, camera.y, camera.scale].join(' '),
     scrolls: () => pans,
-    strayed: () => (glass ? { x: glass.scrollLeft - room.at.left, y: glass.scrollTop - room.at.top } : STAYS),
+    strayed: () =>
+      glass ? { x: glass.scrollLeft - store.scroller.left, y: glass.scrollTop - store.scroller.top } : STAYS,
     inkBox: () => (writable ? pickedInk : null),
     aspect: () => false,
     hit: hitFor,
@@ -560,12 +562,13 @@
     if (!height) return
     const behavior = store.glides && !stillness() ? 'smooth' : 'instant'
     store.glides = false
-    if (stands({ left, top }, { left: glass.scrollLeft, top: glass.scrollTop })) return
-    glass.scrollTo({ left, top, behavior })
+    if (!stands({ left, top }, scrollOf(glass))) glass.scrollTo({ left, top, behavior })
+    store.scroller = behavior === 'smooth' ? { left, top } : scrollOf(glass)
   })
+  const scrollOf = ({ scrollLeft: left, scrollTop: top }: HTMLElement) => ({ left, top })
   function onscroll() {
     if (!glass || !height) return
-    if (inks) glass.scrollTo({ ...room.at, behavior: 'instant' })
+    if (inks) glass.scrollTo({ ...store.scroller, behavior: 'instant' })
     else store.scrolled(glass.scrollLeft, glass.scrollTop)
   }
   function onwheel(event: WheelEvent) {
@@ -709,11 +712,7 @@
     style:overflow={inks ? 'hidden' : undefined}
   >
     <div class="room" bind:this={ground}>
-      <div
-        class="column"
-        class:zooms
-        style:transform="translate({room.origin.x}px, {room.origin.y}px) scale({camera.scale})"
-      >
+      <div class="column" class:zooms style:transform="translate({origin.x}px, {origin.y}px) scale({camera.scale})">
         {#each near as page, at (page.id)}
           <PagesPage
             {page}
@@ -795,7 +794,7 @@
         {camera}
         {width}
         {height}
-        origin={room.origin}
+        {origin}
         picked={store.pickedSet}
         {palette}
       />
@@ -875,6 +874,8 @@
     inset: 0;
     overflow: auto;
     overscroll-behavior: contain;
+    overflow-anchor: none;
+    will-change: scroll-position;
   }
   .room {
     position: relative;
