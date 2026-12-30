@@ -24,6 +24,10 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     },
     { capture: true, passive: true },
   )
+export const POINTING = 'data-pointing'
+export function pointing(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.hasAttribute(POINTING)
+}
 export function pointerToPage(since: number): boolean {
   return gone(performance.now() - Math.max(0, since)) >= inApp
 }

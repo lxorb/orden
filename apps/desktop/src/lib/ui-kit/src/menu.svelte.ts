@@ -1,10 +1,10 @@
 import type { Source } from '@orden/contracts'
 import { DIVIDER, type MenuEntry, walkableRows } from './menu-item'
+import { pointing } from './pointer'
 import type { Box } from './popup-room'
 import { readable } from './backstack.svelte'
 import { boxOf } from './portal'
 
-export const POINTING = 'data-pointing'
 interface MenuOptions {
   title?: string
   near?: boolean
@@ -60,9 +60,6 @@ class ContextMenu {
   hide() {
     this.open = false
   }
-}
-export function pointing(): boolean {
-  return typeof document !== 'undefined' && document.documentElement.hasAttribute(POINTING)
 }
 function openerOf(event: MouseEvent): Element | null {
   const at = event.currentTarget ?? event.target
