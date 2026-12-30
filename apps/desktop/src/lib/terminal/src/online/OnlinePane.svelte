@@ -120,7 +120,7 @@
             </small>
           {/if}
         </span>
-        <div class="row">
+        <div class="orden-acts is-beside">
           <span class="hint">{stateWords}</span>
           <button
             class="orden-chip"
@@ -141,7 +141,7 @@
             {row.name ?? 'Terminal'}
             {#if detail(row).length}<small><Facts parts={detail(row)} /></small>{/if}
           </span>
-          <div class="row">
+          <div class="orden-acts is-beside">
             {#if file}
               <button class="orden-chip" onclick={() => void open(file)}>Open</button>
             {/if}
@@ -210,12 +210,6 @@
   .disk .orden-meter {
     flex: 0 1 8rem;
     min-width: 3rem;
-  }
-  .row {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
   }
   .stack {
     display: flex;

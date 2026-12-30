@@ -195,7 +195,9 @@ PANES = (
 OVER = """() => [...document.querySelectorAll('.orden-setting')].filter((row) => {
   const { left, right, width } = row.getBoundingClientRect()
   const sides = [...row.children].map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0)
-  return width > 0 && sides.some((one) => one.right > right + 8 || one.left < left - 8)
+  const controls = [...row.querySelectorAll(':scope > .name ~ :not(.orden-acts), :scope > .orden-acts > *')]
+  const lines = controls.map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0).map((one) => one.top + one.height / 2)
+  return width > 0 && (sides.some((one) => one.right > right + 8 || one.left < left - 8) || Math.max(...lines) - Math.min(...lines) > 8)
 }).map((row) => row.textContent.trim().slice(0, 60))"""
 HOLD = """
 (path) => {

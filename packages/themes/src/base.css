@@ -539,7 +539,7 @@ select option {
   min-height: var(--touch-row);
   font-size: var(--touch-text);
 }
-.orden-setting > .orden-quiet {
+:is(.orden-setting, .orden-setting > .orden-acts) > .orden-quiet {
   font-size: inherit;
 }
 [data-touch] .orden-setting > .name > small {
@@ -569,6 +569,22 @@ select option {
 }
 .orden-setting > .name ~ * {
   max-inline-size: 100%;
+}
+.orden-setting > .orden-acts {
+  flex: none;
+  align-items: center;
+  margin-inline-start: auto;
+}
+.orden-setting > .name:has(+ .orden-acts) {
+  flex-basis: 6rem;
+  min-inline-size: 0 !important;
+  overflow: clip;
+  overflow-clip-margin: var(--space-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.orden-setting > .name:has(+ .orden-acts) > small:not(.orden-one-line) {
+  white-space: normal;
 }
 .orden-setting > .orden-segmented {
   flex: none;

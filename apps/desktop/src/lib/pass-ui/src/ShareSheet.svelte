@@ -202,44 +202,46 @@
       <div class="card members" aria-busy={now.reading}>
         {#each now.members as member (member.email)}
           <div class="member" data-member={member.email}>
-            <div class="orden-setting row">
-              <span class="who">
-                <span class="name">{nameOf(member)}{member.email === me ? ` (you)` : ''}</span>
-                {#if member.name}<span class="email">{member.email}</span>{/if}
-                <span class="state" data-state={member.state}>{stateName(member.state, managing)}</span>
+            <div class="orden-setting">
+              <span class="name">
+                {nameOf(member)}{member.email === me ? ` (you)` : ''}
+                {#if member.name}<small class="orden-one-line">{member.email}</small>{/if}
+                <small class="state" data-state={member.state}>{stateName(member.state, managing)}</small>
               </span>
-              {#if changeable(member)}
-                <Select
-                  label="Role of {nameOf(member)}"
-                  value={member.role}
-                  options={roles}
-                  disabled={doing.busy}
-                  onchange={(next: string) => roleChanged(member, next as InvitedRole)}
-                />
-              {:else}
-                <span class="text role">{roleName(member.role)}</span>
-              {/if}
-              {#if waiting(member)}
-                <button class="orden-chip" type="button" disabled={doing.busy} onclick={() => void confirm(member)}
-                  >Confirm</button
-                >
-              {/if}
-              {#if member.pub !== null && member.email !== me}
-                <button
-                  class="orden-chip"
-                  type="button"
-                  aria-pressed={now.codes.includes(member.email)}
-                  onclick={() => shownCode(member)}>Safety code</button
-                >
-              {/if}
-              {#if changeable(member)}
-                <Act
-                  icon={UserMinus}
-                  label="Remove {nameOf(member)}"
-                  disabled={doing.busy}
-                  onclick={() => void removed(member)}
-                />
-              {/if}
+              <span class="orden-acts is-beside">
+                {#if changeable(member)}
+                  <Select
+                    label="Role of {nameOf(member)}"
+                    value={member.role}
+                    options={roles}
+                    disabled={doing.busy}
+                    onchange={(next: string) => roleChanged(member, next as InvitedRole)}
+                  />
+                {:else}
+                  <span class="orden-quiet">{roleName(member.role)}</span>
+                {/if}
+                {#if waiting(member)}
+                  <button class="orden-chip" type="button" disabled={doing.busy} onclick={() => void confirm(member)}
+                    >Confirm</button
+                  >
+                {/if}
+                {#if member.pub !== null && member.email !== me}
+                  <button
+                    class="orden-chip"
+                    type="button"
+                    aria-pressed={now.codes.includes(member.email)}
+                    onclick={() => shownCode(member)}>Safety code</button
+                  >
+                {/if}
+                {#if changeable(member)}
+                  <Act
+                    icon={UserMinus}
+                    label="Remove {nameOf(member)}"
+                    disabled={doing.busy}
+                    onclick={() => void removed(member)}
+                  />
+                {/if}
+              </span>
             </div>
             {#if now.codes.includes(member.email)}
               <div class="code">
@@ -305,28 +307,11 @@
     gap: var(--space-2);
     align-items: center;
   }
+  .member {
+    padding-block: var(--space-1);
+  }
   .member + .member {
     border-top: 1px solid var(--line);
-  }
-  .row {
-    gap: var(--space-2);
-  }
-  .who {
-    flex: 1;
-    min-width: 10rem;
-    display: flex;
-    flex-direction: column;
-  }
-  .name {
-    color: var(--text-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .email,
-  .state,
-  .role {
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
   .state[data-state='confirm'] {
     color: var(--text-strong);

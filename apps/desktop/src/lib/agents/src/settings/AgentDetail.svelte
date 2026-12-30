@@ -190,25 +190,27 @@
         {/if}
       </span>
       {#if rule}
-        <Select
-          value={rule}
-          options={ruleChoices}
-          label={site}
-          onchange={(value: string) => {
-            const chosen = ruleChoices.find((one) => one.value === value)?.value
-            if (chosen) change((one) => withSite(one, site, chosen))
-          }}
-        />
-        <button
-          class="orden-glyph is-danger"
-          aria-label="Remove"
-          title="Remove"
-          onclick={() => {
-            change((one) => withSite(one, site, null))
-          }}
-        >
-          <Cross />
-        </button>
+        <span class="orden-acts is-beside">
+          <Select
+            value={rule}
+            options={ruleChoices}
+            label={site}
+            onchange={(value: string) => {
+              const chosen = ruleChoices.find((one) => one.value === value)?.value
+              if (chosen) change((one) => withSite(one, site, chosen))
+            }}
+          />
+          <button
+            class="orden-glyph is-danger"
+            aria-label="Remove"
+            title="Remove"
+            onclick={() => {
+              change((one) => withSite(one, site, null))
+            }}
+          >
+            <Cross />
+          </button>
+        </span>
       {/if}
     </div>
   {/each}
