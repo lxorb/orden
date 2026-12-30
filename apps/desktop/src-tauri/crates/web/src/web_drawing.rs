@@ -12,10 +12,11 @@ const QUALITY: u8 = 60;
 #[derive(Default)]
 pub struct Watching {
     heard: bool,
-    watched: Option<Watched>,
+    watched: Watched,
 }
+#[derive(Default)]
 struct Watched {
-    window: String,
+    window: Option<String>,
     session: Option<String>,
     last: Option<Instant>,
     waiting: Option<String>,
@@ -23,15 +24,10 @@ struct Watched {
     unacked: VecDeque<Value>,
 }
 impl Watched {
-    fn new(window: String) -> Self {
-        Self {
-            window,
-            session: None,
-            last: None,
-            waiting: None,
-            flushing: false,
-            unacked: VecDeque::new(),
-        }
+    fn turn_to(&mut self, window: Option<String>) {
+        self.window = window;
+        self.waiting = None;
+        self.unacked.clear();
     }
 }
 #[derive(Debug, Default, PartialEq)]
@@ -41,6 +37,9 @@ struct Turn {
     after: Option<Duration>,
 }
 fn take(one: &mut Watched, now: Instant, data: String, ack: Option<Value>) -> Turn {
+    if one.window.is_none() {
+        return Turn::default();
+    }
     one.unacked.extend(ack);
     one.waiting = Some(data);
     if one.flushing {
@@ -67,7 +66,7 @@ fn tick(one: &mut Watched, now: Instant) -> Turn {
     Turn { say, acks, after: one.flushing.then_some(EVERY) }
 }
 fn watched<T>(label: &str, look: impl FnOnce(&mut Watched) -> T) -> Option<T> {
-    crate::open_page::of(label, |page| page.shown.drawing.watched.as_mut().map(look)).flatten()
+    crate::open_page::of(label, |page| look(&mut page.shown.drawing.watched))
 }
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Drew {
@@ -82,6 +81,11 @@ fn asked(width: Option<f64>) -> Value {
     let half = (width / 2.0).round().max(1.0);
     json!({ "format": "jpeg", "quality": QUALITY, "maxWidth": half, "maxHeight": 4096, "everyNthFrame": 1 })
 }
+fn watching(on: bool, width: Option<f64>) -> Vec<(&'static str, Value)> {
+    let ends = ("Page.stopScreencast", json!({}));
+    let begins = on.then(|| ("Page.startScreencast", asked(width)));
+    std::iter::once(ends).chain(begins).collect()
+}
 fn due(last: Option<Instant>, now: Instant) -> bool {
     last.is_none_or(|last| now.duration_since(last) >= EVERY)
 }
@@ -95,7 +99,7 @@ fn turned(app: &AppHandle, view: &Webview, label: &str, tab: &str, mut turn: Tur
         else {
             return;
         };
-        if let Some(data) = turn.say.take() {
+        if let Some((window, data)) = window.zip(turn.say.take()) {
             let _ = DREW.tell(app, &window, &told(tab, &data));
         }
         for ack in turn.acks.drain(..) {
@@ -139,17 +143,13 @@ pub fn web_watch_drawing(
 ) -> Result<(), String> {
     let view = crate::web_tabs::found(&app, &tab)?;
     let label = view.label().to_owned();
-    if !on {
-        crate::open_page::of(&label, |page| page.shown.drawing.watched = None);
-        crate::engine::devtools::tell(&view, None, vec![("Page.stopScreencast", json!({}))]);
-        return Ok(());
-    }
-    let window = view.window().label().to_owned();
-    let heard_before = crate::open_page::of(&label, |page| {
-        page.shown.drawing.watched = Some(Watched::new(window));
-        std::mem::replace(&mut page.shown.drawing.heard, true)
+    let window = on.then(|| view.window().label().to_owned());
+    let hears = crate::open_page::of(&label, |page| {
+        let drawing = &mut page.shown.drawing;
+        drawing.watched.turn_to(window);
+        on && !std::mem::replace(&mut drawing.heard, true)
     });
-    if heard_before == Some(false) {
+    if hears == Some(true) {
         let (hearing, page, named) = (app.clone(), view.clone(), tab.clone());
         crate::engine::devtools::hear(&view, move |method, session, params| {
             if method == "Page.screencastFrame" {
@@ -157,12 +157,12 @@ pub fn web_watch_drawing(
             }
         })?;
     }
-    crate::engine::devtools::tell(&view, None, vec![("Page.startScreencast", asked(width))]);
+    crate::engine::devtools::tell(&view, None, watching(on, width));
     Ok(())
 }
 #[cfg(test)]
 mod tests {
-    use super::{asked, due, take, tick, told, Drew, Turn, Watched};
+    use super::{asked, due, take, tick, told, watching, Drew, Turn, Watched};
     use serde_json::json;
     use std::time::{Duration, Instant};
 
@@ -199,7 +199,7 @@ mod tests {
             acks: acks.iter().map(|n| json!(n)).collect(),
             after,
         };
-        let mut one = Watched::new("w".into());
+        let mut one = Watched { window: Some("w".into()), ..Watched::default() };
         assert_eq!(
             take(&mut one, at(0), "a".into(), Some(json!(1))),
             turn(Some("a"), &[], ms(200))
@@ -217,5 +217,18 @@ mod tests {
             take(&mut one, at(1500), "e".into(), Some(json!(5))),
             turn(Some("e"), &[], ms(200))
         );
+        assert_eq!(take(&mut one, at(1510), "f".into(), Some(json!(6))), Turn::default());
+        one.turn_to(Some("w".into()));
+        assert_eq!(take(&mut one, at(1520), "g".into(), Some(json!(1))), Turn::default());
+        assert_eq!(tick(&mut one, at(1700)), turn(Some("g"), &[1], None));
+        one.turn_to(None);
+        assert_eq!(take(&mut one, at(2000), "h".into(), Some(json!(2))), Turn::default());
+        assert!(one.unacked.is_empty());
+    }
+    #[test]
+    fn a_watch_ends_the_one_before_it_as_an_engine_refuses_a_second_one() {
+        let named = |on| watching(on, None).into_iter().map(|one| one.0).collect::<Vec<_>>();
+        assert_eq!(named(true), ["Page.stopScreencast", "Page.startScreencast"]);
+        assert_eq!(named(false), ["Page.stopScreencast"]);
     }
 }
