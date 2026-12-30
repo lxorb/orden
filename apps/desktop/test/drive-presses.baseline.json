@@ -15,7 +15,7 @@
   "scripts/pane-front-drive.py": 1,
   "scripts/parity-capture-drive.py": 1,
   "scripts/parity-keys-drive.py": 8,
-  "scripts/parity-look-drive.py": 18,
+  "scripts/parity-look-drive.py": 16,
   "scripts/parity-menu-drive.py": 2,
   "scripts/parity-motion-drive.py": 5,
   "scripts/parity-pointer-drive.py": 12,
