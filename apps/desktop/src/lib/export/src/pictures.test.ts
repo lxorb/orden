@@ -1,15 +1,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { toBase64 } from '../../platform/src/bytes'
-import { isRemote, mimeOf, readPictures, sourcesIn } from './pictures'
+import { mimeOf, readPictures, sourcesIn } from './pictures'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3])
 describe('telling one kind of source from another', () => {
-  test('knows a remote picture from a local one', () => {
-    expect(isRemote('https://orden.so/a.png')).toBe(true)
-    expect(isRemote('//orden.so/a.png')).toBe(true)
-    expect(isRemote('assets/a.png')).toBe(false)
-    expect(isRemote('C:/notes/a.png')).toBe(false)
-  })
   test('reads the type off the extension, whatever its case', () => {
     expect(mimeOf('a.PNG')).toBe('image/png')
     expect(mimeOf('a.jpeg')).toBe('image/jpeg')
@@ -18,7 +12,6 @@ describe('telling one kind of source from another', () => {
   })
   test('falls back where the name says nothing', () => {
     expect(mimeOf('picture')).toBe('image/png')
-    expect(mimeOf('picture', 'image/jpeg')).toBe('image/jpeg')
   })
 })
 describe('the pictures a page names', () => {

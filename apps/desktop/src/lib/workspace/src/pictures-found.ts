@@ -1,5 +1,5 @@
 import { pictureName } from '@orden/markdown/pictures-written'
-import { fileBytes, folderOf, imagePath, invoke, joinPath, onDisk, withinSpace } from '../../platform/src/api'
+import { ENDINGS, fileBytes, folderOf, imagePath, invoke, joinPath, onDisk, withinSpace } from '../../platform/src/api'
 
 export interface FoundPicture {
   bytes: Uint8Array
@@ -15,15 +15,6 @@ const SNIFFED: readonly [string, (bytes: Uint8Array) => boolean][] = [
   ['image/bmp', (b) => b[0] === 0x42 && b[1] === 0x4d],
   ['image/svg+xml', (b) => /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg\b/i.test(ascii(b, 0, 512))],
 ]
-const EXTENSIONS: Readonly<Record<string, string>> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/avif': 'avif',
-  'image/bmp': 'bmp',
-  'image/svg+xml': 'svg',
-}
 function ascii(bytes: Uint8Array, from: number, to: number): string {
   return String.fromCharCode(...bytes.subarray(from, to))
 }
@@ -35,7 +26,7 @@ export function pictureFile(bytes: Uint8Array, name: string): File | string {
   if (type === null) return `${name} is not a picture`
   if (bytes.byteLength > MOST_PICTURE_BYTES) return `${name} is larger than 24 MB`
   const stem = name.replace(/\.[a-z\d]{1,5}$/i, '') || 'picture'
-  return new File([bytes.slice().buffer], `${stem}.${EXTENSIONS[type] ?? 'png'}`, { type })
+  return new File([bytes.slice().buffer], `${stem}.${ENDINGS[type] ?? 'png'}`, { type })
 }
 const ABSOLUTE = /^(?:[a-z]:[\\/]|[\\/])/i
 type FileFor = (name: string, note: string | null) => string | null
