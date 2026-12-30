@@ -851,9 +851,6 @@
     background: var(--surface-selected);
     color: var(--accent-strong);
   }
-  button:focus-visible {
-    outline-offset: -1px;
-  }
   .stack {
     position: relative;
     flex: 1;

@@ -293,9 +293,6 @@
     cursor: default;
     overflow: hidden;
   }
-  .card:focus-visible {
-    outline-offset: 2px;
-  }
   .frame {
     --mini-scale: 0.62;
     width: 100%;

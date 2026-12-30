@@ -282,10 +282,6 @@
     background: var(--accent-soft);
     color: var(--accent-strong);
   }
-  .flag:focus-visible,
-  .act:focus-visible {
-    outline-offset: -1px;
-  }
   .flag svg {
     width: var(--icon-md);
     height: var(--icon-md);

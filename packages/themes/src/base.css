@@ -184,6 +184,19 @@ button {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
+:is(.orden-text, .orden-switch, .orden-slider, .orden-action, .orden-setting):focus-visible {
+  outline-offset: 2px;
+}
+:root:not([data-pointing])
+  :is(button, a[href], summary, [role='button'], [role='tab']):not(
+    .orden-text,
+    .orden-switch,
+    .orden-action,
+    .orden-setting,
+    .orden-shade
+  ):focus-visible {
+  box-shadow: var(--focus-ring-in) !important;
+}
 :root[data-pointing]
   :focus-visible:not(
     textarea,
@@ -251,7 +264,6 @@ button {
   text-align: start;
   text-underline-offset: 2px;
   border-radius: var(--radius-sm);
-  outline-offset: 2px;
 }
 .orden-text:where(.is-link) {
   color: var(--accent-word);
@@ -1338,7 +1350,6 @@ select option {
   height: 22px;
   border-radius: var(--radius-pill);
   background: var(--surface-3);
-  outline-offset: 2px;
   transition: background var(--dur-fast) var(--ease-out);
 }
 .orden-switch::after {
@@ -2029,7 +2040,6 @@ select:focus-visible,
   cursor: default;
 }
 .orden-slider:focus-visible {
-  outline-offset: 2px;
   border-radius: var(--radius-pill);
 }
 .orden-slider::-webkit-slider-runnable-track {

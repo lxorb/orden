@@ -204,7 +204,4 @@
   .all:focus-visible {
     opacity: 1;
   }
-  button:focus-visible {
-    outline-offset: -1px;
-  }
 </style>

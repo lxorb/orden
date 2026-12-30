@@ -200,7 +200,8 @@
   }
   .plain .trigger {
     justify-content: flex-end;
-    padding: var(--space-and-half) 0 var(--space-and-half) var(--space-and-half);
+    margin-inline-end: calc(-1 * var(--space-and-half));
+    padding: var(--space-and-half);
     border: none;
     background: none;
     color: var(--muted-strong);

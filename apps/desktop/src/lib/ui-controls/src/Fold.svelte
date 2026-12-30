@@ -29,10 +29,6 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
   }
-  .fold:focus-visible {
-    outline-offset: 2px;
-    border-radius: var(--radius-sm);
-  }
   svg {
     flex: none;
     width: 14px;

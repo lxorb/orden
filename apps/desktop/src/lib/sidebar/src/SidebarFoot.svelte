@@ -108,9 +108,6 @@
     text-align: start;
     height: auto;
   }
-  button:focus-visible {
-    outline-offset: -1px;
-  }
   .who .orden-row-label {
     flex: 0 1 auto;
   }

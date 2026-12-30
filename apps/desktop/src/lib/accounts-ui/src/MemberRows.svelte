@@ -164,16 +164,16 @@
 
 <style>
   .more {
-    all: unset;
-    box-sizing: border-box;
     flex: 1 1 0;
     min-width: 0;
-    cursor: pointer;
+    margin-inline-start: calc(-1 * var(--space-1));
+    padding: var(--space-half) var(--space-1);
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
     border-radius: var(--radius-sm);
-  }
-  .more:focus-visible {
-    outline: var(--focus-ring);
-    outline-offset: 2px;
   }
   .name > small {
     margin: 0;

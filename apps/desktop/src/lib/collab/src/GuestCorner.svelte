@@ -116,10 +116,6 @@
       opacity: 0;
     }
   }
-  .who:focus-visible {
-    border-radius: 50%;
-    outline-offset: 2px;
-  }
   .pop {
     position: absolute;
     top: calc(100% + var(--space-2));

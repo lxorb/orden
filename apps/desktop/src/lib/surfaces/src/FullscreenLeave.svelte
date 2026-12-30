@@ -54,7 +54,6 @@
   }
   .leave:focus-visible {
     opacity: 1;
-    outline-offset: 2px;
   }
   .leave svg {
     width: 16px;

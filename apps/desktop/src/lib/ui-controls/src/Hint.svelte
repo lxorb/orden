@@ -73,9 +73,6 @@
     background: none;
     color: var(--muted);
   }
-  button:focus-visible {
-    outline-offset: 1px;
-  }
   .sentence {
     position: fixed;
     z-index: var(--z-bubble);

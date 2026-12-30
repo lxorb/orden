@@ -61,7 +61,4 @@
     fill: currentColor;
     stroke: none;
   }
-  button:focus-visible {
-    outline-offset: -1px;
-  }
 </style>

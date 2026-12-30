@@ -229,8 +229,4 @@
     overflow-x: auto;
     color: var(--muted-strong);
   }
-  .agents :global(button.orden-setting:focus-visible) {
-    outline-offset: 2px;
-    border-radius: var(--radius-sm);
-  }
 </style>
