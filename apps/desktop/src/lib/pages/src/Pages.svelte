@@ -266,13 +266,14 @@
   })
   function pickFound(hit: PageHit | string) {
     looking = hit
-    if (typeof hit === 'string') store.pick(hit)
     arrive(hit)
   }
   function arrive(hit: PageHit | string) {
     if (typeof hit === 'string') {
       const node = canvas.nodes.find((one) => one.id === hit)
-      if (node) store.show(node)
+      if (!node) return
+      store.pick(hit)
+      store.show(node)
       return
     }
     const at = pages.findIndex((one) => one.id === hit.page)
