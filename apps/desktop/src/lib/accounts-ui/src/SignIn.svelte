@@ -87,7 +87,7 @@
         <div class="boxes"><CodeEntry bind:this={codeEntry} onaccepted={accepted} /></div>
 
         <button
-          class="orden-text resend"
+          class="orden-text is-link resend"
           type="button"
           disabled={form.resend.left > 0 || form.busy}
           onclick={() => form.requestCode()}

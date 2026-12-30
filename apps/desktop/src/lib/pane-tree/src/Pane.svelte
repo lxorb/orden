@@ -635,7 +635,6 @@
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    cursor: pointer;
     text-align: start;
   }
   .spine .orden-row-label {

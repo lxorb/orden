@@ -320,7 +320,7 @@
             >
               <button
                 type="button"
-                class="orden-text is-quiet fold"
+                class="orden-text fold"
                 aria-expanded={!folded}
                 onclick={() => folding.toggle(category.id)}
                 oncontextmenu={(event) => {
@@ -431,13 +431,10 @@
     min-width: 0;
     min-height: var(--row-height-sm);
     padding: 0 var(--space-1);
-    border: none;
-    background: none;
     color: var(--muted);
     font: var(--weight-strong) var(--text-xs) var(--font-ui);
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    cursor: default;
   }
   .chevron {
     --glyph-size: 12px;

@@ -173,7 +173,6 @@
     align-items: center;
     gap: var(--space-half);
     touch-action: none;
-    cursor: pointer;
   }
   .bar {
     flex: 1;

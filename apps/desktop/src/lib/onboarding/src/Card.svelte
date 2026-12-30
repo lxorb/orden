@@ -35,7 +35,6 @@
     padding: var(--space-3) var(--space-3) var(--space-3);
     border-radius: var(--radius-lg);
     border: 1.5px solid transparent;
-    cursor: pointer;
     background: var(--card);
     box-shadow:
       var(--shadow-sm),

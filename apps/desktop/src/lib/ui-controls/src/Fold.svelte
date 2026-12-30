@@ -7,7 +7,7 @@
     $props()
 </script>
 
-<button class="orden-text is-quiet fold" aria-expanded={open} onclick={onpress}>
+<button class="orden-text fold" aria-expanded={open} onclick={onpress}>
   <svg class="orden-stroked" class:open viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
   {label}
 </button>
@@ -21,9 +21,6 @@
     align-items: center;
     gap: calc(var(--space-1) + 1px);
     align-self: flex-start;
-    padding: 0;
-    border: none;
-    background: none;
     color: var(--muted-strong);
     font-family: var(--font-ui);
     font-size: var(--text-sm);

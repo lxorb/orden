@@ -49,9 +49,3 @@
     <SwitchSetting label={words.label} hint={words.hint} on={!task.off.includes(tool)} onchange={() => turn(tool)} />
   {/each}
 </div>
-
-<style>
-  [data-permissions] > :global(.pressable) {
-    cursor: pointer;
-  }
-</style>

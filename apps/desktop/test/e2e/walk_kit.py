@@ -13,6 +13,7 @@ import kit
 import look_kit
 from chat_kit import Team
 from harness import AFTERNOON, Drive
+from tree_kit import menu
 
 APP = pathlib.Path(__file__).resolve().parents[2]
 
@@ -52,7 +53,9 @@ const heron = 'still'
 
 ## Way there
 
-See [[Reading list]] and #birds.
+See [[Reading list]] and #birds.[^1]
+
+[^1]: Ask at the station.
 """
 LIB = r"""
 (() => {
@@ -256,9 +259,26 @@ LIB = r"""
     const [low, high] = [lit(laid([ink[0], ink[1], ink[2], ink[3] * thin], ground)), lit(ground)].toSorted((a, b) => a - b)
     return (high + 0.05) / (low + 0.05)
   }
+  const LINK = 'a[href], .is-link, .orden-link, .tag[title], .footnote-ref'
+  const hands = (scope) => {
+    const root = document.documentElement
+    const was = root.dataset.pointer
+    delete root.dataset.pointer
+    const held = (el) => !!el && css(el).cursor === 'pointer'
+    const out = within(scope, '*').filter((el) => !el.closest(LINK) && held(el) && !held(el.parentElement)).map((el) => told('a hand though the setting is off', el, ''))
+    root.dataset.pointer = 'hand'
+    for (const el of within(scope, PRESSED)) {
+      if (el.disabled || el.getAttribute(still) === 'true' || el.closest('fieldset:disabled, [inert]') || !seen(el)) continue
+      if (css(el).cursor !== 'pointer') out.push(told('no hand though the setting is on', el, css(el).cursor))
+    }
+    if (was === undefined) delete root.dataset.pointer
+    return out
+  }
   const speaks = (el) => [...el.childNodes].some((one) => one.nodeType === 3 && one.data.trim()) && seen(el)
   window.__walk = {
     look,
+    hands,
+    underlined: () => kept.map((one) => !one.closest(LINK) && css(one).textDecorationLine.includes('underline')),
     faint: () => kept.map((one) => {
       if (!one.isConnected || one.disabled || one.matches('[aria-disabled="true"]') || one.closest(PAPER) || one.closest('.orden-shade')) return null
       const found = [one, ...one.querySelectorAll('*')].filter(speaks).map(read).filter((of) => of !== null)
@@ -344,6 +364,9 @@ def pressables(page: Any, where: str, scope: str | None, phone: bool) -> None:
         off = forced(page, range(count), *asked)
         now = page.evaluate("() => window.__walk.drawn()")
         faint(page, where, "hovered" if kind == "no hover" else "pressed")
+        for at, lined in enumerate(page.evaluate("() => window.__walk.underlined()")):
+            if lined:
+                keep(where, page.evaluate("([kind, at]) => window.__walk.told(kind, at, '')", ["looks like a link when " + asked[0], at]))
         off()
         for at, (was, own) in enumerate(zip(lit, now)):
             if was != own or not was:
@@ -387,6 +410,8 @@ def inspect(page: Any, size: str, scheme: str, surface: str, scope: str | None) 
     page.evaluate(LIB)
     for one in page.evaluate("([scope, phone]) => window.__walk.look(scope, phone)", [scope, size == "phone"]):
         keep(where, one)
+    for one in [] if size == "phone" else page.evaluate("(scope) => window.__walk.hands(scope)", scope):
+        keep(where, one)
     for words in page.evaluate(look_kit.CHECK, scope):
         keep(where, {"kind": "layout", "by": "", "what": words, "words": "", "detail": "", "at": []})
     pressables(page, where, scope, size == "phone")
@@ -418,6 +443,12 @@ def note(page: Any, phone: bool, _path: str) -> Surfaces:
         page.keyboard.press("Escape")
     DRIVE.reading(page)
     yield "note being read", None
+    if not phone:
+        look_kit.sides(page, "tree", "outline")
+        menu(page, "Reading list.md", "Archive")
+        page.locator(".archive-head").click()
+        page.locator(".notes-head").wait_for()
+        yield "archive and footnotes", None
 def drawing(page: Any, phone: bool, kind: str) -> Surfaces:
     yield kind, None
     page.locator(".cluster:visible button.pen").first.click()

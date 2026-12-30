@@ -157,7 +157,7 @@
     {#if head}
       <div class="meta">
         {#if profiled}
-          <button type="button" class="name orden-text" onclick={profile}>{name}</button>
+          <button type="button" class="name orden-text is-link" onclick={profile}>{name}</button>
         {:else}
           <span class="name">{name}</span>
         {/if}
@@ -178,7 +178,11 @@
     {/if}
 
     {#if message.quote !== undefined}
-      <button type="button" class="quoted orden-text" onclick={() => message.quote && void page.jump(message.quote)}>
+      <button
+        type="button"
+        class="quoted orden-text is-link"
+        onclick={() => message.quote && void page.jump(message.quote)}
+      >
         <Glyph name="quote" />
         {#if quoted}
           <strong>{page.nameOf(quoted.author)}</strong>
@@ -204,7 +208,7 @@
       {:else if message.body}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div
-          class="body orden-rendered"
+          class="body orden-rendered opens-pictures"
           class:big
           dir="auto"
           style:--picture-widest="{PICTURE_WIDEST}px"
@@ -435,7 +439,6 @@
     margin-top: var(--space-1);
     border-radius: var(--radius-md);
     object-fit: contain;
-    cursor: pointer;
   }
   .body :global(:is(p, ul, ol, pre, blockquote, table, h1, h2, h3, h4, h5, h6)) {
     margin: 0;

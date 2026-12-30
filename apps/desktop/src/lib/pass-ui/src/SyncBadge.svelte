@@ -87,7 +87,6 @@
     color: var(--callout-warning);
   }
   .is-pressable {
-    cursor: pointer;
     border-radius: var(--radius-md);
   }
   @keyframes turn {

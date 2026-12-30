@@ -123,7 +123,6 @@
     color: var(--muted-strong);
     font: inherit;
     text-align: center;
-    cursor: pointer;
   }
   .drop svg {
     width: 26px;

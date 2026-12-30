@@ -112,7 +112,6 @@ a.orden-button.is-brand.is-big {
   padding: 0 var(--space-5);
   font-size: 16px;
   text-decoration: none;
-  cursor: pointer;
 }
 .feature {
   display: flex;

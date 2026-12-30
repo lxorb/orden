@@ -130,7 +130,7 @@
 
 {#if workspace.footnotes.length}
   <button
-    class="orden-text is-quiet orden-section notes-head"
+    class="orden-text orden-section notes-head"
     aria-expanded={!notesShut}
     onclick={() => kit.outlineFolds().toggle(note, FOOTNOTES_KEY)}
   >
@@ -168,10 +168,6 @@
   }
   .notes-head {
     width: 100%;
-    border: none;
-    background: none;
-    text-align: start;
-    cursor: default;
   }
   .tail {
     display: flex;

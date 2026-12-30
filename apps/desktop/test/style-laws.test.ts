@@ -152,6 +152,16 @@ const FORBIDDEN: { law: string; example: string; wrong: (rule: Rule) => boolean 
       (svelte(sheet.name) || /\/(?:base|document|editor|tokens)\.css$/.test(sheet.name)),
   },
   {
+    law: 'the hand is said twice in base.css, over links always and over the rest while the setting is on, and nowhere else',
+    example: '<style>.card { cursor: pointer; }</style>',
+    wrong: ({ body, selector, sheet }) =>
+      /(?:^|[\s;])cursor:\s*pointer/.test(body) &&
+      !(
+        sheet.name.endsWith('/base.css') &&
+        (selector.startsWith(":root[data-pointer='hand'] ") || body.includes('!important'))
+      ),
+  },
+  {
     law: 'the pointer over a link is said in base.css alone, and nothing speaks louder than it',
     example: '<style>.words :global(a) { cursor: default; }</style>',
     wrong: ({ body, selector, sheet }) =>

@@ -118,7 +118,7 @@
 
 {#if count}
   <button
-    class="orden-text is-quiet orden-section archive-head"
+    class="orden-text orden-section archive-head"
     class:dropping
     aria-expanded={archiveList.open}
     onclick={() => archiveList.toggle()}
@@ -195,10 +195,6 @@
 <style>
   .archive-head {
     width: 100%;
-    border: none;
-    background: none;
-    text-align: start;
-    cursor: default;
   }
   .archive-head.dropping {
     box-shadow: inset 0 0 0 1px var(--accent);
@@ -236,7 +232,6 @@
     border-radius: var(--radius-row);
     background: none;
     color: var(--muted);
-    cursor: default;
   }
   svg {
     width: var(--icon-sm);

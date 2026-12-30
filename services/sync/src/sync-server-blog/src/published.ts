@@ -151,7 +151,7 @@ function pageOf(drawn: Drawn, env: Env, look: Look): string {
   const robots = look.indexed ? '' : '\n<meta name="robots" content="noindex">'
   const script = !look.preview && offersCopy(drawn) ? `\n<script>${COPY_SCRIPT}</script>` : ''
   return `<!doctype html>
-<html lang="en"${look.preview ? ` data-theme="${look.preview}"` : ''}><head>
+<html lang="en" data-pointer="hand"${look.preview ? ` data-theme="${look.preview}"` : ''}><head>
 ${look.preview ? `<base href="${escape(look.origin)}/">\n` : ''}${head}${robots}
 </head><body>
 <main id="write"${drawn.wide ? ' class="wide"' : ''}>${drawn.body}

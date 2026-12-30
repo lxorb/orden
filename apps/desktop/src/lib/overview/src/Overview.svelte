@@ -1125,7 +1125,7 @@
     onselectstart={(event) => event.preventDefault()}
     ondragstart={(event) => event.preventDefault()}
   >
-    <div class="floor" class:is-over={over !== null} style:top="{barBottom}px" aria-hidden="true"></div>
+    <div class="floor" class:orden-hand={over !== null} style:top="{barBottom}px" aria-hidden="true"></div>
 
     <div class="top" style:--overview-top="{barBottom > 0 ? barBottom : ROW}px" bind:this={top}>
       {#if workspace.shownSpaces.length > 1}
@@ -1253,9 +1253,6 @@
     inset: 0;
     z-index: var(--z-raised);
   }
-  .floor.is-over {
-    cursor: pointer;
-  }
   .top {
     position: fixed;
     z-index: var(--z-bar);
@@ -1338,7 +1335,6 @@
     overflow: hidden;
     background: none;
     box-shadow: 0 24px 64px -12px rgb(0 0 0 / 0.26);
-    cursor: pointer;
     outline: none;
     touch-action: none;
     pointer-events: auto;

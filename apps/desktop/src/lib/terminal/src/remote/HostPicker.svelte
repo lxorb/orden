@@ -197,7 +197,6 @@
     color: var(--muted);
     font: inherit;
     font-weight: var(--weight-row);
-    cursor: pointer;
     opacity: 0;
   }
   .head:hover .all,

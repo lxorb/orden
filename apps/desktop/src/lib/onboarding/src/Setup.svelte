@@ -165,9 +165,6 @@
     color: var(--text);
     text-align: start;
   }
-  .setup :global(button.o-row:not([role='radio'])) {
-    cursor: pointer;
-  }
   .setup :global(.o-ico) {
     width: 30px;
     height: 30px;

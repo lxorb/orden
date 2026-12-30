@@ -70,7 +70,6 @@
     border-radius: var(--radius-lg);
     background: var(--surface-2);
     overflow: hidden;
-    cursor: pointer;
   }
   .shot img {
     display: block;

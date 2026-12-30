@@ -451,7 +451,7 @@ describe('the preview of a note', () => {
     }
     const dark = await shown('dark')
     expect(dark.status).toBe(200)
-    expect(dark.text).toContain('<html lang="en" data-theme="dark">')
+    expect(dark.text).toContain('<html lang="en" data-pointer="hand" data-theme="dark">')
     expect(dark.text).toContain('First day.')
     expect(dark.text).toContain('<base href="https://orden.so/">')
     expect(dark.text).toContain('by Ada Lovelace')

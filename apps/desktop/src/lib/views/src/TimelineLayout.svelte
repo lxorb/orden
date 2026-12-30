@@ -111,7 +111,7 @@
           <button
             {...row}
             type="button"
-            class="orden-text is-quiet name orden-one-line"
+            class="orden-text name orden-one-line"
             onclick={(event) => kit.open(bar.row, linkModifier(event))}
           >
             {bar.row.file.basename}
@@ -202,12 +202,7 @@
     width: 100%;
     height: 32px;
     padding: 0 var(--space-3);
-    border: none;
-    background: none;
     color: var(--text);
-    font: inherit;
-    text-align: start;
-    cursor: default;
   }
   .track {
     flex: 1;

@@ -79,7 +79,7 @@
   {#if actions.length}
     <div class="actions">
       {#each actions as action (action.label)}
-        <button class="orden-text orden-reach undo {action.look ?? 'strong'}" onclick={action.run}
+        <button class="orden-text is-link orden-reach undo {action.look ?? 'strong'}" onclick={action.run}
           >{action.label}</button
         >
       {/each}

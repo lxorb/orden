@@ -9,7 +9,7 @@
 
 {#if joining.aside}
   <div class="orden-bar pending">
-    <button type="button" class="orden-text open" onclick={() => joining.reopen()}>
+    <button type="button" class="orden-text is-link open" onclick={() => joining.reopen()}>
       {#if joining.step === 'waiting'}<span class="orden-pulse"></span>{/if}
       {said}
     </button>
@@ -33,12 +33,9 @@
     gap: var(--space-2);
     min-height: var(--row-height);
     padding-inline: var(--space-3);
-    border: none;
-    background: none;
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     color: var(--text);
-    cursor: default;
   }
   :global([data-touch]) .pending {
     grid-column: 1;

@@ -265,7 +265,7 @@ class FoldWidget extends OrdenWidget {
   }
 }
 function placeholder(view: EditorView, onclick: (event: Event) => void): HTMLElement {
-  const more = element('span', 'orden-folded', { 'aria-label': 'Unfold' }, '⋯')
+  const more = element('span', 'orden-folded orden-hand', { 'aria-label': 'Unfold' }, '⋯')
   more.addEventListener('click', (event) => {
     const line = view.state.doc.lineAt(view.posAtDOM(more))
     const open = foldedAtLine(view.state, line)

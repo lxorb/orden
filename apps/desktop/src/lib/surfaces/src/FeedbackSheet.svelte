@@ -209,7 +209,9 @@
 
       <div class="row">
         {#if feedback.past.length}
-          <button type="button" class="orden-text see" onclick={() => (looking = true)}>See past requests</button>
+          <button type="button" class="orden-text is-link see" onclick={() => (looking = true)}
+            >See past requests</button
+          >
         {/if}
         <button
           type="button"
@@ -309,7 +311,6 @@
     border-radius: 50%;
     background: var(--bg);
     color: var(--text-strong);
-    cursor: pointer;
   }
   .remove :global(svg) {
     width: 8px;

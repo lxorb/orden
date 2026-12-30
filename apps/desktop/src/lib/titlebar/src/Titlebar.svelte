@@ -207,7 +207,7 @@
       {#if renamable}
         <button
           type="button"
-          class="orden-text is-quiet name renames orden-one-line"
+          class="orden-text name renames orden-one-line"
           data-renames
           aria-label="Rename {title}"
           aria-haspopup="dialog"

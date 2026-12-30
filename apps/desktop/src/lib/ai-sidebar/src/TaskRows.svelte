@@ -103,7 +103,6 @@
     border: 1.5px solid var(--muted);
     border-radius: var(--radius-sm);
     background: transparent;
-    cursor: pointer;
   }
   .box.p1 {
     border-color: var(--canvas-1);
@@ -120,7 +119,6 @@
   }
   .box:disabled {
     opacity: 0.5;
-    cursor: default;
   }
   .words {
     flex: 1;
@@ -131,7 +129,6 @@
     color: var(--text);
     font: inherit;
     text-align: start;
-    cursor: pointer;
   }
   .task.done .words {
     text-decoration: line-through;

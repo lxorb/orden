@@ -65,7 +65,7 @@ function linksTo(said: string, here: Here): boolean {
   return TOPS.has(path.split('/')[1] ?? '')
 }
 const marked = (said: string, inner: string) =>
-  `<span class="orden-text chat-path" data-path="${escapeAll(said)}">${inner}</span>`
+  `<span class="orden-text is-link chat-path" data-path="${escapeAll(said)}">${inner}</span>`
 const LEADING = /^(?:[([{“‘]|&quot;|&#39;)+/
 const TRAILING = /(?:[)\]}”’.,;:!?]|&quot;|&#39;)+$/
 function wordsIn(text: string, here: Here): string {

@@ -170,7 +170,6 @@
     color: var(--text);
     font: inherit;
     text-align: start;
-    cursor: pointer;
   }
   .tile {
     flex-direction: column;

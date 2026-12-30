@@ -35,7 +35,7 @@ export function cursorFor(look: Look): string {
     case 'select':
       break
   }
-  if (look.over === 'port') return 'pointer'
+  if (look.over === 'port') return 'crosshair'
   if (look.over === 'turn') return 'grab'
   if (look.over === 'thing') return 'move'
   if (look.over) return PULLS[look.over]

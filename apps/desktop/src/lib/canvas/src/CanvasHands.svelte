@@ -100,7 +100,7 @@
       {#if held}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <g
-          class="held"
+          class="held orden-hand"
           onpointerdown={(event) => event.stopPropagation()}
           onpointerup={(event) => event.stopPropagation()}
           onclick={(event) => {
@@ -143,7 +143,6 @@
   }
   .held {
     pointer-events: auto;
-    cursor: pointer;
   }
   .target {
     pointer-events: all;

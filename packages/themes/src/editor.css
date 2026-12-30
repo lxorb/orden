@@ -461,7 +461,6 @@
 }
 @media (hover: hover) {
   .orden-checkbox:enabled:hover {
-    cursor: pointer;
     border-color: var(--accent);
     scale: 1.12;
   }
@@ -512,12 +511,7 @@
 .orden-task-chip {
   padding: 0 0.3em;
   border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-out);
-}
-.orden-task-chip:hover {
-  background: var(--surface-hover);
-  color: var(--text);
+  cursor: text;
 }
 .orden-task-chip[data-tone='overdue'] {
   color: var(--danger);
@@ -533,15 +527,6 @@
 }
 .orden-read-only .orden-task-chip {
   pointer-events: none;
-}
-.orden-comment-chips .orden-task-chip,
-.orden-task-chips-still .orden-task-chip {
-  cursor: text;
-}
-.orden-comment-chips .orden-task-chip:hover,
-.orden-task-chips-still .orden-task-chip:hover {
-  background: none;
-  color: inherit;
 }
 .orden-rule,
 .orden-on-card hr {
@@ -811,7 +796,6 @@
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--muted);
-  cursor: pointer;
   opacity: 0;
   pointer-events: none;
   transition:
@@ -1261,7 +1245,6 @@
   margin-top: -7px;
   background: none;
   color: var(--muted);
-  cursor: pointer;
   opacity: 0;
   transition:
     opacity var(--dur-fast) var(--ease-out),
@@ -1317,7 +1300,7 @@
   margin-inline-start: 0.45em;
   background: var(--surface-2);
   color: var(--muted);
-  cursor: pointer;
+  cursor: default;
   font-family: var(--font-ui);
   font-size: 0.78em;
   letter-spacing: 0.08em;
