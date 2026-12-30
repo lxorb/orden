@@ -4,23 +4,17 @@ import { quietly } from '../../platform/src/api'
 
 export interface ImageOptions {
   mime: string
-  scale?: number
-  background: string
-  pageHeight?: number | null
-  quality?: number
+  scale: number
   width?: number
+  background: string
+  pageHeight: number
 }
 const DEFAULT_WIDTH = 800
-const DEFAULT_SCALE = 2
-export interface Page {
+interface Page {
   top: number
   height: number
 }
-export function pagesOf(totalHeight: number, pageHeight: number | null | undefined): Page[] {
-  const total = Math.max(0, totalHeight)
-  if (pageHeight === null || pageHeight === undefined || pageHeight <= 0 || total <= pageHeight) {
-    return [{ top: 0, height: total }]
-  }
+export function pagesOf(total: number, pageHeight: number): Page[] {
   return Array.from({ length: Math.ceil(total / pageHeight) }, (_unused, index) => {
     const top = index * pageHeight
     return { top, height: Math.min(pageHeight, total - top) }
@@ -84,17 +78,10 @@ const loadedPicture = (url: string): Promise<HTMLImageElement> =>
     })
     picture.src = url
   })
-interface Paper {
-  width: number
-  scale: number
-  background: string
-  mime: string
-  quality: number | undefined
-}
-async function bytesOf(canvas: HTMLCanvasElement, mime: string, quality: number | undefined): Promise<Uint8Array> {
+async function bytesOf(canvas: HTMLCanvasElement, mime: string): Promise<Uint8Array> {
   let picture: Blob | null
   try {
-    picture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, quality))
+    picture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime))
   } catch (error) {
     throw new Error(
       'The note could not be saved as a picture, because something in it was loaded from outside the document.',
@@ -104,17 +91,22 @@ async function bytesOf(canvas: HTMLCanvasElement, mime: string, quality: number 
   if (!picture) throw new Error(`This browser cannot write a picture as ${mime}.`)
   return new Uint8Array(await picture.arrayBuffer())
 }
-async function pageBytes(drawing: HTMLImageElement, page: Page, paper: Paper): Promise<Uint8Array> {
+async function pageBytes(
+  drawing: HTMLImageElement,
+  page: Page,
+  width: number,
+  { scale, background, mime }: ImageOptions,
+): Promise<Uint8Array> {
   const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(paper.width * paper.scale))
-  canvas.height = Math.max(1, Math.round(page.height * paper.scale))
+  canvas.width = Math.max(1, Math.round(width * scale))
+  canvas.height = Math.max(1, Math.round(page.height * scale))
   const context = canvas.getContext('2d')
   if (!context) throw new Error('This browser gave the export no canvas to draw the note on.')
-  context.fillStyle = paper.background
+  context.fillStyle = background
   context.fillRect(0, 0, canvas.width, canvas.height)
-  context.scale(paper.scale, paper.scale)
+  context.scale(scale, scale)
   context.drawImage(drawing, 0, -page.top)
-  return bytesOf(canvas, paper.mime, paper.quality)
+  return bytesOf(canvas, mime)
 }
 export async function toImages(html: string, options: ImageOptions): Promise<Uint8Array[]> {
   const laid = options.width ?? DEFAULT_WIDTH
@@ -124,16 +116,9 @@ export async function toImages(html: string, options: ImageOptions): Promise<Uin
   })
   const size = await measured(still, laid)
   const drawing = await loadedPicture(svgUrl(svgOf(still, size, options.background)))
-  const paper: Paper = {
-    width: size.width,
-    scale: options.scale ?? DEFAULT_SCALE,
-    background: options.background,
-    mime: options.mime,
-    quality: options.quality,
-  }
   const pages: Uint8Array[] = []
   for (const page of pagesOf(size.height, options.pageHeight)) {
-    pages.push(await pageBytes(drawing, page, paper))
+    pages.push(await pageBytes(drawing, page, size.width, options))
   }
   return pages
 }
