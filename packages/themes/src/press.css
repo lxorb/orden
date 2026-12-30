@@ -10,6 +10,9 @@
 .orden-over {
   background-image: linear-gradient(var(--veil), var(--veil)) !important;
 }
+:where(.orden-press) {
+  border-radius: var(--radius-sm);
+}
 .orden-dot {
   aspect-ratio: 1;
   border-radius: 50%;
@@ -78,6 +81,9 @@
 }
 .orden-press.is-inverse:active:not(:disabled) {
   --veil: color-mix(in srgb, var(--bg) 28%, transparent);
+}
+.orden-press.is-bare:active:not(:disabled) {
+  opacity: 0.7;
 }
 .orden-press.is-sprung:active:not(:disabled) {
   scale: 0.95;

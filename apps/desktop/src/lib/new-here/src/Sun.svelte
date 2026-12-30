@@ -237,7 +237,7 @@
           </g>
         {/each}
         <g
-          class="quarter"
+          class="orden-shade is-still quarter"
           class:open
           id={`${id}-${at}`}
           data-quarter={first.line}
@@ -309,7 +309,7 @@
     cursor: default;
   }
   .quarter {
-    transition: opacity var(--dur-base) var(--ease-out);
+    --moves: opacity var(--dur-base) var(--ease-out);
   }
   .dim .quarter:not(.open) {
     opacity: 0.4;

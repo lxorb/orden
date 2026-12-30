@@ -601,10 +601,6 @@ select option {
 }
 .orden-box .orden-action {
   font-size: var(--text-row);
-  color: var(--text-strong);
-}
-:where([data-touch]) .orden-box .orden-action {
-  color: var(--accent-word);
 }
 .orden-box .orden-setting > .name {
   font-size: var(--text-row);
@@ -1446,6 +1442,10 @@ select option {
 .orden-switch.off {
   opacity: 0.4;
 }
+:active:not(:disabled, [aria-disabled='true']) > .orden-switch::after,
+.orden-switch:active:not(:disabled)::after {
+  scale: 1.2;
+}
 [data-touch] .orden-switch {
   width: 50px;
   height: 30px;
@@ -1538,7 +1538,7 @@ select option {
   padding: 6px 0;
   border: none;
   background: none;
-  color: var(--muted-strong);
+  color: var(--accent-word);
   font-family: var(--font-ui);
   font-size: var(--text-sm);
   font-weight: var(--weight-row);
@@ -1551,6 +1551,8 @@ select option {
 @media (hover: hover) {
   :is(.orden-action, button.orden-setting, .orden-setting.pressable):hover:not(:disabled, [aria-disabled='true']) {
     --row-lit: var(--surface-hover);
+  }
+  :is(button.orden-setting, .orden-setting.pressable):hover:not(:disabled, [aria-disabled='true']) {
     color: var(--text-strong);
   }
   .orden-action.is-danger:hover:not(:disabled) {
