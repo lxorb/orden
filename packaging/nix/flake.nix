@@ -8,19 +8,19 @@
     let
       release = {
         pname = "orden";
-        version = "0.23.4";
-        tag = "v0.23.4";
+        version = "0.24.0";
+        tag = "v0.24.0";
         asset = "Orden";
       };
 
       debs = {
         x86_64-linux = {
           suffix = "x64";
-          hash = "sha256-dkyWQXLmffjS0YeW/45ScXfi6BJ4k+5+YQbBLHiVTrM=";
+          hash = "sha256-nz2hTvJzB1X/y8+lRqAvP0fP1rJuqd50UEVjxloU4+g=";
         };
         aarch64-linux = {
           suffix = "arm64";
-          hash = "sha256-eUdeYIeeE/c2Bp36nUmCkrb00UyM13Pp7fnOEUTxUB0=";
+          hash = "sha256-wANrBP8zbk/SyXF1LAGY3jXOFHl1xhDaIISkFoO29l4=";
         };
       };
 
