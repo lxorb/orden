@@ -23,15 +23,17 @@ export async function filesUnder({ entries, loose }: CaughtFiles): Promise<Picke
   for (const entry of entries) await walk(entry, found)
   return found.length ? found : loose
 }
-export async function filesAtPaths(paths: readonly string[]): Promise<PickedFile[]> {
+export async function filesAtPaths(paths: readonly string[]): Promise<{ files: PickedFile[]; whole: boolean }> {
   const tops = new Set<string>()
   const found = paths.map(async (path) => {
     const top = freeName(nameOf(path), (one) => tops.has(foldName(one)))
     tops.add(foldName(top))
-    const inside = await invoke('dropped_files', { path })
-    return inside ? inside.map((one) => fileAt(joinPath(path, one), `${top}/${one}`)) : [fileAt(path, top)]
+    const inside = await invoke('dropped_files', { path }).catch(() => ({ files: [], whole: false }))
+    if (!inside) return { files: [fileAt(path, top)], whole: true }
+    return { files: inside.files.map((one) => fileAt(joinPath(path, one), `${top}/${one}`)), whole: inside.whole }
   })
-  return (await Promise.all(found)).flat()
+  const all = await Promise.all(found)
+  return { files: all.flatMap(({ files }) => files), whole: all.every(({ whole }) => whole) }
 }
 const fileAt = (path: string, under: string): PickedFile => ({
   name: nameOf(under),

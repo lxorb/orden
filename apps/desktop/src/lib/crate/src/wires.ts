@@ -20,6 +20,7 @@ export type ApprovalsCallIn = { run: number; of: string; step?: string | null | 
 export type ArgsToolIn = 'claude-code' | 'codex' | 'gemini-cli'
 export type AskKind = 'notice' | 'choice' | 'text'
 export type AssetsKeptIn = { notePath: string; folder: string; name: string; fresh?: boolean | undefined }
+export type Below = { files: string[]; whole: boolean }
 export type Blocked = { tab: string; url: string }
 export type BoundsIn = { x: number; y: number; width: number; height: number }
 export type Browser = { id: string; profiles: BrowserProfilesProfile[] }
@@ -352,7 +353,7 @@ export interface Commands {
   dictation_local_hear: { args: Uint8Array; gives: string }
   dictation_local_open: { args: {  }; gives: DictationOpened }
   dictation_local_remove: { args: {  }; gives: undefined }
-  dropped_files: { args: { path: string }; gives: string[] | null }
+  dropped_files: { args: { path: string }; gives: Below | null }
   extension_popup_close: { args: { label?: string | null | undefined }; gives: undefined }
   extension_popup_open: { args: { id: string; tab: string; rect: RectIn }; gives: string | null }
   extension_popup_place: { args: { rect: RectIn }; gives: undefined }
