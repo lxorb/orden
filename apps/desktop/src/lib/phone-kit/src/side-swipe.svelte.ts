@@ -1,5 +1,6 @@
 import { dur } from '../../platform/src/api'
-import { atBackEdge, follows, goesOver, keepsSwipe, settleMs } from '../../ui-kit/src/api'
+import { follows, goesOver, settleMs } from '../../ui-kit/src/api'
+import { atBackEdge, keepsSwipe } from '../../ui-kit/src/late'
 import { claims, PUSH_MS } from './push'
 
 type Way = 1 | -1

@@ -1,5 +1,5 @@
-import { retargetLinks } from './link-rewrite'
-import { type Rebasing, stillReaches } from './links.svelte'
+import { retargetLinks, stillReaches } from './link-rewrite'
+import { type Rebasing } from './links.svelte'
 
 export function rebased(text: string, { was, now, kept, read }: Rebasing): string | null {
   return retargetLinks(text, now, (link) => {

@@ -30,7 +30,8 @@ vi.mock('./links.svelte', () => ({
   },
 }))
 const { assetUrl } = await import('../../platform/src/api')
-const { notePicture, pictureBeside, picturePath, picturesOf, picturesWrittenOut } = await import('./note-images')
+const { notePicture, pictureBeside, picturePath, picturesOf } = await import('./note-images')
+const { picturesWrittenOut } = await import('./late')
 describe('a picture a note names', () => {
   test('a bare name is looked for anywhere in the space, the way Obsidian looks', () => {
     expect(notePicture('shot.png', '/Work/notes/Q1.md', '')).toBe(assetUrl('/Work/assets/shot.png'))

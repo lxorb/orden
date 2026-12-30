@@ -1,17 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import {
-  displayWidth,
-  insertColumn,
-  insertRow,
-  moveColumn,
-  moveRow,
-  parseTable,
-  removeColumn,
-  removeRow,
-  serializeTable,
-  setAlign,
-  setCell,
-} from './model'
+import { displayWidth, parseTable, serializeTable } from './model'
+import { insertColumn, insertRow, moveColumn, moveRow, removeColumn, removeRow, setAlign, setCell } from './changed'
 import { sortRows } from './sort'
 
 const SOURCE = ['| Name | Size |', '| :--- | ---: |', '| a    | 1    |', '| b    | 2    |'].join('\n')

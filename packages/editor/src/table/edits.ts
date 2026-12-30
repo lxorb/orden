@@ -1,15 +1,5 @@
-import {
-  insertColumn,
-  insertRow,
-  moveColumn,
-  moveRow,
-  removeColumn,
-  removeRow,
-  same,
-  setAlign,
-  type Align,
-  type TableModel,
-} from './model'
+import { same, type Align, type TableModel } from './model'
+import { insertColumn, insertRow, moveColumn, moveRow, removeColumn, removeRow, setAlign } from './changed'
 import type { CellAddress } from './navigation'
 
 export interface Focus {

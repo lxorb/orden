@@ -1,5 +1,5 @@
 import { readProperties } from '@orden/markdown/properties'
-import { metMatter } from '@orden/markdown/matter'
+import { metMatter } from '@orden/markdown/matter-met'
 import { fenceMark } from '@orden/markdown/fences'
 import { rowsOf } from '@orden/markdown/links'
 import { type Block, blocksOf, contentOf } from './blocks'

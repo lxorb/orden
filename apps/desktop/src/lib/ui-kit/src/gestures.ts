@@ -20,7 +20,7 @@ export function keepsSwipe(from: Element | null, page: Element, atEdge = false, 
   return false
 }
 const TURN = 56
-export const BACK_EDGE = 32
+const BACK_EDGE = 32
 export function atBackEdge(x: number, side: 1 | -1 = 1): boolean {
   return (side === 1 ? x : window.innerWidth - x) <= BACK_EDGE
 }
@@ -81,15 +81,4 @@ export function pulls(node: HTMLElement, refresh: () => Promise<unknown>) {
     },
     destroy: finger.destroy,
   }
-}
-const LINE = 40
-const PAGE = 800
-export interface Turned {
-  deltaX?: number
-  deltaY: number
-  deltaMode?: number
-}
-export function wheelPixels(turn: Turned, page = PAGE): { x: number; y: number } {
-  const unit = turn.deltaMode === 1 ? LINE : turn.deltaMode === 2 ? page : 1
-  return { x: (turn.deltaX ?? 0) * unit, y: turn.deltaY * unit }
 }

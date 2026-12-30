@@ -13,7 +13,8 @@
   import { DEFAULT_INK, shownInk, type Tool } from '../../plane/src/api'
   import { type BarRoom, carriedMiddle, type Dock, nearestDock, pens, upright } from './pens.svelte'
   import { holdBottom } from './bottom-room'
-  import { drags, fades, frameOf, type Grip, viewport } from '../../ui-kit/src/api'
+  import { drags, frameOf, type Grip, viewport } from '../../ui-kit/src/api'
+  import { fades } from '../../ui-kit/src/late'
   import { shortcuts } from '../../shortcuts/src/api'
   import { tools } from './tools.svelte'
 

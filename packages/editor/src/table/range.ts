@@ -1,4 +1,5 @@
-import { setCell, type TableModel } from './model'
+import { type TableModel } from './model'
+import { setCell } from './changed'
 import type { CellAddress } from './navigation'
 
 type Grid = string[][]

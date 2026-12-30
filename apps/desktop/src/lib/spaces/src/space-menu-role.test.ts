@@ -27,7 +27,7 @@ vi.mock('../../workspace/src/api', () => {
   }
 })
 const { account } = await import('../../accounts/src/account.svelte')
-const { spaceMenu } = await import('./api')
+const { spaceMenu } = await import('./late')
 const { workspace } = await import('../../workspace/src/api')
 providePort('workspace.view', { ...workspaceView(), spaces: workspace.spaces })
 function rows(id: string) {
