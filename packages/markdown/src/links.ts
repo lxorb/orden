@@ -3,7 +3,7 @@ import { languageIn } from './code'
 import { appliedEdits } from './edits'
 import { belowIn, CODE, HELD, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
-import { bareOf, columnOf, HEADING_LINE, headingMark, indentOf, isHeading, LIST_ITEM } from './lead'
+import { columnOf, HEADING_LINE, headingMark, indentOf, isHeading, LIST_ITEM } from './lead'
 import { cellsOf } from './table-row'
 import { codeAndWords, wordsOnly } from './tags'
 import { readInQuotes } from './yaml'
@@ -776,59 +776,6 @@ export const blockIds = (note: string | readonly Row[]): { id: string; line: num
     const id = idOf(row)
     return id ? [{ id, line: row.line }] : []
   })
-export interface NoteBlock {
-  line: number
-  text: string
-  id: string | null
-}
-const BLOCK_LABEL = 80
-export function blocksOf(text: string): NoteBlock[] {
-  const found: NoteBlock[] = []
-  const startedAt = new Map<number, NoteBlock>()
-  let current: NoteBlock | null = null
-  let run: NoteBlock | null = null
-  let after = false
-  let listing = false
-  const rows = rowsOf(text)
-  for (const row of rows) {
-    const holding = row.held
-    const inside = holding !== null && holding.first !== row.line
-    const before = rows[row.line - 1]
-    const closed = before?.held
-    const bound = holding?.first === row.line ? holding : closed?.last === row.line - 1 ? closed : null
-    const turns = !!before && row.quoted !== before.quoted
-    const coded = !!before && !inside && !row.code !== !before.code
-    const nested = listing && indentOf((bound ? rows[bound.first] : row)?.text ?? '') > 0
-    const codeNested = listing && indentOf((row.code ? row : before)?.text ?? '') > 0
-    const edge = ((!!bound || turns) && !nested) || (coded && !codeNested)
-    if (row.matter || (row.text.trim() === '' && !row.goesOn && !inside)) {
-      current = null
-      run = null
-      after = false
-      continue
-    }
-    const above = run ?? found.at(-1)
-    if (above && !row.code && ownLine(row.text)) {
-      const { first } = blockSpan(rows, row.line)
-      const block = startedAt.get(first) ?? above
-      block.id = blockIdOf(row.text)
-      continue
-    }
-    const heading = !row.code && isHeading(row.text)
-    const starts = heading || (!row.code && LIST_ITEM.test(row.text)) || after
-    if (!current || (starts && !inside) || edge) {
-      current = { line: row.line, text: firstWords(row.text), id: null }
-      found.push(current)
-      startedAt.set(row.line, current)
-      run ??= current
-      listing = !row.code && !inside && LIST_ITEM.test(row.text)
-    }
-    after = heading
-    const id = idOf(row)
-    if (id) current.id = id
-  }
-  return found
-}
 const ANCHOR_OPEN = '\uE0F0'
 const ANCHOR_CLOSE = '\uE0F1'
 export const blockMark = (id: string): string => ` ${ANCHOR_OPEN}${id}${ANCHOR_CLOSE}`
@@ -863,7 +810,6 @@ export function withoutBlockIds(text: string, names?: Map<number, string>): stri
   }
   return at === 0 ? text : out + text.slice(at)
 }
-const firstWords = (line: string): string => bareOf(line.replace(BLOCK_ID, '')).trim().slice(0, BLOCK_LABEL)
 const PERSON = /^orden:\/\/person\/([\w-]+)$/i
 export const personOf = (href: string): string | null => PERSON.exec(href.trim())?.[1] ?? null
 export const namesOnly = (text: string): string =>

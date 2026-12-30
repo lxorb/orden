@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { applied } from '@orden/scan/search/replace'
-import { blocksOf } from '@orden/markdown/links'
+import { blocksOf } from '@orden/markdown/note-blocks'
 import { resolve } from './anchors'
 import { plan, readEdits } from './edits'
 
