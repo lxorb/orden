@@ -19,13 +19,12 @@ export function missing(
   let whole = true
   for (const space of spaces) {
     if (core.filesHeard.has(space.id)) {
-      const before = stuck
       for (const entry of space.entries.values()) {
         if (!lacks(core, space, entry)) continue
         if (isStuck(core, entry.id)) stuck += 1
         else left += 1
       }
-      whole &&= space.heardOut && (!space.news || stuck > before)
+      whole &&= space.heardOut
       continue
     }
     const notes = core.world.lazy ? undefined : listed(space.id)

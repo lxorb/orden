@@ -765,7 +765,7 @@ class Runner {
     this.cadence.nudge()
   }
   private hears(space: SpaceState) {
-    space.news = true
+    space.newsCame()
     this.due.add(space.id)
   }
   private dueNow(where: SyncWhere): boolean {
