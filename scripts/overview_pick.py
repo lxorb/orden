@@ -3,8 +3,8 @@ import json
 import pathlib
 from typing import Any
 from PIL import Image, ImageChops, ImageStat
+from colour import MAGENTA, near
 
-COLOUR = (255, 0, 255)
 CELLS = (16, 10)
 FAR = 24.0
 WIDE = 10
@@ -91,7 +91,7 @@ def painted(image: Image.Image, hole: tuple[float, float, float, float]) -> int:
     side = 20
     spots = [(left + 8, top + 8), (right - 60, top + 8), (left + 8, bottom - 28), (right - 60, bottom - 28)]
     return sum(
-        all(abs(channel - COLOUR[k]) < 40 for k, channel in enumerate(ImageStat.Stat(image.crop((int(x), int(y), int(x) + side, int(y) + side))).mean[:3]))
+        near(ImageStat.Stat(image.crop((int(x), int(y), int(x) + side, int(y) + side))).mean, MAGENTA)
         for x, y in spots
     )
 def judged(

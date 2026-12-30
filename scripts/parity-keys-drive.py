@@ -14,6 +14,7 @@ import sys
 import time
 from typing import Any, Callable
 from PIL import Image, ImageChops, ImageGrab, ImageStat
+from colour import MAGENTA, near
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from native_app import App, Driven, run, waited  # noqa: E402
@@ -22,7 +23,6 @@ import tab_press  # noqa: E402
 PLATFORM = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
 MAC = PLATFORM == "macos"
 MOD = "Meta" if MAC else "Ctrl"
-MAGENTA = (255, 0, 255)
 PAGE = b"""<!doctype html><title>keys</title>
 <style>
 html,body{margin:0;background:#ff00ff;height:100%;overflow:hidden;font:14px sans-serif}
@@ -285,8 +285,6 @@ class Screen:
         px, py = round(x * self.ratio), round(y * self.ratio)
         patch = ImageStat.Stat(image.crop((px - 2, py - 2, px + 3, py + 3))).mean
         return round(patch[0]), round(patch[1]), round(patch[2])
-def near(one: tuple[int, int, int], other: tuple[int, int, int], by: int = 40) -> bool:
-    return all(abs(one[k] - other[k]) < by for k in range(3))
 class Windows:
     def __init__(self, pid: int) -> None:
         self.pid = pid

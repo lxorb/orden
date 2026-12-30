@@ -8,6 +8,7 @@ import Quartz
 from AppKit import NSScreen
 from ApplicationServices import AXUIElementCopyAttributeValue, AXUIElementCreateApplication, AXUIElementPerformAction
 from PIL import ImageGrab
+from colour import near
 from native_app import Driven, Hand, box, run, waited
 
 PAGE = b"<!doctype html><title>full</title><style>html,body{margin:0;height:100%;background:#ff00ff}</style>"
@@ -45,8 +46,6 @@ def crosses(a: list[float], b: list[float]) -> bool:
     return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
 def pixel(image: Any, at: tuple[float, float], ratio: float) -> tuple[int, int, int]:
     return image.getpixel((round(at[0] * ratio), round(at[1] * ratio)))[:3]
-def near(one: tuple[int, int, int], other: tuple[int, int, int]) -> bool:
-    return all(abs(one[k] - other[k]) < 40 for k in range(3))
 class Drive:
     def __init__(self, app: Driven, out: pathlib.Path) -> None:
         self.app, self.out, self.hand = app, out, Hand()

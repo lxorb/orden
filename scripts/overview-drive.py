@@ -12,9 +12,9 @@ from typing import Any
 import mss
 import numpy
 from PIL import Image, ImageStat
+from colour import MAGENTA, near
 from native_app import App, Driven, Hand, press, run, waited
 import overview_pick
-COLOUR = (255, 0, 255)
 PAGE = b"<!doctype html><title>one colour</title><style>html,body{margin:0;height:100%;background:#ff00ff}</style>"
 WIDTH, HEIGHT = 1280, 800
 Box = tuple[int, int, int, int]
@@ -286,7 +286,7 @@ def judged(name: str, frames: list[tuple[float, Image.Image]], log: dict[str, An
         spots = [(x0 + 6, y0 + 6), (x1 - 26, y0 + 6), (x0 + 6, y1 - 26), (x1 - 26, y1 - 26)]
         for index, one in covered:
             painted = sum(
-                all(abs(channel - COLOUR[k]) < 40 for k, channel in enumerate(ImageStat.Stat(one.crop((int(x), int(y), int(x) + side, int(y) + side))).mean))
+                near(ImageStat.Stat(one.crop((int(x), int(y), int(x) + side, int(y) + side))).mean, MAGENTA)
                 for x, y in spots
             )
             if painted >= 3:

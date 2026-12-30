@@ -8,11 +8,11 @@ import sys
 import threading
 import time
 from pathlib import Path
+from colour import MAGENTA, near
 from linux_app import run
 
 DESK, OUT, APP = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 PAGES = 8772
-MAGENTA = (255, 0, 255)
 class Pages(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -57,8 +57,6 @@ else:
             for x in range(0, len(row), 4):
                 rgb += bytes((row[x + 2], row[x + 1], row[x]))
         return image.width, image.height, bytes(rgb)
-def near(colour, other, slack=40):
-    return all(abs(one - two) <= slack for one, two in zip(colour, other))
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PAGES), Pages).serve_forever, daemon=True).start()
 for _ in range(60):
     if run("1 + 1") == 2:

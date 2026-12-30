@@ -6,6 +6,7 @@ import sys
 import time
 from pathlib import Path
 from PIL import Image
+import colour
 import linux_app
 from sway_app import hole, output_of, settled, sway, tabs, window_node
 import tab_press
@@ -59,8 +60,7 @@ def choose(node, tab):
 def web_tab():
     return next((one for one in tabs(run) if one["web"]), None)
 def is_page(rgb):
-    red, green, blue = rgb
-    return red > 230 and blue > 230 and green < 40
+    return colour.near(rgb, colour.MAGENTA, 30)
 def bounding(shot):
     image = Image.open(shot).convert("RGB")
     pixels = image.load()
@@ -235,14 +235,14 @@ def look(output, moved=True, tag=""):
     card = None
     for _ in range(20):
         time.sleep(0.25)
-        card = box("[data-notices] > .toast")
+        card = box("[data-notices] > *")
         if isinstance(card, dict) and card.get("height", 0) > 0:
             break
     if not isinstance(card, dict) or card.get("height", 0) <= 0:
         fail(f"{output}: the Undo toast did not come up")
     else:
         time.sleep(0.8)
-        card = box("[data-notices] > .toast") or card
+        card = box("[data-notices] > *") or card
         under_card = hole(run)
         shot = shoot(output, f"{tag}toast", scale)
         covered = share(shot, on_screen(card, 4))
@@ -261,7 +261,7 @@ def look(output, moved=True, tag=""):
         if under < 0.5:
             fail(f"{output}: under the Undo toast the page is gone ({under:.0%} of its hole)")
         for _ in range(60):
-            gone = box("[data-notices] > .toast")
+            gone = box("[data-notices] > *")
             if not isinstance(gone, dict) or gone.get("height", 0) <= 0:
                 break
             time.sleep(0.25)
