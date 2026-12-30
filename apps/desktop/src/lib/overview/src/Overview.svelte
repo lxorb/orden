@@ -7,7 +7,7 @@
   import { trap } from '../../ui-controls/src/api'
   import { paletteWords, tabOverview, workspace } from '../../workspace/src/api'
   import { mayCarry, movingOf, moveToSpace, spacesFor } from '../../workspace/src/late'
-  import { TabMark } from '../../marks/src/api'
+  import { spoken, TabMark } from '../../marks/src/api'
   import { webPages } from '@orden/contracts'
   import { isDraft, type Tab } from '../../documents/src/api'
   import { canWriteAt } from '../../sharing/src/api'
@@ -1126,7 +1126,7 @@
         class:unsaved={isDraft(tab.note)}
         style:width="{slot.w}px"
         style:height="{slot.h}px"
-        aria-label={tab.shown}
+        aria-label={spoken(tab)}
         title={tab.shown}
         data-captioned
         aria-current={tab.id === workspace.activeTabId ? 'page' : undefined}

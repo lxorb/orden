@@ -97,7 +97,7 @@
 
 {#snippet mark()}
   <div class="mark">
-    <span class="big"><TabMark {tab} /></span>
+    <span class="big"><TabMark {tab} large /></span>
     {#if whence}<span class="whence orden-one-line">{whence}</span>{/if}
   </div>
 {/snippet}

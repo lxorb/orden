@@ -40,7 +40,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { privateMark, syncMark } from '../../surfaces/src/api'
   import { soundMark } from '../../spaces/src/api'
-  import { TabMark, chosenIcon, initialOf } from '../../marks/src/api'
+  import { TabMark, chosenIcon, initialOf, spoken, waits } from '../../marks/src/api'
   import { askPlace } from '../../save-place/src/api'
   import {
     arrival,
@@ -58,7 +58,9 @@
     fitted,
     holds,
     keptWidths,
+    INSET,
     MAGNETISM,
+    MARK,
     partsFor,
     placed,
     besideFront,
@@ -88,7 +90,7 @@
   import { fitTabs, iconTabs } from './icon-tabs.svelte'
   import { flushStart } from './flush'
   import { siteLook, twins } from './twins'
-  import { revealed, wheelAlong } from './scroll'
+  import { revealed, side, wheelAlong } from './scroll'
   import { autoDir } from './direction'
   import { insideSpace, nameOf, shownName, dur, fade, stillness } from '../../platform/src/api'
   import type { Tab } from '../../documents/src/api'
@@ -97,7 +99,6 @@
   import { pageLock } from '../../page-lock/src/api'
 
   const { paneId, caption = false }: { paneId: string; caption?: boolean } = $props()
-  const waits = (tab: Tab) => tab.kind === 'web' && tab.id !== activeId && webPages().asksIn(tab.id)
   const dotted = (tab: Tab) => isDraft(tab.note) || pageLock.strayed(tab)
   const pane = $derived(workspace.panes.at(paneId))
   const tabs = $derived(workspace.tabsIn(paneId))
@@ -311,7 +312,10 @@
     const frame = requestAnimationFrame(() => (settledYet = true))
     return () => cancelAnimationFrame(frame)
   })
-  let scrolled = 0
+  let scrolled = $state(0)
+  const beyond = $derived(
+    tabs.filter(waits).map((tab) => side(scrolled, stripWidth, lead + (layout.boxes[tab.id]?.x ?? 0) + INSET + MARK)),
+  )
   $effect(() => {
     const id = activeId
     const node = strip
@@ -605,6 +609,9 @@
   {/if}
 
   <span class="reach" class:quiet aria-hidden="true"></span>
+  <span class="beyond">
+    {#if beyond.includes(-1)}<UnreadDot />{/if}
+  </span>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="tabs"
@@ -700,7 +707,7 @@
             class="orden-press is-bare pick"
             class:centred={parts.centred}
             data-tab={tab.id}
-            aria-label={waits(tab) ? `${tab.shown}, waiting for an answer` : tab.shown}
+            aria-label={spoken(tab)}
             aria-current={tab.id === activeId ? 'page' : undefined}
             onfocus={(event) => {
               if (event.currentTarget.matches(':focus-visible')) card(tab, event.currentTarget, true)
@@ -736,7 +743,7 @@
                 >{/if}{#if icon || !parts.title}{#if dotted(tab)}<UnsavedDot
                     corner
                     pressable={isDraft(tab.note)}
-                  />{/if}{/if}{#if waits(tab)}<UnreadDot onIcon />{/if}</span
+                  />{/if}{/if}</span
             >
             {#if tab.reading}
               <svg
@@ -820,6 +827,9 @@
     </div>
   </div>
   <span class="reach" class:quiet aria-hidden="true"></span>
+  <span class="beyond">
+    {#if beyond.includes(1)}<UnreadDot />{/if}
+  </span>
 
   {#if caption}
     <div class="drag" data-tauri-drag-region></div>
@@ -895,6 +905,15 @@
   }
   .tabs + .reach::after {
     inset-inline: 0 auto;
+  }
+  .beyond {
+    z-index: var(--z-raised);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 0;
+    flex: none;
+    pointer-events: none;
   }
   .tabs.bare {
     box-shadow: inset 0 -1px var(--tab-line);
