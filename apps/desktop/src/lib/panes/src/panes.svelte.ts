@@ -61,10 +61,10 @@ export class Panes {
     this.over?.()
   }
   private over: (() => void) | null = null
-  private readonly changed: () => void
-  constructor(changed: () => void) {
-    this.changed = changed
-  }
+  constructor(
+    private readonly changed: () => void,
+    private readonly stands: () => boolean = () => false,
+  ) {}
   readonly all: Pane[] = $derived(panesIn(this.frame))
   readonly count: number = $derived(this.all.length)
   readonly focused: Pane = $derived(paneInUse(this.frame, this.front.pane))
@@ -123,7 +123,7 @@ export class Panes {
   }
   left(id: string, tabs: readonly HeldTab[], place?: number) {
     const was = this.at(id)?.activeTabId
-    const { frame, focusedId } = settled(this, id, tabs, (strip) => this.successorOf(strip, place))
+    const { frame, focusedId } = settled(this, id, tabs, (strip) => this.successorOf(strip, place), this.stands())
     this.restore(frame, focusedId)
     const now = this.at(id)?.activeTabId
     if (now && now !== was) this.usedNow(now)

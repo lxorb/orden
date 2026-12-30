@@ -84,6 +84,7 @@ export function settled(
   id: string,
   tabs: readonly HeldTab[],
   next: (strip: readonly string[]) => string | null,
+  stands = false,
 ): Desk {
   const panes = panesIn(frame)
   const at = panes.findIndex((one) => one.id === id)
@@ -92,7 +93,7 @@ export function settled(
   const held = tabs.filter((tab) => tab.paneId === id)
   const front = held.find((tab) => tab.id === one.activeTabId)
   const strip = held.filter((tab) => tab.essential === null).map((tab) => tab.id)
-  if (strip.length || front || panes.length === 1) {
+  if (stands || strip.length || front || panes.length === 1) {
     if (one.activeTabId !== null && !front) one.activeTabId = next(strip)
     return { frame, focusedId }
   }

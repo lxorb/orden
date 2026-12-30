@@ -98,6 +98,16 @@ const SESSION = {
     },
   },
 }
+const two = (root: string, left: string, right: string) => {
+  const side = (id: string, name: string) => one(id, [draft({ path: `${root}/${name}`, name })]).frame
+  const frame = { kind: 'split', id: 's', along: 'row', fraction: 0.5, sides: [side('p1', left), side('p2', right)] }
+  return { frame, focused: 'p2', panel: null }
+}
+const PAIRS = {
+  ...SESSION,
+  layout: two(ONE, 'slow.md', 'b.md'),
+  sets: { on: 'one', aside: { two: { layout: two(TWO, 'c.md', 'c.md') } } },
+}
 function freshDisk() {
   disk.reset()
   disk.folders.add(ONE)
@@ -329,6 +339,42 @@ describe('a persist while the session is coming back', () => {
     expect(workspace.tabs.map((tab) => tab.path)).toContain(`${ONE}/slow.md`)
     workspace.persist()
     expect(session()).toContain('"layout"')
+  })
+  const strips = (workspace: Workspace) =>
+    workspace.panes.all.map(({ id }) => workspace.tabsIn(id).map((tab) => tab.name))
+  test('a space left and shown again has its own tabs, though both sessions name their panes alike', async () => {
+    freshRound(PAIRS)
+    held.stopAt = -1
+    const workspace = await newWindow()
+    await workspace.restore()
+    expect(workspace.closed.stack[0]?.paneId).toBe(workspace.panes.all[0]?.id)
+    await workspace.showSpace('two')
+    expect(strips(workspace)).toEqual([['c.md'], ['c.md']])
+    await workspace.showSpace('one')
+    expect(strips(workspace)).toEqual([['slow.md'], ['b.md']])
+  })
+  test.each([
+    ['its panes, where an early tab is closed again', 'desktop' as const, [['slow.md'], ['b.md']]],
+    ['one pane on a tablet', 'tablet' as const, [['slow.md', 'b.md']]],
+  ])('comes back with the tab in front that was, in %s', async (_, device, back) => {
+    freshRound(PAIRS)
+    disk.files.set(`${ONE}/gap.md`, 'gap\n')
+    let open: () => void = () => undefined
+    held.gate = new Promise((go) => (open = go))
+    held.reached = false
+    held.stopAt = -1
+    held.stopOn = 'read_note'
+    const workspace = await newWindow()
+    const { viewport } = await import('../../ui-kit/src/api')
+    viewport.device = device
+    const restoring = workspace.restore()
+    await vi.waitFor(() => expect(workspace.tree && held.reached).toBe(true), { timeout: 5000 })
+    await workspace.open(`${ONE}/gap.md`)
+    workspace.close(workspace.activeTabId!, false)
+    open()
+    await restoring
+    expect(strips(workspace)).toEqual(back)
+    expect(workspace.active?.name).toBe('b.md')
   })
   test('a set whose build fails stays as it was read, and builds on the next asking', async () => {
     freshRound()

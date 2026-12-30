@@ -298,17 +298,17 @@ export function panesOf(frame: FrameDraft): PaneDraft[] {
   if (frame.kind === 'pane') return [frame.pane]
   return [...panesOf(frame.sides[0]), ...panesOf(frame.sides[1])]
 }
-export function frameOf(draft: FrameDraft, showing: (pane: PaneDraft) => string | null): Frame {
+export function frameOf(draft: FrameDraft): Frame {
   if (draft.kind === 'pane') {
-    const one = pane(draft.pane.id, showing(draft.pane))
+    const one = pane(draft.pane.id)
     one.linked = draft.pane.linked
     one.stacked = draft.pane.stacked === true
     return one
   }
   const share = Math.min(0.99, Math.max(0.01, draft.fraction))
   return joined(draft.id, draft.along, [
-    { share, frame: frameOf(draft.sides[0], showing) },
-    { share: 1 - share, frame: frameOf(draft.sides[1], showing) },
+    { share, frame: frameOf(draft.sides[0]) },
+    { share: 1 - share, frame: frameOf(draft.sides[1]) },
   ])
 }
 export function frameDraft(
@@ -349,6 +349,14 @@ function eachPane(frame: FrameDraft, change: (pane: PaneDraft) => PaneDraft): Fr
   return frame.kind === 'split'
     ? { ...frame, sides: [eachPane(frame.sides[0], change), eachPane(frame.sides[1], change)] }
     : { kind: 'pane', pane: change(frame.pane) }
+}
+export function withNewPanes(layout: Layout, names: Record<string, string> = {}): Layout {
+  const frame = eachPane(layout.frame, (one) => {
+    const id = identifier()
+    names[one.id] = id
+    return { ...one, id }
+  })
+  return { ...layout, frame, focused: names[layout.focused] ?? '' }
 }
 const eachTab = (layout: Layout, change: (draft: Draft) => Draft): Layout => ({
   ...layout,
