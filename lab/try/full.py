@@ -1,4 +1,4 @@
-"""full.py <program>: a page enters and leaves the full screen on Windows; who answers, and which windows show."""
+"""full.py <program>: what a page opens outside itself on Windows, and which window has the keyboard."""
 import ctypes
 import json
 import subprocess
@@ -54,47 +54,44 @@ def windows(pid):
             user.GetClassNameW(window, name, 80)
             user.GetWindowTextW(window, title, 80)
             user.GetWindowRect(window, ctypes.byref(box))
-            if name.value.startswith("Chrome_WidgetWin") and box.right - box.left > 100:
-                hung = user.IsHungAppWindow(window)
-                found.append((bool(user.IsWindowVisible(window)), title.value[:30], box.left, box.top, box.right - box.left, box.bottom - box.top, "hung" if hung else ""))
+            if user.IsWindowVisible(window):
+                found.append((name.value, title.value[:30], box.left, box.top, box.right - box.left, box.bottom - box.top, "in front" if user.GetForegroundWindow() == window else ""))
         return True
 
     user.EnumWindows(each, 0)
     return sorted(found, reverse=True)
 
 
-STATE = "JSON.stringify([!!document.fullscreenElement, innerWidth, innerHeight, document.visibilityState, document.hasFocus()])"
 app = subprocess.Popen([sys.argv[1], f"--remote-debugging-port={PORT}", "--remote-allow-origins=*", "--disable-features=LocalNetworkAccessChecks"])
-shots = 0
 
 
 def look(name):
-    global shots
-    shots += 1
     print(f"== {name}")
-    print("   page", ask(page, STATE))
-    print("   ui  ", ask(ui, STATE + " + document.body.dataset.full"))
     for one in windows(app.pid):
         print("   window", one, flush=True)
     with mss.mss() as screen:
         picture = screen.grab(screen.monitors[0])
-        mss.tools.to_png(picture.rgb, picture.size, output=f"shot-{shots}-{name.replace(' ', '-')}.png")
+        mss.tools.to_png(picture.rgb, picture.size, output=f"{sys.argv[2]}-{name.replace(' ', '-')}.png")
 
 
 try:
     ui, page = find("lab://ui"), find("video.html")
     time.sleep(12)
-    for how in ("focus", "no focus"):
-        ask(ui, "document.querySelector('embed').focus()" if how == "focus" else "document.activeElement.blur()")
-        time.sleep(1)
-        look(how + " before")
-        ask(page, "document.documentElement.requestFullscreen().then(() => (window.said = 'given'), (fault) => (window.said = String(fault)))", gesture=True)
-        time.sleep(3)
-        look(how + " full")
-        print("   said", ask(page, "window.said"))
-        ask(page, "document.exitFullscreen().then(() => (window.left = 'left'), (fault) => (window.left = String(fault)))")
-        time.sleep(3)
-        look(how + " after")
-        print("   left", ask(page, "window.left"))
+    ask(page, """document.body.insertAdjacentHTML('afterbegin', '<select id="s" style="margin-top:80px"><option>first<option>second<option>third</select><input id="f" type="file">'); scrollTo(0, 0)""")
+    ask(ui, "document.querySelector('embed').focus()")
+    look("before")
+    print("   said", ask(page, "document.querySelector('#s').showPicker()", gesture=True))
+    time.sleep(2)
+    look("select")
+    user.keybd_event(0x1B, 0, 0, 0)
+    user.keybd_event(0x1B, 0, 2, 0)
+    time.sleep(1)
+    print("   said", ask(page, "document.querySelector('#f').click()", gesture=True))
+    time.sleep(3)
+    look("file")
+    user.keybd_event(0x1B, 0, 0, 0)
+    user.keybd_event(0x1B, 0, 2, 0)
+    time.sleep(2)
+    look("after")
 finally:
     app.kill()

@@ -1,60 +1,113 @@
+diff --git a/lab/check/run.py b/lab/check/run.py
+index 5f0be8373e..699a016b2d 100644
+--- a/lab/check/run.py
++++ b/lab/check/run.py
+@@ -769,11 +769,41 @@ class Check:
+         self.scene("moves", lambda: self.moves(page, "mark"))
+         self.ask("close", id=page)
+         self.scene("codecs", self.codecs)
++        full = self.open("full.html", "full")
++        self.scene("full screen", lambda: self.full(full, "full"))
++        self.ask("close", id=full)
+         long = self.open("long.html", "long")
+         self.scene("scroll", lambda: self.scroll(long))
+         self.scene("rest", self.rest)
+         self.results["size MB"] = self.options.size
+ 
++    def full(self, target, name):
++        slot = self.ask("sheet", id=target)["slot"]
++        x, y = slot[0] + slot[2] / 2, slot[1] + slot[3] / 2
++        said = {}
++        for turn in ("", ", second time"):
++            since = time.perf_counter()
++            hands.click(*self.at(x, y))
++            whole = self.line.page(name, 5, since, kind="size", full=True)
++            time.sleep(2)
++            self.shot(f"full{turn[2:3]}")
++            sizes = [one for one in self.line.told if one["page"] == name and one.get("kind") == "size"]
++            said[f"a click fills the screen{turn}"] = bool(whole) and sizes[-1]["seen"] and sizes[-1]["width"] > slot[2] + 20
++            since = time.perf_counter()
++            hands.chord("t")
++            said[f"typing lands{turn}"] = bool(self.line.page(name, 2, since, kind="keydown", key="t"))
++            hands.chord("escape")
++            left = self.line.page(name, 4, since, kind="size", full=False)
++            time.sleep(2)
++            sizes = [one for one in self.line.told if one["page"] == name and one.get("kind") == "size"]
++            said[f"Escape leaves it{turn}"] = bool(left) and not sizes[-1]["full"]
++            said[f"the page is back in its place{turn}"] = sizes[-1]["seen"] and abs(sizes[-1]["width"] - slot[2]) < 2
++            since = time.perf_counter()
++            hands.chord("t")
++            said[f"typing lands after it{turn}"] = bool(self.line.page(name, 2, since, kind="keydown", key="t"))
++        self.shot("full-left")
++        return said
++
+     def codecs(self):
+         page = self.open("video.html", "video")
+         said = self.line.until(lambda: next((one for one in self.line.told if one["page"] == "video" and "formats" in one), None), 30)
+diff --git a/lab/check/table.py b/lab/check/table.py
+index 37be462d49..c18f932f5a 100644
+--- a/lab/check/table.py
++++ b/lab/check/table.py
+@@ -89,6 +89,7 @@ ROWS = [
+     *[(f"Over the page: {name}", lambda report, name=name: layer(report, name)) for name in LAYERS],
+     ("Round corners", flags("shape")),
+     ("Keys, focus, pointer", flags("keys")),
++    ("Full screen of a page", flags("full screen")),
+     ("Key to picture, ms", quick),
+     ("Scrolling", scroll),
+     ("Drag out of the page", flags("drag")),
 diff --git a/lab/shells/cef-embed/src/lab.cc b/lab/shells/cef-embed/src/lab.cc
-index 3b0c365d0b..41179fc199 100644
+index 3b0c365d0b..567d87bb6e 100644
 --- a/lab/shells/cef-embed/src/lab.cc
 +++ b/lab/shells/cef-embed/src/lab.cc
-@@ -24,6 +24,11 @@
+@@ -24,6 +24,10 @@
  #include "include/wrapper/cef_closure_task.h"
  #include "include/wrapper/cef_helpers.h"
  
 +#if defined(OS_WIN)
-+#include <commctrl.h>
 +#include <windows.h>
 +#endif
 +
  #if defined(LAB_PROBE)
  void ProbeFocus(int browser_id);
  #endif
-@@ -133,10 +138,43 @@ Lab* lab = nullptr;
- 
- // A window that is never shown and only holds a page's browser. The page is
- // seen in the embed element of the interface.
-+#if defined(OS_WIN)
-+// Whatever wants to show the window of a page, such as the page's full screen, it stays hidden.
-+LRESULT CALLBACK Hidden(HWND window, UINT message, WPARAM word, LPARAM about, UINT_PTR, DWORD_PTR) {
-+  static FILE* log = fopen("hidden.log", "w");
-+  const bool before = IsWindowVisible(window);
-+  if (message == WM_WINDOWPOSCHANGING) {
-+    reinterpret_cast<WINDOWPOS*>(about)->flags &= ~SWP_SHOWWINDOW;
-+  }
-+  if (message == WM_STYLECHANGING && static_cast<int>(word) == GWL_STYLE) {
-+    auto* style = reinterpret_cast<STYLESTRUCT*>(about);
-+    fprintf(log, "style %lx to %lx\n", style->styleOld, style->styleNew);
-+    style->styleNew &= ~WS_VISIBLE;
-+  }
-+  if (before) {
-+    fprintf(log, "message %x came to a visible window\n", message);
-+    fflush(log);
-+  }
-+  const LRESULT result = DefSubclassProc(window, message, word, about);
-+  if (!before && IsWindowVisible(window)) {
-+    fprintf(log, "message %x word %llx made it visible\n", message, static_cast<unsigned long long>(word));
-+    fflush(log);
-+  }
-+  return result;
-+}
-+#endif
-+
- class Nest : public CefWindowDelegate {
-  public:
-   explicit Nest(CefRefPtr<CefBrowserView> view) : view_(view) {}
-   void OnWindowCreated(CefRefPtr<CefWindow> window) override {
-+#if defined(OS_WIN)
-+    if (getenv("LAB_HIDE")) {
-+      SetParent(window->GetWindowHandle(), HWND_MESSAGE);
-+    } else {
-+      SetWindowSubclass(window->GetWindowHandle(), Hidden, 0, 0);
-+    }
-+#endif
+@@ -140,6 +144,12 @@ class Nest : public CefWindowDelegate {
      window->SetToFillLayout();
      window->AddChildView(view_);
      view_ = nullptr;
++#if defined(OS_WIN)
++    SetParent(window->GetWindowHandle(), HWND_MESSAGE);
++    if (getenv("LAB_OFF")) {
++      EnableWindow(window->GetWindowHandle(), FALSE);
++    }
++#endif
+   }
+   CefRect GetInitialBounds(CefRefPtr<CefWindow>) override { return {0, 0, 1200, 800}; }
+   cef_show_state_t GetInitialShowState(CefRefPtr<CefWindow>) override { return CEF_SHOW_STATE_HIDDEN; }
+diff --git a/lab/ui/samples/full.html b/lab/ui/samples/full.html
+new file mode 100644
+index 0000000000..57e724ca68
+--- /dev/null
++++ b/lab/ui/samples/full.html
+@@ -0,0 +1,21 @@
++<!doctype html>
++<html lang="en">
++  <meta charset="utf-8" />
++  <meta name="viewport" content="width=device-width" />
++  <title>Whole screen</title>
++  <link rel="stylesheet" href="page.css" />
++  <style>
++    button { position: fixed; inset: 40% 20%; }
++  </style>
++  <h1>Whole screen</h1>
++  <button>Whole screen</button>
++  <script type="module">
++    import { tell } from './page.js'
++    document.querySelector('button').onclick = () => document.documentElement.requestFullscreen().catch((fault) => tell({ kind: 'fault', text: fault.message }))
++    const size = () => tell({ kind: 'size', full: !!document.fullscreenElement, width: innerWidth, height: innerHeight, seen: document.visibilityState === 'visible' })
++    for (const what of ['fullscreenchange', 'visibilitychange']) document.addEventListener(what, size)
++    addEventListener('resize', size)
++    addEventListener('keydown', (event) => tell({ kind: 'keydown', key: event.key }))
++    size()
++  </script>
++</html>

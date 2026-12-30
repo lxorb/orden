@@ -18,7 +18,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
@@ -41,19 +41,19 @@ jobs:
           cmake -E tar xf ../cef_binary_*_minimal.tar.bz2
           bash "$GITHUB_WORKSPACE/lab/shells/cef-embed/build.sh" windows64 cef_binary_*
       - run: |
-          mv lab/shells/cef-embed/build/Release app
-          cd app
           python -m pip install -q mss websocket-client
-          mkdir ../shots
-          cd ../shots
-          export PYTHONUTF8=1
-          timeout 300 python ../lab/try/full.py ../app/web-lab.exe
-          head -40 hidden.log
-          mkdir second
-          cd second
-          export LAB_HIDE=1
-          timeout 300 python ../../lab/try/full.py ../../app/web-lab.exe
-          timeout 200 python ../../lab/shells/cef-embed/engine/cures.py ../../app/web-lab.exe --disable-features=LocalNetworkAccessChecks
+          python -m pip install -q -r lab/check/requirements.txt
+          mkdir shots
+          export PYTHONUTF8=1 CHECK_PYTHON=python
+          app=shells/cef-embed/build/Release/web-lab.exe
+          for off in "" 1; do
+            export LAB_OFF=$off
+            [ -n "$off" ] || unset LAB_OFF
+            echo "== variant ${off:-0}"
+            (cd shots && timeout 120 python ../lab/try/full.py "../lab/$app" "v${off:-0}") || true
+            (cd lab && NAME=v${off:-0} COMMAND="$app --disable-features=LocalNetworkAccessChecks" timeout 200 bash check/run.sh) || true
+            cp -r "lab/check/out/v${off:-0}" shots/
+          done
       - if: always()
         uses: actions/upload-artifact@v4
         with:
