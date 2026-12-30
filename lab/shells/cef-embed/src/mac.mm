@@ -39,27 +39,30 @@ NSMenuItem* Item(NSMenu* menu, NSString* title, SEL action, NSString* key) {
 }  // namespace
 
 void StayHidden(void* view) {
-  NSWindow* window = [(__bridge NSView*)view window];
-  static Class hidden = nil;
-  if (!hidden) {
-    hidden = objc_allocateClassPair(object_getClass(window), "LabHiddenWindow", 0);
+  // On the window itself: @NO while it is not in full screen, @YES while it is said to be. Other windows have neither.
+  static const char kFull = 0;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
     const SEL toggle = @selector(toggleFullScreen:);
-    IMP pretend = imp_implementationWithBlock(^(NSWindow* self, id) {
-      const bool full = !objc_getAssociatedObject(self, toggle);
-      objc_setAssociatedObject(self, toggle, full ? @YES : nil, OBJC_ASSOCIATION_RETAIN);
-      id<NSWindowDelegate> told = self.delegate;
-      if (full) {
-        [told windowWillEnterFullScreen:[NSNotification notificationWithName:NSWindowWillEnterFullScreenNotification object:self]];
-        [told windowDidEnterFullScreen:[NSNotification notificationWithName:NSWindowDidEnterFullScreenNotification object:self]];
+    Method method = class_getInstanceMethod(NSWindow.class, toggle);
+    auto plain = reinterpret_cast<void (*)(NSWindow*, SEL, id)>(method_getImplementation(method));
+    method_setImplementation(method, imp_implementationWithBlock(^(NSWindow* window, id sender) {
+      NSNumber* full = objc_getAssociatedObject(window, &kFull);
+      id<NSWindowDelegate> told = window.delegate;
+      if (!full) {
+        plain(window, toggle, sender);
+      } else if (!full.boolValue) {
+        objc_setAssociatedObject(window, &kFull, @YES, OBJC_ASSOCIATION_RETAIN);
+        [told windowWillEnterFullScreen:[NSNotification notificationWithName:NSWindowWillEnterFullScreenNotification object:window]];
+        [told windowDidEnterFullScreen:[NSNotification notificationWithName:NSWindowDidEnterFullScreenNotification object:window]];
       } else {
-        [told windowWillExitFullScreen:[NSNotification notificationWithName:NSWindowWillExitFullScreenNotification object:self]];
-        [told windowDidExitFullScreen:[NSNotification notificationWithName:NSWindowDidExitFullScreenNotification object:self]];
+        objc_setAssociatedObject(window, &kFull, @NO, OBJC_ASSOCIATION_RETAIN);
+        [told windowWillExitFullScreen:[NSNotification notificationWithName:NSWindowWillExitFullScreenNotification object:window]];
+        [told windowDidExitFullScreen:[NSNotification notificationWithName:NSWindowDidExitFullScreenNotification object:window]];
       }
-    });
-    class_addMethod(hidden, toggle, pretend, "v@:@");
-    objc_registerClassPair(hidden);
-  }
-  object_setClass(window, hidden);
+    }));
+  });
+  objc_setAssociatedObject([(__bridge NSView*)view window], &kFull, @NO, OBJC_ASSOCIATION_RETAIN);
 }
 
 std::string Resources() {

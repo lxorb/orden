@@ -868,6 +868,9 @@ Dict Lab::Start(Ui* ui) {
       "Chromium: a pinch enlarges the page. Its own change of October 2026, brought to version 156.",
 #endif
       "Each page belongs to a window that is never shown, because CEF makes no browser without one.",
+#if defined(OS_WIN) || defined(OS_MAC)
+      "That window would show itself when its page fills the screen. It is kept hidden, and the interface keeps the keys.",
+#endif
   };
   auto patches = CefListValue::Create();
   for (size_t at = 0; at < said.size(); at++) {
