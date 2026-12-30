@@ -12,6 +12,8 @@ BUDGET = 1800
 WORKER = Online(DRIVE)
 PASSWORD = "tulip ladder seven"
 SECRET = "hunter2-Very-Secret"
+ADDRESS = "a.person.with.a.very.long.first.and.last.name@post.department-of-long-names.university.example"
+INK = "(one) => getComputedStyle(one).color"
 SIDE = ".pass .side"
 SLOW = 180_000
 ON = "localStorage.setItem('orden:hidden-kinds', JSON.stringify(['experimental', 'experimental-pass']))"
@@ -56,14 +58,23 @@ def item(page, title: str):
 
 def fills_login(page, title: str) -> None:
     page.get_by_label("Title", exact=True).fill(title)
+    page.get_by_label("Email or username", exact=True).fill(ADDRESS)
     page.locator(".pass main input[type=password]").first.fill(SECRET)
     page.get_by_role("button", name="Create", exact=True).click()
     page.locator(".pass main h2", has_text=title).wait_for()
+    cut = page.locator(".pass [data-field=Email] .value").evaluate("(one) => one.scrollWidth > one.clientWidth")
+    DRIVE.check(not cut, "a long address is cut in the view of its item")
 
 
 def makes_login(page, title: str) -> None:
-    page.locator(f"{SIDE} .new").click()
-    page.get_by_role("menuitem", name="Login", exact=True).click()
+    new = page.locator(f"{SIDE} .new")
+    ink = new.evaluate(INK)
+    new.click()
+    login = page.get_by_role("menuitem", name="Login", exact=True)
+    login.wait_for()
+    look_kit.still(page)
+    DRIVE.check(new.evaluate(INK) == ink, "the words of New item change colour while its menu is open")
+    login.click()
     fills_login(page, title)
 
 
@@ -239,6 +250,8 @@ def back_on_a_phone(browser) -> None:
     column(page, "side")
     page.locator(".pass .column.side").get_by_role("button", name="Settings", exact=True).first.click()
     page.locator(".pass .settings").first.wait_for()
+    rows = page.locator(".pass .settings .orden-setting").evaluate_all("(all) => all.map((one) => one.offsetHeight)")
+    DRIVE.check(rows and min(rows) >= 48, f"the rows of the settings are {rows} px high on a phone")
     page.go_back()
     column(page, "list")
     item(page, "Pocket").wait_for()
