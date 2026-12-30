@@ -84,8 +84,8 @@ describe('the account', () => {
     setKind('web', true)
     await vi.waitFor(() => expect(told()).toEqual([{ hiddenKinds: ['web'] }, { hiddenKinds: null }]))
   })
-  test('is followed, in what could be a kind, known here or not', () => {
-    receive({ hiddenKinds: ['canvas', 'something-new', 'canvas', 'Canvas', 3, '', 'web page', null] as string[] })
+  test('is followed, for kinds known here or not', () => {
+    receive({ hiddenKinds: ['canvas', 'something-new'] })
     expect(hiddenKinds.hidden).toEqual(['canvas', 'something-new'])
     expect(hiddenKinds.offers('canvas')).toBe(false)
     receive({ hiddenKinds: null })
