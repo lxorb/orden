@@ -26,7 +26,7 @@
   }
 </script>
 
-<div class="swipe" use:swipeRow={touched} use:carrying.card={{ todo, column }}>
+<div class="swipe" data-turns-pages use:swipeRow={touched} use:carrying.card={{ todo, column }}>
   <div class="under" aria-hidden="true">
     <span class="mark finish">
       <svg class="orden-stroked" viewBox="0 0 24 24"

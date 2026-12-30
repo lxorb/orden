@@ -1,4 +1,4 @@
-import { atBackEdge, follows, turnOf } from '../../../ui-kit/src/api'
+import { atBackEdge, follows, keepsSwipe, turnOf } from '../../../ui-kit/src/api'
 
 const MOST = 80
 const SLOP = 12
@@ -18,10 +18,9 @@ export function swipeReply(
   heard: { moved: (swiping: Swiping | null) => void; reply: (id: string) => void },
 ): { destroy: () => void } {
   return follows(node, {
-    passive: true,
     takes({ target }, touch) {
       if (!(target instanceof Element) || atBackEdge(touch.clientX)) return null
-      if (target.closest('input, textarea, [contenteditable], [data-no-swipe]')) return null
+      if (target.closest('input, textarea, [contenteditable]') || keepsSwipe(target, node)) return null
       const row = target.closest<HTMLElement>('[data-message]')
       const id = row?.dataset.message
       if (!row || !id) return null

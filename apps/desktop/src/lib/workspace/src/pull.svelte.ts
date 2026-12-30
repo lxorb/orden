@@ -1,4 +1,4 @@
-import { follows, isThumbCarrying, viewport } from '../../ui-kit/src/api'
+import { follows, viewport } from '../../ui-kit/src/api'
 import { inTime } from '../../platform/src/api'
 import { CLAIM } from './drawer.svelte'
 
@@ -44,7 +44,7 @@ class Pull {
         scrolledDown(target, scroller) || busyWithWords()
           ? null
           : (dx, dy) => {
-              if (isThumbCarrying() || dy < -2 || Math.abs(dx) > Math.abs(dy)) return 'leaves'
+              if (dy < -2 || Math.abs(dx) > Math.abs(dy)) return 'leaves'
               if (!claimsPull(dx, dy)) return 'waits'
               return {
                 move: (_dx, down) => (this.at = pulled(down)),

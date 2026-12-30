@@ -21,30 +21,6 @@ export function turnOf(dx: number, dy: number): -1 | 0 | 1 {
   if (Math.abs(dx) < TURN || Math.abs(dx) < Math.abs(dy) * 2) return 0
   return dx < 0 ? 1 : -1
 }
-export function swipes(node: HTMLElement, turn: (by: -1 | 1) => void) {
-  let run = turn
-  const finger = follows(node, {
-    passive: true,
-    takes({ target }) {
-      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable], [data-no-swipe]'))
-        return null
-      let by: -1 | 0 | 1 = 0
-      return () => ({
-        move: (dx, dy) => (by = turnOf(dx, dy)),
-        drop: () => {
-          if (by) run(by)
-        },
-        undone: () => undefined,
-      })
-    },
-  })
-  return {
-    update(next: (by: -1 | 1) => void) {
-      run = next
-    },
-    destroy: finger.destroy,
-  }
-}
 const PULL_SHARE = 0.5
 const PULL_MOST = 96
 const PULL_AWAY = 56

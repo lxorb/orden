@@ -59,6 +59,10 @@ export function follows(node: HTMLElement, follow: Follow) {
     const held = finger
     const touch = own(event)
     if (!held || !touch) return
+    if (event.defaultPrevented) {
+      cancelled()
+      return
+    }
     const { from, last, claim } = held
     const now = { x: touch.clientX, y: touch.clientY, at: event.timeStamp }
     const elapsed = now.at - last.at

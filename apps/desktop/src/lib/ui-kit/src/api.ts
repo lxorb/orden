@@ -25,7 +25,7 @@ export { type Followed, followed, opensAt, spelled, stepped, walk } from './list
 export { keepFocus, roving } from './roving'
 export { longPress } from './longpress'
 export { penDown, withoutPalms } from './palm'
-export { drags, type Grip, isThumbCarrying } from './drags'
+export { drags, type Grip } from './drags'
 export { spendClick } from './spent-click'
 export { HOLD_TO_LIFT, type Lifting, touchLift } from './touch-lift'
 export * from './panel-marks'
