@@ -156,11 +156,16 @@ export function after(run: () => void, ms: number): () => void {
   return () => due.cancel()
 }
 const LOOKS = 60_000
-export function atMoment(at: number, run: () => void): () => void {
-  const wait = () => after(look, Math.min(LOOKS, Math.max(0, at - Date.now())))
+export const atMoment = (at: number, run: () => void) => onceNone(() => at - Date.now(), run)
+export function oncePassed(ms: number, run: () => void): () => void {
+  const passed = sinceNow()
+  return onceNone(() => ms - passed(), run)
+}
+function onceNone(left: () => number, run: () => void): () => void {
+  const wait = () => after(look, Math.min(LOOKS, Math.max(0, left())))
   const look = () => {
     rest()
-    if (Date.now() < at) {
+    if (left() > 0) {
       rest = wait()
       return
     }

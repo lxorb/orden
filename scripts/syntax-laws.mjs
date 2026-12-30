@@ -27,12 +27,18 @@ const LAWS = {
     ignores: [
       ...TESTS,
       `${LIB}/platform/src/timing.ts`,
+      `${LIB}/chats-client/src/view/PollSheet.svelte`,
+      `${LIB}/pass-sync/src/clipboard.ts`,
       `${LIB}/protect/src/unlocked.svelte.ts`,
       `${LIB}/settings/src/RecentlyDeleted.svelte`,
     ],
     message:
-      'Wait for a time of the clock with atMoment() of platform, and ask sinceNow() how long has passed: what is left by the clock grows without end when the clock is set back.',
+      'Wait for a time of the clock with atMoment() of platform, for a length with oncePassed(), and ask sinceNow() how long has passed: what is left by the clock grows without end when the clock is set back.',
     broken: {
+      "BinaryExpression[operator='+'][left.callee.object.name='Date'][left.callee.property.name='now']":
+        'const until = Date.now() + 5000',
+      "BinaryExpression[operator='+'][left.callee.object.property.name='world'][left.callee.property.name='now']":
+        'one.until = core.world.now() + wait',
       [`${LEFT}[right.callee.object.name='Date'][right.callee.property.name='now']`]: 'waited(until - Date.now())',
       [`${TIMER} > ${LEFT}[right.callee.object.name!='performance'][right.operator!='%']`]:
         'setTimeout(draw, next - now)',

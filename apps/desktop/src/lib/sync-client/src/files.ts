@@ -1,6 +1,6 @@
 import { contentsOf, type Read } from '@orden/contracts'
 import { OPS_BATCH, type CreateOp, type Op } from '@orden/sync-core'
-import type { Core, Refusal } from './core'
+import { type Core, type Refusal, waits } from './core'
 import { shownName } from '../../platform/src/api'
 import { project, readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
 import { holdsDocument, shapeOf, unixLines } from './kinds'
@@ -356,7 +356,7 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
 }
 export async function recoverLost(turn: Turn, room: Room): Promise<void> {
   const { core, space, blobs } = turn
-  if (!blobs?.have || core.world.now() - space.lostCheckedAt < LOST_EVERY) return
+  if (!blobs?.have || waits(core, { at: space.lostCheckedAt, wait: LOST_EVERY })) return
   if (!(await space.disk.here())) return
   space.lostCheckedAt = core.world.now()
   const inStep = [...space.entries.values()].filter(
@@ -386,9 +386,7 @@ export async function recoverLost(turn: Turn, room: Room): Promise<void> {
 }
 export function rests(core: Core, id: string): boolean {
   const refused = core.refusedBytes.get(id)
-  if (!refused) return false
-  const was = core.world.now() - refused.at
-  return was >= 0 && was < refused.wait
+  return !!refused && waits(core, refused)
 }
 function resting(core: Core, id: string, hash: string, room: Room): boolean {
   if (room.unanswered.get(id) === hash) return true

@@ -129,9 +129,9 @@ function enable(root: string, controller: string): void {
   appendFileSync(join(root, 'cgroup.subtree_control'), controller)
 }
 export function killSession(shell: number): void {
-  const until = Date.now() + 5000
+  const until = performance.now() + 5000
   let still = 0
-  while (still < 2 && Date.now() < until) {
+  while (still < 2 && performance.now() < until) {
     const moving = sessionStates(shell).filter(([, state]) => !SETTLED.has(state))
     still = moving.length === 0 ? still + 1 : 0
     signal(moving, 'SIGSTOP')
@@ -141,8 +141,8 @@ export function killSession(shell: number): void {
     signal(alive(), 'SIGKILL')
     return
   }
-  const later = Date.now() + 5000
-  for (let left = alive(); left.length > 0 && Date.now() < later; left = alive()) {
+  const later = performance.now() + 5000
+  for (let left = alive(); left.length > 0 && performance.now() < later; left = alive()) {
     signal(left, 'SIGKILL')
   }
 }

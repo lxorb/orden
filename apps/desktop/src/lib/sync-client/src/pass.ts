@@ -33,7 +33,7 @@ import {
   type PushDoc,
 } from '@orden/sync-core'
 import * as Y from 'yjs'
-import { Core } from './core'
+import { Core, waits } from './core'
 import { type Doc, holdsAll } from './docs'
 import { foldedOut, foldIn, owedFolded } from './ingest'
 import { fileOfUpdates, holdsDocument, shapeOf, unixLines } from './kinds'
@@ -716,19 +716,21 @@ function pushable(core: Core, space: SpaceState, entry: EntryRow): boolean {
 export interface Refusal {
   why: DocRefusal
   times: number
-  until: number
+  at: number
+  wait: number
 }
 const AGAIN = 2_000
 const LONGEST = 30 * 60_000
-export const resting = (core: Core, space: SpaceState, id: string) =>
-  (space.refusals.get(id)?.until ?? -Infinity) > core.world.now()
+export function resting(core: Core, space: SpaceState, id: string): boolean {
+  const refused = space.refusals.get(id)
+  return !!refused && waits(core, refused)
+}
 function refusedAgain(core: Core, space: SpaceState, entry: EntryRow, why: DocRefusal): void {
   const before = space.refusals.get(entry.id)
-  const one: Refusal = before?.why === why ? before : { why, times: 0, until: 0 }
-  one.times += 1
-  one.until = core.world.now() + Math.min(AGAIN * 4 ** (one.times - 1), LONGEST)
-  space.refusals.set(entry.id, one)
-  if (why === 'large' && one.times === 1) trouble(core, `${shownName(entry.name)} is too large to sync`)
+  const times = before?.why === why ? before.times + 1 : 1
+  const wait = Math.min(AGAIN * 4 ** (times - 1), LONGEST)
+  space.refusals.set(entry.id, { why, times, at: core.world.now(), wait })
+  if (why === 'large' && times === 1) trouble(core, `${shownName(entry.name)} is too large to sync`)
 }
 async function pushDocs(turn: Turn): Promise<number> {
   const { core, space } = turn

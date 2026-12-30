@@ -1037,6 +1037,14 @@ describe('a push the account refuses', () => {
       later: (ms: number) => (clock += ms),
     }
   }
+  test('is asked again after its wait though the clock was set back a day', async () => {
+    const { one, said, later } = await refusing('large')
+    await one.engine.pass(SPACE)
+    said.why = null
+    later(-86_400_000)
+    await one.engine.pass(SPACE)
+    expect(one.engine.core.hasPending(PLAN)).toBe(false)
+  })
   test('waits longer each time instead of asking every pass, and says so once', async () => {
     const { one, pushes, told, later } = await refusing('large')
     await one.engine.pass(SPACE)
