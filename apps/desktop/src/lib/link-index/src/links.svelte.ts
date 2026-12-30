@@ -748,9 +748,8 @@ class Links {
     await at.scanned()
     return at.targetOf(from, link)
   }
-  async spaceRead(path: Into): Promise<void> {
-    const at = this.of(path)
-    if (at !== this) await at.scanned()
+  spaceRead(path: Into): Promise<void> {
+    return this.of(path).scanned()
   }
   examined = 0
   namesBuilt = 0

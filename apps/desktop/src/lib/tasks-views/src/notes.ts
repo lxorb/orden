@@ -25,5 +25,5 @@ export async function openNote(name: string): Promise<void> {
     await workspace.followLink({ path, target, heading: null, block: null, page: null }, 'plain', root)
     return
   }
-  sayNotice('This note no longer exists.')
+  sayNotice('Could not find this note.')
 }
