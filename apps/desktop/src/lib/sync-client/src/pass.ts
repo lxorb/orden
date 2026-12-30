@@ -4,6 +4,7 @@ import {
   holdUnread,
   going,
   lostBytes,
+  lacksBytes,
   type Making,
   nextOps,
   recoverLost,
@@ -55,12 +56,14 @@ export interface Passed extends Room {
   pushed: number
   reached: boolean
   finished: boolean
+  resting: boolean
 }
 export const unpassed = (): Passed => ({
   pulled: 0,
   pushed: 0,
   reached: false,
   finished: false,
+  resting: false,
   full: false,
   unanswered: new Map(),
 })
@@ -70,7 +73,7 @@ export async function pass(core: Core, space: SpaceState, told: boolean): Promis
   try {
     await unlessOver(passing(new Turn(core, space), passed, told), undefined)
   } finally {
-    if (!passed.finished) space.news = true
+    if (!passed.finished && !passed.resting) space.news = true
   }
   return passed
 }
@@ -88,7 +91,9 @@ async function passing(turn: Turn, passed: Passed, told: boolean): Promise<void>
   await core.commit()
   if (round.unsettled) throw round.unsettled.error
   passed.reached = true
-  passed.finished = round.sent && round.whole && !passed.unanswered.size
+  const through = round.sent && round.whole && !passed.unanswered.size
+  passed.resting = through && awaitsBytes(core, space)
+  passed.finished = through && !passed.resting
 }
 interface Round extends Pulled {
   sent: boolean
@@ -510,11 +515,22 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
   await core.commit()
   if (moved.length) core.events.placed?.({ moved: moved.length })
 }
-export function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
+function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!Core.isDocument(entry) || entry.seq === null || !space.isLive(entry.id)) return false
   if (core.isHeld(entry.id) || core.carried.has(entry.id) || core.hasPending(entry.id)) return false
   if (core.binned.has(entry.id) || !keptHere(core, space, entry)) return false
   return core.wanted(space.id).has(entry.id) || !core.hasDoc(entry.id)
+}
+export function lacks(core: Core, space: SpaceState, entry: EntryRow): boolean {
+  if (entry.seq === null || core.isHeld(entry.id) || !space.isLive(entry.id)) return false
+  if (Core.isDocument(entry)) return pullable(core, space, entry) || (!entry.local_path && core.hasDoc(entry.id))
+  return entry.kind === 'file' && lacksBytes(entry)
+}
+export function awaitsBytes(core: Core, space: SpaceState): boolean {
+  return [...core.refusedBytes.keys()].some((id) => {
+    const entry = space.entries.get(id)
+    return entry !== undefined && lacks(core, space, entry)
+  })
 }
 export async function pullNow(core: Core, space: SpaceState, ids: ReadonlySet<string>): Promise<boolean> {
   const pulling = pullDocs(new Turn(core, space), () => false, ids)

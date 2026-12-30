@@ -206,6 +206,57 @@ describe('a pass is finished only when the account has nothing more for it (lxor
     expect(await here.engine.pass('sim')).toMatchObject({ finished: true })
     expect(here.disk.bytes.has('/fresh/whole/p.png')).toBe(true)
   })
+  test('is not finished while a picture is not given, or given with other bytes, and does not call it a change of one’s own (lxorb/orden-issues#3416)', async () => {
+    let gives: Uint8Array | null = null
+    let downs = 0
+    const right = new Uint8Array([1])
+    const here = await answering(
+      1,
+      (ids) => ids,
+      (disk) => ({
+        ...bytesOf(disk),
+        hash: (bytes) => Promise.resolve(String(bytes[0])),
+        up: () => Promise.resolve(null),
+        down: () => {
+          downs += 1
+          return Promise.resolve(gives)
+        },
+      }),
+    )
+    const told: string[] = []
+    here.engine.on('unsynced', ({ name }) => void told.push(name))
+    const file = { kind: 'file', parent: null, deleted: false, mtime: null, size: null, local_path: '' } as const
+    here.space().add({ ...file, id: 'p', space_id: 'sim', name: 'p.png', seq: 1, file_key: '1', written_hash: null })
+    here.engine.core.firstDone('sim')
+    let now = here.world.now()
+    here.world.now = () => now
+    const passes = async (count: number) => {
+      downs = 0
+      for (let round = 0; round < count; round += 1) {
+        now += 30_000
+        expect(await here.engine.pass('sim')).toMatchObject({ reached: true, finished: false })
+      }
+      return downs
+    }
+    expect(await passes(10)).toBeLessThanOrEqual(3)
+    gives = new Uint8Array([2])
+    expect(await passes(20)).toBeLessThanOrEqual(2)
+    now += 1_000
+    expect(await here.engine.pass('sim')).toMatchObject({ finished: false, resting: true })
+    expect(here.space().news).toBe(false)
+    expect(told).toEqual([])
+    gives = right
+    now += 3_600_000
+    expect(await here.engine.pass('sim')).toMatchObject({ finished: true })
+    expect(here.disk.bytes.get('/fresh/whole/p.png')).toEqual(right)
+    expect(told).toEqual([])
+    await here.disk.writeBytes('/fresh/whole/mine.png', new Uint8Array([3]))
+    await here.engine.created('/fresh/whole/mine.png', false)
+    await passes(2)
+    expect(told).toEqual(['mine.png'])
+    now += 1_000
+    expect(await here.engine.pass('sim')).toMatchObject({ finished: true })
+  })
   test('reads what it hears of meanwhile between two answers that bring nothing', async () => {
     let empty = 0
     const here = await answering(100, (ids) => {
