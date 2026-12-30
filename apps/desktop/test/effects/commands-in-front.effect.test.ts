@@ -28,6 +28,7 @@ const { viewport } = await import('../../src/lib/ui-kit/src/api')
 const { PaneTree } = await import('../../src/lib/pane-tree/src/api')
 await import('../../src/lib/features')
 await import('../../src/lib/workspace-ports')
+await (await (await import('../../src/lib/scratchpad/src/api')).pad()).loose()
 localStorage.setItem(KINDS_KEY, JSON.stringify([EXPERIMENTAL_WORD, PASS_WORD, TIME_WORD]))
 hiddenKinds.restore()
 workspace.restored = true

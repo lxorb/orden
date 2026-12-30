@@ -1988,7 +1988,7 @@ mod tests {
     fn the_folder_of_a_scratchpad_is_followed_like_a_space_and_nothing_beside_it_is() {
         let root = path(&["Documents", "Orden"]);
         let said = |one: &[&str]| {
-            let inside = path(&["Documents", "Orden", ".orden"]).join(one.iter().collect::<PathBuf>());
+            let inside = path(&[&["Documents", "Orden", ".orden"], one].concat());
             space_or_pad(&root, &inside.to_string_lossy()).is_ok()
         };
         assert!(said(&[".pads", "ida"]));

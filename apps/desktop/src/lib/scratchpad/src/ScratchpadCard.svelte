@@ -12,7 +12,7 @@
   import { modes } from '../../modes/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { scratchpad } from './pad'
-  import { closeScratchpad, padRoot, padTab, shown, WIDTH } from './is.svelte'
+  import { closeScratchpad, handedOver, padRoot, padTab, shown, WIDTH } from './is.svelte'
   import { drags, type Grip, viewport } from '../../ui-kit/src/api'
   import { adrift, pressedThrough } from '../../ui-controls/src/api'
 
@@ -40,6 +40,7 @@
     release = null
   }
   async function opened(going: AbortSignal) {
+    if (view) await handedOver()
     const at = await scratchpad.where()
     const held = await workspace.glance(at)
     if (going.aborted) {
