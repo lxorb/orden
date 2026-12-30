@@ -32,10 +32,11 @@ describe('a card on the plane', () => {
     expect(html).toContain('href="Plan.md"')
   })
   test('has no link to a place within itself, for a card does not scroll', () => {
-    const text = '# Up\n\n[up](#up) <a href=#up>up</a> [[#Up]] [^1] [out](Plan.md#up)\n\n[^1]: The note.\n'
+    const text =
+      '# Up\n\n[up](#up) <a href="">no</a> <a href=" #up">up</a> [[#Up]] [^1] [out](Plan.md#up)\n\n[^1]: The note.\n'
     const html = cardHtml(text, '/space/Board.canvas', true)
     expect([...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((one) => one[1])).toEqual(['Plan.md#up'])
-    expect(html.match(/<a\b/g)).toHaveLength(6)
+    expect(html.match(/<a\b/g)).toHaveLength(7)
   })
   test('draws the HTML in it, for a plane the reader drew', () => {
     expect(cardHtml(HOSTILE, HERE, true)).toContain('<img src="x"> and <u>more</u>')
