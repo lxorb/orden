@@ -1,7 +1,7 @@
 import { readCanvas } from '@orden/markdown/canvas'
 import { MINE } from '@orden/rooms'
 import { knowsLook, putLook } from '@orden/rooms/plane'
-import { ancestorOf } from '@orden/sync-core'
+import { ancestorOf, rowsOnce } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { fileOf, fileOfUpdates, Said, type Shape, turn, unixLines } from './kinds'
 import { type Asked, type Conflict, type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
@@ -189,6 +189,11 @@ export class Doc {
       mine: this.text(),
       theirs: fileOfUpdates(this.shape, this.confirmedNow(), against.update),
     }
+  }
+  takesBoth(against: Conflict) {
+    const { whole, mine, theirs } = this.asked(against)
+    if (against.t === 'moved') this.took(against.update, against.seq)
+    this.becomes(whole, rowsOnce(theirs, mine))
   }
   whole(): Uint8Array {
     return merged([this.confirmedNow(), ...this.pending, ...this.unsaved])
