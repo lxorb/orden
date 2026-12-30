@@ -18,7 +18,7 @@ test('the panel opens the whole Todos tab from an Open chip before Show done', a
   const view = mount(TodosPanel, { target })
   close = () => void unmount(view)
   flushSync()
-  const chips = [...target.querySelectorAll<HTMLButtonElement>('.bar button.orden-chip')].map((one) =>
+  const chips = [...target.querySelectorAll<HTMLButtonElement>('.orden-chips button.orden-chip')].map((one) =>
     one.textContent.trim(),
   )
   expect(chips.slice(0, 2)).toEqual(['Open', 'Show done'])
