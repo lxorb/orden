@@ -41,7 +41,7 @@ export { CONTENT_LEAST, GRACE, LIST_LEAST, Room, sideShown } from './side-list.s
 export type { Spelling, Walk } from './list-keys'
 export * from './menu-item'
 export * from './menu.svelte'
-export { pointerOn, pointerToPage } from './pointer'
+export { POINTING, pointerOn, pointerToPage, pointing } from './pointer'
 export { attachmentsMissing, Left, message, reasonOf } from './message'
 export const overlays: Omit<typeof stack, 'show'> = stack
 export { type Box, keptIn, popupRoom, type Size } from './popup-room'
