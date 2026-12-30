@@ -47,6 +47,7 @@
     FirstScreen,
     loadSizeBadge,
     loadStorageWarning,
+    loadSyncProgress,
     FirstSync,
     StatusBar,
     PadColumn,
@@ -807,6 +808,11 @@
       {#if usage.warning}
         {#await quietly(loadStorageWarning()) then { default: StorageWarning }}
           <StorageWarning />
+        {/await}
+      {/if}
+      {#if sync.status !== 'off'}
+        {#await quietly(loadSyncProgress()) then { default: SyncProgress }}
+          <SyncProgress />
         {/await}
       {/if}
       {@render asked([undoToastNotice, recordingPill])}

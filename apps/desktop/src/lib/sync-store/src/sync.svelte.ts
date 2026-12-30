@@ -15,6 +15,7 @@ import {
   pressLoaded,
 } from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
+import type { Missing } from '../../sync-client/src/api'
 
 type Runner = (typeof import('../../sync-client/src/api'))['runner']
 let loaded: Runner | null = null
@@ -211,6 +212,9 @@ class Sync {
   }
   nudge(where: SyncWhere) {
     this.engine?.nudge(where)
+  }
+  async missing(): Promise<Missing | null> {
+    return (await this.engine?.missing()) ?? null
   }
   async pass(): Promise<boolean> {
     return (await this.engine?.passNow()) ?? false

@@ -5,6 +5,8 @@
   import { drags, type Grip } from './drags'
   import { told } from './said.svelte'
   import { caught } from './settling'
+  import Meter from './Meter.svelte'
+  import Sweep from './Sweep.svelte'
   import { swipedAway, type ToastAction, toastForm } from './toast-form'
   import { viewport } from './viewport.svelte'
 
@@ -15,11 +17,17 @@
     stacked?: boolean
     at?: 'start' | 'center'
     tone?: 'danger'
+    share?: number | null
     ongone?: () => void
   }
-  const { words, said, actions = [], stacked = false, at = 'start', tone, ongone, ...rest }: Props = $props()
+  const { words, said, actions = [], stacked = false, at = 'start', tone, share, ongone, ...rest }: Props = $props()
   const form = $derived(
-    toastForm(viewport.device, platform(), typeof navigator === 'undefined' ? '' : navigator.userAgent),
+    toastForm(
+      viewport.device,
+      platform(),
+      typeof navigator === 'undefined' ? '' : navigator.userAgent,
+      share !== undefined,
+    ),
   )
   let pulled = $state({ x: 0, y: 0 })
   const settle = () => (pulled = { x: 0, y: 0 })
@@ -67,6 +75,7 @@
   class:phone={form !== 'desktop'}
   class:stacked
   class:center={at === 'center'}
+  class:lasting={share !== undefined}
   class:danger={tone === 'danger'}
   class:pulling={pulled.x !== 0 || pulled.y !== 0}
   style:translate={pulled.x || pulled.y ? `${pulled.x}px ${pulled.y}px` : null}
@@ -83,6 +92,11 @@
           >{action.label}</button
         >
       {/each}
+    </div>
+  {/if}
+  {#if share !== undefined}
+    <div class="bar">
+      {#if share === null}<Sweep />{:else}<Meter label={said?.() ?? words} {share} />{/if}
     </div>
   {/if}
 </div>
@@ -112,6 +126,22 @@
     justify-self: center;
     max-width: 24rem;
     border-color: var(--line);
+  }
+  .toast.lasting {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    width: 18rem;
+    max-width: 100%;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar {
+    flex: 0 0 100%;
+    height: 3px;
+  }
+  .bar > :global(.orden-meter) {
+    height: 100%;
+    background: var(--line-strong);
   }
   .toast.danger {
     border-color: var(--danger);
@@ -161,6 +191,14 @@
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
+  }
+  .toast.phone.lasting {
+    row-gap: 0;
+    width: auto;
+    padding: var(--space-1) var(--space-4) var(--space-3);
+  }
+  .toast.phone.lasting button {
+    margin-inline-end: calc(-1 * var(--space-3));
   }
   .toast.phone:not(.pulling) {
     transition: translate var(--dur-base) var(--ease-out);

@@ -6,6 +6,7 @@ import { seededStore, spaceRows } from '../test/sim-device'
 import { testWorld, through } from '../test/test-world'
 import { locksOf } from '../test/window-pair'
 import { Engine } from './engine'
+import { Indexing } from './indexing'
 import type { Windows } from '../../platform/src/windows'
 import type { World } from './api'
 
@@ -133,6 +134,24 @@ test('of several moves held as one act sync makes one pass, when the act is over
   expect(runner.passing).toBe(true)
   await vi.waitFor(() => expect(runner.passing).toBe(false))
   expect(passes).toHaveBeenCalledOnce()
+})
+test('the index of the notes kept away goes on when a pass reached the account and left something out, and rests when it did not (lxorb/orden-issues#3409)', async () => {
+  await browsing()
+  await vi.waitFor(() => expect(runner.passing).toBe(false))
+  const passes = vi.spyOn(Engine.prototype, 'pass')
+  const index = vi.spyOn(Indexing.prototype, 'refresh').mockResolvedValue([])
+  const heardOf = async (reached: boolean) => {
+    passes.mockResolvedValue({
+      ...{ pulled: 0, pushed: 0, full: false, unanswered: new Map(), stranger: false },
+      ...{ reached, finished: false },
+    })
+    index.mockClear()
+    runner.kick('everywhere')
+    await runner.passNow()
+    return index.mock.calls.length > 0
+  }
+  expect(await heardOf(false)).toBe(false)
+  expect(await heardOf(true)).toBe(true)
 })
 describe('a browser moving a folder of notes it keeps no words of', () => {
   test('lists them at their new place only once the move is done, and says each moved', async () => {

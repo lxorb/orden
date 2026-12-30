@@ -7,3 +7,4 @@ export const loadPullMark = retried(() => import('./PullMark.svelte'))
 export const loadSizeBadge = retried(() => import('./SizeBadge.svelte'))
 export { default as StatusBar } from './StatusBar.svelte'
 export const loadStorageWarning = retried(() => import('./StorageWarning.svelte'))
+export const loadSyncProgress = retried(() => import('./SyncProgress.svelte'))

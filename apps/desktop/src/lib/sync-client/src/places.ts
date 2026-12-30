@@ -183,6 +183,7 @@ export class SpaceState {
   readonly saved = new Map<string, Saved>()
   readonly unstacked = new Set<string>()
   news = true
+  heardOut = false
   reorders = 0
   moves = 0
   lostCheckedAt = -Infinity
