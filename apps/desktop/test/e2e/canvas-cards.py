@@ -363,10 +363,17 @@ def long_text(page) -> None:
         page.mouse.click(*ck.middle(page, -300, -120))
         writing = page.locator(".node .cm-content:visible")
         writing.wait_for()
-        page.keyboard.insert_text("\n".join(f"{'#' * (at % 4)} row {at}" for at in range(80)))
+        page.keyboard.insert_text("\n".join(f"{'#' * (at % 4)} row {at} birds stand in the shallow water of the evening and wait for fish" for at in range(80)))
         for name in ("Control+Home", "Control+End", "PageUp", "Control+Home", "Control+z", "Control+Shift+z"):
             page.keyboard.press(name)
             DRIVE.waited(page, seen, f"{kind}: the caret in sight after {name}")
+        page.keyboard.press("Control+End")
+        key(page, "Size")
+        for size in ("XL", "M"):
+            key(page, size)
+            ck.still(DRIVE, page)
+            DRIVE.waited(page, seen, f"{kind}: the caret in sight at the size {size}")
+        key(page, "Size")
         page.keyboard.press("Control+Home")
         view = ck.still(DRIVE, page)
         words, pane = writing.bounding_box(), ck.surface(page).bounding_box()
