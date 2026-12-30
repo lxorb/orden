@@ -413,6 +413,9 @@
     padding: var(--space-1);
     overflow-y: auto;
   }
+  ul button {
+    content-visibility: auto;
+  }
   button.dim {
     opacity: 0.45;
   }
