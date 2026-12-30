@@ -107,6 +107,9 @@ body {
   --between: max(var(--space-2), var(--touch-target) - var(--size));
   padding-block: calc(var(--between) / 2);
 }
+[data-touch] .orden-layer > .orden-dots {
+  inline-size: var(--half);
+}
 .orden-dots > * {
   position: relative;
   width: var(--size);

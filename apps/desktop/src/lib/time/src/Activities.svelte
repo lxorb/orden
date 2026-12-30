@@ -317,7 +317,4 @@
     width: max-content;
     padding: var(--space-3);
   }
-  :global([data-touch]) .swatch-layer > :global(.orden-dots) {
-    inline-size: var(--half);
-  }
 </style>
