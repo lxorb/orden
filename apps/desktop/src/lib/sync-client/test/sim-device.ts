@@ -506,7 +506,7 @@ export class EngineDevice implements DeviceAdapter {
   }
   poked(): void {
     const space = this.engine?.core.spaces.get(SPACE)
-    if (space) space.news = true
+    space?.newsCame()
   }
   private async arrives({ core }: Engine): Promise<boolean> {
     const space = core.spaces.get(SPACE)

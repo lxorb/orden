@@ -1,5 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
+import { account } from '../../accounts/src/api'
+import type { Missing } from '../../sync-client/src/api'
 import { type Status, sync } from './api'
 import { type Bringing, next, progress } from './late'
 
@@ -57,6 +59,7 @@ describe('how far a sync has come', () => {
   })
   test('is shown from a hundred missing on, not for fewer, and not beside an error', async () => {
     vi.useFakeTimers()
+    account.token = 'session'
     const status = vi.spyOn(sync, 'status', 'get').mockReturnValue('syncing')
     const missing = vi.spyOn(sync, 'missing')
     const shown = async (left: number, stuck: number) => {
@@ -79,6 +82,38 @@ describe('how far a sync has come', () => {
       vi.restoreAllMocks()
     }
   })
+  test.each(['away', 'shown', 'late'])(
+    'counts anew for the next sign-in, whether the notice of the one before was %s (lxorb/orden-issues#3429)',
+    async (how) => {
+      vi.useFakeTimers()
+      account.token = 'ana'
+      vi.spyOn(sync, 'status', 'get').mockReturnValue('syncing')
+      const missing = vi.spyOn(sync, 'missing').mockResolvedValue({ left: 700, stuck: 0, whole: true })
+      const stop = progress.follow()
+      try {
+        await elapse(600)
+        missing.mockResolvedValue({ left: 500, stuck: 0, whole: true })
+        await elapse(500)
+        expect(progress.shown).toEqual({ done: 200, most: 700, offline: false })
+        if (how === 'away') progress.putAway()
+        let answer: (value: Missing) => void = () => undefined
+        if (how === 'late') missing.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+        await elapse(500)
+        account.token = 'ben'
+        expect(progress.shown).toBeNull()
+        answer({ left: 500, stuck: 0, whole: true })
+        await elapse(10)
+        expect(progress.shown).toBeNull()
+        missing.mockResolvedValue({ left: 421, stuck: 0, whole: true })
+        await elapse(500)
+        expect(progress.shown).toEqual({ done: 0, most: 421, offline: false })
+      } finally {
+        stop()
+        vi.useRealTimers()
+        vi.restoreAllMocks()
+      }
+    },
+  )
   test('stays put away for the whole of the sync, and not for the next one', () => {
     const away = { most: 300, left: 200, stuck: 0, known: true, cut: false, away: true }
     expect(next(away, 'offline', { left: 900, stuck: 0, whole: false })?.away).toBe(true)

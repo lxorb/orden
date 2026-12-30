@@ -17,7 +17,7 @@ test('a device lacks what the account says it holds, then what the feed lists, a
   expect(here.disk.files.size).toBe(SEEDED.length)
   expect(now()).toEqual({ left: 0, stuck: 0, whole: true })
   asked.clear()
-  here.space().news = true
+  here.space().newsCame()
   expect(now()).toEqual({ left: 0, stuck: 0, whole: false })
   await here.engine.pass('sim')
   expect(asked.get('feed')).toEqual({ left: 0, stuck: 0, whole: false })
@@ -36,7 +36,7 @@ test('a note the account is mute about is stuck, alone in its pass too, and is o
   })
   const now = () => here.engine.lacking([here.space()], () => undefined)
   await here.engine.pass('sim')
-  expect(now()).toEqual({ left: SEEDED.length, stuck: 0, whole: false })
+  expect(now()).toEqual({ left: SEEDED.length, stuck: 0, whole: true })
   silent = (id) => id === SEEDED[0]?.id
   await here.engine.pass('sim')
   expect(now()).toEqual({ left: 0, stuck: 1, whole: true })
@@ -47,6 +47,32 @@ test('a note the account is mute about is stuck, alone in its pass too, and is o
   await here.engine.pass('sim')
   expect(now()).toEqual({ left: 0, stuck: 0, whole: true })
   expect(here.engine.core.stuck.size).toBe(0)
+})
+test('nothing is on its way once every note is here, also while the account leaves an own change unanswered (lxorb/orden-issues#3429)', async () => {
+  const here = await freshDevice(new ReferenceAccount(new Clock(), SEEDED), 'unsaid', {}, (route) =>
+    route === 'ops' ? { results: [], cursor: 0 } : undefined,
+  )
+  await here.engine.pass('sim')
+  const [note] = here.space().entries.values()
+  await here.engine.removed(here.space().full(note!.local_path))
+  expect(await here.engine.pass('sim')).toMatchObject({ reached: true, finished: false })
+  expect(here.engine.lacking([here.space()], () => undefined)).toEqual({ left: 0, stuck: 0, whole: true })
+})
+test('a list is not whole when the account has news while it is read (lxorb/orden-issues#3429)', async () => {
+  const account = new ReferenceAccount(new Clock(), SEEDED)
+  let news = true
+  const here: FreshDevice = await freshDevice(account, 'late', {}, async (route, body) => {
+    if (route !== 'feed') return undefined
+    const answer = await through(account, 'late').ask('feed', body as { since: number }, 'sim')
+    if (news) here.space().newsCame()
+    return answer
+  })
+  const now = () => here.engine.lacking([here.space()], () => undefined)
+  await here.engine.pass('sim')
+  expect(now()).toEqual({ left: 0, stuck: 0, whole: false })
+  news = false
+  await here.engine.pass('sim')
+  expect(now()).toEqual({ left: 0, stuck: 0, whole: true })
 })
 test('what cannot come is told apart from what is on its way: bytes that are gone, a disk that takes nothing (lxorb/orden-issues#3409)', async () => {
   const account = new ReferenceAccount(new Clock(), SEEDED)

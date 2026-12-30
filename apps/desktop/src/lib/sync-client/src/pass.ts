@@ -472,7 +472,7 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
     if (!read.more) {
       sure(space)
       core.heardFiles(space.id)
-      space.heardOut = true
+      space.heardOut = !space.news
     }
     await turn.commit()
     if (!read.more) return
