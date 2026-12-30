@@ -164,7 +164,7 @@
     <ItemMark {content} big />
     <div class="named">
       <h2 class="title orden-title">
-        <span class="orden-one-line" dir="auto">{content.title || 'Untitled'}</span>
+        <span dir="auto">{content.title || 'Untitled'}</span>
         {#if item.pinned}<span class="pinned" title="Pinned"><Glyph icon={Pin} /></span>{/if}
       </h2>
       {#if vault}
@@ -318,8 +318,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    overflow: hidden;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .pinned {
     color: var(--muted);

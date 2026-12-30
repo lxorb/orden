@@ -1,8 +1,10 @@
 export const WIDTH = {
   standard: 238,
+  front: 110,
   active: 38,
   inactive: 14,
   icon: 46,
+  slim: 34,
 } as const
 const INSET = 3 + 8
 export const PLUS_GAP = 4
@@ -51,7 +53,7 @@ export interface Bounds {
 const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high)
 const sum = (values: readonly number[]): number => values.reduce((all, one) => all + one, 0)
 function limits(tab: Sized): { least: number; crossover: number; preferred: number } {
-  if (tab.icon) return { least: WIDTH.icon, crossover: WIDTH.icon, preferred: WIDTH.icon }
+  if (tab.icon) return { least: WIDTH.slim, crossover: WIDTH.icon, preferred: WIDTH.icon }
   return {
     least: tab.active ? WIDTH.active : WIDTH.inactive,
     crossover: WIDTH.active,
@@ -62,6 +64,14 @@ function preferredOf(tab: Sized): number {
   return tab.fit === undefined ? WIDTH.standard : clamp(tab.fit, WIDTH.active, WIDTH.standard)
 }
 export function widthsFor(tabs: readonly Sized[], room: number | null): number[] {
+  const widths = shared(tabs, room)
+  const at = tabs.findIndex((one) => one.active && !one.icon)
+  const front = tabs[at]
+  if (!front || room === null) return widths
+  const least = Math.min(WIDTH.front, preferredOf(front), Math.max(room, WIDTH.active))
+  return (widths[at] ?? 0) >= least ? widths : shared(tabs.toSpliced(at, 1), room - least).toSpliced(at, 0, least)
+}
+function shared(tabs: readonly Sized[], room: number | null): number[] {
   const sizes = tabs.map(limits)
   if (room === null) return sizes.map((one) => one.preferred)
   const roomy = room >= sum(sizes.map((one) => one.crossover))

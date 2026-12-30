@@ -43,20 +43,21 @@ describe('how wide the tabs are', () => {
     expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1)
     expect(widths[0]).toBeGreaterThanOrEqual(widths[3] ?? 0)
   })
-  test('a tab drawn as its mark keeps its width whatever the room', () => {
-    for (const room of [100, 400, 5000]) {
+  test('a tab drawn as its mark keeps its width while the rest can give way', () => {
+    for (const room of [400, 5000]) {
       expect(widthsFor(strip('pPaA'), room).slice(0, 2)).toEqual([WIDTH.icon, WIDTH.icon])
     }
   })
-  test('the active tab stops at its least width, and only the others go on shrinking', () => {
-    const tabs = strip('aaaaAaaaaa')
-    const crossover = 10 * WIDTH.active
-    const widths = widthsFor(tabs, crossover - 90)
-    expect(widths[4]).toBe(WIDTH.active)
-    for (const [at, width] of widths.entries()) {
-      if (at !== 4) expect(width).toBeLessThan(WIDTH.active)
-    }
-    expect(total(widths)).toBe(crossover - 90)
+  test('the active tab keeps its name, and only the others go on shrinking', () => {
+    const widths = widthsFor(strip('aaaaAaaaaa'), 380)
+    expect(widths[4]).toBe(WIDTH.front)
+    expect(Math.max(...widths.toSpliced(4, 1))).toBeLessThan(WIDTH.active)
+    expect(total(widths)).toBe(380)
+  })
+  test('two dozen tabs drawn as their marks stand beside the active one without scrolling', () => {
+    const widths = widthsFor(strip(`${'p'.repeat(25)}A`), 1100)
+    expect(widths.at(-1)).toBe(WIDTH.front)
+    expect(total(widths)).toBeLessThanOrEqual(1100)
   })
   test('and nothing gets narrower than the least widths, however little room', () => {
     const widths = widthsFor(strip('aAa'), 10)
@@ -66,7 +67,7 @@ describe('how wide the tabs are', () => {
     const tabs = strip(`A${'a'.repeat(19)}`)
     const widths = widthsFor(tabs, 700)
     expect(total(widths)).toBe(700)
-    expect(widths[0]).toBe(WIDTH.active)
+    expect(widths[0]).toBe(WIDTH.front)
     expect(Math.min(...widths)).toBeGreaterThan(WIDTH.inactive)
   })
 })

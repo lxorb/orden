@@ -103,7 +103,7 @@ CHECK = r"""
       if (n < 3 && css(a).maskImage !== 'none') faded = true
       if (past.has(a)) known = true
     }
-    if (texts.length && !faded && s.overflowX !== 'visible' && s.textOverflow !== 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && !el.matches('input, textarea, select'))
+    if (texts.length && !faded && s.overflowX !== 'visible' && (s.textOverflow !== 'ellipsis' || /flex|grid/.test(s.display)) && el.scrollWidth > el.clientWidth + 1 && !el.matches('input, textarea, select'))
       say(`the words of ${named(el)} are cut off, ${el.scrollWidth}px in ${el.clientWidth}px`)
     if (known || box.r - box.l < 1 || box.b - box.t < 1) continue
     if ((box.r > vw + 1 && box.l < vw - 1) || (box.l < -1 && box.r > 1)) {

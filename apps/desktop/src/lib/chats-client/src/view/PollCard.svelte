@@ -92,6 +92,7 @@
     padding: var(--space-4);
     border-radius: var(--radius-md);
     background: var(--surface-2);
+    container-type: inline-size;
   }
   :global([data-touch]) .poll {
     --reach: var(--space-4);
@@ -174,6 +175,15 @@
     font-weight: var(--weight-strong);
     font-variant-numeric: tabular-nums;
     text-align: end;
+  }
+  @container (max-width: 240px) {
+    .said {
+      grid-column: 1 / -1;
+    }
+    .share {
+      grid-column: 1;
+      text-align: start;
+    }
   }
   .check {
     margin: 0;
