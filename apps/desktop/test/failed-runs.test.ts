@@ -104,7 +104,7 @@ test('only a run nobody started by hand is told, and once (lxorb/orden-issues#34
   const by = (login: string) => ({ event: 'workflow_dispatch', triggering_actor: { login } })
   expect(told(by('github-actions[bot]'))).toBe(1)
   expect(told(by('somebody'))).toBe(0)
-  expect(told({ event: 'pull_request' })).toBe(0)
+  expect(told({ event: 'pull_request_target' })).toBe(0)
   expect(told({ head_branch: 'v1.0.0' })).toBe(1)
   expect(told({ head_branch: 'pl-1-one' })).toBe(0)
   expect(told({ updated_at: '2026-12-30T02:00:00Z' })).toBe(0)
