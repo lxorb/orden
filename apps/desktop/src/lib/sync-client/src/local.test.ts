@@ -74,6 +74,24 @@ describe('a space used signed out', () => {
     expect(spaceOf(here).rootId).toBe('disk')
     expect(here.disk.files.get(`${ROOT}/Now.md`)).toBe('other words')
   })
+  test('is not finished while an act of the person still waits, and is at the next pass (lxorb/orden-issues#3412)', async () => {
+    const here = await signedOut({ 'Plan.md': 'ship it' })
+    const { disk } = spaceOf(here)
+    let made = 0
+    let making = false
+    const looks = vi.spyOn(disk, 'here').mockImplementation(async () => {
+      if (making) return true
+      making = true
+      const path = `${ROOT}/New ${String((made += 1))}.md`
+      await here.disk.typed(path, 'made meanwhile')
+      await here.engine.created(path, false, 'made meanwhile')
+      making = false
+      return true
+    })
+    expect(await here.engine.pass(here.space)).toMatchObject({ finished: false })
+    looks.mockRestore()
+    expect(await here.engine.pass(here.space)).toMatchObject({ finished: true })
+  })
   test('is named as no account names one', () => {
     expect(isLocal(localSpaceId(Math.random))).toBe(true)
     expect(isLocal('5f0c1d7e-2b8a-4c1e-9d3f-0a1b2c3d4e5f')).toBe(false)
