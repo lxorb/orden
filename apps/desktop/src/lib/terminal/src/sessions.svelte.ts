@@ -58,6 +58,8 @@ import { Whereabouts } from './whereabouts'
 const onlineOpening = onceLoaded(() => import('./online/open'))
 const SCROLLBACK = 5000
 const RESTING = 300
+const AT_REST = 100
+const UNANSWERED = 300
 const KERNEL_SAYS = ['linux', 'macos']
 const AFTER_ENTER = 500
 const NOTICE_EVERY = 4000
@@ -118,13 +120,18 @@ class Session implements Fronted, Taker {
   private behind: (() => void)[] | null = null
   private readonly waitingIdle = whenQuiet(() => void this.idle(), RESTING)
   private readonly unwatch: () => void
+  private box = ''
   private boxed = ''
   private hidden = false
+  private readonly resting = whenQuiet(() => this.ask(), AT_REST)
+  private readonly asked = whenQuiet(() => this.reshape(), UNANSWERED)
   private readonly watching = new ResizeObserver((seen) => {
-    const box = seen.at(-1)?.contentRect
-    if (!box?.width || !box.height) return
-    const size = `${Math.round(box.width)}x${Math.round(box.height)}`
-    if (size !== this.boxed && this.fit()) this.boxed = size
+    const { width = 0, height = 0 } = seen.at(-1)?.contentRect ?? {}
+    const before = this.box
+    this.box = width && height ? `${Math.round(width)}x${Math.round(height)}` : ''
+    if (!this.box || this.box === this.boxed) return
+    if (before) this.resting()
+    else this.reshape()
   })
   writer = $state(true)
   get pty(): string | null {
@@ -524,13 +531,29 @@ class Session implements Fronted, Taker {
     const at = document.activeElement
     if (this.hidden && at instanceof HTMLElement && this.host.contains(at)) at.blur()
   }
-  fit(): boolean {
-    if (!this.drawn || this.replaying || !this.host.isConnected) return false
+  private room(): { cols: number; rows: number } | null {
+    if (!this.drawn || this.replaying || !this.host.isConnected) return null
     const size = this.fitting.proposeDimensions()
-    if (!size || Number.isNaN(size.cols) || Number.isNaN(size.rows)) return false
+    return !size || Number.isNaN(size.cols) || Number.isNaN(size.rows) ? null : size
+  }
+  fit(): boolean {
+    if (!this.room()) return false
     this.fitting.fit()
     this.measuredNow()
     return true
+  }
+  private reshape() {
+    if (this.term.modes.synchronizedOutputMode) this.asked()
+    else if (this.fit()) this.boxed = this.box
+  }
+  private ask() {
+    const size = this.runningPty === undefined ? null : this.room()
+    if (!size) {
+      this.reshape()
+      return
+    }
+    this.source?.resize(size.cols, size.rows)
+    this.asked()
   }
   repaint(look: Look) {
     const { options } = this.term
@@ -688,6 +711,7 @@ class Session implements Fronted, Taker {
     if ('out' in what) {
       const bytes = what.out
       if (this.online && !this.live) this.landed()
+      this.term.write('', () => this.asked.flush())
       this.through(bytes, () => {
         this.source?.seen(bytes.length)
         if (!this.closed) this.record.heard()
