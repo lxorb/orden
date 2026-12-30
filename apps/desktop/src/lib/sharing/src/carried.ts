@@ -8,7 +8,7 @@ export function carryTo(from: string, to: string, theirs: readonly string[] = []
   carried.change((held) => {
     const rest = leaves ? held.filter((one) => !holds(from, one)) : held
     const known = held.some((one) => holds(one, from)) ? [from] : held
-    const landed = [...known, ...theirs].flatMap((one) => movedTo(one, from, to) ?? [])
+    const landed = [...known, ...theirs].flatMap((one) => movedTo(one, from, to) ?? (holds(to, one) ? one : []))
     const fresh = landed.filter((one) => !rest.some((other) => holds(other, one)))
     return fresh.length || rest.length < held.length ? [...rest, ...new Set(fresh)] : held
   })

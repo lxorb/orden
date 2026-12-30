@@ -41,7 +41,7 @@ async function writtenBy(path: string, content: string | null, write: () => Prom
 const hearNew = new Set<(path: string) => void>()
 export const hearNewFiles = (heard: (path: string) => void) => hearNew.add(heard)
 const newHere = (path: string) => hearNew.forEach((heard) => heard(path))
-type Made = (path: string) => Cause
+type Made = (path: string) => Cause | undefined
 export async function writeIfAbsent(path: string, content: string, by?: Made): Promise<boolean> {
   const made = await oneWriteAt(path, (turn) => turn.write(() => writeNoteNew(path, content, 'refuse')))
   if (made === null) return false

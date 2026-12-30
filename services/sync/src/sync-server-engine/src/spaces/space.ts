@@ -183,10 +183,16 @@ export async function sharedAmong(env: Env, spaceIds: readonly string[]): Promis
 const somebodyIn = (item: string) =>
   `(exists (select 1 from space_members m where m.space_id = ?1 and m.item = ${item})
     or exists (select 1 from guest_members g where g.space_id = ?1 and g.item = ${item} and g.joined_at is not null))`
-export const marked = (env: Env, spaceId: string, item: string, when = somebodyIn('?2')): D1PreparedStatement =>
+export const marked = (env: Env, spaceId: string, item: string): D1PreparedStatement =>
   env.DB.prepare(
-    `insert or ignore into once_shared (space_id, item, at) select ?1, ?2, ?3 where ${when}`,
+    `insert or ignore into once_shared (space_id, item, at) select ?1, ?2, ?3 where ${somebodyIn('?2')}`,
   ).bind(spaceId, item, now())
+export const markedTheirs = (env: Env, spaceId: string, ids: readonly string[]): D1PreparedStatement =>
+  env.DB.prepare('insert or ignore into once_shared (space_id, item, at) select ?1, value, ?3 from json_each(?2)').bind(
+    spaceId,
+    JSON.stringify(ids),
+    now(),
+  )
 const SHARED_OR_ONCE = `select item from space_members where space_id = ?1 and item <> ''
   union select item from guest_members where space_id = ?1 and item <> '' and joined_at is not null
   union select item from space_links where space_id = ?1 and item <> '' and mode = 'open'

@@ -129,15 +129,9 @@ function worded(
   doc.becomes(text, words)
   wroteNow(core, space, entry, text, digest)
 }
-function creating(
-  core: Core,
-  space: SpaceState,
-  { id, parent, name, kind, local_path }: EntryRow,
-  mergeable?: string,
-): Omit<CreateOp, 'op' | 'seen'> {
+function creating({ id, parent, name, kind }: EntryRow, mergeable?: string): Omit<CreateOp, 'op' | 'seen'> {
   const text = mergeable ?? (parent === null && carriedOwn(name) ? '' : undefined)
-  const theirs = core.world.theirs?.(space.full(local_path)) ? ({ theirs: true } as const) : {}
-  const made = { t: 'create', id, kind: kind as CreateOp['kind'], parent, name, ...theirs } as const
+  const made = { t: 'create', id, kind: kind as CreateOp['kind'], parent, name } as const
   return text === undefined ? made : { ...made, mergeable: { text } }
 }
 export function makes(core: Core, space: SpaceState, { what, kind, text, digest, bytes }: Ready, words = text): string {
@@ -150,7 +144,7 @@ export function makes(core: Core, space: SpaceState, { what, kind, text, digest,
   if (what.folder) queueFolder(core, space, { id, parent, name }, again)
   else {
     const hash = bytes?.written_hash
-    const op = { ...creating(core, space, entry, what.mergeable), ...(hash ? { hash } : {}) }
+    const op = { ...creating(entry, what.mergeable), ...(hash ? { hash } : {}) }
     queue(core, space, op, again ? undefined : `${id}.c`)
   }
   if (space.row.role === 'read') staysHere(core, entry)
@@ -416,7 +410,7 @@ function takenUp(
   const deleting = space.ops().some(({ op }) => op.t === 'delete')
   if (never) {
     space.put(entry, { parent: folderFor(core, space, folderOf(at)), name: nameOf(at) })
-    queue(core, space, creating(core, space, entry))
+    queue(core, space, creating(entry))
   } else if (!folded || deleting || space.shown().entries.get(id)?.deleted !== false)
     queue(core, space, { t: 'restore', id })
   if (shape && ready) worded(core, space, entry, shape, ready.text, ready.digest)

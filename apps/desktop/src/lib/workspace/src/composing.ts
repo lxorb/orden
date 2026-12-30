@@ -124,11 +124,10 @@ async function carvingFrom(ws: Composes, path: string, before: string, cut: Cut,
     links: null,
   }
   noted(half)
-  const newNote = (_told: Recorded) => asked(() => writeNewNote(half.to, carved.taken))
+  const newNote = (_told: Recorded) => asked(() => writeNewNote(half.to, carved.taken, (at) => keptLike(ws, path, at)))
   const created = await newNote(await recorded())
   if (created === null) return
   noted({ ...half, to: created })
-  keptLike(ws, path, created)
   const relinks: Rewrote[] = []
   const wrote = await changeText(ws, path, turned(before, carved.kept)).catch(unwritten)
   if (wrote.kind !== 'written' && wrote.kind !== 'deferred') {

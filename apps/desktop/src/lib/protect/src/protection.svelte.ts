@@ -19,7 +19,7 @@ import {
   withOrWithout,
 } from '../../platform/src/api'
 import { account } from '../../accounts/src/api'
-import { landed, moving, type Moving, parted } from '../../file-ops/src/api'
+import { type KeptByPath, landed, moving, type Moving, parted } from '../../file-ops/src/api'
 import type { Cost } from './scrypt'
 import type { Locks } from './buried'
 import { unlocks } from './unlocked.svelte'
@@ -333,6 +333,7 @@ export class Protection {
     this.locks.lay(root, came)
   }
   moved(from: string, to: string, root: string | null, into: string | null = root): void {
+    this.beside?.moved?.(from, to, root, into)
     this.keptSpaces.reread()
     if (root === null || from === to) return
     void buried().then((one) => one.follow(from, to))
@@ -361,9 +362,9 @@ export class Protection {
     const came = Object.entries(went).map(([rest, way]) => [landed(now, rest), way] as const)
     this.put(there, (held) => ({ ...held, ...Object.fromEntries(came) }))
   }
-  onCopied: (from: string, to: string) => void = () => undefined
+  beside: (KeptByPath & { copied(from: string, to: string): void }) | null = null
   copied(from: string, to: string, root: string | null, into: string | null): void {
-    this.onCopied(from, to)
+    this.beside?.copied(from, to)
     this.keptSpaces.reread()
     if (root === null || into === null) return
     this.insideCopiesKept(from, root)
@@ -380,6 +381,7 @@ export class Protection {
     this.carryAround(from, to, root, into, above)
   }
   async gone(path: string, root: string | null, back?: string): Promise<void> {
+    this.beside?.gone?.(path, root, back)
     if (root === null) return
     const burying = await buried()
     this.keptSpaces.reread()
@@ -392,6 +394,7 @@ export class Protection {
     await burying.bury(root, at, back, held, this.locks)
   }
   cameBack(path: string, root: string | null, back: string): Promise<void> | undefined {
+    this.beside?.cameBack?.(path, root, back)
     return root === null ? undefined : this.unbury(back, root, relativeTo(root, path))
   }
   async unbury(back: string | null, root: string, at: string, was = at, only = false) {
@@ -419,6 +422,7 @@ export class Protection {
     },
   }
   spaceMoved(from: string, to: string): void {
+    this.beside?.spaceMoved?.(from, to)
     if (from === to) return
     const moved = this.remake((spaces) => {
       const kept = spaces[from]
@@ -427,6 +431,7 @@ export class Protection {
     if (moved) void buried().then((one) => one.moveSpace(from, to))
   }
   async forget(root: string, back?: string): Promise<void> {
+    this.beside?.forget?.(root, back)
     const burying = await buried()
     this.keptSpaces.reread()
     if (!(root in this.spaces)) return

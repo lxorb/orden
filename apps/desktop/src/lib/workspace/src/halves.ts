@@ -21,7 +21,7 @@ import type { Workspace } from './services'
 
 export type Finishes = HoldsOpen &
   Pick<Workspace, 'fileGone' | 'retarget' | 'loadTree' | 'rootHolding' | 'missing' | 'protection'>
-export function keptLike(ws: Finishes, from: string, to: string): void {
+export function keptLike(ws: Finishes, from: string, to: string): undefined {
   ws.protection.copied(from, to, ws.rootHolding(from), ws.rootHolding(to))
 }
 interface Turn {

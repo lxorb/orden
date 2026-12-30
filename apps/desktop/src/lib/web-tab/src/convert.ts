@@ -46,10 +46,13 @@ export async function asShortcut(ws: Converts, path: string): Promise<string | n
   const already = said !== null && sameSite(said.home ?? said.url, url)
   const free = taken && !already ? await ws.freeNameOnDisk(folderOf(path), nameOf(shortcut)) : null
   const wanted = free === null ? shortcut : joinPath(folderOf(path), free)
-  const target = already ? wanted : await asked(() => writeNewNote(wanted, written))
+  const alike = (at: string): undefined => {
+    ws.protection.copied(path, at, ws.rootHolding(path), ws.rootHolding(at))
+  }
+  if (already) alike(wanted)
+  const target = already ? wanted : await asked(() => writeNewNote(wanted, written, alike))
   if (target === null) return null
   if (!already) ws.showEntry(ws.freshEntry(target, false))
-  ws.protection.copied(path, target, ws.rootHolding(path), ws.rootHolding(target))
   const now = await readText(path)
   if (!ws.isOpen(path) && now !== null && webUrlOf(now) === url && keptBody(now) === null) {
     const binned = await oldNoteGone(ws, path)

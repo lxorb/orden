@@ -1,4 +1,4 @@
-import { canWriteAt, canWriteWordsAt, mayLeaveShared, placeOf, sharedWithYou } from '../../sharing/src/api'
+import { canWriteAt, canWriteWordsAt, mayLeaveShared, othersWords, placeOf, sharedWithYou } from '../../sharing/src/api'
 import { untrack } from 'svelte'
 import { type Confirming, modes, noteId } from '../../modes/src/api'
 import {
@@ -423,7 +423,7 @@ class Workspace {
     return was && !this.heldSpaces.some((one) => one.id === was.id) ? was.id : null
   }
   async spaceCameBack(from: string, at: string, back: string): Promise<void> {
-    for (const store of this.spaceStores) store.spaceMoved(back, at)
+    for (const store of [...this.spaceStores, this.protection]) store.spaceMoved(back, at)
     if (!samePath(from, at)) {
       const { cameBack } = await changes()
       amend(GONE_KEY, (was) => cameBack(was(), this.spaces, from, at))
@@ -2761,12 +2761,22 @@ class Workspace {
     if (!(await this.takesWritesAt(intoFolder))) return
     const name = note.path === null ? fileNamed(note.name, note.kind) : nameOf(note.path)
     if (!(await this.asksOwnCopy([name]))) return
-    if (note.path !== null) await this.savingSettled()
-    const bytes =
-      note.path === null
-        ? new TextEncoder().encode(note.text)
-        : await invoke('read_file', { path: note.path }).catch(() => null)
-    if (bytes !== null) await this.bringIn([new File([bytes], name)], intoFolder)
+    if (note.path !== null) {
+      await this.copyMany([note.path], intoFolder, true)
+      return
+    }
+    const into = rowIds.followed(intoFolder)
+    await this.nestFor(intoFolder, [])
+    const free = joinPath(into.path, await this.freeNameOnDisk(into.path, name))
+    const path = await asked(() =>
+      writeNewNote(free, note.text, (at) => {
+        othersWords.brought(at)
+        return this.undone.made(at)
+      }),
+    )
+    if (path === null) return
+    this.showEntry(this.freshEntry(path, false))
+    await this.copied([path], into.path)
   }
   async asksOwnCopy(names: readonly string[]): Promise<boolean> {
     const [only] = names

@@ -177,7 +177,9 @@ async function sendOps(turn: Turn, room: Room): Promise<boolean> {
     const batch = next.map(({ one }) => one).filter((one) => space.outbox.includes(one))
     const sent = batch.flatMap(opIn).map(({ one, op, base: had }) => {
       const { base = had, hash } = bases.get(op.op) ?? {}
-      const named = op.t === 'create' && hash !== undefined ? { ...op, hash } : op
+      const at = op.t === 'create' && space.entries.get(op.id)?.local_path
+      const theirs = at && core.world.theirs?.(space.full(at)) ? ({ theirs: true } as const) : {}
+      const named = op.t === 'create' ? { ...op, ...(hash !== undefined && { hash }), ...theirs } : op
       space.reword(one, withBase({ t: 'op', op: named, sent: true }, base))
       return named
     })

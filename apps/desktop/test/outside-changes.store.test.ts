@@ -317,8 +317,8 @@ test('what others wrote is still theirs in the copy another program made of it, 
   holdSpaces({ id: 'S', name: 's', root: '/s' }, { id: 'T', name: 't', root: '/t' })
   localStorage.setItem('orden:words-carried', JSON.stringify([theirs]))
   await renamed(theirs, copy)
-  const { carried } = needPort('sync.workspace')
-  expect([copy, '/t/Own.md'].map((path) => [reachedAs(path), carried(path)])).toEqual([
+  const sync = needPort('sync.workspace')
+  expect([copy, '/t/Own.md'].map((path) => [reachedAs(path), sync.carried(path)])).toEqual([
     ['note', true],
     [null, false],
   ])

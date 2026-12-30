@@ -8,6 +8,7 @@ import {
   frame,
   unframe,
   type DocRefusal,
+  type Op,
   type PullAnswer,
   type PullRequest,
   type PushRequest,
@@ -902,7 +903,11 @@ describe('a held note', () => {
     await there.engine.pass(SPACE)
     await rewrite(here, 'Let us hold the whole release until every reviewer has signed off ')
     await here.engine.pass(SPACE)
+    const carried: [string, string, boolean][] = []
+    const carries = (from: string, to: string) => void carried.push([from, to, here.disk.files.has(to)])
+    Object.assign(here.engine.core.world, { carries } satisfies Partial<World>)
     await here.engine.held.answer(PLAN, 'both')
+    expect(carried).toEqual([[`${ROOT}/Plan`, `${ROOT}/Plan (d0)`, false]])
     await here.engine.pass(SPACE)
     const { entries, texts } = await account.view()
     const copy = entries.find((one) => one.name === 'Plan (d0)')
@@ -1664,12 +1669,23 @@ describe('a move to another space', () => {
     } satisfies Partial<World>)
     await here.disk.move(from, to)
     await here.engine.moved(from, to)
-    await here.disk.typed(`${WORK_ROOT}/Own.md`, 'own\n')
-    await here.engine.created(`${WORK_ROOT}/Own.md`, false, 'own\n')
-    const steps = here.engine.core.spaces.get(WORK)?.ops() ?? []
-    expect(steps.flatMap(({ op }) => (op.t === 'create' ? [[op.name, op.theirs]] : []))).toEqual([
+    for (const name of ['Own.md', 'Late.md']) {
+      await here.disk.typed(`${WORK_ROOT}/${name}`, `${name}\n`)
+      await here.engine.created(`${WORK_ROOT}/${name}`, false, `${name}\n`)
+    }
+    carried.push(`${WORK_ROOT}/Late.md`)
+    const sent: [string, true | undefined][] = []
+    here.refuses = (route, body) => {
+      const { ops = [] } = route === 'ops' ? (body as { ops?: Op[] }) : {}
+      sent.push(...ops.flatMap((op): typeof sent => (op.t === 'create' ? [[op.name, op.theirs]] : [])))
+      return false
+    }
+    here.online = true
+    await here.engine.pass(WORK).catch(() => undefined)
+    expect(sent).toEqual([
       ['Theirs.md', true],
       ['Own.md', undefined],
+      ['Late.md', true],
     ])
   })
   test('a note that will not read is made in another space without words, to wait for them', async () => {

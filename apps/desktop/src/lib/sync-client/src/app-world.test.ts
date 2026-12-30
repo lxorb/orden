@@ -1,7 +1,7 @@
 import { tokenOf, withLook } from '../../../../test/look'
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { ChangedSince, providePort, type Read, WriteRefused } from '@orden/contracts'
+import { ChangedSince, needPort, providePort, type Read, WriteRefused } from '@orden/contracts'
 
 const notes = new Map<string, string>()
 const renames: Record<string, unknown>[] = []
@@ -178,6 +178,23 @@ describe("the browser's disk, as the v2 engine sees it", () => {
     expect(await disk.exists('/s/Plan.md')).toBe(true)
     expect(await disk.exists('/s/Gone.md')).toBe(false)
   })
+})
+test('what others wrote is asked and told of through the app', () => {
+  const desk = needPort('sync.workspace')
+  const told: string[][] = []
+  const stop = providePort('sync.workspace', {
+    ...desk,
+    carried: (path) => path === '/t/Theirs.md',
+    carries: (from, to) => void told.push([from, to]),
+  })
+  const world = appWorld(() => null, {} as Parameters<typeof appWorld>[1])
+  world.carries?.('/s/Theirs.md', '/t/Theirs.md')
+  expect([world.theirs?.('/t/Theirs.md'), world.theirs?.('/t/Own.md'), told]).toEqual([
+    true,
+    false,
+    [['/s/Theirs.md', '/t/Theirs.md']],
+  ])
+  stop()
 })
 describe('a note another device wrote', () => {
   test('is told to the app as heard, so no device but the one that wrote it dates its todos', async () => {

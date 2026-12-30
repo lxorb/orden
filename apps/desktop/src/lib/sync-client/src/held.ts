@@ -206,6 +206,7 @@ async function writeCopy(core: Core, space: SpaceState, of: EntryRow, text: stri
     const full = space.full(path)
     try {
       await space.changes(`:${path}`, { t: 'make', to: path }, async (disk) => {
+        core.world.carries?.(space.full(of.local_path), full)
         await disk.write(full, text, { kind: 'gone' })
         await made(core, space, { path, folder: false, text, kind: of.kind as EntryKind })
       })

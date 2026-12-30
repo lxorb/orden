@@ -22,6 +22,7 @@ import {
 } from '../../platform/src/api'
 import type { Copied } from '../../file-undo/src/api'
 import { changeText, copyPath, type HoldsOpen, turned, writeFresh } from '../../file-writes/src/api'
+import { othersWords } from '../../sharing/src/api'
 import { each } from './left'
 import { services } from './services'
 import { filesOf } from './space-files.svelte'
@@ -84,6 +85,8 @@ export async function copyAgain(ws: Copies, { path, folder, from }: Copied): Pro
 }
 async function copyEntry(ws: Copies, entry: Entry, copy: Copied, cause: Cause | null): Promise<void> {
   const { path } = copy
+  const own = ownNoteRenamed(entry, path)
+  othersWords.copied(entry.path, path)
   ws.showEntry(ws.freshEntry(path, entry.is_dir))
   try {
     const landed = await asked(async () => {
@@ -92,6 +95,7 @@ async function copyEntry(ws: Copies, entry: Entry, copy: Copied, cause: Cause | 
     })
     if (!landed) throw new Error(SHARED_TO_READ)
   } catch (error) {
+    othersWords.gone(path, null)
     ws.heardGone(path)
     throw error
   }
@@ -101,7 +105,6 @@ async function copyEntry(ws: Copies, entry: Entry, copy: Copied, cause: Cause | 
   })
   ws.itemMeta.copied(entry.path, path)
   ws.protection.copied(entry.path, path, ws.rootHolding(entry.path), ws.rootHolding(path))
-  const own = ownNoteRenamed(entry, path)
   const renamed =
     own !== null &&
     (await asked(async () => {

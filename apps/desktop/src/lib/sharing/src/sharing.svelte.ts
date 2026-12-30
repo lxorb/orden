@@ -33,7 +33,7 @@ import { covers, headsFolder } from './subtree'
 import { carriedIn, carriedNow, carryTo, dropCarried, isCarried } from './carried'
 import { roleFor } from '@orden/sync-core'
 import type { NoteDoc } from '../../documents/src/api'
-import { keeping, keepingShared } from '../../file-ops/src/api'
+import { keeping } from '../../file-ops/src/api'
 import {
   HERE,
   type Into,
@@ -113,25 +113,11 @@ function rekeep(from: string, to: string | null): void {
     return to === null ? without(held, at) : { ...without(held, at), [to]: one }
   })
 }
-const went = (from: string, to: string) => carryTo(from, to, [], true)
-const binned = (back: string) => `trash:${back}`
-whenPortProvided('workspace.view', (view) => {
+whenPortProvided('workspace.view', (view) =>
   view.follow(
     keeping({ spaceMoved: (from, to) => rekeep(from, to), forget: (root) => rekeep(root, null), moved: tookOut }),
-  )
-  view.follow(
-    keepingShared({
-      moved: (from, to, root, into) => {
-        if (root !== null && !samePath(root, into)) carry(from, to)
-        went(from, to)
-      },
-      spaceMoved: went,
-      gone: (path, _root, back) => (back ? went(path, binned(back)) : dropCarried(path)),
-      forget: (root, back) => back && went(root, binned(back)),
-      cameBack: (path, _root, back) => went(binned(back), path),
-    }),
-  )
-})
+  ),
+)
 function roleListed(one: RemoteSpace, left: string[] = []): KeptRole {
   const items = one.sharedItems ?? []
   const once = one.shared || !!one.onceShared
@@ -175,10 +161,21 @@ function theirsIn(root: string, from: string, to: string): string[] {
   if (above.some((id) => (id === null ? unknown : marks.includes(id)))) return [from]
   return marks.flatMap((id) => syncStore()?.pathOf(id) ?? [])
 }
-export function carry(from: string, to: string): void {
+const went = (from: string, to: string) => carryTo(from, to, [], true)
+function copied(from: string, to: string, leaves = false): void {
   const root = spaceAt(from)?.root
-  const within = root !== undefined && samePath(root, spaceAt(to)?.root) && reached(root, null) === 'space'
-  if (!within) carryTo(from, to, root === undefined ? [] : theirsIn(root, from, to))
+  const stays = root !== undefined && samePath(root, spaceAt(to)?.root) && reached(root, null) === 'space'
+  if (!stays) carryTo(from, to, root === undefined ? [] : theirsIn(root, from, to), leaves)
+}
+export const othersWords = {
+  brought: (path: string) => carryTo(path, path, [path]),
+  copied: (from: string, to: string) => copied(from, to),
+  moved: (from: string, to: string, root: string | null, into: string | null = root) =>
+    samePath(root, into) ? went(from, to) : copied(from, to, true),
+  gone: (path: string, _root: string | null, back?: string) => (back ? went(path, back) : dropCarried(path)),
+  cameBack: (path: string, _root: string | null, back: string) => went(back, path),
+  spaceMoved: went,
+  forget: (root: string, back?: string) => back && carryTo(root, back, theirsIn(root, root, back), true),
 }
 export function rememberRoles(): void {
   const paired = workspaceView().spaces.filter(({ root }) => remoteIdFor(root))
