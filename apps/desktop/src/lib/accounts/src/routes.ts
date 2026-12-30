@@ -327,12 +327,6 @@ export const routes = {
   ) => put<{ published: Published }>(`/v1/spaces/${spaceId}/publish/${noteId}`, token, { options, camera }),
   unpublishNote: (token: By, spaceId: string, noteId: string) =>
     drop<Ok>(`/v1/spaces/${spaceId}/publish/${noteId}`, token),
-  publishPreview: through(
-    async (token, spaceId: string, noteId: string, theme: 'light' | 'dark', camera?: PublishedView) => {
-      const view = camera ? `&camera=${[camera.x, camera.y, camera.scale, camera.width, camera.height].join(',')}` : ''
-      return (await answered(`/v1/spaces/${spaceId}/publish/${noteId}/preview?theme=${theme}${view}`, token)).text()
-    },
-  ),
   notePaper: through(async (token, id: string): Promise<Uint8Array | null> => {
     const paper = await unlessMissing(answered(`/v1/notes/${id}/paper`, token, {}, BYTES_WITHIN))
     return paper && new Uint8Array(await paper.arrayBuffer())

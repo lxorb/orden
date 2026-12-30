@@ -186,7 +186,6 @@ test('every request ends, those for words within two minutes and those for files
   const ended: string[] = []
   const asked = {
     shared: api.shared(me),
-    preview: api.publishPreview(me, 's1', 'n1', 'light'),
     icon: api.siteIconPicture(me, 'example.com'),
     file: api.sharedFile(me, 'n1', 'menu.pdf', true),
     paper: api.notePaper(me, 'n1'),
@@ -195,7 +194,7 @@ test('every request ends, those for words within two minutes and those for files
   for (const [name, one] of Object.entries(asked)) one.catch(() => ended.push(name))
   try {
     await vi.advanceTimersByTimeAsync(2 * 60_000)
-    expect(ended.sort()).toEqual(['icon', 'preview', 'shared'])
+    expect(ended.sort()).toEqual(['icon', 'shared'])
     await vi.advanceTimersByTimeAsync(28 * 60_000)
     expect(ended.sort()).toEqual(Object.keys(asked).sort())
   } finally {
