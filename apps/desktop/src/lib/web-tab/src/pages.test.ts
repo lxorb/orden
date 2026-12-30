@@ -303,6 +303,19 @@ describe('a page under something', () => {
     await gives
     expect(pages.of('a').place.landed?.cut).toEqual(FLOATS)
   })
+  test('has its drawing followed one ask at a time, and the last one is what the app wants now', async () => {
+    await built()
+    await settle()
+    lateBy.set('web_watch_drawing', 5)
+    await pages.show('a', SITE, PANE, LAYER)
+    await pages.show('a', SITE, PANE, SCRIM)
+    await pages.show('a', SITE, PANE)
+    await pages.show('a', SITE, PANE, SCRIM)
+    const asked = () => calls.filter((one) => one.command === 'web_watch_drawing').map((one) => one.args)
+    const sharp = { tab: 'a', on: true, width: null }
+    expect(asked()).toEqual([sharp])
+    await vi.waitFor(() => expect(asked()).toEqual([sharp, { tab: 'a', on: true, width: PANE.width }]))
+  })
   test('that goes elsewhere while a layer is over it gives up the cut round the shadow with its picture', async () => {
     photo = 'data:image/jpeg;base64,AAAA'
     await built('a', SITE, PANE, LAYER)
