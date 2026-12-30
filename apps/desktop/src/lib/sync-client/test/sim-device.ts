@@ -288,12 +288,13 @@ export class EngineDevice implements DeviceAdapter {
       if (next !== from) textops(text, from, next, HERE)
     })
   }
-  private withNote(engine: Engine, path: string, run: (at: string) => Promise<void>): Promise<void> {
+  private withNote(engine: Engine, id: string, run: (at: string) => Promise<void>): Promise<void> {
     const { root } = this
-    return engine.holding(
-      () => this.full(path),
-      (at) => run(at.slice(root.length + 1)),
-    )
+    const where = () => {
+      const at = this.pathOf(engine, id)
+      return at === null ? null : this.full(at)
+    }
+    return engine.holding(where, (at) => run(at.slice(root.length + 1)))
   }
   private async moves(engine: Engine, from: string, to: string) {
     const [was, now] = [this.full(from), this.full(to)]
@@ -330,9 +331,8 @@ export class EngineDevice implements DeviceAdapter {
       }
       case 'rename': {
         const target = this.chosen(engine, this.live(engine), action.target)
-        const from = target ? this.pathOf(engine, target.id) : null
-        if (!target || !from) return
-        await this.withNote(engine, from, async (at) => {
+        if (!target) return
+        await this.withNote(engine, target.id, async (at) => {
           const taken = this.taken(engine, target.id)
           const wanted = joined(folderOf(at), action.name)
           const to = nameKey(wanted) === nameKey(at) ? wanted : freeIn(taken, folderOf(at), action.name)
@@ -345,24 +345,19 @@ export class EngineDevice implements DeviceAdapter {
         const target = this.chosen(engine, entries, action.target)
         const folders = entries.filter((entry) => entry.kind === 'folder')
         const parent = action.folder === null ? null : (this.chosen(engine, folders, action.folder)?.id ?? null)
-        const there = this.pathOf(engine, parent)
-        if (!target || there === null || parent === target.id) return
-        const goes = async (into: string) => {
-          const from = this.pathOf(engine, target.id)
-          if (!from) return
-          await this.withNote(engine, from, async (at) => {
+        if (!target || parent === target.id) return
+        const goes = (into: string) =>
+          this.withNote(engine, target.id, async (at) => {
             if (into === at || into.startsWith(`${at}/`) || folderOf(at) === into) return
             await this.moves(engine, at, freeIn(this.taken(engine, target.id), into, nameOf(at)))
           })
-        }
-        await (there ? this.withNote(engine, there, goes) : goes(there))
+        await (parent === null ? goes('') : this.withNote(engine, parent, goes))
         return
       }
       case 'delete': {
         const target = this.chosen(engine, this.live(engine), action.target)
-        const path = target ? this.pathOf(engine, target.id) : null
-        if (!target || !path) return
-        await this.withNote(engine, path, (at) =>
+        if (!target) return
+        await this.withNote(engine, target.id, (at) =>
           engine.removing(this.full(at), async () => {
             await this.saved(engine)
             const back = await this.trashed(engine, target.id, at)
