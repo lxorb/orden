@@ -44,7 +44,7 @@ import { tableHeard } from '../../../../test/effects/settle'
 import { hearing, overOrHeldUp } from '../test/hearing'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
-import { noteRows, seededStore, spaceRow } from '../test/sim-device'
+import { firstPass, freshDevice, noteRows, seededStore, spaceRow } from '../test/sim-device'
 import { bytesOf, testWorld, through } from '../test/test-world'
 import type { SpaceChange } from '../../crate/src/api'
 
@@ -383,6 +383,33 @@ describe('an open note', () => {
     expect((await noteOf(one.engine, PLAN))?.text()).toBe(theirs)
     part?.()
     card?.release()
+  })
+  test('the scratchpad, rewritten here in an open card and elsewhere, shows both and asks nothing', async () => {
+    const was = 'call Ann about the rent\n'
+    const theirs = 'the landlord wants the money by Friday, so ask the bank first and then write to them\n'
+    const mine = 'nothing is owed any more, as the whole of it went out with the salary of last month\n'
+    const account = new ReferenceAccount(new Clock(), [{ id: 'pad', name: 'Scratchpad.md', text: was }])
+    const here = await freshDevice(account, 'here', {}, undefined, undefined, 'pad-1')
+    const there = await freshDevice(account, 'there', {}, undefined, undefined, 'pad-1')
+    for (const one of [here, there]) {
+      await firstPass(one.engine.core, one.space(), null)
+      await one.engine.pass('pad-1')
+    }
+    const far = `${there.space().row.root}/Scratchpad.md`
+    await there.disk.typed(far, theirs)
+    await there.engine.foreign(far)
+    await there.engine.pass('pad-1')
+    const path = `${here.space().row.root}/Scratchpad.md`
+    const note = noted(path, was)
+    note.live.edit([{ from: 0, to: was.length, insert: mine }], { userEvent: 'input.type' })
+    await here.engine.pass('pad-1')
+    const part = await attach(here.engine, 'pad', note, () => true)
+    const both = `${theirs}\n${mine}`
+    expect([part?.bound(), note.text, here.engine.held.notes]).toEqual([true, both, []])
+    await here.engine.pause()
+    part?.()
+    for (const one of [here, there, here, there]) await one.engine.pass('pad-1')
+    expect([here.disk.files.get(path), there.disk.files.get(far)]).toEqual([both, both])
   })
   test('a note that joins while a save hands it over keeps what is typed after', async () => {
     const one = await device()
