@@ -1,7 +1,7 @@
 name: web-lab-e play, own engine
 
-# Plays the clips in the engine that web-lab-e-build.yml made: own-run.txt holds the run and
-# the platforms ("52612366346 windows64 windowsarm64").
+# Plays the clips in the engines that web-lab-e-build.yml and web-lab-e-build-mac.yml made:
+# own-run.txt holds a line for each platform to test, "<platform> <run>".
 on:
   push:
     branches: [web-lab-e]
@@ -16,16 +16,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      run: ${{ steps.read.outputs.run }}
-      platforms: ${{ steps.read.outputs.platforms }}
+      engines: ${{ steps.read.outputs.engines }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - id: read
         run: |
-          read -r run platforms < lab/shells/cef-codecs/own-run.txt
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          echo "platforms=$(jq -cn --arg all "$platforms" '$all | split(" ")')" >> "$GITHUB_OUTPUT"
+          engines=$(jq -Rnc '[inputs | select(. != "") | split(" ") | {platform: .[0], run: .[1]}]' lab/shells/cef-codecs/own-run.txt)
+          echo "engines=$engines" >> "$GITHUB_OUTPUT"
       - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
       - run: bash lab/shells/cef-codecs/media.sh media
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -37,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(needs.which.outputs.platforms) }}
+        include: ${{ fromJSON(needs.which.outputs.engines) }}
     runs-on: ${{ fromJSON('{"linux64":"ubuntu-24.04","windows64":"windows-2025","windowsarm64":"windows-11-arm","macosarm64":"macos-26"}')[matrix.platform] }}
     timeout-minutes: 30
     defaults: { run: { shell: bash } }
@@ -55,8 +53,9 @@ jobs:
         with:
           name: cef-distrib-${{ matrix.platform }}
           path: engine
-          run-id: ${{ needs.which.outputs.run }}
+          run-id: ${{ matrix.run }}
           github-token: ${{ github.token }}
+      - run: ls -l engine
       - run: python -m pip install -q websocket-client
       - if: startsWith(matrix.platform, 'linux')
         run: |
