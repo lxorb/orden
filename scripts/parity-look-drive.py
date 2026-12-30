@@ -46,12 +46,13 @@ LIMITS = {
     "stale over note ms": 200,
 }
 Box = tuple[float, float, float, float]
-BEAT = "@keyframes parity-beat{0%{background:rgb(0,70,70)}50%{background:rgb(0,230,230)}100%{background:rgb(0,70,70)}}"
+BEAT = "@keyframes parity-beat{0%,100%{background:rgb(0,182,154)}25%{background:rgb(0,154,182)}50%{background:rgb(0,118,146)}75%{background:rgb(0,146,118)}}"
 TEAL_PAGE = (
     "<!doctype html><title>{title}</title><style>html,body{{margin:0;height:100%;background:rgb(0,160,160);overflow:hidden}}"
-    "#beat{{position:fixed;left:30px;bottom:30px;width:40px;height:40px;animation:parity-beat 600ms linear infinite}}"
+    "#beat{{position:fixed;left:30px;bottom:30px;width:40px;height:40px;animation:parity-beat 700ms linear infinite}}"
+    "#link{{position:fixed;left:160px;top:120px;width:200px;height:160px}}"
     + BEAT.replace("{", "{{").replace("}", "}}")
-    + "</style><div id=beat></div>{script}"
+    + "</style><div id=beat></div><a id=link href=/linked></a>{script}"
 )
 HEAR = "<script>addEventListener('pointerdown', () => fetch('/heard', { method: 'POST', body: 'down' }).catch(() => {}), true)</script>"
 CRASH = "<script>setTimeout(() => { const keep = []; for (;;) keep.push(new Array(1e6).fill(Math.random())) }, 1200)</script>"
@@ -59,7 +60,8 @@ NOTE_STYLE = (
     '[data-pane] div.editor[data-kept] { background: rgb(0,160,160) !important; position: relative !important }'
     ' [data-pane] div.editor[data-kept] > * { visibility: hidden !important }'
     ' [data-pane] div.editor[data-kept]::after { content: ""; position: absolute; left: 30px; bottom: 30px;'
-    " width: 40px; height: 40px; visibility: visible; animation: parity-beat 600ms linear infinite }"
+    " width: 40px; height: 40px; visibility: visible; animation: parity-beat 700ms linear infinite }"
+    " .face:has(> .read) { background: rgb(0,160,160) !important } .face > .read { visibility: hidden !important }"
     f" {BEAT}"
 )
 CALM = (
@@ -268,14 +270,13 @@ class Film:
                 at = time.time()
                 if not self.frames:
                     print(f"film: window {self.box}, page {self.inner}, grabbed {raw.width}x{raw.height}", flush=True)
-                frame = self.css(raw)
-                self.frames.append((at, self.judge(frame) if self.judge else frame))
+                self.frames.append((at, self.judge(self.css(raw)) if self.judge else raw))
                 time.sleep(max(0.0, PACE - (time.time() - began)))
 
     def stop(self) -> list[tuple[float, Any]]:
         self.going = False
         self.thread.join()
-        return self.frames
+        return self.frames if self.judge else [(at, self.css(raw)) for at, raw in self.frames]
 
 
 def still(desk: Desk) -> tuple[Image.Image, float]:
@@ -395,6 +396,11 @@ def colour(frame: numpy.ndarray, box: Box) -> numpy.ndarray:
     return part.reshape(-1, 3).mean(axis=0) if part.size else numpy.zeros(3)
 
 
+def median(values: list[float | None]) -> float | None:
+    known = sorted(one for one in values if one is not None)
+    return known[(len(known) - 1) // 2] if known else None
+
+
 def longest_still(samples: list[tuple[float, numpy.ndarray]]) -> float:
     worst = 0.0
     since = None
@@ -404,7 +410,7 @@ def longest_still(samples: list[tuple[float, numpy.ndarray]]) -> float:
             if since is not None:
                 worst = max(worst, at - since)
             since = at
-        last = seen
+            last = seen
     if since is not None and samples:
         worst = max(worst, samples[-1][0] - since)
     return worst * 1000
@@ -533,17 +539,17 @@ def command(name: str) -> Callable[["Drive"], Any]:
 
 def in_page(x: float, y: float, right: bool = False) -> Callable[["Drive"], Any]:
     def press(drive: "Drive") -> Any:
-        hole = (drive.eval(RECTS) or {}).get("hole")
-        if not hole:
-            return "no page shown"
-        ratio = drive.eval("devicePixelRatio") or 1
+        rects = drive.eval(RECTS) or {}
+        on = rects.get("hole") or rects.get("editor")
+        if not on:
+            return "nothing shown to press"
         pressed = time.time() + PRESS_DELAY
-        drive.desk.click(hole[0] + x, hole[1] + y, ratio, right)
+        drive.desk.click(on[0] + x, on[1] + y, rects["ratio"], right)
         return ("pressed", pressed)
     return press
 LAYERS: list[dict[str, Any]] = [
     {"name": "context menu", "open": at_middle("document.querySelector('.tab.active .pick[data-tab]')"), "up": "!!document.querySelector('[role=menu]')", "close": CLOSE, "down": "!document.querySelector('[role=menu]')"},
-    {"name": "hover card", "open": f"(() => {{ const one = {TAB}; if (!one) return 'no other tab'; one.dispatchEvent(new PointerEvent('pointerenter', {{ pointerType: 'mouse' }})); return 'entered' }})()", "up": "!!document.querySelector('.orden-bubble.card')", "close": f"(() => {{ const one = {TAB}; one?.dispatchEvent(new PointerEvent('pointerleave', {{ pointerType: 'mouse' }})); return true }})()", "down": "!document.querySelector('.orden-bubble.card')"},
+    {"name": "hover card", "open": lambda drive: drive.hover(), "up": "!!document.querySelector('.orden-bubble.card')", "close": lambda drive: drive.rest(), "down": "!document.querySelector('.orden-bubble.card')"},
     {"name": "toast", "open": "(async () => { const ws = orden.workspace; const path = await ws.noteFrom('# Gone\\n\\nA note to delete.\\n', ws.activeSpace.root); if (!path) return 'no note made'; await ws.removeMany([path]); return 'deleted' })()", "up": TOAST_UP, "close": UNDO, "down": f"!({TOAST_UP})", "hold": 1.2, "wait": 8.0},
     {"name": "update notice", "open": NOTICE, "up": "!!document.getElementById('parity-notice')", "close": NOTICE_GONE, "down": "!document.getElementById('parity-notice')"},
     {"name": "palette", "hold": 1.6, "open": PALETTE, "up": "!!document.querySelector('.orden-screen.palette')", "close": CLOSE, "down": "!document.querySelector('.orden-screen.palette')"},
@@ -561,19 +567,19 @@ LAYERS += [
     {"name": "quick add", "hold": 1.6, "open": command("quick-add"), "up": "!!document.querySelector('[role=dialog][aria-label=\\'Add task\\']')", "close": CLOSE, "down": "!document.querySelector('[role=dialog][aria-label=\\'Add task\\']')", "box": "[role=dialog][aria-label='Add task']"},
     {"name": "quick question", "hold": 1.6, "open": command("quick-question"), "up": "!!document.querySelector('.orden-screen.quick')", "close": CLOSE, "down": "!document.querySelector('.orden-screen.quick')", "box": ".orden-screen.quick"},
     {"name": "history", "hold": 1.6, "open": "(orden.settings.historyOpen = true, true)", "up": "!!document.querySelector('[aria-label=\\'Version history\\']')", "close": "(orden.settings.historyOpen = false, true)", "down": "!document.querySelector('[aria-label=\\'Version history\\']')", "box": "[aria-label='Version history']"},
-    {"name": "page menu", "open": in_page(260, 200, True), "up": "!!document.querySelector('[role=menu]')", "close": CLOSE, "down": "!document.querySelector('[role=menu]')", "box": "[role=menu]", "kinds": ("web",), "like": "context menu"},
+    {"name": "page menu", "open": in_page(260, 200, True), "up": "!!document.querySelector('[role=menu]')", "close": CLOSE, "down": "!document.querySelector('[role=menu]')", "box": "[role=menu]"},
     {"name": "site popup", "open": f"(() => {{ const one = document.querySelector({json.dumps(SITE)}); if (!one) return 'no site button'; one.click(); return 'pressed' }})()", "up": "!!document.querySelector('.site.orden-bubble')", "close": CLOSE, "down": "!document.querySelector('.site.orden-bubble')", "box": ".site.orden-bubble", "kinds": ("web",), "like": "hover card"},
 ]
 
 
 LAYERS[:0] = [
-    {"name": "left peek", "open": "peek in", "up": "!!document.querySelector('.column.peek')", "close": "peek out", "down": "!document.querySelector('.column.peek')", "box": ".column.peek aside", "at": (0.5, 0.8, 0, 0)},
+    {"name": "left peek", "open": lambda drive: drive.peek(), "up": "!!document.querySelector('.column.peek')", "close": lambda drive: drive.rest(), "down": "!document.querySelector('.column.peek')", "box": ".column.peek aside", "at": (0.5, 0.8, 0, 0)},
     {"name": "right sidebar", "open": "(orden.workspace.showRight('outline'), true)", "up": "!!document.querySelector('.panels.right.open')", "close": "(orden.workspace.closeRight(), true)", "down": "!document.querySelector('.panels.right.open')", "box": ".panels.right.open", "at": (0.5, 0.8, 0, 0), "moves": True},
 ]
 OWN = {
     "context menu": ("[role=menu]", (0.5, 0, 0, 3)),
     "row menu": ("[role=menu]", (0.5, 0, 0, 3)),
-    "hover card": (".orden-bubble.card", (0.5, 0.5, 0, 0)),
+    "hover card": (".orden-bubble.card", None),
     "toast": ("[data-notices] > *", (0, 0.5, 6, 0)),
     "update notice": ("#parity-notice", (0, 0.5, 6, 0)),
     "palette": (".orden-screen.palette", (0.5, 0, 0, 3)),
@@ -591,6 +597,13 @@ def own_of(selector: str) -> str:
     return (
         f"[...document.querySelectorAll({json.dumps(selector)})].filter((one) => one.getClientRects().length)"
         ".map((one) => { const r = one.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }).filter((r) => r[2] > r[0] && r[3] > r[1])"
+    )
+
+
+def chosen_of(selector: str) -> str:
+    return (
+        f"(() => {{ const rows = [...document.querySelectorAll({json.dumps(selector)})].flatMap((one) => [...one.querySelectorAll('[role=option]')]);"
+        " return rows.length ? rows.findIndex((one) => one.getAttribute('aria-selected') === 'true') : null })()"
     )
 
 
@@ -731,7 +744,7 @@ class Drive:
         self.eval("window.__parityBoxes = []; return true")
         self.eval(HAD)
         t_open = time.time()
-        said = self.peek(True) if layer["open"] == "peek in" else layer["open"](self) if callable(layer["open"]) else self.eval(layer["open"])
+        said = layer["open"](self) if callable(layer["open"]) else self.eval(layer["open"])
         if isinstance(said, tuple):
             said, t_open = said
         early = self.eval(RECTS)
@@ -746,13 +759,16 @@ class Drive:
         box = layer.get("box")
         own = self.eval(own_of(box)) if box and box not in ("content", "corners") else []
         rects["own"] = own if isinstance(own, list) else []
+        rects["chosen"] = self.eval(chosen_of(box)) if rects["own"] else None
         rects["layers"] = rects["layers"] + rects["own"]
         rects["t_click"], rects["clicked"] = self.clicked(layer, rects["own"], rects.get("ratio") or 1) if click else (time.time(), None)
         t_close = time.time()
-        if layer["close"] == "peek out":
-            self.peek(False)
+        if callable(layer["close"]):
+            layer["close"](self)
         else:
             self.eval(layer["close"].replace("TAB_ID", json.dumps(self.current)))
+        if rects["clicked"]:
+            self.rest()
         t_down = self.until(layer["down"], 3.0)
         if t_down is None:
             self.eval(CLOSE)
@@ -765,14 +781,28 @@ class Drive:
             print(f"[{layer['name']}] did not come up: {said}", flush=True)
         return t_open, t_up, t_close, t_down, rects
 
-    def peek(self, out: bool) -> str:
-        inner = self.eval("[innerWidth, innerHeight, devicePixelRatio]") or [WIDTH, HEIGHT, 1]
-        middle = inner[1] / 2
-        path = [(inner[0] * 0.4 - step * inner[0] * 0.4 / 6, middle) for step in range(7)] if out else [(inner[0] * 0.5, middle)]
-        for x, y in path:
-            self.desk.move(max(1.0, x), y, inner[2])
+    def inner(self) -> list[float]:
+        return self.eval("[innerWidth, innerHeight, devicePixelRatio]") or [WIDTH, HEIGHT, 1]
+
+    def rest(self) -> None:
+        width, height, ratio = self.inner()
+        self.desk.move(width * 0.5, 40, ratio)
+        time.sleep(0.05)
+        self.desk.move(width * 0.5, height * 0.5, ratio)
+
+    def hover(self) -> str:
+        box = self.eval(f"(() => {{ const r = {TAB}?.getBoundingClientRect(); return r ? [r.left, r.top, r.right, r.bottom] : null }})()")
+        if not box:
+            return "no other tab"
+        self.desk.move((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, self.inner()[2])
+        return "moved"
+
+    def peek(self) -> str:
+        width, height, ratio = self.inner()
+        for step in range(7):
+            self.desk.move(max(1.0, width * 0.4 * (1 - step / 6)), height / 2, ratio)
             time.sleep(0.04)
-        if not out or self.until("!!document.querySelector('.column.peek')", 1.0) is not None:
+        if self.until("!!document.querySelector('.column.peek')", 1.0) is not None:
             return "moved"
         self.eval(
             "(() => { window.dispatchEvent(new PointerEvent('pointermove', { clientX: 1, clientY: innerHeight / 2, buttons: 0, pointerType: 'mouse', bubbles: true })); return true })()"
@@ -809,15 +839,16 @@ class Drive:
 
     @staticmethod
     def middle(turns: list[dict[str, Any]]) -> dict[str, Any]:
+        up = all(one["up"] for one in turns)
         turns = [one for one in turns if one["up"]] or turns
         out = dict(turns[0])
         out["rounds"] = turns
-        for key in ("white cells", "cut cells", "stale ms", "freeze ms", "stale limit", "covered share", "lag ms", "shade", "first frame ms"):
-            values = sorted(one[key] for one in turns if one[key] is not None)
-            out[key] = values[(len(values) - 1) // 2] if values else None
+        for key in ("white cells", "cut cells", "stale ms", "freeze ms", "stale limit", "covered share", "lag ms", "first frame ms"):
+            out[key] = median([one[key] for one in turns])
+        out["shade"] = {side: median([one["shade"].get(side) for one in turns]) for one in turns for side in one["shade"]}
         clicks = [one.get("clicked") for one in turns if one.get("clicked") != "gone"]
         out["clicked"] = max(set(clicks), key=clicks.count) if clicks else ("gone" if turns else None)
-        out["up"] = any(one["up"] for one in turns)
+        out["up"] = up
         out["classes"] = next((one["classes"] for one in turns if isinstance(one.get("classes"), dict) and (one["classes"].get("kinds") or one["classes"].get("scrim"))), out.get("classes"))
         return out
 
@@ -825,6 +856,7 @@ class Drive:
         began = time.time()
         self.back_to(kind)
         self.desk.forward()
+        self.rest()
         self.current = self.tab_of(kind) or ""
         time.sleep(0.6)
         base = self.eval(RECTS)
@@ -891,7 +923,7 @@ class Drive:
                             ok = ok and web <= note + LIMITS["stale over note ms"]
                     came = seen["web"]["up"] and seen["note"]["up"]
                     detail = "" if came else f"came up: web {seen['web']['up']}, note {seen['note']['up']}"
-                    if layer["open"] == "peek in" and self.dispatched:
+                    if layer["name"] == "left peek" and self.dispatched:
                         detail = (detail + "; " if detail else "") + "the pointer's move to the edge was dispatched in the app"
                     if check == "stale ms" and layer["name"] == "overview":
                         ok = True
@@ -913,12 +945,13 @@ class Drive:
 
     def drawn_rows(self, layer: dict[str, Any], seen: dict[str, dict[str, Any]]) -> None:
         name = layer["name"]
-        web, note = seen["web"]["shade"], seen["note"]["shade"]
-        if web is None or note is None:
-            self.row(1, f"{name}: shadow on what is under", "-" if web is None else web, "-" if note is None else note, None, "no band beside the layer lies over the page or the note to look in")
+        both = {side: (web, seen["note"]["shade"][side]) for side, web in seen["web"]["shade"].items() if side in seen["note"]["shade"]}
+        if not both:
+            self.row(1, f"{name}: shadow on what is under", "-", "-", None, "no band beside the same side of the layer lies over both the page and the note to look in")
         else:
+            side, (web, note) = max(both.items(), key=lambda one: abs(one[1][0] - one[1][1]))
             ok = abs(web - note) <= LIMITS["shadow apart"]
-            self.row(1, f"{name}: shadow on what is under", web, note, ok, f"how much darker a band beside the layer turns while it is up, median round; limit {LIMITS['shadow apart']} a channel apart")
+            self.row(1, f"{name}: shadow on what is under", web, note, ok, f"how much darker the band {side} of the layer turns while it is up, median round, the side most apart of {', '.join(both)}; limit {LIMITS['shadow apart']} a channel apart")
         said = {kind: drawn_as(seen[kind].get("classes")) for kind in ("web", "note")}
         same = None if "-" in said.values() else said["web"] == said["note"]
         self.row(1, f"{name}: drawn as", said["web"], said["note"], same, "the layer's own classes and whether a scrim came with it, for the layer contract")
@@ -940,6 +973,10 @@ class Drive:
             raw = {kind: [None if one["lag ms"] is None else round(one["lag ms"]) for one in seen[kind]["rounds"]] for kind in ("web", "note")}
             late = "; a frame late" if frames == 1 else ""
             self.row(1, f"{name}: frames until the page yields", frames, 0, frames < 2, f"median of the rounds, layer first drawn to the page gone from its box: web {web['lag ms']:.0f} ms, note {note['lag ms']:.0f} ms (rounds web {raw['web']}, note {raw['note']}){late}; {rates}")
+        chosen = {kind: [one.get("chosen") for one in seen[kind]["rounds"]] for kind in ("web", "note")}
+        if any(one is not None for one in chosen["web"] + chosen["note"]):
+            every = chosen["web"] + chosen["note"]
+            self.row(1, f"{name}: row chosen under a pointer at rest", chosen["web"][0], chosen["note"][0], len(set(every)) == 1, f"the pointer rests in the middle as the layer opens and chooses nothing (rounds web {chosen['web']}, note {chosen['note']})")
         if layer.get("at") is None:
             return
         want = ("app", "page") if layer.get("through") else ("layer", "layer")
@@ -1113,6 +1150,10 @@ class Drive:
             rects = self.eval(RECTS)
             area = tuple((rects.get("hole") if kind == "web" else rects.get("editor")) or rects.get("pane"))
             stats = [judged_load(frame, area) for _, frame in frames]
+            lit = [index for index, one in enumerate(stats) if any(one)]
+            if lit:
+                detail = f"{len(lit)} frames lit from {(frames[lit[0]][0] - frames[0][0]) * 1000:.0f} ms on"
+                sheet(frames[max(0, lit[0] - 20) : lit[0] + 20], self.out / f"load-{name.replace(' ', '-')}-{kind}-lit.jpg")
             if kind == "web" and name != "crash":
                 loaded = self.eval(f"orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible && one.title === {json.dumps(name.replace('new tab', 'slow-new').replace('navigation', 'slow-next'))})")
                 if loaded is not True:
@@ -1215,11 +1256,11 @@ def judge_layer(layer: dict[str, Any], kind: str, base: dict[str, Any], rects: d
         shares = [(at, max(teal_share(frame, one) for one in regions)) for at, frame in frames]
         held = [share for at, share in shares if (t_up or t_open) + 0.3 <= at < t_click]
         covered = max(held, default=None)
-        lag = yield_lag(frames, shares, regions, t_open, t_click)
+        lag = yield_lag(frames, regions, t_open, t_click)
     rafs = [gap for _, gap in gaps if gap > 0]
     own = [tuple(one) for one in (rects or {}).get("own", []) if one[2] - one[0] > 12 and one[3] - one[1] > 12]
     return {
-        "shade": shade_of(frames, own[0], content, t_open, t_up, t_click) if own and not layer.get("whole") and not layer.get("moves") else None,
+        "shade": shade_of(frames, own[0], content, t_open, t_up, t_click) if own and not layer.get("whole") and not layer.get("moves") else {},
         "first frame ms": first_frame(frames, regions, content, t_open) if regions else None,
         "classes": (rects or {}).get("classes"),
         "covered share": covered,
@@ -1227,6 +1268,7 @@ def judge_layer(layer: dict[str, Any], kind: str, base: dict[str, Any], rects: d
         "frame ms": float(numpy.median(rafs)) if rafs else 16.7,
         "capture ms": pace,
         "clicked": (rects or {}).get("clicked"),
+        "chosen": (rects or {}).get("chosen"),
         "white cells": whites,
         "cut cells": cut,
         "stale ms": stale,
@@ -1283,22 +1325,21 @@ def overlaps(one: Box, other: Box) -> bool:
     return one[0] < other[2] and other[0] < one[2] and one[1] < other[3] and other[1] < one[3]
 
 
-def shade_of(frames: list[tuple[float, numpy.ndarray]], own: Box, content: Box, t_open: float, t_up: float | None, t_click: float) -> float | None:
+def shade_of(frames: list[tuple[float, numpy.ndarray]], own: Box, content: Box, t_open: float, t_up: float | None, t_click: float) -> dict[str, float]:
     left, top, right, bottom = own
     beat = grown(beat_of(content), 8)
     before = [frame for at, frame in frames if at < t_open][-1:]
     during = [frame for at, frame in frames if (t_up or t_open) + 0.3 <= at < t_click]
     if not before or not during:
-        return None
-    for band in ((left + 12, bottom + 4, right - 12, bottom + 16), (left + 12, top - 16, right - 12, top - 4), (right + 4, top + 12, right + 16, bottom - 12), (left - 16, top + 12, left - 4, bottom - 12)):
+        return {}
+    bands = {"below": (left + 12, bottom + 4, right - 12, bottom + 16), "above": (left + 12, top - 16, right - 12, top - 4), "right": (right + 4, top + 12, right + 16, bottom - 12), "left": (left - 16, top + 12, left - 4, bottom - 12)}
+    out = {}
+    for side, band in bands.items():
         band = (max(band[0], content[0]), max(band[1], content[1]), min(band[2], content[2]), min(band[3], content[3]))
         if band[2] - band[0] < 8 or band[3] - band[1] < 6 or overlaps(band, beat):
             continue
-        def lit(frame: numpy.ndarray) -> float:
-            part = frame[int(band[1]) : int(band[3]), int(band[0]) : int(band[2])]
-            return float(part.mean()) if part.size else 0.0
-        return round(lit(before[0]) - float(numpy.median([lit(frame) for frame in during])), 1)
-    return None
+        out[side] = round(float(frame_part(before[0], band).mean()) - float(numpy.median([frame_part(frame, band).mean() for frame in during])), 1)
+    return out
 
 
 def region_of(layer: dict[str, Any], rects: dict[str, Any], content: Box) -> list[Box]:
@@ -1316,10 +1357,21 @@ def teal_share(frame: numpy.ndarray, box: Box) -> float:
     return float(teal(part).mean()) if part.size else 0.0
 
 
-def yield_lag(frames: list[tuple[float, numpy.ndarray]], shares: list[tuple[float, float]], regions: list[Box], t_open: float, t_click: float) -> float | None:
-    if not frames:
-        return None
+def bare_share(frame: numpy.ndarray, first: numpy.ndarray, box: Box) -> float:
+    part, before = frame_part(frame, box), frame_part(first, box)
+    same = numpy.abs(part.astype(numpy.int16) - before.astype(numpy.int16)).max(axis=2) <= 6
+    return float((teal(part) & same).mean()) if part.size else 0.0
+
+
+def yield_lag(frames: list[tuple[float, numpy.ndarray]], regions: list[Box], t_open: float, t_click: float) -> float | None:
+    lags = [region_lag(frames, one, t_open, t_click) for one in regions] if frames else []
+    return max((one for one in lags if one is not None), default=None)
+
+
+def region_lag(frames: list[tuple[float, numpy.ndarray]], region: Box, t_open: float, t_click: float) -> float | None:
     first = frames[0][1]
+    middle = grown(region, -max(region[2] - region[0], region[3] - region[1]) * 0.05)
+    shares = [(at, bare_share(frame, first, middle)) for at, frame in frames]
     settled = [share for at, share in shares if at < t_click][-1:]
     if not settled:
         return None
@@ -1329,8 +1381,7 @@ def yield_lag(frames: list[tuple[float, numpy.ndarray]], shares: list[tuple[floa
         if at < t_open or at >= t_click:
             continue
         if appear is None:
-            moved = max(float(numpy.abs(frame_part(frame, one).astype(numpy.int16) - frame_part(first, one).astype(numpy.int16)).mean()) for one in regions)
-            if moved > 8:
+            if float(numpy.abs(frame_part(frame, region).astype(numpy.int16) - frame_part(first, region).astype(numpy.int16)).mean()) > 8:
                 appear = at
         if appear is not None and share <= clean:
             return (at - appear) * 1000
