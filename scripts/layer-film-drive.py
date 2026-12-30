@@ -8,6 +8,7 @@ from typing import Any
 import mss
 import psutil
 from PIL import Image
+from colour import near
 from native_app import App, Driven, Hand, Point, box, run, to_screen, waited
 
 COLOUR = (200, 30, 30)
@@ -88,8 +89,6 @@ class Film(threading.Thread):
         self.going = False
         self.join(5)
         return self.frames
-def near(one: tuple[int, ...], other: tuple[int, ...], by: int = 40) -> bool:
-    return all(abs(a - b) <= by for a, b in zip(one, other))
 def code_of(marks: list[tuple[int, int, int]]) -> int | None:
     bits = [1 if near(one, (255, 255, 255), 70) else 0 if near(one, (0, 0, 0), 70) else None for one in marks]
     if len(bits) != BITS + 2 or None in bits or bits[:2] != [0, 1]:

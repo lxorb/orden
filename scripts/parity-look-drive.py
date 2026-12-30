@@ -67,7 +67,7 @@ CALM = (
     " *, *::before, *::after { caret-color: transparent !important }"
 )
 BACKDROP = "[data-panes] { background: #ff00ff !important }"
-FLOATING = ".orden-layer, .orden-bubble, .orden-screen, .orden-swipe, .orden-flight, [data-covers]:not([data-covers='all']), [data-notices] > *"
+FLOATING = ".orden-layer, .orden-bubble, .orden-screen, .orden-swipe, [data-covers]:not([data-covers='all']), [data-notices] > *"
 SCRIMS = ".orden-scrim, .orden-swipe-room, [data-covers='all']"
 
 

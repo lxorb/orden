@@ -13,7 +13,7 @@ import tab_press
 
 switch = importlib.import_module("web-switch-drive")
 front_drive = importlib.import_module("pane-front-drive")
-COLOURS = {"red": (255, 0, 0), "green": (0, 160, 0), "blue": (0, 0, 255), "yellow": (255, 255, 0), "cyan": (0, 255, 255)}
+COLOURS, named = switch.COLOURS, switch.named
 HEAVY = ("red", "blue", "cyan")
 LEFT = ("red", "green", "blue")
 RIGHT = ("yellow", "cyan")
@@ -62,11 +62,6 @@ def page(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, st
     r, g, b = COLOURS.get(name, (255, 255, 255))
     start = f"<!doctype html><title>{name}</title><body style='margin:0;height:100vh;background:rgb({r},{g},{b})'>"
     return 200, {"cache-control": "no-store"}, (start + TELL.replace("NAME", json.dumps(name)) + STICKS + PARTS + (BUSY if name in HEAVY else "")).encode()
-def named(pixel: tuple[int, int, int]) -> str:
-    for name, colour in COLOURS.items():
-        if all(abs(one - other) <= 40 for one, other in zip(pixel, colour)):
-            return name
-    return "other"
 PANES = """
 const ws = orden.workspace
 return [...document.querySelectorAll('[data-pane]')].flatMap((node) => {

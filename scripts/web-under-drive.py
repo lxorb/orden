@@ -10,6 +10,7 @@ from ctypes import wintypes
 from typing import Any
 from PIL import Image, ImageChops, ImageGrab, ImageStat
 from carry_page import PAGE as CARRY_PAGE, carried
+from colour import near
 from fresh_app import ended
 from native_app import Driven, Hand, box, paced, run, stacks, to_screen, waited
 from probe_app import main_window, refuse_updating
@@ -125,8 +126,6 @@ def cursor_shown() -> bool:
 def colour_at(image: Image.Image, x: int, y: int) -> tuple[int, int, int]:
     patch = ImageStat.Stat(image.convert("RGB").crop((x - 3, y - 3, x + 3, y + 3))).mean
     return (round(patch[0]), round(patch[1]), round(patch[2]))
-def near(one: tuple[int, int, int], other: tuple[int, int, int], by: int = 40) -> bool:
-    return all(abs(one[k] - other[k]) < by for k in range(3))
 def named_at(x: int, y: int) -> str | None:
     import comtypes.client
     comtypes.client.GetModule("UIAutomationCore.dll")

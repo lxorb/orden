@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 from typing import Any, Callable
+from colour import near
 from native_app import App, Driven, Hand, Point, box, middle, run, to_screen, waited
 import tab_press
 
@@ -17,7 +18,7 @@ WATCHED = 2.5
 STILL = ("orden:icon-tabs", "no")
 def named(pixel: tuple[int, int, int]) -> str:
     for name, colour in COLOURS.items():
-        if all(abs(one - other) <= 40 for one, other in zip(pixel, colour)):
+        if near(pixel, colour):
             return name
     return "other"
 def reader() -> Callable[[int, int], tuple[int, int, int]]:

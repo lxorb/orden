@@ -4,10 +4,10 @@ import sys
 import time
 from pathlib import Path
 from PIL import Image
+from colour import MAGENTA, near
 from linux_app import CONFIG, run
 
 WHAT, OUT = sys.argv[1], Path(sys.argv[2])
-SITE = (255, 0, 255)
 failures = []
 def fail(what):
     print(f"::error::{what}")
@@ -251,11 +251,11 @@ def corners(shot, hole, label):
         (right - 8, bottom - 8, "bottom right"),
     ):
         pixel = shot.getpixel((int(x), int(y)))
-        if pixel != SITE:
+        if not near(pixel, MAGENTA):
             fail(f"{label}: the hole's {name} ({int(x)}, {int(y)}) is {pixel}, not the page")
     for x, y, name in ((left - 3, (top + bottom) / 2, "left of"), ((left + right) / 2, top - 3, "above")):
         pixel = shot.getpixel((int(x), int(y)))
-        if pixel == SITE:
+        if near(pixel, MAGENTA):
             fail(f"{label}: the page is drawn {name} its hole, at ({int(x)}, {int(y)})")
 def zoom():
     front = run("""(() => {
@@ -286,7 +286,7 @@ def zoom():
                 shot = picture(f"zoom-{int(factor * 100)}")
                 at_x, at_y = origin()
                 inside = (int((hole["x"] + 8) * hole["ratio"]) + at_x, int((hole["y"] + 8) * hole["ratio"]) + at_y)
-                if shot.getpixel(inside) == SITE:
+                if near(shot.getpixel(inside), MAGENTA):
                     break
         print(f"at {int(factor * 100)}%", hole)
         if not hole:

@@ -18,6 +18,7 @@ from ApplicationServices import (
 )
 from PIL import Image, ImageChops, ImageGrab, ImageStat
 from carry_page import PAGE as CARRY_PAGE, carried
+from colour import near
 from fresh_app import ended
 from native_app import App, Driven, box, known, run, waited
 import overview_pick
@@ -128,8 +129,6 @@ def colour_at(image: Image.Image, at: tuple[float, float], ratio: float) -> tupl
     x, y = round(at[0] * ratio), round(at[1] * ratio)
     patch = ImageStat.Stat(image.crop((x - 3, y - 3, x + 3, y + 3))).mean
     return (round(patch[0]), round(patch[1]), round(patch[2]))
-def near(one: tuple[int, int, int], other: tuple[int, int, int], by: int = 40) -> bool:
-    return all(abs(one[k] - other[k]) < by for k in range(3))
 def page_edge(image: Image.Image, start: tuple[float, float], step: tuple[int, int], ratio: float) -> tuple[float, float]:
     x, y = start
     while x > 0 and y > 0:

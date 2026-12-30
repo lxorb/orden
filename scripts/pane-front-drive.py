@@ -5,12 +5,12 @@ import json
 import random
 import time
 from typing import Any, Callable
+from colour import MAGENTA, near
 from native_app import SHELL_ROWS, App, Driven, Hand, at_prompt, box, run, shells_ended, to_screen
 import tab_press
 
 switch = importlib.import_module("web-switch-drive")
 PAGES = ("red", "green")
-TERMINAL = (255, 0, 255)
 ARRIVES = 2.5
 STAYS = 0.4
 LOOK = """
@@ -75,7 +75,7 @@ def painting(shell: str) -> str:
         " \"$i\" \"$(( $(tput cols) - 1 ))\" \" line $i\"; sleep 0.06; done"
     )
 def named(pixel: tuple[int, int, int]) -> str:
-    if all(abs(one - other) <= 40 for one, other in zip(pixel, TERMINAL)):
+    if near(pixel, MAGENTA):
         return "terminal"
     return switch.named(pixel)
 class Pointer(Hand):

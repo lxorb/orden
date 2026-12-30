@@ -139,44 +139,45 @@ def zoom_in_the_menu(round_):
             return
     run("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
     until(f"!document.querySelector('{MENU}')", 2)
-PANEL = ".cluster .panel"
+PENS = (
+    "[...document.querySelectorAll('button')].filter((one) => one.getBoundingClientRect().width > 0 &&"
+    " ['Pen', 'Fountain pen', 'Pencil', 'Marker', 'Highlighter', 'Brush', 'Calligraphy'].includes(one.getAttribute('aria-label')))"
+)
+ON_THE_BAR = f"{PENS}.filter((one) => !one.textContent.trim())"
+IN_THE_PANEL = f"{PENS}.filter((one) => one.textContent.trim())"
+def first_of(buttons):
+    return run(
+        f"(() => {{ const one = {buttons}[0]; if (!one) return null; const r = one.getBoundingClientRect();"
+        " return { x: r.x, y: r.y, width: r.width, height: r.height, name: one.getAttribute('aria-label') } })()"
+    )
 def pens(round_):
     answer()
-    pen = box(".cluster button.pen")
+    pen = first_of(ON_THE_BAR)
     if not isinstance(pen, dict):
         fail(f"round {round_}: no pen on the canvas's bar", f"{round_}-pens")
         return
     for _ in range(2):
         press(pen)
-        if until(f"!!document.querySelector('{PANEL}')", 1.5):
+        if until(f"{IN_THE_PANEL}.length > 0", 1.5):
             break
-    if not run(f"!!document.querySelector('{PANEL}')"):
+    if not run(f"{IN_THE_PANEL}.length > 0"):
         fail(f"round {round_}: the pens' panel did not open", f"{round_}-pens-shut")
         return
-    kind = run(
-        f"(() => {{ const one = [...document.querySelectorAll('{PANEL} .kinds button')].find((b) => b.getAttribute('aria-pressed') !== 'true');"
-        " if (!one) return null; const r = one.getBoundingClientRect();"
-        " return { x: r.x, y: r.y, width: r.width, height: r.height, name: one.getAttribute('aria-label') } })()"
-    )
+    kind = first_of(f"{IN_THE_PANEL}.filter((one) => one.getAttribute('aria-pressed') !== 'true')")
     if not isinstance(kind, dict):
         fail(f"round {round_}: no other kind of pen in the panel", f"{round_}-pens-kind")
         return
     press(kind)
-    name = json.dumps(kind["name"])
-    if until(
-        f"!!document.querySelector('{PANEL}') && [...document.querySelectorAll('{PANEL} .kinds button')]"
-        f".some((b) => b.getAttribute('aria-label') === {name} && b.getAttribute('aria-pressed') === 'true')"
-    ):
+    if until(f"{IN_THE_PANEL}.some((one) => one.getAttribute('aria-label') === {json.dumps(kind['name'])} && one.getAttribute('aria-pressed') === 'true')"):
         done.append(f"round {round_}: {kind['name']} pressed in the pens' panel")
     else:
-        open_ = run(f"!!document.querySelector('{PANEL}')")
         fail(
             f"round {round_}: {kind['name']} pressed in the pens' panel did not take"
-            f" (the panel is {'still open' if open_ else 'closed'})",
+            f" (the panel is {'still open' if run(f'{IN_THE_PANEL}.length > 0') else 'closed'})",
             f"{round_}-pens-missed",
         )
     run("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
-    until(f"!document.querySelector('{PANEL}')", 2)
+    until(f"{IN_THE_PANEL}.length === 0", 2)
 VISIBLE = "orden.pages.each().some(([, page]) => page.sent && page.sent.visible)"
 WEB_TAB = (
     "[...document.querySelectorAll('[data-strip] .pick[data-tab]')]"
@@ -211,7 +212,7 @@ for round_ in range(1, ROUNDS + 1):
     zoom_in_the_menu(round_)
     time.sleep(0.5)
 run("orden.workspace.newCanvas()")
-if until("!!document.querySelector('.cluster button.pen')", 10):
+if until(f"{ON_THE_BAR}.length > 0", 10):
     for round_ in range(1, ROUNDS + 1):
         pens(round_)
 else:

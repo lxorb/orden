@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from PIL import Image
+from colour import MAGENTA, near
 import linux_app
 from sway_app import hole, output_of, settled, sway, tabs, window_node
 import tab_press
@@ -60,8 +61,7 @@ def choose(tab):
             return True
     return False
 def is_page(rgb):
-    red, green, blue = rgb[:3]
-    return red > 230 and blue > 230 and green < 40
+    return near(rgb, MAGENTA, 30)
 def launch():
     path, _, _ = shoot("launch")
     found["launch"] = {

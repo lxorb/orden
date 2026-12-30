@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any
+from colour import MAGENTA, near
 from devtools import Session, targets
 from extension_app import ExtensionApp, Stop
 from extension_button import list_opened, pressed
@@ -342,7 +343,6 @@ SHOWN_UI = """(() => {
 DARK_ID = "eimadpbcbfnmbkopoojfekhnkhdbieeh"
 DARK_NAME = "Dark Reader"
 DARK_LINK = f"https://chromewebstore.google.com/detail/dark-reader/{DARK_ID}"
-MAGENTA = (255, 0, 255)
 CYAN = (0, 255, 255)
 PAINT = "(() => { const one = document.createElement('div'); one.id = 'orden-drive-paint'; one.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgb(255,0,255)'; document.documentElement.appendChild(one); return 'painted' })()"
 CORNER = (
@@ -361,7 +361,7 @@ def boxed(shot: Any, colour: tuple[int, int, int]) -> tuple[int, int, int, int, 
         row = y * width * 3
         for x in range(0, width, 2):
             at = row + x * 3
-            if abs(raw[at] - colour[0]) < 24 and abs(raw[at + 1] - colour[1]) < 24 and abs(raw[at + 2] - colour[2]) < 24:
+            if near(raw[at : at + 3], colour, 23):
                 xs.append(x)
                 ys.append(y)
     if not xs:
