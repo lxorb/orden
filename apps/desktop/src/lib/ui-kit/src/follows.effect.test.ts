@@ -58,6 +58,15 @@ test('a finger goes on after what it was set down on is gone', () => {
   touch('touchend', 15)
   expect(told).toEqual(['to 20', 'to 40', 'over', 'dropped at 4'])
 })
+test('a finger that something inside has taken moves nothing else, though it was followed already', () => {
+  touch('touchstart', 0, [1, 0])
+  touch('touchmove', 5, [1, 20])
+  row.addEventListener('touchmove', (event) => event.preventDefault())
+  touch('touchmove', 10, [1, 40])
+  touch('touchmove', 15, [1, 60])
+  touch('touchend', 20)
+  expect(told).toEqual(['to 20', 'over', 'undone'])
+})
 test('a finger that scrolls is left alone until it is set down again', () => {
   touch('touchstart', 0, [1, 0])
   touch('touchmove', 5, [1, 0, 20])

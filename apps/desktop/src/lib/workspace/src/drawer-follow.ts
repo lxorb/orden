@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte'
 import { fromEdge, opensDrawer } from './swipe'
 import { dur } from '../../platform/src/api'
-import { follows, fullscreen, goesOver, isThumbCarrying, keepsSwipe, settleMs, viewport } from '../../ui-kit/src/api'
+import { follows, fullscreen, goesOver, keepsSwipe, settleMs, viewport } from '../../ui-kit/src/api'
 import { CLAIM, claimsGesture, drawer, isFinger, rightDrawer } from './drawer.svelte'
 
 type Drawer = typeof drawer
@@ -60,7 +60,7 @@ export function followDrawers(host: HTMLElement): () => void {
         one.held = true
       }
       return (dx, dy) => {
-        if (isThumbCarrying() || Math.abs(dy) > CLAIM) return 'leaves'
+        if (Math.abs(dy) > CLAIM) return 'leaves'
         if (!claimsGesture(dx, dy)) return 'waits'
         const one = could.find((each) => each === out || each.sign === Math.sign(dx))
         return one ? lift(one) : 'leaves'
