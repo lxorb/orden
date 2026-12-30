@@ -518,6 +518,8 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] folder: one_app::
     #[cfg(desktop)]
     paths::decide_spaces(app.handle());
     orden_notes::history::finish_pours(app.handle());
+    #[cfg(desktop)]
+    orden_notes::old_home::carry(app.handle());
     app.run(on_event);
 }
 fn pages_that_end(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {

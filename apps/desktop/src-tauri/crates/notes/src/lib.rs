@@ -5,6 +5,8 @@ mod encoding;
 pub mod history;
 pub mod notes;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod old_home;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod outside;
 pub mod papers;
 pub mod reading;

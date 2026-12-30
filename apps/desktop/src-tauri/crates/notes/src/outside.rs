@@ -210,7 +210,7 @@ fn take_in_from(folder: &Path, own: &Path, record: &Path, free_in: Room) -> Take
     }
     TakenIn { folder: folder.to_string_lossy().to_string(), moved: done, left }
 }
-fn leaf_name(path: &Path) -> String {
+pub(crate) fn leaf_name(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default()
 }
 fn space_root_of(folder: &Path, kept: bool) -> String {
@@ -255,7 +255,7 @@ fn spaces_outside(folder: &Path, own: &Path) -> Vec<(PathBuf, PathBuf, bool)> {
     out.retain(|(from, _, _)| !lies_in(from, own));
     out
 }
-fn lines_in_file(path: &Path) -> Vec<String> {
+pub(crate) fn lines_in_file(path: &Path) -> Vec<String> {
     fs::read_to_string(path)
         .unwrap_or_default()
         .lines()
@@ -264,7 +264,7 @@ fn lines_in_file(path: &Path) -> Vec<String> {
         .map(str::to_owned)
         .collect()
 }
-fn undotted_folders(dir: &Path) -> Vec<PathBuf> {
+pub(crate) fn undotted_folders(dir: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = fs::read_dir(dir)
         .into_iter()
         .flatten()
