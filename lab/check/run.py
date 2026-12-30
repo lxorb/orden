@@ -797,7 +797,14 @@ class Check:
             time.sleep(2)
             sizes = [one for one in self.line.told if one["page"] == name and one.get("kind") == "size"]
             said[f"Escape leaves it{turn}"] = bool(left) and not sizes[-1]["full"]
-            said[f"the page is back in its place{turn}"] = sizes[-1]["seen"] and abs(sizes[-1]["width"] - slot[2]) < 2
+            slot = self.ask("sheet", id=target)["slot"]
+            x, y = slot[0] + slot[2] / 2, slot[1] + slot[3] / 2
+            try:
+                self.calibrate()
+            except SystemExit:
+                said[f"the window is back{turn}"] = False
+                break
+            said[f"the page is back in its place{turn}"] = sizes[-1]["seen"] and abs(sizes[-1]["width"] - slot[2]) < 2 and abs(sizes[-1]["height"] - slot[3]) < 2
             since = time.perf_counter()
             hands.chord("t")
             said[f"typing lands after it{turn}"] = bool(self.line.page(name, 2, since, kind="keydown", key="t"))

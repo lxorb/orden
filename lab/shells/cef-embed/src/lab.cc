@@ -26,6 +26,8 @@
 
 #if defined(OS_WIN)
 #include <windows.h>
+#elif defined(OS_MAC)
+#include "mac.h"
 #endif
 
 #if defined(LAB_PROBE)
@@ -144,9 +146,11 @@ class Nest : public CefWindowDelegate {
     window->SetToFillLayout();
     window->AddChildView(view_);
     view_ = nullptr;
+    // The full screen of a page would show it.
 #if defined(OS_WIN)
-    // The full screen of a page would show it. A window below HWND_MESSAGE is never on the screen.
-    SetParent(window->GetWindowHandle(), HWND_MESSAGE);
+    SetParent(window->GetWindowHandle(), HWND_MESSAGE);  // Windows below this one are never on the screen.
+#elif defined(OS_MAC)
+    StayHidden(window->GetWindowHandle());
 #endif
   }
   CefRect GetInitialBounds(CefRefPtr<CefWindow>) override { return {0, 0, 1200, 800}; }

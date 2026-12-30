@@ -2,6 +2,7 @@
 
 #import <Cocoa/Cocoa.h>
 #include <dlfcn.h>
+#include <objc/runtime.h>
 
 #include "include/cef_application_mac.h"
 #include "include/cef_surface_embed.h"
@@ -36,6 +37,30 @@ NSMenuItem* Item(NSMenu* menu, NSString* title, SEL action, NSString* key) {
 }
 
 }  // namespace
+
+void StayHidden(void* view) {
+  NSWindow* window = [(__bridge NSView*)view window];
+  static Class hidden = nil;
+  if (!hidden) {
+    hidden = objc_allocateClassPair(object_getClass(window), "LabHiddenWindow", 0);
+    const SEL toggle = @selector(toggleFullScreen:);
+    IMP pretend = imp_implementationWithBlock(^(NSWindow* self, id) {
+      const bool full = !objc_getAssociatedObject(self, toggle);
+      objc_setAssociatedObject(self, toggle, full ? @YES : nil, OBJC_ASSOCIATION_RETAIN);
+      id<NSWindowDelegate> told = self.delegate;
+      if (full) {
+        [told windowWillEnterFullScreen:[NSNotification notificationWithName:NSWindowWillEnterFullScreenNotification object:self]];
+        [told windowDidEnterFullScreen:[NSNotification notificationWithName:NSWindowDidEnterFullScreenNotification object:self]];
+      } else {
+        [told windowWillExitFullScreen:[NSNotification notificationWithName:NSWindowWillExitFullScreenNotification object:self]];
+        [told windowDidExitFullScreen:[NSNotification notificationWithName:NSWindowDidExitFullScreenNotification object:self]];
+      }
+    });
+    class_addMethod(hidden, toggle, pretend, "v@:@");
+    objc_registerClassPair(hidden);
+  }
+  object_setClass(window, hidden);
+}
 
 std::string Resources() {
   return NSBundle.mainBundle.resourcePath.fileSystemRepresentation;
