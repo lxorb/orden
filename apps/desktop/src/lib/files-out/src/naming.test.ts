@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { EXPORT_FORMATS, EXPORT_VARIANTS, extensionFor, TEXTPACK } from '../../export-formats/src/formats'
+import { EXPORT_FORMATS, formatOf, NOTE_FORMATS, TEXTPACK } from '../../export-formats/src/formats'
 import { stemOf } from '@orden/markdown/shown'
 import { fileNameFor, freeName } from './naming'
 
@@ -52,17 +52,12 @@ describe('the export list', () => {
       'epub',
     ])
   })
-  test('gives every variant an extension too', () => {
-    for (const variant of EXPORT_VARIANTS) {
-      expect(extensionFor(variant.id), variant.id).toBe(variant.extension)
-    }
-  })
   test('has an id nothing else has, across the formats and the variants', () => {
-    const ids = [...EXPORT_FORMATS, ...EXPORT_VARIANTS].map((one) => one.id)
+    const ids = NOTE_FORMATS.map((one) => one.id)
     expect(new Set(ids).size).toBe(ids.length)
   })
   test('zips a TextBundle where a folder cannot be handed over', () => {
     expect(TEXTPACK).toBe('textpack')
-    expect(extensionFor('textbundle')).toBe('textbundle')
+    expect(formatOf('textbundle')?.extension).toBe('textbundle')
   })
 })
