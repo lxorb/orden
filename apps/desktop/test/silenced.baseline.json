@@ -11,7 +11,6 @@
   "apps/desktop/src-tauri/crates/agents/src/policy.rs": 1,
   "apps/desktop/src-tauri/crates/ai/src/ai_agent.rs": 1,
   "apps/desktop/src-tauri/crates/ai/src/ai_cli.rs": 1,
-  "apps/desktop/src-tauri/crates/ai/src/ai_cli/home.rs": 2,
   "apps/desktop/src-tauri/crates/base/src/carry.rs": 3,
   "apps/desktop/src-tauri/crates/base/src/clock.rs": 2,
   "apps/desktop/src-tauri/crates/base/src/family.rs": 4,

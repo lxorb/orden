@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { type Accounts, accountsIn, accountsOf, accountsText, activated, actives, activeOf } from './accounts'
-import { added, defaulted, defaultOf, isActive, merged, migrated } from './accounts'
+import { added, defaulted, defaultOf, isActive, merged } from './accounts'
 import { NONE, removed, resolve, updated, used, vendors } from './accounts'
 import { CLAUDE, GEMINI, OPENAI, type ProviderKind } from './kinds'
 
@@ -117,44 +117,12 @@ describe('kept and read back', () => {
     expect(read.defaultVendor).toBe(CLAUDE)
   })
 })
-describe('from what the window kept before', () => {
-  const old = {
-    providers: [
-      { id: 'claude-code', kind: 'claude-code', name: '', model: '' },
-      { id: 'anthropic', kind: 'anthropic', name: '', model: 'claude-opus-5-5' },
-      { id: 'codex', kind: 'codex', name: '', model: '' },
-      {
-        id: 'compatible-1',
-        kind: 'compatible',
-        name: 'Ollama',
-        baseUrl: 'http://localhost:11434',
-        model: 'llama',
-      },
-    ],
-    defaultId: 'anthropic',
-    uses: { ask: 'claude-code', rewrite: 'compatible-1', quick: 'codex' },
-  }
-  test('every row keeps its id, the default row is its provider’s active one, and each feature asks its provider', () => {
-    const state = migrated(old)
-    expect(state.accounts).toEqual(old.providers)
-    expect(state.active).toEqual({ [CLAUDE]: 'anthropic', [OPENAI]: 'codex', 'compatible-1': 'compatible-1' })
-    expect(state.defaultVendor).toBe(CLAUDE)
-    expect(state.uses).toEqual({ ask: CLAUDE, rewrite: 'compatible-1', quick: OPENAI })
-    expect(migrated(undefined)).toEqual(NONE)
-  })
-  test('the other profile brings only the rows that are not there yet', () => {
-    const kept = migrated(old)
-    const other = migrated({
-      providers: [
-        { id: 'anthropic', kind: 'anthropic', name: 'changed', model: '' },
-        { id: 'openai', kind: 'openai', name: '', model: 'gpt-6-astra' },
-      ],
-      defaultId: 'openai',
-    })
-    const both = merged(kept, other)
-    expect(ids(both)).toBe(`${ids(kept)} openai`)
-    expect(both.accounts[1]?.name).toBe('')
-    expect(both.active).toEqual(kept.active)
-    expect(merged(kept, NONE)).toBe(kept)
-  })
+test('the other profile brings only the rows that are not there yet', () => {
+  const kept = made('claude-code', 'anthropic', 'codex', 'compatible')
+  const theirs = made('anthropic', 'openai')
+  const both = merged(kept, updated(theirs, 'anthropic', { name: 'changed' }))
+  expect(ids(both)).toBe(`${ids(kept)} openai`)
+  expect(both.accounts[1]?.name).toBe('')
+  expect(both.active).toEqual(kept.active)
+  expect(merged(kept, NONE)).toBe(kept)
 })

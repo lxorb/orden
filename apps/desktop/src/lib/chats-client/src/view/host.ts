@@ -44,7 +44,6 @@ export interface ChatsView {
   noteLocked(path: string): boolean
   noteText(path: string): Promise<string | null>
   openNote(path: string): void
-  retired(chat: string): boolean
   membersWidth(): MembersWidth
   pressed(id: string, event: KeyboardEvent): boolean
   editorKeys(): KeyOverrides | undefined
@@ -102,7 +101,6 @@ const NOWHERE: ChatsView = {
   noteLocked: () => false,
   noteText: () => Promise.resolve(null),
   openNote: () => undefined,
-  retired: () => false,
   membersWidth: () => FIXED,
   pressed: () => false,
   editorKeys: () => undefined,

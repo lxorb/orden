@@ -15,7 +15,6 @@ import {
   type Panel,
   type PanelSide,
   type Sides,
-  STARTS_RIGHT,
   stripFit,
   tabsShown,
 } from './panels'
@@ -106,10 +105,6 @@ describe('where a panel lives until somebody moves it', () => {
   test('is the space on the left and the note in front on the right, as Obsidian has it', () => {
     expect(rightFrom(undefined)).toEqual(['outline', 'links', 'ask', 'tasks', 'time'])
     expect(panelsOn(rightFrom(undefined), 'left', PANELS)).toEqual(['tree', 'search', 'chats'])
-  })
-  test('and a window arranged before the homes keeps its own arrangement', () => {
-    expect(rightFrom(['outline'])).toEqual(['outline', 'ask', 'tasks', 'time'])
-    expect(rightFrom(undefined)).toEqual(STARTS_RIGHT)
   })
   test('and Ask is homed on the right in a window that knew every panel before it', () => {
     const before = PANELS.filter((one) => one !== 'ask')

@@ -185,12 +185,6 @@ export function used(state: Accounts, feature: string, id: string): Accounts {
   const vendor = id ? vendorNamed(state, id) : null
   return { ...state, uses: withOrWithout(state.uses, feature, vendor) }
 }
-export function migrated(old: unknown): Accounts {
-  if (!isRecord(old)) return NONE
-  const { accounts } = accountsIn({ accounts: old.providers })
-  const state = defaulted(tidied({ ...NONE, accounts }), text(old.defaultId))
-  return Object.entries(namesIn(old.uses)).reduce((now, [feature, id]) => used(now, feature, id), state)
-}
 export function merged(kept: Accounts, brought: Accounts): Accounts {
   const fresh = entries(brought).filter((one) => !entries(kept).some((there) => there.id === one.id))
   if (!fresh.length) return kept

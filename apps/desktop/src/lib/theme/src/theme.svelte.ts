@@ -67,7 +67,6 @@ const STORAGE_KEY = 'orden:theme'
 const SCHEME_KEY = 'orden:theme-scheme'
 const STYLE_ID = 'orden-user-theme'
 const CUSTOM_ID = 'orden-custom-css'
-const ACCENT_KEY = 'orden:accent'
 const SHEET_KEY = 'orden:theme-sheet'
 const OFFERED_KEY = 'orden:contrast-offered'
 const CONTRAST_THEME = 'contrast'
@@ -98,8 +97,6 @@ function firstLook(): Look {
   return { theme: FIRST_LOOK.theme, scheme: 'system', values: { [SHARED]: { accent: FIRST_LOOK.accent } } }
 }
 const GIVEN_KEY = 'orden:accent-given'
-const GIVEN_BEFORE = 'yellow'
-const MOVED_KEY = 'orden:theme-moved'
 const DEFAULT_THEME: ThemeInfo = { id: DEFAULT_ID, name: 'Classic', variants: ['dark', 'light'] }
 export const BUILT_INS: ThemeInfo[] = [
   DEFAULT_THEME,
@@ -282,27 +279,21 @@ class Themes {
   private readKept(): boolean {
     const saved = storedText(STORAGE_KEY)
     const chosen = storedText(SCHEME_KEY)
-    const id = !saved || saved === 'null' || isSchemeChoice(saved) ? DEFAULT_ID : saved
-    const first = id === DEFAULT_ID && !(saved && storedText(MOVED_KEY))
-    this.keptScheme = isSchemeChoice(chosen) ? chosen : isSchemeChoice(saved) ? saved : 'system'
-    this.keptId = first ? FIRST_LOOK.theme : id
+    this.keptScheme = isSchemeChoice(chosen) ? chosen : 'system'
+    this.keptId = saved ?? FIRST_LOOK.theme
     this.drawers.reread()
-    return first
+    return saved === null
   }
   private settleChoice(first: boolean) {
-    const unwritten = storedText(STORAGE_KEY) === null
     keep(SCHEME_KEY, this.keptScheme)
-    keep(MOVED_KEY, 'yes')
     if (first) forget(STORAGE_KEY)
     else keep(STORAGE_KEY, this.keptId)
     this.offerTheContrastTheme()
-    this.settleAccent(first, unwritten)
+    this.settleAccent(first)
   }
-  private settleAccent(first: boolean, unwritten: boolean) {
-    const old = storedText(ACCENT_KEY)
-    const held = this.drawers.value[SHARED]?.accent ?? old ?? undefined
-    const given = storedText(GIVEN_KEY) ?? (unwritten && old === null ? GIVEN_BEFORE : '')
-    const stillGiven = held === undefined ? first : held === given
+  private settleAccent(first: boolean) {
+    const held = this.drawers.value[SHARED]?.accent
+    const stillGiven = held === undefined ? first : held === storedText(GIVEN_KEY)
     const accent = stillGiven ? FIRST_LOOK.accent : held
     if (accent !== undefined && accent !== this.drawers.value[SHARED]?.accent) this.keepValue(SHARED, 'accent', accent)
     keep(GIVEN_KEY, stillGiven ? FIRST_LOOK.accent : '')
@@ -388,7 +379,6 @@ class Themes {
     keep(GIVEN_KEY, '')
     this.keptScheme = look.scheme
     keep(SCHEME_KEY, look.scheme)
-    keep(MOVED_KEY, 'yes')
     this.keepId(id)
   }
   given(): boolean {

@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 import { joined, pane } from '../../panes/src/api'
-import { holdsRetiredTab } from '../../documents/src/api'
 import { isShare } from '../../platform/src/api'
 import {
   type Draft,
@@ -19,6 +18,10 @@ import {
 } from './session'
 
 const spaceless = { spaces: [], activeSpace: null }
+const stripOf = (tabs: unknown[], active = 0) => ({
+  focused: 'p1',
+  frame: { kind: 'pane', pane: { id: 'p1', tabs, active } },
+})
 const tabsIn = (session: Session | null) =>
   (session?.layout ? panesOf(session.layout.frame) : []).flatMap((one) => one.tabs)
 describe('reading a session that was written down', () => {
@@ -27,11 +30,13 @@ describe('reading a session that was written down', () => {
       spaces: [{ id: 's', name: 'Notes', root: '/Notes' }],
       activeSpace: 's',
       panel: 'tree',
-      active: 1,
-      tabs: [
-        { path: '/Notes/a.md', name: 'a.md', doc: '', dirty: false, cursor: 4, scroll: 20 },
-        { path: null, name: 'Untitled', doc: '# draft', dirty: true, cursor: 0, scroll: 0 },
-      ],
+      layout: stripOf(
+        [
+          { path: '/Notes/a.md', name: 'a.md', doc: '', dirty: false, cursor: 4, scroll: 20 },
+          { path: null, name: 'Untitled', doc: '# draft', dirty: true, cursor: 0, scroll: 0 },
+        ],
+        1,
+      ),
       positions: { '/Notes/a.md': { cursor: 4, scroll: 20, anchor: 2, at: 7 } },
     })
     expect(session?.spaces).toHaveLength(1)
@@ -47,10 +52,10 @@ describe('reading a session that was written down', () => {
       spaces: [{ id: 's', name: 'Notes', root: '/Notes' }, { id: 'broken' }],
       activeSpace: 12,
       panel: 'nowhere',
-      tabs: [
+      layout: stripOf([
         { path: '/Notes/a.md', name: 'a.md', doc: '', dirty: false },
         { name: 42, doc: '' },
-      ],
+      ]),
       positions: { '/Notes/a.md': { cursor: 'four', scroll: 0 } },
     })
     expect(session).toMatchObject({ activeSpace: null, panel: null, positions: {} })
@@ -254,17 +259,6 @@ describe('reading an arrangement of panes', () => {
   test('answers nothing for an arrangement with no panes in it', () => {
     expect(readLayout({ focused: 'p1' })).toBeNull()
     expect(readLayout(null)).toBeNull()
-  })
-  test('leaves out a tab of an application, a kind that is gone, without a word, and keeps the others', () => {
-    const app = { kind: 'application', path: '/s/Box.application', name: 'Box', doc: '' }
-    const value = {
-      focused: 'p1',
-      frame: { kind: 'pane', pane: { id: 'p1', tabs: [draft('/Notes/a.md', ''), app], active: 0 } },
-    }
-    expect(readDraft(app)).toBeNull()
-    expect(panesRead(value).flatMap((one) => one.tabs.map((tab) => tab.path))).toEqual(['/Notes/a.md'])
-    expect(tabsIn(readSession({ ...spaceless, tabs: [app] }))).toEqual([])
-    expect(holdsRetiredTab({ layout: value })).toBe(false)
   })
   test('takes the sidebar from the arrangement rather than from beside it', () => {
     const layout = { focused: 'p1', panel: 'outline', frame: onePane([]) }

@@ -4,7 +4,6 @@ import { KeptByAccount } from '../kept-by-account'
 import type { ChatEntry } from '../shapes'
 import { firstLine } from './body'
 import { onlyHere } from './here'
-import { host } from './host'
 import { store } from './source.svelte'
 
 interface SavedMessage {
@@ -19,7 +18,6 @@ function read(said: unknown): SavedMessage[] {
   return said.flatMap((one: unknown) =>
     isRecord(one) &&
     isString(one.chat) &&
-    !host().retired(one.chat) &&
     isString(one.message) &&
     isString(one.author) &&
     isString(one.line) &&

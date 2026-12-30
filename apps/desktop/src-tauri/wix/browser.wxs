@@ -6,11 +6,7 @@
 
      WiX reads this file as it is, so the product's name is written out: it is
      `productName` in tauri.conf.json, and the test holds the two together. The
-     program is the file Tauri's own template calls `Path`.
-
-     The ProgID was NibURL once. An install takes that key away, so nothing is left
-     under a name no program answers to. The browser somebody chose under Default apps
-     named that key, so the choice is made again. -->
+     program is the file Tauri's own template calls `Path`. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
     <DirectoryRef Id="INSTALLDIR">
@@ -30,7 +26,6 @@
         <RegistryValue Root="HKCU" Key="Software\Classes\OrdenURL\DefaultIcon" Type="string" Value="[!Path],0" />
         <RegistryValue Root="HKCU" Key="Software\Classes\OrdenURL\shell\open\command" Type="string" Value="&quot;[!Path]&quot; --url &quot;%1&quot;" />
         <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="Orden" Type="string" Value="Software\Clients\StartMenuInternet\Orden\Capabilities" />
-        <RemoveRegistryKey Id="OldUrlProgId" Root="HKCU" Key="Software\Classes\NibURL" Action="removeOnInstall" />
       </Component>
     </DirectoryRef>
   </Fragment>

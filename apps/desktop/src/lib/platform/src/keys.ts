@@ -7,7 +7,6 @@ export const KEYS = {
   'orden:access-choice': 'stays',
   'orden:account-known': 'cleared',
   'orden:ai-chat': 'stays',
-  'orden:ai-moved': 'stays',
   'orden:ai-moves': 'stays',
   'orden:ai-shelf': 'stays',
   'orden:ai-sidebar': 'stays',
@@ -42,7 +41,6 @@ export const KEYS = {
   'orden:chat-reactions': 'stays',
   'orden:chat-reactions:away': 'stays',
   'orden:chat-space': 'stays',
-  'orden:chats-retired': 'stays',
   'orden:chats-saved': 'stays',
   'orden:chats-saved:away': 'stays',
   'orden:composing': 'stays',
@@ -192,7 +190,6 @@ export const KEYS = {
   'orden:terminal-size': 'stays',
   'orden:terminal-themed': 'stays',
   'orden:theme': 'stays',
-  'orden:theme-moved': 'stays',
   'orden:theme-scheme': 'stays',
   'orden:theme-settings': 'stays',
   'orden:theme-sheet': 'stays',
@@ -234,7 +231,6 @@ export const KEYS = {
   'orden:workspace': 'stays',
 } as const satisfies Readonly<Record<string, Goes>>
 export const KEYS_FOR = {
-  'orden:ai-helpers-parented': 'stays',
   'orden:ai-left': 'stays',
   'orden:ai-left-by': 'stays',
   'orden:ai-waiting-left': 'stays',

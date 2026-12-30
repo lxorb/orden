@@ -115,11 +115,6 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
     for (const port of ['explorer.show', 'explorer.carry', 'web.sites']) guarded('features.ts', port)
     guarded('features.ts', 'quick-add.show')
   })
-  test('still forgets the secrets of the chat services gone, as the whole Orden does', async () => {
-    expect(readFileSync(join(LIB, 'later.ts'), 'utf8')).toContain('\n  void retireChats()\n')
-    const { retireChats } = await import('../src/lib/accounts/src/api')
-    expect(typeof (await retireChats()).forgetRetiredChatsHere).toBe('function')
-  })
   test('is named in the one list the build and the guard both read', () => {
     const config = readFileSync(join(LIB, '..', '..', 'vite.config.ts'), 'utf8')
     expect(config).toContain('leftOut(app)')

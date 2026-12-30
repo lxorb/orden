@@ -24,10 +24,7 @@ export class Drafts {
   private readonly run = `${ASIDE}${crypto.randomUUID()}`
   private readonly asides = new Set<string>()
   private readonly reading = retrying(() => void this.read())
-  constructor(
-    private cache: ChatCache | null,
-    private readonly retired: (key: string) => boolean,
-  ) {}
+  constructor(private cache: ChatCache | null) {}
   readonly read = oneAtATime(async (): Promise<void> => {
     await this.saving
     const { cache } = this
@@ -44,7 +41,6 @@ export class Drafts {
     const plain = kept.filter((one) => !isAside(one))
     if (this.known) this.renew(plain)
     else this.join(plain, kept.filter((one) => isAside(one) && !one.chat.endsWith(this.run)).sort(byAge))
-    for (const { chat } of kept) if (this.retired(keyOf(chat))) this.keep(keyOf(chat), '')
   })
   private renew(kept: readonly DraftRow[]): void {
     const newer = (key: string) => this.unsaved.has(key) || this.handed.has(key)

@@ -122,7 +122,6 @@ mod platform {
         if !whole(CURRENT_USER, name) {
             let _ = write(CURRENT_USER, &registration(name, &exe));
         }
-        crate::former_prog_ids::forget(CURRENT_USER);
     }
     pub(super) fn whole(root: &Key, name: &str) -> bool {
         let Some(exe) = registered_exe(root) else {

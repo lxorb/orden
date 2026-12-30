@@ -5,9 +5,7 @@ const FORMER = 'orden:mirrors'
 const GONE: readonly string[] = [
   'orden:device',
   'orden:former-left-told',
-  'orden:guest-was',
   'orden:home-carried',
-  'orden:input-at',
   'orden:keys-moved',
   'orden:renamed',
   'orden:setup-heard',

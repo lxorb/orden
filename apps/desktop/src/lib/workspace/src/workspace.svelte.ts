@@ -125,7 +125,6 @@ import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
 import { eachAlone, GIVE_UP, keepsWords, surfacesToWords, wordsKept } from '../../parting/src/api'
 import {
-  holdsRetiredTab,
   type DocumentStart,
   holdsWords,
   type Lent,
@@ -969,8 +968,6 @@ class Workspace {
     const read = readSession(kept) ?? (slot === 0 || !own ? null : own.slots.freshWindow(stored(STORAGE_KEY)))
     const shared = this.sharedSpaces.value
     const state = read && shared.length ? sameIds(read, shared, read.spaces) : read
-    if (isRecord(kept) && holdsRetiredTab(kept.layout))
-      notice.say('Chats from other services are gone, so their tabs were closed')
     this.layouts.restore()
     if (state) this.takeUp(state)
     await this.loadSpaces()

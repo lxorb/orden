@@ -4,9 +4,9 @@ import type { Tab } from '../../documents/src/api'
 import { every, quietly } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
-import { evicted, type Face, forgetFaces, LARGEST, readFaces, upgradeFaces, writeFace } from './faces'
+import { evicted, type Face, forgetFaces, LARGEST, readFaces, writeFace } from './faces'
 import { shownBox, snapshotOf } from './mirror'
-import { places, upgradeWindows } from './places.svelte'
+import { places } from './places.svelte'
 import { lastingKeys } from './tab-keys'
 
 const TAKE_LATER = 700
@@ -123,9 +123,7 @@ class Faces {
   }
 }
 export const faces = new Faces()
-void upgradeFaces()
 if (typeof addEventListener === 'function') addEventListener('keyup', altUp, { capture: true, passive: true })
-upgradeWindows()
 $effect.root(() => {
   let fronts = new Map<string, string | null>()
   $effect.pre(() => {

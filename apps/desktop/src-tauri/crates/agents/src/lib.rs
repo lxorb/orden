@@ -3,7 +3,6 @@ pub mod approvals;
 pub mod commands;
 pub mod endpoint;
 pub mod files;
-mod former_grants;
 pub mod grants;
 pub mod http;
 pub mod keys;

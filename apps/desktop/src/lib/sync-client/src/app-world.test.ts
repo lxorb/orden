@@ -110,7 +110,7 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 vi.mock('../../accounts/src/client', () => ({ api: {}, BASE: '' }))
 vi.mock('../../crate/src/api', () => ({
-  scanSpace: () => Promise.reject(new Error('could not put back /s/.Plan.md.7-0.orden.aside')),
+  scanSpace: () => Promise.reject(new Error('could not put back /s/Plan.md')),
 }))
 const { appWorld } = await import('./api')
 const { RootDisk } = await import('./root-disk')

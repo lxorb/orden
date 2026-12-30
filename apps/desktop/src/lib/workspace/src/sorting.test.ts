@@ -15,7 +15,7 @@ vi.mock('../../accounts/src/api', () => ({
 const store = memoryStorage()
 vi.stubGlobal('localStorage', store)
 serveSyncStore({ remoteIdFor: () => 'remote' })
-const { SpaceSorting, SORT_KEY: STORAGE_KEY } = await import('../../tree/src/api')
+const { SpaceSorting } = await import('../../tree/src/api')
 const ROOT = '/spaces/Notes'
 const made = () => new SpaceSorting()
 const modeOf = (sorting: InstanceType<typeof SpaceSorting>, root: string) => sorting.formerOf(root)
@@ -39,17 +39,8 @@ describe('the order a space is read in', () => {
     expect(modeOf(sorting, ROOT)).toBe('modified-desc')
     expect(sent).toEqual(['manual'])
   })
-  test('what this machine chose before is taken over once, from where it kept it', () => {
-    store.setItem('orden:list-order', JSON.stringify({ [ROOT]: 'modified-desc', '/other': 'sideways' }))
-    const sorting = made()
-    expect(modeOf(sorting, ROOT)).toBe('modified-desc')
-    expect(modeOf(sorting, '/other')).toBe('name')
-    expect(JSON.parse(store.getItem(STORAGE_KEY) ?? '{}')[ROOT].mode).toBe('modified-desc')
-    store.setItem('orden:list-order', JSON.stringify({ [ROOT]: 'created-asc' }))
-    expect(modeOf(made(), ROOT)).toBe('modified-desc')
-  })
   test('meets an account that has none: this machine’s stands, and is sent up', async () => {
-    store.setItem('orden:list-order', JSON.stringify({ [ROOT]: 'manual' }))
+    made().settle(ROOT)
     const sorting = made()
     void sorting.adopt(ROOT, { sort: 'name' }, 'account')
     expect(modeOf(sorting, ROOT)).toBe('manual')
@@ -92,7 +83,7 @@ describe('a choice the account has not heard yet', () => {
 })
 describe('an account whose listing says nothing of the order', () => {
   test('is not folded with nor sent to, and the order chosen here stands until it does', async () => {
-    store.setItem('orden:list-order', JSON.stringify({ [ROOT]: 'manual' }))
+    made().settle(ROOT)
     const sorting = made()
     for (let pass = 0; pass < 3; pass++) void sorting.adopt(ROOT, { sort: undefined }, 'account')
     expect(modeOf(sorting, ROOT)).toBe('manual')

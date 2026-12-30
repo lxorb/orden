@@ -115,7 +115,6 @@ export class MemoryServer implements ChatServer {
     remoteOf: (root) => root,
     noteId: (path) => path,
     nudge: () => undefined,
-    retired: () => false,
     find: () => Promise.resolve(new Map([...this.rooms].map(([id, { root, path }]) => [id, { root, path }]))),
     read: (path) => Promise.resolve(this.at(path)),
     make: (folder, name) => {

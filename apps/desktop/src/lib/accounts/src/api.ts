@@ -58,4 +58,3 @@ export type { Avatar, Face, Presence, Status } from './face'
 export * from './availability'
 export { arriving } from './arriving.svelte'
 export { connectors } from './connectors.svelte'
-export const retireChats = () => import('./retired')

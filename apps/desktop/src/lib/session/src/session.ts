@@ -14,7 +14,7 @@ import {
 } from '../../platform/src/api'
 import { roomKind } from '../../collab/src/api'
 import type { WorkspaceSpace } from '@orden/contracts'
-import { isRetiredTab, type Lent, type TabKind, type Unsent } from '../../documents/src/api'
+import { type Lent, type TabKind, type Unsent } from '../../documents/src/api'
 import { type Along, type Frame, joined, pane } from '../../panes/src/api'
 import { type Panel, PANELS, type Shown } from './panels'
 import { builtinName, isTabKind, readViewSpec, TAB_KINDS } from '../../tab-kinds/src/api'
@@ -129,7 +129,7 @@ export function unlent({ lent: _lent, unsent: _unsent, ...draft }: Draft): Draft
   return draft.dirty && draft.doc.trim() ? draft : null
 }
 export function readDraft(value: unknown): Draft | null {
-  if (!isRecord(value) || isRetiredTab(value)) return null
+  if (!isRecord(value)) return null
   const { kind, path, name, doc, dirty, cursor, scroll, anchor, share, reading } = value
   const { folds, page, zoom, address, space, source, apart, behind, base, next, shared } = value
   if (typeof name !== 'string' || typeof doc !== 'string') return null
