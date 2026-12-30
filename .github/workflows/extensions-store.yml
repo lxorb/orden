@@ -29,6 +29,7 @@ on:
       - apps/desktop/src/lib/web-tab/src/web-data.svelte.ts
       - apps/desktop/src/lib/workspace/src/workspace.svelte.ts
       - apps/desktop/src-tauri/crates/web/src/engine.rs
+      - scripts/colour.py
       - scripts/devtools.py
       - scripts/extension_app.py
       - scripts/native_app.py

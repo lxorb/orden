@@ -16,6 +16,7 @@ on:
       - scripts/todo-picks-drive.py
       - apps/desktop/src/lib/tasks-views/**
       - scripts/web-corner-drive.py
+      - scripts/colour.py
       - apps/desktop/src-tauri/crates/web/**
       - .github/workflows/web-under.yml
   workflow_dispatch:

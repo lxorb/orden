@@ -27,6 +27,7 @@ on:
       - scripts/gesture-drive.py
       - scripts/edge-drive.py
       - scripts/session-end-drive.py
+      - scripts/colour.py
       - scripts/native_app.py
       - scripts/fresh_app.py
       - scripts/fresh-app-check.py

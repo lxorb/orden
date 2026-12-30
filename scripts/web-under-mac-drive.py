@@ -18,12 +18,11 @@ from ApplicationServices import (
 )
 from PIL import Image, ImageChops, ImageGrab, ImageStat
 from carry_page import PAGE as CARRY_PAGE, carried
-from colour import near
+from colour import MAGENTA, near
 from fresh_app import ended
 from native_app import App, Driven, box, known, run, waited
 import overview_pick
 
-COLOUR = (255, 0, 255)
 LAYER = (0, 160, 0)
 PAGE = b"""<!doctype html><title>under</title>
 <style>
@@ -133,7 +132,7 @@ def page_edge(image: Image.Image, start: tuple[float, float], step: tuple[int, i
     x, y = start
     while x > 0 and y > 0:
         pixel = image.getpixel((round((x + step[0]) * ratio), round((y + step[1]) * ratio)))
-        if not near(pixel[:3], COLOUR):
+        if not near(pixel[:3], MAGENTA):
             break
         x, y = x + step[0], y + step[1]
     return x, y
@@ -203,7 +202,7 @@ def overview(app: App, hole: tuple[float, float, float, float], ratio: float, ou
     for index, ((_, one), open) in enumerate(zip(frames, opens)):
         if open is None or open < 0.25:
             continue
-        if sum(near(colour_at(one, at, ratio), COLOUR) for at in corners) >= 3:
+        if sum(near(colour_at(one, at, ratio), MAGENTA) for at in corners) >= 3:
             wrong.append(f"[overview] frame {index}: the page is drawn over the overview, {open:.2f} out")
     print(f"[overview] {len(frames)} frames, open {[None if o is None else round(o, 2) for o in opens]}", flush=True)
     times = [one[0] for one in log] if isinstance(log, list) else []
@@ -366,7 +365,7 @@ def peek(app: App, pid: int, ratio: float, out: pathlib.Path, as_before: Any) ->
     inside = (inner["x"] + box["x"] + box["width"] / 2, inner["y"] + box["y"] + box["height"] / 2)
     beside = (inner["x"] + box["x"] + box["width"] + 120, inner["y"] + box["y"] + box["height"] * 0.85)
     after = [(at, one) for at, one in frames if at >= drawn + 34]
-    late = [at for at, one in after if near(colour_at(one, inside, ratio), COLOUR)]
+    late = [at for at, one in after if near(colour_at(one, inside, ratio), MAGENTA)]
     folder = out / "peek"
     folder.mkdir(parents=True, exist_ok=True)
     for index, (at, one) in enumerate(frames):
@@ -378,9 +377,9 @@ def peek(app: App, pid: int, ratio: float, out: pathlib.Path, as_before: Any) ->
     measure("grabs after the app drew the left peek in which the page still shows inside it", f"{len(late)} of {len(after)}")
     measure("colour inside the left peek over the page", colour_at(image, inside, ratio))
     ahead = [one for at, one in frames if isinstance(asked, (int, float)) and at < asked]
-    was = colour_at(ahead[-1], beside, ratio) if ahead else COLOUR
+    was = colour_at(ahead[-1], beside, ratio) if ahead else MAGENTA
     measure("colour of the page beside the left peek", f"{colour_at(image, beside, ratio)}, before the peek {was}")
-    if near(colour_at(image, inside, ratio), COLOUR):
+    if near(colour_at(image, inside, ratio), MAGENTA):
         wrong.append("[peek] the page is drawn over the left peek")
     if not near(colour_at(image, beside, ratio), was):
         wrong.append("[peek] the page is not drawn beside the left peek")
@@ -439,7 +438,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     time.sleep(1)
     image = shot()
     image.save(args.out / "page.png")
-    if not near(colour_at(image, middle, ratio), COLOUR):
+    if not near(colour_at(image, middle, ratio), MAGENTA):
         wrong.append(f"the page is not drawn in its hole: {colour_at(image, middle, ratio)} at {middle}")
     app.eval(
         "window.__layerHit = 0; const one = document.createElement('div'); one.className = 'orden-layer'; one.id = 'drive-layer';"
@@ -454,7 +453,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     beside = (middle[0] + 100, middle[1])
     if not near(colour_at(image, middle, ratio), LAYER):
         wrong.append(f"the app's layer is not drawn over the page: {colour_at(image, middle, ratio)}")
-    if not near(colour_at(image, beside, ratio), COLOUR):
+    if not near(colour_at(image, beside, ratio), MAGENTA):
         wrong.append(f"the page is not drawn beside the app's layer: {colour_at(image, beside, ratio)}")
     if app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible && !one.sent.away)") is not True:
         wrong.append("the page steps behind its picture for a layer over part of it, though the engine cuts the layer out of the page")
@@ -491,7 +490,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     image.save(args.out / "notice.png")
     card = (hole[0] + pane["width"] - 220, hole[1] + low + 35)
     for name, there in (("beside", at(200, low + 35)), ("below", at(200, pane["height"] - 10))):
-        if not near(colour_at(image, there, ratio), COLOUR):
+        if not near(colour_at(image, there, ratio), MAGENTA):
             wrong.append(f"the page is not drawn {name} the notice: {colour_at(image, there, ratio)}")
     if not near(colour_at(image, card, ratio), LAYER):
         wrong.append(f"the notice is not drawn over the page: {colour_at(image, card, ratio)}")
