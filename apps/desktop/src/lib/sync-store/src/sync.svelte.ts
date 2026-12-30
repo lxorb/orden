@@ -279,5 +279,5 @@ providePort('sync.store', {
   entryPathOf: (root, id) => sync.entryPathOf(root, id),
 })
 whenPortProvided('workspace.view', (view) => {
-  view.follow((op) => (op.heard ? undefined : sync.follow(op)))
+  view.follow((op) => (op.heard ? sync.engine?.follows(op) : sync.follow(op)))
 })

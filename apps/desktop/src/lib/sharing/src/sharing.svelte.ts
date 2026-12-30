@@ -125,30 +125,36 @@ whenPortProvided('workspace.view', (view) =>
     keeping({ spaceMoved: (from, to) => rekeep(from, to), forget: (root) => rekeep(root, null), moved: tookOut }),
   ),
 )
-function roleListed(one: RemoteSpace, was: readonly string[] = []): KeptRole {
+function roleListed(one: RemoteSpace, left: string[] = []): KeptRole {
   const items = one.sharedItems ?? []
   const once = one.shared || !!one.onceShared
   const onceItems = [...items, ...(one.onceSharedItems ?? []), ...(one.onceSharedFolders ?? [])]
-  const left = once || onceItems.length ? was.filter((id) => !onceItems.includes(id)) : []
   return { role: one.role, shared: one.shared, items, once, onceItems, left }
+}
+function settled(one: RemoteSpace, left: string[] = []): KeptRole {
+  const role = roleListed(one)
+  const named = new Set(role.onceItems)
+  return { ...role, left: role.once || named.size ? left.filter((id) => !named.has(id)) : [] }
 }
 function heldOf(root: string): KeptRole | null {
   const [remote, kept] = [remoteOf(root), keptAt(root)]
   return remote ? roleListed(remote, kept?.left) : kept
 }
 function isMarked({ onceItems, left }: KeptRole, root: string, path: string): boolean {
-  const own = idOf(path)
   for (let at = within(root, path); at; at = folderOf(at)) {
     const id = idOf(joinPath(root, at))
-    if (id === null ? own : onceItems.includes(id)) return true
+    if (id === null || onceItems.includes(id)) return true
   }
-  return !!own && left.includes(own)
+  return left.includes(idOf(path) ?? '')
 }
 function tookOut(from: string, to: string, root: string | null): void {
   const one = root === null ? null : heldOf(root)
   if (root === null || !one || !isMarked(one, root, folderOf(from))) return
   const went = [from, to].flatMap((path) => syncStore()?.idsIn(path) ?? [])
-  roles.change((held) => ({ ...held, [root]: { ...one, left: [...new Set([...one.left, ...went])] } }))
+  roles.change((held) => {
+    const was = held[root] ?? one
+    return { ...held, [root]: { ...was, left: [...new Set([...was.left, ...went])] } }
+  })
 }
 export function rememberRoles(): void {
   const paired = workspaceView().spaces.filter(({ root }) => remoteIdFor(root))
@@ -157,7 +163,7 @@ export function rememberRoles(): void {
     const one = remoteOf(root)
     return one ? [[root, one] as const] : []
   })
-  roles.change((held) => Object.fromEntries(listed.map(([root, one]) => [root, roleListed(one, held[root]?.left)])))
+  roles.change((held) => Object.fromEntries(listed.map(([root, one]) => [root, settled(one, held[root]?.left)])))
 }
 account.forgetWithSession(() => roles.change(() => ({})))
 export function isShared(root: string): boolean {
@@ -234,7 +240,7 @@ function reached(root: string, path: string | null): Reach {
   const unheard = !one && !account.listed && remoteIdFor(root) !== null
   if (unheard || one?.shared || one?.once || roleOf(root) !== 'owner') return 'space'
   if (!one?.onceItems.length && !one?.left.length) return null
-  return path === null || (!remoteOf(root) && !idOf(path)) || isMarked(one, root, path) ? 'note' : null
+  return path === null || isMarked(one, root, path) ? 'note' : null
 }
 export function canTrustAgain(space: WorkspaceSpace): boolean {
   if (!ownsRemotely(space)) return false

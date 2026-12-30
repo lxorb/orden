@@ -630,7 +630,7 @@ describe('where a document’s words came from', () => {
   })
   test('is the space, for a note of the reader’s own shared on its own', () => {
     world.mirrors = { Notes: 'space-1' }
-    world.notes = { 'Notes/plan.md': 'n1' }
+    world.notes = { 'Notes/plan.md': 'n1', 'Notes/other.md': 'n2' }
     account.spaces = [remote('space-1', 'owner', false, ['n1'])]
     Object.assign(account, { listed: true })
     expect(trustsHtmlIn(document('Notes/plan.md'))).toBe(false)
@@ -691,6 +691,15 @@ describe('a space somebody has left', () => {
     expect(reachedAs('Home/below.md')).toBe('note')
     rolesOnDevice({})
     expect(reachedAs('Home/below.md')).toBe(null)
+    rolesOnDevice({ Home: { role: 'owner', shared: false, once: false, items: [], left: ['n1'] } })
+    expect(reachedAs('Home/below.md')).toBe('note')
+    rolesOnDevice({})
+    world.notes = { 'Home/Crew/deep/below.md': 'n1' }
+    expect(reachedAs('Home/Crew/deep/below.md')).toBe('note')
+    expect(reachedAs('Home/unknown.md')).toBe('note')
+    world.notes = { 'Home/a': 'f8', 'Home/a/own.md': 'n8', 'Home/own.md': 'n8' }
+    await workspace.fileOps.tell({ op: 'moved', kind: 'file', root: 'Home', from: 'Home/a/own.md', to: 'Home/own.md' })
+    expect(reachedAs('Home/own.md')).toBe(null)
     world.notes = { 'Home/Team': 'f1', 'Home/new/deep': 'f2', 'Home/new/deep/below.md': 'n1', 'Home/other.md': 'n2' }
     const to = 'Home/new/deep'
     await workspace.fileOps.tell({ op: 'moved', kind: 'folder', root: 'Home', from: 'Home/Team/deep', to })

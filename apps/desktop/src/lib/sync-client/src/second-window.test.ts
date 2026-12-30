@@ -342,6 +342,26 @@ describe('what another window does at any moment', () => {
       }
     },
   )
+  test('another window knows a note by its new place at once, and one whose text is not on this device', async () => {
+    locks.busy('orden:window:echo')
+    const { engine, id } = await leading([])
+    await seen(engine, id)
+    other.follows({ ...moved, to: '/s/New/Goals.md' })
+    expect(other.tracked('/s/Plan.md')).toBeNull()
+    expect([other.tracked('/s/New/Goals.md')?.id, other.idsIn('/s/New')]).toEqual([id, [id]])
+    const space = engine.core.spaces.get('s1')
+    const row = space?.entries.get(id)
+    if (!space || !row) throw new Error('no note')
+    Object.assign(row, { seq: 1, local_path: '' })
+    const few = vi.spyOn(space, 'keepsFew', 'get').mockReturnValue(true)
+    await vi.waitFor(() => {
+      windows.say('sync-hello', { account: 'a' })
+      expect(other.tracked('/s/Plan.md')?.id).toBe(id)
+    })
+    expect([other.idsIn('/s'), other.fileOf(id)]).toEqual([[id], null])
+    few.mockRestore()
+    Object.assign(row, { seq: null, local_path: 'Plan.md' })
+  })
   test('sync leaves a note where it is for as long as another window acts on it, and no longer (lxorb/orden-issues#3327)', async () => {
     locks.busy('orden:window:echo')
     const { engine, files, id, lies } = await leading([])

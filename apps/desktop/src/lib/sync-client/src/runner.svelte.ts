@@ -6,6 +6,7 @@ import {
   log,
   onDisk,
   nameOf,
+  movedTo,
   pathKey,
   samePath,
   within,
@@ -545,8 +546,9 @@ class Runner {
     this.giving?.abort()
     this.giving = null
     this.stopHolding()
-    this.seen = { spaces: [], notes: [] }
+    this.seen = { spaces: [], notes: [], away: [] }
     this.seenAt = new Map()
+    this.known = new Map()
     this.noLeader()
     for (const stop of this.hearings.splice(0)) stop()
     return this.inLane(() => this.letGo(keepLead, () => this.attempt !== at))
@@ -1124,7 +1126,10 @@ class Runner {
       if (!isHeldAt(said)) continue
       const { at, kind } = said
       if (at === null) return
-      if (at !== path && seen) this.seenAt = new Map([...this.seenAt, [pathKey(at), seen]])
+      if (at !== path && seen) {
+        this.seenAt = new Map([...this.seenAt, [pathKey(at), seen]])
+        this.known = knownAt([...this.known.values(), { ...seen, path: at }])
+      }
       if (at !== path && where() === path) await this.telling.moved(path, at, kind)
       return run(at)
     }
@@ -1296,7 +1301,20 @@ class Runner {
   }
   follow(op: SyncFileOp): Promise<void> | undefined {
     const engine = this.mine
+    this.follows(op)
     return engine ? this.heardOf(engine, op) : this.oweOp(op, this.entryOf(op))
+  }
+  follows(op: SyncFileOp): void {
+    if (this.engine || op.op === 'created') return
+    const from = op.op === 'moved' ? op.from : op.path
+    const went = rowsIn(this.known, from)
+    if (!went.length) return
+    const gone = new Set(went)
+    const there = went.flatMap((one) => {
+      const path = op.op === 'moved' ? movedTo(one.path, from, op.to) : null
+      return path === null ? [] : [{ ...one, path }]
+    })
+    this.known = knownAt([...[...this.known.values()].filter((one) => !gone.has(one)), ...there])
   }
   private heardOf(engine: Engine, op: SyncFileOp): Promise<void> | undefined {
     const key = op.op === 'moved' ? `moved:${op.from}` : op.op === 'removed' ? `removed:${op.path}` : ''
@@ -1373,12 +1391,12 @@ class Runner {
     return null
   }
   idsIn(path: string): string[] {
-    if (!this.engine) return this.seen.notes.flatMap((one) => (within(path, one.path) === null ? [] : [one.id]))
+    if (!this.engine) return rowsIn(this.known, path).map(({ id }) => id)
     const placed = this.engine.placed(path)
     return placed?.space.idsIn(placed.path) ?? []
   }
   tracked(path: string): { id: string; version: number; hash: string } | null {
-    if (!this.engine) return this.seenAt.get(pathKey(path)) ?? null
+    if (!this.engine) return this.known.get(pathKey(path)) ?? null
     const engine = this.engine
     const entry = engine.entryAt(path)
     if (entry?.seq == null) return null
@@ -1447,6 +1465,7 @@ class Runner {
   })
   private seen = $state.raw<Rows>({ spaces: [], notes: [] })
   private seenAt = $state.raw(new Map<string, { id: string; version: number; hash: string }>())
+  private known = $state.raw(knownAt([]))
   private readonly relay = new LiveRelay((kind, what) => this.say(kind, what))
   private readonly mirrors = new Mirrors({
     say: (kind, what) => this.say(kind, what),
@@ -1611,6 +1630,7 @@ class Runner {
         this.seenAt = new Map(
           this.seen.notes.map(({ path, id, version, hash }) => [pathKey(path), { id, version, hash }]),
         )
+        this.known = knownAt([...(this.seen.away ?? []), ...this.seen.notes])
         this.mirrors.unjoined()
       }),
     )
@@ -1815,14 +1835,17 @@ class Runner {
   private sayRows() {
     const engine = this.engine
     if (!engine || windows.alone) return
-    const rows: Rows = { spaces: [], notes: [] }
+    const rows: Rows & { away: Row[] } = { spaces: [], notes: [], away: [] }
     for (const space of engine.core.spaces.values()) {
       const { root, role } = space.row
       rows.spaces.push({ id: space.id, root, role, done: engine.core.firsts.has(space.id), gone: space.folderGone })
       for (const entry of space.entries.values()) {
-        if (entry.seq === null || !entry.local_path || !space.isLive(entry.id)) continue
-        rows.notes.push({
-          path: joinPath(space.row.root, entry.local_path),
+        if (entry.seq === null || !space.isLive(entry.id)) continue
+        const listed = space.keepsFew && holdsDocument(entry.kind) ? space.paths().get(entry.id) : undefined
+        const path = entry.local_path || listed
+        if (!path) continue
+        rows[entry.local_path ? 'notes' : 'away'].push({
+          path: joinPath(space.row.root, path),
           id: entry.id,
           version: engine.core.numbers.get(entry.id)?.seq ?? 0,
           hash: entry.written_hash ?? '',
@@ -2087,7 +2110,21 @@ class Runner {
 }
 interface Rows {
   spaces: { id: string; root: string; role: string | null; done: boolean; gone: boolean }[]
-  notes: { path: string; id: string; version: number; hash: string }[]
+  notes: Row[]
+  away?: Row[]
+}
+interface Row {
+  path: string
+  id: string
+  version: number
+  hash: string
+}
+function knownAt(rows: readonly Row[]): Map<string, Row> {
+  return new Map(rows.map((one) => [pathKey(one.path), one]))
+}
+function rowsIn(known: Map<string, Row>, path: string): Row[] {
+  const at = `${pathKey(path)}/`
+  return [...known].flatMap(([key, one]) => (`${key}/`.startsWith(at) ? [one] : []))
 }
 function spaceRooted<T extends { row: { root: string } }>(
   spaces: Iterable<T>,
