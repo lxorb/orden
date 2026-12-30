@@ -195,8 +195,13 @@ def beside(page: Any) -> None:
     page.locator(".ask .side .talk", has_text="Egrets too.").wait_for()
     closed = page.locator('.ask .side button[aria-label="Close the side chat"]').evaluate(leaves)
     page.locator(".ask .side").wait_for(state="detached")
-    DRIVE.check(minimized and closed, "a side chat was left and the keyboard was not at once in its chat")
     DRIVE.check(page.locator(".ask .tucked").count() == 0, "the side chat was closed and its small overlay is still there")
+    words("Storks ", "nest.")
+    send(page, "/btw And storks?")
+    onward = page.locator('.ask .side button[aria-label="Continue as its own chat"]').evaluate(leaves)
+    page.locator(".ask .side").wait_for(state="detached")
+    says(page, "Storks nest.")
+    DRIVE.check(minimized and closed and onward, "a side chat was left and the keyboard was not at once in its chat")
 @DRIVE.part(**kit.DESK, **CLIPBOARD)
 def drawn(page: Any) -> None:
     def opens(small: str) -> None:

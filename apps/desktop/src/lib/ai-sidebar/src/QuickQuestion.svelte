@@ -70,9 +70,9 @@
     if (text.length > 2_000_000) now.failed = 'Text was not added: a chat takes pictures, and text files up to 2 MB.'
     else quick.take('Text', text)
   }
-  function leave(how: 'close' | 'end') {
+  function leave(how: 'close' | 'end' | 'continueInPanel') {
     docked?.focus()
-    quick[how]()
+    void quick[how]()
   }
   function onKey(event: KeyboardEvent) {
     if (docked && event.key === 'Escape') {
@@ -94,7 +94,7 @@
   }
 </script>
 
-{#snippet act(label: string, path: string, run: () => Promise<unknown>)}
+{#snippet act(label: string, path: string, run: () => unknown)}
   <button class="orden-glyph act" title={label} aria-label={label} onclick={() => void run()}>
     <svg viewBox="0 0 13 13"><path d={path} /></svg>
   </button>
@@ -102,7 +102,7 @@
 
 {#snippet onward()}
   {@render act(docked ? 'Continue as its own chat' : 'Continue in the panel', MARKS.thread, () =>
-    quick.continueInPanel(),
+    leave('continueInPanel'),
   )}
 {/snippet}
 

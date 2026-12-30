@@ -227,6 +227,19 @@ test('a rewound message goes before the draft in the field, and Redo takes only 
   expect(chat.text).toBe('my long draft')
   expect(thread.turns.map((one) => one.id)).toEqual(['u1'])
 })
+test('what was not sent in a side chat goes when its chat is deleted', async () => {
+  const { thread, id } = await start()
+  const { side } = await import('../src/late')
+  const unsent = () => [side.now.question, side.now.texts.map((one) => one.label)]
+  side.aside(thread)
+  side.now.question = 'Half a thought'
+  side.take('Birds', 'They rest.')
+  expect(unsent()).toEqual(['Half a thought', ['Birds']])
+  windows.postMessage({ kind: 'thread-deleted', from: 'window-b', id, space: 'work' })
+  await waitFor(() => expect(side.of).toBeNull())
+  side.aside(thread)
+  expect(unsent()).toEqual(['', []])
+})
 const wordless = (why: string) =>
   new Response(`data: {"choices":[{"delta":{},"finish_reason":"${why}"}]}\n\ndata: [DONE]\n\n`)
 test.each([
