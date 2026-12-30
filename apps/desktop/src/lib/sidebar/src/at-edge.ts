@@ -32,7 +32,7 @@ export function peekAtEdge(peek: EdgePeek, aside: () => HTMLElement | undefined)
         return carrying || typing || overlays.depth > 1
       },
     }),
-    on(window, 'pointermove', (event) => peek.moved(event), { passive: true }),
+    on(window, 'pointermove', (event) => peek.moved(event), { passive: true, capture: true }),
     on(document, 'mouseout', (event) => event.relatedTarget === null && peek.away()),
     on(window, 'dragstart', dragged, { capture: true }),
   ]

@@ -55,7 +55,7 @@
   })
 </script>
 
-<svelte:window onpointermove={(event: PointerEvent) => moved(event.clientY)} onkeydown={onKeydown} />
+<svelte:window onpointermovecapture={(event: PointerEvent) => moved(event.clientY)} onkeydown={onKeydown} />
 
 {#if lights}
   <div class="lights" data-tauri-drag-region></div>
