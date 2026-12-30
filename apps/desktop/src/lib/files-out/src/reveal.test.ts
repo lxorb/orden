@@ -6,10 +6,8 @@ const opened: string[] = []
 const state = { gone: false }
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
-}))
-vi.mock('@tauri-apps/plugin-opener', () => ({
-  revealItemInDir: (path: string) => {
-    opened.push(path)
+  invoke: (command: string, { path }: { path: string }) => {
+    opened.push(`${command} ${path}`)
     return state.gone ? Promise.reject(new Error('gone')) : Promise.resolve()
   },
 }))
@@ -30,7 +28,7 @@ const TAURI = join(LIB, '../../src-tauri')
 describe('showing a file where it sits', () => {
   test('is the system file manager', async () => {
     await reveal('/home/me/Downloads/a.pdf')
-    expect(opened).toEqual(['/home/me/Downloads/a.pdf'])
+    expect(opened).toEqual(['show_in_folder /home/me/Downloads/a.pdf'])
   })
   test('says so when the file is gone', async () => {
     state.gone = true
@@ -38,15 +36,15 @@ describe('showing a file where it sits', () => {
     expect(busy.trouble).toBe('That file could not be read')
     busy.troubles.only()
   })
-  test('is asked of the system nowhere else, but for an agent that asks the system by name', () => {
+  test('is asked of the system in one place', () => {
     const own = sources(LIB, /\.(ts|svelte)$/)
-      .filter((path) => readFileSync(path, 'utf8').includes('revealItemInDir'))
+      .filter((path) => readFileSync(path, 'utf8').includes("invoke('show_in_folder'"))
       .map((path) => relative(LIB, path).replaceAll('\\', '/'))
     expect(own).toEqual(['files-out/src/reveal.ts'])
     const crate = ['src', 'crates']
       .flatMap((under) => sources(join(TAURI, under), /\.rs$/))
       .filter((path) => readFileSync(path, 'utf8').includes('reveal_item_in_dir'))
       .map((path) => relative(TAURI, path).replaceAll('\\', '/'))
-    expect(crate).toEqual(['crates/agents/src/system.rs'])
+    expect(crate).toEqual(['crates/base/src/outside.rs'])
   })
 })

@@ -516,6 +516,7 @@ export interface Commands {
   shortcuts_left_inbox: { args: {  }; gives: string | null }
   shortcuts_offered: { args: {  }; gives: boolean }
   show_document: { args: { title: string; edited: boolean; path?: string | null | undefined }; gives: undefined }
+  show_in_folder: { args: { path: string }; gives: undefined }
   show_window: { args: {  }; gives: undefined }
   snapshot_note: { args: { path: string; content: string }; gives: undefined }
   space_from: { args: { name: string; held: readonly string[]; from: string }; gives: SpacesSpace }

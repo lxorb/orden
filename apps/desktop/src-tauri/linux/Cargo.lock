@@ -3709,7 +3709,6 @@ dependencies = [
  "serde_with",
  "sha2",
  "tauri",
- "tauri-plugin-opener",
  "tauri-plugin-os",
  "tempfile",
 ]

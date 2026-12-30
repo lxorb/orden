@@ -9,6 +9,7 @@ vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: withTook((command: string, args: Record<string, unknown> = {}) => {
     if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
+    if (command === 'show_in_folder') return Promise.resolve(void revealed.push(String(args.path)))
     const fresh = freshOf(args) !== undefined
     const at = String(args.path)
     const dot = at.lastIndexOf('.')
@@ -28,12 +29,6 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
     shown += 1
     offered.push(options.defaultPath)
     return Promise.resolve(typed)
-  },
-}))
-vi.mock('@tauri-apps/plugin-opener', () => ({
-  revealItemInDir: (path: string) => {
-    revealed.push(path)
-    return Promise.resolve()
   },
 }))
 const heard: string[] = []

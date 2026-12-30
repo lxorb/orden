@@ -1,4 +1,4 @@
-import { isDesktop, platform, quietly, tried } from '../../platform/src/api'
+import { invoke, isDesktop, platform, quietly, tried } from '../../platform/src/api'
 import { busy } from '../../ui-kit/src/api'
 import { diskPathOf } from '../../web-backend/src/api'
 
@@ -20,9 +20,8 @@ export function remotePath(path: string): boolean {
 }
 export async function revealed(path: string): Promise<boolean> {
   if (!isDesktop || remotePath(path)) return true
-  const disk = await diskPathOf(path)
-  const { revealItemInDir } = await import('@tauri-apps/plugin-opener')
-  return (await revealItemInDir(disk).then(() => true, quietly)) ?? false
+  const shown = invoke('show_in_folder', { path: await diskPathOf(path) })
+  return (await shown.then(() => true, quietly)) ?? false
 }
 export async function reveal(path: string): Promise<void> {
   if (!(await revealed(path))) busy.failed('That file could not be read')
