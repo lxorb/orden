@@ -48,14 +48,8 @@ const STEP = 720
 const RUNGS = [0, 1, 2, 3, 4, 5, 6, 7, 8]
 const DEEPEST_RUNG = RUNGS.length - 1
 const CHECKS = { open: '☐ ', done: '☑ ' }
-const HEADINGS = [
-  HeadingLevel.HEADING_1,
-  HeadingLevel.HEADING_2,
-  HeadingLevel.HEADING_3,
-  HeadingLevel.HEADING_4,
-  HeadingLevel.HEADING_5,
-  HeadingLevel.HEADING_6,
-]
+const HEADINGS = Object.values(HeadingLevel).slice(0, 6)
+const everySide = <T>(one: T) => ({ top: one, right: one, bottom: one, left: one })
 const BODY = {
   run: { font: 'Calibri', size: 22 },
   paragraph: { spacing: { after: 160, line: 276, lineRule: LineRuleType.AUTO } },
@@ -66,7 +60,7 @@ function heading(size: number, before: number) {
     paragraph: { spacing: { before, after: Math.round(before / 2) } },
   }
 }
-const CODE_BORDER = { style: BorderStyle.SINGLE, size: 2, color: 'E4E4E7', space: 4 }
+const ON_NORMAL = { basedOn: 'Normal', next: 'Normal', quickFormat: true }
 const STYLES: IStylesOptions = {
   default: {
     document: BODY,
@@ -83,28 +77,19 @@ const STYLES: IStylesOptions = {
     {
       id: 'CodeBlock',
       name: 'Code Block',
-      basedOn: 'Normal',
-      next: 'Normal',
-      quickFormat: true,
+      ...ON_NORMAL,
       run: { font: MONOSPACE, size: 18, color: CODE_INK },
       paragraph: {
         shading: { fill: CODE_FILL },
         spacing: { before: 0, after: 0, line: 240, lineRule: LineRuleType.AUTO },
         contextualSpacing: true,
-        border: {
-          top: CODE_BORDER,
-          bottom: CODE_BORDER,
-          left: CODE_BORDER,
-          right: CODE_BORDER,
-        },
+        border: everySide({ style: BorderStyle.SINGLE, size: 2, color: 'E4E4E7', space: 4 }),
       },
     },
     {
       id: 'Quote',
       name: 'Quote',
-      basedOn: 'Normal',
-      next: 'Normal',
-      quickFormat: true,
+      ...ON_NORMAL,
       run: { italics: true, color: '52525B' },
       paragraph: {
         indent: { left: STEP },
@@ -115,9 +100,7 @@ const STYLES: IStylesOptions = {
     {
       id: 'Caption',
       name: 'Caption',
-      basedOn: 'Normal',
-      next: 'Normal',
-      quickFormat: true,
+      ...ON_NORMAL,
       run: { size: 18, italics: true, color: '52525B' },
       paragraph: { alignment: AlignmentType.CENTER, spacing: { before: 60, after: 240 } },
     },
@@ -219,8 +202,7 @@ const nested = (nesting: Nesting): IParagraphPropertiesOptions => ({
   ...(nesting.level > 0 ? { indent: { left: STEP * nesting.level } } : {}),
   ...(nesting.style === null ? {} : { style: nesting.style }),
 })
-const CELL_EDGE = { style: BorderStyle.SINGLE, size: 2, color: LINE }
-const CELL_BORDERS = { top: CELL_EDGE, bottom: CELL_EDGE, left: CELL_EDGE, right: CELL_EDGE }
+const CELL_BORDERS = everySide({ style: BorderStyle.SINGLE, size: 2, color: LINE })
 function cellOf(spans: readonly Span[], align: Align, head: boolean, writer: Writer): TableCell {
   const shown = head ? spans.map((span) => ({ ...span, bold: true })) : spans
   return new TableCell({
@@ -293,16 +275,9 @@ function blockChildren(block: Block, writer: Writer, nesting: Nesting): FileChil
     case 'maths':
       return [new Paragraph({ alignment: AlignmentType.CENTER, children: [mathsRun(block.tex)] })]
     case 'quote': {
-      const label =
-        block.label === null
-          ? []
-          : [
-              new Paragraph({
-                style: 'Quote',
-                children: [new TextRun({ text: block.label, bold: true })],
-              }),
-            ]
-      return [...label, ...childrenOf(block.blocks, writer, { ...nesting, style: 'Quote' })]
+      const label = block.label === null ? [] : [new TextRun({ text: block.label, bold: true })]
+      const inside = childrenOf(block.blocks, writer, { ...nesting, style: 'Quote' })
+      return label.length ? [new Paragraph({ style: 'Quote', children: label }), ...inside] : inside
     }
     case 'list': {
       const list = block.ordered ? numbered(block.start, writer.lists.length) : null
@@ -345,12 +320,7 @@ const pageOf = (paper: PaperTwips): ISectionPropertiesOptions => ({
       height: paper.height,
       orientation: paper.landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
     },
-    margin: {
-      top: paper.margin,
-      right: paper.margin,
-      bottom: paper.margin,
-      left: paper.margin,
-    },
+    margin: everySide(paper.margin),
   },
 })
 function runningOf(paper: PaperTwips) {
@@ -382,20 +352,13 @@ export async function toDocx(written: Doc, pictures: readonly Picture[], sheet: 
     column: columnOf(paper),
   }
   const children = [...titleChildren(doc), ...childrenOf(doc.blocks, writer, OUTERMOST)]
-  const footnotes = footnotesOf(doc, writer)
   const file = new Document({
     title: doc.title,
     ...(doc.author === null ? {} : { creator: doc.author }),
     styles: STYLES,
+    footnotes: footnotesOf(doc, writer),
     numbering: { config: writer.lists },
-    footnotes,
-    sections: [
-      {
-        properties: pageOf(paper),
-        ...runningOf(paper),
-        children,
-      },
-    ],
+    sections: [{ properties: pageOf(paper), ...runningOf(paper), children }],
   })
   return fromBase64(await Packer.toBase64String(file))
 }
