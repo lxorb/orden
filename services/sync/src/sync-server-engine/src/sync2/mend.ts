@@ -262,7 +262,7 @@ async function mendSpace(env: Env, space: Reached): Promise<Mending | null> {
     return mender.done
   }
   const owner = { ...space, role: 'owner' as const, manages: true }
-  await applyOps(env, owner, space.user_id, MENDER, mender.ops)
+  await applyOps(env, owner, space.user_id, MENDER, mender.ops, space.user_id, null)
   await env.NOTES.put(`${backup}.done.json`, JSON.stringify(mender.done))
   return mender.done
 }

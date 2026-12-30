@@ -748,8 +748,12 @@ describe('recently deleted in a shared space', () => {
     expect(await named()).toEqual({ 'plan.md': 'Owl', Nest: 'Owl' })
     await signIn(env, 'owl@example.com')
     env.db.prepare("update users set name = 'Ola' where email = 'owl@example.com'").run()
+    const elsewhere = (await ask(owner, 'POST', '/v1/spaces', { name: 'Left' })).json.space.id
+    const left = await ask(owner, 'POST', `/v1/spaces/${elsewhere}/notes`, { path: 'left.md', content: '' })
+    await ask(owner, 'DELETE', `/v1/notes/${left.json.note.id}`)
+    env.db.prepare('update notes set deleted_by = ? where id = ?').run(guest.id, left.json.note.id)
     await claimGuest(env, guest.id, env.db.prepare("select * from users where name = 'Ola'").get() as User)
-    expect(await named()).toEqual({ 'plan.md': 'Ola', Nest: 'Ola' })
+    expect(await named()).toEqual({ 'plan.md': 'Ola', Nest: 'Ola', 'left.md': 'Ola' })
     const { versions } = (await ask<{ versions: { by: string }[] }>(owner, 'GET', `/v1/notes/${egg}/versions`)).json
     expect(versions.map((one) => one.by)).toEqual(['Ola'])
     const { events } = (

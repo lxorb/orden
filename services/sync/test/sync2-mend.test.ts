@@ -140,8 +140,28 @@ describe('a device that sent every item back as new', () => {
     env.db.prepare('update spaces set mended_at = null where id = ?').run(space)
     await feed()
     expect(after.map((one) => one.id)).toEqual([idea, plan])
+    expect(env.db.prepare('select deleted_by from notes where deleted = 1').all()).toEqual([
+      { deleted_by: null },
+      { deleted_by: null },
+    ])
     expect(liveNotes()).toEqual(after)
     expect([versionHashes(plan), versionHashes(idea)]).toEqual(versions)
+  })
+  test('leaves the web note of another person where it is', async () => {
+    const other = await signIn(env, 'other@example.com').then(
+      () => env.db.prepare("select id from users where email = 'other@example.com'").get() as { id: string },
+    )
+    for (const path of ['Plan.md', 'Idea.md', 'Site.url']) await made(path, '')
+    await prepare()
+    const site = fresh()
+    await ops([
+      op('create', { id: fresh(), kind: 'note', parent: null, name: 'Plan.md' }),
+      op('create', { id: fresh(), kind: 'note', parent: null, name: 'Idea.md' }),
+      op('create', { id: site, kind: 'url', parent: null, name: 'Site.url' }),
+    ])
+    env.db.prepare('update notes set made_by = ? where id = ?').run(other.id, site)
+    await feed()
+    expect(liveNotes().map((one) => one.name)).toEqual(['Idea.md', 'Plan.md', 'Site 2.url', 'Site.url'])
   })
   test('takes the words of a copy written after it was made, and keeps the item’s own as a version', async () => {
     const plan = await made('Plan.md', 'plan before\n')

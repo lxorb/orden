@@ -205,6 +205,13 @@ describe('the account keeps what a note said', () => {
     const held = await call<VersionView>(env, `/v1/notes/${note}/versions`, { token })
     expect(held.json.versions?.[0]?.by).toBe('Ana Silva')
   })
+  test('and by nobody where what is written there is no person who is still known', async () => {
+    env.db.exec("update note_versions set by = 'Claude Code', device = 'mend'")
+    const held = await call<VersionView>(env, `/v1/notes/${note}/versions`, { token })
+    expect(held.json.versions?.map((one) => one.by)).toEqual([''])
+    const told = await call<{ events: { by: object | null }[] }>(env, `/v1/notes/${note}/activity`, { token })
+    expect(told.json.events.map((one) => one.by)).toEqual([null])
+  })
   test('and hands one back when asked for it', async () => {
     agedBy(env, 6 * 60 * 1000)
     await call(env, `/v1/notes/${note}`, {

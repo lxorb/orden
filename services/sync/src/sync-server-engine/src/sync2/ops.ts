@@ -63,6 +63,7 @@ export async function applyOps(
   device: string,
   ops: readonly Op[],
   maker: string | null = asker,
+  by: string | null = maker,
 ): Promise<Changed<OpResult[]>> {
   const sizes = await blobSizes(env, space, asker, createdHashes(ops))
   const taken = await takenIds(env, space.id, ops)
@@ -71,7 +72,10 @@ export async function applyOps(
     env,
     space.id,
     device,
-    (tree) => ops.map((op) => applied(tree, op, context, sizes, taken)),
+    (tree) => {
+      tree.by = by
+      return ops.map((op) => applied(tree, op, context, sizes, taken))
+    },
     ops.map((op) => op.op),
     reachOf(ops),
     maker,
