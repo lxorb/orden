@@ -54,12 +54,9 @@
   {/each}
 
   {#if chosen?.option}
-    <SwitchSetting
-      class="option"
-      label={chosen.option.label}
-      on={optioned}
-      onchange={(on: boolean) => (optioned = on)}
-    />
+    <div class="option">
+      <SwitchSetting label={chosen.option.label} on={optioned} onchange={(on: boolean) => (optioned = on)} />
+    </div>
   {/if}
 
   {#snippet foot()}
@@ -111,9 +108,9 @@
   .tile.on svg {
     color: var(--accent-word);
   }
-  :global(.orden-setting.option) {
+  .option {
     margin: 0 var(--space-2);
-    padding: var(--space-2) var(--space-3);
+    padding: 0 var(--space-3);
     border-radius: var(--radius-md);
     background: var(--surface-2);
   }
