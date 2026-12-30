@@ -57,7 +57,7 @@ afterEach(() => {
   flushSync()
   vi.useRealTimers()
   vi.restoreAllMocks()
-  shortcuts.choose({ id: 'default', keys: {} })
+  shortcuts.choose('default')
 })
 describe('a tooltip with a shortcut', () => {
   test('shows the name and one cap a key after a short rest, and goes when the pointer leaves', async () => {

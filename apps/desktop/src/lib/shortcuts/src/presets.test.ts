@@ -4,11 +4,10 @@ import { parseCombination, type Platform, sameCombination } from '../../ui-kit/s
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { BY_ID, SHORTCUTS } = await import('./registry')
-const { PRESETS } = await import('./presets')
-const { knownPreset } = await import('./preset-ids')
+const { knownPreset, PRESETS } = await import('./presets')
 const PLATFORMS: Platform[] = ['mac', 'win', 'linux']
 const PLACES = ['tree', 'list', 'canvas', 'pages', 'tabs', 'chat', 'terminal', 'field', 'palette']
-describe.each(PRESETS)('the $id keyboard', ({ id, keys }) => {
+describe.each(PRESETS)('the $id keyboard', ({ id, keys = {} }) => {
   test('is known by its name, and names only shortcuts that can be changed, in keys that do not fire while typing', () => {
     expect(knownPreset(id)).toBe(id)
     for (const [one, key] of Object.entries(keys)) {

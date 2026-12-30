@@ -2,12 +2,10 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { defaultKeyFor } from '@orden/editor'
 import { parseCombination, sameCombination } from '../../ui-kit/src/keys'
 import { BROWSER_KEYS, BY_ID, offeredHere, SHORTCUTS, SYSTEM_KEYS } from './registry'
-import { presetKeys } from './preset-ids'
-import { PRESETS } from './presets'
+import { presetKeys, PRESETS } from './presets'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 let shortcuts: typeof import('./shortcuts.svelte').shortcuts
-const keyboard = (id: string) => PRESETS.find((one) => one.id === id)!
 async function restarted() {
   vi.resetModules()
   const module = await import('./shortcuts.svelte')
@@ -23,11 +21,8 @@ function onMac() {
   vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' })
   return restarted()
 }
-const onPlatform = (platform: string) => {
-  const one = Object.create(shortcuts) as typeof shortcuts
-  Object.defineProperty(one, 'platform', { value: platform })
-  return one
-}
+const onPlatform = (platform: string, overrides = {}) =>
+  Object.create(shortcuts, { platform: { value: platform }, overrides: { value: overrides } }) as typeof shortcuts
 function press(
   key: string,
   held: { code?: string; ctrl?: boolean; meta?: boolean; alt?: boolean; shift?: boolean; answered?: boolean } = {},
@@ -60,7 +55,7 @@ describe('every shortcut there is', () => {
     for (const platform of ['win', 'linux'] as const) {
       const windowsKey = (key: string | null) => key !== null && parseCombination(key, platform)?.meta === true
       const defaults = SHORTCUTS.filter((one) => windowsKey(defaultKeyFor(one, platform))).map((one) => one.id)
-      const chosen = PRESETS.flatMap((one) => Object.entries(one.keys).filter(([, key]) => windowsKey(key)))
+      const chosen = PRESETS.flatMap((one) => Object.entries(one.keys ?? {}).filter(([, key]) => windowsKey(key)))
       expect([defaults, chosen], platform).toEqual([[], []])
     }
   })
@@ -82,7 +77,7 @@ describe('every shortcut there is', () => {
       key && SYSTEM_KEYS[platform].some((held) => sameCombination(held, key, platform)) ? [`${id} on ${key}`] : []
     const defaults = SHORTCUTS.filter((one) => one.scope !== 'fixed')
     expect(defaults.flatMap((one) => kept(one.id, defaultKeyFor(one, platform)))).toEqual([])
-    const chosen = PRESETS.flatMap((preset) => Object.entries(presetKeys(preset, platform)))
+    const chosen = PRESETS.flatMap((preset) => Object.entries(presetKeys(preset.id, platform) ?? {}))
     expect(chosen.flatMap(([id, key]) => kept(id, key))).toEqual([])
   })
   test.each(PLATFORMS)('has a key no browser keeps for the full window and the scratchpad (%s)', (platform) => {
@@ -164,24 +159,25 @@ describe('what is written down', () => {
   })
 })
 describe('choosing a keyboard', () => {
-  test('rewrites the whole map, is there after a restart, and the default one empties it', async () => {
+  test('writes its name and no key, is there after a restart, and the default one empties the keys', async () => {
     shortcuts.set('format.bold', 'Mod-Alt-b')
-    shortcuts.choose(keyboard('obsidian'))
+    shortcuts.choose('obsidian')
     shortcuts = await restarted()
-    expect(shortcuts.preset).toBe('obsidian')
+    expect([shortcuts.preset, stored()]).toEqual(['obsidian', {}])
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-b')
     expect(shortcuts.keyFor('app.note-1')).toBe('Mod-1')
     expect(shortcuts.keyFor('paragraph.heading-1')).toBeNull()
-    shortcuts.choose(keyboard('default'))
+    shortcuts.choose('default')
     expect(shortcuts.overrides).toEqual({})
   })
   test('is Custom as soon as one key is rebound or put back on its own', () => {
-    shortcuts.choose(keyboard('obsidian'))
+    shortcuts.choose('obsidian')
     shortcuts.set('format.bold', 'Mod-Alt-b')
-    expect(shortcuts.preset).toBe('custom')
-    shortcuts.choose(keyboard('obsidian'))
+    expect([shortcuts.preset, shortcuts.keyFor('app.note-1')]).toEqual(['custom', 'Mod-1'])
+    shortcuts.choose('obsidian')
     shortcuts.reset('app.note-1')
-    expect(shortcuts.preset).toBe('custom')
+    expect([shortcuts.preset, shortcuts.keyFor('app.note-2')]).toEqual(['custom', 'Mod-2'])
+    expect('app.note-1' in shortcuts.overrides).toBe(false)
   })
   test('reads the maps and the names of an older build', async () => {
     localStorage.setItem('orden:preset', 'vim')
@@ -193,14 +189,20 @@ describe('choosing a keyboard', () => {
 })
 describe('the keyboard the account carries', () => {
   test('brings its map and its name, and one this version has never heard of is Custom', () => {
-    shortcuts.receive({ preset: 'notion', shortcuts: { 'format.code': 'Mod-e' } })
-    expect([shortcuts.preset, shortcuts.keyFor('format.code')]).toEqual(['notion', 'Mod-e'])
-    expect([localStorage.getItem('orden:preset'), stored()]).toEqual(['notion', { 'format.code': 'Mod-e' }])
+    shortcuts.receive({ preset: 'notion', shortcuts: { 'space.switcher': 'Mod-Ctrl-s' } })
+    expect(shortcuts.overrides).toEqual(presetKeys('notion', 'win'))
+    expect([localStorage.getItem('orden:preset'), stored()]).toEqual(['notion', {}])
     shortcuts.receive({ preset: 'emacs', shortcuts: { 'format.bold': 'Mod-Alt-b' } })
     expect([shortcuts.preset, shortcuts.keyFor('format.bold')]).toEqual(['custom', 'Mod-Alt-b'])
   })
+  test('is Custom when it brings keys and no name, over a set this machine had', async () => {
+    localStorage.setItem('orden:preset', 'notion')
+    shortcuts = await restarted()
+    shortcuts.receive({ shortcuts: { 'format.bold': 'Mod-Alt-b' } })
+    expect([shortcuts.preset, shortcuts.overrides]).toEqual(['custom', { 'format.bold': 'Mod-Alt-b' }])
+  })
   test('leaves the one this machine has when the account carries none', () => {
-    shortcuts.choose(keyboard('obsidian'))
+    shortcuts.choose('obsidian')
     shortcuts.receive({ quietMarks: true })
     expect([shortcuts.preset, shortcuts.keyFor('app.note-1')]).toEqual(['obsidian', 'Mod-1'])
   })
@@ -238,7 +240,7 @@ describe('the left sidebar for somebody who updates from 0.23.4', () => {
 describe('Spaces for somebody who updates from 0.23.4', () => {
   test.each([
     ['default', {}, 'space.switcher', 'space.switcher.alt', 'Ctrl+Shift+S'],
-    ['notion', { 'format.strikethrough': 'Mod-Shift-s' }, 'space.switcher', 'space.switcher.alt', 'Ctrl+Space'],
+    ['notion', { 'format.strikethrough': 'Mod-Shift-s' }, 'space.switcher', undefined, 'Ctrl+Space'],
     ['custom', { 'space.switcher': null }, undefined, 'space.switcher.alt', 'Ctrl+Shift+S'],
     ['custom', { 'space.switcher': 'Mod-Alt-q' }, undefined, 'space.switcher.alt', 'Ctrl+Alt+Q'],
     ['custom', { 'app.graph': 'Mod-Shift-s' }, 'space.switcher', 'app.graph', 'Ctrl+Space'],
@@ -275,8 +277,7 @@ describe('two shortcuts on one key', () => {
   })
   test.each(PLATFORMS)('finds no two rows on one key as the keys ship, under any keyboard (%s)', (platform) => {
     for (const preset of PRESETS) {
-      const one = onPlatform(platform)
-      Object.defineProperty(one, 'overrides', { value: presetKeys(preset, platform) })
+      const one = onPlatform(platform, presetKeys(preset.id, platform) ?? {})
       const clashes = SHORTCUTS.filter((row) => row.scope !== 'fixed').flatMap((row) => {
         const key = one.keyFor(row.id)
         return key ? one.conflicts(row.id, key).map((other) => `${row.id} and ${other.id} on ${key}`) : []
