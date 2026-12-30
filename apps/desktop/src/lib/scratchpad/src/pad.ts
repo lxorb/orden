@@ -3,7 +3,7 @@ import { unixLines } from '../../documents/src/api'
 import { changeText } from '../../file-writes/src/api'
 import { invoke, look } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import { closeScratchpad, shown } from './is.svelte'
+import { closeScratchpad, showScratchpad } from './is.svelte'
 import { joined } from './words'
 
 class Scratchpad {
@@ -18,7 +18,7 @@ class Scratchpad {
   }
   show(line: number | null = null, take = true) {
     this.line = line
-    shown.show(take)
+    showScratchpad(take)
   }
   async asNote(): Promise<void> {
     const path = await this.where()

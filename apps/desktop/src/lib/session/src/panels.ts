@@ -2,6 +2,7 @@ import type { PanelSide, SidebarPanelId } from '@orden/contracts'
 
 export type Panel = SidebarPanelId
 export type { PanelSide }
+export type Shown = Panel | 'scratchpad'
 export interface Sides {
   panel: Panel | null
   rightPanel: Panel | null
@@ -34,6 +35,14 @@ export function oneAtATime(before: Sides, next: Sides): Sides {
   if (!next.panel || !next.rightPanel) return next
   const left = before.panel === null || (before.rightPanel !== null && next.panel !== before.panel)
   return left ? { ...next, rightPanel: null } : { ...next, panel: null }
+}
+const shownRight = ({ covered, rightPanel }: Sides): Shown | null => (covered ? 'scratchpad' : rightPanel)
+export const panelOf = (shown: Shown | null): Panel | null => (shown === 'scratchpad' ? null : shown)
+export function overAfter(over: Shown | null, was: Sides, next: Sides): Shown | null {
+  const right = shownRight(next)
+  if (right !== null && right !== shownRight(was)) return right
+  if (next.panel !== null && next.panel !== was.panel) return next.panel
+  return over === next.panel || over === right ? over : null
 }
 export function closing(sides: Sides, side: PanelSide): Sides {
   return side === 'right' ? { ...sides, rightPanel: null } : { ...sides, panel: null }

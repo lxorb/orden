@@ -93,6 +93,46 @@ def comes_out_at_the_edge(page: Page) -> None:
     DRIVE.check(pane.bounding_box() == before, "the note moved under the list that came out")
     page.mouse.move(900, 400, steps=4)
     DRIVE.waited(page, f"!{over}", "the list to go again", 10)
+ROOM = "Math.round(document.querySelector('[data-panes]').getBoundingClientRect().width)"
+SHOWN = "(side) => { const at = document.querySelector(side); return !!at && getComputedStyle(at).visibility === 'visible' }"
+def stands(page: Page, left: bool, right: bool, what: str) -> None:
+    for side, wanted in ((LEFT_SIDE, left), (RIGHT_SIDE, right)):
+        DRIVE.waited(page, f"({SHOWN})({json.dumps(side)}) === {json.dumps(wanted)}", f"{side} to be {'shown' if wanted else 'gone'}: {what}", 10)
+@DRIVE.part(**DESK)
+def never_too_wide_for_the_note(page: Page) -> None:
+    opened(DRIVE, page, "Plan")
+    page.evaluate(f"() => {{ {WS}.showPanel('tree'); {WS}.showPanel('outline') }}")
+    for width, left, right in ((1280, True, True), (900, True, True), (680, True, True), (600, True, False), (520, True, False), (390, False, False)):
+        page.set_viewport_size({"width": width, "height": 800})
+        stands(page, left, right, f"both open, {width} px wide")
+        room = page.evaluate(f"() => {ROOM}")
+        DRIVE.check(room >= 320, f"the note has {room} px in a window {width} px wide")
+        for side, box in (("right", RIGHT_SIDE), ("left", LEFT_SIDE)):
+            if left if side == "left" else right:
+                continue
+            page.keyboard.press("Control+." if side == "right" else "Control+Shift+l")
+            stands(page, left or side == "left", side == "right", f"the {side} one asked for, {width} px wide")
+            at = page.evaluate(f"() => {{ const {{ left, right }} = document.querySelector({json.dumps(box)}).getBoundingClientRect(); return [left, right] }}")
+            DRIVE.check(at[1] > width - 60 if side == "right" else at[0] < 60, f"the {side} sidebar comes in from the wrong side: {at} of {width} px")
+            DRIVE.check(page.evaluate(f"() => {ROOM}") == room, f"the {side} sidebar pushes the note at {width} px")
+            if side == "right":
+                page.mouse.click(width - 340 if width > 390 else 40, 500)
+            else:
+                page.locator(f'{box} [data-side-toggle="{side}"]').click()
+            stands(page, left, right, f"the {side} one put away, {width} px wide")
+            page.keyboard.press("Control+." if side == "right" else "Control+Shift+l")
+            stands(page, left or side == "left", side == "right", f"the {side} one asked for again, {width} px wide")
+            page.keyboard.press("Escape")
+            stands(page, left, right, f"Escape, {width} px wide")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    stands(page, True, True, "the wide window again")
+    sides(page, "tree", "outline", "the wide window again")
+    page.locator(f"{LEFT_SIDE} [role=separator].edge").press("End")
+    for width in (1280, 1000, 900, 760, 680, 600, 500):
+        page.set_viewport_size({"width": width, "height": 800})
+        DRIVE.settled(page)
+        room = page.evaluate(f"() => {ROOM}")
+        DRIVE.check(room >= 320, f"beside a left sidebar drawn as wide as it goes the note has {room} px of {width}")
 def switcher(page: Page) -> None:
     page.evaluate(
         f"async () => {{ const first = {WS}.activeSpaceId; await {WS}.addSpace('Second'); await {WS}.showSpace(first) }}"
