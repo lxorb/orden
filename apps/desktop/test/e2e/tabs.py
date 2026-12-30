@@ -21,7 +21,7 @@ NUMBERS = (
 )
 ON_ICONS = """(() => {
   const worn = [...document.querySelectorAll('.numeral')].map((one) => Math.round(parseFloat(one.style.translate)))
-  const icons = [...document.querySelectorAll('.pick > .mark')].map((one) => Math.round(one.getBoundingClientRect().right))
+  const icons = [...document.querySelectorAll('[data-strip] button > .mark')].map((one) => Math.round(one.getBoundingClientRect().right))
   return worn.length > 0 && worn.join() === icons.join()
 })()"""
 PEOPLE = f"""(name) => {{
