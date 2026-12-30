@@ -1,4 +1,6 @@
 use orden_base::Held as _;
+use semver::Version;
+use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,7 +19,7 @@ pub(crate) fn lifecycle() -> Option<&'static Lifecycle> {
     LIFECYCLE.get()
 }
 const UNSTABLE: &str = "unstable";
-const EDGE: &str = "https://github.com/lxorb/orden/releases/download/edge/latest.json";
+const UNSTABLE_NEWEST: &str = "https://orden.so/updates/unstable.json";
 const PREFIX: &str = "Orden-";
 const RELEASES: &str = "https://github.com/lxorb/orden/releases/download/";
 fn offered(channel: &str, version: &str, download: &str) -> Result<(), String> {
@@ -33,6 +35,12 @@ fn offered(channel: &str, version: &str, download: &str) -> Result<(), String> {
         return Err(format!("{version} is a build of main, not a release"));
     }
     Ok(())
+}
+fn may_update(current: &str, answer: &serde_json::Value) -> Result<bool, String> {
+    let read =
+        |one: &str| Version::parse(one).map_err(|error| format!("{one} is no version: {error}"));
+    let oldest = answer.get("oldest").and_then(serde_json::Value::as_str);
+    Ok(read(current)? >= read(oldest.ok_or("the answer names no oldest version")?)?)
 }
 fn moved_target(os: &str, built: &str, native: Option<&str>) -> Option<String> {
     let native = native?;
@@ -99,8 +107,9 @@ impl Fetched {
     }
 }
 static FETCHED: Mutex<Option<Arc<Fetched>>> = Mutex::new(None);
-static LOOKING: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
+static FETCHING: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
 const SILENT: Duration = Duration::from_secs(60);
+const ANSWERED: Duration = Duration::from_secs(10);
 pub fn fetched(channel: &str) -> Option<Arc<Fetched>> {
     FETCHED.held().clone().filter(|one| one.channel == channel)
 }
@@ -124,50 +133,81 @@ fn endpoints(channel: &str) -> Option<Vec<Url>> {
     if channel != UNSTABLE {
         return None;
     }
-    Url::parse(EDGE).ok().map(|url| vec![url])
+    Url::parse(UNSTABLE_NEWEST).ok().map(|url| vec![url])
 }
-#[tauri::command]
-pub async fn update_look(app: AppHandle, channel: String) -> Result<Option<String>, String> {
-    let _one_at_a_time = LOOKING.lock().await;
-    if let Some(one) = fetched(&channel) {
-        return Ok(Some(one.version.clone()));
-    }
-    *FETCHED.held() = None;
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stand {
+    Old,
+    New,
+    Fetched,
+}
+#[derive(Serialize)]
+pub struct Look {
+    version: String,
+    stand: Stand,
+}
+fn updates_itself() -> bool {
+    crate::package_manager::install_manager().is_none()
+}
+fn asking(app: &AppHandle) -> UpdaterBuilder {
     let going = app.clone();
-    let mut builder = app
-        .updater_builder()
-        .configure_client(|client| client.read_timeout(SILENT))
-        .on_before_exit(move || {
-            if let Some(lifecycle) = lifecycle() {
-                (lifecycle.before_installer)(&going);
-            }
-        });
-    let ours = crate::package_manager::install_manager().is_none();
+    let mut builder = app.updater_builder().on_before_exit(move || {
+        if let Some(lifecycle) = lifecycle() {
+            (lifecycle.before_installer)(&going);
+        }
+    });
     if let Some(target) = machine_target() {
         builder = builder.target(target);
-        if ours {
+        if updates_itself() {
             builder = builder.version_comparator(|current, release| release.version >= current);
         }
     }
-    let Some(update) = found(builder, &channel).await? else {
-        return Ok(None);
+    builder
+}
+#[tauri::command]
+pub async fn update_look(app: AppHandle, channel: String) -> Result<Option<Look>, String> {
+    if let Some(one) = fetched(&channel) {
+        return Ok(Some(Look { version: one.version.clone(), stand: Stand::Fetched }));
+    }
+    let builder = asking(&app).configure_client(|client| client.timeout(ANSWERED));
+    Ok(found(builder, &channel).await?.map(|found| match found {
+        Found::TooOld(version) => Look { version, stand: Stand::Old },
+        Found::Newer(update) => Look { version: update.version.clone(), stand: Stand::New },
+    }))
+}
+#[tauri::command]
+pub async fn update_fetch(app: AppHandle, channel: String) -> Result<String, String> {
+    let _one_at_a_time = FETCHING.lock().await;
+    if let Some(one) = fetched(&channel) {
+        return Ok(one.version.clone());
+    }
+    if !updates_itself() {
+        return Err("a package manager updates this install".into());
+    }
+    *FETCHED.held() = None;
+    let builder = asking(&app).configure_client(|client| client.read_timeout(SILENT));
+    let Some(Found::Newer(update)) = found(builder, &channel).await? else {
+        return Err(format!("nothing to fetch on the {channel} channel"));
     };
     let version = update.version.clone();
-    if ours {
-        let bytes = update
-            .download(|_, _| (), || ())
-            .await
-            .map_err(|error| format!("could not fetch {version}: {error}"))?;
-        keep(channel, version.clone(), move || {
-            update.install(&bytes).map_err(|error| error.to_string())
-        });
-    }
-    Ok(Some(version))
+    let bytes = update
+        .download(|_, _| (), || ())
+        .await
+        .map_err(|error| format!("could not fetch {version}: {error}"))?;
+    keep(channel, version.clone(), move || {
+        update.install(&bytes).map_err(|error| error.to_string())
+    });
+    Ok(version)
+}
+pub(crate) enum Found {
+    TooOld(String),
+    Newer(Box<Update>),
 }
 pub(crate) async fn found(
     mut builder: UpdaterBuilder,
     channel: &str,
-) -> Result<Option<Update>, String> {
+) -> Result<Option<Found>, String> {
     if let Some(endpoints) = endpoints(channel) {
         builder = builder
             .endpoints(endpoints)
@@ -179,15 +219,21 @@ pub(crate) async fn found(
         .check()
         .await
         .map_err(|error| format!("could not look for a new version: {error}"))?;
-    if let Some(update) = &update {
-        offered(channel, &update.version, update.download_url.as_str())?;
-    }
-    Ok(update)
+    let Some(update) = update else {
+        return Ok(None);
+    };
+    offered(channel, &update.version, update.download_url.as_str())?;
+    Ok(Some(if may_update(&update.current_version, &update.raw_json)? {
+        Found::Newer(Box::new(update))
+    } else {
+        Found::TooOld(update.version)
+    }))
 }
 #[cfg(test)]
 mod tests {
     use super::{
-        endpoints, fetched, forget, keep, moved_target, offered, EDGE, PREFIX, RELEASES, UNSTABLE,
+        endpoints, fetched, forget, keep, may_update, moved_target, offered, PREFIX, RELEASES,
+        UNSTABLE, UNSTABLE_NEWEST,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tauri::Url;
@@ -257,9 +303,25 @@ mod tests {
         }
     }
     #[test]
+    fn a_version_below_the_oldest_the_answer_names_does_not_update_itself() {
+        for (current, answer, may) in [
+            ("0.24.1", serde_json::json!({ "oldest": "0.24.0" }), Some(true)),
+            ("0.24.0", serde_json::json!({ "oldest": "0.24.0" }), Some(true)),
+            ("0.24.1-2553", serde_json::json!({ "oldest": "0.24.0" }), Some(true)),
+            ("0.23.9", serde_json::json!({ "oldest": "0.24.0" }), Some(false)),
+            ("0.9.0", serde_json::json!({ "oldest": "0.10.0" }), Some(false)),
+            ("0.23.9-2553", serde_json::json!({ "oldest": "0.24.0" }), Some(false)),
+            ("0.24.1", serde_json::json!({}), None),
+            ("0.24.1", serde_json::json!({ "oldest": 24 }), None),
+            ("0.24.1", serde_json::json!({ "oldest": "" }), None),
+        ] {
+            assert_eq!(may_update(current, &answer).ok(), may, "{current} with {answer}");
+        }
+    }
+    #[test]
     fn unstable_follows_the_rolling_build_and_every_other_word_the_releases() {
-        assert_eq!(endpoints(UNSTABLE), Some(vec![Url::parse(EDGE).expect("the manifest url")]));
-        assert_eq!(EDGE.strip_prefix(RELEASES), Some("edge/latest.json"));
+        let unstable = Url::parse(UNSTABLE_NEWEST).expect("the address");
+        assert_eq!(endpoints(UNSTABLE), Some(vec![unstable]));
         for channel in ["stable", "", "STABLE", "Unstable", "beta", "main"] {
             assert_eq!(endpoints(channel), None, "{channel} should follow the releases");
         }
@@ -267,9 +329,7 @@ mod tests {
             serde_json::from_str(include_str!("../../../tauri.conf.json")).expect("the config");
         assert_eq!(
             config["plugins"]["updater"]["endpoints"],
-            serde_json::json!([
-                "https://github.com/lxorb/orden/releases/latest/download/latest.json"
-            ])
+            serde_json::json!(["https://orden.so/updates/stable.json"])
         );
     }
     #[test]

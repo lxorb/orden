@@ -32,9 +32,9 @@ const MACS = [
   { key: 'darwin-aarch64', match: (path) => /macos-arm64/.test(path) },
   { key: 'darwin-x86_64', match: (path) => /macos-x64/.test(path) },
 ]
-const [, , tag, version, root] = process.argv
-if (!tag || !version || !root) {
-  console.error('usage: update-manifest.mjs <tag> <version> <artifacts-dir>')
+const [, , tag, version, oldest, root] = process.argv
+if (!tag || !version || !oldest || !root) {
+  console.error('usage: update-manifest.mjs <tag> <version> <oldest> <artifacts-dir>')
   process.exit(1)
 }
 function walk(dir) {
@@ -74,6 +74,7 @@ process.stdout.write(
   `${JSON.stringify(
     {
       version,
+      oldest,
       pub_date: new Date().toISOString(),
       platforms,
     },

@@ -64,10 +64,11 @@ test('the version code rises with every build, past every one shipped before, or
     execFileSync('bash', [join(ROOT, 'scripts/build-version.sh')], { cwd: ROOT, env })
     return Number(/^code=(\d+)$/m.exec(readFileSync(out, 'utf8'))?.[1])
   }
+  const first = /^FIRST_WITH_OLDEST=(.+)$/m.exec(readFileSync(join(ROOT, 'scripts/build-version.sh'), 'utf8'))?.[1]
   const edge = code('refs/heads/unstable', 2553)
   expect(code('refs/heads/unstable', 1)).toBeGreaterThan(99_999)
   expect(code('refs/heads/unstable', 2554)).toBe(edge + 1)
-  expect(code('refs/tags/v0.22.6', 2555)).toBe(edge + 2)
+  expect(code(`refs/tags/v${first}`, 2555)).toBe(edge + 2)
   expect(edge).toBeLessThan(2_100_000_000)
 })
 test('each APK is checked against the release key after it is built and before it leaves the job a publish waits for', () => {

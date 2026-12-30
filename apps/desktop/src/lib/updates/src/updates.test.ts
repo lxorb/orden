@@ -12,6 +12,10 @@ const world = vi.hoisted(() => ({
   slow: false,
   land: null as (() => void) | null,
   managed: null as string | null,
+  stand: 'new',
+  fetches: 0,
+  fails: false,
+  fetched: null as Promise<void> | null,
   byHand: null as { version: string } | null,
 }))
 vi.mock('./news', () => ({ newsSince: () => null, newsByHand: () => world.byHand }))
@@ -20,12 +24,18 @@ vi.mock('./updater', () => ({
   look: (channel: string) => {
     world.looks++
     world.channels.push(channel)
-    const { version } = world
-    if (!world.slow) return Promise.resolve(version)
-    return new Promise<string | null>((resolve) => (world.land = () => resolve(version)))
+    const { version, stand, managed } = world
+    const own = stand === 'new' ? 'loading' : stand === 'fetched' ? 'ready' : stand
+    const card = version === null ? { kind: 'latest' } : { kind: managed ?? own, version }
+    if (!world.slow) return Promise.resolve(card)
+    return new Promise((resolve) => (world.land = () => resolve(card)))
   },
-  managedBy: () => Promise.resolve(world.managed),
-  updatedBySystem: (manager: string | null) => manager === 'apt' || manager === 'dnf',
+  fetchUpdate: async (_: string, version: string) => {
+    world.fetches++
+    const kind = world.fails ? 'unloaded' : 'ready'
+    await world.fetched
+    return { kind, version }
+  },
 }))
 const storage = memoryStorage()
 const heard = new Map<string, Set<() => void>>()
@@ -48,6 +58,7 @@ const fire = (name: string) => {
 const settle = () => vi.advanceTimersByTimeAsync(0)
 const asleep = (span: number) => vi.setSystemTime(Date.now() + span)
 let updates: (typeof import('./updates.svelte'))['updates']
+const shown = (store = updates) => (store.card && 'version' in store.card ? store.card.version : null)
 const stops: (() => void)[] = []
 const started = async (store = updates) => {
   stops.push(store.start())
@@ -62,6 +73,10 @@ beforeEach(async () => {
     slow: false,
     land: null,
     managed: null,
+    stand: 'new',
+    fetches: 0,
+    fails: false,
+    fetched: null,
   })
   storage.clear()
   stubWindow()
@@ -140,7 +155,7 @@ describe('what a look finds', () => {
   test('is offered as soon as it is found, when nobody is typing', async () => {
     world.version = '1.4.0'
     await started()
-    expect(updates.ready).toBe('1.4.0')
+    expect(shown()).toBe('1.4.0')
   })
   test('waits for a pause in the typing rather than landing mid-word', async () => {
     await started()
@@ -149,41 +164,41 @@ describe('what a look finds', () => {
     fire('keydown')
     fire('focus')
     await settle()
-    expect(updates.ready).toBe(null)
+    expect(shown()).toBe(null)
     await vi.advanceTimersByTimeAsync(1000)
     fire('keydown')
     await vi.advanceTimersByTimeAsync(QUIET - 1000)
-    expect(updates.ready).toBe(null)
+    expect(shown()).toBe(null)
     await vi.advanceTimersByTimeAsync(QUIET)
-    expect(updates.ready).toBe('1.4.0')
+    expect(shown()).toBe('1.4.0')
   })
   test('is not taken away by a later look that finds nothing', async () => {
     world.version = '1.4.0'
     await started()
-    expect(updates.ready).toBe('1.4.0')
+    expect(shown()).toBe('1.4.0')
     world.version = null
     asleep(EVERY)
     fire('focus')
     await settle()
-    expect(updates.ready).toBe('1.4.0')
+    expect(shown()).toBe('1.4.0')
   })
   test('is offered again after the channel changed and the new stream has one', async () => {
     await started()
     world.version = '0.6.1-84'
     updates.setChannel('unstable')
     await settle()
-    expect(updates.ready).toBe('0.6.1-84')
+    expect(shown()).toBe('0.6.1-84')
   })
   test('dismissed, it stays dismissed', async () => {
     world.version = '1.4.0'
     await started()
     updates.dismiss()
-    expect(updates.ready).toBe(null)
+    expect(shown()).toBe(null)
     asleep(EVERY)
     fire('focus')
     await vi.advanceTimersByTimeAsync(2 * EVERY)
     expect(world.looks).toBeGreaterThan(1)
-    expect(updates.ready).toBe(null)
+    expect(shown()).toBe(null)
   })
 })
 describe('asked for by name', () => {
@@ -192,19 +207,57 @@ describe('asked for by name', () => {
     await started()
     updates.dismiss()
     await updates.check()
-    expect(updates.ready).toBe('1.4.0')
+    expect(shown()).toBe('1.4.0')
   })
   test('shows what it finds at once, straight after a key', async () => {
     await started()
     world.version = '1.4.0'
     fire('keydown')
     await updates.check()
-    expect(updates.ready).toBe('1.4.0')
+    expect(shown()).toBe('1.4.0')
   })
-  test('with nothing new, shows nothing', async () => {
+  test('says what it found at once, and only then downloads', async () => {
     await started()
+    let landed: () => void = () => undefined
+    world.fetched = new Promise((resolve) => (landed = resolve))
+    world.version = '1.4.0'
+    const checked = updates.check()
+    await settle()
+    expect(updates.card).toEqual({ kind: 'loading', version: '1.4.0' })
+    fire('keydown')
+    landed()
+    await checked
+    expect(updates.card).toEqual({ kind: 'ready', version: '1.4.0' })
+  })
+  test('put away while it downloads, it stays away', async () => {
+    await started()
+    let landed: () => void = () => undefined
+    world.fetched = new Promise((resolve) => (landed = resolve))
+    world.version = '1.4.0'
+    const checked = updates.check()
+    await settle()
+    updates.dismiss()
+    landed()
+    await checked
+    expect(updates.card).toBe(null)
+  })
+  test.each([
+    ['nothing new', null, false, { kind: 'latest' }],
+    ['a download that breaks off', '1.4.0', true, { kind: 'unloaded', version: '1.4.0' }],
+  ])('says %s, which a look of its own keeps to itself', async (_, version, fails, card) => {
+    Object.assign(world, { version, fails })
+    await started()
+    expect(updates.card).toBe(null)
     await updates.check()
-    expect(updates.ready).toBe(null)
+    expect(updates.card).toEqual(card)
+  })
+  test('a version too old to update itself says so and downloads nothing', async () => {
+    Object.assign(world, { version: '1.6.0', stand: 'old' })
+    await started()
+    expect(updates.card).toEqual({ kind: 'old', version: '1.6.0' })
+    await updates.check()
+    expect(updates.card).toEqual({ kind: 'old', version: '1.6.0' })
+    expect(world.fetches).toBe(0)
   })
 })
 describe('the channel', () => {
@@ -240,11 +293,11 @@ describe('the channel', () => {
   test('throws away the build downloaded from the stream that was left', async () => {
     world.version = '1.4.0'
     await started()
-    expect(updates.ready).toBe('1.4.0')
+    expect(shown()).toBe('1.4.0')
     world.version = null
     updates.setChannel('unstable')
     await settle()
-    expect(updates.ready).toBe(null)
+    expect(shown()).toBe(null)
   })
   test('drops what a look already in flight brings back from the old stream', async () => {
     world.slow = true
@@ -258,7 +311,7 @@ describe('the channel', () => {
     old?.()
     await settle()
     expect(world.channels).toEqual(['stable', 'unstable'])
-    expect(updates.ready).toBe('0.7.0-12')
+    expect(shown()).toBe('0.7.0-12')
   })
 })
 describe('where a package manager keeps the install', () => {
@@ -268,26 +321,25 @@ describe('where a package manager keeps the install', () => {
     return (await import('./updates.svelte')).updates
   }
   test('says what is out, as news', async () => {
-    world.managed = 'scoop'
+    world.managed = 'news'
     world.version = '1.4.0'
     await started()
-    expect(updates.ready).toBe('1.4.0')
-    expect(updates.managed).toBe(true)
+    expect(updates.card).toEqual({ kind: 'news', version: '1.4.0' })
   })
   test('says it once, not again on the next launch', async () => {
-    world.managed = 'brew'
+    world.managed = 'news'
     world.version = '1.4.0'
     const stop = updates.start()
     await settle()
-    expect(updates.ready).toBe('1.4.0')
+    expect(shown()).toBe('1.4.0')
     stop()
     const next = await relaunch()
     await started(next)
     expect(world.looks).toBe(2)
-    expect(next.ready).toBe(null)
+    expect(shown(next)).toBe(null)
   })
   test('nor later in the same run, once it has gone', async () => {
-    world.managed = 'apt'
+    world.managed = 'news'
     world.version = '1.4.0'
     await started()
     updates.dismiss()
@@ -295,10 +347,10 @@ describe('where a package manager keeps the install', () => {
     fire('focus')
     await settle()
     expect(world.looks).toBe(2)
-    expect(updates.ready).toBe(null)
+    expect(shown()).toBe(null)
   })
   test('says the next version when it comes', async () => {
-    world.managed = 'flatpak'
+    world.managed = 'news'
     world.version = '1.4.0'
     await started()
     updates.dismiss()
@@ -306,10 +358,10 @@ describe('where a package manager keeps the install', () => {
     asleep(EVERY)
     fire('focus')
     await settle()
-    expect(updates.ready).toBe('1.5.0')
+    expect(shown()).toBe('1.5.0')
   })
   test('asked for by name, says it again', async () => {
-    world.managed = 'choco'
+    world.managed = 'news'
     world.version = '1.4.0'
     const stop = updates.start()
     await settle()
@@ -317,26 +369,24 @@ describe('where a package manager keeps the install', () => {
     const next = await relaunch()
     await started(next)
     await next.check()
-    expect(next.ready).toBe('1.4.0')
+    expect(shown(next)).toBe('1.4.0')
   })
   test('a .deb or an .rpm is offered the update on the next launch too', async () => {
-    world.managed = 'dnf'
+    world.managed = 'system'
     world.version = '1.4.0'
     const stop = updates.start()
     await settle()
-    expect(updates.ready).toBe('1.4.0')
-    expect(updates.system).toBe(true)
+    expect(updates.card).toEqual({ kind: 'system', version: '1.4.0' })
     stop()
     const next = await relaunch()
     await started(next)
-    expect(next.ready).toBe('1.4.0')
+    expect(shown(next)).toBe('1.4.0')
     expect(storage.getItem('orden:update-told')).toBe(null)
   })
   test('an install that updates itself is offered the update as before', async () => {
     world.version = '1.4.0'
     await started()
-    expect(updates.ready).toBe('1.4.0')
-    expect(updates.managed).toBe(false)
+    expect(updates.card).toEqual({ kind: 'ready', version: '1.4.0' })
     expect(storage.getItem('orden:update-told')).toBe(null)
   })
 })

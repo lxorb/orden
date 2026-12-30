@@ -310,6 +310,7 @@ macro_rules! desktop_commands {
             orden_pty::terminal::picture::local_image,
             orden_pty::terminal::picture::remote_image,
             orden_pty::terminal::picture::remote_shell,
+            orden_system::updates::update_fetch,
             orden_system::updates::update_look,
             orden_system::system_update::system_update,
             this_app::this_app,

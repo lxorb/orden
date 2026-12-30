@@ -4,15 +4,20 @@ const world = vi.hoisted(() => ({
   asked: [] as [string, unknown][],
   fails: '',
   installed: true,
+  manager: null as string | null,
+  found: null as { version: string; stand: string } | null,
   notUpdated: null as { refused: boolean; command: string | null; reason: string } | null,
 }))
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
+  quietly: () => undefined,
+  thisApp: () => Promise.resolve({ manager: world.manager }),
   isNative: true,
   invoke: (command: string, args?: unknown) => {
     world.asked.push([command, args])
     if (command === world.fails) return Promise.reject(new Error('gone'))
-    if (command === 'update_look') return Promise.resolve('1.4.0')
+    if (command === 'update_look') return Promise.resolve(world.found)
+    if (command === 'update_fetch') return Promise.resolve('1.4.1')
     if (command === 'update_install') return Promise.resolve(world.installed)
     if (command === 'system_update') {
       const not = world.notUpdated
@@ -24,7 +29,7 @@ vi.mock('../../platform/src/api', () => ({
 const names = () => world.asked.map(([command]) => command)
 let updater: typeof import('./updater')
 beforeEach(async () => {
-  Object.assign(world, { asked: [], fails: '', installed: true, notUpdated: null })
+  Object.assign(world, { asked: [], fails: '', installed: true, manager: null, found: null, notUpdated: null })
   vi.resetModules()
   updater = await import('./updater')
 })
@@ -66,11 +71,25 @@ describe('where the system updates the install', () => {
   })
 })
 describe('where the app updates itself', () => {
-  test('the version is what Rust answers, and nothing when it could not look', async () => {
-    expect(await updater.look('unstable')).toBe('1.4.0')
+  test.each([
+    ['', null, null, { kind: 'latest' }],
+    ['update_look', null, null, { kind: 'unasked' }],
+    ['', 'new', null, { kind: 'loading', version: '1.4.0' }],
+    ['', 'fetched', null, { kind: 'ready', version: '1.4.0' }],
+    ['', 'new', 'apt', { kind: 'system', version: '1.4.0' }],
+    ['', 'new', 'brew', { kind: 'news', version: '1.4.0' }],
+    ['', 'old', null, { kind: 'old', version: '1.4.0' }],
+    ['', 'old', 'dnf', { kind: 'old', version: '1.4.0' }],
+    ['', 'old', 'scoop', { kind: 'news', version: '1.4.0' }],
+  ])('a look with %s failing that finds one %s for %s', async (fails, stand, manager, card) => {
+    Object.assign(world, { fails, manager, found: stand && { version: '1.4.0', stand } })
+    expect(await updater.look('unstable')).toEqual(card)
     expect(world.asked).toEqual([['update_look', { channel: 'unstable' }]])
-    world.fails = 'update_look'
-    expect(await updater.look('unstable')).toBe(null)
+  })
+  test('the download says the version it brought, or that it could not', async () => {
+    expect(await updater.fetchUpdate('stable', '1.4.0')).toEqual({ kind: 'ready', version: '1.4.1' })
+    world.fails = 'update_fetch'
+    expect(await updater.fetchUpdate('stable', '1.4.0')).toEqual({ kind: 'unloaded', version: '1.4.0' })
   })
   test.each([
     ['', true, ['update_install', 'restart']],

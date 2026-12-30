@@ -216,6 +216,7 @@ export type SpacesIn = EveryIn | readonly string[]
 export type SpacesSpace = { name: string; path: string }
 export type Spawned = { pid: number | null; fresh: boolean }
 export type StacksFrame = { module: string; offset: string; symbol?: string }
+export type Stand = 'old' | 'new' | 'fetched'
 export type StandInIn = 'undo' | 'redo' | 'selectAll'
 export type StoodIn = { length: number; end: readonly number[] }
 export type StoreOpened = { device: string; wasClean: boolean; schema: number; recovered: boolean }
@@ -245,6 +246,7 @@ export type TypesPermissionIn = 'allow' | 'ask' | 'off'
 export type TypesSecretsIn = { env?: Record<string, string> | undefined; headers?: Record<string, string> | undefined }
 export type TypesState = 'off' | 'starting' | 'ready' | 'failed'
 export type Up = { id: string; lead: string }
+export type UpdatesLook = { version: string; stand: Stand }
 export type Usage = { cpu: number; memory: number; gpu?: number }
 export type Vault = { name: string; path: string }
 export type VaultFile = { path: string; modified: number; created: number }
@@ -591,8 +593,9 @@ export interface Commands {
   trash_words: { args: { path: string; content: string }; gives: TrashEntry }
   tray_keep: { args: { on: boolean }; gives: undefined }
   unshown_in: { args: { path: string }; gives: InFolder[] }
+  update_fetch: { args: { channel: string }; gives: string }
   update_install: { args: { channel: string; closing: boolean }; gives: boolean }
-  update_look: { args: { channel: string }; gives: string | null }
+  update_look: { args: { channel: string }; gives: UpdatesLook | null }
   update_settled: { args: {  }; gives: undefined }
   wear_page_styles: { args: { css: string }; gives: undefined }
   web_certificate: { args: { tab: string; address: string }; gives: Certificate | null }

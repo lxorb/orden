@@ -25,6 +25,8 @@ jobs:
       version: ${{ steps.decide.outputs.version }}
       tag: ${{ steps.decide.outputs.tag }}
       rolling: ${{ steps.decide.outputs.rolling }}
+      oldest: ${{ steps.decide.outputs.oldest }}
+      step: ${{ steps.decide.outputs.step }}
       notes: ${{ steps.notes.outputs.notes }}
       build: ${{ steps.platforms.outputs.build }}
       hover: ${{ steps.platforms.outputs.hover }}
@@ -384,6 +386,8 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
       FILES: ${{ needs.version.outputs.rolling == 'true' && needs.version.outputs.tag || 'updates' }}
+      OLDEST: ${{ needs.version.outputs.oldest }}
+      STEP: ${{ needs.version.outputs.step }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -406,8 +410,17 @@ jobs:
       - name: Name the downloads for humans
         run: node scripts/name-assets.mjs artifacts "$VERSION"
 
-      - name: Build latest.json
-        run: node scripts/update-manifest.mjs "$FILES" "$VERSION" artifacts > latest.json
+      - name: Build update.json
+        run: node scripts/update-manifest.mjs "$FILES" "$VERSION" "$OLDEST" artifacts > update.json
+
+      - name: What v0.24.0 and older read names one release for good
+        run: |
+          if [ -n "$STEP" ]; then
+            gh release download "$STEP" --pattern latest.json --output latest.json
+            jq -e --arg version "${STEP#v}" '.version == $version and has("oldest")' latest.json
+          else
+            cp update.json latest.json
+          fi
 
       - name: Point edge at this build
         if: needs.version.outputs.rolling == 'true'
@@ -446,13 +459,13 @@ jobs:
           ls -l installers
           gh release upload "$TAG" installers/* --clobber
           held=$(gh release view "$FILES" --json assets --jq '.assets[].name')
-          jq -r '.platforms[].url | split("/") | last' latest.json | sort -u | while read -r name; do
+          jq -r '.platforms[].url | split("/") | last' update.json | sort -u | while read -r name; do
             grep -qxF "$name" <<<"$held" || {
-              echo "::error::latest.json names $name, which $FILES does not hold"
+              echo "::error::update.json names $name, which $FILES does not hold"
               exit 1
             }
           done
-          gh release upload "$TAG" latest.json --clobber
+          gh release upload "$TAG" update.json latest.json --clobber
 
       - name: Publish the release
         if: needs.version.outputs.rolling != 'true'
@@ -469,7 +482,7 @@ jobs:
       - name: Take the last build's files off edge
         if: needs.version.outputs.rolling == 'true'
         run: |
-          { find artifacts installers -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' -o -name '*.app.tar.gz' \) -printf '%f\n'; echo latest.json; } |
+          { find artifacts installers -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' -o -name '*.app.tar.gz' \) -printf '%f\n'; echo update.json; echo latest.json; } |
             bash scripts/prune-edge.sh "$TAG" desktop
 
       - name: Hand the release to the package managers
@@ -477,6 +490,32 @@ jobs:
         run: |
           gh workflow run publish.yml -f tag="$TAG"
           gh workflow run packaging-bump.yml -f tag="$TAG"
+
+  answer:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    concurrency:
+      group: update-answer
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node
+      - name: The newest build of each channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/update-answer.sh gather
+      - name: Put it on orden.so/updates/
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: bash scripts/deploy-worker.sh bash scripts/update-answer.sh deploy
+      - name: orden.so answers with it
+        run: bash scripts/deploy-worker.sh bash scripts/update-answer.sh check
 
   apt:
     needs: [version, publish]

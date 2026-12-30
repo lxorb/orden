@@ -298,7 +298,7 @@ the password once through polkit, and then Orden restarts:
 - **A repository the system has offers that version**: PackageKit updates the package from
   it, trusted packages only.
 - **None does**: Orden downloads the version's own `.deb` or `.rpm`, which the release lists
-  in `latest.json` as `linux-<arch>-deb` and `linux-<arch>-rpm` and signs with the updater's
+  in `update.json` as `linux-<arch>-deb` and `linux-<arch>-rpm` and signs with the updater's
   key as it signs every bundle, checks it as the updater checks one, and hands PackageKit the
   file. Not on openSUSE, whose PackageKit (zypp) aborts the install of a package no key it
   trusts has signed, after the password: there the notice says the command.

@@ -3375,6 +3375,7 @@ dependencies = [
  "orden-base",
  "orden-placement",
  "png 0.18.1",
+ "semver",
  "serde",
  "serde_json",
  "tauri",
