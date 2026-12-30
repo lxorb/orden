@@ -202,11 +202,11 @@ impl Loading {
     }
 }
 fn turned_home(url: &str) -> bool {
-    let Some(host) = Url::parse(url).ok().and_then(|url| url.host_str().map(str::to_owned)) else {
+    let Some(host) = Url::parse(url).ok().and_then(|url| url.domain().map(str::to_owned)) else {
         return false;
     };
     let home = |ip: IpAddr| ip.is_loopback() || ip.is_unspecified();
-    if host == "localhost" || host.ends_with(".localhost") || host.parse().is_ok_and(home) {
+    if host == "localhost" || host.ends_with(".localhost") {
         return false;
     }
     let (said, waiting) = channel();
