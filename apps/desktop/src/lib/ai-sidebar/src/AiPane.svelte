@@ -12,6 +12,7 @@
   import { firstModel, isLocal, offeredKinds, type Provider } from '../../ai-providers/src/api'
   import type { Adding } from '../../ai-providers/src/api'
   import { message, held, Unloaded } from '../../ui-kit/src/api'
+  import { Meter } from '../../ui-kit/src/late'
   import { whileShown } from '../../panes/src/api'
   import { FieldSetting, Select, Setting } from '../../ui-controls/src/api'
   import { canDictate, type Engine, engines, local } from '../../dictation/src/api'
@@ -110,10 +111,6 @@
     unawaited(ask(account))
     return null
   }
-  function fullness(week: Weekly): 'fine' | 'near' | 'full' {
-    if (week.used >= 90) return 'full'
-    return week.used >= 75 ? 'near' : 'fine'
-  }
   function weekWords(week: Weekly): { used: string; resets: string } {
     return {
       used: `${localNumber(week.used / 100, { style: 'percent', maximumFractionDigits: 0 })} used this week`,
@@ -207,18 +204,7 @@
       {#if week}
         {@const words = weekWords(week)}
         <div class="week" data-week>
-          <div
-            class="orden-meter"
-            class:is-near={fullness(week) === 'near'}
-            class:is-full={fullness(week) === 'full'}
-            role="progressbar"
-            aria-label={words.used}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(week.used)}
-          >
-            <div class="orden-meter-fill" style:width="{week.used}%"></div>
-          </div>
+          <Meter label={words.used} share={week.used / 100} near={week.used >= 75} full={week.used >= 90} />
           <div class="week-words">
             <span>{words.used}</span>
             {#if words.resets}<span>{words.resets}</span>{/if}

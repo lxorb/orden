@@ -4,6 +4,7 @@
   import { BACK_MARK, NEXT_MARK, NextRow, SwitchRow } from '../../../phone-kit/src/api'
   import { dayOf, instantAt } from '../../../platform/src/api'
   import { DateField, Segmented } from '../../../ui-controls/src/api'
+  import { Meter } from '../../../ui-kit/src/late'
   import ActivityMark from '../ActivityMark.svelte'
   import { isOwn } from '../counted'
   import { length, nameOf, tintOf } from '../look'
@@ -155,16 +156,7 @@
       <li class="orden-row row goal" style:--tint={tintOf(goal.activity)}>
         <ActivityMark activity={goal.activity} size={20} />
         <div class="bar" style:--accent={tintOf(goal.activity)}>
-          <div
-            class="orden-meter"
-            role="meter"
-            aria-label={nameOf(goal.activity, 'Goal')}
-            aria-valuemin={0}
-            aria-valuemax={goal.ms}
-            aria-valuenow={Math.min(done(goal.activity), goal.ms)}
-          >
-            <div class="orden-meter-fill" style:width="{Math.min(1, done(goal.activity) / goal.ms) * 100}%"></div>
-          </div>
+          <Meter role="meter" label={nameOf(goal.activity, 'Goal')} share={done(goal.activity) / goal.ms} />
         </div>
         <span class="ms">{length(done(goal.activity))} of {length(goal.ms)}</span>
       </li>

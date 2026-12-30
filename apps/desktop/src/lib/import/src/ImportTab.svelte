@@ -9,6 +9,7 @@
   import { nameOf } from '../../platform/src/api'
   import { CopyButton } from '../../ui-controls/src/api'
   import { brandIcon, readIcon } from '../../ui-kit/src/api'
+  import { Meter } from '../../ui-kit/src/late'
   import { workspace } from '../../workspace/src/api'
   import { FORMATS } from './plan'
   import type { RowKind } from './progress'
@@ -39,7 +40,6 @@
           ? 'happy'
           : null,
   )
-  const percent = $derived(Math.round((run?.fraction ?? 0) * 100))
   $effect(() => {
     if (phase === 'done' && tally.failed && untrack(() => shown) === null) untrack(() => (shown = 'failed'))
   })
@@ -109,18 +109,11 @@
     </div>
 
     {#if working && run}
-      <div class="doing orden-one-line">{doing}</div>
-      <div
-        class="orden-meter"
-        role="progressbar"
-        aria-label="Import progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-      >
-        <div class="orden-meter-fill" style:width="{percent}%"></div>
+      <div class="going">
+        <div class="doing orden-one-line">{doing}</div>
+        <Meter label="Import progress" share={run.fraction} />
+        <div class="left orden-one-line"><span>{counted}</span><span>{run.left ?? ''}</span></div>
       </div>
-      <div class="left orden-one-line"><span>{counted}</span><span>{run.left ?? ''}</span></div>
     {:else if said}
       {#if mood}<div class="face"><Mascot {mood} /></div>{/if}
       <h2>{said.head}</h2>
@@ -265,24 +258,18 @@
     stroke: currentColor;
     stroke-width: 2;
   }
-  .doing,
-  .left {
+  .going {
     align-self: stretch;
     text-align: left;
-  }
-  .left {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-3);
   }
   .doing {
     margin-bottom: var(--space-2);
     font-size: var(--text-row);
   }
-  [role='progressbar'] {
-    align-self: stretch;
-  }
   .left {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
     margin-top: var(--space-2);
     color: var(--muted);
     font-size: var(--text-sm);

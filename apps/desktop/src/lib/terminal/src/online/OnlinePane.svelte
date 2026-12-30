@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Facts } from '../../../ui-controls/src/api'
   import { prompt } from '../../../ui-kit/src/api'
+  import { Meter } from '../../../ui-kit/src/late'
   import { localDate, localNumber, spaceHolding } from '../../../platform/src/api'
   import { diskNear, diskShare, shares } from '@orden/online'
   import { runner } from '../../../sync-client/src/api'
@@ -106,17 +107,7 @@
           {#if disk}
             <small class="disk">
               <span class="words"><span>Disk</span> <span>{room(disk.used, disk.total)}</span></span>
-              <div
-                class="orden-meter"
-                class:is-near={diskNear(disk)}
-                role="meter"
-                aria-label="Disk"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(diskShare(disk) * 100)}
-              >
-                <div class="orden-meter-fill" style:width={`${diskShare(disk) * 100}%`}></div>
-              </div>
+              <Meter role="meter" label="Disk" share={diskShare(disk)} near={diskNear(disk)} />
             </small>
           {/if}
         </span>
@@ -161,17 +152,7 @@
               <span>{meter.label}</span>
               <span class="words">{meter.words}</span>
             </div>
-            <div
-              class="orden-meter"
-              class:is-near={meter.near}
-              role="meter"
-              aria-label={meter.label}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(meter.share * 100)}
-            >
-              <div class="orden-meter-fill" style:width={`${meter.share * 100}%`}></div>
-            </div>
+            <Meter role="meter" label={meter.label} share={meter.share} near={meter.near} />
           </div>
         {/each}
       </div>
@@ -207,7 +188,7 @@
     gap: var(--space-2);
     white-space: nowrap;
   }
-  .disk .orden-meter {
+  .disk > :global(.orden-meter) {
     flex: 0 1 8rem;
     min-width: 3rem;
   }
