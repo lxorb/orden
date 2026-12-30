@@ -63,8 +63,7 @@ async function pickHost() {
 async function machineTo(on: boolean) {
   const { machine } = await pressLoaded(onlineMachine)
   const refused = await machine.startStop(on)
-  const why = refused && refusalWords(refused)
-  if (why) notify('Online terminal', why, 'online-machine')
+  if (refused) notify('Online terminal', refusalWords(refused), 'online-machine')
 }
 export const terminalCommands = {
   'terminal.new': () => void openTerminal(),

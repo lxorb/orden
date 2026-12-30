@@ -1,7 +1,7 @@
 import type { Refusal } from '@orden/online/wire'
 import type { Refused } from './calls'
 
-const WORDS: Record<Refused | Refusal, string | null> = {
+const WORDS = {
   gone: 'This terminal is gone',
   list: 'Online terminals are not open to your account yet',
   allowance: 'This month’s online hours are used',
@@ -15,5 +15,5 @@ const WORDS: Record<Refused | Refusal, string | null> = {
   role: null,
   rate: null,
   large: null,
-}
-export const refusalWords = (why: Refused | Refusal): string | null => WORDS[why]
+} as const satisfies Record<Refused | Refusal, string | null>
+export const refusalWords = <Why extends Refused | Refusal>(why: Why) => WORDS[why]

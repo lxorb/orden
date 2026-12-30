@@ -45,16 +45,14 @@ async function answeredFor(id: string, at: At, until: number): Promise<Term> {
   return term
 }
 async function socketName(at: At, until: number): Promise<{ name: string } | { refused: string }> {
-  const other = { refused: refusalWords('other') ?? '' }
   const id = await termIdOf(at, until)
-  if (id === null) return other
+  if (id === null) return { refused: refusalWords('other') }
   try {
     const term = await answeredFor(id, at, until)
     await changeText(workspace, at(), (now) => wordsFor(now, term))
   } catch (error) {
     const why = refusedOf(error)
-    const refused = why === 'list' || why === 'sessions' || why === 'signed-out' ? refusalWords(why) : null
-    if (refused !== null) return { refused }
+    if (why === 'list' || why === 'sessions' || why === 'signed-out') return { refused: refusalWords(why) }
   }
   return { name: id }
 }
@@ -91,13 +89,13 @@ export class OnlineSource implements Source {
     this.told = said
     const signIn = account.me
     if (!signIn) {
-      said({ refused: refusalWords('signed-out') ?? '' })
+      said({ refused: refusalWords('signed-out') })
       return
     }
     const path = this.path()
     const unsaved = path === null ? sessionIn(this.words()) : null
     if (path === null && !unsaved) {
-      said({ refused: refusalWords('other') ?? '' })
+      said({ refused: refusalWords('other') })
       return
     }
     const found = unsaved ? { name: unsaved } : await socketName(() => this.path() ?? path ?? '', Date.now() + WAIT)
@@ -117,7 +115,7 @@ export class OnlineSource implements Source {
         } else if (heard.t === 'dropped') {
           this.lostPictures()
           said({ connected: false })
-        } else if (heard.t === 'signedout') said({ refused: refusalWords('signed-out') ?? '' })
+        } else if (heard.t === 'signedout') said({ refused: refusalWords('signed-out') })
         else this.heard(heard, said)
       },
       { cols, rows },
@@ -245,7 +243,7 @@ export class OnlineSource implements Source {
     this.lostPictures()
     this.link?.close()
     this.link = null
-    this.told?.({ refused: refusalWords('signed-out') ?? '' })
+    this.told?.({ refused: refusalWords('signed-out') })
   }
   leave(): void {
     live.delete(this)

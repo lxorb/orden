@@ -114,16 +114,11 @@ describe('the refusal lines', () => {
     ])
     expect(refusalWords('off')).toBe(refusalWords('budget'))
   })
-  test('a refusal with no words of its own still says something', () => {
-    const { arrival } = arriving()
-    arrival.fail('')
-    expect(arrival.failure).toBe('Could not reach your machine')
-  })
 })
 describe('a terminal whose session is gone', () => {
   test('ends the wait for good, with no Try again, and a new wait forgets it', () => {
     const { clock, arrival } = arriving()
-    arrival.fail(refusalWords('gone') ?? '', true)
+    arrival.fail(refusalWords('gone'), true)
     expect(arrival.status).toEqual({ failed: 'This terminal is gone', gone: true })
     arrival.heard()
     clock.pass(BOOT_PATIENCE)

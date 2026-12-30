@@ -50,7 +50,6 @@ async function refused(why: Refused): Promise<void> {
     account.form.ask()
     return
   }
-  const title = refusalWords(why)
-  if (title === null) return
-  await prompt.choose('outside', { title, options: [{ id: 'ok', label: 'OK', primary: true }] })
+  const options = [{ id: 'ok', label: 'OK', primary: true }]
+  await prompt.choose('outside', { title: refusalWords(why), options })
 }

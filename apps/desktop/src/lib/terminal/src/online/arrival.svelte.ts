@@ -27,9 +27,8 @@ export function statusLine(status: Status): string {
   }[status.waiting]
 }
 function downWords(reason: DownReason | undefined): string {
-  const refused = reason === 'allowance' || reason === 'budget' || reason === 'off' || reason === 'flag'
-  if (reason === 'idle' || reason === 'stopped') return refusalWords('other') ?? ''
-  return (refused ? refusalWords(reason) : null) ?? 'Your machine could not start'
+  if (reason === undefined || reason === 'restart') return 'Your machine could not start'
+  return refusalWords(reason === 'idle' || reason === 'stopped' ? 'other' : reason)
 }
 export class Arrival {
   private at = $state.raw<At>({ is: 'waiting' })
@@ -38,7 +37,7 @@ export class Arrival {
   private booted = $state(false)
   private link = $state<'up' | 'down' | 'starting'>('up')
   private readonly tired = whenQuiet(
-    () => this.fail(''),
+    () => this.fail(refusalWords('other')),
     () => (this.booted ? BOOT_PATIENCE : PATIENCE),
   )
   private readonly dropped = whenQuiet(() => {
@@ -117,7 +116,7 @@ export class Arrival {
   }
   fail(words: string, gone = false): void {
     this.stop()
-    this.at = { is: 'failed', words: words || (refusalWords('other') ?? ''), gone }
+    this.at = { is: 'failed', words, gone }
   }
   heard(): void {
     if (this.at.is === 'waiting') this.wait()
