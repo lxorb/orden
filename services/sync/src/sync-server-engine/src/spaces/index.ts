@@ -129,6 +129,7 @@ spaces.get('/', async (context) => {
         people: faces.get(one.id) ?? [],
         onceShared: once.spaces.has(one.id),
         onceSharedItems: once.items.get(one.id) ?? [],
+        onceSharedFolders: once.folders.get(one.id) ?? [],
         linkedItems: linked.get(one.id) ?? [],
       }
     }),

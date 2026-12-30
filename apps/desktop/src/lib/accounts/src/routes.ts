@@ -155,6 +155,7 @@ export interface RemoteSpace {
   sharedWithFolder?: string[]
   onceShared?: boolean
   onceSharedItems?: string[]
+  onceSharedFolders?: string[]
   linkedItems?: string[]
   notes: number
   bookmarks: Bookmark[]

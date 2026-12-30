@@ -111,7 +111,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       trustSpace: (_token: string, id: string) => {
         world.asked.push(`trust ${id}`)
         for (const one of account.spaces) {
-          if (one.id === id) Object.assign(one, { onceShared: false, onceSharedItems: [] })
+          if (one.id === id) Object.assign(one, { onceShared: false, onceSharedItems: [], onceSharedFolders: [] })
         }
         return Promise.resolve({ ok: true as const })
       },
@@ -670,6 +670,45 @@ describe('a space somebody has left', () => {
     expect(reachedAs('Home/shared.md')).toBe('note')
     expect(reachedByOthers('Home/other.md')).toBe(false)
     expect(reachedByOthersIn('Home')).toBe(true)
+  })
+  test('and so does what lies in a folder that went with it, also taken out of it or before anything is synced', async () => {
+    world.mirrors = { Home: 'space-1' }
+    world.notes = { 'Home/Team': 'f1', 'Home/Team/deep': 'f2', 'Home/Team/deep/below.md': 'n1', 'Home/other.md': 'n2' }
+    account.spaces = [{ ...remote('space-1', 'owner'), onceSharedFolders: ['f1'] }]
+    await account.loadSpaces()
+    expect(reachedAs('Home/Team/deep/below.md')).toBe('note')
+    expect(reachedAs('Home/Team/new.md')).toBe('note')
+    expect(trustsHtmlAt('Home/other.md')).toBe(true)
+    world.notes = { 'Home/Team': 'f1', 'Home/new/deep': 'f2', 'Home/new/deep/below.md': 'n1', 'Home/other.md': 'n2' }
+    const to = 'Home/new/deep'
+    await workspace.fileOps.tell({ op: 'moved', kind: 'folder', root: 'Home', from: 'Home/Team/deep', to })
+    expect(trustsHtmlAt('Home/new/deep/below.md')).toBe(false)
+    world.notes['Home/new'] = 'f3'
+    await account.loadSpaces()
+    expect(trustsHtmlAt('Home/new/deep/below.md')).toBe(false)
+    expect(trustsHtmlAt('Home/other.md')).toBe(true)
+    const { mirrors, notes } = world
+    const { spaces } = account
+    Object.assign(world, { mirrors: {}, notes: {}, locals: ['Home'] })
+    Object.assign(account, { spaces: [], listed: false })
+    expect(trustsHtmlAt('Home/new/deep/below.md')).toBe(false)
+    Object.assign(world, { mirrors, notes, locals: [] })
+    Object.assign(account, { spaces, listed: true })
+    await trustAgain(local('Home'))
+    expect(trustsHtmlAt('Home/new/deep/below.md')).toBe(true)
+  })
+  test('and an account or a record that names no folders is believed as before', async () => {
+    world.mirrors = { Home: 'space-1' }
+    world.notes = { 'Home/Team': 'f1', 'Home/Team/Team.md': 'n1', 'Home/other.md': 'n2' }
+    rolesOnDevice({ Home: { role: 'owner', shared: false, items: ['n1'], once: false, onceItems: ['n1'] } })
+    const reach = () => ['Home/Team/Team.md', 'Home/other.md'].map(reachedAs)
+    expect(reach()).toEqual(['note', null])
+    account.spaces = [{ ...remote('space-1', 'owner'), onceSharedItems: ['n1'] }]
+    await account.loadSpaces()
+    expect(reach()).toEqual(['note', null])
+    account.spaces = [{ ...remote('space-1', 'owner'), onceShared: true }]
+    await account.loadSpaces()
+    expect(reach()).toEqual(['space', 'space'])
   })
   test('is what the account last said, also before it is heard again and for a folder that is no longer paired', async () => {
     world.mirrors = { Home: 'space-1' }
