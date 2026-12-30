@@ -187,7 +187,7 @@ serveSyncStore({
   roleKept: (root) => world.kept[root] ?? null,
   idOf: (path) => world.notes[path] ?? null,
   pathOf: (id) => Object.keys(world.notes).find((path) => world.notes[path] === id) ?? null,
-  idsIn: (at) => Object.entries(world.notes).flatMap(([path, id]) => (path.startsWith(`${at}/`) ? [id] : [])),
+  idsIn: (at) => Object.entries(world.notes).flatMap(([path, id]) => (`${path}/`.startsWith(`${at}/`) ? [id] : [])),
 })
 providePort('workspace.view', {
   ...workspaceView(),
@@ -680,6 +680,17 @@ describe('a space somebody has left', () => {
     expect(reachedAs('Home/Team/deep/below.md')).toBe('note')
     expect(reachedAs('Home/Team/new.md')).toBe('note')
     expect(trustsHtmlAt('Home/other.md')).toBe(true)
+    world.notes = { 'Home/Team': 'f1', 'Home/below.md': 'n1' }
+    await workspace.fileOps.tell({
+      op: 'moved',
+      kind: 'file',
+      root: 'Home',
+      from: 'Home/Team/deep/below.md',
+      to: 'Home/below.md',
+    })
+    expect(reachedAs('Home/below.md')).toBe('note')
+    rolesOnDevice({})
+    expect(reachedAs('Home/below.md')).toBe(null)
     world.notes = { 'Home/Team': 'f1', 'Home/new/deep': 'f2', 'Home/new/deep/below.md': 'n1', 'Home/other.md': 'n2' }
     const to = 'Home/new/deep'
     await workspace.fileOps.tell({ op: 'moved', kind: 'folder', root: 'Home', from: 'Home/Team/deep', to })

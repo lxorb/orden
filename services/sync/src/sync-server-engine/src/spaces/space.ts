@@ -225,9 +225,9 @@ export async function onceSharedAmong(
        union select space_id, item from once_shared where space_id in (select value from json_each(?1))),
      wide as materialized (select r.id, r.space_id, r.folder_id, r.path from x join notes r on r.id = x.item and r.space_id = x.space_id
        where r.deleted = 0 and r.shares_folder = r.folder_id)
-     select x.space_id, x.item, w.folder_id as folder, w.id is null and exists (
-         select 1 from wide r where r.space_id = x.space_id and ${inFolderOf('r', 'n')}) as covered
-       from x left join notes n on n.id = x.item and n.space_id = x.space_id and n.deleted = 0
+     select x.space_id, x.item, w.folder_id as folder, n.deleted = 1 or (w.id is null and exists (
+         select 1 from wide r where r.space_id = x.space_id and ${inFolderOf('r', 'n')})) as covered
+       from x left join notes n on n.id = x.item and n.space_id = x.space_id
        left join wide w on w.id = n.id
       where x.item = '' or n.id is not null order by covered`,
   )

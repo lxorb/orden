@@ -128,6 +128,8 @@ describe('a note somebody held on its own and has handed back', () => {
     const space = await listed()
     expect(space.sharedItems).toEqual([])
     expect(space.onceSharedItems).toEqual([shared])
+    await ops([{ t: 'delete', id: shared }])
+    expect((await listed()).onceSharedItems).toEqual([shared])
   })
   test('names the folder that went with it, and the whole space when there are too many to name', async () => {
     const head = await note(token, home, 'Team/Team.md', '# Team')
