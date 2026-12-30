@@ -461,7 +461,6 @@
   .hit {
     flex: 1;
     min-width: 0;
-    display: block;
     line-height: var(--row-height-sm);
   }
   mark {

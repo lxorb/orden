@@ -44,6 +44,9 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+:is(.orden-button, .orden-row).orden-one-line {
+  display: block;
+}
 .orden-quiet {
   margin: 0;
   color: var(--muted);
@@ -1685,7 +1688,9 @@ textarea.orden-field {
 }
 .orden-field::placeholder,
 .orden-field :is(input, textarea)::placeholder {
+  overflow: hidden;
   color: var(--muted);
+  text-overflow: ellipsis;
 }
 @media (hover: hover) {
   .orden-field:hover {

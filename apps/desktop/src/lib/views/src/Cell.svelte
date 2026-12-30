@@ -138,8 +138,9 @@
     }}>{bare(property).replace(/^button\./, '')}</button
   >
 {:else if chips}
-  <span class="shown chips orden-one-line">
-    {#each chips as chip, at (at)}<span class="chip" style:--tone={chip.colour}>{chip.words}</span>{/each}
+  <span class="shown chips">
+    {#each chips as chip, at (at)}<span class="chip orden-one-line" style:--tone={chip.colour}>{chip.words}</span
+      >{/each}
   </span>
 {:else if styled?.href}
   <a
@@ -171,7 +172,6 @@
     gap: var(--space-1);
   }
   .chip {
-    flex: none;
     padding: 0 0.5em;
     border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--tone, var(--muted)) 22%, transparent);

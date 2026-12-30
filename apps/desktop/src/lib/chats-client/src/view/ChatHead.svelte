@@ -92,13 +92,13 @@
         }
       }}
     />
-  {:else}
+  {:else if meta.topic || (canTopic && wide >= TIGHT)}
     <button
       type="button"
       class="topic orden-button is-quiet orden-one-line"
       class:empty={!meta.topic}
       disabled={!canTopic}
-      onclick={startTopic}>{meta.topic || (canTopic ? 'Topic' : '')}</button
+      onclick={startTopic}>{meta.topic || 'Topic'}</button
     >
   {/if}
   {#if !tight}<span class="grow"></span>{/if}
@@ -207,16 +207,13 @@
   .topic-field {
     min-width: 0;
     max-width: 50%;
-    flex: 0 1 auto;
+    flex: 0 999 auto;
     font-size: var(--text-sm);
   }
   .topic,
   .people {
     padding: 0 var(--space-2);
     font-weight: var(--weight-row);
-  }
-  .topic {
-    justify-content: flex-start;
   }
   .topic-field {
     flex: 1;
