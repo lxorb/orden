@@ -92,7 +92,7 @@ async function answered(command: string, args?: Record<string, unknown>): Promis
         lockedThen.push(protection.ways('/space'))
         const entry = deviceTrash.find((one) => one.id === args?.id)
         if (refusing) throw new WriteRefused(entry?.from ?? '', 'read')
-        if (!entry) throw new Error('nothing to restore')
+        if (!entry) return null
         deviceTrash = deviceTrash.filter((one) => one !== entry)
         notes.set(entry.from, 'restored')
         return landsAt ?? entry.from

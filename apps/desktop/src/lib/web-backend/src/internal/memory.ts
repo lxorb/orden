@@ -379,7 +379,7 @@ export class MemoryCrate {
           this.drop(path)
           return { took: true, now: this.now(path), made: null }
         }
-        this.move(path, `${this.root}/.trash/${entry.id}`)
+        this.move(path, `${this.root}/.trash/${entry.id}/${entry.name}`)
         this.trash.push(entry)
         return { took: true, now: this.now(path), made: entry }
       }
@@ -387,11 +387,21 @@ export class MemoryCrate {
         return [...this.trash]
       case 'restore_trash': {
         const entry = this.trash.find((one) => one.id === args.id)
-        if (!entry) throw new Error('nothing to restore')
+        if (!entry) return null
         this.trash.splice(this.trash.indexOf(entry), 1)
-        this.move(`${this.root}/.trash/${entry.id}`, entry.from)
+        this.move(`${this.root}/.trash/${entry.id}/${entry.name}`, entry.from)
+        this.drop(`${this.root}/.trash/${entry.id}`)
         return entry.from
       }
+      case 'copy_trash':
+        this.copy(`${this.root}/.trash/${String(args.id)}`, to)
+        break
+      case 'purge_trash':
+        for (const id of args.ids as string[]) {
+          this.drop(`${this.root}/.trash/${id}`)
+          this.trash.splice(0, Infinity, ...this.trash.filter((one) => one.id !== id))
+        }
+        break
     }
     return null
   }

@@ -554,6 +554,10 @@ export class InternalFolder {
     return bytes
   }
   private async brought(to: string, coming: readonly Coming[], wrote: Set<string>): Promise<true> {
+    this.land(await this.taken(to, coming, wrote))
+    return true
+  }
+  private async taken(to: string, coming: readonly Coming[], wrote: Set<string>): Promise<Named[]> {
     const at = this.world.now()
     const made: Named[] = []
     for (const { rest, take } of coming) {
@@ -568,8 +572,7 @@ export class InternalFolder {
       if (back.byteLength !== bytes.byteLength || back.some((byte, one) => byte !== bytes[one]))
         throw new Error(`${path} did not read back as it was written`)
     }
-    this.land(made)
-    return true
+    return made
   }
   private land(landing: readonly Named[]): void {
     for (const { path, entry } of landing) {
@@ -639,11 +642,19 @@ export class InternalFolder {
       return true
     })
   }
-  async fromTrash(id: string, spots: Spots): Promise<string> {
+  async takeIn(item: Omit<InternalTrashed, 'held'>, held: () => Promise<Coming[]>): Promise<void> {
+    await this.change(async (wrote) => {
+      if (this.trashed.some((one) => one.id === item.id)) return false
+      const all = await this.taken(item.from, await held(), wrote)
+      this.trashed.push({ ...item, held: all.map(({ path, entry }) => [path.slice(item.from.length), entry]) })
+      return true
+    })
+  }
+  async fromTrash(id: string, spots: Spots): Promise<string | null> {
     let to = ''
-    await this.change(() => {
+    const back = await this.change(() => {
       const item = this.trashed.find((one) => one.id === id)
-      if (!item) throw new Error('nothing to restore')
+      if (!item) return false
       for (let counter = 1; ; counter += 1) {
         const spot = spots(counter)
         if (!spot) continue
@@ -655,7 +666,7 @@ export class InternalFolder {
         return true
       }
     })
-    return to
+    return back ? to : null
   }
   async purge(id: string): Promise<void> {
     await this.change(() => {

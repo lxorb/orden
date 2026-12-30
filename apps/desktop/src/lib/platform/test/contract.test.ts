@@ -535,9 +535,11 @@ describe('a write into a space asks the one gate first', () => {
   test('a restore from the trash is judged by where the trash says the item goes back, never by what the call says', async () => {
     const backend = needPort('backend.web')
     const sent: string[] = []
+    let unread = false
     providePort('backend.web', {
       invoke: <T>(command: string) => {
         sent.push(command)
+        if (unread) return Promise.reject(new Error('the disk is busy'))
         if (command === 'list_trash')
           return Promise.resolve([
             { id: 'theirs', from: 'Shared/a.md' },
@@ -554,12 +556,14 @@ describe('a write into a space asks the one gate first', () => {
     try {
       const said = (id: string, also: Record<string, unknown> = {}) =>
         invoke('restore_trash', { id, ...also }).then(
-          () => null,
+          (answer) => answer,
           (error: unknown) => (error as WriteRefused).why,
         )
       expect(await said('theirs', { place: '/spaces/Mine/a.md' })).toBe('read')
-      expect(await said('nowhere')).toBe('unclear')
-      expect(await said('mine')).toBeNull()
+      expect(await said('nowhere')).toBeNull()
+      expect(await said('mine')).toBeUndefined()
+      unread = true
+      expect(await said('mine')).toBe('unclear')
       expect(sent.filter((one) => one === 'restore_trash')).toHaveLength(1)
     } finally {
       providePort('backend.web', backend)

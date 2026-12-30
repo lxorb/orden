@@ -270,23 +270,21 @@ async function listedGone(path: string, listing: Listing): Promise<boolean> {
   keptAway.letGoUnder(source)
   return true
 }
-async function restoreTrash(id: string): Promise<string> {
+async function restoreTrash(id: string): Promise<string | null> {
   for (const { trash } of everyRows()) {
     const entry = (await trash.list()).find((one) => one.id === id)
     if (!entry) continue
     const { from, kind, apart } = entry
     const spaces = kind === 'space' ? await spaceList() : []
-    const back = await trash.restore(id, (counter) => {
+    return trash.restore(id, (counter) => {
       const path = counted(from, kind === 'note', counter)
       const clear = kind === 'space' ? [path] : claimed(path, apart && counter === 1)
       const elsewhere =
         clear.some((one) => keptAway.under(one).length) || spaces.some((one) => samePath(one.path, path))
       return elsewhere ? null : { path, clear }
     })
-    if (back !== null) return back
-    throw new Error('it is already gone')
   }
-  throw new Error('nothing to restore')
+  return null
 }
 async function purgeTrash(which: (entry: Trashed) => boolean) {
   for (const { trash } of everyRows()) {

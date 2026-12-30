@@ -190,7 +190,7 @@ export class Disk {
         return [...this.trash].map(([id, kept]) => ({ id, from: kept.path }))
       case 'restore_trash': {
         const kept = this.trash.get(text(args.id))
-        if (!kept) throw new Error('not in the trash')
+        if (!kept) return null
         const above = kept.path.split('/').slice(1, -1)
         for (const n of above.keys()) this.folders.add(`/${above.slice(0, n + 1).join('/')}`)
         for (const one of kept.folders) this.folders.add(one)

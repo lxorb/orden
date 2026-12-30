@@ -8,14 +8,14 @@ use std::sync::Arc;
 use tauri::async_runtime::spawn;
 use tauri::AppHandle;
 
-use orden_base::carry::{delete, left_over, move_whole, remove_empty, rename_new};
+use orden_base::carry::{copy_kept, delete, left_over, move_whole, remove_empty, rename_new};
 use orden_base::clock;
 use orden_base::gone::{is_gone, says_gone};
 use orden_base::kept::Kept;
 use orden_base::lane::off_the_runtime;
 use orden_base::paths::{
     below, below_spaces, cannot, folded, free_spot, in_spaces, is_reserved, made, move_held,
-    move_paper, not_thrown_away, rejoins_highlights, restore_held, slashed, spaces_dir,
+    move_paper, not_thrown_away, own_path, rejoins_highlights, restore_held, slashed, spaces_dir,
     stays_in_space, unless_missing, write_atomically, HIGHLIGHTS, TRASH,
 };
 use orden_base::trees::{trees_of, Trees};
@@ -27,6 +27,7 @@ use crate::notes::{
 const MANIFEST: &str = "manifest.json";
 const GOING: &str = "orden.gone";
 const WORKING: &str = ".orden/.work/";
+const NO_SLOT: &str = "that is not something in the trash";
 const KINDS: [&str; 3] = ["note", "folder", "space"];
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 static ENTRIES: Kept<Vec<TrashEntry>> = Kept::new(MANIFEST, |_, _| Vec::new());
@@ -266,7 +267,20 @@ fn in_slot(dir: &Path, entry: &TrashEntry) -> bool {
     !is_gone(&dir.join(&entry.id).join(&entry.name))
 }
 #[tauri::command]
-pub async fn restore_trash(app: AppHandle, id: String) -> Result<String, String> {
+pub async fn copy_trash(app: AppHandle, id: String, to: String) -> Result<(), String> {
+    trees_of(&app, &[&to])
+        .held_off(move || copied_out(&spaces_dir(&app)?, &id, &own_path(&app, &to)?))
+        .await
+}
+fn copied_out(base: &Path, id: &str, target: &Path) -> Result<(), String> {
+    if !is_slot(id) {
+        return Err(NO_SLOT.into());
+    }
+    target.parent().map_or(Ok(()), made)?;
+    copy_kept(&base.join(TRASH).join(id), target)
+}
+#[tauri::command]
+pub async fn restore_trash(app: AppHandle, id: String) -> Result<Option<String>, String> {
     let base = spaces_dir(&app)?;
     restored_held(base, id, move |at| trees_of(&app, at)).await
 }
@@ -274,7 +288,7 @@ async fn restored_held(
     base: PathBuf,
     id: String,
     trees: impl Fn(&[&Path]) -> Trees + Send + Sync + 'static,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let step = Arc::new(move |held: Option<&Trees>| restored(&base, &id, held, &trees));
     let look = Arc::clone(&step);
     let mut found = off_the_runtime(move || look(None)).await?;
@@ -290,10 +304,10 @@ fn restored(
     id: &str,
     held: Option<&Trees>,
     trees: &impl Fn(&[&Path]) -> Trees,
-) -> Result<Result<String, Trees>, String> {
+) -> Result<Result<Option<String>, Trees>, String> {
     let dir = base.join(TRASH);
     let entries = ENTRIES.read(&dir)?;
-    let entry = entries.iter().find(|entry| entry.id == id).ok_or("nothing to restore")?;
+    let Some(entry) = entries.iter().find(|entry| entry.id == id) else { return Ok(Ok(None)) };
     let home = home_of(base, entry);
     let Some(held) = held else {
         return Ok(Err(trees(&[&home])));
@@ -303,19 +317,18 @@ fn restored(
     if *held != now {
         return Ok(Err(now));
     }
-    taken_back(base, &dir, entry, &target)?;
-    Ok(Ok(target.to_string_lossy().into_owned()))
+    let back = taken_back(base, &dir, entry, &target)?;
+    Ok(Ok(back.then(|| target.to_string_lossy().into_owned())))
 }
-fn taken_back(base: &Path, dir: &Path, entry: &TrashEntry, target: &Path) -> Result<(), String> {
+fn taken_back(base: &Path, dir: &Path, entry: &TrashEntry, target: &Path) -> Result<bool, String> {
     if !is_slot(&entry.id) {
-        return Err("that is not something in the trash".into());
+        return Err(NO_SLOT.into());
     }
     let slot = dir.join(&entry.id);
     let held = slot.join(&entry.name);
     stays_in_space(base, target)?;
     if is_gone(&held) {
-        forgotten(dir, std::slice::from_ref(&entry.id))?;
-        return Err("it is already gone".into());
+        return forgotten(dir, std::slice::from_ref(&entry.id)).map(|()| false);
     }
     if let Some(parent) = target.parent() {
         made(parent)?;
@@ -324,7 +337,7 @@ fn taken_back(base: &Path, dir: &Path, entry: &TrashEntry, target: &Path) -> Res
     restore_held(&held, target);
     let Some(left) = left_in(&slot) else {
         let _ = remove_empty(&slot);
-        return forgotten(dir, std::slice::from_ref(&entry.id));
+        return forgotten(dir, std::slice::from_ref(&entry.id)).map(|()| true);
     };
     ENTRIES.update(dir, |entries| {
         if let Some(one) = entries.iter_mut().find(|one| one.id == entry.id) {
@@ -335,7 +348,7 @@ fn taken_back(base: &Path, dir: &Path, entry: &TrashEntry, target: &Path) -> Res
             one.name = left;
             one.kind = "note".into();
         }
-        Ok(())
+        Ok(true)
     })
 }
 fn forgotten(dir: &Path, ids: &[String]) -> Result<(), String> {
@@ -906,7 +919,7 @@ pub(crate) mod tests {
         };
         let back = block_on(restored_held(base.to_path_buf(), id, trees));
         let note = beta.join("note.md");
-        assert_eq!(back, Ok(note.to_string_lossy().into_owned()));
+        assert_eq!(back, Ok(Some(note.to_string_lossy().into_owned())));
         assert_eq!(std::fs::read_to_string(&note).expect("back"), "words");
         let [alpha, beta] = ["Alpha", "Beta"].map(|name| trees_in(Some(base), &[base.join(name)]));
         assert_eq!(*looks.held(), [alpha, beta.clone(), beta]);
@@ -957,7 +970,7 @@ pub(crate) mod tests {
         });
         assert!(!held.exists() && read_manifest(&trash).is_empty());
     }
-    pub(crate) fn restored_now(base: &Path, id: &str) -> Result<String, String> {
+    pub(crate) fn restored_now(base: &Path, id: &str) -> Result<Option<String>, String> {
         let spaces = base.to_path_buf();
         let trees = move |at: &[&Path]| trees_in(Some(&spaces), at);
         block_on(restored_held(base.to_path_buf(), id.into(), trees))
@@ -988,7 +1001,7 @@ pub(crate) mod tests {
         }
     }
     fn restore(dir: &Path, id: &str) -> String {
-        restored_now(dir, id).expect("restored")
+        restored_now(dir, id).expect("an answer").expect("restored")
     }
     #[test]
     fn deleting_alone_or_by_hand_takes_only_what_it_should() {
@@ -1021,6 +1034,22 @@ pub(crate) mod tests {
         for name in ["L.pages", "L.pages.pdf", "L.pages.pdf.highlights.json"] {
             assert!(dir.path().join(name).exists(), "{name}");
         }
+    }
+    #[test]
+    fn what_is_copied_out_of_the_trash_stays_in_it_until_it_is_purged() {
+        let dir = a_space();
+        let id = trash(dir.path(), "X.pdf", false);
+        let to = dir.path().join(".orden/.work.gone").join(&id);
+        super::copied_out(dir.path(), &id, &to).expect("copied");
+        for name in ["X.pdf", "X.pdf.highlights.json"] {
+            assert!(to.join(name).exists(), "{name}");
+        }
+        assert!(super::copied_out(dir.path(), &id, &to).is_err(), "over a copy");
+        for not_one in ["../Work", "1-9", ""] {
+            assert!(super::copied_out(dir.path(), not_one, &to.with_extension("2")).is_err());
+        }
+        assert_eq!(Path::new(&restore(dir.path(), &id)), dir.path().join("X.pdf"));
+        assert_eq!(restored_now(dir.path(), &id), Ok(None));
     }
     #[test]
     fn a_pdf_restored_after_its_highlights_rejoins_them() {
