@@ -345,14 +345,16 @@ export class EngineDevice implements DeviceAdapter {
         const target = this.chosen(engine, entries, action.target)
         const folders = entries.filter((entry) => entry.kind === 'folder')
         const parent = action.folder === null ? null : (this.chosen(engine, folders, action.folder)?.id ?? null)
-        const from = target ? this.pathOf(engine, target.id) : null
         const there = this.pathOf(engine, parent)
-        if (!target || !from || there === null || parent === target.id) return
-        const goes = (into: string) =>
-          this.withNote(engine, from, async (at) => {
+        if (!target || there === null || parent === target.id) return
+        const goes = async (into: string) => {
+          const from = this.pathOf(engine, target.id)
+          if (!from) return
+          await this.withNote(engine, from, async (at) => {
             if (into === at || into.startsWith(`${at}/`) || folderOf(at) === into) return
             await this.moves(engine, at, freeIn(this.taken(engine, target.id), into, nameOf(at)))
           })
+        }
         await (there ? this.withNote(engine, there, goes) : goes(there))
         return
       }
