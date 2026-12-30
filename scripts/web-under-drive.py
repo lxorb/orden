@@ -10,13 +10,12 @@ from ctypes import wintypes
 from typing import Any
 from PIL import Image, ImageChops, ImageGrab, ImageStat
 from carry_page import PAGE as CARRY_PAGE, carried
-from colour import near
+from colour import MAGENTA, near
 from fresh_app import ended
 from native_app import Driven, Hand, box, paced, run, stacks, to_screen, waited
 from probe_app import main_window, refuse_updating
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-COLOUR = (255, 0, 255)
 LAYER = (0, 160, 0)
 WIDTH, HEIGHT = 1280, 800
 FILMED = 1.8
@@ -209,7 +208,7 @@ def overview(app: Driven, hand: Hand, hwnd: int, hole: tuple[int, int, int, int]
     for index, ((_, one), open) in enumerate(zip(frames, opens)):
         if open is None or open < 0.25:
             continue
-        if all(near(colour_at(one, x + side // 2, y + side // 2), COLOUR) for x, y in corners):
+        if all(near(colour_at(one, x + side // 2, y + side // 2), MAGENTA) for x, y in corners):
             wrong.append(f"[overview {name}] frame {index}: the page is drawn over the overview, {open:.2f} out")
     print(f"[overview {name}] {len(frames)} frames, open {[None if o is None else round(o, 2) for o in opens]}", flush=True)
     return wrong
@@ -256,9 +255,9 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     def lives() -> bool:
         return app.eval(f"return {page}.live && {page}.sent.visible") is True
     middle = at(600, 470)
-    shot = drawn(middle, COLOUR)
+    shot = drawn(middle, MAGENTA)
     shot.save(args.out / "page.png")
-    if not near(colour_at(shot, *middle), COLOUR):
+    if not near(colour_at(shot, *middle), MAGENTA):
         app.wrong.append(f"the page is not drawn in its hole: {colour_at(shot, *middle)} at {middle}")
     def laid(name: str, make: str, on: Spot, around: dict[str, Spot]) -> None:
         app.eval(f"{make}; one.id = 'drive-layer'; document.body.append(one); return true")
@@ -267,12 +266,12 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
         if not near(colour_at(shot, *on), LAYER):
             app.wrong.append(f"the {name} is not drawn over the page: {colour_at(shot, *on)}")
         for where, spot in around.items():
-            if not near(colour_at(shot, *spot), COLOUR):
+            if not near(colour_at(shot, *spot), MAGENTA):
                 app.wrong.append(f"the page is not drawn {where} the {name}: {colour_at(shot, *spot)}")
         if not lives():
             app.wrong.append(f"the page steps behind its picture for a {name} over part of it")
         app.eval("document.getElementById('drive-layer').remove(); return true")
-        drawn(on, COLOUR)
+        drawn(on, MAGENTA)
     laid(
         "layer",
         "const one = document.createElement('div'); one.className = 'orden-layer';"

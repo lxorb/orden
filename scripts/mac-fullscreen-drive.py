@@ -8,11 +8,10 @@ import Quartz
 from AppKit import NSScreen
 from ApplicationServices import AXUIElementCopyAttributeValue, AXUIElementCreateApplication, AXUIElementPerformAction
 from PIL import ImageGrab
-from colour import near
+from colour import MAGENTA, near
 from native_app import Driven, Hand, box, run, waited
 
 PAGE = b"<!doctype html><title>full</title><style>html,body{margin:0;height:100%;background:#ff00ff}</style>"
-COLOUR = (255, 0, 255)
 LOOK = """
 const top = document.querySelector("header[data-chrome='top']")
 const box = top ? top.getBoundingClientRect() : null
@@ -113,7 +112,7 @@ class Drive:
             outside = [(hole[0] + 40, hole[1] - 3), (hole[0] - 3, hole[1] + 40)]
             colours = [pixel(image, at, ratio) for at in inside + outside]
             seen["edges"] = colours
-            if not all(near(one, COLOUR) for one in colours[:3]) or any(near(one, COLOUR) for one in colours[3:]):
+            if not all(near(one, MAGENTA) for one in colours[:3]) or any(near(one, MAGENTA) for one in colours[3:]):
                 self.app.wrong.append(f"{case}: the page is not drawn exactly in its place {hole}: {colours}")
         else:
             self.app.wrong.append(f"{case}: the page is not shown")

@@ -179,7 +179,8 @@ def of_a_folder(app: Driven) -> None:
     compare("the folder is not there", told(False))
     again()
     compare("the folder is not there at a second start", told(False))
-    if app.until("return document.body.textContent.includes('Could not load.') || null", 10) is not True:
+    in_pane = "[...document.querySelectorAll('[data-pane]')].some((pane) => pane.textContent.includes('Could not load.'))"
+    if app.until(f"return {in_pane} || null", 10) is not True:
         app.wrong.append("the tab in front does not say that it could not load")
     if app.until("return document.body.textContent.includes('Folder not found') || null", 10) is not True:
         app.wrong.append("the sidebar does not say that the folder was not found")
