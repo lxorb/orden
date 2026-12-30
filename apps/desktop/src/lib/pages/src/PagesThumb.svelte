@@ -14,7 +14,7 @@
     root,
     rough = false,
   }: { page: PageNode; store: PagesStore; palette: Palette; root: string | null; rough?: boolean } = $props()
-  const ROUGH = 0.5
+  const ROUGH = 400
   const SETTLE = 600
   const follows = (..._values: unknown[]) => undefined
   let element = $state<HTMLCanvasElement>()
@@ -53,7 +53,7 @@
     shown = null
     drawing = new AbortController()
     const { signal } = drawing
-    const wide = rough ? page.width * ROUGH : 104
+    const wide = rough ? Math.min(page.width / 2, ROUGH) : 104
     const sharp = rough ? 1 : Math.min(2, window.devicePixelRatio || 1)
     const { scale, tall, ratio, width, height } = thumbSize(page, wide, sharp)
     sized(element, width, height)
