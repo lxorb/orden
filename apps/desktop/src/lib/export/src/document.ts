@@ -56,7 +56,6 @@ export interface Doc {
   named: boolean
   author: string | null
   lang: string
-  date: string | null
   blocks: Block[]
   notes: Footnote[]
 }
@@ -274,23 +273,22 @@ function blocksOf(tokens: readonly Read[], notes: Footnote[]): Block[] {
   }
   return out
 }
-export const titleOf = (source: string, name: string): string =>
-  frontMatterValue(source, 'title') ?? documentTitle(source) ?? stemOf(name)
+export function aboutOf(source: string, name: string) {
+  const own = frontMatterValue(source, 'title') ?? documentTitle(source)
+  return {
+    title: own ?? stemOf(name),
+    named: own !== null,
+    author: frontMatterValue(source, 'author'),
+    lang: frontMatterValue(source, 'lang') ?? 'en',
+  }
+}
 export function documentOf(source: string, name: string): Doc {
   const notes: Footnote[] = []
   const body = withoutComments(withoutBlockIds(stripFrontMatter(source)))
   const cover = coverOf(source)
   const banner: Block[] = cover ? [{ kind: 'paragraph', spans: [{ text: '', picture: cover.src }] }] : []
   const blocks = [...banner, ...blocksOf(lexMarkdown(body), notes)]
-  return {
-    title: titleOf(source, name),
-    named: frontMatterValue(source, 'title') !== null || documentTitle(source) !== null,
-    author: frontMatterValue(source, 'author'),
-    lang: frontMatterValue(source, 'lang') ?? 'en',
-    date: frontMatterValue(source, 'date'),
-    blocks,
-    notes,
-  }
+  return { ...aboutOf(source, name), blocks, notes }
 }
 export function titleMissing({ named, title, blocks: [first] }: Doc): boolean {
   return named && !(first?.kind === 'heading' && wordsOf(first.spans).trim() === title.trim())

@@ -20,7 +20,7 @@ import {
 } from '../../files-out/src/api'
 import { DEFAULT_PAGE_SETUP, type DialogAnswer, type Into, pathOf } from '@orden/contracts'
 import { nameOf, isKeptPicture } from '../../platform/src/api'
-import { documentOf, picturesIn } from './document'
+import { aboutOf, documentOf, picturesIn } from './document'
 import { type Exportable, formatOf, TEXTPACK } from '../../export-formats/src/api'
 import { type FileOf, linksWritten, toMarkdown } from './markdown'
 import { isRemote, itself, type Picture, readPictures, sourcesIn } from './pictures'
@@ -144,15 +144,13 @@ async function payloadFor(id: Exclude<Exportable, 'pdf'>, note: Note, options: R
     }
     case 'epub': {
       const { toEpub } = await import('./epub')
-      const doc = documentOf(note.source, note.name)
+      const about = aboutOf(note.source, note.name)
       const { scheme = 'light' } = options
       const prepared = await prepareNote(note.source, scheme, options.readNote)
       const body = buildBody(note.source, { ...options, ...prepared })
       const bytes = await toEpub({
-        title: doc.title,
-        author: doc.author,
-        lang: doc.lang,
-        identifier: `urn:orden:${encodeURIComponent(pathOf(note.path) ?? doc.title)}`,
+        ...about,
+        identifier: `urn:orden:${encodeURIComponent(pathOf(note.path) ?? about.title)}`,
         modified: options.now ?? new Date().toISOString(),
         body,
         scheme,

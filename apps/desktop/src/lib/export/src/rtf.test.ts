@@ -167,7 +167,6 @@ const made = (blocks: Doc['blocks'], notes: Doc['notes'] = []): Doc => ({
   named: true,
   author: null,
   lang: 'en',
-  date: null,
   blocks,
   notes,
 })
