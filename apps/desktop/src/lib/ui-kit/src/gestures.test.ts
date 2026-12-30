@@ -56,8 +56,8 @@ describe('what owns the gesture under the finger', () => {
     expect(keepsSwipe(nest(host, board, box('visible', 320)), host, true)).toBe(false)
     expect(keepsSwipe(nest(host, box('auto', 900)), host, true)).toBe(true)
   })
-  test.each(['[data-covers]', '[data-push-over]', '.orden-scrim', '.orden-layer'])(
-    'a box that lies over the page (%s), at the edge too',
+  test.each(['[data-covers]', '[data-push-over]', '.orden-scrim', '.orden-layer', '[role=slider]'])(
+    'a box over the page or a slider (%s), at the edge too',
     (kind) => {
       const over = Object.assign(box('visible', 320), { matches: (what: string) => what.split(',').includes(kind) })
       expect(keepsSwipe(nest(host, over, box('visible', 320)), host, true)).toBe(true)

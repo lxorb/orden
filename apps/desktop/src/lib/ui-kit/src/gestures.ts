@@ -1,10 +1,17 @@
 import { follows } from './follows'
 
 export const COVERS = ['orden-layer', 'orden-bubble', 'orden-screen', 'orden-swipe', 'cm-tooltip'] as const
-const OVER = ['[data-covers]', '[data-push-over]', '.orden-scrim', ...COVERS.map((one) => `.${one}`)].join()
+const SLIDERS = ['input[type=range]', '[role=slider]']
+const KEEPS = [
+  '[data-covers]',
+  '[data-push-over]',
+  '.orden-scrim',
+  ...COVERS.map((one) => `.${one}`),
+  ...SLIDERS,
+].join()
 export function keepsSwipe(from: Element | null, page: Element, atEdge = false, rows = false): boolean {
   for (let node = from; node && node !== page; node = node.parentElement) {
-    if (node.matches(OVER) || (!atEdge && node.matches('[data-turns-pages]'))) return true
+    if (node.matches(KEEPS) || (!atEdge && node.matches('[data-turns-pages]'))) return true
     const { touchAction, overflowX } = getComputedStyle(node)
     if (/^(none|pinch-zoom)$/.test(touchAction) || (rows && touchAction.startsWith('pan-y'))) return true
     if (node.scrollWidth <= node.clientWidth + 1) continue
