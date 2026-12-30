@@ -20,8 +20,7 @@ vi.mock('../../platform/src/tauri', () => ({
     return null
   },
 }))
-const store = new Map<string, string>()
-vi.stubGlobal('localStorage', memoryStorage(store))
+vi.stubGlobal('localStorage', memoryStorage(new Map()))
 const {
   dropHistory,
   fitted,
@@ -31,7 +30,6 @@ const {
   LINES,
   MOST,
   moveHistory,
-  moveLegacy,
   restoredAbove,
   restoredLine,
 } = await import('./history')
@@ -42,7 +40,6 @@ beforeEach(async () => {
   await written()
   said.length = 0
   files.clear()
-  store.clear()
   holding = null
 })
 describe('how much of a screen is kept', () => {
@@ -172,23 +169,4 @@ test('Restore history turned off forgets every file and every closed tab', async
     args: { space: null, key: null },
   })
   expect(await historyOf({ space: null, key: 'k3' })).toBeNull()
-})
-describe('the lines this page kept before the crate did', () => {
-  test('move into files for the terminals that are open, and the entry goes', async () => {
-    store.set(
-      'orden:terminal-lines',
-      JSON.stringify({ k1: { at: 7, text: 'open one' }, gone: { at: 8, text: 'closed long ago' } }),
-    )
-    moveLegacy([place, { space: null, key: 'never-written' }])
-    await written()
-    expect(store.has('orden:terminal-lines')).toBe(false)
-    expect(files.get('s1/k1')).toEqual({ cols: 0, rows: 0, at: 7, text: 'open one' })
-    expect(files.size).toBe(1)
-  })
-  test('and an entry that is not a record of them just goes', () => {
-    store.set('orden:terminal-lines', '["not", "a record"]')
-    moveLegacy([place])
-    expect(store.has('orden:terminal-lines')).toBe(false)
-    expect(said).toEqual([])
-  })
 })

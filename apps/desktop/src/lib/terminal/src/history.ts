@@ -1,5 +1,5 @@
 import { writing } from '../../parting/src/api'
-import { forget, invoke, isNumber, isRecord, isString, quietly, stored } from '../../platform/src/api'
+import { invoke, isNumber, isRecord, isString, quietly } from '../../platform/src/api'
 
 export interface History {
   cols: number
@@ -108,21 +108,4 @@ export function forgetHistories(): void {
   closed.clear()
   const before = Promise.all(turns.values())
   writing(before.then(() => invoke('terminal_history_forget', { space: null, key: null })).catch(quietly))
-}
-const LEGACY = 'orden:terminal-lines'
-export function moveLegacy(open: readonly Place[]): void {
-  const value = stored(LEGACY)
-  if (value === null) return
-  forget(LEGACY)
-  if (!isRecord(value)) return
-  for (const place of open) {
-    const one = place.key ? value[place.key] : undefined
-    if (!isRecord(one) || !isString(one.text) || !one.text) continue
-    keepHistory(place, {
-      cols: 0,
-      rows: 0,
-      at: isNumber(one.at) ? one.at : Date.now(),
-      text: one.text,
-    })
-  }
 }

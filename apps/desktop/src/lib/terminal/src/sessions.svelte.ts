@@ -37,8 +37,8 @@ import { endLeft, held, holds } from './ending'
 import { Finding } from './finding.svelte'
 import { Foreground, type Fronted } from './foreground'
 import { Handing, type Taker } from './handing'
-import { dim, type History, historyOf, moveLegacy, type Place, restoredAbove, restoredLine } from './history'
-import { placeOf, shellTabs } from './leaving.svelte'
+import { dim, type History, historyOf, type Place, restoredAbove, restoredLine } from './history'
+import { placeOf } from './leaving.svelte'
 import { linkPresses } from './link-press'
 import { AddressLinks } from './links'
 import { monospace } from './look'
@@ -955,4 +955,3 @@ export function sessionOf(tab: Tab): Session {
   return one
 }
 owes('work', () => eachAlone(sessions.values(), (one) => one.remember()))
-moveLegacy(shellTabs().map(placeOf))
