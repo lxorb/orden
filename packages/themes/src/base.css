@@ -2322,6 +2322,7 @@ select:focus-visible,
 }
 .orden-inline-code,
 :is(#write, .orden-on-card) code {
+  --code-size: 1em;
   font-family: var(--font-mono);
   font-size: 0.88em;
   background: var(--ink-wash);
