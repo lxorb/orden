@@ -184,7 +184,15 @@ import {
   madeFirst,
   type Side,
 } from '../../panes/src/api'
-import { type FileOp, FileOps, keeping, keepingShared, type KeptByPath, type Kind } from '../../file-ops/src/api'
+import {
+  doneElsewhere,
+  type FileOp,
+  FileOps,
+  keeping,
+  keepingShared,
+  type KeptByPath,
+  type Kind,
+} from '../../file-ops/src/api'
 import type { Whole } from './composing'
 import type { Ended } from './left'
 import { finishMoves, moveEnds, owes } from './moves'
@@ -350,6 +358,7 @@ interface Owned {
   of?: string | null | undefined
   lent?: Lent | null | undefined
 }
+const knownAs = ({ path, lent }: Pick<Draft, 'path' | 'lent'> | NoteDoc) => path ?? (lent ? `shared:${lent.id}` : null)
 const here = ({ of, lent }: Owned) =>
   lent
     ? account.ownerNow(lent.to) === account.who
@@ -710,6 +719,8 @@ class Workspace {
     this.fileOps.follow((op) => this.positions.follow(op))
     this.fileOps.follow((op) => this.unshown(op) && this.device.follow(op))
     this.fileOps.follow((op) => {
+      if (doneElsewhere(op)) return
+      this.device.readingFollows(op)
       if (op.op !== 'created' || op.outside) return
       if (this.tabs.some((tab) => tab.reading && samePath(tab.path, op.path))) this.device.lastReading(op.path, true)
     })
@@ -1420,7 +1431,8 @@ class Workspace {
     const tab = this.tabById(tabId)
     if (tab?.kind !== 'note') return
     tab.reading = !tab.reading
-    if (tab.path !== null) this.device.lastReading(tab.path, tab.reading)
+    const known = knownAs(tab.note)
+    if (known !== null) this.device.lastReading(known, tab.reading)
     this.scheduleSession()
   }
   openBlank(name = UNTITLED, doc = ''): boolean {
@@ -1483,7 +1495,7 @@ class Workspace {
       dirty: false,
       lent: { id: item.id, to: who },
     })
-    this.arrive(new Tab(note, this.panes.focusedId))
+    this.arrive(this.tabOn(note))
   }
   showingShared(id: string): boolean {
     return this.openAs(id) !== undefined
@@ -1848,7 +1860,10 @@ class Workspace {
   }
   private tabOn(note: NoteDoc): Tab {
     const tab = new Tab(note, this.panes.focusedId)
-    if (note.path === null) return tab
+    if (note.path === null) {
+      tab.reading = this.device.opensReading(knownAs(note))
+      return tab
+    }
     this.walked(tab, note.path)
     this.turnTo(tab, note, note.path)
     this.device.remember(note.path)
@@ -2599,7 +2614,8 @@ class Workspace {
         const { reopening } = await import('./moving-space')
         const draft = await reopening(closed.draft)
         if (!draft) continue
-        if (draft.path !== null) draft.reading = this.device.opensReading(draft.path)
+        const known = knownAs(draft)
+        if (known !== null) draft.reading = this.device.opensReading(known)
         back = (await this.tabBack({ ...closed, draft }, after)) ?? back
       }
       if (!back) continue

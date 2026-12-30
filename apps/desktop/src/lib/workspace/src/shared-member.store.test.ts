@@ -30,6 +30,16 @@ test('a note opened from its link as a guest, then by its path as a member, is o
   expect(workspace.active?.path).toBe(PATH)
   expect([plans()[0]?.note.text, plans()[0]?.dirty]).toEqual(['# Plan\n\nwords\n\nmore from the guest\n', true])
 })
+test('a note shared with a guest opens for reading when it was last read', () => {
+  for (const reading of [true, false]) {
+    workspace.openShared(ITEM, '# Plan\n')
+    workspace.toggleReading()
+    workspace.close(plans()[0]!.id, false)
+    workspace.openShared(ITEM, '# Plan\n')
+    expect(plans()[0]?.reading).toBe(reading)
+    workspace.close(plans()[0]!.id, false)
+  }
+})
 test('and the other way round, opened by its path first, its link shows that same tab', async () => {
   await workspace.openEntry(PATH)
   workspace.openShared(ITEM, '# Plan\n\nwords\n')

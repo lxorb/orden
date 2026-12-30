@@ -1,7 +1,9 @@
 import {
+  andAbove,
   isBoolean,
   isNumber,
   isString,
+  joinPath,
   Kept,
   KeptSwitch,
   recordOf,
@@ -9,6 +11,8 @@ import {
   without,
   withOrWithout,
   movedTo,
+  pathKeyAs,
+  pathKeys,
   samePath,
   within,
   withinSpace,
@@ -27,6 +31,11 @@ const READING_LIMIT = 1000
 const SETTLING = 400
 const booleans = (saved: unknown) => recordOf(saved, isBoolean)
 const strings = (saved: unknown) => recordOf(saved, isString)
+function wentOrCame({ op, path, root, back }: Exclude<FileOp, { op: 'moved' }>): [string | null, string] {
+  if (!back) return [null, path]
+  const trashed = joinPath(root ?? path, `.trash/${back}`)
+  return op === 'removed' ? [path, trashed] : [trashed, path]
+}
 export class DeviceView {
   private readonly kept = {
     recent: new Kept<string[]>(RECENT_KEY, (saved) => stringList(saved) ?? []),
@@ -74,7 +83,10 @@ export class DeviceView {
   unremember(path: string) {
     this.kept.recent.change((recent) => recent.filter((entry) => !samePath(entry, path)))
   }
-  opensReading(path: string): boolean {
+  private readonly readingAt = $derived(
+    pathKeys(this.kept.reading.value.flatMap((path) => andAbove(pathKeyAs(path, true)))),
+  )
+  opensReading(path: string | null): boolean {
     return this.kept.reading.value.some((one) => samePath(one, path))
   }
   lastReading(path: string, reading: boolean) {
@@ -82,15 +94,15 @@ export class DeviceView {
       [...(reading ? [path] : []), ...held.filter((one) => !samePath(one, path))].slice(0, READING_LIMIT),
     )
   }
-  private readingFollows(op: FileOp) {
-    const taken = op.op === 'moved' ? op.to : op.back ? null : op.path
-    const now = (path: string) => {
-      const moved = op.op === 'moved' ? movedTo(path, op.from, op.to) : null
-      if (moved !== null) return [moved]
-      return taken !== null && !op.outside && within(taken, path) !== null ? [] : [path]
-    }
-    if (this.kept.reading.value.some((path) => now(path)[0] !== path))
-      this.kept.reading.change((held) => held.flatMap(now))
+  readingFollows(op: FileOp) {
+    const [from, to] = op.op === 'moved' ? [op.from, op.to] : wentOrCame(op)
+    if (![from, to].some((path) => path !== null && this.readingAt.has(pathKeyAs(path, true)))) return
+    this.kept.reading.change((held) =>
+      held.flatMap((path) => {
+        const moved = from === null ? null : movedTo(path, from, to)
+        return moved ?? (op.outside || within(to, path) === null ? path : [])
+      }),
+    )
   }
   isExpanded(path: string): boolean {
     return this.expanded[path] === true
@@ -111,7 +123,6 @@ export class DeviceView {
   }
   follow(op: FileOp) {
     this.forget(op)
-    this.readingFollows(op)
     if (op.op !== 'moved') return
     if (op.kind === 'space') {
       this.moveIcon(op.from, op.to)
