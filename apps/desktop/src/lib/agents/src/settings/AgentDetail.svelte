@@ -119,7 +119,7 @@
 
 {#each sidebars(grant) ? SCOPE_GROUPS : [] as group (group.name)}
   <h3>{group.name}</h3>
-  <div class="card">
+  <div class="orden-box">
     {#each group.scopes as scope (scope)}
       <SwitchSetting
         label={SCOPE_WORDS[scope]}
@@ -150,7 +150,7 @@
 {/each}
 
 <h3>Spaces</h3>
-<div class="card">
+<div class="orden-box">
   <SwitchSetting
     label="Every space"
     on={grant.spaces === 'all'}
@@ -168,7 +168,7 @@
 </div>
 
 <h3>Sites</h3>
-<div class="card">
+<div class="orden-box">
   {#each sites as { site, rule, always } (site)}
     <div class="orden-setting site">
       <span class="name">
@@ -222,7 +222,7 @@
 </div>
 
 <h3>Limits</h3>
-<div class="card">
+<div class="orden-box">
   {#each LIMIT_NAMES as limit (limit)}
     <Setting label={LIMIT_WORDS[limit]}>
       <span class="value">{limitValue(limit, limitOf(limit))}</span>
@@ -248,7 +248,7 @@
   {/each}
 </div>
 
-<div class="card">
+<div class="orden-box">
   <button class="orden-action is-danger" onclick={() => void remove()}>Remove</button>
 </div>
 

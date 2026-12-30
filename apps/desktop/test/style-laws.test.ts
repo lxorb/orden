@@ -39,7 +39,6 @@ test('no room says where the ring of the keyboard lies on a control', () => {
   ).toEqual([
     'lib/chats-client/src/view/PollCard.svelte: :global(:root:not([data-pointing])) .answer:has(:focus-visible)',
     'lib/faces/src/Avatar.svelte: button:focus-visible',
-    'lib/settings/src/SettingsPanel.svelte: .sheet:not(.phone) .pane :global(.card :is(.orden-setting, .orden-action):focus-visible)',
   ])
 })
 

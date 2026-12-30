@@ -29,15 +29,16 @@
   }
 </script>
 
-<div class="pass-stack">
+<div class="orden-box">
   {#each FLAGS as [key, label] (key)}
-    <SwitchSetting class="pass-row" {label} on={settings[key]} onchange={(on: boolean) => pass.setSetting(key, on)} />
+    <SwitchSetting {label} on={settings[key]} onchange={(on: boolean) => pass.setSetting(key, on)} />
   {/each}
 </div>
 
-<div class="pass-stack">
-  <Setting class="pass-row" label="Default vault">
+<div class="orden-box">
+  <Setting label="Default vault">
     <Select
+      plain
       label="Default vault"
       value={settings.defaultVault ?? ''}
       options={[
@@ -49,57 +50,30 @@
   </Setting>
 </div>
 
-<h3 class="orden-section">Excluded sites</h3>
-<div class="pass-stack">
-  {#each sites as [site, pausedFor] (site)}
-    <div class="site">
-      <div class="site-head">
-        <span class="host">{site}</span>
-        <Act icon={X} label="Remove {site}" onclick={() => unpaused(site)} />
-      </div>
-      <div class="pauses">
-        {#each PAUSES as pause (pause)}
-          <SwitchSetting
-            class="pass-row"
-            label={pauseWord(pause)}
-            on={!pausedFor[pause]}
-            onchange={(on: boolean) => pass.setSetting('paused', pausedOn(settings.paused, site, { [pause]: !on }))}
-          />
-        {/each}
-      </div>
-    </div>
-  {/each}
-  <form class="add" onsubmit={added}>
-    <input class="orden-field is-value" placeholder="example.com" aria-label="Site to exclude" bind:value={typed} />
+<h3>Excluded sites</h3>
+{#each sites as [site, pausedFor] (site)}
+  <div class="orden-box">
+    <Setting label={site}>
+      <Act icon={X} label="Remove {site}" onclick={() => unpaused(site)} />
+    </Setting>
+    {#each PAUSES as pause (pause)}
+      <SwitchSetting
+        label={pauseWord(pause)}
+        on={!pausedFor[pause]}
+        onchange={(on: boolean) => pass.setSetting('paused', pausedOn(settings.paused, site, { [pause]: !on }))}
+      />
+    {/each}
+  </div>
+{/each}
+<div class="orden-box">
+  <form class="orden-setting" onsubmit={added}>
+    <input class="orden-field" placeholder="example.com" aria-label="Site to exclude" bind:value={typed} />
     <button class="orden-chip" type="submit" disabled={!typed.trim()}>Exclude</button>
   </form>
 </div>
 
 <style>
-  .site + .site,
-  .site + .add {
-    border-top: 1px solid var(--line);
-  }
-  .site-head {
-    display: flex;
-    align-items: center;
-    padding: var(--space-2) var(--space-2) 0 var(--space-3);
-  }
-  .host {
+  .orden-setting > input.orden-field {
     flex: 1;
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
-    font-size: var(--text-row);
-  }
-  .pauses {
-    padding-inline-start: var(--space-3);
-  }
-  .add {
-    display: flex;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-  }
-  .orden-section {
-    margin: var(--space-3) 0 0;
   }
 </style>

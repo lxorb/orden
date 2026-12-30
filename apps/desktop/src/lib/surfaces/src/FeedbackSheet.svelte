@@ -179,7 +179,7 @@
       <div class="add">
         <button
           type="button"
-          class="orden-chip is-quiet"
+          class="orden-chip"
           disabled={sending || pictures.length >= MOST_PICTURES}
           onclick={() => void chooseFiles({ accept: 'image/*', multiple: true }).then(add)}>Add images</button
         >

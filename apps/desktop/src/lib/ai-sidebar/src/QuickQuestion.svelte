@@ -287,7 +287,7 @@
   }
   .voice {
     flex: none;
-    display: grid;
+    display: flex;
     align-items: center;
     height: var(--go-line);
   }

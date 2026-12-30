@@ -29,7 +29,7 @@
 </script>
 
 <h3>Custom instructions</h3>
-<div class="card">
+<div class="orden-box">
   <TextSetting
     label="Sent to the AI with every chat"
     rows={4}

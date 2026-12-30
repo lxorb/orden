@@ -41,7 +41,7 @@
 <style>
   .more {
     min-height: var(--row-height);
-    padding: var(--space-2) var(--space-3);
+    padding-block: var(--space-2);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);

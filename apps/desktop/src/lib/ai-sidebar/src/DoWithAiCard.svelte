@@ -23,7 +23,7 @@
   const turn = (tool: TaskTool) => rememberTaskUses(tool, task.off.includes(tool))
 </script>
 
-<div class="card">
+<div class="orden-box">
   <Setting label="Do with AI" hint="Whether a task done with AI asks before each change or makes them on its own.">
     <div class="orden-setting-value">
       <Select
@@ -46,7 +46,7 @@
 </div>
 
 <h3>Permissions</h3>
-<div class="card" data-permissions>
+<div class="orden-box" data-permissions>
   {#each TASK_TOOLS as tool (tool)}
     {@const words = TOOL_WORDS[tool]}
     <SwitchSetting label={words.label} hint={words.hint} on={!task.off.includes(tool)} onchange={() => turn(tool)} />

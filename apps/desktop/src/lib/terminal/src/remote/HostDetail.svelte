@@ -90,7 +90,7 @@
   </span>
 </DetailHead>
 
-<div class="card">
+<div class="orden-box">
   {#if host.own}
     <FieldSetting label="Address" mono value={address} onset={placed} />
   {:else}
@@ -133,7 +133,7 @@
   <p class="hint bad">{problem}</p>
 {/if}
 
-<div class="card">
+<div class="orden-box">
   {#if host.own}
     <button class="orden-action is-danger" onclick={() => void remove()}>Remove</button>
   {:else if remote.file}

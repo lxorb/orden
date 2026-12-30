@@ -78,7 +78,7 @@
   ondrop={dropped}
 >
   {#if shown.length || adding.length}
-    <div class="pass-stack">
+    <div class="orden-box">
       {#each shown as file (file.id)}
         {@render line(file.name, file.size, () => (removing = [...removing, file.id]))}
       {/each}

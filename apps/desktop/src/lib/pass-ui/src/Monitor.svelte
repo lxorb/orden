@@ -90,16 +90,14 @@
   ])
 </script>
 
-<section class="monitor" aria-label="Monitor" data-scrolls>
-  <header class="head">
-    <h2 class="orden-title">Monitor</h2>
-  </header>
+<section class="monitor orden-boxes" aria-label="Monitor" data-scrolls>
+  <h2 class="orden-title">Monitor</h2>
 
   <div class="cards">
     {#each cards as [flag, icon, ids, line] (flag)}
-      <div class="pass-stack" class:is-bad={ids.length > 0 && flag !== 'excluded'}>
+      <div class="orden-box" class:is-bad={ids.length > 0 && flag !== 'excluded'}>
         <button
-          class="orden-row press"
+          class="orden-setting press"
           type="button"
           data-flag={flag}
           disabled={!ids.length}
@@ -126,9 +124,9 @@
     {/each}
   </div>
 
-  <h3 class="orden-section">Dark web monitoring</h3>
-  <div class="pass-stack dark">
-    <div class="press is-static">
+  <h3>Dark web monitoring</h3>
+  <div class="orden-box dark">
+    <div class="orden-setting press">
       <span class="mark"><Glyph icon={Radar} /></span>
       <span class="words">
         <span class="name">Email addresses in breaches</span>
@@ -180,9 +178,6 @@
     overflow-y: auto;
     padding: var(--space-4) var(--space-5) var(--space-6);
   }
-  .head {
-    margin-bottom: var(--space-4);
-  }
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
@@ -190,12 +185,7 @@
   }
   .press {
     flex: 1;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    border-radius: 0;
-    color: var(--text);
+    padding-block: var(--space-3);
   }
   .mark {
     flex: none;
@@ -244,11 +234,8 @@
     color: var(--muted);
   }
   .check {
-    margin: 0 var(--space-4) var(--space-3);
+    margin-bottom: var(--space-3);
     align-self: flex-start;
-  }
-  .orden-section {
-    margin: var(--space-5) 0 var(--space-2);
   }
   .dark {
     max-width: 40rem;
@@ -256,12 +243,12 @@
   .key {
     display: flex;
     gap: var(--space-2);
-    padding: 0 var(--space-4) var(--space-3);
+    padding-bottom: var(--space-3);
   }
   .emails {
     display: flex;
     flex-direction: column;
-    padding: 0 var(--space-4) var(--space-3);
+    padding-bottom: var(--space-3);
   }
   .email .name {
     font-weight: var(--weight-row);

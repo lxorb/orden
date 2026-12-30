@@ -52,7 +52,7 @@
 </script>
 
 {#if item.attachments.length}
-  <section class="pass-card" aria-label="Attachments">
+  <section class="orden-box" aria-label="Attachments">
     <h3 class="orden-section">Attachments</h3>
     {#each item.attachments as file (file.id)}
       <AttachmentLine name={file.name} size={file.size}>
@@ -77,6 +77,6 @@
 
 <style>
   .wrong {
-    padding: var(--space-2) var(--space-3);
+    padding-block: var(--space-2);
   }
 </style>

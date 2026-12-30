@@ -35,7 +35,7 @@
   }
 </script>
 
-<form class="card padded" onsubmit={exported}>
+<form class="orden-box" onsubmit={exported}>
   <p class="orden-quiet">Only the vaults you own are exported. A vault shared with you stays with its owner.</p>
   <Segmented
     label="Format"
@@ -72,15 +72,9 @@
 </form>
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
+  form {
     gap: var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-  }
-  .card.padded {
-    padding: var(--space-3);
+    padding-block: var(--space-3);
   }
   .warn {
     margin: 0;

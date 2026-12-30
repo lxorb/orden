@@ -63,7 +63,6 @@
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
   }
   .mark {
     flex: none;

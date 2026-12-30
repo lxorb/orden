@@ -37,7 +37,7 @@
   }
 </script>
 
-<div class="card">
+<div class="orden-box">
   {#each sessions.slice(0, shown) as session (session.start)}
     {@const open = opened === session.start}
     <button class="orden-setting session" aria-expanded={open} onclick={() => (opened = open ? null : session.start)}>

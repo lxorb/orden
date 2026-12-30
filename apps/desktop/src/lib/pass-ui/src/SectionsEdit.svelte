@@ -49,7 +49,6 @@
     align-items: center;
     gap: var(--space-2);
     padding-block: var(--space-half);
-    padding-inline-start: var(--space-3);
   }
   .name {
     flex: 1;

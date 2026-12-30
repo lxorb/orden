@@ -11,21 +11,10 @@
   const chosen = $derived(mark ? readIcon(mark) : null)
 </script>
 
-<span
-  class="orden-badge vault-mark"
-  aria-hidden="true"
-  style:--badge-fill="color-mix(in srgb, {ink} 18%, transparent)"
-  style:--badge-ink={ink}
->
+<span class="orden-row-mark" aria-hidden="true" style:color={ink}>
   {#if chosen}
     <Icon icon={chosen} fallback={VAULT_ICON_MARKS[icon]} />
   {:else}
     <Glyph icon={VAULT_ICON_MARKS[icon]} />
   {/if}
 </span>
-
-<style>
-  .vault-mark {
-    flex: none;
-  }
-</style>

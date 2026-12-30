@@ -44,7 +44,7 @@
 
 {#if held.list.length}
   <h3>Sessions</h3>
-  <div class="card">
+  <div class="orden-box">
     {#each held.list as row (row.key)}
       <div class="orden-setting session">
         <span class="name">
@@ -73,7 +73,7 @@
 
 {#if held.tmux.length}
   <h3>tmux on this computer</h3>
-  <div class="card">
+  <div class="orden-box">
     {#each held.tmux as row (row.name)}
       <div class="orden-setting session">
         <span class="name">

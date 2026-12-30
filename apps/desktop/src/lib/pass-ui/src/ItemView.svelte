@@ -198,7 +198,7 @@
     {/each}
 
     {#each groups as group (group.id)}
-      <section class="pass-card" aria-label={group.name || null}>
+      <section class="orden-box" aria-label={group.name || null}>
         {#if group.name}<h3 class="orden-section">
             <span class="group" dir="auto">{group.name}</span>
           </h3>{/if}
@@ -227,9 +227,9 @@
     {/if}
 
     {#if content.kind === 'wifi' && !sealed}
-      <section class="pass-card">
-        <button class="orden-press line pass-line" type="button" onclick={() => (showingQr = !showingQr)}>
-          <span>{showingQr ? 'Hide QR code' : 'Show QR code'}</span>
+      <section class="orden-box">
+        <button class="orden-action" type="button" onclick={() => (showingQr = !showingQr)}>
+          {showingQr ? 'Hide QR code' : 'Show QR code'}
         </button>
         {#if wifiCode}
           <div class="qr">
@@ -240,11 +240,11 @@
     {/if}
 
     {#if content.kind === 'login' && content.websites.length}
-      <section class="pass-card">
+      <section class="orden-box">
         <h3 class="orden-section">Websites</h3>
         {#each content.websites as website, index (index)}
-          <button class="orden-press line pass-line site" type="button" onclick={() => openSite(website.url)}>
-            <span class="address orden-one-line">{hostOf(website.url) ?? website.url}</span>
+          <button class="orden-action site" type="button" onclick={() => openSite(website.url)}>
+            <span class="orden-one-line">{hostOf(website.url) ?? website.url}</span>
             <Glyph icon={ExternalLink} />
           </button>
         {/each}
@@ -256,7 +256,7 @@
     {/if}
 
     {#if note}
-      <section class="pass-card">
+      <section class="orden-box">
         <h3 class="orden-section">Note</h3>
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- the note rendered with every tag of its own escaped -->
@@ -328,7 +328,6 @@
     gap: var(--space-2);
     font-size: var(--text-sm);
     color: var(--muted-strong);
-    --row-height-sm: 18px;
   }
   .body {
     flex: 1;
@@ -359,22 +358,9 @@
   .flag[data-flag='compromised'] :global(.glyph) {
     color: var(--danger-word);
   }
-  .line {
-    width: 100%;
-    border: none;
-    background: none;
-    color: var(--text);
-    font-family: var(--font-ui);
-    text-align: start;
-  }
-  .line + .line {
-    border-top: 1px solid var(--line);
-  }
-  .site {
+  button.site {
+    justify-content: space-between;
     color: var(--accent-word);
-  }
-  .address {
-    flex: 1;
   }
   .qr {
     display: grid;
@@ -383,7 +369,7 @@
     --qr-size: 180px;
   }
   .note {
-    padding: var(--space-1) var(--space-3) var(--space-3);
+    padding-block: var(--space-1) var(--space-3);
     font-size: var(--text-row);
     color: var(--text);
     overflow-wrap: anywhere;
@@ -401,7 +387,6 @@
     flex-direction: column;
     gap: var(--space-1);
     margin: var(--space-2) 0 0;
-    padding: 0 var(--space-1);
     font-size: var(--text-xs);
     color: var(--muted);
   }

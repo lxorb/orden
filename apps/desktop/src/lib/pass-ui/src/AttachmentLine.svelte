@@ -7,19 +7,9 @@
   const { name, size, children }: { name: string; size: number; children: Snippet } = $props()
 </script>
 
-<div class="line pass-line" data-file={name}>
+<div class="orden-setting" data-file={name}>
   <Glyph icon={Paperclip} />
   <span class="name orden-one-line">{name}</span>
   <span class="orden-quiet">{readableSize(size)}</span>
   {@render children()}
 </div>
-
-<style>
-  .line {
-    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-    color: var(--text);
-  }
-  .name {
-    flex: 1;
-  }
-</style>

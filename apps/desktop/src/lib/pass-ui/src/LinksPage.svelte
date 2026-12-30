@@ -74,11 +74,11 @@
     {#if rows === null}
       <p class="orden-quiet">Reading…</p>
     {:else}
-      <div class="pass-card" role="list">
+      <div class="orden-box" role="list">
         {#each rows as link (link.id)}
           {@const item = itemOf(link)}
           {@const over = isExpired(link, now)}
-          <div class="orden-setting row pass-row is-roomy" role="listitem" data-link={link.id} class:is-over={over}>
+          <div class="orden-setting" role="listitem" data-link={link.id} class:is-over={over}>
             {#if item}<ItemMark content={item.content} />{/if}
             <span class="what">
               <span class="name orden-one-line">{item ? item.content.title || 'Untitled' : 'Deleted item'}</span>
@@ -108,9 +108,6 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
-  }
-  .row {
     gap: var(--space-3);
   }
   .what {

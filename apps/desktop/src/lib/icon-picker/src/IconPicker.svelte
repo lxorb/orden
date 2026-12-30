@@ -88,7 +88,7 @@
   const sites = $derived<IconEntry[]>(
     (siteSet?.entries ?? []).map((one) => ({ ...one, name: writtenIcon(SITE_ICONS, one.name) })),
   )
-  const columns = $derived(Math.max(1, Math.floor((box?.width ?? cell * 8) / cell)))
+  const columns = $derived(Math.max(2, Math.floor((box?.width ?? cell * 8) / cell)))
   const nearSites = $derived(sites.slice(0, columns * SITE_ROWS).map((one) => one.name))
   const cells = $derived.by(() => {
     if (!held) return []
@@ -350,21 +350,22 @@
   }
   .tall,
   .recent {
-    width: calc(var(--columns) * var(--cell));
-    max-width: 100%;
-    margin-inline: auto;
+    margin-inline: calc((var(--icon-lg) - (100% - var(--icon-lg)) / (var(--columns) - 1)) / 2);
   }
   .tall {
     position: relative;
   }
-  .row {
-    height: var(--cell);
-    display: flex;
+  .row,
+  .recent {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), 1fr);
     align-items: center;
+    height: var(--cell);
   }
   .head,
   .note {
-    padding: 0 calc((var(--cell) - var(--icon-lg)) / 2);
+    grid-column: 1 / -1;
+    padding-inline: calc((100% / var(--columns) - var(--icon-lg)) / 2);
     font-size: var(--text-sm);
     color: var(--muted);
   }
@@ -372,13 +373,10 @@
     font-weight: var(--weight-strong);
   }
   .recent {
-    display: flex;
     overflow: hidden;
   }
   .cell {
-    width: var(--cell);
     height: var(--cell);
-    flex: none;
     display: flex;
     align-items: center;
     justify-content: center;

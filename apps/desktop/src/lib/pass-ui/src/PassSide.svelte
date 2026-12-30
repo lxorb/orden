@@ -207,9 +207,6 @@
     margin: var(--space-3) 0 var(--space-1);
     padding: 0 var(--row-pad);
   }
-  .vault {
-    --row-height-sm: 22px;
-  }
   .vault-row .more {
     width: var(--row-height-sm);
     height: var(--row-height-sm);

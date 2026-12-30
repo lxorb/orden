@@ -29,7 +29,7 @@
   const dots = $derived('•'.repeat(Math.min(Math.max(value.length, 8), 16)))
 </script>
 
-<div class="field" data-field={label} data-sealed={sealed || undefined}>
+<div class="orden-setting field" data-field={label} data-sealed={sealed || undefined}>
   {#if sealed}
     <span class="pass-tap" title="Hidden from viewers">
       <span class="pass-label">{label}</span>
@@ -66,14 +66,7 @@
 
 <style>
   .field {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     gap: 0 var(--space-1);
-    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-  }
-  .field + :global(.field) {
-    border-top: 1px solid var(--line);
   }
   :global(.pass-tap) {
     flex: 1;
@@ -81,8 +74,10 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-half);
-    padding: 0;
+    margin-inline-start: calc(-1 * var(--space-2));
+    padding: var(--space-1) var(--space-2);
     border: none;
+    border-radius: var(--radius-sm);
     background: none;
     color: inherit;
     font: inherit;
@@ -113,6 +108,6 @@
   }
   .strength {
     flex-basis: 100%;
-    padding: var(--space-1) var(--space-2) 0 0;
+    padding-top: var(--space-1);
   }
 </style>

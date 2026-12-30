@@ -163,7 +163,4 @@
   .hint {
     margin: var(--space-1) 0;
   }
-  :global(.sheet.phone) .hint {
-    padding: 0 var(--touch-pad);
-  }
 </style>

@@ -48,7 +48,7 @@
       {:else}
         <SessionsCard />
         {#if remote.hosts.length}<h3>Hosts</h3>{/if}
-        <div class="card" use:reorder.list>
+        <div class="orden-box" use:reorder.list>
           {#each remote.hosts as one, at (one.id)}
             {@const about = [one.detail, one.group].filter(Boolean)}
             <div class="orden-setting" role="group" aria-label={one.name} use:reorder.row={one.id}>

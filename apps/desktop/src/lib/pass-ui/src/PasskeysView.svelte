@@ -27,10 +27,10 @@
 </script>
 
 {#if content.passkeys.length}
-  <section class="pass-card" aria-label="Passkeys">
+  <section class="orden-box" aria-label="Passkeys">
     <h3 class="orden-section">Passkeys</h3>
     {#each content.passkeys as key (key.id)}
-      <div class="line pass-line" data-passkey={key.rpId}>
+      <div class="orden-setting" data-passkey={key.rpId}>
         <Glyph icon={KeyRound} />
         <span class="words">
           <span class="orden-one-line">{key.userName || key.userDisplayName || 'Passkey'}</span>
@@ -54,10 +54,6 @@
 {/if}
 
 <style>
-  .line {
-    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-    color: var(--text);
-  }
   .words {
     flex: 1;
     min-width: 0;

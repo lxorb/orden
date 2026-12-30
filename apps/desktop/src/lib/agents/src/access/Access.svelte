@@ -118,7 +118,7 @@
       {:else}
         {#if anything || enrolled !== null || shortcuts}<h3>Access</h3>{/if}
         {#if anything}
-          <div class="card">
+          <div class="orden-box">
             {#each listed as grant (grant.id)}
               <button class="orden-setting agent" onclick={() => (chosen = grant.id)}>
                 <AgentMark name={grant.name} />
@@ -147,7 +147,7 @@
         {/if}
 
         {#if enrolled !== null}
-          <div class="card">
+          <div class="orden-box">
             <SwitchSetting
               label="Agents on this computer connect on their own"
               hint="Adds Orden to the AI agent programs on this computer, so they reach your notes with nothing to set up."
@@ -158,7 +158,7 @@
         {/if}
 
         {#if shortcuts}
-          <div class="card">
+          <div class="orden-box">
             <button class="orden-setting agent" onclick={() => void invoke('open_shortcuts')}>
               <AgentMark name="Apple Shortcuts" />
               <span class="name">

@@ -9,7 +9,7 @@
 </script>
 
 {#if print.now?.value}
-  <section class="pass-card">
+  <section class="orden-box">
     <FieldRow label="Fingerprint" value={print.now.value} mono />
   </section>
 {/if}

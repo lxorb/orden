@@ -35,7 +35,7 @@
     </div>
   </header>
 
-  <div class="body" data-scrolls>
+  <div class="body orden-boxes" data-scrolls>
     <Page />
   </div>
 </section>
@@ -45,6 +45,7 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+    max-width: 43rem;
   }
   .head {
     flex: none;
@@ -53,17 +54,10 @@
     gap: var(--space-3);
     padding: var(--space-4) var(--space-5) var(--space-3);
   }
-  .tabs {
-    max-width: 36rem;
-  }
   .body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    max-width: 40rem;
     padding: 0 var(--space-5) var(--space-6);
   }
 </style>
