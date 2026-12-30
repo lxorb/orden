@@ -36,7 +36,7 @@ export async function openNote(args: Said): Promise<unknown> {
   return { path: relative, heading: heading ?? null, block: block ?? null }
 }
 async function named(asked: string): Promise<string | null> {
-  if (asked.includes('/') || asked.includes('\\')) return null
+  if (/[\\/]/.test(asked) && isMarkdownPath(asked)) return null
   await links.scanned()
   return links.targetOf(HERE, { kind: 'wikilink', target: asked })
 }

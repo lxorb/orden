@@ -19,7 +19,7 @@ const refusing = new Set<string>()
 const written: { path: string; before: string; after: string }[] = []
 vi.mock('../../link-index/src/api', () => ({
   links: {
-    targetOf: (_from: string | null, link: { target: string }) => (link.target.includes('/') ? null : named),
+    targetOf: () => named,
     scanned: () => {
       scans += 1
       return scanning
@@ -163,6 +163,11 @@ describe('a note named rather than pathed', () => {
   test('and a path is taken as written, whatever the index would say about it', async () => {
     named = 'notes/Somewhere else.md'
     expect(await openNote({ path: 'notes/Plan.md' })).toEqual(plan)
+    expect(opened).toEqual(['/Work/notes/Plan.md'])
+  })
+  test('but a name written with its folder, as a link writes it, is looked up like a bare one', async () => {
+    named = 'notes/Plan.md'
+    expect(await openNote({ path: 'notes/Plan' })).toEqual(plan)
     expect(opened).toEqual(['/Work/notes/Plan.md'])
   })
 })
