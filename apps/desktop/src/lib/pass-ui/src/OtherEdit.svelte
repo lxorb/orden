@@ -81,7 +81,6 @@
       label="Security"
       value={content.security}
       options={securities}
-      width="min(10rem, 50%)"
       indented
       onchange={(value: string) => {
         content.security = WIFI_SECURITY.find((one) => one === value) ?? 'wpa2'

@@ -148,16 +148,13 @@
       {:else}
         <span class="name">{@render named(person)}</span>
       {/if}
-      <div>
-        <Select
-          value={person.admin ? 'admin' : person.role}
-          options={menuFor(person)}
-          onchange={(choice: string) => chose(person, choice)}
-          label="Role"
-          plain
-          disabled={store.busy || !manages}
-        />
-      </div>
+      <Select
+        value={person.admin ? 'admin' : person.role}
+        options={menuFor(person)}
+        onchange={(choice: string) => chose(person, choice)}
+        label="Role"
+        disabled={store.busy || !manages}
+      />
     </div>
   {/each}
 {/if}

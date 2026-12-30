@@ -1,6 +1,6 @@
 <script lang="ts">
   import { account, api, type RemoteSession, type SignIn } from '../../accounts/src/api'
-  import { Glyph } from '../../ui-controls/src/api'
+  import { Glyph, Setting } from '../../ui-controls/src/api'
   import MonitorX from 'lucide/dist/esm/icons/monitor-x.mjs'
   import { localDate, quietly } from '../../platform/src/api'
 
@@ -37,19 +37,16 @@
 
 <div class="orden-box">
   {#if sessions === 'offline'}
-    <div class="orden-setting"><span class="text orden-one-line" role="status">Offline</span></div>
+    <p class="hint" role="status">Offline</p>
   {:else if sessions !== 'unread'}
     {#each sessions as session (session.id)}
-      <div class="orden-setting">
-        <span class="name">
-          {session.name || 'A device'}
-          {#if session.current}<small>this one</small>{/if}
-        </span>
-        <span class="text orden-one-line">{when(session.lastUsedAt)}</span>
-        {#if !session.current}
+      <Setting label={session.name || 'A device'} note={when(session.lastUsedAt)}>
+        {#if session.current}
+          <span class="orden-quiet">This one</span>
+        {:else}
           <button class="orden-chip is-danger" onclick={() => void end(session)}>End</button>
         {/if}
-      </div>
+      </Setting>
     {/each}
     {#if sessions.length > 1}
       <button class="orden-action is-danger" onclick={() => void end('others')}
@@ -58,13 +55,3 @@
     {/if}
   {/if}
 </div>
-
-<style>
-  .text {
-    color: var(--muted-strong);
-  }
-  small {
-    display: inline;
-    margin-inline-start: var(--space-2);
-  }
-</style>

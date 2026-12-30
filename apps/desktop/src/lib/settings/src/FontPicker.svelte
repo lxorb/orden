@@ -118,15 +118,18 @@
       {/each}
     </ul>
   {/if}
+  {#if missing}
+    <small class="missing">Not installed on this device, so the app’s own face is used.</small>
+  {/if}
 </span>
-
-{#if missing}
-  <small class="missing">Not installed on this device, so the app’s own face is used.</small>
-{/if}
 
 <style>
   .picker {
     position: relative;
+    inline-size: var(--setting-value);
+  }
+  :global([data-touch]) .picker {
+    inline-size: 50%;
   }
   .list {
     --hung-most: 280px;
@@ -149,7 +152,7 @@
     color: var(--text-strong);
   }
   .missing {
-    flex-basis: 100%;
+    display: block;
     color: var(--danger-word);
     font-size: var(--text-xs);
     text-align: end;

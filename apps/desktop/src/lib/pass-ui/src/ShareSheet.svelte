@@ -209,15 +209,13 @@
                 <span class="state" data-state={member.state}>{stateName(member.state, managing)}</span>
               </span>
               {#if changeable(member)}
-                <div class="pick">
-                  <Select
-                    label="Role of {nameOf(member)}"
-                    value={member.role}
-                    options={roles}
-                    disabled={doing.busy}
-                    onchange={(next: string) => roleChanged(member, next as InvitedRole)}
-                  />
-                </div>
+                <Select
+                  label="Role of {nameOf(member)}"
+                  value={member.role}
+                  options={roles}
+                  disabled={doing.busy}
+                  onchange={(next: string) => roleChanged(member, next as InvitedRole)}
+                />
               {:else}
                 <span class="text role">{roleName(member.role)}</span>
               {/if}
@@ -312,10 +310,6 @@
   }
   .row {
     gap: var(--space-2);
-  }
-  .pick {
-    flex: none;
-    width: 8.5rem;
   }
   .who {
     flex: 1;

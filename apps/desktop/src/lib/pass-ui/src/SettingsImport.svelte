@@ -159,7 +159,6 @@
     {/if}
     <Setting label="Into">
       <Select
-        plain
         label="Into"
         value={into}
         options={[

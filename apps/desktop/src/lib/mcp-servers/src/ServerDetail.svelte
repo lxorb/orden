@@ -39,7 +39,6 @@
     {#each view.listed as tool (tool.name)}
       <Setting label={tool.title ?? tool.name} note={tool.description}>
         <Select
-          plain
           label={`Permission for ${tool.name}`}
           value={tool.permission}
           options={PERMISSIONS}

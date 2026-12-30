@@ -67,7 +67,6 @@
               if (chosen) range = chosen.value
             }}
             label="Time range"
-            plain
           />
         </Setting>
       </div>

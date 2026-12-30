@@ -96,7 +96,7 @@ def accounts(page: Any) -> None:
     add("compatible", "Fake", MODEL.origin)
     page.locator(".orden-box[data-account]").nth(1).get_by_role("button", name="Make default").click()
     page.locator(".orden-box[data-account]").nth(1).get_by_text("Default", exact=True).wait_for()
-    DRIVE.check(page.locator(".orden-box.fallback").count() == 1, "two accounts are the default")
+    DRIVE.check(page.locator("[data-account]").get_by_text("Default", exact=True).count() == 1, "two accounts are the default")
     page.reload()
     DRIVE.ready(page)
     told("Herons ", "wait.")

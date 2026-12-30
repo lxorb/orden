@@ -4,7 +4,6 @@
   import { DEFAULT_PAGE_SETUP, EVERYWHERE, type PageSetup, PAPER_SIZES } from '@orden/contracts'
   import { choices } from '../../modes/src/api'
   import { FieldSetting, Segmented, Select, Setting, Sheet } from '../../ui-controls/src/api'
-  import { viewport } from '../../ui-kit/src/api'
   import { renderOptions } from './context'
   import { pdfAsk } from './pdf-ask.svelte'
   import type { PdfPreview } from './pdf-preview'
@@ -86,25 +85,15 @@
 
     <div class="fields">
       <Setting label="Paper">
-        <div class="orden-setting-value">
-          <Select
-            value={choices.page.paper}
-            options={PAPERS}
-            label="Paper"
-            plain={viewport.touch}
-            onchange={choosePaper}
-          />
-        </div>
+        <Select value={choices.page.paper} options={PAPERS} label="Paper" onchange={choosePaper} />
       </Setting>
       <Setting label="Orientation">
-        <div class="orden-setting-value">
-          <Segmented
-            label="Orientation"
-            options={TURNS}
-            value={choices.page.orientation}
-            onpick={(orientation: PageSetup['orientation']) => choices.setPage({ orientation })}
-          />
-        </div>
+        <Segmented
+          label="Orientation"
+          options={TURNS}
+          value={choices.page.orientation}
+          onpick={(orientation: PageSetup['orientation']) => choices.setPage({ orientation })}
+        />
       </Setting>
       {#each FIELDS as { key, label, placeholder, filled } (key)}
         <FieldSetting
@@ -116,15 +105,7 @@
         />
       {/each}
       <Setting label="Appearance">
-        <div class="orden-setting-value">
-          <Select
-            value={choices.exportAppearance}
-            options={APPEARANCES}
-            label="Appearance"
-            plain={viewport.touch}
-            onchange={chooseAppearance}
-          />
-        </div>
+        <Select value={choices.exportAppearance} options={APPEARANCES} label="Appearance" onchange={chooseAppearance} />
       </Setting>
     </div>
   </div>
@@ -171,7 +152,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    --setting-value: 10rem;
+    --setting-value: 9rem;
   }
   .cancel {
     margin-inline-start: auto;

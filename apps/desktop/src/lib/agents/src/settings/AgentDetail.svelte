@@ -190,17 +190,15 @@
         {/if}
       </span>
       {#if rule}
-        <div class="orden-setting-value">
-          <Select
-            value={rule}
-            options={ruleChoices}
-            label={site}
-            onchange={(value: string) => {
-              const chosen = ruleChoices.find((one) => one.value === value)?.value
-              if (chosen) change((one) => withSite(one, site, chosen))
-            }}
-          />
-        </div>
+        <Select
+          value={rule}
+          options={ruleChoices}
+          label={site}
+          onchange={(value: string) => {
+            const chosen = ruleChoices.find((one) => one.value === value)?.value
+            if (chosen) change((one) => withSite(one, site, chosen))
+          }}
+        />
         <button
           class="orden-glyph is-danger"
           aria-label="Remove"

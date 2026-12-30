@@ -92,7 +92,7 @@
   {#if option?.icon}<span class="glyph" style:color={option.tint}><Glyph node={option.icon} /></span>{/if}
 {/snippet}
 
-<div class="select" class:plain class:open bind:this={host}>
+<div class="select orden-setting-value" class:plain class:open bind:this={host}>
   <button
     type="button"
     class="orden-press trigger orden-field is-value"
@@ -157,7 +157,7 @@
     display: block;
     width: 100%;
   }
-  .plain {
+  .select:is(.plain, :global(.orden-setting > *)) {
     width: auto;
     min-width: 0;
     margin-inline-end: calc(-1 * var(--space-and-half));
@@ -199,21 +199,21 @@
   .open .chevron {
     transform: rotate(180deg);
   }
-  .plain .trigger {
+  .select:is(.plain, :global(.orden-setting > *)) .trigger {
     justify-content: flex-end;
     padding: var(--space-and-half);
     border: none;
     background: none;
     color: var(--muted-strong);
   }
-  .plain .trigger .text {
+  .select:is(.plain, :global(.orden-setting > *)) .trigger .text {
     flex: 0 1 auto;
   }
-  .plain.open .trigger {
+  .select:is(.plain, :global(.orden-setting > *)).open .trigger {
     box-shadow: none;
     color: var(--text-strong);
   }
-  .plain .trigger:focus-visible {
+  .select:is(.plain, :global(.orden-setting > *)) .trigger:focus-visible {
     color: var(--text-strong);
   }
   .list {
