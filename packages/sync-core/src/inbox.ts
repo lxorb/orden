@@ -1,4 +1,5 @@
 import { mergedOn } from './merged-on'
+import { bytesOf, changesIn, isRecord, pageIn } from './read'
 
 const INBOX_ID = /^[A-Za-z0-9_-]{1,64}$/
 const INBOX_FIELD = /^[a-z][A-Za-z0-9]{0,31}$/
@@ -30,9 +31,6 @@ export interface InboxHeld {
   fields: InboxFields
   stamps: InboxStamps
 }
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-const bytesOf = (text: string): number => new TextEncoder().encode(text).length
 const isValue = (value: unknown): value is InboxValue =>
   value === null ||
   typeof value === 'string' ||
@@ -109,29 +107,11 @@ export function inboxFits(change: InboxChange): boolean {
   const { id, fields, stamps } = change
   return bytesOf(JSON.stringify({ id, fields, stamps })) <= MOST_INBOX_BYTES
 }
-export function inboxChangesOf(body: unknown): InboxChange[] | null {
-  if (!isRecord(body) || !Array.isArray(body.changes)) return null
-  if (body.changes.length > MOST_INBOX_CHANGES) return null
-  const out: InboxChange[] = []
-  for (const one of body.changes as unknown[]) {
-    const change = inboxChangeOf(one)
-    if (!change) return null
-    out.push(change)
-  }
-  return out
-}
+export const inboxChangesOf = (body: unknown): InboxChange[] | null =>
+  changesIn(body, inboxChangeOf, MOST_INBOX_CHANGES)
 export function inboxPageOf(body: unknown): InboxPage | null {
-  if (!isRecord(body) || !Array.isArray(body.items)) return null
-  if (typeof body.cursor !== 'number' || !Number.isInteger(body.cursor)) return null
-  const items: InboxItem[] = []
-  for (const one of body.items as unknown[]) {
-    const change = inboxChangeOf(one)
-    if (!change || !isRecord(one) || typeof one.seq !== 'number' || typeof one.at !== 'number') {
-      continue
-    }
-    items.push({ ...change, seq: one.seq, at: one.at })
-  }
-  return { items, cursor: body.cursor, more: body.more === true }
+  const page = pageIn(body, 'items', inboxChangeOf)
+  return page && { items: page.read, cursor: page.cursor, more: page.more }
 }
 export const isInboxWords = (key: string): boolean => key === 'title' || key === 'description'
 export const inboxWords = (fields: InboxFields): InboxWords =>

@@ -1,6 +1,7 @@
 import { type ItemMeta, type MetaPatch, metaOf, metaPatchOf } from './meta'
 import { isName, LONGEST_NAME } from './name'
 import { isPosition } from './order'
+import { isRecord } from './read'
 
 export type EntryKind = 'note' | 'canvas' | 'pages' | 'url' | 'term' | 'chat' | 'file' | 'folder'
 export const ENTRY_KINDS: readonly EntryKind[] = ['note', 'canvas', 'pages', 'url', 'term', 'chat', 'file', 'folder']
@@ -183,9 +184,6 @@ export { ackFrame, epochFrame, frame, type Framed, roomNews, unframe } from './f
 const LONGEST_ID = 200
 const MOST_KEPT = 8 * 1024 * 1024
 type Checked<T> = (value: unknown) => T | null
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 function isId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= LONGEST_ID
 }

@@ -1,12 +1,10 @@
 import { decodeStateVector, encodeStateVector } from 'yjs'
+import { isRecord } from './read'
 import type { RoomNews } from './wire'
 
 export type Framed = string | number | boolean | null | Uint8Array | readonly unknown[] | object
 const VERSION = 1
 const PART = '$part'
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 function lifted(value: unknown, parts: Uint8Array[]): unknown {
   if (value instanceof Uint8Array) {
     parts.push(value)

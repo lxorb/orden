@@ -1,3 +1,5 @@
+import { isRecord } from './read'
+
 export type ItemMeta = Readonly<Record<string, string>>
 export type MetaPatch = Readonly<Record<string, string | null>>
 const MOST_META_KEYS = 16
@@ -8,9 +10,6 @@ function isMetaKey(value: unknown): value is string {
 }
 function isMetaValue(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= LONGEST_META_VALUE
-}
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 export function metaOf(value: unknown): ItemMeta | null {
   if (!isRecord(value)) return null
