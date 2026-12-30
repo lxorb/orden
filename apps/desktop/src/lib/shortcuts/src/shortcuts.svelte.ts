@@ -1,4 +1,5 @@
 import { defaultKeyFor, type EditorView, type KeyOverrides, setShortcutKeys } from '@orden/editor'
+import { untrack } from 'svelte'
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { type Modifier, tapOf } from '../../double-tap/src/api'
 import {
@@ -55,7 +56,9 @@ class Shortcuts {
     $effect.root(() => {
       $effect(() => {
         const keys = this.overrides
-        for (const view of this.views) setShortcutKeys(view, keys)
+        untrack(() => {
+          for (const view of this.views) setShortcutKeys(view, keys)
+        })
       })
     })
   }
