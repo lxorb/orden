@@ -246,6 +246,10 @@ describe('what a reader that checks the book insists on', () => {
     const css = '@media print { @page { margin: 1cm } p { color: red } }\na { color: red }\n'
     expect(forReading(css)).toBe('\na { color: red }\n')
   })
+  test('a comment that names the paper rules inside them takes nothing after them along', () => {
+    const css = '@media print { a { color: red } /* end of @media print */ } h1 { color: red } p { margin: 0 }'
+    expect(forReading(css)).toBe(' h1 { color: red } p { margin: 0 }')
+  })
   test('a stylesheet with no paper rules comes back untouched', () => {
     const css = 'a { color: red }\n@media screen { b { color: blue } }\n'
     expect(forReading(css)).toBe(css)
