@@ -24,6 +24,7 @@ import {
   MOST_LINKS,
   pageFragment,
   parseWikilink,
+  placeWritten,
   shownText,
   sizedAlt,
   wikilinkCannotName,
@@ -258,6 +259,17 @@ describe('a markdown target', () => {
   })
   test('a percent that escapes nothing is a percent', () => {
     expect(['100%', 'a%20b%', '%FF.md'].map(decodeTarget)).toEqual(['100%', 'a b%', '%FF.md'])
+  })
+  test.each([
+    ['Plan.md', 'Plan.md', null, null],
+    ['Trip%20plans.md#To%20pack', 'Trip plans.md', 'To pack', null],
+    ['C%23.md#%5Eday-1', 'C#.md', null, 'day-1'],
+    ['Plan#a#b', 'Plan', 'a#b', null],
+    ['#Later', '', 'Later', null],
+    ['Plan.md#', 'Plan.md', null, null],
+    ['', '', null, null],
+  ])('%j points to %j, its heading %j or its block %j', (address, target, heading, block) => {
+    expect(placeWritten(address)).toEqual({ target, heading, block })
   })
   test.each([
     ['Café/Ünïcode 日本.md', 'Café/Ünïcode%20日本.md'],

@@ -1,11 +1,11 @@
 import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import {
-  decodeFragment,
-  decodeTarget,
   isNoteTarget,
+  type LinkedPlace,
   type LinkKind,
   parseWikilink,
+  placeWritten,
   type Wikilink,
 } from '@orden/markdown/links'
 import { enclosingNamed, linkAddress, linkBrackets, nodeAt } from '../nodes'
@@ -22,15 +22,8 @@ export function wikilinkOfNode(state: Pick<EditorState, 'doc'>, node: SyntaxNode
   const link = parseWikilink(inner, embed)
   return link && { ...link, kind: 'wikilink', from: node.from, to: node.to }
 }
-export function noteTargetOf(written: string): Pick<Wikilink, 'target' | 'heading' | 'block'> | null {
-  if (!isNoteTarget(written)) return null
-  const hash = written.indexOf('#')
-  const target = decodeTarget(hash === -1 ? written : written.slice(0, hash))
-  const fragment = hash === -1 ? '' : decodeFragment(written.slice(hash + 1))
-  if (!target && !fragment) return null
-  const block = fragment.startsWith('^') ? fragment.slice(1) : null
-  return { target, heading: block === null ? fragment || null : null, block }
-}
+export const noteTargetOf = (written: string): LinkedPlace | null =>
+  written && written !== '#' && isNoteTarget(written) ? placeWritten(written) : null
 export function noteLinkOfNode(state: EditorState, node: SyntaxNode): LinkSpan | null {
   const url = linkAddress(node)
   const said = url && noteTargetOf(state.doc.sliceString(url.from, url.to).replace(/^<|>$/g, ''))

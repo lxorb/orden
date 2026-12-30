@@ -163,9 +163,10 @@ test('a base in a note is mounted from where that note is', async () => {
   links.index(`${B}/Sub/Thing.md`).mountBase?.(host, ask)
   await vi.waitFor(() => expect(mounted).toHaveBeenCalledWith(host, ask, `${B}/Sub/Thing.md`))
 })
-test('a note a message of another space links opens in that space', async () => {
-  workspace.openRelative('Plan.md', {}, `${A}/Team.chat`)
-  await vi.waitFor(() => expect(workspace.active?.path).toBe(`${A}/Plan.md`))
+test('a note a message of another space links opens in that space, at the heading it names', async () => {
+  workspace.openRelative('Plan.md', {}, `${A}/Team.chat`, { heading: 'plan-of-a', block: null })
+  await vi.waitFor(() => expect(workspace.goto).toEqual({ path: `${A}/Plan.md`, line: 0 }))
+  expect(workspace.active?.path).toBe(`${A}/Plan.md`)
 })
 test('a block named and a file kept for a note of another space are written there', async () => {
   const id = await links.nameBlock('Plan.md', 2, NOTE)

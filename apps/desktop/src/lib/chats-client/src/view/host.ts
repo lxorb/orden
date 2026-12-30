@@ -1,6 +1,7 @@
 import type { Message } from '@orden/chats'
 import type { Into, OpenHow } from '@orden/contracts'
 import type { KeyOverrides, LinkPress, LinkWrite, ModeSettings, NoteOpener, PlacedIndex } from '@orden/editor'
+import type { LinkedPlace } from '@orden/markdown/links'
 import type { Component } from 'svelte'
 import { openInOrden, openOutside } from '../../../platform/src/api'
 import type { Grip } from '../../../ui-kit/src/api'
@@ -33,7 +34,7 @@ export interface ChatsView {
   rename(path: string, name: string): Promise<void>
   carried(transfer: DataTransfer | null): { notes: readonly string[]; address: string | null }
   followHref(href: string, press: LinkPress): void
-  openRelative(relative: string, from: Into): void
+  openPlace(place: LinkedPlace, from: Into): void
   rootHolding(from: Into): string | null
   linkTarget(from: Into, target: string): string | null
   linksVersion(): number
@@ -90,18 +91,18 @@ const NOWHERE: ChatsView = {
   rename: () => Promise.resolve(),
   carried: () => ({ notes: [], address: null }),
   followHref: (href) => void openOutside(href),
-  openRelative: (relative) => void openInOrden(relative),
+  openPlace: (place) => void openInOrden(place),
   rootHolding: () => null,
   linkTarget: (_from, target) => target,
   linksVersion: () => 0,
   locksSeen: () => '',
   noteIndex: () => undefined,
-  followNote: (_from, { target }) => void openInOrden(target),
+  followNote: (_from, jump) => void openInOrden(jump),
   writeLink: () => undefined,
   editorModes: () => null,
   noteLocked: () => false,
   noteText: () => Promise.resolve(null),
-  openNote: (path) => void openInOrden(path),
+  openNote: (path) => void openInOrden({ target: path, heading: null, block: null }),
   membersWidth: () => FIXED,
   pressed: () => false,
   editorKeys: () => undefined,

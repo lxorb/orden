@@ -2,7 +2,7 @@
   import type { Message } from '@orden/chats'
   import type { Into } from '@orden/contracts'
   import { chatLinkOf } from '@orden/chats/links'
-  import { decodeTarget } from '@orden/markdown/links'
+  import { placeWritten } from '@orden/markdown/links'
   import type { Shown } from '../shapes'
   import { onDestroy } from 'svelte'
   import { cubicOut } from 'svelte/easing'
@@ -107,7 +107,7 @@
       return
     }
     if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith('//')) host().followHref(href, event)
-    else host().openRelative(decodeTarget(href.split('#')[0] ?? href), page.home)
+    else host().openPlace(placeWritten(href), page.home)
   }
   const profiled = $derived(host().showProfile !== null && accountOf(message.author) !== null)
   function profile(event: MouseEvent) {

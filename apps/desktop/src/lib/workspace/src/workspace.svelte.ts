@@ -2368,10 +2368,11 @@ class Workspace {
     putAt(tab, this.positions.of(path))
     tab.reading = this.device.opensReading(path)
   }
-  openRelative(relative: string, how: OpenHow, from: Into) {
+  openRelative(relative: string, how: OpenHow, from: Into, at: Landmark = { heading: null, block: null }) {
     const root = this.rootAround(from)
     if (!root) return
-    void this.openEntry(insideSpace(root, relative), how)
+    const path = insideSpace(root, relative)
+    void this.openEntry(path, how).then(() => this.landOn(path, at))
   }
   stand(tab: Tab, essential: string | null) {
     tab.essential = essential

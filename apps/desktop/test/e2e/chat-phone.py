@@ -161,7 +161,7 @@ def talks() -> None:
     closes()
 def note_links() -> None:
     page = PHONE.page
-    TEAM.says("Lucile", CHATS["Talk"], "The route is in [the plans](Trip%20plans.md), the rest in [[Packing list]]")
+    TEAM.says("Lucile", CHATS["Talk"], "The route is in [the plans](Trip%20plans.md), the rest in [[Packing list#Shoes]]")
     opens()
     for href, kind in (("Trip", "an address"), ("Packing", "a name")):
         link = f"{OPEN} .message .body a[href^={href}]"
