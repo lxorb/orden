@@ -192,7 +192,7 @@
           {/if}
         {/each}
         {#if quick.working}
-          <Thinking />
+          <Thinking id={quick.now.thread?.id ?? ''} />
         {/if}
         {#each quick.asked as { ask, part } (ask.id)}
           <Waiting {ask} {part} />

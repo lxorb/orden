@@ -1,5 +1,6 @@
 import { compactUrl, jsonOf, type SignedIn, sseJson, usageIn } from '../../../ai-providers/src/api'
 import { ANTHROPIC_COMPACT_BETA } from './catalogue'
+import { whileCompacting } from './compacting'
 import { request } from './request'
 import { round } from './round'
 import { until } from './stopping'
@@ -40,7 +41,9 @@ function stepsFor(job: Compacting, api: Api, after: Step[] = []): Step[] {
   const size = (steps: Step[]) => tokensIn(job.wire.request(askOf(job, [...steps, ...after])).body)
   return [...fitSteps(job.steps ?? stepsOf(job.thread, api, job.model.id), size, most), ...after]
 }
-export async function compactionOf(job: Compacting, signal: AbortSignal): Promise<Compacted> {
+export const compactionOf = (job: Compacting, signal: AbortSignal): Promise<Compacted> =>
+  whileCompacting(job.thread.id, signal, () => madeBy(job, signal))
+async function madeBy(job: Compacting, signal: AbortSignal): Promise<Compacted> {
   if (job.api === 'anthropic' && job.model.compaction) {
     const own = await until(
       signal,

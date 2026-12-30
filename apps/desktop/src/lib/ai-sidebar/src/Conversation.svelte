@@ -321,7 +321,7 @@
         <HelperAsks id={helper} />
       {/each}
       {#if working}
-        <Thinking />
+        <Thinking {id} />
       {/if}
       <Queue />
       {#if chat.trouble}

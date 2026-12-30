@@ -2,6 +2,7 @@ import { unawaited } from '@orden/contracts'
 import { helperCalled } from '../chat/asks'
 import { reachOf } from '../chat/reach'
 import { ending, until } from '../chat/stopping'
+import { compacting } from '../chat/compacting'
 import { COMPACTED, compactThread, type Step, summed, toldIn, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
 import { limitOf, windowOf } from '../chat/window'
@@ -177,12 +178,8 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       live.fast = !!thread.fast
     }
   }
-  function summarize(thread: Thread, turns: Turn[], focus: string | undefined, signal: AbortSignal) {
-    return until(
-      signal,
-      summarized({ provider: providerOf(thread), thread, turns, window: windowFor(thread), focus }, signal),
-    )
-  }
+  const summarize = (thread: Thread, turns: Turn[], focus: string | undefined, signal: AbortSignal) =>
+    summarized({ provider: providerOf(thread), thread, turns, window: windowFor(thread), focus }, signal)
   async function seeded({ thread, signal }: Sent, before: Turn[], step: Asked, keep: (made: Compacted) => void) {
     const instructions = await until(signal, standingFor(setup, thread))
     if (!instructions && !before.length) return step
@@ -225,6 +222,9 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       const line = (text: string) => {
         const said = read(text)
         if (said.model) pen.named(said.model)
+        if (said.compacting) compacting.begin(thread.id)
+        else if (said.compacting === false || said.compacted !== undefined || said.text || said.thinking || said.tool)
+          compacting.end(thread.id)
         if (said.limit) {
           const until = said.limit.until ?? (heard.limit?.state === 'reached' ? heard.limit.until : null)
           heard.limit = { ...said.limit, until }
@@ -323,6 +323,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
         },
       )
     } finally {
+      compacting.end(thread.id)
       live.hear = null
       if (live.told !== null) live.told = toldIn(thread.turns)
     }

@@ -29,7 +29,8 @@ export function codexReader(): (line: string) => Heard {
         const done = event.method === 'item/completed'
         if (item.type === 'mcpToolCall') return toolIn(item, done)
         if (item.type === 'agentMessage' && done) return more(text(item.id), text(item.text), true)
-        return item.type === 'contextCompaction' && done ? { compacted: '' } : {}
+        if (item.type !== 'contextCompaction') return {}
+        return done ? { compacted: '' } : { compacting: true }
       }
       case 'thread/compacted':
         return { compacted: '' }
