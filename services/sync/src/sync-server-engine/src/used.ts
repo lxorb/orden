@@ -335,7 +335,7 @@ async function freedAssets(env: Env, userId: string, hash: string): Promise<bool
     .bind(hash, userId)
     .all<{ id: string; space_id: string }>()
   for (const one of results) {
-    await deleteById(env, one.space_id, ASSETS_FREED, one.id)
+    await deleteById(env, one.space_id, ASSETS_FREED, one.id, null)
   }
   return results.length > 0
 }

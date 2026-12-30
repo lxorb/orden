@@ -27,7 +27,7 @@ import { noteKey, noteText } from './text'
 import { eraseRooms } from './rooms'
 import { snapshotKey } from './rooms/epoch'
 import { deviceOf } from './sync2/device'
-import { deleteById } from './sync2/ops'
+import { restoreById } from './sync2/ops'
 import { readTree } from './sync2/tree'
 import { comesBackWith } from '@orden/sync-core'
 import { MOST_OWN_SPACES, presentSpace, TOO_MANY_SPACES } from './spaces/space'
@@ -49,7 +49,7 @@ interface Gone {
   id: string
   deleted_at: number | null
   space_name: string
-  deleted_by: string | null
+  deleter: string | null
   within: string | null
 }
 type DeletedFolder = Gone & { space_id: string; name: string }
@@ -79,25 +79,14 @@ async function deletedSpaces(env: Env, userId: string, since = now() - KEEP_FOR)
     .all<{ id: string; name: string; deletedAt: number; purgeAt: number; notes: number }>()
   return results
 }
-function deleterOf(n: string): string {
-  const by = `${n}.updated_by`
-  const token = `substr(${by}, 9)`
-  const held = (table: string, column: string, kind: string) =>
-    `(select user_id from ${table} where ${by} like '${kind}:%'
-        and ${column} between ${token} and ${token} || 'g' limit 1)`
-  return `coalesce((select user_id from devices where id = ${by}),
-                   (select id from guests where ${by} like 'guest:%' and id = substr(${by}, 7)),
-                   ${held('sessions', 'token_hash', 'session')}, ${held('mcp_tokens', 'token_hash', 'program')},
-                   ${held('oauth_grants', 'access_hash', 'program')})`
-}
 async function listed<T extends Gone>(env: Env, table: Table, user: string, after: After, take: number): Promise<T[]> {
   const [t, parent, held] =
     table === 'notes' ? ['n', 'folder_id', noteHeld('?1')] : ['f', 'parent_id', folderHeld('f', '?1', '?5')]
   const { results } = await env.DB.prepare(
-    `select x.*, case when x.deleter is null or x.deleter = ?1 then null
-                      else coalesce((select coalesce(name, email) from users where id = x.deleter),
-                                    (select name from guests where id = x.deleter)) end as deleted_by
-       from (select ${t}.*, s.name as space_name, ${deleterOf(t)} as deleter,
+    `select x.*, case when x.deleted_by is not ?1
+                      then coalesce((select coalesce(name, email) from users where id = x.deleted_by),
+                                    (select name from guests where id = x.deleted_by)) end as deleter
+       from (select ${t}.*, s.name as space_name,
                     case when exists (select 1 from folders p
                                        where p.id = ${t}.${parent} and ${folderHeld('p', '?1', '?5')}
                                          and p.deleted_in = ${t}.deleted_in) then ${t}.${parent} end as within
@@ -343,7 +332,7 @@ trash.get('/', async (context) => {
     path,
     deletedAt: one.deleted_at,
     purgeAt: (one.deleted_at ?? 0) + KEEP_FOR,
-    ...(one.deleted_by ? { deletedBy: one.deleted_by } : {}),
+    ...(one.deleter ? { deletedBy: one.deleter } : {}),
     ...(one.within ? { within: one.within } : {}),
   })
   const notes = allNotes.filter((one) => kept.has(one)).map((note) => shown(note, note.path))
@@ -403,7 +392,7 @@ trash.post('/notes/:id/restore', async (context) => {
   const note = await deletedNote(env, user.id, context.req.param('id'))
   if (!note) return context.json({ error: 'nothing to restore' }, 404)
   if (note.space_deleted) return context.json({ error: 'restore its space first' }, 409)
-  await deleteById(env, note.space_id, await deviceOf(context), note.id, user.id)
+  await restoreById(env, note.space_id, await deviceOf(context), note.id, user.id)
   const back = await noteById(env, note.id)
   if (!back || back.deleted) return context.json({ error: 'nothing to restore' }, 404)
   return context.json({ note: presentNote(back) })
@@ -414,7 +403,7 @@ trash.post('/folders/:id/restore', async (context) => {
   const folder = await deletedFolder(env, user.id, context.req.param('id'))
   if (!folder) return context.json({ error: 'nothing to restore' }, 404)
   if (folder.space_deleted) return context.json({ error: 'restore its space first' }, 409)
-  const back = await deleteById(env, folder.space_id, await deviceOf(context), folder.id, user.id)
+  const back = await restoreById(env, folder.space_id, await deviceOf(context), folder.id, user.id)
   if ('refused' in back) return context.json({ error: 'nothing to restore' }, 404)
   const path = (await folderPaths(env, [folder.id])).get(folder.id) ?? ''
   return context.json({ folder: { id: folder.id, spaceId: folder.space_id, path } })

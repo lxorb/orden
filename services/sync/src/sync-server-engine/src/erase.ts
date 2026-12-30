@@ -110,6 +110,8 @@ const GONE: readonly Gone[] = [
 const UNNAMED: readonly (readonly [table: string, sql: string])[] = [
   ['chats', "update chats set last_by = null where last_by = 'user:' || ?1"],
   ['note_activity', 'update note_activity set by_user = null where by_user = ?1'],
+  ['notes', 'update notes set deleted_by = null where deleted_by = ?1'],
+  ['folders', 'update folders set deleted_by = null where deleted_by = ?1'],
   ['guests', 'update guests set email = null where email = ?2'],
   ['notes', 'update notes set made_by = null, maker_guessed = 0 where made_by = ?1 and maker_guessed = 1'],
   ['chat_reports', "update chat_reports set reporter = '' where reporter = ?1"],

@@ -4,6 +4,7 @@ import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import { MOST_IN_A_SPACE, MOST_MEMBERS } from '../src/sync-server-engine/src/spaces/seats'
 import { QUOTA } from '../src/sync-server/src/storage'
+import { claimGuest, type User } from '../src/sync-server/src/api'
 import {
   call,
   file,
@@ -11,6 +12,7 @@ import {
   joined,
   type JoinView,
   mail,
+  PAST_GUEST_SINCE,
   pastGuest,
   type Reply,
   revOf,
@@ -694,15 +696,69 @@ describe('recently deleted in a shared space', () => {
     expect((await trash(owner)).notes.map((one) => one.path)).toEqual(['plan.md'])
     expect((await ask(owner, 'POST', back)).status).toBe(200)
   })
-  test('names who deleted a note when it was somebody else', async () => {
+  const named = async () => {
+    const { notes, folders } = await trash(owner)
+    return Object.fromEntries([...notes, ...(folders ?? [])].map((one) => [one.path, one.deletedBy ?? null]))
+  }
+  let sent = 0
+  const ops = (token: string, ...list: object[]) =>
+    ask(token, 'POST', `/v2/spaces/${space}/ops`, { ops: list.map((one) => ({ op: `gone${++sent}`, ...one })) })
+  const seen = Number.MAX_SAFE_INTEGER
+  test('names who deleted a note or a folder when it was somebody else, signed out since or not', async () => {
     env.db.prepare("update users set name = 'Wren' where email = ?").run(WRITER)
     const mine = (await ask(owner, 'POST', '/notes', { path: 'mine.md', content: '# Mine' })).json.note.id
+    await ask(owner, 'POST', `/v2/spaces/${space}/prepare`)
+    await ops(
+      owner,
+      { t: 'mkdir', id: 'trip', parent: null, name: 'Trip', seen: 0 },
+      { t: 'create', id: 'day', kind: 'note', parent: 'trip', name: 'Day.md', seen: 0 },
+      { t: 'create', id: 'loose', kind: 'note', parent: null, name: 'Loose.md', seen: 0 },
+    )
     await ask(writer, 'DELETE', `/v1/notes/${note}`)
+    await ops(writer, { t: 'delete', id: 'trip', seen }, { t: 'delete', id: 'loose', seen })
+    await ops(
+      writer,
+      { t: 'create', id: 'brief', kind: 'note', parent: null, name: 'Brief.md', seen: 0 },
+      { t: 'delete', id: 'brief', seen },
+    )
     await ask(owner, 'DELETE', `/v1/notes/${mine}`)
-    expect(Object.fromEntries((await trash(owner)).notes.map((one) => [one.path, one.deletedBy ?? null]))).toEqual({
-      'plan.md': 'Wren',
-      'mine.md': null,
-    })
+    const all = { 'plan.md': 'Wren', Trip: 'Wren', 'Trip/Day.md': 'Wren', 'Loose.md': 'Wren', 'Brief.md': 'Wren' }
+    expect(await named()).toEqual({ ...all, 'mine.md': null })
+    await ask(writer, 'POST', '/v1/auth/signout')
+    expect((await ask(writer, 'GET', '/v1/me')).status).toBe(401)
+    expect(await named()).toEqual({ ...all, 'mine.md': null })
+  })
+  test('names whoever deleted it last, once it was back in between', async () => {
+    env.db.prepare("update users set name = 'Wren' where email = ?").run(WRITER)
+    await ask(writer, 'DELETE', `/v1/notes/${note}`)
+    await ask(owner, 'POST', `/v1/trash/notes/${note}/restore`)
+    expect(env.db.prepare('select deleted_by from notes where id = ?').get(note)).toEqual({ deleted_by: null })
+    await ask(owner, 'DELETE', `/v1/notes/${note}`)
+    expect(await named()).toEqual({ 'plan.md': null })
+  })
+  test('names a guest, by the account the guest has since', async () => {
+    const guest = await pastGuest(env, space, 'write', { since: PAST_GUEST_SINCE - 1 })
+    env.db.prepare("update guests set name = 'Owl' where id = ?").run(guest.id)
+    await ask(owner, 'POST', `/v2/spaces/${space}/prepare`)
+    await ops(guest.token, { t: 'mkdir', id: 'nest', parent: null, name: 'Nest', seen: 0 })
+    const egg = (await ask(guest.token, 'POST', '/notes', { path: 'Egg.md', content: 'warm' })).json.note.id
+    await ops(guest.token, { t: 'rename', id: egg, name: 'Hatched.md', seen })
+    await ops(guest.token, { t: 'delete', id: 'nest', seen })
+    await ask(guest.token, 'DELETE', `/v1/notes/${note}`)
+    expect(await named()).toEqual({ 'plan.md': 'Owl', Nest: 'Owl' })
+    await signIn(env, 'owl@example.com')
+    env.db.prepare("update users set name = 'Ola' where email = 'owl@example.com'").run()
+    await claimGuest(env, guest.id, env.db.prepare("select * from users where name = 'Ola'").get() as User)
+    expect(await named()).toEqual({ 'plan.md': 'Ola', Nest: 'Ola' })
+    const { versions } = (await ask<{ versions: { by: string }[] }>(owner, 'GET', `/v1/notes/${egg}/versions`)).json
+    expect(versions.map((one) => one.by)).toEqual(['Ola'])
+    const { events } = (
+      await ask<{ events: { kind: string; by: { name: string } }[] }>(owner, 'GET', `/v1/notes/${egg}/activity`)
+    ).json
+    expect(events.map((one) => [one.kind, one.by.name])).toEqual([
+      ['renamed', 'Ola'],
+      ['created', 'Ola'],
+    ])
   })
   test('keeps the space itself the owner’s to restore', async () => {
     await ask(owner, 'DELETE', '')

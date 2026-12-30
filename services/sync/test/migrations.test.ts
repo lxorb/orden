@@ -724,3 +724,67 @@ describe('0115, the shares made before a share kept its width', () => {
     database.close()
   })
 })
+describe('0117, whose a deletion and an older version is', () => {
+  const HASH = '0123456789abcdef'
+  test('is the person of the device, guest, session or program that was noted, where still known', () => {
+    const database = upTo('0116_removed_features.sql')
+    seed(database)
+    database.exec(`
+      insert into users (id, email, created_at) values ('v', 'v@b.c', 1), ('w', 'w@b.c', 1), ('x', 'x@b.c', 1);
+      insert into devices (id, user_id, name, platform, created_at) values ('d', 'u', '', '', 1);
+      insert into guests (id, name, created_at) values ('g', 'Owl', 1);
+      insert into sessions (token_hash, user_id, created_at, expires_at) values ('${HASH}ff', 'v', 1, 2);
+      insert into mcp_tokens (token_hash, user_id, created_at) values ('${HASH}ee', 'w', 1);
+      insert into oauth_grants
+        (id, user_id, client_id, client_name, access_hash, access_expires_at, refresh_hash, created_at)
+        values ('o', 'x', 'c', 'C', 'fedcba9876543210ff', 2, 'r', 1);
+    `)
+    const noted = {
+      d: 'u',
+      'guest:g': 'g',
+      [`session:${HASH}`]: 'v',
+      [`program:${HASH}`]: 'w',
+      'program:fedcba9876543210': 'x',
+      'session:1111111111111111': null,
+      mend: null,
+    }
+    const note = database.prepare(
+      `insert into notes (id, space_id, path, seq, updated_at, deleted, deleted_at, size, hash, updated_by)
+       values (?1, 'sp', ?1, 1, 1, ?2, ?3, 1, 'h', ?4)`,
+    )
+    const folder = database.prepare(
+      `insert into folders (id, space_id, parent_id, name, name_key, seq, updated_at, deleted, deleted_at, updated_by)
+       values (?1, 'sp', null, ?1, ?1, 1, 1, 1, 1, ?1)`,
+    )
+    const version = database.prepare(
+      `insert into note_versions (note_id, at, hash, size, by, device) values ('live', ?, 'h', 1, ?, ?)`,
+    )
+    note.run('live', 0, null, 'd')
+    note.run('purged', 1, null, 'd')
+    for (const [at, by] of Object.keys(noted).entries()) {
+      note.run(by, 1, 1, by)
+      folder.run(by)
+      version.run(at, 'Claude Code', by)
+    }
+    version.run(100, 'v', 'd')
+    version.run(101, 'g', 'd')
+    version.run(102, '', null)
+    database.exec(sql('0117_deleted_by.sql'))
+    const all = (query: string) =>
+      database
+        .prepare(query)
+        .all()
+        .map((row) => Object.values(row as object) as unknown[])
+    const people = Object.entries(noted).sort(([one], [other]) => (one < other ? -1 : 1))
+    expect(all(`select id, deleted_by from notes where id not in ('live', 'purged') order by id`)).toEqual(people)
+    expect(all('select id, deleted_by from folders order by id')).toEqual(people)
+    expect(all(`select deleted_by from notes where id in ('live', 'purged')`)).toEqual([[null], [null]])
+    expect(all('select by from note_versions order by at').flat()).toEqual([
+      ...Object.values(noted).map((one) => one ?? 'Claude Code'),
+      'v',
+      'g',
+      '',
+    ])
+    database.close()
+  })
+})

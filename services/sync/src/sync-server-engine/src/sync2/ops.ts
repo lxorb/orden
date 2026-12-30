@@ -219,21 +219,19 @@ export async function moveByPath(
   }
   return (await changeTree(env, spaceId, device, move, [], reach)).value
 }
-export async function deleteById(
-  env: Env,
-  spaceId: string,
-  device: string | undefined,
-  id: string,
-  restorer?: string,
-): Promise<OpResult> {
-  const context: OpContext = { role: 'write', ...(device === undefined ? {} : { device }) }
-  const op: Op = { op: newId(), t: restorer === undefined ? 'delete' : 'restore', id, seen: SAW_EVERYTHING }
-  const work = (tree: Tree) => {
-    tree.by = restorer ?? null
-    return tree.apply(op, context)
+const turnedBy =
+  (t: 'delete' | 'restore') =>
+  async (env: Env, spaceId: string, device: string | undefined, id: string, by: string | null): Promise<OpResult> => {
+    const context: OpContext = { role: 'write', ...(device === undefined ? {} : { device }) }
+    const op: Op = { op: newId(), t, id, seen: SAW_EVERYTHING }
+    const work = (tree: Tree) => {
+      tree.by = by
+      return tree.apply(op, context)
+    }
+    return (await changeTree(env, spaceId, device, work, [], reachOf([op]))).value
   }
-  return (await changeTree(env, spaceId, device, work, [], reachOf([op]))).value
-}
+export const deleteById = turnedBy('delete')
+export const restoreById = turnedBy('restore')
 interface Act {
   at: number
   by: string | undefined

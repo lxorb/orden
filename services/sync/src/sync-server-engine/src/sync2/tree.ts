@@ -381,7 +381,10 @@ export class Tree {
         out.push(...inPieces(ids, 500, parking(table), space))
       }
       for (const { table, old, made } of written) {
-        out.push(...inPieces(old, 500, updating(table), space, at), ...inPieces(made, 500, inserting(table), space, at))
+        out.push(
+          ...inPieces(old, 500, updating(table), space, at, this.by),
+          ...inPieces(made, 500, inserting(table), space, at, this.by),
+        )
       }
       if (changed.some((entry) => entry.kind === 'chat')) out.push(hooks().chats.pointedAgain(env, space))
       out.push(
@@ -452,6 +455,7 @@ function updating(table: Table): string {
   const read = ['id', 'gone', 'bump', ...COLUMNS[table]].map((one) => `${field(one)} as ${one}`)
   return `update ${table} set ${COLUMNS[table].map((one) => `${one} = c.${one}`).join(', ')},
               deleted_at = case c.gone when 1 then ?3 when 0 then null else ${table}.deleted_at end,
+              deleted_by = case c.gone when 1 then ?4 when 0 then null else ${table}.deleted_by end,
               updated_at = case c.bump when 1 then ?3 else ${table}.updated_at end
               ${table === 'notes' ? ', version = notes.version + c.bump' : ''}
          from (select ${read.join(', ')} from json_each(?1)) as c
@@ -459,8 +463,9 @@ function updating(table: Table): string {
 }
 function inserting(table: Table): string {
   const columns = [...COLUMNS[table], ...MADE[table]]
-  return `insert into ${table} (id, space_id, updated_at, deleted_at, ${columns.join(', ')})
-       select ${field('id')}, ?2, ?3, case ${field('deleted')} when 1 then ?3 else null end,
+  return `insert into ${table} (id, space_id, updated_at, deleted_at, deleted_by, ${columns.join(', ')})
+       select ${field('id')}, ?2, ?3, case ${field('deleted')} when 1 then ?3 end,
+              case ${field('deleted')} when 1 then ?4 end,
               ${columns.map(field).join(', ')}
          from json_each(?1)`
 }

@@ -231,6 +231,7 @@ export interface TrashView {
     purgeAt: number
     deletedBy?: string
   }[]
+  folders?: { id: string; path: string; deletedBy?: string }[]
 }
 export interface RpcView {
   jsonrpc: string

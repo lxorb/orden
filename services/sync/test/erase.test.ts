@@ -15,7 +15,18 @@ const HOLDS_NOTHING: Record<string, string> = {
   crash_reports: 'crash reports are kept without saying whose they are (#1226)',
   crash_groups: 'crash reports grouped by their stack, about no account (#1226)',
 }
-const WHOSE = ['user_id', 'space_id', 'email', 'who', 'holder', 'owner_id', 'reporter', 'by_user', 'invited_by']
+const WHOSE = [
+  'user_id',
+  'space_id',
+  'email',
+  'who',
+  'holder',
+  'owner_id',
+  'reporter',
+  'by_user',
+  'invited_by',
+  'deleted_by',
+]
 const KEPT: Record<string, string> = {
   'chat_reports.space_id': 'a report stays for whoever looks after the reports, without its reporter',
   'machine_events.who': "the log is the machine's, and goes with the machine",

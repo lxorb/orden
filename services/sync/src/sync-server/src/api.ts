@@ -193,7 +193,6 @@ export {
   sweepVersions,
   versionAt,
   versionOf,
-  versionPerson,
   versionsFit,
   versionsOf,
 } from './versions'

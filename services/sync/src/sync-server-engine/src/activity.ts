@@ -8,7 +8,6 @@ import {
   now,
   objectBody,
   objectIn,
-  versionPerson,
   whoIs,
 } from '../../sync-server/src/api'
 import { avatarIn } from './people/avatar'
@@ -134,11 +133,8 @@ async function activityOf(env: Env, noteId: string, before: number, limit: numbe
     env.DB.prepare(
       `select v.at, 'edited' as kind, coalesce(u.id, g.id) as user_id, coalesce(u.name, g.name) as name, u.avatar,
               null as detail
-         from (select v.at, ${versionPerson('v')} as person from note_versions v
-                where v.note_id = ? and v.at < ? order by v.at desc limit ?) v
-         left join users u on u.id = v.person
-         left join guests g on g.id = v.person
-        order by v.at desc`,
+         from note_versions v left join users u on u.id = v.by left join guests g on g.id = v.by
+        where v.note_id = ? and v.at < ? order by v.at desc limit ?`,
     )
       .bind(noteId, before, VERSIONS_READ)
       .all<Row>(),

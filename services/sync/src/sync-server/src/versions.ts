@@ -28,17 +28,6 @@ export interface Version {
 export function presentVersion(version: Version) {
   return { at: version.at, size: version.size, by: version.by, hash: version.hash }
 }
-export function versionPerson(v: string): string {
-  const token = `substr(${v}.device, 9)`
-  const held = (table: string, kind: string) =>
-    `(select user_id from ${table} where ${v}.device like '${kind}:%'
-        and token_hash between ${token} and ${token} || 'g' limit 1)`
-  return `coalesce((select id from users where id = ${v}.by),
-                   (select id from guests where id = ${v}.by),
-                   (select user_id from devices where id = ${v}.device),
-                   (select id from guests where ${v}.device like 'guest:%' and id = substr(${v}.device, 7)),
-                   ${held('mcp_tokens', 'program')}, ${held('sessions', 'session')})`
-}
 export function picturesOfVersion(content: string): string | null {
   try {
     return JSON.stringify([...picturesOf(content, true), ...assetsNamedIn(content)])
@@ -147,11 +136,8 @@ async function keepAtMost(env: Env, noteId: string): Promise<void> {
 export async function versionsOf(env: Env, noteId: string): Promise<Version[]> {
   const { results } = await env.DB.prepare(
     `select v.note_id as note_id, v.at as at, v.hash as hash, v.size as size, coalesce(u.name, g.name, '') as by
-       from (select v.*, ${versionPerson('v')} as person from note_versions v
-              where v.note_id = ? order by v.at desc limit ?) v
-       left join users u on u.id = v.person
-       left join guests g on g.id = v.person
-      order by v.at desc`,
+       from note_versions v left join users u on u.id = v.by left join guests g on g.id = v.by
+      where v.note_id = ? order by v.at desc limit ?`,
   )
     .bind(noteId, MOST_SHOWN)
     .all<Version>()

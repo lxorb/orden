@@ -567,7 +567,7 @@ notes.delete('/notes/:id', async (context) => {
     return context.json({ error: 'this note was shared with you, not its folder' }, 403)
   }
   const { note } = found
-  await deleteById(context.env, note.space_id, await deviceOf(context), note.id)
+  await deleteById(context.env, note.space_id, await deviceOf(context), note.id, whoIs(context.get('who')))
   return context.json({ ok: true })
 })
 export function noteById(env: Env, id: string): Promise<Note | null> {

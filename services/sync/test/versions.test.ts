@@ -187,26 +187,23 @@ describe('the account keeps what a note said', () => {
     const held = await call<VersionView>(env, `/v1/notes/${note}/versions`, { token })
     expect(held.json.versions?.map((one) => one.by)).toEqual(['Ana Silva', 'Ana Silva'])
   })
-  test('and an older version a device, a connector or a session named is its person’s, where that is still known', async () => {
-    env.db.prepare("update users set name = 'Ana Silva'").run()
-    const key = (await call<{ token: string }>(env, '/v1/mcp/token', { token, body: { readOnly: false } })).json.token
-    const device = env.db.prepare('select id from users').get() as { id: string }
+  test('and by that person still, once the session it was written in has signed out', async () => {
+    const other = await signIn(env, 'c@d.dev')
+    env.db.prepare("update users set name = 'Ana Silva' where email = 'c@d.dev'").run()
     env.db
       .prepare(
-        "insert into devices (id, user_id, name, platform, app, created_at, last_seen_at) values ('d1', ?, 'Mac', 'mac', 'orden', 1, 1)",
+        `insert into space_members (space_id, email, role, joined_at, created_at) values (?, 'c@d.dev', 'write', 1, 1)`,
       )
-      .run(device.id)
-    const insert = env.db.prepare(
-      'insert into note_versions (note_id, at, hash, size, by, device) values (?, ?, ?, 1, ?, ?)',
-    )
-    insert.run(note, 1, 'a', 'Claude Code', 'd1')
-    insert.run(note, 2, 'b', '', `program:${(await sha256(key)).slice(0, 16)}`)
-    insert.run(note, 3, 'c', 'Gemini CLI', `session:${(await sha256(token)).slice(0, 16)}`)
-    insert.run(note, 4, 'd', 'Codex', 'program:0123456789abcdef')
+      .run(space)
+    agedBy(env, 6 * 60 * 1000)
+    await call(env, `/v1/notes/${note}`, {
+      method: 'PUT',
+      token: other,
+      body: { content: '# Four', baseVersion: 1 },
+    })
+    await call(env, '/v1/auth/signout', { method: 'POST', token: other })
     const held = await call<VersionView>(env, `/v1/notes/${note}/versions`, { token })
-    expect(held.json.versions?.slice(-4).map((one) => one.by)).toEqual(['', 'Ana Silva', 'Ana Silva', 'Ana Silva'])
-    const told = await call<{ events: { by: { name: string } | null }[] }>(env, `/v1/notes/${note}/activity`, { token })
-    expect(JSON.stringify(told.json)).not.toMatch(/Claude Code|Gemini CLI|Codex|Mac/)
+    expect(held.json.versions?.[0]?.by).toBe('Ana Silva')
   })
   test('and hands one back when asked for it', async () => {
     agedBy(env, 6 * 60 * 1000)

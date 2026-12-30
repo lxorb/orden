@@ -122,6 +122,22 @@ const OPEN_TO_GUESTS: readonly { method: string; path: RegExp }[] = [
 export function guestMayReach(method: string, path: string): boolean {
   return OPEN_TO_GUESTS.some((one) => one.method === method && one.path.test(path))
 }
+const NAMES_ITS_PERSON = [
+  ['notes', 'deleted_by', 'space_id'],
+  ['folders', 'deleted_by', 'space_id'],
+  ['note_activity', 'by_user', 'space_id'],
+  ['note_versions', 'by', 'note_id'],
+] as const
+function renamedTo(env: Env, guestId: string, userId: string): D1PreparedStatement[] {
+  const spaces = 'select space_id from guest_members where guest_id = ?1'
+  const whose = { space_id: spaces, note_id: `select id from notes where space_id in (${spaces})` }
+  return NAMES_ITS_PERSON.map(([table, person, within]) =>
+    env.DB.prepare(`update ${table} set ${person} = ?2 where ${person} = ?1 and ${within} in (${whose[within]})`).bind(
+      guestId,
+      userId,
+    ),
+  )
+}
 export async function claimGuest(env: Env, guestId: string, user: User): Promise<void> {
   const written = await env.DB.batch<{ space_id: string }>([
     env.DB.prepare(
@@ -156,6 +172,7 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
       `update or ignore space_bookmarks set holder = 'user:' || ?2 || substr(holder, length('guest:' || ?1) + 1)
         where holder in ('guest:' || ?1, 'guest:' || ?1 || '/lists') and space_id in (select space_id from space_members where email = ?3)`,
     ).bind(guestId, user.id, user.email),
+    ...renamedTo(env, guestId, user.id),
     ...seatsGone(env, 'guest_id = ?1 and (joined_at is not null or declined_at is null)', guestId),
   ])
   const spaces = written.flatMap(({ results }) => results.map((one) => one.space_id))
