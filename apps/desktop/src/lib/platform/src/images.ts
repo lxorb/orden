@@ -3,14 +3,12 @@ import { createSubscriber } from 'svelte/reactivity'
 import { decodeTarget } from '@orden/markdown/links'
 import { folderOf } from './space-paths'
 import { assetUrl, joinPath } from './tauri'
-import { fetchInTime } from './timing'
+import { BASE, fetchInTime, HOMES } from './timing'
 
-export const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 export const PICTURE_HOST = String.raw`(?:https?:)?//(?:www\.|api\.)?(?:nibeditor\.com|orden\.so)`
 export const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const AFAR = /^([a-z]+:)?\/\//i
-const HOMES = (BASE ? [BASE] : ['', (globalThis as { location?: Location }).location?.origin ?? '']).map(literal)
-const KEPT = new RegExp(`^(?:${[PICTURE_HOST, ...HOMES].join('|')})/i/([\\da-f]{64}(?:\\.\\w+)?)$`, 'i')
+const KEPT = new RegExp(`^(?:${[PICTURE_HOST, ...HOMES.map(literal)].join('|')})/i/([\\da-f]{64}(?:\\.\\w+)?)$`, 'i')
 const keptName = (read: string): string | undefined => KEPT.exec(read)?.[1]
 export const isKeptPicture = (src: string): boolean => keptName(decodeTarget(src)) !== undefined
 export const isRemote = (src: string): boolean =>

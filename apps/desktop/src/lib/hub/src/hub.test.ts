@@ -45,7 +45,12 @@ describe('a device’s hub socket', () => {
     hub.follow(session('token-1'))
     const socket = await open()
     expect(socket.url).toMatch(/^wss?:\/\/.+\/v2\/hub$/)
-    expect(socket.protocols).toEqual(['orden.token.token-1', 'orden.device.device-0001', 'orden.closes'])
+    expect(socket.protocols).toEqual([
+      'orden.token.token-1',
+      'orden.device.device-0001',
+      'orden.closes',
+      'orden.app.under test',
+    ])
     expect(JSON.parse(String(socket.said[0]))).toMatchObject({
       t: 'hello',
       device: 'device-0001',

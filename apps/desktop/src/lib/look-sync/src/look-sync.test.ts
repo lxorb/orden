@@ -17,7 +17,7 @@ const server = {
 }
 vi.stubGlobal('localStorage', memoryStorage(kept))
 vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-  const who = (init.headers as Record<string, string> | undefined)?.authorization?.replace('Bearer ', '') ?? ''
+  const who = new Headers(init.headers).get('authorization')?.replace('Bearer ', '') ?? ''
   if (url.endsWith('/v1/me')) return new Response('{"error":"sign in first"}', { status: 401 })
   if (!url.endsWith('/v1/settings')) throw new TypeError('offline')
   server.asked++

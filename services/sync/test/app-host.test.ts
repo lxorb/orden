@@ -59,6 +59,18 @@ describe('the app under its own name', () => {
       expect(me.headers.get('access-control-allow-origin'), host).toBe('https://app.orden.so')
     }
   })
+  test.each(['https://app.orden.so', 'tauri://localhost', 'http://tauri.localhost'])(
+    'lets the app at %s say its version and its device',
+    async (origin) => {
+      served()
+      for (const path of ['/v1/me', '/v2/pad']) {
+        const { headers } = await call(env, path, { host: SITE, method: 'OPTIONS', headers: { origin } })
+        expect(headers.get('access-control-allow-origin')).toBe(origin)
+        const allowed = headers.get('access-control-allow-headers')?.split(',')
+        expect(allowed).toEqual(expect.arrayContaining(['x-orden-app', 'x-orden-device', 'x-orden-device-id']))
+      }
+    },
+  )
 })
 describe('orden.so, the site', () => {
   test('sends every page of the app on to app.orden.so, keeping its path and query', async () => {

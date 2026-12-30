@@ -135,7 +135,7 @@ describe('the account across windows', () => {
     vi.stubGlobal('window', shared)
     vi.stubGlobal('navigator', { locks })
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
-      const token = (init.headers as Record<string, string> | undefined)?.authorization
+      const token = new Headers(init.headers).get('authorization')
       return url.endsWith('/v1/me') && token === 'Bearer from-elsewhere'
         ? Promise.resolve(new Response(JSON.stringify({ user })))
         : Promise.reject(new Error('offline'))
@@ -382,7 +382,7 @@ describe('settings owed when the account signs out', () => {
     offline = false
     vi.stubGlobal('localStorage', memoryStorage(kept))
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
-      const who = (init.headers as Record<string, string> | undefined)?.authorization?.replace('Bearer ', '') ?? ''
+      const who = new Headers(init.headers).get('authorization')?.replace('Bearer ', '') ?? ''
       const settings = accounts[who]
       if (offline || !url.endsWith('/v1/settings') || !settings) return Promise.reject(new Error('offline'))
       if (init.method === 'PATCH' && typeof init.body === 'string') Object.assign(settings, JSON.parse(init.body))

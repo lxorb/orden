@@ -10,14 +10,14 @@ import {
   type Was,
 } from '@orden/contracts'
 import type { Args, Gives, Invoke } from '../../crate/src/api'
-import { BASE, literal, PICTURE_HOST, pictureBytes } from './images'
+import { literal, PICTURE_HOST, pictureBytes } from './images'
 import { fileThere } from './root-there'
 import { internal, isNative, joinPath } from './tauri'
 import { invoke, invokeArriving } from './writes'
 import { shownName } from '@orden/markdown/note-name'
 import { folderOf, nameOf } from './space-paths'
 import { Unanswered } from './locks'
-import { waited } from './timing'
+import { BASE, waited } from './timing'
 import { turnsAt, windows } from './windows'
 
 const ADDRESS = new RegExp(

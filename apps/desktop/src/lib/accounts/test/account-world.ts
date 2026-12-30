@@ -228,7 +228,7 @@ export class Device {
   }
   private async fetched(url: string, init: RequestInit): Promise<Response> {
     const { pathname } = new URL(url)
-    const header = (init.headers as Record<string, string> | undefined)?.authorization ?? ''
+    const header = new Headers(init.headers).get('authorization') ?? ''
     const body = typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
     if (this.gone()) return LOST
     await this.pause(400)

@@ -35,7 +35,7 @@ describe('the socket to an online session', () => {
     const heard: Heard[] = []
     const { socket } = await opened((one) => heard.push(one))
     expect(socket.url).toBe('wss://orden.test/v2/online/t1/socket')
-    expect(socket.protocols).toEqual(['orden.token.tok', 'orden.device.dev1', 'orden.closes'])
+    expect(socket.protocols).toEqual(['orden.token.tok', 'orden.device.dev1', 'orden.closes', 'orden.app.under test'])
     expect(socket.sent).toEqual([hello()])
     expect(heard).toEqual([{ t: 'open' }])
   })

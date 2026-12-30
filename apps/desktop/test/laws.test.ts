@@ -25,6 +25,28 @@ const ONLY_IN: Law[] = [
     ],
   },
   {
+    law: 'a socket is dialled by Line, which says the version of the app to the account',
+    pattern: /\bWebSocket\(/,
+    only: ['lib/platform/src/line.ts'],
+  },
+  {
+    law: 'a request goes through fetchInTime, which says the version of the app to the account; these ask others',
+    pattern: /(?<![\w.])fetch\((?!\)|\w+\??: |\.\.\.)/,
+    only: [
+      'lib/ai-providers/src/fetching.ts',
+      'lib/chats-client/src/view/Voice.svelte',
+      'lib/demo/src/run.ts',
+      'lib/glyphs/src/ink.ts',
+      'lib/platform/src/hand-out.ts',
+      'lib/platform/src/images.ts',
+      'lib/platform/src/timing.ts',
+      'lib/theme-looks/src/gallery/store.svelte.ts',
+      'lib/ui-controls/src/Licences.svelte',
+      'lib/ui-kit/src/reloading.svelte.ts',
+      'pass-link.ts',
+    ],
+  },
+  {
     law: 'a store hears another window write its key through heardElsewhere',
     pattern: /addEventListener\(\s*'storage'/,
     only: ['lib/platform/src/stored.ts'],
