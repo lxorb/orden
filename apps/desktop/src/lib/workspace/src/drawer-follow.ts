@@ -48,10 +48,10 @@ export function followDrawers(host: HTMLElement): () => void {
     takes(_event, touch) {
       if (!isFinger(pointer) || isStylus(touch) || fullscreen.hides) return null
       const { clientX: x, clientY: y } = touch
-      const atEdge = both.some((one) => one.there && fromEdge(x, one.sign) <= edge)
       const going = closing(x)
-      if (!going && keepsSwipe(document.elementFromPoint(x, y), host, atEdge)) return null
       const out = rightDrawer.panel ? rightDrawer : drawer.panel ? drawer : going
+      const atEdge = !out && both.some((one) => one.there && fromEdge(x, one.sign) <= edge)
+      if (!going && keepsSwipe(document.elementFromPoint(x, y), host, atEdge)) return null
       const reached = (one: Drawer) => opensDrawer(fromEdge(x, one.sign), edge, viewport.device === 'phone')
       const could = out ? [out] : both.filter((one) => one.there && reached(one))
       if (!could.length) return null
