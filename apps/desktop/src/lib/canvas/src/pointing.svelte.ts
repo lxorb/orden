@@ -25,6 +25,7 @@ import {
 } from '../../plane/src/api'
 import { menu, spendClick, withoutPalms } from '../../ui-kit/src/api'
 import { run } from './actions'
+import { followPressed, pressesLink } from './card-links'
 import { hand, kindOf } from './hand.svelte'
 import { pens } from './pens.svelte'
 import { RightPan } from './right-pan'
@@ -54,7 +55,7 @@ export interface Surface {
   hit: (point: Point, coarse: boolean, over: EventTarget | null) => Hit
   sketch: () => Sketch
   aim: () => Point | null
-  apply: (effect: Asked, event?: PointerEvent) => void
+  apply: (effect: Asked, pressed: PointerEvent | null) => void
   menu: (point: Point, buttons: number) => void
   drop: () => void
 }
@@ -65,6 +66,7 @@ export class Pointing {
   readonly #right = new RightPan()
   #glass: { left: number; top: number } | null = null
   #floating = 0
+  #pressed: PointerEvent | null = null
   #rubs: Rubbing
   #rubbed = $state(0)
   readonly index = new BoxIndex(strokeBox)
@@ -159,7 +161,7 @@ export class Pointing {
     const { x, y } = screenPoint(this.on.store.camera, width, height, point)
     return { x: left + x, y: top + y }
   }
-  send(input: Input, event?: PointerEvent): boolean {
+  send(input: Input): boolean {
     const on = this.on
     const { store } = on
     const [sketch, aim] = [on.sketch(), on.aim()]
@@ -180,12 +182,12 @@ export class Pointing {
     this.machine = next.machine
     if (input.kind === 'up') this.idleTaps = next.effects.every((one) => IDLE.has(one.do)) ? this.idleTaps + 1 : 0
     for (const effect of next.effects) {
-      this.#apply(effect.do === 'pull' && aim ? { ...effect, to: aim } : effect, sketch, event)
+      this.#apply(effect.do === 'pull' && aim ? { ...effect, to: aim } : effect, sketch)
     }
     if (this.machine.caught && !store.picked.length) this.machine = { ...this.machine, caught: false }
     return this.gesture !== null || next.effects.some((one) => one.do !== 'leave')
   }
-  #apply(effect: Effect, sketch: Sketch, event?: PointerEvent) {
+  #apply(effect: Effect, sketch: Sketch) {
     const { store, apply, menu: show } = this.on
     switch (effect.do) {
       case 'pick':
@@ -228,17 +230,19 @@ export class Pointing {
         spendClick({ pointerType: 'touch' })
         show(effect.at, 0)
         break
+      case 'follow':
+        if (this.#pressed && !followPressed(this.#pressed)) apply(effect, this.#pressed)
+        break
       case 'connect':
       case 'reconnect':
       case 'pull':
       case 'place':
       case 'zoom':
       case 'turn':
-      case 'follow':
       case 'page':
       case 'choose':
       case 'chosen':
-        apply(effect, event)
+        apply(effect, this.#pressed)
     }
   }
   gone(hand = false) {
@@ -289,10 +293,13 @@ export class Pointing {
     const answered = this.send({
       ...{ kind: 'down', id, pointer: kind, at, screen: this.screenAt(event), time, asks, button: event.button },
       ...{ shift: event.shiftKey, adds: event.ctrlKey || event.metaKey, alt: event.altKey, stills },
+      link: pressesLink(event),
       ...{ sample: this.#sample(event, time), hit: this.on.hit(at, kind === 'touch', event.target) },
     })
-    if (this.machine.press?.id === id) this.#capture(id)
-    else if (!this.machine.press) this.#contacts.went(id)
+    if (this.machine.press?.id === id) {
+      this.#pressed = event
+      this.#capture(id)
+    } else if (!this.machine.press) this.#contacts.went(id)
     return answered
   }
   #repairPen(event: PointerEvent, at: Point) {
@@ -349,7 +356,7 @@ export class Pointing {
     this.#contacts.went(id)
     const hit = this.on.hit(at, pointerType === 'touch', null)
     const lift = event.type === 'pointerup' ? at : null
-    this.send({ kind: 'up', id, at, screen: this.screenAt(event), hit, lift }, event)
+    this.send({ kind: 'up', id, at, screen: this.screenAt(event), hit, lift })
     this.on.store.motion.release(event)
     if (pointerType === 'touch') this.gone()
     else if (pointerType === 'pen') this.#floats()

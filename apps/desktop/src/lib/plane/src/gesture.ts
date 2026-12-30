@@ -47,6 +47,7 @@ interface Down {
   adds: boolean
   alt: boolean
   stills: boolean
+  link: boolean
   asks: PenAsk | null
   sample: InkPoint
   hit: Hit
@@ -85,7 +86,7 @@ export type Asked =
   | { do: 'place'; tool: PutTool; at: Point }
   | { do: 'zoom'; at: Point; by: number }
   | { do: 'turn'; at: Point; by: number }
-  | { do: 'follow'; at: Point }
+  | { do: 'follow' }
   | { do: 'page' }
   | { do: 'choose'; at: Point; from?: 'caret' | 'word' }
   | { do: 'chosen'; at: Point | null }
@@ -315,7 +316,7 @@ function onPenned(machine: Machine, input: Penned, context: Context): Step {
   const redrawn = input.asks !== null && gesture?.kind === 'draw'
   if ((!redrawn && gesture && begun(gesture)) || !(input.asks || INK.has(context.tool))) return stay(now)
   const pen = { pointer: 'pen', screen, button: 0 } as const
-  const bare = { shift: false, adds: false, alt: false, stills: false }
+  const bare = { shift: false, adds: false, alt: false, stills: false, link: false }
   return landing(now, { ...input, ...pen, ...bare, kind: 'down' }, context)
 }
 function onDown(machine: Machine, input: Down, context: Context): Step {
@@ -349,6 +350,7 @@ function landing(before: Machine, input: Down, context: Context): Step {
 }
 function pressed(held: Pressed, input: Down, context: Context): Step {
   const { pointer: kind, at, asks, hit } = input
+  if (input.link) return go(held, panOver(input))
   if (hit.page?.on === 'words' && !asks && kind !== 'touch') {
     if (kind === 'mouse') return end(held)
     return go(held, { kind: 'choose' }, { do: 'choose', at, from: 'caret' })
@@ -377,10 +379,10 @@ function inkHeld(held: Pressed, { hit, at }: Down, context: Context): Step {
   const box = context.inkBox ?? { x: 0, y: 0, width: 0, height: 0 }
   return go(held, { kind: 'ink', how, box, from: at, to: at })
 }
-function tapOf({ hit, at, stills }: Down): Effect {
-  if (stills || !hit.page) return { do: 'clear' }
-  if (hit.page.on === 'link') return { do: 'follow', at }
-  return { do: hit.page.on === 'slot' ? 'page' : 'clear' }
+function tapOf({ hit, link, stills }: Down): Effect {
+  if (stills) return { do: 'clear' }
+  if (link || hit.page?.on === 'link') return { do: 'follow' }
+  return { do: hit.page?.on === 'slot' ? 'page' : 'clear' }
 }
 const panOver = (input: Down): Of<'pan'> => ({
   ...{ kind: 'pan', pressed: input.screen, words: input.hit.page?.on === 'words', tap: tapOf(input) },

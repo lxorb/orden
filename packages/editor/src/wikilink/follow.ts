@@ -1,9 +1,9 @@
 import type { EditorState } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
 import { isTabFile, linkTarget, personOf, type Wikilink } from '@orden/markdown/links'
-import { linkOpener, MAC, modifier } from '../links'
+import { type LinkPress, linkOpener, MAC, modifier } from '../links'
 import { linkAt } from './at'
-import { jumpFor, jumpForHref, noteIndex, type NoteJump, noteOpener } from './notes'
+import { jumpFor, jumpForHref, type NoteIndex, noteIndex, type NoteJump, type NoteOpener, noteOpener } from './notes'
 
 const HOW = {
   open: { mac: '⌘-click to open the note', other: 'Ctrl+Click to open the note' },
@@ -26,24 +26,38 @@ export const followNoteAtCaret: Command = ({ state }) => {
 const MAIN = 0
 const MIDDLE = 1
 const WEB_ADDRESS = /^[a-z][a-z\d+.-]*:|^\/\//i
-export function followLink(
-  { state }: EditorView,
-  link: Element,
-  event: MouseEvent,
-  noteOf: (href: string) => NoteJump | null,
-): boolean {
-  const main = event.button === MAIN
-  const plain = link.matches('.is-link') || !link.closest('.cm-content')
-  if (event.button !== MIDDLE && !(main && (plain || modifier(event) || state.readOnly))) return false
+type JumpOf = (href: string) => NoteJump | null
+export interface Openers {
+  index: NoteIndex
+  openLink: (href: string, press: LinkPress) => void
+  openNote: NoteOpener
+}
+export const asksToFollow = (press: LinkPress): boolean =>
+  press.button === MIDDLE || (press.button === MAIN && modifier(press))
+function opened({ index, openLink, openNote }: Openers, link: Element, press: LinkPress, noteOf: JumpOf): boolean {
   const href = ['data-href', 'data-refused', 'href'].map((one) => link.getAttribute(one)).find(Boolean) ?? ''
   const person = personOf(href)
   const web = !link.matches('.wikilink') && WEB_ADDRESS.test(href)
   const jump = web ? null : noteOf(href)
   if (person) {
-    if (main) state.facet(noteIndex).people?.show(person, link)
-  } else if (web) state.facet(linkOpener)(href, event)
-  else if (jump) state.facet(noteOpener)(jump, event)
+    if (press.button === MAIN) index.people?.show(person, link)
+  } else if (web) openLink(href, press)
+  else if (jump) openNote(jump, press)
   else return false
+  return true
+}
+const anchored =
+  (index: NoteIndex, link: Element, makes = false): JumpOf =>
+  (href) =>
+    jumpForHref(index, href, link.matches('.wikilink'), makes)
+export const followAnchor = (openers: Openers, link: Element, press: LinkPress): boolean =>
+  opened(openers, link, press, anchored(openers.index, link, true))
+export function followLink({ state }: EditorView, link: Element, event: MouseEvent, noteOf?: JumpOf): boolean {
+  const plain = link.matches('.is-link') || !link.closest('.cm-content') || state.readOnly
+  if (!asksToFollow(event) && !(plain && event.button === MAIN)) return false
+  const index = state.facet(noteIndex)
+  const openers = { index, openLink: state.facet(linkOpener), openNote: state.facet(noteOpener) }
+  if (!opened(openers, link, event, noteOf ?? anchored(index, link))) return false
   event.preventDefault()
   return true
 }
@@ -62,15 +76,14 @@ export const linkClicks = EditorView.domEventHandlers({
 export function followAnchors(element: HTMLElement, editor: () => EditorView) {
   element.addEventListener('mousedown', (event) => {
     const link = event.defaultPrevented ? null : linkIn(event, 'a[href]')
-    if (!link) return
-    const view = editor()
-    const wiki = link.matches('.wikilink')
-    const index = view.state.facet(noteIndex)
-    if (followLink(view, link, event, (href) => jumpForHref(index, href, wiki))) event.stopPropagation()
+    if (link && followLink(editor(), link, event)) event.stopPropagation()
   })
+  keepAnchors(element)
+}
+export function keepAnchors(element: HTMLElement, which = 'a[href]') {
   for (const type of ['click', 'auxclick']) {
     element.addEventListener(type, (event) => {
-      if (linkIn(event, 'a[href]')) event.preventDefault()
+      if (linkIn(event, which)) event.preventDefault()
     })
   }
 }

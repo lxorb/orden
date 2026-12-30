@@ -86,6 +86,7 @@
   import { matches } from './find'
   import { hand } from './hand.svelte'
   import { aimed, fading, latticeLayers, latticeLevel, settled, stepped } from './lattice'
+  import { modifierMark } from './card-links'
   import { middleDrag } from './middle-drag'
   import { drawnWidth, pens } from './pens.svelte'
   import { boxStyle } from './placed'
@@ -94,7 +95,7 @@
   import { CanvasStore } from './store.svelte'
   import { barOver, Stage, undoKeys } from './stage.svelte'
   import { tools } from './tools.svelte'
-  import { followNote, workspace } from '../../workspace/src/api'
+  import { workspace } from '../../workspace/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
@@ -697,6 +698,7 @@
   class:narrowed
   style:cursor
   data-gesture={gesture?.kind}
+  data-links={tools.follows ? 'asked' : 'off'}
   bind:this={host}
   role="application"
   aria-roledescription="Canvas"
@@ -716,6 +718,7 @@
   onpaste={onPaste}
   oncontextmenu={onContextMenu}
   use:middleDrag
+  use:modifierMark
   use:dropOver={(event) => {
     if (isTreeDrag(event.dataTransfer) || carriesFiles(event.dataTransfer)) {
       event.preventDefault()
@@ -786,7 +789,6 @@
           ontext={(text: string) => store.write(node.id, text)}
           onsight={stage.show}
           onleave={() => (store.editing = null)}
-          onfollow={followNote}
           onplaying={(on: boolean) => heard(node.id, on)}
         >
           {#if lone?.id === node.id && !gesture}<TextGrips {store} node={lone} {unit} {turn} />{/if}

@@ -9,8 +9,7 @@
     createEditor,
     type EditorView,
     embedClicks,
-    type LinkPress,
-    type NoteJump,
+    keepAnchors,
     remeasure,
     setReadOnlyMode,
     SharedDoc,
@@ -41,7 +40,8 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { hear, overlays, together } from '../../ui-kit/src/api'
   import { loadedFor } from '../../platform/src/api'
-  import { followHref } from '../../workspace/src/api'
+  import { followHref, followNoteFrom } from '../../workspace/src/api'
+  import { linksFrom } from './card-links'
   import { views } from '../../panes/src/api'
 
   const {
@@ -61,7 +61,6 @@
     ontext,
     onsight,
     onleave,
-    onfollow,
     onplaying,
     children,
   }: {
@@ -81,7 +80,6 @@
     ontext?: (text: string) => void
     onsight?: OnSight
     onleave?: () => void
-    onfollow?: (jump: NoteJump, press: LinkPress | undefined, from: Into) => void
     onplaying?: (on: boolean) => void
     children?: Snippet
   } = $props()
@@ -159,7 +157,7 @@
       writeLink: pickedLink,
       trustedMarkup: trusted,
       ...(typeof canvasPath === 'string' ? { place: canvasPath } : {}),
-      ...(onfollow ? { openNote: (jump: NoteJump, press?: LinkPress) => onfollow(jump, press, canvasPath) } : {}),
+      openNote: followNoteFrom(canvasPath),
       openLink: followHref,
       shortcuts: shortcuts.forEditor,
       selection: 'end',
@@ -210,7 +208,7 @@
     editor = undefined
     if (sounds.length) onplaying?.(false)
   })
-  function embeds(host: HTMLElement) {
+  function pressable(host: HTMLElement, from: Into) {
     const held = (event: PointerEvent) => {
       const target = event.target
       if (!(target instanceof Element)) return
@@ -219,7 +217,13 @@
         event.stopPropagation()
       }
     }
-    return { destroy: together(hear(host, { pointerdown: held }), embedClicks(host)) }
+    const stays = (event: DragEvent) => event.preventDefault()
+    linksFrom(host, from)
+    keepAnchors(host, 'a[href]:not(.embed-play)')
+    return {
+      update: (now: Into) => linksFrom(host, now),
+      destroy: together(hear(host, { pointerdown: held, dragstart: stays }), embedClicks(host)),
+    }
   }
   function sounding(event: Event) {
     const one = event.target
@@ -288,7 +292,7 @@
 {/snippet}
 
 <div
-  class="node orden-unfollowed"
+  class="node"
   class:picked
   class:dimmed
   class:group={node.type === 'group'}
@@ -320,7 +324,11 @@
     {#if editing}
       <div class="editor" use:edit={words} onkeydowncapture={onKey}></div>
     {:else}
-      <div class={['card orden-rendered', bare ? 'orden-on-card' : 'page']} use:embeds use:fitted={fitting}>
+      <div
+        class={['card orden-rendered', bare ? 'orden-on-card' : 'page']}
+        use:pressable={drawnFrom}
+        use:fitted={fitting}
+      >
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- the reader's own note, through the same renderer the reading view uses -->
         {@html html}
       </div>
@@ -355,7 +363,7 @@
       </div>
     {:else if html}
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- the note this card names, through the same renderer the reading view uses -->
-      <div class="card page embed orden-rendered" use:embeds>{@html html}</div>
+      <div class="card page embed orden-rendered" use:pressable={drawnFrom}>{@html html}</div>
     {:else}
       {@render missing()}
     {/if}
@@ -398,7 +406,7 @@
       <div class="editor inside" use:edit={words} onkeydowncapture={onKey}></div>
     {:else if html}
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- the reader's own words, through the same renderer the reading view uses -->
-      <div class="card page inside orden-rendered">{@html html}</div>
+      <div class="card page inside orden-rendered" use:pressable={drawnFrom}>{@html html}</div>
     {/if}
   {:else if node.type === 'group' && node.label}
     <span class="label">{node.label}</span>
@@ -558,6 +566,9 @@
     justify-content: center;
     text-align: center;
     pointer-events: none;
+  }
+  .inside :global(a[href]) {
+    pointer-events: auto;
   }
   .editor.inside {
     pointer-events: auto;

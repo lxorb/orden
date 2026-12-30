@@ -1,17 +1,18 @@
 import { SLOP } from '../../plane/src/api'
+import { pressesLink } from './card-links'
 
 export function middleDrag(node: HTMLElement) {
   let from: { x: number; y: number } | null = null
-  let dragged = false
+  let taken = false
   const down = (event: PointerEvent) => {
     from = event.button === 1 ? { x: event.clientX, y: event.clientY } : null
-    dragged = false
+    taken = pressesLink(event)
   }
   const move = (event: PointerEvent) => {
-    if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > SLOP) dragged = true
+    if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > SLOP) taken = true
   }
   const up = (event: MouseEvent) => {
-    if (event.button === 1 && dragged) event.preventDefault()
+    if (event.button === 1 && taken) event.preventDefault()
     from = null
   }
   node.addEventListener('pointerdown', down, true)
