@@ -204,14 +204,3 @@ jobs:
         with:
           name: notes-phone-back
           path: apps/desktop/test/e2e/shots/notes-phone/
-
-  report:
-    needs: [apps, android]
-    if: ${{ failure() && github.event_name == 'push' }}
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/nightly-report.yml
-    with:
-      issue: 1528
-    secrets: inherit

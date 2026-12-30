@@ -563,14 +563,3 @@ jobs:
     with:
       flake: github:${{ github.repository }}/${{ needs.nix-edge.outputs.sha }}?dir=packaging/nix
       package: orden-unstable
-
-  failed:
-    needs: [version, draft, build, hover, mac, mac-intel, caches, sign, publish, apt, rpm, snap, linux, nix-edge, nix]
-    if: ${{ failure() }}
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/nightly-report.yml
-    with:
-      issue: 1451
-    secrets: inherit

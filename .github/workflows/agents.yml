@@ -90,14 +90,3 @@ jobs:
             mcp.json
             sidebar.json
           if-no-files-found: ignore
-
-  report:
-    needs: [watch, scenarios]
-    if: ${{ failure() }}
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/nightly-report.yml
-    with:
-      issue: 1528
-    secrets: inherit

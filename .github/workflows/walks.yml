@@ -44,14 +44,3 @@ jobs:
         env:
           SIM_MIX: ${{ matrix.mix }}
         run: SIM_FROM=$(( $(date +%s) / 86400 * 10000 )) pnpm --filter @orden/desktop sim:long src/lib/sync-client
-
-  report:
-    needs: [walks, crowds]
-    if: ${{ failure() }}
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/nightly-report.yml
-    with:
-      issue: 1528
-    secrets: inherit
