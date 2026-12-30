@@ -57,6 +57,7 @@ export interface InternalWorld {
   windows?: Pick<Windows, 'ring' | 'reads'>
   formerGoes(): Promise<boolean>
 }
+export const foldedAs = (path: string, foldsCase: boolean) => (foldsCase ? nameKey(path) : path.normalize('NFC'))
 const endingOf = (path: string) => /[^/](\.[a-z0-9]{1,8})$/i.exec(path)?.[1]?.toLowerCase() ?? ''
 const rekeyed = (key: string, mark: string, path: string) => `${idOf(key) ?? key}~${mark}${endingOf(path)}`
 export const movedChange = (one: SpaceChange, at: (path: string) => string): SpaceChange =>
@@ -109,7 +110,7 @@ export class InternalFolder {
     return folder
   }
   keyOf(path: string): string {
-    return this.world.foldsCase ? nameKey(path) : path.normalize('NFC')
+    return foldedAs(path, this.world.foldsCase)
   }
   get now(): Reading {
     return this.reading

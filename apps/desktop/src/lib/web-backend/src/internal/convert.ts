@@ -8,7 +8,6 @@ import {
   log,
   joinPath,
   keepOwn,
-  KEPT_HOME,
   keptShaped,
   lookThrough,
   missedBy,
@@ -32,7 +31,8 @@ import {
 } from './bytes'
 import { parentsOf } from './difference'
 import { InternalFolder } from './folder'
-import { CONVERTING, foldsCase, freeName, keptFolders, keptFrom, mountKept, namesTaken } from './spaces'
+import { aloneWorld } from './mount'
+import { CONVERTING, freeName, home, keptFolders, keptFrom, mountKept, namesTaken } from './spaces'
 
 interface Space {
   id: string
@@ -114,7 +114,7 @@ async function begun(space: Space, ws: HoldsSpaces): Promise<Half | null> {
     log('warn', `${space.name} stays a folder: ${why}`)
     return null
   }
-  const home = joinPath(await crate('spaces_root'), KEPT_HOME)
+  const own = await home()
   const unread: string[] = []
   for (const { name, path, children } of await keptFolders()) {
     const marker = joinPath(path, CONVERTING)
@@ -128,12 +128,12 @@ async function begun(space: Space, ws: HoldsSpaces): Promise<Half | null> {
   }
   if (unread.length) throw notRead(unread)
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', ' ')
-  const backup = await freeIn(joinPath(home, '.backups'), `${space.name} ${stamp}`)
+  const backup = await freeIn(joinPath(own, '.backups'), `${space.name} ${stamp}`)
   const taken = await namesTaken(space.root)
   for (;;) {
     const free = freeName(space.name, taken)
     taken.push(free)
-    const half = { folder: joinPath(home, free), backup, why: '' }
+    const half = { folder: joinPath(own, free), backup, why: '' }
     if (await crate('path_taken', { path: half.folder })) continue
     await noted(space.root, half)
     return half
@@ -161,12 +161,11 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
     const { folder } = half
     const name = nameOf(folder)
     const bytes = folderBytes(folder)
-    const world = { now: () => Date.now(), key: () => crypto.randomUUID(), foldsCase: foldsCase(), formerGoes }
-    into = await InternalFolder.open(folder, bytes, world)
+    into = await InternalFolder.open(folder, bytes, aloneWorld())
     if (into.now.kind === 'unreadable') {
       into.close()
       for (const path of indexIn(folder)) await crate('delete_own', { path })
-      into = await InternalFolder.open(folder, bytes, world)
+      into = await InternalFolder.open(folder, bytes, aloneWorld())
     }
     const named = new Set((await into.list()).map((one) => one.entry.key))
     const landed = await below(joinPath(folder, '.entries'), true).catch(() => ({ all: [] }))
