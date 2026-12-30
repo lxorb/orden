@@ -216,8 +216,12 @@ export class CanvasStore {
     const across = box.width * cos + box.height * sin
     const down = box.width * sin + box.height * cos
     const [x, y] = [box.x + (box.width - across) / 2, box.y + (box.height - down) / 2]
-    const framed = framingBox({ x, y, width: across, height: down }, width, height, PADDING)
-    return turn ? { ...framed, turn } : framed
+    const framed = framingBox({ x, y, width: across, height: down }, width, height - this.finder, PADDING)
+    return panned(turn ? { ...framed, turn } : framed, 0, this.finder / 2)
+  }
+  finder = $state(0)
+  underFind(room: number) {
+    this.finder = room
   }
   frame(width: number, height: number) {
     this.frameOver(this.picked, width, height)

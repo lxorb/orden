@@ -1,6 +1,6 @@
 import { added, columnHeight, GUTTER, grown, lowestOf, pagesOf, pageShowing, settled } from '@orden/markdown/pages'
 import { untrack } from 'svelte'
-import { type Camera, clampScale, PAPER_CLOSEST } from '../../camera/src/api'
+import { type Camera, clampScale, PAPER_CLOSEST, screenPoint } from '../../camera/src/api'
 import { isPage, type PageNode } from '@orden/markdown/canvas'
 import { type Box, steady, strokeBox } from '../../plane/src/api'
 import { type BarRoom, CANVAS, type KeptView, CanvasStore, type PlaneKind, UNDER_WORDS } from '../../canvas/src/api'
@@ -65,7 +65,9 @@ export class PagesStore extends CanvasStore {
   }
   private stood = { width: 0, height: 0 }
   measured(width: number, height: number) {
-    if (!width || !height) return
+    if (width && height) this.keepingFound(() => this.sized(width, height))
+  }
+  private sized(width: number, height: number) {
     const pane = untrack(() => this.pane)
     if (pane.width !== width || pane.height !== height) this.pane = { width, height }
     if (this.near) return
@@ -84,10 +86,41 @@ export class PagesStore extends CanvasStore {
   }
   private bar = $state.raw<BarRoom | null>(null)
   besideBar(room: BarRoom) {
-    this.bar = room
-    untrack(() => {
-      if (this.framed && this.pane.height) this.camera = this.held(this.camera)
+    this.coveredBy(() => (this.bar = room))
+  }
+  override underFind(room: number) {
+    this.coveredBy(() => super.underFind(room))
+  }
+  private coveredBy(change: () => void) {
+    this.keepingFound(() => {
+      change()
+      untrack(() => {
+        if (this.framed && this.pane.height) this.camera = this.held(this.camera)
+      })
     })
+  }
+  found: Box | null = null
+  get seesFound(): boolean {
+    if (!this.found) return false
+    const { camera, pane } = this
+    const { x, y } = screenPoint(camera, pane.width, pane.height, this.found)
+    const [right, bottom] = [x + this.found.width * camera.scale, y + this.found.height * camera.scale]
+    const across = x >= this.clear('left') && right <= pane.width - this.clear('right')
+    return across && y >= this.clear('top') && bottom <= pane.height - this.clear('bottom')
+  }
+  show(box: Box) {
+    this.found = box
+    if (this.seesFound) return
+    this.onPaper()
+    const { scale } = this.camera
+    const x = box.x + box.width / 2 + (this.clear('right') - this.clear('left')) / 2 / scale
+    const y = box.y + box.height / 2 + (this.clear('bottom') - this.clear('top')) / 2 / scale
+    this.look({ x, y, scale })
+  }
+  private keepingFound(change: () => void) {
+    const kept = untrack(() => (this.seesFound ? this.found : null))
+    change()
+    if (kept) untrack(() => this.show(kept))
   }
   private chose() {
     if (!this.near) this.tab.zoomChosen = true
@@ -152,7 +185,7 @@ export class PagesStore extends CanvasStore {
       this.camera = { x: x + (left - at.left) / scale, y: y + (top - at.top) / scale, scale }
   }
   private clear(dock: BarRoom['dock']): number {
-    return MARGIN + (this.bar?.dock === dock ? this.bar.thick : 0)
+    return MARGIN + (this.bar?.dock === dock ? this.bar.thick : 0) + (dock === 'top' ? this.finder : 0)
   }
   private limits(scale: number) {
     const beyond = (this.widest - this.pane.width / scale) / 2

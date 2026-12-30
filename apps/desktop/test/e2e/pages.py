@@ -6,10 +6,6 @@ from harness import Drive
 DRIVE = Drive(__file__)
 OUTLINE = "() => window.ordenApp.workspace.showPanel('outline')"
 THUMB = ".navigator .page"
-KEYBOARD = """(height) => {
-  Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - height })
-  visualViewport.dispatchEvent(new Event('resize'))
-}"""
 def counter(page, says: str) -> None:
     DRIVE.waited(page, f"document.querySelector('footer .page')?.textContent.trim() === '{says}'", f"the counter to say {says}")
 def pages_on(page, count: int) -> None:
@@ -193,7 +189,7 @@ def phone(page) -> None:
     page.touchscreen.tap(*ck.middle(page, -60, 200))
     page.locator(".pages:visible .node .cm-content").wait_for()
     page.keyboard.type("Low words")
-    page.evaluate(KEYBOARD, 330)
+    page.evaluate(kit.KEYBOARD, 330)
     DRIVE.waited(
         page,
         "document.querySelector('.pages .node .cm-content').getBoundingClientRect().bottom < innerHeight - 330",

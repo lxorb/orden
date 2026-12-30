@@ -5,6 +5,10 @@ from harness import Drive
 DRIVE = Drive(__file__)
 check = DRIVE.check
 WIND = "the wind came, and the Wind\ndropped again. a windmill\nturned once. wind, Wind, windward."
+SEEN = """(() => {
+  const hit = document.querySelector('.cm-searchMatch-selected')?.getBoundingClientRect()
+  return !!hit && hit.bottom <= visualViewport.height && hit.top >= document.querySelector('.findbar').getBoundingClientRect().bottom
+})()"""
 MARKS = "document.querySelectorAll('.cm-searchMatch').length"
 def tally(page, wanted: str, what: str) -> None:
     said = "document.querySelector('.findbar .tally')?.textContent.trim()"
@@ -85,4 +89,9 @@ def finger(page) -> None:
     for one in page.locator(".findbar .act:visible, .findbar .flag:visible").all():
         box = one.bounding_box()
         check(box["height"] >= 40, f"{one.get_attribute('aria-label')} is {box['height']}px high, too small for a finger")
+    note.write("§" + WIND + "\n\nstill" * 40 + "\n\nthe last wind")
+    page.locator(".findbar input").first.press("Shift+Enter")
+    tally(page, "7 of 7", "a step back from the start")
+    page.evaluate(kit.KEYBOARD, 320)
+    DRIVE.waited(page, SEEN, "the found word to stay above the keyboard")
 raise SystemExit(DRIVE.play("the find bar finds, counts, steps, replaces and goes"))

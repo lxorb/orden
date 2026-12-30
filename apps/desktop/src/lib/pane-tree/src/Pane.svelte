@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import {
+    caretInSight,
     type EditorView,
     type FindAsk,
     type FindSpec,
@@ -288,6 +289,9 @@
           onreplaceall={canReplace ? () => void amongMatches(replaceEverywhere) : undefined}
           onstep={(by: number) => void amongMatches(by < 0 ? findPreviousMatch : findNextMatch)}
           onselectall={() => void amongMatches((on) => selectEveryMatch(on) && shutFinding())}
+          onkeyboard={() => {
+            if (view && tally.current >= 0) caretInSight(view)
+          }}
           onclose={shutFinding}
           onquery={(typed: string) => void look({ ...spec, query: typed })}
         />

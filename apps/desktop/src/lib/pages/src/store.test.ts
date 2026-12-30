@@ -276,6 +276,29 @@ describe('a pane that changes', () => {
       expect(gaps[dock](), dock).toBeGreaterThanOrEqual(thick)
     }
   })
+  test('a found word stands clear of the find panel and the pen bar, also once the keyboard comes', () => {
+    const { store } = ofPages(2)
+    store.measured(390, 700)
+    store.besideBar({ dock: 'bottom', thick: 60 })
+    store.underFind(130)
+    const place = (y: number) => (y - store.top) * store.camera.scale
+    for (const y of [0, 500, store.tall - 12]) {
+      const box = { x: 0, y, width: 60, height: 12 }
+      store.show(box)
+      expect(place(y)).toBeGreaterThanOrEqual(130)
+      expect(place(y + 12)).toBeLessThanOrEqual(640)
+      const { camera } = store
+      store.show(box)
+      expect(store.camera).toEqual(camera)
+    }
+    viewport.typing = true
+    try {
+      store.measured(390, 380)
+    } finally {
+      viewport.typing = false
+    }
+    expect(store.seesFound).toBe(true)
+  })
   test('leaves the zoom alone while the keyboard is up, and fits again once it is down', () => {
     const { store } = ofPages(2)
     const was = store.camera.scale

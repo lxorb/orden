@@ -15,6 +15,10 @@ SPAN = """(words) => {
   const box = line.getBoundingClientRect()
   return { x: box.x, y: box.y, width: box.width, height: box.height }
 }"""
+CLEAR = """(() => {
+  const [hit, panel] = ['.pages .sheet .hit.current', '.pages .find'].map((one) => document.querySelector(one)?.getBoundingClientRect())
+  return !!hit && hit.top >= panel.bottom && hit.bottom <= innerHeight
+})()"""
 CHOSEN = "() => String(getSelection())"
 LISTED = "() => window.ordenApp.workspace.files.map((one) => one.name)"
 COPY = "[role=menu] [role=menuitem]"
@@ -169,6 +173,16 @@ def found(page) -> None:
     DRIVE.waited(page, "document.querySelectorAll('.pages .sheet .hit:not(.current)').length === 0", "only the found word marked")
     page.locator(".pages:visible .find input").press("Escape")
     page.locator(".pages:visible .sheet .hit").first.wait_for(state="detached")
+@DRIVE.part(**kit.PHONE)
+def found_on_phone(page) -> None:
+    ck.paper(DRIVE, page, kit.pdf([WORDS[:33]] * 2))
+    ck.ready(DRIVE, page, "pages")
+    page.keyboard.press("Control+f")
+    page.locator(".pages:visible .find input").fill("kestrel")
+    for at in (1, 1, 2, 3):
+        DRIVE.waited(page, f"document.querySelector('.pages .find .tally')?.textContent === '{at} of 66'", f"word {at} of 66")
+        DRIVE.waited(page, CLEAR, f"word {at} below the find panel and on the screen")
+        page.keyboard.press("Enter")
 @DRIVE.part(**kit.DESK)
 def contents(page) -> None:
     DRIVE.wait_for(page, "typeof window.ordenApp.tasks === 'function'", "the app's handles")

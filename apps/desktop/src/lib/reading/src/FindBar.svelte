@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { FindBarProps } from '@orden/contracts'
   import { UNFINISHED } from '@orden/scan/search/query'
+  import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import CaseSensitive from 'lucide/dist/esm/icons/case-sensitive.mjs'
   import ChevronDown from 'lucide/dist/esm/icons/chevron-down.mjs'
@@ -8,7 +9,7 @@
   import Regex from 'lucide/dist/esm/icons/regex.mjs'
   import WholeWord from 'lucide/dist/esm/icons/whole-word.mjs'
   import { dur, fly } from '../../platform/src/api'
-  import { SEARCH_MARK, arrive, Cross, type IconNode } from '../../ui-kit/src/api'
+  import { SEARCH_MARK, arrive, Cross, type IconNode, viewport } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
 
   const {
@@ -32,6 +33,7 @@
     onreplaceall,
     onstep,
     onselectall,
+    onkeyboard,
     onclose,
     onquery,
   }: FindBarProps = $props()
@@ -53,6 +55,9 @@
     const landing = replacing && replaceField ? replaceField : field
     landing?.focus()
     landing?.select()
+  })
+  $effect(() => {
+    if (viewport.softKeys && viewport.height) untrack(() => onkeyboard?.())
   })
   const tally = $derived.by(() => {
     if (!query) return ''

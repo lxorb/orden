@@ -238,10 +238,6 @@ def text_on_canvas(page) -> None:
 @DRIVE.part(**kit.DESK)
 def text_in_notebook(page) -> None:
     written(page, "notebook")
-KEYBOARD = """(height) => {
-  Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - height })
-  visualViewport.dispatchEvent(new Event('resize'))
-}"""
 @DRIVE.part(**kit.PHONE)
 def text_on_phone(page) -> None:
     ck.notebook(DRIVE, page)
@@ -249,13 +245,13 @@ def text_on_phone(page) -> None:
     page.locator('.cluster:visible button[aria-label="Text"]').first.tap()
     page.touchscreen.tap(*ck.middle(page, -100, 120))
     page.locator(".pages:visible .node .cm-content").wait_for()
-    page.evaluate(KEYBOARD, 320)
+    page.evaluate(kit.KEYBOARD, 320)
     page.keyboard.type(WORDS)
     beside(page, "writing on a phone")
     DRIVE.check(ck.camera(page)["scale"] > was["scale"] * 1.2, f"the page is at {ck.camera(page)} while writing, and was at {was}")
     DRIVE.shot(page, "phone")
     page.keyboard.press("Escape")
-    page.evaluate(KEYBOARD, 0)
+    page.evaluate(kit.KEYBOARD, 0)
     DRIVE.check(ck.still(DRIVE, page) == was, f"after writing the page is at {ck.camera(page)}, and was at {was}")
     beside(page, "a picked text on a phone")
     DRIVE.shot(page, "phone-picked")

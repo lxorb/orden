@@ -74,6 +74,7 @@
     leanOf,
     loneText,
     onPaper,
+    overlaps,
     strokeBox,
     within,
   } from '../../plane/src/api'
@@ -234,9 +235,9 @@
     const { signal } = leaving
     const read: PageText[] = []
     const shown = eachFrame(() => (texts = read.slice()))
-    const front = untrack(() => (turned && paperOf(turned)) ?? 1)
+    const start = untrack(() => (turned && paperOf(turned)) ?? 1)
     unread = true
-    void textsFrom(backed, front, signal, (number, folded) => {
+    void textsFrom(backed, start, signal, (number, folded) => {
       read[number - 1] = new PageText(folded)
       shown.now()
     }).then(() => {
@@ -256,35 +257,55 @@
       matches(canvas, term).filter((id) => cards.some((card) => card.id === id)),
     ),
   )
-  const firstFound = $derived(found.before(showing - 1) % (found.length || 1))
+  let front = $state(1)
+  const firstFound = $derived(found.before(front - 1) % (found.length || 1))
   const here = $derived(looking && found.indexOf(looking) >= 0 ? looking : found.at(firstFound))
+  const first = $derived(looking || !here ? null : JSON.stringify([wanted, here]))
+  $effect(() => {
+    if (first) untrack(() => here && arrive(here))
+  })
   function pickFound(hit: PageHit | string) {
     looking = hit
-    if (typeof hit !== 'string') {
-      store.turnTo(pages.findIndex((one) => one.id === hit.page) + 1)
-      turnedTo = store.camera
+    if (typeof hit === 'string') store.pick(hit)
+    arrive(hit)
+  }
+  function arrive(hit: PageHit | string) {
+    if (typeof hit === 'string') {
+      const node = canvas.nodes.find((one) => one.id === hit)
+      if (node) store.show(node)
       return
     }
-    const node = canvas.nodes.find((one) => one.id === hit)
-    if (!node) return
-    store.pick(hit)
-    centre(node)
+    const at = pages.findIndex((one) => one.id === hit.page)
+    const page = pages[at]
+    if (page && !overlaps(page, seen)) store.turnTo(at + 1)
+    turnedTo = store.camera
+    land()
   }
-  function centre({ x, y, width, height }: Box) {
-    store.look({ ...camera, x: x + width / 2, y: y + height / 2 })
-  }
+  let drawn: { hit: PageHit; box: Box } | null = null
   function foundAt(hit: PageHit, box: Box) {
-    if (hit === looking && camera === turnedTo) centre(box)
+    drawn = { hit, box }
+    untrack(land)
+  }
+  function land() {
+    if (drawn && drawn.hit === here && camera === turnedTo) store.show(drawn.box)
+  }
+  function startFinding() {
+    if (!finding) front = showing
+    finding = {}
   }
   function seek(said: string) {
     if (said === term) return
+    const page = typeof here === 'object' && store.seesFound ? here.page : null
+    front = page ? pages.findIndex((one) => one.id === page) + 1 : showing
     term = said
     looking = null
+    store.found = null
   }
   function stopFinding() {
     finding = null
     term = ''
     looking = null
+    store.found = null
     host?.focus({ preventScroll: true })
   }
   $effect(() => {
@@ -565,7 +586,7 @@
   }
   function acted(event: KeyboardEvent): boolean {
     if (shortcuts.pressed('canvas.find', event)) {
-      finding = {}
+      startFinding()
       return true
     }
     const wanted = toolPressed(event)
@@ -773,6 +794,7 @@
       {unread}
       {marking}
       onmarking={(on: boolean) => (marking = on)}
+      onroom={(room: number) => store.underFind(room)}
       onterm={seek}
       onpick={pickFound}
       onclose={stopFinding}

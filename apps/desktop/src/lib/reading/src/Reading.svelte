@@ -340,7 +340,16 @@
 
 <div class="read" {style} bind:this={root}>
   {#if finding}
-    <FindBar asked={finding} {query} count={found.length} {current} onstep={step} onclose={closeFind} onquery={typed} />
+    <FindBar
+      asked={finding}
+      {query}
+      count={found.length}
+      {current}
+      onstep={step}
+      onkeyboard={reveal}
+      onclose={closeFind}
+      onquery={typed}
+    />
   {/if}
 
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->

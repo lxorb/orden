@@ -407,6 +407,11 @@
     )
     return together(unheard, unpinch)
   })
+  let shownAt: Camera | null = null
+  function showFound(id: string) {
+    store.frameOver([id], width, height)
+    shownAt = store.camera
+  }
   function measure(element: HTMLElement) {
     if (!element.offsetWidth || !element.offsetHeight) return
     const was = height
@@ -414,7 +419,8 @@
     height = element.offsetHeight
     store.size = { width, height }
     if (placed && viewport.touch && was && height !== was) {
-      store.pan(0, -(height - was) / 2)
+      if (looking !== null && camera === shownAt) showFound(looking)
+      else store.pan(0, -(height - was) / 2)
     }
     if (placed) return
     placed = true
@@ -902,6 +908,7 @@
       {term}
       hits={matches(store.canvas, term)}
       picked={looking}
+      onroom={(room: number) => store.underFind(room)}
       onterm={(typed: string) => {
         term = typed
         looking = null
@@ -909,7 +916,7 @@
       onpick={(id: string) => {
         looking = id
         store.pick(id)
-        store.frameOver([id], width, height)
+        showFound(id)
       }}
       onclose={() => {
         finding = null

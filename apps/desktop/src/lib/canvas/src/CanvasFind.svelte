@@ -11,6 +11,7 @@
     unread = false,
     marking,
     onmarking,
+    onroom,
     onterm,
     onpick,
     onclose,
@@ -23,11 +24,17 @@
     unread?: boolean
     marking?: boolean
     onmarking?: (on: boolean) => void
+    onroom: (room: number) => void
     onterm: (term: string) => void
     onpick: (hit: Hit) => void
     onclose: () => void
   } = $props()
   let host = $state<HTMLElement>()
+  let tall = $state(0)
+  $effect(() => {
+    if (host) onroom(host.offsetTop + tall)
+  })
+  $effect(() => () => onroom(0))
   const at = $derived(picked === null ? -1 : hits.indexOf(picked))
   function field(): HTMLInputElement | null {
     return host?.querySelector<HTMLInputElement>('input.query') ?? null
@@ -50,6 +57,7 @@
 <div
   class="find"
   bind:this={host}
+  bind:offsetHeight={tall}
   onkeydown={onKey}
   onpointerdown={(event) => event.stopPropagation()}
   onpointermove={(event) => event.stopPropagation()}

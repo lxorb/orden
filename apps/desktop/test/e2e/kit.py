@@ -14,6 +14,10 @@ TOUCH = {"has_touch": True, "is_mobile": True, "device_scale_factor": 2}
 DESK = {"viewport": {"width": 1280, "height": 860}}
 PHONE = {"viewport": {"width": 390, "height": 844}, "user_agent": ANDROID.format("", " Mobile"), **TOUCH}
 TABLET = {"viewport": {"width": 1180, "height": 820}, "user_agent": ANDROID.format(" Tablet", ""), **TOUCH}
+KEYBOARD = """(height) => {
+  Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - height })
+  visualViewport.dispatchEvent(new Event('resize'))
+}"""
 PUT = """
 async ({ path, type, data }) => {
   const open = indexedDB.open('orden')

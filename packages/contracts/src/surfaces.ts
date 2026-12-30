@@ -28,6 +28,7 @@ export interface FindBarProps {
   onreplaceall?: (() => void) | undefined
   onstep: (by: number) => void
   onselectall?: (() => void) | undefined
+  onkeyboard?: (() => void) | undefined
   onclose: () => void
   onquery: (typed: string) => void
 }
