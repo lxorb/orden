@@ -1,5 +1,6 @@
 import type { Extension } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
+import { heldByAWidget } from './editor'
 import { caretRect } from './table/caret'
 
 type SeenAt = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
@@ -8,8 +9,6 @@ interface Drawn {
 }
 export type OnSight = (at: SeenAt, again: () => void) => void
 const HOLDS = new Set(['Shift', 'Control', 'Alt', 'Meta'])
-export const heldByAWidget = ({ root, contentDOM }: EditorView): boolean =>
-  root.activeElement !== contentDOM && contentDOM.contains(root.activeElement)
 const show = (view: EditorView, at: Parameters<typeof EditorView.scrollIntoView>[0]) =>
   view.dispatch({ effects: EditorView.scrollIntoView(at) })
 export const sight = (onSight: OnSight): Extension => [

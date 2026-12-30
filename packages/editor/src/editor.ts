@@ -64,7 +64,6 @@ import { parseAhead } from './parse-ahead'
 import { popupRoom } from './popup-room'
 import { documentOf, fromInput, type SharedDoc, sharing, undoSteps, docOf } from './shared'
 import { boundKeymap, type KeyOverrides, shortcutExtensions } from './shortcuts'
-import { heldByAWidget, type OnSight, sight } from './sight'
 import { tableBindings } from './table/keymap'
 import { cellKeymap } from './writing'
 import { ordenHighlightStyle, ordenEditorTheme } from './theme'
@@ -86,7 +85,7 @@ export interface StateOptions {
   notes?: PlacedIndex
   openNote?: NoteOpener
   onCard?: boolean
-  onSight?: OnSight
+  more?: Extension
   openTag?: TagOpener
   nameBlock?: (path: string, line: number) => Promise<string | null>
   writeLink?: (target: LinkWrite) => string
@@ -110,11 +109,13 @@ const carried: Extension[] = []
 export function carryIntoEditors(extension: Extension): void {
   if (!carried.includes(extension)) carried.push(extension)
 }
+export const heldByAWidget = ({ root, contentDOM }: EditorView): boolean =>
+  root.activeElement !== contentDOM && contentDOM.contains(root.activeElement)
 const past = (_event: Event, view: EditorView) => heldByAWidget(view)
 export function editorState(options: StateOptions): EditorState {
   const { doc = '', onChange, onImage, resolveImage, onSelection } = options
   const { openLink, openNote, nameBlock, writeLink, shared, selection, folds } = options
-  const { editPreview, carriedNotes, onSight } = options
+  const { editPreview, carriedNotes, more = [] } = options
   const text = shared ? shared.text : docOf(doc)
   const anchor = selection === 'end' ? text.length : Math.max(0, selection?.anchor ?? 0)
   const state = EditorState.create({
@@ -139,7 +140,7 @@ export function editorState(options: StateOptions): EditorState {
       sharing(),
       listsNumbered,
       folding(),
-      onSight ? sight(onSight) : [],
+      more,
       options.onCard ? EditorView.editorAttributes.of({ class: 'orden-on-card' }) : blockHandles(),
       landing(),
       remoteCarets(),

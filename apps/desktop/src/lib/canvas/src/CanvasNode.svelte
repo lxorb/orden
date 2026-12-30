@@ -14,8 +14,8 @@
     remeasure,
     setReadOnlyMode,
     SharedDoc,
-    type OnSight,
   } from '@orden/editor'
+  import { type OnSight, sight } from '@orden/editor/sight'
   import { oneEdit } from '@orden/markdown/edits'
   import type { CanvasNode } from '@orden/markdown/canvas'
   import {
@@ -154,7 +154,7 @@
       parent: host,
       shared: live,
       onCard: true,
-      onSight: (...seen: Parameters<OnSight>) => onsight?.(...seen),
+      more: sight((...seen) => onsight?.(...seen)),
       notes: links.index(canvasPath),
       writeLink: pickedLink,
       trustedMarkup: trusted,
