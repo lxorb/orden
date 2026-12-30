@@ -105,7 +105,7 @@ export async function drew(pages: Held, tabId: string, picture: string): Promise
   const waited = newest.has(page)
   newest.set(page, { picture, scene: sceneOf(page), at: performance.now() })
   if (waited) return
-  await calm()
+  if (page.watched === 'half' || page.under) await calm()
   const last = newest.get(page)
   newest.delete(page)
   const watched = pages.peek(tabId)?.watched ?? 'none'
