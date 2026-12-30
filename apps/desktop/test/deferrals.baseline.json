@@ -104,7 +104,7 @@
   "apps/desktop/src/lib/platform/src/timing.ts": 6,
   "apps/desktop/src/lib/platform/src/trace.ts": 3,
   "apps/desktop/src/lib/platform/src/windows.ts": 1,
-  "apps/desktop/src/lib/profiles/src/people.svelte.ts": 4,
+  "apps/desktop/src/lib/profiles/src/people.svelte.ts": 2,
   "apps/desktop/src/lib/protect-ui/src/unlocking.ts": 1,
   "apps/desktop/src/lib/quitting/src/ask.ts": 1,
   "apps/desktop/src/lib/reading/src/Reading.svelte": 5,
