@@ -40,4 +40,9 @@ describe('the pages kept as a rough picture for a fast scroll', () => {
     expect(widened({ from: 32, to: 51 }, { from: 80, to: 83 }, 100)).toEqual({ from: 79, to: 84 })
     expect(settled({ from: 32, to: 51 }, { from: 97, to: 100 })).toEqual({ from: 89, to: 100 })
   })
+  it('are only those in sight while the notebook is hidden', () => {
+    const kept = widened({ from: 32, to: 51 }, { from: 40, to: 43 }, 100, 0)
+    expect(kept).toEqual({ from: 40, to: 43 })
+    expect(widened(kept, { from: 40, to: 43 }, 100, 0)).toBe(kept)
+  })
 })
