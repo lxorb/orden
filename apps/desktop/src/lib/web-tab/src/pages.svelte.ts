@@ -254,16 +254,18 @@ class Pages {
     const up = 'going' in page.life
     if (up !== (page.place.light !== 'none')) this.act(tabId, page, { to: up ? 'open' : 'over' })
   }
-  private staging = false
+  private staged: Promise<Map<Page, Promise<void>>> | null = null
   private stage(): void {
-    if (this.staging || !isDesktop) return
-    this.staging = true
-    void Promise.resolve().then(() => {
-      this.staging = false
+    if (!isDesktop) return
+    this.staged ??= Promise.resolve().then(() => {
+      this.staged = null
+      const settles = new Map<Page, Promise<void>>()
       for (const [tabId, page] of this.each()) {
         if (page.place.forgotten && !holds(page.place, this.after(page))) this.drop(tabId)
-        else unawaited(this.settle(tabId, page))
+        else settles.set(page, this.settle(tabId, page))
       }
+      settles.forEach(unawaited)
+      return settles
     })
   }
   private after(page: Page): Page[] {
@@ -284,11 +286,12 @@ class Pages {
       page.become({ to: 'load', load: { at: 'shown', more: false } })
       return
     }
+    const { staged } = this
     await this.listen()
     if (page.life.at === 'over' || page.opening || this.held.get(tabId)?.onScreen !== true) return
     if (!page.live) return this.build(tabId, page)
     await this.thaw(tabId)
-    await this.settle(tabId, page)
+    await (await staged)?.get(page)
     if (page.place.veil === 'asked') unawaited(this.veiled(tabId, page))
   }
   private async veiled(tabId: string, page: Page, held = false): Promise<void> {
