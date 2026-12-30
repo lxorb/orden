@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { machine } from '../../../../test/machine'
 
 const right = vi.hoisted(() => ({ shows: null as string | null, closed: 0 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -16,6 +17,7 @@ vi.mock('../../workspace/src/api', () => ({
     },
   },
 }))
+vi.mock('../../platform/src/tauri', () => machine())
 const api = await import('../src/api')
 beforeEach(() => {
   right.shows = null
@@ -37,7 +39,10 @@ test('the module stands on its own the api loads with the pad, the card and the 
   }
   expect(api.SCRATCHPAD).toBe('Scratchpad.md')
 })
-test('which file is the scratchpad a Scratchpad.md outside every space, and no note of that name inside one', () => {
+test('which file is the scratchpad the file of nobody and the note of an account, and no other of that name', async () => {
+  await (await api.pad()).loose()
+  expect(api.isScratchpad('/spaces/.orden/.pads/ida/Scratchpad.md')).toBe(true)
+  expect(api.isScratchpad('/elsewhere/Scratchpad.md')).toBe(false)
   expect(api.isScratchpad('/app/Scratchpad.md')).toBe(true)
   expect(api.isScratchpad('/space/Scratchpad.md')).toBe(false)
   expect(api.isScratchpad('/app/Other.md')).toBe(false)

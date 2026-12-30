@@ -1,9 +1,9 @@
 import { changeText } from '../../file-writes/src/api'
-import { forget, isRecord, isString, joinPath, look, padRoots, stored, without } from '../../platform/src/api'
+import { forget, isRecord, isString, joinPath, look, PAD_NOTE, pads, stored, without } from '../../platform/src/api'
 import { loadUnwritten } from '../../session/src/api'
 import { account } from '../../accounts/src/api'
 import { workspace } from '../../workspace/src/api'
-import { isScratchpad, SCRATCHPAD } from './is.svelte'
+import { isScratchpad, padPlaces } from './is.svelte'
 import { scratchpad } from './pad'
 import { joined } from './words'
 
@@ -33,15 +33,16 @@ async function fromSession(): Promise<void> {
   }
 }
 export async function takeFromDeleted(): Promise<void> {
-  for (const [owner, root] of Object.entries(padRoots.now)) {
+  const { home, loose } = await padPlaces()
+  for (const [owner, { folder }] of Object.entries(pads().now)) {
     if (!account.isGone(owner)) continue
-    const read = await look(joinPath(root, SCRATCHPAD))
+    const read = await look(joinPath(joinPath(home, folder), PAD_NOTE))
     if (read.kind === 'unread') continue
     if (read.kind === 'text') {
-      const { kind } = await changeText(workspace, await scratchpad.loose(), (now) => joinedOnce(now, read.text))
+      const { kind } = await changeText(workspace, loose, (now) => joinedOnce(now, read.text))
       if (kind === 'left') continue
     }
-    padRoots.change((all) => without(all, owner))
+    pads().change((all) => without(all, owner))
   }
 }
 export async function takeLeftBehind(): Promise<void> {

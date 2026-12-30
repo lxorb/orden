@@ -2,15 +2,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
 
-vi.mock('../../src/lib/platform/src/tauri', () =>
-  machine({
-    isDesktop: false,
-    invoke: (command: string, args?: Record<string, unknown>) => {
-      if (command === 'own_place' && args?.which === 'scratchpad') return Promise.resolve(PAD)
-      return disk.invoke(command, args)
-    },
-  }),
-)
+vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const PAD = '/app/Scratchpad.md'
 Element.prototype.scrollIntoView = () => undefined
 const { Titlebar } = await import('../../src/lib/titlebar/src/api')
@@ -19,6 +11,7 @@ await (await import('../sidebar-parts')).registerSidebarParts()
 const { loadScratchpadCard, pad, shown, toggleScratchpad } = await import('../../src/lib/scratchpad/src/api')
 const { default: ScratchpadCard } = await loadScratchpadCard()
 const scratchpad = await pad()
+await scratchpad.where()
 const { acrossStarting, workspace } = await import('../../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 await import('../../src/lib/workspace-ports')

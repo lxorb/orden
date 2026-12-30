@@ -1,4 +1,5 @@
 import { ASIDE, askSheet, type Listed, sameFile } from '@orden/contracts'
+import { isPad } from '@orden/sync-core'
 import { landedElsewhere, scanSpace, type SpaceChange, type SpaceNews } from '../../crate/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { abreast, isPictureCopy, keptShaped, log, ONE, retrying, samePath } from '../../platform/src/api'
@@ -24,7 +25,7 @@ function carries(engine: Engine, path: string, dir: boolean): boolean {
 export function kept(engine: Engine, path: string, dir: boolean): boolean {
   if (!carries(engine, path, dir)) return false
   if (!engine.leavesOut(path)) return true
-  void askSheet('sync-mark')
+  if (!isPad(engine.placed(path)?.space.id ?? '')) void askSheet('sync-mark')
   return false
 }
 let toldOfLimit = false

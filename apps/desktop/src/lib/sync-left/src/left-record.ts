@@ -50,7 +50,7 @@ export function leaveRecord(accountId: string, made: (held: LeftSpaces) => LeftS
     ...(isOwn && guest === undefined ? { from } : {}),
   }))
 }
-function spaceIn(root: string, value: unknown): LeftSpace | null {
+export function spaceIn(root: string, value: unknown): LeftSpace | null {
   if (!isRecord(value) || !isString(value.spaceId)) return null
   const moving = renameIn(value.moving)
   const untold = readEach(value.untold, renameIn)

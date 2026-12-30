@@ -52,7 +52,7 @@ test('a session’s scratchpad tab comes back, and is the scratchpad while it is
   expect(workspace.documentAt(PAD)?.text).toBe('Old words\nNot yet written\n')
   const { pad, shown } = await import('../../src/lib/scratchpad/src/api')
   const scratchpad = await pad()
-  vi.spyOn(scratchpad, 'where').mockResolvedValue(PAD)
+  expect(await scratchpad.where()).toBe(PAD)
   workspace.activate(workspace.tabs[0]?.id ?? '')
   shown.show()
   expect(shown.on).toBe(false)

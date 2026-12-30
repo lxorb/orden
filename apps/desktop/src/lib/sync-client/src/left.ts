@@ -1,11 +1,11 @@
-import type { SpaceLook } from '@orden/contracts'
+import type { Read, SpaceLook } from '@orden/contracts'
 import { holderOf } from '@orden/markdown/links'
-import { type HoldCheck, kindOfName, spend } from '@orden/sync-core'
+import { type HoldCheck, isPad, kindOfName, spend } from '@orden/sync-core'
 import { leftByAnother } from '../../left-spaces/src/api'
-import { log, samePath, windows, without } from '../../platform/src/api'
+import { log, PAD_NOTE, pads, removeTaking, samePath, windows, without } from '../../platform/src/api'
 import { leftRecord } from '../../sync-left/src/api'
 import { prompt } from '../../ui-kit/src/api'
-import { workspace } from './ports'
+import { invoke, workspace } from './ports'
 import type { Core } from './core'
 import type { Engine } from './engine'
 import { holdsDocument, unixLines } from './kinds'
@@ -85,6 +85,25 @@ export async function hearUnheard(engine: Engine): Promise<void> {
       if (!dir && kept(engine, full, false) && !space.heldAt(path)) await engine.foreign(full)
     }
   }
+}
+export interface SentPad {
+  file: string
+  root: string
+  look: Read
+}
+export async function sentPad(engine: Engine): Promise<SentPad | 'none' | null> {
+  const space = [...engine.core.spaces.values()].find((one) => isPad(one.id))
+  if (!space) return 'none'
+  const { root } = space.row
+  const file = space.full(PAD_NOTE)
+  const look = await space.disk.look(file)
+  if (look.kind !== 'text' || owes(engine, space) || unsentIn(engine.core, space)) return null
+  return (await accountHolds(engine, file)) ? { file, root, look } : null
+}
+export async function dropPad(accountId: string, { file, root, look }: SentPad): Promise<void> {
+  pads().change((all) => without(all, accountId))
+  await removeTaking(file, look)
+  await invoke('remove_empty_folder', { path: root })
 }
 export type Sent = ReadonlyMap<string, SpaceLook>
 export async function sentRoots(
