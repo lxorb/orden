@@ -88,29 +88,22 @@ describe('where the list of a space was scrolled to', () => {
 })
 describe('the notes last open for reading', () => {
   const held = ['/N/a.md', '/N/f/b.md', '/N/c.md']
-  const [file, folder] = [{ kind: 'file', root: '/N' } as const, { kind: 'folder', root: '/N' } as const]
-  test.each<[string, Parameters<DeviceView['readingFollows']>[0], string[]]>([
-    ['renamed', { op: 'moved', from: '/N/a.md', to: '/N/z.md', ...file }, ['/N/z.md', '/N/f/b.md', '/N/c.md']],
-    ['in a folder moved', { op: 'moved', from: '/N/f', to: '/N/g', ...folder }, ['/N/a.md', '/N/g/b.md', '/N/c.md']],
-    ['whose name another takes', { op: 'moved', from: '/N/x.md', to: '/N/a.md', ...file }, held.slice(1)],
-    ['made anew', { op: 'created', path: '/N/a.md', ...file }, held.slice(1)],
-    ['deleted for good', { op: 'removed', path: '/N/f', ...folder }, ['/N/a.md', '/N/c.md']],
-    ['written anew by another program', { op: 'created', path: '/N/a.md', outside: true, ...file }, held],
-  ])('are followed when one is %s', (_how, op, left) => {
+  test.each([
+    ['renamed', '/N/a.md', '/N/z.md', ['/N/z.md', '/N/f/b.md', '/N/c.md']],
+    ['in a folder moved', '/N/f', '/N/g', ['/N/a.md', '/N/g/b.md', '/N/c.md']],
+    ['whose name another takes', '/N/x.md', '/N/a.md', ['/N/f/b.md', '/N/c.md']],
+  ])('are followed when one is %s', (_how, from, to, left) => {
     const view = new DeviceView()
     for (const path of held) view.lastReading(path, true)
-    view.readingFollows(op)
-    const reads = [...held, '/N/z.md', '/N/g/b.md', '/N/x.md'].filter((path) => new DeviceView().opensReading(path))
-    expect(reads.sort()).toEqual([...left].sort())
+    view.readingMoved({ from, to })
+    const all = [...held, '/N/z.md', '/N/g/b.md', '/N/x.md']
+    expect(all.filter((path) => new DeviceView().opensReading(path)).sort()).toEqual([...left].sort())
   })
-  test('go into the trash with their note or folder and come back with it, wherever that is', () => {
+  test('stay when another program saves by moving a file over the note', () => {
     const view = new DeviceView()
-    for (const path of held) view.lastReading(path, true)
-    view.readingFollows({ op: 'removed', path: '/N/f', back: 't', ...folder })
-    view.readingFollows({ op: 'created', path: '/N/f/b.md', outside: true, ...file })
-    expect(view.opensReading('/N/f/b.md')).toBe(false)
-    view.readingFollows({ op: 'created', path: '/N/f 2', back: 't', ...folder })
-    expect(['/N/a.md', '/N/f/b.md', '/N/f 2/b.md'].map((path) => view.opensReading(path))).toEqual([true, false, true])
+    view.lastReading('/N/a.md', true)
+    view.readingMoved({ from: '/N/a.new', to: '/N/a.md', outside: true })
+    expect(view.opensReading('/N/a.md')).toBe(true)
   })
   test('are the last thousand', () => {
     store.setItem('orden:reading', JSON.stringify(Array.from({ length: 1000 }, (_, at) => `/N/${at}.md`)))
