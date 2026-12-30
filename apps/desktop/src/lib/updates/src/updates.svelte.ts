@@ -1,5 +1,5 @@
 import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
-import { every, KeptText, openExternal, isDesktop, quietly } from '../../platform/src/api'
+import { after, every, KeptText, longAgo, openExternal, isDesktop, quietly, sinceNow } from '../../platform/src/api'
 import { asChannel, type Card, type Channel, fetchUpdate, look, RELEASES_URL } from './updater'
 import type { News } from './news'
 
@@ -17,10 +17,10 @@ class Updates {
   get channel(): Channel {
     return this.chosen.value
   }
-  private lookedAt = 0
+  private looked = longAgo
   private put: string | null = null
-  private typedAt = 0
-  private waiting: ReturnType<typeof setTimeout> | undefined
+  private typed = longAgo
+  private rest = (): void => undefined
   start(): () => void {
     if (!isDesktop) return () => undefined
     void this.look()
@@ -30,18 +30,18 @@ class Updates {
       .catch(quietly)
     const stopLooking = every(() => void this.lookIfDue(), TICK)
     const returned = () => void this.lookIfDue()
-    const typed = () => (this.typedAt = Date.now())
+    const typed = () => (this.typed = sinceNow())
     window.addEventListener('focus', returned)
     window.addEventListener('keydown', typed, true)
     return () => {
       stopLooking()
-      clearTimeout(this.waiting)
+      this.rest()
       window.removeEventListener('focus', returned)
       window.removeEventListener('keydown', typed, true)
     }
   }
   private async lookIfDue() {
-    if (Date.now() - this.lookedAt < EVERY) return
+    if (this.looked() < EVERY) return
     await this.look()
   }
   async check() {
@@ -49,7 +49,7 @@ class Updates {
   }
   async look(asked = false) {
     const { channel } = this
-    this.lookedAt = Date.now()
+    this.looked = sinceNow()
     const found = await look(channel)
     if (channel !== this.channel) return
     if (asked) this.show(found)
@@ -72,16 +72,15 @@ class Updates {
   private offer(card: Card) {
     const awaited = this.card?.kind === 'loading'
     if (!awaited && !this.wanted(card)) return
-    const quietAt = this.typedAt + QUIET
-    if (awaited || Date.now() >= quietAt) {
+    if (awaited || this.typed() >= QUIET) {
       this.show(card)
       return
     }
-    clearTimeout(this.waiting)
-    this.waiting = setTimeout(() => this.offer(card), quietAt - Date.now())
+    this.rest()
+    this.rest = after(() => this.offer(card), QUIET - this.typed())
   }
   private show(card: Card) {
-    clearTimeout(this.waiting)
+    this.rest()
     this.card = card
     if (card.kind === 'news') this.told.change(() => card.version)
   }
@@ -91,7 +90,7 @@ class Updates {
     else unawaited(openExternal(RELEASES_URL))
   }
   dismiss() {
-    clearTimeout(this.waiting)
+    this.rest()
     if (this.card && 'version' in this.card) this.put = this.card.version
     this.card = null
   }

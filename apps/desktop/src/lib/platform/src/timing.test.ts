@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settleUp, stillWriting, written } from '../../parting/src/api'
-import { afterQuiet, atMoment, found, onceAFrame, retrying, waited, whenQuiet } from './api'
+import { afterQuiet, atMoment, found, onceAFrame, retrying, sinceNow, waited, whenQuiet } from './api'
 import { elapse } from '../../../../test/effects/settle'
 import { signedIn } from '../../../../test/signed-in'
 import { fakeSockets, newest } from '../../../../test/web-sockets'
@@ -37,6 +37,14 @@ describe('a wait', () => {
     await waiting
     expect(landed).toBe(true)
   })
+})
+test('how long has passed counts a sleep, and goes on when the clock is set back', async () => {
+  const passed = sinceNow()
+  vi.setSystemTime(Date.now() - 40 * 86_400_000)
+  await elapse(3_000)
+  expect(passed()).toBe(3_000)
+  vi.setSystemTime(Date.now() + 41 * 86_400_000)
+  expect(passed()).toBe(86_400_000 + 3_000)
 })
 describe('a call for a moment on the clock', () => {
   test('comes once at that moment, however far off, and within a minute of waking from a sleep past it', async () => {

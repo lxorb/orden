@@ -18,7 +18,7 @@ function resting(id: string, page: Page): Resting {
   return { id, page, busy: acting || allowed('camera') || allowed('microphone') || allowed('notifications') }
 }
 function park(pages: Held, tabId: string): void {
-  void pages.park(tabId, (page) => mayPark(resting(tabId, page), Date.now()))
+  void pages.park(tabId, (page) => mayPark(resting(tabId, page)))
 }
 export function rest(pages: Held, tabId: string, refused = false): void {
   const page = pages.peek(tabId)
@@ -26,7 +26,7 @@ export function rest(pages: Held, tabId: string, refused = false): void {
   const one = resting(tabId, page)
   clearTimeout(page.resting)
   page.resting = undefined
-  const { act, again } = refused ? { act: null, again: FROZEN_AFTER } : judged(one, saver.mode, Date.now())
+  const { act, again } = refused ? { act: null, again: FROZEN_AFTER } : judged(one, saver.mode)
   if (act === 'park') park(pages, tabId)
   if (act === 'freeze') {
     page.become({ to: 'frozen', on: true })
@@ -47,5 +47,5 @@ export function lull(pages: Held, tabId: string, page: Page): Promise<void> {
 }
 export function bound(pages: Held): void {
   const all = pages.each().map(([id, page]) => resting(id, page))
-  for (const id of overCap(all, saver.mode, Date.now())) park(pages, id)
+  for (const id of overCap(all, saver.mode)) park(pages, id)
 }

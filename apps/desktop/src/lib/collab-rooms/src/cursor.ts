@@ -1,4 +1,4 @@
-import { whenQuiet } from '../../platform/src/api'
+import { longAgo, type Passed, sinceNow, whenQuiet } from '../../platform/src/api'
 
 const A_MINUTE = 60_000
 type Place = () => Record<string, unknown> | null
@@ -25,25 +25,24 @@ export class OwnCursor {
   }
 }
 export class TheirCursors {
-  private heard = new Map<number, { value: string; until: number }>()
+  private heard = new Map<number, { value: string; still: Passed }>()
   private first = 0
   private readonly gone = whenQuiet(
     () => this.show(),
-    () => this.first - Date.now(),
+    () => this.first,
   )
   constructor(private readonly show: () => void) {}
   moving<T extends { id: number; said: Record<string, unknown> }>(here: readonly T[], field: string): T[] {
-    const now = Date.now()
     const had = this.heard
     this.heard = new Map()
     this.first = Number.POSITIVE_INFINITY
     const moving = here.filter(({ id, said }) => {
       const value = JSON.stringify(said[field] ?? null)
       const was = had.get(id)
-      const until = was?.value === value ? was.until : was ? now + A_MINUTE : 0
-      this.heard.set(id, { value, until })
-      if (!said[field] || until <= now) return false
-      this.first = Math.min(this.first, until)
+      const still = was?.value === value ? was.still : was ? sinceNow() : longAgo
+      this.heard.set(id, { value, still })
+      if (!said[field] || still() >= A_MINUTE) return false
+      this.first = Math.min(this.first, A_MINUTE - still())
       return true
     })
     if (moving.length) this.gone()

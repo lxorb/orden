@@ -9,7 +9,9 @@ import {
   isString,
   invokeArriving,
   isNative,
+  longAgo,
   readText,
+  sinceNow,
   writeBytesOver,
 } from '../../platform/src/api'
 import { type Carried, type Carrying, carryPapers, forgetLacking, paperFor } from './papers-carried'
@@ -19,7 +21,7 @@ import { syncTrouble } from './trouble.svelte'
 const EVERY = 3000
 let carrying: Promise<void> | null = null
 let listing: ReturnType<typeof setTimeout> | undefined
-let lastAt = 0
+let carried = longAgo
 let last: SyncSignIn | null = null
 const records: Record<string, Kept<Record<string, string>>> = {}
 function carriedFor(whose: string): Carrying['carried'] {
@@ -71,8 +73,8 @@ async function onDisk(path: string): Promise<boolean> {
 export function carryNow(notes: () => Carried[]): Promise<void> {
   const { signIn } = account
   const whose = account.user?.id
-  if (!signIn || !whose || carrying || Date.now() - lastAt < EVERY) return Promise.resolve()
-  lastAt = Date.now()
+  if (!signIn || !whose || carrying || carried() < EVERY) return Promise.resolve()
+  carried = sinceNow()
   if (!last?.stands()) forgetLacking()
   last = signIn
   carrying = carryPapers(notes(), how(signIn, whose)).finally(() => (carrying = null))

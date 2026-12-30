@@ -1,5 +1,16 @@
 import { api, type Asked, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
-import { forget, inFront, keep, quietly, retrying, shownName, storedText, unturned } from '../../platform/src/api'
+import {
+  forget,
+  inFront,
+  keep,
+  longAgo,
+  quietly,
+  retrying,
+  shownName,
+  sinceNow,
+  storedText,
+  unturned,
+} from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
 import { settling } from '../../sync-left/src/api'
@@ -40,7 +51,7 @@ class Joining {
   private token: string | null = null
   private wanted: string | null = null
   private readonly asking = retrying(() => this.askNow(), { after: inFront })
-  private waitingSince = 0
+  private waited = longAgo
   private pace = QUICK
   private stall: ReturnType<typeof setTimeout> | undefined
   watch() {
@@ -217,7 +228,7 @@ class Joining {
     this.invitation = null
   }
   private nowWaiting() {
-    if (this.step !== 'waiting') this.waitingSince = Date.now()
+    if (this.step !== 'waiting') this.waited = sinceNow()
     this.step = 'waiting'
   }
   private notYet({ declined, from }: Joined, token: string) {
@@ -231,7 +242,7 @@ class Joining {
     this.askSoon()
   }
   private askSoon() {
-    const pace = Date.now() - this.waitingSince < QUICK_FOR ? QUICK : LATER
+    const pace = this.waited() < QUICK_FOR ? QUICK : LATER
     if (pace !== this.pace) this.asking.rest()
     this.pace = pace
     this.asking.again(pace)

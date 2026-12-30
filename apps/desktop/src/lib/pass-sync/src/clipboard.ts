@@ -1,17 +1,7 @@
 import { unawaited } from '@orden/contracts'
 import { sha256Hex } from '@orden/pass/digest'
 import { copyText } from '../../ui-controls/src/api'
-import {
-  forget,
-  heardElsewhere,
-  keep,
-  type Later,
-  log,
-  secrets,
-  storedText,
-  whenQuiet,
-  whenReached,
-} from '../../platform/src/api'
+import { atMoment, forget, heardElsewhere, keep, log, secrets, storedText, whenReached } from '../../platform/src/api'
 
 export interface Clipboard {
   read(): Promise<string>
@@ -24,9 +14,8 @@ const system: Clipboard = {
 const DUE = 'orden:pass-copied'
 const COPIED = 'pass-copied'
 const MARK = 4
-const LONGEST = 2 ** 31 - 1
 let copied: string | null = null
-let later: Later | undefined
+let rest = (): void => undefined
 export function isPassSecret(text: string): boolean {
   return copied !== null && text !== '' && sha256Hex(text) === copied
 }
@@ -44,13 +33,11 @@ async function marksOwed(): Promise<string[]> {
   return [kept, copied].filter((one) => one !== null)
 }
 export async function clearedWhenDue(clipboard: Clipboard = system, isOnTime = false): Promise<void> {
-  later?.cancel()
+  rest()
   const due = storedText(DUE)
   if (due === null) return
-  const wait = Number(due) - Date.now()
-  if (wait > 0) {
-    later = whenQuiet(() => unawaited(clearedWhenDue(clipboard, true)), Math.min(wait, LONGEST))
-    later()
+  if (Date.now() < Number(due)) {
+    rest = atMoment(Number(due), () => unawaited(clearedWhenDue(clipboard, true)))
     return
   }
   const marks = await marksOwed()

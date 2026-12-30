@@ -37,10 +37,9 @@ export function started(source: Crate = crate): Activity {
       })
     })
     $effect(() => {
-      const now = activity.now
-      const next = nextLapse(activity.seen, now)
+      const next = nextLapse(activity.seen, activity.now)
       if (next === null) return
-      const timer = setTimeout(() => (activity.now = Date.now()), next - now + PAST)
+      const timer = setTimeout(() => (activity.now = performance.now()), next - performance.now() + PAST)
       return () => clearTimeout(timer)
     })
     $effect(() => {

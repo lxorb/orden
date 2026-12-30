@@ -672,7 +672,7 @@ describe('a page out of sight', () => {
   })
   function away(tab: string, minutes: number): void {
     pages.hide(tab)
-    pages.of(tab).looked = Date.now() - minutes * MINUTES
+    pages.of(tab).looked = () => minutes * MINUTES
   }
   function lulls(tab: string): unknown[] {
     return calls.filter((one) => one.command === 'web_pause' && one.args.tab === tab).map((one) => one.args.paused)
@@ -697,7 +697,7 @@ describe('a page out of sight', () => {
     pages.retime()
     await settle()
     expect(lulls('t0')).toEqual([])
-    pages.of('t0').looked = Date.now() - 5 * MINUTES
+    pages.of('t0').looked = () => 5 * MINUTES
     pages.retime()
     await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
   })
@@ -712,7 +712,7 @@ describe('a page out of sight', () => {
     await built('t3', CHAT)
     await built('t4')
     pages.of('t0').playing = true
-    pages.of('t1').heard = Date.now() - 2 * MINUTES
+    pages.of('t1').heard = () => 2 * MINUTES
     for (const tab of ['t0', 't1', 't2', 't3', 't4']) away(tab, 30)
     pages.retime()
     await vi.waitFor(() => expect(lulls('t4')).toEqual([true]))
@@ -734,7 +734,7 @@ describe('a page out of sight', () => {
   })
   test('the page on screen is never frozen, however long it has been looked at', async () => {
     await built('t0')
-    pages.of('t0').looked = Date.now() - 60 * MINUTES
+    pages.of('t0').looked = () => 60 * MINUTES
     pages.freeze('t0')
     pages.retime()
     await settle()
@@ -772,14 +772,14 @@ describe('a page out of sight', () => {
     await built('t0')
     const page = pages.of('t0')
     page.shot = 'data:image/png;base64,old'
-    page.shotAt = Date.now() - 5_000
+    page.shotAt = performance.now() - 5_000
     calls.length = 0
     pages.freshen('t0')
     expect(page.shot).toBeNull()
     await vi.waitFor(() => expect(commands()).toContain('web_shot'))
     await settle()
     page.shot = 'data:image/png;base64,new'
-    page.shotAt = Date.now()
+    page.shotAt = performance.now()
     calls.length = 0
     pages.freshen('t0')
     expect(page.shot).toBe('data:image/png;base64,new')
@@ -862,7 +862,7 @@ describe('a page out of sight', () => {
     away('t0', 0)
     pages.freeze('t0')
     pages.freeze('t0')
-    pages.of('t0').looked = Date.now() - 30 * MINUTES
+    pages.of('t0').looked = () => 30 * MINUTES
     pages.retime()
     await settle()
     await settle()
@@ -892,7 +892,7 @@ describe('a page out of sight', () => {
       pages.retime()
       await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
       expect(commands()).not.toContain('web_close')
-      pages.of('t0').looked = Date.now() - 31 * MINUTES
+      pages.of('t0').looked = () => 31 * MINUTES
       pages.retime()
       await vi.waitFor(() => expect(last('web_close')).toEqual({ tab: 't0', keep: true }))
       expect(pages.of('t0').live).toBe(false)
@@ -901,7 +901,7 @@ describe('a page out of sight', () => {
       await memorySaver('maximum')
       for (const tab of TABS) await built(tab)
       await pages.show('t0', SITE, PANE, SCRIM)
-      for (const tab of TABS) pages.of(tab).looked = Date.now() - 600 * MINUTES
+      for (const tab of TABS) pages.of(tab).looked = () => 600 * MINUTES
       pages.retime()
       await settle()
       expect(pages.of('t0').sent?.away).toBe(true)

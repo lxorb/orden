@@ -2,13 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Windows } from '../../platform/src/api'
 import { Activity, IDLE_AFTER, INPUT_EVERY, listenForInput, readSystemInput, type SystemInput } from './activity'
 
-let now: number
 let system: SystemInput | null
 let heard: (() => void) | null
 let tick: (() => void) | null
 function activity(): Activity {
   return new Activity({
-    now: () => now,
     system: () => Promise.resolve(system),
     listen: (run) => {
       heard = run
@@ -24,9 +22,13 @@ function activity(): Activity {
     },
   })
 }
-afterEach(() => void vi.unstubAllGlobals())
+const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 beforeEach(() => {
-  now = 1_000_000
+  vi.useFakeTimers({ toFake: ['Date'] })
   system = null
   heard = null
   tick = null
@@ -37,10 +39,10 @@ describe('activity', () => {
     const said: boolean[] = []
     one.changed(() => said.push(one.active))
     one.start()
-    now += IDLE_AFTER - INPUT_EVERY
+    later(IDLE_AFTER - INPUT_EVERY)
     await one.check()
     expect(one.active).toBe(true)
-    now += INPUT_EVERY
+    later(INPUT_EVERY)
     await one.check()
     expect(one.active).toBe(false)
     heard?.()
@@ -51,11 +53,11 @@ describe('activity', () => {
   test('counts what the system hears anywhere on the computer, web pages and other apps alike', async () => {
     const one = activity()
     one.start()
-    now += IDLE_AFTER + 1
+    later(IDLE_AFTER + 1)
     system = { idleMs: 2_000 }
     await one.check()
     expect(one.active).toBe(true)
-    now += IDLE_AFTER + 1
+    later(IDLE_AFTER + 1)
     system = { idleMs: IDLE_AFTER + 1 }
     await one.check()
     expect(one.active).toBe(false)
@@ -76,7 +78,7 @@ describe('activity', () => {
   test('checks on its own clock once started, and stops', async () => {
     const one = activity()
     const stop = one.start()
-    now += IDLE_AFTER + 1
+    later(IDLE_AFTER + 1)
     tick?.()
     await vi.waitFor(() => expect(one.active).toBe(false))
     stop()
