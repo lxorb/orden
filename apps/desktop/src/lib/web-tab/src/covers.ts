@@ -1,3 +1,4 @@
+import { COVERS } from '../../ui-kit/src/api'
 import { type Cut, meets, type Rect, same } from './placing'
 
 export interface Layer {
@@ -9,7 +10,6 @@ export interface Layer {
 }
 const NOTICES = '[data-notices]'
 const CARDS = `${NOTICES} > *`
-export const COVERS = ['orden-layer', 'orden-bubble', 'orden-screen', 'orden-swipe', 'cm-tooltip'] as const
 export const OVER = {
   hollow: [...COVERS.map((one) => `.${one}`), '[data-covers]', CARDS],
   whole: ['.orden-scrim:not(.is-clear)'],

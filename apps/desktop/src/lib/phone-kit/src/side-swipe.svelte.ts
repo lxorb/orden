@@ -1,5 +1,5 @@
 import { dur } from '../../platform/src/api'
-import { follows, goesOver, settleMs } from '../../ui-kit/src/api'
+import { atBackEdge, follows, goesOver, keepsSwipe, settleMs } from '../../ui-kit/src/api'
 import { claims, PUSH_MS } from './push'
 
 type Way = 1 | -1
@@ -43,10 +43,11 @@ export class SideSwipe<To> {
       if (this.at === from) this.settle(from, way, true, PUSH_MS)
     })
   }
-  readonly follows = (node: HTMLElement, takes: (node: HTMLElement, from: Element, touch: Touch) => boolean) => {
+  readonly follows = (node: HTMLElement) => {
     this.finger = follows(node, {
       takes: ({ target }, touch) => {
-        if (!(target instanceof Element) || !takes(node, target, touch)) return null
+        const atEdge = atBackEdge(touch.clientX, this.page().side)
+        if (!(target instanceof Element) || keepsSwipe(target, node, atEdge, !atEdge)) return null
         return (dx, dy) => {
           const said = claims(Math.abs(dx), dy)
           if (said === 'scroll') return 'leaves'

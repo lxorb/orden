@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte'
-import { fromEdge, opensDrawer, ownsGesture } from './swipe'
+import { fromEdge, opensDrawer } from './swipe'
 import { dur } from '../../platform/src/api'
-import { follows, fullscreen, goesOver, isThumbCarrying, settleMs, viewport } from '../../ui-kit/src/api'
+import { follows, fullscreen, goesOver, isThumbCarrying, keepsSwipe, settleMs, viewport } from '../../ui-kit/src/api'
 import { CLAIM, claimsGesture, drawer, isFinger, rightDrawer } from './drawer.svelte'
 
 type Drawer = typeof drawer
@@ -50,7 +50,7 @@ export function followDrawers(host: HTMLElement): () => void {
       const { clientX: x, clientY: y } = touch
       const atEdge = both.some((one) => one.there && fromEdge(x, one.sign) <= edge)
       const going = closing(x)
-      if (!going && ownsGesture(document.elementFromPoint(x, y), host, atEdge)) return null
+      if (!going && keepsSwipe(document.elementFromPoint(x, y), host, atEdge)) return null
       const out = rightDrawer.panel ? rightDrawer : drawer.panel ? drawer : going
       const reached = (one: Drawer) => opensDrawer(fromEdge(x, one.sign), edge, viewport.device === 'phone')
       const could = out ? [out] : both.filter((one) => one.there && reached(one))
