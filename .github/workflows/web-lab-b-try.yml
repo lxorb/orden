@@ -1,0 +1,45 @@
+name: web-lab-b-try
+
+on:
+  push:
+    branches: [web-lab-b]
+    paths:
+      - lab/try/**
+      - .github/workflows/web-lab-b-try.yml
+
+concurrency:
+  group: web-lab-b-try
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-lab-b-windows
+          run-id: 52759600931
+          github-token: ${{ github.token }}
+      - run: |
+          mkdir app
+          cd app
+          cmake -E tar xf ../web-lab-b-windows.zip
+          python -m pip install -q mss websocket-client
+          mkdir ../shots
+          cd ../shots
+          PYTHONUTF8=1 timeout 300 python ../lab/try/full.py ../app/web-lab.exe
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+          retention-days: 3
