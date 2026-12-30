@@ -14,7 +14,7 @@
   const LOOKS = {
     glyph: 'orden-glyph',
     chip: 'orden-chip is-worded',
-    button: 'orden-button is-quiet is-soft is-worded',
+    button: 'orden-button is-soft is-worded',
     primary: 'orden-button is-worded',
   }
   let button: HTMLButtonElement

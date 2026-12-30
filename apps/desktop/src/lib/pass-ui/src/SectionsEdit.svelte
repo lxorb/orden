@@ -36,7 +36,7 @@
     />
   </div>
 {/each}
-<button type="button" class="orden-button is-quiet is-soft add" onclick={addSection}> Add section </button>
+<button type="button" class="orden-button is-soft add" onclick={addSection}> Add section </button>
 
 <style>
   .section {

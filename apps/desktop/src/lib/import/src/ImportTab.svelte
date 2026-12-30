@@ -88,8 +88,7 @@
 </script>
 
 {#snippet press(label: string, act: () => unknown, quiet = false)}
-  <button type="button" class={['orden-button', quiet && 'is-quiet is-soft']} onclick={() => void act()}>{label}</button
-  >
+  <button type="button" class={['orden-button', quiet && 'is-soft']} onclick={() => void act()}>{label}</button>
 {/snippet}
 
 <div class="import orden-scrolls">

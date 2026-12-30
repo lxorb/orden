@@ -56,7 +56,7 @@
       </p>
       <div class="made">
         <input
-          class="orden-field is-value is-mono"
+          class="orden-field is-value"
           readonly
           value={url}
           aria-label="Secure link"

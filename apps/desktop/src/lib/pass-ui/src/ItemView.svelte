@@ -175,7 +175,7 @@
     </div>
     <div class="acts">
       {#if editable && trashed}
-        <button class="orden-button is-quiet is-soft" type="button" onclick={() => orSaid(pass.restore([item.id]))}>
+        <button class="orden-button is-soft" type="button" onclick={() => orSaid(pass.restore([item.id]))}>
           Restore
         </button>
       {:else if editable}

@@ -39,7 +39,7 @@
   let ask = $state<HTMLElement | null>(null)
   $effect(() => {
     if (!focused || !(dialog ?? permission)) return
-    ask?.querySelector<HTMLElement>('input, .orden-button.is-primary')?.focus()
+    ask?.querySelector<HTMLElement>('input, .orden-button:not(.is-quiet)')?.focus()
   })
 </script>
 
@@ -60,7 +60,7 @@
       <p class="said">Changes you made may not be saved.</p>
       <div class="rows orden-acts">
         <button class="orden-button is-quiet" onclick={() => asked.answerDialog(one, false)}>{words.no}</button>
-        <button class="orden-button is-primary" onclick={() => asked.answerDialog(one, true)}>{words.ok}</button>
+        <button class="orden-button" onclick={() => asked.answerDialog(one, true)}>{words.ok}</button>
       </div>
     {:else if one.kind === 'sign-in'}
       <p class="title">Sign in to {siteOf(one.origin)}</p>
@@ -82,7 +82,7 @@
       />
       <div class="rows orden-acts">
         <button class="orden-button is-quiet" onclick={() => asked.answerDialog(one, false)}>Cancel</button>
-        <button class="orden-button is-primary" onclick={() => answer(one)}>Sign in</button>
+        <button class="orden-button" onclick={() => answer(one)}>Sign in</button>
       </div>
     {:else}
       <p class="title">{siteOf(one.origin)} says</p>
@@ -94,7 +94,7 @@
         {#if one.kind !== 'alert'}
           <button class="orden-button is-quiet" onclick={() => asked.answerDialog(one, false)}>Cancel</button>
         {/if}
-        <button class="orden-button is-primary" onclick={() => answer(one)}>OK</button>
+        <button class="orden-button" onclick={() => answer(one)}>OK</button>
       </div>
     {/if}
   </div>
@@ -111,7 +111,7 @@
     <p class="title">{siteOf(one.origin)} wants to use your {asksOf(one)}</p>
     <div class="rows orden-acts">
       <button class="orden-button is-quiet" onclick={() => asked.answerPermission(one, false)}>Block</button>
-      <button class="orden-button is-primary" onclick={() => asked.answerPermission(one, true)}>Allow</button>
+      <button class="orden-button" onclick={() => asked.answerPermission(one, true)}>Allow</button>
     </div>
   </div>
 {/if}

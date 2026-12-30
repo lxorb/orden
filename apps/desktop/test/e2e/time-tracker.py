@@ -1,12 +1,14 @@
 import json
 from typing import Any
 import kit
+import look_kit
 from harness import AFTERNOON, Drive
 
 DRIVE = Drive(__file__)
 wait_for, waited = DRIVE.wait_for, DRIVE.waited
 GATE = "try { localStorage.setItem('orden:hidden-kinds', JSON.stringify(['experimental', 'experimental-time'])) } catch {}"
 TIME = "window.ordenTime"
+INK = "(one) => getComputedStyle(one).color"
 PANEL, TAB = "[data-time-panel]", "[data-time-tab]"
 SEED = """(count) => {
   const time = window.ordenTime
@@ -61,6 +63,14 @@ def undo_takes_a_stop_back(browser: Any) -> None:
     page, _ = opened(browser, 1)
     page.evaluate(f"() => window.ordenApp.workspace.openUnsaved('time', {json.dumps(json.dumps({'view': 'day'}))}, 'Time tracker')")
     now = page.locator(f"{TAB} [data-time-now]")
+    start = now.locator("[data-time-pick]", has_text="Start")
+    ink = start.evaluate(INK)
+    start.click()
+    page.locator("[data-time-activities]").wait_for()
+    look_kit.still(page)
+    DRIVE.check(start.evaluate(INK) == ink, "the words of Start change colour while its menu is open")
+    page.keyboard.press("Escape")
+    page.locator("[data-time-activities]").wait_for(state="detached")
     page.evaluate(f"() => {{ {TIME}.start({TIME}.activities.find((one) => one.name === 'Work').id, Date.now() - 600000) }}")
     now.locator("[data-time-pick]", has_text="Work").wait_for()
     page.locator(f"{TAB} [data-time-block] [data-time-chip]").last.click()

@@ -18,7 +18,7 @@
   <output class="code" dir="ltr" aria-label="Recovery key">{code}</output>
   <div class="row">
     <CopyButton look="button" copy={() => pass.copy(code)} />
-    <button class="orden-button is-quiet is-soft" type="button" onclick={() => downloadRecovery(code)}>
+    <button class="orden-button is-soft" type="button" onclick={() => downloadRecovery(code)}>
       <Glyph icon={Download} />Download
     </button>
   </div>

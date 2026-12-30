@@ -20,8 +20,7 @@
 
 <button
   type="button"
-  class="orden-press choose"
-  class:start={value === null}
+  class={value === null ? 'orden-button' : 'orden-press chosen'}
   aria-haspopup="listbox"
   aria-expanded={open}
   data-time-pick
@@ -29,15 +28,15 @@
   onclick={() => (open = !open)}
 >
   {#if value !== null}<ActivityMark activity={value} size={18} />{/if}
-  <span class="name orden-one-line" class:none={value === null} dir="auto">{nameOf(value, placeholder)}</span>
-  <svg class="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" /></svg>
+  <span class="orden-one-line" dir="auto">{nameOf(value, placeholder)}</span>
+  <svg class="orden-stroked chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" /></svg>
 </button>
 {#if open && button}
   <ActivityLayer from={button} chosen={value} {onpick} {onmanage} onclose={() => (open = false)} />
 {/if}
 
 <style>
-  .choose {
+  .chosen {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
@@ -54,30 +53,15 @@
     font-weight: var(--weight-strong);
     cursor: default;
   }
-  .start {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
-  .start .none {
-    color: inherit;
-  }
-  .start .chevron {
-    stroke: currentColor;
-  }
-  .none {
-    color: var(--muted-strong);
-  }
   .chevron {
     flex: none;
     width: var(--icon-sm);
     height: var(--icon-sm);
-    fill: none;
-    stroke: var(--muted);
     stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     transition: transform var(--dur-fast) var(--ease-out);
+  }
+  .chosen .chevron {
+    stroke: var(--muted);
   }
   [aria-expanded='true'] .chevron {
     transform: rotate(180deg);

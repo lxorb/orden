@@ -42,8 +42,8 @@
       <p class="note">Only pandoc reads this one, and it is not installed on this machine.</p>
     {/if}
   {:else if importing.asks}
-    <button class="orden-button is-quiet is-soft" onclick={() => importing.bring('table')}>As a table</button>
-    <button class="orden-button is-quiet is-soft" onclick={() => importing.bring('notes')}>One note per row</button>
+    <button class="orden-button is-soft" onclick={() => importing.bring('table')}>As a table</button>
+    <button class="orden-button is-soft" onclick={() => importing.bring('notes')}>One note per row</button>
   {:else}
     <button
       class="orden-press drop"
