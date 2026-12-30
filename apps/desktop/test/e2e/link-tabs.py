@@ -23,7 +23,7 @@ def pressed(page: Page, link: str, address: str, front: bool, *keys: str, button
     page.evaluate(f"() => {{ for (const one of [...{WS}.tabs]) if (one.kind === 'web') {WS}.close(one.id) }}")
 @DRIVE.part(**DESK)
 def cards(page: Page) -> None:
-    text = f"[Svelte]({SITE}) [[Heron#Later]] [new](Crane.md)"
+    text = f"[Svelte]({SITE}) [[Heron#Later]] [new](Crane.md) [top](#top)"
     DRIVE.seed(page, "# Heron\n\n" + "water\n\n" * 60 + "## Later\n\nend\n")
     names = f"{WS}.notes.map((one) => one.name).join()"
     for kind in ("canvas", "notebook"):
@@ -47,6 +47,7 @@ def cards(page: Page) -> None:
         page.keyboard.down("Control")
         DRIVE.check(page.evaluate(hand), f"{kind}: no hand while Ctrl is held")
         page.keyboard.up("Control")
+        page.locator(".node .orden-rendered a[href='#top']:visible").click(modifiers=["Control"])
         pressed(page, web, SITE, False, "Control")
         pressed(page, web, SITE, False, button="middle")
         pressed(page, web, SITE, True, "Control", "Shift")
@@ -55,6 +56,7 @@ def cards(page: Page) -> None:
         page.locator(f"{note}:visible").click(modifiers=["Control", "Shift"])
         DRIVE.waited(page, f"{WS}.active.name.startsWith('Heron')", f"{kind}: the linked note in front", 10)
         page.locator(".cm-line:visible", has_text="Later").wait_for()
+        DRIVE.check(len(page.context.pages) == 1, f"{kind}: a link opened a window of the browser")
 def reading(page: Page, on: bool) -> None:
     page.evaluate(f"() => {WS}.toggleReading()")
     page.locator(".read a").first.wait_for(state="visible" if on else "detached")
