@@ -29,7 +29,7 @@ import { isMadeName, isOnlineTab, termName } from '../../online-terms/src/api'
 import { remote } from './remote/hosts.svelte'
 import { begun, madeNow, markMade } from './remote/open'
 import { markPlain } from './remote/plain'
-import { Arrival, type Status } from './online/arrival.svelte'
+import { Arrival, CONNECTING, type Status } from './online/arrival.svelte'
 import { LocalEcho } from './online/echo-view'
 import { marks } from './online/marks.svelte'
 import { resumeCommand } from './online/resume'
@@ -169,7 +169,7 @@ class Session implements Fronted, Taker {
     if (this.offline) return { press: 'Reconnect' }
     if (this.online && !this.live) return this.arrival.status
     if (this.ended) return this.mayType ? { press: 'Restart' } : null
-    return 'joining' in this.shell && this.shell.joining ? { waiting: 'connecting' } : null
+    return 'joining' in this.shell && this.shell.joining ? CONNECTING : null
   }
   constructor(readonly tab: Tab) {
     this.online = isOnlineTab(tab)

@@ -199,7 +199,6 @@ vi.stubGlobal('WebSocket', Socket)
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
 const { shellRunning } = await import('../../src/lib/terminal/src/api')
-const { statusLine } = await import('../../src/lib/terminal/src/online/arrival.svelte')
 let place: HTMLElement
 beforeEach(() => {
   far = new Machine()
@@ -225,7 +224,7 @@ async function live() {
   expect(session.live).toBe(true)
   return session
 }
-const line = (session: Awaited<ReturnType<typeof live>>) => (session.status ? statusLine(session.status) : null)
+const line = (session: Awaited<ReturnType<typeof live>>) => session.status && Object.values(session.status)[0]
 test('a relink keeps the screen, says nothing, and sends what was typed once it is back', async () => {
   const session = await live()
   far.link(false)
@@ -414,7 +413,7 @@ async function walk(seed: number) {
   for (let step = 0; step < STEPS; step++) {
     const name = names[roll(names.length)] ?? 'type'
     did.push(name)
-    const stuck = session.status && ('failed' in session.status || 'held' in session.status)
+    const stuck = session.status && 'stuck' in session.status
     if (stuck && (name === 'type' || name === 'paste')) session.retry()
     else steps[name]?.()
     await elapse([0, 5, 30, 400, 7000][roll(5)] ?? 0)
@@ -439,7 +438,7 @@ async function walk(seed: number) {
   far.link(true)
   far.awake()
   await elapse(30_000)
-  if (session.status && ('failed' in session.status || 'held' in session.status)) session.retry()
+  if (session.status && 'stuck' in session.status) session.retry()
   await elapse(5000)
   far.awake()
   await elapse(20_000)

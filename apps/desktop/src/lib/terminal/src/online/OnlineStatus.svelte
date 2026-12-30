@@ -1,29 +1,27 @@
 <script lang="ts">
   import { Sweep } from '../../../ui-kit/src/api'
   import { shortcuts } from '../../../shortcuts/src/api'
-  import { type Status, statusLine } from './arrival.svelte'
+  import type { Status } from './arrival.svelte'
 
   const { status, onretry }: { status: Status; onretry: () => void } = $props()
-  const failed = $derived('failed' in status)
-  const gone = $derived('gone' in status)
-  const held = $derived('held' in status ? status : null)
-  const stopped = $derived('press' in status ? status.press : null)
-  const now = $derived(failed || held !== null || stopped !== null)
+  const stopped = $derived('press' in status)
+  const now = $derived(!('waiting' in status))
   const keys = $derived(shortcuts.keys('terminal.reconnect'))
 </script>
 
-{#if stopped !== 'Restart'}<div class="orden-scrim veil" class:now aria-hidden="true"></div>{/if}
-<div class="status" class:failed={failed || held !== null} class:stopped class:now role="status">
-  {#if !stopped}<p>{statusLine(status)}</p>{/if}
-  {#if stopped}
+{#if !('press' in status) || status.press !== 'Restart'}
+  <div class="orden-scrim veil" class:now aria-hidden="true"></div>
+{/if}
+<div class="status" class:stuck={'stuck' in status} class:stopped class:now role="status">
+  {#if 'press' in status}
     <button type="button" class="orden-button" onclick={onretry}
-      >{stopped}{#if keys}<kbd class="orden-keys">{keys}</kbd>{/if}</button
+      >{status.press}{#if keys}<kbd class="orden-keys">{keys}</kbd>{/if}</button
     >
-  {:else if held}
-    <button type="button" class="orden-button" onclick={onretry}>{held.taken ? 'Take back' : 'Take over'}</button>
-  {:else if failed}
-    <button type="button" class="orden-button" onclick={onretry}>{gone ? 'New online terminal' : 'Try again'}</button>
+  {:else if 'stuck' in status}
+    <p>{status.stuck}</p>
+    <button type="button" class="orden-button" onclick={onretry}>{status.act}</button>
   {:else}
+    <p>{status.waiting}</p>
     <div class="sweep"><Sweep /></div>
   {/if}
 </div>
@@ -65,7 +63,7 @@
     font-size: var(--text-sm);
     text-align: center;
   }
-  .failed p {
+  .stuck p {
     color: var(--text-strong);
   }
   .sweep {

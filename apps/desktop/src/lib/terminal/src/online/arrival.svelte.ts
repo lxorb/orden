@@ -8,24 +8,13 @@ import { refusalWords } from './words'
 export const PATIENCE = 45_000
 export const BOOT_PATIENCE = 3 * 60_000
 const RELINK_GRACE = 5000
-type Waiting = 'connecting' | 'starting' | 'restoring'
+export const CONNECTING = { waiting: 'Connecting…' }
 export type Status =
-  | { waiting: Waiting }
-  | { failed: string; gone?: true }
-  | { held: string; taken: boolean }
+  | { waiting: string }
+  | { stuck: string; act: 'Try again' | 'New online terminal' | 'Take back' | 'Take over' }
   | { press: 'Reconnect' | 'Restart' }
 type At =
   { is: 'waiting' } | { is: 'here' } | { is: 'held'; holder: Holder } | { is: 'failed'; words: string; gone: boolean }
-export function statusLine(status: Status): string {
-  if ('failed' in status) return status.failed
-  if ('held' in status) return status.held
-  if ('press' in status) return status.press
-  return {
-    starting: 'Starting machine…',
-    restoring: 'Restoring…',
-    connecting: 'Connecting…',
-  }[status.waiting]
-}
 function downWords(reason: DownReason | undefined): string {
   if (reason === undefined || reason === 'restart') return 'Your machine could not start'
   return refusalWords(reason === 'idle' || reason === 'stopped' ? 'other' : reason)
@@ -61,12 +50,12 @@ export class Arrival {
     return ['closed', 'open', 'starting'].includes(this.line) || this.link !== 'up' ? 'later' : 'now'
   }
   get status(): Status {
-    if (this.at.is === 'held') return { held: heldLine(this.at.holder), taken: this.at.holder.taken }
-    if (this.at.is === 'failed') return this.at.gone ? { failed: this.at.words, gone: true } : { failed: this.at.words }
-    if (this.link === 'down') return { waiting: 'connecting' }
-    if (this.line === 'starting') return { waiting: 'starting' }
-    if (this.line !== 'closed' && this.booted) return { waiting: 'restoring' }
-    return { waiting: 'connecting' }
+    const at = this.at
+    if (at.is === 'held') return { stuck: heldLine(at.holder), act: at.holder.taken ? 'Take back' : 'Take over' }
+    if (at.is === 'failed') return { stuck: at.words, act: at.gone ? 'New online terminal' : 'Try again' }
+    if (this.link === 'down') return CONNECTING
+    if (this.line === 'starting') return { waiting: 'Starting machine…' }
+    return this.line !== 'closed' && this.booted ? { waiting: 'Restoring…' } : CONNECTING
   }
   begin(): void {
     this.line = 'closed'
