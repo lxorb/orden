@@ -20,8 +20,7 @@ export async function openNote(name: string): Promise<void> {
     ...workspace.spaces.filter((one) => one.id !== active?.id).map((one) => one.root),
   ]
   for (const root of roots) {
-    await links.spaceRead(root)
-    const path = links.reachedOf(root, { kind: 'wikilink', target })
+    const path = (await links.readOf(root)).reachedOf(root, { kind: 'wikilink', target })
     if (path === null) continue
     await workspace.followLink({ path, target, heading: null, block: null, page: null }, 'plain', root)
     return
