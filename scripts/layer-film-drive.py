@@ -27,7 +27,7 @@ STILL_PAGE = b"""<!doctype html><title>still</title>
 <body style="margin:0;height:100vh;background:rgb(200,30,30)"></body>"""
 PALETTE = (
     "(() => { const mac = navigator.platform.startsWith('Mac');"
-    " window.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', code: 'KeyO', ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true }));"
+    " document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', code: 'KeyO', ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true }));"
     " return true })()"
 )
 ESCAPE = (

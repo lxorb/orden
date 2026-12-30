@@ -97,7 +97,7 @@ def rows(app: Driven) -> Any:
     app.eval("orden.settings.show('appearance'); return true")
     app.until("!!document.querySelector('.orden-setting')", 10)
     found = app.eval(ROWS)
-    app.eval("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true")
+    app.eval("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
     app.until("!document.querySelector('.orden-setting')", 5)
     return found
 def shot(out: pathlib.Path, name: str) -> None:

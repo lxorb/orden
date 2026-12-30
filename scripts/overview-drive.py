@@ -150,16 +150,19 @@ class Film:
         return self.frames
 LOG = "(() => {" + overview_pick.HEAR + """
   window.__ov = { frames: [] }
+  const sign = document.body.appendChild(document.createElement('i'))
+  sign.style.cssText = 'position:fixed;left:0;top:50%;width:8px;height:8px;z-index:2147483647;pointer-events:none'
   let last = 0
   const look = (now) => {
+    if (!window.__ov) return sign.remove()
     const html = document.documentElement
     const layered = document.querySelectorAll('.is-moving, [style*="will-change: transform"]').length
     const cut = document.querySelectorAll('[data-underlay]').length
-    const holder = document.querySelector('.canvas [style*="--overview-open"]')
-    const open = holder ? Number(holder.style.getPropertyValue('--overview-open')) : 0
-    window.__ov?.frames.push([Date.now(), html.hasAttribute('data-overview'), layered, cut, Math.round(now - last), open])
+    const open = Number(document.querySelector('.under:has(> .world)')?.style.opacity ?? 0)
+    sign.style.background = open >= 0.6 ? 'lime' : ''
+    window.__ov.frames.push([Date.now(), html.hasAttribute('data-overview'), layered, cut, Math.round(now - last), open])
     last = now
-    if (window.__ov) requestAnimationFrame(look)
+    requestAnimationFrame(look)
   }
   requestAnimationFrame(look)
   return true
@@ -253,7 +256,6 @@ def judged(name: str, frames: list[tuple[float, Image.Image]], log: dict[str, An
     for i, moved, since in pops(smalls, kept, times, [at for at, _ in pressed], stalls):
         wrong.append(f"[{name}] frame {i} pops {moved} after the screen stood still, {since} ms after the last press")
     up = [(at, on) for at, on, *_ in log.get("frames", [])]
-    outs = [(one[0], one[5] if len(one) > 5 else 0) for one in log.get("frames", [])]
     def up_at(at: float) -> bool:
         best = False
         for when, on in up:
@@ -261,13 +263,13 @@ def judged(name: str, frames: list[tuple[float, Image.Image]], log: dict[str, An
                 break
             best = bool(on)
         return best
-    def out_at(at: float) -> float:
-        best = 0.0
-        for when, open in outs:
-            if when > at:
-                break
-            best = float(open or 0)
-        return best
+    def covers(one: Image.Image) -> bool:
+        red, green, blue = one.getpixel((round(4 * scale), one.height // 2 + round(4 * scale)))
+        return green - max(red, blue) > 100
+    covered = [(index, one) for index, (_, one) in enumerate(frames) if covers(one)]
+    print(f"[{name}] the overview covers the window in {len(covered)} frames, {[covered[0][0], covered[-1][0]] if covered else []}", flush=True)
+    if not covered:
+        wrong.append(f"[{name}] no frame shows the sign that the overview is up, so nothing can be said of what is drawn over it")
     if not any(on for _, on in up):
         wrong.append(f"[{name}] the overview never came up")
     elif up and up[-1][1]:
@@ -282,9 +284,7 @@ def judged(name: str, frames: list[tuple[float, Image.Image]], log: dict[str, An
         x0, y0 = hole["x"] * scale, hole["y"] * scale
         x1, y1 = (hole["x"] + hole["width"]) * scale, (hole["y"] + hole["height"]) * scale
         spots = [(x0 + 6, y0 + 6), (x1 - 26, y0 + 6), (x0 + 6, y1 - 26), (x1 - 26, y1 - 26)]
-        for index, (at, one) in enumerate(frames):
-            if out_at(at) < 0.6:
-                continue
+        for index, one in covered:
             painted = sum(
                 all(abs(channel - COLOUR[k]) < 40 for k, channel in enumerate(ImageStat.Stat(one.crop((int(x), int(y), int(x) + side, int(y) + side))).mean))
                 for x, y in spots
