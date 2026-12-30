@@ -275,6 +275,25 @@ describe('a scratchpad is not there for anybody else', () => {
       }
     }
   })
+  test('not even with a seat that no door gives, in the space or on the note', async () => {
+    const member = callers.member ?? ''
+    for (const item of ['', pad.note]) {
+      env.db
+        .prepare(
+          `insert into space_members (space_id, email, item, role, created_at, joined_at)
+           values (?, 'member@example.com', ?, 'write', 1, 1)`,
+        )
+        .run(pad.space, item)
+      const feed = await call(env, `/v2/spaces/${pad.space}/feed?since=0`, { token: member })
+      expect(feed.status, item).toBe(404)
+      expect(await pulled(pad.note, member), item).toEqual({ id: pad.note, refused: 'gone' })
+      const door = await call(env, `/rooms/${pad.note}`, {
+        headers: { upgrade: 'websocket', 'sec-websocket-protocol': `${subprotocol(member)}, orden.closes` },
+      })
+      expect(door.shut?.code, item).toBeGreaterThan(4400)
+      env.db.prepare('delete from space_members where space_id = ?').run(pad.space)
+    }
+  })
   test('and not even its owner can take the note away or put another beside it', async () => {
     const { space, note } = pad
     const before = rows(`select id, name, deleted from notes where space_id = '${space}'`)
