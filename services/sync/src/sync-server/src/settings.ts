@@ -5,18 +5,17 @@ import { keyState } from './ai-key'
 import { record } from './failed'
 import type { App, Env } from './types'
 import { KEEP_DAYS } from './versions'
-import { isHours } from '@orden/chats/notify'
+import { hoursIn } from '@orden/chats/notify'
 import { keysIn, kindsIn } from '@orden/contracts'
 import { lookIn } from '@orden/sync-core'
 import { askHub } from './hub/reach'
 
-type Take = (value: unknown) => unknown
-const only =
-  (fits: (value: unknown) => boolean): Take =>
+type Take = (value: unknown) => string | number | boolean | object | null | undefined
+const switched: Take = (value) => (typeof value === 'boolean' ? value : undefined)
+const oneOf =
+  (...allowed: readonly (string | number)[]): Take =>
   (value) =>
-    fits(value) ? value : undefined
-const switched = only((value) => typeof value === 'boolean')
-const oneOf = (...allowed: readonly (string | number)[]) => only((value) => allowed.some((one) => one === value))
+    allowed.find((one) => one === value)
 const orNull =
   (take: Take): Take =>
   (value) =>
@@ -39,10 +38,12 @@ const KNOWN: Record<string, Take> = {
   conflicts: oneOf('both', 'newest', 'ask'),
   remindBefore: oneOf(0, 5, 15, 30, 60, -1),
   weekStart: orNull(oneOf(0, 1, 6)),
-  highlightTone: orNull(only((value) => Number.isInteger(value) && (value as number) >= 0)),
+  highlightTone: orNull((value) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined,
+  ),
   linkFormat: oneOf('wikilink', 'shortest', 'relative', 'absolute'),
   properties: oneOf('properties', 'source', 'hidden'),
-  chatHours: orNull(only(isHours)),
+  chatHours: orNull(hoursIn),
   chatPreviews: switched,
   chatSound: switched,
   quietMarks: switched,

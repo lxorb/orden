@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Asked, callOf, decide, type Hours, inHours, isHours, levelOf, MUTED_FOR_GOOD, type Ping } from './notify'
+import { type Asked, callOf, decide, type Hours, hoursIn, inHours, levelOf, MUTED_FOR_GOOD, type Ping } from './notify'
 import type { Mention, Notify } from './types'
 
 const ME = 'user:me'
@@ -141,12 +141,11 @@ describe('inHours', () => {
 })
 describe('checks', () => {
   it('keeps hours inside a day and days of the week', () => {
-    expect(isHours(WORKING)).toBe(true)
-    expect(isHours({ days: [], from: 0, to: 0 })).toBe(true)
-    expect(isHours({ days: [7], from: 0, to: 60 })).toBe(false)
-    expect(isHours({ days: [1, 1], from: 0, to: 60 })).toBe(false)
-    expect(isHours({ days: [1], from: 0, to: 1440 })).toBe(false)
-    expect(isHours({ days: [1], from: 0.5, to: 60 })).toBe(false)
-    expect(isHours(null)).toBe(false)
+    for (const hours of [WORKING, { days: [], from: 0, to: 0 }]) expect(hoursIn(hours)).toEqual(hours)
+    expect(hoursIn({ days: [7], from: 0, to: 60 })).toBeUndefined()
+    expect(hoursIn({ days: [1, 1], from: 0, to: 60 })).toBeUndefined()
+    expect(hoursIn({ days: [1], from: 0, to: 1440 })).toBeUndefined()
+    expect(hoursIn({ days: [1], from: 0.5, to: 60 })).toBeUndefined()
+    expect(hoursIn(null)).toBeUndefined()
   })
 })

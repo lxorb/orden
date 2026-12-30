@@ -67,15 +67,10 @@ export function decide(asked: Asked): Ping {
   if (hush.dndUntil !== null && hush.dndUntil > moment.now) return 'dnd'
   return inHours(hush.hours, moment) ? 'show' : 'hours'
 }
-export function isHours(value: unknown): value is Hours {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const { days, from, to } = value as Record<string, unknown>
-  const minute = (one: unknown) => typeof one === 'number' && Number.isInteger(one) && one >= 0 && one < DAY_MINUTES
-  return (
-    Array.isArray(days) &&
-    days.every((one) => typeof one === 'number' && Number.isInteger(one) && one >= 0 && one <= 6) &&
-    new Set(days).size === days.length &&
-    minute(from) &&
-    minute(to)
-  )
+export function hoursIn(value: unknown): Hours | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { days, from, to } = value as Hours
+  const under = (most: number) => (one: number) => Number.isInteger(one) && one >= 0 && one < most
+  const fits = Array.isArray(days) && days.every(under(7)) && new Set(days).size === days.length
+  return fits && [from, to].every(under(DAY_MINUTES)) ? { days, from, to } : undefined
 }
