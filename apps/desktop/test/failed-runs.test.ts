@@ -14,6 +14,8 @@ done
 case $2 in
   */check-runs/*) file=$(basename "$(dirname "$2")") ;;
   */runs/*/jobs*) file=jobs-$(basename "$(dirname "$2")") ;;
+  */runs/this) file=this ;;
+  */workflows/failed-runs.yml/*) file=looks ;;
   */workflows/*) file=before ;;
   *status=*) file=\${2#*status=} file=\${file%%&*} ;;
 esac
@@ -25,7 +27,7 @@ interface Run {
   because?: string
   more?: object
 }
-const look = (now: Run | null, before: Run[] = []) => {
+const look = (now: Run | null, before: Run[] = [], looks: [conclusion: string, at: string][] = [['success', '02']]) => {
   const bin = mkdtempSync(join(tmpdir(), 'orden-failed-runs-'))
   const put = (name: string, what: unknown) => writeFileSync(join(bin, `${name}.json`), JSON.stringify(what))
   const run = (id: number, { jobs, conclusion = 'failure', because = '', more = {} }: Run) => {
@@ -46,12 +48,14 @@ const look = (now: Run | null, before: Run[] = []) => {
   for (const end of ['failure', 'cancelled', 'timed_out', 'startup_failure']) put(end, { workflow_runs: [] })
   if (now) put(now.conclusion ?? 'failure', { workflow_runs: [run(9, now)] })
   put('before', { workflow_runs: before.map((one, at) => run(8 - at, one)) })
+  put('this', { created_at: '2026-12-30T03:00:00Z' })
+  put('looks', { workflow_runs: looks.map(([conclusion, at]) => ({ conclusion, created_at: `2026-12-30T${at}:00:00Z` })) })
   for (const name of ['gh', 'curl']) writeFileSync(join(bin, name), STUB, { mode: 0o755 })
   const script = join(import.meta.dirname, '../../../scripts/failed-runs.sh')
   const { GITHUB_STEP_SUMMARY: _, ...env } = process.env
-  const { status, stdout, stderr } = spawnSync('bash', [script, '2026-12-30T02:00:00Z', '2026-12-30T03:00:00Z'], {
+  const { status, stdout, stderr } = spawnSync('bash', [script], {
     encoding: 'utf8',
-    env: { ...env, PATH: `${bin}:${env.PATH}`, BIN: bin, GH_TOKEN: 'run-token' },
+    env: { ...env, PATH: `${bin}:${env.PATH}`, BIN: bin, GH_TOKEN: 'run-token', GITHUB_RUN_ID: 'this' },
   })
   return { status, stderr, said: stdout.replaceAll('%0A', '\n') }
 }
@@ -105,6 +109,15 @@ test('only a run nobody started by hand is told, and once (lxorb/orden-issues#34
   expect(told({ head_branch: 'pl-1-one' })).toBe(0)
   expect(told({ updated_at: '2026-12-30T02:00:00Z' })).toBe(0)
   expect(told({ updated_at: '2026-12-30T03:00:00Z' })).toBe(1)
+})
+test('what a look that was itself cut off should have told, the next one tells (lxorb/orden-issues#3440)', () => {
+  const early = { jobs: { notes: ['it stopped'] }, more: { updated_at: '2026-12-30T01:30:00Z' } }
+  expect(look(early).status).toBe(0)
+  const looks: [string, string][] = [
+    ['cancelled', '02'],
+    ['failure', '01'],
+  ]
+  expect(look(early, [], looks).status).toBe(1)
 })
 test('a look GitHub does not answer is red, never a quiet green (lxorb/orden-issues#3440)', () => {
   expect(look(null).status).toBe(0)
