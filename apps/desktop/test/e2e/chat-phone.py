@@ -161,13 +161,15 @@ def talks() -> None:
     closes()
 def note_links() -> None:
     page = PHONE.page
-    TEAM.says("Lucile", CHATS["Talk"], "The route is in [the plans](Trip%20plans.md)")
+    TEAM.says("Lucile", CHATS["Talk"], "The route is in [the plans](Trip%20plans.md), the rest in [[Packing list]]")
     opens()
-    there(f"{OPEN} .message .body a[href^=Trip]", "a message with a link to a note")
-    page.press(f"{OPEN} .message .body a[href^=Trip]")
-    if PHONE.sees(UNOPENED, "a press on a note in a message with no Orden on the phone saying so"):
-        PHONE.look("note that cannot open")
-        gone(NOTICE)
+    for href, kind in (("Trip", "an address"), ("Packing", "a name")):
+        link = f"{OPEN} .message .body a[href^={href}]"
+        there(link, f"a message with a link to a note by {kind}")
+        page.press(link)
+        if PHONE.sees(UNOPENED, f"a press on a note linked by {kind} with no Orden on the phone saying so"):
+            PHONE.look(f"note linked by {kind} that cannot open")
+            gone(NOTICE)
     page.evaluate(WRITES)
     there(LINK, "a link to a note in the message being written")
     page.evaluate(f"{FOLLOWS}({json.dumps(LINK)})")

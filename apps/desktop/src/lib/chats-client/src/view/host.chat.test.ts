@@ -45,9 +45,11 @@ test('a chat with no file here but one on the account is renamed and deleted thr
   expect(words(chatRowMenu({ ...entry, file: 'n1', role: 'read' }))).toEqual(['Notifications', 'Copy link'])
   expect(chatRowMenu({ ...entry, role: 'write' })).toEqual([])
 })
-test('a note link in a message is drawn as words where no note can be found', () => {
+test('a note link in a message is a link with no workspace, and words where a workspace finds no note', () => {
+  expect(bodyHtml('See [[Work/Trip: plans]] today', HERE)).toContain('<a class="wikilink" href="Work/Trip%3a%20plans">')
+  undo = hostChats({ linkTarget: () => null })
   expect(bodyHtml('See [[Plans]] today', HERE)).toContain('Plans')
-  expect(bodyHtml('See [[Plans]] today', HERE)).not.toContain('href="Plans')
+  expect(bodyHtml('See [[Plans]] today', HERE)).not.toContain('<a')
 })
 test('with no workspace every link to a note goes to Orden, and one that nothing opens says so', async () => {
   const [opened, said]: [string[], string[]] = [[], []]
