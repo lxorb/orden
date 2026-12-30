@@ -43,6 +43,7 @@
     "./lead": "./src/lead.ts",
     "./line-diff": "./src/line-diff.ts",
     "./links": "./src/links.ts",
+    "./note-blocks": "./src/note-blocks.ts",
     "./matter": "./src/matter.ts",
     "./matter-edits": "./src/matter-edits.ts",
     "./note-name": "./src/note-name.ts",

@@ -3,7 +3,6 @@ import { linearly } from '../../../scripts/growth'
 import headingTable from './heading-table.json'
 import { renderMarkdown } from './index'
 import {
-  blocksOf,
   decodeTarget,
   embedKind,
   embedSize,
@@ -29,6 +28,7 @@ import {
   sizedAlt,
   wikilinkCannotName,
 } from './links'
+import { blocksOf } from './note-blocks'
 import { sectionOf } from './sections'
 
 const targets = (text: string) => findLinks(text).map((one) => one.target)

@@ -1,6 +1,7 @@
 import { type WholeText, wholeText } from '@orden/contracts'
 import type { EditorView } from '@orden/editor'
-import { blocksOf, rowsOf } from '@orden/markdown/links'
+import { rowsOf } from '@orden/markdown/links'
+import { blocksOf } from '@orden/markdown/note-blocks'
 import { type Property, readProperties } from '@orden/markdown/properties'
 import { taskAt } from '@orden/markdown/tasks'
 import type { NoteDoc } from '../../documents/src/api'

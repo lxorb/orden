@@ -3,7 +3,8 @@ import { linearly } from '../../../scripts/growth'
 import { namedBlock } from './block-names'
 import fenceTable from './fence-table.json'
 import { renderMarkdown } from './index'
-import { blockIdOf, blockIds, blocksOf, rowsOf, withoutBlockIds } from './links'
+import { blockIdOf, blockIds, rowsOf, withoutBlockIds } from './links'
+import { blocksOf } from './note-blocks'
 import { sectionOf } from './sections'
 
 const block = (text: string, name = 'n') => sectionOf(text, { heading: null, block: name })
