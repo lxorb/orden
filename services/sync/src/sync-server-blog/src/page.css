@@ -84,7 +84,12 @@ body {
 }
 #write .plane .bare :is(p, h1, h2, h3, h4, h5, h6, blockquote) {
   margin: 0;
+}
+#write .plane .bare :is(p, h1, h2, h3, h4, h5, h6) {
   white-space: pre-wrap;
+}
+#write .plane .bare hr {
+  margin: calc(0.5lh - 0.5px) 0;
 }
 #write .plane .card img {
   max-width: 100%;

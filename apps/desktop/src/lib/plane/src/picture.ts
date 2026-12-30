@@ -71,7 +71,9 @@ export function styles(palette: Palette): string {
     .card h1, .card h2, .card h3 { margin: 0 0 4px; font-size: 1.15em; line-height: 1.3 }
     .card p, .card ul, .card ol { margin: 0 0 6px }
     .card ul, .card ol { padding-left: 1.2em }
-    .bare :is(p, h1, h2, h3, blockquote) { margin: 0; white-space: pre-wrap }
+    .bare :is(p, h1, h2, h3, blockquote) { margin: 0 }
+    .bare :is(p, h1, h2, h3) { white-space: pre-wrap }
+    .bare hr { margin: calc(.775em - 1px) 0 }
     .bare { --muted: ${palette.muted ?? 'currentColor'} }
     ${ROWS_CSS}
     .card img { max-width: 100% }
