@@ -12,6 +12,7 @@ import {
   inboxWords,
   newer,
 } from '@orden/sync-core'
+import { SvelteMap } from 'svelte/reactivity'
 import { putOrBack } from '../../held-database/src/api'
 import type { Following } from '../../platform/src/api'
 
@@ -93,13 +94,12 @@ function readOver(memory: Kept, disk: Kept): Kept {
 }
 const MOST_PAGES = 50
 export class TodoRecords {
-  private held = new Map<string, Kept>()
+  private readonly held = new SvelteMap<string, Kept>()
   private readonly writer: InboxWriter
   private cursor = 0
   constructor(
     private readonly disk: TodoDisk,
     now: () => number,
-    private readonly told: () => void = () => undefined,
   ) {
     this.writer = new InboxWriter(now)
   }
@@ -108,8 +108,8 @@ export class TodoRecords {
     this.take(await this.disk.items())
     this.cursor = Math.max(this.cursor, cursor)
   }
-  entries(): readonly { id: string; fields: InboxFields }[] {
-    return [...this.held.values()].map(({ id, fields }) => ({ id, fields }))
+  get items(): readonly Kept[] {
+    return [...this.held.values()]
   }
   fieldsOf(id: string): InboxFields | null {
     return this.held.get(id)?.fields ?? null
@@ -119,14 +119,11 @@ export class TodoRecords {
     return new Set(fields.map((field) => stamps?.[field])).size === 1
   }
   private take(items: readonly Kept[]): void {
-    let changed = false
     for (const one of items) {
       const was = this.held.get(one.id)
       const now = was ? readOver(was, one) : one
-      changed ||= !alike(was, now)
-      this.held.set(one.id, now)
+      if (!alike(was, now)) this.held.set(one.id, now)
     }
-    if (changed) this.told()
   }
   private async land(...put: Parameters<TodoDisk['put']>): Promise<Kept[]> {
     const landed = await this.disk.put(...put)
@@ -153,14 +150,12 @@ export class TodoRecords {
     }
     const shown = touched.map((one) => judged(this.held.get(one.id), one))
     for (const one of shown) this.held.set(one.id, one)
-    this.told()
     await putOrBack(
       () => this.land(touched, judged),
       () => this.disk.items(),
       (onDisk) => {
         for (const one of touched) this.held.delete(one.id)
         this.take(onDisk)
-        this.told()
       },
     )
     return turns

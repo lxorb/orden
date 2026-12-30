@@ -2,7 +2,7 @@ import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
 import { err, failure, ok, type Result, turned, unlike, unawaited } from '@orden/contracts'
 import type { InboxFields } from '@orden/sync-core'
 import { dayOf, log, oneAtATime, sentQuiet } from '../../platform/src/api'
-import { type Judge, NO_TURNS, TodoRecords, type TodoDisk, type TodoServer, type Turns } from './records'
+import { type Judge, type Kept, NO_TURNS, TodoRecords, type TodoDisk, type TodoServer, type Turns } from './records'
 import { nextOrder } from './query'
 import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
 import {
@@ -71,10 +71,16 @@ function checked(patch: TodoPatch, [{ parseRule, ruleText }]: Tools, was?: Todo)
   const rule = parseRule(timed.repeat)
   return rule ? ok({ ...timed, repeat: ruleText(rule) }) : refused(RULE)
 }
+const read = new WeakMap<Kept, Todo | null>()
+function todoIn(kept: Kept): Todo | null {
+  const todo = read.get(kept) ?? todoOf(kept.id, kept.fields)
+  read.set(kept, todo)
+  return todo
+}
 export class TodoStore {
-  todos = $state.raw<readonly Todo[]>([])
-  board = $state<Board>(boardOf(null))
   private open = $state.raw<Open | null>(null)
+  readonly todos: readonly Todo[] = $derived((this.open?.records.items ?? []).flatMap((one) => todoIn(one) ?? []))
+  readonly board = $derived(boardOf(this.open?.records.fieldsOf(BOARD_ID) ?? null))
   private moved = $state.raw<readonly Moved[]>([])
   private owner: string | null | undefined = undefined
   private server: TodoServer | null = null
@@ -102,13 +108,8 @@ export class TodoStore {
   private async switchTo(owner: string | null): Promise<void> {
     this.open?.close()
     this.open = null
-    this.told()
     const disk = await this.world.openDisk(owner)
-    const records = new TodoRecords(
-      disk,
-      () => this.world.now(),
-      () => this.told(),
-    )
+    const records = new TodoRecords(disk, () => this.world.now())
     const { look, stop } = disk.follow(() => records.load())
     const close = () => {
       stop()
@@ -126,7 +127,6 @@ export class TodoStore {
       return
     }
     this.open = { owner, records, close }
-    this.told()
   }
   private async carry(into: TodoRecords): Promise<void> {
     const local = await this.world.openDisk(null)
@@ -138,16 +138,6 @@ export class TodoStore {
     } finally {
       local.close()
     }
-  }
-  private told(): void {
-    const records = this.open?.records
-    this.board = boardOf(records?.fieldsOf(BOARD_ID) ?? null)
-    this.todos = records
-      ? records
-          .entries()
-          .map(({ id, fields }) => todoOf(id, fields))
-          .filter((one): one is Todo => one !== null)
-      : []
   }
   private async write(records: TodoRecords, ...change: Parameters<TodoRecords['change']>): Promise<Result<Turns>> {
     let turns: Turns
