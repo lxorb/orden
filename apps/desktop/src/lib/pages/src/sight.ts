@@ -11,12 +11,12 @@ export interface Sight {
 const SCREENS = 1.5
 const AHEAD = 8
 export const holds = ({ from, to }: Sight, at: number): boolean => at >= from && at < to
-export function widened(rough: Sight, sight: Sight, count: number): Sight {
+export function widened(rough: Sight, sight: Sight, count: number, ahead = AHEAD): Sight {
   const apart = rough.from > sight.to || rough.to < sight.from
   const { from, to } = apart ? sight : rough
   const next = {
-    from: Math.max(0, sight.from - AHEAD, Math.min(from - 1, sight.from)),
-    to: Math.min(count, sight.to + AHEAD, Math.max(to + 1, sight.to)),
+    from: Math.max(0, sight.from - ahead, Math.min(from - 1, sight.from)),
+    to: Math.min(count, sight.to + ahead, Math.max(to + 1, sight.to)),
   }
   return next.from === rough.from && next.to === rough.to ? rough : next
 }

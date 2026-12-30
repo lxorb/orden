@@ -153,9 +153,11 @@
       zooms = false
     })
   })
-  const widening = eachFrame(() => (rough = widened(rough, sight, pages.length)))
+  const around = $derived(inSight(pages, camera, store.pane.height))
+  const roughNext = () => widened(rough, around, pages.length, height ? undefined : 0)
+  const widening = eachFrame(() => (rough = roughNext()))
   $effect(() => {
-    if (widened(rough, sight, pages.length) !== rough) untrack(() => widening.now())
+    if (roughNext() !== rough) untrack(() => widening.now())
   })
   const seen = $derived.by(() => {
     const across = width / camera.scale / 2
