@@ -28,6 +28,21 @@ const rules = sheets.flatMap(rulesOf)
 type Rule = (typeof rules)[number]
 const breaking = (wrong: (rule: Rule) => boolean) => rules.filter(wrong).map((one) => one.where)
 
+test('no room says where the ring of the keyboard lies on a control', () => {
+  expect(
+    breaking(
+      ({ sheet, selector, body }) =>
+        sheet.name.endsWith('.svelte') &&
+        /:focus-visible\)?$/.test(selector) &&
+        /outline(-offset)?:(?! none)/.test(body),
+    ),
+  ).toEqual([
+    'lib/chats-client/src/view/PollCard.svelte: :global(:root:not([data-pointing])) .answer:has(:focus-visible)',
+    'lib/faces/src/Avatar.svelte: button:focus-visible',
+    'lib/settings/src/SettingsPanel.svelte: .sheet:not(.phone) .pane :global(.card :is(.orden-setting, .orden-action):focus-visible)',
+  ])
+})
+
 test('the scan reads the app and its themes', () => {
   expect(components.length).toBeGreaterThan(100)
   expect(rules.length).toBeGreaterThan(1000)

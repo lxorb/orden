@@ -82,6 +82,7 @@
   --setting-value: 14rem;
   --focus-ring: 2px solid var(--accent);
   --focus-ring-offset: -2px;
+  --focus-ring-in: inset 0 0 0 4px var(--bg);
   --drop-ring: 2px dashed var(--accent);
   --code-number-color: var(--muted);
   --code-number-rule: var(--line-strong);

@@ -157,7 +157,4 @@
     font-family: var(--font-ui);
     font-size: var(--text-xs);
   }
-  button:focus-visible {
-    outline-offset: -1px;
-  }
 </style>

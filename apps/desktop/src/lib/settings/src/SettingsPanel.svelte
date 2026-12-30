@@ -1258,11 +1258,6 @@
     width: 14px;
     height: 14px;
   }
-  .value.said:focus-visible,
-  button.orden-setting:focus-visible {
-    outline-offset: 2px;
-    border-radius: var(--radius-sm);
-  }
   .body :global(.orden-setting.landed) {
     border-radius: var(--radius-row);
     background: var(--accent-soft);
@@ -1302,9 +1297,6 @@
     letter-spacing: 0.02em;
     text-align: center;
     cursor: default;
-  }
-  button.key:focus-visible {
-    outline-offset: 2px;
   }
   .key.listening {
     border-color: var(--accent);

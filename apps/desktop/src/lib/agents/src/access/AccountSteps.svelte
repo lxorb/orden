@@ -176,10 +176,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-sm);
   }
-  .go:focus-visible {
-    outline-offset: 2px;
-    border-radius: var(--radius-sm);
-  }
   .fresh {
     display: flex;
     flex-direction: column;

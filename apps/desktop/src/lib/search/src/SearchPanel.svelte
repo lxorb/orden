@@ -389,10 +389,6 @@
     color: var(--muted);
     cursor: default;
   }
-  .star:focus-visible,
-  .swap:focus-visible {
-    outline-offset: -1px;
-  }
   .star {
     pointer-events: auto;
     width: calc(var(--row-height) - 6px);
@@ -431,10 +427,6 @@
   .apply .count {
     color: inherit;
     opacity: 0.75;
-  }
-  .apply:focus-visible,
-  .tick:focus-visible {
-    outline-offset: 1px;
   }
   .group + .group {
     margin-top: var(--space-2);
