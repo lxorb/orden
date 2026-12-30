@@ -1,5 +1,5 @@
 import { onceLoaded, pressLoaded, sayNotice } from '@orden/contracts'
-import { openOwn } from '../../platform/src/api'
+import { openOwn, quietly } from '../../platform/src/api'
 
 const notes = onceLoaded(async () => {
   if (__ORDEN_APP__ !== 'orden') throw new Error('Only Orden opens notes')
@@ -9,7 +9,10 @@ const targetOf = (name: string): string => name.split(/[#|]/)[0]?.trim() ?? name
 export const noteLink = (name: string): string => `orden://open?path=${encodeURIComponent(targetOf(name))}`
 export async function openNote(name: string): Promise<void> {
   if (__ORDEN_APP__ !== 'orden') {
-    await openOwn(noteLink(name)).catch(() => sayNotice('Could not open Orden.'))
+    await openOwn(noteLink(name)).catch((error: unknown) => {
+      quietly(error)
+      sayNotice('Could not open Orden.')
+    })
     return
   }
   const [{ workspace }, { links }] = await pressLoaded(notes)
