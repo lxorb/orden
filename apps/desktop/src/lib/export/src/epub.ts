@@ -147,7 +147,7 @@ ${points.join('\n')}
 }
 export function forReading(css: string): string {
   let depth = 0
-  return css.replace(/@media print[^{]*\{|[^@{}]+|[@{}]/g, (part) => {
+  return css.replace(/@media print[^{}]*\{|[^@{}]+|[@{}]/g, (part) => {
     if (depth === 0 && !part.startsWith('@media print')) return part
     depth += part.endsWith('{') ? 1 : part === '}' ? -1 : 0
     return ''
