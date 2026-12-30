@@ -277,7 +277,7 @@ def opened(page, kind: str, touch: bool) -> None:
     page.mouse.click(*ck.middle(page, -60, 60))
     page.locator(".node:visible .cm-content").wait_for()
     if touch:
-        page.evaluate(KEYBOARD, 320)
+        page.evaluate(kit.KEYBOARD, 320)
     page.keyboard.type("Herons stand\nstill")
     for name in ("Left", "Centre", "Right"):
         key(page, name)
@@ -289,7 +289,7 @@ def opened(page, kind: str, touch: bool) -> None:
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     if touch:
-        page.evaluate(KEYBOARD, 0)
+        page.evaluate(kit.KEYBOARD, 0)
     more = page.locator('.over button[aria-label="More"]:visible')
     more.click()
     page.locator("[role=menu]").first.hover()
