@@ -411,11 +411,13 @@ function rest(core: Core, id: string, hash: string, why: Refusal['why']): number
   core.refusedBytes.set(id, { why, at: core.world.now(), hash, times, wait })
   return times
 }
+export const lacksBytes = (entry: EntryRow): boolean =>
+  !entry.local_path || (entry.file_key !== null && entry.file_key !== entry.written_hash)
 export function restUnanswered(core: Core, space: SpaceState, room: Room): void {
   for (const [id, hash] of room.unanswered) {
     const times = rest(core, id, hash, 'unanswered')
     const entry = space.entries.get(id)
-    if (entry && times === UNANSWERED_TO_TELL) saidUnsynced(core, entry)
+    if (entry && times === UNANSWERED_TO_TELL && !lacksBytes(entry)) saidUnsynced(core, entry)
   }
 }
 export function restNoLonger(core: Core): void {

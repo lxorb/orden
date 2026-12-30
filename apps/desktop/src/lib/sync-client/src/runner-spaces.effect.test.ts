@@ -29,6 +29,7 @@ providePort('sync.pairing', { pairSpaces: () => Promise.resolve(), placedApart: 
 const { runner } = await import('./runner.svelte')
 const { hub } = await import('../../hub/src/api')
 const { account } = await import('../../accounts/src/account.svelte')
+const { usage } = await import('../../accounts/src/api')
 test('a space paired, renamed or forgotten after the sidebar asked which it is reaches the sidebar (#2071)', async () => {
   const ids: (Record<string, string> | undefined)[] = []
   const stopIds = root(() => watch(() => void ids.push(runner.engine?.core.spaceIds)))
@@ -166,7 +167,7 @@ describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
     await forNow()
     const passed = (reached: boolean, finished: boolean) => ({
       ...{ pulled: 0, pushed: 0, full: false, unanswered: new Map<string, string>(), stranger: false },
-      ...{ reached, finished },
+      ...{ reached, finished, resting: false },
     })
     const passes = vi.spyOn(runner.engine!, 'pass')
     const light = async (reached: boolean, finished: boolean) => {
@@ -189,6 +190,52 @@ describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+  test('says syncing while a file set aside is missing, whichever space it saves in, and tries again only at the next round (lxorb/orden-issues#3416)', async () => {
+    const saves = await forNow()
+    const { core } = runner.engine!
+    const file = { kind: 'file', parent: null, deleted: false, mtime: null, size: null, local_path: '' } as const
+    const row = { ...file, id: 'p', space_id: 'b', name: 'p.png', seq: 1, file_key: 'h', written_hash: null }
+    core.spaces.get('b')!.add(row)
+    core.refusedBytes.set('p', { why: 'unanswered', at: Date.now(), hash: 'h', times: 3, wait: 3_600_000 })
+    vi.useFakeTimers()
+    try {
+      const passes = vi.spyOn(runner.engine!, 'pass')
+      runner.kick('everywhere')
+      await elapse(1_000)
+      expect(runner.status).toBe('syncing')
+      passes.mockClear()
+      const ended = runner.lastSyncedAt
+      await elapse(120_000)
+      expect(passes).not.toHaveBeenCalled()
+      expect(runner.lastSyncedAt).toBe(ended)
+      await saves('plan, again\n')
+      await elapse(5_000)
+      expect(new Set(passes.mock.calls.map(([space]) => space))).toEqual(new Set(['a']))
+      expect(runner.status).toBe('syncing')
+      await elapse(300_000)
+      expect(passes.mock.calls.filter(([space]) => space === 'b')).toHaveLength(1)
+      core.refusedBytes.delete('p')
+      runner.kick('everywhere')
+      await elapse(1_000)
+      expect(runner.status).toBe('idle')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  test('no longer says the account is full once a pass waits only for files set aside (lxorb/orden-issues#3416)', async () => {
+    await forNow()
+    const full = vi.spyOn(usage, 'syncFull')
+    const passes = vi.spyOn(runner.engine!, 'pass')
+    const said = async (how: { full: boolean; resting: boolean }) => {
+      const none = { pulled: 0, pushed: 0, unanswered: new Map<string, string>(), stranger: false }
+      passes.mockResolvedValue({ ...none, reached: true, finished: false, ...how })
+      runner.kick('everywhere')
+      await runner.passNow()
+      return full.mock.lastCall
+    }
+    expect(await said({ full: true, resting: false })).toEqual([true])
+    expect(await said({ full: false, resting: true })).toEqual([false])
   })
   test('counts what is missing in every space but one that is locked or whose folder is gone (lxorb/orden-issues#3409)', async () => {
     await forNow()

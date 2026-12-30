@@ -142,7 +142,7 @@ test('the index of the notes kept away goes on when a pass reached the account a
   const heardOf = async (reached: boolean) => {
     passes.mockResolvedValue({
       ...{ pulled: 0, pushed: 0, full: false, unanswered: new Map(), stranger: false },
-      ...{ reached, finished: false },
+      ...{ reached, finished: false, resting: false },
     })
     index.mockClear()
     runner.kick('everywhere')
