@@ -67,7 +67,7 @@ export async function pictured(pages: Held, tabId: string, page: Page, taken: Ta
   if ((!image && page.shot) || at < page.shotAt || scene !== sceneOf(page)) return
   const { grounded } = page
   const lies = page.watched === 'sharp' && fills(image, picture, page.pane)
-  if (page.shot !== picture) page.drawn = onScreen(tabId)
+  if ((page.shot ?? page.under?.picture) !== picture) page.drawn = onScreen(tabId)
   page.shot = picture
   page.shotAt = at
   const lay = () => {
