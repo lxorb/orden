@@ -77,7 +77,7 @@ describe('every shortcut there is', () => {
       key && SYSTEM_KEYS[platform].some((held) => sameCombination(held, key, platform)) ? [`${id} on ${key}`] : []
     const defaults = SHORTCUTS.filter((one) => one.scope !== 'fixed')
     expect(defaults.flatMap((one) => kept(one.id, defaultKeyFor(one, platform)))).toEqual([])
-    const chosen = PRESETS.flatMap((preset) => Object.entries(presetKeys(preset.id, platform) ?? {}))
+    const chosen = PRESETS.flatMap((preset) => Object.entries(presetKeys(preset.id, platform)))
     expect(chosen.flatMap(([id, key]) => kept(id, key))).toEqual([])
   })
   test.each(PLATFORMS)('has a key no browser keeps for the full window and the scratchpad (%s)', (platform) => {
@@ -98,10 +98,10 @@ describe('choosing a key', () => {
   test('wins over the default, is put back by resetting it, and can be no key at all', () => {
     shortcuts.set('format.bold', 'Mod-Alt-b')
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-Alt-b')
-    expect(stored()).toEqual({ 'format.bold': 'Mod-Alt-b' })
+    expect(stored()).toEqual({ set: 'default', own: { 'format.bold': 'Mod-Alt-b' } })
     shortcuts.reset('format.bold')
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-b')
-    expect(shortcuts.changed('format.bold')).toBe(false)
+    expect([shortcuts.changed('format.bold'), shortcuts.preset]).toEqual([false, 'default'])
     shortcuts.set('format.bold', null)
     expect(shortcuts.keyFor('format.bold')).toBeNull()
     expect(shortcuts.hint('format.bold')).toBeUndefined()
@@ -148,7 +148,7 @@ describe('what is written down', () => {
   test('keeps an id this version has never heard of', async () => {
     localStorage.setItem('orden:shortcuts', JSON.stringify({ 'from.the.future': 'Mod-9' }))
     ;(await restarted()).set('format.bold', 'Mod-Alt-b')
-    expect(stored()).toEqual({ 'from.the.future': 'Mod-9', 'format.bold': 'Mod-Alt-b' })
+    expect(stored()).toEqual({ set: 'default', own: { 'from.the.future': 'Mod-9', 'format.bold': 'Mod-Alt-b' } })
   })
   test('survives a file that is nonsense', async () => {
     localStorage.setItem('orden:shortcuts', '{{{')
@@ -163,35 +163,41 @@ describe('choosing a keyboard', () => {
     shortcuts.set('format.bold', 'Mod-Alt-b')
     shortcuts.choose('obsidian')
     shortcuts = await restarted()
-    expect([shortcuts.preset, stored()]).toEqual(['obsidian', {}])
+    expect([shortcuts.preset, stored()]).toEqual(['obsidian', { set: 'obsidian', own: {} }])
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-b')
     expect(shortcuts.keyFor('app.note-1')).toBe('Mod-1')
     expect(shortcuts.keyFor('paragraph.heading-1')).toBeNull()
     shortcuts.choose('default')
     expect(shortcuts.overrides).toEqual({})
   })
-  test('is Custom as soon as one key is rebound or put back on its own', () => {
+  test('is Custom as soon as one key is rebound or put back on its own, and that key alone is written down', async () => {
     shortcuts.choose('obsidian')
     shortcuts.set('format.bold', 'Mod-Alt-b')
-    expect([shortcuts.preset, shortcuts.keyFor('app.note-1')]).toEqual(['custom', 'Mod-1'])
-    shortcuts.choose('obsidian')
     shortcuts.reset('app.note-1')
-    expect([shortcuts.preset, shortcuts.keyFor('app.note-2')]).toEqual(['custom', 'Mod-2'])
+    shortcuts = await restarted()
+    expect(stored()).toEqual({ set: 'obsidian', own: { 'format.bold': 'Mod-Alt-b', 'app.note-1': 'default' } })
+    const ids = ['format.bold', 'app.note-1', 'app.note-2']
+    expect(ids.map((id) => shortcuts.keyFor(id))).toEqual(['Mod-Alt-b', 'Mod-Alt-1', 'Mod-2'])
+    expect(shortcuts.preset).toBe('custom')
     expect('app.note-1' in shortcuts.overrides).toBe(false)
   })
   test('reads the maps and the names of an older build', async () => {
     localStorage.setItem('orden:preset', 'vim')
     expect((await restarted()).preset).toBe('default')
-    localStorage.removeItem('orden:preset')
-    localStorage.setItem('orden:shortcuts', JSON.stringify({ 'format.bold': 'Mod-Alt-b' }))
-    expect((await restarted()).preset).toBe('custom')
+    localStorage.setItem('orden:preset', 'custom')
+    const whole = { ...presetKeys('notion', 'win'), 'format.bold': 'Mod-Alt-b' }
+    localStorage.setItem('orden:shortcuts', JSON.stringify(whole))
+    shortcuts = await restarted()
+    expect([shortcuts.preset, shortcuts.overrides]).toEqual(['custom', whole])
+    shortcuts.set('format.italic', null)
+    expect(stored()).toEqual({ set: 'notion', own: { 'format.bold': 'Mod-Alt-b', 'format.italic': null } })
   })
 })
 describe('the keyboard the account carries', () => {
   test('brings its map and its name, and one this version has never heard of is Custom', () => {
     shortcuts.receive({ preset: 'notion', shortcuts: { 'space.switcher': 'Mod-Ctrl-s' } })
     expect(shortcuts.overrides).toEqual(presetKeys('notion', 'win'))
-    expect([localStorage.getItem('orden:preset'), stored()]).toEqual(['notion', {}])
+    expect(stored()).toEqual({ set: 'notion', own: {} })
     shortcuts.receive({ preset: 'emacs', shortcuts: { 'format.bold': 'Mod-Alt-b' } })
     expect([shortcuts.preset, shortcuts.keyFor('format.bold')]).toEqual(['custom', 'Mod-Alt-b'])
   })
@@ -276,7 +282,7 @@ describe('two shortcuts on one key', () => {
   })
   test.each(PLATFORMS)('finds no two rows on one key as the keys ship, under any keyboard (%s)', (platform) => {
     for (const preset of PRESETS) {
-      const one = onPlatform(platform, presetKeys(preset.id, platform) ?? {})
+      const one = onPlatform(platform, presetKeys(preset.id, platform))
       const clashes = SHORTCUTS.filter((row) => row.scope !== 'fixed').flatMap((row) => {
         const key = one.keyFor(row.id)
         return key ? one.conflicts(row.id, key).map((other) => `${row.id} and ${other.id} on ${key}`) : []

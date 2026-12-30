@@ -85,6 +85,14 @@ test('a set is sent with its keys, for the versions that read those', async () =
   shortcuts.choose('vscode')
   await settled()
   expect(world.saved.at(-1)).toMatchObject({ preset: 'vscode', shortcuts: { 'app.palette': 'Mod-p' } })
+  shortcuts.set('format.bold', 'Mod-Alt-j')
+  await settled()
+  const own = { 'format.bold': 'Mod-Alt-j' }
+  expect(world.saved.at(-1)).toMatchObject({
+    preset: 'custom-vscode',
+    shortcuts: { 'app.palette': 'Mod-p', ...own },
+    ownShortcuts: own,
+  })
 })
 describe('a shortcut changed while the account could not hear it', () => {
   test('outlives a relaunch, wins over the account and is sent again', async () => {
@@ -178,7 +186,8 @@ describe('signing out', () => {
     world.user = { id: 'u1' }
     shortcuts.receive({ shortcuts: {} })
     await settled()
-    expect(world.saved).toEqual([{ shortcuts: { 'format.bold': 'Mod-Alt-j' }, preset: 'custom' }])
+    const own = { 'format.bold': 'Mod-Alt-j' }
+    expect(world.saved).toEqual([{ shortcuts: own, preset: 'custom-default', ownShortcuts: own }])
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-Alt-j')
     expect(shortcuts.keyFor('format.italic')).not.toBe('Mod-Alt-q')
   })

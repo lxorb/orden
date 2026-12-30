@@ -46,10 +46,16 @@ const SWITCHES = [
   'setupOwed',
   'developer',
 ]
+const SETS = ['default', 'notion', 'obsidian', 'vscode']
 const TAKES: [name: string, taken: unknown[], refused: unknown[]][] = [
   ...SWITCHES.map((name): [string, unknown[], unknown[]] => [name, [true, false], ['yes', 1, null]]),
   ['attachments', ['space', 'note', 'named'], ['vault', true, null]],
-  ['preset', ['default', 'notion', 'obsidian', 'vscode', 'vim', 'custom'], ['emacs', '', 7, null, ['vim']]],
+  [
+    'preset',
+    [...SETS, ...SETS.map((one) => `custom-${one}`), 'vim', 'custom'],
+    ['emacs', 'custom-emacs', 'custom-custom', '', 7, null, ['vim']],
+  ],
+  ['ownShortcuts', [{ 'format.bold': 'Mod-Alt-b', 'app.save': null, 'app.new': 'default' }, {}], [[], null, 'Mod-b']],
   ['recoveryEvery', [0, 1, 5, 15], [3, '5']],
   ['recoveryDays', [1, 7, 30], [0, 365]],
   ['weekStart', [1, 6, 0, null], [3, '1', true]],
