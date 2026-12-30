@@ -129,8 +129,11 @@ function spansOfToken(token: Word, marks: Marks): Span[] {
     case 'emoji':
     case 'hashtag':
       return [{ ...marks, text: token.text }]
+    case 'done':
+      return inner()
     case 'html':
     case 'checkbox':
+    case 'lead':
     case 'place':
       return []
   }

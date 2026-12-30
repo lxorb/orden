@@ -8,7 +8,7 @@ const plain = (text: string): Word => ({ type: 'words', raw: '', text })
 const row = (tokens: Word[], look: Look = null): Block => ({ type: 'row', raw: '', look, tokens })
 const blank = (rows: number): Block[] => Array.from({ length: Math.max(0, rows) }, () => ({ type: 'gap', raw: '' }))
 function led([first, ...rest]: readonly Block[], lead: Word): Block[] {
-  if (first?.type === 'row') return [row([lead, ...first.tokens], 'li'), ...rest]
+  if (first?.type === 'row') return [row([lead, ...first.tokens], first.look ?? 'li'), ...rest]
   if (first?.type === 'heading') return [{ ...first, tokens: [lead, ...first.tokens] }, ...rest]
   if (first?.type === 'blockquote') return [{ ...first, tokens: led(first.tokens, lead) }, ...rest]
   return [row([lead], 'li'), ...(first ? [first] : []), ...rest]
@@ -61,17 +61,21 @@ export function rowsOf(tokens: readonly Block[], read: string, escaped: boolean)
   function written({ from = 0, text }: { from?: number; text: string }, look: Look): Block[] {
     let at = from
     return Array.from(text.trimEnd().split('\n'), () => {
-      const { line, end } = lineOn(at)
+      const { start, end, line } = lineOn(at)
+      const before = read.slice(start, at)
+      const said = before.slice(quoteEnd(before)).trim() ? read.slice(at, end) : line.slice(quoteEnd(line))
       at = end + 1
-      return row([plain(line.slice(quoteEnd(line)))], look)
+      return row([plain(said)], look)
     })
   }
   function listed(item: Item, depth: number): Block[] {
     const [first, ...rest] = item.tokens.filter(({ type }) => type !== 'checkbox')
     const wordy = first?.type === 'text' || first?.type === 'paragraph'
-    const own = wordy ? said(first, 'li', true, item.checked) : first ? rowed(first, depth + 1) : []
+    const beside = first?.from === undefined || first.from <= lineOn(item.from).end
+    const own = wordy ? said(first, 'li', beside, item.checked) : first ? rowed(first, depth + 1) : []
+    const lead = leadIn(item, depth)
     return [
-      ...led(own, leadIn(item, depth)),
+      ...(beside ? led(own, lead) : [row([lead], 'li'), ...gap(first.from), ...own]),
       ...rest.flatMap((block) => [...gap(block.from), ...rowed(block, depth + 1, 'li')]),
     ]
   }

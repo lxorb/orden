@@ -320,6 +320,8 @@ describe('words styled on the plane, in a picture', () => {
     const file = { nodes: [bare], edges: [], orden: { version: 1, words: ['w'] } }
     const drawn = canvasSvg(readCanvas(JSON.stringify(file)), {}, nowhere)
     expect(drawn).toContain('font-size:16px;')
+    for (const [, name = ''] of drawn.matchAll(/(?:font-family|padding)[^;]*var\((--[\w-]+)\)/g))
+      expect(drawn).toContain(`${name}: `)
   })
   describe.each([
     ['one line', 'end', 1],
