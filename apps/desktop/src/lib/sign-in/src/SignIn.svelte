@@ -25,20 +25,19 @@
   const IN = 'You are logged in'
   let field = $state<HTMLInputElement>()
   let codeEntry = $state<{ focus: () => void }>()
-  let signed = $state(false)
+  const signed = $derived(form.step === 'in')
   const asking = $derived(form.step === 'code')
+  const waiting = $derived(form.step === 'waiting')
   const typed = $derived(/.+@.+\..+/.test(form.email.trim()))
   $effect(() => {
-    if (!asking) setTimeout(() => field?.focus({ preventScroll: true }), 300)
+    if (form.step === 'email') setTimeout(() => field?.focus({ preventScroll: true }), 300)
     else codeEntry?.focus()
   })
-  let moving: ReturnType<typeof setTimeout> | undefined
-  $effect(() => () => clearTimeout(moving))
-  function accepted() {
-    signed = true
-    onaccepted()
-    moving = setTimeout(ondone, 900)
-  }
+  $effect(() => {
+    if (!signed) return
+    const moving = setTimeout(ondone, 900)
+    return () => clearTimeout(moving)
+  })
   const changeEmail = () => form.changeEmail()
   function send() {
     if (typed && !form.busy) void form.requestCode()
@@ -49,17 +48,17 @@
   <LogoTile size={88} app={__ORDEN_APP__} assemble class="rise" />
 {/snippet}
 
-<BackLayer open={asking && !signed} onback={changeEmail} />
+<BackLayer open={asking} onback={changeEmail} />
 <Screen
   title={name ?? (signed ? IN : WORDS)}
   {head}
-  back={asking && !signed ? changeEmail : back}
+  back={asking ? changeEmail : back}
   primary={asking || signed
     ? null
     : {
         label: form.busy ? 'Sending' : 'Continue',
-        disabled: !typed,
-        busy: form.busy,
+        disabled: waiting || !typed,
+        busy: waiting || form.busy,
         onclick: send,
       }}
   quiet={signed || !alone || !onalone ? null : { label: 'Use without an account', onclick: onalone }}
@@ -72,7 +71,7 @@
   {:else if asking}
     <div class="stack">
       <p class="muted">Code sent to <strong>{form.email}</strong></p>
-      <CodeEntry bind:this={codeEntry} onaccepted={accepted} />
+      <CodeEntry bind:this={codeEntry} {onaccepted} />
       <button
         class="orden-text is-link resend"
         type="button"
@@ -82,7 +81,7 @@
         {form.resend.words}
       </button>
     </div>
-  {:else}
+  {:else if !waiting}
     <form
       class="stack rise"
       onsubmit={(event) => {

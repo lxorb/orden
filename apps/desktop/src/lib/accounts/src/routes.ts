@@ -15,6 +15,7 @@ export interface Account {
   zone?: string | null
   availability?: Availability
   nicks?: Record<string, string>
+  setupOwed?: boolean
 }
 export type SpaceRole = 'owner' | 'write' | 'read'
 export type GivenRole = 'write' | 'read'
@@ -236,6 +237,7 @@ export interface AccountSettings {
   confirmArchive?: boolean
   confirmRestore?: boolean
   tourSeen?: boolean
+  setupOwed?: boolean
 }
 export interface KeyState {
   set: boolean

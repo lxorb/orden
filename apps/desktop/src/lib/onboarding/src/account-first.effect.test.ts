@@ -14,34 +14,60 @@ async function fresh() {
   ])
   return { account, gate, setup }
 }
-async function signIn(account: Awaited<ReturnType<typeof fresh>>['account']) {
+async function signIn(account: Awaited<ReturnType<typeof fresh>>['account'], who: object) {
+  localStorage.setItem('orden:session', 'token')
   account.token = 'token'
-  account.user = { id: 'one', email: 'one@example.com' } as never
+  account.user = { email: 'one@example.com', ...who } as never
   await settle()
 }
+const NEW = { id: 'new', setupOwed: true }
+const OLD = { id: 'old' }
+const owed = () => localStorage.getItem('orden:setup-owed')
 beforeEach(() => localStorage.clear())
 afterEach(() => localStorage.clear())
-test('in a browser the setup waits for an account and what its sign-in asks, so trying Orden out opens the app at once', async () => {
+test('in a browser the setup waits for an account, so trying Orden out opens the app at once', async () => {
   const { account, gate, setup } = await fresh()
-  gate.awaitAccount()
+  gate.restore()
   expect(gate.showing).toBe(false)
-  expect(localStorage.getItem(KEY)).toBe('"waiting"')
-  account.settling.begin('me')
-  await signIn(account)
-  expect(gate.showing).toBe(false)
-  account.settling.done()
-  await settle()
+  await signIn(account, NEW)
   expect(gate.showing).toBe(true)
   setup.resume()
   expect(setup.step).toBe('appearance')
 })
-test('still waits after a reload, and begins once the account signs in', async () => {
-  localStorage.setItem(KEY, '"waiting"')
+test('an account that has answered is never asked, whatever this device holds', async () => {
+  for (const kept of [null, '"waiting"', '"left"', JSON.stringify({ step: 'heard', trail: ['heard'], answers: {} })]) {
+    localStorage.clear()
+    if (kept) localStorage.setItem(KEY, kept)
+    const { account, gate } = await fresh()
+    gate.restore()
+    await signIn(account, OLD)
+    expect(gate.showing, String(kept)).toBe(false)
+    expect(owed(), String(kept)).toBeNull()
+  }
+})
+test('the answer is kept for the account until its server has it, so it is not asked again here and another one is', async () => {
+  const { account, gate, setup } = await fresh()
+  gate.restore()
+  await signIn(account, NEW)
+  setup.resume()
+  setup.finish()
+  expect(owed()).toContain('"new":{"patch":{"setupOwed":false}')
+  await account.signOut()
+  await signIn(account, NEW)
+  expect(gate.showing).toBe(false)
+  await account.signOut()
+  await signIn(account, { id: 'other', setupOwed: true })
+  expect(gate.showing).toBe(true)
+  setup.resume()
+  expect(setup.step).toBe('appearance')
+})
+test('answered before there was an account, it is answered for the account made after', async () => {
+  localStorage.setItem(KEY, '"done"')
   const { account, gate } = await fresh()
   gate.restore()
+  await signIn(account, NEW)
   expect(gate.showing).toBe(false)
-  await signIn(account)
-  expect(gate.showing).toBe(true)
+  expect(owed()).toContain('"setupOwed":false')
 })
 test('finished in one window, it closes in every other, and a step still taken there does not bring it back (lxorb/orden-issues#2704)', async () => {
   localStorage.setItem(KEY, JSON.stringify({ trail: ['appearance'], answers: {}, signedIn: true }))
@@ -56,11 +82,4 @@ test('finished in one window, it closes in every other, and a step still taken t
   expect(localStorage.getItem(KEY)).toBe('"done"')
   window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
   expect(other.gate.showing).toBe(false)
-})
-test('never comes back to someone who finished it', async () => {
-  localStorage.setItem(KEY, '"done"')
-  const { account, gate } = await fresh()
-  gate.awaitAccount()
-  await signIn(account)
-  expect(gate.showing).toBe(false)
 })

@@ -68,6 +68,16 @@ describe('verifying a code', () => {
     expect(again.json.user.id).toBe(first.json.user.id)
     expect(again.json.token).not.toBe(first.json.token)
   })
+  test('says of a new account that it owes the setup, until it answered, and never of one made before that was kept', async () => {
+    const owes = async () => (await verify('new@b.dev', await requestCode('new@b.dev'))).json
+    const { token, user } = await owes()
+    expect(user.setupOwed).toBe(true)
+    expect((await call(env, '/v1/me', { token })).json.user.setupOwed).toBe(true)
+    await call(env, '/v1/settings', { method: 'PATCH', token, body: { setupOwed: false } })
+    expect((await owes()).user).not.toHaveProperty('setupOwed')
+    env.db.exec("update users set settings = '{}'")
+    expect((await owes()).user).not.toHaveProperty('setupOwed')
+  })
   test('locks out after five wrong tries, also when they are sent all at once', async () => {
     await requestCode('a@b.dev')
     const answers = await Promise.all(Array.from({ length: 10 }, () => verify('a@b.dev', '000000')))

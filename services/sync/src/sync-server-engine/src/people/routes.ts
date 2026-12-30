@@ -22,9 +22,9 @@ import {
   AVATAR_BYTES,
   presentOwnProfile,
   presentProfile,
+  type OwnProfileRow,
   PROFILE_COLUMNS,
   profileChanges,
-  type ProfileRow,
 } from './profile'
 import { MOST_PEOPLE, seenAmong } from './seen'
 import { profileTold } from './told'
@@ -37,8 +37,12 @@ function idsIn(raw: string | undefined): string[] {
     .filter((one) => one.length > 0 && one.length <= 64)
     .slice(0, MOST_PEOPLE)
 }
-export async function ownProfile(env: Env, userId: string): Promise<ProfileRow | null> {
-  return env.DB.prepare(`select ${PROFILE_COLUMNS} from users u where u.id = ?`).bind(userId).first<ProfileRow>()
+export async function ownProfile(env: Env, userId: string): Promise<OwnProfileRow | null> {
+  return env.DB.prepare(
+    `select ${PROFILE_COLUMNS}, json_extract(u.settings, '$.setupOwed') as setup_owed from users u where u.id = ?`,
+  )
+    .bind(userId)
+    .first<OwnProfileRow>()
 }
 people.get('/people', async (context) => {
   const user = context.get('user')

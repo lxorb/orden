@@ -31,7 +31,6 @@ class Setup {
     return this.trail.at(-1) ?? 'account'
   }
   resume() {
-    if (this.trail.length) return
     const kept = progressIn(gate.kept)
     if (kept) this.begin(kept.signedIn, kept.answers, kept.trail)
     else this.begin(account.signedIn)

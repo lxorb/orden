@@ -939,7 +939,7 @@ class Workspace {
     if (isDesktop) unawaited(ahead.keptAhead().then(openKept).catch(unfetched))
     if (!isNative) {
       try {
-        if (await seed(() => services().beginSetup())) (await import('./first-visit.svelte')).firstVisit.seeded()
+        if (await seed()) (await import('./first-visit.svelte')).firstVisit.seeded()
       } catch (error) {
         log('warn', `first visit: nothing seeded - ${String(error)}`)
       }

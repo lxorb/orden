@@ -158,6 +158,8 @@ export const KEYS = {
   'orden:setext-gone': 'stays',
   'orden:settings-heard': 'whose',
   'orden:setup': 'stays',
+  'orden:setup-owed': 'stays',
+  'orden:setup-owed:holder': 'stays',
   'orden:share-last': 'stays',
   'orden:shared-copies-mended': 'stays',
   'orden:shortcuts': 'stays',

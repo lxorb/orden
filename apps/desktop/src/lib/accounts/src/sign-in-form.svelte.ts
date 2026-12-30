@@ -51,6 +51,7 @@ export interface Asked {
 }
 interface Whose {
   readonly token: string | null
+  readonly user: Account | null
   readonly guestWho: string | undefined
   readonly unreached: boolean
   question(): Asked
@@ -59,11 +60,16 @@ interface Whose {
 export class SignInForm {
   constructor(private readonly account: Whose) {}
   open = $state(false)
-  step = $state<'email' | 'code'>('email')
+  sent = $state(false)
   email = $state('')
   error = $state<string | null>(null)
   busy = $state(false)
   readonly resend = new Countdown()
+  get step(): 'email' | 'code' | 'waiting' | 'in' {
+    if (this.account.user) return 'in'
+    if (this.account.unreached) return 'waiting'
+    return this.sent ? 'code' : 'email'
+  }
   private stayingAs = $state<string | null>(null)
   get staying(): boolean {
     return this.stayingAs !== null && this.stayingAs === this.account.token
@@ -80,7 +86,7 @@ export class SignInForm {
     this.open = true
   }
   changeEmail() {
-    this.step = 'email'
+    this.sent = false
     this.error = null
   }
   close() {
@@ -88,7 +94,10 @@ export class SignInForm {
     this.changeEmail()
   }
   done() {
-    this.close()
+    this.open = false
+  }
+  forget() {
+    this.changeEmail()
     this.email = ''
   }
   async requestCode() {
@@ -100,7 +109,7 @@ export class SignInForm {
   private codeSent(email: string, resendIn: number) {
     this.email = email
     this.error = null
-    this.step = 'code'
+    this.sent = true
     this.resend.from(resendIn)
   }
   private async tried<T>(work: () => Promise<T>): Promise<T | null> {

@@ -21,6 +21,9 @@ export interface ProfileRow {
   zone: string | null
   availability: string
 }
+export interface OwnProfileRow extends ProfileRow {
+  setup_owed: number | null
+}
 export const PROFILE_COLUMNS = 'u.id, u.email, u.name, u.avatar, u.bio, u.status, u.zone, u.availability'
 const BIO_LIMIT = 190
 const STATUS_LIMIT = 100
@@ -120,7 +123,7 @@ export function presentProfile(row: ProfileRow, presence: Presence | null, now: 
     presence: mine ? (presence ?? 'offline') : seenPresence(availabilityIn(row.availability), presence),
   }
 }
-export function presentOwnProfile(row: ProfileRow, now: number) {
+export function presentOwnProfile(row: OwnProfileRow, now: number) {
   const availability = availabilityIn(row.availability)
   return {
     avatar: avatarIn(row.avatar),
@@ -129,5 +132,6 @@ export function presentOwnProfile(row: ProfileRow, now: number) {
     zone: row.zone,
     availability,
     hidden: availability === 'offline',
+    ...(row.setup_owed ? { setupOwed: true as const } : {}),
   }
 }

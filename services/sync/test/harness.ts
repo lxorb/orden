@@ -23,6 +23,7 @@ interface UserView {
   id: string
   email: string
   name: string | null
+  setupOwed?: true
 }
 interface DnsRecord {
   type: string

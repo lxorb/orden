@@ -13,7 +13,7 @@
   let emailField = $state<HTMLInputElement>()
   let codeEntry = $state<{ focus: () => void }>()
   $effect(() => {
-    if (form.open) (form.step === 'email' ? emailField : codeEntry)?.focus()
+    if (form.open) (form.sent ? codeEntry : emailField)?.focus()
   })
   const accepted = () =>
     void settling()
@@ -54,7 +54,7 @@
       <p class="shared">{whatIsShared(joining.invitation)}</p>
     {/if}
 
-    {#if form.step === 'email'}
+    {#if !form.sent}
       <h2 class="heading">{heading}</h2>
       <form
         class="orden-ask"
