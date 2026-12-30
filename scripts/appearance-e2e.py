@@ -72,7 +72,7 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
     if (pane := app.until(PANE, 15)) != []:
         app.wrong.append(f"the Appearance pane should show no Frame, Translucency or Material row: {pane}")
     pictured(app.pid, SHOTS / "03b-the-pane.png")
-    app.eval("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true")
+    app.eval("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
     themed("theme:default")
     if (said := app.eval(KEPT)) is not True:
         raise SystemExit(f"the choice of the system's frame was not kept: {said}")

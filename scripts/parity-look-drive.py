@@ -506,7 +506,7 @@ TOAST_UP = "[...document.querySelectorAll('[data-notices] > *')].some((one) => /
 UNDO = "(() => { const one = [...document.querySelectorAll('[data-notices] button')].find((b) => b.textContent.trim() === 'Undo'); if (one) one.click(); return !!one })()"
 PALETTE = (
     "(() => { const mac = navigator.platform.startsWith('Mac');"
-    " window.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', code: 'KeyO', ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true }));"
+    " document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', code: 'KeyO', ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true }));"
     " return 'pressed' })()"
 )
 COMMANDS = PALETTE.replace("key: 'o', code: 'KeyO'", "key: 'P', code: 'KeyP', shiftKey: true")
