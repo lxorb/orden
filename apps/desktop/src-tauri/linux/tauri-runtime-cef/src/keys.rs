@@ -40,23 +40,28 @@ mod asks {
   pub(crate) fn asked(window: &str, time: u32) -> bool {
     ASKED.get().is_some_and(|asked| asked(window, time))
   }
-
-  pub type FrontHook = fn(u64) -> bool;
-
-  static FRONT: std::sync::OnceLock<FrontHook> = std::sync::OnceLock::new();
-
-  pub fn ask_in_front(front: FrontHook) {
-    let _ = FRONT.set(front);
-  }
-
-  pub(crate) fn in_front(page: u64) -> bool {
-    FRONT.get().is_none_or(|front| front(page))
-  }
 }
 #[cfg(target_os = "linux")]
-pub(crate) use asks::{asked, in_front};
+pub(crate) use asks::asked;
 #[cfg(target_os = "linux")]
-pub use asks::{AskedHook, FrontHook, ask_in_front, hear_asked};
+pub use asks::{AskedHook, hear_asked};
+
+pub type FrontHook = fn(u64) -> bool;
+
+static FRONT: OnceLock<FrontHook> = OnceLock::new();
+
+pub fn ask_in_front(front: FrontHook) {
+  let _ = FRONT.set(front);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn in_front(host: &cef::BrowserHost) -> bool {
+  use cef::ImplBrowserHost as _;
+  let page = host.window_handle();
+  #[cfg(windows)]
+  let page = page.0 as usize as u64;
+  page != 0 && FRONT.get().is_none_or(|front| front(page))
+}
 
 pub type GoneHook = fn(&str);
 

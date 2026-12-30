@@ -1310,7 +1310,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       WebviewMessage::Close => child.host.close_browser(crate::capture::closing(child.browser.identifier())),
       WebviewMessage::SetFocus => {
         #[cfg(not(target_os = "macos"))]
-        if child.offscreen.is_none() && !crate::platform::in_front(child.host.window_handle()) {
+        if child.offscreen.is_none() && !crate::keys::in_front(&child.host) {
           return;
         }
         child.host.set_focus(1);

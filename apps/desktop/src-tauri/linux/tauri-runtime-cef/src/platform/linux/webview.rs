@@ -185,10 +185,6 @@ pub(super) fn known(handle: c_ulong) -> Option<xlib::Window> {
   (handle != 0).then_some(handle as xlib::Window)
 }
 
-pub(crate) fn in_front(browser: c_ulong) -> bool {
-  known(browser).is_some_and(crate::keys::in_front)
-}
-
 #[cfg(test)]
 mod tests {
   use super::known;
