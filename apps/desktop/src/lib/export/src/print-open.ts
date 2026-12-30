@@ -1,13 +1,13 @@
 import { EVERYWHERE } from '@orden/contracts'
 import { busy } from '../../ui-kit/src/api'
-import { openTarget } from './context'
+import { openTarget, renderOptions } from './context'
 import { picker } from './picker.svelte'
-import { printNote } from './print'
 
 export async function printOpen(): Promise<void> {
   const open = openTarget()
   if (open.kind !== 'canvas' && open.kind !== 'pages') {
-    await printNote(open)
+    const { printNoteSheet } = await import('./exporters')
+    await printNoteSheet(open, await renderOptions(open, EVERYWHERE))
     return
   }
   if (open.kind === 'canvas') {

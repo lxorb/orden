@@ -3,19 +3,13 @@ import type { Picture } from './pictures'
 import { type FileOf, toMarkdown } from './markdown'
 
 const ASSETS = 'assets'
-const TYPE = 'net.daringfireball.markdown'
-const info = (): string =>
-  `${JSON.stringify(
-    {
-      version: 2,
-      type: TYPE,
-      transient: false,
-      creatorIdentifier: 'so.orden',
-    },
-    null,
-    2,
-  )}\n`
-export interface BundleOptions {
+const INFO = {
+  version: 2,
+  type: 'net.daringfireball.markdown',
+  transient: false,
+  creatorIdentifier: 'so.orden',
+}
+interface BundleOptions {
   link?: FileOf
 }
 export function noteFiles(path: string, source: string, pictures: readonly Picture[], options: BundleOptions): Entry[] {
@@ -30,7 +24,8 @@ export function bundleFiles(source: string, pictures: readonly Picture[], option
     const beside = options.link?.(one) ?? null
     return beside === null ? null : `../${beside}`
   }
-  return [{ path: 'info.json', body: info() }, ...noteFiles('text.md', source, pictures, { link })]
+  const info = `${JSON.stringify(INFO, null, 2)}\n`
+  return [{ path: 'info.json', body: info }, ...noteFiles('text.md', source, pictures, { link })]
 }
 function addressOf(name: string): string {
   return name.replace(/[%#?$]/g, (one) => `%${one.charCodeAt(0).toString(16).toUpperCase()}`)

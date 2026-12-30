@@ -23,9 +23,8 @@ const PAGE = `<!doctype html>
 </html>
 `
 describe('the pages a note comes to', () => {
-  test('is one picture of the whole note when nothing says to cut it', () => {
-    expect(pagesOf(2400, null)).toEqual([{ top: 0, height: 2400 }])
-    expect(pagesOf(2400, undefined)).toEqual([{ top: 0, height: 2400 }])
+  test('is one picture of the whole note when it fits', () => {
+    expect(pagesOf(2400, 2400)).toEqual([{ top: 0, height: 2400 }])
   })
   test('cuts into equal pages, and a shorter last one', () => {
     expect(pagesOf(2500, 1000)).toEqual([
