@@ -15,8 +15,9 @@
     head?: Snippet
     children?: Snippet
     back?: (() => void) | null
+    waiting?: boolean
   }
-  const { title = '', primary = null, quiet = null, head, children, back = null }: Props = $props()
+  const { title = '', primary = null, quiet = null, head, children, back = null, waiting = false }: Props = $props()
   let body = $state<HTMLElement>()
   function shown() {
     const on = document.activeElement
@@ -48,6 +49,7 @@
       <div class="col">
         {#if head}<div class="head">{@render head()}</div>{/if}
         {#if title}<h1 class="rise">{title}</h1>{/if}
+        {#if waiting}<span class="spin" role="status" aria-label="Loading"></span>{/if}
         {@render children?.()}
       </div>
     </div>

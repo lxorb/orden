@@ -50,20 +50,21 @@
 
 <BackLayer open={asking} onback={changeEmail} />
 <Screen
-  title={name ?? (signed ? IN : WORDS)}
+  title={name ?? (signed ? IN : waiting ? '' : WORDS)}
   {head}
   back={asking ? changeEmail : back}
-  primary={asking || signed
+  {waiting}
+  primary={asking || signed || waiting
     ? null
     : {
         label: form.busy ? 'Sending' : 'Continue',
-        disabled: waiting || !typed,
-        busy: waiting || form.busy,
+        disabled: !typed,
+        busy: form.busy,
         onclick: send,
       }}
-  quiet={signed || !alone || !onalone ? null : { label: 'Use without an account', onclick: onalone }}
+  quiet={signed || waiting || !alone || !onalone ? null : { label: 'Use without an account', onclick: onalone }}
 >
-  {#if name}<p class="what rise" aria-live="polite">{signed ? IN : WORDS}</p>{/if}
+  {#if name && !waiting}<p class="what rise" aria-live="polite">{signed ? IN : WORDS}</p>{/if}
   {#if signed}
     <svg class="tick" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.7 2.7L16 9.5" />

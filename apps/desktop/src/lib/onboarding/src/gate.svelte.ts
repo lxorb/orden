@@ -52,14 +52,17 @@ class Gate {
   private follow() {
     if (!account.user) return
     const { kept } = this
-    if (!account.user.setupOwed) {
-      if (kept === 'waiting' || (isRecord(kept) && kept.step !== 'account')) this.finish()
-    } else if (kept === 'done' || this.answered.standing) {
-      if (asksHere()) this.answered.send({ setupOwed: false })
-    } else if (!this.showing) {
-      this.ahead = 'setup'
-      this.showing = true
+    if (kept !== 'done') {
+      if (this.owes) {
+        if (!this.showing) this.ahead = 'setup'
+        this.showing = true
+        return
+      }
+      if (isRecord(kept) && kept.step === 'account') return
+      this.showing = false
+      this.keep('done')
     }
+    if (account.user.setupOwed && asksHere()) this.answered.send({ setupOwed: false })
   }
   open() {
     if (this.owed) this.showing = true
