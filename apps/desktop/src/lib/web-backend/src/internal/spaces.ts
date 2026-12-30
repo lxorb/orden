@@ -200,7 +200,7 @@ export async function renameSpace(from: string, name: string): Promise<Space> {
 export async function removeKept(root: string, listing?: Listing): Promise<Took<unknown>> {
   const mount = keptAt(root)
   const path = mount.folder.name
-  const from = mount.from ?? fromIn(await lookThrough(crate, joinPath(path, FROM)))
+  const from = await mounted(root, path, fromIn(await lookThrough(crate, joinPath(path, FROM))))
   if (from === null) throw new Error(`${joinPath(path, FROM)} will not read, so the space stays`)
   if (from) await addLine(RETIRED, from)
   const { carriedFrom } = await work()
