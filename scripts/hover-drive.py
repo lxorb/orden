@@ -13,6 +13,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from native_app import App, Driven, run
+from probe_app import family
 IDLE_CPU = 8.0
 HOVER_FRAMES = 8.0
 EVENT_FRAMES = 2.0
@@ -102,12 +103,7 @@ return true
 """ % (COLS, ROWS, COLS * ROWS)
 START = "const m = window.__hover; m.r = []; m.f = []; m.on = true; requestAnimationFrame(m.loop); return true"
 SOFTWARE = ("--disable-gpu", "--use-angle=swiftshader", "--use-angle=d3d11-warp", "--use-gl=swiftshader")
-GPU_LINES = (
-    "$all = Get-CimInstance Win32_Process; $mine = @(%d);"
-    " do { $n = $mine.Count; $mine = @($mine + ($all | ? { $mine -contains $_.ParentProcessId } | %% ProcessId) | Sort-Object -Unique) }"
-    " while ($mine.Count -ne $n);"
-    " $all | ? { $mine -contains $_.ProcessId -and $_.CommandLine -match 'type=gpu-process' } | %% CommandLine"
-)
+GPU_LINES = "Get-CimInstance Win32_Process | ? { @(%s) -contains $_.ProcessId -and $_.CommandLine -match 'type=gpu-process' } | %% CommandLine"
 RENDERER = (
     "const g = document.createElement('canvas').getContext('webgl2'); if (!g) return 'no WebGL';"
     "const i = g.getExtension('WEBGL_debug_renderer_info');"
@@ -125,17 +121,6 @@ def processes() -> dict[int, tuple[int, str]]:
         ok = k32.Process32NextW(snap, ctypes.byref(entry))
     k32.CloseHandle(snap)
     return found
-def family(root: int) -> set[int]:
-    every = processes()
-    kept = {root} & set(every)
-    grew = True
-    while grew:
-        grew = False
-        for pid, (parent, _) in every.items():
-            if pid not in kept and parent in kept:
-                kept.add(pid)
-                grew = True
-    return kept
 def spent(pid: int) -> float:
     handle = k32.OpenProcess(0x1000, False, pid)
     if not handle:
@@ -262,7 +247,7 @@ def clear_screen() -> None:
 def grid(app: App) -> None:
     if app.eval(PAGE) is not True:
         raise SystemExit("the hover grid was not put up")
-def measure(app: App, root: int) -> dict[str, Any]:
+def measure(app: Driven, root: int) -> dict[str, Any]:
     hwnd = 0
     until = time.monotonic() + 90
     while not hwnd and time.monotonic() < until:
@@ -274,15 +259,17 @@ def measure(app: App, root: int) -> dict[str, Any]:
     front(hwnd)
     if app.until("return !!orden.workspace", 90) is not True:
         raise SystemExit("the app's interface never came up")
+    app.brought_in()
     time.sleep(SETTLE)
+    said: dict[str, Any] = {"start_cpu_s": sum(map(spent, family(root)))}
     grid(app)
     rect = W.RECT()
     u32.GetWindowRect(hwnd, ctypes.byref(rect))
     area = (rect.left + 8, rect.top + 8, rect.right - 8, rect.bottom - 8)
     move(area[2] - 3, area[3] - 3)
     time.sleep(2)
-    said: dict[str, Any] = {"idle_cpu": cpu_over(root, IDLE), "renderer": str(app.eval(RENDERER))}
-    asked = subprocess.run(["powershell", "-NoProfile", "-Command", GPU_LINES % root], capture_output=True, text=True, timeout=120, check=False)
+    said |= {"idle_cpu": cpu_over(root, IDLE), "renderer": str(app.eval(RENDERER))}
+    asked = subprocess.run(["powershell", "-NoProfile", "-Command", GPU_LINES % ",".join(map(str, family(root)))], capture_output=True, text=True, timeout=120, check=False)
     said["gpu"] = [line for line in asked.stdout.splitlines() if line.strip()]
     covers: set[str] = set()
     took: list[float] = []
