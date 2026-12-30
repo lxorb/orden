@@ -697,6 +697,7 @@ describe('the field while a message is changed', () => {
     const compact = vi.spyOn(engine, 'compact').mockReturnValue(later<object>().over)
     chat.compact()
     await waitFor(() => expect(compact).toHaveBeenCalled())
+    expect([chat.busy, chat.head?.answer]).toEqual([true, null])
     chat.stop()
     await rests(chat)
     expect(compact.mock.calls[0]?.[2].aborted).toBe(true)
@@ -1109,6 +1110,7 @@ describe('an answer on its way', () => {
     const { id } = chat.thread!
     await sends('Tidy the herons')
     await waitFor(() => expect(onDisk(id)?.answering).toBeTruthy())
+    await waitFor(() => expect(chat.head?.answer).toBe(onDisk(id)?.answering))
     const written = () => onDisk(id) as Thread & { answeringAt: number }
     return { held, id, written, thread: held.thread }
   }
@@ -1409,7 +1411,7 @@ describe('where a chat stands', () => {
       chat.touched(thread)
     })
     await settled()
-    expect([asks - before, chat.answeredElsewhere, sent()]).toEqual([2, false, []])
+    expect([asks - before, chat.answers(chat.head!), sent()]).toEqual([2, false, []])
     refusing.write = false
   })
   const other = { condition: 'Other', id: 'other', started: 2, state: 'pursuing' as const }
@@ -1446,6 +1448,8 @@ describe('where a chat stands', () => {
     const over = await Promise.all(locks.map(lockedByB))
     const chat = await opened()
     await waitFor(() => expect(chat.states.get(id)).toBe('running'))
+    await chat.openThread(id, false)
+    expect(chat.head?.answer).toBe('a1')
     fromWindowB('hello', {})
     await settled()
     vi.useFakeTimers()
@@ -1455,6 +1459,7 @@ describe('where a chat stands', () => {
     for (const free of over) free()
     await elapse(5_000)
     expect(chat.states.get(id)).toBe('interrupted')
+    expect(chat.head?.answer).toBeNull()
   })
   test('at work, not interrupted, while its answer is in hand here, opened or asked after', async () => {
     const { claimAnswer } = await import('../chat/claims')
@@ -1590,7 +1595,7 @@ describe('a chat started outside the panel', () => {
     const started = [chat.startHere('One', [], none), chat.startHere('Two', [], none)] as const
     for (const { thread } of started) chat.watch(thread)
     for (const { ended } of started) await ended
-    for (const { thread } of started) await waitFor(() => expect(chat.watched[thread.id]?.length).toBe(2))
+    for (const { thread } of started) await waitFor(() => expect(chat.watched[thread.id]?.turns.length).toBe(2))
     chat.unwatch(started[0].thread)
     expect(Object.keys(chat.watched)).toEqual([started[1].thread.id])
   })

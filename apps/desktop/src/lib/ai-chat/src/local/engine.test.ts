@@ -992,6 +992,14 @@ describe('a long chat whose program session ended, seeded again', () => {
     expect(on.turns.at(-1)?.parts.filter((one) => one.kind === 'notice')).toHaveLength(1)
     await send(CLAUDE, on, 'two', built)
     expect(opened).toHaveLength(1)
+    answer = ({ channel }, said) => {
+      if (said.kind !== 'turn') return []
+      line(channel, status('compacting'))
+      seen.push(!!compactings.of(on.id))
+      return ['{"type":"result","is_error":true,"result":"the model says no"}']
+    }
+    await send(CLAUDE, on, 'three', built)
+    expect([seen.at(-1), compactings.of(on.id)]).toEqual([true, undefined])
   })
 })
 describe('a session let go', () => {

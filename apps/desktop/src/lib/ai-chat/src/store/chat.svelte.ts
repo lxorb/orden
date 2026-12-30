@@ -11,6 +11,7 @@ import { answerFreed, goalFreed, waitsHere } from '../chat/claims'
 import { until } from '../chat/stopping'
 import { chosenIn } from '../chat/thread-file'
 import {
+  answerIn,
   askedIn,
   branchThread,
   deleteThread,
@@ -93,6 +94,11 @@ const dictating = onceLoaded(() => import('./dictate.svelte'))
 const AFTER_RESET = 30_000
 const NO_PROVIDER = 'Add an AI provider in Settings first.'
 export type ChatHost = string
+interface Watched {
+  turns: readonly Turn[]
+  answer: string | null
+}
+const drawnOf = (thread: Thread): Watched => ({ turns: [...thread.turns], answer: answerIn(thread) })
 class Chat implements Panel {
   head = $state.raw<Head | null>(null)
   turns = $state.raw<Turn[]>([])
@@ -314,15 +320,15 @@ class Chat implements Panel {
       this.enqueue(thread, { ...saidNow(text), chips, around, ...(once ? { once } : {}), settle })
     })
   }
-  watched = $state.raw<Readonly<Record<string, readonly Turn[]>>>({})
+  watched = $state.raw<Readonly<Record<string, Watched>>>({})
   private readonly watching = new Set<Thread>()
   private readonly drawWatched = onceAFrame(() => {
-    this.watched = Object.fromEntries([...this.watching].map((one) => [one.id, [...one.turns]]))
+    this.watched = Object.fromEntries([...this.watching].map((one) => [one.id, drawnOf(one)]))
   })
   watch(thread: Thread): void {
     this.live.set(thread.id, isHere(thread))
     this.watching.add(thread)
-    this.watched = { ...this.watched, [thread.id]: [...thread.turns] }
+    this.watched = { ...this.watched, [thread.id]: drawnOf(thread) }
   }
   peek(id: string): () => void {
     let left = false
@@ -442,9 +448,6 @@ class Chat implements Panel {
     if (!word || !draft) return
     draft.id = word.id
     tell({ type: 'took', id: word.id })
-  }
-  get answeredElsewhere(): boolean {
-    return !!this.head && turns.isAway(this.head.id)
   }
   private readonly writes = new AnswerWrites(
     (thread) => this.kept(thread),
@@ -618,6 +621,7 @@ class Chat implements Panel {
     word.settle?.(ended)
     this.everything = true
     if (thread === this.open) this.redraw()
+    if (this.watching.has(thread)) this.watch(thread)
     this.list.again()
     this.spare(thread)
   }

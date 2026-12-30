@@ -1,6 +1,6 @@
 import type { Effort, Goal, Mode, Thread, Usage } from '../../../ai-providers/src/api'
 import { chosenIn } from '../chat/thread-file'
-import { isNew } from '../chat/threads'
+import { answerIn, isNew } from '../chat/threads'
 
 export interface Head {
   id: string
@@ -16,6 +16,7 @@ export interface Head {
   archived: boolean
   goal: Goal | null
   kept: boolean
+  answer: string | null
 }
 export function headOf(thread: Thread): Head {
   const { provider, model, effort, fast } = chosenIn(thread)
@@ -33,5 +34,6 @@ export function headOf(thread: Thread): Head {
     archived: !!thread.archived,
     goal: thread.goal ? { ...thread.goal, budget: { ...thread.goal.budget } } : null,
     kept: !isNew(thread),
+    answer: answerIn(thread),
   }
 }

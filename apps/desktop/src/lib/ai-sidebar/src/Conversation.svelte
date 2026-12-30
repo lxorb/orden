@@ -294,7 +294,7 @@
             {turn}
             sources={sourcesFor(turns, index)}
             last={index === lastModel}
-            live={(running || chat.answeredElsewhere) && pending === undefined && index === turns.length - 1}
+            live={turn.id === chat.head?.answer}
             {asks}
           />
         {/if}

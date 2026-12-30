@@ -156,13 +156,13 @@ test('a long chat draws its last turns first, earlier ones as it is scrolled up,
   panel.turns = Array.from({ length: PAIRS }, (_, at) => pair(at)).flat()
   flushSync()
   drawnFor.length = 0
-  panel.running = ['c1']
+  panel.head = { ...HEAD, answer: 'live' }
   const before = panel.turns
   for (const said of ['Here', 'Here is $y', 'Here is $y$ and more']) {
     panel.turns = [...before, you('asked', 'And?'), model('live', words(said))]
     flushSync()
   }
-  panel.running = []
+  panel.head = HEAD
   flushSync()
   expect(drawnFor.filter((one) => first.has(one))).toEqual([])
   drawnFor.length = 0
@@ -184,6 +184,9 @@ test('a question just sent leaves the answer before it as it was, not drawn agai
   expect(target.querySelector('.words.live')).toBeNull()
   expect(target.querySelector('.words')).toBe(before)
   panel.pending = {}
+  flushSync()
+  expect(target.querySelector('.words.live')).toBeNull()
+  panel.head = { ...HEAD, answer: 'm2' }
   panel.turns = [...panel.turns, you('u2', 'And egrets?'), model('m2', words('Egrets'))]
   flushSync()
   expect(target.querySelectorAll('.words.live')).toHaveLength(1)

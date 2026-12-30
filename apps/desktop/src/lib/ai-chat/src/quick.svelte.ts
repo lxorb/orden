@@ -22,10 +22,11 @@ interface Context {
 interface Said {
   role: 'you' | 'model'
   text: string
+  live?: boolean
 }
-function saidOf(turn: Turn): Said {
+function saidOf(turn: Turn, live: boolean): Said {
   if (turn.role === 'you') return { role: 'you', text: turn.draft?.text ?? '' }
-  return { role: 'model', text: textOf(turn.parts, '\n\n') }
+  return { role: 'model', text: textOf(turn.parts, '\n\n'), live }
 }
 const nothing = (): Around => ({ front: null, selection: '', picked: null })
 const chatStore = onceLoaded<Chat>(() => import('./store/chat.svelte').then((one) => one.chat))
@@ -69,14 +70,19 @@ class Quick {
   get ready(): boolean {
     return ai.providerFor('ask') !== null
   }
-  private get drawn(): readonly Turn[] {
+  private get watched() {
     const { thread } = this.now
-    return thread ? (this.chat?.watched[thread.id] ?? []) : []
+    return thread && this.chat?.watched[thread.id]
+  }
+  private get drawn(): readonly Turn[] {
+    return this.watched?.turns ?? []
   }
   get turns(): Said[] {
     const { thread } = this.now
     if (!this.chat || !thread) return []
-    const said = this.drawn.map(saidOf).filter((one) => one.role === 'you' || one.text)
+    const said = this.drawn
+      .map((one) => saidOf(one, one.id === this.watched?.answer))
+      .filter((one) => one.role === 'you' || one.text)
     const pending = this.chat.pending[thread.id]
     return pending !== undefined ? [...said, { role: 'you', text: pending.text }] : said
   }

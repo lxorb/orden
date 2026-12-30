@@ -96,6 +96,7 @@
   }
   const failed = $derived(turn.parts.some((part) => part.kind === 'notice' && part.code === 'error'))
   const answered = $derived(!!words.trim())
+  const mayAskAgain = $derived(last && !!chat.head && !chat.answers(chat.head))
   const reset = $derived(chat.head ? chat.resets[chat.head.id] : undefined)
   const others = $derived(ai.providers.filter((one) => one.id !== chat.provider?.id))
 </script>
@@ -121,7 +122,7 @@
       in:fly={rise()}
     >
       {noticeWords(block.notice)}
-      {#if block.notice.code === 'error' && last && !live}
+      {#if block.notice.code === 'error' && mayAskAgain}
         <button class="orden-text is-link" onclick={() => chat.retry()}>Ask again</button>
         {#if reset?.waiting}
           Continues at {when(reset.until, 'medium')}
@@ -190,7 +191,7 @@
         <CopyButton copy={asNote} short />
         <Tool label="Insert at the caret" path={INSERT} disabled={!view || view.state.readOnly} onpress={insert} />
       {/if}
-      {#if last && ai.providers.length && !chat.answeredElsewhere}
+      {#if mayAskAgain && ai.providers.length}
         <Tool label="Ask again" path="M10.6 6.5a4.1 4.1 0 1 1-1.2-2.9M10.6 2v2.6H8" menu onpress={againMenu} />
       {/if}
       <Tool label="More" path={MORE} menu onpress={moreMenu} />
