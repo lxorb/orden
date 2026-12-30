@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { freshDevice } from '../test/sim-device'
-import { through } from '../test/test-world'
+import { bytesOf, through } from '../test/test-world'
 
 const NOTES = 600
 const AT_A_TIME = 6
@@ -11,14 +11,20 @@ const notes = (count: number) =>
     name: `m${String(at)}.md`,
     text: `words ${String(at)}\n`,
   }))
-const answering = (count: number, pulls: (ids: string[]) => string[]) => {
+const answering = (count: number, pulls: (ids: string[]) => string[], blobs?: Parameters<typeof freshDevice>[4]) => {
   const account = new ReferenceAccount(new Clock(), notes(count))
-  return freshDevice(account, 'whole', {}, (route, body) => {
-    if (route !== 'pull') return undefined
-    const { docs } = body as { docs: { id: string }[] }
-    const said = new Set(pulls(docs.map(({ id }) => id)))
-    return through(account, 'whole').ask('pull', { docs: docs.filter(({ id }) => said.has(id)), part: true }, 'sim')
-  })
+  return freshDevice(
+    account,
+    'whole',
+    {},
+    (route, body) => {
+      if (route !== 'pull') return undefined
+      const { docs } = body as { docs: { id: string }[] }
+      const said = new Set(pulls(docs.map(({ id }) => id)))
+      return through(account, 'whole').ask('pull', { docs: docs.filter(({ id }) => said.has(id)), part: true }, 'sim')
+    },
+    blobs,
+  )
 }
 describe('a pass is finished only when the account has nothing more for it (lxorb/orden-issues#3412)', () => {
   test('brings every note, however few the account gives at a time, and lets go of each once it is kept', async () => {
@@ -48,7 +54,7 @@ describe('a pass is finished only when the account has nothing more for it (lxor
     for (let round = 0; round < 5; round += 1) {
       here.routes.length = 0
       expect(await here.engine.pass('sim')).toMatchObject({ reached: true, finished: false, pulled: 0 })
-      expect(here.routes.filter((route) => route === 'pull')).toHaveLength(1)
+      expect(here.routes.filter((route) => route === 'pull')).toHaveLength(3)
     }
     mute = false
     expect(await here.engine.pass('sim')).toMatchObject({ finished: true, pulled: 200 })
@@ -59,6 +65,34 @@ describe('a pass is finished only when the account has nothing more for it (lxor
     const here = await answering(30, (ids) => ids.filter((id) => id !== 'm7'))
     for (let round = 0; round < 5; round += 1) expect(await here.engine.pass('sim')).toMatchObject({ finished: false })
     expect(here.disk.files.size).toBe(29)
+    here.routes.length = 0
+    await here.engine.pass('sim')
+    expect(here.routes.filter((route) => route === 'pull')).toHaveLength(1)
+  })
+  test('goes on through empty answers as long as others bring something between them', async () => {
+    let answers = 0
+    const here = await answering(60, (ids) => ((answers += 1) % 3 ? [] : ids.slice(0, AT_A_TIME)))
+    expect(await here.engine.pass('sim')).toMatchObject({ finished: false, pulled: 54 })
+  })
+  test('comes to every silent note in turn, also when only the first few of a batch are ever tried', async () => {
+    const here = await answering(212, (ids) => ids.slice(0, AT_A_TIME).filter((id) => id === 'm100'))
+    for (let round = 0; round < 13; round += 1) await here.engine.pass('sim')
+    expect([...here.disk.files.keys()]).toEqual(['/fresh/whole/m100.md'])
+  })
+  test('sends what was written after an answer that brought nothing, too', async () => {
+    let answers = 0
+    const here = await answering(300, () => {
+      answers += 1
+      if (answers === 1) {
+        void here.disk.mkdir('/fresh/whole/Meanwhile').then(() => here.engine.created('/fresh/whole/Meanwhile', true))
+      }
+      return []
+    })
+    here.engine.core.firstDone('sim')
+    await here.engine.pass('sim')
+    const { routes } = here
+    expect(routes.slice(0, routes.indexOf('ops')).filter((route) => route === 'pull').length).toBeLessThanOrEqual(2)
+    expect(routes).toContain('ops')
   })
   test('ends, not finished, when the account names a new epoch at every answer', async () => {
     const here = await freshDevice(new ReferenceAccount(new Clock(), notes(3)), 'epochs', {}, (route, body) => {
@@ -68,6 +102,123 @@ describe('a pass is finished only when the account has nothing more for it (lxor
     })
     expect(await here.engine.pass('sim')).toMatchObject({ finished: false })
     expect(here.routes.filter((route) => route === 'pull')).toHaveLength(2)
+  })
+  test.each([
+    [12, 0, 2],
+    [12, 100, 2],
+    [250, 0, 16],
+    [250, 100, 16],
+  ])(
+    'is not held up when the rooms of %i notes from m%i on hang: all others come within %i passes, and none of them is ever called mute',
+    async (count, from, most) => {
+      const hangs = new Set(
+        notes(from + count)
+          .slice(from)
+          .map(({ id }) => id),
+      )
+      let slandered = 0
+      const here = await answering(600, (ids) => {
+        const free = Array.from({ length: 6 }, () => 0)
+        for (const id of here.engine.core.stuck) if (!hangs.has(id)) slandered += 1
+        return ids.filter((id) => {
+          const at = free.indexOf(Math.min(...free))
+          if (free[at]! >= 25) return false
+          free[at]! += hangs.has(id) ? 15 : 0.1
+          return !hangs.has(id)
+        })
+      })
+      let passes = 0
+      while (here.disk.files.size < 600 - count && passes < 100) {
+        expect(await here.engine.pass('sim')).toMatchObject({ finished: false })
+        passes += 1
+      }
+      expect(passes).toBeLessThanOrEqual(most)
+      expect(slandered).toBe(0)
+      hangs.clear()
+      expect(await here.engine.pass('sim')).toMatchObject({ finished: true, pulled: count })
+    },
+  )
+  test('gives up soon when the account falls silent in the middle, and asks on where it was at the next pass', async () => {
+    let answers = 0
+    const seen = new Set<string>()
+    const here = await answering(600, (ids) => {
+      answers += 1
+      if (answers > 1) for (const id of ids) seen.add(id)
+      return answers > 1 ? [] : ids
+    })
+    expect(await here.engine.pass('sim')).toMatchObject({ finished: false, pulled: 200 })
+    expect(answers).toBe(4)
+    expect(here.engine.core.stuck.size).toBeLessThanOrEqual(12)
+    for (let round = 0; round < 2; round += 1) await here.engine.pass('sim')
+    expect(seen.size).toBe(400)
+  })
+  test('sends what was written meanwhile between two answers, a new note and a second change too', async () => {
+    let answers = 0
+    const here = await answering(300, (ids) => {
+      answers += 1
+      if (answers === 3)
+        void Promise.all([writes('m0.md', 'words 0, and mine\n'), writes('New.md', 'made meanwhile\n')])
+      if (answers === 12) void writes('m0.md', 'words 0, and mine again\n')
+      return ids.slice(0, 10)
+    })
+    const writes = async (name: string, words: string) => {
+      const path = `/fresh/whole/${name}`
+      const made = !here.disk.files.has(path)
+      await here.disk.typed(path, words)
+      await (made ? here.engine.created(path, false, words) : here.engine.foreign(path))
+    }
+    here.engine.core.firstDone('sim')
+    expect(await here.engine.pass('sim')).toMatchObject({ finished: true })
+    expect(here.disk.files.size).toBe(301)
+    const { routes } = here
+    const pulls = (upTo: number) => routes.slice(0, upTo).filter((route) => route === 'pull').length
+    expect(pulls(routes.indexOf('push'))).toBeLessThanOrEqual(5)
+    expect(pulls(routes.lastIndexOf('push'))).toBeGreaterThanOrEqual(12)
+    expect(pulls(routes.lastIndexOf('push'))).toBeLessThanOrEqual(15)
+    expect(pulls(routes.length)).toBeGreaterThanOrEqual(30)
+    expect(here.space().outbox).toHaveLength(0)
+  })
+  test('asks once in a pass for a file the account does not answer for, however often it goes round', async () => {
+    let [downs, answers] = [0, 0]
+    const here = await answering(
+      60,
+      (ids) => {
+        answers += 1
+        if (answers % 2) void makes(`/fresh/whole/F${String(answers)}`)
+        return ids.slice(0, 10)
+      },
+      (disk) => ({
+        ...bytesOf(disk),
+        hash: () => Promise.resolve('h'),
+        down: () => Promise.resolve(++downs > 1 ? new Uint8Array([1]) : null),
+      }),
+    )
+    const makes = async (path: string) => {
+      await here.disk.mkdir(path)
+      await here.engine.created(path, true)
+    }
+    const file = { kind: 'file', parent: null, deleted: false, mtime: null, size: null, local_path: '' } as const
+    here.space().add({ ...file, id: 'p', space_id: 'sim', name: 'p.png', seq: 1, file_key: 'h', written_hash: null })
+    here.engine.core.firstDone('sim')
+    expect(await here.engine.pass('sim')).toMatchObject({ finished: false, pulled: 60 })
+    expect(here.routes.filter((route) => route === 'ops').length).toBeGreaterThan(1)
+    expect(downs).toBe(1)
+    expect(await here.engine.pass('sim')).toMatchObject({ finished: true })
+    expect(here.disk.bytes.has('/fresh/whole/p.png')).toBe(true)
+  })
+  test('reads what it hears of meanwhile between two answers that bring nothing', async () => {
+    let empty = 0
+    const here = await answering(100, (ids) => {
+      const said = ids.filter((id) => Number(id.slice(1)) >= 40)
+      if (said.length) return said
+      empty += 1
+      if (empty === 2) here.space().news = true
+      return []
+    })
+    expect(await here.engine.pass('sim')).toMatchObject({ finished: false, pulled: 60 })
+    const { routes } = here
+    expect(routes.slice(routes.indexOf('pull')).filter((route) => route === 'feed')).toHaveLength(1)
+    expect(empty).toBe(5)
   })
   test('goes on after the connection broke in the middle, with what had come kept', async () => {
     let answers = 3
