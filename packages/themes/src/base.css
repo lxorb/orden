@@ -677,6 +677,7 @@ select option {
 }
 [data-hung] {
   z-index: var(--z-menu);
+  max-height: min(var(--hung-most, 100vh), var(--hung-room, 100vh));
 }
 .orden-screen {
   position: fixed;

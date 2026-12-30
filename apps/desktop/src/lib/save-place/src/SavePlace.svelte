@@ -3,7 +3,7 @@
   import { cubicOut } from 'svelte/easing'
   import { FileMark, SpaceMark } from '../../marks/src/api'
   import { rank } from '../../matching/src/api'
-  import { layer, popupRoom, selectAll } from '../../ui-kit/src/api'
+  import { hang, layer, selectAll } from '../../ui-kit/src/api'
   import { LAYER, scale } from '../../platform/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import { trap } from '../../ui-controls/src/api'
@@ -20,7 +20,6 @@
   }: { tab: Tab; anchor: DOMRect | null; onclose: () => void; onsaved?: (() => void) | undefined } = $props()
   const MOST_SHOWN = 8
   const WIDTH = 288
-  const GAP = 6
   // svelte-ignore state_referenced_locally
   const title = tab.kind === 'web' ? webPages().of(tab.id).title : undefined
   // svelte-ignore state_referenced_locally
@@ -33,14 +32,7 @@
   let query = $state('')
   let cursor = $state(0)
   const matches = $derived(choosing ? rank(query.trim(), places, (one) => one.label).slice(0, MOST_SHOWN) : [])
-  const at = $derived.by(() => {
-    const left = anchor ? anchor.left : (innerWidth - WIDTH) / 2
-    const room = popupRoom()
-    return {
-      top: anchor ? anchor.bottom + GAP : 64,
-      left: Math.max(room.left, Math.min(left, room.right - WIDTH)),
-    }
-  })
+  const at = $derived(anchor ?? new DOMRect((innerWidth - WIDTH) / 2, 58))
   let bubble = $state<HTMLElement>()
   $effect(() => layer('names', true, onclose, () => [bubble]))
   function pick(index = cursor) {
@@ -75,81 +67,88 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="orden-scrim is-clear scrim" onclick={onclose}></div>
 
-<div
-  bind:this={bubble}
-  class="orden-layer bubble"
-  role="dialog"
-  aria-label="Save"
-  style:top="{at.top}px"
-  style:left="{at.left}px"
-  style:width="{WIDTH}px"
-  use:trap
-  transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
->
-  <form onsubmit={save}>
-    <input class="orden-field" bind:this={named} bind:value={name} aria-label="Name" spellcheck="false" use:selectAll />
-
-    {#if choosing}
-      <!-- svelte-ignore a11y_autofocus -->
+{#key at}
+  <div
+    bind:this={bubble}
+    class="orden-layer bubble"
+    role="dialog"
+    aria-label="Save"
+    style:width="{WIDTH}px"
+    use:hang={{ at, gap: 6 }}
+    use:trap
+    transition:scale|global={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
+  >
+    <form onsubmit={save}>
       <input
         class="orden-field"
-        bind:value={query}
-        aria-label="Save to"
+        bind:this={named}
+        bind:value={name}
+        aria-label="Name"
         spellcheck="false"
-        onkeydown={onListKey}
-        oninput={() => (cursor = 0)}
-        autofocus
+        use:selectAll
       />
-      <ul class="found orden-plain-list">
-        {#each matches as option, index (option.id)}
-          <li>
-            <button
-              type="button"
-              class="orden-row is-short"
-              class:is-on={index === cursor}
-              onmousemove={() => (cursor = index)}
-              onclick={() => pick(index)}
-            >
-              {#if option.space}
-                <span class="space orden-initial"><SpaceMark {...option.space} /></span>
-              {:else if option.mark}
-                <FileMark mark={option.mark} path={option.id} />
-              {/if}
-              <span class="orden-row-label">{option.label}</span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {:else if place}
-      <button
-        type="button"
-        class="orden-press orden-field where"
-        aria-label="Save to"
-        onclick={() => (choosing = true)}
-      >
-        {#if place.space}
-          <span class="space orden-initial"><SpaceMark {...place.space} /></span>
-        {:else if place.mark}
-          <FileMark mark={place.mark} path={place.id} />
-        {/if}
-        <span class="orden-row-label">{place.label}</span>
-        <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg>
-      </button>
-    {/if}
 
-    <div class="row">
-      <button type="submit" class="orden-button">Save</button>
-    </div>
-  </form>
-</div>
+      {#if choosing}
+        <!-- svelte-ignore a11y_autofocus -->
+        <input
+          class="orden-field"
+          bind:value={query}
+          aria-label="Save to"
+          spellcheck="false"
+          onkeydown={onListKey}
+          oninput={() => (cursor = 0)}
+          autofocus
+        />
+        <ul class="found orden-plain-list">
+          {#each matches as option, index (option.id)}
+            <li>
+              <button
+                type="button"
+                class="orden-row is-short"
+                class:is-on={index === cursor}
+                onmousemove={() => (cursor = index)}
+                onclick={() => pick(index)}
+              >
+                {#if option.space}
+                  <span class="space orden-initial"><SpaceMark {...option.space} /></span>
+                {:else if option.mark}
+                  <FileMark mark={option.mark} path={option.id} />
+                {/if}
+                <span class="orden-row-label">{option.label}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {:else if place}
+        <button
+          type="button"
+          class="orden-press orden-field where"
+          aria-label="Save to"
+          onclick={() => (choosing = true)}
+        >
+          {#if place.space}
+            <span class="space orden-initial"><SpaceMark {...place.space} /></span>
+          {:else if place.mark}
+            <FileMark mark={place.mark} path={place.id} />
+          {/if}
+          <span class="orden-row-label">{place.label}</span>
+          <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg>
+        </button>
+      {/if}
+
+      <div class="row">
+        <button type="submit" class="orden-button">Save</button>
+      </div>
+    </form>
+  </div>
+{/key}
 
 <style>
   .scrim {
     --scrim-z: var(--z-menu);
   }
   .bubble {
-    position: fixed;
-    z-index: var(--z-menu);
+    overflow-y: auto;
     padding: var(--space-3);
     transform-origin: top left;
   }

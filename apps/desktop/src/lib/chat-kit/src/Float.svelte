@@ -4,8 +4,7 @@
   import { cubicOut } from 'svelte/easing'
   import { fly, LAYER } from '../../platform/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
-  import { type Box, layer, popupRoom, viewport } from '../../ui-kit/src/api'
-  import { placeNear } from './place'
+  import { type Box, hang, layer, viewport } from '../../ui-kit/src/api'
 
   const {
     source,
@@ -25,12 +24,7 @@
     children: Snippet
   } = $props()
   let box = $state<HTMLElement>()
-  let measuredWidth = $state(0)
-  let measuredHeight = $state(0)
   const sheet = $derived(viewport.device === 'phone')
-  const place = $derived(
-    at ? placeNear(at, { width: measuredWidth, height: measuredHeight }, popupRoom(), end) : { left: 0, top: 0 },
-  )
   $effect(() => layer({ source, drawn: () => [box] }, !!at && !sheet, onclose, () => [box]))
 </script>
 
@@ -42,10 +36,7 @@
   <div
     class="float orden-layer"
     bind:this={box}
-    bind:clientWidth={measuredWidth}
-    bind:clientHeight={measuredHeight}
-    style:left="{place.left}px"
-    style:top="{place.top}px"
+    use:hang={{ at, align: end ? 'end' : 'start', gap: 6 }}
     style:--float-width={width}
     role="dialog"
     aria-label={label}
@@ -58,11 +49,9 @@
 
 <style>
   .float {
-    position: fixed;
-    z-index: var(--z-menu);
     width: var(--float-width);
     max-width: calc(100vw - 16px);
-    max-height: min(420px, var(--popup-most));
+    --hung-most: 420px;
     display: flex;
     flex-direction: column;
     overflow: hidden;

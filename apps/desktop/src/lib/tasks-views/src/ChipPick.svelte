@@ -171,7 +171,7 @@
     width: max-content;
     min-width: 12rem;
     max-width: 20rem;
-    max-height: 18rem;
+    --hung-most: 18rem;
     overflow: auto;
     padding: var(--space-1);
   }

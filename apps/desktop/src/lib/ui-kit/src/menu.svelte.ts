@@ -16,8 +16,7 @@ interface MenuOptions {
 class ContextMenu {
   open = $state(false)
   source = $state.raw<Source>('app')
-  x = $state(0)
-  y = $state(0)
+  at = $state.raw<Box>({ left: 0, top: 0, right: 0, bottom: 0 })
   items = $state.raw<MenuEntry[]>([])
   title = $state<string | null>(null)
   near = $state(false)
@@ -48,9 +47,8 @@ class ContextMenu {
     this.lit = this.keys && this.keepFocus ? (walkableRows(usable)[0] ?? -1) : -1
     this.from = event.type === 'click' ? openerOf(event) : null
     if (!options.sub || !this.open) this.opener = options.opener ?? this.from
-    const under = this.from?.getBoundingClientRect()
-    this.x = under ? under.left : event.clientX
-    this.y = under ? (this.up ? under.top : under.bottom) : event.clientY
+    const { clientX: x, clientY: y } = event
+    this.at = this.from?.getBoundingClientRect() ?? { left: x, top: y, right: x, bottom: y }
     this.heldAt = event.buttons ? { x: event.clientX, y: event.clientY } : null
     this.open = true
     return this.root

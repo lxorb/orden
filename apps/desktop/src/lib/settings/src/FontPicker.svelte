@@ -129,7 +129,7 @@
     position: relative;
   }
   .list {
-    max-height: 280px;
+    --hung-most: 280px;
     margin: 0;
     padding: var(--space-1);
     list-style: none;

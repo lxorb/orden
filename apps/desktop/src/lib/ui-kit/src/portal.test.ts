@@ -8,13 +8,13 @@ const room = { left: 8, top: 8, right: 992, bottom: 792 }
 const below = { side: 'below', gap: 6, inset: -3 } as const
 describe('where a bubble goes', () => {
   test('under the element, its start edge in from the element’s', () => {
-    expect(placeOf(at, size, room, below, false)).toEqual({ left: 97, top: 126, side: 'below' })
+    expect(placeOf(at, size, room, below, false)).toMatchObject({ left: 97, top: 126, side: 'below' })
   })
   test('from the right under an interface that reads right to left', () => {
     expect(placeOf(at, size, room, below, true).left).toBe(300 + 3 - 150)
   })
   test('over the element where it is asked to be', () => {
-    expect(placeOf(at, size, room, { ...below, side: 'above' }, false)).toEqual({
+    expect(placeOf(at, size, room, { ...below, side: 'above' }, false)).toMatchObject({
       left: 97,
       top: 100 - 6 - 40,
       side: 'above',
@@ -22,7 +22,7 @@ describe('where a bubble goes', () => {
   })
   test('turned over to the other side where there is no room on its own', () => {
     const low = { left: 100, top: 770, right: 300, bottom: 790 }
-    expect(placeOf(low, size, room, below, false)).toEqual({ left: 97, top: 724, side: 'above' })
+    expect(placeOf(low, size, room, below, false)).toMatchObject({ left: 97, top: 724, side: 'above' })
     const high = { left: 100, top: 10, right: 300, bottom: 30 }
     expect(placeOf(high, size, room, { ...below, side: 'above' }, false).side).toBe('below')
   })
@@ -34,15 +34,21 @@ describe('where a bubble goes', () => {
   })
   test('beside the element, level with its middle, and on the other side where there is no room', () => {
     const beside = { side: 'right', gap: 6, inset: 0, align: 'middle' } as const
-    expect(placeOf(at, size, room, beside, false)).toEqual({ left: 306, top: 90, side: 'right' })
+    expect(placeOf(at, size, room, beside, false)).toMatchObject({ left: 306, top: 90, side: 'right' })
     const edge = { left: 940, top: 780, right: 990, bottom: 792 }
-    expect(placeOf(edge, size, room, beside, false)).toEqual({ left: 784, top: 752, side: 'left' })
+    expect(placeOf(edge, size, room, beside, false)).toMatchObject({ left: 784, top: 752, side: 'left' })
   })
-  test('whole inside the window where neither side has room for it', () => {
+  test('shorter, on the side with more room, where neither side has room for it, and never over the element', () => {
     const tall = { width: 150, height: 700 }
-    const middle = { left: 100, top: 380, right: 300, bottom: 420 }
-    expect(placeOf(middle, tall, room, below, false).top).toBe(92)
-    expect(placeOf(middle, tall, room, { ...below, side: 'above' }, false).top).toBe(8)
+    const middle = { left: 100, top: 380, right: 300, bottom: 400 }
+    expect(placeOf(middle, tall, room, below, false)).toEqual({ left: 97, top: 406, side: 'below', most: 386 })
+    const low = { left: 100, top: 420, right: 300, bottom: 440 }
+    expect(placeOf(low, tall, room, below, false)).toEqual({ left: 97, top: 8, side: 'above', most: 406 })
+  })
+  test('whole at a point, which nothing can cover', () => {
+    const point = { left: 100, top: 400, right: 100, bottom: 400 }
+    const { top, most } = placeOf(point, { width: 150, height: 700 }, room, { ...below, gap: 0 }, false)
+    expect([top, most]).toEqual([92, 784])
   })
   test('end aligned, its end edge in from the element’s, and still inside the window (#2258)', () => {
     const end = { ...below, align: 'end' } as const

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { keptIn, layer, popupRoom } from '../../ui-kit/src/api'
+  import { hang, layer } from '../../ui-kit/src/api'
   import { fly, LAYER, localDate, openExternal } from '../../platform/src/api'
   import { settingsWindow } from '@orden/contracts'
   import { Avatar } from '../../faces/src/api'
@@ -29,17 +29,6 @@
       .map((text) => ({ text, link: /^https?:\/\//.test(text) })),
   )
   let box = $state<HTMLElement>()
-  let width = $state(0)
-  let height = $state(0)
-  const place = $derived.by(() => {
-    if (!shown) return { left: 0, top: 0 }
-    const gap = 6
-    const room = popupRoom()
-    const below = shown.at.bottom + gap
-    const top = below + height > room.bottom ? shown.at.top - gap - height : below
-    const { x, y } = keptIn(room, shown.at.left, top, { width, height })
-    return { left: x, top: y }
-  })
   const close = () => card.close()
   $effect(() => layer('app', !!shown, close, () => [box]))
   $effect(() => {
@@ -53,10 +42,7 @@
     <div
       class="card orden-layer"
       bind:this={box}
-      bind:clientWidth={width}
-      bind:clientHeight={height}
-      style:left="{place.left}px"
-      style:top="{place.top}px"
+      use:hang={{ at: shown.at, gap: 6 }}
       role="dialog"
       aria-label={name}
       tabindex="-1"
@@ -118,8 +104,7 @@
 
 <style>
   .card {
-    position: fixed;
-    z-index: var(--z-menu);
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     align-items: flex-start;

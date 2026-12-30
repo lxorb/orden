@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { dayOf, fade, LAYER } from '../../platform/src/api'
-  import { keptIn, layer, popupRoom, spendClick } from '../../ui-kit/src/api'
+  import { hang, layer, spendClick } from '../../ui-kit/src/api'
   import Calendar from './Calendar.svelte'
   import TimeField from './TimeField.svelte'
 
@@ -19,12 +19,6 @@
     onpick: (value: string | null) => void
   } = $props()
   let clock = $state(untrack(() => value))
-  function inSight(node: HTMLElement) {
-    const box = node.getBoundingClientRect()
-    const { x, y } = keptIn(popupRoom(), box.left, box.top, box)
-    node.style.left = `${x}px`
-    node.style.top = `${y}px`
-  }
   $effect(() => layer('app', true, () => onpick(null)))
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== 'Tab' || kind !== 'date') return
@@ -42,43 +36,48 @@
     onpick(null)
   }}
 ></div>
-<div
-  class="orden-layer ask"
-  role="dialog"
-  aria-label={kind === 'date' ? 'Choose a date' : 'Choose a time'}
-  tabindex="-1"
-  style:left="{at.left}px"
-  style:top="{at.bottom + 4}px"
-  use:inSight
-  {onkeydown}
-  transition:fade={{ duration: LAYER.fade }}
->
-  {#if kind === 'date'}
-    <Calendar {value} {fromToday} autofocus onpick={(iso: string) => onpick(iso)} />
-    <div class="foot">
-      <button type="button" class="orden-chip" onclick={() => onpick(dayOf())}>Today</button>
-    </div>
-  {:else}
-    <form
-      class="time"
-      onsubmit={(event) => {
-        event.preventDefault()
-        onpick(clock || null)
-      }}
-    >
-      <TimeField value={clock} label="Time" placeholder="9:30" autofocus onchange={(next: string) => (clock = next)} />
-      <button type="submit" class="orden-chip">Set</button>
-    </form>
-  {/if}
-</div>
+{#key at}
+  <div
+    class="orden-layer ask"
+    role="dialog"
+    aria-label={kind === 'date' ? 'Choose a date' : 'Choose a time'}
+    tabindex="-1"
+    use:hang={{ at }}
+    {onkeydown}
+    transition:fade|global={{ duration: LAYER.fade }}
+  >
+    {#if kind === 'date'}
+      <Calendar {value} {fromToday} autofocus onpick={(iso: string) => onpick(iso)} />
+      <div class="foot">
+        <button type="button" class="orden-chip" onclick={() => onpick(dayOf())}>Today</button>
+      </div>
+    {:else}
+      <form
+        class="time"
+        onsubmit={(event) => {
+          event.preventDefault()
+          onpick(clock || null)
+        }}
+      >
+        <TimeField
+          value={clock}
+          label="Time"
+          placeholder="9:30"
+          autofocus
+          onchange={(next: string) => (clock = next)}
+        />
+        <button type="submit" class="orden-chip">Set</button>
+      </form>
+    {/if}
+  </div>
+{/key}
 
 <style>
   .catch {
     z-index: calc(var(--z-menu) - 1);
   }
   .ask {
-    position: fixed;
-    z-index: var(--z-menu);
+    overflow-y: auto;
     outline: none;
   }
   .foot {
