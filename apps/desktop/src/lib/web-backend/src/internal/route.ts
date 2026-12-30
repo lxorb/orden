@@ -132,18 +132,12 @@ export async function internalInvoke<T>(command: string, args: Record<string, un
       if (!bytes) throw new Error(`no file at ${String(args.path)}`)
       return bytes.slice().buffer as T
     }
-    case 'file_stamp': {
-      const entry = await mount.folder.at(at)
-      return (entry?.key ? { modified: entry.modified, created: entry.made, len: entry.size } : null) as T
-    }
     case 'held_at':
-      return ((await mount.folder.at(at))?.key ? { root: mount.root, written: mount.root, path: args.path } : null) as T
+      return ((await web(command, inWeb)) && { root: mount.root, written: mount.root, path: args.path }) as T
     case 'unshown_in':
       return (await mount.folder.list()).flatMap(({ path, entry: { key, size, modified } }) =>
         key && folderOf(path) === at ? [{ name: nameOf(path), size, mtime: modified, hidden: false }] : [],
       ) as T
-    case 'root_there':
-      return (!at || (await mount.folder.at(at))?.key === null) as T
     case 'root_identity':
       return (at ? null : await mount.folder.identity()) as T
     case 'read_tree':

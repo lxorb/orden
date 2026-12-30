@@ -60,6 +60,10 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     copy: async (from, to, beside) => folder.copy(inSpace(from), inSpace(to), beside),
     remove: (path, listing) => folder.removeFolder(inSpace(path), listing),
     holds: (path) => folder.holds(inSpace(path)),
+    async stat(path) {
+      const entry = await folder.at(inSpace(path))
+      return entry?.key ? { modified: entry.modified, created: entry.made, len: entry.size } : null
+    },
     stats: async (from) =>
       (await listing(from)).map(({ path, entry: { key, modified, made, size } }) => ({
         path,

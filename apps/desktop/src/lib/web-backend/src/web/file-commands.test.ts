@@ -68,8 +68,9 @@ const lines = (folder: Listed, root: string): string[] =>
     ...lines(one, root),
   ])
 function told(answer: unknown, root: string): unknown {
-  if (typeof answer === 'string') return answer.startsWith(`${root}/`) ? answer.slice(root.length + 1) : answer
+  if (typeof answer === 'string') return `${answer}/`.startsWith(`${root}/`) ? answer.slice(root.length + 1) : answer
   if (typeof answer !== 'object' || answer === null) return answer ?? null
+  if (answer instanceof ArrayBuffer) return bodyOf(new Uint8Array(answer))
   if (Array.isArray(answer)) return answer.map((one) => told(one, root))
   if ('children' in answer) return lines(answer as Listed, root).join(', ')
   const kept = Object.entries(answer).filter(([key]) => !FIELDS.has(key))

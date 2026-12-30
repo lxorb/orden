@@ -33,6 +33,24 @@
     "after": { "a.md": "one", "Trip/in.md": "two" }
   },
   {
+    "name": "a file is read as its bytes, whole or a piece, and only a file is said to be held in a space",
+    "only": "store",
+    "given": { "a.md": "\ufeffone", "odd.png": { "base64": "AIGd" }, "Trip/": null },
+    "steps": [
+      ["read_file", { "path": "a.md" }, "\ufeffone"],
+      ["read_file", { "path": "a.md", "start": 3, "most": 2 }, "on"],
+      ["read_file", { "path": "odd.png" }, { "base64": "AIGd" }],
+      ["read_file", { "path": "odd.png", "start": 1, "most": 1 }, { "base64": "gQ==" }],
+      ["read_file", { "path": "Trip" }, { "refused": true }],
+      ["read_file", { "path": "gone.md" }, { "refused": true }],
+      ["held_at", { "path": "a.md" }, { "root": "", "written": "" }],
+      ["held_at", { "path": "Trip" }, null],
+      ["held_at", { "path": "gone.md" }, null],
+      ["root_identity", { "path": "Gone" }, null]
+    ],
+    "after": { "a.md": "\ufeffone", "odd.png": { "base64": "AIGd" }, "Trip/": null }
+  },
+  {
     "name": "words written over a note keep its line endings and its byte order mark",
     "given": { "crlf.md": "one\r\ntwo\r\n", "lf.md": "one\n", "mark.md": "\ufeffone\r\n" },
     "steps": [
