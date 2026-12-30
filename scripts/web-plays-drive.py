@@ -68,12 +68,6 @@ def tone() -> bytes:
         out.setframerate(8000)
         out.writeframes(b"".join(struct.pack("<h", round(9000 * math.sin(at * 2 * math.pi * 440 / 8000))) for at in range(16000)))
     return kept.getvalue()
-def moving(said: list[Any], kind: str) -> bool:
-    since = len(said)
-    def went() -> bool:
-        at = [one["at"] for one in said[since:] if one["kind"] == kind]
-        return len(at) > BEATS and at[-1] != at[-2]
-    return waited(went, 5) is True
 def walk(app: Driven, _: argparse.Namespace) -> None:
     stops = {kind: threading.Event() for kind in (*WAYS, *FRAMES, "fill", "hung", "never")}
     hangs = threading.Event()
@@ -98,14 +92,22 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
     site = app.site(answer)
     app.start()
     hand = Hand()
+    def told(kind: str) -> list[Any]:
+        return [one for one in site.said[:] if one["kind"] == kind]
+    def moving(kind: str) -> bool:
+        since = len(told(kind))
+        def went() -> bool:
+            at = [one["at"] for one in told(kind)[since:]]
+            return len(at) > BEATS and at[-1] != at[-2]
+        return waited(went, 5) is True
     def pressed(kind: str) -> str:
         tab = app.opened(site.url + kind)
         at = middle(box(app, tab))
         def felt() -> bool:
             hand.click(*to_screen(app)(*at))
-            return any(one["kind"] == kind and one["pressed"] for one in site.said)
+            return any(one["pressed"] for one in told(kind))
         if waited(felt, 20) is not True:
-            raise SystemExit(f"{kind}: the page felt no press: {site.said[-1:]}")
+            raise SystemExit(f"{kind}: the page felt no press: {told(kind)[-1:]}")
         return tab
     def playing(tab: str) -> Any:
         return app.eval(f"return orden.pages.of({json.dumps(tab)}).playing")
@@ -114,15 +116,15 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         return waited(lambda: app.eval(f"return orden.pages.of({json.dumps(tab)}).frozen"), 3) is True
     for kind in (*SOUNDS, "muted", "silent"):
         tab = pressed(kind)
-        if not moving(site.said, kind):
-            app.wrong.append(f"{kind}: a press did not start the sound: {site.said[-2:]}")
+        if not moving(kind):
+            app.wrong.append(f"{kind}: a press did not start the sound: {told(kind)[-2:]}")
             continue
         sounds = kind in SOUNDS
         if waited(lambda tab=tab: playing(tab) is sounds, 5) is not True:
             app.wrong.append(f"{kind}: the tab says playing {playing(tab)}, wanted {sounds}")
         app.eval("orden.workspace.openBlank('Away', 'away'); return true")
         app.until(f"return !orden.pages.of({json.dumps(tab)}).onScreen || null")
-        froze, going = rested(tab), moving(site.said, kind)
+        froze, going = rested(tab), moving(kind)
         print(f"{kind}: rested {froze}, sound goes on {going}", flush=True)
         if froze is sounds or going is not sounds:
             app.wrong.append(f"{kind}: six minutes in the background rested the page: {froze}, and its sound went on: {going}")
@@ -134,16 +136,18 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         elif not froze and not rested(tab):
             app.wrong.append(f"{kind}: a tab whose sound ended never rests")
     tab = pressed("fill")
+    def filled() -> Any:
+        return told("fill")[-1]
     fills = f"const one = orden.pages.of({json.dumps(tab)}); return "
     def back(how: str) -> None:
         if app.until(fills + "!one.filling && one.sent?.pane.width < innerWidth || null", 8) is not True:
-            app.wrong.append(f"fill: {how} and the tab still has the whole screen: {site.said[-1:]}")
+            app.wrong.append(f"fill: {how} and the tab still has the whole screen: {filled()}")
     def whole() -> bool:
         return app.eval(fills + "one.filling && one.sent?.pane.width === innerWidth") is True and app.eval(WHOLE_WINDOW) is True
     if waited(whole, 8) is not True:
-        app.wrong.append(f"fill: the page asked for the whole screen and has it not: {site.said[-1:]}")
-    if waited(lambda: site.said[-1].get("locked") is True, 5) is not True:
-        app.wrong.append(f"fill: the page could not lock Escape: {site.said[-1:]}")
+        app.wrong.append(f"fill: the page asked for the whole screen and has it not: {filled()}")
+    if waited(lambda: filled()["locked"] is True, 5) is not True:
+        app.wrong.append(f"fill: the page could not lock Escape: {filled()}")
     def escaped(how: str) -> None:
         for _ in range(4 if sys.platform == "darwin" else 1):
             for down in (True, False):
@@ -152,13 +156,13 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
                 break
         back(f"{how}, Escape was pressed")
     def typed(how: str) -> None:
-        had = site.said[-1]["keys"]
+        had = filled()["keys"]
         def heard() -> bool:
             for down in (True, False):
                 hand.key("Left", down)
-            return waited(lambda: site.said[-1]["keys"] > had, 1) is True
+            return waited(lambda: filled()["keys"] > had, 1) is True
         if waited(heard, 8) is not True:
-            app.wrong.append(f"fill: {how} and the page hears no keys: {site.said[-1:]}")
+            app.wrong.append(f"fill: {how} and the page hears no keys: {filled()}")
     escaped("the page runs")
     typed("Escape was pressed")
     if sys.platform == "win32":
@@ -169,9 +173,9 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         hand.click(*to_screen(app)(*at))
         return whole()
     if waited(again, 8) is not True:
-        app.wrong.append(f"fill: the page asked once more and has it not: {site.said[-1:]}")
-    if waited(lambda: site.said[-1]["tall"], 5) is not True:
-        app.wrong.append(f"fill: the page is not as tall as the screen: {site.said[-1:]}")
+        app.wrong.append(f"fill: the page asked once more and has it not: {filled()}")
+    if waited(lambda: filled()["tall"], 5) is not True:
+        app.wrong.append(f"fill: the page is not as tall as the screen: {filled()}")
     def menu() -> bool:
         hand.click(*to_screen(app)(*at), right=True)
         return waited(lambda: app.eval(MENU) == [True, True], 2 if sys.platform == "darwin" else 8) is True
@@ -201,21 +205,21 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
             app.wrong.append(f"fill: {how}, the cross was pressed and the window is still full screen")
     leaves = escaped if sys.platform == "darwin" else cross
     leaves("the page runs")
-    if waited(lambda: site.said[-1]["pressed"] is False, 8) is not True:
-        app.wrong.append(f"fill: the screen was left and the page believes it has it: {site.said[-1:]}")
+    if waited(lambda: filled()["pressed"] is False, 8) is not True:
+        app.wrong.append(f"fill: the screen was left and the page believes it has it: {filled()}")
     typed("the screen was left")
     if waited(again, 8) is not True:
-        app.wrong.append(f"fill: the page asked once it was left and has it not: {site.said[-1:]}")
+        app.wrong.append(f"fill: the page asked once it was left and has it not: {filled()}")
     hangs.set()
     if waited(lambda: not hangs.is_set(), 5) is not True:
         app.wrong.append("fill: the page was never told to hang")
-    told = len(site.said)
+    before = len(told("fill"))
     leaves("the page hangs")
-    if len(site.said) != told:
-        app.wrong.append(f"fill: the page did not hang until it was left: {site.said[-1:]}")
+    if len(told("fill")) != before:
+        app.wrong.append(f"fill: the page did not hang until it was left: {filled()}")
     stops["hung"].set()
     if waited(again, 20) is not True:
-        app.wrong.append(f"fill: the page asked after it hung and has it not: {site.said[-1:]}")
+        app.wrong.append(f"fill: the page asked after it hung and has it not: {filled()}")
     stops["fill"].set()
     back("the page left it")
 if __name__ == "__main__":
