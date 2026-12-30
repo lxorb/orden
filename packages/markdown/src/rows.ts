@@ -8,6 +8,7 @@ const plain = (text: string): Word => ({ type: 'words', raw: '', text })
 const row = (tokens: Word[], look: Look = null): Block => ({ type: 'row', raw: '', look, tokens })
 const blank = (rows: number): Block[] => Array.from({ length: Math.max(0, rows) }, () => ({ type: 'gap', raw: '' }))
 function led([first, ...rest]: readonly Block[], lead: Word): Block[] {
+  if (first?.type === 'gap') return [row([lead], 'li'), ...rest]
   if (first?.type === 'row') return [row([lead, ...first.tokens], first.look ?? 'li'), ...rest]
   if (first?.type === 'heading') return [{ ...first, tokens: [lead, ...first.tokens] }, ...rest]
   if (first?.type === 'blockquote') return [{ ...first, tokens: led(first.tokens, lead) }, ...rest]
@@ -20,10 +21,11 @@ export function rowsOf(tokens: readonly Block[], read: string, escaped: boolean)
     const end = next === -1 ? read.length : next
     return { start, end, line: read.slice(start, end) }
   }
-  function gap(from: number | undefined): Block[] {
-    let [at, lines] = [(from ?? 0) - 1, 0]
-    for (; at >= 0 && /[\s>]/.test(read.charAt(at)); at--) if (read.charAt(at) === '\n') lines++
-    return blank(at < 0 ? lines : lines - 1)
+  const between = (from: number, to = from): Block[] => blank(read.slice(from, to).split('\n').length - 1)
+  function gap(from = 0): Block[] {
+    let [at, lines] = [from - 1, 0]
+    for (; /[\s>]/.test(read.charAt(at)); at--) if (read.charAt(at) === '\n') lines++
+    return blank(lines - 1)
   }
   function leadIn({ from, task, checked }: Item, depth: number): Word {
     const { start, end } = lineOn(from)
@@ -71,11 +73,10 @@ export function rowsOf(tokens: readonly Block[], read: string, escaped: boolean)
   function listed(item: Item, depth: number): Block[] {
     const [first, ...rest] = item.tokens.filter(({ type }) => type !== 'checkbox')
     const wordy = first?.type === 'text' || first?.type === 'paragraph'
-    const beside = first?.from === undefined || first.from <= lineOn(item.from).end
-    const own = wordy ? said(first, 'li', beside, item.checked) : first ? rowed(first, depth + 1) : []
-    const lead = leadIn(item, depth)
+    const above = between(item.from, first?.from)
+    const own = wordy ? said(first, 'li', !above.length, item.checked) : first ? rowed(first, depth + 1) : []
     return [
-      ...(beside ? led(own, lead) : [row([lead], 'li'), ...gap(first.from), ...own]),
+      ...led([...above, ...own], leadIn(item, depth)),
       ...rest.flatMap((block) => [...gap(block.from), ...rowed(block, depth + 1, 'li')]),
     ]
   }
@@ -83,12 +84,13 @@ export function rowsOf(tokens: readonly Block[], read: string, escaped: boolean)
     if (block.type === 'text' || block.type === 'paragraph') return said(block, look)
     if (block.type === 'code' && !('lang' in block)) return written(block, 'code')
     if (block.type === 'html' && escaped) return written(block, null)
-    if (block.type === 'blockquote' && !calloutEnd(block.text)) return [{ ...block, tokens: apart(block.tokens) }]
+    if (block.type === 'blockquote' && !calloutEnd(block.text))
+      return [{ ...block, tokens: apart(block.tokens, block.from) }]
     if (block.type !== 'list') return [block]
     return block.items.flatMap((item, at) => [...(at ? gap(item.from) : []), ...listed(item, depth)])
   }
-  const apart = (blocks: readonly Block[]): Block[] =>
-    blocks.flatMap((block, at) => (at ? [...gap(block.from), ...rowed(block)] : rowed(block)))
+  const apart = (blocks: readonly Block[], from = 0): Block[] =>
+    blocks.flatMap((block, at) => [...(at ? gap(block.from) : between(from, block.from)), ...rowed(block)])
   const under = read.slice(read.trimEnd().length).split('\n').length - 1
-  return [...gap(tokens[0]?.from), ...apart(tokens), ...blank(under)]
+  return [...apart(tokens), ...blank(under)]
 }
