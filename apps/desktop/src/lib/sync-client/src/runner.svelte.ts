@@ -9,6 +9,7 @@ import {
   movedTo,
   pathKey,
   samePath,
+  sinceNow,
   within,
   oneWriteAt,
   type Said,
@@ -662,15 +663,15 @@ class Runner {
   }
   async sentBeforeLeaving(engine: Engine): Promise<Sent | null> {
     const roots = ownRoots(this.accountId)
-    const until = Date.now() + SIGN_OUT_WAITS
+    const passed = sinceNow()
     for (let round = 0; ; round += 1) {
       const sent = await this.sentNow(engine, roots)
       if (sent.size === roots.length) return sent
-      if (round >= SENDING_ROUNDS || Date.now() >= until || this.status === 'offline') {
+      if (round >= SENDING_ROUNDS || passed() >= SIGN_OUT_WAITS || this.status === 'offline') {
         return (await leaveUnsent()) ? sent : null
       }
       if (this.engine !== engine) return sent
-      await Promise.race([this.passNow().catch(() => false), waited(until - Date.now())])
+      await Promise.race([this.passNow().catch(() => false), waited(SIGN_OUT_WAITS - passed())])
     }
   }
   private async leave(accountId: string, proven: Sent | null, end: () => undefined): Promise<void> {

@@ -19,7 +19,27 @@ const FRONT = 'MemberExpression[property.name=/^active(Space|SpaceId|Root)$/]'
 const IF_FOCUSED =
   "IfStatement:matches([test.name='focused'], :has(.test Identifier[name='focused'])) > .consequent CallExpression"
 const SCROLLED = "MemberExpression[property.name='scrollTop']"
+const LEFT = "BinaryExpression[operator='-']"
+const TIMER = "CallExpression[callee.name='setTimeout']"
 const LAWS = {
+  'one-clock': {
+    files: [DESKTOP, 'services/machine/src/**/*.ts'],
+    ignores: [
+      ...TESTS,
+      `${LIB}/platform/src/timing.ts`,
+      `${LIB}/protect/src/unlocked.svelte.ts`,
+      `${LIB}/settings/src/RecentlyDeleted.svelte`,
+    ],
+    message:
+      'Wait for a time of the clock with atMoment() of platform, and ask sinceNow() how long has passed: what is left by the clock grows without end when the clock is set back.',
+    broken: {
+      [`${LEFT}[right.callee.object.name='Date'][right.callee.property.name='now']`]: 'waited(until - Date.now())',
+      [`${TIMER} > ${LEFT}[right.callee.object.name!='performance'][right.operator!='%']`]:
+        'setTimeout(draw, next - now)',
+      [`${TIMER} > :not(:function) ${LEFT}[right.callee.object.name!='performance'][right.operator!='%']`]:
+        'setTimeout(draw, Math.max(0, next - now))',
+    },
+  },
   'one-note-reader': {
     files: ['packages/*/src/**/*.ts', DESKTOP, 'services/*/src/**/*.ts'],
     ignores: [

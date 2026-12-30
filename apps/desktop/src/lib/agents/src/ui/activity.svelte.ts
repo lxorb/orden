@@ -14,7 +14,7 @@ const undoing = onceLoaded(() => import('../../../agent-docs/src/late'))
 export const MOST_LOG_LINES = 5_000
 export class Activity {
   seen = $state<Seen>(nothing())
-  now = $state(Date.now())
+  now = $state(performance.now())
   lines = $state.raw<readonly unknown[]>([])
   holds = $state(false)
   constructor(readonly crate: Crate) {}
@@ -23,10 +23,10 @@ export class Activity {
     this.meanwhile = []
     try {
       const [overview, holds] = await Promise.all([this.crate.state(), this.crate.holds(), this.crate.grants.read()])
-      overviewed(this.seen, overview, Date.now())
-      for (const event of this.meanwhile) heard(this.seen, event, Date.now())
+      overviewed(this.seen, overview, performance.now())
+      for (const event of this.meanwhile) heard(this.seen, event, performance.now())
       this.holds = holds
-      this.now = Date.now()
+      this.now = performance.now()
     } finally {
       this.meanwhile = null
     }
@@ -34,7 +34,7 @@ export class Activity {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never drawn
   private shown = new Set<string>()
   hear(event: AgentEvent): void {
-    this.now = Date.now()
+    this.now = performance.now()
     this.meanwhile?.push(event)
     heard(this.seen, event, this.now)
     if (event.kind === 'show' && isThisWindow(event.window)) void this.show(event.tab, event.front)
@@ -44,7 +44,7 @@ export class Activity {
     }
   }
   wrote(agent: string, tabs: readonly string[]): void {
-    this.now = Date.now()
+    this.now = performance.now()
     wrote(this.seen, agent, tabs, this.now)
   }
   private read = { day: '', to: 0 }

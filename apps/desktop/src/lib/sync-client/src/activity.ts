@@ -1,4 +1,4 @@
-import { windows } from '../../platform/src/api'
+import { sinceNow, windows } from '../../platform/src/api'
 
 export const IDLE_AFTER = 2 * 60_000
 export const INPUT_EVERY = 30_000
@@ -6,7 +6,6 @@ export interface SystemInput {
   idleMs: number
 }
 export interface ActivityWorld {
-  now(): number
   system(): Promise<SystemInput | null>
   listen(heard: () => void): () => void
   every(ms: number, tick: () => void): () => void
@@ -19,12 +18,10 @@ export function readSystemInput(value: unknown): SystemInput | null {
 export class Activity {
   active = true
   closed = false
-  private last: number
+  private quiet = sinceNow()
   private readonly heard = new Set<() => void>()
   private stops: (() => void)[] = []
-  constructor(private readonly world: ActivityWorld) {
-    this.last = world.now()
-  }
+  constructor(private readonly world: ActivityWorld) {}
   start(): () => void {
     this.stops = [
       this.world.listen(() => {
@@ -42,7 +39,7 @@ export class Activity {
     return () => this.heard.delete(run)
   }
   touched(): void {
-    this.last = this.world.now()
+    this.quiet = sinceNow()
     this.become(true, false)
   }
   close(): void {
@@ -50,8 +47,7 @@ export class Activity {
   }
   async check(): Promise<void> {
     const system = await this.world.system().catch(() => null)
-    if (system) this.last = Math.max(this.last, this.world.now() - system.idleMs)
-    this.become(this.world.now() - this.last < IDLE_AFTER, this.closed)
+    this.become(Math.min(this.quiet(), system?.idleMs ?? Infinity) < IDLE_AFTER, this.closed)
   }
   private become(active: boolean, closed: boolean): void {
     if (active === this.active && closed === this.closed) return

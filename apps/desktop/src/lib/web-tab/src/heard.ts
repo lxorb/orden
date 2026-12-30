@@ -1,4 +1,5 @@
 import { onceLoaded, pressLoaded } from '@orden/contracts'
+import { sinceNow } from '../../platform/src/api'
 import type { WebPageHeard } from '../../crate/src/api'
 import type { Hear } from '../../windows/src/api'
 import { mute } from './mute'
@@ -13,7 +14,7 @@ export type Said = WebPageHeard
 export function heard(page: Page, said: Said, closed?: (tab: string) => void): void {
   switch (said.said) {
     case 'sound': {
-      if (page.playing && !said.playing) page.heard = Date.now()
+      if (page.playing && !said.playing) page.heard = sinceNow()
       page.playing = said.playing
       const quiet = isMuted(siteOf(page.url), asideFor(said.tab, page))
       if (said.playing) mute(said.tab, page, quiet)

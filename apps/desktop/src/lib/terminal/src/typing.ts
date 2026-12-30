@@ -1,4 +1,5 @@
 import { isReport, KEYS_WAIT } from '@orden/online/wire'
+import { longAgo, sinceNow } from '../../platform/src/api'
 import type { Source } from './source'
 
 export type Takes = 'now' | 'later' | 'never'
@@ -9,7 +10,7 @@ interface Line {
 }
 export class Typing {
   private outgoing: { data: string; binary: boolean }[] = []
-  private typedAt = 0
+  private typed = longAgo
   private sending = false
   private begun = false
   private atPrompt = false
@@ -22,7 +23,7 @@ export class Typing {
   }
   push(data: string, binary = false) {
     if (!this.sending) this.forget()
-    this.typedAt = Date.now()
+    this.typed = sinceNow()
     this.outgoing.push({ data, binary })
     if (!binary && !isReport(data)) {
       this.begun = !['\r', '\x03', '\x15'].includes(data.at(-1) ?? '\r')
@@ -31,7 +32,7 @@ export class Typing {
     void this.send()
   }
   private forget() {
-    if (Date.now() - this.typedAt >= KEYS_WAIT) this.outgoing = []
+    if (this.typed() >= KEYS_WAIT) this.outgoing = []
   }
   async send() {
     if (this.sending || !this.outgoing.length) return
@@ -47,7 +48,7 @@ export class Typing {
       const left = await this.line.source.write(all, binary)
       if (left) this.outgoing.unshift({ data: left, binary })
       if (left === all) break
-      this.typedAt = Date.now()
+      this.typed = sinceNow()
     }
     if (!this.line.source || this.line.takes === 'never') this.outgoing = []
     this.sending = false

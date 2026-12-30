@@ -1,6 +1,6 @@
 import { timePlaces } from '@orden/contracts'
 import { untrack } from 'svelte'
-import { every, heldForLife, invoke, isDesktop } from '../../platform/src/api'
+import { every, heldForLife, invoke, isDesktop, sinceNow } from '../../platform/src/api'
 import { timeOn } from '../../gates/src/api'
 import { readingsIn, SAMPLE_EVERY } from './minutes'
 import { appIcons } from './app-icons.svelte'
@@ -19,7 +19,7 @@ const tracker = new Tracker({
     return true
   },
 })
-let lastInput = Date.now()
+let idle = sinceNow()
 let leading = false
 heldForLife('orden-time-sense', () => {
   leading = true
@@ -36,7 +36,7 @@ function siteInFront(): Place | null {
   return site ? { key: site, name: site } : null
 }
 const near = (): Sensed => ({
-  idleMs: Date.now() - lastInput,
+  idleMs: idle(),
   front: document.visibilityState === 'visible' && document.hasFocus(),
   app: null,
   ...readingsIn({ online: navigator.onLine }),
@@ -45,7 +45,7 @@ const sampler = new Sampler({
   asked: async () => {
     if (!isDesktop) return null
     const said = sensedOf(await invoke('time_sense'))
-    return said && withIdle(said, Date.now() - lastInput)
+    return said && withIdle(said, idle())
   },
   near,
   seen: (sensed, at) => {
@@ -84,7 +84,7 @@ $effect.root(() => {
   })
 })
 const heard = () => {
-  lastInput = Date.now()
+  idle = sinceNow()
 }
 for (const kind of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) {
   window.addEventListener(kind, heard, { passive: true, capture: true })

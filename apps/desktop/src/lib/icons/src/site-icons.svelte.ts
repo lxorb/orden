@@ -1,5 +1,5 @@
 import { account, api, type SignIn } from '../../accounts/src/api'
-import { isNumber, isRecord, isString, Kept, quietly, tried } from '../../platform/src/api'
+import { isNumber, isRecord, isString, Kept, longAgo, quietly, sinceNow, tried } from '../../platform/src/api'
 
 const MOST_SITES = 300
 const MOST_TEXT = 1024 * 1024
@@ -80,27 +80,27 @@ class SiteIcons {
     )
   }
   private told = new Map<string, string>()
-  private asked = 0
+  private asked = longAgo
   private cleared = 0
   private asking: Promise<void> | null = null
-  private quietUntil = 0
+  private failedLast = longAgo
   lacking = $state(false)
   private failed(error: unknown) {
-    this.quietUntil = Date.now() + QUIET_MS
+    this.failedLast = sinceNow()
     if (unknownTo(error)) this.lacking = true
   }
   private quiet(): boolean {
-    return Date.now() < this.quietUntil
+    return this.failedLast() < QUIET_MS
   }
   picture(site: string): string | null {
     return this.list.find((one) => one.site === site)?.picture ?? null
   }
   refresh(): Promise<void> {
     const { me } = account
-    if (!me || this.asking || this.quiet() || Date.now() - this.asked < AGAIN_MS) {
+    if (!me || this.asking || this.quiet() || this.asked() < AGAIN_MS) {
       return this.asking ?? Promise.resolve()
     }
-    this.asked = Date.now()
+    this.asked = sinceNow()
     this.asking = this.fetch(me).finally(() => (this.asking = null))
     return this.asking
   }
@@ -170,9 +170,9 @@ class SiteIcons {
     this.kept.change(() => [])
     this.owed.change(() => null)
     this.told.clear()
-    this.asked = 0
+    this.asked = longAgo
     this.asking = null
-    this.quietUntil = 0
+    this.failedLast = longAgo
     this.lacking = false
   }
   async forgetSince(since: number) {

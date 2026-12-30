@@ -6,7 +6,7 @@ import { shellRunning } from '../running'
 import { readSpec } from '../spec'
 import { isOnlineTab } from '../../../online-terms/src/api'
 import type { Session } from '../sessions.svelte'
-import { whenQuiet } from '../../../platform/src/api'
+import { sinceNow, whenQuiet } from '../../../platform/src/api'
 import { protection } from '../../../protect/src/api'
 import type { Tab } from '../../../documents/src/api'
 import {
@@ -78,9 +78,9 @@ function unlessOver(call: Call, words: string): void {
   if (call.over.aborted) throw overAfter(call, words)
 }
 async function atPrompt(term: Session['term'], signal: AbortSignal): Promise<void> {
-  const until = Date.now() + PROMPT_WAIT
-  do await quiet(term, until - Date.now(), READY_QUIET, READY_QUIET, signal)
-  while (!linesOf(term.buffer.active, 0, 1).text.trim() && Date.now() < until && !signal.aborted)
+  const passed = sinceNow()
+  do await quiet(term, PROMPT_WAIT - passed(), READY_QUIET, READY_QUIET, signal)
+  while (!linesOf(term.buffer.active, 0, 1).text.trim() && passed() < PROMPT_WAIT && !signal.aborted)
 }
 function unlocked(tab: Tab): void {
   if (tab.path === null || protection.agentsMay(tab.path)) return

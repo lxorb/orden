@@ -3,6 +3,14 @@ import { ROOM_WAITS, SAVE_AT_MOST, waitBefore, type Waits } from './backoff'
 import { isMobile } from './tauri'
 
 export const waited = (ms = 0): Promise<void> => new Promise((go) => setTimeout(go, ms))
+export type Passed = () => number
+export const longAgo: Passed = () => Infinity
+export function sinceNow(): Passed {
+  const at = Date.now()
+  const ran = performance.now()
+  return () => Math.max(Date.now() - at, performance.now() - ran)
+}
+const LONGEST = 2 ** 31 - 1
 export interface Later {
   (): void
   cancel(): void
@@ -36,18 +44,17 @@ export function whenQuiet(run: () => void, ms: Wait, atMost = Number.POSITIVE_IN
 }
 function quiet(run: () => void, ms: Wait, atMost: number, owed: boolean): Later {
   let timer: ReturnType<typeof setTimeout> | undefined
-  let since: number | undefined
+  let asking: Passed | undefined
   const stop = () => {
     clearTimeout(timer)
-    timer = since = undefined
+    timer = asking = undefined
     putOff.delete(one)
   }
   const ask = (fire: () => void) => {
     clearTimeout(timer)
-    const now = Date.now()
-    since ??= now
+    asking ??= sinceNow()
     const wait = typeof ms === 'number' ? ms : ms()
-    timer = setTimeout(fire, Math.max(0, Math.min(wait, since + Math.max(wait, atMost) - now)))
+    timer = setTimeout(fire, Math.max(0, Math.min(wait, Math.max(wait, atMost) - asking(), LONGEST)))
     if (owed) putOff.add(one)
   }
   const one = later(ask, stop, () => timer !== undefined, run)
@@ -208,13 +215,13 @@ interface Finding extends Trying {
 }
 export function found<T>(look: () => Found<T> | Promise<Found<T>>, on: Finding = {}): Promise<Found<T>> {
   const { signal, tries = Infinity, within = Infinity } = on
-  const until = Date.now() + within
+  const passed = sinceNow()
   let left = tries
   let stop = (): void => undefined
   return new Promise<Found<T>>((done, failed) => {
     const looked = (one: Found<T>) => {
       left -= 1
-      if (one !== null || left <= 0 || Date.now() >= until) done(one)
+      if (one !== null || left <= 0 || passed() >= within) done(one)
       else if (!signal?.aborted) retry.again()
     }
     const retry = retrying(() => void (async () => look())().then(looked, failed), on)

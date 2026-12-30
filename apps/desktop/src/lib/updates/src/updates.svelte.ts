@@ -1,5 +1,5 @@
 import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
-import { every, KeptText, openExternal, isDesktop, quietly } from '../../platform/src/api'
+import { every, KeptText, longAgo, openExternal, isDesktop, quietly, sinceNow, whenQuiet } from '../../platform/src/api'
 import { asChannel, type Channel, look, managedBy, RELEASES_URL, updatedBySystem } from './updater'
 import type { News } from './news'
 
@@ -19,10 +19,13 @@ class Updates {
   get channel(): Channel {
     return this.chosen.value
   }
-  private lookedAt = 0
+  private looked = longAgo
   private found: string | null = null
-  private typedAt = 0
-  private waiting: ReturnType<typeof setTimeout> | undefined
+  private typed = longAgo
+  private readonly pause = whenQuiet(
+    () => this.offer(),
+    () => QUIET - this.typed(),
+  )
   start(): () => void {
     if (!isDesktop) return () => undefined
     void this.look()
@@ -32,18 +35,18 @@ class Updates {
       .catch(quietly)
     const stopLooking = every(() => void this.lookIfDue(), TICK)
     const returned = () => void this.lookIfDue()
-    const typed = () => (this.typedAt = Date.now())
+    const typed = () => (this.typed = sinceNow())
     window.addEventListener('focus', returned)
     window.addEventListener('keydown', typed, true)
     return () => {
       stopLooking()
-      clearTimeout(this.waiting)
+      this.pause.cancel()
       window.removeEventListener('focus', returned)
       window.removeEventListener('keydown', typed, true)
     }
   }
   private async lookIfDue() {
-    if (Date.now() - this.lookedAt < EVERY) return
+    if (this.looked() < EVERY) return
     await this.look()
   }
   async check() {
@@ -52,14 +55,14 @@ class Updates {
   }
   async look() {
     const { channel } = this
-    this.lookedAt = Date.now()
+    this.looked = sinceNow()
     const found = await look(channel)
     const manager = await managedBy()
     if (channel !== this.channel || found === null || found === this.found) return
     this.found = found
     this.managed = manager !== null
     this.system = updatedBySystem(manager)
-    if (!this.managed || this.system || this.told.value !== found) this.offer(found)
+    if (!this.managed || this.system || this.told.value !== found) this.offer()
   }
   setChannel(channel: Channel) {
     if (channel === this.channel) return
@@ -68,17 +71,12 @@ class Updates {
     this.dismiss()
     void this.look()
   }
-  private offer(version: string) {
-    const quietAt = this.typedAt + QUIET
-    if (Date.now() >= quietAt) {
-      this.show(version)
-      return
-    }
-    clearTimeout(this.waiting)
-    this.waiting = setTimeout(() => this.offer(version), quietAt - Date.now())
+  private offer() {
+    if (this.typed() < QUIET) this.pause()
+    else if (this.found) this.show(this.found)
   }
   private show(version: string) {
-    clearTimeout(this.waiting)
+    this.pause.cancel()
     this.ready = version
     if (this.managed && !this.system) this.told.change(() => version)
   }
@@ -88,7 +86,7 @@ class Updates {
     else unawaited(openExternal(RELEASES_URL))
   }
   dismiss() {
-    clearTimeout(this.waiting)
+    this.pause.cancel()
     this.ready = null
   }
 }

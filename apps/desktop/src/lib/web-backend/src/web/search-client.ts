@@ -1,4 +1,4 @@
-import { every } from '../../../platform/src/api'
+import { every, longAgo, sinceNow } from '../../../platform/src/api'
 import type { Found } from '@orden/scan/search/walk'
 import type { Answer, Ask, Warm } from './search-protocol'
 import type { Warmth } from '@orden/scan/search/warmth'
@@ -18,7 +18,7 @@ const waiting = new Map<number, Waiting>()
 let asked = 0
 let told: ((warmth: Warmth) => void) | null = null
 let warmed: string | null = null
-let heard = 0
+let quiet = longAgo
 let at: { id: number; relative: string } | null = null
 let watching: (() => void) | null = null
 export function warmSpace(root: string, heard: (warmth: Warmth) => void): void {
@@ -45,7 +45,7 @@ function open(): Worker | null {
   return made
 }
 function answer(message: Answer) {
-  heard = Date.now()
+  quiet = sinceNow()
   if (message.kind === 'warmth') {
     told?.(message.warmth)
     return
@@ -74,7 +74,7 @@ function watch() {
       watching = null
       return
     }
-    if (at !== null && Date.now() - heard > STALLED) startOver()
+    if (at !== null && quiet() > STALLED) startOver()
   }, STALLED / 4)
 }
 function startOver() {
@@ -90,7 +90,7 @@ function startOver() {
     return
   }
   if (warmed !== null) running.postMessage({ kind: 'warm', root: warmed } satisfies Warm)
-  heard = Date.now()
+  quiet = sinceNow()
   for (const one of again) {
     const next: Waiting = { ...one, ask: { ...one.ask, id: ++asked } }
     if (stuck?.id === one.ask.id) {
@@ -116,7 +116,7 @@ export function searchInWorker(
       resolve('unread')
       return
     }
-    if (!waiting.size) heard = Date.now()
+    if (!waiting.size) quiet = sinceNow()
     const ask: Ask = { kind: 'ask', id, root, query, terms, limit, excluded: [...excluded] }
     waiting.set(id, { ask, onFound, done: resolve, ended: 'whole', shown: new Set(), given: 0 })
     running.postMessage(ask)

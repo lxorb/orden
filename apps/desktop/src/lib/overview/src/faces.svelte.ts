@@ -78,7 +78,7 @@ class Faces {
     idly(() => {
       if (howOf(tab) !== 'drawn' || overviewOpen() || document.hidden) return
       if (workspace.panes.at(paneId)?.activeTabId !== tab.id) return
-      if (Date.now() - (this.byId[tab.id]?.at ?? 0) < older) return
+      if (Math.abs(Date.now() - (this.byId[tab.id]?.at ?? 0)) < older) return
       this.take(paneId, tab, shownBox(paneId) ?? undefined)
     })
   }

@@ -131,7 +131,7 @@ export async function getContext(call: Call) {
     selected: tab ? rowOf(tab) : null,
     selection: tab ? await selectionIn(tab) : null,
     tabs: tabsInReach(call).map(rowOf),
-    typing: last !== null && Date.now() - last < TYPING,
+    typing: last !== null && performance.now() - last < TYPING,
   }
   const outside = tab?.kind === 'terminal' ? 'tab titles and terminal output' : named ? 'tab titles' : null
   return done(context, (tab ? sourceOfTab(tab) : null) ?? sharedSource(place) ?? sharedSource(front) ?? outside)

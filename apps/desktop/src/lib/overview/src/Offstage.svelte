@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sinceNow, whenQuiet } from '../../platform/src/api'
   import { quietly } from '../../ui-kit/src/api'
   import type { Tab } from '../../documents/src/api'
   import { TAB_KINDS } from '../../tab-kinds/src/api'
@@ -43,22 +44,16 @@
     const tab = current
     const node = stage
     if (!tab || !node) return
-    let quiet: ReturnType<typeof setTimeout> | undefined
-    const begun = performance.now()
+    const passed = sinceNow()
     const done = () => {
       watching.disconnect()
-      clearTimeout(quiet)
-      clearTimeout(cap)
+      settle.cancel()
       if (current !== tab) return
       const box = new DOMRect(0, 0, width, height)
       if (node.childElementCount) faces.drew(tab, snapshotFrom(node, box)())
       current = null
     }
-    const settle = () => {
-      clearTimeout(quiet)
-      const since = performance.now() - begun
-      quiet = setTimeout(done, since > LONGEST ? 0 : Math.max(SETTLED, SOONEST - since))
-    }
+    const settle = whenQuiet(done, () => Math.max(SETTLED, SOONEST - passed()), LONGEST)
     const watching = new MutationObserver(settle)
     watching.observe(node, {
       childList: true,
@@ -66,12 +61,10 @@
       attributes: true,
       characterData: true,
     })
-    const cap = setTimeout(done, LONGEST)
     settle()
     return () => {
       watching.disconnect()
-      clearTimeout(quiet)
-      clearTimeout(cap)
+      settle.cancel()
     }
   })
 </script>

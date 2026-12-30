@@ -1,7 +1,7 @@
 import type { SyncSignIn } from '@orden/contracts'
 import { BEAT, BEAT_ANSWER, CLOSES_PROTOCOL, DEVICE_PROTOCOL, TOKEN_PROTOCOL } from '@orden/sync-core'
 import { BEAT_EVERY, LINK_WAITS, ROOM_WAITS } from './backoff'
-import { after, BYTES_WITHIN, everyHiddenToo, inFront, retrying, whenReached } from './timing'
+import { after, BYTES_WITHIN, everyHiddenToo, inFront, longAgo, retrying, sinceNow, whenReached } from './timing'
 
 const OPEN_WITHIN = 10_000
 const FIRST_ANSWER_WITHIN = 60_000
@@ -37,12 +37,12 @@ function onBeat(beat: () => void): () => void {
 export class Line {
   private socket: WebSocket | null = null
   private closed = false
-  private dialledAt = 0
-  private beatAt = 0
+  private dialled = longAgo
+  private beaten = longAgo
   private answered = false
   private patience = FIRST_ANSWER_WITHIN
   private stopBeat: (() => void) | undefined
-  private dueAt = Infinity
+  private due = longAgo
   private stopDue: (() => void) | undefined
   private readonly stopReached = whenReached(() => this.look())
   private readonly retry = retrying(() => void this.dial(), { after: inFront })
@@ -63,7 +63,7 @@ export class Line {
   look(): void {
     if (this.open) {
       if (this.answered && this.answerWithin(LOOK_WITHIN)) this.send(BEAT)
-    } else if (this.socket && Date.now() - this.dialledAt >= LOOK_WITHIN) {
+    } else if (this.socket && this.dialled() >= LOOK_WITHIN) {
       this.lost(SILENT)
       this.retry.now()
     }
@@ -86,12 +86,12 @@ export class Line {
           new WebSocket(url.replace(/^http/, 'ws'), [`${TOKEN_PROTOCOL}${token}`, ...own, ...offers, CLOSES_PROTOCOL]),
       )
       this.socket = socket
-      this.dialledAt = Date.now()
+      this.dialled = sinceNow()
       this.expect(OPEN_WITHIN)
       socket.binaryType = 'arraybuffer'
       socket.onopen = () => {
         this.spoke()
-        this.beatAt = Date.now()
+        this.beaten = sinceNow()
         this.answered = false
         this.stopBeat = onBeat(() => this.beat())
         this.ears.opened(named ?? null)
@@ -112,20 +112,21 @@ export class Line {
     this.retry.rest()
   }
   private beat(): void {
-    const since = Date.now() - this.beatAt
+    const since = this.beaten()
     if (since < BEAT_EVERY / 2) return
-    this.beatAt = Date.now()
+    this.beaten = sinceNow()
     this.send(BEAT)
     this.answerWithin(this.answered ? (since > 2 * BEAT_EVERY ? LOOK_WITHIN : ANSWER_WITHIN) : this.patience)
   }
   private answerWithin(within: number): boolean {
-    const sooner = Date.now() + within < this.dueAt
+    const sooner = within < this.due()
     if (sooner) this.expect(within)
     return sooner
   }
   private expect(within: number, unsent = Infinity): void {
     this.spoke()
-    this.dueAt = Date.now() + within
+    const passed = sinceNow()
+    this.due = () => within - passed()
     this.stopDue = after(() => {
       const left = this.open ? (this.socket?.bufferedAmount ?? 0) : 0
       if (left > 0 && left < unsent) this.expect(ANSWER_WITHIN, left)
@@ -138,7 +139,7 @@ export class Line {
   }
   private spoke(): void {
     this.stopDue?.()
-    this.dueAt = Infinity
+    this.due = longAgo
   }
   private hangUp(): void {
     this.spoke()

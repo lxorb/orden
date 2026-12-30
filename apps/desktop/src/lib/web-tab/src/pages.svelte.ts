@@ -11,7 +11,9 @@ import {
   isString,
   Kept,
   type KeyFor,
+  longAgo,
   recordOf,
+  sinceNow,
   storedText,
   invoke,
   isDesktop,
@@ -109,7 +111,7 @@ export class Page {
   seen = false
   icon = $state<string | null>(null)
   kept = $state<string | null>(null)
-  arriving = Infinity
+  loadedFor = () => 0
   back = $state(false)
   forward = $state(false)
   life = $state.raw<Life>(NONE)
@@ -166,7 +168,7 @@ export class Page {
     const pane = this.place.room?.pane ?? null
     return !!this.under && this.under.picture === this.shot && this.under.scene === sceneOf(this, pane)
   }
-  shotAt = 0
+  shotAt = -Infinity
   shooting: Promise<void> | null = null
   watched: Watch = 'none'
   drawn = Promise.resolve()
@@ -183,19 +185,19 @@ export class Page {
   notice = $state<string | null>(null)
   unplayable = $state(false)
   blocked = $state<string | null>(null)
-  looked = Date.now()
+  looked = sinceNow()
   resting: ReturnType<typeof setTimeout> | undefined
   lulling = Promise.resolve()
   edited: boolean | null = null
-  heard = 0
+  heard = longAgo
   inPrivate = false
   rehousing = Promise.resolve()
   marked(icon: string) {
     this.icon = icon || null
-    if (icon && Date.now() <= this.arriving) this.kept = icon
+    if (icon && this.loadedFor() <= ARRIVES) this.kept = icon
   }
   loaded(loading: boolean) {
-    this.arriving = loading ? Infinity : Date.now() + ARRIVES
+    this.loadedFor = loading ? () => 0 : sinceNow()
   }
   playing = $state(false)
   muted = $state(false)
@@ -441,7 +443,7 @@ class Pages {
     const page = this.held.get(tabId)
     if (!page) return
     this.act(tabId, page, { to: 'hide' })
-    page.looked = Date.now()
+    page.looked = sinceNow()
     if (isDesktop) unawaited(this.rest(tabId))
   }
   async rest(tabId: string): Promise<void> {
@@ -525,7 +527,7 @@ class Pages {
   async shoot(tabId: string, quick = false): Promise<void> {
     const page = this.held.get(tabId)
     if (!isDesktop || !page?.live || !page.shown) return
-    if (page.shot && Date.now() - page.shotAt < SHOT_KEEPS) return
+    if (page.shot && performance.now() - page.shotAt < SHOT_KEEPS) return
     await this.retake(tabId, page, quick)
   }
   retake(tabId: string, page: Page, quick = false): Promise<void> {
@@ -533,7 +535,7 @@ class Pages {
     return page.shooting
   }
   private async photograph(tabId: string, page: Page, quick: boolean): Promise<void> {
-    const taken = { scene: sceneOf(page), at: Date.now() }
+    const taken = { scene: sceneOf(page), at: performance.now() }
     const asked = invoke('web_shot', quick ? { tab: tabId, quick } : { tab: tabId })
     const picture = await asked.catch(() => null)
     if (picture) await (await still()).pictured(this, tabId, page, { ...taken, picture })
@@ -544,14 +546,14 @@ class Pages {
   }
   freshen(tabId: string): void {
     const page = this.held.get(tabId)
-    if (!page || (page.shot && Date.now() - page.shotAt < SHOT_KEEPS)) return
+    if (!page || (page.shot && performance.now() - page.shotAt < SHOT_KEEPS)) return
     this.unpicture(tabId, page)
     void this.shoot(tabId)
   }
   private wake(page: Page) {
     clearTimeout(page.resting)
     page.resting = undefined
-    page.looked = Date.now()
+    page.looked = sinceNow()
     page.edited = null
   }
   private async bound(): Promise<void> {

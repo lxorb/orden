@@ -6,9 +6,11 @@ import {
   isDesktop,
   keep,
   type KeyFor,
+  longAgo,
   movedTo,
   relativeTo,
   samePath,
+  sinceNow,
   storedKeys,
   storedText,
   whenQuiet,
@@ -160,7 +162,7 @@ class Unlocks {
     () => RELOCK_MINUTES,
     (locks) => this.shutThe(locks),
   )
-  private provenUntil = 0
+  private proven = longAgo
   private watching = false
   get any(): boolean {
     return this.relock.open.some((one) => one !== PROOF)
@@ -183,13 +185,13 @@ class Unlocks {
   }
   unlock(locks: readonly Lock[]): void {
     if (!locks.length) return
-    this.provenUntil = Date.now() + RELOCK_MINUTES * MINUTE
+    this.proven = sinceNow()
     this.watch()
     this.relock.opened([PROOF, ...locks.map(keyOf)])
     this.revision++
   }
   stillProven(locks: readonly Lock[]): boolean {
-    if (Date.now() >= this.provenUntil || !this.relock.stands(PROOF) || !locks.length) return false
+    if (this.proven() >= RELOCK_MINUTES * MINUTE || !this.relock.stands(PROOF) || !locks.length) return false
     this.relock.opened(locks.map(keyOf))
     this.revision++
     return true

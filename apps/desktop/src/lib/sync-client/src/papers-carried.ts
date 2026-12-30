@@ -1,7 +1,7 @@
 import { readCanvas } from '@orden/markdown/canvas'
 import { pagesOf, paperOf } from '@orden/markdown/pages'
 import { ApiError } from '../../accounts/src/api'
-import { nameOf } from '../../platform/src/api'
+import { longAgo, nameOf, type Passed, sinceNow } from '../../platform/src/api'
 
 export interface Carried {
   path: string
@@ -22,13 +22,13 @@ export interface Carrying {
   carried: { has(id: string): boolean; set(id: string, hash: string): void }
   said(words: string): void
 }
-const lacking = new Map<string, number>()
+const lacking = new Map<string, Passed>()
 const ASK_AGAIN = 60_000
 const settled = new Set<string>()
 const refused = new Map<string, string>()
-const failing = new Map<string, { tries: number; until: number; said: boolean }>()
+const failing = new Map<string, { tries: number; failed: Passed; said: boolean }>()
 function failingOf(id: string) {
-  const one = failing.get(id) ?? { tries: 0, until: 0, said: false }
+  const one = failing.get(id) ?? { tries: 0, failed: longAgo, said: false }
   failing.set(id, one)
   return one
 }
@@ -38,26 +38,27 @@ function sayOnce(note: Carried, words: string, how: Carrying) {
   one.said = true
   how.said(words)
 }
-let notSignedInUntil = 0
+let refusedSignIn = longAgo
 const REFUSALS: ReadonlySet<number> = new Set([400, 413, 415])
 export function paperRetryDelay(tries: number): number {
   return Math.min(30_000 * 2 ** Math.max(0, tries - 1), 600_000)
 }
 export async function carryPapers(notes: readonly Carried[], how: Carrying): Promise<void> {
   for (const note of notes) {
-    if (Date.now() < notSignedInUntil) return
-    if (Date.now() < (failing.get(note.id)?.until ?? 0)) continue
+    if (refusedSignIn() < paperRetryDelay(1)) return
+    const trouble = failing.get(note.id)
+    if (trouble && trouble.failed() < paperRetryDelay(trouble.tries)) continue
     try {
       await carryOne(note, how)
       failing.delete(note.id)
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        notSignedInUntil = Date.now() + paperRetryDelay(1)
+        refusedSignIn = sinceNow()
         return
       }
       const one = failingOf(note.id)
       one.tries += 1
-      one.until = Date.now() + paperRetryDelay(one.tries)
+      one.failed = sinceNow()
       if (error instanceof ApiError && error.status === 507) {
         sayOnce(note, `No room on the account for ${nameOf(paperOf(note.path))}`, how)
       }
@@ -66,7 +67,7 @@ export async function carryPapers(notes: readonly Carried[], how: Carrying): Pro
 }
 async function carryOne(note: Carried, how: Carrying): Promise<void> {
   const key = `${note.id}\n${note.path}`
-  if (settled.has(key) || Date.now() - (lacking.get(note.id) ?? -ASK_AGAIN) < ASK_AGAIN) return
+  if (settled.has(key) || (lacking.get(note.id) ?? longAgo)() < ASK_AGAIN) return
   const paper = paperOf(note.path)
   if (await how.exists(paper)) {
     if (!how.carried.has(note.id) && note.writes) {
@@ -101,7 +102,7 @@ async function carryOne(note: Carried, how: Carrying): Promise<void> {
   }
   const bytes = await how.down(note.id)
   if (!bytes) {
-    lacking.set(note.id, Date.now())
+    lacking.set(note.id, sinceNow())
     return
   }
   if (!(await stillWanted(note.path, paper, how))) return
@@ -138,5 +139,5 @@ export function forgetLacking(): void {
   settled.clear()
   refused.clear()
   failing.clear()
-  notSignedInUntil = 0
+  refusedSignIn = longAgo
 }

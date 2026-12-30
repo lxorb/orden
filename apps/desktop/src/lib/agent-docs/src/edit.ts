@@ -2,6 +2,7 @@ import { overWhy, STOPPED, unreadWords } from '@orden/contracts'
 import type { ChangeSet, InWords } from '@orden/editor'
 import { changeOf } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
+import { sinceNow } from '../../platform/src/api'
 import type { Keeping } from '../../workspace/src/api'
 import { oneEnding, type Selected } from './anchors'
 import { type Desk, type Located, type NoteAt, openNote, reachable, TYPING, wordsOf } from './desk'
@@ -71,7 +72,7 @@ export async function writeNote(
 }
 function changed(asked: Asked): Promise<NoteEdited> {
   const { desk, agent, note, over } = asked
-  const started = Date.now()
+  const passed = sinceNow()
   const late = (by: AbortSignal) => {
     const { code, why } = overWhy(by)
     return new DocError(code, note.relative, `${why} before the edit’s turn came, and nothing was changed`)
@@ -87,13 +88,13 @@ function changed(asked: Asked): Promise<NoteEdited> {
       const done = open ? changeOpen(asked, open, again, kept) : await changeClosed(asked)
       if (done && done !== 'keep') return done
       if (!open) continue
-      if (Date.now() - started > PATIENCE) throw stillTyping()
+      if (passed() > PATIENCE) throw stillTyping()
       if (done) {
         kept = open.live.text.toString()
         await desk.snapshot(note.path, kept)
         continue
       }
-      const quietFor = Date.now() - (open.live.readerAt ?? 0)
+      const quietFor = performance.now() - (open.live.readerAt ?? -Infinity)
       await waitedUntil(Math.max(50, TYPING - quietFor + 10), over)
       again = true
     }

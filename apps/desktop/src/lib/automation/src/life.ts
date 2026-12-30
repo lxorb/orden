@@ -1,5 +1,6 @@
 import { type AgentAnswer, type AgentCaller, agentRefusal, STOPPED } from '@orden/contracts'
 import type { AgentEvent } from '../../agent-protocol/src/api'
+import { after } from '../../platform/src/api'
 
 const LAST_WORD = 1000
 const STILL_GOING =
@@ -25,19 +26,19 @@ export async function answeredWithin(
 ): Promise<unknown> {
   const life: Life = { caller, ending: new AbortController() }
   living.add(life)
-  const timers: ReturnType<typeof setTimeout>[] = []
+  const timers: (() => void)[] = []
   const late = new Promise<AgentAnswer>((answer) => {
     if (typeof within !== 'number' || !Number.isFinite(within)) return
     const ms = Math.max(0, within)
     timers.push(
-      setTimeout(() => life.ending.abort(), Math.max(0, ms - LAST_WORD)),
-      setTimeout(() => answer(agentRefusal('timeout', STILL_GOING)), ms),
+      after(() => life.ending.abort(), ms - LAST_WORD),
+      after(() => answer(agentRefusal('timeout', STILL_GOING)), ms),
     )
   })
   try {
     return await Promise.race([run(life.ending.signal), late])
   } finally {
     living.delete(life)
-    for (const timer of timers) clearTimeout(timer)
+    for (const stop of timers) stop()
   }
 }

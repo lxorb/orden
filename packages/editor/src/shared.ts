@@ -393,7 +393,7 @@ export class SharedDoc {
     this.told = this.state.doc
     return words
   }
-  touchedWithin(ms: number, now = Date.now()): { from: number; to: number }[] {
+  touchedWithin(ms: number, now = performance.now()): { from: number; to: number }[] {
     const touched: { from: number; to: number }[] = []
     let later = ChangeSet.empty(this.state.doc.length)
     for (let at = this.recent.length - 1; at >= 0; at--) {
@@ -433,7 +433,7 @@ export class SharedDoc {
       if (place === this.landing) side = 1
     }
     this.landing = null
-    this.recent.push({ before: made.startState.doc, changes: made.changes, by, at: Date.now() })
+    this.recent.push({ before: made.startState.doc, changes: made.changes, by, at: performance.now() })
     if (this.recent.length > REMEMBERED * 2) this.recent = this.recent.slice(-REMEMBERED)
     if (!this.listeners.size) return
     const marks = made.effects.flatMap((effect) => (effect.is(marked) ? [effect.value] : []))

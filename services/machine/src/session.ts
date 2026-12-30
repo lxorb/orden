@@ -40,7 +40,7 @@ export class Session {
   private program: string | null = null
   private sentProgram = ''
   private asking: ReturnType<typeof setTimeout> | null = null
-  private askedAt = 0
+  private askedAt = -Infinity
   private holding: OrdendFrame[] | null = null
   private over = false
   private answering: Promise<void> = Promise.resolve()
@@ -335,10 +335,10 @@ export class Session {
   }
   private ask(): void {
     if (this.asking || this.over) return
-    const wait = Math.max(0, this.askedAt + PROGRAM_EVERY - Date.now())
+    const wait = Math.max(0, this.askedAt + PROGRAM_EVERY - performance.now())
     this.asking = setTimeout(() => {
       this.asking = null
-      this.askedAt = Date.now()
+      this.askedAt = performance.now()
       const shell = this.shell
       this.program = shell === undefined ? null : programOf(shell)
       const title = this.screen.title
