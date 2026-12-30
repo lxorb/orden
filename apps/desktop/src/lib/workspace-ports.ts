@@ -1,6 +1,5 @@
 import { onceLoaded, providePort, type TimeSpaceSeen, whenPortProvided, pressLoaded } from '@orden/contracts'
 import { writeBytes } from './file-writes/src/api'
-import { gate } from './onboarding/src/api'
 import { pdfTabs } from './pages/src/api'
 import { samePath } from './platform/src/api'
 import { askPlace } from './save-place/src/api'
@@ -35,7 +34,6 @@ serveWorkspace({
     hide: () => shown.hide(),
   },
   askPlace,
-  beginSetup: () => gate.awaitAccount(),
   warmSearch: async (root) => (await searchWarmth()).forSpace(root),
   showArchive: (path) => void pressLoaded(archiving).then((one) => one.showArchive(path)),
   archiveAgain: async (action) => (await archiving()).archiveAgain(action),

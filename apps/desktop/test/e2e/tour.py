@@ -74,7 +74,6 @@ def mouse(browser) -> None:
     DRIVE.waited(page, SEEN, "the account to know that the tour was seen")
     again(page, "after a reload")
     second = device(browser, WORKER.account(EMAIL))
-    second.get_by_role("button", name="Continue").click()
     second.locator(".setup").wait_for(state="detached")
     DRIVE.check(not second.locator(".guide").count(), "the tour came again on the account's second device")
 @DRIVE.part(bare=True)

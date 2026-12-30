@@ -18,7 +18,8 @@ afterEach(() => {
   vi.useRealTimers()
   document.body.innerHTML = ''
   account.form.verify = checks
-  account.form.step = 'email'
+  account.form.sent = false
+  account.user = null
   gate.showing = false
   localStorage.clear()
 })
@@ -42,7 +43,7 @@ describe('the log in during setup', () => {
   function atCode(props: { phone?: string } = {}) {
     setup.begin(false)
     account.form.email = 'me@example.com'
-    account.form.step = 'code'
+    account.form.sent = true
     return shown((target) => mount(AccountStep, { target, props }))
   }
   function entering(answer: () => Promise<boolean>, props: { phone?: string } = {}) {
@@ -61,8 +62,27 @@ describe('the log in during setup', () => {
     expect(target.querySelector('input[type="email"]')).not.toBeNull()
     expect(setup.step).toBe('account')
   })
+  function taken(who: object = {}) {
+    account.user = { id: 'one', email: 'me@example.com', ...who } as never
+    return new Promise<boolean>(() => undefined)
+  }
+  test('shows only what comes next from the moment the code is taken, while the spaces are still on their way', async () => {
+    const first = entering(() => taken({ setupOwed: true }))
+    await elapse(0)
+    expect(first.isConnected).toBe(false)
+    expect(document.querySelector('input[type="email"]')).toBeNull()
+    expect(document.body.textContent).toContain('You are logged in')
+    await elapse(2000)
+    expect(setup.step).toBe('appearance')
+  })
+  test('is the last step for an account that has answered', async () => {
+    gate.showing = true
+    entering(() => taken())
+    await elapse(2000)
+    expect([gate.showing, setup.step, gate.kept]).toEqual([false, 'account', 'done'])
+  })
   test('moves setup on only while its step is still shown', async () => {
-    entering(() => Promise.resolve(true))
+    entering(() => taken({ setupOwed: true }))
     await elapse(0)
     const at = setup.step
     close()
@@ -70,7 +90,7 @@ describe('the log in during setup', () => {
     expect(setup.step).toBe(at)
   })
   test('on a phone app opens the app, with none of the steps a computer goes on to (#2286)', async () => {
-    entering(() => Promise.resolve(true), { phone: 'Orden Notes' })
+    entering(() => taken(), { phone: 'Orden Notes' })
     await elapse(2000)
     expect(gate.showing).toBe(false)
     expect(localStorage.getItem('orden:setup')).toBe('"done"')

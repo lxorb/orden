@@ -23,7 +23,7 @@ const spaces = () => (__WEB_BACKEND__ ? import('./internal/spaces') : null)
 const work = () => (__WEB_BACKEND__ ? import('./internal/work') : null)
 export const webInvoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
   (await commands()).webInvoke<T>(command, args)
-export const seed = async (first?: () => void) => (await commands()).seed(first)
+export const seed = async () => (await commands()).seed()
 export const webMeta = async (): Promise<Pick<typeof meta, 'get' | 'change'>> =>
   __WEB_BACKEND__ ? (await import('./web/store')).meta : absent()
 export const carriedName = async (to: string) => (await carry()).carriedName(to)

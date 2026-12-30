@@ -86,12 +86,9 @@ async function accountFor(env: Env, address: string): Promise<User> {
   const known = await held()
   if (known) return known
   const user: User = { id: newId(), email: address, name: null, created_at: now() }
-  const made = env.DB.prepare('insert into users (id, email, created_at, sync_version) values (?, ?, ?, ?)').bind(
-    user.id,
-    user.email,
-    user.created_at,
-    await startingVersion(env),
-  )
+  const made = env.DB.prepare(
+    'insert into users (id, email, created_at, sync_version, settings) values (?, ?, ?, ?, ?)',
+  ).bind(user.id, user.email, user.created_at, await startingVersion(env), JSON.stringify({ setupOwed: true }))
   try {
     await withFirstSpace(env, user.id, made)
     return user

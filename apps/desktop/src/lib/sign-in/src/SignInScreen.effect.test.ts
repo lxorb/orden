@@ -9,7 +9,8 @@ afterEach(() => {
   close?.()
   close = undefined
   document.body.innerHTML = ''
-  account.form.step = 'email'
+  account.form.sent = false
+  account.user = null
   account.form.email = ''
   localStorage.clear()
 })
@@ -51,8 +52,11 @@ describe('the first screen of a phone app (#2286)', () => {
     let signed = 0
     try {
       account.form.email = 'ada@example.com'
-      account.form.step = 'code'
-      account.form.verify = () => Promise.resolve(true)
+      account.form.sent = true
+      account.form.verify = () => {
+        account.user = { id: 'one', email: 'ada@example.com' } as never
+        return Promise.resolve(true)
+      }
       const target = opened({ alone: false, onsignedin: () => (signed += 1) })
       expect(target.querySelectorAll('.digits input')).toHaveLength(1)
       expect(target.querySelectorAll('.digits .box')).toHaveLength(6)
@@ -73,7 +77,7 @@ describe('the first screen of a phone app (#2286)', () => {
   })
   test('goes back from the code to the email', () => {
     account.form.email = 'typo@exmaple.com'
-    account.form.step = 'code'
+    account.form.sent = true
     const target = opened({ alone: false, onsignedin: () => undefined })
     button(target, 'Back')?.click()
     flushSync()

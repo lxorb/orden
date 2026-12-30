@@ -57,7 +57,6 @@ interface Scratchpad {
 export interface WorkspaceServices {
   readonly scratchpad: Scratchpad
   readonly askPlace: (tab: string, saved: () => void) => void
-  readonly beginSetup: () => void
   readonly warmSearch: (root: string) => Promise<void>
   readonly showArchive: (path: string) => void
   readonly archiveAgain: (action: Archiving) => Promise<void>
@@ -87,7 +86,6 @@ let served: WorkspaceServices = {
     hide: () => undefined,
   },
   askPlace: () => undefined,
-  beginSetup: () => undefined,
   warmSearch: none,
   showArchive: () => undefined,
   archiveAgain: none,

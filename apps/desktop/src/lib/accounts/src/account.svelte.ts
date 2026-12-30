@@ -434,6 +434,7 @@ class Holder extends SpaceList {
     this.asking.rest()
     arriving.settled()
     this.settling.leave()
+    this.form.forget()
     this.nobody()
     this.forgetSpaces()
     prompt.dismissAll()

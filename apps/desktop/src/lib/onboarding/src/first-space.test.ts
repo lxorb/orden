@@ -179,7 +179,7 @@ describe('a fresh start', () => {
     localStorage.setItem('orden:seed-space', `/spaces/${WELCOME_SPACE}`)
     made.push({ name: WELCOME_SPACE, path: `/spaces/${WELCOME_SPACE}` })
     const { account, gate, firstStart } = await launched()
-    Object.assign(account, { token: 'token', user: { id: 'one', email: 'one@example.com' } })
+    Object.assign(account, { token: 'token', user: { id: 'one', email: 'one@example.com', setupOwed: true } })
     firstStart()
     await vi.waitFor(() => expect(gate.showing).toBe(true))
     expect(notes.size).toBe(0)

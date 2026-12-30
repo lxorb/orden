@@ -7,6 +7,7 @@ let token: string
 beforeEach(async () => {
   env = testEnv()
   token = await signIn(env, 'a@b.dev')
+  env.db.exec("update users set settings = '{}'")
 })
 const patch = (body: unknown, as = token) => call(env, '/v1/settings', { method: 'PATCH', token: as, body })
 const raw = (sent: string) =>
@@ -42,6 +43,7 @@ const SWITCHES = [
   'confirmArchive',
   'confirmRestore',
   'tourSeen',
+  'setupOwed',
   'developer',
 ]
 const TAKES: [name: string, taken: unknown[], refused: unknown[]][] = [
@@ -128,7 +130,7 @@ describe('account settings', () => {
   test('are the account’s alone', async () => {
     const other = await signIn(env, 'c@d.dev')
     await patch({ vim: true })
-    expect((await call(env, '/v1/settings', { token: other })).json.settings).toEqual({})
+    expect((await call(env, '/v1/settings', { token: other })).json.settings).not.toHaveProperty('vim')
     expect((await call(env, '/v1/settings')).status).toBe(401)
   })
   test('hold 8 KB in all, beside a theme of any size', async () => {
