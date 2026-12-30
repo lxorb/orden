@@ -33,6 +33,16 @@ MARKED = """(() => {
   const box = document.querySelector('[data-drive]').getBoundingClientRect()
   return [(box.left + 24) * devicePixelRatio, (box.top + Math.min(box.height / 2, 12)) * devicePixelRatio]
 })()"""
+NOTICE = "[data-own-notice]"
+UNOPENED = f"document.querySelector('{NOTICE}')?.textContent.includes('Could not open Orden.')"
+LINK = f"{OPEN} .composer .orden-link[data-note]"
+WRITES = f"(document.querySelector({json.dumps(COMPOSER)}).focus(), document.execCommand('insertText', false, 'See [[Trip plans]] first'))"
+CLEARS = f"(document.querySelector({json.dumps(COMPOSER)}).focus(), document.execCommand('selectAll'), document.execCommand('delete'))"
+FOLLOWS = """((selector) => {
+  const link = document.querySelector(selector)
+  const { x, y, width, height } = link.getBoundingClientRect()
+  link.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, ctrlKey: true, clientX: x + width / 2, clientY: y + height / 2 }))
+})"""
 LINES = 300
 PHONE = phone_kit.Phone(__file__, "chat", ready=f"!!{APP} && !!{APP}.chats")
 TEAM = Team(PHONE.drive)
@@ -149,6 +159,23 @@ def talks() -> None:
     TEAM.until(lambda: any(one.get("reactions") for one in TEAM.messages(chat)), "the reaction on the account")
     replies()
     closes()
+def note_links() -> None:
+    page = PHONE.page
+    TEAM.says("Lucile", CHATS["Talk"], "The route is in [the plans](Trip%20plans.md)")
+    opens()
+    there(f"{OPEN} .message .body a[href^=Trip]", "a message with a link to a note")
+    page.press(f"{OPEN} .message .body a[href^=Trip]")
+    if PHONE.sees(UNOPENED, "a press on a note in a message with no Orden on the phone saying so"):
+        PHONE.look("note that cannot open")
+        gone(NOTICE)
+    page.evaluate(WRITES)
+    there(LINK, "a link to a note in the message being written")
+    page.evaluate(f"{FOLLOWS}({json.dumps(LINK)})")
+    PHONE.sees(UNOPENED, "Ctrl and a press on a note in the message being written saying so")
+    page.evaluate(CLEARS)
+    page.evaluate("document.activeElement?.blur()")
+    phone_kit.keys_gone(8)
+    closes()
 def replies() -> None:
     for turn in range(3):
         across, down = mark(f"{OPEN} .message .body", "The draft is up")
@@ -232,7 +259,7 @@ def opens_and_closes() -> None:
     shows(f"{BODIES}.length > 0", "the chat's messages")
     closes()
 def steps(_worker: Any) -> None:
-    done: list[Callable[[], None]] = [signs_in, registers_push, lists, talks, blocks, from_outside]
+    done: list[Callable[[], None]] = [signs_in, registers_push, lists, talks, note_links, blocks, from_outside]
     for one in done:
         PHONE.say(f"=== {one.__name__} ===")
         one()
