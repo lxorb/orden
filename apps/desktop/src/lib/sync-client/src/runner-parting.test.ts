@@ -30,7 +30,7 @@ function engineOwing(...owed: string[]) {
     pass: (id: string) => {
       said.push(`pass ${id}`)
       unsent.delete(id)
-      return Promise.resolve({ pulled: 0, pushed: 1, finished: true, full: false })
+      return Promise.resolve({ pulled: 0, pushed: 1, reached: true, finished: true, full: false })
     },
   } as never)
   return said

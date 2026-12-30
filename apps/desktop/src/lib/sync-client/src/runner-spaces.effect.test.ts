@@ -162,6 +162,26 @@ describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
     await vi.waitFor(() => expect(runner.status).toBe('idle'), 8000)
     expect(new Set(asked.map((one) => one.split(' ').at(-1)))).toEqual(new Set(['a']))
   })
+  test('is offline only when the account was not reached, and syncing while it was and has left something out (lxorb/orden-issues#3409)', async () => {
+    await forNow()
+    const passed = (reached: boolean, finished: boolean) => ({
+      ...{ pulled: 0, pushed: 0, full: false, unanswered: new Map<string, string>(), stranger: false },
+      ...{ reached, finished },
+    })
+    const passes = vi.spyOn(runner.engine!, 'pass')
+    const light = async (reached: boolean, finished: boolean) => {
+      passes.mockResolvedValue(passed(reached, finished))
+      runner.kick('everywhere')
+      await runner.passNow()
+      return runner.status
+    }
+    expect(await light(true, false)).toBe('syncing')
+    expect(await light(false, false)).toBe('offline')
+    expect(await light(true, true)).toBe('idle')
+    await light(true, false)
+    passes.mockClear()
+    await vi.waitFor(() => expect(passes).toHaveBeenCalled(), 6000)
+  })
   test('with nothing to send asks for nothing while the live connection is open, and for the feed once it is not (lxorb/orden-issues#3244)', async () => {
     const saves = await forNow()
     const passes = vi.spyOn(runner.engine!, 'pass')

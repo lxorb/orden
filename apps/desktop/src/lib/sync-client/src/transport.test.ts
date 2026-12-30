@@ -31,6 +31,7 @@ describe('the engine over the network', () => {
     expect(await device.engine.pass(SPACE)).toEqual({
       pulled: 0,
       pushed: 0,
+      reached: false,
       finished: false,
       full: false,
       stranger: false,

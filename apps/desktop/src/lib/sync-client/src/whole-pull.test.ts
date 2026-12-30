@@ -47,7 +47,7 @@ describe('a pass is finished only when the account has nothing more for it (lxor
     here.engine.on('unsynced', ({ name }) => void told.push(name))
     for (let round = 0; round < 5; round += 1) {
       here.routes.length = 0
-      expect(await here.engine.pass('sim')).toMatchObject({ finished: false, pulled: 0 })
+      expect(await here.engine.pass('sim')).toMatchObject({ reached: true, finished: false, pulled: 0 })
       expect(here.routes.filter((route) => route === 'pull')).toHaveLength(1)
     }
     mute = false
