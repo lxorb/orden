@@ -1266,11 +1266,14 @@ class Worker:
         return request(path, token, body, method, timeout)
     def chats_on(self, token: str, space: str) -> None:
         self.request(f"/v2/chats/spaces/{space}", token, {"on": True}, method="PUT")
-    def account(self, email: str, name: str = "") -> str:
+    def account(self, email: str, name: str = "", owes_setup: bool = False) -> str:
         already = len(self.written())
         self.request("/v1/auth/code", body={"email": email})
         code = self.waits_for_mail(email, r"(\d{6}) is your Orden code", "the sign-in code", already).group(1)
-        token = str(self.request("/v1/auth/verify", body={"email": email, "code": code})["token"])
+        answer = self.request("/v1/auth/verify", body={"email": email, "code": code})
+        token = str(answer["token"])
+        if answer["user"].get("setupOwed") and not owes_setup:
+            self.request("/v1/settings", token, {"setupOwed": False}, method="PATCH")
         if name:
             self.request("/v1/me", token, {"name": name}, method="PATCH")
         return token

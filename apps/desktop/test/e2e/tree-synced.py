@@ -32,8 +32,8 @@ ARRIVE = """async (token) => {
   await account.settling.done()
 }"""
 Held = dict[str, dict[str, str]]
-def account(who: str, spaces: Held) -> str:
-    token = WORKER.account(f"{who}@example.com")
+def account(who: str, spaces: Held, owes_setup: bool = False) -> str:
+    token = WORKER.account(f"{who}@example.com", owes_setup=owes_setup)
     for name, notes in spaces.items():
         space = WORKER.request("/v1/spaces", token, {"name": name})["space"]["id"]
         for path, content in notes.items():
@@ -161,7 +161,7 @@ def renamed(browser) -> None:
     fresh.locator(".canvas:visible").first.wait_for()
 @DRIVE.part(bare=True)
 def switched(browser) -> None:
-    alice, bob = account("alice", {"Alice private": {}}), account("bob", {"Bob private": {}})
+    alice, bob = account("alice", {"Alice private": {}}, owes_setup=True), account("bob", {"Bob private": {}})
     page = DRIVE.page(browser, **kit.DESK)
     page.add_init_script(
         "if (!sessionStorage.getItem('drive')) { sessionStorage.setItem('drive', '1');"
@@ -185,7 +185,7 @@ def switched(browser) -> None:
     write(page, {"Three.md": "bob words\n"})
     reaches(bob, lambda now: "Three.md" in now["Bob private"], "what Bob wrote")
     DRIVE.check("alice" not in json.dumps(held(bob)), f"the words of Alice reached the account of Bob: {held(bob)}")
-    alice = WORKER.account("alice@example.com")
+    alice = WORKER.account("alice@example.com", owes_setup=True)
     become(alice, "Alice private", "Bob private")
     holds(DRIVE, page, ["One.md", "Two.md"], "the space of Alice when Alice is back")
     want = {"One.md": "alice secret one\n", "Two.md": "alice secret two\n"}
