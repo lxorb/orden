@@ -826,6 +826,7 @@ class Runner {
         })
         for (const space of engine.core.spaces.values()) if (everywhere || !known.has(space.id)) this.hears(space)
       }
+      let unfinished = false as boolean
       const gone: string[] = []
       await eachDue(
         this.due,
@@ -868,7 +869,7 @@ class Runner {
           const passed = await engine.pass(id, hub.state === 'open')
           if (passed?.stranger) await this.placedApart(engine, id)
           await this.awayHeard(engine, true)
-          if (passed?.finished) await this.indexHeard(engine)
+          if (passed?.reached) await this.indexHeard(engine)
           if (!this.local) {
             this.placesHeard(engine, space.row.root)
             unawaited(
@@ -881,7 +882,8 @@ class Runner {
           else if (passed?.finished) this.full.delete(id)
           for (const one of this.full) if (!engine.core.spaces.has(one)) this.full.delete(one)
           usage.syncFull(this.full.size > 0)
-          if (!passed?.finished) offline = true
+          if (!passed?.reached) offline = true
+          else if (!passed.finished) unfinished = true
           if (passed && (passed.pulled || passed.pushed)) moved = true
           if (passed?.pulled && id === this.spaceOnScreen(engine)) await workspace().loadTree()
           return passed?.finished === true
@@ -893,7 +895,7 @@ class Runner {
         if (!listing) this.cadence.go()
       }
       this.quiet = moved ? 0 : Math.min(this.quiet + 1, 8)
-      this.failed = offline || (listing && gone.length) ? this.failed + 1 : 0
+      this.failed = offline || unfinished || (listing && gone.length) ? this.failed + 1 : 0
       this.vain = this.leftWaiting(engine) ? this.vain + 1 : 0
       if (this.current !== engine) return
       this.lastError = null
@@ -903,7 +905,7 @@ class Runner {
       }
       unawaited(carryNow(() => pageNotes(engine)))
       this.lastSyncedAt = Date.now()
-      this.status = offline ? 'offline' : 'idle'
+      this.status = offline ? 'offline' : unfinished ? 'syncing' : 'idle'
       if (moved) this.sayRows()
       keptAway.offline = offline
       this.trimSoon()

@@ -78,6 +78,7 @@ async function passing(turn: Turn, passed: Passed): Promise<void> {
   dropUnmade(core, space)
   passed.pushed = await confirmed(core, space)
   turn.goesOn()
+  passed.reached = true
   passed.finished = !space.ops().length
 }
 function applying(core: Core, space: SpaceState) {

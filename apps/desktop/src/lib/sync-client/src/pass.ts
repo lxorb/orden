@@ -53,9 +53,17 @@ import { ChangedSince } from './world'
 export interface Passed extends Room {
   pulled: number
   pushed: number
+  reached: boolean
   finished: boolean
 }
-export const unpassed = (): Passed => ({ pulled: 0, pushed: 0, finished: false, full: false, unanswered: new Map() })
+export const unpassed = (): Passed => ({
+  pulled: 0,
+  pushed: 0,
+  reached: false,
+  finished: false,
+  full: false,
+  unanswered: new Map(),
+})
 const EMPTY_SV = Y.encodeStateVector(new Y.Doc())
 export async function pass(core: Core, space: SpaceState, told: boolean): Promise<Passed> {
   const passed = unpassed()
@@ -93,6 +101,7 @@ async function passing(turn: Turn, passed: Passed, told: boolean): Promise<void>
   dropUnmade(core, space)
   await core.commit()
   if (unsettled) throw unsettled.error
+  passed.reached = true
   passed.finished = sent && whole && !passed.unanswered.size
 }
 async function sendKeeps(turn: Turn, room: Room): Promise<void> {
