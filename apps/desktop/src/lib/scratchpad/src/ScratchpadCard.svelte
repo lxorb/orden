@@ -5,7 +5,7 @@
 <script lang="ts">
   import { HERE, unawaited } from '@orden/contracts'
   import { createEditor, EditorView, flushTableEdits, letGo, setNoteIndex } from '@orden/editor'
-  import { untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { followHref, followNoteFrom, unread, workspace } from '../../workspace/src/api'
   import { pickedLink } from '../../link-format/src/api'
   import { links } from '../../link-index/src/api'
@@ -24,57 +24,58 @@
   let view = $state<EditorView | null>(null)
   let path: string | null = null
   let resizing = $state(false)
-  function opened() {
-    const going = new AbortController()
-    let release: (() => void) | null = null
-    void (async () => {
-      const at = await scratchpad.where()
-      const held = await workspace.glance(at)
-      if (going.signal.aborted) {
-        held?.release()
-        return
-      }
-      if (!held) {
-        shown.hide()
-        unawaited(unread.there(at))
-        return
-      }
-      path = at
-      release = held.release
-      const { live } = held.note
-      const made = createEditor({
-        parent: host,
-        shared: live,
-        selection: caret === null ? 'end' : { anchor: caret },
-        notes: links.index(HERE),
-        openNote: followNoteFrom(path),
-        openLink: followHref,
-        writeLink: pickedLink,
-        shortcuts: shortcuts.forEditor,
-        trustedMarkup: false,
-      })
-      modes.apply(made)
-      view = made
-      shown.view = made
-    })()
-    return () => {
-      going.abort()
-      if (shown.view === view) shown.view = null
-      if (view) {
-        flushTableEdits()
-        caret = view.state.selection.main.head
-        modes.forget(view)
-        letGo(view)
-        shown.calling ||= view.hasFocus
-        view.destroy()
-        view = null
-      }
-      release?.()
+  let release: (() => void) | null = null
+  function closed() {
+    if (shown.view === view) shown.view = null
+    if (view) {
+      flushTableEdits()
+      caret = view.state.selection.main.head
+      modes.forget(view)
+      letGo(view)
+      shown.calling ||= view.hasFocus
+      view.destroy()
+      view = null
     }
+    release?.()
+    release = null
   }
+  async function opened(going: AbortSignal) {
+    const at = await scratchpad.where()
+    const held = await workspace.glance(at)
+    if (going.aborted) {
+      held?.release()
+      return
+    }
+    if (!held) {
+      shown.hide()
+      unawaited(unread.there(at))
+      return
+    }
+    closed()
+    path = at
+    release = held.release
+    const { live } = held.note
+    const made = createEditor({
+      parent: host,
+      shared: live,
+      selection: caret === null ? 'end' : { anchor: caret },
+      notes: links.index(HERE),
+      openNote: followNoteFrom(path),
+      openLink: followHref,
+      writeLink: pickedLink,
+      shortcuts: shortcuts.forEditor,
+      trustedMarkup: false,
+    })
+    modes.apply(made)
+    view = made
+    shown.view = made
+  }
+  onDestroy(closed)
   $effect(() => {
     void padRoot()
-    return untrack(opened)
+    const going = new AbortController()
+    untrack(() => void opened(going.signal))
+    return () => going.abort()
   })
   $effect(() => {
     const index = links.index(HERE)

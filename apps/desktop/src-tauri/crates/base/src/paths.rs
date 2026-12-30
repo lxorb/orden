@@ -18,6 +18,7 @@ pub const MARKDOWN: [&str; 4] = ["md", "markdown", "mdown", "mkd"];
 pub const TRASH: &str = ".trash";
 pub const ORDEN_DIR: &str = ".orden";
 pub const WORK_DIR: &str = ".work";
+const PADS: &str = ".pads";
 pub const MAX_DEPTH: usize = 32;
 static WRITES: AtomicU64 = AtomicU64::new(0);
 pub const HIGHLIGHTS: &str = ".highlights.json";
@@ -765,7 +766,16 @@ fn judged_as(naming: Naming, root: &Path, path: &str) -> Result<PathBuf, String>
     Ok(target)
 }
 pub fn a_space(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
-    judged_space(&spaces_dir(app)?, path)
+    space_or_pad(&spaces_dir(app)?, path)
+}
+fn space_or_pad(root: &Path, path: &str) -> Result<PathBuf, String> {
+    judged_space(root, path).or_else(|refused| in_orden_dir(root, PADS, path).ok_or(refused))
+}
+pub fn in_orden_dir(root: &Path, home: &str, path: &str) -> Option<PathBuf> {
+    let target = folded(Path::new(path));
+    let directly_inside = same_path(&root.join(ORDEN_DIR).join(home), target.parent()?);
+    let hidden = target.file_name()?.to_str().is_none_or(|name| name.starts_with('.'));
+    (directly_inside && !hidden).then_some(target)
 }
 pub fn judged_space(root: &Path, path: &str) -> Result<PathBuf, String> {
     let target = folded(Path::new(path));
@@ -1498,8 +1508,9 @@ mod tests {
         folder_key_as, folder_named, free_spot, held_paper, highlights_of, is_base, is_canvas,
         is_markdown, is_pages, is_pdf, is_shortcut, judged, judged_as, judged_below, judged_beyond,
         judged_own, judged_space, kept_folder_named, lies, lies_as, move_with, paper_of,
-        parts_between, path_key_as, piece_of, same_path, space_root, stripped_by_win32,
-        this_computer, unspoken, upcased, write_atomically, Naming, Picked, Place, ORIGIN,
+        parts_between, path_key_as, piece_of, same_path, space_or_pad, space_root,
+        stripped_by_win32, this_computer, unspoken, upcased, write_atomically, Naming, Picked, Place,
+        ORIGIN,
     };
     #[cfg(unix)]
     use super::{link_to, stays_in_space, walked};
@@ -1972,6 +1983,22 @@ mod tests {
         assert!(said(&["Documents", "Orden"]).is_err());
         assert!(said(&["Documents"]).is_err());
         assert!(said(&["Documents", "Orden", ".trash"]).is_err());
+    }
+    #[test]
+    fn the_folder_of_a_scratchpad_is_followed_like_a_space_and_nothing_beside_it_is() {
+        let root = path(&["Documents", "Orden"]);
+        let said = |one: &[&str]| {
+            let inside = path(&["Documents", "Orden", ".orden"]).join(one.iter().collect::<PathBuf>());
+            space_or_pad(&root, &inside.to_string_lossy()).is_ok()
+        };
+        assert!(said(&[".pads", "ida"]));
+        assert!(!said(&[".pads"]));
+        assert!(!said(&[".pads", ".ida"]));
+        assert!(!said(&[".pads", "ida", "More"]));
+        assert!(!said(&[".pads", "..", "ida"]));
+        assert!(!said(&["Notes"]));
+        assert!(space_or_pad(&root, &root.join("Work").to_string_lossy()).is_ok());
+        assert!(judged_space(&root, &root.join(".orden/.pads/ida").to_string_lossy()).is_err());
     }
     #[test]
     fn a_space_outside_ascii_is_a_space_like_any_other() {

@@ -6,7 +6,7 @@ import { flushSync } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { root, watch } from '../../../../test/effects/runes.svelte'
 import { elapse } from '../../../../test/effects/settle'
-import { keep, padRoots } from '../../platform/src/api'
+import { keep, pads } from '../../platform/src/api'
 import { listing, testWorld, through } from '../test/test-world'
 import { MemoryDisk } from './memory-disk'
 import { Refused } from './transport'
@@ -41,6 +41,7 @@ const { runner } = await import('./runner.svelte')
 const { hub } = await import('../../hub/src/api')
 const { account } = await import('../../accounts/src/account.svelte')
 const { usage } = await import('../../accounts/src/api')
+const { firstPass, freshDevice } = await import('../test/sim-device')
 test('a space paired, renamed or forgotten after the sidebar asked which it is reaches the sidebar (#2071)', async () => {
   const ids: (Record<string, string> | undefined)[] = []
   const stopIds = root(() => watch(() => void ids.push(runner.engine?.core.spaceIds)))
@@ -111,66 +112,148 @@ test('a round that begins while the engine still starts is said to be syncing un
     vi.restoreAllMocks()
   }
 })
-test('the scratchpad of the account is a space that is paired with nothing, made again where its folder went, and read when its news comes (lxorb/orden-issues#3427)', async () => {
-  const root = '/Notes/.orden/.pads/ida'
+describe('the scratchpad of the account (lxorb/orden-issues#3427)', () => {
+  const HOME = '/Notes/.orden/.pads'
+  const padOf = (id: string) => `${HOME}/${id}/Scratchpad.md`
   const disk = new MemoryDisk()
-  const server = new ReferenceAccount(new Clock(), [{ id: 'n', name: 'Scratchpad.md', text: 'milk\n' }])
-  const made: string[] = []
+  const servers = new Map<string, ReferenceAccount>()
   const asked: string[] = []
-  at.invoke = (command, path) => {
-    if (command === 'spaces_root') return '/Notes'
-    if (command !== 'create_folder' && command !== 'fresh_folder') return null
-    made.push(command)
-    disk.folders.add(path)
-    return path
+  const made: string[] = []
+  const born = new Map<string, number>()
+  const failing: Response[] = []
+  let away = false
+  let silent = false
+  const enters = async (id: string) => {
+    Object.assign(account, { user: { id }, token: 'session' })
+    await runner.start()
   }
-  at.world = () =>
-    testWorld(disk, {
-      drives: true,
-      rootIdentity: (path) => Promise.resolve(disk.folders.has(path) ? `disk-${String(made.length)}` : null),
-      list: listing(disk),
-      account: {
-        ask: (route, body, space) => {
-          asked.push(`${route} ${space}`)
-          return route === 'prepare' ? Promise.resolve({}) : through(server, 'here').ask(route, body, space)
-        },
-      },
-    })
-  const answers = [new Response('', { status: 503 }), Response.json({ space: 'pad-1' })]
-  const put = vi.fn((_url: string, init?: RequestInit) =>
-    init?.method === 'PUT' ? Promise.resolve(answers.shift()!) : Promise.reject(new TypeError('Failed to fetch')),
-  )
-  vi.stubGlobal('fetch', put)
-  vi.spyOn(account, 'loadSpaces').mockResolvedValue(undefined)
-  const on = vi.spyOn(hub, 'on')
-  paired.length = 0
-  Object.assign(account, { user: { id: 'ida' }, token: 'session' })
-  hub.state = 'open'
   const rounds = async () => {
     for (let round = 0; round < 4; round += 1) await runner.passNow()
-    return [runner.status, runner.lastError, [...disk.files], padRoots.now]
+    return [runner.status, runner.lastError, Object.fromEntries(disk.files), pads().now]
   }
-  const whole = ['idle', null, [[`${root}/Scratchpad.md`, 'milk\n']], { ida: root }]
-  try {
-    await runner.start()
-    expect(await rounds()).toEqual(whole)
-    expect(answers).toEqual([])
-    expect(paired.flat()).toEqual([])
-    await disk.remove(`${root}/Scratchpad.md`)
-    await disk.rmdir(root)
-    expect(await rounds()).toEqual(whole)
-    expect(made).toEqual(['create_folder', 'fresh_folder'])
-    asked.length = 0
-    for (const [type, listener] of on.mock.calls) if (type === 'pad') listener({ t: 'pad' } as never)
-    await vi.waitFor(() => expect(asked).toEqual(['feed pad-1']))
-  } finally {
+  const whole = (id: string, words: string) => ['idle', null, { [padOf(id)]: words }, { [id]: { folder: id } }]
+  const setUp = (drives: boolean) => {
+    servers.clear()
+    for (const id of ['ida', 'ben']) {
+      const words = id === 'ida' ? 'milk\neggs\n' : ''
+      servers.set(id, new ReferenceAccount(new Clock(), [{ id: `n-${id}`, name: 'Scratchpad.md', text: words }]))
+    }
+    at.invoke = async (command, path) => {
+      if (command === 'spaces_root') return '/Notes'
+      if (command === 'delete_note') return disk.remove(path).then(() => ({ took: true, made: null }))
+      if (command === 'remove_empty_folder') return disk.rmdir(path).then(() => null)
+      if (command !== 'create_folder' && command !== 'fresh_folder') return null
+      if (command === 'fresh_folder' && !disk.folders.has(path.slice(0, path.lastIndexOf('/'))))
+        throw new Error('no such folder')
+      made.push(path)
+      if (!disk.folders.has(path)) born.set(path, made.length)
+      await disk.mkdir(path)
+      return path
+    }
+    at.world = () => {
+      const { id } = account.user!
+      return testWorld(disk, {
+        drives,
+        rootIdentity: (path) =>
+          Promise.resolve(disk.folders.has(path) ? `disk-${drives ? String(born.get(path)) : 'of all'}` : null),
+        list: listing(disk),
+        ancestor: (_id, hash) => Promise.resolve(hash === sha256('milk\neggs\n') ? 'milk\neggs\n' : null),
+        account: {
+          ask: async (route, body, space) => {
+            asked.push(`${route} ${space}`)
+            if (away) throw new TypeError('Failed to fetch')
+            if (silent && route === 'pull') return { docs: [] }
+            return route === 'prepare' ? {} : through(servers.get(id)!, 'here').ask(route, body, space)
+          },
+        },
+      })
+    }
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT'
+        ? Promise.resolve(failing.pop() ?? Response.json({ space: `pad-${account.user!.id}` }))
+        : Promise.reject(new TypeError('Failed to fetch')),
+    )
+    vi.spyOn(account, 'loadSpaces').mockResolvedValue(undefined)
+    hub.state = 'open'
+  }
+  afterEach(async () => {
+    away = silent = false
     hub.state = 'off'
     await runner.stop()
     crate.reset()
+    for (const path of [...disk.files.keys()]) await disk.remove(path)
+    disk.folders.clear()
+    made.length = 0
+    pads().change(() => ({}))
     Object.assign(account, { user: null, token: null })
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
-  }
+  })
+  test.each([true, false])(
+    'is paired with nothing, made again where every folder of it went, and read when its news comes, with drives told apart: %s',
+    async (drives) => {
+      setUp(drives)
+      const on = vi.spyOn(hub, 'on')
+      failing.push(new Response('', { status: 503 }))
+      paired.length = 0
+      await enters('ida')
+      expect(await rounds()).toEqual(whole('ida', 'milk\neggs\n'))
+      expect([failing, paired.flat()]).toEqual([[], []])
+      await disk.remove(padOf('ida'))
+      disk.folders.clear()
+      expect(await rounds()).toEqual(whole('ida', 'milk\neggs\n'))
+      expect(made).toEqual([`${HOME}/ida`, HOME, `${HOME}/ida`])
+      asked.length = 0
+      for (const [type, listener] of on.mock.calls) if (type === 'pad') listener({ t: 'pad' } as never)
+      await vi.waitFor(() => expect(asked).toEqual(['feed pad-ida']))
+    },
+  )
+  test('is told to be here only once its words are', async () => {
+    setUp(true)
+    silent = true
+    await enters('ida')
+    await rounds()
+    expect([[...disk.files], pads().now]).toEqual([[], {}])
+    silent = false
+    expect(await rounds()).toEqual(whole('ida', 'milk\neggs\n'))
+  })
+  test('goes from the device with its person once all of it was sent, and comes back as the account has it', async () => {
+    setUp(true)
+    await enters('ida')
+    await rounds()
+    await runner.signedOut('ida')
+    expect([[...disk.files], disk.folders.has(`${HOME}/ida`), pads().now]).toEqual([[], false, {}])
+    await enters('ben')
+    expect(await rounds()).toEqual(whole('ben', ''))
+    await runner.signedOut('ben')
+    await enters('ida')
+    expect(await rounds()).toEqual(whole('ida', 'milk\neggs\n'))
+  })
+  test('stays, with what the account had of it, while words are not sent, and joins them once after another person was here', async () => {
+    setUp(true)
+    await enters('ida')
+    await rounds()
+    away = true
+    await disk.typed(padOf('ida'), 'milk\neggs\nbread\n')
+    await runner.wrote(padOf('ida'))
+    await runner.signedOut('ida')
+    expect(disk.files.get(padOf('ida'))).toBe('milk\neggs\nbread\n')
+    away = false
+    const phone = await freshDevice(servers.get('ida')!, 'phone', {}, undefined, undefined, 'pad-ida')
+    await firstPass(phone.engine.core, phone.space(), null)
+    await phone.engine.pass('pad-ida')
+    const there = `${phone.space().row.root}/Scratchpad.md`
+    await phone.disk.typed(there, 'eggs\n')
+    await phone.engine.foreign(there)
+    await phone.engine.pass('pad-ida')
+    await enters('ben')
+    await rounds()
+    await runner.signedOut('ben')
+    await enters('ida')
+    expect(await rounds()).toEqual(whole('ida', 'eggs\nbread\n'))
+    await phone.engine.pass('pad-ida')
+    expect([...phone.disk.files]).toEqual([[there, 'eggs\nbread\n']])
+  })
 })
 describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
   const asked: string[] = []

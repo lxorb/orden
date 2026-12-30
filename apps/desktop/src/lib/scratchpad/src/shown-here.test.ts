@@ -1,10 +1,13 @@
 import { expect, test, vi } from 'vitest'
+import { machine } from '../../../../test/machine'
 import { memoryStorage } from '../../../../test/storage'
 
 const kept = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(kept))
+vi.mock('../../platform/src/tauri', () => machine())
 const { spaceSets, workspace } = await import('../../workspace/src/api')
-const { padTab, shown } = await import('./is.svelte')
+const { padPlaces, padTab, shown } = await import('./is.svelte')
+await padPlaces()
 test.each([false, true])(
   'the scratchpad asked for in one space shows there while another space holds it as a tab, archived: %s (#2256)',
   async (archived) => {

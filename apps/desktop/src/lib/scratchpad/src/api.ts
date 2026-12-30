@@ -1,15 +1,8 @@
 import type { SidebarPart } from '@orden/contracts'
 import { inSide, scratchFromDrawer } from './is.svelte'
 
-export {
-  SCRATCHPAD,
-  closeScratchpad,
-  isScratchpad,
-  padTab,
-  scratchFromDrawer,
-  shown,
-  toggleScratchpad,
-} from './is.svelte'
+export { PAD_NOTE as SCRATCHPAD } from '../../platform/src/api'
+export { closeScratchpad, isScratchpad, padTab, scratchFromDrawer, shown, toggleScratchpad } from './is.svelte'
 export const pad = () => import('./pad').then((one) => one.scratchpad)
 export const scratchpadHits: typeof import('./hits').scratchpadHits = (...args) =>
   import('./hits').then((one) => one.scratchpadHits(...args))

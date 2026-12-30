@@ -1,24 +1,20 @@
 import type { Edit } from '@orden/scan/search/replace'
 import { unixLines } from '../../documents/src/api'
 import { changeText } from '../../file-writes/src/api'
-import { invoke, joinPath, look } from '../../platform/src/api'
+import { joinPath, look, PAD_NOTE } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import { closeScratchpad, padRoot, SCRATCHPAD, showScratchpad } from './is.svelte'
+import { closeScratchpad, padPlaces, padRoot, showScratchpad } from './is.svelte'
 import { joined } from './words'
 
 class Scratchpad {
-  private asked: Promise<string> | null = null
   line: number | null = null
-  where(): Promise<string> {
+  async where(): Promise<string> {
+    const { loose } = await padPlaces()
     const root = padRoot()
-    return root === null ? this.loose() : Promise.resolve(joinPath(root, SCRATCHPAD))
+    return root === null ? loose : joinPath(root, PAD_NOTE)
   }
-  loose(): Promise<string> {
-    this.asked ??= invoke('own_place', { which: 'scratchpad' }).catch((error: unknown) => {
-      this.asked = null
-      throw error
-    })
-    return this.asked
+  async loose(): Promise<string> {
+    return (await padPlaces()).loose
   }
   show(line: number | null = null, take = true) {
     this.line = line

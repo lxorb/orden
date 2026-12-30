@@ -103,6 +103,25 @@ describe('the file of nobody, once the scratchpad of an account is a note', () =
     await desk.sync.joins('me', account)
     expect(trades).not.toHaveBeenCalled()
   })
+  test('sends what is typed while the file is emptied, and what was cleared before the note came', async () => {
+    const account = new Account()
+    const desk = device('milk')
+    const { pad } = desk
+    const arrived = pad.arrived.bind(pad)
+    let typed = false
+    pad.arrived = (over, edits) => {
+      if (!typed && over && !applied(over, edits)) [typed, pad.typing] = [true, 'milk and eggs']
+      return arrived(over, edits)
+    }
+    await desk.sync.joins('me', account)
+    expect([pad.words, note(account)]).toEqual(['', 'milk'])
+    await desk.sync.joins('me', account)
+    expect([pad.words, note(account)]).toEqual(['', 'milk and eggs'])
+    await desk.sync.exchange('me', account)
+    pad.words = ''
+    await desk.sync.joins('me', account)
+    expect([pad.words, note(account)]).toEqual(['', ''])
+  })
 })
 describe('the scratchpad on every device of the account', () => {
   test('reaches a second device', async () => {

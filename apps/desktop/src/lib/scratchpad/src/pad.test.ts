@@ -3,18 +3,12 @@ import { disk, machine } from '../../../../test/machine'
 
 const PAD = '/app/Scratchpad.md'
 const WRITING = 'orden:scratchpad-writing'
-vi.mock('../../platform/src/tauri', () =>
-  machine({
-    invoke: (command: string, args?: Record<string, unknown>) => {
-      if (command === 'own_place' && args?.which === 'scratchpad') return Promise.resolve(PAD)
-      return disk.invoke(command, args)
-    },
-  }),
-)
+vi.mock('../../platform/src/tauri', () => machine())
 const { workspace, acrossStarting } = await import('../../workspace/src/api')
 const { account } = await import('../../accounts/src/api')
-const { padRoots } = await import('../../platform/src/api')
+const { pads } = await import('../../platform/src/api')
 const { takeFromDeleted, takeLeftBehind } = await import('./left-behind')
+const { isScratchpad } = await import('./is.svelte')
 const { scratchpad } = await import('./pad')
 await (await acrossStarting()).startAcross()
 const file = () => disk.files.get(PAD)
@@ -66,8 +60,8 @@ test('words the card had not written when the app went are in the file after the
   expect(file()).toBe('base\nnewer\n')
 })
 test('is the note of the account that is signed in, once it is here, and nobody else’s', async () => {
-  const mine = '/notes/.orden/.pads/ida/Scratchpad.md'
-  padRoots.change(() => ({ ida: '/notes/.orden/.pads/ida' }))
+  const mine = '/spaces/.orden/.pads/ida/Scratchpad.md'
+  pads().change(() => ({ ida: { folder: 'ida' } }))
   expect(await scratchpad.where()).toBe(PAD)
   Object.assign(account, { user: { id: 'noah' } })
   expect(await scratchpad.where()).toBe(PAD)
@@ -80,9 +74,10 @@ test('is the note of the account that is signed in, once it is here, and nobody 
   Object.assign(account, { user: null })
   vi.spyOn(account, 'isGone').mockImplementation((owner) => owner === 'ida')
   await takeFromDeleted()
+  pads().change(() => ({ ida: { folder: 'ida' } }))
   await takeFromDeleted()
   expect(file()).toBe('written signed out\n\nmilk\n\neggs\n')
-  expect(padRoots.now).toEqual({})
+  expect(pads().now).toEqual({})
 })
 test('undo in the open card takes back what was typed there, never the words that came from another device', async () => {
   disk.files.set(PAD, 'base\n')
@@ -93,4 +88,16 @@ test('undo in the open card takes back what was typed there, never the words tha
   live?.undo({} as never)
   expect(card?.note.text).toBe('base theirs\n')
   card?.release()
+})
+test('is told by its place, never by its name: a file of another program called the same opens as itself', async () => {
+  const foreign = '/home/me/project/Scratchpad.md'
+  disk.files.set(PAD, 'the pad\n')
+  disk.files.set(foreign, 'a file of another program\n')
+  await import('./start.svelte')
+  await workspace.open(PAD, { asNote: true })
+  await workspace.open(foreign)
+  await vi.waitFor(() => expect(workspace.tabs.map((tab) => tab.path)).toEqual([PAD, foreign]))
+  expect([PAD, foreign, '/spaces/.orden/.pads/ida/Scratchpad.md'].map(isScratchpad)).toEqual([true, false, true])
+  expect(isScratchpad('/spaces/.orden/.pads/ida/More/Scratchpad.md')).toBe(false)
+  expect([disk.files.get(PAD), disk.files.get(foreign)]).toEqual(['the pad\n', 'a file of another program\n'])
 })
