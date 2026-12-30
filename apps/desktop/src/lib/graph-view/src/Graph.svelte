@@ -189,7 +189,7 @@
     surface.height = Math.round(height * ratio)
     surface.getContext('2d')?.setTransform(ratio, 0, 0, ratio, 0, 0)
     if (!touched) frameGraph()
-    schedule()
+    if (!settling) draw()
   }
   function schedule() {
     if (frame) return
