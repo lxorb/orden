@@ -233,8 +233,7 @@
   const sized = $derived(node.type === 'text' && node.size ? `${node.size}px` : null)
   const align = $derived(node.type === 'text' ? node.align : undefined)
   $effect(() => {
-    void [align, lean, hug, sized]
-    if (editor) remeasure(editor)
+    if (editor && [align, lean, hug, sized]) remeasure(editor)
   })
   const fitting = $derived({
     fit: node.type === 'text' && node.fit === true,

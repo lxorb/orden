@@ -571,6 +571,9 @@ select option {
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
+[data-hung] {
+  z-index: var(--z-menu);
+}
 .orden-screen {
   position: fixed;
   top: var(--screen-top);

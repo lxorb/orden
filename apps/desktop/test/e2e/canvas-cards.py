@@ -270,8 +270,7 @@ PANEL = """() => {
 }"""
 def whole(page, where: str) -> None:
     page.locator(".orden-layer.panel").wait_for()
-    page.wait_for_timeout(300)
-    DRIVE.check(page.evaluate(PANEL), f"{where}: what the key opened is cut off or covered")
+    DRIVE.wait_for(page, f"({PANEL})()", f"{where}: what the key opened whole and above the page")
 def opened(page, kind: str, touch: bool) -> None:
     (ck.board if kind == "canvas" else ck.notebook)(DRIVE, page)
     page.locator('.cluster:visible button[aria-label="Text"]').first.click()
@@ -282,9 +281,7 @@ def opened(page, kind: str, touch: bool) -> None:
     page.keyboard.type("Herons stand\nstill")
     for name in ("Left", "Centre", "Right"):
         key(page, name)
-        page.wait_for_timeout(300)
-        off = page.evaluate(CARET)
-        DRIVE.check(off < 2, f"{kind}: the caret stands {off}px from the words after a press on {name}")
+        DRIVE.wait_for(page, f"({CARET})() < 2", f"{kind}: the caret at the end of the words after a press on {name}")
     key(page, "Colour")
     whole(page, f"{kind}, the colours")
     key(page, "Another colour")
@@ -293,11 +290,10 @@ def opened(page, kind: str, touch: bool) -> None:
     page.keyboard.press("Escape")
     if touch:
         page.evaluate(KEYBOARD, 0)
-    page.wait_for_timeout(300)
     more = page.locator('.over button[aria-label="More"]:visible')
-    at = more.bounding_box()
     more.click()
-    menu = page.locator("[role=menu]").first.bounding_box()
+    page.locator("[role=menu]").first.hover()
+    menu, at = page.locator("[role=menu]").first.bounding_box(), more.bounding_box()
     if not touch:
         DRIVE.check(abs(menu["x"] - at["x"]) < 9, f"{kind}: the menu of More opens at {menu['x']}, its key is at {at['x']}")
     page.keyboard.press("Escape")

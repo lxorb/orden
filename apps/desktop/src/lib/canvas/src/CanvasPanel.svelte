@@ -14,8 +14,8 @@
   }: {
     from: HTMLElement | undefined
     beside?: HTMLElement | undefined
-    side: Hanging['side']
-    align?: Hanging['align']
+    side: NonNullable<Hanging['side']>
+    align?: NonNullable<Hanging['align']>
     gap?: number
     row?: boolean
     onclose: () => void

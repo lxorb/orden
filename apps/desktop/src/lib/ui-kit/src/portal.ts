@@ -123,7 +123,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   node.style.position = 'fixed'
   node.style.inset = 'auto'
   node.style.margin = '0'
-  node.style.zIndex = 'var(--z-menu)'
+  node.dataset.hung = ''
   let frame = 0
   const put = (what: 'visibility' | 'width' | 'left' | 'top', value: string) => {
     if (node.style[what] !== value) node.style[what] = value
@@ -162,7 +162,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   if (focused instanceof HTMLElement) focused.focus({ preventScroll: true })
   const moved = ['scroll', 'resize', 'transitionrun', 'animationstart'] as const
   const unheard = hear(window, each(moved, soon), { capture: true, passive: true })
-  const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null
+  const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
   const styled = new MutationObserver(soon)
   sized?.observe(node)
   for (let up: HTMLElement | null = from; up; up = up.parentElement) {
