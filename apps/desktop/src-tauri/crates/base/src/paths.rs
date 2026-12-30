@@ -1509,8 +1509,8 @@ mod tests {
         is_markdown, is_pages, is_pdf, is_shortcut, judged, judged_as, judged_below, judged_beyond,
         judged_own, judged_space, kept_folder_named, lies, lies_as, move_with, paper_of,
         parts_between, path_key_as, piece_of, same_path, space_or_pad, space_root,
-        stripped_by_win32, this_computer, unspoken, upcased, write_atomically, Naming, Picked, Place,
-        ORIGIN,
+        stripped_by_win32, this_computer, unspoken, upcased, write_atomically, Naming, Picked,
+        Place, ORIGIN,
     };
     #[cfg(unix)]
     use super::{link_to, stays_in_space, walked};

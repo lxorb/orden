@@ -6,6 +6,10 @@ import { workspace } from '../../workspace/src/api'
 import { closeScratchpad, padPlaces, padRoot, showScratchpad } from './is.svelte'
 import { joined } from './words'
 
+export const handing: { over: Promise<unknown> | null } = { over: null }
+export async function handedOver(): Promise<void> {
+  while (handing.over) await handing.over
+}
 class Scratchpad {
   line: number | null = null
   async where(): Promise<string> {
