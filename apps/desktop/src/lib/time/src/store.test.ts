@@ -268,7 +268,7 @@ describe('the time a person records', () => {
     store.setGoal(uni.id, 'week', null)
     expect(store.goalFor(uni.id, 'week')).toBeNull()
     store.removeActivity(uni.id)
-    expect(store.goals).toEqual([])
+    expect(store.everything()).toEqual([])
   })
   test('an activity keeps its icon, and one written before icons has none', async () => {
     const store = await opened(owner(), null)

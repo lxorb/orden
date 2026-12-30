@@ -4,7 +4,7 @@ import { type Following, log, oneAtATime, sentQuiet } from '../../platform/src/a
 import { lastUsedOf, ruleKey } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
-import { carried, type Key, Ledger, type Row, written } from './ledger'
+import { carried, type Key, keyOf, Ledger, type Row, written } from './ledger'
 import {
   type Activity,
   activityName,
@@ -311,9 +311,8 @@ export class TimeStore {
     if (span.end !== null && span.end < span.start) span.end = span.start
     return span
   }
-  private changed(id: string, change: SpanFields): Row[] {
-    const value = this.ledger.value('span', id)
-    const next = value && spanOf(id, { ...value, ...change })
+  private changed(id: string, change: SpanFields, was = this.ledger.value('span', id)): Row[] {
+    const next = was && spanOf(id, { ...was, ...change })
     return next ? [this.writeSpan(next)] : []
   }
   private ended(span: Span, at: number): Row {
@@ -349,12 +348,13 @@ export class TimeStore {
     this.did(this.running.map((span) => this.ended(span, at)))
   }
   schedule(writes: readonly Write[]): Step | null {
-    return this.did(
-      writes.flatMap((one) => {
-        if (one.kind === 'add') return [this.writeSpan(this.made(one.span))]
-        return one.kind === 'change' ? this.changed(one.id, one.change) : [this.write('span', one.id, null)]
-      }),
-    )
+    const rows: Record<string, Row> = {}
+    for (const one of writes) {
+      if (one.kind === 'add') rows[one.span.id] = this.writeSpan(this.made(one.span))
+      else if (one.kind === 'remove') rows[one.id] = this.write('span', one.id, null)
+      else for (const row of this.changed(one.id, one.change, rows[one.id]?.value)) rows[one.id] = row
+    }
+    return this.did(Object.values(rows))
   }
   isLast(step: Step): boolean {
     return this.undos.at(-1) === step
@@ -415,7 +415,7 @@ export class TimeStore {
     return Object.keys(this.listed).flatMap((kind) => this.ledger.live(kind).map((row) => ({ kind, ...row })))
   }
   async bring(records: readonly TimeRecord[]): Promise<number> {
-    const rows = records
+    const rows = Object.values(Object.fromEntries(records.map((one) => [keyOf(one), one])))
       .filter((one) => Object.hasOwn(this.listed, one.kind) && !this.ledger.value(one.kind, one.id))
       .map((one) => this.write(one.kind, one.id, one.value))
     return (await this.landed(rows)) ? rows.length : 0
