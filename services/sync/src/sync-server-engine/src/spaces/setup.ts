@@ -79,7 +79,6 @@ function field<Name extends keyof Fields & keyof typeof MOST_BYTES>(
   tooMuch: string,
   write: (context: Asked, kept: Kept<Name>, was: unknown) => Promise<object | null>,
   more: (body: Record<string, unknown>) => Partial<Lists> = () => ({}),
-  answer: (context: Asked, kept: Kept<Name>) => Promise<object> | object = (_, kept) => kept,
 ) {
   setup.put(`/:id/${name}`, atLeast(name === 'bookmarks' ? 'read' : 'write'), async (context) => {
     const body = await objectBody(context)
@@ -91,7 +90,7 @@ function field<Name extends keyof Fields & keyof typeof MOST_BYTES>(
     if (size > MOST_BYTES[name]) return context.json({ error: tooMuch }, 413)
     const stands = await write(context, kept, body.was)
     if (stands) return context.json({ error: CHANGED_SINCE, ...stands }, 409)
-    return context.json(await answer(context, kept))
+    return context.json(kept)
   })
 }
 const inColumn =
@@ -108,10 +107,8 @@ const inColumn =
       context.set('changed', NOTHING)
       return null
     }
-    const over = was !== undefined
-    const based = !over || isBasedOn(was, { [name]: held })
-    if (based && ((await writeColumns(context.env, space, { [name]: JSON.stringify(settled) }, over)) || !over))
-      return null
+    const based = isBasedOn(was, { [name]: held })
+    if (based && (await writeColumns(context.env, space, { [name]: JSON.stringify(settled) }))) return null
     return { [name]: read((await fresh(context))[name]) }
   }
 async function inLists(
@@ -148,16 +145,11 @@ const wrongLooks = (sent: unknown, called: string) =>
   wrongMap(sent, called, MOST_DRESSED, `${called} holds at most ${MOST_DRESSED} folders`)
 field(
   'icons',
-  (sent, { tints }) => wrongLooks(sent, 'icons') ?? (tints === undefined ? null : wrongLooks(tints, 'tints')),
+  (sent, { tints }) => wrongLooks(sent, 'icons') ?? wrongLooks(tints, 'tints'),
   iconsOf,
   'that is more folder icons than a space holds',
   inLists,
-  ({ tints }) => (tints === undefined ? {} : { tints: tintsOf(tints) }),
-  async (context, kept) => {
-    if (kept.tints) return kept
-    const [held] = await listsOf(context.env, context.get('who'), [spaceOf(context)])
-    return { tints: held?.tints, ...kept }
-  },
+  ({ tints }) => ({ tints: tintsOf(tints) }),
 )
 field('bookmarks', wrongBookmarks, keptBookmarks, '', writeBookmarks)
 async function archivedLines(context: Asked, after: Record<string, number>): Promise<Done[]> {

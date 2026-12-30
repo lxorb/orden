@@ -133,7 +133,7 @@ describe('roles', () => {
     expect((await passCall(env, bob, 'PUT', `/vaults/${vault}/members/${cy.email}`, { role: 'editor' })).status).toBe(
       200,
     )
-    expect((await passCall(env, bob, 'DELETE', `/vaults/${vault}`)).status).toBe(403)
+    expect((await passCall(env, bob, 'DELETE', `/vaults/${vault}`, { seen: {} })).status).toBe(403)
     expect((await passCall(env, bob, 'PUT', `/vaults/${vault}/owner`, { email: bob.email })).status).toBe(403)
   })
   test('nobody makes an owner by a role, or changes the owner’s', async () => {
@@ -305,7 +305,7 @@ describe('handing a vault on', () => {
     expect(roles).toEqual({ [ada.email]: 'manager', [bob.email]: 'owner' })
     const bobs = (await api.changes(bob)).vaults[0]!
     expect(bobs).toMatchObject({ owner: true, role: 'owner' })
-    expect((await passCall(env, ada, 'DELETE', `/vaults/${vault}`)).status).toBe(403)
+    expect((await passCall(env, ada, 'DELETE', `/vaults/${vault}`, { seen: {} })).status).toBe(403)
     expect((await passCall(env, bob, 'DELETE', `/vaults/${vault}/members/${ada.email}`)).status).toBe(200)
   })
   test('not to somebody who has not accepted', async () => {
@@ -387,7 +387,7 @@ describe('a new vault key', () => {
     ['still waits', () => Promise.resolve()],
     ['is removed', () => passCall(env, ada, 'DELETE', `/vaults/${vault}/members/${bob.email}`)],
     ['declines', () => passCall(env, bob, 'POST', `/invites/${vault}/decline`)],
-    ['sees the vault deleted', () => passCall(env, ada, 'DELETE', `/vaults/${vault}`)],
+    ['sees the vault deleted', () => passCall(env, ada, 'DELETE', `/vaults/${vault}`, { seen: {} })],
     ['sees the owner’s account erased', () => eraseNow(env, ada)],
   ])(
     'closes the vault for a member it leaves out, also when the member %s, on apps that ask for it',

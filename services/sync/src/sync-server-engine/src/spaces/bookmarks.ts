@@ -67,14 +67,14 @@ export async function writeBookmarks(
   const space = spaceOf(context).id
   const holder = personOf(context.get('who'))
   const held = async () => (await ownRows(env, holder, [space])).get(space) ?? ''
-  const over = was === undefined ? null : await held()
-  if (over === null || isBasedOn(was, { bookmarks: readBookmarks(over) })) {
+  const over = await held()
+  if (isBasedOn(was, { bookmarks: readBookmarks(over) })) {
     const at = now()
     const [put] = await env.DB.batch([
       env.DB.prepare(
         `insert into space_bookmarks (space_id, holder, bookmarks, updated_at) values (?1, ?2, ?3, ?4)
            on conflict (space_id, holder) do update set bookmarks = excluded.bookmarks, updated_at = excluded.updated_at
-             where ?5 is null or space_bookmarks.bookmarks = ?5`,
+             where space_bookmarks.bookmarks = ?5`,
       ).bind(space, holder, JSON.stringify(bookmarks), at, over),
       env.DB.prepare(`update spaces set ${stamped('?')} where id = ?`).bind(at, space),
     ])

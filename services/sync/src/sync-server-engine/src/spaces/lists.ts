@@ -86,19 +86,20 @@ export async function writeLists(
   const sharedStands = names.every((_, at) => alike(shared[at], lists[at]?.held))
   const ownStands = names.every((name, at) => alike(mine[at], own.list(space.id, name)))
   if (sharedStands && ownStands) return 'same'
-  const over = was !== undefined
-  const [seen] = over ? await listsOf(env, who, [space]) : []
-  if (over && !(isObject(was) && names.every((name) => alike(was[name], seen?.[name])))) return 'stale'
+  const [seen] = await listsOf(env, who, [space])
+  if (!isObject(was) || !names.every((name) => alike(was[name], seen?.[name]))) return 'stale'
   const stands = `${names.map((name) => ` and ${name} = ?`).join('')} and coalesce(
     (select bookmarks from space_bookmarks where space_id = spaces.id and holder = ?), '') = ?`
   const write = env.DB.prepare(
     `update spaces set ${names.map((name) => `${name} = ?`).join(', ')}, ${stamped('?')}
-      where id = ?${over ? stands : ''}`,
+      where id = ?${stands}`,
   ).bind(
     ...shared.map((held) => JSON.stringify(held)),
     now(),
     space.id,
-    ...(over ? [...names.map((name) => space[name]), holderOf(who), own.raw.get(space.id) ?? ''] : []),
+    ...names.map((name) => space[name]),
+    holderOf(who),
+    own.raw.get(space.id) ?? '',
   )
   const keep = env.DB.prepare(
     `insert into space_bookmarks (space_id, holder, bookmarks, updated_at) select ?1, ?2, ?3, ?4 where changes() > 0

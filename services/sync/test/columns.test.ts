@@ -275,7 +275,7 @@ test('a change says what it was made from in any order, and only of what it writ
   expect((await put('graph', {}, { was: { graph: { arrows: true, filter: 'a' } } })).status).toBe(200)
   await put('tints', { b: 'violet', a: 'teal' })
   expect((await put('tints', {}, { was: { tints: { a: 'teal', b: 'violet' }, icons: {} } })).status).toBe(200)
-  expect((await put('icons', { a: 'Folder' }, { was: { icons: {} } })).status).toBe(200)
+  expect((await put('icons', { a: 'Folder' }, { was: { icons: {}, tints: {} } })).status).toBe(200)
   expect((await put('icons', {}, { was: {} })).status).toBe(409)
 })
 test('every one of the 400 folders a space dresses may wear a picture, and no more bytes than that', async () => {
@@ -286,7 +286,7 @@ test('every one of the 400 folders a space dresses may wear a picture, and no mo
   const heavy = await call(at.env, `/v1/spaces/${at.space}/icons`, {
     method: 'PUT',
     token: at.token,
-    body: { icons: deep(picture(2048)), tints: deep('b'.repeat(32)) },
+    body: { icons: deep(picture(2048)), tints: deep('b'.repeat(32)), was: { icons: all, tints: {} } },
   })
   expect(heavy.status).toBe(413)
   expect(heavy.json.error).toBe('that is more folder icons than a space holds')
@@ -303,11 +303,6 @@ test('the list of spaces leaves out what one space keeps, however much that is (
   expect((await read(`/${at.space}/setup`, await signIn(at.env, 'e@f.dev'))).status).toBe(404)
   at.env.db.prepare('update spaces set icons = ? where id = ?').run('x'.repeat(8 * 1024 * 1024), at.space)
   expect(await keys()).toEqual(before)
-})
-test('the colours stay when a request says nothing about them', async () => {
-  await put('tints', { Work: 'violet' })
-  expect((await put('icons', { Work: 'Folder' })).json.tints).toEqual({ Work: 'violet' })
-  expect(await listed('tints')).toEqual({ Work: 'violet' })
 })
 test('a space wears a picture itself, and takes it off again', async () => {
   const patch = async (icon: unknown) =>

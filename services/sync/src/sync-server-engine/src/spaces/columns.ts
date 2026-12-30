@@ -19,14 +19,13 @@ export async function writeColumns(
   env: Env,
   space: Reached,
   written: Partial<Record<Column, string>>,
-  onlyOver = false,
 ): Promise<boolean> {
   const columns = Object.keys(written) as Column[]
   const { meta } = await env.DB.prepare(
     `update spaces set ${columns.map((one) => `${one} = ?`).join(', ')}, ${stamped('?')}
-      where id = ?${onlyOver ? columns.map((one) => ` and ${one} = ?`).join('') : ''}`,
+      where id = ?${columns.map((one) => ` and ${one} = ?`).join('')}`,
   )
-    .bind(...Object.values(written), now(), space.id, ...(onlyOver ? columns.map((one) => space[one]) : []))
+    .bind(...Object.values(written), now(), space.id, ...columns.map((one) => space[one]))
     .run()
   return !!meta.changes
 }

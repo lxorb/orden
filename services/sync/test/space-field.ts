@@ -34,21 +34,23 @@ function rowsFor({ env, space }: { env: TestEnv; space: string }, arranged: unkn
 }
 export function spaceFields() {
   const at = aSpace()
+  const kept = async (as: string) => {
+    const { json } = await call(at.env, '/v1/spaces', { token: as })
+    const setup = await call<object>(at.env, `/v1/spaces/${at.space}/setup`, { token: as })
+    return { ...json.spaces.find((one) => one.id === at.space)!, ...setup.json }
+  }
   return {
     at,
-    put: (field: Field, value: unknown, options: { as?: string | null; id?: string; was?: unknown } = {}) => {
+    put: async (field: Field, value: unknown, options: { as?: string | null; id?: string; was?: unknown } = {}) => {
       if (field === 'arranged') rowsFor(at, value)
+      const was = options.was ?? (await kept(options.as ?? at.token))
       return call(at.env, `/v1/spaces/${options.id ?? at.space}/${field === 'tints' ? 'icons' : field}`, {
         method: 'PUT',
         ...(options.as === null ? {} : { token: options.as ?? at.token }),
-        body: { ...(field === 'tints' ? { icons: {} } : {}), [field]: value, was: options.was },
+        body: { ...(field === 'tints' ? { icons: {} } : field === 'icons' && { tints: {} }), [field]: value, was },
       })
     },
-    listed: async (field: Field | 'icon' | 'updatedAt', as = at.token) => {
-      const { json } = await call(at.env, '/v1/spaces', { token: as })
-      const setup = await call<object>(at.env, `/v1/spaces/${at.space}/setup`, { token: as })
-      return { ...json.spaces.find((one) => one.id === at.space)!, ...setup.json }[field]
-    },
+    listed: async (field: Field | 'icon' | 'updatedAt', as = at.token) => (await kept(as))[field],
     member: (role: 'read' | 'write') => joined(at.env, at.token, at.space, 'c@d.dev', role),
   }
 }

@@ -70,14 +70,14 @@ describe('a vault', () => {
     const one = await api.vault(ada, anId())
     expect(one.status).toBe(409)
     expect(one.json.error).toBe('that is as many vaults as one account holds')
-    await passCall(env, ada, 'DELETE', `/vaults/${vault}`)
+    await passCall(env, ada, 'DELETE', `/vaults/${vault}`, { seen: {} })
     expect((await api.vault(ada, anId())).status).toBe(200)
   })
   test('when deleted, takes its items with it and says so in the changes', async () => {
     const item = anId()
     await api.item(ada, vault, item)
     const before = (await api.changes(ada)).seq
-    expect((await passCall(env, ada, 'DELETE', `/vaults/${vault}`)).status).toBe(200)
+    expect((await passCall(env, ada, 'DELETE', `/vaults/${vault}`, { seen: { [item]: 1 } })).status).toBe(200)
     const after = await api.changes(ada, before)
     expect(after.vaults).toEqual([expect.objectContaining({ id: vault, deleted: true, meta: '', key: null })])
     expect(after.items).toEqual([])

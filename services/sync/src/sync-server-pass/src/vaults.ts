@@ -10,7 +10,7 @@ import {
   MOST_VAULTS,
 } from '@orden/pass/wire'
 import { Hono } from 'hono'
-import { type App, isObject, MOST_BODY_BYTES, now, objectIn, readBody, textAtMost } from '../../sync-server/src/api'
+import { type App, isObject, now, objectBody, readBody } from '../../sync-server/src/api'
 import { bound } from '../../sync-server-engine/src/api'
 import { membershipOf, vaultFor } from './access'
 import { vaultsGone } from './erase'
@@ -127,9 +127,8 @@ function revsIn(value: unknown): Record<string, unknown> | null {
 }
 vaults.delete('/vaults/:id', async (context) => {
   const id = context.req.param('id')
-  const raw = await textAtMost(context.req.raw, MOST_BODY_BYTES)
-  const seen = jsonOf(revsIn(objectIn(raw)?.seen))
-  if (seen === null && raw !== '') return context.json({ error: NOT_A_VAULT }, 400)
+  const seen = jsonOf(revsIn((await objectBody(context))?.seen))
+  if (seen === null) return context.json({ error: NOT_A_VAULT }, 400)
   const db = context.env.DB
   const newer = async () => {
     const { results } = await db
@@ -140,7 +139,7 @@ vaults.delete('/vaults/:id', async (context) => {
   }
   const done = await written(
     context,
-    [holds(context, id, 'owner'), ...(seen === null ? [] : [must(newer, `not exists (${UNSEEN})`, id, seen)])],
+    [holds(context, id, 'owner'), must(newer, `not exists (${UNSEEN})`, id, seen)],
     vaultsGone('?1', '?2').map(([, sql]) => bound(context.env, sql, [id, now()])),
   )
   if (done instanceof Response) return done

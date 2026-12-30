@@ -23,10 +23,14 @@ beforeEach(async () => {
     expect(made.status, made.text).toBe(201)
   }
 })
-const put = (token: string, name: string, value: unknown, was?: unknown) =>
-  call(env, `/v1/spaces/${space}/${name}`, { method: 'PUT', token, body: { [name]: value, was } })
 const setup = async (token: string) =>
   (await call(env, `/v1/spaces/${space}/setup`, { token })).json as unknown as Record<string, unknown>
+const put = async (token: string, name: string, value: unknown, was?: object) =>
+  call(env, `/v1/spaces/${space}/${name}`, {
+    method: 'PUT',
+    token,
+    body: { tints: {}, [name]: value, was: { tints: {}, ...(was ?? (await setup(token))) } },
+  })
 const map = (value: unknown, ...paths: string[]) => Object.fromEntries(paths.map((path) => [path, value]))
 const list = (_: unknown, ...paths: string[]) => paths
 describe('what a space tells each person of a web page', () => {

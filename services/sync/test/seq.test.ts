@@ -87,14 +87,15 @@ describe('the cursor of a space', () => {
     const before = numbered(space).next
     const writes: [string, Record<string, unknown>][] = [
       ['bookmarks', { bookmarks: [{ kind: 'note', path: 'a.md', text: '' }] }],
-      ['icons', { icons: { Work: 'Folder' } }],
+      ['icons', { icons: { Work: 'Folder' }, tints: {} }],
       ['arranged', { arranged: { '': ['a.md'] } }],
       ['graph', { graph: { arrows: true } }],
       ['excluded', { excluded: ['Work'] }],
       ['vault', { vault: 'Templates' }],
     ]
+    const was = { bookmarks: [], icons: {}, tints: {}, arranged: {}, graph: {}, excluded: [] }
     for (const [route, body] of writes) {
-      const said = await call(env, `/v1/spaces/${space}/${route}`, { method: 'PUT', token, body })
+      const said = await call(env, `/v1/spaces/${space}/${route}`, { method: 'PUT', token, body: { ...body, was } })
       expect(said.status).toBe(200)
     }
     expect(numbered(space).next).toBe(before)

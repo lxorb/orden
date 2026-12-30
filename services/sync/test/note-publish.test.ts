@@ -164,9 +164,13 @@ describe("a note's activity (#2624, #2625)", () => {
     await call(env, `/v1/spaces/${space}/archived`, {
       method: 'PUT',
       token: owner,
-      body: { archived: { 'Trip to Lisbon.md': 5 } },
+      body: { archived: { 'Trip to Lisbon.md': 5 }, was: { archived: {} } },
     })
-    await call(env, `/v1/spaces/${space}/archived`, { method: 'PUT', token: owner, body: { archived: {} } })
+    await call(env, `/v1/spaces/${space}/archived`, {
+      method: 'PUT',
+      token: owner,
+      body: { archived: {}, was: { archived: { 'Trip to Lisbon.md': 5 } } },
+    })
     await call(env, `/v1/notes/${note}/activity`, { token: owner, body: { kind: 'locked' } })
     expect((await kinds(note)).slice(0, 3)).toEqual(['locked', 'unarchived', 'archived'])
     expect((await call(env, `/v1/notes/${note}/activity`, { token: owner, body: { kind: 'shared' } })).status).toBe(400)
@@ -179,6 +183,7 @@ describe("a note's activity (#2624, #2625)", () => {
       body: { email: 'friend@example.com', role },
     })
   const friend = () => `/v1/spaces/${space}/share/members/friend@example.com?item=${note}`
+  const ARCHIVED = { 'Trip to Lisbon.md': 5 }
   const CHANGES: [string, () => Promise<unknown>][] = [
     ['published', () => publish(note)],
     ['unpublished', () => DELETE(`/v1/spaces/${space}/publish/${note}`)],
@@ -187,8 +192,8 @@ describe("a note's activity (#2624, #2625)", () => {
     ['unshared', () => DELETE(friend())],
     ['shared', () => linkTo(note, 'open')],
     ['unshared', () => DELETE(`/v1/spaces/${space}/share/link?item=${note}`)],
-    ['archived', () => PUT(`/v1/spaces/${space}/archived`, { archived: { 'Trip to Lisbon.md': 5 } })],
-    ['unarchived', () => PUT(`/v1/spaces/${space}/archived`, { archived: {} })],
+    ['archived', () => PUT(`/v1/spaces/${space}/archived`, { archived: ARCHIVED, was: { archived: {} } })],
+    ['unarchived', () => PUT(`/v1/spaces/${space}/archived`, { archived: {}, was: { archived: ARCHIVED } })],
     ['renamed', () => PUT(`/v1/notes/${note}`, { path: 'Lisbon.md', content: '# Words\n' })],
     ['restored', () => call(env, `/v1/trash/notes/${note}/restore`, { method: 'POST', token: owner })],
   ]

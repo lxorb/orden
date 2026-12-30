@@ -75,7 +75,7 @@ describe('a change of a space or of the list of them', () => {
   test('reaches everybody who is in the space, and not the device that made it', async () => {
     for (const [method, path, body] of [
       ['PATCH', '', { name: 'Garden' }],
-      ['PUT', '/icons', { icons: { Work: 'star' } }],
+      ['PUT', '/icons', { icons: { Work: 'star' }, tints: {}, was: { icons: {}, tints: {} } }],
       ['PUT', '/share/link', { role: 'read', mode: 'open' }],
       ['DELETE', '', undefined],
     ] as const) {
@@ -90,7 +90,7 @@ describe('a change of a space or of the list of them', () => {
     for (const [method, path, body] of [
       ['POST', '/v1/spaces', { name: 'Second', id: crypto.randomUUID() }],
       ['PUT', '/v1/spaces/order', { order: [space] }],
-      ['PUT', `/v1/spaces/${space}/bookmarks`, { bookmarks: [] }],
+      ['PUT', `/v1/spaces/${space}/bookmarks`, { bookmarks: [], was: { bookmarks: [] } }],
       ['PUT', `/v1/protected/spaces/${space}`, { protected: { Diary: 'device' } }],
     ] as const) {
       expect((await writes(path, { method, body })).status, path).toBeLessThan(300)

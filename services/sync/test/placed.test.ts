@@ -35,8 +35,8 @@ const note = (id: string, parent: string | null, name: string, pos: string | nul
        values (?, ?, ?, ?, ?, ?, 'note', '', 1, 1, ?)`,
     )
     .run(id, space, parent, id, name, name, pos)
-const put = async (by: Computer, arranged: object, was?: object) => {
-  const body = { arranged, ...(was && { was: { arranged: was } }) }
+const put = async (by: Computer, arranged: object, was = held()) => {
+  const body = { arranged, was: { arranged: was } }
   const path = `/v1/spaces/${space}/arranged`
   const answer = await call(env, path, { token: by.token, method: 'PUT', body, settles: true })
   expect(answer.status).toBe(200)

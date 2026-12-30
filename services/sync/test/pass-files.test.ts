@@ -208,7 +208,7 @@ describe('the files of an item', () => {
     const at = `${vault}/${item}/${anId()}`
     await put(ada, at, 'kept')
     await api.vault(ada, anId())
-    expect((await passCall(env, ada, 'DELETE', `/vaults/${vault}`)).status).toBe(200)
+    expect((await passCall(env, ada, 'DELETE', `/vaults/${vault}`, { seen: { [item]: 1 } })).status).toBe(200)
     await sweepLeftovers(env)
     expect(objects()).toEqual([])
     expect(env.db.prepare('select count(*) as n from pass_file_parts').get()).toEqual({ n: 0 })
