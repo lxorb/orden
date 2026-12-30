@@ -5,7 +5,16 @@ shopt -s inherit_errexit
 repo=repos/${GITHUB_REPOSITORY:-lxorb/orden}
 runs=$repo/actions
 until=${2:-$(gh api "$runs/runs/$GITHUB_RUN_ID" --jq .created_at)}
-since=${1:-$(gh api "$runs/workflows/failed-runs.yml/runs?event=schedule&created=<$until&per_page=100" --jq "[.workflow_runs[] | select(.conclusion == \"success\" or .conclusion == \"failure\")][0].created_at // \"$until\"")}
+since=${1:-$until}
+if [ -z "${1:-}" ]; then
+  looks=$(gh api "$runs/workflows/failed-runs.yml/runs?event=schedule&created=<$until&per_page=50" --jq '.workflow_runs[] | [.id, .created_at] | @tsv')
+  while IFS=$'\t' read -r look at; do
+    [ -n "$look" ] || continue
+    since=$at
+    ended=$(gh api "$runs/runs/$look/jobs" --jq '.jobs[].steps[] | select(.name == "Look" and .conclusion == "success") | .name')
+    [ -z "$ended" ] || break
+  done <<<"$looks"
+fi
 started=$(date -u -d "$since - 3 days" +%Y-%m-%dT%H:%M:%SZ)
 unsaid='its log gives no reason'
 unnumbered() { sed 's/[0-9][0-9.,]*/N/g'; }
@@ -16,7 +25,7 @@ failures() {
     | [.id, .name, .conclusion, ([.steps[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | join(", "))] | @tsv' |
     while IFS=$'\t' read -r id job conclusion steps; do
       if [ "$conclusion" = cancelled ]; then
-        reasons=$(gh api "$repo/check-runs/$id/annotations" --jq '.[].message | select(startswith("The job has exceeded the maximum execution time"))')
+        reasons=$(gh api "$repo/check-runs/$id/annotations" --jq '.[].message | select(contains("exceeded the maximum execution time"))')
         [ -n "$reasons" ] || continue
       else
         reasons=$(curl -sfL -H "Authorization: Bearer $GH_TOKEN" "${GITHUB_API_URL:-https://api.github.com}/$runs/jobs/$id/logs" |
@@ -66,4 +75,4 @@ ${old:-- nothing
   told=$((told + 1))
 done <<<"$ended"
 echo "$told failed runs ended after $since and by $until."
-[ "$told" = 0 ]
+echo "told=$told" >>"${GITHUB_OUTPUT:-/dev/null}"
