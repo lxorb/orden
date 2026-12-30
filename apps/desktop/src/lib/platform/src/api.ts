@@ -53,6 +53,7 @@ export * from './records'
 export * from './kept.svelte'
 export type { KeyFor, KeyWith, StoredKey } from './keys'
 export const storedKinds = () => import('./keys')
+export * from './pads'
 export * from './share'
 export * from './space-paths'
 export * from './stored'
