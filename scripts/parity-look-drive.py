@@ -785,10 +785,14 @@ class Drive:
         return self.eval("[innerWidth, innerHeight, devicePixelRatio]") or [WIDTH, HEIGHT, 1]
 
     def rest(self) -> None:
-        width, height, ratio = self.inner()
-        self.desk.move(width * 0.5, 40, ratio)
-        time.sleep(0.05)
-        self.desk.move(width * 0.5, height * 0.5, ratio)
+        width, height, _ = self.inner()
+        self.travel((width * 0.5, 40), (width * 0.5, height * 0.5))
+
+    def travel(self, *through: tuple[float, float]) -> None:
+        ratio = self.inner()[2]
+        for x, y in through:
+            self.desk.move(x, y, ratio)
+            time.sleep(0.04)
 
     def hover(self) -> str:
         box = self.eval(f"(() => {{ const r = {TAB}?.getBoundingClientRect(); return r ? [r.left, r.top, r.right, r.bottom] : null }})()")
@@ -798,10 +802,8 @@ class Drive:
         return "moved"
 
     def peek(self) -> str:
-        width, height, ratio = self.inner()
-        for step in range(7):
-            self.desk.move(max(1.0, width * 0.4 * (1 - step / 6)), height / 2, ratio)
-            time.sleep(0.04)
+        width, height, _ = self.inner()
+        self.travel(*((max(1.0, width * 0.4 * (1 - step / 6)), height / 2) for step in range(7)))
         if self.until("!!document.querySelector('.column.peek')", 1.0) is not None:
             return "moved"
         self.eval(
@@ -976,7 +978,7 @@ class Drive:
         chosen = {kind: [one.get("chosen") for one in seen[kind]["rounds"]] for kind in ("web", "note")}
         if any(one is not None for one in chosen["web"] + chosen["note"]):
             every = chosen["web"] + chosen["note"]
-            self.row(1, f"{name}: row chosen under a pointer at rest", chosen["web"][0], chosen["note"][0], len(set(every)) == 1, f"the pointer rests in the middle as the layer opens and chooses nothing (rounds web {chosen['web']}, note {chosen['note']})")
+            self.row(1, f"{name}: row chosen under a pointer at rest", chosen["web"][0], chosen["note"][0], len(set(every)) == 1, f"the pointer rests in the middle as the layer opens, so every round chooses the same row (rounds web {chosen['web']}, note {chosen['note']})")
         if layer.get("at") is None:
             return
         want = ("app", "page") if layer.get("through") else ("layer", "layer")
@@ -1370,7 +1372,10 @@ def yield_lag(frames: list[tuple[float, numpy.ndarray]], regions: list[Box], t_o
 
 def region_lag(frames: list[tuple[float, numpy.ndarray]], region: Box, t_open: float, t_click: float) -> float | None:
     first = frames[0][1]
-    middle = grown(region, -max(region[2] - region[0], region[3] - region[1]) * 0.05)
+    across, down = (region[2] - region[0]) * 0.05, (region[3] - region[1]) * 0.05
+    middle = region[0] + across, region[1] + down, region[2] - across, region[3] - down
+    if not frame_part(first, middle).size:
+        return None
     shares = [(at, bare_share(frame, first, middle)) for at, frame in frames]
     settled = [share for at, share in shares if at < t_click][-1:]
     if not settled:
