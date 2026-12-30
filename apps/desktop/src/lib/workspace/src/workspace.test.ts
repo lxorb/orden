@@ -490,7 +490,8 @@ describe('the sides of a narrow window', () => {
           const before = shown()
           if (workspace.hasRoom(side)) continue
           workspace.toggleSidebar(side)
-          expect(workspace.overOn(side)).not.toBeNull()
+          expect(workspace.isOver(side)).toBe(true)
+          expect(shown()[side === 'left' ? 0 : 1]).toBe(side === 'left' ? 'tree' : 'outline')
           expect(workspace.beside(side)).toBe(false)
           expect([workspace.panel, workspace.rightPanel]).toEqual([left, right])
           workspace.toggleSidebar(side)
@@ -511,8 +512,38 @@ describe('the sides of a narrow window', () => {
     await workspace.open('/space/a.md')
     expect(shown()).toEqual([null, null])
     viewport.width = Infinity
-    expect(setting()).toEqual(['tree', 'outline', false])
-    expect(shown()).toEqual(['tree', 'outline'])
+    expect(shown()).toEqual(['tree', 'links'])
+  })
+  test('what comes out over the note is what the setting holds, whatever the side showed before', () => {
+    workspace.toggleSidebar('right')
+    workspace.showRight('scratchpad')
+    workspace.showPanel('search')
+    const held = setting()
+    viewport.width = 450
+    workspace.toggleSidebar('right')
+    expect(shown()).toEqual([null, 'scratchpad'])
+    workspace.toggleSidebar('right')
+    workspace.toggleSidebar('left')
+    expect(shown()).toEqual(['search', null])
+    workspace.toggleSidebar('left')
+    expect(setting()).toEqual(held)
+  })
+  test('a side that is shut stays shut in the wide window, whatever was chosen in it over the note', () => {
+    workspace.toggleSidebar('left')
+    workspace.toggleSidebar('right')
+    viewport.width = 450
+    for (const chosen of ['links', 'scratchpad', 'ask'] as const) {
+      workspace.showRight(chosen)
+      expect(shown()).toEqual([null, chosen])
+      expect(setting()).toEqual([null, null, false])
+      workspace.toggleSidebar('right')
+      workspace.toggleSidebar('right')
+      expect(shown()).toEqual([null, chosen])
+    }
+    workspace.showPanel('search')
+    expect(shown()).toEqual(['search', null])
+    viewport.width = Infinity
+    expect(shown()).toEqual([null, null])
   })
   test('the left one shut makes room for the right one again', () => {
     viewport.width = 600

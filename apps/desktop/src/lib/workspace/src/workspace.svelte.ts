@@ -615,8 +615,8 @@ class Workspace {
   private panelChosen = false
   right = $state<Panel[]>(panels.rightFrom(undefined))
   rightPanel = $state<Panel | null>(null)
-  over = $state<Shown | null>(null)
-  lastRight: Panel | null = null
+  over = $state<PanelSide | null>(null)
+  lastRight = $state<Shown | null>(null)
   lastLeft = $state<Panel>('tree')
   previewTabId = $state<string | null>(null)
   private besideLast: { opener: string; tab: string } | null = null
@@ -3464,40 +3464,49 @@ class Workspace {
     await this.made(dir, 'note', name, '', true)
   }
   private get sides(): Sides {
-    const [left, right] = [this.overOn('left'), this.overOn('right')]
-    const room = this.hasRoom('right')
+    const right = this.isOver('right') ? this.nextRight : null
+    const beside = this.hasRoom('right')
     return {
-      panel: this.hasRoom('left') ? this.panel : panels.panelOf(left),
-      rightPanel: room ? this.rightPanel : panels.panelOf(right),
+      panel: this.hasRoom('left') ? this.panel : this.isOver('left') ? (this.panel ?? this.lastLeft) : null,
+      rightPanel: beside ? this.rightPanel : right === 'scratchpad' ? null : right,
       right: this.rightHere,
-      covered: room ? services().scratchpad.on : right === 'scratchpad',
+      covered: beside ? services().scratchpad.on : right === 'scratchpad',
     }
   }
   private set sides(asked: Sides) {
     const was = this.sides
     const next = viewport.touch ? panels.oneAtATime(was, asked) : asked
-    if (!this.phone) this.right = next.right
-    if (next.panel !== was.panel && this.hasRoom('left')) this.showLeft(next.panel)
-    const room = this.hasRoom('right')
-    if (next.rightPanel !== was.rightPanel && room) this.rightPanel = next.rightPanel
-    if (next.rightPanel) this.lastRight = next.rightPanel
-    if (was.covered && !next.covered) services().scratchpad.hide(room)
+    if (!this.phone) {
+      this.right = next.right
+      if (this.panel && this.right.includes(this.panel)) this.panel = null
+      if (this.rightPanel && !this.right.includes(this.rightPanel)) this.rightPanel = null
+    }
+    if (next.panel !== was.panel) {
+      if (this.hasRoom('left') || (this.panel && next.panel)) this.showLeft(next.panel)
+      else this.lastLeft = next.panel ?? this.lastLeft
+    }
+    const [before, right] = [was, next].map((one) => (viewport.touch ? one.rightPanel : panels.shownOn(one, 'right')))
+    const sets = this.setsRight(right)
+    if (sets && next.rightPanel !== was.rightPanel) this.rightPanel = next.rightPanel
+    if (was.covered && !next.covered) services().scratchpad.hide(sets)
+    this.lastRight = right ?? before ?? this.lastRight
     this.over = panels.overAfter(this.over, was, next)
     this.settleOver()
     this.panelChosen = true
     this.scheduleSession()
   }
+  private setsRight(shown?: Shown | null): boolean {
+    return this.hasRoom('right') || (!!shown && (!!this.rightPanel || services().scratchpad.on))
+  }
   hasRoom(side: PanelSide): boolean {
     const taken = side === 'right' && this.panel !== null ? LIST_LEAST : 0
     return viewport.touch || sideShown(viewport.width - taken, { kept: true, over: false }).shown
   }
-  overOn(side: PanelSide): Shown | null {
-    const { over } = this
-    if (over === null || this.hasRoom(side)) return null
-    return (over === 'scratchpad' ? 'right' : this.sideOf(over)) === side ? over : null
+  isOver(side: PanelSide): boolean {
+    return this.over === side && !this.hasRoom(side)
   }
   settleOver() {
-    if (this.overOn('left') === null && this.overOn('right') === null) this.over = null
+    if (this.over && this.hasRoom(this.over)) this.over = null
   }
   beside(side: PanelSide): boolean {
     const shows = side === 'right' && !viewport.touch ? this.rightShows : this.openOn(side)
@@ -3531,12 +3540,13 @@ class Workspace {
   offers(panel: Panel): boolean {
     return panelHere(panel) && (panel !== 'ask' || (__AI__ && !viewport.touch))
   }
-  get nextRight(): Panel | null {
-    const last = this.lastRight
+  get nextRight(): Shown | null {
+    const pad = !viewport.touch && (services().scratchpad.on || (!this.rightPanel && this.lastRight === 'scratchpad'))
+    if (pad) return 'scratchpad'
     const right = this.rightHere.filter((one) => this.offers(one))
-    const { rightPanel } = this.sides
-    const open = rightPanel && this.offers(rightPanel) ? rightPanel : null
-    return open ?? (last && right.includes(last) ? last : right[0]) ?? null
+    return (
+      right.find((one) => one === this.rightPanel) ?? right.find((one) => one === this.lastRight) ?? right[0] ?? null
+    )
   }
   showPanel(next: Panel) {
     if (!this.offers(next)) return
@@ -3555,13 +3565,10 @@ class Workspace {
   }
   movePanel(panel: Panel, side: PanelSide) {
     this.sides = panels.moving(this.sides, panel, side)
-    if (side === 'left' && this.rightPanel === panel) this.rightPanel = null
-    if (side === 'right' && this.panel === panel) this.panel = null
   }
   get rightShows(): Shown | null {
     return this.sides.covered ? 'scratchpad' : this.openOn('right')
   }
-  private padLast: boolean | null = null
   showRight(what: Shown, take = true) {
     if (what !== 'scratchpad') {
       this.showPanel(what)
@@ -3569,33 +3576,25 @@ class Workspace {
     }
     this.unfill()
     if (this.sides.covered) return
-    const room = this.hasRoom('right')
-    if (services().scratchpad.show(take, room) && !room) this.over = 'scratchpad'
+    if (!services().scratchpad.show(take, this.setsRight(what))) return
+    if (!viewport.touch) this.lastRight = what
+    if (!this.hasRoom('right')) this.over = 'right'
   }
   closeRight() {
-    const shows = this.rightShows
-    if (shows === null) return
-    this.padLast = shows === 'scratchpad'
+    if (this.rightShows === null) return
     this.sides = { ...this.sides, rightPanel: null, covered: false }
   }
   toggleSidebar(side: PanelSide = 'left') {
     if (tabOverview.open) return
     if (side === 'right') {
       if (this.unfill() && this.rightShows !== null) return
-      if (this.rightShows !== null) {
-        this.closeRight()
-        return
-      }
-      if (this.padLast ?? services().scratchpad.on) {
-        this.showRight('scratchpad')
-        return
-      }
       const next = this.nextRight
-      if (next) this.showPanel(next)
+      if (this.rightShows !== null) this.closeRight()
+      else if (next) this.showRight(next)
       return
     }
     if (this.unfill() && this.openOn(side)) return
-    this.sides = { ...this.sides, panel: this.sides.panel ? null : this.reopens }
+    this.sides = { ...this.sides, panel: this.sides.panel ? null : (this.panel ?? this.reopens) }
   }
   split(along: Along, tabId?: string) {
     const tab = tabId ? this.tabById(tabId) : this.active

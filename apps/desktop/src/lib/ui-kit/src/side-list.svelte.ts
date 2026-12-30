@@ -1,6 +1,7 @@
 export const CONTENT_LEAST = 320
 export const LIST_LEAST = 180
 const LIST_USUAL = 240
+export const GRACE = 150
 interface Asked {
   readonly wanted?: number | null
   readonly kept: boolean

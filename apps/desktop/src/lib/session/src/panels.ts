@@ -36,13 +36,14 @@ export function oneAtATime(before: Sides, next: Sides): Sides {
   const left = before.panel === null || (before.rightPanel !== null && next.panel !== before.panel)
   return left ? { ...next, rightPanel: null } : { ...next, panel: null }
 }
-const shownRight = ({ covered, rightPanel }: Sides): Shown | null => (covered ? 'scratchpad' : rightPanel)
-export const panelOf = (shown: Shown | null): Panel | null => (shown === 'scratchpad' ? null : shown)
-export function overAfter(over: Shown | null, was: Sides, next: Sides): Shown | null {
-  const right = shownRight(next)
-  if (right !== null && right !== shownRight(was)) return right
-  if (next.panel !== null && next.panel !== was.panel) return next.panel
-  return over === next.panel || over === right ? over : null
+export const shownOn = (sides: Sides, side: PanelSide): Shown | null =>
+  side === 'right' && sides.covered ? 'scratchpad' : openOn(sides, side)
+export function overAfter(over: PanelSide | null, was: Sides, next: Sides): PanelSide | null {
+  const came = (['right', 'left'] as const).find((side) => {
+    const shown = shownOn(next, side)
+    return shown !== null && shown !== shownOn(was, side)
+  })
+  return came ?? (over && shownOn(next, over) !== null ? over : null)
 }
 export function closing(sides: Sides, side: PanelSide): Sides {
   return side === 'right' ? { ...sides, rightPanel: null } : { ...sides, panel: null }

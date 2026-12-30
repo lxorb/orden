@@ -14,7 +14,7 @@ WORKER = Online(DRIVE)
 OPENING = "# Together\n\nthe first line\n"
 ROLE = "document.querySelector('.cm-content')?.getAttribute('contenteditable')"
 ROWS = "[data-shared-sidebar] [role=tree] .row"
-SIDE = "document.querySelector('[data-shared-sidebar] aside')"
+SIDE = "document.querySelector('[data-shared-sidebar] aside')?.parentElement"
 SURFACE = "window.ordenApp.rooms.planes.get(window.ordenApp.workspace.active?.note.key)"
 PUT_DOWN = f"""(words) => {{
   const on = {SURFACE}

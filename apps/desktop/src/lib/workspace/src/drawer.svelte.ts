@@ -40,7 +40,7 @@ class Drawer {
       return
     }
     const next = workspace.nextRight
-    if (next) workspace.showPanel(next)
+    if (next) workspace.showRight(next)
   }
   close() {
     workspace.closePanel(this.side)

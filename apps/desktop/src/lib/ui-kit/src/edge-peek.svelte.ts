@@ -1,8 +1,8 @@
 import { whenQuiet } from '../../platform/src/api'
+import { GRACE } from './side-list.svelte'
 
-export const GRACE = 150
 export const EDGE = 3
-export interface Moved {
+interface Moved {
   clientX: number
   clientY: number
   buttons: number
@@ -10,7 +10,6 @@ export interface Moved {
 }
 export interface Room {
   may: () => boolean
-  width: () => number
   top?: () => number
   over: (x: number, y: number) => boolean
   busy: () => boolean
@@ -48,4 +47,3 @@ export class EdgePeek {
     else this.out = false
   }
 }
-export const edgePeek = new EdgePeek()

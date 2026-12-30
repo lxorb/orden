@@ -58,6 +58,9 @@ async function opened(device: 'phone' | 'tablet' = 'phone', right: string[] = []
       if (this.right.includes(next)) this.rightPanel = next
       else this.panel = next
     },
+    showRight(next: string) {
+      this.showPanel(next)
+    },
     closePanel(side: 'left' | 'right' = 'left') {
       if (side === 'right') this.rightPanel = null
       else this.panel = null
