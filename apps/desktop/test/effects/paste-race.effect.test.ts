@@ -1,8 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { createEditor, type EditorView, SharedDoc } from '@orden/editor'
 
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 let view: EditorView | null = null
 afterEach(() => {
   view?.destroy()

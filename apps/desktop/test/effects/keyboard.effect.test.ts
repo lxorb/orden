@@ -10,8 +10,6 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
     return Promise.resolve(undefined)
   },
 }))
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 Element.prototype.getClientRects = () => [new DOMRect(0, 0, 10, 10)] as unknown as DOMRectList
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')
 const { IN_A_PAGE } = await import('../../src/lib/platform/src/api')

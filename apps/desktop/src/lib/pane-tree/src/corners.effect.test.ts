@@ -11,8 +11,6 @@ vi.mock('../../surfaces/src/api', async (importOriginal) => {
   const counted = () => import('../test/Counted.svelte').then((one) => one.default)
   return { ...real, tabSurfaces: { ...real.tabSurfaces, terminal: counted, web: counted } }
 })
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { workspace } = await import('../../workspace/src/api')
 const { paneCorners, viewport } = await import('../../ui-kit/src/api')
 const PaneTree = (await import('./PaneTree.svelte')).default

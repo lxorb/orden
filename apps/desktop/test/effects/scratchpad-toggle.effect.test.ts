@@ -12,8 +12,6 @@ vi.mock('../../src/lib/platform/src/tauri', () =>
   }),
 )
 const PAD = '/app/Scratchpad.md'
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 Element.prototype.scrollIntoView = () => undefined
 const { Titlebar } = await import('../../src/lib/titlebar/src/api')
 const { default: Sidebar } = await import('../../src/lib/sidebar/src/Sidebar.svelte')

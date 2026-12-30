@@ -10,8 +10,6 @@ vi.mock('../../windows/src/api', () => ({
 }))
 Element.prototype.scrollIntoView = () => undefined
 Element.prototype.getClientRects = () => [new DOMRect()] as unknown as DOMRectList
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { providePort } = await import('@orden/contracts')
 const { cycleTab, focusShown, keyboard, workspace } = await import('../../workspace/src/api')
 const { asks } = await import('../../ui-kit/src/api')

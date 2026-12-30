@@ -21,8 +21,6 @@ Element.prototype.animate = function animate() {
 }
 Element.prototype.getAnimations = () => []
 Element.prototype.scrollIntoView = () => undefined
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
 const { views } = await import('../../src/lib/panes/src/api')

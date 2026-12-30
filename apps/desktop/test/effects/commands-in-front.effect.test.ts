@@ -19,8 +19,6 @@ Object.defineProperty(HTMLElement.prototype, 'isContentEditable', {
   },
 })
 Element.prototype.getClientRects = () => [new DOMRect()] as unknown as DOMRectList
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { cycleTab, essentials, focusEditor, tabCycle, workspace } = await import('../../src/lib/workspace/src/api')
 const { offeredHere, runEntry, SHORTCUTS, shortcuts } = await import('../../src/lib/shortcuts/src/api')
 const { EXPERIMENTAL_WORD, hiddenKinds, KINDS_KEY, PASS_WORD, TIME_WORD } = await import('../../src/lib/gates/src/api')
