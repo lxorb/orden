@@ -63,6 +63,8 @@ def asked(app: Driven, what: str) -> None:
         raise SystemExit(f"{what}: the page's sign-in showed no Orden prompt; the site heard {HEARD}")
     if not shown["title"].startswith("Sign in to") or shown["fields"] != ["text", "password"] or shown["buttons"] != ["Cancel", "Sign in"]:
         app.wrong.append(f"{what}: the prompt is not a user name, a password, Cancel and Sign in: {shown}")
+    if app.until(f"document.activeElement === {ASK}?.querySelector('input')", 5) is not True:
+        app.wrong.append(f"{what}: the user name does not have the keys")
 def answered(app: Driven, what: str, password: str, label: str) -> None:
     asked(app, what)
     app.eval(fill(USER, password))

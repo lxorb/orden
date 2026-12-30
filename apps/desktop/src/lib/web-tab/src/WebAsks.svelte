@@ -36,9 +36,11 @@
   function answer(one: DialogAsked) {
     asked.answerDialog(one, true, typed, user)
   }
-  function focusFirst(node: HTMLElement) {
-    queueMicrotask(() => node.querySelector<HTMLElement>('input, .orden-button.is-primary')?.focus())
-  }
+  let ask = $state<HTMLElement | null>(null)
+  $effect(() => {
+    if (!focused || !(dialog ?? permission)) return
+    ask?.querySelector<HTMLElement>('input, .orden-button.is-primary')?.focus()
+  })
 </script>
 
 {#if dialog}
@@ -48,7 +50,7 @@
     role="alertdialog"
     aria-label={siteOf(one.origin)}
     tabindex="-1"
-    use:focusFirst
+    bind:this={ask}
     onkeydown={(event) => dialogKey(event, one)}
     transition:fly={{ y: -8, duration: dur(140), easing: cubicOut }}
   >
@@ -103,7 +105,7 @@
     role="alertdialog"
     aria-label={siteOf(one.origin)}
     tabindex="-1"
-    use:focusFirst
+    bind:this={ask}
     transition:fly={{ y: -8, duration: dur(140), easing: cubicOut }}
   >
     <p class="title">{siteOf(one.origin)} wants to use your {asksOf(one)}</p>
