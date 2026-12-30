@@ -722,9 +722,11 @@ class Runner {
       const said = await this.ask('missing', {})
       return isMissing(said) ? said : null
     }
+    return engine.lacking(this.reachable(engine), (id) => account.space(id)?.notes)
+  }
+  private reachable(engine: Engine): SpaceState[] {
     const { lockedSpaces } = account
-    const due = [...engine.core.spaces.values()].filter((one) => !one.folderGone && !lockedSpaces.includes(one.id))
-    return engine.lacking(due, (id) => account.space(id)?.notes)
+    return [...engine.core.spaces.values()].filter((one) => !one.folderGone && !lockedSpaces.includes(one.id))
   }
   async passNow(): Promise<boolean> {
     if (!this.current) {
@@ -809,7 +811,7 @@ class Runner {
       local: this.local,
       hubOpen: hub.state === 'open',
       hidden: typeof document !== 'undefined' && document.hidden,
-      online: this.status === 'idle',
+      online: this.status === 'idle' || (this.status === 'syncing' && !this.failed),
       quiet: this.quiet,
       failed: this.failed,
       vain: this.vain,
@@ -889,15 +891,16 @@ class Runner {
               ),
             )
           }
+          const done = passed?.finished === true || passed?.resting === true
           if (passed?.full) this.full.add(id)
-          else if (passed?.finished) this.full.delete(id)
+          else if (done) this.full.delete(id)
           for (const one of this.full) if (!engine.core.spaces.has(one)) this.full.delete(one)
           usage.syncFull(this.full.size > 0)
           if (!passed?.reached) offline = true
-          else if (!passed.finished) unfinished = true
+          else if (!done) unfinished = true
           if (passed && (passed.pulled || passed.pushed)) moved = true
           if (passed?.pulled && id === this.spaceOnScreen(engine)) await workspace().loadTree()
-          return passed?.finished === true
+          return done
         },
         (id) => gone.push(id),
       )
@@ -916,7 +919,7 @@ class Runner {
       }
       unawaited(carryNow(() => pageNotes(engine)))
       this.lastSyncedAt = Date.now()
-      this.status = offline ? 'offline' : unfinished ? 'syncing' : 'idle'
+      this.status = offline ? 'offline' : unfinished || engine.awaitsBytes(this.reachable(engine)) ? 'syncing' : 'idle'
       if (moved) this.sayRows()
       keptAway.offline = offline
       this.trimSoon()

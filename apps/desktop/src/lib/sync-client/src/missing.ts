@@ -1,19 +1,12 @@
-import { Core } from './core'
+import type { Core } from './core'
 import { rests } from './files'
-import { pullable } from './pass'
+import { lacks } from './pass'
 import type { SpaceState } from './places'
-import type { EntryRow } from './store'
 
 export interface Missing {
   left: number
   stuck: number
   whole: boolean
-}
-function lacks(core: Core, space: SpaceState, entry: EntryRow): boolean {
-  if (entry.seq === null || core.isHeld(entry.id) || !space.isLive(entry.id)) return false
-  if (Core.isDocument(entry)) return pullable(core, space, entry) || (!entry.local_path && core.hasDoc(entry.id))
-  if (entry.kind !== 'file') return false
-  return !entry.local_path || (entry.file_key !== null && entry.file_key !== entry.written_hash)
 }
 const isStuck = (core: Core, id: string): boolean => core.stuck.has(id) || core.unwrittenFor.has(id) || rests(core, id)
 export function missing(

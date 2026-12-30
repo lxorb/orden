@@ -33,6 +33,7 @@ describe('the engine over the network', () => {
       pushed: 0,
       reached: false,
       finished: false,
+      resting: false,
       full: false,
       stranger: false,
       unanswered: new Map(),
