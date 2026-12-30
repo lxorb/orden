@@ -105,7 +105,7 @@ function listItem({ task, checked, tokens }: Item, draw: Draw): string {
     return type === 'text' ? struck : `<p>${struck}</p>\n`
   }
   const drawn = tokens.map((one) => (one === own ? words(own) : draw.blocks([one]))).join('')
-  return `<li class="${checked ? 'task-list-item is-done' : 'task-list-item'}">${drawn.replace(box, '$1')}</li>\n`
+  return `<li class="task-list-item">${drawn.replace(box, '$1')}</li>\n`
 }
 function tableDrawn({ raw, align, header, rows }: Table, draw: Draw): string {
   const row = (cells: readonly Cell[], tag: string) => {

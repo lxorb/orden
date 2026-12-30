@@ -100,7 +100,7 @@ describe('a styled export', () => {
     expect(html).toContain('data-callout="note"')
     expect(html).toContain('<table>')
     expect(html).toContain('class="footnotes"')
-    expect(html).toContain('<li class="task-list-item is-done">')
+    expect(html).toContain('<span class="task-done">')
     expect(html).toContain('<div style="page-break-after: always;"></div>')
   })
   test('links the table of contents to the headings', () => {

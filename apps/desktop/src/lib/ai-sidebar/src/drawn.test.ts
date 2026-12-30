@@ -35,7 +35,7 @@ describe('an answer, drawn as a note is', () => {
     ['a heading', '## Part', /<h2>Part<\/h2>/],
     ['a list', '- one\n- two', /<ul>\n<li>one<\/li>\n<li>two<\/li>/],
     ['a numbered list', '1. one\n2. two', /<ol>\n<li>one<\/li>/],
-    ['a task list', '- [x] done\n- [ ] open', /<li class="task-list-item is-done"><input[^>]*checked/],
+    ['a task list', '- [x] done\n- [ ] open', /<li class="task-list-item"><input[^>]*checked/],
     ['a table', '| a | b |\n|---|---|\n| 1 | 2 |', /<table>[\s\S]*<td>1<\/td>/],
     ['a quote', '> quoted', /<blockquote>\n<p>quoted<\/p>/],
     ['a link', '[it](https://example.com)', /<a href="https:\/\/example.com">it<\/a>/],

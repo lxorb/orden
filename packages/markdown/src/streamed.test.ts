@@ -115,7 +115,7 @@ describe('an answer still arriving', () => {
     expect(whole).toContain('<h1>')
     expect(whole).toContain('math-inline')
     expect(whole).toContain('math-block')
-    expect(whole).toContain('task-list-item is-done')
+    expect(whole).toContain('class="task-done"')
     expect(whole).toContain('<table>')
     expect(whole).toContain('<blockquote>')
     expect(whole).toContain('class="language-ts"')

@@ -38,7 +38,7 @@ describe('a note drawn', () => {
     [
       '- [x] done\n- [ ] open\n- plain',
       [
-        '<li class="task-list-item is-done"><input checked=""',
+        '<li class="task-list-item"><input checked=""',
         '<li class="task-list-item"><input disabled=""',
         '<li>plain</li>',
       ],

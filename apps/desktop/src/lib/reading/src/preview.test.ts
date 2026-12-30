@@ -94,7 +94,7 @@ describe('the note behind a hover preview', () => {
     expect(html).toContain('<table>')
     expect(html).toContain('katex')
     expect(html).toContain('class="task-list-item"')
-    expect(html).toContain('class="task-list-item is-done"')
+    expect(html).toContain('class="task-done"')
     expect(html).toContain('disabled')
     expect(html).toContain('src="asset://shot.png"')
     expect(html).toContain('<figure class="embed">')
