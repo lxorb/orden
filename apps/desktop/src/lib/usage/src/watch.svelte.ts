@@ -82,7 +82,8 @@ async function tick(): Promise<void> {
   if (document.visibilityState === 'visible' && (await windowInFront())) {
     const kind = workspace.active?.kind
     if (kind) spent('tabs', kind)
-    if (workspace.panel) spent('features', `panel-${workspace.panel}`)
+    const panel = workspace.openOn('left')
+    if (panel) spent('features', `panel-${panel}`)
   }
   roll()
 }

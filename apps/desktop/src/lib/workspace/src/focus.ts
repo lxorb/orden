@@ -31,7 +31,7 @@ function standing(box: HTMLElement): boolean {
 function boxOf(name: Region, inPane = workspace.panes.focusedId): HTMLElement | null {
   for (const found of document.querySelectorAll<HTMLElement>(`[data-region="${name}"]`)) {
     if (!standing(found)) continue
-    if (found.dataset.panel !== undefined && found.dataset.panel !== workspace.panel) continue
+    if (found.dataset.panel !== undefined && found.dataset.panel !== workspace.openOn('left')) continue
     const pane = found.dataset.strip ?? paneAround(found)?.id
     if (pane !== undefined && pane !== inPane) continue
     return found

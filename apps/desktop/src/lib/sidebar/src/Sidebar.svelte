@@ -14,6 +14,7 @@
     GRAPH_MARK,
     hear,
     landing,
+    layer,
     LINKS_MARK,
     longPress,
     menu,
@@ -132,17 +133,21 @@
     if (!twin && offered(chosen)) return chosen
     return mine.find((one) => one.id !== 'scratchpad' && !(twin && one.id === chosen))?.id ?? chosen
   })
-  const shut = $derived(!open)
-  const peek = $derived(side === 'left' && shut && edgePeek.out)
+  const over = $derived(workspace.overOn(side) !== null)
+  const shut = $derived(!open || over)
+  const peek = $derived(side === 'left' && !open && edgePeek.out)
+  const out = $derived(peek || over)
   let floated = false
-  const floating = $derived.by(() => (floated = peek || (floated && shut && !viewport.touch)))
+  const floating = $derived.by(() => (floated = out || (floated && shut && !viewport.touch)))
+  const closeOver = () => (side === 'left' ? workspace.closePanel() : workspace.closeRight())
+  $effect(() => layer('names', over, closeOver, () => [aside]))
   let carrying = false
   let column = $state<HTMLElement>()
   $effect(() => {
     if (viewport.touch || side === 'right') return
     const stop = edgePeek.watch({
       may: () =>
-        workspace.panel === null &&
+        workspace.openOn('left') === null &&
         !viewport.drawer &&
         !fullscreen.hides &&
         !alone.on &&
@@ -187,7 +192,7 @@
       : undefined,
   )
   $effect(() => {
-    if (!shut && side === 'left') untrack(() => edgePeek.hide())
+    if (open && side === 'left') untrack(() => edgePeek.hide())
   })
   interface Tab {
     id: Shown
@@ -385,17 +390,19 @@
   class="column"
   class:shut
   class:floating
-  class:peek
-  inert={shut && !peek && !viewport.drawer}
+  class:peek={out}
+  class:over
+  inert={shut && !out && !viewport.drawer}
   style:--panel-width={size.pixels !== null && !viewport.touch ? `${size.pixels}px` : undefined}
   style:--panel-share={size.share}
+  style:--panel-other={size.share < 1 ? 'var(--panel-narrowest)' : '0px'}
 >
   <aside
     bind:this={aside}
     bind:clientWidth={asideWidth}
     data-region={side === 'right' ? 'right' : undefined}
     data-sidebar
-    data-covers={floating ? 'edge' : undefined}
+    data-covers={floating ? (side === 'left' ? 'edge' : '') : undefined}
     aria-label={side === 'right' ? 'Right sidebar' : `${workspace.activeSpace?.name ?? 'Space'} panel`}
     class:resizing={size.dragging}
     class:right={side === 'right'}
@@ -452,7 +459,7 @@
 
     {#if side === 'left'}
       <div class="head" data-region="space">
-        {#if viewport.drawer || !shut}
+        {#if viewport.drawer || open}
           <SidebarToggle unseen={phoneTabs && swipeOpens()} />
         {/if}
 
@@ -639,7 +646,7 @@
             {/if}
           {:else if id === 'links'}
             {@render part(linksPanel, {
-              shown: showing === 'links' && (!shut || peek),
+              shown: showing === 'links' && (open || peek),
               ongoto,
               graph: graphing.on,
               depth,
@@ -678,8 +685,15 @@
     flex: none;
     display: flex;
     min-height: 0;
-    --panel-cap: max(var(--panel-narrowest), var(--panel-room) * var(--panel-share, 1));
+    --panel-cap: clamp(
+      var(--panel-narrowest),
+      var(--panel-room) * var(--panel-share, 1),
+      var(--panel-room) - var(--panel-other)
+    );
     width: min(var(--panel-width, var(--sidebar-width)), var(--panel-cap, 100vw));
+  }
+  .column.over {
+    --panel-cap: 85vw;
   }
   .column.shut {
     width: 0;
@@ -688,7 +702,7 @@
   }
   :global(:root:not([data-touch])) .column.shut:not(.peek) aside {
     visibility: hidden;
-    transform: translateX(calc(-100% - var(--card-inset) - var(--space-6)));
+    transform: translateX(calc(var(--away) * (100% + var(--card-inset) + var(--space-6))));
   }
   .column.shut.floating {
     position: relative;
@@ -712,6 +726,12 @@
     transition: var(--dur-fast) var(--ease-out) -16ms;
     transition-property: transform, visibility;
   }
+  .column.shut.floating aside.right {
+    inset-inline: auto var(--card-inset);
+  }
+  .column.over .edge {
+    display: none;
+  }
   :global([data-touch]) .column {
     display: contents;
   }
@@ -719,6 +739,7 @@
     display: none;
   }
   aside {
+    --away: -1;
     position: relative;
     width: min(var(--panel-width, var(--sidebar-width)), var(--panel-cap, 100vw));
     flex: none;
@@ -729,6 +750,7 @@
     background: var(--side-ground, var(--side-bar-bg-color));
   }
   aside.right {
+    --away: 1;
     border-inline-end: 0;
     border-inline-start: 1px solid var(--chrome-seam);
   }

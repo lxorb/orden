@@ -157,16 +157,12 @@
   const keptLeft = $derived((built.left ||= workspace.panel !== null || startup.reached('left')))
   const padDocked = $derived(!viewport.touch)
   const rightOpen = $derived(padDocked ? workspace.rightShows !== null : workspace.openOn('right') !== null)
-  const leftShut = $derived(viewport.drawer || workspace.openOn('left') === null)
-  const rightShut = $derived(viewport.drawer || !rightOpen)
-  const docked = $derived(
-    viewport.drawer || bare || filled ? 0 : (workspace.panel !== null ? 1 : 0) + (rightOpen ? 1 : 0),
-  )
+  const leftShut = $derived(!workspace.beside('left'))
+  const rightShut = $derived(!workspace.beside('right'))
+  const docked = $derived(!bare && !filled && !(leftShut && rightShut))
+  $effect(() => workspace.settleOver())
   const keptRight = $derived(
-    (built.right ||=
-      workspace.rightPanel !== null ||
-      (padDocked && pad.on) ||
-      (startup.reached('right') && (workspace.nextRight !== null || padDocked))),
+    (built.right ||= rightOpen || (startup.reached('right') && (workspace.nextRight !== null || padDocked))),
   )
   const NOTICE_ROOM = 360
   const noticesOver = $derived(viewport.drawer || (workspace.panes.wide > 0 && workspace.panes.wide < NOTICE_ROOM))
@@ -265,7 +261,7 @@
       for (const stop of stops) stop()
     }
   })
-  const covered = $derived(!!workspace.panel)
+  const covered = $derived(workspace.openOn('left') !== null)
   const coveredRight = $derived(rightOpen)
   $effect(() => cover('app', viewport.drawer && covered, () => workspace.closePanel()))
   $effect(() => cover('app', viewport.drawer && coveredRight, () => workspace.closeRight()))
@@ -918,6 +914,7 @@
     flex: 1;
     min-height: 0;
     display: flex;
+    overflow-x: clip;
     background: var(--chrome-ground);
   }
   .panels {

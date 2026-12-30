@@ -4,7 +4,7 @@ import { hub } from '../../hub/src/api'
 import { links } from '../../link-index/src/api'
 import { every, RECONCILE_INTERVAL, inTurn, isNative, log, sentQuiet, waited } from '../../platform/src/api'
 import { padDisk } from './disk'
-import { isScratchpad, padTab, shown } from './is.svelte'
+import { inSide, isScratchpad, padTab } from './is.svelte'
 import { takeLeftBehind } from './left-behind'
 import { scratchpad } from './pad'
 import { accountPad } from './server'
@@ -62,7 +62,7 @@ $effect.root(() => {
     if (account.me) untrack(exchange)
   })
   $effect(() => {
-    if (shown.on) untrack(exchange)
+    if (inSide()) untrack(exchange)
   })
 })
 if (typeof window !== 'undefined') {
@@ -73,7 +73,7 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', ifVisible)
   window.addEventListener('online', ifVisible)
   every(() => {
-    if (visible() && (shown.on || padTab())) exchange()
+    if (visible() && (inSide() || padTab())) exchange()
   }, WHILE_SHOWN)
   every(ifVisible, RECONCILE_INTERVAL)
 }
