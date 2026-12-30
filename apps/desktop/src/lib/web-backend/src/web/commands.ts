@@ -194,7 +194,7 @@ async function copyPath(from: string, to: string) {
 }
 const counted = (path: string, isFile: boolean, counter: number) =>
   isFile ? numbered(path, counter) : counter === 1 ? path : `${path} ${counter}`
-async function firstSpot(path: string, isFile: boolean, fits: (one: string) => Promise<boolean>): Promise<string> {
+export async function firstSpot(path: string, isFile: boolean, fits: (one: string) => Promise<boolean>) {
   for (let counter = 1; ; counter++) {
     const candidate = counted(path, isFile, counter)
     if (await fits(candidate)) return candidate
