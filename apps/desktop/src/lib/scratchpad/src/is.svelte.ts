@@ -53,7 +53,7 @@ const kept = new Kept('orden:scratchpad', (saved) => {
   return { on: on === true, width: typeof width === 'number' ? width : WIDTH }
 })
 export type Held = NonNullable<Awaited<ReturnType<typeof workspace.glance>>>
-export interface Card {
+interface Card {
   path: string
   turn(held: Held, path: string): void
 }
