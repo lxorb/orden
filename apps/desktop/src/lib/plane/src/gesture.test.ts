@@ -380,14 +380,13 @@ describe('on a notebook page', () => {
     expect(play([press], context({ picked: ['a'] })).gesture).toMatchObject({ kind: 'drag', writes: 'a' })
     expect(play([down(card)], context()).gesture).toMatchObject({ kind: 'drag', ids: ['a'] })
   })
-  test('printed words are the browser’s under a mouse, chosen by a pen at once and by a finger that holds', () => {
+  test('printed words are chosen by a mouse and a pen at once and by a finger that holds, up to where each lets go', () => {
     const words = page({ on: 'words', pans: true })
-    const mouse = play([down(words)], context())
-    expect([mouse.press, mouse.effects]).toEqual([null, []])
-    const chosen = [
-      { do: 'choose', at: at(9) },
-      { do: 'chosen', at: at(9) },
-    ]
+    const last = { do: 'choose', at: at(9) }
+    const chosen = [last, last, { do: 'chosen', at: at(9) }]
+    expect(play([down(words), move(at(9)), up(at(9))], context()).effects).toEqual([last, last])
+    expect(play([down(words), cancel()], context()).effects).toEqual([])
+    expect(play([down({ ...words, button: 1 })], context()).press).toBeNull()
     expect(play([pen(words), move(at(9)), up(at(9))], context()).effects).toEqual([
       { do: 'choose', at: HERE, from: 'caret' },
       ...chosen,

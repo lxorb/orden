@@ -316,7 +316,6 @@ const ONLY_IN: Law[] = [
       'lib/graph-view/src/Graph.svelte',
       'lib/overview/src/Overview.svelte',
       'lib/pages/src/Pages.svelte',
-      'lib/pages/src/words-end.ts',
       'lib/pane-tree/src/editor-states.ts',
       'lib/terminal/src/link-press.ts',
       'lib/terminal/src/sessions.svelte.ts',

@@ -95,7 +95,7 @@
     PapersHeld,
     textsFrom,
   } from '../../pdf/src/api'
-  import { caretAt, type Chosen, chooseTo, chosenIn, letGo, wordAround } from './choose'
+  import { Choosing, chosenAt, chosenIn, type Grain, letGo } from './choose'
   import { type PageHit, PageHits, PageText } from './page-hits'
   import { inSight } from './sight'
   import { PagesStore, stands } from './store.svelte'
@@ -104,6 +104,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { pages as pagesState } from './showing.svelte'
   import type { Tab } from '../../documents/src/api'
+  import { autoScrollBy } from '../../windows/src/api'
   import { followHref, workspace } from '../../workspace/src/api'
 
   const { tab, focused }: { tab: Tab; focused: boolean } = $props()
@@ -363,7 +364,7 @@
     if (slot && writable && node === null && within(slot, point)) return 'slot'
     if (!(over instanceof Element)) return null
     if (over.closest('.link.live')) return 'link'
-    return over.closest('.words.live') && caretOver(point) ? 'words' : null
+    return over.closest('.words.live') ? 'words' : null
   }
   function hitFor(point: Point, _coarse: boolean, over: EventTarget | null): Hit {
     const node = cards.find((one) => within(one, point))?.id ?? null
@@ -420,8 +421,11 @@
     if (target instanceof Element && target.closest('.orden-scrollbar')) return
     onscroll()
     if (!pointing.down(event)) return
-    if (target instanceof Element && target.closest('.words.live')) event.preventDefault()
-    if (pointing.gesture?.kind !== 'choose') letGo(host)
+    if (event.pointerType !== 'mouse' && target instanceof Element && target.closest('.words.live'))
+      event.preventDefault()
+    if (pointing.gesture?.kind === 'choose') return
+    choosing.leave()
+    letGo(host)
   }
   const overPicked = $derived.by(() => {
     const box = caught ?? pickedBox(canvas, pickedThings)
@@ -497,17 +501,47 @@
     if (kind === 'touch' || kind === 'pen') return
     showMenu(event)
   }
-  function caretOver(point: Point) {
+  const choosing = new Choosing()
+  function choose(point: Point, first?: Grain) {
+    if (!host) return
     const { x, y } = pointing.inWindow(point)
-    return caretAt(document, x, y)
+    if (first) choosing.press(host, x, y, { first })
+    else {
+      choosing.to(host, x, y)
+      rolling.now()
+    }
   }
-  let pressedWords: Chosen | null = null
-  function choose(point: Point, from?: 'caret' | 'word') {
-    const at = caretOver(point)
-    const selection = getSelection()
-    if (from) pressedWords = at && (from === 'word' ? wordAround(at) : { from: at, to: at })
-    if (at && selection && pressedWords) chooseTo(selection, pressedWords, at)
+  const EDGE = 8
+  const FASTEST = 16
+  const rolling = eachFrame(roll)
+  function roll() {
+    if (gesture?.kind !== 'choose' || !pointing.arrow) return
+    const { x, y } = pointing.screenAt(pointing.arrow)
+    const [across, down] = [autoScrollBy(x, width, EDGE, FASTEST), autoScrollBy(y, height, EDGE, FASTEST)]
+    const next = { ...camera, y: camera.y + down / camera.scale }
+    const { from, to } = inSight(pages, next, height)
+    if ((!across && !down) || !pages.slice(from, to).some((page) => page.id === choosing.page)) return
+    store.pan(-across, -down)
+    choose(pointing.planeAt(pointing.arrow))
   }
+  function mousedown(event: MouseEvent) {
+    if (!host || gesture?.kind !== 'choose') return
+    const { clientX: x, clientY: y, detail, shiftKey: on } = event
+    if (detail < 2 && !on && chosenAt(host, x, y)) {
+      choosing.leave()
+      return
+    }
+    event.preventDefault()
+    host.focus({ preventScroll: true })
+    const grain = detail > 2 ? 'line' : detail === 2 ? 'word' : 'caret'
+    choosing.press(host, x, y, { first: on ? 'caret' : grain, then: grain, on })
+  }
+  function mouseup(event: MouseEvent) {
+    if (choosing.page) event.preventDefault()
+  }
+  $effect(() => {
+    if (host) return hear(host, { mousedown, mouseup })
+  })
   function madePage() {
     const number = store.addPage()
     if (!number) return
@@ -635,7 +669,7 @@
   }
   function ondblclick(event: MouseEvent) {
     const point = pointing.planeAt(event)
-    if (hitFor(point, false, event.target).page?.on === 'words') return
+    if (hitFor(point, false, document.elementFromPoint(event.clientX, event.clientY)).page?.on === 'words') return
     if (tools.which !== 'select' && tools.which !== 'hand') return
     const card = tools.which === 'select' && writable ? cards.find((node) => within(node, point)) : undefined
     if (card && run.writeAt(store, card.id, { x: event.clientX, y: event.clientY })) return
@@ -700,7 +734,7 @@
             note={placeOf(tab.note)}
             {root}
             {seen}
-            {still}
+            still={still || gesture?.kind === 'choose'}
             selectable={tools.which === 'select'}
             following={tools.follows}
             term={paperOf(page) ? wanted : ''}
@@ -844,6 +878,9 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     outline: none;
+  }
+  .pages[data-gesture='choose'] {
+    cursor: text;
   }
   .glass {
     position: absolute;
