@@ -76,6 +76,26 @@ export async function pass(core: Core, space: SpaceState, told: boolean): Promis
 }
 async function passing(turn: Turn, passed: Passed, told: boolean): Promise<void> {
   const { core, space } = turn
+  const tried = new Set<unknown>()
+  let round: Round
+  do {
+    round = await goingRound(turn, passed, tried, told)
+    told = true
+  } while (round.cut && !round.unsettled)
+  restUnanswered(core, space, passed)
+  await owedFolded(core, space, false)
+  dropUnmade(core, space)
+  await core.commit()
+  if (round.unsettled) throw round.unsettled.error
+  passed.reached = true
+  passed.finished = round.sent && round.whole && !passed.unanswered.size
+}
+interface Round extends Pulled {
+  sent: boolean
+  unsettled: { error: unknown } | null
+}
+async function goingRound(turn: Turn, passed: Passed, tried: Set<unknown>, told: boolean): Promise<Round> {
+  const { core, space } = turn
   core.flush()
   unstackedNames(core, space)
   await turn.commit()
@@ -91,18 +111,15 @@ async function passing(turn: Turn, passed: Passed, told: boolean): Promise<void>
   await recoverLost(turn, passed)
   await owedFolded(core, space, true)
   await turn.commit()
-  const { brought, whole } = await pullDocs(turn)
-  passed.pulled = brought
+  for (const one of space.outbox) tried.add(one)
+  const pushes = () => [...space.entries.values()].filter((entry) => pushable(core, space, entry))
+  const pulled = await pullDocs(turn, () => [...space.outbox, ...pushes()].some((one) => !tried.has(one)))
+  passed.pulled += pulled.brought
   await mergeDays(core, space)
   turn.goesOn()
-  passed.pushed = await pushDocs(turn)
-  restUnanswered(core, space, passed)
-  await owedFolded(core, space, false)
-  dropUnmade(core, space)
-  await core.commit()
-  if (unsettled) throw unsettled.error
-  passed.reached = true
-  passed.finished = sent && whole && !passed.unanswered.size
+  passed.pushed += await pushDocs(turn)
+  for (const one of pushes()) tried.add(one)
+  return { ...pulled, sent, unsettled }
 }
 async function sendKeeps(turn: Turn, room: Room): Promise<void> {
   const { space } = turn
@@ -500,8 +517,8 @@ export function pullable(core: Core, space: SpaceState, entry: EntryRow): boolea
   return core.wanted(space.id).has(entry.id) || !core.hasDoc(entry.id)
 }
 export async function pullNow(core: Core, space: SpaceState, ids: ReadonlySet<string>): Promise<boolean> {
-  const { whole } = await unlessOver(pullDocs(new Turn(core, space), ids), { brought: 0, whole: false })
-  return whole
+  const pulling = pullDocs(new Turn(core, space), () => false, ids)
+  return (await unlessOver(pulling, null))?.whole === true
 }
 export async function unfiled(core: Core, space: SpaceState): Promise<void> {
   for (const entry of space.entries.values()) {
@@ -510,21 +527,31 @@ export async function unfiled(core: Core, space: SpaceState): Promise<void> {
     await projected(core, space, entry)
   }
 }
-async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<{ brought: number; whole: boolean }> {
+interface Pulled {
+  brought: number
+  whole: boolean
+  cut: boolean
+}
+const FEW = 6
+const EMPTY_AT_MOST = 3
+async function pullDocs(turn: Turn, waits: () => boolean, only?: ReadonlySet<string>): Promise<Pulled> {
   const { core, space } = turn
-  if (!(await space.disk.here())) return { brought: 0, whole: true }
+  if (!(await space.disk.here())) return { brought: 0, whole: true, cut: false }
   for (const id of [...core.binned.keys()]) if (space.isLive(id)) core.unbin(id)
   await unfiled(core, space)
   await core.commit()
-  const due = [...space.entries.values()].filter(
-    (entry) => (!only || only.has(entry.id)) && pullable(core, space, entry),
-  )
+  const last = new Map([...core.silent].map((id, at) => [id, at + 1]))
+  const due = [...space.entries.values()]
+    .filter((entry) => (!only || only.has(entry.id)) && pullable(core, space, entry))
+    .sort((one, other) => (last.get(one.id) ?? 0) - (last.get(other.id) ?? 0))
   const wanted = core.wanted(space.id)
   let brought = 0
   let whole = true
+  let most = due[0] && last.has(due[0].id) ? FEW : PULL_BATCH
   const turned = new Set<string>()
+  let empty = 0
   while (due.length) {
-    const batch = due.splice(0, PULL_BATCH).filter((entry) => pullable(core, space, entry))
+    const batch = due.splice(0, most).filter((entry) => pullable(core, space, entry))
     if (!batch.length) continue
     const asking: PullDoc[] = []
     const asked = new Map<string, Doc | null>()
@@ -541,17 +568,29 @@ async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<{ broug
     const answer = await turn.ask('pull', { docs: asking, part: true }, pullResponseOf)
     const answered = new Set(answer.docs.map(({ id }) => id))
     const left = batch.filter(({ id }) => !answered.has(id))
+    due.push(...left)
     if (left.length === batch.length) {
-      whole = false
-      if (core.gives) for (const { id } of left) core.stuck.add(id)
-      break
+      const few = batch.length <= FEW
+      for (const { id } of left) {
+        core.silent.delete(id)
+        core.silent.add(id)
+        if (few && core.gives) core.stuck.add(id)
+      }
+      empty += 1
+      const cut = waits() || (brought > 0 && space.news)
+      const all = few && due.length === left.length
+      if (cut || all || empty === EMPTY_AT_MOST) return { brought, whole: false, cut }
+      most = FEW
+      continue
     }
     core.gives = true
-    due.push(...left)
+    most = PULL_BATCH
+    empty = 0
     const filing: Promise<void>[] = []
     for (const one of answer.docs) {
       const entry = space.entries.get(one.id)
       core.stuck.delete(one.id)
+      core.silent.delete(one.id)
       if (!entry || 'refused' in one) continue
       const shape = shapeOf(entry.kind) ?? 'words'
       let doc = await core.doc(one.id)
@@ -593,8 +632,9 @@ async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<{ broug
     await Promise.all(filing)
     await turn.commit()
     core.rested()
+    if (due.length && waits()) return { brought, whole: false, cut: true }
   }
-  return { brought, whole }
+  return { brought, whole, cut: false }
 }
 async function mergeDays(core: Core, space: SpaceState) {
   for (const one of [...space.outbox]) {
