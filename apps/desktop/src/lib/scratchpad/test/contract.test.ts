@@ -4,6 +4,9 @@ const right = vi.hoisted(() => ({ shows: null as string | null, closed: 0 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     outside: (path: string) => !path.startsWith('/space/'),
+    get rightShows() {
+      return right.shows
+    },
     showRight: (what: string) => {
       right.shows = what
     },
@@ -50,19 +53,17 @@ describe('showing it on the right', () => {
     expect(right.shows).toBe('scratchpad')
   })
   test('from the drawer it closes the side when shown and opens it when not', () => {
-    api.shown.on = true
+    right.shows = 'scratchpad'
     api.scratchFromDrawer()
     expect(right.shows).toBeNull()
-    api.shown.on = false
     api.scratchFromDrawer()
     expect(right.shows).toBe('scratchpad')
   })
   test('its sidebar part says whether it is shown and toggles it the way the drawer does', () => {
-    api.shown.on = true
+    right.shows = 'scratchpad'
     expect(api.scratchpadPart.open?.()).toBe(true)
     api.scratchpadPart.toggle?.()
     expect(right.shows).toBeNull()
-    api.shown.on = false
     expect(api.scratchpadPart.open?.()).toBe(false)
     api.scratchpadPart.toggle?.()
     expect(right.shows).toBe('scratchpad')

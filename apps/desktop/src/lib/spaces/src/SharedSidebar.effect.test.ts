@@ -69,7 +69,7 @@ afterEach(async () => {
   close?.()
   close = undefined
   viewport.device = 'desktop'
-  viewport.narrow = false
+  viewport.width = Infinity
   target.remove()
   await account.signOut()
   joining.link = null
@@ -222,8 +222,8 @@ describe('the sidebar of a shared link with notes inside, at first (lxorb/orden-
     await settle()
     expect(opened()).toBe(true)
   })
-  test('stays shut in a window as narrow as a phone', async () => {
-    viewport.narrow = true
+  test('stays shut in a window with no room for it beside the note', async () => {
+    viewport.width = 499
     await draw()
     expect(opened()).toBe(false)
   })

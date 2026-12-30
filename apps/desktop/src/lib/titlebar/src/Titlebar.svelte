@@ -33,7 +33,7 @@
   import { isDraft } from '../../documents/src/api'
   import { TopStrips } from '../../pane-tree/src/api'
   import { HEADED_KINDS, TAB_KINDS } from '../../tab-kinds/src/api'
-  import { scratchpadOn, tabOverview, toggleTabOverview, workspace } from '../../workspace/src/api'
+  import { tabOverview, toggleTabOverview, workspace } from '../../workspace/src/api'
   import { topRow } from '../../panes/src/api'
 
   const {
@@ -83,8 +83,8 @@
     if (lights) document.documentElement.dataset.lights = ''
     else delete document.documentElement.dataset.lights
   })
-  const sideHolds = $derived(!!workspace.openOn('left') && !viewport.drawer && workspace.panes.fills === null)
-  const cornered = $derived(lights && !(workspace.panel && !viewport.drawer))
+  const sideHolds = $derived(workspace.beside('left') && workspace.panes.fills === null)
+  const cornered = $derived(lights && !workspace.beside('left'))
   $effect(() => (isDesktop ? shape.follow(currentWindow) : undefined))
   $effect(() => fullscreen.windowIs(shape.fullscreen))
   const only = $derived(workspace.panes.count === 1 || workspace.panes.fills ? workspace.panes.focused : null)
@@ -92,8 +92,9 @@
   let wide = $state(0)
   let leadWide = $state(0)
   let endWide = $state(0)
-  const title = $derived(scratchpadOn() ? 'Scratchpad' : (workspace.active?.shown ?? 'Orden'))
-  const showing = $derived(viewport.touch && scratchpadOn() ? null : workspace.active)
+  const scratching = $derived(workspace.rightShows === 'scratchpad')
+  const title = $derived(scratching ? 'Scratchpad' : (workspace.active?.shown ?? 'Orden'))
+  const showing = $derived(viewport.touch && scratching ? null : workspace.active)
   const renamable = $derived(
     !!showing && TAB_KINDS[showing.kind].fileDocument && (showing.path !== null || isDraft(showing.note)),
   )
@@ -203,7 +204,7 @@
       onpointerup={turned}
       onpointercancel={() => (pressed = null)}
     >
-      {#if showing}<TabMark tab={showing} />{:else if scratchpadOn()}<FileMark mark="scratchpad" />{/if}
+      {#if showing}<TabMark tab={showing} />{:else if scratching}<FileMark mark="scratchpad" />{/if}
       {#if renamable}
         <button
           type="button"

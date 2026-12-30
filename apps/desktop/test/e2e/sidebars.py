@@ -176,12 +176,12 @@ def edge(page) -> None:
 def instant(page) -> None:
     write(page, {"Plan.md": "plan " * 400, "Long.md": "\n\n".join(f"P{at} " + "words that wrap when it gets narrow " * (4 + at % 5) for at in range(160))})
     DRIVE.open_note(page, "Long")
-    for width in (900, 640, 1280):
+    for width, sides in ((900, ("left", "right")), (680, ("left", "right")), (640, ("left",)), (1280, ("left", "right"))):
         page.set_viewport_size({"width": width, "height": 800})
         page.locator(".cm-scroller:visible").hover()
         page.mouse.wheel(0, 3000)
         DRIVE.wait_for(page, STILL, "the note to stand")
-        at_once(page, f"the middle of a long note in a window of {width}")
+        at_once(page, f"the middle of a long note in a window of {width}", sides)
     DRIVE.open_note(page, "Plan")
     page.evaluate("() => window.ordenApp.workspace.split('row')")
     at_once(page, "two notes")

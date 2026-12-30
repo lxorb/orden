@@ -21,19 +21,20 @@ class Shown {
   calling = $state(false)
   view = $state.raw<EditorView | null>(null)
   from: HTMLElement | null = null
-  show(take = true) {
+  show(take = true, keep = true): boolean {
     const tab = padTab()
     if (tab) {
       workspace.activate(tab.id)
-      return
+      return false
     }
     this.calling = take
-    this.set(true)
+    if (keep) this.set(true)
+    return true
   }
-  hide() {
+  hide(keep = true) {
     if (inCard() && this.from?.isConnected) this.from.focus({ preventScroll: true })
     this.from = null
-    this.set(false)
+    if (keep) this.set(false)
   }
   resize(width: number) {
     this.width = width
@@ -45,16 +46,20 @@ class Shown {
   }
 }
 export const shown = new Shown()
+export const inSide = (): boolean => workspace.rightShows === 'scratchpad'
+export function showScratchpad(take = true): void {
+  if (inSide()) shown.calling = take
+  else workspace.showRight('scratchpad', take)
+}
 export function toggleScratchpad(): void {
-  if (shown.on && !inCard()) shown.calling = true
-  else if (shown.on) workspace.closeRight()
-  else workspace.showRight('scratchpad')
+  if (inSide() && inCard()) workspace.closeRight()
+  else showScratchpad()
 }
 export function closeScratchpad(): void {
-  if (shown.on) workspace.closeRight()
+  if (inSide()) workspace.closeRight()
 }
 export function scratchFromDrawer(): void {
-  if (shown.on) {
+  if (inSide()) {
     workspace.closeRight()
     return
   }

@@ -51,8 +51,8 @@ interface Scratchpad {
   readonly on: boolean
   readonly holds: (path: string) => boolean
   readonly open: () => Promise<void>
-  readonly show: (take?: boolean) => void
-  readonly hide: () => void
+  readonly show: (take?: boolean, keep?: boolean) => boolean
+  readonly hide: (keep?: boolean) => void
 }
 export interface WorkspaceServices {
   readonly scratchpad: Scratchpad
@@ -83,7 +83,7 @@ let served: WorkspaceServices = {
     on: false,
     holds: () => false,
     open: none,
-    show: () => undefined,
+    show: () => false,
     hide: () => undefined,
   },
   askPlace: () => undefined,
@@ -123,6 +123,5 @@ export function serveWorkspace(part: Partial<WorkspaceServices>): void {
   served = { ...served, ...part }
 }
 export const services = (): WorkspaceServices => served
-export const scratchpadOn = (): boolean => served.scratchpad.on
 export const inPadTab = ({ path }: { readonly path: string | null }): boolean =>
-  !scratchpadOn() && path !== null && served.scratchpad.holds(path)
+  !served.scratchpad.on && path !== null && served.scratchpad.holds(path)

@@ -1,5 +1,5 @@
 import type { SidebarPart } from '@orden/contracts'
-import { scratchFromDrawer, shown } from './is.svelte'
+import { inSide, scratchFromDrawer } from './is.svelte'
 
 export {
   SCRATCHPAD,
@@ -17,7 +17,7 @@ export const wakeScratchpad = () => import('./start.svelte').then(() => undefine
 export const loadScratchpadCard = () => import('./ScratchpadCard.svelte')
 export const scratchpadPart: SidebarPart = {
   id: 'scratchpad',
-  open: () => shown.on,
+  open: inSide,
   toggle: scratchFromDrawer,
   toTab: () => pad().then((one) => one.asNote()),
 }

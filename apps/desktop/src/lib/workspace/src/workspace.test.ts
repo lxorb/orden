@@ -452,6 +452,85 @@ describe('the right side and the scratchpad take turns', () => {
     expect(workspace.openOn('right')).toBe('outline')
   })
 })
+describe('the sides of a narrow window', () => {
+  const setting = () => [workspace.panel, workspace.rightPanel, pad.on]
+  const shown = () => [workspace.openOn('left'), workspace.rightShows]
+  beforeEach(() => {
+    viewport.width = Infinity
+    workspace.right = [...STARTS_RIGHT]
+    workspace.lastRight = null
+    workspace.over = null
+    pad.on = false
+    workspace.panel = 'tree'
+    workspace.rightPanel = 'outline'
+  })
+  afterEach(() => {
+    viewport.width = Infinity
+    workspace.panel = null
+    workspace.rightPanel = null
+    pad.on = false
+  })
+  test('at every width what stands beside the note leaves it 320 px, and the setting stays (lxorb/orden-issues#3393)', () => {
+    for (let width = 320; width <= 1300; width += 10)
+      for (const [left, right] of [
+        [null, null],
+        ['tree', null],
+        [null, 'outline'],
+        ['tree', 'outline'],
+      ] as const) {
+        workspace.panel = left
+        workspace.rightPanel = right
+        viewport.width = width
+        const sides = (['left', 'right'] as const).filter((side) => workspace.beside(side))
+        expect([width, width - sides.length * 180 >= 320 || !sides.length]).toEqual([width, true])
+        expect(shown()).toEqual([sides.includes('left') ? left : null, sides.includes('right') ? right : null])
+        if (width >= 680) expect(shown()).toEqual([left, right])
+        for (const side of ['left', 'right'] as const) {
+          const before = shown()
+          if (workspace.hasRoom(side)) continue
+          workspace.toggleSidebar(side)
+          expect(workspace.overOn(side)).not.toBeNull()
+          expect(workspace.beside(side)).toBe(false)
+          expect([workspace.panel, workspace.rightPanel]).toEqual([left, right])
+          workspace.toggleSidebar(side)
+          expect(shown()).toEqual(before)
+        }
+      }
+  })
+  test('one side at a time opens over the note, and a note opened puts it away', async () => {
+    viewport.width = 450
+    workspace.showPanel('outline')
+    expect(shown()).toEqual([null, 'outline'])
+    workspace.showPanel('tree')
+    expect(shown()).toEqual(['tree', null])
+    workspace.showRight('scratchpad')
+    expect(shown()).toEqual([null, 'scratchpad'])
+    workspace.showPanel('links')
+    expect(shown()).toEqual([null, 'links'])
+    await workspace.open('/space/a.md')
+    expect(shown()).toEqual([null, null])
+    viewport.width = Infinity
+    expect(setting()).toEqual(['tree', 'outline', false])
+    expect(shown()).toEqual(['tree', 'outline'])
+  })
+  test('the left one shut makes room for the right one again', () => {
+    viewport.width = 600
+    expect(shown()).toEqual(['tree', null])
+    workspace.toggleSidebar()
+    expect(shown()).toEqual([null, 'outline'])
+    expect(workspace.beside('right')).toBe(true)
+    workspace.toggleSidebar()
+    expect(shown()).toEqual(['tree', null])
+  })
+  test('a panel moved over from the side over the note is shown where it went, and nowhere else', () => {
+    viewport.width = 600
+    workspace.showPanel('outline')
+    workspace.movePanel('outline', 'left')
+    expect(shown()).toEqual(['outline', null])
+    viewport.width = Infinity
+    expect(shown()).toEqual(['outline', null])
+  })
+})
 function openOnly(...paths: string[]) {
   for (const path of Object.keys(workspace.device.expanded)) workspace.device.toggleFolder(path)
   for (const path of paths) workspace.device.expand(path)
