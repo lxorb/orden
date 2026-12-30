@@ -945,9 +945,6 @@
     background: var(--page-ground, var(--bg));
     overflow-y: auto;
   }
-  nav > * {
-    flex: none;
-  }
   nav h1 {
     margin: 0 0 var(--space-4);
     padding: 0 var(--row-pad);

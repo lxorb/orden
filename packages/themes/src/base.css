@@ -2133,6 +2133,12 @@ select:focus-visible,
 .orden-scrolls::-webkit-scrollbar {
   display: none;
 }
+[data-scrolls] {
+  grid-auto-rows: minmax(max-content, auto);
+}
+[data-scrolls] > * {
+  flex-shrink: 0;
+}
 @media (pointer: fine) {
   @supports selector(::-webkit-scrollbar) {
     :where(:root:not([data-engine-bars])) ::-webkit-scrollbar,

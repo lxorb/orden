@@ -88,6 +88,15 @@ const FORBIDDEN: { law: string; example: string; wrong: (rule: Rule) => boolean 
     wrong: ({ body, sheet }) => svelte(sheet.name) && /scrollbar-width:\s*(?:thin|auto)/.test(body),
   },
   {
+    law: 'a grid that scrolls keeps the height of what it holds: it is marked data-scrolls or says its rows itself',
+    example: '<div class="cards"></div><style>.cards { display: grid; overflow-y: auto; }</style>',
+    wrong: ({ body, sheet }) =>
+      /display:\s*(?:inline-)?grid/.test(body) &&
+      /overflow(?:-y)?:[^;]*(?:auto|scroll)/.test(body) &&
+      !/grid-(?:auto|template)-rows:/.test(body) &&
+      !/\sdata-scrolls[\s>]/.test(sheet.markup),
+  },
+  {
     law: 'a scroller that hides its bar hides it in WebKit before 18.2 too',
     example: '<style>.list { scrollbar-width: none; }</style>',
     wrong: ({ body, selector, sheet }) =>

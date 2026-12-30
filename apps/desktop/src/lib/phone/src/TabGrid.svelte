@@ -52,6 +52,9 @@
   function preview(tab: Tab): string | null {
     return TAB_KINDS[tab.kind].editor ? workspace.wordsShown(tab).trimStart().slice(0, PREVIEW) : null
   }
+  function toCurrent(sheet: HTMLElement) {
+    sheet.querySelector('.card.on')?.scrollIntoView({ block: 'center' })
+  }
 </script>
 
 <svelte:window onkeydown={keyed} />
@@ -64,9 +67,10 @@
   data-tab-grid
   data-turns-pages
   use:portal
+  use:toCurrent
   transition:pushed|global
 >
-  <div class="cards">
+  <div class="cards" data-scrolls>
     {#each tabs as tab (tab.id)}
       {@const on = tab.id === workspace.activeTabId}
       {@const away = held?.id === tab.id ? held.dx : 0}

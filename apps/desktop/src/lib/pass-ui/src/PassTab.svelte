@@ -209,9 +209,6 @@
     overflow: hidden;
     background: var(--page-ground, var(--bg));
   }
-  .pass :global([data-scrolls] > *) {
-    flex-shrink: 0;
-  }
   :global(main:has(.fab)) .pass :global([data-scrolls]),
   :global(main:has(.fab)) .pass :global(.side .foot) {
     padding-bottom: calc(var(--float-room) + var(--inset-bottom));

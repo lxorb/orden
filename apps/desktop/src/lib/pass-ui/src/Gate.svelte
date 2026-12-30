@@ -25,6 +25,7 @@
   .gate {
     height: 100%;
     display: grid;
+    grid-auto-rows: minmax(max-content, auto);
     place-items: center;
     padding: var(--space-5) var(--space-4);
     overflow-y: auto;
