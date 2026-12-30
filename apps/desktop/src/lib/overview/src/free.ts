@@ -96,9 +96,3 @@ export function groundUnder(grounds: readonly Ground[], box: Box, now: string | 
     Math.hypot(Math.max(x - cx, 0, cx - x - w), Math.max(y - cy, 0, cy - y - h)) - (id === now ? KEEPS : 0)
   return [...grounds].sort((a, b) => far(a) - far(b))[0]?.id ?? null
 }
-export function stripPlace(strip: readonly string[], id: string, before: string | null): number | null {
-  const back = strip.filter((one) => one !== id)
-  const found = before === null ? -1 : back.indexOf(before)
-  const into = found < 0 ? back.length : found
-  return strip.indexOf(id) === into ? null : into
-}

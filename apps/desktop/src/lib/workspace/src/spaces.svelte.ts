@@ -231,6 +231,13 @@ export class SpaceSets {
   tidy(desk: Desk): Desk {
     return settledAll(desk, this.ws.tabs, (strip) => this.ws.panes.successorOf(strip))
   }
+  tidied(key: string) {
+    const was = this.deskOf(key)
+    if (!was) return
+    const { frame, focusedId } = this.tidy(was)
+    if (key === this.on) this.ws.panes.restore(frame, focusedId)
+    else this.putBy(key, { ...was, frame, focusedId })
+  }
   reveal(tab: Tab) {
     const { ws } = this
     const key = this.setOf(tab)

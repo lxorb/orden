@@ -76,13 +76,7 @@ class Sets {
       made.activeTabId = ws.panes.successorOf(moving.map((tab) => tab.id))
       desks.putBy(key, { frame: made, focusedId: made.id })
     }
-    for (const one of left) {
-      const was = one === null ? undefined : desks.deskOf(one)
-      if (one === null || !was) continue
-      const { frame, focusedId } = desks.tidy(was)
-      if (one === desks.on) ws.panes.restore(frame, focusedId)
-      else desks.putBy(one, { ...was, frame, focusedId })
-    }
+    for (const one of left) if (one !== null) desks.tidied(one)
     if (!isDesktop || !shown.length) return
     await (await hiddenTabs()).left(shown.filter((tab) => !ws.panes.at(tab.paneId)))
   }
