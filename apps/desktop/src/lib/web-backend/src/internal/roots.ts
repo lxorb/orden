@@ -1,22 +1,21 @@
 import { internal } from '../../../platform/src/api'
+import type { Rows } from '../web/store'
 import type { InternalFolder } from './folder'
 
 export interface Mounted {
   root: string
   web: string
   folder: InternalFolder
+  rows: Rows
 }
 const mounted = new Map<string, Mounted>()
 const spelled = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '')
-export function mountRoot(one: Mounted): () => void {
-  const key = spelled(one.root)
-  mounted.set(key, one)
+export function mountRoot(one: Mounted): void {
+  mounted.set(spelled(one.root), one)
   internal.routed = forInternal
   internal.file = bytesOf
-  return () => {
-    if (mounted.get(key) === one) mounted.delete(key)
-  }
 }
+export const unmount = (root: string) => mounted.delete(spelled(root))
 export interface At {
   mount: Mounted
   inside: string

@@ -388,11 +388,13 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
   }
   test('is not written over when a space is removed, and the space stays', async () => {
     await moved()
-    disk.put('/spaces/.orden/.retired', odd)
-    await expect(call('trash_item', { path: kept('Notes'), kind: 'space' })).rejects.toThrow('will not read')
-    expect(disk.files.get('/spaces/.orden/.retired')).toBe(odd)
-    expect(await keeps('Notes')).toEqual({ 'Plan.md': 'ship it' })
-    disk.files.delete('/spaces/.orden/.retired')
+    for (const list of ['/spaces/.orden/.retired', '/spaces/.orden/Notes/.from']) {
+      disk.put(list, odd)
+      await expect(call('trash_item', { path: kept('Notes'), kind: 'space' })).rejects.toThrow('will not read')
+      expect(disk.files.get(list)).toBe(odd)
+      expect(await keeps('Notes')).toEqual({ 'Plan.md': 'ship it' })
+      disk.files.delete(list)
+    }
   })
   test('is never taken for empty, so no folder is moved in again', async () => {
     await moved()

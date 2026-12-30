@@ -6,12 +6,9 @@ import { inShort, overRead } from '../../../../../test/look'
 import { safeName } from '../../../platform/src/api'
 import { staleSnapshots } from '../../../snapshots/src/api'
 import { InternalFolder } from '../internal/folder'
-import { MemoryBytes } from '../internal/memory'
-import { mountRoot } from '../internal/roots'
+import { MemoryBytes, mountFolder } from '../internal/memory'
 import { internalInvoke } from '../internal/route'
-import { internalRows } from '../internal/rows'
 import { webInvoke } from './commands'
-import { mountRows } from './store'
 
 type Body = string | { base64: string } | null
 type Files = Record<string, Body>
@@ -135,7 +132,7 @@ async function kept() {
     formerGoes: () => Promise.resolve(true),
   }
   const folder = await InternalFolder.open('kept', bytes, world)
-  stops.push(mountRows('/web', internalRows(folder, '/web')), mountRoot({ root: '/kept', web: '/web', folder }))
+  stops.push(mountFolder('/kept', '/web', folder))
   return { bytes, folder }
 }
 const tokenIn = ({ now }: Took) => {

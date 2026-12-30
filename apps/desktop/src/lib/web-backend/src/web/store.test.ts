@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
 import { windows } from '../../../platform/src/api'
-import { type Held, meta, mountRows, rowsAt, type Rows } from './store'
+import { type Held, meta, rowsAt } from './store'
 
 const own = rowsAt('/')
 const put = async (path: string, held: Held) => own.swap(path, (await own.at(path)) ?? null, held, true)
@@ -43,18 +43,6 @@ test('the listing holds a note, a picture and a folder of either, and not a name
   await put('/h/Pics/shot.png', { data: 'AAAA' })
   for (const path of ['/h/Plan.md', '/h/Pics/shot.png', '/h/Pics', '/h']) expect(await own.holds(path)).toBe(true)
   for (const path of ['/h/Plan', '/h/Pic', '/h/Gone.md']) expect(await own.holds(path)).toBe(false)
-})
-test('rows mounted at a folder keep what is at or under it, and nothing else', () => {
-  const kept = {} as Rows
-  const away = mountRows('/Kept', kept)
-  expect(['/Kept', '/Kept/a.md', '/Kept two/a.md', '/a.md'].map((path) => rowsAt(path) === kept)).toEqual([
-    true,
-    true,
-    false,
-    false,
-  ])
-  away()
-  expect(rowsAt('/Kept')).toBe(own)
 })
 describe('the notes kept in this browser', () => {
   test('let another tab delete or upgrade their store, and carry on with it afterwards', async () => {

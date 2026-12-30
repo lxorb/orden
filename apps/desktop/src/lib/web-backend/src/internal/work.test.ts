@@ -4,8 +4,7 @@ import { settle } from '../../../../../test/effects/settle'
 import type { SpaceChange, SpaceNews } from '../../../crate/src/api'
 import { sha256 } from '../../../platform/src/api'
 import { InternalFolder } from './folder'
-import { insideOf, MemoryBytes } from './memory'
-import { mountRoot } from './roots'
+import { insideOf, MemoryBytes, mountFolder } from './memory'
 import { carried, letGoWorking, Mirror, ownWork, type There, type WorkDisk, workFolders, workingPath } from './work'
 import { nameKey } from '@orden/sync-core'
 
@@ -271,7 +270,7 @@ describe("a kept space's working folder", () => {
   })
   test('is let go of only once its last write has ended, though another window kept it first (lxorb/orden-issues#2176)', async () => {
     const folder = await store()
-    const unmount = mountRoot({ root: '/spaces/.orden/Notes/Notes', web: '/web', folder })
+    const unmount = mountFolder('/spaces/.orden/Notes/Notes', '/web', folder)
     let leave = (): void => undefined
     const other = new Promise<void>((done) => (leave = done))
     const kept = navigator.locks.request(`orden:working:${folder.name}`, () => other)
