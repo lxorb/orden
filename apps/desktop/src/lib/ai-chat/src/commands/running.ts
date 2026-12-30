@@ -5,7 +5,7 @@ import { readOutside } from '../chat/transcript'
 import type { Goal, GoalState, Thread } from '../../../ai-providers/src/api'
 import { tokens } from '../store/numbers'
 import { askOnce } from './conversation'
-import { evaluatorMessages, shown, verdictIn } from './evaluate'
+import { evaluatorMessages, verdictIn } from './evaluate'
 import { goalAsk, guidance, newGoal, pursue, type GoalRoad } from './goal'
 import { loopAsk, loopPrompt, runLoop } from './loop'
 import { tasks } from './tasks.svelte'
@@ -33,8 +33,7 @@ function goalStatus(goal: Goal): string {
 }
 const road = (panel: Panel, thread: Thread, signal: AbortSignal): GoalRoad => ({
   turn: (text, _signal, goes) => panel.turn(thread, text, { signal, goes }),
-  evaluate: async (condition, since) =>
-    verdictIn(await askOnce(thread, evaluatorMessages(condition, shown(thread, since)), signal)),
+  evaluate: async (goal) => verdictIn(await askOnce(thread, evaluatorMessages(goal, thread), signal)),
   changed: () => panel.touched(thread),
   ended: (goal, why) => panel.line(thread, goalLine(goal, why)),
   wait: waitFor,

@@ -17,6 +17,7 @@ import { mayEditItem } from './share-rules'
 import { FLOW_WINDOW, flowGoes, isSignInKind, pageOf, type Flow, type Step } from './sign-in-flow'
 import { pass, type PassStore } from './store.svelte'
 import { passOn } from '../../gates/src/api'
+import { type Passed, sinceNow } from '../../platform/src/api'
 
 const STEP_PAUSE = 700
 const SIGNING_SHOWN = 4000
@@ -35,7 +36,7 @@ interface PendingSave {
 interface Typed {
   origin: string
   username: string
-  at: number
+  passed: Passed
 }
 interface TabHeld {
   forms: Map<string, PassForm[]>
@@ -216,14 +217,13 @@ export class Autofill {
   }
   async heardSubmitted(said: PassSubmitted): Promise<void> {
     if (!placed(said)) return
-    const now = this.now()
-    if (said.username) this.at(said.tab).typed = { origin: said.origin, username: said.username, at: now }
+    if (said.username) this.at(said.tab).typed = { origin: said.origin, username: said.username, passed: sinceNow() }
     const password = said.newPassword ?? said.password
     if (!password) return
+    const username = said.username ?? this.typedOn(said.tab, said.origin)
     await this.ready()
     const settings = this.store.settings
     if (this.store.state !== 'open' || !settings.autosave || this.paused(said.origin, 'save')) return
-    const username = said.username ?? this.typedOn(said.tab, said.origin, now)
     const old = said.newPassword === null ? null : said.password
     const own = (one: LoginItem) => mayEditItem(one, this.store.vaults) || one.content.password === password
     const saving = savingOf(this.loginsFor(said).filter(own), username, password, old)
@@ -245,9 +245,9 @@ export class Autofill {
     if (!settings.autofill || this.paused(origin, 'autofill')) return false
     return kind !== 'totp' || (settings.autofillTotp && !this.paused(origin, 'totp'))
   }
-  private typedOn(tab: string, origin: string, now: number): string | null {
+  private typedOn(tab: string, origin: string): string | null {
     const { typed } = this.at(tab)
-    if (!typed || now - typed.at > TYPED_KEPT || siteOf(typed.origin) !== siteOf(origin)) return null
+    if (!typed || typed.passed() > TYPED_KEPT || siteOf(typed.origin) !== siteOf(origin)) return null
     return typed.username
   }
   private loginsFor(frame: PassFrame): LoginItem[] {
@@ -317,8 +317,7 @@ export class Autofill {
     const known = this.at(tab).flow
     const flow = known && logins.some((one) => one.id === known.item) ? known : null
     const step: Step = { page: pageOf(frame.url), kind: form.kind }
-    const now = this.now()
-    const go = flowGoes(flow, step, now)
+    const go = flowGoes(flow, step)
     if (go === 'none') return
     if (go === 'stop') {
       if (flow) this.ended(tab, flow)
@@ -339,7 +338,7 @@ export class Autofill {
     const next: Flow =
       go === 'continue' && flow
         ? { ...flow, steps: [...flow.steps, step] }
-        : { item: login.id, started: now, steps: [step], ended: false }
+        : { item: login.id, passed: sinceNow(), steps: [step], ended: false }
     this.at(tab).flow = next
     this.showUntilLocked({ kind: 'signing', tab, name: shownName(login.content) })
     this.schedule(tab, this.pause, () => void this.stepTaken(next, frame, form))
@@ -348,7 +347,7 @@ export class Autofill {
     const tab = frame.tab
     if (this.at(tab).flow !== flow) return
     const item = this.store.items.find((one) => one.id === flow.item)
-    if (!item || !isLoginItem(item) || this.now() - flow.started > FLOW_WINDOW) {
+    if (!item || !isLoginItem(item) || flow.passed() > FLOW_WINDOW) {
       this.ended(tab, flow)
       return
     }

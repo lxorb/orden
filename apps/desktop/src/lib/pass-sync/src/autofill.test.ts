@@ -52,9 +52,9 @@ const TOTP = `otpauth://totp/Bank:alice?secret=${SEED}&digits=8`
 const SIGN_IN: FieldRole[] = ['username', 'password']
 type Store = InstanceType<typeof PassStore>
 let store: Store
-let clock = 59_000
+const CLOCK = 59_000
 function made(pause = 0): InstanceType<typeof Autofill> {
-  const autofill = new Autofill(store, () => clock, pause)
+  const autofill = new Autofill(store, () => CLOCK, pause)
   void autofill.start()
   return autofill
 }
@@ -135,7 +135,6 @@ beforeEach(async () => {
   await forgetLocal()
   heard.filled = []
   heard.fills = true
-  clock = 59_000
   hiddenKinds.change(() => [EXPERIMENTAL_WORD, PASS_WORD])
   passBubbles.clear(TAB)
   store = new PassStore()
@@ -143,6 +142,7 @@ beforeEach(async () => {
   await store.setup('correct horse battery staple')
 })
 afterEach(() => {
+  vi.useRealTimers()
   passBubbles.clear(TAB)
 })
 test('a listener that could not be added is added by the next start, and no other one twice', async () => {
@@ -531,7 +531,7 @@ describe('signing in by itself', () => {
     made()
     await said('forms', forms(frameAt(`${BANK}/a`), 'username', ['username']))
     await settled(1)
-    clock += FLOW_WINDOW + 1000
+    vi.setSystemTime(Date.now() + FLOW_WINDOW + 1000)
     await said('forms', forms(frameAt(`${BANK}/b`), 'password', ['password']))
     await pause()
     expect(heard.filled).toHaveLength(1)

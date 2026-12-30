@@ -77,6 +77,7 @@ export interface Turn {
   place?: readonly (number | string)[]
   draft?: Draft
   steered?: boolean
+  goal?: string
   context?: string
   parts: Part[]
   provider?: string
@@ -98,7 +99,7 @@ export interface Goal {
   began?: number
   turns: number
   tokens: number
-  budget: { turns: number; tokens?: number; ms?: number }
+  budget: { turns: number; tokens?: number }
   reason?: string
 }
 export interface Compaction {

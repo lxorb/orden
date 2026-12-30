@@ -1,3 +1,4 @@
+import type { Passed } from '../../platform/src/api'
 import type { FormKind } from './channel'
 
 export const FLOW_WINDOW = 2 * 60_000
@@ -9,7 +10,7 @@ export interface Step {
 }
 export interface Flow {
   item: string
-  started: number
+  passed: Passed
   steps: Step[]
   ended: boolean
 }
@@ -39,16 +40,16 @@ function follows(flow: Flow, step: Step): boolean {
 function repeated(flow: Flow, step: Step): boolean {
   return flow.steps.some((one) => one.page === step.page && one.kind === step.kind)
 }
-export function flowGoes(flow: Flow | null, step: Step, now: number): Go {
+export function flowGoes(flow: Flow | null, step: Step): Go {
   const begins = STARTS.includes(step.kind) ? 'start' : 'none'
   if (flow === null) return begins
-  const within = now - flow.started <= FLOW_WINDOW
+  const within = flow.passed() <= FLOW_WINDOW
   if (within && !flow.ended) {
     if (repeated(flow, step) || !follows(flow, step)) return 'stop'
     return 'continue'
   }
   if (within) return 'none'
-  if (now - flow.started <= 2 * FLOW_WINDOW && follows(flow, step) && !repeated(flow, step)) {
+  if (flow.passed() <= 2 * FLOW_WINDOW && follows(flow, step) && !repeated(flow, step)) {
     return flow.ended ? 'none' : 'stop'
   }
   return begins

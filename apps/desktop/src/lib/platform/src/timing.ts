@@ -10,6 +10,21 @@ export function sinceNow(): Passed {
   const ran = performance.now()
   return () => Math.max(Date.now() - at, performance.now() - ran)
 }
+const APART = 1_000
+export function sinceKept(read: () => string | null): Passed {
+  let kept: string | null = null
+  let passed = longAgo
+  return () => {
+    const text = read()
+    if (text !== kept) {
+      kept = text
+      const before = Date.now() - Number.parseInt(text ?? '')
+      const here = sinceNow()
+      passed = before > -APART ? () => Math.max(0, before) + here() : longAgo
+    }
+    return passed()
+  }
+}
 const LONGEST = 2 ** 31 - 1
 export interface Later {
   (): void

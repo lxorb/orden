@@ -10,6 +10,7 @@ import {
   movedTo,
   relativeTo,
   samePath,
+  sinceKept,
   sinceNow,
   storedKeys,
   storedText,
@@ -31,7 +32,8 @@ export class Relock {
   )
   private marks = $state.raw<Readonly<Record<string, string | null>>>({})
   private here = true
-  private seenAt = 0
+  private seenHere = longAgo
+  private readonly seenAnywhere = sinceKept(() => storedText(this.seenKey))
   private watching = false
   constructor(
     private readonly name: Name,
@@ -109,12 +111,11 @@ export class Relock {
   }
   private left(): number {
     const minutes = this.minutes()
-    const seenAt = Math.max(this.seenAt, Number(storedText(this.seenKey)))
-    return minutes > 0 ? seenAt + minutes * MINUTE - Date.now() : Number.POSITIVE_INFINITY
+    return minutes > 0 ? minutes * MINUTE - Math.min(this.seenHere(), this.seenAnywhere()) : Number.POSITIVE_INFINITY
   }
   private seen(): void {
-    this.seenAt = Date.now()
-    keep(this.seenKey, String(this.seenAt), true)
+    this.seenHere = sinceNow()
+    keep(this.seenKey, String(Date.now()), true)
     this.wait()
   }
   private untilLook(): number {
@@ -128,7 +129,10 @@ export class Relock {
     if (this.watching) return
     this.watching = true
     this.line.reads('locks', this.rung)
-    heardElsewhere([this.seenKey], this.rung)
+    heardElsewhere([this.seenKey], () => {
+      this.seenAnywhere()
+      this.rung()
+    })
     if (typeof document === 'undefined') return
     const seen = (here: boolean) => this.moved(here)
     if (!isDesktop) {

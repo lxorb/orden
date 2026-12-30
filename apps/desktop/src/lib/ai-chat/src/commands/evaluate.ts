@@ -1,5 +1,6 @@
-import type { Message, Part, Thread, Turn } from '../../../ai-providers/src/api'
+import type { Goal, Message, Part, Thread, Turn } from '../../../ai-providers/src/api'
 import { record, sseJson, text as textIn } from '../../../ai-providers/src/api'
+import { goalId } from '../chat/goals'
 
 export interface Verdict {
   verdict: 'met' | 'not_yet' | 'impossible'
@@ -29,20 +30,17 @@ function turnLines(turn: Turn): string {
   const said = turn.parts.map(partLine).filter(Boolean).join('\n')
   return said ? `Assistant:\n${said}` : ''
 }
-export function shown(thread: Pick<Thread, 'turns'>, since = 0): string {
-  const text = thread.turns
-    .filter((turn) => turn.at >= since)
-    .map(turnLines)
-    .filter(Boolean)
-    .join('\n\n')
+export function shown(turns: readonly Turn[]): string {
+  const text = turns.map(turnLines).filter(Boolean).join('\n\n')
   return text.length > SHOWN ? `…${text.slice(-SHOWN)}` : text
 }
-export function evaluatorMessages(condition: string, conversation: string): Message[] {
+export function evaluatorMessages(goal: Goal, { turns }: Pick<Thread, 'turns'>): Message[] {
+  const conversation = shown(turns.filter((turn) => turn.goal === goalId(goal)))
   return [
     { role: 'system', content: SYSTEM },
     {
       role: 'user',
-      content: `<condition>\n${condition}\n</condition>\n\n<conversation>\n${conversation}\n</conversation>`,
+      content: `<condition>\n${goal.condition}\n</condition>\n\n<conversation>\n${conversation}\n</conversation>`,
     },
   ]
 }
