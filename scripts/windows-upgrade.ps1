@@ -31,9 +31,7 @@ function Value([string]$key, [string]$name = '(default)') {
 function Has([string]$key) { Test-Path -LiteralPath $key }
 
 function Program([string]$dir) {
-  foreach ($name in 'orden.exe', 'nib.exe') {
-    if (Test-Path "$dir\$name") { return "$dir\$name" }
-  }
+  if (Test-Path "$dir\orden.exe") { return "$dir\orden.exe" }
   return $null
 }
 
@@ -121,7 +119,7 @@ function Show([string]$when) {
     "HKCU:\Software\Emil Vinu\$product"
     "HKCU:\Software\Clients\StartMenuInternet\$product\shell\open\command"
   )
-  foreach ($key in $keys + @('HKCU:\Software\Classes\OrdenURL\shell\open\command', 'HKCU:\Software\Classes\NibURL\shell\open\command', 'HKCU:\Software\RegisteredApplications')) {
+  foreach ($key in $keys + @('HKCU:\Software\Classes\OrdenURL\shell\open\command', 'HKCU:\Software\RegisteredApplications')) {
     if (Has $key) { Write-Host $key; Get-ItemProperty -LiteralPath $key | Format-List | Out-String | Write-Host }
   }
   Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' |
@@ -190,7 +188,7 @@ $where = $dir
 Check "the old release is installed in $dir" ($null -ne (Program $dir))
 
 . $Sfta
-foreach ($scheme in 'http', 'https') { Set-PTA -ProgId 'NibURL' -Protocol $scheme }
+foreach ($scheme in 'http', 'https') { Set-PTA -ProgId 'OrdenURL' -Protocol $scheme }
 Show 'before'
 $hadDesktop = Test-Path "$desktop\$product.lnk"
 $pin = "$pinned\$product.lnk"
@@ -216,7 +214,6 @@ if ($Scenario -ne 'msi') {
   Check 'the pinned taskbar button starts the program' ($held -and $held.Target -eq $exe)
 }
 Check "the program is in $want" (Test-Path $exe)
-Check 'and the program under its former name is gone' (-not (Test-Path "$want\nib.exe"))
 $found = if (Test-Path $exe) { (Get-Item $exe).VersionInfo.ProductVersion } else { 'missing' }
 Write-Host "  $exe is $found"
 Check "and it is $version" ($found -like "$version*")
@@ -250,12 +247,10 @@ Check "the browser client is $product and starts the program" ((Starts (Value "$
 Check 'and is listed for Default apps' ((Value $registered $product) -eq "Software\Clients\StartMenuInternet\$product\Capabilities")
 $link = Value "$hkcu\Classes\OrdenURL\shell\open\command"
 Check 'the ProgID starts the program with a link' ((Starts $link) -eq $exe -and $link -like '* --url "%1"')
-Check 'and the ProgID of the old release is gone' (-not (Has "$hkcu\Classes\NibURL"))
 
 $pdf = Value "$hkcu\Classes\OrdenPDF\shell\open\command"
 Check 'the PDF ProgID starts the program with the file' ((Starts $pdf) -eq $exe -and $pdf -like '* "%1"')
 Check 'and is offered in Open with' ($null -ne (Value "$hkcu\Classes\.pdf\OpenWithProgids" 'OrdenPDF'))
-Check 'and the PDF ProgID of the old release is gone' (-not (Has "$hkcu\Classes\NibPDF") -and $null -eq (Value "$hkcu\Classes\.pdf\OpenWithProgids" 'NibPDF'))
 Check 'and the default for PDFs is left alone' ((Value "$hkcu\Classes\.pdf") -ne 'OrdenPDF')
 $pdfIcon = "$want\documents\pdf.ico"
 Check 'and shows a PDF document icon of its own' ((Value "$hkcu\Classes\OrdenPDF\DefaultIcon") -eq $pdfIcon -and (Test-Path -LiteralPath $pdfIcon))
@@ -302,7 +297,7 @@ Show 'uninstalled'
 Check 'the program is gone' (-not (Test-Path $exe))
 Check 'and its PDF document icon' (-not (Test-Path -LiteralPath $pdfIcon))
 Check 'nothing in Open with for PDFs' (-not (Has "$hkcu\Classes\OrdenPDF") -and $null -eq (Value "$hkcu\Classes\.pdf\OpenWithProgids" 'OrdenPDF'))
-Check 'no ProgID is left' (-not (Has "$hkcu\Classes\OrdenURL") -and -not (Has "$hkcu\Classes\NibURL") -and -not (Has "$hkcu\Classes\NibPDF"))
+Check 'no ProgID is left' (-not (Has "$hkcu\Classes\OrdenURL"))
 Check 'no Apps & Features entry is left' (-not (Has "$uninstall\$product"))
 Check 'no browser client is left' (-not (Has "$clients\$product"))
 Check 'nothing in RegisteredApplications' ($null -eq (Value $registered $product))

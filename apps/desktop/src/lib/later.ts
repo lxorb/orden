@@ -1,9 +1,8 @@
-import { retireChats } from './accounts/src/api'
 import { writer } from './documents/src/api'
 import { eachInTurn, type Step, startup, type Stops } from './launch/src/api'
 import { choices } from './modes/src/api'
 import { noteParts } from './note-parts'
-import { isDesktop, isNative, log, platform, quietly } from './platform/src/api'
+import { isDesktop, isNative, log, platform } from './platform/src/api'
 import { carryScratchpad, carrySyncStores, clearOwed, convertAll, keepWorking } from './web-backend/src/api'
 import { oneWindow } from './web-tab/src/api'
 import { blankTabs, featureGates, outsideHearing, workspace } from './workspace/src/api'
@@ -56,9 +55,6 @@ function startRight(stops: Stops): void {
     whenExplorerOn()
     if (__ORDEN_APP__ !== 'orden') whenOn({ on: () => false, kind: 'terminal', name: () => 'Terminal' })
   })
-  void retireChats()
-    .then((one) => one.forgetRetiredChatsHere())
-    .catch(quietly)
   if (__ORDEN_APP__ === 'orden') {
     void import('./tasks-model/src/api').then(({ startTodos }) => startTodos())
     void import('./todo-reminders/src/api').then((one) =>

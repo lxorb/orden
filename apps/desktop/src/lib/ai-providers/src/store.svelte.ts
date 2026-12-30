@@ -1,18 +1,16 @@
 import { unawaited } from '@orden/contracts'
-import { forget, isNative, isRecord, log, keep, parsed, stored, storedText } from '../../platform/src/api'
+import { forget, isNative, isRecord, log, keep, parsed, storedText } from '../../platform/src/api'
 import { type Account, type Accounts, accountsOf } from './accounts'
 import { activated, activeOf, actives, added, defaulted, defaultOf, including } from './accounts'
-import { isActive, migrated, NONE, removed, resolve, updated, used, vendors } from './accounts'
+import { isActive, NONE, removed, resolve, updated, used, vendors } from './accounts'
 import { COPY, hearChanges, readKept, STALE, writeKept } from './accounts-file'
 import type { ProviderKind, Vendor } from './kinds'
 import { type Provider, stuck, transcribes, usable } from './providers'
 import { ordered } from './vault/merge'
 import { noted } from './vault/removed'
-import { at, baseKey, type Change, earlier, type Edit, joined, loginsOf, SERVED } from './vault/shelf'
+import { at, baseKey, type Change, earlier, type Edit, loginsOf, SERVED } from './vault/shelf'
 import { settled, type Shelf, shelfIn, shelfText, tableOf } from './vault/shelf'
 
-const EARLIER = 'orden:ai'
-const MOVED = 'orden:ai-moved'
 export type Feature = 'ask' | 'block' | 'rewrite'
 export const FEATURES: readonly { id: Feature; label: string }[] = [
   { id: 'ask', label: 'Ask' },
@@ -85,17 +83,15 @@ class Ai {
     return found && usable(found) ? found : this.chosen
   }
   restore() {
-    this.kept = parsedText(storedText(COPY)) ?? earlier(migrated(stored(EARLIER)))
+    this.kept = parsedText(storedText(COPY)) ?? this.kept
     this.show()
     this.synced ??= this.sync()
   }
   private async sync(): Promise<void> {
     try {
       const served = storedText(SERVED)
-      const known = await this.reread()
-      const brought = known && storedText(MOVED) === null ? earlier(migrated(stored(EARLIER))) : null
-      await this.write((shelf) => (brought ? at(shelf, shelf.owner, (one) => joined(one, tableOf(brought))) : shelf))
-      keep(MOVED, '1')
+      await this.reread()
+      await this.write((shelf) => shelf)
       if (served !== null) for (const key of [baseKey(served), SERVED]) forget(key)
     } catch (error) {
       unread(error)
@@ -107,13 +103,12 @@ class Ai {
       ),
     )
   }
-  private async reread(): Promise<boolean> {
+  private async reread(): Promise<void> {
     const { text, stamp } = await readKept()
     this.stamp = stamp
     this.onDisk = text
     const read = parsedText(text)
     if (read) this.kept = read
-    return read !== null
   }
   private show() {
     this.shelf = this.pending.reduce((shelf, make) => make(shelf), this.kept)

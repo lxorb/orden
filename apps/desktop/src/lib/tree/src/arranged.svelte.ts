@@ -6,10 +6,7 @@ import {
   nameOf,
   relativeTo,
   samePath,
-  isRecord,
   readPaths,
-  recordOf,
-  stored,
   without,
   withOrWithout,
 } from '../../platform/src/api'
@@ -197,7 +194,6 @@ export type FormerMode = (typeof FORMER_MODES)[number]
 const FIRST_MODE: FormerMode = 'name'
 const isFormerMode = (value: unknown): value is FormerMode => FORMER_MODES.some((one) => one === value)
 
-const BEFORE = 'orden:list-order'
 const modeOf = (value: unknown): FormerMode => (isFormerMode(value) ? value : FIRST_MODE)
 export class SpaceSorting extends SharedBySpace<{ mode: FormerMode }> {
   constructor() {
@@ -206,10 +202,6 @@ export class SpaceSorting extends SharedBySpace<{ mode: FormerMode }> {
       { mode: ['sort', modeOf] },
       { fold: (theirs, mine, unsent) => (unsent || theirs.mode === FIRST_MODE ? mine : theirs) },
     )
-    if (isRecord(stored(SORT_KEY))) return
-    for (const [root, mode] of Object.entries(recordOf(stored(BEFORE), isFormerMode))) {
-      this.alter(root, (held) => ({ ...held, mode }))
-    }
   }
   formerOf(root: string): FormerMode {
     return this.held(root).mode

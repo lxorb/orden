@@ -1,7 +1,6 @@
 import type { ChatPlace, ChatPlaces, ChatPlacesHeard, Entry } from '@orden/contracts'
 import { CHAT_EXTENSION, chatOf, chatText } from '@orden/chats'
 import { untrack } from 'svelte'
-import { isRetiredChat } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
 import { chatsOn } from '../../gates/src/api'
@@ -128,7 +127,6 @@ export const placesHere: ChatPlaces = {
   remoteOf: (root) => sync.remoteIdFor(root),
   noteId: (path) => sync.tracked(path)?.id ?? null,
   nudge: (space) => sync.nudge({ space }),
-  retired: (chat) => isRetiredChat(chat),
   find,
   read,
   make,

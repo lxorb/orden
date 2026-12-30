@@ -77,8 +77,7 @@ export function leftPanelFrom(saved: Panel | null | undefined, right: readonly P
   return saved && sideOf(right, saved) === 'left' ? saved : null
 }
 export const PANELS: readonly Panel[] = ['tree', 'outline', 'search', 'tasks', 'chats', 'time', 'links', 'ask']
-const ARRANGED_BEFORE: readonly Panel[] = ['tree', 'outline', 'search', 'links']
-export function rightFrom(saved: readonly Panel[] | undefined, known: readonly Panel[] = ARRANGED_BEFORE): Panel[] {
+export function rightFrom(saved: readonly Panel[] | undefined, known: readonly Panel[] = PANELS): Panel[] {
   if (!saved) return [...STARTS_RIGHT]
   const right = [...saved, ...STARTS_RIGHT.filter((one) => !saved.includes(one) && !known.includes(one))]
   return [...right, ...RIGHT_ONLY.filter((one) => !right.includes(one))]

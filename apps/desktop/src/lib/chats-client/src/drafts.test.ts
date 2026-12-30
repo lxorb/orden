@@ -5,7 +5,7 @@ import { Drafts } from './drafts'
 test('words typed while the drafts cannot be read are on the disk too, and the next start puts them behind the earlier draft (lxorb/orden-issues#2969)', async () => {
   const cache = new MemoryCache()
   const run = async (typed?: string) => {
-    const drafts = new Drafts(cache, () => false)
+    const drafts = new Drafts(cache)
     await drafts.read()
     if (typed) drafts.keep('c', typed)
     await drafts.save()

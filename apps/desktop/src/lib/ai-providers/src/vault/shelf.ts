@@ -119,7 +119,7 @@ export function renamedIn(table: Table, moves: Record<string, string>): Table {
   const accounts = Object.entries(moves).reduce((state, [from, to]) => renamed(state, from, to), table.accounts)
   return { ...table, accounts, names: moved(table.names), logins: moved(table.logins) }
 }
-export function joined(kept: Table, { accounts, names, logins }: Table): Table {
+function joined(kept: Table, { accounts, names, logins }: Table): Table {
   if (!entries(kept.accounts).length) return { ...kept, accounts, names, logins }
   return {
     ...kept,

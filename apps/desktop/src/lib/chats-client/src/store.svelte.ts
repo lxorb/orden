@@ -146,7 +146,7 @@ class Store {
     const words = await tried(readWords)
     const files = words && (await tried(readFiles))
     if (this.account !== id) return
-    const drafts = this.held.get(id) ?? new Drafts(cache, (chat) => where?.retired(chat) === true)
+    const drafts = this.held.get(id) ?? new Drafts(cache)
     this.held.set(id, drafts)
     await drafts.read()
     if (this.account !== id) return

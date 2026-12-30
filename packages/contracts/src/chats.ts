@@ -51,7 +51,6 @@ export interface ChatPlaces {
   remoteOf(root: string): string | null
   noteId(path: string): string | null
   nudge(space: string): void
-  retired(chat: string): boolean
   find(
     rank: (chat: string, place: ChatPlace) => number,
     unread: (path: string) => void,

@@ -1,5 +1,4 @@
 !define ORDEN_NAME "Orden"
-!define ORDEN_OLD_BINARY "nib.exe"
 !define ORDEN_UNINSTKEYS "Software\Microsoft\Windows\CurrentVersion\Uninstall"
 !define ORDEN_HOOKS "${__FILEDIR__}"
 
@@ -62,18 +61,11 @@ FunctionEnd
 
 !macro ORDEN_RETARGET_SHORTCUT LNK ID
   IfFileExists "${LNK}" 0 orden_retarget_${ID}_done
-  !insertmacro IsShortcutTarget "${LNK}" "$INSTDIR\${ORDEN_OLD_BINARY}"
-  Pop $0
-  StrCmp $0 1 orden_retarget_${ID}_moved
   StrCmp $OrdenOldDir "" orden_retarget_${ID}_done
   StrCmp $OrdenOldDir $INSTDIR orden_retarget_${ID}_done
-  !insertmacro IsShortcutTarget "${LNK}" "$OrdenOldDir\${ORDEN_OLD_BINARY}"
-  Pop $0
-  StrCmp $0 1 orden_retarget_${ID}_moved
   !insertmacro IsShortcutTarget "${LNK}" "$OrdenOldDir\${MAINBINARYNAME}.exe"
   Pop $0
   StrCmp $0 1 0 orden_retarget_${ID}_done
-  orden_retarget_${ID}_moved:
     Delete "${LNK}"
     CreateShortcut "${LNK}" "$INSTDIR\${MAINBINARYNAME}.exe"
     !insertmacro SetLnkAppUserModelId "${LNK}"
@@ -107,15 +99,6 @@ FunctionEnd
   ClearErrors
 !macroend
 
-!macro ORDEN_FORGET_STALE_SHORTCUT LNK ID
-  IfFileExists "${LNK}" 0 orden_stale_${ID}_done
-  !insertmacro IsShortcutTarget "${LNK}" "$INSTDIR\${ORDEN_OLD_BINARY}"
-  Pop $0
-  StrCmp $0 1 0 orden_stale_${ID}_done
-    Delete "${LNK}"
-  orden_stale_${ID}_done:
-!macroend
-
 !macro NSIS_HOOK_PREINSTALL
   StrCmp $OrdenOldAsked "1" orden_pre_asked
     StrCpy $R9 $INSTDIR
@@ -131,7 +114,6 @@ FunctionEnd
   StrCmp $OrdenOldDir $INSTDIR orden_pre_moved
     ExecWait '"$OrdenOldDir\uninstall.exe" /S /UPDATE _?=$OrdenOldDir'
     IfFileExists "$OrdenOldDir\${MAINBINARYNAME}.exe" orden_pre_stay
-    IfFileExists "$OrdenOldDir\${ORDEN_OLD_BINARY}" orden_pre_stay
     Delete "$OrdenOldDir\uninstall.exe"
     RMDir "$OrdenOldDir"
     Goto orden_pre_moved
@@ -156,44 +138,6 @@ FunctionEnd
   ClearErrors
 !macroend
 
-!macro ORDEN_FORGET_EXTENSION EXT
-  ReadRegStr $R0 SHCTX "Software\Classes\.${EXT}" ""
-  StrCmp $R0 "Markdown" 0 orden_forget_${EXT}_backup
-    ReadRegStr $R1 SHCTX "Software\Classes\.${EXT}" "Markdown_backup"
-    StrCmp $R1 "" orden_forget_${EXT}_unset
-      WriteRegStr SHCTX "Software\Classes\.${EXT}" "" $R1
-      Goto orden_forget_${EXT}_backup
-    orden_forget_${EXT}_unset:
-      DeleteRegValue SHCTX "Software\Classes\.${EXT}" ""
-  orden_forget_${EXT}_backup:
-  DeleteRegValue SHCTX "Software\Classes\.${EXT}" "Markdown_backup"
-!macroend
-
-!macro ORDEN_FORGET_FILES
-  ReadRegStr $R2 SHCTX "Software\Classes\Markdown\shell\open\command" ""
-  StrCmp $R2 '$INSTDIR\${MAINBINARYNAME}.exe "%1"' orden_forget_extensions
-  StrCmp $R2 '$INSTDIR\${ORDEN_OLD_BINARY} "%1"' orden_forget_extensions
-  StrCmp $R2 "" orden_forget_extensions orden_forget_progid_kept
-  orden_forget_extensions:
-    !insertmacro ORDEN_FORGET_EXTENSION "md"
-    !insertmacro ORDEN_FORGET_EXTENSION "markdown"
-    !insertmacro ORDEN_FORGET_EXTENSION "mdown"
-    !insertmacro ORDEN_FORGET_EXTENSION "mkd"
-    StrCmp $R2 "" orden_forget_progid_kept
-      DeleteRegKey SHCTX "Software\Classes\Markdown"
-  orden_forget_progid_kept:
-
-  DeleteRegKey SHCTX "Software\Clients\StartMenuInternet\${PRODUCTNAME}\Capabilities\FileAssociations"
-
-  ClearErrors
-!macroend
-
-!macro ORDEN_FORGET_OLD_PROG_IDS
-  DeleteRegKey SHCTX "Software\Classes\NibURL"
-  DeleteRegKey SHCTX "Software\Classes\NibPDF"
-  DeleteRegValue SHCTX "Software\Classes\.pdf\OpenWithProgids" "NibPDF"
-!macroend
-
 !macro ORDEN_PDF_OPEN_WITH
   WriteRegStr SHCTX "Software\Classes\OrdenPDF" "" "${PRODUCTNAME} PDF"
   WriteRegStr SHCTX "Software\Classes\OrdenPDF\Application" "ApplicationName" "${PRODUCTNAME}"
@@ -213,7 +157,6 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  Delete "$INSTDIR\${ORDEN_OLD_BINARY}"
   !insertmacro ORDEN_PDF_OPEN_WITH
 
   WriteRegStr SHCTX "Software\Classes\OrdenURL" "" "${PRODUCTNAME} URL"
@@ -233,9 +176,6 @@ FunctionEnd
   WriteRegStr SHCTX "Software\Clients\StartMenuInternet\${PRODUCTNAME}\Capabilities\URLAssociations" "https" "OrdenURL"
   WriteRegStr SHCTX "Software\RegisteredApplications" "${PRODUCTNAME}" "Software\Clients\StartMenuInternet\${PRODUCTNAME}\Capabilities"
 
-  !insertmacro ORDEN_FORGET_FILES
-  !insertmacro ORDEN_FORGET_OLD_PROG_IDS
-
   !insertmacro ORDEN_RETARGET_SHORTCUTS
   ClearErrors
 
@@ -243,12 +183,7 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  Delete "$INSTDIR\${ORDEN_OLD_BINARY}"
-  !insertmacro ORDEN_FORGET_STALE_SHORTCUT "$SMPROGRAMS\${PRODUCTNAME}.lnk" start
-  !insertmacro ORDEN_FORGET_STALE_SHORTCUT "$DESKTOP\${PRODUCTNAME}.lnk" desktop
   !insertmacro ORDEN_PDF_FORGET
-
-  !insertmacro ORDEN_FORGET_FILES
 
   ReadRegStr $R7 SHCTX "Software\Classes\OrdenURL\shell\open\command" ""
   StrCmp $R7 '"$INSTDIR\${MAINBINARYNAME}.exe" --url "%1"' 0 orden_browser_kept
@@ -256,7 +191,6 @@ FunctionEnd
     DeleteRegKey SHCTX "Software\Classes\OrdenURL"
     DeleteRegValue SHCTX "Software\RegisteredApplications" "${PRODUCTNAME}"
   orden_browser_kept:
-  !insertmacro ORDEN_FORGET_OLD_PROG_IDS
   ClearErrors
 
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
