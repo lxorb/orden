@@ -18,6 +18,7 @@ vi.mock('../../src/lib/workspace/src/api', () => ({
   },
 }))
 Element.prototype.hasPointerCapture = () => false
+Element.prototype.scrollTo = () => undefined
 let host: HTMLElement
 let store: CanvasStore
 let close: () => void
@@ -219,16 +220,24 @@ describe('the words of a page', () => {
     { words: 'second column', x: 400, y: 107 },
   ]
   const middle = (row: number) => PRINTED[row]!.y + TALL / 2
+  const turned = (line: HTMLElement, rotate: string, box: DOMRect, wide: number, tall: number) => {
+    line.style.rotate = rotate
+    line.getBoundingClientRect = () => box
+    Object.defineProperties(line, {
+      offsetWidth: { value: wide, configurable: true },
+      offsetHeight: { value: tall, configurable: true },
+    })
+  }
   let lines: HTMLElement[]
   let placed: Map<Node, (from: number, to: number) => DOMRect>
-  beforeEach(() => {
+  const lay = () => {
     open('pages')
     const layer = host.querySelector('.sheet')!.appendChild(document.createElement('div'))
     layer.className = 'words live'
     placed = new Map()
     lines = PRINTED.map(({ words, x, y }) => {
       const line = layer.appendChild(document.createElement('div'))
-      line.getBoundingClientRect = () => new DOMRect(x, y, words.length * LETTER, TALL)
+      turned(line, '', new DOMRect(x, y, words.length * LETTER, TALL), words.length * LETTER, TALL)
       let left = x
       for (const word of words.split(/(?<= )/)) {
         const span = line.appendChild(document.createElement('span'))
@@ -246,7 +255,8 @@ describe('the words of a page', () => {
     Range.prototype.getBoundingClientRect = function () {
       return placed.get(this.startContainer)!(this.startOffset, this.endOffset)
     }
-  })
+  }
+  beforeEach(lay)
   afterEach(() => {
     Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
     getSelection()?.removeAllRanges()
@@ -262,6 +272,11 @@ describe('the words of a page', () => {
     return event.defaultPrevented
   }
   const lift = (kind: string, x: number, y: number) => pointer('pointerup', 1, kind, x, y, 0)
+  const mouseup = () => {
+    const event = new MouseEvent('mouseup', { bubbles: true, cancelable: true })
+    plane().dispatchEvent(event)
+    return event.defaultPrevented
+  }
   describe.each(['mouse', 'pen', 'touch'])('chosen with a %s', (kind) => {
     beforeEach(() => void vi.useFakeTimers())
     afterEach(() => void vi.useRealTimers())
@@ -305,13 +320,61 @@ describe('the words of a page', () => {
     lift('mouse', 40, middle(1))
     expect(chosen()).toBe('ove ')
     const down = alone(2)
-    down.span.style.rotate = '1.5708rad'
-    down.span.getBoundingClientRect = () => new DOMRect(700, 300, TALL, 60)
+    turned(lines[2]!, '1.5708rad', new DOMRect(700, 300, TALL, 60), 60, TALL)
     placed.set(down.node, (from, to) => new DOMRect(700, 300 + from * LETTER, TALL, (to - from) * LETTER))
     pointer('pointerdown', 1, 'mouse', 706, 312, 1, lines[2])
     lines[2]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 706, clientY: 312, detail: 1 }))
     lift('mouse', 712, 900)
     expect(chosen()).toBe('ield ')
+  })
+  test('words aslant over the page are chosen only where they stand, and never by a drag along other words', async () => {
+    const leaning = (words: string, on: number) => {
+      const line = document.createElement('div')
+      const node = line.appendChild(document.createElement('span')).appendChild(document.createTextNode(words))
+      lines[0]!.before(line)
+      turned(line, '-0.7854rad', new DOMRect(on - 100, on - 80, 480, 480), 600, 79)
+      placed.set(node, (from) => new DOMRect(on - 90 + from * 90, on + 310 - from * 90, 80, 80))
+      return line
+    }
+    leaning('NEVER', 70)
+    const aslant = leaning('DRAFT', 0)
+    for (const row of [0, 1, 2]) {
+      const { words, x } = PRINTED[row]!
+      await press('mouse', row, x + 1)
+      pointer('pointermove', 1, 'mouse', x + 30, middle(row) + 10, 1)
+      expect(chosen()).not.toMatch(/[A-Z]/)
+      lift('mouse', 290, middle(row))
+      expect(chosen()).toBe(words)
+      getSelection()?.removeAllRanges()
+    }
+    pointer('pointerdown', 1, 'mouse', 40, 260, 1, aslant)
+    aslant.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 40, clientY: 260, detail: 1 }))
+    lift('mouse', 142, middle(0))
+    expect(chosen()).toBe('RA')
+  })
+  test.each([
+    ['a, (see) it', 0, 'a'],
+    ['a, (see) it', 4, 'see'],
+    ['a, (see) it', 2, ','],
+    ['a, (see) it', 2.9, '('],
+    ['field see it', 5.2, 'field'],
+    ['field see it', 5.8, 'see'],
+    ['中文 没有 空格', 0, '中文'],
+  ])('two presses in %s at letter %d choose %s', async (words, at, word) => {
+    const [line] = lines
+    const spans = [words.slice(0, 5), words.slice(5)].map((part, second) => {
+      const span = document.createElement('span')
+      span.append(part)
+      placed.set(
+        span.firstChild!,
+        (from, to) => new DOMRect(100 + (second * 5 + from) * LETTER, 100, (to - from) * LETTER, TALL),
+      )
+      return span
+    })
+    line!.replaceChildren(...spans)
+    await press('mouse', 0, 100 + at * LETTER + 1, { detail: 2 })
+    lift('mouse', 100 + at * LETTER + 1, middle(0))
+    expect(chosen()).toBe(word)
   })
   test('a second press chooses the word and a third the line, and a drag goes on in the same steps', async () => {
     await press('mouse', 0, 155)
@@ -322,11 +385,52 @@ describe('the words of a page', () => {
     pointer('pointermove', 1, 'mouse', 115, middle(0), 1)
     lift('mouse', 115, middle(0))
     expect(chosen().trim()).toBe('the kestrel')
+    expect(mouseup()).toBe(true)
+    pointer('pointerdown', 1, 'mouse', 300, 300, 1)
+    pointer('pointerup', 1, 'mouse', 300, 300, 0)
+    expect(mouseup()).toBe(false)
+    plane().blur()
     await press('mouse', 0, 155, { detail: 3 })
     expect(chosen()).toBe(FIELD)
+    expect(document.activeElement).toBe(plane())
     pointer('pointermove', 1, 'mouse', 115, middle(1), 1)
     expect(chosen().replaceAll('\n', '')).toBe(`${FIELD}above the`)
     lift('mouse', 115, middle(1))
+  })
+  test('a page laid anew under a choice ends it, and the next press begins another', async () => {
+    const broke = vi.fn()
+    window.addEventListener('error', broke)
+    onTestFinished(() => window.removeEventListener('error', broke))
+    await press('mouse', 1, 102)
+    lines[1]!.remove()
+    pointer('pointermove', 1, 'mouse', 172, middle(0), 1)
+    lift('mouse', 172, middle(0))
+    expect([broke.mock.calls, chosen()]).toEqual([[], ''])
+    await press('mouse', 0, 142)
+    lift('mouse', 172, middle(0))
+    expect(chosen()).toBe('kes')
+  })
+  test('a choice held at the lower edge goes on down the pages until it is let go', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    for (const side of ['clientWidth', 'clientHeight'] as const) {
+      const sized = vi.spyOn(Element.prototype, side, 'get').mockReturnValue(400)
+      onTestFinished(() => sized.mockRestore())
+    }
+    close()
+    lay()
+    const down = async () => {
+      const from = store.camera.y
+      await pass(100)
+      return store.camera.y - from
+    }
+    await press('mouse', 0, 142)
+    pointer('pointermove', 1, 'mouse', 142, 300, 1)
+    expect(await down()).toBe(0)
+    pointer('pointermove', 1, 'mouse', 142, 398, 1)
+    expect(await down()).toBeGreaterThan(20)
+    lift('mouse', 142, 398)
+    expect(await down()).toBe(0)
   })
   test('Shift goes on from where the choice began', async () => {
     await press('mouse', 0, 142)

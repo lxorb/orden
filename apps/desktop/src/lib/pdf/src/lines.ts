@@ -6,6 +6,7 @@ type TextItem = Extract<TextContent['items'][number], { str: string }>
 const FINE = 4
 const MEASURED = 100
 const SAME = 0.5
+const STRAIGHT = 0.001
 interface Run {
   span: HTMLElement
   font: string
@@ -14,6 +15,7 @@ interface Run {
   natural: number
 }
 interface Line {
+  angle: number
   y: number
   tall: number
   end: number
@@ -52,34 +54,33 @@ export function layLines(content: TextContent, view: Transform, scale: number, i
     const measured = ruler?.measureText(item.str)
     const above = measured?.fontBoundingBoxAscent ?? 0.8
     const below = measured?.fontBoundingBoxDescent ?? 0.2
-    const x = va * e + vc * f + ve
-    const y = vb * e + vd * f + vf
+    const left = va * e + vc * f + ve
+    const top = vb * e + vd * f + vf
     const tall = Math.hypot(va * c + vc * d, vb * c + vd * d)
     const along = Math.atan2(vb * a + vd * b, va * a + vc * b) + (style?.vertical ? Math.PI / 2 : 0)
-    const angle = Math.abs(along) < 0.001 ? 0 : along
-    const follows = line && Math.abs(line.y - y) <= SAME && Math.abs(line.tall - tall) <= SAME
-    if (!line || !follows || angle || Math.abs(line.end - x) > tall) {
+    const angle = Math.abs(along) < STRAIGHT ? 0 : along
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+    const x = left * cos + top * sin
+    const y = top * cos - left * sin
+    const follows = line && Math.abs(line.angle - angle) < STRAIGHT && Math.abs(line.y - y) <= SAME
+    if (!line || !follows || Math.abs(line.tall - tall) > SAME || Math.abs(line.end - x) > tall) {
       const up = (tall * above) / (above + below)
       const box = document.createElement('div')
-      box.style.left = `${(x + up * Math.sin(angle)).toFixed(2)}px`
-      box.style.top = `${(y - up * Math.cos(angle)).toFixed(2)}px`
+      box.style.left = `${(left + up * sin).toFixed(2)}px`
+      box.style.top = `${(top - up * cos).toFixed(2)}px`
       box.style.lineHeight = `${tall.toFixed(2)}px`
-      line = { y, tall, box, runs: [], end: x }
+      if (angle) box.style.rotate = `${angle.toFixed(4)}rad`
+      line = { angle, y, tall, box, runs: [], end: x }
       lines.push(line)
       laid.append(box)
     }
     span.textContent = item.str
     span.dir = item.dir
     span.style.fontFamily = family
-    if (angle) {
-      span.style.display = 'inline-block'
-      span.style.rotate = `${angle.toFixed(4)}rad`
-    }
     line.box.append(span)
     const wide = (style?.vertical ? item.height : item.width) * scale * FINE
     line.runs.push({ span, font: item.fontName, x, wide, natural: (measured?.width ?? 0) / MEASURED })
     if (item.str.trim()) line.end = x + wide
-    if (angle) line = null
   }
   for (const item of content.items) {
     if (!('str' in item)) continue

@@ -115,6 +115,28 @@ def beyond(page) -> None:
             page.locator(COPY).first.wait_for(state="detached")
             page.keyboard.press("Escape")
             DRIVE.waited(page, f"!({CHOSEN})()", "Escape to let go of the words")
+def presses(page) -> None:
+    box = span(page, "Line 7:")
+    y, last = box["y"] + box["height"] / 2, box["x"] + box["width"] * 0.94
+    for times, chosen in ((2, "field"), (3, WORDS[6])):
+        page.mouse.click(last, y, click_count=times)
+        said = page.evaluate(CHOSEN)
+        DRIVE.check(said.strip() == chosen, f"{times} presses on the last word of line 7 chose {said!r}")
+        page.keyboard.press("Escape")
+def aslant(page) -> None:
+    draft = "x) Tj ET BT /F1 88 Tf 0.7071 0.7071 -0.7071 0.7071 110 190 Tm (CONFIDENTIAL) Tj ET BT /F1 18 Tf 0 1 -1 0 30 600 Tm (stamp of the side) Tj ET BT /F1 12 Tf 1 1 Td ("
+    ck.paper(DRIVE, page, kit.pdf([[draft, *WORDS]]), "aslant")
+    ck.ready(DRIVE, page, "pages")
+    for words in (WORDS[4], WORDS[11], WORDS[19]):
+        ck.drag(page, *along(span(page, words[:8])), steps=12)
+        said = page.evaluate(CHOSEN)
+        DRIVE.check(said.strip() == words, f"a drag over {words[:7]!r} on a page with words aslant chose {said!r}")
+        page.keyboard.press("Escape")
+    side = span(page, "stamp")
+    middle = side["x"] + side["width"] / 2
+    ck.drag(page, (middle, side["y"] + side["height"] - 1), (middle, side["y"] - 20), steps=12)
+    said = page.evaluate(CHOSEN)
+    DRIVE.check(said.strip() == "stamp of the side", f"a drag along words that run up the page chose {said!r}")
 @DRIVE.part(**{**kit.DESK, "has_touch": True, "permissions": ["clipboard-read", "clipboard-write"]})
 def words(page) -> None:
     ck.paper(DRIVE, page, kit.pdf([WORDS]))
@@ -124,6 +146,7 @@ def words(page) -> None:
     copied = page.evaluate("() => navigator.clipboard.readText()")
     DRIVE.check(copied.strip() == WORDS[2], f"a drag over line 3 copied {copied!r}")
     beyond(page)
+    presses(page)
     sheet = page.locator(".pages:visible .sheet").first.bounding_box()
     beside = sheet["x"] + sheet["width"] - 40, along(span(page, "Line 3:"))[0][1]
     page.mouse.click(*beside)
@@ -158,6 +181,7 @@ def words(page) -> None:
     copied = page.evaluate("() => navigator.clipboard.readText()")
     DRIVE.check(copied.strip() == "kestrel hangs above the field.", f"a finger held and dragged copied {copied!r}")
     ck.strokes(DRIVE, page, 0, "no ink from choosing words")
+    aslant(page)
     ck.surface(page).focus()
     page.keyboard.press("d")
     ck.drag(page, *along(span(page, "Line 14:")))
