@@ -19,9 +19,9 @@
   class="cloud"
   class:coming={icloud.coming.has(path) || keptAway.fetching.has(path)}
   class:offline={!isNative && keptAway.offline}
-  title={said}
   role="img"
   aria-label={said}
+  data-tip
 >
   <svg class="orden-stroked" viewBox="0 0 24 24" aria-hidden="true">
     {#each CloudDownload as [tag, attrs], index (index)}

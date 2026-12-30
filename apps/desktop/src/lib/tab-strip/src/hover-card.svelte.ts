@@ -42,6 +42,7 @@ class Hovering {
   private timer: ReturnType<typeof setTimeout> | undefined
   private leftAt = Number.NEGATIVE_INFINITY
   private hushed: string | null = null
+  private inside: string | null = null
   private tipped: Element | null = null
   private uncover: (() => void) | null = null
   constructor() {
@@ -59,10 +60,15 @@ class Hovering {
     mount(TabCard, { target: document.body, props: { hovering: this } })
   }
   over(tab: Tab, node: Element, at: Element) {
-    const was = this.tipped
+    const comes = this.tipped !== null || this.inside !== tab.id
+    this.inside = tab.id
     this.tipped = shortcuts.tipped(at, node)
     if (this.tipped) this.hideIn(PASSING_MS)
-    else if (was || this.aim?.tab.id !== tab.id) this.restOn(tab, node)
+    else if (comes) this.restOn(tab, node)
+  }
+  out(tabId: string) {
+    if (this.inside === tabId) this.inside = null
+    this.leave(tabId)
   }
   restOn(tab: Tab, node: Element, focused = false) {
     const { left, right, bottom } = (node.closest('.tab')?.querySelector('.fill') ?? node).getBoundingClientRect()
@@ -73,10 +79,10 @@ class Hovering {
     void this.stillFor(tab)
     const wait = this.card || performance.now() - this.leftAt < REENTRY ? 0 : PREVIEW_MS
     if (focused) void this.show(aim)
-    else this.timer = setTimeout(() => (pointerOn(node) ? void this.show(aim) : this.leave(tab.id)), wait)
+    else this.timer = setTimeout(() => (pointerOn(node) ? void this.show(aim) : this.out(tab.id)), wait)
   }
   leave(tabId: string) {
-    if (this.hushed === tabId) this.hushed = null
+    if (this.hushed === tabId && this.inside !== tabId) this.hushed = null
     if (this.aim?.tab.id === tabId) this.hideIn(0)
   }
   private hideIn(wait: number) {

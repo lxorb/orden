@@ -689,7 +689,7 @@
           }}
           onpointerleave={() => {
             if (hovered === tab.id) hovered = null
-            card((hovering) => hovering.leave(tab.id))
+            card((hovering) => hovering.out(tab.id))
           }}
           in:arrive={{ id: tab.id, x: box.x }}
           out:leave

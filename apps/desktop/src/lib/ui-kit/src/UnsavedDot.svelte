@@ -10,6 +10,6 @@
   class:is-pressable={pressable}
   role="img"
   aria-label="Unsaved"
-  title="Unsaved"
+  data-tip
   transition:fade={{ duration: dur(140) }}
 ></span>
