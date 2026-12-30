@@ -1,5 +1,5 @@
 import { busy } from '../../../ui-kit/src/api'
-import { basename, inTurn, windows } from '../../../platform/src/api'
+import { basename, inTurn, platform, windows } from '../../../platform/src/api'
 import { folderBytes, formerGoes } from './bytes'
 import { InternalFolder, type InternalWorld, type Reading } from './folder'
 import { mountRoot } from './roots'
@@ -7,20 +7,19 @@ import { internalRows } from './rows'
 
 let count = 0
 const INDEX_TURN_AT_MOST = 10_000
-const desktopWorld = (foldsCase: boolean): InternalWorld => ({
+export const foldsCase = () => ['windows', 'macos', 'ios', ''].includes(platform())
+export const aloneWorld = (): InternalWorld => ({
   now: () => Date.now(),
   key: () => crypto.randomUUID(),
-  foldsCase,
-  exclusive: (name, then) => inTurn(() => name, then, INDEX_TURN_AT_MOST),
-  windows,
+  foldsCase: foldsCase(),
   formerGoes,
 })
-export async function mountInternal(
-  root: string,
-  folder: string,
-  { foldsCase }: { foldsCase: boolean },
-): Promise<void> {
-  const opened = await InternalFolder.open(folder, folderBytes(folder), desktopWorld(foldsCase))
+export async function mountInternal(root: string, folder: string): Promise<void> {
+  const opened = await InternalFolder.open(folder, folderBytes(folder), {
+    ...aloneWorld(),
+    exclusive: (name, then) => inTurn(() => name, then, INDEX_TURN_AT_MOST),
+    windows,
+  })
   const told = (now: Reading) => {
     if (now.kind === 'unreadable')
       busy.failed(`Cannot read ${basename(root)} right now. Nothing in it is changed until it can be.`)

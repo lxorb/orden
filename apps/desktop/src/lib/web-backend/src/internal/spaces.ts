@@ -14,7 +14,6 @@ import {
   nameOf,
   onePerKey,
   parsed,
-  platform,
   safeName,
   samePath,
   SPACES_KEY,
@@ -22,17 +21,16 @@ import {
   stored,
 } from '../../../platform/src/api'
 import type { Listing } from '../web/store'
-import { mountInternal } from './mount'
+import { foldedAs } from './folder'
+import { foldsCase, mountInternal } from './mount'
 import { type Mounted, mounts, rootAt, unmount } from './roots'
 
 interface Space {
   name: string
   path: string
 }
-export const foldsCase = () => ['windows', 'macos', 'ios', ''].includes(platform())
-const spelled = (name: string) => (foldsCase() ? name.normalize('NFC').toLowerCase() : name.normalize('NFC'))
-const same = (one: string, other: string) => spelled(one) === spelled(other)
-async function home(): Promise<string> {
+const same = (one: string, other: string) => foldedAs(one, foldsCase()) === foldedAs(other, foldsCase())
+export async function home(): Promise<string> {
   return joinPath(await crate('spaces_root'), KEPT_HOME)
 }
 export type Kept = Gives<'kept_spaces'>
@@ -132,7 +130,7 @@ async function handedOver<T>({ root, folder }: Mounted, act: (working: string | 
 const mounting = onePerKey()
 const mounted = (root: string, folder: string) =>
   mounting(root, async () => {
-    if (!rootAt(root)) await mountInternal(root, folder, { foldsCase: foldsCase() })
+    if (!rootAt(root)) await mountInternal(root, folder)
   })
 export function freeName(wanted: string, taken: readonly string[]): string {
   return freeWhole(wanted, (one) => taken.some((name) => same(name, one)))
