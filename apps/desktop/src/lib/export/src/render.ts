@@ -1,18 +1,12 @@
 import { escapeAll } from '@orden/markdown/html'
-import {
-  type EmbeddedNote,
-  frontMatterValue,
-  type PictureResolver,
-  renderMarkdown,
-  type Wikilink,
-} from '@orden/markdown'
+import { type EmbeddedNote, type PictureResolver, renderMarkdown, type Wikilink } from '@orden/markdown'
 import { exportCss, tokensCss } from '@orden/themes/raw'
 import { inScheme } from '@orden/themes/write'
 import type { PageLook, Scheme } from '../../theme/src/api'
 import { attachmentsMissing, busy } from '../../ui-kit/src/api'
 import { asked, invoke, isDesktop } from '../../platform/src/api'
 import { type Fence, prepareNote } from '../../fences/src/api'
-import { titleOf } from './document'
+import { aboutOf } from './document'
 import {
   pageCss,
   pageSetupFor,
@@ -60,9 +54,7 @@ const laidOut = (body: string, source: string, options: HtmlOptions): string =>
 export const buildStyles = (body: string, source: string, options: HtmlOptions = {}): string =>
   `${laidOut(body, source, options)}\n${worn(options)}`
 export function buildHtml(source: string, name: string, options: HtmlOptions = {}): string {
-  const title = titleOf(source, name)
-  const author = frontMatterValue(source, 'author')
-  const lang = frontMatterValue(source, 'lang') ?? 'en'
+  const { title, author, lang } = aboutOf(source, name)
   const body = buildBody(source, options)
   const meta = [
     '<meta charset="utf-8">',

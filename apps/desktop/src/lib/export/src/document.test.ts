@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, test } from 'vitest'
 import { CORPUS, CORPUS_NAME } from './corpus.fixture'
-import { type Block, documentOf, picturesIn, type Span, titleOf } from './document'
+import { aboutOf, type Block, documentOf, picturesIn, type Span } from './document'
 
+const titleOf = (source: string, name: string) => aboutOf(source, name).title
 const doc = documentOf(CORPUS, CORPUS_NAME)
 function kind<K extends Block['kind']>(k: K): Extract<Block, { kind: K }>[] {
   return doc.blocks.filter((block): block is Extract<Block, { kind: K }> => block.kind === k)
@@ -95,11 +96,10 @@ describe('a block of raw HTML', () => {
   })
 })
 describe('the document a note comes to', () => {
-  test('takes its title, author, language and date from the front matter', () => {
+  test('takes its title, author and language from the front matter', () => {
     expect(doc.title).toBe('Export corpus')
     expect(doc.author).toBe('Ada Lovelace')
     expect(doc.lang).toBe('en')
-    expect(doc.date).toBe('2026-09-08')
   })
   test('leaves the front matter itself out of the blocks', () => {
     expect(words(kind('paragraph')[0]?.spans ?? [])).not.toContain('title:')
