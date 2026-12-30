@@ -9,7 +9,7 @@ export function nameOf(who: Who, members: readonly Member[], space: string | nul
   const id = accountOf(who)
   const listed = members.find((one) => one.who === who)
   const called = id === null ? undefined : people.called(id, space)
-  return called ?? listed?.nick ?? listed?.name ?? '?'
+  return called ?? listed?.nick ?? listed?.name ?? '…'
 }
 export function faceOf(who: Who, members: readonly Member[], space: string | null): Face {
   const id = accountOf(who)

@@ -7,13 +7,12 @@
 
   const { ui }: { ui: PassUi } = $props()
   const TABS = {
-    general: ['General', SettingsGeneral],
-    security: ['Security', SettingsSecurity],
-    import: ['Import', SettingsImport],
-    export: ['Export', SettingsExport],
+    general: 'General',
+    security: 'Security',
+    import: 'Import',
+    export: 'Export',
   } as const
   const tab = $derived(ui.view.settingsTab)
-  const Page = $derived(TABS[tab][1])
 </script>
 
 <section class="settings" aria-label="Settings">
@@ -29,14 +28,22 @@
           class:on={tab === one}
           onclick={() => ui.show({ settingsTab: one })}
         >
-          {TABS[one][0]}
+          {TABS[one]}
         </button>
       {/each}
     </div>
   </header>
 
   <div class="body orden-boxes" data-scrolls>
-    <Page />
+    {#if tab === 'general'}
+      <SettingsGeneral />
+    {:else if tab === 'security'}
+      <SettingsSecurity />
+    {:else if tab === 'import'}
+      <SettingsImport onopen={() => void ui.choose({ kind: 'all' })} />
+    {:else}
+      <SettingsExport />
+    {/if}
   </div>
 </section>
 

@@ -5,7 +5,7 @@ import { storeBeside, workspace } from '../../workspace/src/api'
 import { importDocument } from './document'
 import { keepPictures } from './pandoc-pictures'
 import { detect } from './read'
-import { insideFolder, sourcesFrom } from './sources'
+import { insideFolder, pickedFolder, sourcesFrom } from './sources'
 import type { Rows } from './table'
 
 const bringing = onceLoaded(() => import('./migrating.svelte'))
@@ -13,7 +13,7 @@ const running = onceLoaded(() => import('./run.svelte'))
 class Importing {
   open = $state(false)
   reading = $state(false)
-  asks = $state<'pandoc' | 'table' | null>(null)
+  asks = $state.raw<{ readonly of: 'pandoc' | 'table'; readonly name: string } | null>(null)
   error = $state<string | null>(null)
   bring: (rows?: Rows) => void = () => undefined
   show() {
@@ -38,7 +38,8 @@ class Importing {
         this.close()
         unawaited(migrating.picked(picked, sources, rows))
       }
-      if (format === 'pandoc' || format === 'table') this.asks = format
+      if (format === 'pandoc' || format === 'table')
+        this.asks = { of: format, name: pickedFolder(picked) ?? picked[0]?.name ?? '' }
       else this.bring()
     } catch (error) {
       if (this.open) this.error = message(error, 'That export could not be read.')

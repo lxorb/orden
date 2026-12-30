@@ -80,7 +80,7 @@ describe('a folder picked whole', () => {
       started.length = 0
       importing.open = true
       await importing.take([inFolder('Books/Books.csv', 'Name\nDune\n')])
-      expect([importing.open, importing.asks, started]).toEqual([true, 'table', []])
+      expect([importing.open, importing.asks, started]).toEqual([true, { of: 'table', name: 'Books' }, []])
       importing.bring(rows)
       await vi.waitFor(() => expect(started.map((one) => one.rows)).toEqual([rows]))
       expect([importing.open, importing.asks]).toEqual([false, null])

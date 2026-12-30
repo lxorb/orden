@@ -83,18 +83,30 @@ test('the menu lists the commands of the space in front, also when those of the 
   search.end('/b')
   search.end('/a')
   await settle()
-  expect(target.textContent).toContain('/of-b')
-  expect(target.textContent).not.toContain('/of-a')
+  expect(target.textContent).toContain('of-b')
+  expect(target.textContent).not.toContain('of-a')
 })
 test('a command picked from the menu runs and empties the field', async () => {
   const { target, field } = composer('/exp')
   await vi.waitFor(() => {
     flushSync()
-    expect(target.textContent).toContain('/export')
+    expect(target.textContent).toContain('export')
   })
   press(field, 'Enter')
   await vi.waitFor(() => expect(ran).toEqual(['export:']))
   expect(panel.taken).toHaveBeenCalled()
+})
+test('Escape closes the menu that says nothing matches', async () => {
+  const { target, field } = composer('/zzzz')
+  await vi.waitFor(() => {
+    flushSync()
+    expect(target.textContent).toContain('Nothing matches')
+  })
+  press(field, 'Escape')
+  await vi.waitFor(() => {
+    flushSync()
+    expect(target.textContent).not.toContain('Nothing matches')
+  })
 })
 test('a chat of another space picked with @ keeps its space', async () => {
   panel.heads = [{ id: 'garden', title: 'Garden', space: 'home', updated: 1, archived: false }]

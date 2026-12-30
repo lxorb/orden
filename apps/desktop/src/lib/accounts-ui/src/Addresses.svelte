@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { quietly } from '../../platform/src/api'
+  import { InOrder, quietly } from '../../platform/src/api'
   import { untrack } from 'svelte'
   import { account, request } from '../../accounts/src/api'
   import { EditRow, EditSheet } from '../../ui-controls/src/api'
@@ -8,7 +8,9 @@
     email: string
     second: string | null
   }
-  let second = $state<string | null>()
+  const order = new InOrder()
+  let held = $state.raw<Held | 'asked' | 'failed'>('asked')
+  const second = $derived(typeof held === 'object' ? held.second : null)
   let adding = $state<'primary' | 'second' | null>(null)
   let address = $state('')
   let sent = $state(false)
@@ -17,17 +19,29 @@
     if (!account.me) throw new Error('signed out')
     return await request<T>(`/v1/account/addresses${path}`, { token: account.me, ...options })
   }
-  function took(held: Held) {
-    second = held.second
-    if (account.user && account.user.email !== held.email) void account.reread()
+  function took(now: Held) {
+    held = now
+    if (account.user && account.user.email !== now.email) void account.reread()
+  }
+  function load() {
+    held = 'asked'
+    const newest = order.ask()
+    void asked<Held>('').then(
+      (now) => {
+        if (newest()) took(now)
+      },
+      (error: unknown) => {
+        if (newest()) held = 'failed'
+        quietly(error)
+      },
+    )
   }
   $effect(() => {
     if (!account.me) return
     untrack(() => {
-      second = undefined
       start(null)
+      load()
     })
-    void asked<Held>('').then(took, quietly)
   })
   function start(as: typeof adding) {
     adding = as
@@ -49,9 +63,10 @@
 <EditRow label="Email" value={account.user?.email ?? null} onedit={() => start('primary')} />
 <EditRow
   label="Second email"
-  value={second ?? null}
-  empty={second === null ? 'None' : ''}
-  onedit={() => start('second')}
+  value={second}
+  empty={held === 'failed' ? 'Could not load' : held === 'asked' ? '' : 'None'}
+  word={held === 'failed' ? 'Retry' : 'Edit'}
+  onedit={held === 'failed' ? load : () => start('second')}
 />
 
 <EditSheet

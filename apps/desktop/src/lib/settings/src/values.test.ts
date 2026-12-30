@@ -17,6 +17,8 @@ const FILES = svelteFiles(LIB).map((path) => ({
 }))
 const PANES = FILES.filter((one) => /\borden-setting\b|<(\w+)?Setting\b/.test(one.source))
 const ROWS = PANES.filter((one) => !one.path.startsWith('views/'))
+const rowsIn = (source: string) =>
+  [...source.matchAll(/^( *)<(\w*Setting|\w+(?=[^>]*\borden-setting\b))[\s>][\s\S]*?^\1<\/\2>/gm)].map(([row]) => row)
 const styleOf = (source: string) => /<style>([\s\S]*)<\/style>/.exec(source)?.[1] ?? ''
 const NOT_VALUES = [
   /placeholder="Search (settings|shortcuts|commands|recently deleted)"/,
@@ -97,7 +99,9 @@ describe('a button in Settings', () => {
     expect(own).toEqual([])
   })
   test('at the end of a row is never a dialog’s soft button', () => {
-    const soft = ROWS.filter(({ source }) => source.includes('orden-button is-quiet is-soft'))
+    const soft = ROWS.filter(({ source }) =>
+      rowsIn(source).some((row) => row.includes('orden-button is-quiet is-soft')),
+    )
     expect(soft.map((one) => one.path)).toEqual([])
   })
 })

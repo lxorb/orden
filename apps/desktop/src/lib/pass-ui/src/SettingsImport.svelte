@@ -15,6 +15,8 @@
   } from '../../pass-sync/src/api'
   import { secret } from './secret'
 
+  const { onopen }: { onopen: () => void } = $props()
+
   interface Step {
     source: SourceId
     file?: { name: string; bytes?: Uint8Array }
@@ -81,7 +83,7 @@
     if (!file || !imported) return
     await goes(
       { source, file, imported },
-      async () => ({ source, done: await pass.importItems(imported, into) }),
+      async () => ({ source, file: { name: file.name }, done: await pass.importItems(imported, into) }),
       'The items could not be imported.',
     )
   }
@@ -176,8 +178,10 @@
 {/if}
 
 {#if done}
-  <div class="orden-box report" role="status">
-    <p class="added">{counted(done.added, 'item')} imported</p>
+  <div class="orden-box" role="status">
+    <Setting label="{counted(done.added, 'item')} imported">
+      <button class="orden-chip" type="button" onclick={onopen}>Open</button>
+    </Setting>
     {#each done.skipped as one, index (index)}
       <p class="meta orden-quiet">{one.title || 'Untitled'}: {one.reason}</p>
     {/each}
@@ -185,9 +189,6 @@
 {/if}
 
 <style>
-  .report {
-    padding-block: var(--space-3);
-  }
   .sources {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
@@ -234,10 +235,5 @@
     margin: var(--space-2) 0 0;
     font-size: var(--text-sm);
     color: var(--muted-strong);
-  }
-  .added {
-    margin: 0 0 var(--space-1);
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
   }
 </style>

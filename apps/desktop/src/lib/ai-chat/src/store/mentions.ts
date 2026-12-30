@@ -19,7 +19,7 @@ export interface Row {
   key: string
   label: string
   hint?: string
-  mark?: MentionKind
+  mark?: MentionKind | 'command'
   dim?: string
 }
 const MOST = 8
