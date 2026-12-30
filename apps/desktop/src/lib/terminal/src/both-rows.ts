@@ -1,5 +1,5 @@
 import type { TerminalKeys } from '@orden/contracts'
-import { BY_ID, offeredHere, SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
+import { nameFor, offeredHere, type Shortcut, SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
 import { parseCombination, showCombination } from '../../ui-kit/src/api'
 import { type Both, bothOf, ON_THE_TERMINAL } from './both'
 import { shells, type Way } from './shells.svelte'
@@ -12,24 +12,9 @@ export interface BothRow {
   initial: Way
   locked: boolean
 }
-function inTerminal(id: string): boolean {
-  const entry = BY_ID.get(id)
-  if (!entry) return false
-  if (ON_THE_TERMINAL.has(id)) return true
-  return entry.scope === 'app' && !!entry.run && offeredHere(entry)
-}
-const CANDIDATES = ['edit.find', ...SHORTCUTS.filter((one) => one.scope === 'app').map((one) => one.id)]
-export function bothNow(): Both[] {
-  const platform = shortcuts.platform
-  return CANDIDATES.flatMap((id) => {
-    if (!inTerminal(id)) return []
-    const keys = parseCombination(shortcuts.keyFor(id) ?? '', platform)
-    const both = keys ? bothOf(id, keys, platform) : null
-    return both ? [both] : []
-  })
-}
+const inTerminal = (one: Shortcut) =>
+  ON_THE_TERMINAL.has(one.id) || (one.scope === 'app' && one.run && offeredHere(one))
 const stemOf = (id: string) => id.replace(/(\.alt)?$/, '').replace(/-(\d+|ninth|left|right|up|down|next|previous)$/, '')
-const labelOf = (id: string) => BY_ID.get(id)?.label() ?? id
 function joined(parts: readonly string[]): string {
   const unique = [...new Set(parts)]
   if (unique.length > 3) return `${unique[0] ?? ''} to ${unique.at(-1) ?? ''}`
@@ -37,9 +22,11 @@ function joined(parts: readonly string[]): string {
 }
 export function bothRows(): BothRow[] {
   const platform = shortcuts.platform
-  const found = bothNow()
   const groups = new Map<string, Both[]>()
-  for (const one of found) {
+  for (const { id } of SHORTCUTS.filter(inTerminal)) {
+    const keys = parseCombination(shortcuts.keyFor(id) ?? '', platform)
+    const one = keys && bothOf(id, keys, platform)
+    if (!one) continue
     const stem = `${stemOf(one.id)} ${one.initial} ${String(one.rank)}`
     const members = groups.get(stem)
     if (members) members.push(one)
@@ -54,7 +41,7 @@ export function bothRows(): BothRow[] {
       return {
         ids: members.map((one) => one.id),
         keys: keys.length > 3 ? `${keys[0] ?? ''} … ${keys.at(-1) ?? ''}` : keys.join(', '),
-        label: joined(members.map((one) => labelOf(one.id))),
+        label: joined(members.map((one) => nameFor(one.id))),
         says: joined(members.map((one) => one.says)),
         initial: first.initial,
         locked: members.some((one) => one.locked),
