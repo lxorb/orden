@@ -69,7 +69,7 @@ import { threadMarkdown } from './export'
 import { compactThread, readOutside, toldTurn } from '../chat/transcript'
 import { type Chat as Register, dropped, type Running, saidNow, type Turn as At, type Word } from '../chat/turn'
 import { turns } from '../chat/turns.svelte'
-import { adoptOldAsk } from './adopted'
+import { adoptFormer, adoptOldAsk } from './adopted'
 import { ANSWER_BEAT, AnswerWrites, KEEP_AT_MOST, KEEP_QUIET } from './answer-writes'
 import { type Around, draftOf } from './gather'
 import { Listing } from './listing.svelte'
@@ -195,6 +195,7 @@ class Chat implements Panel {
   private async arrive(): Promise<void> {
     const { spaces } = this.list
     for (const space of spaces) await adoptOldAsk(space)
+    if (spaces[0]) await adoptFormer(spaces[0])
     if (this.list.spaces !== spaces || !(await this.list.read())) return
     const heads = this.every
     if (this.arrived || !spaces.length) return
