@@ -55,6 +55,7 @@ import { inkOnPaper, isPaper, onPaper, paperPalette } from './ground'
 
 const PADDING = 32
 const FACE = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 const CARD = 'class="card" xmlns="http://www.w3.org/1999/xhtml"'
 const BARE_CARD = CARD.replace('card', 'card bare')
 const EMPTY: Box = { x: 0, y: 0, width: 400, height: 300 }
@@ -74,11 +75,11 @@ export function styles(palette: Palette): string {
     .bare :is(p, h1, h2, h3, blockquote) { margin: 0 }
     .bare :is(p, h1, h2, h3) { white-space: pre-wrap }
     .bare hr { margin: calc(.775em - 1px) 0 }
-    .bare { --muted: ${palette.muted ?? 'currentColor'} }
+    .bare { --muted: ${palette.muted ?? 'currentColor'}; --font-mono: ${MONO}; --space-4: 16px }
     ${ROWS_CSS}
     .card img { max-width: 100% }
     .card svg.tick { vertical-align: -2px; fill: ${palette.line ?? '#d6d9de'} }
-    .card code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em }
+    .card code { font-family: ${MONO}; font-size: .92em }
     .card a { color: ${palette.accent ?? '#4c6ef5'}; text-decoration: none }
     .label { font: 550 13px/1 ui-sans-serif, system-ui, sans-serif }
     .words { font: 13px/1 ${FACE} }

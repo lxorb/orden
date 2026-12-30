@@ -19,6 +19,9 @@ test.each([
   ['> a\n>\n> - b\n\nafter', ['a', '', '•0 b', '', 'after']],
   ['**a\nb** c\n d', ['a', 'b c', ' d']],
   ['- - a\n  1. b\n- c', ['•0 •1 a', '  1. b', '•0 c']],
+  ['- \n  - a\n\nb', ['•0 ', '  •1 a', '', 'b']],
+  ['-\n  a', ['•0 ', '  a']],
+  ['-     a\n- <b>\n  c', ['•0 a', '•0 &lt;b&gt;', '  c']],
   ['a\n\n    b\n      c\n\nd', ['a', '', '    b', '      c', '', 'd']],
   ['<div>\na\n</div>\n\nb', ['&lt;div&gt;', 'a', '&lt;/div&gt;', '', 'b']],
 ])('a text on a plane has a row for every line of its source: %j', (source, wanted) => {
