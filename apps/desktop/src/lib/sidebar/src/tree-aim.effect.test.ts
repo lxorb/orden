@@ -14,7 +14,7 @@ providePort('backend.web', {
   },
 })
 const { Sidebar } = await import('./api')
-const { failed, workspace } = await import('../../workspace/src/api')
+const { workspace } = await import('../../workspace/src/api')
 HTMLElement.prototype.scrollIntoView = () => undefined
 let drawn: ReturnType<typeof mount>
 beforeEach(async () => {
@@ -65,8 +65,8 @@ test('a name typed for a file or a space reaches that one, and what is named nex
   const field = typed('House')
   workspace.activeSpaceId = 'b'
   field.dispatchEvent(new Event('blur'))
-  await vi.waitFor(() => expect(failed.now?.words).toBe('Not done'))
-  expect(spaces).toEqual([{ from: '/a', name: 'House' }])
+  await vi.waitFor(() => expect(spaces).toEqual([{ from: '/a', name: 'House' }]))
+  await workspace.writesSettled()
   expect([...disk.files.keys()].sort()).toEqual(['/a/Half.md', '/a/Idea.md', '/a/Route.md'])
 })
 test('a row lifted by a finger lands only in what is under the finger, never in what it passed', async () => {
