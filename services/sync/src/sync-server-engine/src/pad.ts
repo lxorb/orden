@@ -21,11 +21,13 @@ import { deviceOf } from './sync2/device'
 import { pullDocs, pushDocs } from './sync2/docs'
 
 const NOT_A_PAD_CHANGE = 'that is not a change to the scratchpad'
+const STARTED_ANEW = 'the scratchpad of this account goes on in a newer version of Orden'
 const TOO_LARGE = 'that makes the scratchpad larger than an account keeps'
 const MOST_ROWS = 16
 const NAME = 'Scratchpad'
 const BY_THE_ACCOUNT = 'pad'
 const MOST_ROUNDS = 4
+const FIRST_EPOCH = 1
 const ITS_NOTE = `from spaces sp join notes n on n.space_id = sp.id where sp.user_id = ?1 and ${padIn('sp.id')}`
 const NO_NOTE_YET = `not exists (select 1 ${ITS_NOTE})`
 interface Held {
@@ -135,6 +137,8 @@ export const pad = new Hono<App>()
 pad.put('/', async (context) => {
   const user = context.get('user').id
   const note = await noteMade(context.env, user)
+  const place = { space: note.space_id, note: note.id }
+  if (note.epoch !== FIRST_EPOCH) return context.json(place)
   const before = await held(context.env, user)
   const open = await inNote(context.env, context.get('who'), note)
   if (!open) return context.json({ error: ROOM_AWAY }, 503, { 'retry-after': '1' })
@@ -142,7 +146,7 @@ pad.put('/', async (context) => {
   if (owed?.length && (await open.keep()) !== 'kept') {
     return context.json({ error: ROOM_AWAY }, 503, { 'retry-after': '1' })
   }
-  return context.json({ space: note.space_id, note: note.id })
+  return context.json(place)
 })
 pad.post('/', async (context) => {
   const body = await objectBody(context)
@@ -152,6 +156,7 @@ pad.post('/', async (context) => {
   if (trade.update.length > MOST_PAD_BYTES) return context.json({ error: TOO_LARGE }, 413)
   const user = context.get('user').id
   const note = await noteOf(context.env, user)
+  if (note && note.epoch !== FIRST_EPOCH) return context.json({ error: STARTED_ANEW }, 409)
   const was = await held(context.env, user)
   const open = note && (await inNote(context.env, context.get('who'), note))
   if (note && !open) return context.json({ error: ROOM_AWAY }, 503, { 'retry-after': '1' })

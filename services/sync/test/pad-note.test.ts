@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import * as Y from 'yjs'
 import { app } from '../src/index'
 import { call, joined, pastGuest, rpc, signIn, type TestEnv, testEnv, toolSays } from './harness'
+import { connect, hubs } from './hub-fakes'
 import { framed, type Live, live } from './sync2'
 
 const OWNER = 'owner@example.com'
@@ -29,13 +30,13 @@ async function trade(doc: Y.Doc, token = owner): Promise<number> {
 }
 const opened = (token = owner) => call<PadPlace>(env, '/v2/pad', { token, method: 'PUT' })
 const said = (doc: Y.Doc) => doc.getText(TEXT).toJSON()
-async function pulled(note: string, token = owner) {
-  const asked = { docs: [{ id: note, epoch: 1, sv: Y.encodeStateVector(new Y.Doc()) }] }
+async function pulled(note: string, token = owner, epoch = 1) {
+  const asked = { docs: [{ id: note, epoch, sv: Y.encodeStateVector(new Y.Doc()) }] }
   return (await framed<PullResponse>(env, '/v2/docs/pull', token, asked)).value.docs[0]
 }
-async function inTheNote(note: string): Promise<string> {
+async function inTheNote(note: string, epoch = 1): Promise<string> {
   await rooms.settle()
-  const answer = await pulled(note)
+  const answer = await pulled(note, owner, epoch)
   const doc = new Y.Doc()
   if (answer && 'update' in answer) Y.applyUpdateV2(doc, answer.update)
   return said(doc)
@@ -114,6 +115,51 @@ describe('the scratchpad as a note', () => {
     expect(await trade(again)).toBe(200)
     expect(said(again)).toBe(WORDS)
     expect(await inTheNote((await opened()).json.note)).toBe(WORDS)
+  })
+  test('shows an app that only trades what another wrote a moment ago, before the note is saved', async () => {
+    const [desk, phone] = [new Y.Doc(), new Y.Doc()]
+    written(desk, 0, 'milk')
+    await trade(desk)
+    await opened()
+    await rooms.settle()
+    for (const words of [' eggs', ' bread']) {
+      written(desk, said(desk).length, words)
+      await trade(desk)
+      await trade(phone)
+      expect(said(phone)).toBe(said(desk))
+    }
+  })
+  test('tells the devices of what is written in the note as news of the scratchpad, not of a space', async () => {
+    const { note } = (await opened()).json
+    await rooms.settle()
+    const running = hubs(env)
+    env.HUB = running.HUB
+    const [{ id: who } = { id: '' }] = rows('select id from users') as { id: string }[]
+    const phone = connect(running.of(who).hub, { device: 'phone', who })
+    const held = await pulled(note)
+    if (!held || !('update' in held)) throw new Error('the note was not read')
+    const doc = new Y.Doc()
+    const base = Y.encodeStateVector(doc)
+    written(doc, 0, WORDS)
+    const push = { id: note, push: 'p', epoch: 1, seq: held.seq, base, update: Y.encodeStateAsUpdateV2(doc), at: 1 }
+    await framed(env, '/v2/docs/push', owner, { docs: [push] })
+    await rooms.settle()
+    expect(phone.take()).toEqual([{ t: 'pad' }])
+  })
+  test('takes no words of the old history once the note has started anew', async () => {
+    const old = new Y.Doc()
+    written(old, 0, 'long gone')
+    await trade(old)
+    const place = (await opened()).json
+    old.getText(TEXT).delete(0, 9)
+    written(old, 0, WORDS)
+    await trade(old)
+    await rooms.settle()
+    env.db.prepare('update notes set epoch = 2, epoch_base = hash where id = ?').run(place.note)
+    expect((await opened()).json).toEqual(place)
+    expect(await trade(old)).toBe(409)
+    expect(said(old)).toBe(WORDS)
+    expect(await inTheNote(place.note, 2)).toBe(WORDS)
   })
 })
 

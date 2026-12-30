@@ -28,6 +28,7 @@ import {
 import { askRoom } from '../rooms'
 import { historyOf, seedOf, seedsAnything } from '../rooms/epoch'
 import { noteKind } from '../rooms/kind'
+import { isPad } from '../spaces/pad-id'
 import { allows, type Asking, holdsWhole, reachedSpace, type Standing, standingAt } from '../spaces/space'
 import { noteText } from '../text'
 import { prepareSpace } from './prepare'
@@ -128,7 +129,7 @@ async function pulled(env: Env, found: Held | undefined, doc: PullDoc): Promise<
   const epoch = note.epoch ?? 0
   if (epoch !== doc.epoch) return { id: doc.id, epoch, epochBase: note.epoch_base ?? '' }
   try {
-    const held = await documentOf(env, note)
+    const held = isPad(note.space_id) ? null : await documentOf(env, note)
     if (held) return { id: doc.id, update: diffUpdateV2(held.update, doc.sv), seq: held.seq }
     const answer = await askRoom(env, note, 'pull', frame({ sv: doc.sv }))
     if (answer === LATE || !answer?.ok) return null
