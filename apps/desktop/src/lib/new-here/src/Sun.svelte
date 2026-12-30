@@ -57,7 +57,7 @@
   const scale = $derived(room?.width ? room.width / (REACH * 2) : 1)
   const labelled = $derived(scale >= 0.7)
   const titled = $derived(scale >= 0.42)
-  const words = $derived(Math.min(19, 15 / Math.max(scale, 0.01)))
+  const words = $derived(Math.min(Math.max(19, 12 / Math.max(scale, 0.01)), 15 / Math.max(scale, 0.01)))
   onDestroy(() => {
     clearTimeout(leaving)
     motion.stop()
@@ -298,6 +298,8 @@
   .key {
     fill: var(--muted);
     font-family: var(--font-mono);
+  }
+  .label + .key {
     font-size: calc(var(--words) * 0.73);
   }
   .content {

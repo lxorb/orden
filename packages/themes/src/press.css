@@ -82,7 +82,7 @@
 .orden-press.is-inverse:active:not(:disabled) {
   --veil: color-mix(in srgb, var(--bg) 28%, transparent);
 }
-.orden-press.is-bare:active:not(:disabled) {
+.orden-press.is-bare:active:not(:disabled, :is(.orden-row, .orden-over) > *) {
   opacity: 0.7;
 }
 .orden-press.is-sprung:active:not(:disabled) {

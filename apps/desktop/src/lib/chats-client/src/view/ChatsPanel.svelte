@@ -399,9 +399,6 @@
   .find {
     margin: 0 0 var(--space-2);
   }
-  .phone :is(.orden-section, .head) > .is-add {
-    margin-block: 0;
-  }
   .find.phone {
     margin: var(--space-1) var(--space-2) var(--space-2);
   }

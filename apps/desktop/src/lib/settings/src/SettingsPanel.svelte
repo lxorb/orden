@@ -1426,11 +1426,8 @@
   .sheet.phone .shortcut-group h3 {
     background: var(--bg);
   }
-  .sheet.phone .choices {
-    margin-top: calc(-1 * var(--space-1));
-  }
   .sheet.phone .choices button {
-    min-height: calc(var(--touch-target) - var(--space-1));
+    min-height: var(--touch-target);
   }
   .sheet.phone .looks {
     grid-template-columns: repeat(3, minmax(0, 1fr));

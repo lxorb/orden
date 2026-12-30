@@ -7,7 +7,8 @@
 
 <button
   type="button"
-  class="orden-press chip"
+  class="orden-chip is-shrinkable chip"
+  class:is-filled={activity !== null}
   class:none={activity === null}
   style:--tint={tintOf(activity)}
   aria-haspopup="listbox"
@@ -23,23 +24,14 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-and-half);
-    min-width: 0;
     max-width: 100%;
-    height: 26px;
-    padding: 0 var(--space-3) 0 var(--space-2);
-    border: none;
-    border-radius: var(--radius-pill);
+  }
+  .chip.is-filled {
     background: color-mix(in srgb, var(--tint) 18%, transparent);
     color: color-mix(in srgb, var(--tint) 30%, var(--text-strong));
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
     font-weight: var(--weight-strong);
-    cursor: default;
   }
   .none {
-    border: 1px dashed var(--line-strong);
-    background: none;
-    color: var(--muted-strong);
-    font-weight: var(--weight-row);
+    border-style: dashed;
   }
 </style>
