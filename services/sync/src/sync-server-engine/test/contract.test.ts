@@ -149,7 +149,7 @@ describe('the device a write is from', () => {
     [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))]
       .map((byte) => byte.toString(16).padStart(2, '0'))
       .join('')
-  test('is the one the request names when its session holds it, else one the session holds', async () => {
+  test('is the one the request names when its session holds it, and never a guess', async () => {
     const hash = await sha256('token-1')
     env.db
       .prepare('insert into sessions (id, user_id, token_hash, created_at, expires_at) values (?, ?, ?, 1, ?)')
@@ -170,7 +170,7 @@ describe('the device a write is from', () => {
     const of = (asked?: string) => deviceOfSession(env, USER, 'Bearer token-1', asked)
     expect(await of('d-a')).toBe('d-a')
     expect(await of('d-b')).toBe('d-b')
-    expect(['d-a', 'd-b']).toContain(await of('d-other'))
-    expect(['d-a', 'd-b']).toContain(await of())
+    expect(await of('d-other')).toBeNull()
+    expect(await of()).toBeNull()
   })
 })

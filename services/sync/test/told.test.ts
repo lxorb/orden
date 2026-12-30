@@ -136,6 +136,28 @@ describe('a change of a space or of the list of them', () => {
     expect((await writes(`/v1/trash/notes/${id}/restore`, { method: 'POST' })).status).toBe(200)
     expect(heard()).toEqual(itsPlace())
   })
+  test('of a note by a request that names no device reaches every device, also the one whose sign-in it used (lxorb/orden-issues#3432)', async () => {
+    const places = () => {
+      const { seq } = env.db.prepare('select max(seq) as seq from notes where space_id = ?').get(space) as {
+        seq: number
+      }
+      return ['laptop', 'desktop', 'member'].map((name) => `${name} ${space} ${seq}`)
+    }
+    const unnamed = async (method: string, path: string, body?: object) => {
+      laptop.socket.beatAt = new Date()
+      const answer = await writes(path, { method, body, headers: {} })
+      expect(answer.status, path).toBeLessThan(300)
+      expect(heard(), `${method} ${path}`).toEqual(places())
+      await rested()
+      return answer
+    }
+    const made = await unnamed('POST', `/v1/spaces/${space}/notes`, { path: 'a.md', content: 'a' })
+    const at = `/v1/notes/${made.json.note.id}`
+    await unnamed('PUT', at, { path: 'a.md', content: 'b' })
+    await unnamed('PUT', at, { path: 'b.md', content: 'b' })
+    await unnamed('DELETE', at)
+    await unnamed('POST', `/v1/trash/notes/${made.json.note.id}/restore`)
+  })
   test('that a guest’s notes are an account’s now reaches everybody who is in the space', async () => {
     env.db.prepare(`insert into guests (id, name, created_at) values ('g1', 'Owl', 1)`).run()
     env.db

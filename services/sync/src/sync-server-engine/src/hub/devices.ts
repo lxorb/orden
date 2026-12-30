@@ -9,8 +9,7 @@ export interface Hello {
 }
 export function boundDevice(session: string, user: string, asked: string): string {
   return `(select d.id from devices d
-            where d.session_id = ${session} and d.user_id = ${user} and d.revoked_at is null
-            order by d.id = ${asked} desc limit 1)`
+            where d.id = ${asked} and d.session_id = ${session} and d.user_id = ${user} and d.revoked_at is null)`
 }
 export async function deviceOfSession(
   env: Env,

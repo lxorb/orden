@@ -65,6 +65,16 @@ def live(browser) -> None:
 
 
 @DRIVE.part(bare=True)
+def by_a_script(browser) -> None:
+    [token] = WORKER.people("Ann")
+    space, _ = WORKER.space(token, "Script", {"Seed.md": "the seed\n"})
+    page = WORKER.at(browser, token, "Script", "Seed.md")
+    page.wait_for_load_state("networkidle")
+    WORKER.request(f"/v1/spaces/{space}/notes", token, {"path": "Written.md", "content": "by a script\n"})
+    listed(page, "/Script/Written.md")
+
+
+@DRIVE.part(bare=True)
 def with_no_live_line(browser) -> None:
     [token] = WORKER.people("Flora")
     space, _ = WORKER.space(token, "Behind a wall", {"Plan.md": "# Plan\n\nthe middle\n"})
