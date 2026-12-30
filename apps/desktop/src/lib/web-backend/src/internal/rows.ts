@@ -124,7 +124,7 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
           const spot = spots(counter)
           return spot && { path: inSpace(spot.path), clear: spot.clear.map(inSpace) }
         })
-        return address(back)
+        return back === null ? null : address(back)
       },
       purge: (id) => folder.purge(id),
     },

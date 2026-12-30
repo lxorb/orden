@@ -676,6 +676,33 @@ describe('a folder moved in as a kept space', () => {
     expect(await keeps('Notes')).toEqual({ ...HELD, 'Work/Gone.md': 'another', 'Work/Gone 2.md': 'gone' })
     expect(disk.inside('/spaces/Notes')).toEqual(HELD)
   })
+  test('has what was deleted before it moved in the trash or in its place, at whatever step the app ends (lxorb/orden-issues#3410)', async () => {
+    for (let steps = 0, left = -1; left < 0; steps += 1) {
+      unmount(kept('Notes'))
+      disk.clear()
+      disk.fill('/spaces/Notes', { ...NOTES, 'Trip/Day.md': 'day', 'Trip/In/Map.pdf': 'map' })
+      await call('trash_item', { path: '/spaces/Notes/Trip', kind: 'folder' })
+      await convertAll(workspace('Notes').ws)
+      const [{ id } = { id: '' }] = await call<{ id: string }[]>('list_trash')
+      left = steps
+      const ends = () => {
+        if ((left -= 1) < 0) throw new Error('the app has ended')
+      }
+      const back = await disk.during(ends, () => call('restore_trash', { id }).catch(() => null))
+      unmount(kept('Notes'))
+      await call('list_spaces')
+      await clearOwed()
+      const TRIP = { Trip: null, 'Trip/Day.md': 'day', 'Trip/In': null, 'Trip/In/Map.pdf': 'map' }
+      const listed = await call<{ id: string }[]>('list_trash')
+      expect([back, listed.map((one) => one.id), await keeps('Notes')], `ended at step ${String(steps)}`).toEqual(
+        back === null ? [null, [id], HELD] : [`${kept('Notes')}/Trip`, [], { ...HELD, ...TRIP }],
+      )
+      expect([disk.inside('/spaces/Notes'), disk.inside('/spaces/.orden/.work.gone')]).toEqual([HELD, {}])
+      if (back !== null) continue
+      expect(await call('restore_trash', { id })).toBe(`${kept('Notes')}/Trip`)
+      expect([await keeps('Notes'), await call('list_trash')]).toEqual([{ ...HELD, ...TRIP }, []])
+    }
+  })
   test('gives back what was deleted from a folder that left for a folder on the disk, or came from one, where the tree shows it and over nothing (lxorb/orden-issues#3348)', async () => {
     const root = await made('Home')
     disk.fill('/spaces/Other', { 'Trip/Gone.md': 'from the disk', 'Trip/Stays.md': 'stays' })

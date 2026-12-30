@@ -482,7 +482,7 @@ describe('a folder Orden keeps', () => {
     expect([(await folder.trash()).length, await folder.readText('Said.md')]).toEqual([names.length, 'Said.md'])
     await once(
       (name) => folder.fromTrash(name, spotsAt(name)),
-      expect(folder.fromTrash('Said.md', spotsAt('Said 2.md'))).rejects.toThrow('nothing to restore'),
+      expect(folder.fromTrash('Said.md', spotsAt('Said 2.md'))).resolves.toBeNull(),
     )
     const after = await opened(bytes)
     for (const name of [...names, 'Taken.md', 'Said.md', 'Mine.md']) expect(await after.readText(name)).toBe(name)

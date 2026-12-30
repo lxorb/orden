@@ -351,6 +351,7 @@ export interface Commands {
   chatgpt_token: { args: { name: string }; gives: string }
   copied_so_far: { args: {  }; gives: Copied }
   copy_path: { args: { from: string; to: string }; gives: undefined }
+  copy_trash: { args: { id: string; to: string }; gives: undefined }
   crash_alive: { args: { visible: boolean }; gives: undefined }
   crash_context: { args: { kinds: Record<string, number> }; gives: undefined }
   crash_drill: { args: { what: string }; gives: undefined }
@@ -533,7 +534,7 @@ export interface Commands {
   rename_note: { args: { from: string; to: string; hold?: boolean | null | undefined; alone?: boolean | null | undefined; arrived?: boolean | null | undefined }; gives: undefined }
   rename_space: { args: { from: string; name: string }; gives: SpacesSpace }
   restart: { args: {  }; gives: undefined }
-  restore_trash: { args: { id: string }; gives: string }
+  restore_trash: { args: { id: string }; gives: string | null }
   rewrite_own: { args: { from: string; to: string; content: string }; gives: Rewrote | null }
   root_identity: { args: { path: string }; gives: string | null }
   root_there: { args: { path: string }; gives: boolean }

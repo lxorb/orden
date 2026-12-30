@@ -12,7 +12,11 @@ async function spaceRoot(path: string): Promise<string> {
   return nameOf(folderOf(slashed)) === KEPT_HOME ? joinPath(at, nameOf(slashed)) : at
 }
 async function outOfTrash({ ref }: TrashItem): Promise<string | null> {
-  const back = await asked(() => invoke('restore_trash', { id: ref }))
+  const back = await asked(async () => {
+    const at = await invoke('restore_trash', { id: ref })
+    if (at === null) throw new Error('nothing to restore')
+    return at
+  })
   if (back !== null) workspace.undone.forget(ref)
   return back
 }

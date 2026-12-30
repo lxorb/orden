@@ -13,10 +13,11 @@ import {
   withinSpace,
 } from '../../../platform/src/api'
 import { besideOf } from '../web/commands'
-import { TAKEN } from '../web/store'
+import { TAKEN, type Trashed } from '../web/store'
 import { arrivingFrom, below, overOwn, whole } from './bytes'
 import type { Arriving, Coming } from './folder'
 import { type At, mountOf, mounts } from './roots'
+import { owedHome } from './spaces'
 
 type Drop = () => Promise<boolean>
 interface Side {
@@ -101,6 +102,19 @@ function diskSide(path: string): Side {
       }
     },
   }
+}
+export async function takenIn(item: Trashed, { mount, inside }: At): Promise<void> {
+  const copy = joinPath(await owedHome(), item.id)
+  const clear = () => crate('delete_folder', { path: copy })
+  const held = async (): Promise<Coming[]> => {
+    await clear()
+    await crate('copy_trash', { id: item.id, to: copy })
+    const found = whole(await below(copy, true)).filter(({ path }) => path.startsWith(item.name))
+    if (!found.some(({ path }) => path === item.name)) throw new Error(`nothing is at ${item.from}`)
+    const take = async (path: string) => ({ ...(await arrivingFrom(joinPath(copy, path))), made: undefined })
+    return found.map(({ path, dir }) => ({ rest: path.slice(item.name.length), take: dir ? null : () => take(path) }))
+  }
+  await mount.folder.takeIn({ ...item, from: inside }, held).finally(() => clear().catch(quietly))
 }
 function inNoSpace(path: string): boolean {
   const at = normalise(path)

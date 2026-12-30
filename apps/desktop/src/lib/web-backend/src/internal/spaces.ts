@@ -214,7 +214,7 @@ export async function removeKept(root: string, listing?: Listing): Promise<Took<
   if (working) await clearWorking(working, held)
   return gone
 }
-const owedHome = async () => joinPath(await home(), '.work.gone')
+export const owedHome = async () => joinPath(await home(), '.work.gone')
 async function clearWorking(path: string, held: Listing): Promise<void> {
   const owing = joinPath(await owedHome(), nameOf(path))
   const said = (error: unknown) => log('warn', `the working folder ${path} was not deleted: ${String(error)}`)
@@ -235,6 +235,10 @@ export async function clearOwed(): Promise<void> {
   const { WORK, workThere } = await work()
   const kept = await Promise.all(mounts().map((one) => workThere(one.folder)))
   for (const one of owed) {
+    if (one.is_dir) {
+      await crate('delete_folder', { path: one.path })
+      continue
+    }
     const path = joinPath(joinPath(await home(), WORK), one.name)
     const read = await lookThrough(crate, one.path)
     const held = read.kind === 'text' ? parsed(read.text) : null

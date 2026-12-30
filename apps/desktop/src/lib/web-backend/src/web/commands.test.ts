@@ -399,7 +399,7 @@ describe('the trash', () => {
     await write('/Notes/Idea.md', 'first')
     const { id } = await trash('/Notes/Idea.md')
     await webInvoke('purge_trash', { ids: [id] })
-    await expect(restore(id)).rejects.toThrow()
+    expect(await restore(id)).toBeNull()
     expect([await binned(), await held()]).toEqual([[], {}])
   })
   test('refuses the root and itself, and writes nothing where bytes cannot be set aside', async () => {

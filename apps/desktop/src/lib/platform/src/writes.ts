@@ -13,10 +13,12 @@ const at =
   (args) =>
     keys.map((key) => args[key])
 const moving = (args: Args) => args.how !== 'copy'
+const NOWHERE = Symbol('nothing is there to write')
 async function trashedFrom(id: unknown): Promise<unknown> {
   const listed = await readDisk('list_trash')
-  const from = listed.kind === 'there' ? listed.value.find((one) => one.id === id)?.from : undefined
-  if (from === undefined) return []
+  if (listed.kind !== 'there') return []
+  const from = listed.value.find((one) => one.id === id)?.from
+  if (from === undefined) return NOWHERE
   return placed(from) ? from : joinPath(await invokeArriving('spaces_root'), from)
 }
 export const WRITES: Readonly<Record<string, Named>> = {
@@ -30,6 +32,7 @@ export const WRITES: Readonly<Record<string, Named>> = {
   delete_own: at('path'),
   rename_note: at('from', 'to'),
   copy_path: at('to'),
+  copy_trash: at('to'),
   create_folder: at('path'),
   fresh_folder: at('path'),
   delete_folder: at('path'),
@@ -70,7 +73,8 @@ function judged(paths: string[], gate: WriteGate, act: 'words' | 'place'): Write
   }
   return null
 }
-function refusal(command: string, args: Args | undefined): WriteRefused | null | Promise<WriteRefused | null> {
+type Judged = WriteRefused | typeof NOWHERE | null
+function refusal(command: string, args: Args | undefined): Judged | Promise<Judged> {
   const named = Object.hasOwn(WRITES, command) ? WRITES[command] : undefined
   if (!named) return null
   const gate = portOf('writes.gate')
@@ -79,6 +83,7 @@ function refusal(command: string, args: Args | undefined): WriteRefused | null |
   const judge = (found: unknown) => {
     const paths = pathsOf(found)
     if (!gate.ok) return new WriteRefused(paths?.[0] ?? '', 'unguarded')
+    if (found === NOWHERE) return NOWHERE
     return paths === null
       ? new WriteRefused('', 'unclear')
       : judged(paths, gate.value, command === 'write_note' ? 'words' : 'place')
@@ -88,6 +93,7 @@ function refusal(command: string, args: Args | undefined): WriteRefused | null |
 async function judgedFirst<T>(command: string, args?: Args): Promise<T> {
   const asked = refusal(command, args)
   const refused = asked instanceof Promise ? await asked : asked
+  if (refused === NOWHERE) return null as T
   if (refused) throw refused
   return handedOn<T>(command, args)
 }

@@ -285,8 +285,8 @@ async function writtenBack(action: Extract<FileAction, { kind: 'delete' }>): Pro
     }
     return writeBeside(action.path, action.content)
   }
-  const restored = await invoke('restore_trash', { id: action.trashId }).catch(quietly)
-  if (restored !== undefined) return restored || action.path
+  const restored = await invoke('restore_trash', { id: action.trashId })
+  if (restored !== null) return restored || action.path
   if (!action.content) throw new Error('the deleted note is no longer in the trash')
   return writeBeside(action.path, action.content)
 }

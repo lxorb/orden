@@ -501,7 +501,7 @@
       ["restore_trash", { "id": "binned" }, "Work/a 2.md"],
       ["trash_item", { "path": "Work", "kind": "folder" }, { "kind": "folder", "name": "Work" }],
       ["restore_trash", { "id": "binned" }, "Work"],
-      ["restore_trash", { "id": "binned" }, { "refused": true }],
+      ["restore_trash", { "id": "binned" }, null],
       ["trash_item", { "path": "Work/b.pdf", "kind": "note" }, { "kind": "note", "name": "b.pdf" }],
       ["rename_note", { "from": "Work", "to": "Away" }],
       ["rename_note", { "from": "Away/a.md", "to": "Work/a.md" }],

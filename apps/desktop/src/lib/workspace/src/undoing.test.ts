@@ -168,14 +168,16 @@ describe('a deletion taken back', () => {
     expect(sent.filter((one) => one.command !== 'write_log')).toEqual([])
     expect(ws.undone.stack).toHaveLength(1)
   })
-  test('and a deletion the trash refuses falls back to the snapshot', async () => {
+  test('and a deletion the trash cannot give back now is still there to undo, and only one it no longer holds comes from the words (lxorb/orden-issues#3410)', async () => {
     refused.add('trash-1')
     trashed.set('trash-1', '/s/a.md')
     const ws = store({ kind: 'delete', path: '/s/a.md', content: '# a', trashId: 'trash-1' })
+    const asked = () => sent.map((one) => one.command).filter((command) => command !== 'write_log')
     await undoLastFileAction(ws)
-    const asked = sent.map((one) => one.command).filter((command) => command !== 'write_log')
-    expect(asked).toEqual(['restore_trash', 'write_note'])
-    expect(ws.undone.stack).toEqual([])
+    expect([asked(), ws.undone.stack.length]).toEqual([['restore_trash'], 1])
+    trashed.clear()
+    await undoLastFileAction(ws)
+    expect([asked(), ws.undone.stack]).toEqual([['restore_trash', 'write_note'], []])
   })
 })
 test('a replacement puts the old words back in every note it can, and keeps only the one that will not read', async () => {

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import type { Invoke, Read, Took } from '@orden/contracts'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { inShort, overRead } from '../../../../../test/look'
 import { safeName } from '../../../platform/src/api'
 import { staleSnapshots } from '../../../snapshots/src/api'
@@ -10,6 +10,10 @@ import { MemoryBytes, mountFolder } from '../internal/memory'
 import { internalInvoke } from '../internal/route'
 import { webInvoke } from './commands'
 
+vi.mock('../../../crate/src/native', () => ({
+  asked: (command: string) =>
+    command === 'list_trash' ? Promise.resolve([]) : Promise.reject(new Error(`${command} went to the disk`)),
+}))
 type Body = string | { base64: string } | null
 type Files = Record<string, Body>
 type Step = [command: string, args: Record<string, unknown>, answer?: unknown]
