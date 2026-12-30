@@ -14,9 +14,9 @@ function moved(event: PointerEvent): void {
   rests = still && event.pointerType === 'mouse' && event.buttons === 0
   if (rests) event.stopPropagation()
 }
-if (typeof window !== 'undefined' && typeof window.addEventListener === 'function')
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function')
   hear(
-    window,
+    document,
     {
       pointermove: moved,
       mousemove: (event) => event.isTrusted && rests && event.stopPropagation(),

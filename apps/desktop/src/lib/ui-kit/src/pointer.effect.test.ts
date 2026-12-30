@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { on } from 'svelte/events'
 import { beforeEach, expect, test } from 'vitest'
 import { pointerToPage } from './api'
 
@@ -12,7 +13,7 @@ const heard: string[] = []
 let everywhere = 0
 for (const type of ['pointermove', 'mousemove', 'pointerover'] as const)
   row.addEventListener(type, () => heard.push(type))
-addEventListener('pointermove', () => (everywhere += 1), { capture: true })
+on(window, 'pointermove', () => (everywhere += 1), { capture: true })
 function trusted(event: Event): void {
   const said = implForWrapper(event)
   Object.assign(said, { isTrusted: true, timeStamp: performance.now() })
