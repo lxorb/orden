@@ -372,6 +372,13 @@ describe('a space of the account taken in', () => {
     expect(sent.map((one) => one.command)).not.toContain('create_space')
     expect(ws.spaces.map((one) => one.root)).toEqual(['/spaces/Notes'])
   })
+  test('and in one whose name holds a character that turns text, listed by the window or not', async () => {
+    const root = '/spaces/C++\u200E'
+    listed = [{ name: 'C++\u200E', path: root }]
+    for (const shown of [[], [{ id: 'c', name: 'C++\u200E', root }]]) {
+      expect(await adoptSpace(store(shown).ws, 'C++')).toBe(root)
+    }
+  })
   test('but not in one another account left on this device', async () => {
     const { ws } = store([])
     listed = [{ name: 'Notes', path: '/spaces/Notes' }]

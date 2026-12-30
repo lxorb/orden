@@ -1,7 +1,7 @@
 import { needPort, sayNotice, type SpaceDropped, type SpaceLook } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
-import { binned, identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
+import { binned, identifier, log, isRecord, samePath, invoke, unturned, windows } from '../../platform/src/api'
 import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftBy, leftByAnother, leftGone, leftMoved, meetsByName } from '../../left-spaces/src/api'
 import { reasonOf } from '../../ui-kit/src/api'
@@ -59,7 +59,7 @@ export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, h
   const isOwn = (root: string) => home !== undefined && !leftByAnother(root, who) && homeOf(root, who) === home
   const hidden = (root: string) => ws.heldSpaces.some((one) => one.removed !== undefined && samePath(one.root, root))
   const fits = (root: string) => !hidden(root) && (fresh ? isOwn(root) : meetsByName(root, who))
-  const existing = fresh ? undefined : ws.spaces.find((space) => space.name === name && fits(space.root))
+  const existing = fresh ? undefined : ws.spaces.find((space) => unturned(space.name) === name && fits(space.root))
   if (existing) return existing.root
   const created = (await keptFolder(name.trim(), fits)) ?? (await invoke('create_space', { name }))
   if (!ws.spaces.some((space) => samePath(space.root, created.path))) {
@@ -86,7 +86,7 @@ async function keptFolder(
   fits: (root: string) => boolean,
 ): Promise<{ name: string; path: string } | null> {
   const listed = await invoke('list_spaces')
-  return listed.find((one) => one.name === name && fits(one.path)) ?? null
+  return listed.find((one) => unturned(one.name) === name && fits(one.path)) ?? null
 }
 export async function addSpace(ws: HoldsSpaces, name: string, from?: string, refuse = refused) {
   if (!name.trim()) return
