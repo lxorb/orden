@@ -7,18 +7,23 @@
   import type { PagesStore } from './store.svelte'
   import { sameSheet, type SheetDrawn, sheetDrawn, thumbSize } from './thumbs'
 
-  const { page, store, palette, root }: { page: PageNode; store: PagesStore; palette: Palette; root: string | null } =
-    $props()
-  const WIDE = 104
+  const {
+    page,
+    store,
+    palette,
+    root,
+    rough = false,
+  }: { page: PageNode; store: PagesStore; palette: Palette; root: string | null; rough?: boolean } = $props()
+  const ROUGH = 0.5
   const SETTLE = 600
   const follows = (..._values: unknown[]) => undefined
   let element = $state<HTMLCanvasElement>()
-  let near = $state(typeof IntersectionObserver === 'undefined')
+  let near = $state(untrack(() => rough) || typeof IntersectionObserver === 'undefined')
   let shown: SheetDrawn | null = null
   let inked: HTMLCanvasElement | null = null
   let drawing = new AbortController()
   $effect(() => {
-    if (!element || typeof IntersectionObserver === 'undefined') return
+    if (rough || !element || typeof IntersectionObserver === 'undefined') return
     const watcher = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) near = entry.isIntersecting
@@ -48,7 +53,9 @@
     shown = null
     drawing = new AbortController()
     const { signal } = drawing
-    const { scale, tall, ratio, width, height } = thumbSize(page, WIDE, Math.min(2, window.devicePixelRatio || 1))
+    const wide = rough ? page.width * ROUGH : 104
+    const sharp = rough ? 1 : Math.min(2, window.devicePixelRatio || 1)
+    const { scale, tall, ratio, width, height } = thumbSize(page, wide, sharp)
     sized(element, width, height)
     const ctx = element.getContext('2d')
     if (!ctx) return
@@ -65,7 +72,7 @@
     const over = paper ? (inked ??= document.createElement('canvas')) : on
     sized(over, width, height)
     const into = over.getContext('2d')
-    if (into) paintSketch(into, sheet.ink, { camera, width: WIDE, height: tall, ratio }, colours)
+    if (into) paintSketch(into, sheet.ink, { camera, width: wide, height: tall, ratio }, colours)
     if (!paper) return
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, width, height)

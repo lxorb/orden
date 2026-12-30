@@ -135,6 +135,8 @@ class Level {
     return out
   }
 }
+export type Rows = Pick<Box, 'y' | 'height'>
+const stands = (tile: Tile | undefined): boolean => !!tile && !tile.patches.some((patch) => PIECES.includes(patch))
 const owes = (tile: Tile | undefined): boolean => !tile || tile.stale || tile.patches.length > 0
 function urgency(tile: Tile | undefined): number {
   if (!tile) return 1
@@ -187,6 +189,21 @@ export class InkTiles {
     if (level === this.#next) this.#swap(level, view)
     this.#letGo(level, wanted)
     return pending
+  }
+  drawn(view: View): Rows | null {
+    const level = this.#shown
+    if (!level) return null
+    const { scale } = level
+    const wanted = wantedBy(view, scale)
+    const [first] = wanted
+    if (!first) return null
+    const columns = [...new Set(wanted.map((one) => one.across))]
+    const whole = (down: number) => columns.every((across) => stands(level.tile({ across, down })))
+    let [top, bottom] = [first.down, first.down]
+    while (whole(top - 1)) top--
+    while (whole(bottom)) bottom++
+    if (top === bottom) return null
+    return { y: (top * TILE) / scale, height: ((bottom - top) * TILE) / scale }
   }
   write(stroke: InkStroke) {
     const changed = this.#live.follow(stroke)

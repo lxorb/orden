@@ -42,6 +42,7 @@
     pasteText,
     Pointing,
     putWords,
+    type Rows,
     run,
     sections,
     Stage,
@@ -97,7 +98,7 @@
   } from '../../pdf/src/api'
   import { Choosing, chosenAt, chosenIn, type Grain, letGo } from './choose'
   import { type PageHit, PageHits, PageText } from './page-hits'
-  import { inSight } from './sight'
+  import { holds, inSight, type Sight, widened } from './sight'
   import { PagesStore, stands } from './store.svelte'
   import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
@@ -136,7 +137,9 @@
   const cards = $derived(canvas.nodes.filter((node) => node.type !== 'page'))
   const slot = $derived(store.slot)
   const sight = $derived(inSight(pages, camera, height))
-  const near = $derived(pages.slice(sight.from, sight.to))
+  let rough = $state.raw<Sight>({ from: 0, to: 0 })
+  let inked = $state.raw<Rows | null>(null)
+  const laid = $derived(pages.flatMap((page, at) => (holds(sight, at) || holds(rough, at) ? [{ page, at }] : [])))
   const sheetsOfPaper = $derived(pages.filter(isPaper))
   const STILL = 250
   let still = $state(true)
@@ -150,6 +153,10 @@
       still = true
       zooms = false
     })
+  })
+  const widening = eachFrame(() => (rough = widened(rough, sight, pages.length)))
+  $effect(() => {
+    if (widened(rough, sight, pages.length) !== rough) untrack(() => widening.now())
   })
   const seen = $derived.by(() => {
     const across = width / camera.scale / 2
@@ -713,10 +720,15 @@
   >
     <div class="room" bind:this={ground}>
       <div class="column" class:zooms style:transform="translate({origin.x}px, {origin.y}px) scale({camera.scale})">
-        {#each near as page, at (page.id)}
+        {#each laid as { page, at } (page.id)}
           <PagesPage
             {page}
-            number={sight.from + at + 1}
+            number={at + 1}
+            near={holds(sight, at)}
+            rough={holds(rough, at)}
+            {inked}
+            {store}
+            {palette}
             {unit}
             note={placeOf(tab.note)}
             {root}
@@ -797,6 +809,7 @@
         {origin}
         picked={store.pickedSet}
         {palette}
+        ondrawn={(rows: Rows | null) => (inked = rows)}
       />
     </div>
   </div>
