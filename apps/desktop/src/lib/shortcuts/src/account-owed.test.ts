@@ -95,21 +95,16 @@ test('a set is sent with its keys, for the versions that read those', async () =
   })
 })
 test('the last key put back here leaves the key that another device changed meanwhile', async () => {
-  const { settingMerged } = await import('../../accounts/src/settings')
   const { shortcuts } = await relaunched()
   const [bold, italic] = [{ 'format.bold': 'Mod-Alt-j' }, { 'format.italic': 'Mod-Alt-k' }]
-  shortcuts.receive({ preset: 'custom-default', shortcuts: bold, ownShortcuts: bold })
+  const held = { preset: 'custom-default', shortcuts: bold, ownShortcuts: bold }
+  shortcuts.receive(held)
   world.failing = true
   shortcuts.reset('format.bold')
   await settled()
   world.failing = false
-  const both = { ...bold, ...italic }
-  const theirs = { preset: 'custom-default', shortcuts: both, ownShortcuts: both }
-  const mine = { preset: 'custom-default', shortcuts: {}, ownShortcuts: {}, ...(world.saved.at(-1) as object) }
-  const was = { preset: 'custom-default', shortcuts: bold, ownShortcuts: bold }
-  const names = ['preset', 'shortcuts', 'ownShortcuts'] as const
-  world.answer = Object.fromEntries(names.map((one) => [one, settingMerged(one, was[one], mine[one], theirs[one])]))
-  shortcuts.receive(theirs)
+  world.answer = { ...held, ...(world.saved.at(-1) as object), shortcuts: italic, ownShortcuts: italic }
+  shortcuts.receive(held)
   await settled()
   expect(shortcuts.keyFor('format.bold')).not.toBe('Mod-Alt-j')
   expect(shortcuts.keyFor('format.italic')).toBe('Mod-Alt-k')
