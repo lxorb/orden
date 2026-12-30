@@ -31,7 +31,7 @@ ended=$(for end in failure cancelled timed_out startup_failure; do
   gh api "$runs/runs?status=$end&created=>$started&per_page=100" --paginate --jq ".workflow_runs[]
     | select(.updated_at > \"$since\" and .updated_at <= \"$until\")
     | select(.head_branch // \"\" | test(\"^(main|unstable|v[0-9].*)\$\"))
-    | select(.event != \"pull_request\" and .path != \".github/workflows/failed-runs.yml\")
+    | select((.event | startswith(\"pull_request\") | not) and .path != \".github/workflows/failed-runs.yml\")
     | select(.event != \"workflow_dispatch\" or .triggering_actor.login == \"github-actions[bot]\")
     | [.id, .name, .html_url, .run_attempt, .head_branch, .head_sha, .conclusion,
       \"workflows/\\(.workflow_id)/runs?branch=\\(.head_branch)&event=\\(.event)&status=completed&created=<\\(.created_at)&per_page=20\"] | @tsv"
