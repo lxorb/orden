@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { beforeEach, expect, test } from 'vitest'
-import { pointerToPage } from './pointer'
+import { pointerToPage } from './api'
 
 const { implForWrapper } = createRequire(join(process.cwd(), 'package.json'))('jsdom/lib/generated/idl/utils.js') as {
   implForWrapper: (wrapper: unknown) => { _dispatch: (event: unknown) => boolean }
