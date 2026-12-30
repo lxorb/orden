@@ -40,10 +40,11 @@ Element.prototype.animate = () =>
     effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
   }) as unknown as Animation
 Element.prototype.scrollIntoView = () => undefined
-const { acrossStarting, spaceSets, workspace } = await import('../../workspace/src/api')
+const { acrossStarting, paletteWords, spaceSets, workspace } = await import('../../workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { frecency } = await import('../../matching/src/api')
-const { default: Palette } = await (await import('./api')).loadPalette()
+const { askPalette, loadPalette } = await import('./api')
+const { default: Palette } = await loadPalette()
 await (await import('@orden/contracts')).registered()
 const OLD = { id: 'old', name: 'Old', root: '/notes/Old' }
 const WORK = { id: 'work', name: 'Work', root: '/notes/Work' }
@@ -52,9 +53,11 @@ let made: ReturnType<typeof mount> | null = null
 function hidden() {
   if (made) void unmount(made, { outro: false })
   made = null
+  paletteWords.words = null
 }
 function shown() {
-  made = mount(Palette, { target, props: { open: true } })
+  made = mount(Palette, { target })
+  askPalette()
   flushSync()
 }
 function typed(words: string) {

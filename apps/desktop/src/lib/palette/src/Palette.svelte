@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs'
   import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
@@ -32,18 +32,9 @@
   import { makeable, withOffers } from './offers'
   import { wholeRows } from './whole-rows'
 
-  /* eslint-disable prefer-const -- `open` is bindable, and a $props() pattern cannot be split */
-  let {
-    open = $bindable(false),
-    view,
-    ongoto,
-  }: {
-    open?: boolean
-    view?: EditorView | undefined
-    ongoto?: (line: number) => void
-  } = $props()
-  /* eslint-enable prefer-const */
-  let query = $state('')
+  const { view, ongoto }: { view?: EditorView | undefined; ongoto?: (line: number) => void } = $props()
+  const open = $derived(paletteWords.words !== null)
+  const query = $derived(paletteWords.words ?? '')
   let input = $state<HTMLInputElement>()
   const { mode, term } = $derived(modeOf(query))
   const browses = $derived(!viewport.touch)
@@ -189,15 +180,6 @@
   $effect(() => {
     if (open) input?.focus()
   })
-  $effect(() => {
-    const words = paletteWords.words
-    if (!open || words === null) return
-    untrack(() => {
-      query = words
-      paletteWords.words = null
-      void tick().then(() => input?.setSelectionRange(words.length, words.length))
-    })
-  })
   let list = $state<HTMLElement>()
   $effect(() => {
     follows(lit.at)
@@ -230,16 +212,8 @@
     if (row.kind === 'page') visits.forget(row.url)
     forgotten++
   }
-  export async function showCommands() {
-    if (!query.startsWith('>')) query = `>${query}`
-    open = true
-    await tick()
-    input?.focus()
-    input?.setSelectionRange(query.length, query.length)
-  }
   function dismiss() {
-    open = false
-    query = ''
+    paletteWords.words = null
   }
   $effect(() => layer('asks', open, dismiss))
   function act(event: KeyboardEvent): (() => unknown) | undefined {
@@ -282,7 +256,7 @@
       {/if}
       <input
         bind:this={input}
-        bind:value={query}
+        bind:value={paletteWords.words}
         onkeydown={onKeydown}
         placeholder="Search"
         spellcheck="false"

@@ -79,7 +79,7 @@
   import { inRooms, personFace, rooms } from './lib/collab/src/api'
   import { search } from './lib/search/src/api'
   import { settings } from './lib/settings/src/api'
-  import { paletteDoor } from './lib/palette/src/api'
+  import { askPalette, paletteDoor } from './lib/palette/src/api'
   import { hiddenKinds } from './lib/gates/src/api'
   import { fillBar } from './lib/tab-fill/src/api'
   import {
@@ -165,8 +165,7 @@
   )
   const NOTICE_ROOM = 360
   const noticesOver = $derived(viewport.drawer || (workspace.panes.wide > 0 && workspace.panes.wide < NOTICE_ROOM))
-  let palette = $state(false)
-  let paletteScreen = $state<{ showCommands(): void }>()
+  const palette = $derived(paletteWords.words !== null)
   let formatBar = $state<{ follow(view: EditorView): void }>()
   let middle = $state<HTMLElement>()
   $effect(() => {
@@ -264,9 +263,6 @@
   const coveredRight = $derived(rightOpen)
   $effect(() => cover('app', viewport.drawer && covered, () => workspace.closePanel()))
   $effect(() => cover('app', viewport.drawer && coveredRight, () => workspace.closeRight()))
-  $effect(() => {
-    if (paletteWords.words !== null) palette = true
-  })
   const phoneShell = retried(() => import('./lib/phone/src/api').then((one) => one.loadPhoneShell()))
   const screens = new Screens()
   let wasListed = false
@@ -540,20 +536,13 @@
     if (!shortcuts.handle(event, appContext())) shortcuts.writeKey(event)
   }
   onDestroy(hearKeys(appContext))
-  async function showCommands() {
-    palette = true
-    await paletteDoor.ask()
-    await tick()
-    paletteScreen?.showCommands()
-  }
-  const showPalette = () => (palette = true)
+  const showPalette = () => askPalette()
   function appContext(): AppContext {
     return {
       view: writingIn,
       palette: (mode, again) => {
         if (again && palette) overlays.escape()
-        else if (mode === 'commands') void showCommands()
-        else showPalette()
+        else askPalette(mode)
       },
       fullscreen: () => void fullscreen.toggle(workspace.panes),
     }
@@ -862,7 +851,7 @@
 
 {#if paletteDoor.asked}
   {#await paletteDoor.asked then Palette}
-    <Palette bind:this={paletteScreen} bind:open={palette} {view} ongoto={goto} />
+    <Palette {view} ongoto={goto} />
   {/await}
 {/if}
 {@render asked([quickAddSheet, signInSheet, joinSheet, feedbackSheet])}
