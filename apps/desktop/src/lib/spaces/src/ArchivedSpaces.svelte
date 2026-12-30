@@ -23,7 +23,7 @@
   const given = (space: Space) => ['write', 'read'].includes(roleOf(space.root) ?? '')
 </script>
 
-<div class="card" data-archived-spaces>
+<div class="orden-box" data-archived-spaces>
   {#each archived as space (space.id)}
     <div class="orden-setting row" transition:slide={{ duration: dur(180), easing: cubicOut }}>
       <SpaceBadge {space} />

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Portal, Select, Sheet } from '../../ui-controls/src/api'
-  import { message, viewport } from '../../ui-kit/src/api'
+  import { Portal, Select, Setting, Sheet, SwitchSetting } from '../../ui-controls/src/api'
+  import { message } from '../../ui-kit/src/api'
   import { isDesktop } from '../../platform/src/api'
   import { clearData, DEFAULT_RANGE, type Range } from './clearing'
 
@@ -58,40 +58,23 @@
       {#if wrong}<p class="wrong">{wrong}</p>{/if}
 
       <div class="card">
-        <div class="row">
-          <span class="name">Time range</span>
-          <div class="pick">
-            <Select
-              value={range}
-              options={RANGES}
-              onchange={(value: string) => {
-                const chosen = RANGES.find((one) => one.value === value)
-                if (chosen) range = chosen.value
-              }}
-              label="Time range"
-              plain={viewport.touch}
-            />
-          </div>
-        </div>
+        <Setting label="Time range">
+          <Select
+            value={range}
+            options={RANGES}
+            onchange={(value: string) => {
+              const chosen = RANGES.find((one) => one.value === value)
+              if (chosen) range = chosen.value
+            }}
+            label="Time range"
+            plain
+          />
+        </Setting>
       </div>
 
       <div class="card">
         {#each kinds as kind (kind.label)}
-          <div
-            class="orden-press row pressable"
-            role="switch"
-            tabindex="0"
-            aria-checked={kind.on}
-            onclick={() => kind.set(!kind.on)}
-            onkeydown={(event) => {
-              if (event.key !== ' ' && event.key !== 'Enter') return
-              event.preventDefault()
-              kind.set(!kind.on)
-            }}
-          >
-            <span class="name">{kind.label}</span>
-            <span class="orden-switch" class:on={kind.on} aria-hidden="true"></span>
-          </div>
+          <SwitchSetting label={kind.label} on={kind.on} onchange={kind.set} />
         {/each}
       </div>
 
@@ -108,15 +91,6 @@
 <style>
   .holder {
     display: contents;
-  }
-  .pick {
-    flex: none;
-    width: 11rem;
-  }
-  .pressable {
-    cursor: default;
-    border-radius: var(--radius-row);
-    padding-inline: var(--space-1);
   }
   .holder :global(.foot) {
     justify-content: flex-end;

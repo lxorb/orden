@@ -382,13 +382,13 @@
       in:fly={enter(24)}
     >
       {#if wanted && !stacked}
-        <div class="pane">
+        <div class="pane orden-boxes">
           <h2 class="orden-pane-head">Search settings</h2>
           {@render results()}
         </div>
       {:else}
         {#key settings.section}
-          <div class="pane" in:arrive>
+          <div class="pane orden-boxes" in:arrive>
             {#if !stacked}
               <h2 class="orden-pane-head">{headOf(settings.section)}</h2>
             {/if}
@@ -411,7 +411,7 @@
 {#snippet asker()}
   {#if __AI__}
     {#await askSettings() then AskSettings}
-      <div class="card"><AskSettings bind:this={asking} said={wanted} offers={offered} ongo={goTo} /></div>
+      <div class="orden-box"><AskSettings bind:this={asking} said={wanted} offers={offered} ongo={goTo} /></div>
     {:catch}
       <Unloaded />
     {/await}
@@ -420,7 +420,7 @@
 
 {#snippet results()}
   {#if found.length}
-    <div class="card">
+    <div class="orden-box">
       {#each found as hit, index (index)}
         {#if hit.kind === 'field'}
           {@render row(hit.field, hit.pane.label)}
@@ -645,7 +645,7 @@
     {#if part.shown() && (detailed?.section !== part.section || detailed === part)}
       {#if part.title}<h3>{part.title}</h3>{/if}
       {#if part.card}
-        <div class="card">{@render partView(part)}</div>
+        <div class="orden-box">{@render partView(part)}</div>
       {:else}
         {@render partView(part)}
       {/if}
@@ -666,7 +666,7 @@
     {#if current.id === 'sync'}<SyncPane />{/if}
     {#each current.groups as group, index (index)}
       {#if group.title}<h3>{group.title}</h3>{/if}
-      <div class="card">
+      <div class="orden-box">
         {#if current.id === 'browser' && index === 0}{@render defaultBrowser()}{/if}
         {#each group.fields as field, index (index)}
           {@render row(field)}
@@ -694,7 +694,7 @@
     {#if account.user}
       {#await profile() then rows}
         <rows.default>
-          <div class="card">
+          <div class="orden-box">
             <NameRow />
             <Addresses />
           </div>
@@ -704,7 +704,7 @@
       {/await}
 
       <h3>Storage</h3>
-      <div class="card">
+      <div class="orden-box">
         <div class="stack">
           <div
             class="orden-meter"
@@ -725,7 +725,7 @@
 
       <Security tried={(run: () => Promise<unknown>) => settings.tried(run)} />
 
-      <div class="card">
+      <div class="orden-box">
         <button class="orden-action" onclick={() => void account.leave()}><Glyph node={LogOut} />Sign out</button>
         {#if leaving}
           {#await accountsUi() then ui}
@@ -741,7 +741,7 @@
       </div>
     {:else if account.guest}
       <h3>Account</h3>
-      <div class="card">
+      <div class="orden-box">
         <NameRow label="Your name" />
       </div>
       <p class="hint caption">What the others in this space see.</p>
@@ -792,7 +792,7 @@
   {#if clashes.length || shared.length}
     <section class="shortcut-group conflicts">
       <h3>Conflicts</h3>
-      <div class="card">
+      <div class="orden-box">
         {#each clashes as clash (clash.ids.join(' '))}
           <div class="orden-setting shortcut">
             <span class="key held">{shown(clash.key)}</span>
@@ -848,7 +848,7 @@
     </section>
   {/if}
 
-  <div class="card">
+  <div class="orden-box">
     {@render row(presetField)}
   </div>
 
@@ -863,7 +863,7 @@
     {#each keyGroups as group (group.id)}
       <section class="shortcut-group">
         <h3>{group.label}</h3>
-        <div class="card">
+        <div class="orden-box">
           {#each group.rows as entry (entry.id)}
             {@const key = shortcuts.keyFor(entry.id)}
             {@const warning = entry.scope === 'fixed' ? null : shortcuts.warning(key)}
@@ -919,7 +919,7 @@
     {/each}
   </div>
 
-  <div class="card">
+  <div class="orden-box">
     <button class="orden-action" onclick={() => void choosePreset('default')}>Reset all shortcuts</button>
   </div>
 {/snippet}
@@ -990,13 +990,11 @@
     white-space: normal;
   }
   .body {
-    padding: var(--space-6) var(--space-7) var(--space-7);
+    --body-top: var(--space-6);
+    padding: var(--body-top) var(--space-7) var(--space-7);
     overflow-y: auto;
   }
   .pane {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
     max-width: var(--screen-pair);
   }
   .pane h2 {
@@ -1007,11 +1005,6 @@
     letter-spacing: -0.02em;
     color: var(--text-strong);
   }
-  :where(.sheet) :global(.card) {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   :where(.body) :global(.hint) {
     margin: 0;
     font-size: var(--text-sm);
@@ -1021,76 +1014,14 @@
   :where(.body) :global(.hint.bad) {
     color: var(--danger-word);
   }
-  :where(.pane) :global(h3) {
-    font-family: var(--font-ui);
-    font-weight: var(--weight-strong);
-  }
   .part {
     display: contents;
   }
-  .sheet:not(.phone) .pane {
-    gap: var(--space-3);
-  }
-  .sheet:not(.phone) .pane :global(h3) {
-    margin: var(--space-5) 0 0;
-    font-size: var(--text-base);
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
-  }
-  .sheet:not(.phone) .pane :global(.orden-pane-head + h3),
-  .sheet:not(.phone) .pane :global(h3:first-child) {
-    margin-top: 0;
-  }
-  .sheet:not(.phone) .pane :global(.card) {
-    padding: 0 var(--space-5);
-    border: 1px solid var(--card-edge);
-    border-radius: var(--radius-lg);
-    background: var(--page-ground, var(--bg));
-    overflow: clip;
-  }
-  .pane :global(.card:not(:has(:not(.part)))) {
+  .pane :global(.orden-box:not(:has(:not(.part)))) {
     display: none;
   }
-  .sheet:not(.phone) .pane :global(.card :is(.orden-setting, .orden-action)) {
-    --row-reach: 0px;
-    width: calc(100% + 2 * var(--space-5));
-    min-height: var(--setting-height);
-    margin-inline: calc(-1 * var(--space-5));
-    padding: var(--space-2) var(--space-5);
-    border-radius: 0;
-    position: relative;
-  }
-  .sheet:not(.phone) .pane :global(.card :is(.orden-setting, .orden-action):focus-visible) {
-    outline-offset: -2px;
-    border-radius: 0;
-  }
-  .sheet:not(.phone) .pane :global(.card .orden-setting.landed) {
-    border-radius: 0;
-    box-shadow: none;
-  }
-  .sheet:not(.phone) .pane :global(.card .orden-action) {
-    font-size: var(--text-row);
-  }
-  .sheet:not(.phone) .pane :global(.card .orden-action:not(.is-danger)) {
-    color: var(--text-strong);
-  }
-  .sheet:not(.phone) .pane :global(.card .orden-setting > .name) {
-    font-size: var(--text-row);
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
-  }
-  .sheet:not(.phone) .pane :global(.card .orden-setting > .name small) {
-    font-weight: 400;
-  }
-  .sheet:not(.phone) .value.said {
-    font-family: var(--font-ui);
-  }
-  .sheet:not(.phone) .card > .stack {
-    padding-block: var(--space-4);
-  }
-  .sheet:not(.phone) .hint.caption {
+  .hint.caption {
     margin-top: calc(-1 * var(--space-1));
-    padding-inline: var(--space-1);
   }
   .ring {
     flex: none;
@@ -1221,6 +1152,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+    padding-block: var(--space-4);
     width: 100%;
   }
   .drawn {
@@ -1243,6 +1175,7 @@
   }
   .value.said {
     width: auto;
+    font-family: inherit;
     font-size: var(--text-sm);
     color: var(--muted-strong);
     user-select: text;
@@ -1259,9 +1192,7 @@
     height: 14px;
   }
   .body :global(.orden-setting.landed) {
-    border-radius: var(--radius-row);
     background: var(--accent-soft);
-    box-shadow: 0 0 0 var(--space-2) var(--accent-soft);
   }
   .pane :global(.shortcut) {
     gap: var(--space-2);
@@ -1278,7 +1209,7 @@
   }
   .pane .shortcut-group h3 {
     position: sticky;
-    top: 0;
+    top: calc(-1 * var(--body-top));
     z-index: var(--z-raised);
     margin: 0;
     padding-block: var(--space-1);
@@ -1307,6 +1238,8 @@
     color: var(--muted);
   }
   .key.held {
+    min-width: 0;
+    padding-inline: 0;
     background: none;
     color: var(--muted);
   }
@@ -1423,7 +1356,6 @@
     }
   }
   .sheet.phone {
-    --row-reach: 0px;
     display: flex;
     flex-direction: column;
     background: var(--page-ground, var(--bg));
@@ -1488,36 +1420,11 @@
     height: var(--touch-mark);
   }
   .sheet.phone .body {
-    padding: var(--space-3) var(--space-4) calc(var(--space-6) + var(--touch-bottom));
+    --body-top: var(--space-3);
+    padding: var(--body-top) var(--space-4) calc(var(--space-6) + var(--touch-bottom));
   }
-  .sheet.phone .pane :global(h3) {
-    margin: var(--space-3) 0 calc(-1 * var(--space-2)) 14px;
-    font-size: var(--text-sm);
-    color: var(--muted);
-  }
-  .sheet.phone .pane .shortcut-group h3 {
-    margin: 0;
-    padding-inline-start: var(--space-3);
+  .sheet.phone .shortcut-group h3 {
     background: var(--bg);
-  }
-  .sheet.phone .pane :global(.card) {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    overflow: clip;
-  }
-  .sheet.phone .card > .stack {
-    padding: var(--touch-pad);
-  }
-  .sheet.phone :global(.orden-setting) {
-    position: relative;
-    gap: var(--touch-gap);
-    min-height: var(--touch-row);
-    padding: var(--space-2) var(--touch-pad);
-    font-size: var(--touch-text);
-  }
-  .sheet.phone :global(.orden-setting > .name > small) {
-    font-size: var(--text-base);
   }
   .sheet.phone .choices {
     margin-top: calc(-1 * var(--space-1));
@@ -1532,11 +1439,6 @@
   .sheet.phone .looks .said {
     font-size: var(--text-base);
   }
-  .sheet:not(.phone)
-    .pane
-    :global(.card :is(.orden-setting, .orden-action) + :is(.orden-setting, .orden-action)::before),
-  .sheet.phone :global(.orden-setting + :is(.orden-setting, .orden-action)::before),
-  .sheet.phone :global(.orden-action + :is(.orden-setting, .orden-action)::before),
   .sheet.phone .item + .item::before {
     content: '';
     position: absolute;
@@ -1544,9 +1446,6 @@
     inset-inline: 0;
     height: 1px;
     background: var(--line);
-  }
-  .sheet.phone :global(button.orden-setting:focus-visible) {
-    border-radius: 0;
   }
   .sheet.phone :global(.sliding) {
     flex-wrap: wrap;
@@ -1560,33 +1459,16 @@
     order: 3;
     width: 100%;
   }
-  .sheet.phone :global(:is(.orden-action, button.orden-setting, .orden-setting.pressable)) {
-    border-radius: 0;
-  }
-  .sheet.phone :global(.orden-action) {
-    position: relative;
-    padding: var(--space-2) var(--touch-pad);
-    color: var(--accent-word);
-  }
-  .sheet.phone :global(.orden-action.is-danger) {
-    color: var(--danger-word);
-  }
-  .sheet.phone .key {
+  .sheet.phone button.key {
     min-width: 5.5rem;
     min-height: var(--touch-target);
     align-content: center;
     padding: var(--space-2) var(--space-3);
     font-size: var(--text-sm);
   }
-  .sheet.phone .clash {
-    padding: var(--space-3) var(--touch-pad);
-  }
   .sheet.phone .hint,
   .sheet.phone .note {
     font-size: var(--text-base);
-  }
-  .sheet.phone .hint.caption {
-    margin: calc(-1 * var(--space-2)) var(--touch-pad) 0;
   }
   .sheet.phone .lead {
     font-size: var(--touch-text);

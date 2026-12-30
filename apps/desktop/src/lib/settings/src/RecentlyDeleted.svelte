@@ -151,7 +151,7 @@
 {/if}
 
 {#if trash.loaded && !trash.error && !trash.items.length && trash.next === null}
-  <div class="card">
+  <div class="orden-box">
     <div class="empty">
       <Mascot mood="bored" size={40} />
       <p class="said">Nothing deleted lately</p>
@@ -203,13 +203,13 @@
 
   {#each groups as group (group.name)}
     <h3>{group.name}</h3>
-    <div class="card" data-rows="input">
+    <div class="orden-box" data-rows="input">
       {#each group.items as item (item.id)}
         {@render row(item)}
       {/each}
     </div>
   {:else}
-    <div class="card">
+    <div class="orden-box">
       <div class="empty">
         <p class="said">Nothing matches</p>
         <p class="hint">Try another word{only ? ' or show all' : ''}.</p>

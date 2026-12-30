@@ -1,7 +1,7 @@
 <script lang="ts">
   import { guessSource, type Imported, SOURCES, type SourceId } from '@orden/pass/import/index'
   import { message } from '../../ui-kit/src/api'
-  import { chooseFiles, Select } from '../../ui-controls/src/api'
+  import { chooseFiles, Select, Setting } from '../../ui-controls/src/api'
   import {
     counted,
     importedFrom,
@@ -87,7 +87,7 @@
   }
 </script>
 
-<h3 class="orden-section">Select your password manager</h3>
+<h3>Select your password manager</h3>
 <div class="sources" role="group" aria-label="Select your password manager">
   {#each SOURCES as one (one.id)}
     {@const mark = markOf(one.id)}
@@ -123,11 +123,10 @@
   <p class="steps" data-steps>{stepsOf(shown)}</p>
 {/if}
 
-<div class="card padded">
-  <div class="orden-setting">
-    <span class="name">{file?.name ?? 'No file chosen'}</span>
+<div class="orden-box">
+  <Setting label={file?.name ?? 'No file chosen'}>
     <button class="orden-chip" type="button" disabled={bringing} onclick={choose}>Choose a file</button>
-  </div>
+  </Setting>
   {#if sealed && !imported}
     <form
       class="orden-setting"
@@ -146,20 +145,19 @@
 {#if wrong}<p class="orden-wrong" role="alert">{wrong}</p>{/if}
 
 {#if imported}
-  <h3 class="orden-section">Ready to import</h3>
-  <div class="card padded preview">
+  <h3>Ready to import</h3>
+  <div class="orden-box">
     {#each imported.vaults as vault, index (index)}
-      <div class="orden-setting">
-        <span class="name">{vault.name}</span>
-        <span class="text meta orden-quiet">{counted(vault.items.length, 'item')}</span>
-      </div>
+      <Setting label={vault.name}>
+        <span class="orden-quiet">{counted(vault.items.length, 'item')}</span>
+      </Setting>
     {/each}
     {#if imported.skipped.length}
       <p class="meta orden-quiet">{counted(imported.skipped.length, 'item')} cannot be read</p>
     {/if}
-    <div class="orden-setting">
-      <span class="name">Into</span>
+    <Setting label="Into">
       <Select
+        plain
         label="Into"
         value={into}
         options={[
@@ -168,17 +166,17 @@
         ]}
         onchange={(value: string) => (into = value)}
       />
-    </div>
-    <div class="buttons">
-      <button class="orden-button" type="button" disabled={busy || ready === 0} onclick={() => void brought()}>
-        Import {counted(ready, 'item')}
-      </button>
-    </div>
+    </Setting>
+  </div>
+  <div class="orden-acts">
+    <button class="orden-button" type="button" disabled={busy || ready === 0} onclick={() => void brought()}>
+      Import {counted(ready, 'item')}
+    </button>
   </div>
 {/if}
 
 {#if done}
-  <div class="card padded report" role="status">
+  <div class="orden-box report" role="status">
     <p class="added">{counted(done.added, 'item')} imported</p>
     {#each done.skipped as one, index (index)}
       <p class="meta orden-quiet">{one.title || 'Untitled'}: {one.reason}</p>
@@ -187,14 +185,8 @@
 {/if}
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-  }
-  .card.padded {
-    padding: var(--space-2) var(--space-3);
+  .report {
+    padding-block: var(--space-3);
   }
   .sources {
     display: grid;
@@ -242,14 +234,6 @@
     margin: var(--space-2) 0 0;
     font-size: var(--text-sm);
     color: var(--muted-strong);
-  }
-  .orden-section {
-    margin: var(--space-3) 0 0;
-  }
-  .buttons {
-    display: flex;
-    justify-content: flex-end;
-    padding-top: var(--space-2);
   }
   .added {
     margin: 0 0 var(--space-1);

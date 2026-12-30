@@ -23,7 +23,7 @@
 
 <DetailHead {onback} title={view.name} />
 
-<div class="card">
+<div class="orden-box">
   <Setting label={state} onpress={() => void mcp.switch(view.id, !view.on)}>
     <SignIn {view} />
     <Switch on={view.on} label={`Use ${view.name}`} onchange={(on: boolean) => void mcp.switch(view.id, on)} />
@@ -35,7 +35,7 @@
 
 {#if view.listed.length}
   <h3>Tools</h3>
-  <div class="card">
+  <div class="orden-box">
     {#each view.listed as tool (tool.name)}
       <Setting label={tool.title ?? tool.name} note={tool.description}>
         <Select
@@ -52,7 +52,7 @@
   <p class="hint">This server offers no tools.</p>
 {/if}
 
-<div class="card">
+<div class="orden-box">
   <button class="orden-action" disabled={restarting || !view.on} onclick={() => void restart()}>Restart</button>
   <button class="orden-action" onclick={onedit}>Edit</button>
   <button class="orden-action is-danger" onclick={() => void remove()}>Remove</button>

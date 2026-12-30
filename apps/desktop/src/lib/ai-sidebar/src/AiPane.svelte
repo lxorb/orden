@@ -145,7 +145,7 @@
     {@const fallback = ai.defaultAccount?.id === provider.id}
     {@const siblings = ai.accountsOf(vendorOf(provider)).length}
     {@const week = usage.of(provider.id)}
-    <div class="card boxed" class:fallback data-account={provider.id} transition:slide={{ duration: dur(160) }}>
+    <div class="orden-box boxed" class:fallback data-account={provider.id} transition:slide={{ duration: dur(160) }}>
       <div class="orden-setting">
         <span class="name strong orden-one-line"><ProviderMark account={provider} />{named(vendorOf(provider))}</span>
         <div class="row">
@@ -238,7 +238,7 @@
 {/if}
 
 {#if addable.length}
-  <div class="card">
+  <div class="orden-box">
     <button class="orden-action adding" data-add-account onclick={() => (adding = true)}> Add </button>
   </div>
 {/if}
@@ -247,7 +247,7 @@
 
 {#if ai.vendors.length > 1}
   <h3 transition:slide={{ duration: dur(160) }}>Used for</h3>
-  <div class="card" transition:slide={{ duration: dur(160) }}>
+  <div class="orden-box" transition:slide={{ duration: dur(160) }}>
     {#each FEATURES as feature (feature.id)}
       <Setting label={feature.label} hint="Which of your AI accounts this feature asks.">
         <div class="orden-setting-value">
@@ -268,7 +268,7 @@
 
 {#if canDictate()}
   <h3>Dictation</h3>
-  <div class="card">
+  <div class="orden-box">
     <Setting label="Dictate with" hint="Where your voice goes to be turned into words.">
       <div class="orden-setting-value">
         <Select
@@ -325,9 +325,6 @@
     align-items: center;
     gap: var(--space-2);
   }
-  .hint.caption {
-    padding: 0 var(--space-half);
-  }
   .name > :global(.mark) {
     margin-inline-end: var(--space-2);
   }
@@ -359,9 +356,5 @@
   }
   :global(.sheet.phone) .boxed.fallback {
     border-color: var(--accent);
-  }
-  :global(.sheet.phone) .boxed > p.hint,
-  :global(.sheet.phone) .week {
-    padding: var(--space-2) var(--touch-pad);
   }
 </style>

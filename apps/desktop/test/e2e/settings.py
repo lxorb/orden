@@ -51,7 +51,7 @@ def pages_on_a_phone(page: Any) -> None:
         DRIVE.check(page.locator(you).count(), "one Back left more than one page")
     page.locator(f"{you} .orden-row", has_text="Search settings").first.tap()
     page.locator(f"[data-pushed=settings-search] {SEARCH}").fill("spell")
-    page.wait_for_selector(f"[data-pushed=settings-search] {SETTINGS} .card")
+    page.wait_for_selector(f"[data-pushed=settings-search] {SETTINGS} .orden-box")
     DRIVE.check(page.evaluate(TABS) == 0, "Settings is a tab on a phone")
 @DRIVE.part(**kit.DESK)
 def ask_ai(page: Any) -> None:
@@ -194,7 +194,7 @@ def an_agent_gets_what_is_granted(page: Any) -> None:
     DRIVE.check(not {"browser.reader", "browser.storage"} & scopes(), f"no tabs still grants {sorted(scopes())}")
     page.locator(".agents .back").click()
     page.locator(".agents .agent", has_text="Claude Code").click()
-    field = page.locator(".agents h3:text-is('Sites') + .card .add")
+    field = page.locator(".agents h3:text-is('Sites') + .orden-box .add")
     field.fill("https://login.bank2.example/sign-in?next=/")
     field.press("Enter")
     sites = "window.agentsFake.agents.find((one) => one.id === 'claude-code').sites"

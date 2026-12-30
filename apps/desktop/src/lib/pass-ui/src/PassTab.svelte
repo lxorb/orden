@@ -278,42 +278,6 @@
     text-align: -webkit-match-parent;
     text-align: match-parent;
   }
-  :global(.pass-card > .orden-section) {
-    margin: 0;
-    padding: var(--space-3) var(--space-3) var(--space-1);
-  }
-  :global(.pass-card),
-  :global(.pass-stack) {
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    overflow: hidden;
-  }
-  :global(.pass-stack) {
-    display: flex;
-    flex-direction: column;
-  }
-  :global(.pass-stack.is-divided > :not(:first-child)),
-  :global(.pass-line + .pass-line),
-  :global(.pass-row + .pass-row) {
-    border-top: 1px solid var(--line);
-  }
-  :global(.pass-stack.is-padded) {
-    padding: var(--space-2) var(--space-3);
-  }
-  :global(.pass-line) {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--row-height);
-    padding: var(--space-2) var(--space-3);
-    font-size: var(--text-row);
-  }
-  :global(.orden-setting.pass-row) {
-    padding: var(--space-1) var(--space-3);
-  }
-  :global(.orden-setting.pass-row.is-roomy) {
-    padding: var(--space-2) var(--space-3);
-  }
   :global(.pass-form) {
     display: flex;
     flex-direction: column;

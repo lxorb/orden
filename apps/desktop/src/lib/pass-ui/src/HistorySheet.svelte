@@ -2,7 +2,7 @@
   import type { Item } from '@orden/pass/types'
   import { loadedFor, localDate } from '../../platform/src/api'
   import { message } from '../../ui-kit/src/api'
-  import { Sheet } from '../../ui-controls/src/api'
+  import { Setting, Sheet } from '../../ui-controls/src/api'
   import { mayEditItem, pass, type PassUi, sure } from '../../pass-sync/src/api'
 
   const { ui }: { ui: PassUi } = $props()
@@ -54,17 +54,13 @@
   {:else if found.versions.length === 0}
     <p class="quiet orden-quiet">No older versions</p>
   {:else}
-    <div class="pass-stack">
+    <div class="card">
       {#each found.versions as version (`${version.vault} ${version.rev}`)}
-        <div class="orden-setting pass-row is-roomy">
-          <span class="name">
-            <span class="title">{version.content.title || 'Untitled'}</span>
-            <span class="when">{when(version.modified)}</span>
-          </span>
+        <Setting label={version.content.title || 'Untitled'} note={when(version.modified)}>
           {#if editable}
             <button class="orden-chip" type="button" onclick={() => void restored(version)}>Restore</button>
           {/if}
-        </div>
+        </Setting>
       {/each}
     </div>
     <button class="orden-action is-danger" type="button" onclick={() => void cleared()}>Clear history</button>
@@ -72,16 +68,6 @@
 </Sheet>
 
 <style>
-  .title {
-    display: block;
-    color: var(--text-strong);
-  }
-  .when {
-    display: block;
-    margin-top: var(--space-half);
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
   .quiet {
     padding: var(--space-4);
     text-align: center;

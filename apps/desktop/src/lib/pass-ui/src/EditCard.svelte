@@ -4,13 +4,7 @@
   const { title, children }: { title?: string; children: Snippet } = $props()
 </script>
 
-{#if title}<h3 class="orden-section">{title}</h3>{/if}
-<div class="pass-stack is-divided">
+{#if title}<h3>{title}</h3>{/if}
+<div class="orden-box">
   {@render children()}
 </div>
-
-<style>
-  .orden-section {
-    margin: var(--space-2) 0 0;
-  }
-</style>

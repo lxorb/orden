@@ -546,6 +546,74 @@ select option {
   flex: none;
   min-width: min(var(--setting-value), 100%);
 }
+.orden-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.orden-boxes h3 {
+  margin: var(--space-5) 0 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
+  color: var(--text-strong);
+}
+.orden-boxes :is(h3:first-child, .orden-pane-head + h3) {
+  margin-top: 0;
+}
+.orden-box {
+  --box-in: calc(var(--box-pad) - 1px);
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 100%;
+  padding-inline: var(--box-in);
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-lg);
+  background: var(--box-ground, var(--page-ground, var(--bg)));
+  overflow: clip;
+}
+.orden-box > .orden-section {
+  margin: 0;
+  padding: var(--space-3) 0 var(--space-1);
+}
+.orden-box :is(.orden-setting, .orden-action, .orden-edit-row) {
+  --row-reach: 0px;
+  position: relative;
+  width: calc(100% + 2 * var(--box-in));
+  min-height: var(--setting-height);
+  margin-inline: calc(-1 * var(--box-in));
+  padding: var(--space-2) var(--box-in);
+  border-radius: 0;
+}
+.orden-box
+  :is(.orden-setting, .orden-action, .orden-edit-row)
+  + :is(.orden-setting, .orden-action, .orden-edit-row)::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--line);
+}
+.orden-box :is(.orden-setting, .orden-action, .orden-edit-row):is(:focus-visible, :focus-within) {
+  outline-offset: -2px;
+  border-radius: var(--radius-lg);
+}
+.orden-box .orden-action {
+  font-size: var(--text-row);
+  color: var(--text-strong);
+}
+:where([data-touch]) .orden-box .orden-action {
+  color: var(--accent-word);
+}
+.orden-box .orden-setting > .name {
+  font-size: var(--text-row);
+  font-weight: var(--weight-strong);
+  color: var(--text-strong);
+}
+.orden-box .orden-setting > .name small {
+  font-weight: 400;
+}
 .orden-setting-mark {
   flex: none;
   display: grid;
@@ -1764,8 +1832,17 @@ textarea.orden-field.is-value {
   inline-size: var(--setting-value);
 }
 .orden-setting-value {
+  min-inline-size: 0;
+}
+.orden-setting:has(> .orden-setting-value:not(.is-wrapping)) {
+  flex-wrap: nowrap;
+}
+.orden-setting:has(> .orden-setting-value:not(.is-wrapping)) > .name {
+  min-inline-size: 0 !important;
+}
+.orden-setting > .orden-setting-value:not(.is-wrapping) {
   flex: none;
-  min-inline-size: min(var(--setting-value), 100%);
+  max-inline-size: 60%;
 }
 .orden-setting-value.is-wrapping {
   inline-size: var(--setting-value);
@@ -1806,10 +1883,6 @@ textarea.orden-field.is-value {
   max-inline-size: none;
   padding-inline: 0;
   text-align: start;
-}
-[data-touch] .orden-setting-value {
-  min-inline-size: 0;
-  max-inline-size: 60%;
 }
 [data-touch] .orden-setting-value.is-wrapping {
   inline-size: auto;

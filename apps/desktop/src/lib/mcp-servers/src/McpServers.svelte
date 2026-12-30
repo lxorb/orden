@@ -44,7 +44,7 @@
       {:else if page.at === 'server' && view}
         <ServerDetail {view} onback={back} onedit={() => (page = { at: 'form', id: view.id })} />
       {:else}
-        <div class="card">
+        <div class="orden-box">
           {#each mcp.list as one (one.id)}
             <Setting
               label={one.name}

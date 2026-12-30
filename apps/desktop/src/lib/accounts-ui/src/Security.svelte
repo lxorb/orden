@@ -35,7 +35,7 @@
 
 <h3>Signed in on</h3>
 
-<div class="card">
+<div class="orden-box">
   {#if sessions === 'offline'}
     <div class="orden-setting"><span class="text orden-one-line" role="status">Offline</span></div>
   {:else if sessions !== 'unread'}

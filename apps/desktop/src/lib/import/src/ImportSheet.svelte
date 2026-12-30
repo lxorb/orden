@@ -1,6 +1,6 @@
 <script lang="ts">
   import { dropOver, viewport } from '../../ui-kit/src/api'
-  import { droppedFiles, pickFiles, Sheet, SwitchRow } from '../../ui-controls/src/api'
+  import { droppedFiles, pickFiles, Setting, Sheet, SwitchSetting } from '../../ui-controls/src/api'
   import { choices } from '../../modes/src/api'
   import { onMac } from './folder-name'
   import { importing } from './importing.svelte'
@@ -65,23 +65,22 @@
 
     {#if onMac()}
       <div class="card">
-        <div class="row">
-          <span class="name">{FORMATS['apple-notes'].name}</span>
+        <Setting label={FORMATS['apple-notes'].name}>
           <button class="orden-chip" onclick={() => void importing.appleNotes()} disabled={importing.reading}>
             Read them from this Mac
           </button>
-        </div>
+        </Setting>
       </div>
     {/if}
 
-    <div class="card">
-      <div class="row">
-        <span class="name">{FORMATS.todoist.name}</span>
+    <div class="card asked">
+      <Setting label={FORMATS.todoist.name}>
         <input
-          class="field"
+          class="orden-field is-value"
           type="password"
           bind:value={token}
           aria-label="API token"
+          placeholder="API token"
           autocomplete="off"
           spellcheck="false"
           onkeydown={(event) => {
@@ -91,8 +90,8 @@
         <button class="orden-chip" onclick={() => void readTodoist()} disabled={!token.trim() || importing.reading}>
           Read
         </button>
-      </div>
-      <SwitchRow label="Done tasks too" on={withDone} onchange={(on: boolean) => (withDone = on)} />
+      </Setting>
+      <SwitchSetting label="Done tasks too" on={withDone} onchange={(on: boolean) => (withDone = on)} />
     </div>
 
     <p class="note">
@@ -103,6 +102,9 @@
 </Sheet>
 
 <style>
+  .asked {
+    --setting-value: 10rem;
+  }
   .drop {
     display: flex;
     flex-direction: column;

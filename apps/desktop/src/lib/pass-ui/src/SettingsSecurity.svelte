@@ -62,9 +62,10 @@
   }
 </script>
 
-<div class="pass-stack">
-  <Setting class="pass-row" label="Unlock with">
+<div class="orden-box">
+  <Setting label="Unlock with">
     <Select
+      plain
       label="Unlock with"
       value={choosingPin ? 'pin' : pass.settings.lock}
       options={ways}
@@ -72,7 +73,7 @@
     />
   </Setting>
   {#if choosingPin}
-    <form class="orden-setting pass-row" onsubmit={keptPin}>
+    <form class="orden-setting" onsubmit={keptPin}>
       <span class="name">New PIN</span>
       <input class="orden-field is-value" {...secret('New PIN', 'off')} inputmode="numeric" bind:value={pin} />
       <button class="orden-chip" type="submit" disabled={doing.busy || pin === ''}>Use PIN</button>
@@ -82,16 +83,18 @@
       try every PIN.
     </p>
   {/if}
-  <Setting class="pass-row" label="Lock after">
+  <Setting label="Lock after">
     <Select
+      plain
       label="Lock after"
       value={String(pass.settings.relockAfter)}
       options={RELOCK_AFTER.map((one) => ({ value: String(one), label: relockWord(one) }))}
       onchange={(value: string) => pass.setSetting('relockAfter', Number(value) as RelockAfter)}
     />
   </Setting>
-  <Setting class="pass-row" label="Clear clipboard after">
+  <Setting label="Clear clipboard after">
     <Select
+      plain
       label="Clear clipboard after"
       value={String(pass.settings.clipboardClear)}
       options={CLIPBOARD_CLEAR.map((one) => ({ value: String(one), label: clearWord(one) }))}
@@ -101,23 +104,25 @@
 </div>
 {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
 
-<h3 class="orden-section">Pass password</h3>
-<div class="pass-stack is-padded">
+<h3>Pass password</h3>
+<div class="orden-box">
   {#if changing}
-    <ChangePassword ondone={() => (changing = false)} oncancel={() => (changing = false)} />
-  {:else}
-    <div class="orden-setting">
-      <span class="name">It encrypts everything in Pass.</span>
-      <button class="orden-chip" type="button" onclick={() => (changing = true)}>Change Pass password</button>
+    <div class="changing">
+      <ChangePassword ondone={() => (changing = false)} oncancel={() => (changing = false)} />
     </div>
-    <p class="hint orden-quiet" data-old-secrets>
-      The keys inside Pass stay the same, so the old password still opens a copy of Pass somebody kept from before.
-    </p>
+  {:else}
+    <Setting
+      label="It encrypts everything in Pass."
+      note="The keys inside Pass stay the same, so the old password still opens a copy of Pass somebody kept from before."
+      data-old-secrets
+    >
+      <button class="orden-chip" type="button" onclick={() => (changing = true)}>Change Pass password</button>
+    </Setting>
   {/if}
 </div>
 
-<h3 class="orden-section">Recovery key</h3>
-<div class="pass-stack is-padded">
+<h3>Recovery key</h3>
+<div class="orden-box">
   {#if recovery}
     <output class="code" dir="ltr">{recovery}</output>
     <div class="buttons orden-acts">
@@ -136,33 +141,31 @@
       <button class="orden-chip" type="submit" disabled={doing.busy || recoveryPassword === ''}>Make a new key</button>
     </form>
   {:else}
-    <div class="orden-setting">
-      <span class="name">A new key stops the old one from opening Pass here.</span>
+    <Setting
+      label="A new key stops the old one from opening Pass here."
+      note="The old key still opens a copy of Pass somebody kept from before."
+    >
       <button class="orden-chip" type="button" onclick={() => (askingRecovery = true)}>New recovery key</button>
-    </div>
-    <p class="hint orden-quiet">The old key still opens a copy of Pass somebody kept from before.</p>
+    </Setting>
   {/if}
 </div>
 
 <style>
   .hint {
-    padding: 0 var(--space-3) var(--space-2);
-  }
-  .orden-section {
-    margin: var(--space-3) 0 0;
+    padding-block: var(--space-2);
   }
   .code {
-    display: block;
-    padding: var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--bg);
+    padding-block: var(--space-3);
     font-family: var(--font-mono);
     line-height: 1.6;
     overflow-wrap: anywhere;
     -webkit-user-select: all;
     user-select: all;
   }
+  .changing {
+    padding-block: var(--space-3);
+  }
   .buttons {
-    padding-top: var(--space-2);
+    padding-bottom: var(--space-3);
   }
 </style>

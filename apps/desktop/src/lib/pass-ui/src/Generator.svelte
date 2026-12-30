@@ -30,7 +30,7 @@
 </script>
 
 {#snippet slider(label: string, value: number, range: { min: number; max: number }, set: (next: number) => void)}
-  <Setting class="pass-row" {label}>
+  <Setting {label}>
     <input
       class="orden-slider"
       type="range"
@@ -73,26 +73,15 @@
         {@const { length, upper, digits, symbols } = prefs.random}
         {@render slider('Characters', length, RANDOM_LENGTH, (next) => setRule('random', { length: next }))}
         <SwitchSetting
-          class="pass-row"
           label="Capital letters"
           on={upper}
           onchange={(on: boolean) => setRule('random', { upper: on })}
         />
-        <SwitchSetting
-          class="pass-row"
-          label="Numbers"
-          on={digits}
-          onchange={(on: boolean) => setRule('random', { digits: on })}
-        />
-        <SwitchSetting
-          class="pass-row"
-          label="Symbols"
-          on={symbols}
-          onchange={(on: boolean) => setRule('random', { symbols: on })}
-        />
+        <SwitchSetting label="Numbers" on={digits} onchange={(on: boolean) => setRule('random', { digits: on })} />
+        <SwitchSetting label="Symbols" on={symbols} onchange={(on: boolean) => setRule('random', { symbols: on })} />
       {:else}
         {@render slider('Words', rule.words, MEMORABLE_WORDS, (next) => setRule(words, { words: next }))}
-        <Setting class="pass-row" label="Separator">
+        <Setting label="Separator">
           <Select
             plain
             label="Separator"
@@ -105,20 +94,17 @@
           />
         </Setting>
         <SwitchSetting
-          class="pass-row"
           label="Capitalize"
           on={rule.capitalize}
           onchange={(on: boolean) => setRule(words, { capitalize: on })}
         />
         <SwitchSetting
-          class="pass-row"
           label="Include numbers"
           on={rule.numbers}
           onchange={(on: boolean) => setRule(words, { numbers: on })}
         />
         {#if prefs.mode === 'username'}
           <SwitchSetting
-            class="pass-row"
             label="Letters as numbers"
             on={prefs.username.leet}
             onchange={(on: boolean) => setRule('username', { leet: on })}
@@ -148,9 +134,6 @@
   .result > :global(.orden-glyph) {
     flex: none;
     color: var(--muted-strong);
-  }
-  .card {
-    overflow: hidden;
   }
   .orden-slider {
     flex: 1;

@@ -99,7 +99,7 @@
 
   {@render children?.()}
 
-  <div class="card">
+  <div class="orden-box">
     <BioRow />
     <StatusRow />
 

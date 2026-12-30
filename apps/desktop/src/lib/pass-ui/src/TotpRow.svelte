@@ -23,7 +23,7 @@
   const RING = 2 * Math.PI * 9
 </script>
 
-<div class="field totp" data-field={label}>
+<div class="orden-setting totp" data-field={label}>
   {#if totp}
     <button class="orden-press pass-tap" type="button" title="Copy {label}" onclick={() => copier?.press()}>
       <span class="pass-label">{label}</span>
@@ -48,15 +48,6 @@
 </div>
 
 <style>
-  .field {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-  }
-  :global(.field) + .field {
-    border-top: 1px solid var(--line);
-  }
   .value {
     font-family: var(--font-mono);
     font-size: var(--text-base);

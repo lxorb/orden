@@ -34,7 +34,7 @@
   {#each shown as one (one.source)}
     <section class="source" aria-label={one.sourceName}>
       <h4>{one.sourceName}</h4>
-      <div class="card">
+      <div class="orden-box">
         {#each one.servers as server (server.name)}
           {@const key = keyOf(one.source, server.name)}
           <div class="orden-setting server" class:already={server.already}>
@@ -79,10 +79,6 @@
   }
   .import {
     gap: var(--space-4);
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
   }
   h4 {
     margin: 0;

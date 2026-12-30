@@ -257,14 +257,13 @@
             {/if}
           </div>
         {:else}
-          <p class="orden-quiet empty">{now.reading ? 'Reading…' : 'Only you'}</p>
+          <p class="orden-quiet">{now.reading ? 'Reading…' : 'Only you'}</p>
         {/each}
       </div>
 
       {#if managing}
         <div class="card">
           <SwitchSetting
-            class="pass-row"
             label="Hide passwords from viewers"
             on={vault.hidePasswordsFromViewers}
             disabled={doing.busy}
@@ -308,18 +307,11 @@
     gap: var(--space-2);
     align-items: center;
   }
-  .card {
-    overflow: hidden;
-  }
   .member + .member {
     border-top: 1px solid var(--line);
   }
   .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
   }
   .pick {
     flex: none;
@@ -346,7 +338,7 @@
     color: var(--text-strong);
   }
   .code {
-    padding: 0 var(--space-3) var(--space-2);
+    padding-bottom: var(--space-2);
   }
   .share :global(.safety) {
     display: flex;
@@ -360,9 +352,6 @@
     letter-spacing: 0.04em;
     -webkit-user-select: all;
     user-select: all;
-  }
-  .empty {
-    padding: var(--space-2) var(--space-3);
   }
   .danger {
     color: var(--danger-word);

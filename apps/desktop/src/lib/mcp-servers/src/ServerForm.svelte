@@ -44,7 +44,7 @@
 
 <DetailHead {onback} title={view ? `Edit ${view.name}` : 'Add server'} />
 
-<div class="card">
+<div class="orden-box">
   <FieldSetting label="Name" value={draft.name} ontext={(text: string) => (draft.name = text)} placeholder="Files" />
   <Setting label="Runs">
     <Segmented
@@ -88,7 +88,7 @@
 </div>
 
 <h3>{stdio ? 'Environment variables' : 'Headers'}</h3>
-<div class="card">
+<div class="orden-box">
   {#each draft.rows as row, at (at)}
     <div class="orden-setting pair" role="group" aria-label={row.name || (stdio ? 'Variable' : 'Header')}>
       <input

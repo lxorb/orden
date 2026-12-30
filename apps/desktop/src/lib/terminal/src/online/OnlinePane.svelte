@@ -95,7 +95,7 @@
 
 <div class="online">
   {#if known?.machine}
-    <div class="card">
+    <div class="orden-box">
       <div class="orden-setting">
         <span class="name">
           Machine
@@ -133,7 +133,7 @@
   {/if}
 
   {#if rows.length}
-    <div class="card">
+    <div class="orden-box">
       {#each rows as row (row.key)}
         {@const file = files.get(row.key) ?? null}
         <div class="orden-setting">
@@ -153,7 +153,7 @@
   {/if}
 
   {#if meters.length}
-    <div class="card">
+    <div class="orden-box">
       <div class="stack">
         {#each meters as meter (meter.label)}
           <div class="meter">
@@ -221,6 +221,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+    padding-block: var(--space-4);
     width: 100%;
   }
   .meter {
@@ -243,20 +244,11 @@
   .hint {
     font-family: var(--font-ui);
   }
-  .hint.caption {
-    margin-top: calc(-1 * var(--space-2));
-  }
   :global(.sheet.phone) .name small,
   :global(.sheet.phone) .hint {
     font-size: var(--text-base);
   }
-  :global(.sheet.phone) .stack {
-    padding: var(--touch-pad);
-  }
   :global(.sheet.phone) .meter {
     font-size: var(--touch-text);
-  }
-  :global(.sheet.phone) .hint.caption {
-    margin: calc(-1 * var(--space-2)) var(--touch-pad) 0;
   }
 </style>

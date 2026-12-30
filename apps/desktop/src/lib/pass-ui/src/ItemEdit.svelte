@@ -153,7 +153,7 @@
     </button>
   </div>
 
-  <div class="body" data-scrolls>
+  <div class="body orden-boxes" data-scrolls>
     {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
 
     <EditCard>
@@ -230,9 +230,6 @@
   .body {
     flex: 1;
     min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
     overflow-y: auto;
     padding: 0 var(--space-4) var(--space-6);
   }

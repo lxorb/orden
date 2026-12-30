@@ -22,7 +22,7 @@
 {#if asking.held.length}
   <h3>Waiting for you</h3>
 
-  <div class="card" transition:fade={{ duration: dur(130) }}>
+  <div class="orden-box" transition:fade={{ duration: dur(130) }}>
     {#each asking.held as note (note.id)}
       <button class="orden-action held" onclick={() => void asking.revisit(note)}>
         <span class="name orden-one-line">{shownName(note.name)}</span>
@@ -35,7 +35,7 @@
 {#if copies.count && !copiesGone}
   <h3 transition:fade={{ duration: dur(130) }}>Conflict copies from other apps</h3>
 
-  <div class="card" transition:fade={{ duration: dur(130) }}>
+  <div class="orden-box" transition:fade={{ duration: dur(130) }}>
     <button class="orden-action held" disabled={removing} onclick={() => void removeCopies()}>
       <span class="name orden-one-line">Remove from sync</span>
       <span class="hint">{localNumber(copies.count)}</span>
@@ -50,8 +50,5 @@
   }
   .held {
     gap: var(--space-3);
-  }
-  :global(.sheet.phone) .held {
-    padding: 0 var(--touch-pad);
   }
 </style>
