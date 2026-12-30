@@ -66,7 +66,6 @@ vi.mock('../../src/lib/workspace/src/api', () => ({
 }))
 const Reading = (await import('../../src/lib/reading/src/Reading.svelte')).default
 const rowOf = (one: Element) => (one.parentElement ? [...one.parentElement.children].indexOf(one) : 0)
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 Element.prototype.getBoundingClientRect = function (this: Element) {
   return this.classList.contains('scroller')
     ? new DOMRect(0, 0, 800, 600)

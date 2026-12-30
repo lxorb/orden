@@ -31,8 +31,6 @@ Object.defineProperty(HTMLElement.prototype, 'isContentEditable', {
     return this.getAttribute('contenteditable') === 'true'
   },
 })
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { createEditor } = await import('@orden/editor')
 const { workspace } = await import('../../workspace/src/api')
 const { views } = await import('../../panes/src/api')

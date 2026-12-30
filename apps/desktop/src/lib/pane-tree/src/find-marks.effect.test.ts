@@ -5,8 +5,6 @@ import { settle } from '../../../../test/effects/settle'
 import type { Tab } from '../../documents/src/api'
 
 Element.prototype.scrollIntoView = () => undefined
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { openFind } = await import('@orden/editor')
 const { workspace } = await import('../../workspace/src/api')
 const { views } = await import('../../panes/src/api')

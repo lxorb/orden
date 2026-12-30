@@ -9,8 +9,6 @@ vi.mock('../../surfaces/src/api', () => {
   return { tabSurfaces: { terminal: counted } }
 })
 Element.prototype.scrollIntoView = () => undefined
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { workspace } = await import('../../workspace/src/api')
 const { views } = await import('../../panes/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
