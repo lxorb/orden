@@ -4,6 +4,7 @@ import importlib
 import json
 import os
 import pathlib
+import re
 import signal
 import subprocess
 import sys
@@ -16,6 +17,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from drive_scheme import clicked  # noqa: E402
 from native_app import Driven, Hand, run, to_screen, waited  # noqa: E402
+from probe_app import descendants, family  # noqa: E402
 
 MOST_BLACK = 0.1
 MOST_CHANGED = 0.005
@@ -31,15 +33,9 @@ def gpu_processes(app: int) -> list[int]:
     else:
         listed = ["ps", "-axww", "-o", "pid=,ppid=,args="]
     said = subprocess.run(listed, capture_output=True, text=True, errors="replace", timeout=60, check=False).stdout
-    rows = [row.split(None, 2) for row in said.splitlines()]
-    above = {int(row[0]): int(row[1]) for row in rows if len(row) > 1 and row[0].isdigit() and row[1].isdigit()}
-    def ours(pid: int) -> bool:
-        for _ in range(8):
-            if pid == app:
-                return True
-            pid = above.get(pid, 0)
-        return False
-    return [int(row[0]) for row in rows if len(row) > 2 and "--type=gpu-process" in row[2] and row[0].isdigit() and ours(int(row[0]))]
+    rows = [(int(pid), int(parent), args) for pid, parent, args in re.findall(r"^ *(\d+) +(\d+) (.*)$", said, re.MULTILINE)]
+    ours = family(app) if sys.platform == "win32" else descendants(app, {pid: parent for pid, parent, _ in rows}, lambda _: 0)
+    return [pid for pid, _, args in rows if pid in ours and "--type=gpu-process" in args]
 STILL = """
 const at = () => { const r = [...document.querySelectorAll(%s)].find((one) => one.getClientRects().length)?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null }
 const was = at()
