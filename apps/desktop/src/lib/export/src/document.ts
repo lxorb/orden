@@ -3,7 +3,7 @@ import { calloutOf } from '@orden/markdown/callouts'
 import { coverOf } from '@orden/markdown/cover'
 import { stripFrontMatter } from '@orden/markdown/front-matter'
 import { embedKind, embedWords, sizedAlt, withoutBlockIds } from '@orden/markdown/links'
-import type { Block as Read, Item as ListItem, Paragraph, Word } from '@orden/markdown/tokens'
+import type { Align, Block as Read, Item as ListItem, Paragraph, Word } from '@orden/markdown/tokens'
 import { stemOf } from '../../files-out/src/api'
 import { paragraphsOf, parsed, pictureOf, unseen } from './html-words'
 
@@ -26,7 +26,6 @@ export interface Span {
   display?: boolean
   note?: string
 }
-export type Align = 'left' | 'center' | 'right' | null
 export interface Item {
   spans: Span[]
   blocks: Block[]
@@ -39,7 +38,7 @@ export interface Entry {
 export type Block =
   | { kind: 'heading'; level: number; spans: Span[] }
   | { kind: 'paragraph'; spans: Span[] }
-  | { kind: 'code'; language: string; code: string }
+  | { kind: 'code'; code: string }
   | { kind: 'maths'; tex: string }
   | { kind: 'quote'; label: string | null; blocks: Block[] }
   | { kind: 'list'; ordered: boolean; start: number; items: Item[] }
@@ -159,20 +158,13 @@ function prose(spans: Span[]): Block[] {
   return out
 }
 function itemOf(token: ListItem, notes: Footnote[]): Item {
-  const own: Paragraph[] = []
-  const under: Read[] = []
-  for (const child of token.tokens) {
-    if (child.type === 'text' || child.type === 'paragraph') {
-      if (own.length) under.push(child)
-      else own.push(child)
-    } else under.push(child)
-  }
-  const [first, ...rest] = prose(own.flatMap(({ tokens }) => spansOf(tokens)))
-  const lead = first?.kind === 'paragraph' ? first.spans : []
-  const held = first && first.kind !== 'paragraph' ? [first, ...rest] : rest
+  const own = token.tokens.find((child): child is Paragraph => child.type === 'text' || child.type === 'paragraph')
+  const under = token.tokens.filter((child) => child !== own)
+  const said = own ? prose(spansOf(own.tokens)) : []
+  const lead = said[0]?.kind === 'paragraph' ? said[0].spans : null
   return {
-    spans: lead,
-    blocks: [...held, ...blocksOf(under, notes)],
+    spans: lead ?? [],
+    blocks: [...said.slice(lead ? 1 : 0), ...blocksOf(under, notes)],
     checked: token.task ? token.checked : null,
   }
 }
@@ -190,88 +182,64 @@ function callout(blocks: Block[]): { label: string | null; blocks: Block[] } {
   const rest = spans.length ? [{ ...first, spans }, ...blocks.slice(1)] : blocks.slice(1)
   return { label: found.title || found.label, blocks: rest }
 }
-function blocksOf(tokens: readonly Read[], notes: Footnote[]): Block[] {
-  const out: Block[] = []
-  for (const token of tokens) {
-    switch (token.type) {
-      case 'space':
-      case 'def':
-      case 'abbrDef':
-      case 'toc':
-      case 'checkbox':
-      case 'sourceLine':
-      case 'gap':
-      case 'row':
-        break
-      case 'footnoteDef':
-        notes.push({ label: token.id, spans: spansOf(token.tokens) })
-        break
-      case 'heading': {
-        out.push({ kind: 'heading', level: token.depth, spans: spansOf(token.tokens) })
-        break
+const blocksOf = (tokens: readonly Read[], notes: Footnote[]): Block[] =>
+  tokens.flatMap((token) => blocksOfToken(token, notes))
+function blocksOfToken(token: Read, notes: Footnote[]): Block | Block[] {
+  switch (token.type) {
+    case 'space':
+    case 'def':
+    case 'abbrDef':
+    case 'toc':
+    case 'checkbox':
+    case 'sourceLine':
+    case 'gap':
+    case 'row':
+      return []
+    case 'footnoteDef':
+      notes.push({ label: token.id, spans: spansOf(token.tokens) })
+      return []
+    case 'heading':
+      return { kind: 'heading', level: token.depth, spans: spansOf(token.tokens) }
+    case 'paragraph':
+      return prose(spansOf(token.tokens))
+    case 'text': {
+      const spans = spansOf(token.tokens)
+      return spans.every(blank) ? [] : prose(spans)
+    }
+    case 'code':
+      return { kind: 'code', code: token.text }
+    case 'blockMath':
+      return { kind: 'maths', tex: token.text }
+    case 'embed':
+      return { kind: 'paragraph', spans: [noteSpan(token.link, token.text)] }
+    case 'blockquote':
+      return { kind: 'quote', ...callout(blocksOf(token.tokens, notes)) }
+    case 'list': {
+      const { ordered, start, items } = token
+      return { kind: 'list', ordered, start, items: items.map((item) => itemOf(item, notes)) }
+    }
+    case 'table':
+      return {
+        kind: 'table',
+        align: token.align,
+        head: token.header.map((cell) => spansOf(cell.tokens)),
+        rows: token.rows.map((row) => row.map((cell) => spansOf(cell.tokens))),
       }
-      case 'paragraph':
-        out.push(...prose(spansOf(token.tokens)))
-        break
-      case 'text': {
-        const spans = spansOf(token.tokens)
-        if (!spans.every(blank)) out.push(...prose(spans))
-        break
+    case 'definitionList':
+      return {
+        kind: 'terms',
+        entries: token.items.map(({ term, details }) => ({
+          term: spansOf(term),
+          details: details.map((detail) => spansOf(detail)),
+        })),
       }
-      case 'code': {
-        out.push({ kind: 'code', language: token.lang?.trim() ?? '', code: token.text })
-        break
-      }
-      case 'blockMath':
-        out.push({ kind: 'maths', tex: token.text })
-        break
-      case 'embed':
-        out.push({ kind: 'paragraph', spans: [noteSpan(token.link, token.text)] })
-        break
-      case 'blockquote': {
-        const inside = callout(blocksOf(token.tokens, notes))
-        out.push({ kind: 'quote', label: inside.label, blocks: inside.blocks })
-        break
-      }
-      case 'list': {
-        out.push({
-          kind: 'list',
-          ordered: token.ordered,
-          start: token.start,
-          items: token.items.map((item) => itemOf(item, notes)),
-        })
-        break
-      }
-      case 'table': {
-        out.push({
-          kind: 'table',
-          align: token.align,
-          head: token.header.map((cell) => spansOf(cell.tokens)),
-          rows: token.rows.map((row) => row.map((cell) => spansOf(cell.tokens))),
-        })
-        break
-      }
-      case 'definitionList':
-        out.push({
-          kind: 'terms',
-          entries: token.items.map((entry) => ({
-            term: spansOf(entry.term),
-            details: entry.details.map((detail) => spansOf(detail)),
-          })),
-        })
-        break
-      case 'hr':
-        out.push({ kind: 'rule' })
-        break
-      case 'html': {
-        const html = token.text
-        if (PAGE_BREAK.test(html)) out.push({ kind: 'break' })
-        for (const spans of paragraphsOf(html)) out.push({ kind: 'paragraph', spans })
-        break
-      }
+    case 'hr':
+      return { kind: 'rule' }
+    case 'html': {
+      const words = paragraphsOf(token.text).map((spans): Block => ({ kind: 'paragraph', spans }))
+      return PAGE_BREAK.test(token.text) ? [{ kind: 'break' }, ...words] : words
     }
   }
-  return out
 }
 export function aboutOf(source: string, name: string) {
   const own = frontMatterValue(source, 'title') ?? documentTitle(source)

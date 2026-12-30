@@ -196,11 +196,10 @@ describe('a table', () => {
   })
 })
 describe('a fenced block', () => {
-  test('keeps its language and every character of its code', () => {
+  test('keeps every character of its code', () => {
     const code = kind('code')
     expect(code[0]).toEqual({
       kind: 'code',
-      language: 'ts',
       code: 'const answer: number = 42\n  const indented = true',
     })
   })

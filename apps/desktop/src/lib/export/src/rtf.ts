@@ -1,6 +1,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { PaperTwips } from '../../files-out/src/api'
-import type { Align, Block, Doc, Item, Span } from './document'
+import type { Align } from '@orden/markdown/tokens'
+import type { Block, Doc, Item, Span } from './document'
 import { columnOf, drawnPicture, pictureWords } from './picture-size'
 import type { Picture } from './pictures'
 
@@ -176,8 +177,7 @@ function marker(block: Extract<Block, { kind: 'list' }>, at: number): string {
   return `{\\pntext\\f0 ${number}.\\tab}{\\*\\pn${pn}}`
 }
 const CHECKS = { true: '\\u9745?', false: '\\u9744?' }
-function itemRtf(item: Item, lead: string, sheet: Sheet, frame: Frame): string {
-  const inner: Frame = { ...frame, indent: frame.indent + STEP }
+function itemRtf(item: Item, lead: string, sheet: Sheet, inner: Frame): string {
   const check = item.checked === null ? '' : `${CHECKS[item.checked ? 'true' : 'false']} `
   const own = `${opened(inner, '\\fi-360\\sa60\\f0\\fs22', lead)}${check}`
   return `${own}${runs(item.spans, sheet)}\\par\n${blocksRtf(item.blocks, sheet, inner)}`
@@ -205,55 +205,40 @@ function tableRtf(block: Extract<Block, { kind: 'table' }>, sheet: Sheet, frame:
   }
   return rows.map((cells, at) => row(cells, at === 0 && block.head.length > 0)).join('')
 }
-function blocksRtf(blocks: readonly Block[], sheet: Sheet, frame: Frame): string {
-  const parts: string[] = []
-  for (const block of blocks) {
-    switch (block.kind) {
-      case 'heading':
-        parts.push(heading(block, sheet, frame))
-        break
-      case 'paragraph':
-        parts.push(paragraph(block.spans, sheet, frame))
-        break
-      case 'code':
-        parts.push(lined(block.code, frame, `\\cbpat${SHADE}\\f2\\fs18`))
-        break
-      case 'maths':
-        parts.push(lined(block.tex, frame, '\\qc\\f2\\fs20'))
-        break
-      case 'quote': {
-        const inner: Frame = { indent: frame.indent + STEP, border: QUOTE }
-        if (block.label !== null) {
-          parts.push(paragraph(bolded([{ text: block.label }]), sheet, inner, TIGHT))
-        }
-        parts.push(blocksRtf(block.blocks, sheet, inner))
-        break
-      }
-      case 'list':
-        block.items.forEach((item, at) => {
-          parts.push(itemRtf(item, marker(block, at), sheet, frame))
-        })
-        break
-      case 'table':
-        parts.push(tableRtf(block, sheet, frame))
-        break
-      case 'terms': {
-        const under: Frame = { ...frame, indent: frame.indent + STEP }
-        for (const entry of block.entries) {
-          parts.push(paragraph(bolded(entry.term), sheet, frame, TERM))
-          for (const detail of entry.details) parts.push(paragraph(detail, sheet, under, TIGHT))
-        }
-        break
-      }
-      case 'rule':
-        parts.push(RULE)
-        break
-      case 'break':
-        parts.push('\\page\n')
-        break
+const blocksRtf = (blocks: readonly Block[], sheet: Sheet, frame: Frame): string =>
+  blocks.map((block) => blockRtf(block, sheet, frame)).join('')
+function blockRtf(block: Block, sheet: Sheet, frame: Frame): string {
+  const under: Frame = { ...frame, indent: frame.indent + STEP }
+  switch (block.kind) {
+    case 'heading':
+      return heading(block, sheet, frame)
+    case 'paragraph':
+      return paragraph(block.spans, sheet, frame)
+    case 'code':
+      return lined(block.code, frame, `\\cbpat${SHADE}\\f2\\fs18`)
+    case 'maths':
+      return lined(block.tex, frame, '\\qc\\f2\\fs20')
+    case 'quote': {
+      const inner: Frame = { ...under, border: QUOTE }
+      const label = block.label === null ? '' : paragraph(bolded([{ text: block.label }]), sheet, inner, TIGHT)
+      return label + blocksRtf(block.blocks, sheet, inner)
     }
+    case 'list':
+      return block.items.map((item, at) => itemRtf(item, marker(block, at), sheet, under)).join('')
+    case 'table':
+      return tableRtf(block, sheet, frame)
+    case 'terms':
+      return block.entries
+        .flatMap(({ term, details }) => [
+          paragraph(bolded(term), sheet, frame, TERM),
+          ...details.map((detail) => paragraph(detail, sheet, under, TIGHT)),
+        ])
+        .join('')
+    case 'rule':
+      return RULE
+    case 'break':
+      return '\\page\n'
   }
-  return parts.join('')
 }
 const LANGS: Record<string, number> = {
   cs: 1029,

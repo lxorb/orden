@@ -2,6 +2,7 @@ import { type Block, type Doc, type Item, type Span, titleMissing } from './docu
 import { pictureWords } from './picture-size'
 
 const STEP = '  '
+const RULE = '-'.repeat(32)
 const CHECKS = { true: '[x] ', false: '[ ] ' }
 function spanText(span: Span): string {
   if (span.picture !== undefined) return pictureWords(span)
@@ -48,68 +49,53 @@ function tableLines(block: Extract<Block, { kind: 'table' }>): string[] {
 function itemLines(item: Item, marker: string, indent: string): string[] {
   const check = item.checked === null ? '' : CHECKS[item.checked ? 'true' : 'false']
   const own = `${indent}${marker}${check}${textOf(item.spans)}`
-  const under = blockLines(item.blocks, indent + STEP)
-  return under.length ? [own, ...under] : [own]
+  return [own, ...blockLines(item.blocks, indent + STEP)]
+}
+function linesOf(block: Block, indent: string): string[] {
+  const put = (lines: readonly string[]) => lines.map((line) => indent + line)
+  switch (block.kind) {
+    case 'heading':
+      return put([textOf(block.spans)])
+    case 'paragraph':
+      return put(textOf(block.spans).split('\n')).map((line) => line.trimEnd())
+    case 'code':
+      return put(block.code.split('\n'))
+    case 'maths':
+      return put(block.tex.split('\n'))
+    case 'quote': {
+      const lines = [...(block.label ? [block.label] : []), ...blockLines(block.blocks)]
+      return put(lines.map((line) => `> ${line}`.trimEnd()))
+    }
+    case 'list':
+      return block.items.flatMap((item, at) => itemLines(item, block.ordered ? `${block.start + at}. ` : '- ', indent))
+    case 'table':
+      return put(tableLines(block))
+    case 'terms':
+      return put(
+        block.entries.flatMap(({ term, details }) => [textOf(term), ...details.map((one) => STEP + textOf(one))]),
+      )
+    case 'rule':
+      return put([RULE])
+    case 'break':
+      return []
+  }
 }
 function blockLines(blocks: readonly Block[], indent = ''): string[] {
-  const out: string[] = []
-  const put = (lines: readonly string[]) => {
-    for (const line of lines) out.push(indent + line)
-  }
-  for (const block of blocks) {
-    if (out.length) out.push('')
-    switch (block.kind) {
-      case 'heading':
-        put([textOf(block.spans)])
-        break
-      case 'paragraph':
-        for (const line of textOf(block.spans).split('\n')) out.push(`${indent}${line}`.trimEnd())
-        break
-      case 'code':
-        put(block.code.split('\n'))
-        break
-      case 'maths':
-        put(block.tex.split('\n'))
-        break
-      case 'quote': {
-        const body = blockLines(block.blocks)
-        if (block.label) out.push(`${indent}> ${block.label}`.trimEnd())
-        for (const line of body) out.push(`${indent}> ${line}`.trimEnd())
-        break
-      }
-      case 'list':
-        block.items.forEach((item, at) => {
-          const marker = block.ordered ? `${block.start + at}. ` : '- '
-          pushAll(out, itemLines(item, marker, indent))
-        })
-        break
-      case 'table':
-        put(tableLines(block))
-        break
-      case 'terms':
-        for (const { term, details } of block.entries) put([textOf(term), ...details.map((one) => STEP + textOf(one))])
-        break
-      case 'rule':
-        put(['-'.repeat(32)])
-        break
-      case 'break':
-        out.pop()
-        break
-    }
-  }
-  return out
-}
-function pushAll(out: string[], lines: readonly string[]) {
-  for (const line of lines) out.push(line)
+  let begun = false
+  return blocks.flatMap((block) => {
+    const lines = linesOf(block, indent)
+    const apart = begun && block.kind !== 'break'
+    begun ||= lines.length > 0
+    return apart ? ['', ...lines] : lines
+  })
 }
 export function toPlainText(doc: Doc): string {
-  const lines: string[] = []
-  if (titleMissing(doc)) lines.push(doc.title, '')
-  pushAll(lines, blockLines(doc.blocks))
-  if (doc.notes.length) {
-    lines.push('', '-'.repeat(32), '')
-    for (const note of doc.notes) lines.push(`[${note.label}] ${textOf(note.spans)}`)
-  }
+  const lines = [
+    ...(titleMissing(doc) ? [doc.title, ''] : []),
+    ...blockLines(doc.blocks),
+    ...(doc.notes.length ? ['', RULE, ''] : []),
+    ...doc.notes.map((note) => `[${note.label}] ${textOf(note.spans)}`),
+  ]
   return `${lines
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
