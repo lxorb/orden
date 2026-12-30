@@ -1,6 +1,7 @@
 import { type EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { isExternal } from './external'
+import { withLoadedParts } from './lazy-part'
 import type { DocView, SharedDoc } from './shared'
 import { flushTableEdits } from './table/widget'
 
@@ -31,7 +32,7 @@ export class HeldState implements DocView {
     this.note.local(made.changes, made.state.selection, this, userEvent)
   }
   show(parent: HTMLElement): EditorView {
-    const view = new EditorView({ parent, state: this.held })
+    const view = new EditorView({ parent, state: withLoadedParts(this.held) })
     this.note.handOver(this, view)
     return view
   }
