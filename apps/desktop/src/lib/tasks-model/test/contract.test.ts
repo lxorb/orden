@@ -809,6 +809,31 @@ describe('tasks-model contract', () => {
     await one.store.exchange()
     expect(one.store.todos).toHaveLength(0)
   })
+  test('an exchange is whole only once the account has nothing more, and is broken off when the account says so and stands still (lxorb/orden-issues#3412)', async () => {
+    const real = new MemoryTodoServer().forUser('u')
+    const one = storeOn(new MemoryTodoDisk())
+    await one.opened({ owner: 'u', server: real })
+    for (let at = 0; at < 60; at += 1) await added(one, { title: `todo ${String(at)}` })
+    await one.exchange()
+    const slow: TodoServer = {
+      push: (changes) => real.push(changes),
+      pull: async (since) => {
+        const got = await real.pull(since)
+        const items = got?.items.slice(0, 1) ?? []
+        return got && { items, cursor: items[0]?.seq ?? got.cursor, more: got.items.length > 1 }
+      },
+    }
+    const two = storeOn(new MemoryTodoDisk())
+    await two.opened({ owner: 'u', server: slow })
+    expect(await two.exchange()).toBe(true)
+    expect(two.todos).toHaveLength(60)
+    const still = storeOn(new MemoryTodoDisk())
+    await still.opened({
+      owner: 'u',
+      server: { ...slow, pull: () => Promise.resolve({ items: [], cursor: 0, more: true }) },
+    })
+    expect(await still.exchange()).toBe(false)
+  })
   test('a change to the board writes only the fields it names, so it never undoes one changed on another device or just before', async () => {
     const server = new MemoryTodoServer()
     const real = server.forUser('u')

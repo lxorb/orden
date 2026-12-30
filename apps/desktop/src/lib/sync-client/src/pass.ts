@@ -47,7 +47,7 @@ import { loserKeptHere, merges, rejoin } from './rejoin'
 import { settle } from './settle'
 import type { EntryRow } from './store'
 import { FULL, Refused } from './transport'
-import { Turn, unlessOver } from './turn'
+import { Over, Turn, unlessOver } from './turn'
 import { ChangedSince } from './world'
 
 export interface Passed extends Room {
@@ -57,7 +57,6 @@ export interface Passed extends Room {
 }
 export const unpassed = (): Passed => ({ pulled: 0, pushed: 0, finished: false, full: false, unanswered: new Map() })
 const EMPTY_SV = Y.encodeStateVector(new Y.Doc())
-const ROUNDS = 4
 export async function pass(core: Core, space: SpaceState, told: boolean): Promise<Passed> {
   const passed = unpassed()
   try {
@@ -73,7 +72,7 @@ async function passing(turn: Turn, passed: Passed, told: boolean): Promise<void>
   unstackedNames(core, space)
   await turn.commit()
   await sendKeeps(turn, passed)
-  await sendOps(turn, passed)
+  const sent = await sendOps(turn, passed)
   if (space.news || !told) await readFeed(turn)
   const unsettled = await settleDisk(core, space, true).then(
     () => null,
@@ -84,11 +83,8 @@ async function passing(turn: Turn, passed: Passed, told: boolean): Promise<void>
   await recoverLost(turn, passed)
   await owedFolded(core, space, true)
   await turn.commit()
-  for (let round = 0; round < ROUNDS; round += 1) {
-    const pulled = await pullDocs(turn)
-    passed.pulled += pulled
-    if (!pulled) break
-  }
+  const { brought, whole } = await pullDocs(turn)
+  passed.pulled = brought
   await mergeDays(core, space)
   turn.goesOn()
   passed.pushed = await pushDocs(turn)
@@ -97,7 +93,7 @@ async function passing(turn: Turn, passed: Passed, told: boolean): Promise<void>
   dropUnmade(core, space)
   await core.commit()
   if (unsettled) throw unsettled.error
-  passed.finished = !passed.unanswered.size
+  passed.finished = sent && whole && !passed.unanswered.size
 }
 async function sendKeeps(turn: Turn, room: Room): Promise<void> {
   const { space } = turn
@@ -119,13 +115,16 @@ async function sendKeeps(turn: Turn, room: Room): Promise<void> {
     await turn.commit()
   }
 }
-async function sendOps(turn: Turn, room: Room): Promise<void> {
+async function sendOps(turn: Turn, room: Room): Promise<boolean> {
   const { core, space } = turn
   const making: Making = { ready: new Set(), held: new Set(), looked: new Set() }
-  for (let round = 0; round < 1000; round += 1) {
+  const asked = new Set<string>()
+  const left = () => space.ops().length - making.ready.size - making.held.size
+  for (;;) {
+    const before = left()
     await bringMade(turn, room, making)
     await holdUnread(core, space, making)
-    if (!going(space, making).length) return
+    if (!going(space, making).length) return true
     const waiting = space.ops().filter((one) => !one.sent)
     const last = coalesce(
       waiting.map(({ op }) => op),
@@ -152,12 +151,18 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
       return named
     })
     await turn.commit(true)
-    if (!sent.length) continue
+    if (!sent.length) {
+      if (left() < before) continue
+      return false
+    }
+    if (sent.every(({ op }) => asked.has(op))) return false
+    for (const { op } of sent) asked.add(op)
     let answer: OpsResponse
     try {
       answer = await turn.ask('ops', { ops: sent }, opsResponseOf)
     } catch (error) {
       if (!(error instanceof Refused) || !unplaced(space, batch.flatMap(opIn), error)) throw error
+      for (const { op } of sent) asked.delete(op)
       await core.commit()
       continue
     }
@@ -390,7 +395,7 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
   const { core, space } = turn
   let since = core.filesHeard.has(space.id) ? space.row.cursor : 0
   space.news = false
-  for (let page = 0; page < 10_000; page += 1) {
+  for (;;) {
     const read = await turn.ask('feed', { since }, feedPageOf)
     if (read.device !== undefined) core.mine.add(read.device)
     const wanted = core.wanted(space.id)
@@ -430,14 +435,14 @@ export async function readFeed(turn: Turn, heard?: (item: FeedItem) => void): Pr
     space.orders(read.order === true, read.meta === true)
     if (space.keeping.on !== few) space.keeps(few ? { on: few } : { on: few, refused: false })
     space.says({ cursor: Math.max(space.row.cursor, read.cursor) })
-    const whole = !read.more || read.cursor <= since
+    if (read.more && read.cursor <= since) throw new Over()
     since = read.cursor
-    if (whole) {
+    if (!read.more) {
       sure(space)
       core.heardFiles(space.id)
     }
     await turn.commit()
-    if (whole) return
+    if (!read.more) return
   }
 }
 function sure(space: SpaceState): void {
@@ -484,12 +489,8 @@ function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
   return core.wanted(space.id).has(entry.id) || !core.hasDoc(entry.id)
 }
 export async function pullNow(core: Core, space: SpaceState, ids: ReadonlySet<string>): Promise<boolean> {
-  const turn = new Turn(core, space)
-  const pulling = async () => {
-    for (let round = 0; round <= 2 * ids.size; round += 1) if (!(await pullDocs(turn, ids))) break
-    return true
-  }
-  return await unlessOver(pulling(), false)
+  const { whole } = await unlessOver(pullDocs(new Turn(core, space), ids), { brought: 0, whole: false })
+  return whole
 }
 export async function unfiled(core: Core, space: SpaceState): Promise<void> {
   for (const entry of space.entries.values()) {
@@ -498,20 +499,22 @@ export async function unfiled(core: Core, space: SpaceState): Promise<void> {
     await projected(core, space, entry)
   }
 }
-async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<number> {
+async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<{ brought: number; whole: boolean }> {
   const { core, space } = turn
-  if (!(await space.disk.here())) return 0
+  if (!(await space.disk.here())) return { brought: 0, whole: true }
   for (const id of [...core.binned.keys()]) if (space.isLive(id)) core.unbin(id)
   await unfiled(core, space)
   await core.commit()
   const due = [...space.entries.values()].filter(
     (entry) => (!only || only.has(entry.id)) && pullable(core, space, entry),
   )
-  if (!due.length) return 0
   const wanted = core.wanted(space.id)
   let brought = 0
-  for (let at = 0; at < due.length; at += PULL_BATCH) {
-    const batch = due.slice(at, at + PULL_BATCH)
+  let whole = true
+  const turned = new Set<string>()
+  while (due.length) {
+    const batch = due.splice(0, PULL_BATCH).filter((entry) => pullable(core, space, entry))
+    if (!batch.length) continue
     const asking: PullDoc[] = []
     const asked = new Map<string, Doc | null>()
     const anew = new Map<string, number>()
@@ -525,17 +528,29 @@ async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<number>
       asking.push({ id, epoch, sv: doc && !other ? doc.confirmedSv() : EMPTY_SV })
     }
     const answer = await turn.ask('pull', { docs: asking, part: true }, pullResponseOf)
+    const answered = new Set(answer.docs.map(({ id }) => id))
+    const left = batch.filter(({ id }) => !answered.has(id))
+    if (left.length === batch.length) {
+      whole = false
+      break
+    }
+    due.push(...left)
     const filing: Promise<void>[] = []
     for (const one of answer.docs) {
       const entry = space.entries.get(one.id)
       if (!entry || 'refused' in one) continue
       const shape = shapeOf(entry.kind) ?? 'words'
       let doc = await core.doc(one.id)
-      if (doc !== (asked.get(one.id) ?? null) || !pullable(core, space, entry)) continue
+      if (doc !== (asked.get(one.id) ?? null)) {
+        due.push(entry)
+        continue
+      }
+      if (!pullable(core, space, entry)) continue
       if ('epoch' in one) {
-        const again = anew.get(one.id) === one.epoch
         wanted.set(one.id, { docSeq: wanted.get(one.id)?.docSeq ?? 0, epoch: one.epoch })
-        if (!again) brought += 1
+        if (turned.has(one.id)) whole = false
+        else due.push(entry)
+        turned.add(one.id)
         continue
       }
       const epoch = anew.get(one.id)
@@ -563,8 +578,9 @@ async function pullDocs(turn: Turn, only?: ReadonlySet<string>): Promise<number>
     }
     await Promise.all(filing)
     await turn.commit()
+    core.rested()
   }
-  return brought
+  return { brought, whole }
 }
 async function mergeDays(core: Core, space: SpaceState) {
   for (const one of [...space.outbox]) {

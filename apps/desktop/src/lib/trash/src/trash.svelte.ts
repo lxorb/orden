@@ -32,11 +32,8 @@ export interface TrashItem {
   from?: string
   note?: { spaceId: string; path: string }
 }
-const ROUNDS = 40
 async function whileMore(purge: () => Promise<{ more?: boolean } | null>): Promise<void> {
-  for (let round = 0; round < ROUNDS; round++) {
-    if (!(await heard(purge()))?.more) return
-  }
+  while ((await heard(purge()))?.more);
 }
 function kindOf(kind: string): TrashItem['kind'] {
   return kind === 'space' || kind === 'folder' ? kind : 'note'

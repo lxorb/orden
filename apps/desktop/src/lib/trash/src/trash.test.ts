@@ -637,9 +637,9 @@ describe('signed in', () => {
     })
     test('asks the account again while it says more is left, as a big trash takes more than one go', async () => {
       vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
-      remote.moreAfter = 2
+      remote.moreAfter = 60
       await trash.empty()
-      expect(apiCalls).toEqual(['emptyTrash', 'emptyTrash', 'emptyTrash'])
+      expect(apiCalls).toEqual(Array(61).fill('emptyTrash'))
       expect(trash.items).toEqual([])
     })
     test('touches nothing when the question is answered no', async () => {

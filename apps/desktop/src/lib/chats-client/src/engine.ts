@@ -214,7 +214,8 @@ export class ChatEngine {
         }
         const was: number = chat.seq
         await this.folded(chat, page.events, page.upto)
-        if (!page.more || chat.seq === was) return true
+        if (!page.more) return true
+        if (chat.seq === was) return false
       }
       unawaited(this.sync(id))
       return true

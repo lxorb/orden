@@ -80,7 +80,8 @@ export class PassApi {
     for (;;) {
       const page = await this.vaultItems(vault, all[all.length - 1]?.id ?? '')
       all.push(...page.items)
-      if (!page.more || !page.items.length) return all
+      if (!page.more) return all
+      if (!page.items.length) throw new Error(`the vault ${vault} stops at ${String(all.length)} items`)
     }
   }
   putKeyring(keyring: Keyring, rev: number): Promise<Answer<Landed>> {

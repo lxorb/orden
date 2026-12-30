@@ -78,5 +78,7 @@ describe('the Pass API on the device', () => {
     )
     expect((await api.allVaultItems('vault-01')).map((one) => one.id)).toEqual(['item-0001', 'item-0002'])
     expect(seen[1]?.url).toBe('https://orden.test/v2/pass/vaults/vault-01/items?after=item-0001')
+    const { api: still } = fake(() => ({ status: 200, body: { items: [], more: true } }))
+    await expect(still.allVaultItems('vault-01')).rejects.toThrow('stops at 0 items')
   })
 })

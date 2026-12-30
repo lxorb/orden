@@ -92,7 +92,6 @@ function readOver(memory: Kept, disk: Kept): Kept {
   const holder = (key: string) => (disk.stamps[key] === stamps[key] ? disk : memory)
   return { ...disk, fields, stamps, dirty: Object.keys(stamps).filter((key) => holder(key).dirty.includes(key)) }
 }
-const MOST_PAGES = 50
 export class TodoRecords {
   private readonly held = new SvelteMap<string, Kept>()
   private readonly writer: InboxWriter
@@ -170,22 +169,26 @@ export class TodoRecords {
     return this.disk.alone(() => this.exchanged(server))
   }
   private async exchanged(server: TodoServer): Promise<boolean> {
-    for (let page = 0; page < MOST_PAGES; page += 1) {
+    for (;;) {
+      let sent = false
       for (let sending = await this.disk.sending(); sending.length; sending = await this.disk.sending()) {
         if (!(await server.push(sending))) return false
         await this.land(sending, answered)
+        sent = true
       }
-      const got = await server.pull(this.cursor)
+      const since = this.cursor
+      const got = await server.pull(since)
       if (!got) return false
       const landed = await this.land(got.items, pulled)
       const left = got.items.some(({ stamps }, at) =>
         Object.entries(stamps).some(([key, stamp]) => newer(stamp, landed[at]?.stamps[key])),
       )
-      if (left) continue
-      this.cursor = Math.max(this.cursor, got.cursor)
-      await this.disk.put([], pulled, this.cursor)
-      if (!got.more) break
+      if (!left) {
+        this.cursor = Math.max(this.cursor, got.cursor)
+        await this.disk.put([], pulled, this.cursor)
+        if (!got.more) return true
+      }
+      if (!sent && this.cursor === since) return false
     }
-    return true
   }
 }

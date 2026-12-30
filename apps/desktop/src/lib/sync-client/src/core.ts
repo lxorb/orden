@@ -594,6 +594,9 @@ export class Core {
       if (!this.busy) this.release()
     }
   }
+  rested(): void {
+    if (this.busy === 1) this.release()
+  }
   private readonly judging = new Map<SpaceState, Promise<void>>()
   ended(space?: SpaceState | null): Promise<void> | undefined {
     for (const one of this.undone) if (!this.judging.has(one)) this.judging.set(one, this.judged(one))
