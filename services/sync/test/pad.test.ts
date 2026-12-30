@@ -116,12 +116,12 @@ describe('the scratchpad an account keeps', () => {
       const running = hubs(env)
       env.HUB = running.HUB
       const device = async (email: string, name: string) => {
-        const { socket, token } = await computer(env, running, email, name)
+        const { id, socket, token } = await computer(env, running, email, name)
         const doc = new Y.Doc()
         let sent: Uint8Array = new Uint8Array([0])
         const exchange = async () => {
           const body = padWire({ sv: Y.encodeStateVector(doc), update: Y.encodeStateAsUpdateV2(doc, sent) })
-          const { json } = await call(env, '/v2/pad', { token, body })
+          const { json } = await call(env, '/v2/pad', { token, headers: { 'x-orden-device-id': id }, body })
           const got = padTradeOf(json)
           if (got) Y.applyUpdateV2(doc, got.update)
           sent = got?.sv ?? sent
