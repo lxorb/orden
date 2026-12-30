@@ -177,6 +177,14 @@ def reminders_ring_open_closed_and_late() -> None:
     finally:
         adb("shell", "date", time.strftime("%m%d%H%M%Y.%S"), check=False)
         adb("shell", "settings", "put", "global", "auto_time", "1", check=False)
+def a_note_that_cannot_open_is_told() -> None:
+    today()
+    page = PHONE.page
+    page.evaluate(f"void {TODOS}.add(null, {{ title: 'Pack', description: '[[Trip plans]]', start: {DAY}(0) }})")
+    page.wait_for(f"!!{held('Pack')}", "the todo with a note")
+    page.press(f"[data-todo='{page.evaluate(held('Pack') + '.id')}'] .act.note")
+    if PHONE.sees(there("[data-own-notice]"), "a press on a note with no Orden on the phone saying so"):
+        PHONE.stands("note that cannot open", "[data-own-notice]")
 def every_screen_opens_and_closes() -> None:
     today()
     page = PHONE.page
@@ -249,6 +257,7 @@ def steps(worker: harness.Worker) -> None:
         a_share_becomes_a_todo,
         the_widget_lists_today,
         a_reminder_outlives_a_restart,
+        a_note_that_cannot_open_is_told,
         every_screen_opens_and_closes,
         fields_stand_above_the_keyboard,
         a_link_and_the_dark,
