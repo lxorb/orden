@@ -259,7 +259,8 @@ async function dropHalf(path: string): Promise<void> {
   if (!basename(at).endsWith('.orden.tmp')) throw new Error(`${path} is not a half copy`)
   const rows = rowsAt(at)
   const listing: Record<string, number> = {}
-  for (const one of await rows.stats(at)) listing[one.path.slice(at.length + 1).replace(/\.keep$/, '')] = one.modified
+  for (const one of await rows.stats(at))
+    listing[one.path.slice(at.length + 1).replace(/(^|\/)\.keep$/, '$1')] = one.modified
   if (!(await rows.remove(at, listing))) throw new Error(`${path} was written to`)
 }
 async function listedGone(path: string, listing: Listing): Promise<boolean> {

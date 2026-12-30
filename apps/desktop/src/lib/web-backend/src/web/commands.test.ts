@@ -153,6 +153,13 @@ describe('every act on the files is one step', () => {
     await Promise.all([restore(one.id), restore(two.id)])
     expect(await held()).toEqual({ '/Notes/One.md': 'one', '/Notes/Two.md': 'two' })
   })
+  test('a half copy goes with all it holds, a file whose name only ends like the mark of a folder too (lxorb/orden-issues#3406)', async () => {
+    const half = '/.New.orden.tmp'
+    await webInvoke('create_folder', { path: `${half}/empty` })
+    await put(`${half}/x.keep`, 'x')
+    await webInvoke('delete_folder', { path: half })
+    expect(await held()).toEqual({})
+  })
   test('two of one name come back at once, each under a name of its own (lxorb/orden-issues#3244)', async () => {
     await write('/Notes/One.md', 'one')
     const one = await trash('/Notes/One.md')
