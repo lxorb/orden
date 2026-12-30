@@ -4,9 +4,6 @@ const MARKS = ['\x1b]133;A', '\x1b]633;A'].map((mark) => new TextEncoder().encod
 const BEL = 0x07
 const ESC = 0x1b
 const BACKSLASH = 0x5c
-export const CHANGE = 2026
-const latin = new TextDecoder('latin1')
-export const opensChange = (bytes: Uint8Array): boolean => latin.decode(bytes).includes(`\x1b[?${CHANGE}h`)
 export function promptEnd(bytes: Uint8Array): number {
   for (let at = bytes.indexOf(ESC); at >= 0; at = bytes.indexOf(ESC, at + 1)) {
     const mark = MARKS.find((one) => one.every((byte, step) => bytes[at + step] === byte))
