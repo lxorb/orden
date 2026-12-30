@@ -85,9 +85,10 @@ export const keeping =
   }
 export const outlives = (op: FileOp, path: string): boolean =>
   op.op !== 'removed' || op.kind !== 'space' || !!op.back || within(op.path, path) === null
+export const doneElsewhere = (op: FileOp) => op.heard === true && !op.watched
 export function keepingShared(store: KeptByPath): Follower {
   const kept = keeping(store)
-  return (op) => (op.heard && !op.watched ? undefined : kept(op))
+  return (op) => (doneElsewhere(op) ? undefined : kept(op))
 }
 export interface Moving {
   root: string

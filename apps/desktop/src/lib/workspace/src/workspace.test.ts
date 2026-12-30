@@ -1264,6 +1264,15 @@ describe('a note being read', () => {
     expect((await openTab('/space/a.md')).reading).toBe(true)
     workspace.toggleReading()
   })
+  test('and what another window did to its file is not done to that memory a second time', async () => {
+    await workspace.loadTree()
+    workspace.device.lastReading('/space/renamed.md', true)
+    const heard = { kind: 'file', root: '/space', heard: true, arrived: true } as const
+    await workspace.fileOps.tell({ op: 'moved', from: '/space/a.md', to: '/space/renamed.md', ...heard })
+    await workspace.fileOps.tell({ op: 'created', path: '/space/renamed.md', ...heard })
+    expect(workspace.device.opensReading('/space/renamed.md')).toBe(true)
+    workspace.device.lastReading('/space/renamed.md', false)
+  })
   test('is read again once it has a file, and a new note by an old name is not', async () => {
     workspace.openBlank('Fresh', '# Fresh')
     const tab = workspace.active!
