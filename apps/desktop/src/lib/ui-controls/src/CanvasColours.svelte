@@ -57,7 +57,7 @@
   {#each recent as one (one)}{@render dot(one, 'The colour you used before', one)}{/each}
 
   {#if wheel && picking}
-    <div class="own" {@attach (own) => own.scrollIntoView({ block: 'nearest' })}>
+    <div class="own" {@attach (own: HTMLElement) => own.scrollIntoView({ block: 'nearest' })}>
       <ColourPicker
         colour={colour?.startsWith('#') ? colour : '#7c5cff'}
         oninput={(hex: string) => oncolour(hex, false)}
@@ -123,7 +123,7 @@
   }
   :global([data-side='above']) .own {
     order: -1;
-    padding: var(--space-half) var(--space-half) var(--space-2);
+    padding: var(--space-2) var(--space-half);
   }
   :global([data-touch]) .colours {
     grid-template-columns: repeat(4, var(--touch-target));

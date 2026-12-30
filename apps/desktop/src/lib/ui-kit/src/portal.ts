@@ -45,18 +45,24 @@ export interface Hanging {
   gap?: number
   inset?: number | `--${string}`
   stretch?: boolean
+  firm?: boolean
   from?: HTMLElement | null
   at?: Box | null
+}
+export function boxOf(opener: Element): Box {
+  const { left, right } = opener.getBoundingClientRect()
+  const { top, bottom } = (opener.closest('.orden-field') ?? opener).getBoundingClientRect()
+  return { left, top, right, bottom }
 }
 const LEAST = 120
 export function placeOf(
   at: Box,
   size: Size,
   room: Box,
-  hanging: { side: Side; gap: number; inset: number; align?: Align },
+  hanging: { side: Side; gap: number; inset: number; align?: Align; firm?: boolean },
   rtl: boolean,
 ): { left: number; top: number; side: Side; most: number } {
-  const { gap, inset, align = 'start' } = hanging
+  const { gap, inset, align = 'start', firm = false } = hanging
   const upright = hanging.side === 'below' || hanging.side === 'above'
   const free: Record<Side, number> = {
     below: room.bottom - at.bottom - gap,
@@ -64,7 +70,7 @@ export function placeOf(
     right: room.right - at.right - gap,
     left: at.left - gap - room.left,
   }
-  const needed = upright ? size.height : size.width
+  const needed = firm ? LEAST : upright ? size.height : size.width
   const both = [hanging.side, OTHER[hanging.side]].sort((a, b) => free[b] - free[a])
   const side = [hanging.side, OTHER[hanging.side]].find((one) => free[one] >= needed) ?? both[0] ?? hanging.side
   const point = at.left === at.right && at.top === at.bottom
@@ -142,7 +148,7 @@ export function hang(node: HTMLElement, hanging: Hanging | null = {}) {
   }
   const place = () => {
     frame = 0
-    const at = options.at ?? from?.getBoundingClientRect()
+    const at = options.at ?? (from && boxOf(from))
     if (!at || !origin.isConnected) return
     const seen =
       !from ||
@@ -161,7 +167,13 @@ export function hang(node: HTMLElement, hanging: Hanging | null = {}) {
       at,
       { width: node.offsetWidth, height: tall >= cap - 1 ? Infinity : tall },
       popupRoom(),
-      { side: options.side ?? 'below', gap: options.gap ?? 4, inset, align: options.align ?? 'start' },
+      {
+        side: options.side ?? 'below',
+        gap: options.gap ?? 4,
+        inset,
+        align: options.align ?? 'start',
+        firm: options.firm ?? false,
+      },
       style.direction === 'rtl',
     )
     put(ROOM, `${spot.most}px`)

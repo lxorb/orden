@@ -2,10 +2,11 @@
   import type { Message } from '@orden/chats'
   import { flip } from 'svelte/animate'
   import { backOut, cubicOut } from 'svelte/easing'
+  import { boxOf } from '../../../ui-kit/src/api'
   import { dur, fly, scale, slide, localNumber } from '../../../platform/src/api'
   import type { ChatPage } from './chat.svelte'
   import { Glyph } from '../../../chat-kit/src/api'
-  import { boxOf, tip } from './tips.svelte'
+  import { tip } from './tips.svelte'
 
   const { message, page, pending }: { message: Message; page: ChatPage; pending: boolean } = $props()
   const canReact = $derived(page.canPost && !pending)

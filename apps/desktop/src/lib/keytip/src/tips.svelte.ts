@@ -1,13 +1,13 @@
 import { mount } from 'svelte'
 import { on } from 'svelte/events'
 import { every, windowInFront } from '../../platform/src/api'
-import { pointerOn, pointing, viewport } from '../../ui-kit/src/api'
+import { type Box, boxOf, OPENED, pointerOn, pointing, viewport } from '../../ui-kit/src/api'
 import Tip from './Tip.svelte'
 
 interface Shown {
   label: string
   keys: string
-  at: DOMRect
+  at: Box
   over: Element
 }
 class Showing {
@@ -23,7 +23,7 @@ export function follow(node: HTMLElement, label: () => string, keys: () => strin
   let away: (() => void)[] = []
   let rests = pointerOn
   const focused = (one: Element) => one.matches(':focus-visible')
-  const still = () => node.isConnected && rests(node)
+  const still = () => node.isConnected && rests(node) && !node.hasAttribute(OPENED)
   const leave = () => {
     clearTimeout(waiting)
     waiting = undefined
@@ -35,7 +35,7 @@ export function follow(node: HTMLElement, label: () => string, keys: () => strin
     if (!text || viewport.touch || !still()) return
     leave()
     drawn ??= mount(Tip, { target: document.body })
-    tip.shown = { label: text, keys: keys() ?? '', at: node.getBoundingClientRect(), over: node }
+    tip.shown = { label: text, keys: keys() ?? '', at: boxOf(node), over: node }
     away = [
       every(() => (still() ? void windowInFront().then((yes) => yes || leave()) : leave()), CHECK),
       on(window, 'blur', leave),

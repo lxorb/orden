@@ -50,7 +50,7 @@ def composer(browser: Any) -> None:
     page.locator(FIELD).click()
     page.keyboard.type("Frage: ")
     page.locator(MIC).click()
-    chooser = page.locator(".ask [role=dialog] button", has_text="Stays on this computer")
+    chooser = page.locator("[role=dialog][aria-label='Dictate with'] button", has_text="Stays on this computer")
     chooser.wait_for()
     DRIVE.check(not transcriber.heard, "the voice went out before an engine was chosen")
     chooser.click()

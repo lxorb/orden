@@ -17,6 +17,23 @@ async function spaceGiven(covered: number): Promise<Rect> {
   view.destroy()
   return given
 }
+test('a popup of an editor inside a field stands clear of the whole field', async () => {
+  const field = document.createElement('div')
+  field.className = 'orden-field'
+  document.body.append(field)
+  vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 200, 320, 60))
+  const view = createEditor({ parent: field, doc: '/' })
+  vi.spyOn(view.scrollDOM, 'getBoundingClientRect').mockReturnValue(new DOMRect(40, 210, 200, 40))
+  vi.spyOn(view, 'coordsAtPos').mockReturnValue({ left: 90, right: 90, top: 220, bottom: 240 })
+  const dom = document.createElement('div')
+  await new Promise<Rect>((positioned) => {
+    const tooltip = { pos: 0, create: () => ({ dom, positioned }) }
+    view.dispatch({ effects: StateEffect.appendConfig.of(showTooltip.of(tooltip)) })
+  })
+  expect(dom.style.top).toBe('264px')
+  view.destroy()
+  field.remove()
+})
 test('a popup of the editor stands between the status bar and what covers the note', async () => {
   for (const [name, taken] of Object.entries({ '--inset-top': 24, '--inset-bottom': 20, '--keyboard': 283 })) {
     root.style.setProperty(name, `${String(taken)}px`)

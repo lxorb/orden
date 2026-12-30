@@ -3,7 +3,7 @@
   import { may, type Message } from '@orden/chats'
   import { LONGEST_TOPIC } from '@orden/chats/limits'
   import { localNumber } from '../../../platform/src/api'
-  import { viewport } from '../../../ui-kit/src/api'
+  import { boxOf, viewport } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import Bell from '../Bell.svelte'
   import { people } from '../../../profiles/src/api'
@@ -15,7 +15,7 @@
   import { NO_ANSWER } from './found'
   import { accountOf } from './people'
   import { standing } from './roster'
-  import { boxOf, tip } from './tips.svelte'
+  import { tip } from './tips.svelte'
 
   const {
     page,

@@ -138,9 +138,12 @@
 
 <style>
   .note-head {
-    position: absolute;
+    position: relative;
     top: 6px;
-    inset-inline-end: calc(var(--space-3) + var(--corner-room));
+    flex: none;
+    align-self: flex-end;
+    height: 0;
+    margin-inline-end: calc(var(--space-3) + var(--corner-room));
     z-index: var(--z-raised);
     display: flex;
     flex-direction: column;

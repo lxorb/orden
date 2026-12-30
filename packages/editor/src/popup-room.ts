@@ -1,4 +1,4 @@
-import { EditorView, tooltips } from '@codemirror/view'
+import { EditorView, getTooltip, showTooltip, tooltips } from '@codemirror/view'
 
 function inSight(view: EditorView) {
   const { documentElement } = view.dom.ownerDocument
@@ -15,4 +15,18 @@ function inSight(view: EditorView) {
     bottom: covered ? Math.min(low, view.scrollDOM.getBoundingClientRect().bottom - covered) : low,
   }
 }
-export const popupRoom = tooltips({ position: 'fixed', tooltipSpace: inSight })
+const GAP = 4
+const clearOfField = EditorView.updateListener.of(({ view }) => {
+  const field = view.dom.closest('.orden-field')
+  if (!field) return
+  for (const tooltip of view.state.facet(showTooltip)) {
+    const shown = tooltip && getTooltip(view, tooltip)
+    if (!shown) continue
+    shown.getCoords = (pos) => {
+      const box = field.getBoundingClientRect()
+      const { left, right } = view.coordsAtPos(pos) ?? box
+      return { left, right, top: box.top - GAP, bottom: box.bottom + GAP }
+    }
+  }
+})
+export const popupRoom = [tooltips({ position: 'fixed', tooltipSpace: inSight }), clearOfField]

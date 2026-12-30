@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
+  import { boxOf } from '../../../ui-kit/src/api'
   import { dur, fade } from '../../../platform/src/api'
   import { Glyph } from '../../../chat-kit/src/api'
   import type { ChatPage } from './chat.svelte'
   import { forward } from './forward'
   import { quickReactions } from './quick-reactions.svelte'
-  import { boxOf, tip } from './tips.svelte'
+  import { tip } from './tips.svelte'
 
   const {
     page,
