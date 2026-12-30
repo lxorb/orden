@@ -569,10 +569,8 @@
     return front
   }
   let cards: ReturnType<typeof hoverCards> | undefined
-  const card = (tab: Tab, node: Element | null, focused = false) =>
-    void (cards ??= here(hoverCards())).then(({ hovering }) =>
-      node ? hovering.restOn(tab, node, focused) : hovering.leave(tab.id),
-    )
+  const card = (tell: (hovering: Awaited<ReturnType<typeof hoverCards>>['hovering']) => void) =>
+    void (cards ??= here(hoverCards())).then(({ hovering }) => tell(hovering))
 </script>
 
 <div class="strip" bind:clientWidth={whole} in:together|global>
@@ -682,16 +680,16 @@
           style:width="{box.width}px"
           style:transform="translateX({box.x}px)"
           style:--w="{box.width}px"
-          onpointerenter={(event) => {
-            if (event.pointerType !== 'mouse') return
-            card(tab, event.currentTarget)
+          onpointerover={({ pointerType, currentTarget, target }) => {
+            if (pointerType !== 'mouse' || !(target instanceof Element)) return
+            card((hovering) => hovering.over(tab, currentTarget, target))
           }}
           onpointermove={(event) => {
             if (event.pointerType === 'mouse') hovered = tab.id
           }}
           onpointerleave={() => {
             if (hovered === tab.id) hovered = null
-            card(tab, null)
+            card((hovering) => hovering.leave(tab.id))
           }}
           in:arrive={{ id: tab.id, x: box.x }}
           out:leave
@@ -704,10 +702,10 @@
             data-tab={tab.id}
             aria-label={spoken(tab)}
             aria-current={tab.id === activeId ? 'page' : undefined}
-            onfocus={(event) => {
-              if (event.currentTarget.matches(':focus-visible')) card(tab, event.currentTarget, true)
+            onfocus={({ currentTarget }) => {
+              if (currentTarget.matches(':focus-visible')) card((hovering) => hovering.restOn(tab, currentTarget, true))
             }}
-            onblur={() => card(tab, null)}
+            onblur={() => card((hovering) => hovering.leave(tab.id))}
             onclick={(event) => {
               resumes(event, tab.id)
               if (event.detail > 0 && picksWith(event)) return

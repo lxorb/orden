@@ -24,6 +24,11 @@ ON_ICONS = """(() => {
   const icons = [...document.querySelectorAll('.pick > .mark')].map((one) => Math.round(one.getBoundingClientRect().right))
   return worn.length > 0 && worn.join() === icons.join()
 })()"""
+PEOPLE = f"""(name) => {{
+  const {{ rooms }} = window.ordenApp
+  const at = {WS}.tabs.find((one) => one.shown === name).note.key
+  rooms.heard(at, ['Ana', 'Bo'].map((name) => ({{ key: name, name }})))
+}}"""
 def peek(page: Page, name: str) -> None:
     page.evaluate(
         f"async (name) => {WS}.openEntry({WS}.files.find((one) => one.name === name + '.md').path, {{ preview: true }})", name
@@ -171,6 +176,14 @@ def hints_and_numbers(page: Page) -> None:
     card.filter(has_text="Beta").wait_for()
     page.mouse.move(*spot(page, "Gamma"), steps=4)
     card.filter(has_text="Gamma").wait_for()
+    page.evaluate(PEOPLE, "Delta")
+    for part, says in ((".here", "Ana, Bo"), (".shut", "Close")):
+        page.locator(".tab.active .pick > .mark").hover()
+        card.filter(has_text="Delta").wait_for()
+        DRIVE.waited(page, "!document.querySelector('[role=tooltip]')", "no tip beside the card", 5)
+        page.locator(f".tab.active {part}").hover()
+        page.locator("[role=tooltip]", has_text=says).wait_for()
+        DRIVE.waited(page, "!document.querySelector('.orden-bubble.card')", f"no card beside {says!r}", 5)
     page.mouse.move(640, 500, steps=4)
     card.wait_for(state="detached")
     page.locator(".cm-content:visible").first.click()
