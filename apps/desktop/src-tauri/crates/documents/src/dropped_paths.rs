@@ -26,7 +26,7 @@ impl Fences {
             .filter_map(|(at, open)| at.map(|at| (Rooted::of(&at), open)))
             .chain(own.iter().map(|at| (Rooted::of(at), false)))
             .collect();
-        inmost_first.sort_by_key(|(at, _)| Reverse(at.real().components().count()));
+        inmost_first.sort_by_key(|(at, open)| (Reverse(at.real().components().count()), *open));
         Self(inmost_first)
     }
     fn let_through(&self, path: &Path) -> bool {
@@ -158,6 +158,7 @@ mod tests {
         }
         #[cfg(unix)]
         assert!(!reads("Trip/out/c.md") && !reads("Trip/own/Spaces/Work/key"));
+        assert!(!Fences::around(Some(own.clone()), &kept).let_through(&own.join("key")));
         assert!(handed(&held, || unreachable!("the disk was asked"), "//host/share").is_none());
         let listed = |at: &str| {
             let Below { files, whole } = files_below(&home.join(at), &fences());
