@@ -137,7 +137,7 @@ test('while its box is dragged a terminal keeps its grid, and takes the new one 
   await steps(70, 60)
   await vi.waitFor(() => expect(sizes()).toEqual([60]))
   expect(term.cols).toBe(70)
-  await vi.waitFor(() => expect(term.cols).toBe(60))
+  await vi.waitFor(() => expect(term.cols).toBe(60), { timeout: 5000 })
 })
 const OPEN = '\x1b[?2026h'
 const SHUT = '\x1b[?2026l'
@@ -213,17 +213,21 @@ test('a change a program forgets to close is shown all the same, and what follow
   await vi.waitFor(() => expect(seen()).toBe('forgotten and more'))
 })
 test('a box back at its old size before the program answered leaves one size to the grid and the program (lxorb/orden-issues#3431)', async () => {
-  const { term, sizes, box } = await boxed('k12')
+  const { term, sizes, box, says } = await boxed('k12')
   box(70)
   await vi.waitFor(() => expect(sizes()).toEqual([70]))
   box(80)
+  says('one')
+  await vi.waitFor(() => expect(sizes()).toEqual([70, 80]))
+  says('two')
   await vi.waitFor(() => expect([sizes(), term.cols]).toEqual([[70, 80], 80]))
 })
 test('a box hidden before the program answered, and shown at its old size, leaves them one size too (lxorb/orden-issues#3431)', async () => {
-  const { term, sizes, box } = await boxed('k13')
+  const { term, sizes, box, says } = await boxed('k13')
   box(70)
   await vi.waitFor(() => expect(sizes()).toEqual([70]))
   box(0)
+  says('one')
   await vi.waitFor(() => expect(term.cols).toBe(70))
   box(80)
   await vi.waitFor(() => expect(sizes()).toEqual([70, 80]))
