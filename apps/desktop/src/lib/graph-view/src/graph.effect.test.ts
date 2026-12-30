@@ -55,6 +55,37 @@ test('a note whose tags change is coloured and filtered by the new ones, with no
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
+test('a new size of the graph is drawn in the task that gives the canvas its size (lxorb/orden-issues#3431)', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    clearRect: vi.fn(),
+    setTransform: vi.fn(),
+  } as never)
+  const watchers: (() => void)[] = []
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+      constructor(heard: () => void) {
+        watchers.push(heard)
+      }
+    },
+  )
+  const app = mount(Graph, { target: document.body, props: { whole: true, graph: tagged() } })
+  flushSync()
+  await elapse(10_000)
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 200))
+  drawn.length = 0
+  for (const heard of watchers) heard()
+  expect(document.querySelector('canvas')?.width).toBe(300)
+  expect(drawn).toHaveLength(1)
+  await unmount(app)
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
 test('a graph opened again in the same space lies as it was left, and another space has its own', async () => {
   vi.useFakeTimers()
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect: vi.fn() } as never)
