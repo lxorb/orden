@@ -214,11 +214,12 @@ def children(pid: int) -> list[tuple[int, str]]:
          f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}' | ForEach-Object {{ \"$($_.ProcessId)`t$($_.CommandLine)\" }}"],
         capture_output=True, text=True, check=False, timeout=60,
     ).stdout
-    found = []
+    from probe_app import family
+    found, ours = [], family(pid)
     for line in said.splitlines():
         child, _, line_said = line.partition("\t")
         kind = next((part.split("=", 1)[1] for part in line_said.split() if part.startswith("--type=")), "")
-        if child.strip().isdigit():
+        if child.strip().isdigit() and int(child) in ours:
             found.append((int(child), kind or "?"))
     return found
 def stacks(pid: int, symbols: str = "", seconds: float = 60) -> str:
