@@ -18,6 +18,7 @@ import {
   type Links,
   type Cell,
   type Item,
+  type Paragraph,
   type Table,
   type Word,
 } from './tokens'
@@ -94,10 +95,17 @@ const NOTE_LINK = /\.(md|markdown|mdown|mkd|canvas|pages|pdf)$/i
 const LINE_BREAK = /^<br\s*\/?>$/i
 const linksFrom = (resolve: LinkResolver, from: EmbeddedNote | undefined): LinkResolver =>
   from ? (link) => resolve(link, from) : resolve
+const holdsWords = (one: Block): one is Paragraph => one.type === 'paragraph' || one.type === 'text'
 function listItem({ task, checked, tokens }: Item, draw: Draw): string {
   if (!task) return `<li>${draw.blocks(tokens)}</li>\n`
   const box = /(type="checkbox">) /
-  return `<li class="${checked ? 'task-list-item is-done' : 'task-list-item'}">${draw.blocks(tokens).replace(box, '$1')}</li>\n`
+  const own = checked ? tokens.find(holdsWords) : undefined
+  const words = ({ type, tokens }: Paragraph) => {
+    const struck = `<span class="task-done">${draw.words(tokens)}</span>`
+    return type === 'text' ? struck : `<p>${struck}</p>\n`
+  }
+  const drawn = tokens.map((one) => (one === own ? words(own) : draw.blocks([one]))).join('')
+  return `<li class="${checked ? 'task-list-item is-done' : 'task-list-item'}">${drawn.replace(box, '$1')}</li>\n`
 }
 function tableDrawn({ raw, align, header, rows }: Table, draw: Draw): string {
   const row = (cells: readonly Cell[], tag: string) => {

@@ -50,9 +50,15 @@
   padding-inline: var(--text-start) var(--text-side);
 }
 @media (hover: none) {
+  .cm-editor #write,
+  #write.page {
+    --fold-room: calc(var(--touch-target) + var(--space-1));
+  }
+  #write.page {
+    padding-inline-start: max(var(--space-5), var(--fold-room) - max(0px, 50cqi - var(--measure) / 2));
+  }
   .cm-editor #write {
     --block-room: var(--space-5);
-    --fold-room: calc(var(--touch-target) + var(--space-1));
     --fold-short: max(0px, var(--fold-room) - var(--text-side));
   }
   .cm-editor #write > .cm-line:where(#write[dir='ltr'] > [dir='rtl'], #write[dir='rtl'] > [dir='ltr']) {
@@ -212,7 +218,7 @@
   background: var(--mark-6);
 }
 .orden-inline-code {
-  background: var(--surface-2);
+  background: var(--ink-wash);
   border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
@@ -425,7 +431,7 @@
   transform: translateY(-50%) scale(1.15);
 }
 .orden-ordered-mark {
-  color: var(--muted);
+  --md-char-color: var(--muted);
 }
 .orden-checkbox {
   appearance: none;
@@ -609,7 +615,7 @@
 .orden-table code {
   font-family: var(--font-mono);
   font-size: 0.88em;
-  background: var(--surface-2);
+  background: var(--ink-wash);
   border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   border-radius: var(--radius-sm);
   padding: 0.05em 0.26em;

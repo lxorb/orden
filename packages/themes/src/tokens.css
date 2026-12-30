@@ -208,7 +208,6 @@
   --accent-line: rgb(132 116 246 / 0.42);
   --accent-ink: #0b0d10;
   --own: 51%;
-  --accent-inverse: color-mix(in srgb, var(--accent) 55%, var(--surface));
   --danger: #f5585d;
   --success: #3fcf8e;
   --selection: rgb(132 116 246 / 0.28);
@@ -262,7 +261,6 @@
   --accent-line: rgb(91 75 224 / 0.38);
   --accent-ink: #ffffff;
   --own: 65%;
-  --accent-inverse: color-mix(in srgb, var(--accent) 55%, var(--surface));
   --danger: #c91b24;
   --success: #007640;
   --selection: rgb(91 75 224 / 0.18);

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
+  import { headingMark } from '@orden/markdown/lead'
+  import { headingWords } from '@orden/markdown/sections'
   import { BackLayer, Cross, drags, type Grip, portal } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import { TabMark } from '../../marks/src/api'
@@ -50,7 +52,9 @@
     if (event.key === 'Escape') onclose()
   }
   function preview(tab: Tab): string | null {
-    return TAB_KINDS[tab.kind].editor ? workspace.wordsShown(tab).trimStart().slice(0, PREVIEW) : null
+    if (!TAB_KINDS[tab.kind].editor) return null
+    const lines = workspace.wordsShown(tab).trimStart().slice(0, PREVIEW).split('\n')
+    return lines.map((line) => headingWords(line.slice(headingMark(line).length))).join('\n')
   }
   function toCurrent(sheet: HTMLElement) {
     sheet.querySelector('.card.on')?.scrollIntoView({ block: 'center' })
@@ -73,6 +77,7 @@
   <div class="cards" data-scrolls>
     {#each tabs as tab (tab.id)}
       {@const on = tab.id === workspace.activeTabId}
+      {@const said = preview(tab)}
       {@const away = held?.id === tab.id ? held.dx : 0}
       <div
         class="card"
@@ -97,8 +102,8 @@
           >
         </div>
         <button class="orden-shade page" aria-label="Open {tab.shown}" onclick={() => pick(tab)}>
-          {#if preview(tab) !== null}
-            <span class="words" dir="auto">{preview(tab)}</span>
+          {#if said !== null}
+            <span class="words" dir="auto">{said}</span>
           {:else}
             <span class="big"><TabMark {tab} /></span>
           {/if}
