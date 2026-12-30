@@ -55,16 +55,7 @@
   import SyncPane from './SyncPane.svelte'
   import { holdScroll } from '../../panes/src/api'
   import { settings } from './window.svelte'
-  import {
-    BY_ID,
-    CATEGORIES,
-    hearTaps,
-    offeredHere,
-    type Preset,
-    SHORTCUTS,
-    shortcutPresets,
-    shortcuts,
-  } from '../../shortcuts/src/api'
+  import { BY_ID, CATEGORIES, hearTaps, offeredHere, PRESETS, SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
   import { Rebind } from './rebind.svelte'
   import { globalKeys, noteFor } from './global-keys.svelte'
   import { landing } from './landing.svelte'
@@ -223,8 +214,6 @@
   let keyFilter = $state('')
   const shown = (key: string | null) => (key ? showCombination(key, shortcuts.platform) : null)
   const here = whileHere()
-  let presets = $state.raw<Preset[]>([])
-  void here(shortcutPresets()).then((one) => (presets = one.PRESETS))
   let terminalKeys = $state.raw<TerminalKeys | null>(null)
   const keysPort = portOf('terminal.keys')
   if (keysPort.ok) void here(keysPort.value.keys()).then((one) => (terminalKeys = one))
@@ -240,10 +229,10 @@
     label: 'Shortcuts',
     hint: 'Which app’s keys Orden follows; any key below can still be changed.',
     options: [
-      ...presets.map((one) => ({ value: one.id, label: one.label() })),
+      ...PRESETS.map((one) => ({ value: one.id, label: one.label() })),
       ...(shortcuts.preset === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
     ],
-    ...(presets.length ? { initial: 'default' } : {}),
+    initial: 'default',
     get: () => shortcuts.preset,
     set: (value: string) => void choosePreset(value),
   })
@@ -257,7 +246,7 @@
           reset: () => keys.give(row, null),
         }
   async function choosePreset(id: string) {
-    const preset = presets.find((one) => one.id === id)
+    const preset = PRESETS.find((one) => one.id === id)
     if (!preset) return
     if (shortcuts.preset === 'custom') {
       const sure = await prompt.confirm('app', {
@@ -267,7 +256,7 @@
       })
       if (!sure) return
     }
-    shortcuts.choose(preset)
+    shortcuts.choose(preset.id)
   }
   const keyGroups = $derived.by(() => {
     const needle = sought(keyFilter.trim())

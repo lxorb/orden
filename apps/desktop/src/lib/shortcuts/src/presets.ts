@@ -1,12 +1,13 @@
 import type { KeyOverrides } from '@orden/editor'
-import type { PresetId } from './preset-ids'
+import type { Platform } from '../../ui-kit/src/api'
 
-export interface Preset {
-  id: Exclude<PresetId, 'custom'>
+interface Preset {
+  id: 'default' | 'notion' | 'obsidian' | 'vscode'
   label: () => string
-  keys: KeyOverrides
+  keys?: KeyOverrides
   mac?: KeyOverrides
 }
+export type PresetId = Preset['id'] | 'custom'
 const OBSIDIAN: KeyOverrides = {
   'app.palette.alt': 'Mod-o',
   'app.palette.open': null,
@@ -82,8 +83,16 @@ const VSCODE: KeyOverrides = {
   'edit.outdent': 'Mod-[',
 }
 export const PRESETS: Preset[] = [
-  { id: 'default', label: () => 'Default', keys: {} },
+  { id: 'default', label: () => 'Default' },
   { id: 'notion', label: () => 'Notion', keys: NOTION, mac: NOTION_MAC },
   { id: 'obsidian', label: () => 'Obsidian', keys: OBSIDIAN, mac: OBSIDIAN_MAC },
   { id: 'vscode', label: () => 'VS Code', keys: VSCODE },
 ]
+export function knownPreset(value: unknown): PresetId | null {
+  if (typeof value !== 'string' || !value) return null
+  return PRESETS.find((one) => one.id === (value === 'vim' ? 'default' : value))?.id ?? 'custom'
+}
+export function presetKeys(id: PresetId | null, platform: Platform): KeyOverrides | null {
+  const { keys, mac } = PRESETS.find((one) => one.id === id) ?? {}
+  return keys ? { ...keys, ...(platform === 'mac' ? mac : {}) } : null
+}

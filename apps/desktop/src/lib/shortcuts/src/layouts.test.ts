@@ -7,11 +7,8 @@ import { memoryStorage } from '../../../../test/storage'
 
 const { shortcuts, SHORTCUTS } = await import('./api')
 const PLATFORMS = ['win', 'linux', 'mac'] as const
-const onPlatform = (platform: string) => {
-  const one = Object.create(shortcuts) as typeof shortcuts
-  Object.defineProperty(one, 'platform', { value: platform })
-  return one
-}
+const onPlatform = (platform: string) =>
+  Object.create(shortcuts, { platform: { value: platform }, overrides: { value: {} } }) as typeof shortcuts
 afterEach(async () => {
   await readsLayout(null, vi.stubGlobal)
   vi.unstubAllGlobals()

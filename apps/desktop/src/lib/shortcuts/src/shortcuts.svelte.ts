@@ -11,8 +11,7 @@ import {
   viewport,
   watchLayout,
 } from '../../ui-kit/src/api'
-import { knownPreset, type PresetId, presetKeys } from './preset-ids'
-import type { Preset } from './presets'
+import { knownPreset, type PresetId, presetKeys } from './presets'
 import { without, isRecord, Kept, KeptText, isNative } from '../../platform/src/api'
 import {
   type AppContext,
@@ -37,24 +36,29 @@ const PRINTED_ELSEWHERE = /^[^\s!-~]{1,4}$/u
 const TYPING_KEY = /^(Enter|Tab|Backspace|Delete|Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/
 const printed = (key: string) => key.length === 1 || PRINTED_ELSEWHERE.test(key)
 class Shortcuts {
-  private readonly kept = new Kept('orden:shortcuts', usable, { heard: () => this.follow() })
+  private readonly kept = new Kept('orden:shortcuts', usable)
   private readonly chosen = new KeptText('orden:preset', knownPreset)
   readonly platform = currentPlatform()
   get preset(): PresetId {
-    return this.chosen.value ?? (Object.keys(this.overrides).length ? 'custom' : 'default')
+    return this.chosen.value ?? (Object.keys(this.kept.value).length ? 'custom' : 'default')
   }
-  get overrides(): KeyOverrides {
-    return this.kept.value
-  }
+  readonly overrides: KeyOverrides = $derived(presetKeys(this.preset, this.platform) ?? this.kept.value)
   get forEditor(): KeyOverrides {
     return this.overrides
   }
   restore() {
     this.kept.reread()
     this.chosen.reread()
-    this.follow()
   }
   private readonly views = new Set<EditorView>()
+  constructor() {
+    $effect.root(() => {
+      $effect(() => {
+        const keys = this.overrides
+        for (const view of this.views) setShortcutKeys(view, keys)
+      })
+    })
+  }
   apply(view: EditorView) {
     this.views.add(view)
     setShortcutKeys(view, this.overrides)
@@ -62,33 +66,33 @@ class Shortcuts {
   forget(view: EditorView) {
     this.views.delete(view)
   }
-  private follow() {
-    for (const view of this.views) setShortcutKeys(view, this.overrides)
-  }
-  private change(preset: PresetId, make: (held: KeyOverrides) => KeyOverrides) {
-    this.kept.change(make)
+  private change(preset: PresetId | null, make: (held: KeyOverrides) => KeyOverrides) {
+    this.kept.change(presetKeys(preset, this.platform) ? () => ({}) : make)
     this.chosen.change(() => preset)
-    this.follow()
   }
   private choice(preset: PresetId, make: (held: KeyOverrides) => KeyOverrides) {
     this.change(preset, make)
     this.share()
   }
-  choose(preset: Pick<Preset, 'id' | 'keys' | 'mac'>) {
-    this.choice(preset.id, () => presetKeys(preset, this.platform))
+  choose(preset: Exclude<PresetId, 'custom'>) {
+    this.choice(preset, () => ({}))
+  }
+  private own(make: (held: KeyOverrides) => KeyOverrides) {
+    const set = presetKeys(this.chosen.now, this.platform)
+    this.choice('custom', (held) => make(set ?? held))
   }
   set(id: string, key: string | null) {
     if (Object.keys(this.overrides).length >= MOST_OVERRIDES && !(id in this.overrides)) return
-    this.choice('custom', (held) => ({ ...held, [id]: key }))
+    this.own((held) => ({ ...held, [id]: key }))
   }
   reset(id: string) {
-    this.choice('custom', (held) => without(held, id))
+    this.own((held) => without(held, id))
   }
   private readonly owed = new AccountOwed(
     'orden:shortcuts-owed',
     ['shortcuts', 'preset'],
     (answer) => this.take(answer),
-    (owed) => this.change(knownPreset(owed.preset) ?? 'default', () => usable(owed.shortcuts)),
+    (owed) => this.change(knownPreset(owed.preset), () => usable(owed.shortcuts)),
   )
   private share() {
     this.owed.send({ shortcuts: this.overrides, preset: this.preset })
@@ -100,8 +104,8 @@ class Shortcuts {
   private take(remote: AccountSettings) {
     if (!isRecord(remote.shortcuts)) return
     const theirs = usable(remote.shortcuts)
-    const preset = knownPreset(remote.preset) ?? this.preset
-    if (JSON.stringify(theirs) !== JSON.stringify(this.overrides) || preset !== this.preset)
+    const preset = knownPreset(remote.preset)
+    if (JSON.stringify(theirs) !== JSON.stringify(this.overrides) || preset !== this.chosen.value)
       this.change(preset, () => theirs)
   }
   defaultFor(id: string): string | null {
