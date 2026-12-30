@@ -30,10 +30,7 @@ for (const name of ['get', 'getAll'] as const) {
 }
 const { assetPath, assetUrl } = await import('../../../platform/src/api')
 const { rowsAt } = await import('./store')
-const assets = {
-  put: ({ path, data }: AssetRow) => rowsAt(path).write(path, { data }),
-  remove: (path: string) => rowsAt(path).drop(path, []),
-}
+const keep = ({ path, data }: AssetRow) => rowsAt(path).swap(path, null, { data }, true)
 const { webInvoke } = await import('./commands')
 const row = (path: string, ...bytes: number[]): AssetRow => ({
   path,
@@ -125,7 +122,7 @@ describe('the files a browser keeps, shown from its own store', () => {
   })
   test('a row that is not base64 shows as missing and breaks nothing', async () => {
     const path = fresh('bad.png')
-    await assets.put({ ...row(path), data: '%%%' })
+    await keep({ ...row(path), data: '%%%' })
     const el = put(path)
     const heard = vi.fn()
     el.addEventListener('error', heard)
@@ -133,7 +130,7 @@ describe('the files a browser keeps, shown from its own store', () => {
   })
   test('what another tab writes over a shown file is seen at its bell, and its delete at the next look though the bell is lost', async () => {
     const path = fresh('shared.png')
-    await assets.put(row(path, 1))
+    await keep(row(path, 1))
     const el = put(path)
     await filled(el)
     const before = src(el)
@@ -164,7 +161,7 @@ describe('a space with many attachments', () => {
   async function loaded(count: number): Promise<number> {
     const root = `/Space ${++space}`
     for (let at = 0; at < count; at++)
-      await assets.put(row(`${root}/assets/${at}.png`, ...new Array<number>(300).fill(at % 250)))
+      await keep(row(`${root}/assets/${at}.png`, ...new Array<number>(300).fill(at % 250)))
     read = 0
     await webInvoke('read_tree', { root, options: { every: true } })
     for (let at = 0; at < count; at++) assetUrl(`${root}/assets/${at}.png`)

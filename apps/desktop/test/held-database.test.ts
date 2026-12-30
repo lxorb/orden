@@ -11,7 +11,7 @@ import { forgetOthers, keepSource } from '../src/lib/theme-looks/src/wallpaper/k
 import { openTimeDisk } from '../src/lib/time/src/disk'
 import { carryDatabase } from '../src/lib/web-backend/src/web/carry-database'
 import { scans } from '../src/lib/web-backend/src/web/scans'
-import { dropSeen, lookAt, meta, rowsAt, snapshots } from '../src/lib/web-backend/src/web/store'
+import { dropSeen, type Held, lookAt, meta, rowsAt, snapshots } from '../src/lib/web-backend/src/web/store'
 import { memoryStorage } from './storage'
 
 vi.stubGlobal('localStorage', memoryStorage())
@@ -35,6 +35,7 @@ function refusing(database: string, kth: number, way: (typeof WAYS)[number]): ()
   return () => count
 }
 const rows = rowsAt('/')
+const put = async (path: string, held: Held) => rows.swap(path, (await rows.at(path)) ?? null, held, true)
 const beside = ['.pdf']
 const binned = { id: 'bin', kind: 'note', name: 'a.md', trashedAt: 1 }
 const note = { path: '/s/a.md', headings: [] } as never
@@ -55,22 +56,17 @@ const handed = async (name: string, to = name) => {
   return { ...one, name: to }
 }
 const USERS: [string, string, () => Promise<unknown>, () => Promise<unknown>][] = [
-  [
-    'a note written over',
-    'orden',
-    () => rows.write('/s/a.md', { content: 'old' }),
-    () => rows.write('/s/a.md', { content: 'new' }),
-  ],
+  ['a note written over', 'orden', () => put('/s/a.md', { content: 'old' }), () => put('/s/a.md', { content: 'new' })],
   [
     'a note moved with what stands beside it',
     'orden',
     async () => {
-      await rows.write('/s/a.md', { content: 'a' })
-      await rows.write('/s/a.md.pdf', { data: 'YQ==' })
+      await put('/s/a.md', { content: 'a' })
+      await put('/s/a.md.pdf', { data: 'YQ==' })
     },
     () => rows.move('/s/a.md', '/t/b.md', beside),
   ],
-  ['a folder copied', 'orden', () => rows.write('/t/c.md', { content: 'c' }), () => rows.copy('/t', '/u', [])],
+  ['a folder copied', 'orden', () => put('/t/c.md', { content: 'c' }), () => rows.copy('/t', '/u', [])],
   [
     'a folder removed',
     'orden',
@@ -80,12 +76,7 @@ const USERS: [string, string, () => Promise<unknown>, () => Promise<unknown>][] 
       await rows.remove('/u', Object.fromEntries(seen))
     },
   ],
-  [
-    'a note deleted',
-    'orden',
-    () => rows.write('/s/a.md', { content: 'a' }),
-    () => rows.trash.take('/s/a.md', binned, []),
-  ],
+  ['a note deleted', 'orden', () => put('/s/a.md', { content: 'a' }), () => rows.trash.take('/s/a.md', binned, [])],
   [
     'a note brought back',
     'orden',
@@ -187,7 +178,7 @@ const USERS: [string, string, () => Promise<unknown>, () => Promise<unknown>][] 
   [
     'a space brought from another address',
     'orden',
-    () => rows.write('/s/z.md', { content: 'z' }),
+    () => put('/s/z.md', { content: 'z' }),
     async () => {
       const { stores, ...one } = await handed('orden')
       const all = stores.map((store) =>

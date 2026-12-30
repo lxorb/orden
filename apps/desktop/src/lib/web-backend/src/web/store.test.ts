@@ -1,19 +1,21 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
 import { windows } from '../../../platform/src/api'
-import { meta, mountRows, rowsAt, type Rows } from './store'
+import { type Held, meta, mountRows, rowsAt, type Rows } from './store'
 
 const own = rowsAt('/')
-const words = (path: string, content: string) => own.write(path, { content })
+const put = async (path: string, held: Held) => own.swap(path, (await own.at(path)) ?? null, held, true)
+const words = (path: string, content: string) => put(path, { content })
 test('a whole store is read in slices of a bounded size, in order, stopping at the one that came back short', async () => {
-  const paths = Array.from({ length: 1003 }, (_, at) => `/Big/note-${String(at).padStart(5, '0')}.md`)
-  await Promise.all(['/Bigger/one.md', ...paths].map((path) => words(path, 'x')))
+  const notes = Array.from({ length: 1003 }, (_, at) => `/Big/note-${String(at).padStart(5, '0')}.md`)
+  await Promise.all(['/Bigger/one.md', ...notes].map((path) => words(path, 'x')))
   const read = vi.spyOn(IDBObjectStore.prototype, 'getAll')
+  const paths = ['/Big/.keep', ...notes]
   expect((await own.stats('/Big')).map((row) => row.path)).toEqual(paths)
   expect(read.mock.calls.map(([, most]) => most)).toEqual([500, 500, 500])
-  expect((await own.stats()).map((row) => row.path)).toEqual([...paths, '/Bigger/one.md'])
+  expect((await own.stats()).map((row) => row.path)).toEqual([...paths, '/Bigger/.keep', '/Bigger/one.md'])
   read.mockRestore()
-  await own.drop('/Bigger/one.md', paths)
+  await own.drop('/Bigger/one.md', paths, { content: 'x' })
 })
 describe('a file written over', () => {
   test('keeps the day it was made', async () => {
@@ -38,7 +40,7 @@ describe('a file written over', () => {
 })
 test('the listing holds a note, a picture and a folder of either, and not a name they only begin', async () => {
   await words('/h/Plan.md', '# Plan')
-  await own.write('/h/Pics/shot.png', { data: 'AAAA' })
+  await put('/h/Pics/shot.png', { data: 'AAAA' })
   for (const path of ['/h/Plan.md', '/h/Pics/shot.png', '/h/Pics', '/h']) expect(await own.holds(path)).toBe(true)
   for (const path of ['/h/Plan', '/h/Pic', '/h/Gone.md']) expect(await own.holds(path)).toBe(false)
 })
