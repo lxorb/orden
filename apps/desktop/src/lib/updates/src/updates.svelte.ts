@@ -45,7 +45,6 @@ class Updates {
     await this.look()
   }
   async check() {
-    this.put = null
     await this.look(true)
   }
   async look(asked = false) {

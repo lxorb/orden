@@ -66,7 +66,7 @@ esac`
   test('uploads its manifest last, and not at all when a file it names is refused or missing', () => {
     const whole = upload('', '')
     expect(whole.status, whole.said).toBe(0)
-    expect(whole.calls.at(-1)).toContain('latest.json')
+    expect(whole.calls.at(-1)).toContain('update.json latest.json')
     for (const broken of [
       upload('Orden-1.0.0-linux-x64.AppImage', ''),
       upload('', 'Orden-1.0.0-windows-x64-setup.exe'),
@@ -161,6 +161,24 @@ esac`
       expect(wrote(`v${FIRST}`, own)).toBe(own)
       expect(wrote(`v${FIRST}`, JSON.stringify({ version: FIRST }))).toBe(null)
       expect(wrote(`v${FIRST}`, JSON.stringify({ version: later, oldest: '0.1.0' }))).toBe(null)
+    })
+    test.each([
+      ['the file each channel has', 'update.json', '{"oldest":"0.1.0"}', true, ['stable.json', 'unstable.json']],
+      ['nothing for a release from before it', 'x.deb', '{"version":"0.1.0"}', true, []],
+      ['and stops at a release that lost it', 'x.deb', '{"oldest":"0.1.0"}', false, []],
+      ['and stops at a release without either', 'x.deb', '', false, []],
+    ])('our server is given %s', (_, held, latest, goes, given) => {
+      const at = folder('gather')
+      cpSync(join(ROOT, 'scripts', 'update-answer.sh'), join(at, 'scripts', 'update-answer.sh'))
+      const gh = `case "$*" in
+  *tagName*) echo v1.0.0 ;;
+  "release view"*) echo ${held} ;;
+  *update.json*) echo '{}' > "$7" ;;
+  *) printf '%s' '${latest}' ;;
+esac`
+      const ran = run(at, 'bash scripts/update-answer.sh gather', gh, {})
+      expect(ran.status === 0, ran.said).toBe(goes)
+      expect(readdirSync(join(at, 'packaging/updates/dist/updates'))).toEqual(given)
     })
     test('is answered by our server after the files are up, by a job with that one secret', () => {
       const answer = job(flow('release'), 'answer')
