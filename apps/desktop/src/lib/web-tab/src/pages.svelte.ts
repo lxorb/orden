@@ -402,12 +402,10 @@ class Pages {
   }
   private watch(tabId: string, page: Page): void {
     const watch = watchOf(page.place, this.still)
-    const turned = watch !== page.watched
+    if (watch === page.watched) return
     page.watched = watch
     if (watch !== 'sharp') page.under = null
-    if (turned) unawaited((page.watching ??= new Latest(() => this.follow(tabId, page))).put())
-    if (watch === 'none' || watch === 'first' || (page.shot && !turned)) return
-    unawaited(watch === 'sharp' ? this.retake(tabId, page) : this.shoot(tabId))
+    unawaited((page.watching ??= new Latest(() => this.follow(tabId, page))).put())
   }
   private async follow(tabId: string, { watched, place }: Page): Promise<void> {
     const width = watched === 'sharp' ? null : (place.room?.pane.width ?? null)

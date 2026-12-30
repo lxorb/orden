@@ -54,6 +54,10 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'web_pause' && pausing) await pausing
     if (command === 'web_shot' && photographing) await photographing
     if (command === 'web_shot') return photo
+    if (command === 'web_watch_drawing' && args?.on && photo) {
+      const drawn = { tab: args.tab, picture: photo }
+      setTimeout(() => heard.get('orden://web-drew')?.(drawn), 0)
+    }
     if (command === 'pressed_since') return pressing ?? false
     if (command === 'web_pause') return !(refusing && args?.paused === true)
     if (command === 'web_look' && holdingLooks) await new Promise<void>((go) => heldLooks.push(go))
@@ -285,7 +289,7 @@ describe('a page under something', () => {
       await pages.show('a', SITE, PANE, LAYER)
       await vi.waitFor(() => expect(last('web_place')?.cut).toEqual(SHADED))
       expect(pages.of('a').grounded).toBe(true)
-      expect(calls.map((one) => one.args.cut ?? one.command)).toEqual([FLOATS, 'web_watch_drawing', 'web_shot', SHADED])
+      expect(calls.map((one) => one.args.cut ?? one.command)).toEqual([FLOATS, 'web_watch_drawing', SHADED])
       expect(last('web_watch_drawing')).toEqual({ tab: 'a', on: true, width: null })
       await pages.show('a', SITE, PANE)
       expect(pages.of('a').grounded).toBe(false)
