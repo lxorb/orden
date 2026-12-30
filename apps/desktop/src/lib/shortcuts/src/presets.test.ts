@@ -4,7 +4,7 @@ import { parseCombination, type Platform, sameCombination } from '../../ui-kit/s
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { BY_ID, SHORTCUTS } = await import('./registry')
-const { APP_KEY, keyboardName, keyboardOf, keysOf, presetKeys, PRESETS } = await import('./presets')
+const { APP_KEY, keyboardOf, keysOf, presetKeys, PRESETS } = await import('./presets')
 const PLATFORMS: Platform[] = ['mac', 'win', 'linux']
 const PLACES = ['tree', 'list', 'canvas', 'pages', 'tabs', 'chat', 'terminal', 'field', 'palette']
 describe.each(PRESETS)('the $id keyboard', ({ keys = {} }) => {
@@ -42,10 +42,9 @@ describe.each(PRESETS)('one’s own keys on top of $id', ({ id: set }) => {
   const own = { ...(cleared && { [cleared]: APP_KEY }), 'format.bold': 'Mod-Alt-F9', 'format.italic': null }
   test.each(PLATFORMS)('are all that is read, sent from %s by this version or as a whole by an older one', (from) => {
     const shortcuts = keysOf({ set, own }, from)
-    const named = keyboardName({ set, own })
     for (const here of PLATFORMS) {
       expect(keyboardOf({ preset: 'custom', shortcuts }, here), here).toEqual({ set, own })
-      expect(keyboardOf({ preset: named, shortcuts, ownShortcuts: own }, here), here).toEqual({ set, own })
+      expect(keyboardOf({ preset: `custom-${set}`, shortcuts, ownShortcuts: own }, here), here).toEqual({ set, own })
     }
   })
   test('are none where only the set is named, whatever keys stand beside the name', () => {
