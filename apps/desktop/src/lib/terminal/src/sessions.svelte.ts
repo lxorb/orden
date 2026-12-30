@@ -43,7 +43,7 @@ import { placeOf } from './leaving.svelte'
 import { linkPresses } from './link-press'
 import { AddressLinks } from './links'
 import { monospace } from './look'
-import { CHANGE, type Left, opensChange, pastesItself, promptEnd, reporting, tidied } from './modes'
+import { type Left, pastesItself, promptEnd, reporting, tidied } from './modes'
 import { terminalName } from './naming'
 import { type Look, lookNow } from './painting.svelte'
 import { Recording } from './recording'
@@ -60,6 +60,7 @@ const SCROLLBACK = 5000
 const RESTING = 300
 const AT_REST = 100
 const UNANSWERED = 300
+const ANSWERED = 100
 const KERNEL_SAYS = ['linux', 'macos']
 const AFTER_ENTER = 500
 const NOTICE_EVERY = 4000
@@ -123,7 +124,9 @@ class Session implements Fronted, Taker {
   private boxed = ''
   private hidden = false
   private readonly resting = whenQuiet(() => this.ask(), AT_REST)
-  private readonly asked = whenQuiet(() => this.reshape(), UNANSWERED)
+  private flight: { cols: number; rows: number; box: string } | null = null
+  private readonly asked = whenQuiet(() => this.sized(), UNANSWERED)
+  private readonly settling = whenQuiet(() => this.term.write('', () => this.sized()), ANSWERED, UNANSWERED)
   private readonly watching = new ResizeObserver((seen) => {
     const { width = 0, height = 0 } = seen.at(-1)?.contentRect ?? {}
     const before = this.box
@@ -238,10 +241,6 @@ class Session implements Fronted, Taker {
       if (!this.online && this.fore.reachedHere) this.answered(key)
       this.steady()
       return true
-    })
-    term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, (modes) => {
-      if (modes.includes(CHANGE)) this.asked.flush()
-      return false
     })
     term.onBell(() => this.noticed({ title: null, body: '' }))
     term.onTitleChange((title) => {
@@ -528,6 +527,7 @@ class Session implements Fronted, Taker {
   }
   fit(): boolean {
     if (!this.room()) return false
+    this.land()
     this.fitting.fit()
     this.measuredNow()
     this.tellSize()
@@ -540,14 +540,37 @@ class Session implements Fronted, Taker {
     if (this.fit()) this.boxed = this.box
   }
   private ask() {
+    if (this.flight) return
     const size = this.runningPty === undefined ? null : this.room()
-    if (!size) {
+    if (!size || (size.cols === this.term.cols && size.rows === this.term.rows)) {
       this.reshape()
       return
     }
-    this.boxed = ''
+    this.flight = { ...size, box: this.box }
     this.source?.resize(size.cols, size.rows)
     this.asked()
+  }
+  private answering() {
+    if (!this.flight) return
+    this.asked.cancel()
+    this.term.hold(true)
+    this.take(this.flight)
+    this.settling()
+  }
+  private take({ cols, rows, box }: { cols: number; rows: number; box: string }) {
+    this.term.resize(cols, rows)
+    this.boxed = box
+  }
+  private sized() {
+    if (this.flight) this.take(this.flight)
+    this.land()
+    if (this.box && this.box !== this.boxed) this.resting()
+  }
+  private land() {
+    this.flight = null
+    this.asked.cancel()
+    this.settling.cancel()
+    this.term.hold(false)
   }
   repaint(look: Look) {
     const { options } = this.term
@@ -573,6 +596,7 @@ class Session implements Fronted, Taker {
     this.waitingIdle.cancel()
     this.resting.cancel()
     this.asked.cancel()
+    this.settling.cancel()
     this.offerGoes.cancel()
     this.unwatch()
     if (this.online) this.remember()
@@ -707,7 +731,7 @@ class Session implements Fronted, Taker {
     if ('out' in what) {
       const bytes = what.out
       if (this.online && !this.live) this.landed()
-      if (!opensChange(bytes)) this.term.write('', () => this.asked.flush())
+      this.term.write('', () => this.answering())
       this.through(bytes, () => {
         this.source?.seen(bytes.length)
         if (!this.closed) this.record.heard()
