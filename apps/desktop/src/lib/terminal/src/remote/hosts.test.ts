@@ -16,6 +16,7 @@ import {
   said,
   withAbout,
   withOwn,
+  ownAt,
   withoutOwn,
 } from './hosts'
 
@@ -160,8 +161,10 @@ describe('Settings', () => {
       about: { 'n-1': { pinned: true } },
       order: ['n-1'],
     })
-    const changed = withOwn(start, 'n-1', { hostname: 'box2', user: undefined, port: undefined })
-    expect(changed.own[0]).toEqual({ id: 'n-1', name: 'Box', hostname: 'box2' })
+    const to = (hostname: string, port: number | null) =>
+      withOwn(start, 'n-1', (one) => ownAt(one.id, one.name, { user: null, hostname, port })).own
+    expect(to('box2', null)).toStrictEqual([{ id: 'n-1', name: 'Box', hostname: 'box2' }])
+    expect(to('box2', 23)).toStrictEqual([{ id: 'n-1', name: 'Box', hostname: 'box2', port: 23 }])
     const gone = withoutOwn(start, 'n-1')
     expect(gone).toEqual(NOTHING_KEPT)
   })

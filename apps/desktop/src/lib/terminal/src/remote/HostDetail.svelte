@@ -9,6 +9,7 @@
     destinationOf,
     groupsOf,
     type Host,
+    ownAt,
     said,
     withAbout,
     withOwn,
@@ -51,17 +52,11 @@
       return
     }
     problem = ''
-    void remote.keep((kept) =>
-      withOwn(kept, host.id, {
-        hostname: wanted.hostname,
-        user: wanted.user ?? undefined,
-        port: wanted.port ?? undefined,
-      }),
-    )
+    void remote.keep((kept) => withOwn(kept, host.id, (one) => ownAt(one.id, one.name, wanted)))
   }
   function renamed(typed: string, field: HTMLInputElement) {
     if (!typed.trim()) field.value = host.name
-    else void remote.keep((kept) => withOwn(kept, host.id, { name: typed.trim() }))
+    else void remote.keep((kept) => withOwn(kept, host.id, (one) => ({ ...one, name: typed.trim() })))
   }
   async function remove() {
     const { id, name } = host

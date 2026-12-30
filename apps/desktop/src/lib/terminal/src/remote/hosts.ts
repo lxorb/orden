@@ -202,22 +202,11 @@ export function withAbout(kept: Kept, id: string, change: Change<About>): Kept {
   ) as About
   return { ...kept, about: withOrWithout(kept.about, id, Object.keys(about).length ? about : null) }
 }
-export function withOwn(kept: Kept, id: string, change: Change<Omit<Own, 'id'>>): Kept {
-  return {
-    ...kept,
-    own: kept.own.map((one) => {
-      if (one.id !== id) return one
-      const { user, port, ...rest } = { ...one, ...change }
-      return {
-        ...rest,
-        id: one.id,
-        name: rest.name ?? one.name,
-        hostname: rest.hostname ?? one.hostname,
-        ...(user ? { user } : {}),
-        ...(port !== undefined ? { port } : {}),
-      }
-    }),
-  }
+export function ownAt(id: string, name: string, { user, hostname, port }: Destination): Own {
+  return { id, name, hostname, ...(user ? { user } : {}), ...(port !== null ? { port } : {}) }
+}
+export function withOwn(kept: Kept, id: string, change: (one: Own) => Own): Kept {
+  return { ...kept, own: kept.own.map((one) => (one.id === id ? change(one) : one)) }
 }
 export function withoutOwn(kept: Kept, id: string): Kept {
   return {

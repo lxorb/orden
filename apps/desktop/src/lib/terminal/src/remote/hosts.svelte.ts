@@ -6,7 +6,7 @@ import {
   hostsOf,
   type Kept,
   NOTHING_KEPT,
-  type Own,
+  ownAt,
   said,
   withAbout,
 } from './hosts'
@@ -103,13 +103,7 @@ class Remote {
     }
   }
   async make(wanted: Destination): Promise<Host | undefined> {
-    const own: Own = {
-      id: ownId(),
-      name: said(wanted),
-      hostname: wanted.hostname,
-      ...(wanted.user ? { user: wanted.user } : {}),
-      ...(wanted.port !== null ? { port: wanted.port } : {}),
-    }
+    const own = ownAt(ownId(), said(wanted), wanted)
     await this.keep((kept) => ({ ...kept, own: [...kept.own, own] }))
     return this.byId(own.id)
   }
