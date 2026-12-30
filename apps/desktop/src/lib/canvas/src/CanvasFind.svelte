@@ -82,8 +82,8 @@
   .find {
     position: absolute;
     top: calc(var(--space-2) + var(--inset-top, 0px));
-    inset-inline-end: var(--space-2);
+    inset-inline-end: calc(var(--space-2) + var(--head-room));
     z-index: var(--z-bars);
-    width: min(26rem, calc(100% - 2 * var(--space-2)));
+    width: min(26rem, calc(100% - 2 * var(--space-2) - var(--head-room)));
   }
 </style>

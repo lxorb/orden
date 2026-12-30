@@ -1150,7 +1150,6 @@
       {@const copy = strip.get(tab.id)?.copy}
       <button
         class="orden-shade is-still window"
-        class:is-at={at === tab.id}
         class:unsaved={isDraft(tab.note)}
         style:width="{slot.w}px"
         style:height="{slot.h}px"
@@ -1167,7 +1166,7 @@
         onpointerdown={(event) => pressed(event, tab.id)}
         use:part={[tab.id, 'window']}
       >
-        <span class="face-box" style:scale={slot.w / face.w} use:part={[tab.id, 'face']}>
+        <span class="face-box" inert style:scale={slot.w / face.w} use:part={[tab.id, 'face']}>
           {#if (!live || readsUp(tab)) && (index < extras || index < faced)}
             <WindowFace
               {tab}
@@ -1400,7 +1399,7 @@
     border-style: solid;
     border-color: var(--accent);
   }
-  .window.is-at:focus-visible .ring {
+  .window:focus-visible .ring {
     --ring: 2.5px;
     border-style: solid;
     border-color: var(--accent);

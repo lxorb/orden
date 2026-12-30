@@ -210,6 +210,9 @@
     text-align: start;
     outline: none;
   }
+  :global([data-touch]) .topic {
+    min-width: var(--touch-target);
+  }
   .topic.empty {
     color: var(--muted);
   }

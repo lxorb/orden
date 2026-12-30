@@ -27,13 +27,14 @@
     onmousedown={keepFocus}
     onclick={onsend}
   >
-    <Mark path={SEND} size="14px" />
+    <Mark path={SEND} size="var(--mark)" />
   </button>
 {/if}
 
 <style>
   .go {
-    --size: 26px;
+    --mark: 14px;
+    --size: var(--row-height-sm);
     --inset: calc((var(--go-line, var(--size)) - var(--size)) / 2);
     flex: none;
     display: grid;
@@ -48,13 +49,16 @@
     background: var(--text-strong);
     color: var(--bg);
   }
+  :global([data-touch]) .go {
+    --mark: var(--touch-mark);
+  }
   .go:disabled {
     background: var(--surface-hover);
     color: var(--muted);
   }
   svg {
-    width: 14px;
-    height: 14px;
+    width: var(--mark);
+    height: var(--mark);
     fill: currentColor;
   }
 </style>

@@ -783,6 +783,10 @@ select option {
   translate: -50% -50%;
   max-height: min(var(--screen-tall), calc(100dvh - var(--orden-band, 0px) - 2 * var(--screen-gutter)));
 }
+:root:not([data-touch]) .orden-screen.is-rising {
+  translate: -50% min(0px, calc(100dvh - var(--orden-band, 0px) - var(--screen-top) - var(--screen-gutter) - 100%));
+  max-height: calc(100dvh - var(--orden-band, 0px) - 2 * var(--screen-gutter));
+}
 :root:not([data-touch]) .orden-screen.is-steady {
   height: min(
     var(--screen-height, var(--screen-tall)),
@@ -1338,10 +1342,10 @@ select option {
 }
 .orden-mark > :first-child {
   position: absolute;
-  inset-block-start: calc(50% - var(--mark-size, 16px) / 2 - var(--mark-reach, 0px));
-  inset-inline-start: calc(100% + var(--mark-gap, 5px) - var(--mark-reach, 0px));
-  width: calc(var(--mark-size, 16px) + 2 * var(--mark-reach, 0px));
-  height: calc(var(--mark-size, 16px) + 2 * var(--mark-reach, 0px));
+  inset-block-start: calc(50% - var(--mark-size, 16px) / 2);
+  inset-inline-start: calc(100% + var(--mark-gap, 5px));
+  width: var(--mark-size, 16px);
+  height: var(--mark-size, 16px);
 }
 .orden-marked {
   padding-inline-end: calc(var(--mark-gap, 5px) + var(--mark-size, 16px));
@@ -1680,7 +1684,8 @@ select option {
 }
 .orden-chip {
   flex: none;
-  padding: var(--space-1) var(--space-3);
+  min-height: var(--row-height);
+  padding: var(--space-half) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: none;

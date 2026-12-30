@@ -18,6 +18,9 @@
     color: var(--muted-strong);
     white-space: nowrap;
   }
+  :global([data-touch]) .tick {
+    min-height: var(--touch-target);
+  }
   .tick input {
     flex: none;
     margin: 0;
