@@ -469,7 +469,7 @@
   "apps/desktop/src/lib/pages/src/PagesNavigator.svelte spacing": 1,
   "apps/desktop/src/lib/pages/src/PagesPage.svelte colour": 1,
   "apps/desktop/src/lib/pages/src/PagesPage.svelte font": 2,
-  "apps/desktop/src/lib/pages/src/PagesPage.svelte kit-name": 4,
+  "apps/desktop/src/lib/pages/src/PagesPage.svelte kit-name": 3,
   "apps/desktop/src/lib/pages/src/PagesPage.svelte new-style": 1,
   "apps/desktop/src/lib/pages/src/PagesPage.svelte radius": 2,
   "apps/desktop/src/lib/pages/src/PagesPage.svelte shadow": 1,
