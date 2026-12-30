@@ -149,13 +149,14 @@ async function screenOf(tab: Opened): Promise<string> {
   const buffer = session.term.buffer.normal
   return Array.from({ length: buffer.length }, (_, at) => buffer.getLine(at)?.translateToString(true)).join('\n')
 }
+const forgetWays = () => Object.keys(shells.ways).forEach((id) => shells.setWay(id, null))
 beforeEach(() => {
   files.clear()
   for (const list of [asked, typed, carried]) list.length = 0
   Object.assign(world, { held: false, refuses: false, clipboard: null, output: null, hear: null })
   shells.setRestoring(true)
-  shells.forgetWays()
-  shells.setAsksFirst(true)
+  forgetWays()
+  shells.asksFirst.set(true)
   busy.troubles.only()
 })
 afterEach(async () => {
@@ -342,7 +343,7 @@ test('a key asked about on a Mac is answered with Cmd still held, by the app and
   const cleared = vi.spyOn(session.term, 'clear')
   press(session, 'k', 'meta')
   session.acting.answer('app')
-  shells.forgetWays()
+  forgetWays()
   press(session, 'k', 'meta')
   session.acting.answer('shell')
   await parsed(session)

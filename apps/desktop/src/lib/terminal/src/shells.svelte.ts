@@ -39,26 +39,17 @@ class Shells {
   private readonly shell = new KeptText('orden:terminal-shell', (text) => text ?? '')
   private readonly sized = new KeptText('orden:terminal-size', sizeOf, String)
   private readonly restores = new KeptSwitch('orden:terminal-restore', 'yes', 'no', true)
-  private readonly themes = new KeptSwitch('orden:terminal-themed', 'yes', 'no', true)
-  private readonly asks = new KeptSwitch('orden:terminal-ask-keys', 'yes', 'no', true)
+  readonly themed = new KeptSwitch('orden:terminal-themed', 'yes', 'no', true)
+  readonly asksFirst = new KeptSwitch('orden:terminal-ask-keys', 'yes', 'no', true)
   private readonly kept = new Kept('orden:terminal-keys', waysOf)
   get ways(): Record<string, Way> {
     return this.kept.value
-  }
-  get preferred(): string {
-    return this.shell.value
   }
   get size(): number {
     return this.sized.value
   }
   get restoring(): boolean {
     return this.restores.on
-  }
-  get themed(): boolean {
-    return this.themes.on
-  }
-  get asksFirst(): boolean {
-    return this.asks.on
   }
   private asked: Promise<Shell[]> | null = null
   ask(): Promise<Shell[]> {
@@ -76,7 +67,7 @@ class Shells {
     return this.asked
   }
   get chosen(): Shell | undefined {
-    return this.list.find((one) => one.id === this.preferred) ?? this.list[0]
+    return this.list.find((one) => one.id === this.shell.value) ?? this.list[0]
   }
   choose(id: string) {
     this.shell.change(() => id)
@@ -86,15 +77,6 @@ class Shells {
   }
   setWay(command: string, way: Way | null) {
     this.kept.change((ways) => withOrWithout(ways, command, way))
-  }
-  forgetWays() {
-    this.kept.change(() => ({}))
-  }
-  setAsksFirst(on: boolean) {
-    this.asks.set(on)
-  }
-  setThemed(on: boolean) {
-    this.themes.set(on)
   }
   setRestoring(on: boolean) {
     this.restores.set(on)

@@ -50,7 +50,7 @@ export class Acting {
     const command = commandOf(event)
     const finds = shortcuts.pressed('edit.find', event)
     const mine = (id: string) => shortcuts.changed(id)
-    const route = routeKey(event, platform, command, finds, shells.ways, shells.asksFirst, mine)
+    const route = routeKey(event, platform, command, finds, shells.ways, shells.asksFirst.on, mine)
     if (route === 'app' || route === 'paste') return false
     if (route === 'shell' || route === 'ask') event.stopPropagation()
     if (route === 'shell' && !(imageKey(event, platform) && this.picture(imageKeyTyped(event)))) return true

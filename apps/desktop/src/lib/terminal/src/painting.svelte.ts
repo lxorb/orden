@@ -12,7 +12,7 @@ export interface Look {
   minimumContrastRatio: number
 }
 export function lookNow(): Look {
-  const theme = terminalTheme(document.documentElement, !shells.themed)
+  const theme = terminalTheme(document.documentElement, !shells.themed.on)
   chrome.terminal = terminalGround(theme)
   return { theme, fontFamily: monospace(), fontSize: shells.size, minimumContrastRatio: terminalContrast() }
 }
@@ -43,8 +43,8 @@ function restyled({ type, target, attributeName, oldValue, addedNodes, removedNo
 }
 $effect.root(() => {
   $effect(() => {
-    const { size, themed } = shells
-    if (size || themed) repaint()
+    const read = [shells.size, shells.themed.on]
+    if (read.length) repaint()
   })
 })
 const page = new MutationObserver((records) => {

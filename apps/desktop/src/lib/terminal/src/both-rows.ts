@@ -54,6 +54,6 @@ export const terminalKeys: TerminalKeys = {
   give: (row, way) => {
     for (const id of row.ids) shells.setWay(id, way)
   },
-  asksFirst: () => shells.asksFirst,
-  setAsksFirst: (on) => shells.setAsksFirst(on),
+  asksFirst: () => shells.asksFirst.on,
+  setAsksFirst: (on) => shells.asksFirst.set(on),
 }

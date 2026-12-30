@@ -23,7 +23,6 @@ const wayOf = (id: string) => {
   return row ? keys.wayOf(row) : null
 }
 beforeEach(() => {
-  shells.forgetWays()
   shells.setWay('app.scratchpad', 'app')
   shells.setWay('space.switcher', 'shell')
 })
@@ -59,6 +58,5 @@ test('the answers kept hold, the rest take the default, and Settings changes the
   expect(wayOf('app.scratchpad')).toBe('shell')
   settings.give(row, null)
   expect([settings.wayOf(row), shells.ways['app.scratchpad']]).toEqual(['shell', undefined])
-  shells.forgetWays()
-  expect(JSON.parse(held.get('orden:terminal-keys') ?? 'null')).toEqual({})
+  expect(JSON.parse(held.get('orden:terminal-keys') ?? 'null')).toEqual({ 'space.switcher': 'shell' })
 })
