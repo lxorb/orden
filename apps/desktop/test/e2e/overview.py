@@ -368,8 +368,15 @@ def a_window_goes_to_the_pane_whose_ground_takes_it(page: Page) -> None:
     shown(page)
     tidied(page)
     place(page, window("Right"))
-    for name, onto in ((moves, "Right"), (moves, "Work one"), ("Right", "Left")):
-        carry(page, place(page, window(name)), place(page, window(onto)), drop=False)
+    for name, onto in ((moves, "Right"), (moves, "Work one"), ("Work two", "Work one"), ("Right", "Left")):
+        start, end = place(page, window(name)), place(page, window(onto))
+        if name == "Work two":
+            page.keyboard.down("Control")
+            page.mouse.click(*end)
+            page.mouse.click(*start)
+            page.keyboard.up("Control")
+            end = (start[0] - 60, start[1] + 40)
+        carry(page, start, end, drop=False)
         place(page, window(onto))
         lying = page.evaluate(GROUNDS)
         DRIVE.check(

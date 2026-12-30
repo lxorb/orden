@@ -33,7 +33,7 @@
   import { sizeOf as faceSize } from './faces'
   import { faces } from './faces.svelte'
   import { drawn, FINEST_SHARE, Flight, type Laid, paneDrawn, type Pose } from './flight'
-  import { groundUnder, parted, readsBefore, settled, stripPlace } from './free'
+  import { groundUnder, parted, readsBefore, settled } from './free'
   import { forgetLater, holdLater, later, laterFirst, letLaterGo } from './later'
   import {
     around,
@@ -264,8 +264,7 @@
     left: readonly Slot[]
     from: string
     goes: readonly string[]
-    turns: boolean
-    pane: string | null
+    pane: string
     landing: string | null
   }
   interface Carry extends Finger {
@@ -299,7 +298,7 @@
     }),
   )
   function handedOver({ ids, pane, left }: Drag): Slot[] {
-    const over = resting.map((slot) => (pane && ids.has(slot.id) ? { ...slot, paneId: pane } : slot))
+    const over = resting.map((slot) => (ids.has(slot.id) ? { ...slot, paneId: pane } : slot))
     return [...over, ...left.filter((one) => over.every(({ paneId }) => paneId !== one.paneId))]
   }
   const slots = $derived.by((): Slot[] =>
@@ -309,13 +308,12 @@
     }),
   )
   const slotOf = $derived(new Map(slots.map((slot) => [slot.id, slot])))
-  const taking = $derived(new Set(slots.filter((slot) => heldIds.has(slot.id)).map((slot) => slot.paneId)))
   const grounds = $derived(
     shownKeys
       .filter((key) => !leaving.includes(key))
       .flatMap((key) => {
         const tint = workspace.tintFor(key)
-        return groundsShown(lyingIn(key, slots)).map((one) => ({ ...one, tint, takes: taking.has(one.id) }))
+        return groundsShown(lyingIn(key, slots)).map((one) => ({ ...one, tint, takes: one.id === held?.pane }))
       }),
   )
   const windows = $derived(
@@ -927,12 +925,12 @@
     const pose = cards.get(id)?.flight?.pose
     if (!own || !pose) return null
     if (!chosen.includes(id)) chosen = []
-    const ids = [id, ...chosen.filter((one) => one !== id)]
-    const lying = ids.flatMap((one) => resting.find((slot) => slot.id === one) ?? [])
-    const tabs = lying.flatMap((one) => byId.get(one.id) ?? [])
     const from = spaceOf(own.paneId) ?? spaceKey
-    const moves = tabs.length > 0 && lying.every((one) => spaceOf(one.paneId) === from && onStrip(one.id))
-    const goes = moves
+    const mates = onStrip(id) ? lyingIn(from, resting).filter((one) => chosen.includes(one.id) && onStrip(one.id)) : []
+    const lying = [own, ...mates.filter((one) => one !== own)]
+    const ids = new Set(lying.map((one) => one.id))
+    const tabs = lying.flatMap((one) => byId.get(one.id) ?? [])
+    const goes = onStrip(id)
       ? spacesFor(
           tabs.map((tab) => ({ ...movingOf(tab), at: workspace.spaceOfTab(tab) })),
           workspace,
@@ -940,11 +938,10 @@
           mayCarry,
         ).map((one) => one.id)
       : []
-    const others = resting.filter((one) => !ids.includes(one.id))
+    const others = resting.filter((one) => !ids.has(one.id))
     const left = lying
       .filter((one) => others.every(({ paneId }) => paneId !== one.paneId))
       .map((one) => ({ ...one, id: `${one.id} left` }))
-    const turns = moves && from === spaceKey
     const point = toCanvas(camera, { x, y })
     at = id
     return {
@@ -957,12 +954,11 @@
       },
       at: own,
       group: lying.map((one) => ({ id: one.id, dx: one.x - own.x, dy: one.y - own.y, w: one.w, h: one.h })),
-      ids: new Set(lying.map((one) => one.id)),
+      ids,
       left,
       from,
       goes,
-      turns,
-      pane: turns ? own.paneId : null,
+      pane: own.paneId,
       landing: null,
     }
   }
@@ -977,8 +973,8 @@
     const { w, h } = was.group[0] ?? { w: 0, h: 0 }
     const near = groundUnder(groundsOf(lyingIn(cell, standing)), { ...at, w, h }, was.pane)
     const desk = landing === null ? null : workspace.sets.deskOf(landing)
-    const pane = near ?? (desk ? paneInUse(desk.frame, desk.focusedId).id : null)
-    hand = { ...was, at, landing, pane: landing || was.turns ? pane : null }
+    const pane = near ?? (desk ? paneInUse(desk.frame, desk.focusedId).id : was.pane)
+    hand = { ...was, at, landing, pane: onStrip(was.id) ? pane : was.pane }
     for (const [id, box] of heldBoxes) {
       cards.get(id)?.flight?.hold(box)
       paint(id)
@@ -988,31 +984,24 @@
   function setDown({ id, ids, from, landing, pane }: Drag, lying: readonly Slot[]) {
     const stay = landing ? lying.filter((one) => !ids.has(one.id)) : lying
     places.keepWindows(Object.fromEntries(stay.map((one) => [one.id, one])), workspace.tabs)
-    if (landing) return void carry([...ids], landing, pane ?? undefined)
-    const own = lyingIn(spaceKey, lying).filter((one) => onStrip(one.id))
-    const group = own.filter((one) => ids.has(one.id)).sort(readsBefore)
-    const box = group.find((one) => one.id === id)
-    if (box && group.length === ids.size) {
-      const strip = own.filter((one) => one.paneId === box.paneId && !ids.has(one.id)).sort(readsBefore)
-      const before = strip.find((one) => readsBefore(box, one) < 0)?.id ?? null
-      for (const one of group) drop(one.id, box.paneId, before)
+    if (landing) return void carry([...ids], landing, pane)
+    const own = lying.filter((one) => one.paneId === pane && onStrip(one.id)).sort(readsBefore)
+    const box = own.find((one) => one.id === id)
+    if (box) {
+      const next = own.find((one) => !ids.has(one.id) && readsBefore(box, one) < 0)
+      const group = own.flatMap((one) => (ids.has(one.id) ? (byId.get(one.id) ?? []) : []))
+      const strip = workspace.tabsIn(pane).filter((tab) => !ids.has(tab.id))
+      strip.splice(next ? strip.findIndex((tab) => tab.id === next.id) : strip.length, 0, ...group)
+      const working = workspace.activeTabId
+      workspace.sets.carry(strip, pane)
+      workspace.sets.tidied(from)
+      if (working) workspace.activate(working)
     }
     partSpaces(from)
   }
-  async function carry(ids: readonly string[], into: string, pane?: string) {
+  async function carry(ids: readonly string[], into: string, pane: string) {
     const went = await moveToSpace(ids, into, pane)
     if (went !== null) for (const id of ids) places.forgetWindow(id, workspace.tabs)
-  }
-  function drop(id: string, paneId: string, before: string | null) {
-    const strip = workspace.tabsIn(paneId).map((tab) => tab.id)
-    const into = stripPlace(strip, id, before)
-    if (into === null) return
-    const fronts = workspace.panes.all.map((one) => [one.id, one.activeTabId] as const)
-    const working = workspace.activeTabId
-    workspace.moveTab(id, paneId, into)
-    const paneOf = (tab: string | null) => workspace.tabs.find((one) => one.id === tab)?.paneId
-    for (const [pane, front] of fronts) if (front && paneOf(front) === pane) workspace.panes.activate(pane, front)
-    if (working && paneOf(working)) workspace.activate(working)
   }
   let over = $state<string | null>(null)
   function bubbleAt(event: MouseEvent): string | null {

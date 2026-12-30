@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { groundUnder, parted, settled, stripPlace } from './free'
+import { groundUnder, parted, settled } from './free'
 import { type Box, groundsOf, type Slot } from './layout'
 
 const at = (id: string, x: number, y: number, paneId = 'p'): Slot => ({
@@ -96,14 +96,4 @@ test('whatever is kept and whatever is new, nothing lies on anything after', () 
       if (together) expect(after[0]).toEqual(windows[0])
     }
   }
-})
-test('a window let go before another lands at that one’s place among the strip’s tabs', () => {
-  expect(stripPlace(['a', 'b', 'c'], 'c', 'b')).toBe(1)
-  expect(stripPlace(['a', 'b', 'c'], 'a', null)).toBe(2)
-  expect(stripPlace(['a', 'b'], 'x', 'b')).toBe(1)
-  expect(stripPlace(['a', 'b'], 'x', 'essential')).toBe(2)
-})
-test('a window let go where it already is moves nowhere', () => {
-  expect(stripPlace(['a', 'b', 'c'], 'b', 'c')).toBeNull()
-  expect(stripPlace(['a', 'b', 'c'], 'c', null)).toBeNull()
 })
