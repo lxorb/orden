@@ -349,6 +349,7 @@ export interface Rows extends Reads {
   copy(from: string, to: string, beside: readonly string[]): Promise<boolean>
   remove(path: string, listing: Listing): Promise<boolean>
   holds(path: string): Promise<boolean>
+  stat(path: string): Promise<{ modified: number; created: number; len: number } | null>
   trash: {
     take(path: string, item: Item, beside: readonly string[], seen?: Held): Promise<Trashed | null>
     words(path: string, content: string, item: Item): Promise<Trashed>
@@ -408,6 +409,12 @@ const OWN: Rows = {
       return true
     }),
   holds: (path) => database.within('stats', 'readonly', (stats) => heldIn(stats, path)),
+  async stat(path) {
+    const row = await OWN.at(path)
+    if (!row) return null
+    const bytes = 'data' in row ? fromBase64(row.data) : new TextEncoder().encode(row.content)
+    return { modified: row.modified, created: 'data' in row ? row.modified : row.created, len: bytes.byteLength }
+  },
   stats: (root = '/') =>
     allBelow<StatRow>(root, (range, most) =>
       database.within<StatRow[]>('stats', 'readonly', (s) => s.getAll(range, most)),

@@ -435,14 +435,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return new TextEncoder().encode(row.content).slice(start, start + most).buffer
   },
   write_note: (args) => written(args, { content: args.content }, true),
-  async file_stamp({ path }) {
-    const row = await rowAt(path, true)
-    if (!row) return null
-    if ('data' in row) {
-      return { modified: row.modified, created: row.modified, len: fromBase64(row.data).byteLength }
-    }
-    return { modified: row.modified, created: row.created, len: sizeOf(row.content) }
-  },
+  file_stamp: ({ path }) => rowsAt(path).stat(normalise(path)),
   set_file_times: ({ path, modified, created }) => rowsAt(path).stamp(normalise(path), modified, created),
   write_bytes: (args) =>
     written(args, { data: args.bytes instanceof Uint8Array ? toBase64(args.bytes) : args.base64 }, false),
@@ -476,9 +469,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   unshown_in: () => [],
   held_at: async ({ path }) => {
     const root = spaceOf(normalise(path))
-    return (await held(path, true)) ? { root, written: root, path } : null
+    return (await rowsAt(path).stat(normalise(path))) ? { root, written: root, path } : null
   },
-  root_there: async ({ path, raw }) => !keptAway.at(path) && (await held(path, raw)) && !(await rowAt(path, true)),
+  root_there: async ({ path, raw }) =>
+    !keptAway.at(path) && (await held(path, raw)) && !(await rowsAt(path).stat(normalise(path))),
   async root_identity(args) {
     if (!(await there(args))) return null
     const known = await meta.get('identity')
