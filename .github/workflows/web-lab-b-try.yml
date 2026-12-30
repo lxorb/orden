@@ -46,9 +46,14 @@ jobs:
           python -m pip install -q mss websocket-client
           mkdir ../shots
           cd ../shots
-          PYTHONUTF8=1 timeout 300 python ../lab/try/full.py ../app/web-lab.exe
-          pwd
-          PYTHONUTF8=1 timeout 200 python ../lab/shells/cef-embed/engine/cures.py ../app/web-lab.exe --disable-features=LocalNetworkAccessChecks
+          export PYTHONUTF8=1
+          timeout 300 python ../lab/try/full.py ../app/web-lab.exe
+          head -40 hidden.log
+          mkdir second
+          cd second
+          export LAB_HIDE=1
+          timeout 300 python ../../lab/try/full.py ../../app/web-lab.exe
+          timeout 200 python ../../lab/shells/cef-embed/engine/cures.py ../../app/web-lab.exe --disable-features=LocalNetworkAccessChecks
       - if: always()
         uses: actions/upload-artifact@v4
         with:

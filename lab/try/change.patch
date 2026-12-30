@@ -1,5 +1,5 @@
 diff --git a/lab/shells/cef-embed/src/lab.cc b/lab/shells/cef-embed/src/lab.cc
-index 3b0c365d0b..30be59a59c 100644
+index 3b0c365d0b..41179fc199 100644
 --- a/lab/shells/cef-embed/src/lab.cc
 +++ b/lab/shells/cef-embed/src/lab.cc
 @@ -24,6 +24,11 @@
@@ -14,17 +14,33 @@ index 3b0c365d0b..30be59a59c 100644
  #if defined(LAB_PROBE)
  void ProbeFocus(int browser_id);
  #endif
-@@ -133,10 +138,23 @@ Lab* lab = nullptr;
+@@ -133,10 +138,43 @@ Lab* lab = nullptr;
  
  // A window that is never shown and only holds a page's browser. The page is
  // seen in the embed element of the interface.
 +#if defined(OS_WIN)
 +// Whatever wants to show the window of a page, such as the page's full screen, it stays hidden.
 +LRESULT CALLBACK Hidden(HWND window, UINT message, WPARAM word, LPARAM about, UINT_PTR, DWORD_PTR) {
++  static FILE* log = fopen("hidden.log", "w");
++  const bool before = IsWindowVisible(window);
 +  if (message == WM_WINDOWPOSCHANGING) {
 +    reinterpret_cast<WINDOWPOS*>(about)->flags &= ~SWP_SHOWWINDOW;
 +  }
-+  return DefSubclassProc(window, message, word, about);
++  if (message == WM_STYLECHANGING && static_cast<int>(word) == GWL_STYLE) {
++    auto* style = reinterpret_cast<STYLESTRUCT*>(about);
++    fprintf(log, "style %lx to %lx\n", style->styleOld, style->styleNew);
++    style->styleNew &= ~WS_VISIBLE;
++  }
++  if (before) {
++    fprintf(log, "message %x came to a visible window\n", message);
++    fflush(log);
++  }
++  const LRESULT result = DefSubclassProc(window, message, word, about);
++  if (!before && IsWindowVisible(window)) {
++    fprintf(log, "message %x word %llx made it visible\n", message, static_cast<unsigned long long>(word));
++    fflush(log);
++  }
++  return result;
 +}
 +#endif
 +
@@ -33,7 +49,11 @@ index 3b0c365d0b..30be59a59c 100644
    explicit Nest(CefRefPtr<CefBrowserView> view) : view_(view) {}
    void OnWindowCreated(CefRefPtr<CefWindow> window) override {
 +#if defined(OS_WIN)
-+    SetWindowSubclass(window->GetWindowHandle(), Hidden, 0, 0);
++    if (getenv("LAB_HIDE")) {
++      SetParent(window->GetWindowHandle(), HWND_MESSAGE);
++    } else {
++      SetWindowSubclass(window->GetWindowHandle(), Hidden, 0, 0);
++    }
 +#endif
      window->SetToFillLayout();
      window->AddChildView(view_);
