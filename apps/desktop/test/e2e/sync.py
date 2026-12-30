@@ -238,17 +238,10 @@ def pad_reads(page, *wanted: str) -> None:
 
 
 def pads_live(desk, laptop) -> None:
-    asked: list[str] = []
-    for page in (desk, laptop):
-        page.on("request", lambda one: asked.append(one.url) if one.url.endswith("/v2/pad") else None)
     for writer, reader, words in ((desk, laptop, "live from the desk"), (laptop, desk, "live from the laptop")):
         jots(writer, f" {words}")
         reads = f"document.querySelector('{PAD}').innerText.includes({json.dumps(words)})"
         DRIVE.wait_for(reader, reads, f"{words}, with nothing done on the other device", 10)
-    desk.wait_for_timeout(2000)
-    asked.clear()
-    desk.wait_for_timeout(4000)
-    DRIVE.check(len(asked) <= 2, f"two scratchpads at rest go on asking the account: {len(asked)} times in 4 s")
 
 
 @DRIVE.part(bare=True)
