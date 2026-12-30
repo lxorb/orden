@@ -1,6 +1,7 @@
 import { webPages } from '@orden/contracts'
 import { mount } from 'svelte'
 import { overlays, pointerOn, viewport } from '../../ui-kit/src/api'
+import { shortcuts } from '../../shortcuts/src/api'
 import type { Tab } from '../../documents/src/api'
 import { boxOfPane } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -30,6 +31,7 @@ interface Box {
   bottom: number
 }
 const PREVIEW_MS = 500
+const PASSING_MS = 100
 const WIDE_REM = 16
 const WORDS_TALL = 72
 const STILL_TALL = 144
@@ -40,6 +42,7 @@ class Hovering {
   private timer: ReturnType<typeof setTimeout> | undefined
   private leftAt = Number.NEGATIVE_INFINITY
   private hushed: string | null = null
+  private tipped: Element | null = null
   private uncover: (() => void) | null = null
   constructor() {
     const hush = () => this.hush()
@@ -55,6 +58,12 @@ class Hovering {
     )
     mount(TabCard, { target: document.body, props: { hovering: this } })
   }
+  over(tab: Tab, node: Element, at: Element) {
+    const was = this.tipped
+    this.tipped = shortcuts.tipped(at, node)
+    if (this.tipped) this.hideIn(PASSING_MS)
+    else if (was || this.aim?.tab.id !== tab.id) this.restOn(tab, node)
+  }
   restOn(tab: Tab, node: Element, focused = false) {
     const { left, right, bottom } = (node.closest('.tab')?.querySelector('.fill') ?? node).getBoundingClientRect()
     if (viewport.touch || tab.id === this.hushed) return
@@ -68,12 +77,14 @@ class Hovering {
   }
   leave(tabId: string) {
     if (this.hushed === tabId) this.hushed = null
-    if (this.aim?.tab.id !== tabId) return
+    if (this.aim?.tab.id === tabId) this.hideIn(0)
+  }
+  private hideIn(wait: number) {
     this.aim = null
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
       if (!this.aim) this.hide(true)
-    })
+    }, wait)
   }
   hush() {
     if (!this.aim && !this.card) return
@@ -83,6 +94,7 @@ class Hovering {
     this.hide(false)
   }
   private may(): boolean {
+    if (this.tipped && pointerOn(this.tipped)) return false
     const own = this.uncover ? 1 : 0
     return overlays.depth <= own && workspace.panes.dragging === null && workspace.panes.landing === null
   }

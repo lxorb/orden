@@ -159,6 +159,10 @@ class Shortcuts {
       }
     }
   }
+  tipped(at: Element, within: Element): Element | null {
+    for (let one: Element | null = at; one && one !== within; one = one.parentElement) if (owned.has(one)) return one
+    return null
+  }
   private on(key: string, held: string | null): boolean {
     return !!held && sameCombination(held, key, this.platform)
   }
