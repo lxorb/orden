@@ -97,7 +97,7 @@ logs() {
 cat "$endpoint"; echo
 notice=""
 for at in $(seq 120); do
-  notice="$(say_eval "document.querySelector('.notice')?.textContent?.trim() ?? ''")"
+  notice="$(say_eval "document.querySelector('.notice:not(:has(button:disabled))')?.textContent?.trim() ?? ''")"
   case "$notice" in *"$expect"*) break ;; esac
   [ $((at % 20)) = 1 ] && echo "($at) said: $notice"
   [ "$at" = 60 ] && node "$cli" commands run update 2>&1

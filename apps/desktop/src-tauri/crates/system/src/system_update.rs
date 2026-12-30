@@ -36,6 +36,7 @@ mod linux {
 
     use super::{never, NotUpdated};
     use crate::packagekit::{Failure, Format, PackageKit};
+    use crate::updates::Found;
 
     const PACKAGE: &str = "orden";
     const OURS: [&str; 2] = ["apt.orden.so", "rpm.orden.so"];
@@ -101,9 +102,9 @@ mod linux {
         format: Format,
     ) -> Result<(PathBuf, Vec<u8>), String> {
         let builder = webview.updater_builder().target(target(std::env::consts::ARCH, format));
-        let update = crate::updates::found(builder, channel)
-            .await?
-            .ok_or("no newer version on the channel")?;
+        let Some(Found::Newer(update)) = crate::updates::found(builder, channel).await? else {
+            return Err("nothing to fetch on the channel".into());
+        };
         let bytes = update.download(|_, _| {}, || {}).await.map_err(|error| error.to_string())?;
         let file = format!("{PACKAGE}-{}.{}", update.version, extension(format));
         Ok((PathBuf::from(file), bytes))

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: 'The platforms to build and upgrade on, space separated (windows windows-arm64 macos macos-intel), or all'
+        description: 'The platforms to build and upgrade on, space separated (windows windows-arm64 macos macos-intel), or all; itself alone runs only the app that updates itself'
         required: true
   pull_request:
     branches: [main]
@@ -27,6 +27,7 @@ on:
       - scripts/terminal-start-drive.py
       - scripts/stop-app.sh
       - scripts/mac-update-check.sh
+      - scripts/update-drive.py
       - .github/workflows/upgrade.yml
 
 concurrency:
@@ -43,6 +44,7 @@ env:
 
 jobs:
   pick:
+    if: ${{ inputs.platforms != 'itself' }}
     permissions: {}
     uses: ./.github/workflows/pick.yml
     with:
@@ -52,6 +54,63 @@ jobs:
         {"platform":"windows-11-arm","target":"aarch64-pc-windows-msvc","bundles":"nsis","label":"windows-arm64"},
         {"platform":"macos-latest","target":"aarch64-apple-darwin","bundles":"app","label":"macos"},
         {"platform":"macos-15-intel","target":"x86_64-apple-darwin","bundles":"app","label":"macos-intel"}]
+
+  itself:
+    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'itself') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: windows-latest, target: x86_64-pc-windows-msvc, bundle: nsis }
+          - { platform: macos-latest, target: aarch64-apple-darwin, bundle: app }
+          - { platform: ubuntu-24.04, target: x86_64-unknown-linux-gnu, bundle: appimage }
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      PORT: '8917'
+      ROLLING: 'true'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: ./.github/actions/desktop-setup
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Build a copy one version behind that asks this machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source scripts/edge-profile.sh
+          gh release download --pattern latest.json --output newest.json
+          minor=$(jq -r '.version | split(".")[1]' newest.json)
+          printf '{"version":"0.%s.9","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["http://127.0.0.1:%s/stable.json"],"dangerousInsecureTransportProtocol":true}}}' \
+            "$((minor - 1))" "$PORT" >"$RUNNER_TEMP/behind.json"
+          bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} \
+            --ignore-version-mismatches --config "$(cat "$RUNNER_TEMP/behind.json")"
+
+      - name: It says what it found at once, updates itself from one version back, and from two only says so
+        run: |
+          bundle=apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle
+          drive=(scripts/update-drive.py --identifier so.orden.Orden --port "$PORT" --newest newest.json --exe)
+          case "$RUNNER_OS" in
+            Windows)
+              "$(ls "$bundle"/nsis/*-setup.exe | head -1)" //S
+              python "${drive[@]}" "$LOCALAPPDATA\\Orden\\orden.exe"
+              ;;
+            macOS)
+              mkdir -p "$HOME/Applications"
+              ditto "$bundle/macos/Orden.app" "$HOME/Applications/Orden.app"
+              python3 "${drive[@]}" "$HOME/Applications/Orden.app/Contents/MacOS/orden"
+              ;;
+            Linux)
+              bash scripts/ci-apt.sh xvfb
+              image=$(realpath "$(ls "$bundle"/appimage/*.AppImage | head -1)")
+              chmod +x "$image"
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" "$image" --appimage-extract-and-run
+              ;;
+          esac
 
   build:
     needs: pick

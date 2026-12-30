@@ -2,25 +2,37 @@
   import { whenLoaded } from '@orden/contracts'
   import { cubicOut } from 'svelte/easing'
   import { Cross, hear, retried } from '../../ui-kit/src/api'
-  import { Mascot } from '../../mascot/src/api'
-  import { type Channel, restartToUpdate } from './updater'
-  import { dur, fly, log } from '../../platform/src/api'
+  import { Mascot, type Mood } from '../../mascot/src/api'
+  import { type Card, type Channel, DOWNLOAD_URL, restartToUpdate } from './updater'
+  import { dur, fly, log, openExternal } from '../../platform/src/api'
   import { told } from '../../ui-kit/src/api'
 
   const {
-    version,
-    managed = false,
-    system = false,
+    card,
     channel = 'stable',
     ondismiss,
   }: {
-    version: string
-    managed?: boolean
-    system?: boolean
+    card: Card
     channel?: Channel
     ondismiss: () => void
   } = $props()
-  const news = $derived(managed && !system)
+  let moving = $state(false)
+  const [mood, words, press] = $derived.by((): [Mood, string, string?] => {
+    if (!('version' in card))
+      return card.kind === 'latest'
+        ? ['happy', 'Orden is up to date.']
+        : ['offline', 'Could not look for a new version.']
+    const available = `Orden ${card.version} is available.`
+    return {
+      unloaded: ['offline', `Could not load Orden ${card.version}.`],
+      old: ['unsure', 'This version is too old to update itself. Download the newest one from orden.so.', 'Download'],
+      news: ['excited', available],
+      system: ['excited', available, 'Update'],
+      loading: ['excited', available, 'Downloading'],
+      ready: ['excited', `Orden ${card.version} is ready to install.`, moving ? 'Move to Applications' : 'Restart now'],
+    }[card.kind] as [Mood, string, string?]
+  })
+  const own = $derived(card.kind === 'loading' || card.kind === 'ready')
   let command = $state<string | null>(null)
   const STAYS = 6000
   let pointer = $state(false)
@@ -35,24 +47,27 @@
       },
     })
   $effect(() => {
-    if (!news || pointer || keys) return
+    if (press || pointer || keys) return
     const timer = setTimeout(ondismiss, STAYS)
     return () => clearTimeout(timer)
   })
   let restarting = $state(false)
-  let moving = $state(false)
   $effect(() => {
-    if (managed) return
+    if (!own) return
     return whenLoaded(
       () => import('./app-place'),
       ({ stuck }) => void stuck().then((answer) => (moving = answer)),
     )
   })
-  async function restart() {
+  async function act() {
     restarting = true
-    const [to, from] = [version, channel]
+    const [asked, from] = [card, channel]
     try {
-      if (system) command = await (await import('./system-update')).updateBySystem(to, from)
+      if (asked.kind === 'old') {
+        await openExternal(DOWNLOAD_URL)
+        ondismiss()
+      } else if (asked.kind === 'system')
+        command = await (await import('./system-update')).updateBySystem(asked.version, from)
       else await (moving ? (await import('./app-place')).moveToApplications() : restartToUpdate(from))
     } catch (error) {
       log('error', `update: ${String(error)}`)
@@ -64,10 +79,9 @@
 
 <div
   class="notice"
-  class:is-news={news}
-  class:is-told={command !== null}
+  class:is-told={command !== null || card.kind === 'old'}
   transition:fly={{ y: 12, duration: dur(220), easing: cubicOut }}
-  {@attach told(managed ? `Orden ${version} is available.` : `Orden ${version} is ready to install.`)}
+  {@attach told(words)}
   {@attach heldBy}
 >
   {#if command}
@@ -83,19 +97,17 @@
     </div>
   {:else}
     <div class="said">
-      <Mascot mood="excited" size={20} />
-      <p>Orden {version} is {news || system ? 'available' : 'ready to install'}.</p>
+      <Mascot {mood} size={20} />
+      <p>{words}</p>
     </div>
-    {#if news}
+    {#if !press}
       <button class="orden-glyph shut" aria-label="Dismiss" title="Dismiss" onclick={ondismiss}>
         <Cross />
       </button>
     {:else}
       <div class="actions orden-acts is-beside">
         <button class="orden-button is-quiet" onclick={ondismiss}>Later</button>
-        <button class="orden-button" disabled={restarting} onclick={restart}
-          >{system ? 'Update' : moving ? 'Move to Applications' : 'Restart now'}</button
-        >
+        <button class="orden-button" disabled={restarting || card.kind === 'loading'} onclick={act}>{press}</button>
       </div>
     {/if}
   {/if}
@@ -135,8 +147,14 @@
     flex-direction: column;
     align-items: stretch;
   }
+  .is-told .said {
+    flex: none;
+  }
   .actions {
     margin-inline-start: auto;
+  }
+  .actions > :last-child {
+    min-width: 7rem;
   }
   .orden-button {
     padding: var(--space-1) var(--space-3);

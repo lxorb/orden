@@ -13,6 +13,7 @@ workspace = true
 orden-base = { path = "../base" }
 orden-placement = { path = "../placement" }
 tauri-plugin-updater.workspace = true
+semver.workspace = true
 tauri.workspace = true
 serde.workspace = true
 serde_json.workspace = true

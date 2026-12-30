@@ -1,0 +1,8 @@
+{
+  "name": "orden-updates",
+  "compatibility_date": "2026-09-01",
+  "assets": { "directory": "dist" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "orden.so/updates/*", "zone_name": "orden.so" }],
+}

@@ -48,7 +48,7 @@ describe.skipIf(process.platform === 'win32')('a release', () => {
     for (const name of FILES) writeFileSync(join(at, 'artifacts', name), 'bytes')
     const url = 'https://github.com/o/r/releases/download/t'
     const platforms = Object.fromEntries(FILES.map((name) => [name, { url: `${url}/${name}` }]))
-    writeFileSync(join(at, 'latest.json'), JSON.stringify({ platforms }))
+    writeFileSync(join(at, 'update.json'), JSON.stringify({ platforms }))
     writeFileSync(join(at, 'held'), '')
     const gh = `case "$1 $2" in
   "release upload")
@@ -102,6 +102,77 @@ esac`
     expect(ran.status, ran.said).toBe(0)
     expect(ran.calls.filter((one) => one.startsWith('release edit'))).toEqual(edits)
   })
+  describe('how old a copy may be that updates itself', () => {
+    const FIRST = /^FIRST_WITH_OLDEST=(.+)$/m.exec(repo('scripts', 'build-version.sh'))?.[1] ?? ''
+    const [, minor = 0, patch = 0] = FIRST.split('.').map(Number)
+    function decided(ref: string, tags: string[]) {
+      const at = folder('version')
+      for (const args of [
+        ['init', '-q'],
+        ['commit', '-q', '--allow-empty', '-m', 'x'],
+        ...tags.map((one) => ['tag', one]),
+      ])
+        spawnSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', ...args], { cwd: at })
+      const ran = run(at, `bash "${join(ROOT, 'scripts', 'build-version.sh')}"`, '', {
+        GITHUB_REF: ref,
+        GITHUB_REF_NAME: ref.split('/').at(-1) ?? '',
+        GITHUB_RUN_NUMBER: '7',
+        GITHUB_OUTPUT: join(at, 'out'),
+      })
+      if (ran.status !== 0) return ran.said
+      const said = new Map(
+        readFileSync(join(at, 'out'), 'utf8')
+          .split('\n')
+          .map((line) => line.split('=') as [string, string]),
+      )
+      return ['version', 'oldest', 'step'].map((name) => said.get(name))
+    }
+    const later = `0.${minor + 4}.2`
+    test('is one minor version back, and the old address keeps naming the first release that knows it', () => {
+      const before = `0.${minor}.${patch - 1}`
+      const back = `0.${minor - 1}.0`
+      expect(decided('refs/heads/unstable', [`v${before}`])).toEqual([`${FIRST}-7`, back, ''])
+      expect(decided(`refs/tags/v${FIRST}`, [`v${FIRST}`])).toEqual([FIRST, back, ''])
+      const next = `0.${minor}.${patch + 1}-7`
+      expect(decided('refs/heads/unstable', [`v${FIRST}`])).toEqual([next, back, `v${FIRST}`])
+      expect(decided(`refs/tags/v${later}`, [`v${FIRST}`, `v${later}`])).toEqual([
+        later,
+        `0.${minor + 3}.0`,
+        `v${FIRST}`,
+      ])
+    })
+    test('is refused for a version 1, and for a release that makes another one the first that knows it', () => {
+      expect(decided('refs/tags/v1.0.0', [`v${FIRST}`, 'v1.0.0'])).toContain('decide which versions')
+      expect(decided(`refs/tags/v${later}`, [`v${later}`])).toContain(`v${FIRST} was never released`)
+      expect(decided(`refs/tags/v0.${minor - 1}.9`, [])).toContain(`reads oldest before ${FIRST}`)
+    })
+    test('the old address gets the very file that first release wrote, and nothing that is not its own', () => {
+      const wrote = (step_: string, held: string) => {
+        const at = folder('step')
+        writeFileSync(join(at, 'update.json'), '{"version":"new"}')
+        const gh = `[ "$1 $2 $3" = "release download v${FIRST}" ] && printf '%s' '${held}' > latest.json`
+        const ran = run(at, script(step(publish, 'What v0.24.0 and older read names one release for good')), gh, {
+          STEP: step_,
+        })
+        return ran.status === 0 ? readFileSync(join(at, 'latest.json'), 'utf8') : null
+      }
+      const own = JSON.stringify({ version: FIRST, oldest: '0.1.0', platforms: {} })
+      expect(wrote('', '')).toBe('{"version":"new"}')
+      expect(wrote(`v${FIRST}`, own)).toBe(own)
+      expect(wrote(`v${FIRST}`, JSON.stringify({ version: FIRST }))).toBe(null)
+      expect(wrote(`v${FIRST}`, JSON.stringify({ version: later, oldest: '0.1.0' }))).toBe(null)
+    })
+    test('is answered by our server after the files are up, by a job with that one secret', () => {
+      const answer = job(flow('release'), 'answer')
+      expect(answer).toMatch(/^ {4}needs: publish$/m)
+      expect([...answer.matchAll(/secrets\.\w+|secrets: inherit/g)].map(([one]) => one)).toEqual([
+        'secrets.CLOUDFLARE_API_TOKEN',
+      ])
+      const at = ['gather', 'deploy', 'check'].map((one) => answer.indexOf(`update-answer.sh ${one}`))
+      expect(at).not.toContain(-1)
+      expect(at).toEqual([...at].sort((a, b) => a - b))
+    })
+  })
 })
 describe.skipIf(process.platform === 'win32')("the last build's files on edge", () => {
   const mobile = flow('publish-mobile')
@@ -109,6 +180,7 @@ describe.skipIf(process.platform === 'win32')("the last build's files on edge", 
     'Orden-1.0.1-1-linux-x64.deb',
     'Orden-1.0.1-0-linux-x64.deb',
     'latest.json',
+    'update.json',
     'Orden-1.0.1-7-android.apk',
     'Orden-1.0.1-6-android.apk',
     'Orden-1.0.1-7-ios-simulator.app.zip',
@@ -168,11 +240,15 @@ describe('what a build is called', () => {
       for (const kind of ['AppImage', 'deb', 'rpm'])
         writeFileSync(join(at, `orden-linux-${arch}`, `Orden-1.0.0-linux-${arch}.${kind}.sig`), `sig ${arch} ${kind}`)
     }
-    const ran = spawnSync('node', [join(ROOT, 'scripts', 'update-manifest.mjs'), 'updates', '1.0.0', at], {
+    const ran = spawnSync('node', [join(ROOT, 'scripts', 'update-manifest.mjs'), 'updates', '1.0.0', '0.9.0', at], {
       encoding: 'utf8',
     })
     expect(ran.status, ran.stderr).toBe(0)
-    const { platforms } = JSON.parse(ran.stdout) as { platforms: Record<string, { url: string; signature: string }> }
+    const { oldest, platforms } = JSON.parse(ran.stdout) as {
+      oldest: string
+      platforms: Record<string, { url: string; signature: string }>
+    }
+    expect(oldest).toBe('0.9.0')
     for (const [key, arch, kind] of [
       ['linux-x86_64', 'x64', 'AppImage'],
       ['linux-x86_64-deb', 'x64', 'deb'],

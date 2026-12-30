@@ -237,7 +237,7 @@ async () => {
   const made = await ws.noteFrom('# Soon gone\\n', ws.activeSpace.root)
   await ws.loadTree()
   await ws.remove(made, false)
-  window.ordenApp.updates.ready = '9.9.9'
+  window.ordenApp.updates.card = { kind: 'ready', version: '9.9.9' }
   dispatchEvent(Object.assign(new Event('vite:preloadError', { cancelable: true }), {
     payload: new TypeError('Failed to fetch dynamically imported module: /assets/Gone-0.js'),
   }))

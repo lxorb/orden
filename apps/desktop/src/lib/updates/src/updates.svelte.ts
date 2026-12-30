@@ -1,6 +1,6 @@
 import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
 import { every, KeptText, openExternal, isDesktop, quietly } from '../../platform/src/api'
-import { asChannel, type Channel, look, managedBy, RELEASES_URL, updatedBySystem } from './updater'
+import { asChannel, type Card, type Channel, fetchUpdate, look, RELEASES_URL } from './updater'
 import type { News } from './news'
 
 const newsPart = onceLoaded(() => import('./news'))
@@ -8,10 +8,8 @@ const EVERY = 6 * 60 * 60 * 1000
 const TICK = 10 * 60 * 1000
 const QUIET = 5000
 class Updates {
-  ready = $state<string | null>(null)
+  card = $state.raw<Card | null>(null)
   news = $state.raw<News | null>(null)
-  managed = $state(false)
-  system = $state(false)
   private readonly chosen = new KeptText<Channel>('orden:channel', (text) =>
     __APP_VERSION__.includes('-') ? 'unstable' : asChannel(text),
   )
@@ -20,7 +18,7 @@ class Updates {
     return this.chosen.value
   }
   private lookedAt = 0
-  private found: string | null = null
+  private put: string | null = null
   private typedAt = 0
   private waiting: ReturnType<typeof setTimeout> | undefined
   start(): () => void {
@@ -47,40 +45,46 @@ class Updates {
     await this.look()
   }
   async check() {
-    await this.look()
-    if (this.found) this.show(this.found)
+    this.put = null
+    await this.look(true)
   }
-  async look() {
+  async look(asked = false) {
     const { channel } = this
     this.lookedAt = Date.now()
     const found = await look(channel)
-    const manager = await managedBy()
-    if (channel !== this.channel || found === null || found === this.found) return
-    this.found = found
-    this.managed = manager !== null
-    this.system = updatedBySystem(manager)
-    if (!this.managed || this.system || this.told.value !== found) this.offer(found)
+    if (channel !== this.channel) return
+    if (asked) this.show(found)
+    if (found.kind === 'loading') {
+      const fetched = await fetchUpdate(channel, found.version)
+      if (channel === this.channel) this.offer(fetched)
+    } else if (!asked) this.offer(found)
   }
   setChannel(channel: Channel) {
     if (channel === this.channel) return
     this.chosen.change(() => channel)
-    this.found = null
     this.dismiss()
+    this.put = null
     void this.look()
   }
-  private offer(version: string) {
+  private wanted(card: Card) {
+    if (!('version' in card) || card.kind === 'unloaded' || card.version === this.put) return false
+    return card.kind !== 'news' || card.version !== this.told.value
+  }
+  private offer(card: Card) {
+    const awaited = this.card?.kind === 'loading'
+    if (!awaited && !this.wanted(card)) return
     const quietAt = this.typedAt + QUIET
-    if (Date.now() >= quietAt) {
-      this.show(version)
+    if (awaited || Date.now() >= quietAt) {
+      this.show(card)
       return
     }
     clearTimeout(this.waiting)
-    this.waiting = setTimeout(() => this.offer(version), quietAt - Date.now())
+    this.waiting = setTimeout(() => this.offer(card), quietAt - Date.now())
   }
-  private show(version: string) {
+  private show(card: Card) {
     clearTimeout(this.waiting)
-    this.ready = version
-    if (this.managed && !this.system) this.told.change(() => version)
+    this.card = card
+    if (card.kind === 'news') this.told.change(() => card.version)
   }
   async showNews() {
     const found = (await pressLoaded(newsPart)).newsByHand()
@@ -89,7 +93,8 @@ class Updates {
   }
   dismiss() {
     clearTimeout(this.waiting)
-    this.ready = null
+    if (this.card && 'version' in this.card) this.put = this.card.version
+    this.card = null
   }
 }
 export const updates = new Updates()

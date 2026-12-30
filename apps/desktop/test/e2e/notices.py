@@ -40,7 +40,7 @@ def over_a_web_page(page: Any) -> None:
     page.evaluate("() => window.ordenApp.workspace.openWebsite()")
     page.wait_for_selector(".web")
     alone = page_free(page, "with nothing up")
-    page.evaluate("() => (window.ordenApp.updates.ready = '9.9.9')")
+    page.evaluate("() => (window.ordenApp.updates.card = { kind: 'ready', version: '9.9.9' })")
     page.wait_for_selector("[data-notices] > .notice")
     DRIVE.check(page_free(page, "with the update notice up") == alone, "the update notice pushes the web page")
     page.evaluate("() => window.ordenApp.updates.dismiss()")

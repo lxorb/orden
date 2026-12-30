@@ -813,15 +813,9 @@
         {/await}
       {/if}
       {@render asked([outsideNotice, sandboxNotice])}
-      {#if updates.ready}
+      {#if updates.card}
         {#await quietly(loadUpdateNotice()) then { default: UpdateNotice }}
-          <UpdateNotice
-            version={updates.ready}
-            managed={updates.managed}
-            system={updates.system}
-            channel={updates.channel}
-            ondismiss={() => updates.dismiss()}
-          />
+          <UpdateNotice card={updates.card} channel={updates.channel} ondismiss={() => updates.dismiss()} />
         {/await}
       {/if}
       {#if reloading.shown}
