@@ -299,6 +299,18 @@ describe('the channel', () => {
     await settle()
     expect(shown()).toBe(null)
   })
+  test('drops what a download already in flight brings from the old stream', async () => {
+    world.version = '1.4.0'
+    let landed: () => void = () => undefined
+    world.fetched = new Promise((resolve) => (landed = resolve))
+    await started()
+    world.version = null
+    updates.setChannel('unstable')
+    await settle()
+    landed()
+    await settle()
+    expect(updates.card).toBe(null)
+  })
   test('drops what a look already in flight brings back from the old stream', async () => {
     world.slow = true
     world.version = '1.4.0'

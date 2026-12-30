@@ -13,8 +13,11 @@ case "${1:-}" in
       names=$(gh release view "$tag" --json assets --jq '.assets[].name')
       if grep -qxF update.json <<<"$names"; then
         gh release download "$tag" --pattern update.json --output "$out/$channel.json" --clobber
+      elif gh release download "$tag" --pattern latest.json --output - | jq -e 'has("oldest") | not' >/dev/null; then
+        echo "::notice::$tag is from before update.json, so $channel gets no answer"
       else
-        echo "::notice::$tag has no update.json, so $channel gets no answer"
+        echo "::error::$tag lacks its update.json, and without it nobody on $channel would get an answer"
+        exit 1
       fi
     done
     ;;
