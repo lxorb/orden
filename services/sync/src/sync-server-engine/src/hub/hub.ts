@@ -12,6 +12,7 @@ import {
   stillSignedIn,
   turns,
 } from '../../../sync-server/src/api'
+import { isPad } from '../spaces/pad-id'
 import { rollOn } from '../sync2/rollout'
 import { markSeen, register } from './devices'
 import { MINE } from './told'
@@ -139,7 +140,7 @@ export class AccountHub implements DurableObject {
     for (const { socket, attached } of everySocket(this.ctx)) if (hears(attached)) say(socket, frame)
   }
   private poke(space: string, seq: number, from: string): void {
-    this.tell({ t: 'poke', space, seq }, (one) => one.device !== from)
+    this.tell(isPad(space) ? { t: 'pad' } : { t: 'poke', space, seq }, (one) => one.device !== from)
   }
   private async changed(change: Change): Promise<void> {
     const held = await this.ctx.storage.get<Held>(HELD)
