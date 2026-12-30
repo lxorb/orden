@@ -3,19 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 import { serveSyncStore } from '../../../../test/sync-store'
 
-const world = vi.hoisted(() => ({ asked: [] as string[] }))
-vi.mock('../../accounts/src/client', () => ({
-  api: {
-    publishPreview: () => {
-      world.asked.push('preview')
-      return Promise.resolve('<p>page</p>')
-    },
-    publishNote: () => {
-      world.asked.push('publish')
-      return Promise.reject(new Error('no'))
-    },
-  },
-}))
+vi.mock('../../accounts/src/client', () => ({ api: {} }))
 const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { protection } = await import('../../protect/src/api')
@@ -27,7 +15,6 @@ let stop: () => void = () => undefined
 let target: HTMLElement
 let close: (() => void) | undefined
 beforeEach(() => {
-  world.asked = []
   stop = serveSyncStore({
     engineReady: true,
     remoteIdFor: (root) => (root === ROOT ? 'uni' : null),
@@ -56,18 +43,17 @@ async function draw() {
 const publishButton = () =>
   [...target.querySelectorAll<HTMLButtonElement>('button')].find((one) => one.textContent.includes('Publish'))
 describe('publishing a protected note (lxorb/orden-issues#1033)', () => {
-  test('is refused in a word, with no Publish button and no preview asked for', async () => {
+  test('is refused in a word, with no Publish button and no drawing of a page', async () => {
     protection.set(ROOT, `${ROOT}/Diary`, 'password')
     await draw()
     expect(target.textContent).toContain('Protected notes are not published.')
     expect(publishButton()).toBeUndefined()
-    expect(target.querySelector('.preview')).toBeNull()
-    expect(world.asked).toEqual([])
+    expect(target.querySelector('.page')).toBeNull()
   })
-  test('a note nothing protects still offers Publish and its preview', async () => {
+  test('a note nothing protects still offers Publish, over the drawing of a page', async () => {
     await draw()
     expect(target.textContent).not.toContain('Protected notes are not published.')
     expect(publishButton()).toBeDefined()
-    await vi.waitFor(() => expect(world.asked).toEqual(['preview']))
+    expect(target.querySelector('.page')).not.toBeNull()
   })
 })

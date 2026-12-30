@@ -3,7 +3,7 @@
   import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
   import Scan from 'lucide/dist/esm/icons/scan.mjs'
-  import { account, api, type PublishedView, type PublishOptions } from '../../accounts/src/api'
+  import type { PublishedView, PublishOptions } from '../../accounts/src/api'
   import { workspace } from '../../workspace/src/api'
   import { agoShort, CopyButton, Switch } from '../../ui-controls/src/api'
   import { canShareItem, syncedIds } from '../../sharing/src/api'
@@ -29,13 +29,6 @@
   const kept = $derived(protection.covering(path).length > 0)
   const { published, working, error } = $derived(publishing.of(ids?.note))
   const still = $derived(working || !ids || !canShareItem(path))
-  let page = $state.raw<Promise<string> | null>(null)
-  $effect(() => {
-    const { me } = account
-    const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
-    const camera = published ? undefined : view()
-    page = ids && me && !kept ? api.publishPreview(me, ids.space, ids.note, theme, camera) : null
-  })
   const publish = (options?: Partial<PublishOptions>, camera?: PublishedView) =>
     ids && void publishing.publish(ids, options, camera)
   const OPTIONS = [
@@ -61,12 +54,13 @@
   </div>
 {/if}
 {#if !kept}
-  <div class="preview" class:small={!!published}>
-    {#await page then html}
-      {#if html}<iframe title="Preview" srcdoc={html} sandbox="" tabindex="-1"></iframe>{/if}
-    {:catch}
-      <span class="orden-quiet">No preview</span>
-    {/await}
+  <div class="page" aria-hidden="true">
+    <div class="window">
+      <div class="bar"><i></i><i></i><i></i><i class="address"></i></div>
+      <div class="words">
+        <i class="title"></i><i></i><i></i><i></i><i class="short"></i><i class="picture"></i>
+      </div>
+    </div>
   </div>
 {/if}
 {#if published}
@@ -132,28 +126,60 @@
     height: 26px;
     color: var(--muted-strong);
   }
-  .preview {
-    position: relative;
-    display: grid;
-    place-items: center;
-    height: 218px;
+  .page {
+    height: 148px;
+    margin-bottom: var(--space-3);
     overflow: hidden;
-    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+  }
+  .window {
+    width: 240px;
+    height: 100%;
+    margin: var(--space-4) auto 0;
+    border: 1px solid var(--line-strong);
     border-radius: var(--radius-md);
     background: var(--bg);
   }
-  .preview.small {
-    height: 150px;
+  .page i {
+    height: 5px;
+    border-radius: var(--radius-pill);
+    background: var(--line-strong);
   }
-  iframe {
-    position: absolute;
-    inset: 0 auto auto 0;
-    width: 200%;
-    height: 200%;
-    border: 0;
-    transform: scale(0.5);
-    transform-origin: top left;
-    pointer-events: none;
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    height: 24px;
+    padding: 0 var(--space-3);
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .bar i {
+    width: 5px;
+  }
+  .bar .address {
+    width: 144px;
+    height: 12px;
+    margin-inline-start: var(--space-2);
+    background: var(--surface-2);
+  }
+  .words {
+    display: grid;
+    grid-template-columns: 1fr 66px;
+    gap: var(--space-3) var(--space-5);
+    padding: var(--space-4) var(--space-5);
+  }
+  .words .title {
+    background: var(--muted);
+  }
+  .words .short {
+    width: 60%;
+  }
+  .words .picture {
+    grid-area: 1 / 2 / span 5;
+    height: auto;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
   }
   .option {
     display: flex;
@@ -178,6 +204,5 @@
   }
   .publish {
     width: 100%;
-    margin-top: var(--space-3);
   }
 </style>
