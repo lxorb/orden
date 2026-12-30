@@ -247,6 +247,16 @@ export const ANSWERS_WITHIN = 120_000
 export const BYTES_WITHIN = 30 * 60_000
 export const LATE = 'the account did not answer in time'
 const NO_BODY: ReadonlySet<number> = new Set([101, 103, 204, 205, 304])
+export const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
+export const HOMES = BASE ? [BASE] : ['', (globalThis as { location?: Location }).location?.origin ?? '']
+const toAccount = (url: string) => HOMES.some((home) => ['/v1/', '/v2/'].some((at) => url.startsWith(`${home}${at}`)))
+function naming(input: string | Request, init: RequestInit): RequestInit {
+  const [url, held] = typeof input === 'string' ? [input] : [input.url, input.headers]
+  if (!toAccount(url)) return init
+  const headers = new Headers(init.headers ?? held)
+  headers.set('x-orden-app', __APP_VERSION__)
+  return { ...init, headers }
+}
 export async function fetchInTime(
   input: string | Request,
   init: RequestInit = {},
@@ -259,7 +269,7 @@ export async function fetchInTime(
   if (asked?.aborted) stopped()
   else asked?.addEventListener('abort', stopped, { once: true })
   try {
-    const response = await fetch(input, { ...init, signal: giving.signal })
+    const response = await fetch(input, { ...naming(input, init), signal: giving.signal })
     const bytes = await response.arrayBuffer()
     return new Response(NO_BODY.has(response.status) ? null : bytes, {
       status: response.status,

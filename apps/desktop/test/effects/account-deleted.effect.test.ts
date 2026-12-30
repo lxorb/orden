@@ -49,7 +49,7 @@ async function open(routes: Record<string, Answer>) {
   vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
     const route = `${init.method ?? 'GET'} ${new URL(url).pathname}`.replace(/[a-f0-9]{64}$/, '#')
     const body = typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : null
-    asked.push({ route, body, token: (init.headers as Record<string, string> | undefined)?.authorization ?? null })
+    asked.push({ route, body, token: new Headers(init.headers).get('authorization') })
     const [status, json] = routes[route]?.(body) ?? [404, { error: 'no such route' }]
     return Promise.resolve(new Response(JSON.stringify(json), { status }))
   })

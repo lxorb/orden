@@ -43,6 +43,25 @@ describe('a request to the account', () => {
     expect(response.headers.get('x-orden-cursor')).toBe('7')
     expect(await response.json()).toEqual({ ok: true })
   })
+  test('says the version of the app beside what it says already, and nobody else is told', async () => {
+    const told: (string | null)[][] = []
+    vi.stubGlobal('fetch', (input: string | Request, init: RequestInit) => {
+      const { headers } = new Request(input, init)
+      told.push([headers.get('x-orden-app'), headers.get('authorization')])
+      return Promise.resolve(new Response(null, { status: 204 }))
+    })
+    const headers = { authorization: 'Bearer one' }
+    await fetchInTime('https://orden.so/v1/me', { headers })
+    await fetchInTime(new Request('https://orden.so/v2/spaces/one/feed', { headers }))
+    await fetchInTime('https://orden.so/i/face.webp')
+    await fetchInTime('https://orden.so.example.com/v1/me', { headers })
+    expect(told).toEqual([
+      ['under test', 'Bearer one'],
+      ['under test', 'Bearer one'],
+      [null, null],
+      [null, 'Bearer one'],
+    ])
+  })
   test('that answers with no body keeps none', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })))
     const response = await fetchInTime(new Request('https://orden.so/v2/spaces'))

@@ -42,7 +42,13 @@ afterEach(() => {
 test('offers the session, the device and that it reads why it is closed', () => {
   dialled()
   expect(newest().url).toBe('wss://orden.test/v2/hub')
-  expect(newest().protocols).toEqual(['orden.token.session', 'orden.device.dev1', 'orden.v2', 'orden.closes'])
+  expect(newest().protocols).toEqual([
+    'orden.token.session',
+    'orden.device.dev1',
+    'orden.v2',
+    'orden.closes',
+    'orden.app.under test',
+  ])
 })
 async function answered() {
   const socket = newest().up()

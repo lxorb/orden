@@ -128,7 +128,7 @@ const appOrigins = cors({
     isOwnOrigin(context.env, origin)
       ? origin
       : '',
-  allowHeaders: ['authorization', 'content-type', ...SAID(['device', 'device-id', 'diagram'])],
+  allowHeaders: ['authorization', 'content-type', ...SAID(['app', 'device', 'device-id', 'diagram'])],
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   maxAge: 86400,
 })
