@@ -48,7 +48,7 @@ export function followPath(event: MouseEvent, root: string | null): boolean {
   void placed(said, root).then((path) => {
     if (path === null) return
     if (opensHere(path)) return open(path, ask)
-    return reveal(path, { system: true })
+    return reveal(path)
   })
   return true
 }

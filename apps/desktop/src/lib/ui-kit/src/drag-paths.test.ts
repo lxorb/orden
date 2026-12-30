@@ -4,7 +4,7 @@ import {
   carriedIntoNotes,
   carriedNothing,
   carry,
-  carryFromExplorer,
+  carryOutside,
   carriesFiles,
   isFileDrop,
   isLinkDrop,
@@ -78,10 +78,10 @@ describe('a bookmark carried over the file list', () => {
     expect(landing(drop(search), 'linux')).toBeNull()
   })
 })
-describe('rows of the file explorer, carried where files are taken', () => {
+describe('files from outside, carried where files are taken', () => {
   test('are files to a place that takes them, even before the page may read the drag', () => {
     const rows = transfer()
-    carryFromExplorer(rows, ['/home/me/Downloads/a.png', '/home/me/b.pdf'], false)
+    carryOutside(rows, ['/home/me/Downloads/a.png', '/home/me/b.pdf'])
     expect(carriesFiles(rows)).toBe(true)
     expect(outsideRows(rows)).toEqual(['/home/me/Downloads/a.png', '/home/me/b.pdf'])
     const hidden = { types: rows.types, getData: () => '' } as unknown as DataTransfer
@@ -90,17 +90,17 @@ describe('rows of the file explorer, carried where files are taken', () => {
   })
   test('a note leaves PDFs alone, to open as notebooks, and takes them along with other files', () => {
     const pdfs = transfer()
-    carryFromExplorer(pdfs, ['/home/me/a.pdf', '/home/me/B.PDF'], false)
+    carryOutside(pdfs, ['/home/me/a.pdf', '/home/me/B.PDF'])
     expect(carriedIntoNotes.carries(pdfs)).toBe(false)
     expect(carriedIntoNotes.read(pdfs)).toBe(null)
     const mixed = transfer()
-    carryFromExplorer(mixed, ['/home/me/a.pdf', '/home/me/b.png'], false)
+    carryOutside(mixed, ['/home/me/a.pdf', '/home/me/b.png'])
     expect(carriedIntoNotes.carries(mixed)).toBe(true)
     carriedNothing()
   })
-  test('rows inside the spaces are rows of the file list, not files from outside', () => {
+  test('rows of the file list are not files from outside', () => {
     const rows = transfer()
-    carryFromExplorer(rows, ['/s/Idea.md'], true)
+    carry(rows, ['/s/Idea.md'])
     expect(outsideRows(rows)).toEqual([])
     expect(carriesFiles(rows)).toBe(false)
     expect(carriesFiles(transfer(['Files']))).toBe(true)

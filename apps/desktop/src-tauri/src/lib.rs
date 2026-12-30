@@ -371,26 +371,7 @@ macro_rules! desktop_commands {
             orden_dictation::dictation::dictation_local_remove,
             orden_dictation::dictation::dictation_local_open,
             orden_dictation::dictation::dictation_local_hear,
-            orden_explorer::explorer::listing::explorer_list,
-            orden_explorer::explorer::listing::explorer_places,
-            orden_explorer::explorer::listing::explorer_facts,
-            orden_explorer::explorer::listing::explorer_peek,
-            orden_explorer::explorer::listing::explorer_open,
-            orden_explorer::explorer::listing::explorer_icon,
-            orden_explorer::explorer::changes::explorer_make,
-            orden_explorer::explorer::changes::explorer_rename,
-            orden_explorer::explorer::changes::explorer_write,
-            orden_explorer::explorer::changes::explorer_trash,
-            orden_explorer::explorer::changes::explorer_untrash,
-            orden_explorer::explorer::changes::explorer_delete,
-            orden_explorer::explorer::jobs::explorer_cancel,
-            orden_explorer::explorer::jobs::explorer_clashes,
-            orden_explorer::explorer::jobs::explorer_transfer,
-            orden_explorer::explorer::jobs::explorer_put,
-            orden_explorer::explorer::jobs::explorer_count,
-            orden_explorer::explorer::jobs::explorer_search,
-            orden_explorer::explorer::watch::explorer_watch,
-            orden_explorer::explorer::watch::explorer_unwatch,
+            orden_documents::dropped_paths::dropped_files,
             orden_web::downloads::web_downloads,
             orden_web::downloads::web_download_open,
             orden_web::downloads::web_download_cancel,
@@ -503,10 +484,6 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] folder: one_app::
     #[cfg(desktop)]
     let builder = orden_pty::terminal::managed(builder);
     #[cfg(desktop)]
-    let builder = builder
-        .manage(orden_explorer::explorer::reach::Explored::default())
-        .manage(orden_explorer::explorer::watch::Watching::default());
-    #[cfg(desktop)]
     let builder =
         builder.manage(std::sync::Arc::new(orden_dictation::dictation::Loaded::default()));
     #[cfg(desktop)]
@@ -584,7 +561,6 @@ fn links_out_and_in(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
                 );
             }
             orden_pty::terminal::page_started(webview);
-            orden_explorer::explorer::watch::window_gone(webview.app_handle(), webview.label());
             if let Some(waiting) = webview.try_state::<orden_agents::endpoint::Waiting>() {
                 waiting.forget(webview.label());
             }
@@ -957,13 +933,11 @@ mod space_locks {
         "space_scan",
         "working_scan",
     ];
-    const READ_A_SPACE: [&str; 27] = [
+    const READ_A_SPACE: [&str; 25] = [
         "held_at",
         "read_asset",
         "same_pdf",
         "import_document",
-        "explorer_list",
-        "explorer_places",
         "file_stamp",
         "file_there",
         "gone_from",

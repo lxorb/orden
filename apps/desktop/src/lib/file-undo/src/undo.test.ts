@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { stillWriting, written } from '../../parting/src/api'
-import { FileActions, type OutsideStep } from './undo.svelte'
+import { FileActions } from './undo.svelte'
 
 function gesture() {
   let end: (() => void) | undefined
@@ -45,27 +45,6 @@ describe('an undo asked for while a gesture is under way (lxorb/orden-issues#195
     await batch
     await undo
     expect(order).toEqual(['gesture', 'undo'])
-  })
-})
-describe("a file explorer's change outside the spaces (#1164)", () => {
-  const said = (...steps: OutsideStep[]) => {
-    const actions = new FileActions()
-    actions.record(...steps.map((step) => ({ kind: 'outside' as const, ...step })))
-    return actions.label
-  }
-  test('is told by the change it is, not by what it replaced', () => {
-    const ticket = { path: '/a/b.txt', back: '/t', at: 1 }
-    const moved: OutsideStep = { op: 'moved', from: '/x/b.txt', to: '/a/b.txt' }
-    expect(said({ op: 'replaced', ticket }, moved)).toBe('Undo moving b.txt')
-    expect(said({ op: 'replaced', ticket }, moved, moved)).toBe('Undo the move')
-    expect(said({ op: 'moved', from: '/a/a.txt', to: '/a/b.txt' })).toBe('Undo renaming b.txt')
-    expect(said({ op: 'trashed', ticket }, { op: 'trashed', ticket })).toBe('Undo the deletion')
-  })
-  test('can be done again', () => {
-    const actions = new FileActions()
-    actions.record({ kind: 'outside', op: 'made', path: '/a/New folder' })
-    actions.drop()
-    expect(actions.canRedo).toBe(true)
   })
 })
 test('the quit waits for a whole step, also between two of its writes', async () => {

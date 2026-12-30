@@ -4,17 +4,7 @@ import { copyAgain, type Copies } from './copying'
 import { unixLines } from '../../documents/src/api'
 import { changeText, type Make } from '../../file-writes/src/api'
 import { type FileAction, type FileStep, type Rewrote, stepsOf } from '../../file-undo/src/api'
-import {
-  bookmarksTurned,
-  eachStep,
-  type Inside,
-  putBack,
-  type PutsBack,
-  stayed,
-  taken,
-  type Takes,
-  undoOf,
-} from './undoing'
+import { bookmarksTurned, eachStep, putBack, type PutsBack, stayed, taken, type Takes, undoOf } from './undoing'
 import { services } from './services'
 
 export interface DoesAgain extends Copies, Takes {
@@ -30,20 +20,19 @@ export interface DoesAgain extends Copies, Takes {
 export async function redoLastFileAction(ws: DoesAgain, only?: FileAction): Promise<void> {
   const action = ws.undone.next
   if (!action || (only && only !== action)) return
-  const redo = () =>
-    eachStep(stepsOf(action), (step) => again(ws, step, action).catch(notAgain(step)), services().redoOutside)
+  const redo = () => eachStep(stepsOf(action), (step) => again(ws, step, action).catch(notAgain(step)))
   const left = (await taken(ws, action)) ? await ws.undone.within(() => ws.undone.batch(redo)) : stepsOf(action)
   if (action.kind === 'many') action.steps = [...left]
   if (left.length) stayed(ws.undone, 'next', (step) => ws.redoFileAction(step))
   else ws.undone.giveUp(action)
   await ws.loadTree()
 }
-const notAgain = (step: Inside) => (error: unknown) => {
+const notAgain = (step: FileStep) => (error: unknown) => {
   log('warn', `redo: ${step.kind} not done again - ${String(error)}`)
   return step
 }
 const emptied = (path: string) => invoke('remove_empty_folder', { path }).catch(quietly)
-type Replaced = Extract<Inside, { kind: 'replace' }>
+type Replaced = Extract<FileStep, { kind: 'replace' }>
 async function wordsAgain(ws: DoesAgain, step: Replaced): Promise<Replaced | null> {
   const done: Rewrote[] = []
   const left: Replaced['notes'] = []
@@ -64,7 +53,7 @@ async function wordsAgain(ws: DoesAgain, step: Replaced): Promise<Replaced | nul
   step.notes = left
   return left.length ? step : null
 }
-async function again(ws: DoesAgain, action: Inside, whole: FileAction): Promise<FileStep | null> {
+async function again(ws: DoesAgain, action: FileStep, whole: FileAction): Promise<FileStep | null> {
   const landed = async (meant: string, at: string) => {
     if (at !== meant) await ws.undone.moved(meant, at, stepsOf(whole))
   }

@@ -15,7 +15,6 @@ import {
   platform,
   quietly,
   retrying,
-  samePath,
   systemFacts,
   waited,
   whenQuiet,
@@ -45,7 +44,6 @@ import { monospace } from './look'
 import { type Left, pastesItself, promptEnd, reporting, tidied } from './modes'
 import { terminalName } from './naming'
 import { type Look, lookNow } from './painting.svelte'
-import { cdLine } from './paste'
 import { Recording } from './recording'
 import { type Allowed, type Run, sessions, type Shell } from './running'
 import { shellName, shells } from './shells.svelte'
@@ -293,18 +291,6 @@ class Session implements Fronted, Taker {
     const now = this.tab.running
     const same = now?.name === name && now.program === program && now.host === host && now.colour === colour
     if (!same) this.tab.running = { name, program, host, colour }
-  }
-  async goTo(folder: string): Promise<boolean> {
-    const { local } = this
-    const { shell, folder: last } = this.spec()
-    const line = cdLine(folder, shell)
-    if (this.remote || this.fore.wsl || local === null || line === null) return false
-    if (!this.typing.free() || this.left().alternate) return false
-    const here = (await local.where()) ?? last
-    if (here !== null && samePath(here, folder)) return false
-    if ((await local.busy()) || local !== this.local || !this.typing.free()) return false
-    this.typing.push(`${line}\r`)
-    return true
   }
   get remote(): boolean {
     return this.online || hostIdOf(this.spec().shell) !== null
@@ -962,9 +948,6 @@ export async function typeInto(tab: Tab, line: string): Promise<boolean> {
   const id = session.agentBlocked() ? undefined : session.runningPty
   if (id === undefined) return false
   return (await invoke('pty_write', { id, data: line, binary: false }).then(() => true, quietly)) ?? false
-}
-export async function goTo(tabId: string, folder: string): Promise<boolean> {
-  return (await sessions.get(tabId)?.goTo(folder)) ?? false
 }
 export function screenOf(tab: { readonly id: string }): { text: string; cols: number } | null {
   return sessions.get(tab.id)?.screenNow() ?? null

@@ -73,8 +73,6 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
     app.start()
     app.space("Tools probe")
-    app.eval("localStorage.setItem('orden:hidden-kinds', JSON.stringify(['experimental', 'experimental-explorer'])); return true")
-    app.reload()
     hwnd = waited(lambda: main_window(app.pid) or None, 120)
     if not hwnd:
         raise SystemExit("the window never appeared")
@@ -154,47 +152,6 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     )
     print("closed", app.eval(close_all), flush=True)
     time.sleep(8)
-    phase("explorer")
-    explorer = (
-        "(() => { const ws = orden.workspace;"
-        " ws.openUnsaved('explorer', JSON.stringify({ folder: 'C:\\\\Windows\\\\System32', back: [], ahead: [] }), 'System32');"
-        " return ws.activeTabId })()"
-    )
-    print("explorer", app.eval(explorer), flush=True)
-    time.sleep(10)
-    for key in ["2", "3", "1", "2", "3", "1"]:
-        app.eval(
-            "(() => { const press = new KeyboardEvent('keydown', { key: "
-            + json.dumps(key)
-            + ", ctrlKey: true, bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(press); return true })()"
-        )
-        time.sleep(1.5)
-    time.sleep(10)
-    phase("columns")
-    app.eval(
-        "(() => { const press = new KeyboardEvent('keydown', { key: '3', ctrlKey: true, bubbles: true, cancelable: true });"
-        " document.activeElement.dispatchEvent(press); return true })()"
-    )
-    time.sleep(3)
-    scroll = (
-        "(async () => { const out = [];"
-        " for (const column of document.querySelectorAll('.explorer .column')) {"
-        " for (let at = 1; at <= 30; at++) { column.scrollTop = (column.scrollHeight - column.clientHeight) * at / 30;"
-        " await new Promise((done) => requestAnimationFrame(() => done())) }"
-        " await new Promise((done) => setTimeout(done, 300));"
-        " const box = column.getBoundingClientRect();"
-        " const shown = [...column.querySelectorAll('li')].filter((one) => { const r = one.getBoundingClientRect(); return r.bottom > box.top && r.top < box.bottom }).length;"
-        " out.push([column.scrollHeight > column.clientHeight + 1, shown]) }"
-        " return out })()"
-    )
-    scrolled = app.eval(scroll)
-    print("columns", scrolled, flush=True)
-    if not isinstance(scrolled, list) or not scrolled:
-        app.wrong.append("the columns were never shown")
-    else:
-        if any(long and shown == 0 for long, shown in scrolled):
-            app.wrong.append("a column scrolled to its end shows no rows")
-    time.sleep(3)
     watch.going = False
     time.sleep(1.5)
     left = shells_ended(app.eval)

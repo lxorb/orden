@@ -111,6 +111,10 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
     },
   },
 }))
+const revealed = vi.hoisted(() => [] as string[])
+vi.mock('@tauri-apps/plugin-opener', () => ({
+  revealItemInDir: (path: string) => Promise.resolve(void revealed.push(path)),
+}))
 const placing = vi.hoisted(() => ({
   asked: [] as { tab: string | null; saved: (() => void) | undefined }[],
 }))
@@ -2076,34 +2080,18 @@ describe('following a link to a note the space has not got', () => {
     expect(workspace.tabs.map((tab) => tab.path)).toEqual(['/space/.github/CONTRIBUTING.md'])
   })
   test('shows a linked file no tab opens where it lies, and makes no note for it', async () => {
-    const shown: string[] = []
-    const stop = providePort('explorer.show', {
-      offered: () => true,
-      show: async (path: string) => {
-        shown.push(path)
-        return true
-      },
-    })
+    revealed.length = 0
     await workspace.followLink({ ...asked('spec.docx'), path: 'files/spec.docx' })
     await workspace.followLink({ ...asked('spec.docx'), path: 'files/spec.docx' }, 'aside')
-    stop()
     expect(sent.filter((one) => one.command === 'write_note' || one.command === 'read_note')).toEqual([])
     expect(workspace.tabs).toEqual([])
-    expect(shown).toEqual(['/space/files/spec.docx', '/space/files/spec.docx'])
+    expect(revealed).toEqual(['/space/files/spec.docx', '/space/files/spec.docx'])
   })
   test('opens a linked plain text file in a tab rather than showing it where it lies', async () => {
-    const shown: string[] = []
-    const stop = providePort('explorer.show', {
-      offered: () => true,
-      show: async (path: string) => {
-        shown.push(path)
-        return true
-      },
-    })
+    revealed.length = 0
     notes['/space/notes.txt'] = 'plain words'
     await workspace.followLink({ ...asked('notes.txt'), path: 'notes.txt' })
-    stop()
-    expect(shown).toEqual([])
+    expect(revealed).toEqual([])
     expect(workspace.tabs.map((tab) => tab.path)).toEqual(['/space/notes.txt'])
   })
   test('and writes nothing at all for a link that climbs out of the space', async () => {

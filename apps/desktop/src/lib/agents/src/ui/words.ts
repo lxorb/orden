@@ -91,7 +91,6 @@ const WORDS: Readonly<Record<ToolName, string | null>> = {
   time_summary: READING,
   time_files: WRITING,
   time_settings: WRITING,
-  explorer_tabs: 'File explorer',
   recently_deleted: WRITING,
   list_chats: READING,
   read_chat: READING,

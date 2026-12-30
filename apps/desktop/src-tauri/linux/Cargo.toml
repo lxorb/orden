@@ -43,7 +43,6 @@ xattr = "1"
 windows = "0.58"
 tempfile = "3"
 dirs = "6"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 getrandom = "0.3"
 tauri-plugin-dialog = { version = "=3.0.0-alpha.4", default-features = false, features = ["xdg-portal"] }
 base64 = "0.22"
@@ -189,7 +188,6 @@ orden-browsers = { path = "crates/browsers" }
 orden-carry = { path = "crates/carry" }
 orden-crashes = { path = "crates/crashes" }
 orden-dictation = { path = "crates/dictation" }
-orden-explorer = { path = "crates/explorer" }
 orden-extensions = { path = "crates/extensions" }
 orden-import = { path = "crates/import" }
 orden-mcp-client = { path = "crates/mcp-client" }

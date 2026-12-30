@@ -720,45 +720,6 @@ describe('one shell shown in two windows', () => {
     expect(asked.titles).toHaveLength(1)
   })
 })
-describe('go to folder types a cd line into an idle shell at an empty prompt', () => {
-  test('at an empty prompt of an idle shell it types the cd line', async () => {
-    const page = await pageOf('main')
-    const tab = await prompted(page, 'go-1')
-    const goTo = await page.api.terminalGoing()
-    expect(await page.act(() => goTo(tab.id, '/srv/work'))).toBe(true)
-    await vi.waitFor(() => expect(holder.typed('go-1')).toBe('cd /srv/work\r'))
-  })
-  test('it types nothing when the shell is already in that folder', async () => {
-    const page = await pageOf('main')
-    const tab = await prompted(page, 'go-2', '/srv/work')
-    const goTo = await page.api.terminalGoing()
-    expect(await page.act(() => goTo(tab.id, '/srv/work'))).toBe(false)
-    expect(holder.typed('go-2')).toBe('')
-  })
-  test('it types nothing while a line is half typed', async () => {
-    const page = await pageOf('main')
-    const tab = await prompted(page, 'go-3')
-    type(page, tab, 'git st')
-    const goTo = await page.api.terminalGoing()
-    expect(await page.act(() => goTo(tab.id, '/srv/work'))).toBe(false)
-    await vi.waitFor(() => expect(holder.typed('go-3')).toBe('git st'))
-  })
-  test('it types nothing while something runs', async () => {
-    const page = await pageOf('main')
-    const tab = await prompted(page, 'go-4')
-    holder.now('go-4', { busy: true })
-    const goTo = await page.api.terminalGoing()
-    expect(await page.act(() => goTo(tab.id, '/srv/work'))).toBe(false)
-    expect(holder.typed('go-4')).toBe('')
-  })
-  test('before the shell has shown a prompt it types nothing', async () => {
-    const page = await pageOf('main')
-    const tab = await running(page, 'go-5')
-    const goTo = await page.api.terminalGoing()
-    expect(await page.act(() => goTo(tab.id, '/srv/work'))).toBe(false)
-    expect(holder.typed('go-5')).toBe('')
-  })
-})
 describe('a tab is named for what runs in it', () => {
   test('a tab is named for its shell and its folder', async () => {
     const page = await pageOf('main')

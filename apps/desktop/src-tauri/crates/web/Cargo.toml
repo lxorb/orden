@@ -13,7 +13,6 @@ workspace = true
 orden-base = { path = "../base" }
 orden-crashes = { path = "../crashes" }
 orden-documents = { path = "../documents" }
-orden-explorer = { path = "../explorer" }
 orden-placement = { path = "../placement" }
 orden-system = { path = "../system" }
 orden-web-engine = { path = "../web-engine" }

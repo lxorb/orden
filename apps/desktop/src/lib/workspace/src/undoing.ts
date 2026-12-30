@@ -34,7 +34,6 @@ import {
   type FileActions,
   type FileStep,
   type Kept,
-  type Outside,
   parts as fileUndo,
   type Rewrote,
   runsBy,
@@ -96,7 +95,6 @@ export async function undoLastFileAction(ws: PutsBack, only?: FileAction): Promi
     ? await eachStep(
         steps,
         (step) => undoOne(ws, step),
-        services().undoOutside,
         (some) => putNames(ws, some),
         (some) => putBacks(ws, some),
       )
@@ -135,36 +133,31 @@ function writesOf(action: FileStep): string[] {
     case 'import':
     case 'copy':
       return [action.path]
-    case 'outside':
-      return []
   }
 }
-export type Inside = Exclude<FileStep, { kind: 'outside' }>
 const APART: readonly FileStep['kind'][] = ['copy', 'delete']
 export async function eachStep(
   steps: readonly FileStep[],
-  inside: (step: Inside) => Promise<FileStep | null>,
-  outside: (steps: readonly Outside[]) => Promise<Outside[]>,
+  one: (step: FileStep) => Promise<FileStep | null>,
   names?: (steps: readonly Named[]) => Promise<FileStep[]>,
   backs?: (steps: readonly Deleted[]) => Promise<FileStep[]>,
 ): Promise<FileStep[]> {
   const left: FileStep[] = []
   for (const some of runsBy(steps, (step) => step.kind)) {
     if (left.length) left.push(...some)
-    else if (some.every((step) => step.kind === 'outside')) left.push(...(await outside(some)))
     else if (names && some.every((step): step is Named => step.kind === 'move' || step.kind === 'rename'))
       for (const run of apart(some)) left.push(...(left.length ? run : await names(run)))
     else if (backs && some.every((step) => step.kind === 'delete')) left.push(...(await backs(some)))
     else
       for (const step of some) {
-        const goes = step.kind !== 'outside' && (!left.length || APART.includes(step.kind))
-        const rest = goes ? await inside(step) : step
+        const goes = !left.length || APART.includes(step.kind)
+        const rest = goes ? await one(step) : step
         if (rest) left.push(rest)
       }
   }
   return left
 }
-async function undoOne(ws: PutsBack, action: Inside): Promise<FileStep | null> {
+async function undoOne(ws: PutsBack, action: FileStep): Promise<FileStep | null> {
   try {
     switch (action.kind) {
       case 'delete':

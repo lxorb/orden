@@ -2,10 +2,9 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 Element.prototype.scrollIntoView = () => undefined
-const { registerSurfaces: registerTabSurfaces, tabSurfaces } = await import('../../surfaces/src/api')
+const { registerSurfaces: registerTabSurfaces } = await import('../../surfaces/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/api')
-const { EXPERIMENTAL_WORD, EXPLORER_WORD, hiddenKinds } = await import('../../gates/src/api')
 const { PaneTree, surfacesWarm } = await import('./api')
 const { warmSurfaces } = await surfacesWarm()
 const { settle } = await import('../../../../test/effects/settle')
@@ -31,7 +30,6 @@ const done: (() => void)[] = []
 let target: HTMLElement
 beforeEach(() => {
   viewport.device = 'desktop'
-  hiddenKinds.change(() => [EXPERIMENTAL_WORD, EXPLORER_WORD])
   workspace.panes.collapse()
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
@@ -48,50 +46,28 @@ function shown() {
   const tree = mount(PaneTree, { target, props: { frame: workspace.panes.frame } })
   done.push(() => void unmount(tree, { outro: false }))
 }
-const opened = (kind: 'terminal' | 'explorer' | 'pass' | 'time', front = true): string =>
+const opened = (kind: 'terminal' | 'pass' | 'time', front = true): string =>
   workspace.openUnsaved(kind, JSON.stringify({ shell: 'bash', folder: null }), kind, null, front).id
 const drawn = (id: string) => [...target.querySelectorAll('.counted')].some((one) => one.textContent === id)
-test('a terminal opened after warming began warms the explorer it turns into, once for all terminals, so its first turn draws with no frame between', async () => {
-  const explorer = slow()
+test('a kind opened after warming began is warmed once for all its tabs, and no other kind is', async () => {
   const terminal = slow()
   const canvas = slow()
-  done.push(registerTabSurfaces({ terminal: terminal.load, explorer: explorer.load, canvas: canvas.load }))
+  done.push(registerTabSurfaces({ terminal: terminal.load, canvas: canvas.load }))
   done.push(warmSurfaces())
   shown()
   flushSync()
   await settle()
-  expect([terminal.asked, explorer.asked]).toEqual([0, 0])
+  expect(terminal.asked).toBe(0)
   for (let one = 0; one < 50; one++) opened('terminal', false)
   const shell = opened('terminal')
   flushSync()
   await settle()
-  expect([terminal.asked, explorer.asked]).toEqual([1, 0])
   terminal.arrive()
-  await vi.waitFor(() => expect(explorer.asked).toBe(1))
-  explorer.arrive()
   await vi.waitFor(() => {
     flushSync()
     expect(drawn(shell)).toBe(true)
   })
-  const turned = workspace.turn(shell, { words: '{}', title: 'Files' })?.id ?? ''
-  flushSync()
-  await tabSurfaces.explorer()
-  flushSync()
-  expect(drawn(turned)).toBe(true)
-  expect([terminal.asked, explorer.asked, canvas.asked]).toEqual([1, 1, 0])
-})
-test('an explorer tab with the explorer switched off is neither drawn nor fetched', async () => {
-  const explorer = slow()
-  done.push(registerTabSurfaces({ explorer: explorer.load }))
-  hiddenKinds.change(() => [])
-  const tab = opened('explorer')
-  shown()
-  done.push(warmSurfaces())
-  flushSync()
-  await settle()
-  explorer.arrive()
-  await settle()
-  expect([explorer.asked, drawn(tab)]).toEqual([0, false])
+  expect([terminal.asked, canvas.asked]).toEqual([1, 0])
 })
 test('a surface nobody warmed is still drawn once its code arrives', async () => {
   const time = slow()

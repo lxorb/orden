@@ -500,33 +500,13 @@ describe('a write into a space asks the one gate first', () => {
     const refused = [
       () => invoke('rename_note', { from: '/Shared/a.md', to: '/Mine/a.md' }),
       () => invoke('rename_note', { from: '/Mine/a.md', to: '/Shared/a.md' }),
-      () =>
-        invoke('explorer_transfer', {
-          sources: ['/Shared/a.md'],
-          folder: '/Mine',
-          how: 'move',
-          job: 'j',
-          clash: 'keep',
-        }),
-      () => invoke('explorer_put', { pairs: [{ from: '/Shared/a.md', to: '/Mine/a.md' }], how: 'move', job: 'j' }),
-      () => invoke('explorer_trash', { paths: ['/Mine/b.md', '/Shared/a.md'] }),
       () => invoke('trash_item', { path: '/Shared/a.md', kind: 'note' }),
-      () => invoke('explorer_untrash', { tickets: [{ path: '/Shared/a.md', back: 'x', at: 1 }] }),
       () =>
         invoke('save_asset', { notePath: '/Shared/a.md', folder: 'pictures', name: 'p.png', bytes: new Uint8Array() }),
       () => invoke('trash_item', { path: '/Shared/a.md', kind: 'space' }),
     ]
     for (const run of refused) expect((await written(READ_ONLY, run)).said).toBeInstanceOf(WriteRefused)
     const copied = [
-      () =>
-        invoke('explorer_transfer', {
-          sources: ['/Shared/a.md'],
-          folder: '/Mine',
-          how: 'copy',
-          job: 'j',
-          clash: 'keep',
-        }),
-      () => invoke('explorer_put', { pairs: [{ from: '/Shared/a.md', to: '/Mine/a.md' }], how: 'copy', job: 'j' }),
       () => invoke('copy_path', { from: '/Shared/a.md', to: '/Mine/a.md' }),
       () => invoke('trash_item', { path: '/Shared', kind: 'space' }),
     ]
@@ -578,11 +558,6 @@ describe('a write into a space asks the one gate first', () => {
       () => write('C:\\Mine\\..\\Shared\\a.md'),
       () => write(''),
       () => invoke('rename_note', { from: 7 as unknown as string, to: '/Mine/a.md' }),
-      () =>
-        invoke('explorer_untrash', {
-          tickets: [{ back: 'x', at: 1 } as unknown as { path: string; back: string; at: number }],
-        }),
-      () => invoke('explorer_trash', { paths: [] }),
     ]
     for (const run of unclear) {
       const { sent, said } = await written(READ_ONLY, run)

@@ -8,7 +8,7 @@ import type { Followed } from './list-keys'
 const ONE = 'text/orden-path'
 const MANY = 'text/orden-paths'
 const TAB = 'text/orden-tab'
-const EXPLORER = 'text/orden-explorer'
+const OUTSIDE = 'text/orden-outside'
 const HERE = `text/orden-from-${crypto.randomUUID()}`
 let carrying: readonly string[] = []
 let holding: { type: string; what: unknown } | null = null
@@ -59,15 +59,8 @@ export function carriedNothing() {
   carrying = []
   holding = null
 }
-export function carryFromExplorer(transfer: DataTransfer, paths: string[], inSpaces: boolean) {
-  transfer.setData(EXPLORER, JSON.stringify(paths))
-  transfer.setData('text/plain', paths.join('\n'))
-  if (inSpaces) carry(transfer, paths)
-  transfer.effectAllowed = 'copyMove'
-  carrying = paths
-}
 export function carryOutside(transfer: DataTransfer, paths: readonly string[]) {
-  transfer.setData(EXPLORER, JSON.stringify(paths))
+  transfer.setData(OUTSIDE, JSON.stringify(paths))
   transfer.effectAllowed = 'copy'
   carrying = [...paths]
 }
@@ -75,11 +68,8 @@ export function carryFromSystem(transfer: DataTransfer, paths: readonly string[]
   systemDrag.carry(transfer, drag)
   carryOutside(transfer, paths)
 }
-export function isExplorerDrag(transfer: DataTransfer | null): boolean {
-  return has(transfer, EXPLORER)
-}
-export function explorerDragged(transfer: DataTransfer | null): string[] {
-  return pathsIn(transfer, EXPLORER) ?? [...carrying]
+export function isOutsideDrag(transfer: DataTransfer | null): boolean {
+  return has(transfer, OUTSIDE)
 }
 export function isTreeDrag(transfer: DataTransfer | null): boolean {
   return has(transfer, ONE)
@@ -89,9 +79,9 @@ export function mayCarryAddress(types: readonly string[]): boolean {
   return types.includes('text/uri-list') || types.includes('text/plain')
 }
 export function outsideRows(transfer: DataTransfer | null): readonly string[] {
-  if (!isExplorerDrag(transfer) || isTreeDrag(transfer)) return []
-  const rows = explorerDragged(transfer)
-  return rows.length ? rows : carrying
+  if (!isOutsideDrag(transfer)) return []
+  const rows = pathsIn(transfer, OUTSIDE)
+  return rows?.length ? rows : carrying
 }
 export function carriesFiles(transfer: DataTransfer | null): boolean {
   return has(transfer, 'Files') || outsideRows(transfer).length > 0
@@ -133,7 +123,7 @@ export function landing(
 ): 'move' | 'copy' | null {
   if (isFileDrop(dataTransfer) || isLinkDrop(dataTransfer)) return 'copy'
   if (isTreeDrag(dataTransfer)) return (platform === 'mac' ? altKey : ctrlKey) ? 'copy' : 'move'
-  if (isExplorerDrag(dataTransfer)) return 'copy'
+  if (isOutsideDrag(dataTransfer)) return 'copy'
   return bookmarkDrag.of(dataTransfer)?.tile ? 'move' : null
 }
 export function carriedRows(transfer: DataTransfer | null): readonly string[] {

@@ -1,4 +1,3 @@
-import { flushSync } from 'svelte'
 import { expect, onTestFinished, test, vi } from 'vitest'
 
 type Seen = { contentRect: { width: number; height: number } }[]
@@ -181,18 +180,7 @@ test('a terminal comes in front of a field in use without its keyboard, and take
   expect(session.host.contains(document.activeElement)).toBe(true)
   field.remove()
 })
-test('a terminal turned into its file explorer keeps its session, and one asked for in a folder starts there (#2274)', async () => {
-  const words = JSON.stringify({ folder: '/notes/Lab', back: [], ahead: [] })
-  const tab = workspace.openUnsaved(
-    'terminal',
-    JSON.stringify({ shell: 'bash', folder: '/notes/Lab', key: 'k2' }),
-    'Lab',
-  )
-  const session = sessionOf(tab)
-  workspace.turn(tab.id, { words, title: 'Lab' })
-  flushSync()
-  expect(workspace.tucked.map((one) => one.id)).toEqual([tab.id])
-  expect(sessionOf(tab)).toBe(session)
+test('a terminal asked for in a folder starts there (#2274)', async () => {
   const there = workspace.openUnsaved('terminal', JSON.stringify({ folder: '/notes/Lab' }), 'Lab')
   const started = await attached(sessionOf(there))
   expect(started).toMatchObject({ shell: shells.chosen?.id ?? '', folder: '/notes/Lab' })

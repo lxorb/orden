@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const ROOT = '/Users/me/Notes'
 const opened: [string, unknown][] = []
-const revealed: [string, unknown][] = []
+const revealed: string[] = []
 const shown: { label: string; run: () => void }[][] = []
 vi.mock('@tauri-apps/api/path', () => ({ homeDir: () => Promise.resolve('/Users/me') }))
 vi.mock('../../../platform/src/api', () => ({
@@ -10,7 +10,7 @@ vi.mock('../../../platform/src/api', () => ({
   platform: () => 'macos',
 }))
 vi.mock('../../../files-out/src/api', () => ({
-  reveal: (path: string, how: unknown) => Promise.resolve(void revealed.push([path, how])),
+  reveal: (path: string) => Promise.resolve(void revealed.push(path)),
   showLabel: () => 'Show in Finder',
 }))
 vi.mock('../../../link-index/src/api', () => ({
@@ -68,10 +68,10 @@ describe('a path pressed in a chat', () => {
     followPath(press(`${ROOT}/cover.png`), ROOT)
     followPath(press('/tmp/out.zip:4'), ROOT)
     await vi.waitFor(() =>
-      expect([...revealed].sort((one, other) => one[0].localeCompare(other[0]))).toEqual([
-        ['/tmp/out.zip', { system: true }],
-        ['/Users/me/Documents/report.pdf', { system: true }],
-        [`${ROOT}/cover.png`, { system: true }],
+      expect([...revealed].sort((one, other) => one.localeCompare(other))).toEqual([
+        '/tmp/out.zip',
+        '/Users/me/Documents/report.pdf',
+        `${ROOT}/cover.png`,
       ]),
     )
     expect(opened).toEqual([])

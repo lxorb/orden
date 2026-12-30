@@ -1,14 +1,9 @@
-import { portOf } from '@orden/contracts'
 import { isDesktop, platform, quietly, tried } from '../../platform/src/api'
 import { busy } from '../../ui-kit/src/api'
 import { diskPathOf } from '../../web-backend/src/api'
 
-function explorer() {
-  const port = portOf('explorer.show')
-  return port.ok ? port.value : null
-}
-export const showLabel = (system: string = platform(), ours = explorer()?.offered() ?? false): string =>
-  system === 'macos' && !ours ? 'Show in Finder' : 'Show in folder'
+export const showLabel = (system: string = platform()): string =>
+  system === 'macos' ? 'Show in Finder' : 'Show in folder'
 const decoded = (text: string): string => tried(() => decodeURIComponent(text)) ?? text
 export function remotePath(path: string): boolean {
   const said = path.trim()
@@ -23,14 +18,12 @@ export function remotePath(path: string): boolean {
   if (device) return !/^[a-z]:(?:[\\/]|$)/i.test(device[1] ?? '')
   return /^[\\/]{2}/.test(said)
 }
-export async function revealed(path: string, how: { system?: boolean } = {}): Promise<boolean> {
+export async function revealed(path: string): Promise<boolean> {
   if (!isDesktop || remotePath(path)) return true
   const disk = await diskPathOf(path)
-  const shows = how.system ? null : explorer()
-  if (shows?.offered() && (await shows.show(disk).catch(quietly))) return true
   const { revealItemInDir } = await import('@tauri-apps/plugin-opener')
   return (await revealItemInDir(disk).then(() => true, quietly)) ?? false
 }
-export async function reveal(path: string, how: { system?: boolean } = {}): Promise<void> {
-  if (!(await revealed(path, how))) busy.failed('That file could not be read')
+export async function reveal(path: string): Promise<void> {
+  if (!(await revealed(path))) busy.failed('That file could not be read')
 }

@@ -633,8 +633,8 @@ mod tests {
         assert!(!threads.contains_key("t2"));
         for (verb, site) in [
             ("mcp__f__echo", None),
-            ("explorer_mkdir", Some("C:\\Users\\John Doe\\Notes")),
-            ("explorer_move", Some("/home/me@work/a b")),
+            ("make_folder", Some("C:\\Users\\John Doe\\Notes")),
+            ("move_file", Some("/home/me@work/a b")),
             ("http", Some("http:docs.example")),
         ] {
             let kind = crate::approvals::kind_of(verb, site);

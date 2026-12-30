@@ -58,14 +58,6 @@ const ROWS: Record<KindName, Kind> = {
     letter: 'p',
     make: () => workspace.newPages(),
   },
-  explorer: {
-    name: 'File explorer',
-    label: 'File explorer',
-    line: 'apps',
-    mark: 'folder',
-    letter: 'f',
-    make: () => runCommand('app.explorer'),
-  },
   pass: {
     name: 'Pass',
     label: 'Pass',

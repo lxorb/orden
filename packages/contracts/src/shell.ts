@@ -43,7 +43,6 @@ export interface TabKindTraits {
   readonly panels: readonly TabPanel[]
   readonly asksToMove: boolean
   readonly single: boolean
-  readonly turns: TabKind | null
 }
 export const TAB_KINDS = [
   'note',
@@ -56,7 +55,6 @@ export const TAB_KINDS = [
   'view',
   'chat',
   'channel',
-  'explorer',
   'pass',
   'time',
   'settings',

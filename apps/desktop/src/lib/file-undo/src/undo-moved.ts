@@ -72,7 +72,5 @@ export function rewritten(action: FileAction, from: string, to: string) {
       action.closed = action.closed.map((one) => tabMoved(one, from, to))
       break
     }
-    case 'outside':
-      break
   }
 }

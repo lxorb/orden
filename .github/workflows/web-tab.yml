@@ -46,7 +46,6 @@ on:
       - scripts/parity-motion-drive.py
       - scripts/parity-run.sh
       - scripts/terminal-start-drive.py
-      - scripts/turn-drive.py
       - scripts/tools-freeze-drive.py
       - scripts/start-after-kill-drive.py
       - .github/workflows/web-tab.yml
@@ -509,23 +508,22 @@ jobs:
             *) python3 "${drive[@]}" ;;
           esac
 
-      - name: Every terminal shows its shell and turns into its explorer and back, on Windows
+      - name: Every terminal shows its shell, on Windows
         if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' terminal ')) }}
         timeout-minutes: 30
         run: |
           failed=0
           for shell in powershell cmd; do
             python scripts/terminal-start-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --shell "$shell" --out "terminals/start-$shell" || failed=1
-            python scripts/turn-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --shell "$shell" --out "terminals/turn-$shell" || failed=1
           done
           exit $failed
 
-      - name: Terminals and the file explorer worked hard, the window watched, on Windows
+      - name: Terminals worked hard, the window watched, on Windows
         if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' tools-freeze ')) }}
         timeout-minutes: 15
         run: python scripts/tools-freeze-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
 
-      - name: Every terminal shows its shell and turns into its explorer and back, on Linux and macOS
+      - name: Every terminal shows its shell, on Linux and macOS
         if: ${{ !cancelled() && env.EXE != '' && runner.os != 'Windows' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' terminal ')) }}
         timeout-minutes: 40
         run: |
@@ -534,15 +532,7 @@ jobs:
             bash scripts/ci-apt.sh openbox xdotool
             python3 -m pip install --quiet --break-system-packages python-xlib==0.33
           fi
-          listed=$({ grep '^/' /etc/shells; echo "$SHELL"; } | sort -u)
-          echo "$listed"
-          failed=0
-          bash scripts/parity-run.sh scripts/terminal-start-drive.py --shell every --out terminals/start || failed=1
-          for shell in bash zsh fish pwsh; do
-            grep -q "/$shell\$" <<<"$listed" || continue
-            bash scripts/parity-run.sh scripts/turn-drive.py --shell "$shell" --out "terminals/turn-$shell" || failed=1
-          done
-          exit $failed
+          bash scripts/parity-run.sh scripts/terminal-start-drive.py --shell every --out terminals/start
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ failure() }}

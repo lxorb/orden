@@ -422,68 +422,6 @@ describe('a tab of another space, opened here', () => {
     expect([workspace.activeSpaceId, workspace.activeTabId]).toEqual([TWO.id, home.id])
   })
 })
-describe('a tab and its twin', () => {
-  const SHELL = { words: '', title: 'Shell' }
-  function three() {
-    workspace.openBlank('One', '')
-    const two = workspace.openUnsaved('explorer', '{}', 'Two')
-    workspace.openBlank('Three', '')
-    workspace.activate(two.id)
-    return two
-  }
-  test('turns only into the kind its own kind turns into', () => {
-    const note = workspace.openUnsaved('note', '', 'Note')
-    expect(workspace.turn(note.id, SHELL)).toBeNull()
-    expect(workspace.tabs).toContain(note)
-  })
-  test('turn in the same place, active as it was, and turn back to the very same tab', () => {
-    const two = three()
-    const strip = () => workspace.tabsIn(two.paneId).map((one) => one.id)
-    const before = strip()
-    const shell = workspace.turn(two.id, SHELL)
-    if (!shell) throw new Error('no twin')
-    expect(strip()).toEqual(before.map((id) => (id === two.id ? shell.id : id)))
-    expect([workspace.activeTabId, shell.kind, shell.name]).toEqual([shell.id, 'terminal', 'Shell'])
-    expect(workspace.twinOf(shell.id)).toBe(two)
-    expect(workspace.tucked).toContain(two)
-    expect(workspace.tabs).not.toContain(two)
-    expect(workspace.turn(two.id)).toBeNull()
-    expect(workspace.turn(shell.id)).toBe(two)
-    expect(strip()).toEqual(before)
-    expect(workspace.activeTabId).toBe(two.id)
-    expect(workspace.twinOf(two.id)).toBe(shell)
-    expect(workspace.tucked).toContain(shell)
-    expect(workspace.turn(before[0] ?? '')).toBeNull()
-  })
-  test('is kept with its tab in the session, and comes back tucked behind it', async () => {
-    const two = three()
-    const shell = workspace.turn(two.id, { ...SHELL, words: '{"key":"k1"}' })
-    if (!shell) throw new Error('no twin')
-    workspace.turn(shell.id)
-    const written = JSON.parse(JSON.stringify(workspace.layout())) as ReturnType<typeof workspace.layout>
-    const { made } = await workspace.built(written)
-    const back = made.filter((one) => one.name === 'Two').at(-1)
-    if (!back) throw new Error('the tab did not come back')
-    const twin = workspace.twinOf(back.id)
-    expect([twin?.kind, twin?.name, twin?.doc]).toEqual(['terminal', 'Shell', '{"key":"k1"}'])
-    expect(made).not.toContain(twin)
-  })
-  test('closes with its tab, asked as itself would be, and a no keeps both', async () => {
-    const two = three()
-    const shell = workspace.turn(two.id, SHELL)
-    if (!shell) throw new Error('no twin')
-    workspace.turn(shell.id)
-    ending.refuse = true
-    await workspace.closeMany([two.id])
-    expect(ending.asked.at(-1)).toContain(shell.id)
-    expect(workspace.tabs).toContain(two)
-    expect(workspace.tucked).toContain(shell)
-    ending.refuse = false
-    await workspace.closeMany([two.id])
-    expect(workspace.tabs).not.toContain(two)
-    expect(workspace.tucked).not.toContain(shell)
-  })
-})
 describe('an archived space opened to look at', () => {
   const KEPT = { id: 'o-kept', name: 'Kept', root: '/open/Kept' }
   const AWAY = { id: 'o-away', name: 'Away', root: '/open/Away' }

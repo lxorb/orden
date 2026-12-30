@@ -705,14 +705,7 @@ mod tests {
         let left = left_of(&kept_out(&without, Some(&only)));
         assert_eq!(left.len(), table().len() - 2);
         assert!(!left.contains(&only[0]) && !left.contains(&only[1]));
-        for kept in [
-            "explorer_tabs",
-            "run_command",
-            "run_terminal",
-            "read_terminal",
-            "get_context",
-            "run_agent",
-        ] {
+        for kept in ["run_command", "run_terminal", "read_terminal", "get_context", "run_agent"] {
             assert!(
                 left.iter().any(|one| one == kept) || table().iter().all(|row| row.name != kept),
                 "{kept}"

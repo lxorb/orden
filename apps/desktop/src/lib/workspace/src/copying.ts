@@ -142,12 +142,11 @@ export async function bringIn(
   ws: Copies,
   files: readonly PickedFile[],
   into: string,
-): Promise<{ landed: string[]; wrote: PickedFile[]; failed: unknown }> {
+): Promise<{ landed: string[]; failed: unknown }> {
   const refused = filesOnDisk(ws.rootHolding(into) ?? into) ? refusedOnDisk(files.flatMap(partsOf)) : null
-  if (refused) return { landed: [], wrote: [], failed: refused }
+  if (refused) return { landed: [], failed: refused }
   const made: Copied[] = []
   const folders = new Map<string, Copied>()
-  const wrote: PickedFile[] = []
   const taken = new Set<string>()
   const freeIn = async (dir: string, wanted: string) =>
     joinPath(dir, await ws.freeNameOnDisk(dir, wanted, (name) => taken.has(foldName(joinPath(dir, name)))))
@@ -162,7 +161,6 @@ export async function bringIn(
       if (taken.has(foldName(path))) path = await freeIn(folderOf(path), nameOf(path))
       const landed = await writeFresh(path, new Uint8Array(await file.arrayBuffer()), known ? path : head)
       taken.add(foldName(landed))
-      wrote.push(file)
       if (known) continue
       const at = { path: rest.reduce((one) => folderOf(one), landed), folder: rest.length > 0 }
       made.push(at)
@@ -174,5 +172,5 @@ export async function bringIn(
     failed = error
   }
   ws.undone.record(...made.map((one) => ({ kind: 'copy' as const, ...one })))
-  return { landed: made.map((one) => one.path), wrote, failed }
+  return { landed: made.map((one) => one.path), failed }
 }

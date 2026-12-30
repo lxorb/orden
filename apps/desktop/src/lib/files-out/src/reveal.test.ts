@@ -1,11 +1,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const opened: string[] = []
-const shown: string[] = []
-const state = { explorer: false, shows: true, gone: false }
+const state = { gone: false }
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
 }))
@@ -15,20 +13,10 @@ vi.mock('@tauri-apps/plugin-opener', () => ({
     return state.gone ? Promise.reject(new Error('gone')) : Promise.resolve()
   },
 }))
-providePort('explorer.show', {
-  offered: () => state.explorer,
-  show: (path) => {
-    shown.push(path)
-    return Promise.resolve(state.shows)
-  },
-})
 const { busy } = await import('../../ui-kit/src/api')
 const { reveal } = await import('./reveal')
 beforeEach(() => {
   opened.length = 0
-  shown.length = 0
-  state.explorer = false
-  state.shows = true
   state.gone = false
 })
 const sources = (folder: string, ending: RegExp): string[] =>
@@ -40,28 +28,9 @@ const sources = (folder: string, ending: RegExp): string[] =>
 const LIB = join(import.meta.dirname, '../..')
 const TAURI = join(LIB, '../../src-tauri')
 describe('showing a file where it sits', () => {
-  test('is the system file manager while the Orden explorer is off', async () => {
+  test('is the system file manager', async () => {
     await reveal('/home/me/Downloads/a.pdf')
-    expect(shown).toEqual([])
     expect(opened).toEqual(['/home/me/Downloads/a.pdf'])
-  })
-  test('is the Orden explorer, with the file picked, while it is on', async () => {
-    state.explorer = true
-    await reveal('/home/me/Downloads/a.pdf')
-    expect(shown).toEqual(['/home/me/Downloads/a.pdf'])
-    expect(opened).toEqual([])
-  })
-  test('falls back to the system for what the Orden explorer cannot show', async () => {
-    state.explorer = true
-    state.shows = false
-    await reveal('/root/secret/a.pdf')
-    expect(opened).toEqual(['/root/secret/a.pdf'])
-  })
-  test('is the system when asked for the system by name', async () => {
-    state.explorer = true
-    await reveal('/home/me/a.pdf', { system: true })
-    expect(shown).toEqual([])
-    expect(opened).toEqual(['/home/me/a.pdf'])
   })
   test('says so when the file is gone', async () => {
     state.gone = true

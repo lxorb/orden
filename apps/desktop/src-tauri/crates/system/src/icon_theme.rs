@@ -4,13 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::icons::{data_url, png_url, SIDE};
 
 const MOST_PNG: u64 = 4 * 1024 * 1024;
-pub struct Wanted {
-    context: &'static str,
-    folder: &'static str,
-    most_svg: u64,
-}
-pub const APPS: Wanted = Wanted { context: "Applications", folder: "apps", most_svg: 256 * 1024 };
-pub const KINDS: Wanted = Wanted { context: "MimeTypes", folder: "mimetypes", most_svg: 35 * 1024 };
+const MOST_SVG: u64 = 256 * 1024;
 #[cfg(any(target_os = "linux", test))]
 pub fn system_dirs(given: &str) -> impl Iterator<Item = PathBuf> + '_ {
     let given = if given.trim().is_empty() { "/usr/local/share:/usr/share" } else { given };
@@ -81,14 +75,13 @@ pub struct Themes {
     bases: Vec<PathBuf>,
     chain: Vec<(String, Vec<Dir>)>,
     pixmaps: Vec<PathBuf>,
-    most_svg: u64,
 }
 impl Themes {
     #[cfg(target_os = "linux")]
-    pub fn of_this_computer(folders: &[PathBuf], wanted: &Wanted) -> Themes {
-        Themes::read(folders, dirs::home_dir().as_deref(), &current(), wanted)
+    pub fn of_this_computer(folders: &[PathBuf]) -> Themes {
+        Themes::read(folders, dirs::home_dir().as_deref(), &current())
     }
-    fn read(folders: &[PathBuf], home: Option<&Path>, theme: &str, wanted: &Wanted) -> Themes {
+    fn read(folders: &[PathBuf], home: Option<&Path>, theme: &str) -> Themes {
         let mut bases: Vec<PathBuf> = home.map(|one| one.join(".icons")).into_iter().collect();
         bases.extend(folders.iter().map(|one| one.join("icons")));
         let mut chain: Vec<(String, Vec<Dir>)> = Vec::new();
@@ -101,21 +94,21 @@ impl Themes {
                 std::fs::read_to_string(base.join(&name).join("index.theme")).ok()
             });
             if let Some(index) = index {
-                let (dirs, inherits) = dirs_of(&index, wanted);
+                let (dirs, inherits) = dirs_of(&index);
                 next.extend(inherits.into_iter().rev());
                 chain.push((name, dirs));
             }
         }
         if !chain.iter().any(|(one, _)| one == "hicolor") {
-            chain.push(("hicolor".to_owned(), hicolor(wanted)));
+            chain.push(("hicolor".to_owned(), hicolor()));
         }
         let pixmaps = folders.iter().map(|one| one.join("pixmaps")).collect();
-        Themes { bases, chain, pixmaps, most_svg: wanted.most_svg }
+        Themes { bases, chain, pixmaps }
     }
     pub fn find(&self, icon: &str) -> Option<String> {
         let path = Path::new(icon);
         if path.is_absolute() {
-            return self.picture(path);
+            return picture(path);
         }
         let icon = icon.strip_suffix(".png").or_else(|| icon.strip_suffix(".svg")).unwrap_or(icon);
         if icon.is_empty() || icon.contains('/') {
@@ -134,29 +127,29 @@ impl Themes {
         let loose = self.pixmaps.iter().flat_map(|folder| {
             ["png", "svg"].map(|ending| folder.join(format!("{icon}.{ending}")))
         });
-        themed.chain(loose).find_map(|one| self.picture(&one))
-    }
-    fn picture(&self, path: &Path) -> Option<String> {
-        let about = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file)?;
-        match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-            "png" if about.len() <= MOST_PNG => png_url(&std::fs::read(path).ok()?),
-            "svg" if about.len() <= self.most_svg => {
-                Some(data_url("image/svg+xml", &std::fs::read(path).ok()?))
-            }
-            _ => None,
-        }
+        themed.chain(loose).find_map(|one| picture(&one))
     }
 }
-fn hicolor(wanted: &Wanted) -> Vec<Dir> {
+fn picture(path: &Path) -> Option<String> {
+    let about = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file)?;
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" if about.len() <= MOST_PNG => png_url(&std::fs::read(path).ok()?),
+        "svg" if about.len() <= MOST_SVG => {
+            Some(data_url("image/svg+xml", &std::fs::read(path).ok()?))
+        }
+        _ => None,
+    }
+}
+fn hicolor() -> Vec<Dir> {
     let mut dirs: Vec<Dir> = [64, 48, 96, 128, 256, 32, 24, 16]
         .into_iter()
-        .map(|size| Dir { path: format!("{size}x{size}/{}", wanted.folder), size, scalable: false })
+        .map(|size| Dir { path: format!("{size}x{size}/apps"), size, scalable: false })
         .collect();
-    dirs.push(Dir { path: format!("scalable/{}", wanted.folder), size: 0, scalable: true });
+    dirs.push(Dir { path: "scalable/apps".to_owned(), size: 0, scalable: true });
     sort(&mut dirs);
     dirs
 }
-fn dirs_of(index: &str, wanted: &Wanted) -> (Vec<Dir>, Vec<String>) {
+fn dirs_of(index: &str) -> (Vec<Dir>, Vec<String>) {
     let groups = groups(index);
     let listed = |key: &str| {
         let line = groups.get("Icon Theme").and_then(|head| head.get(key));
@@ -173,8 +166,8 @@ fn dirs_of(index: &str, wanted: &Wanted) -> (Vec<Dir>, Vec<String>) {
             continue;
         };
         let scale: u32 = keys.get("Scale").and_then(|one| one.parse().ok()).unwrap_or(1);
-        let fits = keys.get("Context").is_some_and(|one| one == wanted.context)
-            || path.split('/').any(|part| part == wanted.folder);
+        let fits = keys.get("Context").is_some_and(|one| one == "Applications")
+            || path.split('/').any(|part| part == "apps");
         let scalable = keys.get("Type").is_some_and(|one| one == "Scalable");
         let dir = Dir { path, size: size.saturating_mul(scale), scalable };
         let into = if fits { &mut fitting } else { &mut all };
@@ -232,7 +225,7 @@ mod tests {
         put("pixmaps/loose.png", &loose);
         put("elsewhere/whole.png", &whole);
         let png = |bytes: &[u8]| Some(data_url("image/png", bytes));
-        let themes = Themes::read(&[root.to_path_buf()], None, "Mine", &APPS);
+        let themes = Themes::read(&[root.to_path_buf()], None, "Mine");
         assert_eq!(themes.find("sized"), png(&right));
         assert_eq!(themes.find("drawn.svg"), Some(data_url("image/svg+xml", b"<svg/>")));
         assert_eq!(themes.find("inherited"), Some(data_url("image/svg+xml", b"<svg id='p'/>")));
@@ -242,8 +235,5 @@ mod tests {
         assert_eq!(themes.find("kind"), None);
         assert_eq!(themes.find("../pixmaps/loose"), None);
         assert_eq!(themes.find("nothing"), None);
-        let kinds = Themes::read(&[root.to_path_buf()], None, "Mine", &KINDS);
-        assert_eq!(kinds.find("kind"), png(&kind));
-        assert_eq!(kinds.find("sized"), None);
     }
 }

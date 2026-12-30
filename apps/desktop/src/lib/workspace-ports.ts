@@ -71,12 +71,6 @@ if (__ORDEN_APP__ === 'orden') {
       },
     },
     webData: webDataStores,
-    undoOutside: async (steps) => (await import('./explorer/src/api')).undoOutside(steps),
-    redoOutside: async (steps) => (await import('./explorer/src/api')).redoOutside(steps),
-    explorerStep: async (tab, by) => {
-      const view = (await import('./explorer/src/api')).viewOf(tab)
-      await (by < 0 ? view.back() : view.forward())
-    },
     mayEnd: async (closing, every) => (await import('./terminal/src/api')).mayEnd(closing, every),
     terminalMoved: async (doc, from, to) => {
       const { moveHistory, readSpec } = await import('./terminal/src/api')
@@ -85,13 +79,6 @@ if (__ORDEN_APP__ === 'orden') {
     },
     chatsCarried: async (path, folder) => (await import('./chats-client/src/api')).chatsCarried(path, folder),
   })
-  whenPortProvided('workspace.view', (view) =>
-    view.follow((op) => {
-      if (op.op === 'created' || (op.op === 'removed' && (op.heard || op.kind === 'space'))) return
-      const change = op.op === 'moved' ? { from: op.from, to: op.to } : { from: op.path, to: null }
-      return import('./explorer/src/api').then(({ went }) => went([change]))
-    }),
-  )
 }
 if (__ORDEN_APP__ === 'orden') {
   const seen = (space: { id: string; name: string; root: string }): TimeSpaceSeen => ({

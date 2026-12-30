@@ -38,7 +38,7 @@ export function startLater(stops: Stops): void {
 function startRight(stops: Stops): void {
   void choices.findPandoc()
   void Promise.all([import('./views/src/api'), import('./rows/src/api')]).then(([one]) => one.startRunner())
-  void featureGates().then(({ whenChatsOn, whenExplorerOn, whenOn, whenPassOn, whenTimeOn }) => {
+  void featureGates().then(({ whenChatsOn, whenOn, whenPassOn, whenTimeOn }) => {
     whenPassOn(
       () => {
         if (__ORDEN_APP__ === 'orden') void import('./pass-sync/src/api').then((one) => one.startPassSync())
@@ -53,7 +53,6 @@ function startRight(stops: Stops): void {
     whenTimeOn(() => {
       if (__ORDEN_APP__ === 'orden') void import('./time/src/api').then((one) => one.wakeTime())
     })
-    whenExplorerOn()
     if (__ORDEN_APP__ !== 'orden') whenOn({ on: () => false, kind: 'terminal', name: () => 'Terminal' })
   })
   void retireChats()
@@ -65,7 +64,6 @@ function startRight(stops: Stops): void {
       one.startTodoReminders(() => import('./quitting/src/api').then(({ residency }) => residency.apply())),
     )
     void import('./chats-client/src/api').then((one) => one.chatsAskedByNotes())
-    void import('./explorer/src/api')
     void import('./terminal/src/api')
   }
   void import('./scratchpad/src/api').then((one) => one.wakeScratchpad())

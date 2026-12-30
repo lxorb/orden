@@ -8,8 +8,6 @@ export {
   chatSpaces,
   EXPERIMENTAL_WORD,
   experimentalOn,
-  EXPLORER_WORD,
-  explorerOn,
   gated,
   hiddenKinds,
   type KindName,

@@ -13,13 +13,10 @@ const WHOLE: readonly PortName[] = [
   'chats',
   'chats.demo',
   'chats.places',
-  'terminal.going',
   'terminal.judge',
   'terminal.keys',
   'terminal.lines',
   'terminal.making',
-  'explorer.show',
-  'explorer.carry',
   'web.lending',
   'web.sites',
   'quick-add.show',
@@ -60,10 +57,9 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
     const back = await services().chatsCarried('/s/Trip/Notes.md', '/other')
     await expect(back()).resolves.toBeUndefined()
   })
-  test('closes tabs with no terminal to ask, and has nothing outside its spaces to undo', async () => {
+  test('closes tabs with no terminal to ask', async () => {
     await expect(services().mayEnd([])).resolves.not.toBeNull()
     await expect(services().terminalMoved('', null, '/s')).resolves.toBeUndefined()
-    await expect(services().undoOutside([])).resolves.toEqual([])
   })
   test('opens a note that names a website as the note it is, and keeps no site apart', async () => {
     const { sites } = services()
@@ -103,16 +99,9 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
       expect(/^\}/m.test(before.slice(opened)), port).toBe(false)
     }
     for (const port of ['chats', 'chats.demo', 'chats.places', 'web.lending']) guarded('chat-ports.ts', port)
-    for (const port of [
-      'terminal.previews',
-      'terminal.making',
-      'terminal.judge',
-      'terminal.keys',
-      'terminal.going',
-      'terminal.lines',
-    ])
+    for (const port of ['terminal.previews', 'terminal.making', 'terminal.judge', 'terminal.keys', 'terminal.lines'])
       guarded('terminal-ports.ts', port)
-    for (const port of ['explorer.show', 'explorer.carry', 'web.sites']) guarded('features.ts', port)
+    guarded('features.ts', 'web.sites')
     guarded('features.ts', 'quick-add.show')
   })
   test('still forgets the secrets of the chat services gone, as the whole Orden does', async () => {

@@ -11,7 +11,6 @@ import {
 } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import type { NoteGraph } from '../../graph/src/api'
-import { explorerOn } from '../../gates/src/api'
 import { loadIconPicker } from '../../icon-picker/src/api'
 import { storedText } from '../../platform/src/api'
 import { held, type Latched, latched, type MenuItem } from '../../ui-kit/src/api'
@@ -115,7 +114,6 @@ const shaped = {
   terminal: held(from('terminal')),
   view: held(from('view')),
   channel: held(from('channel')),
-  explorer: held(from('explorer')),
   pass: held(from('pass')),
   time: held(from('time')),
   import: held(from('import-tab')),
@@ -133,7 +131,6 @@ export function drawnAs(tab: Pick<Tab, 'kind' | 'path' | 'reading'>): DrawnAs | 
   if (tab.kind === 'waiting') return null
   if (tab.kind === 'note') return tab.reading ? 'reading' : null
   if (tab.kind === 'view' && tab.path === null) return 'todos'
-  if (tab.kind === 'explorer' && !explorerOn()) return null
   if (tab.kind === 'chat' && !__AI__) return null
   return tab.kind
 }
