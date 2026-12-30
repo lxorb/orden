@@ -267,7 +267,6 @@ describe('two shortcuts on one key', () => {
     expect(holders('app.new', 'ArrowDown')).toEqual([])
     expect(holders('table.below', 'ArrowUp')).toEqual(['table.above'])
     expect(holders('canvas.tool.rect', 'c')).toEqual(['canvas.tool.text'])
-    expect(holders('explorer.hidden', 'Mod-a')).toEqual(['tree.select-all'])
   })
   test('is won by the key somebody chose, over one a command starts on', () => {
     const dot = press('.', { ctrl: true, code: 'Period' })

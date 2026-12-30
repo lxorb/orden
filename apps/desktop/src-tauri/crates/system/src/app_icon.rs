@@ -152,7 +152,7 @@ mod platform {
 
     use super::freedesktop::{chosen, entries, names, Entry};
     use super::Source;
-    use crate::icon_theme::{data_dirs, Themes, APPS};
+    use crate::icon_theme::{data_dirs, Themes};
 
     #[allow(clippy::unnecessary_wraps)]
     pub fn find(app: &str) -> Option<Source> {
@@ -162,7 +162,7 @@ mod platform {
         static KNOWN: OnceLock<(Vec<Entry>, Themes)> = OnceLock::new();
         let (listed, themes) = KNOWN.get_or_init(|| {
             let folders = data_dirs();
-            (entries(&folders), Themes::of_this_computer(&folders, &APPS))
+            (entries(&folders), Themes::of_this_computer(&folders))
         });
         names(chosen(listed, source), source).iter().find_map(|name| themes.find(name))
     }

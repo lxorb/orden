@@ -94,16 +94,9 @@ describe('the writers', () => {
     expect(text).toContain('a.png')
   })
 })
-test('showing a file where it sits names Finder on a Mac unless the explorer port offers to show it', () => {
+test('showing a file where it sits names Finder on a Mac', () => {
   expect(showLabel('macos')).toBe('Show in Finder')
-  const stop = providePort('explorer.show', {
-    offered: () => true,
-    show: () => Promise.resolve(true),
-  })
-  expect(showLabel('macos')).toBe('Show in folder')
   expect(showLabel('linux')).toBe('Show in folder')
-  stop()
-  expect(showLabel('macos')).toBe('Show in Finder')
 })
 const ELSEWHERE = [
   '\\\\attacker.example\\share\\report.md',
@@ -139,27 +132,15 @@ describe('a path on another host', () => {
     expect(ELSEWHERE.filter((path) => !remotePath(path))).toEqual([])
     expect(HERE.filter((path) => remotePath(path))).toEqual([])
   })
-  test('is never shown, by the system or the Orden explorer, so no press connects to its host', async () => {
-    const stop = providePort('explorer.show', {
-      offered: () => true,
-      show: (path) => {
-        reached.push(`explorer ${path}`)
-        return Promise.resolve(false)
-      },
-    })
-    for (const path of ELSEWHERE) {
-      await reveal(path)
-      await reveal(path, { system: true })
-    }
+  test('is never shown, so no press connects to its host', async () => {
+    for (const path of ELSEWHERE) await reveal(path)
     expect(reached).toEqual([])
-    await reveal('C:\\Users\\me\\a.md', { system: true })
+    await reveal('C:\\Users\\me\\a.md')
     await reveal('/Users/me/a.md')
-    stop()
     expect(reached).toEqual([
       'disk C:\\Users\\me\\a.md',
       'system C:\\Users\\me\\a.md',
       'disk /Users/me/a.md',
-      'explorer /Users/me/a.md',
       'system /Users/me/a.md',
     ])
   })

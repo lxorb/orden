@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { explorerDragged, guardDrops, isExplorerDrag, outsideDrops } from '../src/lib/ui-kit/src/api'
+import { guardDrops, isOutsideDrag, outsideDrops, outsideRows } from '../src/lib/ui-kit/src/api'
 
 class Transfer {
   kept = new Map<string, string>()
@@ -92,9 +92,9 @@ test('a kind that does not open is refused where nothing takes it, and left alon
   expect(pane.heard.at(-1)).toMatch(/^dragleave/)
 })
 test('the file list takes them by their paths, and nothing is read or opened', async () => {
-  const list = place((transfer) => isExplorerDrag(transfer as unknown as DataTransfer))
+  const list = place((transfer) => isOutsideDrag(transfer as unknown as DataTransfer))
   await dropped('/far/paper.pdf', '/far/notes')
-  expect(list.landed.map((one) => explorerDragged(one as unknown as DataTransfer))).toEqual([
+  expect(list.landed.map((one) => outsideRows(one as unknown as DataTransfer))).toEqual([
     ['/far/paper.pdf', '/far/notes'],
   ])
   expect([opened, read]).toEqual([[], []])

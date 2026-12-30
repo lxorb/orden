@@ -42,7 +42,7 @@ function dragAt(x: number, y: number, types = ['text/orden-path', 'text/orden-pa
   return event
 }
 function filesAt(drag: number) {
-  const types = ['text/orden-explorer', 'Files']
+  const types = ['text/orden-outside', 'Files']
   const event = dragAt(300, 250, types)
   Object.assign(event.dataTransfer ?? {}, { setData: (type: string) => types.push(type) })
   systemDrag.carry(event.dataTransfer, drag)
@@ -151,22 +151,6 @@ describe('a page the shell tells of the drag itself', () => {
     droppedOnPage('a', hole, edge, 1)
     expect(preventedOf(edge)).not.toHaveBeenCalled()
     expect((await allTold()).slice(1)).toEqual([{ command: 'page_carry_end', args: { rows: 1 } }])
-  })
-  test('takes rows of the file explorer as it takes rows of the file list', async () => {
-    await carried('/home/me/Downloads/scan.pdf')
-    const rows = dragAt(300, 250, ['text/orden-explorer', 'text/plain'])
-    overPage('a', hole, rows, 1)
-    expect(preventedOf(rows)).toHaveBeenCalled()
-    await heard(2)
-    const drop = dragAt(300, 250, ['text/orden-explorer', 'text/plain'])
-    droppedOnPage('a', hole, drop, 1)
-    expect(preventedOf(drop)).toHaveBeenCalled()
-    expect((await allTold()).map((one) => one.args.phase ?? one.command)).toEqual([
-      'page_carry',
-      'over',
-      'drop',
-      'page_carry_end',
-    ])
   })
   test('takes files of the system, each drag by its own number, and never ends what the shell carries', async () => {
     let answer: (said: unknown) => void = vi.fn()

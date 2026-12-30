@@ -29,7 +29,6 @@ pub mod real;
 pub mod rebased;
 pub mod sent;
 pub mod shown;
-pub mod sought;
 #[cfg(desktop)]
 pub mod stat;
 pub mod trace;

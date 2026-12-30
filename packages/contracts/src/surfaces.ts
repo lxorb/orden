@@ -1,7 +1,6 @@
 import type { CommandExtension } from './shell'
 
-export type TabSurfaceId =
-  'canvas' | 'channel' | 'explorer' | 'import-tab' | 'pages' | 'pass' | 'terminal' | 'time' | 'view' | 'web'
+export type TabSurfaceId = 'canvas' | 'channel' | 'import-tab' | 'pages' | 'pass' | 'terminal' | 'time' | 'view' | 'web'
 interface FindFlags {
   caseSensitive: boolean
   regexp: boolean

@@ -2,7 +2,7 @@ import { protection } from '../../protect/src/api'
 import { isWebTarget } from '@orden/markdown/links'
 import { readWebFile } from '@orden/scan/shortcut'
 import type { CarryIdIn } from '../../crate/src/api'
-import { isExplorerDrag, isTreeDrag, systemDrag } from '../../ui-kit/src/api'
+import { isOutsideDrag, isTreeDrag, systemDrag } from '../../ui-kit/src/api'
 import { invoke, isDesktop, readText } from '../../platform/src/api'
 import { diskPathOf } from '../../web-backend/src/api'
 import { landingOver, workspace } from '../../workspace/src/api'
@@ -88,7 +88,7 @@ function pointOf(hole: HTMLElement, event: DragEvent, zoom: number) {
   return { x: (event.clientX - box.left) / by, y: (event.clientY - box.top) / by }
 }
 function rows(event: DragEvent): boolean {
-  return isDesktop && (isTreeDrag(event.dataTransfer) || isExplorerDrag(event.dataTransfer))
+  return isDesktop && (isTreeDrag(event.dataTransfer) || isOutsideDrag(event.dataTransfer))
 }
 function dragOf(event: DragEvent): CarryIdIn | null {
   const system = systemDrag.of(event.dataTransfer)

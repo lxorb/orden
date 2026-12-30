@@ -25,7 +25,6 @@ export type HoldsSpaces = Pick<
   | 'fileGone'
   | 'holdingUnder'
   | 'close'
-  | 'twinOf'
   | 'formerId'
   | 'showSpace'
   | 'loadTree'
@@ -197,8 +196,7 @@ export async function leavesList(
   await (await import('./sets.svelte')).sets.gone(id, ended)
 }
 export async function mayEndSpace(ws: HoldsSpaces, id: string): Promise<(() => void) | null> {
-  const shown = ws.sets.tabsOf(id)
-  const tabs = [...shown, ...shown.flatMap((tab) => ws.twinOf(tab.id) ?? [])]
+  const tabs = ws.sets.tabsOf(id)
   if (!tabs.some((tab) => tab.kind === 'terminal')) return () => undefined
   return await services().mayEnd(tabs)
 }

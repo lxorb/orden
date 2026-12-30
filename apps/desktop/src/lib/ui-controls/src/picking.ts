@@ -1,5 +1,8 @@
 import type { PickedFile } from '@orden/contracts'
+import { foldName } from '@orden/markdown/links'
+import { freeName } from '@orden/markdown/paths'
 import { chooseFiles } from './choose-files'
+import { fileBytes, invoke, joinPath, nameOf } from '../../platform/src/api'
 import { caughtFiles, type CaughtFiles } from '../../ui-kit/src/api'
 
 export function tidyPath(path: string): string {
@@ -20,6 +23,21 @@ export async function filesUnder({ entries, loose }: CaughtFiles): Promise<Picke
   for (const entry of entries) await walk(entry, found)
   return found.length ? found : loose
 }
+export async function filesAtPaths(paths: readonly string[]): Promise<PickedFile[]> {
+  const tops = new Set<string>()
+  const found = paths.map(async (path) => {
+    const top = freeName(nameOf(path), (one) => tops.has(foldName(one)))
+    tops.add(foldName(top))
+    const inside = await invoke('dropped_files', { path })
+    return inside ? inside.map((one) => fileAt(joinPath(path, one), `${top}/${one}`)) : [fileAt(path, top)]
+  })
+  return (await Promise.all(found)).flat()
+}
+const fileAt = (path: string, under: string): PickedFile => ({
+  name: nameOf(under),
+  ...(under.includes('/') ? { webkitRelativePath: under } : {}),
+  arrayBuffer: async () => (await fileBytes(path)).slice().buffer,
+})
 const DEEPEST = 12
 async function walk(entry: FileSystemEntry, found: PickedFile[], depth = 0) {
   if (depth > DEEPEST) return

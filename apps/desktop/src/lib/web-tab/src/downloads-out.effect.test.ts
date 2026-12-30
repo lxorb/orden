@@ -1,4 +1,3 @@
-import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -8,7 +7,7 @@ const copied: unknown[] = []
 vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     if (command === 'web_download_open' && args?.withSystem) system.push(args.id)
-    return Promise.resolve(undefined)
+    return Promise.resolve(command === 'dropped_files' ? null : undefined)
   },
 }))
 vi.mock('../../pdf/src/api', () => ({
@@ -19,7 +18,7 @@ const { downloads } = await webDownloads()
 const { default: WebDownloads } = await import('./WebDownloads.svelte')
 const { carried, dropOver, guardDrops, landing } = await import('../../ui-kit/src/api')
 const { fileMark, MARKS } = await import('../../marks/src/api')
-const { dropOnList } = await import('../../workspace/src/api')
+const { dropOnList, workspace } = await import('../../workspace/src/api')
 class Transfer {
   private readonly kept = new Map<string, string>()
   readonly files = []
@@ -65,6 +64,10 @@ function drawn(icon: (typeof MARKS)['file']): string[] {
   return icon.map(([tag, attrs]) => `${tag} ${String(attrs.d ?? '')}`)
 }
 beforeEach(() => {
+  vi.spyOn(workspace, 'bringIn').mockImplementation((files, into) => {
+    copied.push([...files.map((one) => one.name), into])
+    return Promise.resolve()
+  })
   sidebar = document.body.appendChild(document.createElement('div'))
   strip = document.body.appendChild(document.createElement('div'))
   const over = dropOver(sidebar, (event) => {
@@ -77,16 +80,7 @@ beforeEach(() => {
     event.preventDefault()
     dropOnList(event)('/spaces/Work')
   })
-  stops = [
-    () => over && over.destroy?.(),
-    guardDrops((paths) => void opened.push(paths)),
-    providePort('explorer.carry', {
-      carry: (paths, into, how) => {
-        copied.push([how, ...paths, into])
-        return Promise.resolve([])
-      },
-    }),
-  ]
+  stops = [() => over && over.destroy?.(), guardDrops((paths) => void opened.push(paths))]
 })
 afterEach(async () => {
   if (shown) await unmount(shown)
@@ -117,11 +111,11 @@ describe('a download of a kind Orden opens from outside a space', () => {
     await vi.waitFor(() => expect(opened).toEqual([['/home/me/Downloads/Idea.md']]))
     expect(system).toEqual([])
   })
-  test('is copied into the space when it is dropped on the file list, and not opened', () => {
+  test('is copied into the space when it is dropped on the file list, and not opened', async () => {
     listed('Idea.md')
     expect(row('Idea.md').draggable).toBe(true)
     expect(dragged('Idea.md', sidebar)).toBe('copy')
-    expect(copied).toEqual([['copy', '/home/me/Downloads/Idea.md', '/spaces/Work']])
+    await vi.waitFor(() => expect(copied).toEqual([['Idea.md', '/spaces/Work']]))
     expect(opened).toEqual([])
     expect(carried()).toEqual([])
   })

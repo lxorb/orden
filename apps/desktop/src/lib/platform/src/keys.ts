@@ -57,8 +57,6 @@ export const KEYS = {
   'orden:excluded-buried': 'stays',
   'orden:expanded': 'spaceless',
   'orden:expanded-tags': 'stays',
-  'orden:explorer': 'stays',
-  'orden:explorer-pinned': 'stays',
   'orden:export-appearance': 'stays',
   'orden:export-choice': 'stays',
   'orden:export-folder': 'stays',

@@ -11,14 +11,12 @@ const confirm = vi.hoisted(() =>
 )
 vi.mock('../src/lib/ui-kit/src/prompt.svelte', () => ({ prompt: { confirm } }))
 const gates = await import('../src/lib/gates/src/api')
-const { EXPERIMENTAL_WORD, EXPLORER_WORD, PASS_WORD, TIME_WORD, experimentalOn, hiddenKinds, kindsHere, receive } =
-  gates
+const { EXPERIMENTAL_WORD, PASS_WORD, TIME_WORD, experimentalOn, hiddenKinds, kindsHere, receive } = gates
 const { experimentalPane } = await import('../src/lib/settings/src/experimental-pane')
 const { kindsPane } = await import('../src/lib/settings/src/kinds-pane')
 const { account } = await import('../src/lib/accounts/src/account.svelte')
 Object.defineProperty(account, 'me', { get: () => 'token' })
 const FEATURES = {
-  explorer: gates.explorerOn,
   passwordManager: gates.passOn,
   timeTracker: gates.timeOn,
   databases: gates.basesOn,
@@ -49,7 +47,7 @@ describe('an experimental feature', () => {
   test('is off at first, with no switch over them all, and in Note types no more', () => {
     expect([on(), fields().length]).toEqual([[], EVERY.length])
     const kinds = kindsPane().groups.flatMap((group) => group.fields.map((one) => one.key))
-    expect(kinds.filter((key) => key === 'kinds.explorer' || key === 'kinds.pass')).toEqual([])
+    expect(kinds.filter((key) => key === 'kinds.pass')).toEqual([])
   })
   test('is turned on after one warning for them all, which Cancel leaves as it was', async () => {
     confirm.mockResolvedValueOnce(false)
@@ -60,7 +58,7 @@ describe('an experimental feature', () => {
     await accept('databases')
     for (const name of EVERY) feature(name).set(true)
     expect(on()).toEqual(EVERY)
-    expect(kindsHere()).toEqual(expect.arrayContaining(['explorer', 'pass']))
+    expect(kindsHere()).toEqual(expect.arrayContaining(['pass']))
     for (const name of EVERY) feature(name).set(false)
     expect([on(), hiddenKinds.hidden]).toEqual([[], [EXPERIMENTAL_WORD]])
     feature('passwordManager').set(true)
@@ -68,7 +66,7 @@ describe('an experimental feature', () => {
     expect(confirm).toHaveBeenCalledTimes(2)
   })
   test('on from before the warning stays off until it is turned on again', async () => {
-    store.set(gates.KINDS_KEY, JSON.stringify([EXPLORER_WORD, PASS_WORD, 'canvas']))
+    store.set(gates.KINDS_KEY, JSON.stringify([PASS_WORD, 'canvas']))
     hiddenKinds.restore()
     expect(on()).toEqual([])
     await accept('timeTracker')
@@ -76,16 +74,16 @@ describe('an experimental feature', () => {
     expect(hiddenKinds.hidden).toEqual(expect.arrayContaining(['canvas', EXPERIMENTAL_WORD, TIME_WORD]))
   })
   test('an account that had all of them on under their old words comes back with everything off', () => {
-    const before = ['shown-chats', 'shown-pass', 'shown-explorer', 'shown-time', 'shown-bases']
+    const before = ['shown-chats', 'shown-pass', 'shown-time', 'shown-bases']
     store.set(gates.KINDS_KEY, JSON.stringify(before))
     hiddenKinds.restore()
     receive({ hiddenKinds: [...before, EXPERIMENTAL_WORD] })
     expect([experimentalOn(), on()]).toEqual([true, []])
   })
   test('follows the account, with the warning', () => {
-    receive({ hiddenKinds: [EXPERIMENTAL_WORD, EXPLORER_WORD] })
-    expect(on()).toEqual(['explorer'])
-    receive({ hiddenKinds: [EXPLORER_WORD] })
+    receive({ hiddenKinds: [EXPERIMENTAL_WORD, PASS_WORD] })
+    expect(on()).toEqual(['passwordManager'])
+    receive({ hiddenKinds: [PASS_WORD] })
     expect(on()).toEqual([])
   })
 })

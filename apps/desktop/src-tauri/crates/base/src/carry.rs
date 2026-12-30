@@ -59,7 +59,7 @@ pub fn copy_whole_by(source: &Path, target: &Path, watch: Watch) -> Result<(), S
     copy_or_nothing(source, target, Links::Followed, watch)
 }
 pub fn copy_kept(source: &Path, target: &Path) -> Result<(), String> {
-    copy_kept_by(source, target, &mut unwatched)
+    copy_or_nothing(source, target, Links::Kept, &mut unwatched)
 }
 pub fn copy_over(source: &Path, target: &Path) -> Result<(), String> {
     let temp = Draft::beside(target)?;
@@ -89,14 +89,8 @@ fn copied(source: &Path, target: &Path, watch: Watch) -> io::Result<fs::Metadata
     so_far(kind.len());
     Ok(kind)
 }
-pub fn copy_kept_by(source: &Path, target: &Path, watch: Watch) -> Result<(), String> {
-    copy_or_nothing(source, target, Links::Kept, watch)
-}
 pub fn move_whole(source: &Path, target: &Path, verb: &str) -> Result<(), String> {
     moved_by(source, target, verb, rename_new, copy_kept)
-}
-pub fn move_whole_by(source: &Path, target: &Path, watch: Watch) -> Result<(), String> {
-    moved_by(source, target, "move", rename_new, |from, to| copy_kept_by(from, to, watch))
 }
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     rename_unsettled(from, to)?;
@@ -622,9 +616,9 @@ impl Drop for Unreadable {
 #[cfg(test)]
 mod tests {
     use super::{
-        beside, copy_kept, copy_kept_by, copy_whole, copy_whole_by, every, finished_delete,
+        beside, copy_kept, copy_or_nothing, copy_whole, copy_whole_by, every, finished_delete,
         into_itself, move_whole, named, opened_folder, rename_new, renamed_into_claim,
-        renamed_unless_taken, settled, unreadable, UNFLUSHED,
+        renamed_unless_taken, settled, unreadable, Links, UNFLUSHED,
     };
     use crate::paths::link_to;
     use crate::Held as _;
@@ -711,7 +705,7 @@ mod tests {
         for (from, comes) in [(&source, false), (&file, false), (&source, true), (&file, true)] {
             let into = tempfile::tempdir().expect("a folder");
             let target = into.path().join("Copy");
-            let copied = copy_kept_by(from, &target, &mut |_, _| {
+            let copied = copy_or_nothing(from, &target, Links::Kept, &mut |_, _| {
                 assert!(comes || !target.exists(), "half a copy had the name");
                 !comes || crate::paths::put(&target, "theirs").is_ok()
             });
@@ -730,7 +724,7 @@ mod tests {
             crate::paths::put(source.join(format!("{at}.md")), "words").expect("a note");
         }
         let (mut told, mut whole) = (0, 0);
-        let copied = copy_kept_by(&source, &target, &mut |_, more| {
+        let copied = copy_or_nothing(&source, &target, Links::Kept, &mut |_, more| {
             told += more;
             whole += u32::from(told == 200);
             whole < 20
@@ -765,7 +759,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let (source, target) = (trip(dir.path()), dir.path().join("Copy"));
         let mut read = Vec::new();
-        copy_kept_by(&source, &target, &mut |_, _| {
+        copy_or_nothing(&source, &target, Links::Kept, &mut |_, _| {
             for beside in fs::read_dir(dir.path()).expect("the folder").flatten() {
                 read.extend(fs::File::open(beside.path().join("Trip.md")).ok());
             }

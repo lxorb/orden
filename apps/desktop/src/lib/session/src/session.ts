@@ -45,7 +45,6 @@ export interface Draft {
   of?: string | undefined
   essential?: string | undefined
   seenIn?: RootId | undefined
-  twin?: Draft | undefined
 }
 export interface PaneDraft {
   id: string
@@ -134,6 +133,7 @@ export function readDraft(value: unknown): Draft | null {
   const { folds, page, zoom, address, space, source, apart, behind, base, next, shared } = value
   if (typeof name !== 'string' || typeof doc !== 'string') return null
   if (path !== null && typeof path !== 'string') return null
+  if (path === null && dirty !== true && isString(kind) && !isTabKind(kind)) return null
   const lent = path === null ? lentIn(value.lent) : null
   const unsent = lent && dirty === true ? unsentIn(value.unsent) : undefined
   const shut = readFolds(folds)
@@ -165,13 +165,8 @@ export function readDraft(value: unknown): Draft | null {
     ...(path === null && isString(behind) ? { behind } : {}),
     ...(isString(value.essential) ? { essential: value.essential } : {}),
     ...(path !== null && isString(value.seenIn) ? { seenIn: value.seenIn } : {}),
-    ...twinOf(value.twin),
   }
   return path === null && isString(shared) && !lent ? unlent(read) : read
-}
-function twinOf(value: unknown): { twin?: Draft } {
-  const twin = isRecord(value) ? readDraft({ ...value, twin: undefined }) : null
-  return twin ? { twin } : {}
 }
 function readDrafts(value: unknown): Draft[] {
   if (!Array.isArray(value)) return []
@@ -179,11 +174,16 @@ function readDrafts(value: unknown): Draft[] {
 }
 function readPane(value: unknown): PaneDraft | null {
   if (!isRecord(value) || !isString(value.id)) return null
+  const found = Array.isArray(value.tabs) ? value.tabs.map(readDraft) : []
+  const tabs = found.filter((draft): draft is Draft => draft !== null)
+  const placeOf = (at: number) => tabs.findIndex((draft) => draft === found[at])
   return {
     id: value.id,
-    tabs: readDrafts(value.tabs),
-    active: isNumber(value.active) ? value.active : 0,
-    ...(Array.isArray(value.recent) ? { recent: value.recent.filter(isNumber) } : {}),
+    tabs,
+    active: isNumber(value.active) ? placeOf(value.active) : 0,
+    ...(Array.isArray(value.recent)
+      ? { recent: value.recent.filter(isNumber).flatMap((at) => (found[at] ? [placeOf(at)] : [])) }
+      : {}),
     linked: value.linked === true,
     stacked: value.stacked === true,
   }

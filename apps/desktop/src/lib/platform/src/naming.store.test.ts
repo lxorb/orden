@@ -606,7 +606,7 @@ describe('doing a file operation again', () => {
 describe('files dropped from outside', () => {
   test('arrive in the folder, a folder with everything in it, and are named as landed', async () => {
     const given = [dropped('Trip/Trip.md', '# Trip'), dropped('Trip/map.png', 'PNG'), dropped('Beta.md', 'b')]
-    expect(await workspace.bringIn(given, '/space/Work')).toEqual(given)
+    await workspace.bringIn(given, '/space/Work')
     expect(files.get('/space/Work/Trip/Trip.md')).toBe('# Trip')
     expect(files.get('/space/Work/Trip/map.png')).toBe('PNG')
     expect(sent).toContain('write_bytes /space/Work/Trip/map.png')
@@ -636,7 +636,7 @@ describe('files dropped from outside', () => {
       dropped('Trip/caf\u00e9.md', 'four'),
       dropped('Trip/cafe\u0301.md', 'five'),
     ]
-    expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual(given)
+    await workspace.bringIn(given, '/space/Work')
     const landed = [...files].filter(([path]) => path.startsWith('/space/Work/Trip/'))
     expect(landed.map(([, words]) => words).sort()).toEqual(['five', 'four', 'one', 'three', 'two'])
     expect(new Set(landed.map(([path]) => path.normalize('NFC').toLowerCase())).size).toBe(5)
@@ -653,7 +653,7 @@ describe('files dropped from outside', () => {
       dropped('Trip/\u03b1\u03c3.md', 'two'),
       dropped('\u03c2/a.md', 'ours'),
     ]
-    expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual(given)
+    await workspace.bringIn(given, '/space/Work')
     const words = () =>
       [...files]
         .filter(([path]) => path !== '/space/Work/Plan.md' && path.startsWith('/space/Work/'))
@@ -665,7 +665,7 @@ describe('files dropped from outside', () => {
   })
   test('a bring with a name Windows keeps for a device anywhere in it brings nothing to a folder on the disk, and names that name', async () => {
     const given = [dropped('Trip/a.md', 'a'), dropped('Trip/aux.c', 'c'), dropped('Trip/z.md', 'z')]
-    expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual([])
+    await workspace.bringIn(given, '/space/Work')
     expect([...files.keys()].filter((path) => path.startsWith('/space/Work/Trip'))).toEqual([])
     expect(notice.now).toContain('aux.c')
     notice.only()
@@ -676,19 +676,15 @@ describe('files dropped from outside', () => {
     workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root }])
     await workspace.loadTree()
     const given = [dropped('Trip/a.md', 'a'), dropped('Trip/aux.c', 'c')]
-    expect(await workspace.bringIn(given, `${root}/Work`, true, true)).toEqual(given)
+    await workspace.bringIn(given, `${root}/Work`)
     expect(files.get(`${root}/Work/Trip/aux.c`)).toBe('c')
   })
   test('name what landed before a file that would not read, and say why the rest did not', async () => {
     const broken = { name: 'Big.md', arrayBuffer: () => Promise.reject(new Error('This file is too large')) }
     const given = [dropped('One.md', 'one'), broken, dropped('Two.md', 'two')]
-    expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual([given[0]])
+    await workspace.bringIn(given, '/space/Work')
     expect(notice.now).toBe('This file is too large')
     notice.only()
-  })
-  test('moved in from the file explorer, a folder comes whole, as its original goes', async () => {
-    await workspace.bringIn([dropped('Vault/.git/HEAD', 'ref')], '/space/Work', true, true)
-    expect(files.has('/space/Work/Vault/.git/HEAD')).toBe(true)
   })
   test('step aside from a name that is taken, and go again in one undo', async () => {
     await workspace.bringIn([dropped('Beta.md', 'new'), dropped('Trip/a.md', 'a')], '/space')
@@ -766,9 +762,8 @@ describe('a move that cannot go', () => {
     ])
     files.set('/other/a.md', 'a')
     files.set('/other/b.md', 'b')
-    const { carry } = await import('../../explorer/src/api')
     const cut = ['/other/a.md', '/other/b.md']
-    expect(await carry(null, cut, '/space/Work', 'move')).toEqual(cut)
+    expect((await workspace.moveLeaving(cut, '/space/Work')).left).toEqual(cut)
     expect(sheet.asked.at(-1)).toMatch(/^Move /)
     expect(writing()).toEqual([])
   })

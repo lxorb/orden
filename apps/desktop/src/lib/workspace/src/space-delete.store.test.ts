@@ -189,23 +189,6 @@ test('a space the disk would not delete is not ended on the account (lxorb/orden
   expect(ending.mock.lastCall?.[0]).toBe(WORK.root)
   expect(workspace.spaces.map((one) => one.id)).toEqual(['food'])
 })
-test('a running shell tucked behind a tab of the space being deleted is asked about, and no keeps both', async () => {
-  const workspace = await window([WORK, FOOD], 'work')
-  await fetched()
-  const page = workspace.openUnsaved('explorer', '{}', 'Files')
-  const shell = workspace.turn(page.id, { words: '', title: 'Shell' })
-  if (!shell) throw new Error('no twin')
-  workspace.turn(shell.id)
-  ending.answer = false
-  ending.asked = []
-  const { prompt } = await import('../../ui-kit/src/prompt.svelte')
-  vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
-  const { deleteSpace } = await import('../../spaces/src/api')
-  await deleteSpace(workspace.spaces[0] ?? WORK)
-  expect(ending.asked).toEqual([['explorer', 'terminal']])
-  expect(workspace.spaces.map((one) => one.id)).toEqual(['work', 'food'])
-  expect(workspace.tucked).toContain(shell)
-})
 test('a space that is still there keeps its set through a launch', async () => {
   const before = await window([WORK, FOOD], 'work')
   await fetched()

@@ -55,14 +55,8 @@ fn readable(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
         return Ok(handed);
     }
     #[cfg(desktop)]
-    if let Some(dropped) = crate::dropped_paths::dropped_readable(path) {
+    if let Some(dropped) = crate::dropped_paths::dropped_readable(app, path) {
         return Ok(dropped);
-    }
-    #[cfg(desktop)]
-    if let Ok(shown) = orden_explorer::explorer::lent(app, path) {
-        if shown.is_file() {
-            return Ok(shown);
-        }
     }
     Err(refused)
 }

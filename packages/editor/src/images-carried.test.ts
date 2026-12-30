@@ -7,7 +7,7 @@ import { noRects } from '../test/views'
 
 beforeAll(noRects)
 const ROWS = {
-  types: ['text/orden-explorer'],
+  types: ['text/orden-outside'],
   files: [],
   items: [],
   getData: () => '',

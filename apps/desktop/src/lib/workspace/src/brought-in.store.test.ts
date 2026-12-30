@@ -16,6 +16,7 @@ const { Disk } = await import('../../../../test/disk')
 const disk = new Disk()
 held.disk = disk
 const { workspace } = await import('./api')
+const { modes } = await import('../../modes/src/api')
 const { notice } = await import('../../ui-kit/src/api')
 const { links } = await import('../../link-index/src/api')
 const { startup } = await import('../../launch/src/api')
@@ -23,8 +24,7 @@ void startup.shown()
 test('files brought in never land in a folder that may only be read: none is named as landed, and the person is told', async () => {
   readOnly.add('/notes/Theirs')
   workspace.changeSpaces(() => [{ id: 'theirs', name: 'Theirs', root: '/notes/Theirs' }])
-  const landed = await workspace.bringIn([new File(['a'], 'a.md')], '/notes/Theirs', true, true)
-  expect(landed).toEqual([])
+  await workspace.bringIn([new File(['a'], 'a.md')], '/notes/Theirs')
   expect(workspace.entryAt('/notes/Theirs/a.md')).toBeNull()
   expect(notice.now).toBe('This folder is shared with you to read')
   notice.only()
@@ -65,6 +65,7 @@ test('files brought in land byte for byte: a picture address, a text that is not
   disk.folders.add('/notes/Mine')
   workspace.changeSpaces(() => [{ id: 'mine', name: 'Mine', root: '/notes/Mine' }])
   workspace.activeSpaceId = 'mine'
+  modes.set('confirmCopy', false)
   await workspace.loadTree()
   await links.scanned()
   const picture = `![](https://orden.so/i/${'a'.repeat(64)}.png)\n\n[[Latin]]\n`
@@ -75,7 +76,7 @@ test('files brought in land byte for byte: a picture address, a text that is not
     'Report.pages': [0x50, 0x4b, 0x03, 0x04, 0xff, 0x00],
   }
   const given = Object.entries(original).map(([name, bytes]) => new File([new Uint8Array(bytes)], name))
-  expect(await workspace.bringIn(given, '/notes/Mine', true, true)).toEqual(given)
+  await workspace.bringIn(given, '/notes/Mine')
   const landed = (name: string) => {
     const kept = disk.files.get(`/notes/Mine/${name}`) ?? ''
     return Array.from({ length: kept.length }, (_, at) => kept.charCodeAt(at))

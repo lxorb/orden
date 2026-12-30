@@ -73,17 +73,6 @@ export type FileStep =
       restored: string[]
       closed: LeftTab[]
     }
-  | Outside
-export type Outside = { kind: 'outside' } & OutsideStep
-export type OutsideStep =
-  | { op: 'moved' | 'copied'; from: string; to: string }
-  | { op: 'made'; path: string; ticket?: OutsideTicket }
-  | { op: 'trashed' | 'replaced'; ticket: OutsideTicket }
-export interface OutsideTicket {
-  path: string
-  back: string
-  at: number
-}
 export type Kept = Omit<Extract<FileAction, { kind: 'delete' }>, 'kind' | 'path'>
 export interface Binning {
   madeHere?: boolean
@@ -96,7 +85,7 @@ export interface Copied {
   from?: string
 }
 import { underWay } from '../../parting/src/api'
-import { shownName, folderOf, nameOf, samePath } from '../../platform/src/api'
+import { shownName, nameOf, samePath } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 const KEPT = 20
 export type Act = Cause['act']
@@ -264,18 +253,14 @@ export class FileActions {
     return this.next !== undefined
   }
 }
-const isReplaced = (step: FileStep) => step.kind === 'outside' && step.op === 'replaced'
 export function headOf(action: FileAction): FileAction {
-  if (action.kind !== 'many') return action
-  return action.steps.find((one) => !isReplaced(one)) ?? action.steps[0] ?? action
+  return stepsOf(action)[0] ?? action
 }
 function labelOf(whole: FileAction | undefined): string | null {
   if (!whole) return null
   const action = headOf(whole)
-  const several =
-    whole.kind === 'many' &&
-    whole.steps.every((one) => one.kind === action.kind) &&
-    whole.steps.filter((one) => !isReplaced(one)).length > 1
+  const steps = stepsOf(whole)
+  const several = steps.length > 1 && steps.every((one) => one.kind === action.kind)
   switch (action.kind) {
     case 'move':
       return several ? 'Undo the move' : `Undo moving ${shownName(nameOf(action.to))}`
@@ -301,8 +286,6 @@ function labelOf(whole: FileAction | undefined): string | null {
       return `Undo unarchiving ${shownName(nameOf(action.restored.at(-1) ?? ''))}`
     case 'create':
       return `Undo making ${shownName(nameOf(action.path))}`
-    case 'outside':
-      return outsideLabel(action, several)
     case 'keep':
       return 'Undo the move'
     case 'many':
@@ -324,27 +307,11 @@ function doesAgain(action: FileAction): boolean {
       return action.steps.every(doesAgain)
     case 'copy':
       return action.from !== undefined
-    case 'outside':
-      return true
     case 'merge':
     case 'split':
     case 'extract':
     case 'import':
       return false
-  }
-}
-function outsideLabel(step: OutsideStep, several: boolean): string {
-  switch (step.op) {
-    case 'moved':
-      if (several) return 'Undo the move'
-      return `Undo ${samePath(folderOf(step.from), folderOf(step.to)) ? 'renaming' : 'moving'} ${nameOf(step.to)}`
-    case 'copied':
-      return 'Undo the copy'
-    case 'made':
-      return `Undo making ${nameOf(step.path)}`
-    case 'trashed':
-    case 'replaced':
-      return several ? 'Undo the deletion' : `Undo deleting ${nameOf(step.ticket.path)}`
   }
 }
 let sidebarLast = false

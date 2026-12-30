@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { FindBar } from '../../reading/src/api'
-  import { Outward, TurnButton } from '../../ui-controls/src/api'
+  import { Outward } from '../../ui-controls/src/api'
   import { byHand } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import { hostOf } from '@orden/online/urls'
@@ -11,8 +11,6 @@
   import type { Tab } from '../../documents/src/api'
   import { sessionOf } from './sessions.svelte'
   import type { Way } from './shells.svelte'
-  import { shortcuts } from '../../shortcuts/src/api'
-  import { turnable, turnLabel, turnTerminal } from './turn'
 
   const { tab: given, focused, shown = true }: { tab: Tab; focused: boolean; shown?: boolean } = $props()
   const tab = untrack(() => given)
@@ -46,19 +44,9 @@
   <div
     class="place"
     class:is-waiting={session.status !== null && 'waiting' in session.status && !session.live}
-    class:turns={turnable(tab)}
     bind:this={place}
     {@attach (node: HTMLElement) => byHand(node, (acts) => node.toggleAttribute('data-by-hand', acts)).stop}
   ></div>
-  {#if turnable(tab) && !finding.shown}
-    <div class="turn">
-      <TurnButton
-        label={turnLabel(tab)}
-        tip={shortcuts.tip(turnLabel(tab), 'tab.flip')}
-        onclick={() => turnTerminal(tab)}
-      />
-    </div>
-  {/if}
 
   {#if acting.asking}
     <KeyAsk asking={acting.asking} {focused} onanswer={(way: Way | null) => acting.answer(way)} />
@@ -102,14 +90,6 @@
     flex: 1;
     min-height: 0;
     transition: opacity var(--dur-base) var(--ease-out);
-  }
-  .place.turns {
-    margin-inline-end: var(--space-6);
-  }
-  .turn {
-    position: absolute;
-    top: var(--space-1);
-    inset-inline-end: var(--space-1);
   }
   .place.is-waiting {
     opacity: 0.55;

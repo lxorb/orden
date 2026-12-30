@@ -72,7 +72,6 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
                 &label,
                 !leaving(app) && !document_windows(app).is_empty(),
             );
-            orden_explorer::explorer::watch::window_gone(app, &label);
             orden_ai::ai_cli::page_gone(app, &label);
             orden_agents::questions::page_gone(app, &label);
             let now = state(app).seen().stage;
