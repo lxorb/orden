@@ -1832,6 +1832,30 @@
     transform: scale(0.99);
   }
 }
+#write .orden-added {
+  --change: var(--success);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--success) 22%, transparent);
+  color: var(--text-strong);
+  text-decoration: none;
+}
+#write .orden-removed {
+  --change: var(--danger);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger-strong);
+  text-decoration: line-through 1px;
+}
+#write :is(.orden-added, .orden-removed) [class^='hl-'] {
+  color: inherit;
+}
+#write :is(.orden-added, .orden-removed):is(figure, :has(img)) {
+  outline: 2px solid var(--change);
+  outline-offset: -2px;
+}
+#write :is(ins.orden-added, del.orden-removed):has(img) {
+  display: inline-block;
+}
 .page.orden-write,
 .orden-embed-body,
 .orden-table-scroll,

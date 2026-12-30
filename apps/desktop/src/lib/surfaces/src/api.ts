@@ -25,6 +25,7 @@ export interface SurfaceProps {
 interface Goes {
   ongoto?: ((line: number) => void) | undefined
 }
+type HeadMount = (host: HTMLElement, tab: Tab) => () => void
 interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
   'agent-rows': Component<{ open: string | null; onopen: (agent: string) => void }>
   'agent-session': Component<{ agent: string }>
@@ -44,6 +45,7 @@ interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
     onopen?: ((path: string, how: OpenHow) => void) | undefined
     onescape?: (() => void) | undefined
   }>
+  history: Component<{ open: boolean; onclose: () => void; head?: HeadMount }>
   'host-picker': Component
   import: Component
   links: Component<Goes & { shown: boolean; graph?: boolean; depth?: number; onlist?: (() => void) | undefined }>
@@ -57,7 +59,12 @@ interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
   'private-mark': Component<{ large?: boolean }>
   'quick-add': Component
   'quick-question': Component
-  reading: Component<{ tab: Tab; focused: boolean; head?: (host: HTMLElement, tab: Tab) => () => void }>
+  reading: Component<{
+    tab: Tab
+    focused: boolean
+    head?: HeadMount | undefined
+    was?: string | null
+  }>
   'recording-pill': Component
   rewrite: Component
   'scratchpad-card': Component<{ docked?: boolean }>
@@ -130,7 +137,7 @@ export function drawnAs(tab: Pick<Tab, 'kind' | 'path' | 'reading'>): DrawnAs | 
   if (tab.kind === 'chat' && !__AI__) return null
   return tab.kind
 }
-export const historySheet = latched(() => import('../../history/src/api').then((one) => one.loadHistory()))
+export const historySheet = latched(from('history'))
 export const exportSheet = latched(from('export'))
 export const importSheet = latched(from('import'))
 export const iconPicker = latched(loadIconPicker)

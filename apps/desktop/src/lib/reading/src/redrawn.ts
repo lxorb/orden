@@ -19,10 +19,8 @@ export interface Redrawn {
   going: readonly ChildNode[]
   done: () => void
 }
-export function redrawn(surface: HTMLElement, head: Element, last: readonly string[], html: string): Redrawn {
-  const page = document.createElement('template')
-  page.innerHTML = html
-  const made = [...page.content.childNodes]
+export function redrawn(surface: HTMLElement, head: Element, last: readonly string[], page: DocumentFragment): Redrawn {
+  const made = [...page.childNodes]
   const stands = [...surface.childNodes].filter((one) => one !== head)
   const was = stands.length === last.length ? last : []
   const words = made.map(wordsOf)
@@ -39,7 +37,7 @@ export function redrawn(surface: HTMLElement, head: Element, last: readonly stri
   })
   const start = document.createComment('')
   surface.insertBefore(start, stands[rest] ?? null)
-  start.after(page.content)
+  start.after(page)
   const going = stands.slice(top, rest)
   return {
     words,

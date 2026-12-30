@@ -42,7 +42,7 @@
   import { caretInSight, type EditorView, landOnLine, showLine, topLine } from '@orden/editor'
   import { OUTSIDE_FOLDER, onceLoaded, whenLoaded, pressLoaded } from '@orden/contracts'
   import { iconChoice } from './lib/icon-picker/src/api'
-  import { PaneTree } from './lib/pane-tree/src/api'
+  import { headOf, PaneTree } from './lib/pane-tree/src/api'
   import {
     FirstScreen,
     loadSizeBadge,
@@ -711,7 +711,7 @@
             </Region>
             {#if historySheet.asked}
               {#await historySheet.asked then History}
-                <History bind:open={settings.historyOpen} />
+                <History open={settings.historyOpen} onclose={() => (settings.historyOpen = false)} head={headOf} />
               {/await}
             {/if}
           </div>

@@ -7,8 +7,9 @@
   import { frontTakes, keyElsewhere, menu, scrollbar } from '../../ui-kit/src/api'
   import { copyText } from '../../ui-controls/src/api'
   import { modes } from '../../modes/src/api'
-  import { picturesDrawn, placeBefore } from '../../platform/src/api'
+  import { insideSpace, picturesDrawn, placeBefore } from '../../platform/src/api'
   import { placesIn } from '@orden/scan/search/find'
+  import { markChanges } from './changes'
   import { inlineFiles } from './drawn.svelte'
   import { reachKey } from './reach'
   import { paint, rangeOf, wordsOf } from './find'
@@ -19,7 +20,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { followHref, MIDDLE, opensLink, workspace, tabAsk } from '../../workspace/src/api'
   import { theme } from '../../theme/src/api'
-  import type { Tab } from '../../documents/src/api'
+  import { lineOfHeading, scanHeadings, type Tab } from '../../documents/src/api'
   import { loadEmbed, resolveFile, resolveNote, resolveRelative, type Spot } from '@orden/editor'
   import { blockIds, decodeFragment, decodeTarget, isTabFile, pageFragment, personOf } from '@orden/markdown/links'
   import { peopleIn } from '../../mentions/src/api'
@@ -29,7 +30,13 @@
     tab,
     focused,
     head: mountHead,
-  }: { tab: Tab; focused: boolean; head?: (host: HTMLElement, tab: Tab) => () => void } = $props()
+    was,
+  }: {
+    tab: Tab
+    focused: boolean
+    head?: ((host: HTMLElement, tab: Tab) => () => void) | undefined
+    was?: string | null
+  } = $props()
   const REDRAW = 200
   let scroller = $state<HTMLDivElement>()
   let root = $state<HTMLDivElement>()
@@ -41,12 +48,17 @@
   const BASES = '[data-base-code], [data-kind="base"][data-file]'
   let drawn: readonly string[] = []
   let bases: { draw(places: readonly HTMLElement[], text: string, from: Into): void; stop(): void } | undefined
+  const past = $derived(was !== undefined)
   function drawBases(surface: HTMLElement, { text, path }: Note, going: readonly ChildNode[]) {
     const places = [...surface.querySelectorAll<HTMLElement>(BASES)].filter(
       (place) => !going.some((one) => one.contains(place)),
     )
+    const fill = (into: NonNullable<typeof bases>) => {
+      into.draw(places, text, path)
+      if (past) for (const one of surface.querySelectorAll(BASES)) one.toggleAttribute('inert', true)
+    }
     if (bases) {
-      bases.draw(places, text, path)
+      fill(bases)
       return
     }
     if (!places.length) return
@@ -55,13 +67,13 @@
     void mounting().then(({ basesOf }) => {
       if (mine !== latest) return
       bases = basesOf()
-      bases.draw(places, text, path)
+      fill(bases)
       page = pageOf(surface, text)
       if (finding) reveal()
     })
   }
-  function put(surface: HTMLElement, html: string, source: Note) {
-    const { words, going, done } = redrawn(surface, head, drawn, html)
+  function put(surface: HTMLElement, made: DocumentFragment, source: Note) {
+    const { words, going, done } = redrawn(surface, head, drawn, made)
     drawn = words
     drawBases(surface, source, going)
     done()
@@ -80,15 +92,23 @@
   }
   const people = $derived(peopleIn(workspace.rootAround(placeOf(tab.note))))
   const reach = $derived(reachKey(tab.drawn, placeOf(tab.note), links))
+  async function made(source: Note): Promise<DocumentFragment> {
+    const page = document.createElement('template')
+    page.innerHTML = await readingHtml(source, theme.current, trustsHtmlIn(tab.note), tagAnchor).catch(
+      (error: unknown) => {
+        console.error('the note could not be rendered', error)
+        return unreadableHtml(source.text)
+      },
+    )
+    return page.content
+  }
   async function draw() {
     const mine = ++latest
     const own = tab
     const source = untrack((): Note => ({ text: own.doc, path: placeOf(own.note) }))
-    const next = await readingHtml(source, theme.current, trustsHtmlIn(own.note), tagAnchor).catch((error: unknown) => {
-      console.error('the note could not be rendered', error)
-      return unreadableHtml(source.text)
-    })
+    const [next, old] = await Promise.all([made(source), was ? made({ ...source, text: was }) : null])
     if (mine !== latest || !surface) return
+    if (old) markChanges(old, next)
     const kept = page && scroller ? (held ?? spotIn(scroller, page)) : own.spot
     const sizes = sizesOf(surface)
     put(surface, next, source)
@@ -107,6 +127,7 @@
   }
   $effect(() => {
     const reasons = [
+      was,
       tab.note.revision,
       theme.current,
       trustsHtmlIn(tab.note),
@@ -212,6 +233,10 @@
     const note = wiki && !file ? target : (found?.path ?? null)
     const path = note ?? (wiki ? target : resolveFile(index, target, 'markdown'))
     if (path === null && typeof from !== 'object') return
+    if (past && fragment && path && insideSpace(workspace.rootAround(from) ?? '', path) === from) {
+      if (!middle) jump(fragment)
+      return
+    }
     const said = fragment ? decodeFragment(fragment) : null
     const block = note !== null && said?.startsWith('^') ? said.slice(1) : null
     void workspace.followLink(
@@ -250,9 +275,17 @@
       ;(block ?? found).scrollIntoView({ block: 'start' })
       return
     }
-    const line = said.startsWith('^') ? blockIds(page.text).find((one) => one.id === said.slice(1))?.line : undefined
-    if (line !== undefined) showLine(line)
+    const line = said.startsWith('^')
+      ? blockIds(page.text).find((one) => one.id === said.slice(1))?.line
+      : lineOfHeading(scanHeadings(page.text), said)
+    if (line !== undefined && line !== null) showLine(line)
   }
+  const leave = () => ({
+    label: 'Leave reading',
+    icon: LogOut,
+    hint: shortcuts.hint('app.reading'),
+    run: () => workspace.toggleReading(tab.id),
+  })
   function showMenu(event: MouseEvent) {
     const chosen = getSelection()?.toString() ?? ''
     menu.show(
@@ -266,12 +299,7 @@
           disabled: !chosen,
           run: () => void copyText(chosen),
         },
-        {
-          label: 'Leave reading',
-          icon: LogOut,
-          hint: shortcuts.hint('app.reading'),
-          run: () => workspace.toggleReading(tab.id),
-        },
+        ...(past ? [] : [leave()]),
       ],
       { near: true },
     )
@@ -352,10 +380,11 @@
     />
   {/if}
 
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events, a11y_no_noninteractive_tabindex -->
   <div
-    class="scroller orden-host"
-    tabindex="-1"
+    class="scroller"
+    class:orden-host={!past}
+    tabindex={past ? 0 : -1}
     data-entry
     use:scrollbar={tab.id}
     bind:this={scroller}

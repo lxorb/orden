@@ -252,7 +252,7 @@ describe('a shut note in front', () => {
   test('closes its version history, and reads no version', async () => {
     const target = document.createElement('div')
     document.body.append(target)
-    const shown = mount(History, { target, props: { open: true }, intro: false })
+    const shown = mount(History, { target, props: { open: true, onclose: () => undefined }, intro: false })
     await idle(50)
     expect(document.body.textContent).not.toContain('what nobody may read')
     expect(document.querySelector('[role=dialog]')).toBeNull()
