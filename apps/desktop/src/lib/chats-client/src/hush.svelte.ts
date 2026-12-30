@@ -1,4 +1,4 @@
-import { type Hours, isHours, MUTED_FOR_GOOD } from '@orden/chats/notify'
+import { type Hours, hoursIn, MUTED_FOR_GOOD } from '@orden/chats/notify'
 import { account, AccountOwed, type AccountSettings, availabilityOf } from '../../accounts/src/api'
 import { isBoolean, isRecord, Kept } from '../../platform/src/api'
 
@@ -13,7 +13,7 @@ interface Quiet {
 }
 const FIRST: Quiet = { hours: null, previews: true, sound: false }
 const over = (held: Quiet, { hours, previews, sound }: Record<string, unknown>): Quiet => ({
-  hours: hours === null || isHours(hours) ? hours : held.hours,
+  hours: hours === null ? null : (hoursIn(hours) ?? held.hours),
   previews: isBoolean(previews) ? previews : held.previews,
   sound: isBoolean(sound) ? sound : held.sound,
 })
@@ -38,7 +38,7 @@ class Hush {
     },
   )
   setHours(hours: Hours | null) {
-    if (hours === null || isHours(hours)) this.changed({ chatHours: hours })
+    if (hours === null || hoursIn(hours)) this.changed({ chatHours: hours })
   }
   setPreviews(on: boolean) {
     this.changed({ chatPreviews: on })

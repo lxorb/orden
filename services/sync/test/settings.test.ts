@@ -117,6 +117,11 @@ describe('account settings', () => {
     const { settings } = (await patch({ archivedSpaces, hiddenKinds: ['Canvas', 1, ...kinds, ...kinds] })).json
     expect(settings).toEqual({ archivedSpaces: [old, binned], hiddenKinds: kinds.slice(0, 32) })
   })
+  test('nothing but its own fields is kept with the hours of a chat or a look', async () => {
+    const more = 'x'.repeat(100_000)
+    const { settings } = (await patch({ chatHours: { ...HOURS, more }, look: { ...LOOK, more } })).json
+    expect(settings).toEqual({ chatHours: HOURS, look: LOOK })
+  })
   test('a change leaves the rest as it was', async () => {
     await patch({ vim: true, look: LOOK })
     expect((await patch({})).json.settings).toEqual({ vim: true, look: LOOK })
