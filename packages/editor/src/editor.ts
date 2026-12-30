@@ -1,6 +1,7 @@
 import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language'
 import { EditorState, type Extension, Prec, type Text, Transaction } from '@codemirror/state'
 import type { Cover } from '@orden/markdown/cover'
+import { codeHighlighter } from '@orden/markdown/highlight'
 import {
   crosshairCursor,
   dropCursor,
@@ -45,7 +46,6 @@ import {
   noteOpener,
   type NoteOpener,
 } from './wikilink/notes'
-import { codeHighlighting } from './code-theme'
 import { type FindAsk, findExtensions } from './find'
 import { closeFence, continueInCode, continueLists, leaveQuote, listsNumbered, oneCloser } from './commands'
 import { deleteMarkup } from './nodes'
@@ -161,7 +161,7 @@ export function editorState(options: StateOptions): EditorState {
       keyboardHelp,
       signsAsPressed,
       syntaxHighlighting(ordenHighlightStyle),
-      codeHighlighting,
+      syntaxHighlighting(codeHighlighter),
       modeExtensions(text.length, options.readOnly === true),
       mathsWritten,
       maths.extension(),

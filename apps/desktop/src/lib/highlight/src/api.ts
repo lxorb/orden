@@ -1,1 +1,1 @@
-export { loadParsers, paintCodePalette, paletteCss, type Parser } from './highlight'
+export { loadParsers, type Parser } from './highlight'

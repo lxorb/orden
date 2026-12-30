@@ -27,39 +27,33 @@
 #write .toc li::before {
   display: none;
 }
-:where(#write) .hl-keyword {
+:where(#write .hl-keyword) {
   color: var(--accent);
 }
-:where(#write) .hl-string {
+:where(#write .hl-string, #write .hl-inserted) {
   color: var(--success);
 }
-:where(#write) .hl-number {
+:where(#write .hl-number) {
   color: var(--syntax-number);
 }
-:where(#write) .hl-comment {
+:where(#write .hl-comment) {
   color: var(--muted);
+  font-style: italic;
 }
-:where(#write) .hl-function {
+:where(#write .hl-function) {
   color: var(--syntax-function);
 }
-:where(#write) .hl-type {
+:where(#write .hl-type) {
   color: var(--syntax-type);
 }
-:where(#write) .hl-punctuation {
+:where(#write .hl-punctuation) {
   color: var(--muted-strong);
 }
-:where(#write) .hl-property {
+:where(#write .hl-property) {
   color: var(--syntax-property);
 }
-:where(#write) .hl-invalid,
-:where(#write) .hl-deleted {
+:where(#write .hl-invalid, #write .hl-deleted) {
   color: var(--danger);
-}
-:where(#write) .hl-inserted {
-  color: var(--success);
-}
-#write .hl-comment {
-  font-style: italic;
 }
 #write .diagram {
   margin: 1.7em 0;
