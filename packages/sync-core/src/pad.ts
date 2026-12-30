@@ -2,6 +2,8 @@ import type { Edit } from './merge3'
 import { edits } from '@orden/rooms/diff'
 import { isRecord } from './read'
 
+export const PAD_SPACE = 'pad-'
+export const isPad = (spaceId: string): boolean => spaceId.startsWith(PAD_SPACE)
 export const MOST_PAD_BYTES = 1024 * 1024
 export interface PadTrade {
   sv: Uint8Array

@@ -2407,6 +2407,18 @@ class Workspace {
     putAt(tab, this.positions.of(path))
     tab.reading = this.device.opensReading(path)
   }
+  async turnTab(id: string, path: string): Promise<void> {
+    const held = await this.glance(path)
+    const tab = this.tabById(id)
+    if (held && tab) {
+      const { note: was, cursor, scroll, anchor, folds } = tab
+      this.turnTo(tab, held.note, path)
+      putAt(tab, { cursor, scroll, anchor, folds })
+      this.saving.closed(was)
+      this.scheduleSession()
+    }
+    held?.release()
+  }
   openRelative(relative: string, how: OpenHow, from: Into) {
     const root = this.rootAround(from)
     if (!root) return

@@ -1,31 +1,42 @@
 import '../../sync-ports'
 import 'fake-indexeddb/auto'
-import { providePort } from '@orden/contracts'
+import { providePort, type SyncPairing } from '@orden/contracts'
 import { Clock, ReferenceAccount, sha256 } from '@orden/sync-core/sim'
 import { flushSync } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { root, watch } from '../../../../test/effects/runes.svelte'
 import { elapse } from '../../../../test/effects/settle'
-import { keep } from '../../platform/src/api'
+import { keep, padRoots } from '../../platform/src/api'
 import { listing, testWorld, through } from '../test/test-world'
 import { MemoryDisk } from './memory-disk'
 import { Refused } from './transport'
 import { crate, crateStore } from './memory-crate'
 
-const at = vi.hoisted((): { world: () => unknown; isDesktop: boolean } => ({ world: () => null, isDesktop: true }))
+const at = vi.hoisted(
+  (): { world: () => unknown; isDesktop: boolean; invoke: (command: string, path: string) => unknown } => ({
+    world: () => null,
+    isDesktop: true,
+    invoke: () => null,
+  }),
+)
 vi.mock('./store', (original) => crateStore(original as never))
 vi.mock('../../platform/src/tauri', () => ({
   get isDesktop() {
     return at.isDesktop
   },
   isNative: true,
+  invoke: (command: string, args?: { path?: string }) => Promise.resolve(at.invoke(command, args?.path ?? '')),
 }))
 vi.mock('./watching', () => ({
   watchFolders: () => ({ stop: () => undefined, follow: () => undefined, caughtUp: () => undefined }),
 }))
 vi.mock('./app-world', () => ({ appWorld: () => at.world() }))
 at.world = () => testWorld(new MemoryDisk())
-providePort('sync.pairing', { pairSpaces: () => Promise.resolve(), placedApart: () => Promise.resolve(null) })
+const paired: ReturnType<SyncPairing['pairs']>[] = []
+providePort('sync.pairing', {
+  pairSpaces: (_by, pairing) => Promise.resolve(void paired.push(pairing.pairs())),
+  placedApart: () => Promise.resolve(null),
+})
 const { runner } = await import('./runner.svelte')
 const { hub } = await import('../../hub/src/api')
 const { account } = await import('../../accounts/src/account.svelte')
@@ -96,6 +107,67 @@ test('a round that begins while the engine still starts is said to be syncing un
   } finally {
     await runner.stop()
     Object.assign(account, { user: null, token: null })
+    vi.restoreAllMocks()
+  }
+})
+test('the scratchpad of the account is a space that is paired with nothing, made again where its folder went, and read when its news comes (lxorb/orden-issues#3427)', async () => {
+  const root = '/Notes/.orden/.pads/ida'
+  const disk = new MemoryDisk()
+  const server = new ReferenceAccount(new Clock(), [{ id: 'n', name: 'Scratchpad.md', text: 'milk\n' }])
+  const made: string[] = []
+  const asked: string[] = []
+  at.invoke = (command, path) => {
+    if (command === 'spaces_root') return '/Notes'
+    if (command !== 'create_folder' && command !== 'fresh_folder') return null
+    made.push(command)
+    disk.folders.add(path)
+    return path
+  }
+  at.world = () =>
+    testWorld(disk, {
+      drives: true,
+      rootIdentity: (path) => Promise.resolve(disk.folders.has(path) ? `disk-${String(made.length)}` : null),
+      list: listing(disk),
+      account: {
+        ask: (route, body, space) => {
+          asked.push(`${route} ${space}`)
+          return route === 'prepare' ? Promise.resolve({}) : through(server, 'here').ask(route, body, space)
+        },
+      },
+    })
+  const answers = [new Response('', { status: 503 }), Response.json({ space: 'pad-1' })]
+  const put = vi.fn((_url: string, init?: RequestInit) =>
+    init?.method === 'PUT' ? Promise.resolve(answers.shift()!) : Promise.reject(new TypeError('Failed to fetch')),
+  )
+  vi.stubGlobal('fetch', put)
+  vi.spyOn(account, 'loadSpaces').mockResolvedValue(undefined)
+  const on = vi.spyOn(hub, 'on')
+  paired.length = 0
+  Object.assign(account, { user: { id: 'ida' }, token: 'session' })
+  hub.state = 'open'
+  const rounds = async () => {
+    for (let round = 0; round < 4; round += 1) await runner.passNow()
+    return [runner.status, runner.lastError, [...disk.files], padRoots.now]
+  }
+  const whole = ['idle', null, [[`${root}/Scratchpad.md`, 'milk\n']], { ida: root }]
+  try {
+    await runner.start()
+    expect(await rounds()).toEqual(whole)
+    expect(answers).toEqual([])
+    expect(paired.flat()).toEqual([])
+    await disk.remove(`${root}/Scratchpad.md`)
+    await disk.rmdir(root)
+    expect(await rounds()).toEqual(whole)
+    expect(made).toEqual(['create_folder', 'fresh_folder'])
+    asked.length = 0
+    for (const [type, listener] of on.mock.calls) if (type === 'pad') listener({ t: 'pad' } as never)
+    await vi.waitFor(() => expect(asked).toEqual(['feed pad-1']))
+  } finally {
+    hub.state = 'off'
+    await runner.stop()
+    crate.reset()
+    Object.assign(account, { user: null, token: null })
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   }
 })

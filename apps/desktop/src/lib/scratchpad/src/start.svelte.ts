@@ -2,10 +2,11 @@ import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { hub } from '../../hub/src/api'
 import { links } from '../../link-index/src/api'
-import { every, RECONCILE_INTERVAL, inTurn, isNative, log, sentQuiet, waited } from '../../platform/src/api'
+import { every, RECONCILE_INTERVAL, inTurn, isNative, log, samePath, sentQuiet, waited } from '../../platform/src/api'
+import { workspace } from '../../workspace/src/api'
 import { padDisk } from './disk'
-import { isScratchpad, padTab, shown } from './is.svelte'
-import { takeLeftBehind } from './left-behind'
+import { isScratchpad, padRoot, padTab, shown } from './is.svelte'
+import { takeFromDeleted, takeLeftBehind } from './left-behind'
 import { scratchpad } from './pad'
 import { accountPad } from './server'
 import { PadSync } from './sync'
@@ -31,8 +32,8 @@ function exchange(): void {
     again = true
     return
   }
-  going = sync
-    .exchange(owner, accountPad(me))
+  const server = accountPad(me)
+  going = (padRoot() === null ? sync.exchange(owner, server) : sync.joins(owner, server))
     .catch((error: unknown) => log('info', `scratchpad: not traded with the account: ${String(error)}`))
     .finally(() => {
       going = null
@@ -47,16 +48,32 @@ links.hearSaves((path, _words, by) => {
 })
 hub.on('pad', exchange)
 hub.opened(exchange)
-takeLeftBehind().catch((error: unknown) => {
-  log('warn', `scratchpad: what the last run left is not written yet: ${String(error)}`)
-})
-const belongs = () =>
-  sync
-    .belongsTo(() => account.accountId)
-    .catch((error: unknown) => log('warn', `scratchpad: not put away yet: ${String(error)}`))
+async function belongs(): Promise<void> {
+  if (padRoot() !== null) {
+    exchange()
+    return
+  }
+  await sync.belongsTo(() => account.accountId)
+  await takeFromDeleted()
+}
+async function followedBy(tabs: typeof workspace.tabs): Promise<void> {
+  const path = await scratchpad.where()
+  for (const tab of tabs) if (!samePath(tab.path, path)) await workspace.turnTab(tab.id, path)
+}
+function unlessFails(what: string, done: Promise<void>): void {
+  done.catch((error: unknown) => log('warn', `scratchpad: ${what}: ${String(error)}`))
+}
+unlessFails('what the last run left is not written yet', takeLeftBehind())
 $effect.root(() => {
   $effect(() => {
-    if (account.who ?? (account.noAccountForSure && !isNative)) untrack(() => void belongs())
+    void padRoot()
+    if (account.who ?? (account.noAccountForSure && !isNative))
+      untrack(() => unlessFails('not put away yet', belongs()))
+  })
+  $effect(() => {
+    void padRoot()
+    const tabs = workspace.tabs.filter((one) => isScratchpad(one.path))
+    untrack(() => unlessFails('a tab stays on the pad of before', followedBy(tabs)))
   })
   $effect(() => {
     if (account.me) untrack(exchange)

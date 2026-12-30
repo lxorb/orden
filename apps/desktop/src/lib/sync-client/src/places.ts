@@ -2,6 +2,7 @@ import { freePath } from '@orden/markdown/paths'
 import {
   isForeignCopy,
   isOwnFile,
+  isPad,
   patched,
   sameMeta,
   byPosition,
@@ -690,6 +691,7 @@ export class SpaceState {
   }
   leavesOut(path: string): boolean {
     const owned = (at: string) => this.isLive(this.heldAt(at)?.id ?? '') || this.wantedAt(at).length > 0
+    if (isPad(this.id)) return !owned(path)
     const leaves = (is: (at: string) => boolean) => unownedNames(path, is).some(isForeignCopy)
     return leaves(() => false) && leaves(owned)
   }

@@ -1,11 +1,13 @@
 import type { EditorView } from '@orden/editor'
+import { account } from '../../accounts/src/api'
 import { workspace } from '../../workspace/src/api'
-import { isRecord, Kept, nameOf } from '../../platform/src/api'
+import { isRecord, Kept, nameOf, padRoots } from '../../platform/src/api'
 
 export const SCRATCHPAD = 'Scratchpad.md'
 export const WIDTH = 320
 export const isScratchpad = (path: string | null | undefined): boolean =>
   !!path && nameOf(path) === SCRATCHPAD && workspace.outside(path)
+export const padRoot = (): string | null => padRoots.value[account.accountId ?? ''] ?? null
 export function padTab(): { id: string } | null {
   return workspace.tabHere((one) => isScratchpad(one.path))
 }

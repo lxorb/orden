@@ -82,6 +82,23 @@ export class PadSync {
       }
     })
   }
+  joins(owner: string, server: PadServer): Promise<void> {
+    return this.inTurn(ONE_PAD, async (turn) => {
+      if (!(await this.owes(owner))) return
+      await this.handedTo(owner, turn)
+      for (let round = 0; round < MOST_ROUNDS; round++) {
+        const more = await this.owesMore(owner, server, turn).finally(this.rest)
+        if (!more) return this.handedTo(null, turn)
+      }
+    })
+  }
+  private async owes(owner: string): Promise<boolean> {
+    if (await this.last()) return true
+    const now = await this.text.onDisk()
+    if (now.trim()) return true
+    const shared = sharedLast(await this.disk.read(owner), now)
+    return !!shared && !covers(shared.server, Y.encodeStateVectorFromUpdateV2(shared.doc))
+  }
   belongsTo(owner: () => string | null): Promise<void> {
     return this.inTurn(ONE_PAD, (turn) => this.handedTo(owner(), turn))
   }
