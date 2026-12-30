@@ -3,7 +3,7 @@ import { frame, unframe } from '@orden/sync-core'
 import { indexAnswerOf, type IndexItem, searchAnswerOf, type SearchAnswer, type SearchRequest } from '@orden/scan/wire'
 import type { Blobs, Replaced } from './files'
 import type { Account, Route } from './world'
-import { passing } from '../../platform/src/api'
+import { deviceSaid, passing } from '../../platform/src/api'
 
 export class Refused extends Error {
   override name = 'Refused'
@@ -42,14 +42,13 @@ export interface Reaching {
   base: string
   signIn: () => SyncSignIn | null
   device: () => string
-  deviceId?: () => string | null
   fetch: (request: Request) => Promise<Response>
 }
 function asked(reaching: Reaching, signIn: SyncSignIn, path: string, init: RequestInit): Promise<Response> {
-  const id = reaching.deviceId?.() ?? null
   const headers = new Headers(init.headers)
-  headers.set('x-orden-device', reaching.device())
-  if (id) headers.set('x-orden-device-id', id)
+  for (const [name, value] of Object.entries(deviceSaid(reaching.device()))) {
+    headers.set(name, value)
+  }
   return signIn.ask((token) => {
     headers.set('authorization', `Bearer ${token}`)
     return reaching.fetch(new Request(`${reaching.base}${path}`, { ...init, headers, cache: 'no-store' }))

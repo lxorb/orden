@@ -1,5 +1,5 @@
 import type { Bookmark } from '@orden/contracts'
-import { answered, BASE, type By, goneAlready, request, surely, through, unlessMissing } from './client'
+import { answered, BASE, type By, goneAlready, request, signingIn, surely, through, unlessMissing } from './client'
 import { type Absent, BYTES_WITHIN, fetchInTime, parsed, toBase64 } from '../../platform/src/api'
 import type { Availability } from './availability'
 import type { Avatar, Status } from './face'
@@ -260,8 +260,8 @@ interface Purged extends Ok {
 }
 const via =
   (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE') =>
-  <T>(path: string, token: By, body?: unknown, device = false) =>
-    request<T>(path, { method, token, body, device })
+  <T>(path: string, token: By, body?: unknown) =>
+    request<T>(path, { method, token, body })
 const [get, post, put, patch, drop] = [via('GET'), via('POST'), via('PUT'), via('PATCH'), via('DELETE')]
 const kept = <T>(path: string, token: By, body: unknown) => surely(() => patch<T>(path, token, body))
 const gone = <T>(path: string, token: By, how = drop) =>
@@ -275,12 +275,11 @@ const seatAt = (id: string, [kind, who]: Seat, item: string) =>
 export const routes = {
   requestCode: (email: string) => post<{ ok: true; resendIn: number }>('/v1/auth/code', '', { email }),
   verifyCode: (email: string, code: string, guest?: string) =>
-    post<{ token?: string; user?: Account; deletionCancelled?: boolean }>(
-      '/v1/auth/verify',
-      '',
-      { email, code, guest },
-      true,
-    ),
+    signingIn<{ token?: string; user?: Account; deletionCancelled?: boolean }>('/v1/auth/verify', {
+      email,
+      code,
+      guest,
+    }),
   sessions: (token: By) => get<{ sessions: RemoteSession[] }>('/v1/sessions', token),
   endSession: (token: By, id: string) => gone<{ ok: boolean }>(`/v1/sessions/${id}`, token),
   endOtherSessions: (token: By) => gone<{ ended: number }>('/v1/sessions', token),
@@ -371,12 +370,10 @@ export const routes = {
     return new Uint8Array(await file.arrayBuffer())
   }),
   makeShared: (token: By, noteId: string, path: string, content: string) =>
-    post<{ note: RemoteNote; path: string }>(
-      `/v1/shared/${encodeURIComponent(noteId)}/notes`,
-      token,
-      { path, content },
-      true,
-    ),
+    post<{ note: RemoteNote; path: string }>(`/v1/shared/${encodeURIComponent(noteId)}/notes`, token, {
+      path,
+      content,
+    }),
   leaveShared: (token: By, noteId: string) => gone<Ok>(`/v1/shared/${encodeURIComponent(noteId)}`, token),
   invitation: (key: string) => get<Invitation>(`/v1/join/${key}`, ''),
   join: (
@@ -390,10 +387,10 @@ export const routes = {
   changes: (token: By, spaceId: string, since: number) =>
     get<{ notes: RemoteNote[]; cursor: number; more: boolean }>(`/v1/spaces/${spaceId}/changes?since=${since}`, token),
   createNote: (token: By, spaceId: string, path: string, content: string) =>
-    post<{ note: RemoteNote }>(`/v1/spaces/${spaceId}/notes`, token, { path, content }, true),
+    post<{ note: RemoteNote }>(`/v1/spaces/${spaceId}/notes`, token, { path, content }),
   readNote: (token: By, id: string) => get<{ note: RemoteNote; content: string }>(`/v1/notes/${id}`, token),
   writeNote: (token: By, id: string, path: string, content: string, baseVersion: number) =>
-    put<{ note: RemoteNote }>(`/v1/notes/${id}`, token, { path, content, baseVersion }, true),
+    put<{ note: RemoteNote }>(`/v1/notes/${id}`, token, { path, content, baseVersion }),
   tellNoteActivity: (token: By, id: string, kind: 'locked' | 'unlocked') =>
     post<Ok>(`/v1/notes/${id}/activity`, token, { kind }),
   noteVersions: (token: By, id: string) => get<{ versions: RemoteVersion[] }>(`/v1/notes/${id}/versions`, token),

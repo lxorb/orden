@@ -20,10 +20,19 @@ import type { RowChange } from './cache'
 import type { ChatMember, Hit, Scheduled } from './shapes'
 
 const chatPath = (chat: string) => `/v2/chats/${encodeURIComponent(chat)}`
-async function ask(path: string, options: { method?: string; body?: unknown } = {}): Promise<unknown> {
+interface Asked {
+  method?: string
+  body?: unknown
+}
+async function sent(token: SignIn, path: string, asked: Asked): Promise<unknown> {
+  if (!asked.method && asked.body === undefined) return await request(path, { token })
+  const { deviceHere } = await import('../../hub/src/api')
+  return await request(path, { ...asked, token, device: await deviceHere() })
+}
+async function ask(path: string, options: Asked = {}): Promise<unknown> {
   const token = account.signIn
   if (!token) return null
-  const asked = () => request<unknown>(path, { ...options, token, device: true })
+  const asked = () => sent(token, path, options)
   const again = options.method === 'DELETE' ? async () => (await asked().catch(goneAlready)) ?? undefined : asked
   try {
     return await (options.method ? surely(asked, again) : asked())
@@ -32,15 +41,14 @@ async function ask(path: string, options: { method?: string; body?: unknown } = 
     return null
   }
 }
-const answered = async (path: string, options?: { method?: string; body?: unknown }) =>
-  (await ask(path, options)) !== null
+const answered = async (path: string, options?: Asked) => (await ask(path, options)) !== null
 export const listChats = async (): Promise<ChatList | null> => chatListOf(await ask('/v2/chats'))
 export async function makeChat(space: string, category: string | null): Promise<Pointer | null> {
   const make = () => ask('/v2/chats', { body: { space, ...(category ? { category } : {}) } })
   return chatOf(JSON.stringify((await make()) ?? (await make())))
 }
 export const endChat = (token: SignIn, chat: string): Promise<unknown> =>
-  request(chatPath(chat), { method: 'DELETE', token, device: true })
+  sent(token, chatPath(chat), { method: 'DELETE' })
 export const moveChat = (chat: string, space: string) => answered(chatPath(chat), { method: 'PATCH', body: { space } })
 export async function makeCategory(space: string, name: string): Promise<ChatCategory | null> {
   const made = await ask('/v2/chats/categories', { body: { space, name } })

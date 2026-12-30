@@ -203,3 +203,4 @@ const nativeWorld: HubWorld = {
     }),
 }
 export const hub = new Hub(nativeWorld)
+export const deviceHere = async (): Promise<string> => hub.device ?? (await deviceId())

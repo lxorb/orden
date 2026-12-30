@@ -32,3 +32,6 @@ export function deviceName(): string {
   const system = systemName() ?? AGENTS.find(([said]) => said.test(agent))?.[1]
   return system ? `${system} ${shape}` : shape
 }
+export function deviceSaid(id: string | null): Record<string, string> {
+  return { 'x-orden-device': deviceName(), ...(id === null ? {} : { 'x-orden-device-id': id }) }
+}
