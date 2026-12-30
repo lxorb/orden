@@ -11,17 +11,7 @@
     tint: string | null
     on: boolean
   }
-  const {
-    cells,
-    pushed,
-    holding,
-    inside,
-  }: {
-    cells: readonly Shown[]
-    inside: (key: string) => readonly Box[]
-    holding: boolean
-    pushed: () => { key: string; boxes: readonly Box[] } | null
-  } = $props()
+  const { cells, inside }: { cells: readonly Shown[]; inside: (key: string) => readonly Box[] } = $props()
   interface Drawn {
     holder: SVGSVGElement | null
     name: HTMLElement | null
@@ -89,11 +79,7 @@
   let frame = 0
   let last = ''
   function tick() {
-    const hand = pushed()
-    const all = cells.flatMap(({ key }) => {
-      const boxes = [...inside(key), ...(hand?.key === key ? hand.boxes : [])]
-      return boxes.length ? [{ key, boxes }] : []
-    })
+    const all = cells.map(({ key }) => ({ key, boxes: inside(key) }))
     bubblesOf(all.map(({ boxes }) => boxes)).forEach(({ reach, points }, i) => {
       const key = all[i]?.key ?? ''
       const one = drawn.get(key)
@@ -106,16 +92,14 @@
       one.holder.firstElementChild?.setAttribute('d', pathOf(points))
     })
     const seen = JSON.stringify(all)
-    frame = hand !== null || seen !== last ? requestAnimationFrame(tick) : 0
+    frame = seen !== last ? requestAnimationFrame(tick) : 0
     last = seen
     hush()
   }
   export function wake() {
-    if (!frame && (cells.length || holding)) frame = requestAnimationFrame(tick)
+    if (cells.length && !frame) frame = requestAnimationFrame(tick)
   }
-  $effect(() => {
-    if (cells.length || holding) wake()
-  })
+  $effect(wake)
   onDestroy(() => {
     cancelAnimationFrame(frame)
     clearTimeout(rest)

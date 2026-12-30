@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest'
-import { roomFor, settled, stripLanding, stripPlace } from './free'
-import { cellAt } from './cells'
-import { around, type Box, type Slot } from './layout'
+import { groundUnder, parted, settled, stripPlace } from './free'
+import { type Box, groundsOf, type Slot } from './layout'
 
 const at = (id: string, x: number, y: number, paneId = 'p'): Slot => ({
   id,
@@ -25,35 +24,39 @@ test('windows clear of each other are not moved at all', () => {
   const windows = [at('a', 0, 0), at('b', 400, 0), at('c', 0, 400)]
   expect(settled(windows, new Set())).toEqual(windows)
 })
-test('let go among a pane’s windows, it lands in its strip where it reads among them', () => {
-  const slots = [at('a', 0, 0), at('b', 300, 0), at('c', 0, 300), at('q', 900, 0, 'other')]
-  expect(stripLanding(slots, 'x', { x: 130, y: 10, w: 200, h: 120 })).toEqual({
-    paneId: 'p',
-    before: 'b',
-  })
-  expect(stripLanding(slots, 'x', { x: -260, y: 310, w: 200, h: 120 })).toEqual({
-    paneId: 'p',
-    before: 'c',
-  })
-  expect(stripLanding(slots, 'x', { x: 1150, y: 0, w: 200, h: 120 })).toEqual({
-    paneId: 'other',
-    before: null,
-  })
-  expect(stripLanding([], 'x', { x: 0, y: 0, w: 1, h: 1 })).toBe(null)
+test('a held window belongs to the pane whose ground its middle is over or nearest to, and stays with it at the border', () => {
+  const grounds = groundsOf([at('a', 0, 0, 'l'), at('b', 256, 0, 'r')])
+  const held = (middle: number) => groundUnder(grounds, { x: middle - 100, y: 0, w: 200, h: 120 }, 'l')
+  expect([held(-900), held(100), held(230), held(242), held(1000)]).toEqual(['l', 'l', 'l', 'r', 'r'])
+  expect(groundUnder([], { x: 0, y: 0, w: 1, h: 1 }, 'l')).toBe(null)
 })
-test('a held window pushes only the windows of the cell it is in, so a cell of one window it comes to is still there to point into', () => {
-  const windows = [at('a1', 0, 0), at('a2', 240, 0), at('b1', 900, 0), at('held', 0, 0)]
-  const cell = (id: string) => (id.startsWith('b') ? 'b' : 'a')
-  const over = { x: 880, y: 10, w: 200, h: 120 }
-  const inA = roomFor(windows, new Map([['held', over]]), (id) => cell(id) === 'a')
+test('wherever windows lie and whichever pane takes the one held, no pane’s ground lies on another and none leaves the hand', () => {
+  let seed = 11
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let run = 0; run < 60; run++) {
+    const windows = Array.from({ length: 3 + Math.floor(random() * 9) }, (_, i) =>
+      at(`w${i}`, random() * 1200, random() * 700, ['l', 'm', 'r'][i % 3]),
+    )
+    const over = { x: random() * 1200, y: random() * 700, w: 200, h: 120 }
+    const after = parted(windows, () => 'space', new Map([['w0', over]]))
+    expect(after[0]).toMatchObject(over)
+    expect(clear(after.filter((one) => one.paneId === 'l'))).toBe(true)
+    const grounds = groundsOf(after)
+    for (const a of grounds)
+      for (const b of grounds)
+        if (a !== b)
+          expect(Math.max(b.x - a.x - a.w, a.x - b.x - b.w, b.y - a.y - a.h, a.y - b.y - b.h)).toBeGreaterThan(15)
+  }
+})
+test('a held window pushes only the space it is in, so a space of one window it comes to is still there to point into', () => {
+  const windows = [at('a1', 0, 0, 'a'), at('a2', 240, 0, 'a'), at('b1', 900, 0, 'b'), at('held', 0, 0, 'a')]
+  const held = new Map([['held', { x: 880, y: 10, w: 200, h: 120 }]])
+  const inA = parted(windows, (pane) => pane, held)
   expect(inA.find((one) => one.id === 'b1')).toEqual(windows[2])
-  const box = (key: string) => around(inA.filter((one) => one.id !== 'held' && cell(one.id) === key)) ?? over
-  const cells = ['a', 'b'].map((key) => ({ key, box: box(key) }))
-  expect(cellAt(cells, 'a', 980, 60)).toBe('b')
-  const inB = roomFor(windows, new Map([['held', over]]), (id) => cell(id) === 'b')
+  const inB = parted([...windows.slice(0, 3), at('held', 0, 0, 'b')], (pane) => pane, held)
   expect(inB.find((one) => one.id === 'b1')).not.toEqual(windows[2])
-  expect(inB.filter((one) => cell(one.id) === 'a' && one.id !== 'held')).toEqual(windows.slice(0, 2))
-  expect(clear(inB.filter((one) => one.id !== 'a1' && one.id !== 'a2'))).toBe(true)
+  expect(inB.slice(0, 2)).toEqual(windows.slice(0, 2))
+  expect(clear(inB.slice(2))).toBe(true)
 })
 test('several windows held at once each stay under the hand, and the cell makes room for all', () => {
   const windows = [at('a1', 0, 0), at('a2', 228, 0), at('a3', 456, 0), at('x', 0, 300)]
@@ -61,7 +64,7 @@ test('several windows held at once each stay under the hand, and the cell makes 
     ['x', { x: 200, y: 10, w: 200, h: 120 }],
     ['a3', { x: 428, y: 10, w: 200, h: 120 }],
   ])
-  const out = roomFor(windows, held, () => true)
+  const out = parted(windows, () => 'space', held)
   expect(out.find((one) => one.id === 'x')).toMatchObject(held.get('x') ?? {})
   expect(out.find((one) => one.id === 'a3')).toMatchObject(held.get('a3') ?? {})
   expect(clear(out)).toBe(true)

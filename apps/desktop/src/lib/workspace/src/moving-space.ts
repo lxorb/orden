@@ -10,7 +10,7 @@ import { services } from './services'
 
 export { mayCarry, pointersMoving } from './chat-carry'
 export { movingOf, spacesFor } from './space-move'
-export async function moveToSpace(ids: readonly string[], space: string): Promise<boolean | null> {
+export async function moveToSpace(ids: readonly string[], space: string, paneId?: string): Promise<boolean | null> {
   const ws = workspace
   const target = ws.spaces.find((one) => one.id === space)
   if (!target) return false
@@ -49,10 +49,10 @@ export async function moveToSpace(ids: readonly string[], space: string): Promis
   }
   if (moved.length) {
     const { sets } = await import('./sets.svelte')
-    await sets.adopt(moved, space)
+    await sets.adopt(moved, space, paneId)
   }
   if (refused.length) {
-    failed.tell('Not moved', () => void moveToSpace(refused, space))
+    failed.tell('Not moved', () => void moveToSpace(refused, space, paneId))
   }
   return tabs.every((tab) => moved.includes(tab))
 }

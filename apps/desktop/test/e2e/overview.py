@@ -50,6 +50,18 @@ BLANK = """
   return one.getAttribute('aria-label') !== web && !pictured && !(drawn && (face.textContent.trim() || face.querySelector('img, svg, canvas')))
 }).map((one) => one.getAttribute('aria-label'))
 """
+GROUNDS = """
+() => {
+  const boxes = (all) => [...document.querySelectorAll(all)].map((one) => one.getBoundingClientRect())
+  const grounds = boxes('.under .ground')
+  const within = (a, b) => a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom
+  return {
+    taking: document.querySelectorAll('.under .ground.is-taking').length,
+    crossed: grounds.filter((a, i) => grounds.some((b, j) => i < j && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)).length,
+    outside: boxes('.canvas .window').filter((one) => !grounds.some((ground) => within(one, ground))).length,
+  }
+}
+"""
 CLOCK = """
 () => {
   const due = new Map()
@@ -328,6 +340,43 @@ def windows_and_spaces_on_the_canvas(page: Page) -> None:
     DRIVE.check(
         not page.evaluate(CROSSED), f"carried, windows of two spaces lie on each other: {page.evaluate(CROSSED)}"
     )
+def split(page: Page, name: str, of: str) -> None:
+    page.evaluate(
+        "([name, of]) => { const ws = window.ordenApp.workspace; const by = (one) => ws.tabs.find((tab) => tab.shown === one);"
+        " ws.dropTab(by(name).id, { kind: 'pane', paneId: by(of).paneId, zone: 'right' }) }",
+        [name, of],
+    )
+def together(name: str, other: str) -> str:
+    return f"new Set({WS}.tabs.filter((tab) => ['{name}', '{other}'].includes(tab.shown)).map((tab) => tab.paneId)).size === 1"
+@DRIVE.part(**DESK)
+def a_window_goes_to_the_pane_whose_ground_takes_it(page: Page) -> None:
+    of_every_space(page)
+    spaces(page, "Work")
+    page.evaluate(
+        "async () => { const ws = window.ordenApp.workspace; const home = ws.activeSpaceId;"
+        " await ws.showSpace(ws.spaces.find((one) => one.name === 'Work').id); window.home = home }"
+    )
+    split(page, "Work two", "Work one")
+    page.evaluate(
+        f"async () => {{ await {WS}.showSpace(window.home); for (const one of ['Left', 'Right']) {WS}.openBlank(one, `# ${{one}}`) }}"
+    )
+    split(page, "Right", "Left")
+    moves = page.evaluate(
+        f"() => {{ {WS}.activate({WS}.tabs.find((one) => one.shown === 'Left').id); {WS}.openPage('https://example.com/');"
+        f" return {WS}.tabs.find((one) => one.kind === 'web').shown }}"
+    )
+    shown(page)
+    tidied(page)
+    place(page, window("Right"))
+    for name, onto in ((moves, "Right"), (moves, "Work one"), ("Right", "Left")):
+        carry(page, place(page, window(name)), place(page, window(onto)), drop=False)
+        place(page, window(onto))
+        lying = page.evaluate(GROUNDS)
+        DRIVE.check(
+            lying["taking"] == 1 and not lying["crossed"] and not lying["outside"], f"{name} held over {onto}, the grounds are {lying}"
+        )
+        page.mouse.up()
+        DRIVE.wait_for(page, together(name, onto), f"{name} in the pane of {onto}")
 @DRIVE.part(viewport={"width": 390, "height": 844}, has_touch=True)
 def a_finger_moves_the_overview_of_a_phone(page: Page) -> None:
     more = f"() => {{ for (let n = 0; n < 16; n++) {WS}.openBlank(`Sheet ${{n}}`, `# Sheet ${{n}}`) }}"

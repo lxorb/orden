@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { even, type Frame, joined, pane } from '../../panes/src/api'
-import { around, type Box, fitOf, gridFor, lay, pageFor, paneSizes, seamPath, seamsAmong, windowOf } from './layout'
+import { type Box, fitOf, gridFor, groundsShown, lay, pageFor, paneSizes, windowOf } from './layout'
 
 const room: Box = { x: 0, y: 0, w: 1200, h: 800 }
 const panes = (tabs: Record<string, string[]>) => ({
@@ -11,7 +11,7 @@ const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y <
 test('one pane’s tabs are a grid of windows the pane’s shape, none over another', () => {
   const slots = lay(pane('p'), room, panes({ p: ['a', 'b', 'c', 'd', 'e'] }))
   expect(slots.map((one) => one.id)).toEqual(['a', 'b', 'c', 'd', 'e'])
-  expect(seamsAmong(pane('p'), slots)).toEqual([])
+  expect(groundsShown(slots)).toEqual([])
   for (const one of slots) {
     expect(one.w / one.h).toBeCloseTo(16 / 10)
     expect(one.x).toBeGreaterThanOrEqual(0)
@@ -24,32 +24,16 @@ test('one tab alone is a window on the canvas, not the pane again', () => {
   expect(only?.w).toBeLessThan(room.w / 2)
   expect((only?.x ?? 0) + (only?.w ?? 0) / 2).toBeCloseTo(600)
 })
-test('panes side by side are groups side by side with a seam down each gap', () => {
-  const frame = joined('s', 'row', even([pane('left'), pane('middle'), pane('right')]))
-  const slots = lay(frame, room, panes({ left: ['a', 'b'], middle: ['c'], right: ['d'] }))
-  const [left, middle, right] = ['left', 'middle', 'right'].map((id) =>
-    around(slots.filter((one) => one.paneId === id)),
-  )
-  const [first, second, ...more] = seamsAmong(frame, slots)
-  if (!left || !middle || !right || !first || !second) throw new Error('not laid out')
-  expect(more).toEqual([])
-  expect(first.along).toBe('row')
-  expect(first.id).not.toBe(second.id)
-  expect(left.x + left.w).toBeLessThan(first.from.x)
-  expect(middle.x).toBeGreaterThan(first.from.x)
-  expect(middle.x + middle.w).toBeLessThan(second.from.x)
-  expect(right.x).toBeGreaterThan(second.from.x)
-  expect(first.from.x).toBe(first.to.x)
-  expect(seamPath(first)).toMatch(/^M[\d.]+ [\d.]+ C/)
-})
-test('one above the other is two groups stacked, the seam across', () => {
-  const frame = split(0.5, 'column')
-  const slots = lay(frame, room, panes({ l: ['a'], r: ['b'] }))
-  const [top, bottom] = slots
-  const [seam] = seamsAmong(frame, slots)
-  expect(seam?.along).toBe('column')
-  expect((top?.y ?? 0) + (top?.h ?? 0)).toBeLessThan(seam?.from.y ?? 0)
-  expect(bottom?.y).toBeGreaterThan(seam?.from.y ?? 0)
+test('panes side by side or one above the other each have a ground of their own, none over another', () => {
+  const inside = joined('s', 'column', even([pane('top'), pane('bottom')]))
+  const frame = joined('s', 'row', even([pane('left'), inside]))
+  const slots = lay(frame, room, panes({ left: ['a', 'b'], top: ['c'], bottom: ['d', 'e', 'f'] }))
+  const grounds = groundsShown(slots)
+  expect(grounds.map((one) => one.id)).toEqual(['left', 'top', 'bottom'])
+  for (const one of grounds) {
+    for (const other of grounds) if (other !== one) expect(overlaps(one, other)).toBe(false)
+    for (const slot of slots) expect(overlaps(one, slot)).toBe(slot.paneId === one.id)
+  }
 })
 test('the grid chosen gives each window the most room', () => {
   expect(gridFor(4, 16 / 10, { w: 1000, h: 700 }, 1000).across).toBe(2)
@@ -78,20 +62,6 @@ test('with many tabs the page gets longer and no window is laid smaller, until t
   for (const count of [14, 40, 250]) expect(page(count, phone).window).toBeGreaterThanOrEqual(120)
   expect(page(250, phone).h).toBeGreaterThan(phone.h)
   expect(page(14, { w: 1168, h: 670 }).h).toBe(670)
-})
-test('windows moved anywhere still have a seam between a split’s sides, where there is a gap', () => {
-  const frame = split(0.5)
-  const slot = (id: string, paneId: string, x: number, y: number) => ({
-    id,
-    paneId,
-    x,
-    y,
-    w: 100,
-    h: 60,
-  })
-  const apart = seamsAmong(frame, [slot('a', 'l', 0, 0), slot('b', 'r', 300, 200)])
-  expect(apart).toMatchObject([{ along: 'row', from: { x: 200, y: 0 }, to: { x: 200, y: 260 } }])
-  expect(seamsAmong(frame, [slot('a', 'l', 0, 0), slot('b', 'r', 50, 100)])).toEqual([])
 })
 const split = (share: number, along: 'row' | 'column' = 'row'): Frame =>
   joined('s', along, [

@@ -48,7 +48,7 @@ class Sets {
       await this.adopt(going, space)
     }
   }
-  async adopt(tabs: readonly Tab[], key: string): Promise<void> {
+  async adopt(tabs: readonly Tab[], key: string, paneId?: string): Promise<void> {
     const ws = workspace
     await desks.land(key)
     const there = desks.tabsOf(key).filter((tab) => TAB_KINDS[tab.kind].single)
@@ -64,9 +64,9 @@ class Sets {
     if (moving.some((tab) => tab.id === ws.heldTabId)) ws.heldTabId = null
     const desk = desks.deskOf(key)
     if (key === desks.on) {
-      desks.carry(moving, ws.panes.focusedId)
+      desks.carry(moving, paneInUse(ws.panes.frame, paneId ?? ws.panes.focusedId).id)
     } else if (desk) {
-      const into = paneInUse(desk.frame, desk.focusedId)
+      const into = paneInUse(desk.frame, paneId ?? desk.focusedId)
       desks.carry(moving, into.id)
       ws.panes.arrived(moving.map((tab) => tab.id))
       into.activeTabId = moving.at(-1)?.id ?? into.activeTabId
