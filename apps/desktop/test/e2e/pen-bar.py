@@ -136,6 +136,10 @@ AT = """() => {
 @DRIVE.part(**kit.DESK)
 def by_keys(page) -> None:
     ck.board(DRIVE, page)
+    ck.surface(page).focus()
+    page.keyboard.press("d")
+    ck.drag(page, ck.middle(page, -100, 0), ck.middle(page, 100, 0))
+    page.locator('.cluster:visible button[aria-label="Undo"]:enabled').wait_for()
     opener = page.locator('.cluster:visible button[aria-label="Colour"]')
     for dock in ("bottom", "left"):
         carry(page, dock)
@@ -156,7 +160,7 @@ def by_keys(page) -> None:
         DRIVE.check(abs(now["y"] + now["height"] / 2 - was["y"] - was["height"] / 2) < 1, f"[{dock}] the dot that was pressed went from {was['y']} to {now['y']}")
         page.locator(f'{PANEL} input[aria-label="Hex"]').focus()
         page.keyboard.press("Tab")
-        DRIVE.check(page.evaluate(AT)[0] is False and page.evaluate(AT)[1] != "Colour", f"[{dock}] Tab from the end of the panel went to {page.evaluate(AT)}")
+        DRIVE.check(page.evaluate(AT) == [False, "Undo"], f"[{dock}] Tab from the end of the panel went to {page.evaluate(AT)}")
         page.keyboard.press("Escape")
         page.locator(PANEL).wait_for(state="detached")
 raise SystemExit(DRIVE.play("the pens stay as they are set, and their bar docks anywhere without covering anything"))
