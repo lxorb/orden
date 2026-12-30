@@ -62,7 +62,7 @@ describe('tasks-views contract', () => {
     const said: string[] = []
     const unhear = providePort('shell.notice', { say: (words) => void said.push(words) })
     for (const name of ['Gone#Then', 'Plan', 'Only']) await openNote(name)
-    expect(said).toEqual(['This note no longer exists.'])
+    expect(said).toEqual(['Could not find this note.'])
     expect(desk.followed.splice(0)).toEqual([
       opened('Plan.md', 'Plan', '/s/work'),
       opened('Only.md', 'Only', '/s/home'),
