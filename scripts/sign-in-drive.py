@@ -47,7 +47,7 @@ def session(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, A
     if asked.path == "/asked":
         return 200, {}, f"<title>{(asked.headers.get('cookie') or '').count('=yes')} kept</title>".encode()
     return 200, {}, b"<title>in</title><script>onload = () => fetch('/sign').then(() => (document.title = 'signed'))</script>"
-ASK = "document.querySelector('.orden-screen.ask:not([inert])')"
+ASK = "[...document.querySelectorAll('.orden-screen.ask:not([inert])')].find((one) => one.checkVisibility())"
 SHOWN = f"(() => {{ const one = {ASK}; return one ? {{ title: one.querySelector('.title')?.innerText ?? '', fields: [...one.querySelectorAll('input')].map((f) => f.type), buttons: [...one.querySelectorAll('button')].map((b) => b.innerText) }} : null }})()"
 TAKEN = f"const one = {ASK}; return !one || [...one.querySelectorAll('input')].every((field) => !field.value)"
 def fill(user: str, password: str) -> str:
@@ -100,8 +100,10 @@ def walk(app: Driven, _: object) -> None:
         app.wrong.append("a window of the page's own never went to the page that asks")
     if app.until(f"return !!document.querySelector(`[data-tab='{tab}'] .unread`) || null", 10) is not True:
         app.wrong.append("a window of the page's own asks, and the tab that opened it bears no mark")
-    if app.eval("return orden.workspace.activeTabId") != before or app.eval(SHOWN) is not None:
+    if app.eval("return orden.workspace.activeTabId") != before:
         app.wrong.append("a window of the page's own asks: the tab in front did not stay")
+    if app.eval(SHOWN) is not None:
+        app.wrong.append("a window of the page's own asks: its question is seen over another tab")
     app.eval(f"orden.workspace.activate({json.dumps(tab)}); return true")
     answered(app, "a window of the page's own", "wrong", "Sign in")
     answered(app, "a window of the page's own, after a wrong password", PASSWORD, "Sign in")
