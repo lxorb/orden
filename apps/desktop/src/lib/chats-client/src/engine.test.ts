@@ -259,6 +259,52 @@ describe('three devices in one chat', () => {
       }
     },
   )
+  test('a chat of which the first copy did not come is asked for again by itself (lxorb/orden-issues#3412)', async () => {
+    const account = new Account()
+    const remote = account.remote('user:ana', () => true)
+    const engine = new ChatEngine(new MemoryCache(), remote, () => 'user:ana')
+    engines.push(engine)
+    await engine.load()
+    account.place('user:ben', { kind: 'post', id: 'e1', message: 'm1', body: 'Morning' })
+    vi.useFakeTimers()
+    try {
+      const state = vi.spyOn(remote, 'state').mockResolvedValue(null)
+      await engine.refresh()
+      await engine.sync(CHAT)
+      expect(engine.chats.get(CHAT)?.seq).toBe(0)
+      state.mockRestore()
+      await elapse(60_000)
+      expect(engine.chats.get(CHAT)?.seq).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  test('sending all that waits ends well when a chat cannot be fetched after it, and the message is not left waiting (lxorb/orden-issues#3412)', async () => {
+    const account = new Account()
+    let online = true
+    const remote = account.remote('user:ana', () => online)
+    const engine = new ChatEngine(new MemoryCache(), remote, () => 'user:ana')
+    engines.push(engine)
+    await engine.load()
+    account.place('user:ben', { kind: 'post', id: 'e1', message: 'm1', body: 'Morning' })
+    vi.useFakeTimers()
+    try {
+      await engine.refresh()
+      await engine.sync(CHAT)
+      online = false
+      await engine.queue(CHAT, { kind: 'post', id: 'e2', message: 'm2', body: 'Yes' })
+      await elapse(10)
+      online = true
+      const events = vi.spyOn(remote, 'events').mockRejectedValueOnce(new Error('offline'))
+      await expect(engine.flushAll()).resolves.toBeUndefined()
+      expect(events).toHaveBeenCalledOnce()
+      expect(engine.pending(CHAT)).toHaveLength(1)
+      await elapse(60_000)
+      expect(engine.pending(CHAT)).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   test('a chat is fetched by one at a time, also when the hub tells of more while an own message goes up (lxorb/orden-issues#3412)', async () => {
     const account = new Account()
     const remote = account.remote('user:ana', () => true)
