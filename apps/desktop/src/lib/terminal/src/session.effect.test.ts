@@ -82,8 +82,58 @@ test('a terminal brought back fits in a later frame, and only when its size chan
   expect(fits).not.toHaveBeenCalled()
   expect(session.term).toBe(xterm)
   sized([{ contentRect: { width: 900, height: 600 } }])
-  await frame()
-  expect(fits).toHaveBeenCalledTimes(1)
+  await vi.waitFor(() => expect(fits).toHaveBeenCalledTimes(1))
+})
+test('while its box is dragged a terminal keeps its grid, and takes the new one once, with the answer of its program (lxorb/orden-issues#3431)', async () => {
+  const tab = workspace.openUnsaved('terminal', JSON.stringify({ shell: 'bash', folder: null, key: 'k11' }), 'Drag')
+  const before = watchers.length
+  const session = sessionOf(tab)
+  const sized = watchers.slice(before).at(-1)
+  if (!sized) throw new Error('the terminal watches no size')
+  const { term } = session
+  const room = { cols: 80, rows: 24 }
+  const rooms = vi.spyOn(FitAddon.prototype, 'proposeDimensions').mockImplementation(() => room)
+  fits.mockImplementation(() => term.resize(room.cols, room.rows))
+  const grids: number[] = []
+  term.parser.registerCsiHandler({ final: 'J' }, () => {
+    grids.push(term.cols)
+    return false
+  })
+  sized([{ contentRect: { width: 800, height: 600 } }])
+  const started = await attached(session)
+  await vi.waitFor(() => expect(session.agentBlocked()).toBeNull())
+  const sizes = () => asked.filter((one) => one.command === 'pty_resize' && one.args.id === started.id)
+  const steps = async (to: number) => {
+    asked.length = 0
+    while (room.cols > to) {
+      room.cols -= 1
+      sized([{ contentRect: { width: room.cols * 10, height: 600 } }])
+      await frame()
+    }
+    expect(sizes()).toEqual([])
+  }
+  await steps(70)
+  expect(term.cols).toBe(80)
+  await vi.waitFor(() => expect(sizes().map((one) => one.args.cols)).toEqual([70]))
+  expect(term.cols).toBe(80)
+  const says = (words: string) =>
+    (started.output as Output).onmessage?.(Uint8Array.from(words, (one) => one.charCodeAt(0)).buffer)
+  says('\x1b[2Janew')
+  await vi.waitFor(() => expect(grids).toEqual([70]))
+  await steps(60)
+  await vi.waitFor(() => expect(sizes()).toHaveLength(1))
+  expect(term.cols).toBe(70)
+  await vi.waitFor(() => expect(term.cols).toBe(60))
+  says('\x1b[?2026hhalf')
+  await steps(50)
+  await vi.waitFor(() => expect(sizes()).toHaveLength(1))
+  says(' of an update')
+  await new Promise((done) => term.write('', () => done(null)))
+  expect(term.cols).toBe(60)
+  says('\x1b[?2026l')
+  await vi.waitFor(() => expect(term.cols).toBe(50))
+  rooms.mockReturnValue({ cols: 80, rows: 24 })
+  fits.mockImplementation(() => undefined)
 })
 test('a terminal comes in front of a field in use without its keyboard, and takes it once chosen', async () => {
   const tab = workspace.openUnsaved('terminal', JSON.stringify({ shell: 'bash', folder: null, key: 'k6' }), 'Late')
