@@ -32,7 +32,7 @@ patchedDependencies:
     hash: 0f73396747f30ffe169378b5a18589b4abdf097c95c0182688afcff6e9591b28
     path: patches/@lezer__markdown@1.7.2.patch
   '@xterm/xterm@6.0.0':
-    hash: 77ee367d7257e852a7c24f271c7ddffd884ad253c8bf5636bee4c060c71ef087
+    hash: eaabf3f0ee5ec766436cf4e0aaade46f69e215afe2cc101b406037b5efad5795
     path: patches/@xterm__xterm@6.0.0.patch
   knip@6.44.1:
     hash: a8e34d0aec1f986637e502d0e6586e9830bcb9f3be8d10fa4a5967f72160c39b
@@ -163,7 +163,7 @@ importers:
         version: 0.9.0
       '@xterm/xterm':
         specifier: 6.0.0
-        version: 6.0.0(patch_hash=77ee367d7257e852a7c24f271c7ddffd884ad253c8bf5636bee4c060c71ef087)
+        version: 6.0.0(patch_hash=eaabf3f0ee5ec766436cf4e0aaade46f69e215afe2cc101b406037b5efad5795)
       docx:
         specifier: ^9.7.1
         version: 9.7.1
@@ -5156,7 +5156,7 @@ snapshots:
 
   '@xterm/headless@6.0.0': {}
 
-  '@xterm/xterm@6.0.0(patch_hash=77ee367d7257e852a7c24f271c7ddffd884ad253c8bf5636bee4c060c71ef087)': {}
+  '@xterm/xterm@6.0.0(patch_hash=eaabf3f0ee5ec766436cf4e0aaade46f69e215afe2cc101b406037b5efad5795)': {}
 
   acorn-jsx@5.3.2(acorn@8.18.0):
     dependencies:

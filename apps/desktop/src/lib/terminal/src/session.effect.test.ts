@@ -167,6 +167,27 @@ test('while a change of a program is open the terminal shows the picture from be
   await vi.waitFor(() => expect(seen()).toBe('after'))
   expect(marked()).toBeGreaterThan(0)
 })
+test('a program that answers a new size with one change goes from its old picture to its new one (lxorb/orden-issues#3438)', async () => {
+  const { term, sizes, box, says } = await boxed('k17')
+  const drawn = () => term.element?.querySelector('.xterm-rows > div')?.textContent.trim()
+  const old = 'a line of the old size '.repeat(3).trim()
+  const grids: number[] = []
+  term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, () => {
+    grids.push(term.cols)
+    return false
+  })
+  says(`\x1b[H\x1b[2J${old}`)
+  await vi.waitFor(() => expect(drawn()).toBe(old))
+  box(40)
+  await vi.waitFor(() => expect(sizes()).toEqual([40]))
+  says(`\x1b[?25l${OPEN}\x1b[H\x1b[2Jhalf`)
+  await vi.waitFor(() => expect(term.cols).toBe(40))
+  expect(grids).toEqual([80])
+  for (let at = 0; at < 2; at += 1) await frame()
+  expect(drawn()).toBe(old)
+  says(`\x1b[H\x1b[2Jnew${SHUT}`)
+  await vi.waitFor(() => expect(drawn()).toBe('new'))
+})
 test('a program whose changes follow each other without a pause is drawn after each frame (lxorb/orden-issues#3438)', async () => {
   const { says, seen } = await pictured('k15')
   says(OPEN)
