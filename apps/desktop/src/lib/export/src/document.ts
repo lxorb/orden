@@ -201,6 +201,8 @@ function blocksOf(tokens: readonly Read[], notes: Footnote[]): Block[] {
       case 'toc':
       case 'checkbox':
       case 'sourceLine':
+      case 'gap':
+      case 'row':
         break
       case 'footnoteDef':
         notes.push({ label: token.id, spans: spansOf(token.tokens) })
