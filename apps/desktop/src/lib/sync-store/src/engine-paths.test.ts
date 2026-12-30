@@ -1,4 +1,4 @@
-import { providePort, syncStore, type SyncWorkspacePort } from '@orden/contracts'
+import { providePort, type SyncFileOp, syncStore, type SyncWorkspacePort, workspaceView } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/storage'
 
@@ -31,6 +31,7 @@ vi.mock('../../sync-client/src/api', () => ({
     tracked: () => null,
     fileOf: (id: string) => FILES[id] ?? null,
     follow: (op: unknown) => Promise.resolve(void told.push(op)),
+    follows: (op: object) => void told.push({ ...op, only: 'heard' }),
     wrote: (path: string) => Promise.resolve(void told.push(path)),
     forget: (root: string) => Promise.resolve(void told.push(root)),
   },
@@ -64,6 +65,28 @@ describe('a file made and written while the sync engine is still loading', () =>
     sync.wrote('/spaces/Uni/Theirs.md')
     await vi.waitFor(() => expect(told).toEqual(['/spaces/Uni/Theirs.md']))
   })
+})
+test('what another window did is heard, and what this one did is followed', async () => {
+  account.token = 'session'
+  account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
+  sync.start()
+  await vi.waitFor(() => expect(sync.engineReady).toBe(true))
+  const followers: ((op: SyncFileOp) => unknown)[] = []
+  const stop = providePort('workspace.view', {
+    ...workspaceView(),
+    follow: (one) => {
+      followers.push(one)
+      return () => undefined
+    },
+  })
+  told.length = 0
+  const file = { op: 'removed', path: '/spaces/Uni/Plan.md', kind: 'file', root: '/spaces/Uni' } as const
+  const heard = { ...file, heard: true } as const
+  for (const follower of followers) for (const op of [file, heard]) await follower(op)
+  expect(told).toEqual([file, { ...heard, only: 'heard' }])
+  stop()
+  sync.stop()
+  leaving.done()
 })
 test.each([
   ['its owner', 'owner', 'session', ['DELETE /v1/spaces/uni']],

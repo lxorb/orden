@@ -362,6 +362,14 @@ describe('what another window does at any moment', () => {
     few.mockRestore()
     Object.assign(row, { seq: null, local_path: 'Plan.md' })
   })
+  test('a window that moves a note itself knows it by its new place before the step is carried out', async () => {
+    locks.busy('orden:window:echo')
+    const { engine, id } = await leading([])
+    await seen(engine, id)
+    const followed = other.follow(moved)
+    expect([other.tracked('/s/Plan.md'), other.tracked('/s/Goals.md')?.id]).toEqual([null, id])
+    await followed
+  })
   test('sync leaves a note where it is for as long as another window acts on it, and no longer (lxorb/orden-issues#3327)', async () => {
     locks.busy('orden:window:echo')
     const { engine, files, id, lies } = await leading([])
