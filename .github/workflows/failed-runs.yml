@@ -1,0 +1,24 @@
+name: failed-runs
+
+on:
+  schedule:
+    - cron: '43 * * * *'
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+jobs:
+  failed-runs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          sparse-checkout: scripts
+
+      - name: The runs nobody started by hand that failed or ran out of time since the last look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/failed-runs.sh
