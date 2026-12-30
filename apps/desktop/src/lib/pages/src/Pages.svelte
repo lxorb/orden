@@ -226,7 +226,6 @@
   let texts = $state.raw<readonly PageText[]>([])
   let unread = $state(false)
   let looking = $state.raw<PageHit | string | null>(null)
-  let turnedTo: typeof camera | null = null
   const searching = $derived(finding !== null)
   $effect(() => {
     if (!searching || !backed) return
@@ -263,7 +262,7 @@
   const early = $derived(unread && found.before(front - 1) === found.before(pages.length))
   const first = $derived(looking || !here || early ? null : JSON.stringify([wanted, here]))
   $effect(() => {
-    if (first) untrack(() => here && arrive(here))
+    if (first) untrack(() => here && store.asShown && arrive(here))
   })
   function pickFound(hit: PageHit | string) {
     looking = hit
@@ -279,7 +278,7 @@
     const at = pages.findIndex((one) => one.id === hit.page)
     const page = pages[at]
     if (page && !overlaps(page, seen)) store.turnTo(at + 1)
-    turnedTo = store.camera
+    store.show(null)
     land()
   }
   let drawn: { hit: PageHit; box: Box } | null = null
@@ -288,7 +287,7 @@
     untrack(land)
   }
   function land() {
-    if (drawn && drawn.hit === here && camera === turnedTo) store.show(drawn.box)
+    if (drawn && drawn.hit === here && store.asShown) store.show(drawn.box)
   }
   function startFinding() {
     if (!finding) front = showing
@@ -300,13 +299,13 @@
     front = page ? pages.findIndex((one) => one.id === page) + 1 : showing
     term = said
     looking = null
-    store.found = null
+    store.show(null)
   }
   function stopFinding() {
     finding = null
     term = ''
     looking = null
-    store.found = null
+    store.show(null)
     host?.focus({ preventScroll: true })
   }
   $effect(() => {

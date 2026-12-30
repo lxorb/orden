@@ -415,6 +415,11 @@
     store.frameOver([id], width, height)
     shownAt = store.camera
   }
+  function pickFound(id: string) {
+    looking = id
+    store.pick(id)
+    showFound(id)
+  }
   function measure(element: HTMLElement) {
     if (!element.offsetWidth || !element.offsetHeight) return
     const was = height
@@ -916,12 +921,10 @@
       onterm={(typed: string) => {
         term = typed
         looking = null
+        const [id] = matches(store.canvas, typed)
+        if (id !== undefined) pickFound(id)
       }}
-      onpick={(id: string) => {
-        looking = id
-        store.pick(id)
-        showFound(id)
-      }}
+      onpick={pickFound}
       onclose={() => {
         finding = null
         term = ''

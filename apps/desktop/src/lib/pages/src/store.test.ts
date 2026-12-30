@@ -299,6 +299,27 @@ describe('a pane that changes', () => {
     }
     expect(store.seesFound).toBe(true)
   })
+  test('a hit is put in the middle of what is free, one in sight moves nothing, and a view moved away is left', () => {
+    const { store } = ofPages(2)
+    store.measured(390, 700)
+    store.besideBar({ dock: 'bottom', thick: 60 })
+    store.underFind(130)
+    store.show({ x: 0, y: 1500, width: 60, height: 12 })
+    const { scale } = store.camera
+    expect((1506 - store.top) * scale).toBeCloseTo((130 + 640) / 2)
+    const { camera } = store
+    store.show({ x: 0, y: 1400, width: 60, height: 12 })
+    expect(store.camera).toBe(camera)
+    store.pan(0, 200)
+    expect(store.seesFound).toBe(true)
+    viewport.typing = true
+    try {
+      store.measured(390, 380)
+    } finally {
+      viewport.typing = false
+    }
+    expect(store.seesFound).toBe(false)
+  })
   test('leaves the zoom alone while the keyboard is up, and fits again once it is down', () => {
     const { store } = ofPages(2)
     const was = store.camera.scale
