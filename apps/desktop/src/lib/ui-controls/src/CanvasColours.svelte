@@ -122,9 +122,7 @@
     padding: var(--space-2) var(--space-half) var(--space-half);
   }
   :global([data-touch]) .colours {
-    grid-template-columns: repeat(4, minmax(var(--touch-target), 1fr));
-  }
-  :global([data-touch]) .dot {
-    height: var(--touch-target);
+    grid-template-columns: repeat(4, var(--touch-target));
+    justify-content: space-between;
   }
 </style>
