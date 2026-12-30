@@ -6,7 +6,6 @@ import { seededStore, spaceRows } from '../test/sim-device'
 import { testWorld, through } from '../test/test-world'
 import { locksOf } from '../test/window-pair'
 import { Engine } from './engine'
-import { Indexing } from './indexing'
 import type { Windows } from '../../platform/src/windows'
 import type { World } from './api'
 
@@ -139,7 +138,7 @@ test('the index of the notes kept away goes on when a pass reached the account a
   await browsing()
   await vi.waitFor(() => expect(runner.passing).toBe(false))
   const passes = vi.spyOn(Engine.prototype, 'pass')
-  const index = vi.spyOn(Indexing.prototype, 'refresh').mockResolvedValue([])
+  const index = vi.spyOn(Engine.prototype, 'keepingFew')
   const heardOf = async (reached: boolean) => {
     passes.mockResolvedValue({
       ...{ pulled: 0, pushed: 0, full: false, unanswered: new Map(), stranger: false },
