@@ -142,10 +142,16 @@ const tokenIn = ({ now }: Took) => {
   const token = 'token' in now ? now.token : undefined
   return typeof token === 'function' ? token() : token
 }
-test.each<[string, typeof webInvoke, string]>([
+const STORES: [string, typeof webInvoke, string][] = [
   ['the browser store', webInvoke, '/Space'],
   ['a space Orden keeps', internalInvoke, '/kept'],
-])('the answer to a write in %s speaks of its own words, not of a later write', async (_, ask, root) => {
+]
+test.each(STORES)('two new folders asked for at once in %s are two (lxorb/orden-issues#3406)', async (_, ask, root) => {
+  if (root === '/kept') await kept()
+  const made = await Promise.all([1, 2].map(() => ask('fresh_folder', { path: `${root}/New folder` })))
+  expect(made).toEqual([`${root}/New folder`, `${root}/New folder 2`])
+})
+test.each(STORES)('the answer to a write in %s speaks of its own words, not of a later write', async (_, ask, root) => {
   if (root === '/kept') await kept()
   else await webInvoke('create_folder', { path: root })
   const path = `${root}/a.md`

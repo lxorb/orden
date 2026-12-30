@@ -405,8 +405,8 @@ export class InternalFolder {
       if (!there) this.place(folder, { key: null, made: at, modified: at, size: 0 })
     }
   }
-  async mkdir(path: string): Promise<void> {
-    await this.change(() => {
+  mkdir(path: string): Promise<boolean> {
+    return this.change(() => {
       const { size } = this.paths
       this.folders(`${path}/-`, this.world.now())
       return this.paths.size > size
@@ -500,11 +500,10 @@ export class InternalFolder {
     if (target.startsWith(`${self}/`)) throw new Error(`${from} cannot go into itself`)
     return self === target || !this.atNow(to)
   }
-  async move(from: string, to: string, beside: readonly string[] = []): Promise<void> {
-    if (from === to) return
-    await this.change(async (wrote) => {
+  move(from: string, to: string, beside: readonly string[] = []): Promise<boolean> {
+    return this.change(async (wrote) => {
+      if (from === to || !this.atNow(from)) return false
       if (!this.free(from, to)) throw new Error(`something is at ${to} already`)
-      if (!this.atNow(from)) throw new Error(`nothing is at ${from}`)
       const moving = this.under(
         from,
         beside.filter((end) => this.free(`${from}${end}`, `${to}${end}`)),
@@ -523,10 +522,10 @@ export class InternalFolder {
       return true
     })
   }
-  async copy(from: string, to: string, beside: readonly string[] = []): Promise<void> {
-    await this.change((wrote) => {
+  copy(from: string, to: string, beside: readonly string[] = []): Promise<boolean> {
+    return this.change((wrote) => {
+      if (!this.atNow(from)) return false
       if (!this.free(from, to)) throw new Error(`something is at ${to} already`)
-      if (!this.atNow(from)) throw new Error(`nothing is at ${from}`)
       const coming = this.under(
         from,
         beside.filter((end) => !this.atNow(`${to}${end}`)),
