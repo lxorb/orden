@@ -39,7 +39,13 @@
   }
 </script>
 
-<div class="swatches" role="group" aria-label={label} onpointerleave={() => onpoint?.(null)}>
+<div
+  class="orden-dots swatches"
+  role="group"
+  aria-label={label}
+  style:--many={options.length + wheels.length}
+  onpointerleave={() => onpoint?.(null)}
+>
   {#each options as one (one.value)}
     <button
       type="button"
@@ -68,36 +74,23 @@
       onclick={() => (picking = picking === which ? null : which)}
     ></button>
   {/each}
-  {#if picking !== null && wheels[picking]}
-    {@const which = picking}
-    <div class="own">
-      <ColourPicker
-        colour={wheels[which]?.colour ?? START}
-        oninput={(hex: string) => pick(which, hex, false)}
-        onchange={(hex: string) => pick(which, hex, true)}
-      />
-    </div>
-  {/if}
 </div>
+{#if picking !== null && wheels[picking]}
+  {@const which = picking}
+  <div class="own">
+    <ColourPicker
+      colour={wheels[which]?.colour ?? START}
+      oninput={(hex: string) => pick(which, hex, false)}
+      onchange={(hex: string) => pick(which, hex, true)}
+    />
+  </div>
+{/if}
 
 <style>
-  .swatches {
-    --swatch-size: 24px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-  :global(.orden-setting-value.is-wrapping) > .swatches {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, var(--swatch-size)));
-    justify-content: space-between;
-    column-gap: var(--space-1);
-    padding: var(--space-1);
+  :global(:root:not([data-touch]) .orden-setting-value.is-wrapping) > .swatches {
+    margin-inline-start: auto;
   }
   .swatch {
-    position: relative;
-    width: min(var(--swatch-size), 100%);
-    aspect-ratio: 1;
     padding: 0;
     border: none;
     border-radius: 50%;
@@ -107,7 +100,7 @@
   .swatch.active {
     background: none;
   }
-  .swatch::before,
+  .swatch.active::before,
   .swatch.active::after {
     content: '';
     position: absolute;
@@ -132,10 +125,8 @@
     outline-offset: 3px;
   }
   .own {
-    flex: 1 0 100%;
     max-width: 280px;
-    contain: inline-size;
-    grid-column: 1 / -1;
+    margin-block-start: var(--space-2);
   }
   @media (forced-colors: active) {
     .swatch {
@@ -147,7 +138,6 @@
     }
   }
   :global([data-touch]) .swatches {
-    --swatch-size: var(--touch-target);
-    gap: var(--space-3);
+    --size: 40px;
   }
 </style>

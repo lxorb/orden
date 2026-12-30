@@ -5,7 +5,7 @@
   const { shown }: { shown: Shown } = $props()
 </script>
 
-<div class="travel" data-todos-travel>
+<div class="orden-chips" data-todos-travel>
   <DateField
     form="chip"
     label="Travel in time"
@@ -20,11 +20,3 @@
     >
   {/if}
 </div>
-
-<style>
-  .travel {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-</style>

@@ -72,7 +72,7 @@
 <div class="board" class:bare data-todos-board>
   {#if !bare}
     <header class="bar">
-      <Filters {shown} />
+      <div class="orden-chips"><Filters {shown} /></div>
       <div class="adder"><Adder {shown} /></div>
     </header>
   {/if}

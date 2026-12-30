@@ -147,8 +147,9 @@
   .pick {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: var(--space-1);
-    max-width: 100%;
+    width: 100%;
   }
   .name {
     color: var(--muted);
