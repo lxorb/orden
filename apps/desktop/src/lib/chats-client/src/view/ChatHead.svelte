@@ -3,7 +3,7 @@
   import { may, type Message } from '@orden/chats'
   import { LONGEST_TOPIC } from '@orden/chats/limits'
   import { localNumber } from '../../../platform/src/api'
-  import { menu, viewport } from '../../../ui-kit/src/api'
+  import { viewport } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import Bell from '../Bell.svelte'
   import { people } from '../../../profiles/src/api'
@@ -13,7 +13,6 @@
   import ChatMark from './ChatMark.svelte'
   import { firstLine } from './body'
   import { NO_ANSWER } from './found'
-  import { headMenu } from './head-menu'
   import { accountOf } from './people'
   import { standing } from './roster'
   import { boxOf, tip } from './tips.svelte'
@@ -69,11 +68,11 @@
 </script>
 
 <header class="head" class:tight bind:clientWidth={wide}>
-  <span class="mark"><ChatMark path={page.entry?.path} /></span>
-  <h2 class="name orden-one-line">{page.entry?.name ?? named ?? ''}</h2>
-  {#if tight}
-    <span class="grow"></span>
-  {:else if writing}
+  {#if !tight}
+    <span class="mark"><ChatMark path={page.entry?.path} /></span>
+    <h2 class="name orden-one-line">{page.entry?.name ?? named ?? ''}</h2>
+  {/if}
+  {#if writing}
     <!-- svelte-ignore a11y_autofocus -->
     <input
       class="topic-field orden-one-line"
@@ -92,7 +91,7 @@
         }
       }}
     />
-  {:else if meta.topic || (canTopic && wide >= TIGHT)}
+  {:else if meta.topic || (canTopic && (tight || wide >= TIGHT))}
     <button
       type="button"
       class="topic orden-button is-quiet orden-one-line"
@@ -101,7 +100,7 @@
       onclick={startTopic}>{meta.topic || 'Topic'}</button
     >
   {/if}
-  {#if !tight}<span class="grow"></span>{/if}
+  <span class="grow"></span>
   <button
     type="button"
     class="people orden-button is-quiet"
@@ -115,33 +114,22 @@
     </span>
     {#if page.view.members.length}<span class="count">{localNumber(page.view.members.length)}</span>{/if}
   </button>
-  {#if tight}
-    <button
-      type="button"
-      class="orden-glyph"
-      aria-label="More"
-      aria-haspopup="menu"
-      data-chat-head-more
-      onclick={(event) => menu.show('chat', event, headMenu(page))}><Glyph name="more" /></button
-    >
-  {:else}
-    <button
-      type="button"
-      class="orden-glyph"
-      aria-label="Pinned"
-      aria-haspopup="dialog"
-      use:tip={() => 'Pinned'}
-      onclick={(event) => void showPins(event.currentTarget)}><Glyph name="pin" /></button
-    >
-    <Bell chat={page.entry ?? { id: page.id, notify: null, mutedUntil: null, members: page.members.length }} />
-    <button
-      type="button"
-      class="orden-glyph"
-      aria-label="Search this chat"
-      {@attach host().keyTip('Search this chat', 'chat.search')}
-      onclick={() => page.search()}><Glyph name="search" /></button
-    >
-  {/if}
+  <button
+    type="button"
+    class="orden-glyph"
+    aria-label="Pinned"
+    aria-haspopup="dialog"
+    use:tip={() => 'Pinned'}
+    onclick={(event) => void showPins(event.currentTarget)}><Glyph name="pin" /></button
+  >
+  <Bell chat={page.entry ?? { id: page.id, notify: null, mutedUntil: null, members: page.members.length }} />
+  <button
+    type="button"
+    class="orden-glyph"
+    aria-label="Search this chat"
+    {@attach host().keyTip('Search this chat', 'chat.search')}
+    onclick={() => page.search()}><Glyph name="search" /></button
+  >
 </header>
 
 <Float source="chat" at={showing?.at ?? null} end width="280px" label="Pinned" onclose={() => (showing = null)}>
@@ -185,12 +173,6 @@
     --glyph-size: 20px;
     gap: var(--space-1);
     padding-inline-start: var(--space-2);
-  }
-  .tight .name {
-    min-width: auto;
-    overflow: visible;
-    overflow-wrap: break-word;
-    white-space: normal;
   }
   .mark {
     flex: none;

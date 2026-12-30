@@ -45,7 +45,7 @@
   ] as const
 </script>
 
-{#if bands}
+{#if bands && (bands.window ?? bands.used + bands.next) > 0}
   <div class="ring">
     <button
       class="orden-glyph knob"

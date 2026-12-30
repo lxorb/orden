@@ -101,7 +101,16 @@ import type { NoteDoc } from '../../documents/src/api'
 import { pageLock } from '../../page-lock/src/api'
 import { placeOf } from '../../sharing/src/api'
 import { NOTCH, turned, turnOf } from '../../camera/src/api'
-import { type Keystroke, DIVIDER, LOCK_MARK, type MenuEntry, type MenuItem, prompt, busy } from '../../ui-kit/src/api'
+import {
+  type Keystroke,
+  DIVIDER,
+  LOCK_MARK,
+  type MenuEntry,
+  type MenuItem,
+  prompt,
+  busy,
+  viewport,
+} from '../../ui-kit/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { accountAddress, storeImage, openHref, workspace } from '../../workspace/src/api'
 import { chooseFiles, PICTURES } from '../../ui-controls/src/api'
@@ -635,10 +644,12 @@ interface MenuView extends KeyView {
   onnarrow: () => void
   trusted: boolean
   bare: boolean
+  onBar?: boolean
   again: (rows: MenuEntry[], title: string) => void
   drawn: (id: string) => HTMLImageElement | null
   locked: string | null
 }
+export const copiesOnBar = (words: boolean) => !words || !viewport.touch
 type Maybe<T> = T | false | '' | null | undefined
 export const sections = (...groups: readonly Maybe<readonly Maybe<MenuItem>[]>[]): MenuEntry[] =>
   groups
@@ -708,8 +719,13 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
       { label: 'Frame', icon: Frame, run: putting('group') },
     ],
     picked && [
-      { label: 'Duplicate', icon: CopyPlus, run: () => run.duplicate(store) },
-      { label: 'Delete', icon: Trash2, danger: true, run: () => run.remove(store) },
+      !(view.onBar && copiesOnBar(alone?.type === 'text')) && {
+        label: 'Duplicate',
+        icon: CopyPlus,
+        hint: shortcuts.hint('canvas.duplicate'),
+        run: () => run.duplicate(store),
+      },
+      !view.onBar && { label: 'Delete', icon: Trash2, danger: true, run: () => run.remove(store) },
       alone?.type === 'text' && {
         label: 'Turn into a note',
         icon: FileDown,

@@ -116,7 +116,7 @@
           <Unloaded />
         {/await}
       {:else}
-        <h3>Access</h3>
+        {#if anything || enrolled !== null || shortcuts}<h3>Access</h3>{/if}
         {#if anything}
           <div class="card">
             {#each listed as grant (grant.id)}

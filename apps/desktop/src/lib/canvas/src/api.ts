@@ -1,4 +1,4 @@
-export { nudged, pictureSize, putWords, run, sections, toolPressed, writeText } from './actions'
+export { copiesOnBar, nudged, pictureSize, putWords, run, sections, toolPressed, writeText } from './actions'
 export { copyPicked, clips, pasteText, typing } from './clip'
 export { arriving, atRest, eachFrame } from './each-frame'
 export { matches } from './find'

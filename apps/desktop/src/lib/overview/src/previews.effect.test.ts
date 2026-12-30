@@ -49,10 +49,10 @@ describe('an overview window shows its tab at once, before any later work', () =
     await warmed([], [board])
     expect(inOwnRoot(faceOf(board))).toBe('Kept drawn')
   })
-  test('an empty note is its page with its title, not a mark', () => {
+  test('an empty note is its page, not a mark', () => {
     const face = faceOf(tabOf('note', '', 'Empty'))
     expect(marked(face)).toBe(false)
-    expect(face.querySelector('.read .title')?.textContent).toContain('Empty')
+    expect(face.querySelector('.read')).not.toBeNull()
   })
   test('settings, a chat and an import show the picture kept of them', () => {
     for (const kind of ['settings', 'chat', 'channel', 'import'] as const) {

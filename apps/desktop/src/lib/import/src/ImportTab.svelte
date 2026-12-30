@@ -43,9 +43,6 @@
   $effect(() => {
     if (phase === 'done' && tally.failed && untrack(() => shown) === null) untrack(() => (shown = 'failed'))
   })
-  const title = $derived(
-    working ? 'Importing' : finished ? 'Import Finished' : phase === 'failed' ? 'Import Failed' : 'Import Interrupted',
-  )
   const doing = $derived.by(() => {
     if (!run) return ''
     const at = run.current
@@ -66,7 +63,8 @@
       }
     }
     if (phase === 'failed') return { head: 'Nothing could be imported', text: run?.error ?? '' }
-    if (phase === 'interrupted' && !finished) return { head: 'Orden closed before the import finished', text: '' }
+    if (phase === 'interrupted')
+      return { head: finished ? 'Import finished' : 'Orden closed before the import finished', text: '' }
     return null
   })
   const rows = $derived(run?.rows.filter((row) => row.kind === shown) ?? [])
@@ -85,6 +83,7 @@
     { kind: 'failed', label: 'failed' },
   ]
   const countOf = (kind: Shown) => (kind === 'remaining' ? (run?.remaining ?? 0) : tally[kind])
+  const counts = $derived(working ? COUNTS : COUNTS.filter((one) => countOf(one.kind) > 0))
   const show = (kind: Shown) => (shown = shown === kind ? null : kind)
 </script>
 
@@ -95,8 +94,6 @@
 
 <div class="import orden-scrolls">
   <div class="column">
-    <h1>{title}</h1>
-
     <div class="route" aria-hidden="true">
       <div class="end">
         <span class="tile"><Icon icon={slug ? readIcon(brandIcon(slug)) : null} fallback={FolderOpen} /></span>
@@ -132,7 +129,7 @@
 
     {#if run && phase !== 'failed'}
       <div class="counts">
-        {#each COUNTS as one (one.kind)}
+        {#each counts as one (one.kind)}
           <button
             class="orden-press"
             type="button"
@@ -210,12 +207,6 @@
   .column > :global(*) {
     flex-shrink: 0;
   }
-  h1 {
-    margin: 0;
-    font-size: 20px;
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
-  }
   h2 {
     margin: 0;
     font-size: var(--text-base);
@@ -234,7 +225,7 @@
     align-items: flex-start;
     gap: var(--space-3);
     max-width: 100%;
-    margin: var(--space-6) 0;
+    margin-bottom: var(--space-6);
   }
   .end {
     display: flex;
@@ -304,7 +295,8 @@
   .counts {
     align-self: stretch;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
     margin-top: var(--space-6);
     padding-top: var(--space-4);
     border-top: 1px solid var(--line);

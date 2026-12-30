@@ -6,7 +6,7 @@
   import { CanvasColours, CanvasKey, CanvasPanel } from '../../ui-controls/src/api'
   import CanvasDial from './CanvasDial.svelte'
   import { freshId } from '@orden/markdown/canvas'
-  import { run } from './actions'
+  import { copiesOnBar, run } from './actions'
   import { MARKS } from './glyphs'
   import { shownColour, sized, type TextNode, type WordsChange, wordsChanged, wordsLook } from '../../plane/src/api'
   import { views } from '../../panes/src/api'
@@ -169,7 +169,7 @@
         <span class="split"></span>
       {/if}
 
-      {#if !text || !viewport.touch}
+      {#if copiesOnBar(!!text)}
         <CanvasKey kind="over" name="Duplicate" icon={MARKS.copy} onpress={() => run.duplicate(store)} />
       {/if}
 

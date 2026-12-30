@@ -540,6 +540,7 @@
       event,
       canvasMenu(store, point, {
         bare,
+        onBar: about,
         locked: under?.locked ? under.id : null,
         again: (rows, title) =>
           menu.show({ note: tab.note }, new MouseEvent('contextmenu', { clientX: menu.x, clientY: menu.y }), rows, {

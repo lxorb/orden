@@ -45,6 +45,7 @@
   import TotpRow from './TotpRow.svelte'
   import VaultMark from './VaultMark.svelte'
 
+  type Told = Exclude<Flag, 'excluded' | 'weak'>
   const { ui, item, stepped = false }: { ui: PassUi; item: Item; stepped?: boolean } = $props()
   const content = $derived(item.content)
   const vault = $derived(pass.vaults.find((one) => one.id === item.vault) ?? null)
@@ -52,20 +53,18 @@
   const editable = $derived(mayEdit(vault))
   const trashed = $derived(item.trashed !== null)
   const groups = $derived(groupsOf(content))
-  const flags = $derived(flagsOf(item, ui.report))
+  const flags = $derived(flagsOf(item, ui.report).filter((one): one is Told => one !== 'excluded' && one !== 'weak'))
   const reusedWith = $derived(ui.report.reused.get(item.id)?.length ?? 0)
   const note = $derived(content.note.trim() === '' ? '' : noteHtml(content.note))
   let showingQr = $state(false)
   const wifiCode = $derived(
     showingQr && !sealed && content.kind === 'wifi' ? wifiUri(content.ssid, content.password, content.security) : null,
   )
-  const flagWord = (flag: Flag): string =>
+  const flagWord = (flag: Told): string =>
     ({
       compromised: 'This password was found in a data breach',
-      weak: 'This password is weak',
       reused: `This password is used for ${counted(reusedWith, 'other login')}`,
       inactive2fa: 'This site offers two-factor authentication',
-      excluded: 'Left out of Monitor',
     })[flag]
   function linkPressed(event: MouseEvent) {
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null
@@ -194,7 +193,7 @@
   </header>
 
   <div class="body" data-scrolls>
-    {#each flags.filter((one) => one !== 'excluded') as flag (flag)}
+    {#each flags as flag (flag)}
       <p class="flag" data-flag={flag}><Glyph icon={TriangleAlert} />{flagWord(flag)}</p>
     {/each}
 

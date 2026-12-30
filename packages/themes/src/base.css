@@ -132,7 +132,7 @@ body {
   box-shadow: 0 0 0 1.5px var(--avatar-ring, transparent);
 }
 .orden-faces > :not(:first-child) {
-  margin-inline-start: -6px;
+  margin-inline-start: -3px;
 }
 .orden-plain-list {
   margin: 0;
