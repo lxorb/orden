@@ -1,9 +1,9 @@
 <script lang="ts">
   import { blank } from '@orden/pass/envelope'
-  import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
+  import List from 'lucide/dist/esm/icons/list.mjs'
   import { onMount, type Snippet, tick, untrack } from 'svelte'
-  import { BackLayer, reloading, tabKeys } from '../../ui-kit/src/api'
+  import { BackLayer, reloading, tabKeys, viewport } from '../../ui-kit/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
@@ -37,6 +37,7 @@
   const columns = $derived(width >= 900 ? 3 : width >= 600 ? 2 : 1)
   const page = $derived(ui.view.page)
   const wide = $derived(page !== 'items' && ui.flagged === null)
+  const headed = $derived(tab !== null && viewport.device === 'phone')
   const item = $derived(ui.shownItem)
   onMount(() => {
     void pass.start()
@@ -121,7 +122,7 @@
     {/key}
   {:else if item && !wide}
     {#key item.id}
-      <ItemView {ui} {item} stepped={columns < 3} />
+      <ItemView {ui} {item} stepped={columns < 3 && !headed} />
     {/key}
   {:else}
     <div class="blank" in:fade={{ duration: dur(120) }}>
@@ -169,14 +170,14 @@
         {/if}
         {#if shows.list}
           <div class="column list">
-            <PassList {ui} stepped={columns === 1} />
+            <PassList {ui} {headed} stepped={columns === 1} />
           </div>
         {/if}
         {#if shows.item}
           <main class="column item" class:is-wide={wide}>
             {#if wide && columns === 1}
               <div class="wide-column">
-                <Act icon={ArrowLeft} label="Vaults" onclick={() => (ui.column = 'side')} />
+                <Act icon={List} label="Vaults" onclick={() => (ui.column = 'side')} />
                 <div class="wide-body">{@render wideColumn()}</div>
               </div>
             {:else if wide}

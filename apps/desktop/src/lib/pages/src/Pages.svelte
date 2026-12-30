@@ -30,6 +30,7 @@
     TextGrips,
     CanvasRubbing,
     clips,
+    copiesOnBar,
     copyPicked,
     atRest,
     eachFrame,
@@ -448,7 +449,7 @@
     if (writable) run.remove(store, pickedThings)
   }
   const command = (id: string) => () => void pressLoaded(commands).then(({ runRow }) => runRow(id))
-  function pagesMenu(point: Point): MenuEntry[] {
+  function pagesMenu(point: Point, onBar = false): MenuEntry[] {
     const page = pageAt(pages, point)
     const chosen = chosenIn(host)
     const copy = shortcuts.hint('fixed.copy')
@@ -461,8 +462,13 @@
       chosen && [{ label: 'Copy', icon: Copy, hint: copy, run: () => void copyText(chosen) }],
       writable &&
         pickedThings.length > 0 && [
-          { label: 'Duplicate', icon: CopyPlus, hint: duplicate, run: duplicatePicked },
-          { label: 'Delete', icon: Trash2, danger: true, run: deletePicked },
+          !(onBar && copiesOnBar(!!lone)) && {
+            label: 'Duplicate',
+            icon: CopyPlus,
+            hint: duplicate,
+            run: duplicatePicked,
+          },
+          !onBar && { label: 'Delete', icon: Trash2, danger: true, run: deletePicked },
         ],
       page && writable && [{ label: 'Add a page after this', icon: FilePlus, run: () => addAfter(page.id) }],
       [
@@ -476,8 +482,8 @@
       ],
     )
   }
-  function showMenu(event: MouseEvent) {
-    menu.show('app', event, pagesMenu(pointing.planeAt(event)), { title: 'Pages', near: viewport.touch })
+  function showMenu(event: MouseEvent, onBar = false) {
+    menu.show('app', event, pagesMenu(pointing.planeAt(event), onBar), { title: 'Pages', near: viewport.touch })
   }
   function menuAt(point: Point | null, buttons = 0) {
     const chosen = point ? undefined : getSelection()?.getRangeAt(0).getBoundingClientRect()
@@ -781,7 +787,7 @@
       colour={pickedColour}
       oncolour={colourPicked}
       ondelete={deletePicked}
-      onmore={showMenu}
+      onmore={(event: MouseEvent) => showMenu(event, true)}
     />
   {/if}
 

@@ -98,7 +98,6 @@
 {#snippet mark()}
   <div class="mark">
     <span class="big"><TabMark {tab} /></span>
-    <span class="name orden-one-line">{tab.shown}</span>
     {#if whence}<span class="whence orden-one-line">{whence}</span>{/if}
   </div>
 {/snippet}
@@ -108,7 +107,6 @@
     {@render mark()}
   {:else if how === 'reading'}
     <div class="read">
-      <div class="title" dir="auto"><span class="title-mark"><TabMark {tab} /></span>{tab.shown}</div>
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- the note's own words, rendered by the same renderer the reading view uses, under the same trust -->
       <article class="page orden-write">{@html made.now}</article>
     </div>
@@ -159,25 +157,6 @@
   }
   .picture {
     height: 100%;
-  }
-  .title {
-    display: -webkit-box;
-    margin: 0 0 var(--space-3);
-    overflow: hidden;
-    color: var(--text-strong);
-    font-size: calc(1.45 * var(--text-base));
-    font-weight: var(--weight-strong);
-    line-height: 1.25;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-  .title-mark {
-    display: inline-flex;
-    margin-inline-end: var(--space-2);
-    color: var(--muted);
-    font-size: var(--text-base);
-    vertical-align: middle;
   }
   .page:global(:is(#write, .orden-write)) {
     max-width: none;
@@ -250,8 +229,5 @@
     max-width: 80%;
     color: var(--faint, var(--muted));
     font-size: calc(1.5 * var(--text-base));
-  }
-  .name {
-    max-width: 80%;
   }
 </style>

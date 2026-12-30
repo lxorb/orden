@@ -59,13 +59,13 @@
   }
 </script>
 
-{#snippet row(
-  icon: IconNode,
-  label: string,
-  to: Scope | 'links' | 'monitor' | 'settings',
-  meta: number | null = null,
-  kind = '',
-)}
+{#snippet counted(count: number, kind = '')}
+  {#if count}
+    <span class={['orden-row-meta', kind]} data-invites={kind === 'invited' ? '' : null}>{count}</span>
+  {/if}
+{/snippet}
+
+{#snippet row(icon: IconNode, label: string, to: Scope | 'links' | 'monitor' | 'settings', count = 0, kind = '')}
   <button
     class="orden-row"
     class:is-on={typeof to === 'string' ? view.page === to : isOn(to)}
@@ -74,9 +74,7 @@
   >
     <Glyph {icon} class="orden-row-mark" />
     <span class="orden-row-label">{label}</span>
-    {#if meta !== null}
-      <span class={['orden-row-meta', kind]} data-invites={kind === 'invited' ? '' : null}>{meta}</span>
-    {/if}
+    {@render counted(count, kind)}
   </button>
 {/snippet}
 
@@ -106,7 +104,7 @@
           <VaultMark color={vault.color} icon={vault.icon} mark={vault.mark} />
           <span class="orden-row-label" dir="auto">{vault.name}</span>
           {#if vault.shared}<SharedMark />{/if}
-          <span class="orden-row-meta count">{countIn(vault.id)}</span>
+          {@render counted(countIn(vault.id), 'count')}
         </button>
         <button
           class="orden-glyph orden-row-act more"
@@ -135,7 +133,7 @@
             <Glyph icon={FolderMark} class="orden-row-mark" />
           {/if}
           <span class="orden-row-label" dir="auto">{folder.name}</span>
-          <span class="orden-row-meta">{countIn(vault.id, folder.id)}</span>
+          {@render counted(countIn(vault.id, folder.id))}
         </button>
       {/each}
     {/each}
@@ -146,18 +144,18 @@
 
     <div class="gap"></div>
 
-    {@render row(Trash, 'Trash', { kind: 'trash' }, trashed || null)}
+    {@render row(Trash, 'Trash', { kind: 'trash' }, trashed)}
 
     {#if shared}
       <h3 class="orden-section">Shared</h3>
-      {@render row(UsersRound, 'Shared with me', { kind: 'shared-with-me' }, invited || null, 'invited')}
+      {@render row(UsersRound, 'Shared with me', { kind: 'shared-with-me' }, invited, 'invited')}
       {@render row(Share, 'Shared by me', { kind: 'shared-by-me' })}
       {@render row(Link, 'Secure links', 'links')}
     {/if}
 
     <div class="gap"></div>
 
-    {@render row(ShieldCheck, 'Monitor', 'monitor', issues || null, 'issues')}
+    {@render row(ShieldCheck, 'Monitor', 'monitor', issues, 'issues')}
   </div>
 
   <div class="foot">

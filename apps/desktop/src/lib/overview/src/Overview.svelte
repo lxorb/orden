@@ -134,6 +134,7 @@
   const SPACE_NAMES_MOST = 2
   const NAME_SIZE = 1.6
   const NAME_ROOM = 72
+  const NAME_OVER = 12
   const CAPTION_ROOM = 8 + 20 * NAMES_MOST
   const CELLS_APART = 4
   const captioned = ({ x, y, w, h }: Box): Box => ({ x, y, w, h: h + CAPTION_ROOM })
@@ -1063,8 +1064,8 @@
       {#each windows.slice(0, extras) as { slot, tab } (tab.id)}
         <span
           class="caption"
-          style:translate="{slot.x}px {slot.y + slot.h + 8}px"
-          style:width="calc({slot.w}px / var(--overview-names))"
+          style:translate="{slot.x - NAME_OVER}px {slot.y + slot.h + 8}px"
+          style:width="calc({slot.w + 2 * NAME_OVER}px / var(--overview-names))"
           use:part={[tab.id, 'caption']}
         >
           <TabMark {tab} /><span class="caption-name">{tab.shown}</span>
@@ -1120,6 +1121,7 @@
         style:width="{slot.w}px"
         style:height="{slot.h}px"
         aria-label={tab.shown}
+        title={tab.shown}
         data-captioned
         aria-current={tab.id === workspace.activeTabId ? 'page' : undefined}
         class:is-front={tab.id === workspace.activeTabId}

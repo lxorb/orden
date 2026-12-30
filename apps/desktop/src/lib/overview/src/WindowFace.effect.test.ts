@@ -36,7 +36,7 @@ const says = (face: HTMLElement, words: string) =>
     { timeout: 10_000, interval: 20 },
   )
 describe('a window of the overview', () => {
-  test('of a note shows its words, and of the same note protected and shut its name and none of them', async () => {
+  test('of a note shows its words, and of the same note protected and shut its mark and none of them', async () => {
     const words = '# Diary\n\nthe secret words'
     await says(drawn('Diary', words), 'secret words')
     if (shown) void unmount(shown)
@@ -45,7 +45,7 @@ describe('a window of the overview', () => {
     unlocks.lockAll()
     const shut = drawn('Diary', words)
     await idle(300)
-    expect(shut.textContent).toContain('Diary')
+    expect(shut.querySelector('svg')).not.toBeNull()
     expect(shut.textContent).not.toContain('secret words')
   })
   test('of a long note draws only the lines it shows', async () => {

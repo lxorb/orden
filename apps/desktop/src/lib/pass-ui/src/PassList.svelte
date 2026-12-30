@@ -12,6 +12,7 @@
   import CalendarArrowUp from 'lucide/dist/esm/icons/calendar-arrow-up.mjs'
   import Clock from 'lucide/dist/esm/icons/clock.mjs'
   import Layers from 'lucide/dist/esm/icons/layers.mjs'
+  import List from 'lucide/dist/esm/icons/list.mjs'
   import ListChecks from 'lucide/dist/esm/icons/list-checks.mjs'
   import ListFilter from 'lucide/dist/esm/icons/list-filter.mjs'
   import Act from './Act.svelte'
@@ -35,7 +36,7 @@
     type PassUi,
   } from '../../pass-sync/src/api'
 
-  const { ui, stepped = false }: { ui: PassUi; stepped?: boolean } = $props()
+  const { ui, headed = false, stepped = false }: { ui: PassUi; headed?: boolean; stepped?: boolean } = $props()
   const view = $derived(ui.view)
   const trash = $derived(ui.scope.kind === 'trash')
   const flagged = $derived(ui.scope.kind === 'flagged')
@@ -136,10 +137,10 @@
 
 <section class="list" aria-label={title}>
   <header class="head">
-    {#if flagged}
+    {#if flagged && !headed}
       <BackButton title="Back"><Glyph icon={ArrowLeft} /></BackButton>
     {:else if stepped}
-      <Act icon={ArrowLeft} label="Vaults" onclick={() => (ui.column = 'side')} />
+      <Act icon={List} label="Vaults" onclick={() => (ui.column = 'side')} />
     {/if}
     <SearchField
       {@attach (node: HTMLInputElement) => {
@@ -175,7 +176,7 @@
           <span class="chip-words">
             <Glyph icon={ListFilter} />
             <span class="orden-one-line">{filterName(view.filter)}</span>
-            <span class="number">{shown.counts[view.filter]}</span>
+            {#if shown.counts[view.filter]}<span class="number">{shown.counts[view.filter]}</span>{/if}
           </span>
         </button>
       {/if}
@@ -249,7 +250,9 @@
           <p>Nothing here</p>
         {:else}
           <p>Nothing here yet</p>
-          <button class="orden-button" type="button" onclick={() => void ui.newItem(blank('login'))}>New login</button>
+          <button class="orden-button is-quiet is-soft" type="button" onclick={() => void ui.newItem(blank('login'))}
+            >New login</button
+          >
         {/if}
       </div>
     {/each}

@@ -64,7 +64,7 @@ class BackStack {
       landed(() => this.grow()),
     )
   }
-  private back(steps: number): boolean {
+  back(steps: number): boolean {
     dropLeaving()
     const gone = this.layers.splice(-steps).reverse()
     closeAll(gone.map((one) => one.close))
@@ -88,6 +88,7 @@ class BackStack {
   }
 }
 const backstack = new BackStack()
+export const stepBack = (): unknown => (isMobile ? backstack.back(1) : history.back())
 export function closeOnBack(open: boolean, close: () => unknown, under = false): (() => void) | undefined {
   if (!open || !viewport.touch) return
   const place = under ? -nextPlace() : nextPlace()

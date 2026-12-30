@@ -228,8 +228,8 @@
   <div class="find" class:phone>
     <SearchField
       value={chatsView.query}
-      aria-label="Search"
-      placeholder="Search"
+      aria-label="Search chats"
+      placeholder="Search chats"
       enterkeyhint="search"
       onvalue={(typed: string) => (chatsView.query = typed)}
     />

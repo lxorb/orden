@@ -7,6 +7,7 @@ import PromptSheet from '../../src/lib/surfaces/src/PromptSheet.svelte'
 import { viewport } from '../../src/lib/ui-kit/src/viewport.svelte'
 import Fading from './Fading.svelte'
 import FadingPage from './FadingPage.svelte'
+import TitleBack from './TitleBack.svelte'
 import { reactive } from './runes.svelte'
 import { settle } from './settle'
 
@@ -90,6 +91,23 @@ test('a layer kept under the others stays under them when a menu over it comes a
   await settle()
   expect(shut).toEqual(['login', 'screen'])
   screen?.()
+})
+test('the back arrow of the title bar closes what the Back of the phone would', async () => {
+  const shut: string[] = []
+  const title = mount(TitleBack, { target: document.body, props: { onback: () => shut.push('screen') } })
+  const press = async () => {
+    document.querySelector<HTMLButtonElement>('button[aria-label="Back"]')?.click()
+    await settle()
+  }
+  await settle()
+  layer(shut, 'item')
+  await settle()
+  await press()
+  expect(shut).toEqual(['item'])
+  await press()
+  expect(shut).toEqual(['item', 'screen'])
+  await unmount(title)
+  await settle()
 })
 test.each([
   ['Escape', () => void overlays.escape()],
