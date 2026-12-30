@@ -20,7 +20,10 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
-    reachedOf: (from: string, link: { target: string }) => desk.notes.get(from)?.[link.target] ?? null,
+    readOf: () =>
+      Promise.resolve({
+        reachedOf: (from: string, link: { target: string }) => desk.notes.get(from)?.[link.target] ?? null,
+      }),
   },
 }))
 const TODAY = '2026-11-14'
