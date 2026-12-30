@@ -3,6 +3,7 @@ import { penWidth } from '../../pen-button/src/api'
 import { INK_STYLES } from '../../plane/src/api'
 import {
   carriedMiddle,
+  type Dock,
   drawnWidth,
   LEAST_RUB,
   LEAST_WIDTH,
@@ -91,21 +92,47 @@ test('the eraser keeps a width a finger can judge', () => {
   pens.keep({ rub: 9999, strokeRub: 0 })
   expect(pens.eraser).toMatchObject({ size: MOST_RUB, stroke: LEAST_RUB })
 })
-describe('which edge the bar springs to', () => {
+describe('which edge the bar lands on', () => {
   test('is the one it was let go nearest, measured rather than guessed from halves', () => {
-    expect(nearestDock({ x: 500, y: 660 }, 1000, 700)).toBe('bottom')
-    expect(nearestDock({ x: 970, y: 350 }, 1000, 700)).toBe('right')
-    expect(nearestDock({ x: 480, y: 300 }, 1000, 700)).toBe('top')
-    expect(nearestDock({ x: 300, y: 480 }, 700, 1000)).toBe('left')
+    expect(nearestDock('top', { x: 500, y: 660 }, 1000, 700)).toBe('bottom')
+    expect(nearestDock('bottom', { x: 970, y: 350 }, 1000, 700)).toBe('right')
+    expect(nearestDock('bottom', { x: 480, y: 300 }, 1000, 700)).toBe('top')
+    expect(nearestDock('right', { x: 300, y: 480 }, 700, 1000)).toBe('left')
   })
+  test.each([
+    ['bottom', 'right', 1000, 700],
+    ['right', 'top', 1000, 700],
+    ['top', 'left', 400, 800],
+    ['left', 'bottom', 400, 800],
+  ] as const)(
+    'changes once from %s to %s, however the hand shakes on its way (lxorb/orden-issues#3448)',
+    (from, to, width, height) => {
+      const middle = {
+        left: [0, height / 2],
+        right: [width, height / 2],
+        top: [width / 2, 0],
+        bottom: [width / 2, height],
+      }
+      const [[ax = 0, ay = 0], [bx = 0, by = 0]] = [middle[from], middle[to]]
+      const seen = [from as string]
+      let held: Dock = from
+      for (let step = 0; step <= 400; step += 1) {
+        const far = step / 400 + 0.03 * Math.sin(step)
+        held = nearestDock(held, { x: ax + (bx - ax) * far, y: ay + (by - ay) * far }, width, height)
+        if (held !== seen.at(-1)) seen.push(held)
+      }
+      expect(seen).toEqual([from, to])
+    },
+  )
   test.each([
     { size: 'phone', width: 412, height: 844, grip: [23, 815], middle: [206, 815] },
     { size: 'wide pane', width: 1400, height: 700, grip: [485, 680], middle: [700, 680] },
   ])('follows a carry by the handle at the end of the bar to every edge of a $size', (one) => {
     const [gx = 0, gy = 0] = one.grip
     const [mx = 0, my = 0] = one.middle
-    const to = (x: number, y: number) =>
+    const to = (x: number, y: number, held: Dock = 'bottom') =>
       nearestDock(
+        held,
         { x: carriedMiddle(x, gx, mx, one.width), y: carriedMiddle(y, gy, my, one.height) },
         one.width,
         one.height,
@@ -113,7 +140,7 @@ describe('which edge the bar springs to', () => {
     expect(to(gx, 34)).toBe('top')
     expect(to(12, one.height / 2)).toBe('left')
     expect(to(one.width - 12, one.height / 2)).toBe('right')
-    expect(to(gx, gy)).toBe('bottom')
+    expect(to(gx, gy, 'top')).toBe('bottom')
   })
 })
 test('a pen keeps its width on the page, or on the screen when told so, and never finer than a file keeps', () => {

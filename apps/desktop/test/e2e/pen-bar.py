@@ -23,6 +23,18 @@ SHARE = """() => {
   return share.contains(document.elementFromPoint(box.left + 2, box.top + box.height / 2))
 }"""
 SETTLED = "() => document.getAnimations().every((one) => one.playState !== 'running')"
+LANDS = """() => addEventListener('pointerup', ({ target }) => {
+  const spots = (window.__spots = [])
+  const look = () => {
+    const box = target.closest('.bar').getBoundingClientRect()
+    if (spots.push([box.x, box.y]) < 60) requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+}, { once: true, capture: true })"""
+STRAYED = """() => {
+  const [endX, endY] = window.__spots.at(-1)
+  return window.__spots.length === 60 && [Math.max(...window.__spots.map(([x, y]) => Math.hypot(x - endX, y - endY)))]
+}"""
 def pen(page, index: int = 0):
     return page.locator(".cluster:visible button.pen").nth(index)
 def carry(page, dock: str) -> None:
@@ -81,7 +93,10 @@ def docks(page) -> None:
         under = page.evaluate(UNDER)
         DRIVE.check(not under, f"[{kind}] these sit under the pen bar: {under}")
         for dock in ("left", "right", "top", "bottom"):
+            page.evaluate(LANDS)
             carry(page, dock)
+            [far] = DRIVE.wait_for(page, f"({STRAYED})()", "the bar to land")
+            DRIVE.check(far < 11, f"[{kind}] let go at the {dock} the bar was {far:.0f} px away from its place there")
         ck.strokes(DRIVE, page, 0, f"[{kind}] nothing drawn while the bar was carried")
     page.set_viewport_size({"width": 560, "height": 860})
     ck.board(DRIVE, page, name="Narrow")

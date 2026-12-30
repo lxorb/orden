@@ -20,14 +20,10 @@ export function carriedMiddle(at: number, from: number, middle: number, size: nu
   if (at < from) return (at * middle) / from
   return size - ((size - at) * (size - middle)) / (size - from)
 }
-export function nearestDock(at: { x: number; y: number }, width: number, height: number): Dock {
-  const away: [Dock, number][] = [
-    ['left', at.x],
-    ['right', Math.max(0, width - at.x)],
-    ['top', at.y],
-    ['bottom', Math.max(0, height - at.y)],
-  ]
-  return away.reduce((best, one) => (one[1] < best[1] ? one : best))[0]
+export function nearestDock(held: Dock, at: { x: number; y: number }, width: number, height: number): Dock {
+  const away = { left: at.x, right: width - at.x, top: at.y, bottom: height - at.y }
+  const nearest = DOCKS.reduce((best, one) => (away[one] < away[best] ? one : best))
+  return away[nearest] + Math.min(width, height) / 8 < away[held] ? nearest : held
 }
 export const MOST_RECENT = 6
 export const LEAST_WIDTH = 0.5
