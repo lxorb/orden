@@ -142,13 +142,7 @@
 {/snippet}
 
 <BackLayer open={goesBack !== null} onback={() => goesBack?.()}>
-  <div
-    class="pass"
-    bind:clientWidth={width}
-    data-region="editor"
-    data-columns={columns}
-    {@attach tabKeys(() => focused, onkey)}
-  >
+  <div class="pass" bind:clientWidth={width} data-columns={columns} {@attach tabKeys(() => focused, onkey)}>
     {#if pass.state === 'locked'}
       <PassLock {focused} />
     {:else if recovery !== null}

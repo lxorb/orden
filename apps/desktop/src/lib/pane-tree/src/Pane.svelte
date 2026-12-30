@@ -272,7 +272,7 @@
     </div>
   {/if}
 
-  <div class="card" use:working={() => (inUse && tab ? tab.note.key : null)}>
+  <div class="card" data-region="editor" use:working={() => (inUse && tab ? tab.note.key : null)}>
     <Door open={finding} load={() => findBar()} loud>
       {#snippet children(FindBar)}
         <FindBar
@@ -329,7 +329,7 @@
           </div>
         {:else if stacking}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div class="stack" data-region="editor">
+          <div class="stack">
             {#each columns as one (one.id)}
               <section
                 class="column"
@@ -373,7 +373,6 @@
         hidden={!seen}
         inert={one.id === stays}
         data-kept={one.id}
-        data-region={here ? 'editor' : undefined}
         oncontextmenu={(event: MouseEvent) => showMenu(event, keptViews.get(one.id), one)}
       >
         <svelte:boundary failed={unreachable}>
@@ -510,7 +509,8 @@
       var(--card-shadow),
       0 0 0 1px var(--card-edge);
   }
-  .pane:focus {
+  .pane:focus,
+  [data-region]:focus {
     outline: none;
   }
   .pane.at-left {

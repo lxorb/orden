@@ -15,7 +15,7 @@ export interface Stop {
 const SUN = '[data-new-here]'
 const shut = (side: 'left' | 'right') => `[data-side-toggle="${side}"][aria-pressed="false"]`
 const open = (side: string) => `[data-sidebar]${side}:not([inert] *)`
-const NOTE = '[data-pane] [data-region="editor"]:has(.cm-content)'
+const NOTE = '[data-pane] [data-kept]:not([hidden]):has(.cm-content)'
 export const STOPS: readonly [Stop, ...Stop[]] = [
   { at: `${SUN} .quarter`, of: () => true, does: 'read', text: ['Orden has a lot of note types.'] },
   {

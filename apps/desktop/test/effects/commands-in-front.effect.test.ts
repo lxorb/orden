@@ -18,6 +18,7 @@ Object.defineProperty(HTMLElement.prototype, 'isContentEditable', {
     return this.closest('[contenteditable="true"]') !== null
   },
 })
+Element.prototype.getClientRects = () => [new DOMRect()] as unknown as DOMRectList
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { cycleTab, essentials, focusEditor, tabCycle, workspace } = await import('../../src/lib/workspace/src/api')

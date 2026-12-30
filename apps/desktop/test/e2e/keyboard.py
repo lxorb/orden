@@ -9,7 +9,7 @@ NEEDS = ("tab-stops",)
 DRIVE = Drive(__file__)
 NOTES = ("Alder", "Birch", "Cedar", "Damson")
 AT = "document.activeElement"
-REGION = f"({AT}?.closest('[data-region]')?.dataset.region ?? ({AT}?.closest('[data-note-head]') ? 'editor' : ''))"
+REGION = f"({AT}?.closest('[data-region]')?.dataset.region ?? '')"
 ON = f"({AT}?.getAttribute('aria-label') ?? {AT}?.textContent ?? '').trim()"
 IN_NOTE = f"!!{AT}?.closest('.cm-content')"
 PALETTE = "!!document.querySelector('.palette[role=dialog] input')"
@@ -86,6 +86,38 @@ def regions_and_the_list(page: Page) -> None:
         DRIVE.waited(
             page, f"{WS}.openOn({WS}.sideOf('{panel}')) === '{panel}'", f"Ctrl+Shift+{chord} to show the {panel}"
         )
+FRONTS = {
+    "nothing": f"() => {WS}.panes.focused.activeTabId && {WS}.close({WS}.activeTabId)",
+    "a note": f"async () => {{ await {WS}.openEntry(await {WS}.noteFrom('# Kestrel\\n\\nWords.\\n', {WS}.activeSpace.root), {{ activate: true }}) }}",
+    "a note in reading": f"() => {WS}.toggleReading()",
+    "a canvas": f"async () => {WS}.createCanvas({WS}.activeSpace.root, 'Board')",
+    "a notebook": f"async () => {WS}.createPages({WS}.activeSpace.root, 'Front.pages')",
+    "a PDF": f"async () => {WS}.openPdf({WS}.activeSpace.root + '/Paper.pdf')",
+    "the graph": f"() => {WS}.openGraph()",
+    "a chat": f"() => {WS}.activate({WS}.openChat())",
+    "the todos": "async () => (await window.ordenApp.tasks()).openTodos()",
+    "the settings": "() => window.ordenApp.settings.show('general')",
+    "a website": f"() => {WS}.openPage('http://127.0.0.1:9/')",
+}
+
+
+@DRIVE.part(**DESK)
+def into_whatever_is_in_front(page: Page) -> None:
+    page.route("http://127.0.0.1:9/**", lambda route: route.fulfill(body="<p>page</p>", content_type="text/html"))
+    root = page.evaluate(f"() => {WS}.activeSpace.root")
+    put(page, f"{root}/Paper.pdf", pdf([["one"]]), "application/pdf")
+    for name, opens in FRONTS.items():
+        page.evaluate(opens)
+        painted(page)
+        page.evaluate(f"() => {AT}?.blur()")
+        to_region(page, "tabs", "Shift+F6")
+        to_region(page, "editor")
+        inside = page.evaluate(f"() => !{AT}.closest('[data-note-head]')")
+        DRIVE.check(inside, f"F6 stops at the head of {name}")
+        page.keyboard.press("Shift+F6")
+        DRIVE.waited(page, f"{REGION} !== 'editor'", f"Shift+F6 to leave {name}")
+
+
 @DRIVE.part(**DESK)
 def a_deleted_row_and_its_undo(page: Page) -> None:
     opened(DRIVE, page, *NOTES[:3])

@@ -7,7 +7,7 @@ from tree_kit import SPACES, about, choose, go, write
 DRIVE = Drive(__file__)
 HERE = "window.ordenApp.workspace.activeSpace?.name"
 TABS = "[...document.querySelectorAll('[data-strip]')].map((one) => [...one.querySelectorAll('.tab .pick')].map((tab) => tab.ariaLabel).join())"
-SEEN = """[['chat', '.ask.wide'], ['canvas', '.canvas.orden-host'], ['note', '.editor[data-region="editor"]']]
+SEEN = """[['chat', '.ask.wide'], ['canvas', '.canvas.orden-host'], ['note', '.editor[data-kept]']]
   .filter(([, one]) => [...document.querySelectorAll(`[data-pane] .card ${one}`)].some((found) => found.checkVisibility()))
   .map(([kind]) => kind).join()"""
 SIDEWAYS = """() => [...document.querySelectorAll('.orden-layer, .orden-layer *')]

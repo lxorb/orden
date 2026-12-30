@@ -56,9 +56,9 @@ TEAL_PAGE = (
 HEAR = "<script>addEventListener('pointerdown', () => fetch('/heard', { method: 'POST', body: 'down' }).catch(() => {}), true)</script>"
 CRASH = "<script>setTimeout(() => { const keep = []; for (;;) keep.push(new Array(1e6).fill(Math.random())) }, 1200)</script>"
 NOTE_STYLE = (
-    '[data-pane] div.editor[data-region="editor"] { background: rgb(0,160,160) !important; position: relative !important }'
-    ' [data-pane] div.editor[data-region="editor"] > * { visibility: hidden !important }'
-    ' [data-pane] div.editor[data-region="editor"]::after { content: ""; position: absolute; left: 30px; bottom: 30px;'
+    '[data-pane] div.editor[data-kept] { background: rgb(0,160,160) !important; position: relative !important }'
+    ' [data-pane] div.editor[data-kept] > * { visibility: hidden !important }'
+    ' [data-pane] div.editor[data-kept]::after { content: ""; position: absolute; left: 30px; bottom: 30px;'
     " width: 40px; height: 40px; visibility: visible; animation: parity-beat 600ms linear infinite }"
     f" {BEAT}"
 )
@@ -420,7 +420,7 @@ RECTS = f"""(() => {{
   const hole = first('.hole')
   const layers = [...document.querySelectorAll({json.dumps(FLOATING)})].filter((one) => !(hole && hole.contains(one))).map(box).filter(Boolean).concat(window.__parityBoxes || [])
   const scrims = [...document.querySelectorAll({json.dumps(SCRIMS)})].map(box).filter(Boolean).length
-  return {{ pane: box(pane), hole: box(hole), editor: box(first('div.editor[data-region="editor"]')), layers, scrims,
+  return {{ pane: box(pane), hole: box(hole), editor: box(first('div.editor[data-kept]')), layers, scrims,
     inner: [innerWidth, innerHeight], kind: ws.showing(id)?.kind ?? null, ratio: devicePixelRatio }}
 }})()"""
 PROBE = """(() => {

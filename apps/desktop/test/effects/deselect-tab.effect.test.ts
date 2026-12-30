@@ -82,7 +82,7 @@ test('shows what a pane with nothing open shows', async () => {
     flushSync()
     expect(target.querySelector(`[data-new-here="${paneId}"]`)).not.toBeNull()
   })
-  expect(target.querySelector('[data-region="editor"]')).toBeNull()
+  expect(target.querySelector('[data-kept]')).toBeNull()
 })
 test('acts on the pane being worked in, and only that one', () => {
   const { paneId: left, strip } = three()

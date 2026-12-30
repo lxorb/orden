@@ -178,7 +178,8 @@ function beside(name: string, page: Element): HTMLElement {
 }
 async function betweenRegions() {
   const { tab } = await opened()
-  const page = document.querySelector('.web')!
+  const page = document.querySelector<HTMLElement>('.web')!
+  page.dataset.region = 'editor'
   vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([ROOM] as unknown as DOMRectList)
   onTestFinished(() => void vi.restoreAllMocks())
   beside('tabs', page).querySelector('button')!.focus()
