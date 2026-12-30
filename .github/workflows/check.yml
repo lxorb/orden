@@ -202,6 +202,9 @@ jobs:
       - name: Nothing is laid out so it cannot be read
         run: ORDEN_SKIP_BUILD=1 python3 apps/desktop/test/e2e/layout-sweep.py
 
+      - name: Every control can be seen, pressed and reached
+        run: ORDEN_SKIP_BUILD=1 python3 apps/desktop/test/e2e/ui-walk.py shell note ai overview chats
+
       - name: A release carries no handle
         run: |
           pnpm --filter @orden/desktop build
@@ -218,6 +221,7 @@ jobs:
           path: |
             apps/desktop/test/e2e/shots/smoke
             apps/desktop/test/e2e/shots/layout-sweep
+            apps/desktop/test/e2e/shots/ui-walk-*
           if-no-files-found: ignore
 
   rust:
