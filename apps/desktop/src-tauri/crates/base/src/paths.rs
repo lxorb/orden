@@ -141,7 +141,7 @@ pub fn move_with(
     to: &Path,
     verb: &str,
 ) -> Result<(), String> {
-    let there = |(own, _): &&(PathBuf, PathBuf)| from.is_file() && own.is_file();
+    let there = |(own, _): &&(PathBuf, PathBuf)| !from.is_dir() && !own.is_dir() && !is_gone(own);
     let parts: Vec<_> = parts.iter().filter(there).collect();
     let copied = parts.iter().try_for_each(|(own, copy)| {
         crate::pours::finish_in(own).map_err(|error| cannot(verb, own, &error))?;
@@ -153,14 +153,24 @@ pub fn move_with(
     }
     done
 }
-pub fn fits(held: &Path, spot: &Path, rejoins: bool) -> bool {
-    let joins =
-        |own: &Path| rejoins && !own.exists() && own.to_string_lossy().ends_with(HIGHLIGHTS);
-    !spot.exists()
-        && paper_holder(spot).is_none()
-        && parts_between(held, spot, false).iter().all(|(own, lying)| {
-            !lying.exists() || same_bytes(own, lying).unwrap_or_else(|_| joins(own))
-        })
+pub fn fits(held: &Path, spot: &Path, rejoins: bool) -> std::io::Result<bool> {
+    let there = |path: &Path| if_there(path, fs::symlink_metadata(path)).map(|one| one.is_some());
+    if there(spot)? || paper_holder(spot).is_some() {
+        return Ok(false);
+    }
+    for (own, lying) in parts_between(held, spot, false) {
+        let joins = if !there(&lying)? {
+            true
+        } else if there(&own)? {
+            same_bytes(&own, &lying).unwrap_or(false)
+        } else {
+            rejoins && own.to_string_lossy().ends_with(HIGHLIGHTS)
+        };
+        if !joins {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 pub fn move_held(from: &Path, to: &Path) {
     if is_pages(from) {

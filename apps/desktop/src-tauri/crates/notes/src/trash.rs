@@ -472,7 +472,10 @@ fn restore_target(base: &Path, entry: &TrashEntry) -> Result<PathBuf, String> {
         return Ok(free_spot(&wanted, false));
     }
     let held = base.join(TRASH).join(&entry.id).join(&entry.name);
-    Ok(first_spot(&wanted, true, |one| fits(&held, one, entry.apart && one == wanted)))
+    let look = |one: &Path| fits(&held, one, entry.apart && one == wanted);
+    let spot = first_spot(&wanted, true, |one| look(one).unwrap_or(true));
+    look(&spot).map_err(|error| cannot("restore", &spot, &error))?;
+    Ok(spot)
 }
 fn names_one_entry(name: &str) -> bool {
     if name.contains('\0') || (cfg!(windows) && name.contains(':')) {
@@ -500,7 +503,7 @@ pub(crate) mod tests {
     use orden_base::lane::off_the_runtime;
     use orden_base::trees::trees_in;
     use orden_base::Held as _;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use tauri::async_runtime::{block_on, spawn};
 
     fn read_manifest(dir: &Path) -> Vec<TrashEntry> {
@@ -522,9 +525,6 @@ pub(crate) mod tests {
             apart: false,
             arrived: false,
         }
-    }
-    fn path(parts: &[&str]) -> PathBuf {
-        parts.iter().collect()
     }
     #[test]
     fn the_trash_knows_which_notes_sync_put_there_and_which_the_reader_did() {
@@ -631,15 +631,17 @@ pub(crate) mod tests {
     fn a_hidden_note_is_still_a_name() {
         assert!(is_name(".secret.md"));
         assert!(is_name(".gitignore"));
-        let base = path(&["Documents", "Orden"]);
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let base = dir.path();
         assert_eq!(
-            restore_target(&base, &entry("1-0", ".secret.md", "Work/.secret.md")),
+            restore_target(base, &entry("1-0", ".secret.md", "Work/.secret.md")),
             Ok(base.join("Work").join(".secret.md"))
         );
     }
     #[test]
     fn restoring_lands_back_inside_the_notes_folder() {
-        let base = path(&["Documents", "Orden"]);
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let base = dir.path().join("Orden");
         assert_eq!(
             restore_target(&base, &entry("1-0", "Idea.md", "Work/Idea.md")),
             Ok(base.join("Work").join("Idea.md"))
@@ -758,7 +760,7 @@ pub(crate) mod tests {
                 let (back, after) = (step % 2 == 1, step / 2);
                 let dir = a_space();
                 let (base, slots) = (dir.path(), dir.path().join(".trash"));
-                let whole = |at: &Path| parts.iter().all(|one| at.join(one).exists());
+                let whole = |at: &Path| parts.iter().all(|one| at.join(one).is_file());
                 let id = back.then(|| trash(base, name, false));
                 STOP_AFTER.set(after);
                 let ended = std::panic::catch_unwind(|| match &id {
@@ -800,6 +802,35 @@ pub(crate) mod tests {
             assert_eq!(left.expect("still there"), "other");
             let own = dir.path().join(marks.replacen(name, other, 1));
             assert_eq!(std::fs::read_to_string(own).expect("its own"), "{}");
+        }
+    }
+    #[test]
+    fn what_nobody_could_look_at_is_neither_left_behind_nor_landed_on() {
+        let dir = a_space();
+        let (base, away) = (dir.path(), dir.path().join("away"));
+        let drive = base.join("drive");
+        std::fs::create_dir(&drive).expect("a drive");
+        orden_base::paths::link_to(&drive, &base.join("Work"));
+        let work = entry("1-0", "X.pdf", "Work/X.pdf");
+        assert_eq!(restore_target(base, &work), Ok(base.join("Work/X.pdf")));
+        #[cfg(unix)]
+        {
+            let marks = base.join("X.pdf.highlights.json");
+            orden_base::carry::replace(&marks, &drive.join("marks")).expect("moved");
+            orden_base::paths::link_to(&drive.join("marks"), &marks);
+        }
+        orden_base::carry::replace(&drive, &away).expect("the drive went");
+        assert!(restore_target(base, &work).is_err());
+        let long = format!("{}.pdf", "x".repeat(300));
+        assert!(restore_target(base, &entry("1-0", &long, &long)).is_err());
+        #[cfg(unix)]
+        {
+            let kind = "note".to_owned();
+            let file = base.join("X.pdf");
+            assert!(
+                super::binned(base, &file, kind, false, false, None, crate::notes::held).is_err()
+            );
+            assert!(file.is_file() && shown(&base.join(".trash")).expect("a list").is_empty());
         }
     }
     #[test]
