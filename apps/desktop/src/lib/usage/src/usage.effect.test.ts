@@ -21,10 +21,7 @@ async function aWindow() {
   const { ApiError } = await import('../../accounts/src/api')
   return { usageChoice, ...tally, ...queue, ApiError }
 }
-const asRelease = () =>
-  vi.doMock('./queue', () => ({
-    release: () => 'unstable' as const,
-  }))
+const asRelease = () => vi.stubGlobal('__ORDEN_RELEASE__', 'unstable')
 const today = () => dayOf(Date.now())
 const written = () => elapse(2000)
 const kept = (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null') as unknown
@@ -200,7 +197,6 @@ test('a minute counts while the window is in front, though a website in it has t
   front = false
   await elapse(5 * 60 * 1000)
   stop()
-  vi.doUnmock('./queue')
   vi.unstubAllGlobals()
   expect(kept(DAYS)).toMatchObject({ [today()]: { features: { 'panel-tree': 2 } } })
 })
@@ -225,15 +221,9 @@ describe('which builds send', () => {
     await twoHours()
     expect(posted).not.toHaveBeenCalled()
     expect(localStorage.getItem(QUEUE)).toBeNull()
-    vi.stubGlobal('__ORDEN_RELEASE__', 'unstable')
     localStorage.setItem('orden:channel', 'stable')
     asRelease()
-    vi.doMock('./system', async (actual) => {
-      const real = await actual<typeof import('./system')>()
-      return {
-        commonOf: (seen: import('./system').Seen) => real.commonOf({ ...seen, version: '0.22.6-2510' }),
-      }
-    })
+    vi.stubGlobal('__APP_VERSION__', '0.22.6-2510')
     try {
       await twoHours()
       const events = posted.mock.calls
@@ -242,8 +232,6 @@ describe('which builds send', () => {
       expect(events.map((one) => one.app.channel)).toEqual(['unstable'])
       expect(kept(QUEUE)).toEqual([])
     } finally {
-      vi.doUnmock('./system')
-      vi.doUnmock('./queue')
       vi.unstubAllGlobals()
     }
   })

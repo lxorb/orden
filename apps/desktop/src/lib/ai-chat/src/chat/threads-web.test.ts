@@ -13,6 +13,11 @@ const another = () => {
   vi.resetModules()
   return import('./threads')
 }
+async function anotherOn(disk: Awaited<ReturnType<typeof webMeta>>) {
+  const threads = await another()
+  vi.spyOn(await import('../../../web-backend/src/api'), 'webMeta').mockResolvedValue(disk)
+  return threads
+}
 test('threads written at once in one space are all in its list', async () => {
   const made = Array.from({ length: 12 }, (_, at) => {
     const thread = newThread('space-1', 'anthropic', 'claude-opus-5-5', 'high', 'full')
@@ -128,16 +133,13 @@ async function twoWindows() {
     const over = new Promise<void>((done, fail) => ([writes, dies] = [done, fail]))
     over.catch(() => undefined)
     const change = vi.fn<typeof meta.change>((...asked) => over.then(() => meta.change(...asked)))
-    const api = { webMeta: () => Promise.resolve({ get: meta.get.bind(meta), change }) }
-    vi.doMock('../../../web-backend/src/api', () => api)
-    const threads = await another()
+    const threads = await anotherOn({ get: meta.get.bind(meta), change })
     const { settleUp } = await import('../../../parting/src/api')
     const chat = (await threads.readThread('space-9', thread.id))!
     const keeps = () => threads.keepThread(chat).catch(() => undefined)
     return { threads, chat, change, keeps, writes, leaves: settleUp, dies: () => dies(new Error('the page is gone')) }
   }
   const windows = [await opened(), await opened()] as const
-  vi.doUnmock('../../../web-backend/src/api')
   const left = () => storedKeys().filter((key) => key.startsWith('orden:ai-left'))
   const next = async (id = thread.id) => {
     const threads = await another()
@@ -197,9 +199,7 @@ test('what a window left stays until the file has it, a read that fails or finds
   one.leaves()
   one.dies()
   const get = vi.fn<typeof meta.get>(() => Promise.reject(new Error('the disk is away')))
-  vi.doMock('../../../web-backend/src/api', () => ({ webMeta: () => Promise.resolve({ get, change: one.change }) }))
-  await (await another()).readThread('space-9', chat.id).catch(() => null)
-  vi.doUnmock('../../../web-backend/src/api')
+  await (await anotherOn({ get, change: one.change })).readThread('space-9', chat.id).catch(() => null)
   expect(get).toHaveBeenCalled()
   const key = `ai-thread:space-9:${chat.id}`
   const file = await meta.get(key)
