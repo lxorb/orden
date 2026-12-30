@@ -2,6 +2,7 @@ import { type SettingsSectionId, settingsPartsIn } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { hiddenKinds } from '../../gates/src/api'
 import { isDesktop } from '../../platform/src/api'
+import { viewport } from '../../ui-kit/src/api'
 
 export interface Item {
   id: SettingsSectionId
@@ -52,7 +53,7 @@ export function sectionGroups(): { name: string; items: Item[] }[] {
         { id: 'general', label: 'General' },
         { id: 'editor', label: 'Editor' },
         { id: 'kinds', label: 'Note types' },
-        { id: 'shortcuts', label: 'Shortcuts' },
+        ...only(viewport.device !== 'phone', 'shortcuts', 'Shortcuts'),
         { id: 'appearance', label: 'Appearance' },
         ...only(isDesktop, 'browser', 'Browser'),
         ...only(__AI__, 'ai', 'AI'),

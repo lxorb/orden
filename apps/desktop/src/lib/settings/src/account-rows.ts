@@ -24,6 +24,7 @@ function learnMore(): MenuEntry[] {
     {
       label: 'Keyboard shortcuts',
       icon: Keyboard,
+      disabled: viewport.device === 'phone',
       hint: shortcuts.hint('app.keys'),
       run: () => settingsWindow().show('shortcuts'),
     },

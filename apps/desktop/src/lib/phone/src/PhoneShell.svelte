@@ -14,12 +14,7 @@
   let sections = $state.raw<Sections | null>(null)
   onMount(() => void settingsSections().then((one) => (sections = one)))
   const PHONE_LABELS: Partial<Record<SettingsSectionId, string>> = { appearance: 'Themes, fonts and text' }
-  const DESK_ONLY: ReadonlySet<SettingsSectionId> = new Set(['shortcuts'])
-  const groups = $derived(
-    (sections?.sectionGroups() ?? [])
-      .map((group) => ({ ...group, items: group.items.filter((one) => !DESK_ONLY.has(one.id)) }))
-      .filter((group) => group.items.length),
-  )
+  const groups = $derived(sections?.sectionGroups() ?? [])
   const you = $derived(settings.paged !== null)
   const search = $derived(settings.paged?.search ?? false)
   const section = $derived(settings.paged?.section ?? null)
@@ -107,8 +102,8 @@
             {/snippet}
           </PushStack>
         {/snippet}
-        {#snippet over(id: SettingsSectionId)}
-          {@render panel(titleOf(id), false)}
+        {#snippet over()}
+          {@render panel(titleOf(settings.section), false)}
         {/snippet}
       </PushStack>
     </div>

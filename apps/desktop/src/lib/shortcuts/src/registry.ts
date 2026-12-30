@@ -198,7 +198,10 @@ const APP_ENTRIES: Shortcut[] = [
     off: () => !workspace.active || !workspace.canDuplicateTab(workspace.active),
   }),
   app('file', 'app.settings', 'Settings', 'Mod-,', () => settingsWindow().show()),
-  app('file', 'app.keys', 'Keyboard shortcuts', 'Mod-Shift-/', () => settingsWindow().show('shortcuts'), { mac: null }),
+  app('file', 'app.keys', 'Keyboard shortcuts', 'Mod-Shift-/', () => settingsWindow().show('shortcuts'), {
+    mac: null,
+    off: () => viewport.device === 'phone',
+  }),
   app('file', 'app.print', 'Print', 'Mod-p', () => void (cannotPrint() || runCommand('export.print')), {
     off: cannotPrint,
   }),
