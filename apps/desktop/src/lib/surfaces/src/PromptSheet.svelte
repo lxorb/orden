@@ -111,33 +111,35 @@
       {#if prompt.tick}
         <TickBox label={prompt.tick} checked={prompt.ticked} onchange={(on: boolean) => (prompt.ticked = on)} />
       {/if}
-      {#if prompt.mode === 'choose'}
-        {#each answers as option (option.id)}
-          <button
-            type="button"
-            class="orden-button"
-            class:is-danger={option.danger}
-            class:is-quiet={!option.primary && !option.danger}
-            data-lands={option.lands || (prompt.tick && option.primary) ? '' : undefined}
-            onclick={() => prompt.pick(option.id)}
-          >
-            {option.label}
-          </button>
-        {/each}
-      {:else}
-        <button type="button" class="orden-button is-quiet" onclick={() => prompt.dismiss()}>Cancel</button>
-        {#if prompt.mode !== 'find'}
-          <button
-            type="submit"
-            class="orden-button"
-            class:is-danger={prompt.danger}
-            disabled={prompt.mode === 'text' && !prompt.value.trim()}
-            data-lands={prompt.mode === 'confirm' && prompt.lands ? '' : undefined}
-          >
-            {prompt.confirmLabel}
-          </button>
+      <div class="orden-acts is-beside">
+        {#if prompt.mode === 'choose'}
+          {#each answers as option (option.id)}
+            <button
+              type="button"
+              class="orden-button"
+              class:is-danger={option.danger}
+              class:is-quiet={!option.primary && !option.danger}
+              data-lands={option.lands || (prompt.tick && option.primary) ? '' : undefined}
+              onclick={() => prompt.pick(option.id)}
+            >
+              {option.label}
+            </button>
+          {/each}
+        {:else}
+          <button type="button" class="orden-button is-quiet" onclick={() => prompt.dismiss()}>Cancel</button>
+          {#if prompt.mode !== 'find'}
+            <button
+              type="submit"
+              class="orden-button"
+              class:is-danger={prompt.danger}
+              disabled={prompt.mode === 'text' && !prompt.value.trim()}
+              data-lands={prompt.mode === 'confirm' && prompt.lands ? '' : undefined}
+            >
+              {prompt.confirmLabel}
+            </button>
+          {/if}
         {/if}
-      {/if}
+      </div>
     </div>
   </form>
 </Asking>

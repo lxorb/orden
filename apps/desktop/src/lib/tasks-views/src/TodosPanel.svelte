@@ -48,7 +48,7 @@
 </script>
 
 <section class="todos" aria-label="Todos" data-todos-panel use:edgeScroll>
-  <div class="bar">
+  <div class="orden-chips">
     <button type="button" class="orden-chip" data-todos-open onclick={() => void runCommand('views.todos')}>Open</button
     >
     <Filters {shown} />
@@ -124,12 +124,6 @@
   }
   .empty p {
     margin: 0;
-  }
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-3);
-    align-items: center;
   }
   .lists {
     display: flex;

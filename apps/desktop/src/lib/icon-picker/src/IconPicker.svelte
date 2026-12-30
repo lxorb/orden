@@ -296,7 +296,7 @@
     </div>
 
     {#if target.kind !== 'pass'}
-      <div class="orden-dots tints" role="group" aria-label="Colour">
+      <div class="orden-dots tints" role="group" aria-label="Colour" style:--many={ACCENTS.length + 1}>
         {#each [{ id: null, name: 'Plain', dark: null }, ...ACCENTS] as { id, name, dark } (id)}
           <button
             type="button"

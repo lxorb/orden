@@ -6,7 +6,7 @@
   import { Avatar } from '../../faces/src/api'
   import { statusChoice } from '../../status-choice/src/api'
   import { accentColour, ACCENTS, type SchemeChoice, theme } from '../../theme/src/api'
-  import { loadLicences, Segmented } from '../../ui-controls/src/api'
+  import { loadLicences, Segmented, Swatches } from '../../ui-controls/src/api'
   import { Unloaded, wayBack } from '../../ui-kit/src/api'
   import { leaveAsked } from './leave'
   import NextRow from './NextRow.svelte'
@@ -69,20 +69,16 @@
     </div>
     <div class="line">
       <span>Accent</span>
-      <div class="accents" role="radiogroup" aria-label="Accent">
-        {#each ACCENTS as one (one.id)}
-          <button
-            type="button"
-            role="radio"
-            class="orden-dot accent"
-            class:on={theme.accent === one.id}
-            aria-checked={theme.accent === one.id}
-            aria-label={one.name}
-            style:--swatch={accentColour(one.id, theme.current)}
-            onclick={() => theme.setAccent(one.id)}
-          ></button>
-        {/each}
-      </div>
+      <Swatches
+        options={ACCENTS.map((one) => ({
+          value: one.id,
+          label: one.name,
+          colour: accentColour(one.id, theme.current),
+        }))}
+        label="Accent"
+        chosen={theme.accent}
+        onchoose={(id: string) => theme.setAccent(id)}
+      />
     </div>
   </div>
   {@render children?.()}
@@ -141,35 +137,5 @@
     padding: var(--space-2) var(--touch-pad);
     color: var(--text);
     font-size: var(--text-row);
-  }
-  .accents {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-  }
-  .accent {
-    width: var(--touch-target);
-    height: var(--touch-target);
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: none;
-    display: grid;
-    place-items: center;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .accent::before {
-    content: '';
-    width: var(--space-5);
-    height: var(--space-5);
-    border-radius: 50%;
-    background: var(--swatch);
-    box-shadow: 0 0 0 2px var(--surface);
-    transition: box-shadow var(--dur-fast) var(--ease-out);
-  }
-  .accent.on::before {
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 4px var(--swatch);
   }
 </style>
