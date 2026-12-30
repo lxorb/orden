@@ -57,7 +57,7 @@ index 37be462d49..c18f932f5a 100644
      ("Scrolling", scroll),
      ("Drag out of the page", flags("drag")),
 diff --git a/lab/shells/cef-embed/src/lab.cc b/lab/shells/cef-embed/src/lab.cc
-index 3b0c365d0b..567d87bb6e 100644
+index 3b0c365d0b..d51b1a5db5 100644
 --- a/lab/shells/cef-embed/src/lab.cc
 +++ b/lab/shells/cef-embed/src/lab.cc
 @@ -24,6 +24,10 @@
@@ -71,19 +71,29 @@ index 3b0c365d0b..567d87bb6e 100644
  #if defined(LAB_PROBE)
  void ProbeFocus(int browser_id);
  #endif
-@@ -140,6 +144,12 @@ class Nest : public CefWindowDelegate {
+@@ -140,6 +144,9 @@ class Nest : public CefWindowDelegate {
      window->SetToFillLayout();
      window->AddChildView(view_);
      view_ = nullptr;
 +#if defined(OS_WIN)
 +    SetParent(window->GetWindowHandle(), HWND_MESSAGE);
-+    if (getenv("LAB_OFF")) {
-+      EnableWindow(window->GetWindowHandle(), FALSE);
-+    }
 +#endif
    }
    CefRect GetInitialBounds(CefRefPtr<CefWindow>) override { return {0, 0, 1200, 800}; }
    cef_show_state_t GetInitialShowState(CefRefPtr<CefWindow>) override { return CEF_SHOW_STATE_HIDDEN; }
+@@ -280,7 +287,11 @@ class PageClient : public CefClient,
+   void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool full) override {
+     auto event = Make();
+     event->SetBool("full", full);
+-    lab->Event(lab->Find(browser), "full", event);
++    auto* page = lab->Find(browser);
++    lab->Event(page, "full", event);
++    if (page && getenv("LAB_OFF")) {
++      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefWindow> window) { window->Activate(); }, page->ui->window));
++    }
+   }
+ 
+   bool OnBeforeDownload(CefRefPtr<CefBrowser>,
 diff --git a/lab/ui/samples/full.html b/lab/ui/samples/full.html
 new file mode 100644
 index 0000000000..57e724ca68
