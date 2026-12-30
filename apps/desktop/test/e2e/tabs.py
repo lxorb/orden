@@ -19,6 +19,11 @@ NUMBERS = (
     "[...document.querySelectorAll('.numeral')].filter((one) => Number(getComputedStyle(one).opacity) > 0)"
     ".map((one) => one.textContent.trim()).join('')"
 )
+ON_ICONS = """(() => {
+  const worn = [...document.querySelectorAll('.numeral')].map((one) => Math.round(parseFloat(one.style.translate)))
+  const icons = [...document.querySelectorAll('.pick > .mark')].map((one) => Math.round(one.getBoundingClientRect().right))
+  return worn.length > 0 && worn.join() === icons.join()
+})()"""
 def peek(page: Page, name: str) -> None:
     page.evaluate(
         f"async (name) => {WS}.openEntry({WS}.files.find((one) => one.name === name + '.md').path, {{ preview: true }})", name
@@ -171,6 +176,7 @@ def hints_and_numbers(page: Page) -> None:
     page.locator(".cm-content:visible").first.click()
     page.keyboard.down("Alt")
     DRIVE.waited(page, f"{NUMBERS} === '1230'", "the numbers while Alt is held", 5)
+    DRIVE.waited(page, ON_ICONS, "each number at the icon of its tab", 5)
     for digit, name in (("2", "Beta"), ("0", "Delta"), ("1", "Alpha")):
         page.keyboard.press(digit)
         front_is(DRIVE, page, name, f"Alt+{digit}")
