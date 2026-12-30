@@ -114,6 +114,7 @@ if (__ORDEN_APP__ === 'orden')
 registerSurfaces({
   graph: () => import('./graph-view/src/api').then((one) => one.loadGraph()),
   settings: () => Promise.all([loadSettingsPanel(), registered()]).then(([one]) => one),
+  history: () => import('./history/src/api').then((one) => one.loadHistory()),
   reading: () => import('./reading/src/api').then((one) => one.loadReading()),
   'find-bar': () => import('./reading/src/api').then((one) => ({ default: one.FindBar })),
   import: () => import('./import/src/api').then((one) => one.loadImportSheet()),

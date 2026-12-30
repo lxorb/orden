@@ -22,36 +22,59 @@ vi.doMock('./updates', async (original) => {
 })
 const { default: History } = await (await import('./api')).loadHistory()
 const { workspace } = await import('../../workspace/src/api')
+const { registerSurfaces } = await import('../../surfaces/src/api')
+registerSurfaces({ reading: () => import('../../reading/src/api').then((one) => one.loadReading()) })
 const restore = () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Restore this version')
+const words = () => document.querySelector('article')?.textContent
 async function answers(path: string, text: string) {
   await vi.waitFor(() => expect(asked.has(path)).toBe(true))
   asked.get(path)?.(text)
   asked.delete(path)
 }
-test('the version put back is the one picked, never the one shown before its text came', async () => {
+async function opened() {
   disk.files.set('/a/Plan.md', 'as it is')
+  disk.files.set('/a/Other.md', 'elsewhere')
   workspace.changeSpaces(() => [{ id: 'a', name: 'Home', root: '/a' }])
   workspace.activeSpaceId = 'a'
   await workspace.loadTree()
   await workspace.open('/a/Plan.md')
-  const put = vi.spyOn(workspace, 'restoreVersion').mockResolvedValue(true)
-  const drawn = mount(History, { target: document.body, props: { open: true } })
+  const onclose = vi.fn()
+  const drawn = mount(History, { target: document.body, props: { open: true, onclose } })
   onTestFinished(() => unmount(drawn))
+  return onclose
+}
+test('the version put back is the one picked, never the one shown before its text came', async () => {
+  const put = vi.spyOn(workspace, 'restoreVersion').mockResolvedValue(true)
+  await opened()
   await answers('old', 'the first thought')
   await answers('new', 'a second thought')
   await vi.waitFor(() => expect(restore()).toBeDefined())
-  const page = document.querySelector('.page')?.textContent
+  await vi.waitFor(() => expect(words()).toContain('a second thought'))
+  const page = words()
   synced.set('at', 1)
   await vi.waitFor(() => expect(asked.has('new')).toBe(true))
   flushSync()
-  expect([document.querySelector('.page')?.textContent, !!restore()]).toEqual([page, true])
+  expect([words(), !!restore()]).toEqual([page, true])
   asked.clear()
   document.querySelector<HTMLElement>('.updates li:last-child button')?.click()
   flushSync()
   expect(restore()).toBeUndefined()
-  expect(document.querySelector('.page')?.textContent.trim()).toBe('')
+  expect(words()).toBeUndefined()
   await answers('old', 'the first thought')
   await vi.waitFor(() => expect(restore()).toBeDefined())
   restore()?.click()
   await vi.waitFor(() => expect(put.mock.calls.map(([text]) => text)).toEqual(['the first thought']))
+})
+test('a version is shown by the reading view, a changed property too, until another note is in front (lxorb/orden-issues#3403)', async () => {
+  const onclose = await opened()
+  const rest = '| a | b |\n| - | - |\n| 1 | $A = QR$ |\n'
+  await answers('old', `---\nstage: draft\n---\n${rest}`)
+  await answers('new', `---\nstage: ready\n---\n${rest}`)
+  await vi.waitFor(() => expect(document.querySelector('article td [data-tex="A = QR"]')).not.toBeNull())
+  const said = (change: string) =>
+    [...document.querySelectorAll(`article .orden-${change}`)].map((one) => one.textContent.trim())
+  expect([said('removed'), said('added')]).toEqual([['draft'], ['ready']])
+  expect(onclose).not.toHaveBeenCalled()
+  await workspace.open('/a/Other.md')
+  await vi.waitFor(() => expect(onclose).toHaveBeenCalled())
 })

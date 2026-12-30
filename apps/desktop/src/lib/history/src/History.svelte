@@ -1,18 +1,24 @@
 <script lang="ts">
   import { protection } from '../../protect/src/api'
-  import { Cross, layer, scrollbar } from '../../ui-kit/src/api'
+  import { Cross, layer, scrollbar, Unloaded } from '../../ui-kit/src/api'
   import { recovery } from './recovery.svelte'
   import { pageLock } from '../../page-lock/src/api'
   import { fade, forReader, LAYER, loadedFor, quietly } from '../../platform/src/api'
   import { Avatar } from '../../faces/src/api'
+  import { NoteDoc, Tab } from '../../documents/src/api'
+  import { readingSurface } from '../../surfaces/src/api'
   import { workspace } from '../../workspace/src/api'
+  import { pagesOf } from './pages'
   import { versionText } from './versions'
   import { before, type Listed, listedOf, standing } from './updates'
-  import { marked, type Block } from './marked'
   import { dayOf, doing, gist, timeOf } from './words'
   import { hearAsked, takeAsked } from './api'
 
-  let { open = $bindable(false) }: { open?: boolean } = $props()
+  const {
+    open,
+    onclose,
+    head,
+  }: { open: boolean; onclose: () => void; head?: (host: HTMLElement, tab: Tab) => () => void } = $props()
   let choice = $state<string | number | null>(null)
   let list = $state<HTMLElement>()
   let view = $state<HTMLElement>()
@@ -33,7 +39,10 @@
   )
   const shown = $derived(texts.now?.value)
   $effect(() => {
-    if (open && shut) open = false
+    if (open && shut) onclose()
+  })
+  $effect(() => {
+    if (open && workspace.active?.note) return onclose
   })
   $effect(() => hearAsked((at) => (choice = at)))
   $effect(() => {
@@ -44,14 +53,19 @@
     for (const one of found) if (!best || Math.abs(one.at - at) < Math.abs(best.at - at)) best = one
     return best
   }
-  async function textOf(one: Listed): Promise<{ text: string; blocks: Block[] } | null> {
+  async function textOf(one: Listed): Promise<{ text: string; was: string | null; tab: Tab } | null> {
     const standsAt = standing(listed, one)
-    if (!standsAt) return null
+    const note = workspace.active?.note
+    if (!standsAt || !note) return null
     const prior = MARKS.has(one.kind) ? before(listed, one) : null
     const from = forReader(path ?? '')
-    const was = prior ? versionText(prior, from).catch(quietly) : null
+    const older = prior ? versionText(prior, from).catch(quietly) : null
     const text = await versionText(standsAt, from)
-    return { text, blocks: marked((await was) ?? null, text) }
+    const [was, is] = pagesOf((await older) ?? null, text)
+    const { name, lent, pasted } = note
+    const page = new NoteDoc({ kind: 'note', path, name, text: is, dirty: false, lent }, () => undefined)
+    page.pasted = pasted
+    return { text, was, tab: new Tab(page, '') }
   }
   interface Row {
     day?: string
@@ -74,7 +88,7 @@
   const restorable = $derived(!!shown?.text && pageLock.editable(workspace.active?.note))
   async function restore(text = shown?.text, tab = workspace.active) {
     if (!text || !tab?.path || !pageLock.editable(tab.note)) return
-    if (await recovery.putBack(text, tab, () => void restore(text, tab))) open = false
+    if (await recovery.putBack(text, tab, () => void restore(text, tab))) onclose()
   }
   function step(event: KeyboardEvent) {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
@@ -86,7 +100,7 @@
     choice = keyOf(next)
     queueMicrotask(() => list?.querySelector<HTMLElement>('button.active')?.focus())
   }
-  $effect(() => layer({ source: path === null ? 'names' : { path }, drawn: () => [view] }, open, () => (open = false)))
+  $effect(() => layer({ source: path === null ? 'names' : { path }, drawn: () => [view] }, open, onclose))
 </script>
 
 {#snippet person(update: Listed)}
@@ -113,7 +127,7 @@
       {#if restorable}
         <button class="orden-button" onclick={() => void restore()}>Restore this version</button>
       {/if}
-      <button class="orden-glyph shut" aria-label="Close" title="Close" onclick={() => (open = false)}>
+      <button class="orden-glyph shut" aria-label="Close" title="Close" onclick={onclose}>
         <Cross />
       </button>
     </header>
@@ -145,27 +159,15 @@
           {/each}
         </ul>
 
-        <div class="page" use:scrollbar>
-          {#if shown}
-            <article>
-              {#each shown.blocks as one, at (at)}
-                {#if one.shape === 'gap'}
-                  <div class="gap"></div>
-                {:else}
-                  <div class="block {one.shape}" data-level={one.level || undefined}>
-                    {#each one.parts as part, index (index)}
-                      {#if part.change === 'added'}<ins>{part.text}</ins>{:else if part.change === 'removed'}<del
-                          >{part.text}</del
-                        >{:else}{part.text}{/if}
-                    {/each}
-                  </div>
-                {/if}
-              {/each}
-            </article>
-          {:else if shown === null}
-            <p class="empty">No saved text for this update.</p>
-          {/if}
-        </div>
+        {#if shown}
+          {#await readingSurface() then Reading}
+            <Reading tab={shown.tab} was={shown.was} focused={false} {head} />
+          {:catch}
+            <Unloaded />
+          {/await}
+        {:else if shown === null}
+          <p class="empty">No saved text for this update.</p>
+        {/if}
       </div>
     {/if}
   </section>
@@ -281,79 +283,6 @@
     font-size: var(--text-xs);
     color: var(--muted);
     line-height: 1.7;
-  }
-  .page {
-    flex: 1;
-    min-width: 0;
-    overflow-y: auto;
-  }
-  article {
-    max-width: var(--measure);
-    margin: 0 auto;
-    padding: var(--space-6) var(--space-6) var(--space-7);
-    font-family: var(--font-content, var(--font-ui));
-    font-size: var(--text-content);
-    line-height: 1.7;
-    color: var(--text);
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-  }
-  .gap {
-    height: 0.75em;
-  }
-  .block.heading {
-    margin: 0.6em 0 0.2em;
-    font-weight: 700;
-    line-height: 1.3;
-    color: var(--text-strong);
-  }
-  .block.heading[data-level='1'] {
-    font-size: 2em;
-  }
-  .block.heading[data-level='2'] {
-    font-size: 1.5em;
-  }
-  .block.heading[data-level='3'] {
-    font-size: 1.25em;
-  }
-  .block.item {
-    position: relative;
-    padding-inline-start: 1.5em;
-  }
-  .block.item::before {
-    content: '';
-    position: absolute;
-    inset-inline-start: 0.5em;
-    top: 0.75em;
-    width: 0.35em;
-    height: 0.35em;
-    border-radius: 50%;
-    background: currentColor;
-  }
-  .block.quote {
-    padding-inline-start: 1em;
-    border-inline-start: 3px solid var(--line);
-    color: var(--muted-strong);
-  }
-  .block.code {
-    font-family: var(--font-mono);
-    font-size: 0.85em;
-    color: var(--muted-strong);
-  }
-  ins,
-  del {
-    border-radius: 3px;
-    text-decoration-thickness: 1px;
-  }
-  ins {
-    background: color-mix(in srgb, var(--success) 22%, transparent);
-    color: var(--text-strong);
-    text-decoration: none;
-  }
-  del {
-    background: color-mix(in srgb, var(--danger) 14%, transparent);
-    color: var(--danger-strong);
-    text-decoration: line-through;
   }
   :global([data-touch]) .view {
     inset: 0;
