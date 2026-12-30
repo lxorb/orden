@@ -8,15 +8,15 @@ use std::sync::Arc;
 use tauri::async_runtime::spawn;
 use tauri::AppHandle;
 
-use orden_base::carry::{copy_kept, delete, left_over, move_whole, remove_empty, rename_new};
+use orden_base::carry::{copy_kept, delete, left_over, remove_empty, rename_new};
 use orden_base::clock;
 use orden_base::gone::{is_gone, says_gone};
 use orden_base::kept::Kept;
 use orden_base::lane::off_the_runtime;
 use orden_base::paths::{
-    below, below_spaces, cannot, folded, free_spot, in_spaces, is_reserved, made, move_held,
-    move_paper, not_thrown_away, own_path, rejoins_highlights, restore_held, slashed, spaces_dir,
-    stays_in_space, unless_missing, write_atomically, HIGHLIGHTS, TRASH,
+    below, below_spaces, cannot, first_spot, fits, folded, free_spot, in_spaces, is_reserved, made,
+    move_with, not_thrown_away, own_path, parts_between, slashed, spaces_dir, stays_in_space,
+    unless_missing, write_atomically, TRASH,
 };
 use orden_base::trees::{trees_of, Trees};
 
@@ -107,13 +107,7 @@ pub fn binned(
     let entry = entry_for(from, name, kind, alone, arrived);
     let done = trash_in(base).and_then(|dir| {
         listed(&dir, entry, |held| {
-            move_whole(out, held, "delete")?;
-            if alone {
-                move_paper(source, held);
-            } else {
-                move_held(source, held);
-            }
-            Ok(())
+            move_with(&parts_between(source, held, alone), out, held, "delete")
         })
     });
     done.map(Wrote::Landed).map_err(|error| match &aside {
@@ -333,38 +327,15 @@ fn taken_back(base: &Path, dir: &Path, entry: &TrashEntry, target: &Path) -> Res
     if let Some(parent) = target.parent() {
         made(parent)?;
     }
-    move_whole(&held, target, "restore")?;
-    restore_held(&held, target);
-    let Some(left) = left_in(&slot) else {
-        let _ = remove_empty(&slot);
-        return forgotten(dir, std::slice::from_ref(&entry.id)).map(|()| true);
-    };
-    ENTRIES.update(dir, |entries| {
-        if let Some(one) = entries.iter_mut().find(|one| one.id == entry.id) {
-            one.from = match entry.from.rsplit_once('/') {
-                Some((folder, _)) => format!("{folder}/{left}"),
-                None => left.clone(),
-            };
-            one.name = left;
-            one.kind = "note".into();
-        }
-        Ok(true)
-    })
+    move_with(&parts_between(&held, target, false), &held, target, "restore")?;
+    let _ = remove_empty(&slot);
+    forgotten(dir, std::slice::from_ref(&entry.id)).map(|()| true)
 }
 fn forgotten(dir: &Path, ids: &[String]) -> Result<(), String> {
     ENTRIES.update(dir, |entries| {
         entries.retain(|entry| !ids.contains(&entry.id));
         Ok(())
     })
-}
-fn left_in(slot: &Path) -> Option<String> {
-    let mut left: Vec<String> = fs::read_dir(slot)
-        .ok()?
-        .flatten()
-        .map(|one| one.file_name().to_string_lossy().into_owned())
-        .collect();
-    left.sort_by_key(|name| name.ends_with(HIGHLIGHTS));
-    left.into_iter().next()
 }
 #[tauri::command]
 pub async fn purge_trash(app: AppHandle, ids: Vec<String>) -> Result<(), String> {
@@ -497,10 +468,11 @@ fn restore_target(base: &Path, entry: &TrashEntry) -> Result<PathBuf, String> {
     if !not_thrown_away(base, &wanted) || wanted == folded(base) {
         return Err("that did not come from the notes folder".into());
     }
-    if entry.apart && entry.kind == "note" && rejoins_highlights(&wanted) {
-        return Ok(wanted);
+    if entry.kind != "note" {
+        return Ok(free_spot(&wanted, false));
     }
-    Ok(free_spot(&wanted, entry.kind == "note"))
+    let held = base.join(TRASH).join(&entry.id).join(&entry.name);
+    Ok(first_spot(&wanted, true, |one| fits(&held, one, entry.apart && one == wanted)))
 }
 fn names_one_entry(name: &str) -> bool {
     if name.contains('\0') || (cfg!(windows) && name.contains(':')) {
@@ -524,6 +496,7 @@ pub(crate) mod tests {
         follows, is_name, is_slot, listed, manifest_place, purge, purged, restore_target,
         restored_held, shown, TrashEntry, ENTRIES, MANIFEST,
     };
+    use orden_base::carry::STOP_AFTER;
     use orden_base::lane::off_the_runtime;
     use orden_base::trees::trees_in;
     use orden_base::Held as _;
@@ -774,6 +747,59 @@ pub(crate) mod tests {
             });
             assert!(cut.is_err());
             assert_eq!((shown(&trash).expect("a list").len() == 1, file.exists()), (moved, !moved));
+        }
+    }
+    #[test]
+    fn a_file_of_several_parts_is_whole_in_its_place_or_in_the_list_wherever_a_stop_falls() {
+        let marks = "X.pdf.highlights.json";
+        let paper = ["L.pages", "L.pages.pdf", "L.pages.pdf.highlights.json"];
+        for (name, parts) in [("X.pdf", &["X.pdf", marks][..]), ("L.pages", &paper[..])] {
+            for step in 0..40 {
+                let (back, after) = (step % 2 == 1, step / 2);
+                let dir = a_space();
+                let (base, slots) = (dir.path(), dir.path().join(".trash"));
+                let whole = |at: &Path| parts.iter().all(|one| at.join(one).exists());
+                let id = back.then(|| trash(base, name, false));
+                STOP_AFTER.set(after);
+                let ended = std::panic::catch_unwind(|| match &id {
+                    None => drop(trash(base, name, false)),
+                    Some(id) => {
+                        let entry = &read_manifest(&slots)[0];
+                        assert_eq!(&entry.id, id);
+                        let target = restore_target(base, entry).expect("a place");
+                        super::taken_back(base, &slots, entry, &target).expect("restored");
+                    }
+                });
+                STOP_AFTER.set(usize::MAX);
+                let said = format!("{name}, back: {back}, stopped after {after}");
+                assert!(
+                    if after < 3 { ended.is_err() } else { after < 19 || ended.is_ok() },
+                    "{said}"
+                );
+                let listed = shown(&slots).expect("a list").pop();
+                assert_ne!(listed.is_some(), base.join(name).exists(), "{said}");
+                assert!(listed.is_some() || whole(base), "{said}: not whole in its place");
+                let id = listed.map_or_else(|| trash(base, name, false), |one| one.id);
+                assert!(whole(&slots.join(&id)), "{said}: not whole in the trash");
+                assert_eq!(Path::new(&restore(base, &id)), base.join(name), "{said}");
+                assert!(whole(base), "{said}: not whole once restored");
+            }
+        }
+    }
+    #[test]
+    fn a_restore_never_takes_another_files_highlights_nor_writes_over_them() {
+        for (name, marks, other) in [
+            ("X.pdf", "X.pdf.highlights.json", "X 2.pdf"),
+            ("L.pages", "L.pages.pdf.highlights.json", "L 2.pages"),
+        ] {
+            let dir = a_space();
+            let id = trash(dir.path(), name, false);
+            orden_base::paths::put(dir.path().join(marks), "other").expect("others");
+            assert_eq!(Path::new(&restore(dir.path(), &id)), dir.path().join(other));
+            let left = std::fs::read_to_string(dir.path().join(marks));
+            assert_eq!(left.expect("still there"), "other");
+            let own = dir.path().join(marks.replacen(name, other, 1));
+            assert_eq!(std::fs::read_to_string(own).expect("its own"), "{}");
         }
     }
     #[test]

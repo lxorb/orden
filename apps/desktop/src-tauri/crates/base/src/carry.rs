@@ -143,7 +143,16 @@ fn settled_in(folder: &Path) -> io::Result<()> {
 #[cfg(any(test, feature = "testing"))]
 pub static UNFLUSHED: Mutex<Vec<(PathBuf, i32)>> = Mutex::new(Vec::new());
 #[cfg(any(test, feature = "testing"))]
+thread_local! {
+    pub static STOP_AFTER: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
+}
+#[cfg(any(test, feature = "testing"))]
 fn unflushed(folder: &Path) -> io::Result<()> {
+    let left = STOP_AFTER.get();
+    STOP_AFTER.set(left.wrapping_sub(1));
+    if left == 0 {
+        std::panic::resume_unwind(Box::new("the power went"));
+    }
     let all = UNFLUSHED.held();
     let error = all.iter().find(|(one, _)| one == folder);
     error.map_or(Ok(()), |(_, code)| Err(io::Error::from_raw_os_error(*code)))

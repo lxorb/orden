@@ -125,16 +125,47 @@ pub fn paper_in_the_way(
     };
     (!own).then_some(there)
 }
+pub fn parts_between(from: &Path, to: &Path, alone: bool) -> Vec<(PathBuf, PathBuf)> {
+    let parts = |of: &Path| {
+        let mut all = if is_pages(from) { vec![paper_of(of)] } else { Vec::new() };
+        if !alone && (is_pages(from) || is_pdf(from)) {
+            all.push(highlights_of(all.first().map_or(of, PathBuf::as_path)));
+        }
+        all
+    };
+    parts(from).into_iter().zip(parts(to)).collect()
+}
+pub fn move_with(
+    parts: &[(PathBuf, PathBuf)],
+    from: &Path,
+    to: &Path,
+    verb: &str,
+) -> Result<(), String> {
+    let there = |(own, _): &&(PathBuf, PathBuf)| from.is_file() && own.is_file();
+    let parts: Vec<_> = parts.iter().filter(there).collect();
+    let copied = parts.iter().try_for_each(|(own, copy)| {
+        crate::pours::finish_in(own).map_err(|error| cannot(verb, own, &error))?;
+        crate::carry::copy_over(own, copy)
+    });
+    let done = copied.and_then(|()| crate::carry::move_whole(from, to, verb));
+    for (own, copy) in parts {
+        let _ = raw::remove_file(if done.is_ok() { own } else { copy });
+    }
+    done
+}
+pub fn fits(held: &Path, spot: &Path, rejoins: bool) -> bool {
+    let joins =
+        |own: &Path| rejoins && !own.exists() && own.to_string_lossy().ends_with(HIGHLIGHTS);
+    !spot.exists()
+        && paper_holder(spot).is_none()
+        && parts_between(held, spot, false).iter().all(|(own, lying)| {
+            !lying.exists() || same_bytes(own, lying).unwrap_or_else(|_| joins(own))
+        })
+}
 pub fn move_held(from: &Path, to: &Path) {
-    held_moved(from, to, true);
-}
-pub fn restore_held(from: &Path, to: &Path) {
-    held_moved(from, to, false);
-}
-fn held_moved(from: &Path, to: &Path, clear: bool) {
     if is_pages(from) {
         if move_paper(from, to) {
-            held_moved(&paper_of(from), &paper_of(to), clear);
+            move_held(&paper_of(from), &paper_of(to));
         }
         return;
     }
@@ -142,15 +173,10 @@ fn held_moved(from: &Path, to: &Path, clear: bool) {
         return;
     }
     let source = highlights_of(from);
-    if clear {
-        let _ = raw::remove_file(&highlights_of(to));
-    }
+    let _ = raw::remove_file(&highlights_of(to));
     if source.exists() {
         let _ = crate::carry::move_whole(&source, &highlights_of(to), "move");
     }
-}
-pub fn rejoins_highlights(pdf: &Path) -> bool {
-    is_pdf(pdf) && !pdf.exists() && paper_holder(pdf).is_none() && highlights_of(pdf).exists()
 }
 pub fn move_paper(from: &Path, to: &Path) -> bool {
     if !is_pages(from) || !holds_paper(to) {
