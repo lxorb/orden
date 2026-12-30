@@ -20,6 +20,7 @@
     "ui-controls",
     "link-format",
     "documents",
-    "session"
+    "session",
+    "sync-store"
   ]
 }

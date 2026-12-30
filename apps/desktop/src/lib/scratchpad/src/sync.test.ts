@@ -24,6 +24,10 @@ class Pad implements PadText {
   words = ''
   typing: string | null = null
   failing = false
+  shown: ((over: string) => boolean) | null = null
+  turned(over: string) {
+    return Promise.resolve(this.words === over && (this.shown?.(over) ?? true))
+  }
   onDisk() {
     return Promise.resolve(this.words)
   }
@@ -72,7 +76,11 @@ describe('the file of nobody, once the scratchpad of an account is a note', () =
       }
       const { pad, kept } = desk
       const cut = new PadSync(
-        { onDisk: () => step(() => pad.onDisk()), arrived: (over, edits) => step(() => pad.arrived(over, edits)) },
+        {
+          onDisk: () => step(() => pad.onDisk()),
+          arrived: (over, edits) => step(() => pad.arrived(over, edits)),
+          turned: (over) => step(() => pad.turned(over)),
+        },
         { read: (key) => kept.read(key), keep: (changes) => step(() => kept.keep(changes)) },
         now,
         () => false,
@@ -102,6 +110,23 @@ describe('the file of nobody, once the scratchpad of an account is a note', () =
     trades.mockClear()
     await desk.sync.joins('me', account)
     expect(trades).not.toHaveBeenCalled()
+  })
+  test('is emptied only once whoever shows it has turned to a note that reads the same', async () => {
+    const account = new Account()
+    account.doc.getText('note').insert(0, 'milk')
+    const desk = device('eggs')
+    const asked: string[] = []
+    desk.pad.shown = (over) => {
+      asked.push(over)
+      if (asked.length === 1) desk.pad.words = over + 'bread'
+      return asked.length === 5
+    }
+    await desk.sync.joins('me', account)
+    const all = 'milk\n\neggs\nbread'
+    expect([desk.pad.words, note(account)]).toEqual([all, all])
+    await desk.sync.joins('me', account)
+    expect([desk.pad.words, note(account)]).toEqual(['', all])
+    expect(asked).toEqual(['milk\n\neggs\n', all, all, all, all])
   })
   test('sends what is typed while the file is emptied, and what was cleared before the note came', async () => {
     const account = new Account()

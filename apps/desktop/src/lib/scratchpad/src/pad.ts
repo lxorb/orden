@@ -1,15 +1,12 @@
 import type { Edit } from '@orden/scan/search/replace'
 import { unixLines } from '../../documents/src/api'
 import { changeText } from '../../file-writes/src/api'
-import { joinPath, look, PAD_NOTE } from '../../platform/src/api'
+import { joinPath, look, PAD_NOTE, samePath } from '../../platform/src/api'
+import { sync } from '../../sync-store/src/api'
 import { workspace } from '../../workspace/src/api'
-import { closeScratchpad, padPlaces, padRoot, showScratchpad } from './is.svelte'
+import { closeScratchpad, isScratchpad, padPlaces, padRoot, showScratchpad, shown } from './is.svelte'
 import { joined } from './words'
 
-export const handing: { over: Promise<unknown> | null } = { over: null }
-export async function handedOver(): Promise<void> {
-  while (handing.over) await handing.over
-}
 class Scratchpad {
   line: number | null = null
   async where(): Promise<string> {
@@ -50,6 +47,42 @@ class Scratchpad {
       arrived: true,
     })
     return kind === 'written' ? after : null
+  }
+  async turned(over: string): Promise<boolean> {
+    const loose = await this.loose()
+    const alike = async (note: string) =>
+      (await this.onDisk()) === over && !workspace.documentAt(loose)?.dirty && (!over.trim() || note === over)
+    const turned = await this.turn((path) => samePath(path, loose), alike)
+    if (!turned) await sync.pass()
+    return turned
+  }
+  async follows(): Promise<void> {
+    const loose = await this.loose()
+    await this.turn((path) => !samePath(path, loose))
+  }
+  private async turn(from: (path: string) => boolean, may?: (note: string) => Promise<boolean>): Promise<boolean> {
+    const to = await this.where()
+    const leaves = (path: string | null) => isScratchpad(path) && !samePath(path ?? to, to) && from(path ?? to)
+    const tabs = workspace.tabs.filter((one) => leaves(one.path))
+    const card = shown.card && leaves(shown.card.path) ? shown.card : null
+    if (!card && !tabs.length) return true
+    if (may && !(await may((await workspace.noteText(to)) ?? ''))) return false
+    const held = await workspace.glance(to)
+    if (!held) return false
+    const before = await Promise.all(tabs.map((one) => workspace.glance(one.path ?? to)))
+    const forCard = card && (await workspace.glance(to))
+    const turns = !may || (await may(held.note.text))
+    if (turns) {
+      for (const { id } of tabs) {
+        const tab = workspace.tabById(id)
+        if (tab && leaves(tab.path)) workspace.turnTo(tab, held.note, to, tab)
+      }
+      if (tabs.length) workspace.scheduleSession()
+    }
+    if (turns && card && forCard && card === shown.card) card.turn(forCard, to)
+    else forCard?.release()
+    for (const one of [held, ...before]) one?.release()
+    return turns
   }
 }
 export const scratchpad = new Scratchpad()
