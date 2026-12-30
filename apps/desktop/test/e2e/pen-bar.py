@@ -22,6 +22,7 @@ SHARE = """() => {
   const box = share.getBoundingClientRect()
   return share.contains(document.elementFromPoint(box.left + 2, box.top + box.height / 2))
 }"""
+SETTLED = "() => document.getAnimations().every((one) => one.playState !== 'running')"
 def pen(page, index: int = 0):
     return page.locator(".cluster:visible button.pen").nth(index)
 def carry(page, dock: str) -> None:
@@ -35,7 +36,7 @@ def carry(page, dock: str) -> None:
 def docked(page, dock: str) -> None:
     page.locator(f".cluster.{dock}:visible .bar").wait_for()
     ck.surface(page).focus()
-    page.wait_for_function("() => document.getAnimations().every((one) => one.playState !== 'running')")
+    page.wait_for_function(SETTLED)
 def beside(page, of: dict, along: bool) -> ck.Spot:
     whole = ck.surface(page).bounding_box()
     x, y = of["x"] + of["width"] / 2, of["y"] + of["height"] / 2
@@ -128,4 +129,34 @@ def colours(page) -> None:
     page.keyboard.press("d")
     ck.drag(page, ck.middle(page, -100, 0), ck.middle(page, 100, 0))
     ck.keeps(DRIVE, page, "plane.orden?.ink?.[0]?.color === '#e0895c'", "a stroke in the colour typed for the pen")
+AT = """() => {
+  const at = document.activeElement
+  return [at.closest('.orden-layer.panel') !== null, at.getAttribute('aria-label') ?? at.className]
+}"""
+@DRIVE.part(**kit.DESK)
+def by_keys(page) -> None:
+    ck.board(DRIVE, page)
+    opener = page.locator('.cluster:visible button[aria-label="Colour"]')
+    for dock in ("bottom", "left"):
+        carry(page, dock)
+        opener.focus()
+        page.keyboard.press("Enter")
+        page.locator(PANEL).wait_for()
+        page.keyboard.press("Tab")
+        DRIVE.check(page.evaluate(AT) == [True, "Colour 1"], f"[{dock}] Tab from the key went to {page.evaluate(AT)}")
+        page.keyboard.press("Shift+Tab")
+        DRIVE.check(page.evaluate(AT) == [False, "Colour"], f"[{dock}] Shift+Tab from the panel went to {page.evaluate(AT)}")
+        wheel = page.locator(f'{PANEL} [aria-label="Another colour"]')
+        page.wait_for_function(SETTLED)
+        was = wheel.bounding_box()
+        wheel.click()
+        page.locator(f"{PANEL} .picker").wait_for()
+        page.wait_for_function(SETTLED)
+        now = wheel.bounding_box()
+        DRIVE.check(abs(now["y"] - was["y"]) < 2, f"[{dock}] the dot that was pressed went from {was['y']} to {now['y']}")
+        page.locator(f'{PANEL} input[aria-label="Hex"]').focus()
+        page.keyboard.press("Tab")
+        DRIVE.check(page.evaluate(AT)[0] is False and page.evaluate(AT)[1] != "Colour", f"[{dock}] Tab from the end of the panel went to {page.evaluate(AT)}")
+        page.keyboard.press("Escape")
+        page.locator(PANEL).wait_for(state="detached")
 raise SystemExit(DRIVE.play("the pens stay as they are set, and their bar docks anywhere without covering anything"))

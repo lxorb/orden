@@ -121,6 +121,10 @@
     grid-column: 1 / -1;
     padding: var(--space-2) var(--space-half) var(--space-half);
   }
+  :global([data-side='above']) .own {
+    order: -1;
+    padding: var(--space-half) var(--space-half) var(--space-2);
+  }
   :global([data-touch]) .colours {
     grid-template-columns: repeat(4, var(--touch-target));
     justify-content: space-between;

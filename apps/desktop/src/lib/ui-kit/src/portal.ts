@@ -3,6 +3,7 @@ import type { Component } from 'svelte'
 import { mountInTab } from '../../platform/src/api'
 import { each, hear } from './hear'
 import { type Box, keptIn, popupRoom, type Size } from './popup-room'
+import { tabThrough } from './tab-through'
 
 const origins = new WeakMap<object, Element>()
 function originOf(node: Node): Element | null {
@@ -163,6 +164,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   const moved = ['scroll', 'resize', 'transitionrun', 'animationstart'] as const
   const unheard = hear(window, each(moved, soon), { capture: true, passive: true })
   const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
+  const untabbed = tabThrough(node, from)
   const styled = new MutationObserver(soon)
   sized?.observe(node)
   for (let up: HTMLElement | null = from; up; up = up.parentElement) {
@@ -177,6 +179,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
     destroy() {
       cancelAnimationFrame(frame)
       unheard()
+      untabbed()
       sized?.disconnect()
       styled.disconnect()
       takeOff(node)
