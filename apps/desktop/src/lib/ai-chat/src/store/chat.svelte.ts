@@ -621,7 +621,7 @@ class Chat implements Panel {
     word.settle?.(ended)
     this.everything = true
     if (thread === this.open) this.redraw()
-    if (this.watching.has(thread)) this.watch(thread)
+    if (this.watching.has(thread)) this.drawWatched()
     this.list.again()
     this.spare(thread)
   }
