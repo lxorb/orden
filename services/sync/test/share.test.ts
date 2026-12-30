@@ -235,16 +235,16 @@ describe('every route that names a space', () => {
       expect(await go(stranger)).toBe(404)
     })
   }
-  const nothing = ({ status, result }: Item) => {
+  const nothing = ({ status, result }: Item, shut = 404) => {
     if (status === 200) expect(result).toMatchObject({ refused: 'gone' })
-    else expect(status).toBe(404)
+    else expect(status).toBe(shut)
   }
   for (const [what, needs, go] of ITEMS) {
     for (const [as, role, token, guest] of HOLDERS) {
       const allowed = RANK[role] >= RANK[needs] && !guest
       test(`${allowed ? 'lets' : 'refuses'} ${as} through ${what}`, async () => {
         const answer = await go(token())
-        if (guest) nothing(answer)
+        if (guest) nothing(answer, 403)
         else if (allowed) expect(answer.result).not.toHaveProperty('refused')
         else expect(answer.result).toMatchObject({ refused: 'role' })
         if (!guest) expect(answer.status).toBe(200)

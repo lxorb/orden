@@ -4,7 +4,6 @@ import {
   among,
   type App,
   type Env,
-  guestIsIn,
   NO_SUCH_SPACE,
   type Note,
   now,
@@ -74,21 +73,14 @@ export function spaceMade(
      returning *`,
   ).bind(id, userId, name, icon, now(), MOST_OWN_SPACES)
 }
-const writesAPage = (seats: string, isTheirs: string): string =>
-  `exists (select 1 from ${seats} page
-            where page.space_id = sp.id and ${isTheirs} and page.item <> '' and page.role = 'write') as writes_a_page`
 const REACHED = `select sp.*,
     case when sp.user_id = ?2 then 'owner' else m.role end as role,
     case when sp.user_id = ?2 then 1 else coalesce(m.admin, 0) end as manages,
-    ${writesAPage('space_members', 'page.email = ?3')},
+    exists (select 1 from space_members page
+             where page.space_id = sp.id and page.email = ?3 and page.item <> '' and page.role = 'write') as writes_a_page,
     m.seen_at as seen_at
   from spaces sp
   left join space_members m on m.space_id = sp.id and m.email = ?3 and m.item = ''
- where sp.id = ?1 and sp.deleted = 0`
-const GUEST_REACHED = `select sp.*, g.role as role, 0 as manages, g.seen_at as seen_at,
-    ${writesAPage('guest_members', 'page.guest_id = ?2')}
-  from spaces sp
-  join guest_members g on g.space_id = sp.id and g.guest_id = ?2 and g.item = '' and ${guestIsIn('g')}
  where sp.id = ?1 and sp.deleted = 0`
 const ITEM_REACHED = `select sp.*, m.role as role
   from spaces sp
@@ -105,12 +97,10 @@ export async function reachedSpace(
   doors: Doors = 'spaces',
 ): Promise<Reached | null> {
   const pad = isPad(spaceId)
-  if (pad && (doors === 'spaces' || who.program)) return null
-  const asked =
-    who.kind === 'guest'
-      ? env.DB.prepare(GUEST_REACHED).bind(spaceId, who.guest.id)
-      : env.DB.prepare(REACHED).bind(spaceId, who.user.id, who.user.email)
-  const row = await asked.first<Space & { role: string | null; manages: number }>()
+  if (who.kind === 'guest' || (pad && (doors === 'spaces' || who.program))) return null
+  const row = await env.DB.prepare(REACHED)
+    .bind(spaceId, who.user.id, who.user.email)
+    .first<Space & { role: string | null; manages: number }>()
   if (!row || !isRole(row.role) || (pad && row.role !== 'owner')) return null
   return { ...row, role: row.role, manages: row.manages === 1 }
 }

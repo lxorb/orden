@@ -4,7 +4,6 @@ import {
   invitation,
   joined,
   mail,
-  PAST_GUEST_SINCE,
   type Reply,
   signIn,
   testEnv,
@@ -71,9 +70,9 @@ const guests = () => env.db.prepare('select id from guests').all().length
 const guestRow = (guest: string, item: string, role: Given) =>
   env.db
     .prepare(
-      'insert into guest_members (space_id, guest_id, item, role, joined_at, created_at) values (?, ?, ?, ?, 1, ?)',
+      'insert into guest_members (space_id, guest_id, item, role, joined_at, created_at) values (?, ?, ?, ?, 1, 1)',
     )
-    .run(space, guest, item, role, PAST_GUEST_SINCE)
+    .run(space, guest, item, role)
 async function walkedIn(link: string, email: string, guest?: string) {
   let asked: Reply | undefined
   const sent = await mail(async () => {
@@ -446,7 +445,7 @@ describe('a guest session', () => {
   })
   test('reaches no space no link gave it', async () => {
     const other = await makeSpace('Private')
-    expect((await ask(guest, 'GET', `/v1/spaces/${other}/changes?since=0`)).status).toBe(404)
+    expect((await ask(guest, 'GET', `/v1/spaces/${other}/changes?since=0`)).status).toBe(403)
   })
   test('is over once it has run out', async () => {
     env.db.exec('update guest_sessions set expires_at = 1')
@@ -494,23 +493,23 @@ describe('a guest session', () => {
 })
 describe('a guest of the whole space, from before it asked for an account (lxorb/orden-issues#1973)', () => {
   test.each([
-    ['a note', 'GET', () => `/v1/notes/${note}`],
-    ['its paper', 'GET', () => `/v1/notes/${note}/paper`],
-    ['what changed', 'GET', () => '/changes?since=0'],
-    ['the feed', 'GET', () => `/v2/spaces/${space}/feed?since=0`],
-    ['the search', 'POST', () => `/v2/spaces/${space}/search`, { query: { kind: 'all' }, terms: [], limit: 10 }],
-    ['the index', 'POST', () => `/v2/spaces/${space}/index`, () => ({ ids: [note] })],
-    ['a chat', 'POST', () => '/v2/chats', () => ({ space })],
-    ['a tree', 'GET', () => `/v1/shared/${note}/tree`],
-    ['writing a note', 'PUT', () => `/v1/notes/${note}`, { content: 'mine' }],
-    ['making a note', 'POST', () => '/notes', { path: 'mine.md', content: '' }],
-  ] as [string, string, () => string, (object | (() => object))?][])(
-    'reaches nothing: %s',
-    async (_, method, path, body) => {
+    [404, 'a note', 'GET', () => `/v1/notes/${note}`],
+    [404, 'its paper', 'GET', () => `/v1/notes/${note}/paper`],
+    [403, 'what changed', 'GET', () => '/changes?since=0'],
+    [403, 'the feed', 'GET', () => `/v2/spaces/${space}/feed?since=0`],
+    [403, 'the search', 'POST', () => `/v2/spaces/${space}/search`, { query: { kind: 'all' }, terms: [], limit: 10 }],
+    [403, 'the index', 'POST', () => `/v2/spaces/${space}/index`, () => ({ ids: [note] })],
+    [403, 'a chat', 'POST', () => '/v2/chats', () => ({ space })],
+    [404, 'a tree', 'GET', () => `/v1/shared/${note}/tree`],
+    [404, 'writing a note', 'PUT', () => `/v1/notes/${note}`, { content: 'mine' }],
+    [403, 'making a note', 'POST', () => '/notes', { path: 'mine.md', content: '' }],
+  ] as [number, string, string, () => string, (object | (() => object))?][])(
+    'is answered %i and reaches nothing: %s',
+    async (refused, _, method, path, body) => {
       for (const role of ['write', 'read'] as const) {
         const { token } = await pastGuest(env, space, role)
         const { status, text } = await ask(token, method, path(), typeof body === 'function' ? body() : body)
-        expect(status).toBe(404)
+        expect(status).toBe(refused)
         expect(text).not.toContain('Plan')
       }
     },
@@ -598,12 +597,9 @@ describe('a guest becoming an account', () => {
     expect(guests()).toBe(0)
   })
   test('keeps the web pages it made, and a device already in the space hears of them', async () => {
-    const guest = await pastGuest(env, space, 'write', { since: 1 })
-    const made = await ask(guest.token, 'POST', '/notes', {
-      path: 'Page.url',
-      content: '[InternetShortcut]\r\nURL=https://svelte.dev/\r\n',
-    })
-    const id = made.json.note.id
+    const guest = await pastGuest(env, space)
+    const id = await makeNote('Page.url', '[InternetShortcut]\r\nURL=https://svelte.dev/\r\n')
+    env.db.prepare('update notes set made_by = ? where id = ?').run(guest.id, id)
     const account = await joined(env, owner, space, GUEST)
     const feed = async (since: number) =>
       (

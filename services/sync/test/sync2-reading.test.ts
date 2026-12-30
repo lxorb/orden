@@ -200,16 +200,15 @@ describe('who may ask', () => {
       expect.objectContaining({ id, text: SECRET }),
     ])
     const guest = await pastGuest(env, space, 'read')
-    expect(await reaches(guest.token, id)).toEqual({ index: 404, search: 404 })
+    expect(await reaches(guest.token, id)).toEqual({ index: 403, search: 403 })
   })
   test("somebody handed one note reaches neither, not even that note's", async () => {
     const shared = await made('Shared.md', `# Shared\n\n${SECRET}\n`)
     await made('Private.md', `# Private\n\n${SECRET}\n`)
     const member = await invited(env, token, space, 'one@example.com', 'read', shared)
     const guest = await linkGuest(shared)
-    for (const as of [member, guest.token]) {
-      expect(await reaches(as, shared)).toEqual({ index: 404, search: 404 })
-    }
+    expect(await reaches(member, shared)).toEqual({ index: 404, search: 404 })
+    expect(await reaches(guest.token, shared)).toEqual({ index: 403, search: 403 })
   })
   test('a member let go of reaches nothing from then on', async () => {
     const id = await made('Plans.md', `# Plans\n\n${SECRET}\n`)

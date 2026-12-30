@@ -784,7 +784,7 @@ describe('chats', () => {
       expect(await reachAs(env, { id: visitor.id, guest: true }, chat)).toBeNull()
       expect((await reaching(env, chat)).map((one) => one.id)).not.toContain(visitor.id)
       expect(await reads(visitor, chat)).toBe(404)
-      expect((await makeChat(visitor)).status).toBe(404)
+      expect((await makeChat(visitor)).status).toBe(403)
       const { json } = await ask<{ members: { who: string }[] }>('owner', `/v2/chats/${chat}/members`)
       expect(json.members.map((one) => one.who)).not.toContain(`guest:${visitor.id}`)
     })

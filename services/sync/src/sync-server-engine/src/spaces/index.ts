@@ -4,13 +4,12 @@ import { Hono } from 'hono'
 import {
   type App,
   type Env,
-  guestIsIn,
   newId,
   now,
   readBody,
   type Role,
   type Space,
-  type Whoever,
+  type User,
 } from '../../../sync-server/src/api'
 import { roomsRevoked } from '../rooms'
 import { facesIn } from '../people/seen'
@@ -61,33 +60,28 @@ const reachableBy = (said: string) => `select ${said},
  where sp.deleted = ?3 and (sp.user_id = ?1 or m.role is not null) and not ${padIn('sp.id')}
  order by case when sp.user_id = ?1 then 0 else 1 end, sp.position, sp.created_at
  limit ?4`
-const reachableByGuest = (said: string) => `select ${said}, g.role as role
-  from spaces sp
-  join guest_members g on g.space_id = sp.id and g.guest_id = ?1 and g.item = '' and ${guestIsIn('g')}
- where sp.deleted = ?2
- order by sp.position, sp.created_at
- limit ?3`
-async function reachable<Row>(env: Env, who: Whoever, deleted: 0 | 1, said: string) {
-  const asked =
-    who.kind === 'guest'
-      ? env.DB.prepare(reachableByGuest(said)).bind(who.guest.id, deleted, MOST_IN_ORDER)
-      : env.DB.prepare(reachableBy(said)).bind(who.user.id, who.user.email, deleted, MOST_IN_ORDER)
-  return (await asked.all<Row & { role: Role; admin?: number }>()).results
+async function reachable<Row>(env: Env, user: User, deleted: 0 | 1, said: string) {
+  const { results } = await env.DB.prepare(reachableBy(said))
+    .bind(user.id, user.email, deleted, MOST_IN_ORDER)
+    .all<Row & { role: Role; admin: number }>()
+  return results
 }
-async function lockedFor(env: Env, who: Whoever): Promise<string[]> {
-  if (who.kind === 'user') return []
+async function lockedFor(env: Env, guest: string): Promise<string[]> {
   const { results } = await env.DB.prepare(
     `select g.space_id as id from guest_members g join spaces sp on sp.id = g.space_id and sp.deleted = 0
-      where g.guest_id = ? and g.item = '' and g.joined_at is not null and not ${guestIsIn('g')} limit ?`,
+      where g.guest_id = ? and g.item = '' and g.joined_at is not null limit ?`,
   )
-    .bind(who.guest.id, MOST_IN_ORDER)
+    .bind(guest, MOST_IN_ORDER)
     .all<{ id: string }>()
   return results.map((one) => one.id)
 }
 spaces.get('/', async (context) => {
   const who = context.get('who')
-  const mine = who.kind === 'user' ? who.user.id : null
-  const results = await reachable<Listed>(context.env, who, 0, ROW)
+  if (who.kind === 'guest') {
+    return context.json({ spaces: [], deleted: [], locked: await lockedFor(context.env, who.guest.id) })
+  }
+  const mine = who.user.id
+  const results = await reachable<Listed>(context.env, who.user, 0, ROW)
   const every = results.map((one) => one.id)
   const own = results.filter((one) => one.user_id === mine).map((one) => one.id)
   const shared = await sharedAmong(context.env, own)
@@ -96,8 +90,8 @@ spaces.get('/', async (context) => {
   const once = await onceSharedAmong(context.env, own)
   const linked = await itemsLinkedIn(context.env, every)
   const together = results.filter((one) => one.user_id !== mine || shared.has(one.id)).map((one) => one.id)
-  const faces = mine ? await facesIn(context.env, mine, together) : new Map<string, string[]>()
-  const gone = await reachable<{ id: string }>(context.env, who, 1, 'sp.id')
+  const faces = await facesIn(context.env, mine, together)
+  const gone = await reachable<{ id: string }>(context.env, who.user, 1, 'sp.id')
   const held = await notesAmong(context.env, every)
   const marks = await ownBookmarks(context.env, who, every)
   return context.json({
@@ -121,7 +115,6 @@ spaces.get('/', async (context) => {
       }
     }),
     deleted: gone.map((one) => one.id),
-    ...(who.kind === 'guest' ? { locked: await lockedFor(context.env, who) } : {}),
   })
 })
 spaces.post('/', async (context) => {

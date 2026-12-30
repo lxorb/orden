@@ -99,7 +99,7 @@ people as (
   union all
   select g.guest_id, 1, case g.role when 'write' then 2 else 1 end
     from c join guest_members g on g.space_id = c.space_id
-                               and (g.item = '' or ${under('g.space_id', 'g.item', 'c.file_id')})
+                               and ${under('g.space_id', 'g.item', 'c.file_id')}
                                and ${guestIsIn('g')}
 )`
 const PEOPLE = `${peopleIn('ch.id = ?1 and ch.ended_at is null and sp.deleted = 0 and sp.chats = 1')}

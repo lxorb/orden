@@ -339,9 +339,10 @@ describe('the shared tree', () => {
   })
   test('and the space feed and tree stay shut to whoever holds a note of it', async () => {
     for (const token of Object.values(holders)) {
-      expect((await ask(token, 'GET', `/v2/spaces/${space}/feed`)).status).toBe(404)
-      expect((await ask(token, 'POST', `/v2/spaces/${space}/index`, { ids: [] })).status).toBe(404)
-      expect((await ask(token, 'GET', `/v1/spaces/${space}/changes?since=0`)).status).toBe(404)
+      const shut = token === holders.guest ? 403 : 404
+      expect((await ask(token, 'GET', `/v2/spaces/${space}/feed`)).status).toBe(shut)
+      expect((await ask(token, 'POST', `/v2/spaces/${space}/index`, { ids: [] })).status).toBe(shut)
+      expect((await ask(token, 'GET', `/v1/spaces/${space}/changes?since=0`)).status).toBe(shut)
     }
   })
 })

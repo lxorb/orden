@@ -81,7 +81,7 @@ select ch.id as id, ch.space_id as space,
           union select u.id from space_members m join users u on u.email = m.email
            where m.space_id = ch.space_id and (m.item = '' or ${under('m.space_id', 'm.item', 'ch.file_id')})
           union select g.guest_id from guest_members g
-           where g.space_id = ch.space_id and (g.item = '' or ${under('g.space_id', 'g.item', 'ch.file_id')})
+           where g.space_id = ch.space_id and ${under('g.space_id', 'g.item', 'ch.file_id')}
              and ${guestIsIn('g')})) as members,
        ch.last_seq as lastSeq, ch.last_at as lastAt, ch.last_by as lastBy,
        ch.topic as topic, ch.posting as posting, ch.slowmode as slowmode,

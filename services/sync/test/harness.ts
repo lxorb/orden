@@ -7,7 +7,6 @@ import app from './app'
 import { eraseAccount } from '../src/sync-server-engine/src/api'
 import { newGuest } from '../src/sync-server/src/guests'
 import type { Env } from '../src/sync-server/src/types'
-import { UNTIL_THE_NEXT_APP_RELEASE } from '../src/sync-server/src/under'
 import { type TestEnv, testEnv as bareEnv } from '../src/sync-server/test/fakes'
 import { running } from './room'
 import { type Shut, shutOf } from './upgrades'
@@ -354,17 +353,15 @@ export async function deleteAccount(env: Env, token: string): Promise<Answer<Rep
   })
   return call(env, '/v1/account', { method: 'DELETE', token, body: { ticket: json.ticket } })
 }
-export const PAST_GUEST_SINCE = UNTIL_THE_NEXT_APP_RELEASE.wholeSpaceGuestsFromBefore
 interface PastGuest {
   waiting?: boolean
   email?: string | null
-  since?: number
 }
 export async function pastGuest(
   env: TestEnv,
   space: string,
   role: 'write' | 'read' = 'write',
-  { waiting = false, email = null, since = PAST_GUEST_SINCE }: PastGuest = {},
+  { waiting = false, email = null }: PastGuest = {},
 ): Promise<{ token: string; id: string }> {
   const made = await newGuest(env, 'Windows', email, email)
   await env.DB.batch(made.arrives)
@@ -373,7 +370,7 @@ export async function pastGuest(
       `insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)
        values (?, ?, '', ?, ?, ?)`,
     )
-    .run(space, made.guest.id, role, waiting ? null : Date.now(), since)
+    .run(space, made.guest.id, role, waiting ? null : Date.now(), Date.now())
   return { token: made.token, id: made.guest.id }
 }
 export function file(size: number, seed = 0): { bytes: Uint8Array; hash: string } {

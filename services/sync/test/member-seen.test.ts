@@ -49,7 +49,7 @@ describe('when a member was last in a space, and from where', () => {
     const member = await joined(env, owner, space, 'b@example.com', 'read')
     await opened(member, ZURICH)
     const guest = (await pastGuest(env, space, 'read')).token
-    expect((await opened(guest, ZURICH)).status).toBe(404)
+    expect((await opened(guest, ZURICH)).status).toBe(403)
     for (const one of await members(member)) {
       expect(one).not.toHaveProperty('since')
       expect(one).not.toHaveProperty('lastSeen')

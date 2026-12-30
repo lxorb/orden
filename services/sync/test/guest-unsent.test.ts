@@ -77,7 +77,7 @@ test('what a guest of the whole space had not sent reaches the space once they s
   await made.disk.move(`${made.root}/other.md`, `${made.root}/renamed.md`)
   await made.engine.moved(`${made.root}/other.md`, `${made.root}/renamed.md`)
   for (let tries = 0; tries < 3; tries += 1) {
-    await expect(made.engine.pass(at.space)).rejects.toMatchObject({ status: 404 })
+    await expect(made.engine.pass(at.space)).rejects.toMatchObject({ status: 403 })
   }
   expect(made.engine.waiting(at.space)).toBe(true)
   expect(await made.disk.read(`${made.root}/plan.md`)).toContain('by the guest')

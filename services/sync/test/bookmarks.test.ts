@@ -36,7 +36,8 @@ test('nobody outside the space reads or writes one', async () => {
   await put([note])
   const stranger = await signIn(at.env, 'e@f.dev')
   const visitor = (await pastGuest(at.env, at.space)).token
-  for (const as of [stranger, visitor]) expect((await put([folder], { as })).status).toBe(404)
+  expect((await put([folder], { as: stranger })).status).toBe(404)
+  expect((await put([folder], { as: visitor })).status).toBe(403)
   expect((await put([folder], { as: null })).status).toBe(401)
   expect((await put([folder], { id: 'nope' })).status).toBe(404)
   const theirs = await call(at.env, '/v1/spaces', { token: stranger })

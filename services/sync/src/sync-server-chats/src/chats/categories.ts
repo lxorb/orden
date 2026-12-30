@@ -28,8 +28,6 @@ whole as (
   select sp.id as space_id from me join spaces sp on sp.user_id = me.user_id and sp.deleted = 0 and sp.chats = 1
   union select m.space_id from me join space_members m on m.email = me.email and m.item = ''
     join spaces sp on sp.id = m.space_id and sp.deleted = 0 and sp.chats = 1
-  union select g.space_id from me join guest_members g on g.guest_id = me.guest_id and g.item = '' and ${guestIsIn('g')}
-    join spaces sp on sp.id = g.space_id and sp.deleted = 0 and sp.chats = 1
 )
 select c.id as id, c.space_id as space, c.name as name, c.place as place
   from whole w join chat_categories c on c.space_id = w.space_id
