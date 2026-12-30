@@ -22,7 +22,6 @@
     wordsOfRuns,
   } from '../../pdf/src/api'
   import type { PageHit } from './page-hits'
-  import { wordsEnd } from './words-end'
   import { pixelRatio } from '../../ui-controls/src/api'
 
   const {
@@ -91,10 +90,6 @@
       layer.replaceChildren()
       read = null
     }
-  })
-  $effect(() => {
-    const layer = words
-    if (layer && read) return wordsEnd(layer)
   })
   let links = $state.raw<readonly PaperLink[]>([])
   $effect(() => {
@@ -260,19 +255,6 @@
     cursor: text;
     user-select: text;
     -webkit-user-select: text;
-  }
-  .words :global(.end.end) {
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-base) - 1);
-    width: auto;
-    pointer-events: none;
-    cursor: default;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  .words.live:global(.selecting) :global(.end.end) {
-    pointer-events: auto;
   }
   .words :global(::selection) {
     background: color-mix(in srgb, var(--accent) 35%, transparent);

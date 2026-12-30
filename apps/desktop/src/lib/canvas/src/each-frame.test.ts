@@ -75,6 +75,20 @@ test.each([4, 17, 400])(
   },
 )
 
+test('a paint that asks for the next one goes on frame by frame until it no longer asks', async () => {
+  let painted = 0
+  const paint = eachFrame(() => {
+    painted += 1
+    if (painted < 4) paint.now()
+  })
+  paint.now()
+  expect(painted).toBe(1)
+  for (let one = 2; one < 7; one++) {
+    await runFrame()
+    expect(painted).toBe(Math.min(one, 4))
+  }
+})
+
 test('cancel drops a paint still owed', async () => {
   let painted = 0
   const paint = eachFrame(() => (painted += 1))

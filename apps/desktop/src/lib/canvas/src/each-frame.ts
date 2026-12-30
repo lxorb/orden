@@ -38,8 +38,8 @@ export function eachFrame(paint: () => void): EachFrame {
       owed = true
       return
     }
-    paint()
     frame = requestAnimationFrame(after)
+    paint()
   }
   return {
     now,
