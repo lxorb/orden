@@ -1,4 +1,4 @@
-import type { Times } from '@orden/sync-core'
+import { isPad, type Times } from '@orden/sync-core'
 import { createSubscriber, SvelteMap } from 'svelte/reactivity'
 import { Doc } from './docs'
 import { endedDoings } from './doing'
@@ -646,9 +646,14 @@ export class Core {
     if (shape === 'link') return
     this.events.met?.({ ...meeting, held: resolution === null })
   }
-  hold(doc: Doc, conflict: Conflict, by: string | null): void {
+  hold(doc: Doc, conflict: Conflict, by: string | null): boolean {
     doc.flush()
+    if (isPad(this.spaceOf(doc.id)?.id ?? '')) {
+      doc.takesBoth(conflict)
+      return false
+    }
     this.holding(doc.id, { ...conflict, asked: doc.asked(conflict) }, by)
+    return true
   }
   holdBlob(id: string, against: BlobConflict): void {
     this.holding(id, against, this.by.get(id) ?? null)

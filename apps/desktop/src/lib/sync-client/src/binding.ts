@@ -77,6 +77,7 @@ function agree(engine: Engine, id: string, note: Meeting, doc: Doc, { base, aske
   const judged = judge(shape, base, mine, theirs, { local: Date.now(), remote: doc.pendingAt })
   if (judged.resolution === null) {
     const asking = engine.holdFile(doc, base, mine)
+    if (!engine.core.isHeld(id)) arrive(note, mine, doc.text())
     return () => asking
   }
   const resolution = judged.resolution
