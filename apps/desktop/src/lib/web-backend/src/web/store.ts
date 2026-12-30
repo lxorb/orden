@@ -340,9 +340,8 @@ export type Spots = (counter: number) => { path: string; clear: readonly string[
 export interface Rows extends Reads {
   scans: NonNullable<Reads['scans']>
   at(path: string): Promise<Row | undefined>
-  write(path: string, next: Held): Promise<void>
   swap(path: string, seen: Held | null, next: Held, folders?: boolean): Promise<Row | null>
-  drop(path: string, beside: readonly string[], seen?: Held): Promise<boolean>
+  drop(path: string, beside: readonly string[], seen: Held): Promise<boolean>
   mkdir(path: string): Promise<boolean>
   stamp(path: string, modified: number, created?: number): Promise<void>
   move(from: string, to: string, beside: readonly string[]): Promise<boolean>
@@ -359,11 +358,6 @@ export interface Rows extends Reads {
 }
 const OWN: Rows = {
   at: (path) => database.within(KINDS, 'readonly', (files, assets) => rowIn(files, assets, path)),
-  write: (path, next) =>
-    Change.over(function* (change) {
-      const was = 'content' in next ? yield* change.row(path) : undefined
-      yield* change.place(path, next, was, (yield* change.stat(path))?.created)
-    }),
   swap: (path, seen, next, folders = false) =>
     Change.over(function* (change) {
       const was = seen ? yield* change.row(path) : undefined
@@ -377,7 +371,7 @@ const OWN: Rows = {
     }),
   drop: (path, beside, seen) =>
     Change.over(function* (change) {
-      if (seen && !stillAs(yield* change.row(path), seen)) return false
+      if (!stillAs(yield* change.row(path), seen)) return false
       return yield* change.drop([path, ...beside.map((rest) => `${path}${rest}`)])
     }),
   mkdir: (path) =>

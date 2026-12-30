@@ -43,9 +43,6 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
   const listed = ({ held: _, from, ...one }: InternalTrashed): Trashed => ({ ...one, from: address(from) })
   return {
     at,
-    async write(path, next) {
-      await folder.write(inSpace(path), bytesOf(next))
-    },
     async swap(path, seen, next, folders = false) {
       const check = seen ? holding(path, seen) : free(path, folders)
       const held = 'content' in next ? { content: shaped(seen ?? undefined, next.content) } : next
@@ -56,8 +53,7 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
       const words = 'content' in held ? { content: unmarked(held.content) } : asKept(path, held)
       return row ?? rowAs(path, words, entry.made, entry.modified)
     },
-    drop: (path, beside, seen) =>
-      folder.remove(inSpace(path), seen ? holding(path, seen) : (there) => Promise.resolve(!!there?.key), beside),
+    drop: async (path, beside, seen) => folder.remove(inSpace(path), holding(path, seen), beside),
     mkdir: async (path) => folder.mkdir(inSpace(path)),
     stamp: (path, modified, created) => folder.stamp(inSpace(path), modified, created),
     move: async (from, to, beside) => folder.move(inSpace(from), inSpace(to), beside),

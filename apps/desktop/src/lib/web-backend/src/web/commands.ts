@@ -654,7 +654,7 @@ export async function seed(first?: () => void): Promise<boolean> {
   }
   first?.()
   markSeedSpace(`/${WELCOME_SPACE}`)
-  await rows.write(WELCOME_PATH, { content: WELCOME })
+  await rows.swap(WELCOME_PATH, null, { content: WELCOME }, true)
   markSeeded()
   return true
 }

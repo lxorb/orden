@@ -514,7 +514,7 @@ test('a search finds what the store holds at that moment, after each note writte
   await write('/Notes/A.md', 'two')
   expect(await found()).toEqual(['A.md two', 'B.md one', 'C.md one'])
   for (const left of [['A.md two', 'B.md one'], ['A.md two'], []]) {
-    await rowsAt('/').drop(`/Notes/${['A', 'B', 'C'][left.length]}.md`, [])
+    await overRead(webInvoke, 'delete_note', { path: `/Notes/${['A', 'B', 'C'][left.length]}.md` })
     expect(await found()).toEqual(left)
   }
 })
