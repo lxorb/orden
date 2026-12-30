@@ -78,7 +78,7 @@ import {
   workspaceNotes,
 } from '@orden/contracts'
 import { pressQueryRow, queryRowsHtml, services } from './services'
-import { carried, filesByName, type Found, grouped, type Shift, Told } from './told'
+import { carried, filesByName, type Found, grouped, type Shift, type Stamp, Told } from './told'
 
 export interface Reference {
   path: string
@@ -188,28 +188,13 @@ function beforeMove(shifts: readonly Shift[], how: Retargeting) {
   }
   return { path, note }
 }
-interface Stamp {
-  size: number
-  mtime: number
-  ctime: number
-  mark?: string
-}
-type Marked = Omit<Stamp, 'ctime'> & { ctime?: number }
+type Marked = Omit<Stamp, 'ctime' | 'guess'> & { ctime?: number }
+type Seen = Omit<Marked, 'ctime'>
 interface OnDisk<S = Stamp> {
   path: string
   stamp?: S
 }
 const unchanged = (held: Stamp | null | undefined, now: Marked): boolean => !!now.mark && held?.mark === now.mark
-const keysInOrder = (_: string, value: unknown): unknown =>
-  value && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value).sort(([one], [other]) => (one < other ? -1 : 1)))
-    : value
-const canonical = (value: unknown): string => JSON.stringify(value, keysInOrder)
-const wordsOfNote = (one: ScannedNote): string => canonical({ ...one, stamp: null, front: null, tasks: null })
-const sameNote = (held: ScannedNote | undefined, read: ScannedNote): boolean =>
-  !!held &&
-  ((!!read.stamp && unchanged(held.stamp, read.stamp)) ||
-    ((!read.stamp || canonical(held.stamp) === canonical(read.stamp)) && wordsOfNote(held) === wordsOfNote(read)))
 const scanLinks = (root: string): Promise<SpaceLinks | null> =>
   invoke('scan_links', { root }).then(
     (found: SpaceLinks | null) => found && { ...found, files: found.files.filter((one) => !isChatTarget(one)) },
@@ -503,13 +488,13 @@ class Links {
     this.version++
     if (this.top) this.top.version++
   }
-  noteSaved(path: string, content: string, by: Saved = 'arrived', cause?: Own['cause']) {
+  noteSaved(path: string, content: string, by: Saved = 'arrived', cause?: Own['cause'], seen?: Seen) {
     this.heard(path, content, by)
-    for (const other of this.kept.values()) other.saved(path, content, by, cause)
-    if (this.relative(path)) this.saved(path, content, by, cause)
+    for (const other of this.kept.values()) other.saved(path, content, by, cause, seen)
+    if (this.relative(path)) this.saved(path, content, by, cause, seen)
     else elsewhere.saved(path, content)
   }
-  private saved(path: string, content: string, by: Saved, cause: Own['cause']) {
+  private saved(path: string, content: string, by: Saved, cause: Own['cause'], seen?: Seen) {
     const relative = this.relative(path)
     if (!relative || isHiddenPath(relative)) return
     const { told } = this
@@ -524,7 +509,7 @@ class Links {
       )
       return
     }
-    const words = wordsOf(told, path, relative, content)
+    const words = wordsOf(told, path, relative, content, seen && asSeen(told.notes.get(relative)?.stamp, seen))
     if (words instanceof Promise) {
       this.fileAdded([relative])
       unawaited(this.told.arrive(relative, () => words))
@@ -1155,9 +1140,12 @@ function toldHere(told: Told, relative: string, content: string, by: Saved, caus
   if (by === 'here') tellOwn(told, read(content), undefined, cause)
   else tellOwn(told, read(by.after), by.before === null ? null : read(by.before.toString()), cause)
 }
+function asSeen(held: Stamp | null | undefined, { size, mtime, mark }: Seen): Stamp | null {
+  return held && !held.guess ? { size, mtime, ctime: held.ctime, ...(mark && { mark }) } : null
+}
 function stampNow(told: Told, relative: string, content: string): Stamp {
   const now = Date.now()
-  return { size: bytesOf(content), mtime: now, ctime: told.notes.get(relative)?.stamp?.ctime ?? now }
+  return { size: bytesOf(content), mtime: now, ctime: told.notes.get(relative)?.stamp?.ctime ?? now, guess: true }
 }
 async function fileBack(
   told: Told,
@@ -1167,9 +1155,11 @@ async function fileBack(
 ): Promise<Found | null> {
   if ((await isOwnFile(path)) === false) return { away: [relative] }
   if (!readsWords(relative)) return { files: [relative] }
+  const stamp = await stampOf(path)
   const content = await readText(path)
   if (content !== null) heard(content)
-  const words = content === null ? null : await wordsOf(told, path, relative, content, await stampOf(path, content))
+  const read = content === null || !stamp ? null : { ...stamp, size: bytesOf(content) }
+  const words = content === null ? null : await wordsOf(told, path, relative, content, read)
   const paper = isPagesTarget(relative) && (await onDisk(paperOf(path))) === 'there'
   return { ...words, files: [...(words?.files ?? []), ...(paper ? [paperOf(relative)] : [])] }
 }
@@ -1231,9 +1221,8 @@ async function caughtUp(
     const owned = await Promise.all(kept.map(({ path }) => isOwnFile(insideSpace(root, path))))
     const led = kept.flatMap(({ path }, at) => (owned[at] === false ? [path] : []))
     const notes = [...(all?.notes ?? []), ...got].map(back.note)
-    const news = notes.filter((one) => !sameNote(told.notes.get(one.path), one))
     const away = how.only ? undefined : [...(all?.away?.map(back.path) ?? told.awayBut(every ?? [])), ...led]
-    return { notes: news, files: beside ?? [], gone, ...(away && { away }) }
+    return { notes, files: beside ?? [], gone, ...(away && { away }) }
   })
   return all
 }
@@ -1282,11 +1271,11 @@ function readAfter(told: Told, shifts: readonly Shift[]): boolean {
 }
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
-async function stampOf(path: string, content: string): Promise<Stamp | null> {
+async function stampOf(path: string): Promise<Omit<Stamp, 'size'> | null> {
   const read = await readDisk('file_stamp', { path }).catch(quietly)
   if (read?.kind !== 'there') return null
   const { modified: mtime, created } = read.value
-  return { size: bytesOf(content), mtime, ctime: created }
+  return { mtime, ctime: created }
 }
 const isBeside = (path: string): boolean => !isMarkdownPath(path) && !path.endsWith(PDF_SIDECAR)
 export const nothing = () => Promise.resolve(null)

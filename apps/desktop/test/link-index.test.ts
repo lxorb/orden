@@ -26,6 +26,7 @@ let listing: Promise<void> | null = null
 let unlisted = false
 const gates: { gate: Promise<void>; taken: () => void }[] = []
 const stamped = new Map<string, Stamp>()
+let slow: Promise<void> | null = null
 const odd = {
   unwritable: new Set<string>(),
   passedBy: new Set<string>(),
@@ -98,6 +99,7 @@ vi.mock('../src/lib/platform/src/tauri', async () => ({
         if (odd.unreadable.has(path)) count.tries += 1
         if (disk[path] === undefined || odd.unreadable.has(path) || odd.unopened.has(path)) throw new Error('unread')
         count.reads += 1
+        if (path === 'Slow.md') await slow
         return disk[path]
       case 'file_there':
         return odd.unreadable.has(path) ? `opened ${path}` : odd.unopened.has(path)
@@ -846,6 +848,66 @@ describe('the index says what a fresh read of the space says', () => {
       expect(links.version).toBe(version)
     },
   )
+  test('words told with how their file stands change nothing only while the note was read from it as it stands', async () => {
+    const held = { size: 3, mtime: 5000, mark: 'one' }
+    const owned: string[] = []
+    links.hearOwn((_root, note) => owned.push(...note.tags))
+    for (const [seen, words, changes] of [
+      [held, '#a\n', false],
+      [held, '#b\n', true],
+      [{ ...held, size: 4 }, '#a\n', true],
+      [{ ...held, mtime: 5001 }, '#a\n', true],
+      [{ ...held, mark: 'two' }, '#a\n', true],
+      [{ size: 3, mtime: 5000 }, '#a\n', false],
+      [{ size: 3, mtime: 5000 }, '#b\n', true],
+      [undefined, '#a\n', true],
+    ] as const) {
+      stamped.set('One.md', { ...held, ctime: 1 })
+      await space({ 'One.md': '#a\n' })
+      const { version } = links
+      links.noteSaved(at('One.md'), words, 'here', undefined, seen)
+      expect([seen, links.version !== version, owned.splice(0)]).toEqual([seen, changes, [words.slice(1, 2)]])
+    }
+  })
+  test('a time the index guessed for its own words is never the time of a file, nor its creation', async () => {
+    const [held, disks] = [{ size: 4, mtime: 5000, mark: 'one' }, () => links.held()[0]?.stamp?.ctime]
+    await space({ 'One.md': '#a\n' })
+    stamped.set('One.md', { ...held, ctime: 7 })
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(5000)
+    links.noteSaved(at('One.md'), 'one\n', 'here')
+    const { version } = links
+    links.noteSaved(at('One.md'), 'two\n', 'here', undefined, held)
+    clock.mockRestore()
+    expect([links.version > version, disks()]).toEqual([true, 1])
+    disk['One.md'] = 'two\n'
+    await links.catchUp(ROOT)
+    expect(disks()).toBe(7)
+  })
+  test('a note away and back while the index catches up stays in it, though it stands as it did', async () => {
+    await space({ 'One.md': '#a\n', 'Slow.md': '#b\n', 'To.md': '[[One]]\n' })
+    const seen = stampOf('One.md')
+    remove('One.md')
+    disk['Slow.md'] = '#c more\n'
+    let go: () => void = () => undefined
+    slow = new Promise((done) => (go = done))
+    const caught = links.catchUp(ROOT)
+    await vi.waitFor(() => expect(count.reads).toBe(1))
+    disk['One.md'] = '#a\n'
+    links.noteSaved(at('One.md'), '#a\n', 'here', undefined, seen)
+    go()
+    await caught
+    slow = null
+    expect([links.held().length, links.outgoing(at('To.md')).map((one) => one.to)]).toEqual([3, ['One.md']])
+  })
+  test('a note edited outside its links to the same size in one tick is new to who draws it, by its mark', async () => {
+    stamped.set('One.md', { ...same, mark: 'one' })
+    await space({ 'One.md': 'some words' })
+    const { version } = links
+    stamped.set('One.md', { ...same, mark: 'two' })
+    disk['One.md'] = 'more words'
+    await links.catchUp(ROOT)
+    expect(links.version).toBeGreaterThan(version)
+  })
   test('a note that will not read joins by name, and is asked for again only if it could not be opened', async () => {
     await space({ 'X.md': '', 'A.md': '[[Huge]] [[Late]]' })
     disk = { ...disk, 'Huge.md': '[[X]]', 'Late.md': '[[X]]' }

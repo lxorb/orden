@@ -1,5 +1,5 @@
 import type { ScannedNote } from '@orden/scan/note'
-import { foldName, holderOf, isCanvasTarget, isChatTarget, isPagesTarget, paperOf } from '@orden/markdown/links'
+import { foldName, holderOf, isChatTarget, isPagesTarget, paperOf } from '@orden/markdown/links'
 import { andAbove, nameOf, noteName, pathKey, pathKeyAs } from '../../platform/src/api'
 
 interface FilesNamed {
@@ -44,6 +44,21 @@ export function carried(shifts: readonly Shift[]): Carry {
   }
 }
 type Carry = (path: string) => string | null
+export interface Stamp {
+  size: number
+  mtime: number
+  ctime: number
+  mark?: string
+  guess?: true
+}
+const keysInOrder = (_: string, value: unknown): unknown =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([one], [other]) => (one < other ? -1 : 1)))
+    : value
+const canonical = (value: unknown): string => JSON.stringify(value, keysInOrder)
+const sameStamp = (held: Stamp | null | undefined, { mark, ...read }: Stamp): boolean =>
+  !read.guess && canonical({ ...held, mark: undefined }) === canonical(read) && (!mark || held?.mark === mark)
+const wordsOfNote = (one: ScannedNote): string => canonical({ ...one, stamp: null, front: null, tasks: null })
 interface Kind<Item> {
   pathOf: (item: Item) => string
   at: (item: Item, path: string) => Item
@@ -54,8 +69,7 @@ interface Kind<Item> {
 const NOTES: Kind<ScannedNote> = {
   pathOf: (note) => note.path,
   at: (note, path) => ({ ...note, path, name: noteName(path) }),
-  same: (one, other) =>
-    (isCanvasTarget(one.path) || isPagesTarget(one.path)) && JSON.stringify(one) === JSON.stringify(other),
+  same: (held, read) => (!read.stamp || sameStamp(held.stamp, read.stamp)) && wordsOfNote(held) === wordsOfNote(read),
   onto: (there, { stamp }) =>
     stamp && there.stamp ? { ...there, stamp: { ...there.stamp, ctime: stamp.ctime } } : there,
   list: (notes) => notes,

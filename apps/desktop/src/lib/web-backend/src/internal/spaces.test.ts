@@ -1,6 +1,6 @@
 import { providePort, wasOf } from '@orden/contracts'
 import 'fake-indexeddb/auto'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/storage'
 import { brokeAsMeant } from '../../../../../test/invariants'
 import { inShort, overRead, saved } from '../../../../../test/look'
@@ -955,5 +955,127 @@ describe('a folder moved in as a kept space', () => {
     expect(busy.trouble).toContain('Stuck')
     expect(busy.trouble).not.toContain('Notes,')
     expect(ws.spaces.map((one) => one.root)).toEqual([kept('Notes'), '/spaces/Stuck'])
+  })
+})
+describe('the link index and the news of a kept space', async () => {
+  const { outsideHearing, workspace } = await import('../../../workspace/src/api')
+  const { links } = await import('../../../link-index/src/api')
+  const { startup } = await import('../../../launch/src/api')
+  void startup.shown()
+  await import('../../../workspace-ports')
+  const { heardNews } = await outsideHearing()
+  const { hearInternal } = await (await import('../api')).keptMounts()
+  const at = (name: string) => `${kept('Own')}/${name}`
+  const [N, M] = [at('n.md'), at('m.md')]
+  const queued: Parameters<typeof heardNews>[0][] = []
+  let outside = 0
+  const news = async () => {
+    for (const one of queued.splice(0)) await heardNews(one)
+  }
+  const shows = () => links.held().map((one) => `${one.path} ${one.tags.join(' ')}`)
+  beforeEach(async () => {
+    const root = await made('Own')
+    for (const name of ['n', 'a', 'in/keep']) await put(at(`${name}.md`), `#${name.at(-1)}\n`)
+    workspace.tabs = []
+    workspace.changeSpaces(() => [{ id: 'S', name: 'Own', root }])
+    workspace.activeSpaceId = 'S'
+    await workspace.loadTree()
+    await links.build(root)
+    queued.length = 0
+    const unhear = hearInternal(root, (one) => queued.push({ root, ...one, gone: false }))
+    const unfollow = workspace.fileOps.follow((op) => (outside += op.outside ? 1 : 0))
+    return () => {
+      unhear?.()
+      unfollow()
+      workspace.changeSpaces(() => [])
+    }
+  })
+  test('news of what the app did itself is told, and changes nothing in the index', async () => {
+    const acts = [
+      () => workspace.moveMany([N, at('a.md')], at('in'), false, true),
+      () => workspace.undoFileAction(),
+      () => workspace.removeMany([N, at('a.md')], true),
+      () => workspace.undoFileAction(),
+    ]
+    const owned: string[] = []
+    links.hearOwn((_root, note) => owned.push(note.name))
+    for (const [step, act] of acts.entries()) {
+      await act()
+      const [{ version }, before] = [links, shows()]
+      outside = owned.length = 0
+      await news()
+      const told = step === 2 ? [] : ['a', 'n']
+      expect([step, outside, [...new Set(owned)].sort()]).toEqual([step, told.length, told])
+      expect([links.version, shows()]).toEqual([version, before])
+    }
+  })
+  test.each([
+    ['moved', () => workspace.rename(N, 'm.md'), M],
+    ['came back', () => workspace.removeMany([N], true).then(() => workspace.undoFileAction()), N],
+  ])('words another program put into a note that %s here are in the index', async (_how, act, path) => {
+    await act()
+    await put(path, '#x\n')
+    await news()
+    expect(shows()).toContain(`${path.slice(at('').length)} x`)
+    await call('rename_note', { from: path, to: at('o.md') })
+    await news()
+    expect(shows().filter((one) => one.endsWith(' x'))).toEqual(['o.md x'])
+  })
+  test.each([
+    ['#p', '#q'],
+    ['#p a', '#p b'],
+  ])(
+    '%s written here and %s by another program in the same news, at the time the index guessed',
+    async (mine, theirs) => {
+      const { replaceInNotes } = await import('../../../workspace/src/api')
+      const folder = mountOf(N)?.mount.folder
+      if (!folder) throw new Error('not kept')
+      const write = folder.write.bind(folder)
+      const others: Promise<unknown>[] = []
+      vi.spyOn(folder, 'write').mockImplementation((path, ...how) => {
+        const own = write(path, ...how)
+        if (path === 'n.md' && !others.length) others.push(write(path, `${theirs}\n`))
+        return own
+      })
+      const saved = links.noteSaved.bind(links)
+      vi.spyOn(links, 'noteSaved').mockImplementationOnce((...all) => {
+        const time = vi.spyOn(Date, 'now').mockReturnValue(folder.atNow('n.md')?.modified ?? 0)
+        saved(...all)
+        time.mockRestore()
+      })
+      await replaceInNotes(workspace, [{ path: N, make: () => `${mine}\n` }])
+      await Promise.all(others)
+      const { version } = links
+      await news()
+      expect([await read(N), shows()]).toEqual([`${theirs}\n`, expect.arrayContaining([`n.md ${theirs.slice(1, 2)}`])])
+      expect(links.version).toBeGreaterThan(version)
+    },
+  )
+  test('words written each time the index asks about the note are new to it once their news comes', async () => {
+    await workspace.removeMany([N], true)
+    const folder = mountOf(N)?.mount.folder
+    if (!folder) throw new Error('not kept')
+    const [ask, follow] = [folder.at.bind(folder), links.follow.bind(links)]
+    const words = ['w', 'x', 'y', 'z']
+    let reading = false
+    vi.spyOn(folder, 'at').mockImplementation(async (path) => {
+      if (reading && path === 'n.md') {
+        reading = false
+        await put(N, `#n ${words.pop()}\n`)
+        reading = true
+      }
+      return ask(path)
+    })
+    vi.spyOn(links, 'follow').mockImplementationOnce(async (...how) => {
+      reading = true
+      await follow(...how)
+      reading = false
+    })
+    await workspace.undoFileAction()
+    expect(words.length).toBeLessThan(4)
+    const [now, { version }] = [String(await read(N)), links]
+    const { size = 0, modified = 0 } = folder.atNow('n.md') ?? {}
+    links.noteSaved(N, now, 'here', undefined, { size, mtime: modified })
+    expect(links.version).toBeGreaterThan(version)
   })
 })

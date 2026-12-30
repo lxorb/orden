@@ -57,10 +57,10 @@ async function lookAt(path: string): Promise<void> {
   }
   await workspace.holdingWrites(path, taken, taken)
 }
-async function reread(path: string): Promise<void> {
+async function reread(path: string, seen?: { size: number; mtime: number; mark?: string }): Promise<void> {
   const text = await readText(path)
   if (text === null) return
-  links.noteSaved(path, text, 'here')
+  links.noteSaved(path, text, 'here', undefined, seen)
   windows.say('words', { path, text })
 }
 async function told(seen: FileOp) {
@@ -130,7 +130,7 @@ export async function heardChange(change: SpaceChange): Promise<void> {
   if (change.dir) return
   if (heldHere(change.path)) await lookAt(change.path)
   else if (isBaseTarget(change.path) || (readsWords(change.path) && change.kind !== 'renamed'))
-    await reread(change.path)
+    await reread(change.path, change)
 }
 async function lookAtAll(): Promise<void> {
   await Promise.all(workspace.documents.flatMap((one) => one.path ?? []).map(lookAt))
