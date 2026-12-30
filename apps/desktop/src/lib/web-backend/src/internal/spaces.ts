@@ -36,7 +36,6 @@ export async function home(): Promise<string> {
 export type Kept = Gives<'kept_spaces'>
 interface Found extends Space {
   from: string | null
-  unread: boolean
 }
 let finding: Promise<Found[]> | null = null
 export function keptSpaces(ahead: Kept | null = null): Promise<Found[]> {
@@ -78,8 +77,7 @@ async function foundIn({ folder: one, converting, from }: Kept['folders'][number
   if (!one.children.some((child) => !child.is_dir && child.name === one.name)) {
     await keepOwn(crate, root, '').catch(() => undefined)
   }
-  const known = await mounted(root, one.path, fromIn(from))
-  return { name: one.name, path: root, from: known, unread: from.kind === 'unread' }
+  return { name: one.name, path: root, from: await mounted(root, one.path, fromIn(from)) }
 }
 const fromIn = (read: Read) => (read.kind === 'unread' ? null : read.kind === 'text' ? read.text.trim() : '')
 const keptOnes = (found: readonly Found[], retired: readonly string[] | null) => [
@@ -89,13 +87,15 @@ const keptOnes = (found: readonly Found[], retired: readonly string[] | null) =>
 export async function keptFrom(): Promise<string[]> {
   const found = await keptSpaces()
   const retired = await lines(RETIRED)
-  const odd = found.filter((one) => one.unread).map((one) => joinPath(folderOf(one.path), FROM))
+  const odd = found.filter((one) => one.from === null).map((one) => joinPath(folderOf(one.path), FROM))
   if (retired === null) odd.push(RETIRED)
   if (odd.length) throw new Error(`${odd.join(', ')} will not read, so nothing is converted`)
   return keptOnes(found, retired)
 }
-export async function keptCameFrom(): Promise<{ root: string; from: string }[]> {
-  return (await keptSpaces()).flatMap(({ path: root, from }) => (from ? [{ root, from }] : []))
+export async function keptCameFrom(whole = false): Promise<{ root: string; from: string }[]> {
+  const found = await keptSpaces()
+  if (whole && found.some((one) => one.from === null)) throw new Error('this could not be put back')
+  return found.flatMap(({ path: root, from }) => (from ? [{ root, from }] : []))
 }
 export const keptFolder = (root: string): Pick<Mounted['folder'], 'name' | 'readText' | 'read'> | null =>
   rootAt(root)?.folder ?? null
@@ -131,7 +131,7 @@ async function handedOver<T>({ root, folder, from }: Mounted, act: (working: str
 const mounting = onePerKey()
 async function mounted(root: string, folder: string, from: string | null): Promise<string | null> {
   const mount = await mounting(root, async () => rootAt(root) ?? (await mountInternal(root, folder)))
-  if (from || mount.from === null) mount.from = from
+  if (from || !mount.from) mount.from = from
   return mount.from
 }
 export function freeName(wanted: string, taken: readonly string[]): string {
