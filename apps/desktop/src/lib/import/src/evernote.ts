@@ -1,7 +1,7 @@
 import { md5 } from '@noble/hashes/legacy.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { grouped } from '../../link-index/src/api'
-import { fromBase64, MIME_TYPES, nameOf, tried } from '../../platform/src/api'
+import { ENDINGS, fromBase64, nameOf, tried } from '../../platform/src/api'
 import { taskLine } from '@orden/markdown/task-edits'
 import { NO_PRIORITY, plainTaskWords } from '@orden/markdown/task-line'
 import { dayOf, instantOf, noteText, wallClock } from './meta'
@@ -18,11 +18,7 @@ import { pageOf } from './html'
 
 const ASSETS = 'assets'
 const EXTENSIONS: Readonly<Record<string, string>> = {
-  ...Object.fromEntries(
-    Object.entries(MIME_TYPES)
-      .reverse()
-      .map(([extension, mime]) => [mime, extension]),
-  ),
+  ...ENDINGS,
   'audio/x-m4a': 'm4a',
   'audio/m4a': 'm4a',
   'audio/x-wav': 'wav',

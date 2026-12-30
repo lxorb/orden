@@ -19,11 +19,11 @@ import {
   wholeSheet,
 } from '../../files-out/src/api'
 import { DEFAULT_PAGE_SETUP, type DialogAnswer, type Into, pathOf } from '@orden/contracts'
-import { nameOf, isKeptPicture } from '../../platform/src/api'
+import { nameOf, isKeptPicture, isRemote } from '../../platform/src/api'
 import { aboutOf, documentOf, picturesIn } from './document'
 import { type Exportable, formatOf, TEXTPACK } from '../../export-formats/src/api'
 import { type FileOf, linksWritten, toMarkdown } from './markdown'
-import { isRemote, itself, type Picture, readPictures, sourcesIn } from './pictures'
+import { itself, type Picture, readPictures, sourcesIn } from './pictures'
 import { toPlainText } from './text'
 import { bundleFiles, noteFiles } from './textbundle'
 import { attachmentsMissing, busy } from '../../ui-kit/src/api'
