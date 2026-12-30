@@ -80,6 +80,12 @@ test('a shortcut chosen on another device meanwhile is taken from the answer, an
     shortcuts: { 'format.bold': 'Mod-Alt-b', 'format.italic': 'Mod-Alt-k' },
   })
 })
+test('a set is sent with its keys, for the versions that read those', async () => {
+  const { shortcuts } = await relaunched()
+  shortcuts.choose('vscode')
+  await settled()
+  expect(world.saved.at(-1)).toMatchObject({ preset: 'vscode', shortcuts: { 'app.palette': 'Mod-p' } })
+})
 describe('a shortcut changed while the account could not hear it', () => {
   test('outlives a relaunch, wins over the account and is sent again', async () => {
     const first = await relaunched()

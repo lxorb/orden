@@ -48,6 +48,16 @@ describe('shortcuts across two windows', () => {
     expect(kept).toMatchObject({ 'format.bold': 'Mod-Alt-F9', 'format.italic': 'Mod-Alt-F8' })
   })
 })
+test('a set chosen in one window is what a key set in the other starts from, heard or not', async () => {
+  const a = await aWindow()
+  const b = await aWindow()
+  a.shortcuts.choose('obsidian')
+  b.shortcuts.set('format.bold', 'Mod-Alt-F9')
+  expect([b.shortcuts.keyFor('app.note-1'), b.shortcuts.keyFor('format.bold')]).toEqual(['Mod-1', 'Mod-Alt-F9'])
+  a.shortcuts.choose('vscode')
+  told('orden:preset', 0)
+  expect([b.shortcuts.preset, b.shortcuts.keyFor('app.palette')]).toEqual(['vscode', 'Mod-p'])
+})
 describe('storage that takes no more', () => {
   test('keeps each key set in this window rather than undoing the one before', async () => {
     const a = await aWindow()
