@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
@@ -8,7 +9,8 @@ Element.prototype.scrollIntoView = () => undefined
 const { Titlebar } = await import('../../src/lib/titlebar/src/api')
 const { default: Sidebar } = await import('../../src/lib/sidebar/src/Sidebar.svelte')
 await (await import('../sidebar-parts')).registerSidebarParts()
-const { loadScratchpadCard, pad, shown, toggleScratchpad } = await import('../../src/lib/scratchpad/src/api')
+const { loadScratchpadCard, pad, shown, toggleScratchpad, wakeScratchpad } =
+  await import('../../src/lib/scratchpad/src/api')
 const { default: ScratchpadCard } = await loadScratchpadCard()
 const scratchpad = await pad()
 await scratchpad.where()
@@ -176,6 +178,26 @@ test('what another window wrote is in the card, in what this window sends and in
   shown.view?.dispatch({ changes: { from: 0, insert: '# ' } })
   expect(await scratchpad.onDisk()).toBe('# First thought\nFrom the other window\n')
   expect(shown.view?.state.doc.toString()).toBe('# First thought\nFrom the other window\n')
+})
+test('an open card goes on with the note of the account once both read alike', async () => {
+  const { account } = await import('../../src/lib/accounts/src/api')
+  const { pads, padsHome } = await import('../../src/lib/platform/src/api')
+  const note = `${await padsHome()}/mine/Scratchpad.md`
+  disk.files.set(PAD, '')
+  disk.files.set(note, 'milk\n')
+  await wakeScratchpad()
+  shown.show()
+  await card()
+  Object.assign(account, { token: 'token-me', user: { id: 'me', email: 'me@example.com', name: null } })
+  pads().change(() => ({ me: { folder: 'mine' } }))
+  undo.push(() => {
+    Object.assign(account, { token: null, user: null })
+    pads().change(() => ({}))
+  })
+  await vi.waitFor(() => expect(shown.view?.state.doc.toString()).toBe('milk\n'))
+  shown.view?.dispatch({ changes: { from: 5, insert: 'eggs\n' } })
+  await workspace.writesSettled()
+  await vi.waitFor(() => expect([disk.files.get(note), disk.files.get(PAD)]).toEqual(['milk\neggs\n', '']))
 })
 const A_FILES_ROWS = ['Move to space', 'Rename', 'Show in the file list', 'Duplicate']
 const labels = (entries: readonly MenuEntry[]) => entries.flatMap((one) => (one ? [one.label] : []))
