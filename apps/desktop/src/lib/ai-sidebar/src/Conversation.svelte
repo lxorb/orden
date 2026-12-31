@@ -78,12 +78,13 @@
       .filter((one) => !('cite' in one) && one.label !== 'selection')
       .map((one) => ({ label: shownPath(one.label), src: one.image ? pictureSrc(one.image) : null }))
   }
+  const onWay = (words: string) => hasSaidMenu(() => ({ acts: words ? [copies(() => words)] : [], root: chat.root }))
   const REWIND = 'M2.4 6.5a4.1 4.1 0 1 0 1.2-2.9M2.4 2v2.6H5M6.5 4.4v2.3l1.6 1'
   function actsOn({ id, steered }: Turn, words: string): Act[] {
-    if (!thread || steered) return []
+    if (!thread) return []
     return [
       ...(words ? [copies(() => words)] : []),
-      ...(running
+      ...(running || steered
         ? []
         : [
             { label: 'Edit', icon: Pencil, path: EDIT, run: () => chat.startEdit(id) },
@@ -224,6 +225,7 @@
   <div
     class="talk"
     class:following={atEnd}
+    tabindex="-1"
     bind:this={talk}
     use:scrollbar
     use:slides={sideways}
@@ -330,7 +332,7 @@
       {/if}
       {#if pending !== undefined}
         {@const sending = attachedOf(pending)}
-        <div class="said is-pending">
+        <div class="said is-pending" {@attach onWay(pending.text)}>
           {#if sending.length}
             <Held bare><Attached mine items={sending} onopen={enlarge} /></Held>
           {/if}
@@ -338,7 +340,7 @@
         </div>
       {/if}
       {#each steering as words, at (at)}
-        <div class="said steered is-pending"><p class="bubble" dir="auto">{words}</p></div>
+        <div class="said steered is-pending" {@attach onWay(words)}><p class="bubble" dir="auto">{words}</p></div>
       {/each}
       {#each helpers as helper (helper)}
         <HelperAsks id={helper} />
