@@ -215,7 +215,7 @@ export function citedIn(answer: string, count: number): number[] {
   })
   return [...out].filter((one) => one >= 1 && one <= count)
 }
-function linkTo(source: { path: string; name: string }): string {
+export function linkTo(source: { path: string; name: string }): string {
   const stem = source.path.replace(/\.(?:md|markdown)$/i, '')
   return stem === source.name ? `[[${stem}]]` : `[[${stem}|${source.name}]]`
 }

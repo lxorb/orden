@@ -42,7 +42,7 @@ test('a path in an AI answer is marked, opens as a tab or in the file manager, a
   await vi.waitFor(() => expect(revealed).toEqual(['/Users/me/Downloads/report.zip']))
   expect(opened).toHaveLength(1)
   expect(press(note, 'contextmenu')).toBe(false)
-  expect(press(elsewhere, 'contextmenu')).toBe(true)
-  expect(press(target.querySelector('.words p'), 'contextmenu')).toBe(true)
-  expect(menus).toEqual([['Open in a new tab']])
+  expect(press(elsewhere, 'contextmenu')).toBe(false)
+  const acts = ['Copy text', 'Insert at the caret', 'Save as a note', 'Branch']
+  expect(menus).toEqual([['Open in new tab', ...acts], acts])
 })

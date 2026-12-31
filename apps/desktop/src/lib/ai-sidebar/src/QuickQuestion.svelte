@@ -1,7 +1,10 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity'
   import { cubicOut } from 'svelte/easing'
+  import MessageSquare from 'lucide/dist/esm/icons/message-square.mjs'
   import Minus from 'lucide/dist/esm/icons/minus.mjs'
+  import TextCursorInput from 'lucide/dist/esm/icons/text-cursor-input.mjs'
+  import { type Act, copies, hasSaidMenu } from './said-menu'
   import AnswerText from './AnswerText.svelte'
   import { type ContextKind, quick as sheet } from './chat-parts'
   import { dollarMaths } from '@orden/markdown/streamed'
@@ -92,18 +95,40 @@
     thread: 'M2.5 3.5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H6l-2.5 2v-2h0a1 1 0 0 1-1-1z',
     page: 'M6.5 1.8a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 1 0 0-9.4zM1.8 6.5h9.4M6.5 1.8c1.3 1.3 1.9 2.9 1.9 4.7s-.6 3.4-1.9 4.7c-1.3-1.3-1.9-2.9-1.9-4.7s.6-3.4 1.9-4.7z',
   }
+  const onward = $derived<Act[]>(
+    workspace.offers('ask')
+      ? [
+          {
+            label: docked ? 'Continue as its own chat' : 'Continue in the panel',
+            icon: MessageSquare,
+            path: MARKS.thread,
+            run: () => leave('continueInPanel'),
+          },
+        ]
+      : [],
+  )
+  function actsOn(turn: (typeof turns)[number]): Act[] {
+    const text = () => (turn.role === 'you' ? turn.text : dollarMaths(turn.text))
+    if (turn !== done) return [copies(text)]
+    const add = { label: 'Add to note', icon: TextCursorInput, path: INSERT, run: () => quick.addToNote(text()) }
+    return [...(docked ? [] : [add]), copies(text), ...onward]
+  }
+  const close = () => quick.close()
+  const menuOf = (turn: (typeof turns)[number]) => hasSaidMenu(() => ({ acts: actsOn(turn), root, onleave: close }))
 </script>
 
-{#snippet act(label: string, path: string, run: () => unknown)}
-  <button class="orden-glyph act" title={label} aria-label={label} onclick={() => void run()}>
-    <svg viewBox="0 0 13 13"><path d={path} /></svg>
-  </button>
-{/snippet}
-
-{#snippet onward()}
-  {@render act(docked ? 'Continue as its own chat' : 'Continue in the panel', MARKS.thread, () =>
-    leave('continueInPanel'),
-  )}
+{#snippet acts(all: Act[])}
+  <div class="acts" in:fade={{ duration: dur(120) }}>
+    {#each all as { label, copy, path, run }, at (at)}
+      {#if copy}
+        <CopyButton {label} {copy} />
+      {:else}
+        <button class="orden-glyph act" title={label} aria-label={label} onclick={run}>
+          <svg viewBox="0 0 13 13"><path d={path} /></svg>
+        </button>
+      {/if}
+    {/each}
+  </div>
 {/snippet}
 
 {#snippet drop(title: string, label: string, run: () => void)}
@@ -177,12 +202,14 @@
         {#each turns as turn, at (at)}
           {#if turn.role === 'you'}
             {#if turn.text}
-              <p class="said" dir="auto" in:fly={rise(6)}>
+              <p class="said" dir="auto" in:fly={rise(6)} {@attach menuOf(turn)}>
                 {turn.text}
               </p>
             {/if}
           {:else}
-            <AnswerText text={turn.text} live={!!turn.live} {root} {pictures} onleave={() => quick.close()} />
+            <div {@attach menuOf(turn)}>
+              <AnswerText text={turn.text} live={!!turn.live} {root} {pictures} onleave={close} />
+            </div>
           {/if}
         {/each}
         {#if quick.working}
@@ -191,24 +218,14 @@
         {#each quick.asked as { ask, part } (ask.id)}
           <Waiting {ask} {part} />
         {/each}
-        {#if quick.asked.length && workspace.offers('ask')}
-          <div class="acts" in:fade={{ duration: dur(120) }}>
-            {@render onward()}
-          </div>
+        {#if quick.asked.length && onward.length}
+          {@render acts(onward)}
         {/if}
         {#if quick.trouble}
           <p class="wrong">{quick.trouble}</p>
         {/if}
         {#if done}
-          <div class="acts" in:fade={{ duration: dur(120) }}>
-            {#if !docked}
-              {@render act('Add to note', INSERT, () => quick.addToNote(dollarMaths(done.text)))}
-            {/if}
-            <CopyButton copy={dollarMaths(done.text)} />
-            {#if workspace.offers('ask')}
-              {@render onward()}
-            {/if}
-          </div>
+          {@render acts(actsOn(done))}
         {/if}
       </div>
     </div>

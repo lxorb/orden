@@ -9,8 +9,9 @@ import Pin from 'lucide/dist/esm/icons/pin.mjs'
 import PinOff from 'lucide/dist/esm/icons/pin-off.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import type { ThreadHead } from '../../ai-providers/src/api'
-import { hear, longPress, menu, type MenuEntry, together } from '../../ui-kit/src/api'
+import { menu, type MenuEntry, textFieldOf } from '../../ui-kit/src/api'
 import { chat, chatToTab, following, toggleFollow } from './chat-parts'
+import { asksMenu } from './said-menu'
 
 function chatMenu(head: Pick<ThreadHead, 'id' | 'title' | 'pinned' | 'archived'>): MenuEntry[] {
   const { id, pinned, archived } = head
@@ -41,9 +42,7 @@ function chatMenu(head: Pick<ThreadHead, 'id' | 'title' | 'pinned' | 'archived'>
 export function showChatMenu(event: MouseEvent, id: string, isHeld = false): void {
   const open = chat.head?.id === id ? chat.head : undefined
   const head = chat.every.find((one) => one.id === id) ?? open
-  if (head) menu.show('chat', event, chatMenu(head), isHeld ? { title: head.title || 'Untitled' } : {})
+  if (!head || textFieldOf(event.target)) return
+  menu.show('chat', event, chatMenu(head), isHeld ? { title: head.title || 'Untitled' } : {})
 }
-export const hasChatMenu = (id: () => string) => (node: HTMLElement) => {
-  const held = longPress(node, (event) => showChatMenu(event, id(), true))
-  return together(hear(node, { contextmenu: (event) => showChatMenu(event, id()) }), () => held.destroy())
-}
+export const hasChatMenu = (id: () => string) => asksMenu((event, isHeld) => showChatMenu(event, id(), isHeld))

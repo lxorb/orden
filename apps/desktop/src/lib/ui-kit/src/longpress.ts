@@ -2,6 +2,7 @@ import { hear, together } from './hear'
 
 const HOLD = 500
 const SLOP = 10
+const taken = new WeakSet<TouchEvent>()
 export function longPress(node: HTMLElement, show: (event: MouseEvent) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let start = { clientX: 0, clientY: 0 }
@@ -27,6 +28,8 @@ export function longPress(node: HTMLElement, show: (event: MouseEvent) => void) 
   }
   const onStart = (event: TouchEvent) => {
     cancel()
+    if (taken.has(event)) return
+    taken.add(event)
     const [touch, second] = Array.from(event.touches)
     if (!touch || second) return
     start = { clientX: touch.clientX, clientY: touch.clientY }
