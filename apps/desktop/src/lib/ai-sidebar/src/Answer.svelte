@@ -15,10 +15,9 @@
     html: string
     live?: boolean
     onfollow?: (event: MouseEvent) => void
-    onmenu?: ((event: MouseEvent) => void) | undefined
     onpicture?: (src: string) => void
   }
-  const { html, live = false, onfollow, onmenu, onpicture }: Props = $props()
+  const { html, live = false, onfollow, onpicture }: Props = $props()
   const waiting = $derived(mathsWaiting(html))
   const under = (event: MouseEvent, what: string) =>
     (event.target as Element | null)?.closest<HTMLElement>(what) ?? null
@@ -68,7 +67,6 @@
   class:waiting
   onclick={press}
   onauxclick={(event) => onfollow?.(event)}
-  oncontextmenu={onmenu}
   {@attach draw}
 ></div>
 

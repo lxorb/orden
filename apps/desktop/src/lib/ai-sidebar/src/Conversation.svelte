@@ -1,10 +1,12 @@
 <script lang="ts">
+  import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
+  import RotateCcwClock from 'lucide/dist/esm/icons/rotate-ccw-clock.mjs'
   import { tick, untrack } from 'svelte'
   import { shownPath } from '@orden/markdown/shown'
   import Thinking from './Thinking.svelte'
   import { Attached } from '../../chat-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { CopyButton, EditWords } from '../../ui-controls/src/api'
+  import { EditWords } from '../../ui-controls/src/api'
   import { dur, fade, fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { hear, scrollbar } from '../../ui-kit/src/api'
@@ -12,7 +14,9 @@
   import { enlarge } from './enlarge'
   import type { ThreadHead, Turn } from '../../ai-providers/src/api'
   import { askingUnder, beside, ordered } from '../../ai-providers/src/api'
-  import { hasChatMenu } from './chat-menu'
+  import Acts from './Acts.svelte'
+  import { hasChatMenu, showChatMenu } from './chat-menu'
+  import { type Act, copies, hasSaidMenu } from './said-menu'
   import { asksIn, chat, sourcesFor } from './chat-parts'
   import ChatRow from './ChatRow.svelte'
   import ChatWindow from './ChatWindow.svelte'
@@ -30,7 +34,6 @@
   import { unfolds } from './unfolds'
   import { pictureSrc } from './enlarge'
   import { EDIT } from './paths'
-  import Tool from './Tool.svelte'
   import Waiting from './review/Waiting.svelte'
 
   const { ready }: { ready: boolean } = $props()
@@ -76,6 +79,18 @@
       .map((one) => ({ label: shownPath(one.label), src: one.image ? pictureSrc(one.image) : null }))
   }
   const REWIND = 'M2.4 6.5a4.1 4.1 0 1 0 1.2-2.9M2.4 2v2.6H5M6.5 4.4v2.3l1.6 1'
+  function actsOn({ id, steered }: Turn, words: string): Act[] {
+    if (!thread || steered) return []
+    return [
+      ...(words ? [copies(() => words)] : []),
+      ...(running
+        ? []
+        : [
+            { label: 'Edit', icon: Pencil, path: EDIT, run: () => chat.startEdit(id) },
+            { label: 'Rewind', icon: RotateCcwClock, path: REWIND, run: () => chat.rewind(id) },
+          ]),
+    ]
+  }
   const follows = (..._values: unknown[]) => undefined
   const FIRST_TURNS = 40
   const MORE_TURNS = 20
@@ -199,22 +214,22 @@
 <svelte:window onfocus={() => looked++} />
 <svelte:document onvisibilitychange={() => looked++} />
 
-{#snippet tools(turn: Turn, words: string)}
-  {#if thread && !turn.steered}
-    <span class="tools">
-      {#if words}
-        <CopyButton copy={words} short />
-      {/if}
-      {#if !running}
-        <Tool label="Edit" path={EDIT} onpress={() => chat.startEdit(turn.id)} />
-        <Tool label="Rewind" path={REWIND} onpress={() => chat.rewind(turn.id)} />
-      {/if}
-    </span>
+{#snippet tools(acts: Act[])}
+  {#if acts.length}
+    <span class="tools"><Acts {acts} /></span>
   {/if}
 {/snippet}
 
 <div class="room">
-  <div class="talk" class:following={atEnd} bind:this={talk} use:scrollbar use:slides={sideways} onscroll={onScroll}>
+  <div
+    class="talk"
+    class:following={atEnd}
+    bind:this={talk}
+    use:scrollbar
+    use:slides={sideways}
+    onscroll={onScroll}
+    {@attach (node: HTMLElement) => hear(node, { contextmenu: (event) => showChatMenu(event, id) })}
+  >
     <div class="lines" bind:this={lines}>
       {#if !ready}
         <p class="empty-text">
@@ -263,11 +278,19 @@
           {@const words = turn.draft?.text ?? ''}
           {@const editing = thread && !running && chat.editing?.id === turn.id ? chat.editing : null}
           {@const attached = attachedOf(turn.draft)}
-          <div class="said" class:steered={turn.steered} class:editing in:fly={rise()} {@attach keepsSize}>
+          {@const acts = editing ? [] : actsOn(turn, words)}
+          <div
+            class="said"
+            class:steered={turn.steered}
+            class:editing
+            in:fly={rise()}
+            {@attach keepsSize}
+            {@attach hasSaidMenu(() => ({ acts, root: chat.root }))}
+          >
             {#if attached.length}
               <Held bare>
                 <Attached mine items={attached} onopen={enlarge} />
-                {#if !words && !editing}{@render tools(turn, words)}{/if}
+                {#if !words}{@render tools(acts)}{/if}
               </Held>
             {/if}
             {#if editing}
@@ -282,7 +305,7 @@
             {:else if words || !attached.length}
               <Held>
                 <p class="bubble" dir="auto">{words}</p>
-                {@render tools(turn, words)}
+                {@render tools(acts)}
               </Held>
             {/if}
             {#if thread && !turn.steered && !editing}

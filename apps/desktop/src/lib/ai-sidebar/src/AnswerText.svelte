@@ -4,11 +4,10 @@
   import Answer from './Answer.svelte'
   import LiveAnswer from './LiveAnswer.svelte'
   import { answerHtml } from './drawn'
-  import { chatPaths, citationLinks, followPath, pathMenu } from './chat-parts'
-  import { HERE } from '@orden/contracts'
+  import { chatPaths, citationLinks, followPath } from './chat-parts'
+  import { inFront, jumpTo, leadsOut } from './said-menu'
   import { links } from '../../link-index/src/api'
-  import { placeOf } from '../../sharing/src/api'
-  import { followHref, followNote, MIDDLE, opensLink, workspace } from '../../workspace/src/api'
+  import { followHref, followNote, MIDDLE, opensLink } from '../../workspace/src/api'
 
   interface Props {
     text: string
@@ -20,9 +19,8 @@
     onleave?: () => void
   }
   const { text, live, root, pictures, citable = 0, oncite, onleave }: Props = $props()
-  const front = () => (workspace.panelTab ? placeOf(workspace.panelTab.note) : HERE)
   function drawn(words: string): string {
-    const from = untrack(front)
+    const from = untrack(inFront)
     const html = answerHtml(citationLinks(words, citable), {
       resolveLink: (link) => {
         const found = link.target ? links.targetOf(from, { kind: 'wikilink', target: link.target }) : null
@@ -52,19 +50,18 @@
       if (cited) oncite?.(Number(cited[1]), event)
       return
     }
-    const elsewhere = /^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith('//')
+    const elsewhere = leadsOut(href)
     if (!elsewhere && event.button === MIDDLE && !anchor.classList.contains('wikilink')) return
-    const from = front()
+    const from = inFront()
     onleave?.()
     if (elsewhere) followHref(href, event)
-    else followNote({ path: href, target: href, heading: null, block: null, page: null }, event, from)
+    else followNote(jumpTo(href), event, from)
   }
-  const onmenu = (event: MouseEvent) => void pathMenu(event, root)
   const onpicture = (src: string) => pictures.add(src)
 </script>
 
 {#if live}
-  <LiveAnswer {text} draw={drawn} {onfollow} {onmenu} {onpicture} />
+  <LiveAnswer {text} draw={drawn} {onfollow} {onpicture} />
 {:else}
-  <Answer {html} {onfollow} {onmenu} {onpicture} />
+  <Answer {html} {onfollow} {onpicture} />
 {/if}
