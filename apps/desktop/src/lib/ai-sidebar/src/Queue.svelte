@@ -11,6 +11,7 @@
   import Held from './Held.svelte'
   import Mark from './Mark.svelte'
   import { rise } from './motion'
+  import { copies, hasSaidMenu } from './said-menu'
   import { EDIT, SEND } from './paths'
   import Tool from './Tool.svelte'
 
@@ -63,6 +64,7 @@
         {@const editing = chat.holding?.id === one.id ? chat.holding : null}
         <li
           class="queued"
+          {@attach hasSaidMenu(() => ({ acts: one.text ? [copies(() => one.text)] : [], root: chat.root }))}
           class:editing
           class:dragging={dragging === one.id}
           class:over={over === index && dragging !== null && dragging !== one.id}
