@@ -22,6 +22,7 @@ PASTE = """(data) => {
   document.querySelector('.ask textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: carried, bubbles: true }))
 }"""
 TALK = "document.querySelector('.ask .talk')"
+WORDS = {"x": 14, "y": 9}
 AT_END = f"{TALK}.scrollHeight - {TALK}.scrollTop - {TALK}.clientHeight < 40"
 def words(*said: str, pause: float = 0) -> None:
     MODEL.words = list(said)
@@ -231,6 +232,59 @@ def drawn(page: Any) -> None:
     opens(".ask .answer img")
     raised = [page.locator(f".ask .answer {one}").first.inner_text() for one in ("sub", "sup")]
     DRIVE.check(raised == ["2", "2"], f"the raised and lowered letters read {raised}")
+@DRIVE.part(**kit.DESK, **CLIPBOARD)
+def pressed(page: Any) -> None:
+    told: dict[str, list[str]] = {}
+    rows = page.locator(".menu [role=menuitem]")
+    def offered(what: str, press: Any) -> list[str]:
+        press()
+        if DRIVE.waited(page, "!!document.querySelector('.menu [role=menuitem]')", f"a menu on {what}", 3):
+            told[what] = [one.split("\n")[0] for one in rows.all_inner_texts()]
+            page.keyboard.press("Escape")
+            rows.first.wait_for(state="detached")
+        return told.get(what, [])
+    def right(what: str, under: str, *wanted: str) -> None:
+        said = offered(what, lambda: page.locator(under).last.click(button="right", position=WORDS))
+        DRIVE.check(all(one in said for one in wanted), f"a right click on {what} offers {said}")
+    def everywhere(where: str) -> None:
+        right(f"an answer in {where}", f"{where} .answer p >> nth=0", "Copy text", "Ask again", "Save as a note", "Branch")
+        right(f"one's own message in {where}", f"{where} .said .bubble", "Copy text", "Edit", "Rewind")
+        right(f"code in {where}", f"{where} .answer .code pre", "Copy code", "Copy text")
+        right(f"a web link in {where}", f"{where} .answer a[href^='https:']", "Open in the browser", "Copy link address")
+        right(f"a note link in {where}", f"{where} .answer a.wikilink", "Open in new tab", "Copy link")
+        right(f"a picture in {where}", f"{where} .answer img", "Copy picture", "Open picture")
+        right(f"the field in {where}", f"{where} .composer textarea", "Paste", "Select all")
+        page.locator(f"{where} .answer p").first.dblclick(position=WORDS)
+        chosen = page.evaluate("() => getSelection().toString().trim()")
+        right(f"chosen words in {where}", f"{where} .answer p >> nth=0", "Copy", "Copy text")
+        page.locator(f"{where} .answer p").first.dblclick(position=WORDS)
+        page.locator(f"{where} .answer p").first.click(button="right", position=WORDS)
+        rows.first.wait_for()
+        DRIVE.check(chosen and page.evaluate("() => getSelection().toString().trim()") == chosen, f"the menu took the choice of {chosen!r} away")
+        rows.first.click()
+        DRIVE.wait_for(page, f"navigator.clipboard.readText().then((one) => one.trim() === {json.dumps(chosen)})", "the chosen words copied")
+        page.evaluate("() => getSelection().empty()")
+        more = offered(f"More in {where}", lambda: (page.locator(f"{where} .answer").hover(), page.locator(f'{where} .answer [aria-label="More"]').click()))
+        shown = page.locator(f"{where} .answer .acts button").evaluate_all("(all) => all.map((one) => one.title)")
+        DRIVE.check([*shown[:-1], *more] == told[f"an answer in {where}"], f"the buttons {shown} and {more} are not the menu {told}")
+        by_key = offered(f"Shift+F10 in {where}", lambda: (page.locator(f'{where} .answer [aria-label="More"]').focus(), page.keyboard.press("Shift+F10")))
+        DRIVE.check(by_key == told[f"an answer in {where}"], f"Shift+F10 offers {by_key}")
+    ready(page)
+    picture = base64.b64encode(kit.png(24, 16)).decode()
+    words("Herons wait.\n\n", "See [[Hovering]] and [a page](https://example.com/a).\n\n", "```js\nlet a = 1\n```\n\n", f"![A box](data:image/png;base64,{picture})")
+    ask(page, "What does a heron do?", "Herons wait.")
+    everywhere(".ask:not(.wide)")
+    words("Egrets ", "too.")
+    send(page, "/btw And egrets?")
+    page.locator(".ask .side .talk", has_text="Egrets too.").wait_for()
+    right("an answer in a side chat", ".ask .side .words p", "Copy text", "Continue as its own chat")
+    right("one's own words in a side chat", ".ask .side .said", "Copy text")
+    right("the field in a side chat", ".ask .side textarea", "Paste")
+    page.locator('.ask .side button[aria-label="Close the side chat"]').click()
+    page.locator(".ask:not(.wide) .title").click(button="right")
+    rows.filter(has_text="Open in new tab").click()
+    page.locator(".ask.wide .said").wait_for()
+    everywhere(".ask.wide")
 @DRIVE.part(**kit.DESK)
 def long(page: Any) -> None:
     ready(page)

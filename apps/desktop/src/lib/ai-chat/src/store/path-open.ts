@@ -3,7 +3,7 @@ import { reveal } from '../../../files-out/src/api'
 import { links } from '../../../link-index/src/api'
 import { fileMark } from '../../../marks/src/api'
 import { isDesktop, nameOf, platform, spaceHolding } from '../../../platform/src/api'
-import { menu, type MenuEntry, viewport } from '../../../ui-kit/src/api'
+import { type MenuEntry, viewport } from '../../../ui-kit/src/api'
 import { howFor, opensLink, type TabAsk, tabAsk, workspace } from '../../../workspace/src/api'
 import { type Here, placeOf, withPaths } from './paths'
 
@@ -30,8 +30,8 @@ function chatHere(root: string | null): Here {
   }
 }
 export const chatPaths = (html: string, root: string | null): string => withPaths(html, chatHere(root))
-const saidAt = (event: MouseEvent): string | null =>
-  (event.target as Element | null)?.closest<HTMLElement>('[data-path]')?.dataset.path ?? null
+const saidAt = (target: EventTarget | null): string | null =>
+  (target as Element | null)?.closest<HTMLElement>('[data-path]')?.dataset.path ?? null
 async function open(path: string, ask: TabAsk) {
   if (viewport.drawer) workspace.closePanel('right')
   await workspace.openEntry(path, howFor(ask))
@@ -41,7 +41,7 @@ async function placed(said: string, root: string | null): Promise<string | null>
   return placeOf(said, chatHere(root), home)
 }
 export function followPath(event: MouseEvent, root: string | null): boolean {
-  const said = saidAt(event)
+  const said = saidAt(event.target)
   if (said === null || !opensLink(event)) return false
   event.preventDefault()
   const ask = tabAsk(event)
@@ -52,13 +52,13 @@ export function followPath(event: MouseEvent, root: string | null): boolean {
   })
   return true
 }
-export function pathMenu(event: MouseEvent, root: string | null): boolean {
-  const said = saidAt(event)
+export function pathRows(target: EventTarget | null, root: string | null, onleave?: () => void): MenuEntry[] {
+  const said = saidAt(target)
   const path = said === null ? null : placeOf(said, chatHere(root), home)
-  if (path === null) return false
-  const rows: MenuEntry[] = []
-  if (opensHere(path)) rows.push({ label: 'Open in a new tab', icon: AppWindow, run: () => void open(path, 'front') })
-  if (!rows.length) return false
-  menu.show('chat', event, rows)
-  return true
+  if (path === null || !opensHere(path)) return []
+  const run = () => {
+    onleave?.()
+    void open(path, 'front')
+  }
+  return [{ label: 'Open in new tab', icon: AppWindow, run }]
 }

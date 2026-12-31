@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const ROOT = '/Users/me/Notes'
 const opened: [string, unknown][] = []
 const revealed: string[] = []
-const shown: { label: string; run: () => void }[][] = []
 vi.mock('@tauri-apps/api/path', () => ({ homeDir: () => Promise.resolve('/Users/me') }))
 vi.mock('../../../platform/src/api', () => ({
   isDesktop: true,
@@ -16,12 +15,7 @@ vi.mock('../../../files-out/src/api', () => ({
 vi.mock('../../../link-index/src/api', () => ({
   links: { holdsFile: (path: string) => path === `${ROOT}/Projects/roadmap.md` },
 }))
-vi.mock('../../../ui-kit/src/api', () => ({
-  viewport: { drawer: false },
-  menu: {
-    show: (_source: unknown, _event: unknown, rows: { label: string; run: () => void }[]) => void shown.push(rows),
-  },
-}))
+vi.mock('../../../ui-kit/src/api', () => ({ viewport: { drawer: false } }))
 vi.mock('../../../workspace/src/api', () => ({
   opensLink: (press: MouseEvent) => press.button === 0 || press.button === 1,
   workspace: {
@@ -30,7 +24,7 @@ vi.mock('../../../workspace/src/api', () => ({
     closePanel: () => undefined,
   },
 }))
-const { chatPaths, followPath, pathMenu } = await import('./path-open')
+const { chatPaths, followPath, pathRows } = await import('./path-open')
 
 function press(path: string | null, more: Partial<MouseEvent> = {}): MouseEvent & { prevented: boolean } {
   const event = {
@@ -51,7 +45,6 @@ function press(path: string | null, more: Partial<MouseEvent> = {}): MouseEvent 
 beforeEach(() => {
   opened.length = 0
   revealed.length = 0
-  shown.length = 0
 })
 describe('a path pressed in a chat', () => {
   test('that Orden opens from the space opens as a tab, relative to the chat’s space', async () => {
@@ -86,16 +79,13 @@ describe('a path pressed in a chat', () => {
 })
 describe('the menu of a path', () => {
   test('offers a new tab for what Orden opens, and never a row that shows a path in the file manager (#2563)', async () => {
-    expect(pathMenu(press(`${ROOT}/plan.md`), ROOT)).toBe(true)
-    expect(pathMenu(press('/tmp/a.zip'), ROOT)).toBe(false)
-    expect(shown.map((rows) => rows.map((one) => one.label))).toEqual([['Open in a new tab']])
-    shown[0]?.[0]?.run()
+    const rowsOf = (path: string | null) => pathRows(press(path).target, ROOT).flatMap((one) => one ?? [])
+    expect([rowsOf('/tmp/a.zip'), rowsOf(null)]).toEqual([[], []])
+    const rows = rowsOf(`${ROOT}/plan.md`)
+    expect(rows.map((one) => one.label)).toEqual(['Open in new tab'])
+    rows[0]?.run()
     await vi.waitFor(() => expect(opened).toEqual([[`${ROOT}/plan.md`, { beside: true }]]))
     expect(revealed).toEqual([])
-  })
-  test('is not ours off a path', () => {
-    expect(pathMenu(press(null), ROOT)).toBe(false)
-    expect(shown).toEqual([])
   })
 })
 describe('an answer drawn for the chat', () => {

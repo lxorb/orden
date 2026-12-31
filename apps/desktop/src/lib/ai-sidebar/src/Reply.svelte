@@ -3,6 +3,7 @@
   import GitBranch from 'lucide/dist/esm/icons/git-branch.mjs'
   import RotateCw from 'lucide/dist/esm/icons/rotate-cw.mjs'
   import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs'
+  import TextCursorInput from 'lucide/dist/esm/icons/text-cursor-input.mjs'
   import { SvelteSet } from 'svelte/reactivity'
   import { type EditorView, later, typedOver } from '@orden/editor'
   import { dollarMaths } from '@orden/markdown/streamed'
@@ -10,21 +11,22 @@
   import AnswerText from './AnswerText.svelte'
   import { chat, citedIn, lasted, linkedAnswer, noticeWords, type Placed, type Source } from './chat-parts'
   import { ai, type Part, type Turn } from '../../ai-providers/src/api'
-  import { CopyButton, when } from '../../ui-controls/src/api'
+  import Acts from './Acts.svelte'
+  import { type Act, copies, hasSaidMenu } from './said-menu'
+  import { when } from '../../ui-controls/src/api'
   import { region, fly, slide, insideSpace, withinSpace } from '../../platform/src/api'
-  import { DIVIDER, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
+  import { DIVIDER, viewport } from '../../ui-kit/src/api'
   import { howFor, tabAsk, workspace } from '../../workspace/src/api'
   import { views } from '../../panes/src/api'
   import { settingsWindow } from '@orden/contracts'
   import Explored from './Explored.svelte'
   import PartRow from './PartRow.svelte'
   import { eased, rise } from './motion'
-  import { INSERT, MORE } from './paths'
+  import { INSERT } from './paths'
   import Spawned from './Spawned.svelte'
   import StepLine from './StepLine.svelte'
   import { type Block, blocksOf, foldOf } from './steps'
   import TaskRows from './TaskRows.svelte'
-  import Tool from './Tool.svelte'
   import { keepsSize } from './kept-size'
 
   interface Props {
@@ -74,26 +76,36 @@
     if (!view || view.state.readOnly) return
     later(view, undefined, true)((state) => typedOver(state.selection.main, inserted(), 'input.paste'))
   }
-  function againMenu(event: MouseEvent) {
-    const provider = chat.provider
-    if (!provider) return
-    const listed = chat.models[provider.id] ?? []
-    const rows: MenuEntry[] = listed.map((one) => ({
+  function askAgain(): Act {
+    const again = { label: 'Ask again', icon: RotateCw, run: () => chat.retry() }
+    const { provider } = chat
+    const models = (provider && chat.models[provider.id])?.map((one) => ({
       label: one.name,
       icon: Sparkles,
       checked: one.id === chat.head?.model,
       run: () => chat.retry({ provider: provider.id, id: one.id }),
     }))
-    menu.show('chat', event, [{ label: 'Ask again', icon: RotateCw, run: () => chat.retry() }, DIVIDER, ...rows], {
-      title: 'Ask again',
-    })
+    return { ...again, rows: [again, DIVIDER, ...(models ?? [])] }
   }
-  function moreMenu(event: MouseEvent) {
-    menu.show('chat', event, [
-      ...(answered ? [{ label: 'Save as a note', icon: FileDown, run: () => void chat.noteFrom(asNote) }] : []),
-      { label: 'Branch', icon: GitBranch, run: () => void chat.branch(undefined, turn.id) },
-    ])
-  }
+  const acts = $derived.by((): Act[] => {
+    if (live || (!answered && (!last || failed))) return []
+    const asked = mayAskAgain && ai.providers.length ? [askAgain()] : []
+    const branch = { label: 'Branch', icon: GitBranch, run: () => void chat.branch(undefined, turn.id) }
+    if (!answered) return [...asked, branch]
+    return [
+      copies(() => asNote),
+      {
+        label: 'Insert at the caret',
+        icon: TextCursorInput,
+        path: INSERT,
+        disabled: !view || view.state.readOnly,
+        run: insert,
+      },
+      ...asked,
+      { label: 'Save as a note', icon: FileDown, run: () => void chat.noteFrom(asNote) },
+      branch,
+    ]
+  })
   const failed = $derived(turn.parts.some((part) => part.kind === 'notice' && part.code === 'error'))
   const answered = $derived(!!words.trim())
   const mayAskAgain = $derived(last && !!chat.head && !chat.answers(chat.head))
@@ -155,7 +167,7 @@
   {/if}
 {/snippet}
 
-<div class="answer" class:last {@attach keepsSize}>
+<div class="answer" class:last {@attach keepsSize} {@attach hasSaidMenu(() => ({ acts, root: chat.root }))}>
   {#each fold.before as block (block.at)}
     {@render one(block)}
   {/each}
@@ -185,17 +197,8 @@
       {/each}
     </div>
   {/if}
-  {#if !live && (answered || (last && !failed))}
-    <div class="acts">
-      {#if answered}
-        <CopyButton copy={asNote} short />
-        <Tool label="Insert at the caret" path={INSERT} disabled={!view || view.state.readOnly} onpress={insert} />
-      {/if}
-      {#if mayAskAgain && ai.providers.length}
-        <Tool label="Ask again" path="M10.6 6.5a4.1 4.1 0 1 1-1.2-2.9M10.6 2v2.6H8" menu onpress={againMenu} />
-      {/if}
-      <Tool label="More" path={MORE} menu onpress={moreMenu} />
-    </div>
+  {#if acts.length}
+    <div class="acts"><Acts {acts} /></div>
   {/if}
 </div>
 
