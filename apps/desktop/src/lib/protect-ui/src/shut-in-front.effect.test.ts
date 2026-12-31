@@ -156,7 +156,7 @@ describe('a shut note in front', () => {
       const asked = sheet({ path: NOTE })
       unlocks.unlock([LOCK])
       flushSync()
-      const agreed = prompt.ask({ path: NOTE }, { title: 'Sure?', value: 'Yes' })
+      const agreed = prompt.ask({ path: NOTE }, { title: 'Sure?', value: 'Yes', confirmLabel: 'Save' })
       flushSync()
       if (closes === 'before') asked.open = false
       await idle(0)
@@ -174,8 +174,8 @@ describe('a shut note in front', () => {
       const asked = sheet({ path: NOTE })
       unlocks.unlock([LOCK])
       flushSync()
-      const between = prompt.ask({ path: NOTE }, { title: 'Which?' })
-      const agreed = prompt.ask({ path: NOTE }, { title: 'Sure?', value: 'Yes' })
+      const between = prompt.ask({ path: NOTE }, { title: 'Which?', confirmLabel: 'Save' })
+      const agreed = prompt.ask({ path: NOTE }, { title: 'Sure?', value: 'Yes', confirmLabel: 'Save' })
       flushSync()
       prompt.dismiss()
       await between
@@ -200,7 +200,7 @@ describe('a shut note in front', () => {
   })
   test('a question about it waits with what was typed, and others are asked meanwhile', async () => {
     unlocks.unlock([LOCK])
-    const own = prompt.ask({ path: NOTE }, { title: 'Name this', value: 'Plan' })
+    const own = prompt.ask({ path: NOTE }, { title: 'Name this', value: 'Plan', confirmLabel: 'Save' })
     prompt.value = 'Plan of mine'
     unlocks.close([LOCK])
     flushSync()
@@ -222,7 +222,7 @@ describe('a shut note in front', () => {
     unlocks.unlock([LOCK])
     const shown = mount(Asks, { target: document.body })
     const words = () => document.querySelector<HTMLElement>('[role=dialog]')
-    const own = prompt.ask({ path: NOTE }, { title: 'Name this' })
+    const own = prompt.ask({ path: NOTE }, { title: 'Name this', confirmLabel: 'Save' })
     flushSync()
     expect(words()?.style.display).toBe('')
     const sheet = words()
@@ -240,7 +240,7 @@ describe('a shut note in front', () => {
     for (const path of [`${ROOT}/Elsewhere.md`, null]) {
       unlocks.unlock([LOCK])
       const note = reactive<{ path: string | null }>({ path: NOTE })
-      const asked = prompt.ask({ note }, { title: 'Name this' })
+      const asked = prompt.ask({ note }, { title: 'Name this', confirmLabel: 'Save' })
       unlocks.close([LOCK])
       flushSync()
       note.path = path
