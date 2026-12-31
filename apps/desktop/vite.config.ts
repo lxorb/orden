@@ -145,6 +145,26 @@ const pageAhead: Plugin = {
     },
   },
 }
+const RAW = /\bString\.raw`[^`]*[^\0-\xff]/
+export const inLatin = (code: string) =>
+  code.replace(/(\\*)([^\0-\xff])/g, (_, before: string, wide: string) => {
+    const kept = before.length % 2 ? before.slice(1) : before
+    return `${kept}\\u${wide.charCodeAt(0).toString(16).padStart(4, '0')}`
+  })
+const latin: Plugin = {
+  name: 'orden-latin',
+  apply: 'build',
+  generateBundle: {
+    order: 'post',
+    handler(_options, bundle) {
+      for (const [file, chunk] of Object.entries(bundle)) {
+        if (chunk.type !== 'chunk') continue
+        if (RAW.test(chunk.code)) this.error(`${file} holds a raw string that would read otherwise once escaped`)
+        chunk.code = inLatin(chunk.code)
+      }
+    },
+  },
+}
 const FLOOR = resolve(import.meta.dirname, 'src/floor.ts')
 const floor: Plugin = {
   name: 'orden-floor',
@@ -263,6 +283,7 @@ export default defineConfig(({ command, mode }) => {
       floor,
       startWhole,
       pageAhead,
+      latin,
       licence.app,
       ...(ai ? [] : [without(NAMES_AI, AI_MODULES, app !== 'orden')]),
       ...(entryOf(app) === 'index.html' ? [] : [asIndex(entryOf(app))]),
@@ -296,7 +317,7 @@ export default defineConfig(({ command, mode }) => {
       headers: { 'Content-Security-Policy': CSP },
     },
     envPrefix: ['VITE_', 'TAURI_ENV_*'],
-    worker: { plugins: () => [floor, licence.worker] },
+    worker: { plugins: () => [floor, latin, licence.worker] },
     build: {
       target: ENGINES,
       outDir: distOf(app),

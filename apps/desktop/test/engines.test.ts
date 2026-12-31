@@ -4,7 +4,7 @@ import { transform } from 'lightningcss'
 import { expect, test } from 'vitest'
 import { ENGINES, LIGHTNINGCSS } from '../engines'
 import tauri from '../src-tauri/tauri.conf.json'
-import config from '../vite.config'
+import config, { inLatin } from '../vite.config'
 import { ROOT, SOURCE, walk } from './files'
 
 const targets = Object.fromEntries(
@@ -52,4 +52,11 @@ test('a built style keeps every pseudo-class its source names, so no rule stops 
   })
   expect(sheets.length).toBeGreaterThan(100)
   expect(changed).toEqual([])
+})
+test('a built script is written in Latin letters alone, which an engine holds in half the room, and says the same (lxorb/orden-issues#3426)', () => {
+  const said = String.raw`['… 😀', "\\…", '\…', /[\u200b–—]\\–/u.test('—\\–'), /^😀$/u.test('😀'), ${'`a “b” ${1}`'}]`
+  const escaped = inLatin(said)
+  expect(escaped).toMatch(/^[\0-\xff]*$/)
+  const run = (code: string) => (0, eval)(code) as unknown[]
+  expect(run(escaped)).toEqual(run(said))
 })
