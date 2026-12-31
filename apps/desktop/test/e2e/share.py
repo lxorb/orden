@@ -265,7 +265,7 @@ def one_note(browser) -> None:
 
 
 def posts(page, other, words: str) -> None:
-    page.locator(".chat-tab .main .composer [role=textbox]").click()
+    page.locator(".chat-tab .main .composer .cm-content").click()
     page.keyboard.type(words)
     page.keyboard.press("Enter")
     other.locator(".chat-tab .main .message .body", has_text=words).wait_for()

@@ -36,7 +36,7 @@ beforeEach(async () => {
   workspace.activeSpaceId = 'team'
   open()
 })
-function open(touched = true) {
+function open() {
   if (drawn) void unmount(drawn)
   target = document.body.appendChild(document.createElement('div'))
   drawn = mount(ChatTab, {
@@ -44,13 +44,12 @@ function open(touched = true) {
     props: { tab: { path: '/spaces/Team/General.chat', note: { shared: null, text: '' } } as never },
   })
   flushSync()
-  const at = target
-  if (touched) void settle().then(() => at.querySelector<HTMLElement>('.composer .first')?.focus())
 }
 afterEach(() => {
   if (drawn) void unmount(drawn)
   drawn = undefined
   document.body.replaceChildren()
+  vi.stubGlobal('__TAURI_OS_PLUGIN_INTERNALS__', undefined)
   vi.restoreAllMocks()
 })
 function typed(words: string): HTMLElement {
@@ -77,17 +76,26 @@ test('a message typed and sent before the composer’s editor has loaded is sent
   await vi.waitFor(() => expect(editorText()).toBe(''))
 })
 test('words typed before the composer’s editor has loaded carry into it', async () => {
+  vi.stubGlobal('__TAURI_OS_PLUGIN_INTERNALS__', { platform: 'android' })
+  open()
+  await settle()
   typed('Half a thought')
   await vi.waitFor(() => expect(editorText()).toBe('Half a thought'))
   expect(target.querySelector('.composer .first')).toBeNull()
 })
-test('a chat only read holds no editor until its field is touched (lxorb/orden-issues#3426)', async () => {
-  await settle()
-  open(false)
+test('on an Android phone a chat only read holds no editor, and its field raises no keyboard before the editor is there (lxorb/orden-issues#3426)', async () => {
+  vi.stubGlobal('__TAURI_OS_PLUGIN_INTERNALS__', { platform: 'android' })
+  open()
   await settle()
   expect(editor()).toBeNull()
-  target.querySelector<HTMLElement>('.composer .first')?.focus()
+  const early = target.querySelector<HTMLElement>('.composer .first')
+  expect(early?.getAttribute('inputmode')).toBe('none')
+  early?.focus()
   await vi.waitFor(() => expect(editorText()).toBe(''))
+  expect(editor()?.hasFocus).toBe(true)
+  write('Half a thought')
+  open()
+  await vi.waitFor(() => expect(editorText()).toBe('Half a thought'))
 })
 test('a chat open while its reader signs out is off the screen until somebody is signed in, and then goes on', async () => {
   await vi.waitFor(() => expect(editorText()).toBe(''))

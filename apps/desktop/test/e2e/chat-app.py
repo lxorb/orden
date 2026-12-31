@@ -58,7 +58,7 @@ def row(page: Any, name: str) -> Any:
 def said(page: Any, words: str) -> Any:
     return page.locator(f"{OPEN} .message .body", has_text=words)
 def write(page: Any, words: str) -> None:
-    page.locator(f"{OPEN} .composer [role=textbox]").tap()
+    page.locator(f"{OPEN} .composer .cm-content").tap()
     page.keyboard.type(words)
     page.locator(f"{OPEN} .composer .send").tap()
     said(page, words).wait_for()
@@ -112,7 +112,7 @@ def turned(browser: Any) -> None:
     page.set_viewport_size({"width": 844, "height": 390})
     row(page, "Talk").tap()
     said(page, "The draft is up").wait_for()
-    for part in ("header", ".composer [role=textbox]"):
+    for part in ("header", ".composer .cm-content"):
         inside = f"""(() => {{ const box = document.querySelector("{OPEN} {part}")?.getBoundingClientRect()
           return !!box && box.top >= 0 && box.bottom <= innerHeight && box.right <= innerWidth }})()"""
         DRIVE.wait_for(page, inside, f"the chat's {part} on the screen of a turned phone")

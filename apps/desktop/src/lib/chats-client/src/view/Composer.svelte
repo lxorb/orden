@@ -13,7 +13,7 @@
   import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
   import { onMount, untrack } from 'svelte'
   import { chooseFiles, Lit } from '../../../ui-controls/src/api'
-  import { localNumber, dur, fade, scale, insideSpace, afterQuiet } from '../../../platform/src/api'
+  import { localNumber, dur, fade, scale, insideSpace, afterQuiet, platform } from '../../../platform/src/api'
   import { boxOf, enterSends, imeTook, keepFocus, longPress, menu, viewport } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
@@ -71,7 +71,7 @@
   const kept = $derived(page.drafts.of(place, unwritten))
   function written(words: string) {
     empty = !words
-    if (words) void begin()
+    if (words) begin()
     if (words && words !== kept) page.view.typed(parent)
     page.drafts.keep(place, words, unwritten)
     lookForNote()
@@ -96,6 +96,7 @@
       if (offered) dropped = offered
     }
     take(page.drafts.take(page.id, parent))
+    if (!late) begin()
     const unoffer = page.drafts.offers((offer) => {
       if (offer.chat !== page.id || offer.parent !== parent) return
       take(page.drafts.take(page.id, parent))
@@ -108,23 +109,19 @@
       editor?.destroy()
     }
   })
+  const late = platform() === 'android'
   let gone = false
-  let beginning: Promise<void> | null = null
-  function begin(): Promise<void> {
-    if (editor) return Promise.resolve()
-    return (beginning ??= editing()
-      .then(async (loaded) => {
-        await composed
+  let beginning = false
+  function begin() {
+    if (editor || beginning) return
+    beginning = true
+    void editing()
+      .then((loaded) => {
         if (gone || !host) return
         kit = loaded
         start(loaded, host)
       })
-      .finally(() => (beginning = null)))
-  }
-  let composed: Promise<void> | null = null
-  let endComposing: (() => void) | undefined
-  function composing() {
-    composed = new Promise((done) => (endComposing = done))
+      .finally(() => (beginning = false))
   }
   function start({ createEditor, modeEffects }: typeof Kit, into: HTMLDivElement) {
     const notes = chatsHost().noteIndex(page.home)
@@ -181,7 +178,7 @@
   export function focus(): void {
     focusing = !editor
     ;(editor ?? first)?.focus()
-    void begin()
+    begin()
   }
   export function addFiles(files: readonly File[]): void {
     void attachments.add(files)
@@ -194,7 +191,10 @@
     void pressLoaded(noteLinking).then(({ noteLinks }) => insert(`${noteLinks(index, paths, write)} `))
   }
   export function insert(words: string) {
-    if (!editor) return void begin().then(() => editor && insert(words))
+    if (!editor) {
+      setText(text() + words)
+      return focus()
+    }
     editor.dispatch(editor.state.replaceSelection(words))
     editor.focus()
   }
@@ -448,15 +448,14 @@
           <div
             class="first"
             contenteditable="plaintext-only"
+            inputmode={late ? 'none' : undefined}
             enterkeyhint="enter"
             role="textbox"
             aria-label={parent ? 'Reply' : 'Message'}
             tabindex="0"
             bind:this={first}
             bind:textContent={firstWords}
-            onfocus={() => void begin()}
-            oncompositionstart={composing}
-            oncompositionend={() => endComposing?.()}
+            onfocus={() => begin()}
             oninput={() => written((first?.textContent ?? '').replace(/\n$/, ''))}
           ></div>
         {/if}
