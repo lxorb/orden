@@ -77,6 +77,5 @@ export const hasSaidMenu = (said: () => Said) => (node: HTMLElement) =>
     if (!(target instanceof Element) || textFieldOf(target)) return
     const now = said()
     const acts = now.acts.map(({ rows, ...one }) => (rows ? { ...one, more: () => Promise.resolve(rows) } : one))
-    const rows = [...chosenRows(node), DIVIDER, ...underRows(target, now), DIVIDER, ...acts]
-    if (rows.some((one) => one !== DIVIDER)) menu.show('chat', event, rows)
+    menu.show('chat', event, [...chosenRows(node), DIVIDER, ...underRows(target, now), DIVIDER, ...acts])
   })(node)

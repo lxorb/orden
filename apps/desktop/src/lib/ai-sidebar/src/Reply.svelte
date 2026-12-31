@@ -88,7 +88,8 @@
     return { ...again, rows: [again, DIVIDER, ...(models ?? [])] }
   }
   const acts = $derived.by((): Act[] => {
-    if (live || (!answered && (!last || failed))) return []
+    if (live) return answered ? [copies(() => asNote)] : []
+    if (!answered && (!last || failed)) return []
     const asked = mayAskAgain && ai.providers.length ? [askAgain()] : []
     const branch = { label: 'Branch', icon: GitBranch, run: () => void chat.branch(undefined, turn.id) }
     if (!answered) return [...asked, branch]
@@ -197,7 +198,7 @@
       {/each}
     </div>
   {/if}
-  {#if acts.length}
+  {#if !live && acts.length}
     <div class="acts"><Acts {acts} /></div>
   {/if}
 </div>
