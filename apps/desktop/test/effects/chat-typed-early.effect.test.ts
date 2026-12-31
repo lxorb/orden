@@ -36,7 +36,7 @@ beforeEach(async () => {
   workspace.activeSpaceId = 'team'
   open()
 })
-function open() {
+function open(touched = true) {
   if (drawn) void unmount(drawn)
   target = document.body.appendChild(document.createElement('div'))
   drawn = mount(ChatTab, {
@@ -44,6 +44,8 @@ function open() {
     props: { tab: { path: '/spaces/Team/General.chat', note: { shared: null, text: '' } } as never },
   })
   flushSync()
+  const at = target
+  if (touched) void settle().then(() => at.querySelector<HTMLElement>('.composer .first')?.focus())
 }
 afterEach(() => {
   if (drawn) void unmount(drawn)
@@ -78,6 +80,14 @@ test('words typed before the composer’s editor has loaded carry into it', asyn
   typed('Half a thought')
   await vi.waitFor(() => expect(editorText()).toBe('Half a thought'))
   expect(target.querySelector('.composer .first')).toBeNull()
+})
+test('a chat only read holds no editor until its field is touched (lxorb/orden-issues#3426)', async () => {
+  await settle()
+  open(false)
+  await settle()
+  expect(editor()).toBeNull()
+  target.querySelector<HTMLElement>('.composer .first')?.focus()
+  await vi.waitFor(() => expect(editorText()).toBe(''))
 })
 test('a chat open while its reader signs out is off the screen until somebody is signed in, and then goes on', async () => {
   await vi.waitFor(() => expect(editorText()).toBe(''))

@@ -7,7 +7,7 @@ from harness import Drive, lose
 
 DRIVE = Drive(__file__, served=False, warm=False)
 TEAM = Team(DRIVE)
-FIELD = ".chat-tab .main .composer .cm-content"
+FIELD = ".chat-tab .main .composer [role=textbox]"
 ENTRY = ".chats .entry"
 BOX = "document.querySelector('.chat-tab .main .scroller')"
 AT_END = f"{BOX}.scrollHeight - {BOX}.scrollTop - {BOX}.clientHeight < 12"
@@ -64,7 +64,7 @@ def live(browser: Any) -> None:
     row(mia, "Hello team, the draft is up").wait_for()
     row(lucile, "Hello team").hover()
     lucile.locator(".chat-tab [role=toolbar] button[aria-label='Reply']").click()
-    write(lucile, "Reading it tonight", ".chat-tab .replies .composer .cm-content")
+    write(lucile, "Reading it tonight", ".chat-tab .replies .composer [role=textbox]")
     row(emil, "Hello team").locator(".replies .count", has_text="1 reply").wait_for()
     row(lucile, "Hello team").hover()
     emoji = lucile.locator(".chat-tab [role=toolbar] button.emoji").first

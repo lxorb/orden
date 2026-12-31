@@ -1,5 +1,6 @@
 <script module lang="ts">
   const noteLinking = onceLoaded(() => import('@orden/editor/note-links'))
+  const editing = onceLoaded(() => import('@orden/editor'), 'pressed')
 </script>
 
 <script lang="ts">
@@ -70,6 +71,7 @@
   const kept = $derived(page.drafts.of(place, unwritten))
   function written(words: string) {
     empty = !words
+    if (words) void begin()
     if (words && words !== kept) page.view.typed(parent)
     page.drafts.keep(place, words, unwritten)
     lookForNote()
@@ -89,20 +91,42 @@
     if (choices.length && !lit.chosen) untrack(() => lit.set(0))
   })
   onMount(() => {
-    let gone = false
-    let stop: (() => void) | undefined
-    void import('@orden/editor').then((loaded) => {
-      if (gone || !host) return
-      kit = loaded
-      stop = start(loaded, host)
+    const take = (offer: { note?: string } | null) => {
+      offered = offer?.note ?? null
+      if (offered) dropped = offered
+    }
+    take(page.drafts.take(page.id, parent))
+    const unoffer = page.drafts.offers((offer) => {
+      if (offer.chat !== page.id || offer.parent !== parent) return
+      take(page.drafts.take(page.id, parent))
+      focus()
     })
     return () => {
       gone = true
+      unoffer()
       lookForNote.cancel()
-      stop?.()
+      editor?.destroy()
     }
   })
-  function start({ createEditor, modeEffects }: typeof Kit, into: HTMLDivElement): () => void {
+  let gone = false
+  let beginning: Promise<void> | null = null
+  function begin(): Promise<void> {
+    if (editor) return Promise.resolve()
+    return (beginning ??= editing()
+      .then(async (loaded) => {
+        await composed
+        if (gone || !host) return
+        kit = loaded
+        start(loaded, host)
+      })
+      .finally(() => (beginning = null)))
+  }
+  let composed: Promise<void> | null = null
+  let endComposing: (() => void) | undefined
+  function composing() {
+    composed = new Promise((done) => (endComposing = done))
+  }
+  function start({ createEditor, modeEffects }: typeof Kit, into: HTMLDivElement) {
     const notes = chatsHost().noteIndex(page.home)
     const writeLink = chatsHost().writeLink()
     const keys = chatsHost().editorKeys()
@@ -135,20 +159,6 @@
       made.focus()
     }
     focusing = false
-    const take = (offer: { note?: string } | null) => {
-      offered = offer?.note ?? null
-      if (offered) dropped = offered
-    }
-    take(page.drafts.take(page.id, parent))
-    const unoffer = page.drafts.offers((offer) => {
-      if (offer.chat !== page.id || offer.parent !== parent) return
-      take(page.drafts.take(page.id, parent))
-      focus()
-    })
-    return () => {
-      unoffer()
-      made.destroy()
-    }
   }
   $effect(() => {
     const index = chatsHost().noteIndex(page.home)
@@ -171,6 +181,7 @@
   export function focus(): void {
     focusing = !editor
     ;(editor ?? first)?.focus()
+    void begin()
   }
   export function addFiles(files: readonly File[]): void {
     void attachments.add(files)
@@ -183,7 +194,7 @@
     void pressLoaded(noteLinking).then(({ noteLinks }) => insert(`${noteLinks(index, paths, write)} `))
   }
   export function insert(words: string) {
-    if (!editor) return
+    if (!editor) return void begin().then(() => editor && insert(words))
     editor.dispatch(editor.state.replaceSelection(words))
     editor.focus()
   }
@@ -443,6 +454,9 @@
             tabindex="0"
             bind:this={first}
             bind:textContent={firstWords}
+            onfocus={() => void begin()}
+            oncompositionstart={composing}
+            oncompositionend={() => endComposing?.()}
             oninput={() => written((first?.textContent ?? '').replace(/\n$/, ''))}
           ></div>
         {/if}

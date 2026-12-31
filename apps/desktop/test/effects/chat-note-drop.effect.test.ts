@@ -24,14 +24,16 @@ test('a note dropped on a chat is linked in the composer', async () => {
   const tab = { path: '/spaces/Team/General.chat', note: { shared: null, text: '' } } as never
   const target = document.body.appendChild(document.createElement('div'))
   const drawn = mount(ChatTab, { target, props: { tab } })
-  await vi.waitFor(() => expect(target.querySelector('.cm-editor')).not.toBeNull())
+  await vi.waitFor(() => expect(target.querySelector('.composer .first')).not.toBeNull())
   const drop = new Event('drop', { bubbles: true, cancelable: true })
   const transfer = { types: ['text/orden-path'], files: [], getData: () => '/spaces/Team/Plan.md' }
   Object.defineProperty(drop, 'dataTransfer', { value: transfer })
   target.querySelector('.chat-tab')?.dispatchEvent(drop)
   expect(drop.defaultPrevented).toBe(true)
-  const field = target.querySelector<HTMLElement>('.cm-editor')
-  const words = () => (field ? EditorView.findFromDOM(field)?.state.doc.toString() : null)
+  const words = () => {
+    const field = target.querySelector<HTMLElement>('.cm-editor')
+    return field ? EditorView.findFromDOM(field)?.state.doc.toString() : null
+  }
   await vi.waitFor(() => expect(words()).toBe('[[Plan]] '))
   workspace.tabs = [{ id: 'w', kind: 'web', address: 'https://svelte.dev/' }] as never
   const web = new Event('drop', { bubbles: true, cancelable: true })

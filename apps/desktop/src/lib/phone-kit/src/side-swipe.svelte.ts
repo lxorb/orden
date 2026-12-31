@@ -45,7 +45,7 @@ export class SideSwipe<To> {
     })
   }
   readonly follows = (node: HTMLElement) => {
-    this.finger = follows(node, {
+    const finger = follows(node, {
       takes: ({ target }, touch) => {
         const atEdge = atBackEdge(touch.clientX, this.page().side)
         if (!(target instanceof Element) || keepsSwipe(target, node, atEdge, !atEdge)) return null
@@ -64,7 +64,13 @@ export class SideSwipe<To> {
         }
       },
     })
-    return this.finger
+    this.finger = finger
+    return {
+      destroy: () => {
+        finger.destroy()
+        if (this.finger === finger) this.finger = null
+      },
+    }
   }
   private end(speed: number, may = true) {
     const { at } = this
