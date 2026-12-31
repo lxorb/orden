@@ -78,7 +78,7 @@ async function makeChatThere(category: string | null): Promise<void> {
   const remote = host().remote
   const space = host().makesIn()
   if (!remote || !space) return
-  const name = (await prompt.ask('chat', { title: 'New chat', placeholder: 'Name' }))?.trim()
+  const name = (await prompt.ask('chat', { title: 'New chat', placeholder: 'Name', confirmLabel: 'Create' }))?.trim()
   if (!name) return
   await busy.run('Saving', async () => {
     const chat = await busy.tried(() => remote.makeIn(space, name, category), `${name} could not be made.`)
@@ -93,7 +93,7 @@ function startCategory(space: string | null): void {
   if (!host().remote) chatsView.naming = { what: 'new category', space }
   else
     void prompt
-      .ask('chat', { title: 'New category', placeholder: 'Name' })
+      .ask('chat', { title: 'New category', placeholder: 'Name', confirmLabel: 'Create' })
       .then((typed) => makeCategory(space, typed?.trim()))
 }
 function startRename({ id, name }: ChatCategory): void {

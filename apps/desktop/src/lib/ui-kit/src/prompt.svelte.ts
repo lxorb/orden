@@ -31,7 +31,7 @@ const PLAIN = {
   ticked: false,
 }
 type Shown = typeof PLAIN
-type Ask = Held & Partial<Pick<Shown, 'value' | 'placeholder' | 'confirmLabel'>>
+type Ask = Held & Pick<Shown, 'confirmLabel'> & Partial<Pick<Shown, 'value' | 'placeholder'>>
 type Confirm = Held & Partial<Pick<Shown, 'tip' | 'detail' | 'confirmLabel' | 'danger' | 'lands'>>
 type Choose = Held & { options: Choice[]; detail?: string }
 type Find = Held & { options: Choice[]; placeholder?: string }
@@ -64,7 +64,7 @@ class Prompt implements Shown {
     return this.pending !== null
   }
   ask(source: Source, asked: Ask): Promise<string | null> {
-    return this.show(source, { mode: 'text', confirmLabel: 'Create', ...asked }).then((answer) => answer?.id ?? null)
+    return this.show(source, { mode: 'text', ...asked }).then((answer) => answer?.id ?? null)
   }
   confirm(source: Source, options: Confirm): Promise<boolean> {
     return this.confirmTicking(source, { ...options, tick: '' }).then((answer) => answer !== null)

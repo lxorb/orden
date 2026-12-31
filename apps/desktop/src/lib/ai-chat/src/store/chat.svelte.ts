@@ -997,7 +997,7 @@ class Chat implements Panel {
   async rename(name?: string, id = this.open?.id): Promise<void> {
     const thread = await this.held(id)
     if (!thread) return
-    const named = name ?? (await prompt.ask('chat', { title: 'Rename', value: thread.title }))
+    const named = name ?? (await prompt.ask('chat', { title: 'Rename', value: thread.title, confirmLabel: 'Rename' }))
     if (!named?.trim()) return
     thread.title = named.trim()
     unawaited(this.changedHead(thread))
