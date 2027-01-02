@@ -309,11 +309,10 @@ describe('writing through it', () => {
       expect(theirs.events[0]?.by?.name).toBe('Ana Silva')
       expect(JSON.stringify(theirs)).not.toContain('connector')
     }
-    for (const by of [token, friend]) {
-      const feed = await call(env, `/v2/spaces/${space}/feed?since=0`, { token: by })
-      expect(feed.status).toBe(200)
-      expect(JSON.stringify(feed.json)).not.toContain('program:')
-    }
+    await addNotes({ 'by hand.md': 'typed\n' })
+    expect(env.db.prepare('select count(distinct updated_by) as many from notes').get()).toEqual({ many: 2 })
+    const feed = await call<{ items: { by: string }[] }>(env, `/v2/spaces/${space}/feed?since=0`, { token: friend })
+    expect(new Set(feed.json.items.map((one) => one.by))).toEqual(new Set(['']))
   })
   test('a new note drops a first heading that is exactly its name, since its title is its name', async () => {
     const key = await connector(false)
