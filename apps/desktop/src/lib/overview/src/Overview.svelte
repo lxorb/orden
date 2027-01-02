@@ -831,10 +831,6 @@
   function keysLost() {
     if (keysAreHere() && (document.activeElement ?? document.body) === document.body) holdKeys()
   }
-  function keptFromBehind({ target }: FocusEvent) {
-    if (!keysAreHere() || !(target instanceof Element) || !target.closest('[data-region]')) return
-    if (!target.closest('[data-notices], [role="dialog"], [role="alertdialog"]')) holdKeys()
-  }
 
   function open(tab: Tab) {
     workspace.activate(tab.id)
@@ -1065,7 +1061,6 @@
 <svelte:window
   bind:innerWidth={width}
   bind:innerHeight={height}
-  onfocusin={keptFromBehind}
   onfocusout={() => setTimeout(keysLost, 0)}
   onkeydown={(event: KeyboardEvent) => {
     if (shown && out && event.target === document.body) keyed(event)
@@ -1112,7 +1107,7 @@
     class="canvas"
     bind:this={canvasNode}
     role="dialog"
-    aria-modal="true"
+    aria-modal={out}
     aria-label="Tabs"
     tabindex="-1"
     use:trap

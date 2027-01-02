@@ -20,6 +20,7 @@ async function opens(small: HTMLElement | null | undefined, alt?: string) {
   menu.hide()
   expect(copies()).toBe(true)
   const field = document.body.appendChild(document.createElement('input'))
+  field.dataset.hung = ''
   field.focus()
   expect(copies()).toBe(false)
   field.remove()
