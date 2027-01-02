@@ -162,7 +162,7 @@ export async function fileOf(chat: string, hash: string): Promise<Blob | null> {
   try {
     const picture = await account.signIn?.ask(async (token) => {
       const headers = { authorization: `Bearer ${token}` }
-      const response = await fetchInTime(`${BASE}${chatPath(chat)}/files/${hash}`, { headers }, BYTES_WITHIN)
+      const response = await fetchInTime(`${BASE}${chatPath(chat)}/files/${hash}`, { headers })
       return response.ok ? await response.blob() : null
     })
     return picture ?? null

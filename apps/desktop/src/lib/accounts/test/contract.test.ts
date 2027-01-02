@@ -176,7 +176,7 @@ describe('the account across windows', () => {
     expect(kept.has('orden:unsettled')).toBe(false)
   })
 })
-test('every request ends, those for words within two minutes and those for files within thirty', async () => {
+test('every request ends, reading once nothing comes for twenty seconds and files that are sent within thirty minutes', async () => {
   const never = (_url: string, { signal }: RequestInit) =>
     new Promise<Response>((_, stop) => signal?.addEventListener('abort', () => stop(new Error('stopped'))))
   vi.stubGlobal('fetch', never)
@@ -193,9 +193,9 @@ test('every request ends, those for words within two minutes and those for files
   }
   for (const [name, one] of Object.entries(asked)) one.catch(() => ended.push(name))
   try {
-    await vi.advanceTimersByTimeAsync(2 * 60_000)
-    expect(ended.sort()).toEqual(['icon', 'shared'])
-    await vi.advanceTimersByTimeAsync(28 * 60_000)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(ended.sort()).toEqual(['icon', 'paper', 'shared'])
+    await vi.advanceTimersByTimeAsync(30 * 60_000)
     expect(ended.sort()).toEqual(Object.keys(asked).sort())
   } finally {
     account.token = null

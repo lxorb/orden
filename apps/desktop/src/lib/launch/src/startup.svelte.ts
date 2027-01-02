@@ -25,7 +25,11 @@ class Startup {
   private at = $state(0)
   private waiting = new Map<Stage, (() => void)[]>()
   private moving = false
+  private asked: Promise<unknown> = Promise.resolve()
   settled = $state(false)
+  asks(shown: readonly Promise<unknown>[]) {
+    this.asked = Promise.allSettled(shown)
+  }
   async shown(): Promise<void> {
     await frame()
     mark('first frame painted')
@@ -47,6 +51,7 @@ class Startup {
   }
   reset() {
     this.at = 0
+    this.asked = Promise.resolve()
     this.settled = false
     this.waiting.clear()
     this.moving = false
@@ -54,6 +59,7 @@ class Startup {
   private async run() {
     this.moving = true
     for (const stage of STAGES) {
+      if (stage === 'doors') await this.asked
       await idle()
       this.at = STAGES.indexOf(stage) + 1
       mark(`${stage} may start`)

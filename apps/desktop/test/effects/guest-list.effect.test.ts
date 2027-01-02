@@ -23,7 +23,7 @@ beforeEach(async () => {
   site.up = true
   await account.signOut()
   await account.arrive(account.question(), 'session-g', { guest: { id: 'g', name: 'Guest' } })
-  expect([account.listed, roleOf('/Plans')]).toEqual([true, null])
+  await vi.waitFor(() => expect([account.listed, roleOf('/Plans')]).toEqual([true, null]))
   site.up = false
   const user = { id: 'u', email: 'a@example.com', name: null, nicks: {} }
   await account.arrive(account.question(), 'session-u', { user }, { was: 'guest:g' })

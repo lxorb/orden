@@ -1,12 +1,16 @@
-import { api, type Asked, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
+import { api, type End, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
 import {
+  CodeLate,
+  codeInTime,
   forget,
   inFront,
+  inTime,
   keep,
   longAgo,
-  quietly,
+  reload,
   retrying,
   shownName,
+  SILENT_AT_MOST,
   sinceNow,
   storedText,
   unturned,
@@ -20,9 +24,27 @@ const WAITING_KEY = 'orden:waiting'
 const QUICK_FOR = 120_000
 const QUICK = { first: 3_000, most: 3_000 }
 const LATER = { first: 20_000, most: 120_000 }
-const COVER_AT_MOST = 30_000
 const TOO_LONG = 'That link is taking too long to open'
-export type Step = 'asking' | 'waiting' | 'declined' | 'gone' | 'unreached'
+interface Link {
+  readonly token: string
+  readonly wanted: string | null
+  readonly here: boolean
+}
+type Unopened = { readonly link: Link; readonly invitation: Invitation | null } & (
+  | { readonly at: 'opening' | 'signing' | 'declined' }
+  | { readonly at: 'asking' | 'waiting'; readonly aside: boolean; readonly error: string | null }
+  | { readonly at: 'gone'; readonly error: string | null }
+  | { readonly at: 'failed'; readonly error: string; readonly reloads: boolean }
+)
+type Opening =
+  { readonly at: 'none' } | { readonly at: 'open'; readonly by: { token: string; root: string } } | Unopened
+export type Step = Exclude<Unopened['at'], 'opening' | 'signing'>
+const NONE: Opening = { at: 'none' }
+const begun = (link: Link | null): Opening => (link ? { at: 'opening', link, invitation: null } : NONE)
+function linkHere(): Link | null {
+  const found = typeof location === 'undefined' ? null : PATH.exec(location.pathname)
+  return found?.[1] ? { token: found[1], wanted: found[2] ?? null, here: true } : null
+}
 function said(text: string): { name: string } | { email: string } {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text) ? { email: text } : { name: text }
 }
@@ -30,215 +52,205 @@ export const whoShares = (one: Invitation | null): string => one?.from ?? 'Someb
 export const whatIsShared = (one: Invitation | null): string | null =>
   one && unturned(`${whoShares(one)} shared ${one.note ? shownName(one.note) : one.space} with you`)
 class Joining {
-  invitation = $state.raw<Invitation | null>(null)
-  step = $state<Step | null>(null)
+  private state = $state.raw<Opening>(begun(linkHere()))
+  private running = $state.raw<{ link: Link; done: Promise<void> } | null>(null)
   told = $state('')
-  busy = $state(false)
-  error = $state<string | null>(null)
-  closed = $state(false)
-  arriving = $state(typeof location !== 'undefined' && PATH.test(location.pathname))
-  link = $state.raw<{ token: string; root: string } | null>(null)
-  private opened = $state(false)
-  get covering(): boolean {
-    return this.arriving && !this.closed && (!this.opened || this.busy || this.step !== null)
+  private readonly asking = retrying(() => void this.walkThrough(), { after: inFront })
+  private waited = longAgo
+  private pace = QUICK
+  private sitting: Promise<unknown> = Promise.resolve()
+  private get held(): Unopened | null {
+    return 'link' in this.state ? this.state : null
+  }
+  private of(link: Link): Unopened | null {
+    return this.held?.link === link ? this.held : null
+  }
+  private to(link: Link, next: (held: Unopened) => Opening): boolean {
+    const held = this.of(link)
+    if (held) this.state = next(held)
+    return !!held
+  }
+  get invitation(): Invitation | null {
+    return this.held?.invitation ?? null
+  }
+  get step(): Step | null {
+    const at = this.held?.at ?? 'opening'
+    return at === 'opening' || at === 'signing' ? null : at
+  }
+  get error(): string | null {
+    return 'error' in this.state ? this.state.error : null
+  }
+  get busy(): boolean {
+    return !!this.held && this.running?.link === this.held.link
   }
   get aside(): boolean {
-    return this.closed && (this.step === 'asking' || this.step === 'waiting')
+    return 'aside' in this.state && this.state.aside
   }
   get shown(): boolean {
     return this.step !== null && !this.aside
   }
-  private token: string | null = null
-  private wanted: string | null = null
-  private readonly asking = retrying(() => this.askNow(), { after: inFront })
-  private waited = longAgo
-  private pace = QUICK
-  private stall: ReturnType<typeof setTimeout> | undefined
-  watch() {
-    clearTimeout(this.stall)
-    this.stall = this.arriving ? setTimeout(() => this.stalled(), COVER_AT_MOST) : undefined
+  get covering(): boolean {
+    return !!this.held?.link.here && this.held.at !== 'signing' && !this.aside
   }
-  private stalled() {
-    this.stall = undefined
-    if (!this.covering || this.step !== null) return
-    this.error = TOO_LONG
-    this.step = 'unreached'
+  get link(): { token: string; root: string } | null {
+    return this.state.at === 'open' ? this.state.by : null
   }
-  private async walk(steps: () => Promise<void>) {
-    if (this.busy) return
-    this.busy = true
-    try {
-      await steps()
-    } finally {
-      this.busy = false
+  async start(restored: Promise<unknown> = Promise.resolve(), sitting: Promise<unknown> = Promise.resolve()) {
+    this.sitting = sitting
+    this.state = begun(linkHere())
+    if (!this.held) {
+      await restored
+      await this.resume()
     }
-  }
-  start() {
-    return this.walk(() => this.begin())
-  }
-  private async begin() {
-    const found = PATH.exec(window.location.pathname)
-    if (!found?.[1]) {
-      this.arriving = false
-      return this.resume()
-    }
-    this.watch()
-    this.opened = true
-    this.token = found[1]
-    this.wanted = found[2] ?? null
-    await this.open(this.token)
-  }
-  async retry() {
-    if (this.step !== 'unreached') return
-    await this.walk(async () => {
-      this.error = null
-      if (!this.token) {
-        this.step = null
-        await this.begin()
-      } else if (this.invitation) await this.join()
-      else await this.open(this.token)
-    })
-  }
-  private async heard<T>(
-    token: string,
-    ask: () => Promise<T>,
-    refused: (error: unknown) => Promise<void> | void,
-  ): Promise<T | null> {
-    try {
-      const said = await ask()
-      return this.token === token ? said : null
-    } catch (error) {
-      if (this.token !== token) return null
-      if (turnedDown(error)) await refused(error)
-      else {
-        this.error = message(error, 'could not reach the server')
-        if (this.step === 'waiting') this.askSoon()
-        else if (this.step !== 'asking') this.step = 'unreached'
-      }
-      return null
-    }
-  }
-  private async open(token: string) {
-    const invitation = await this.heard(
-      token,
-      () => api.invitation(token),
-      async () => {
-        if (await (await import('./one-file')).backTo(token, this.wanted)) return
-        this.token = null
-        this.step = 'gone'
-      },
-    )
-    if (!invitation) return
-    this.invitation = invitation
-    if (invitation.asks && !account.signedIn) this.step = 'asking'
-    else await this.join()
-  }
-  private async resume() {
-    const held = storedText(WAITING_KEY)
-    if (!held || !PATH.test(`/join/${held}`) || !account.signedIn) {
-      if (account.guest) await (await import('./one-file')).backToTheFile()
-      return
-    }
-    this.token = held
-    this.closed = true
-    this.nowWaiting()
-    this.invitation = await api.invitation(held).catch((error: unknown) => {
-      quietly(error)
-      return null
-    })
-    await this.join()
-  }
-  async tell() {
-    if (!this.told.trim()) return
     await this.walkThrough()
   }
-  walkThrough() {
-    return this.walk(() => this.join())
+  private async resume() {
+    const token = storedText(WAITING_KEY)
+    if (token && PATH.test(`/join/${token}`) && account.signedIn) {
+      const link = { token, wanted: null, here: false }
+      this.waited = sinceNow()
+      this.state = { at: 'waiting', link, invitation: null, aside: true, error: null }
+    } else if (account.guest) await (await import('./one-file')).backToTheFile()
   }
-  private async join(guest?: string) {
-    const { token } = this
-    if (!token) return
-    const again = this.step === 'waiting'
-    if (this.invitation?.signIn && !account.user) {
-      this.over(null)
-      account.form.ask()
-      return
-    }
-    this.error = null
-    this.watch()
-    const { signIn } = account
-    const asked = account.question()
-    const joined = await this.heard(
-      token,
-      () =>
-        api.join(token, {
+  walkThrough(): Promise<void> {
+    const { held } = this
+    if (!held || held.at === 'gone' || held.at === 'declined') return Promise.resolve()
+    if (this.running?.link === held.link) return this.running.done
+    const done = this.attempt(held.link).finally(() => {
+      if (this.running?.done === done) this.running = null
+    })
+    this.running = { link: held.link, done }
+    return done
+  }
+  async tell() {
+    if (this.told.trim()) await this.walkThrough()
+  }
+  async retry() {
+    if (this.state.at === 'failed') await (this.state.reloads ? reload() : this.walkThrough())
+  }
+  private async attempt(link: Link) {
+    this.to(link, (held) =>
+      held.at === 'asking' || held.at === 'waiting'
+        ? { ...held, error: null }
+        : { at: 'opening', link, invitation: held.invitation },
+    )
+    let guest: string | undefined
+    while (this.of(link)) {
+      let asked = account.question()
+      try {
+        if (!(await this.goesOn(link))) return
+        asked = account.question()
+        const { signIn } = account
+        const joined = await api.join(link.token, {
           ...(signIn ? { token: signIn } : {}),
           device: deviceName('Browser'),
           ...(this.told.trim() ? said(this.told.trim()) : {}),
-          ...(again ? { again } : {}),
+          ...(this.of(link)?.at === 'waiting' ? { again: true } : {}),
           ...(guest ? { guest } : {}),
-        }),
-      (error) => {
-        this.error = message(error, 'Ask for another one.')
-        this.over('gone')
-      },
-    )
-    if (!joined) return
-    if (!signIn && account.signIn) await this.join(joined.token)
-    else await this.settle(joined, asked)
+        })
+        if (!this.of(link)) return
+        if (!signIn && account.signIn) {
+          guest = joined.token
+          continue
+        }
+        if (joined.token && !(await account.arrive(asked, joined.token, joined))) continue
+        asked = account.question()
+        if (!joined.token && joined.guest) account.heardGuest(joined.guest)
+        await this.settle(link, joined)
+        return
+      } catch (error) {
+        if (asked.stands()) {
+          this.lost(link, error)
+          return
+        }
+      }
+    }
   }
-  private over(step: 'gone' | 'declined' | null) {
-    this.stopAsking()
-    this.step = step
-    this.closed = false
-  }
-  private async settle(joined: Joined, asked: Asked) {
-    if (joined.code && joined.email) {
-      account.form.askForCode(joined.email, joined.resendIn ?? 0)
-      return
+  private async goesOn(link: Link): Promise<boolean> {
+    const invitation =
+      this.of(link)?.invitation ??
+      (await api.invitation(link.token).catch((error: unknown) => {
+        if (turnedDown(error)) return null
+        throw error
+      }))
+    if (!(await account.reached())) throw new TypeError('the account did not say who this is')
+    const held = this.of(link)
+    if (!held) return false
+    if (!invitation && held.at !== 'waiting') {
+      const root = await (await this.landing()).backTo(link.token, link.wanted)
+      if (root) this.landed(link, root)
+      else this.refused(link, null)
+      return false
     }
-    if (joined.token && !(await account.arrive(asked, joined.token, joined))) {
-      await this.join()
-      return
-    }
-    if (!joined.token && joined.guest) account.heardGuest(joined.guest)
-    if (joined.user) await (await settling()).settleLocalNotes()
-    if (joined.waiting || joined.declined) {
-      if (this.token) this.notYet(joined, this.token)
-      return
-    }
-    if (joined.item) {
+    if (invitation?.signIn && !account.user) {
       this.stopAsking()
-      await (await import('./one-file')).landOn(joined.item, this.token, this.wanted)
-      this.arrived()
+      this.to(link, () => ({ at: 'signing', link, invitation }))
+      account.form.ask()
+      return false
+    }
+    const asks = !!invitation?.asks && !account.signIn && held.at === 'opening'
+    this.to(link, () =>
+      asks ? { at: 'asking', link, invitation, aside: false, error: null } : { ...held, invitation },
+    )
+    return !asks
+  }
+  private async settle(link: Link, joined: Joined) {
+    if (joined.code && joined.email) {
+      if (this.to(link, ({ invitation }) => ({ at: 'signing', link, invitation })))
+        account.form.askForCode(joined.email, joined.resendIn ?? 0)
       return
     }
-    const space = joined.space
-    if (!space) return
-    this.leave()
-    await (await import('./one-file')).landInSpace(space.id)
-    this.arrived()
+    if (joined.user) await (await codeInTime(settling())).settleLocalNotes()
+    if (joined.declined) {
+      if (this.to(link, ({ invitation }) => ({ at: 'declined', link, invitation }))) this.stopAsking()
+      return
+    }
+    if (joined.waiting) {
+      this.waits(link, joined.from)
+      return
+    }
+    const { landInSpace, landOn } = await this.landing()
+    if (joined.item) this.landed(link, await landOn(joined.item, link.token, link.wanted))
+    else if (joined.space && (await landInSpace(joined.space.id))) this.landed(link, null)
+    else throw new Error(TOO_LONG)
   }
-  private arrived() {
-    this.arriving = false
-    clearTimeout(this.stall)
-    this.over(null)
-    this.error = null
-    this.token = null
-    this.invitation = null
+  private async landing() {
+    if (!(await inTime(this.sitting, SILENT_AT_MOST))) throw new Error(TOO_LONG)
+    return await codeInTime(import('./one-file'))
   }
-  private nowWaiting() {
+  private landed(link: Link, root: string | null) {
+    if (!this.to(link, () => (root ? { at: 'open', by: { token: link.token, root } } : NONE))) return
+    this.stopAsking()
+    if (!root) this.leave()
+  }
+  private refused(link: Link, error: string | null) {
+    if (this.to(link, ({ invitation }) => ({ at: 'gone', link, invitation, error }))) this.stopAsking()
+  }
+  private lost(link: Link, error: unknown) {
+    if (turnedDown(error)) {
+      this.refused(link, message(error, 'Ask for another one.'))
+      return
+    }
+    account.signedOutBy(error)
+    const words = message(error, 'could not reach the server')
+    this.to(link, (held) =>
+      held.at === 'asking' || held.at === 'waiting'
+        ? { ...held, error: words }
+        : { at: 'failed', link, invitation: held.invitation, error: words, reloads: error instanceof CodeLate },
+    )
+    if (this.of(link)?.at === 'waiting') this.askSoon()
+  }
+  private waits(link: Link, from: string | null | undefined) {
     if (this.step !== 'waiting') this.waited = sinceNow()
-    this.step = 'waiting'
-  }
-  private notYet({ declined, from }: Joined, token: string) {
-    if (declined) {
-      this.over('declined')
-      return
-    }
-    if (from && this.invitation) this.invitation = { ...this.invitation, from }
-    this.nowWaiting()
-    keep(WAITING_KEY, token)
+    const waiting = this.to(link, ({ invitation }) => ({
+      at: 'waiting',
+      link,
+      invitation: invitation && from ? { ...invitation, from } : invitation,
+      aside: this.aside,
+      error: null,
+    }))
+    if (!waiting) return
+    keep(WAITING_KEY, link.token)
     this.askSoon()
   }
   private askSoon() {
@@ -247,49 +259,57 @@ class Joining {
     this.pace = pace
     this.asking.again(pace)
   }
-  private askNow() {
-    void this.walkThrough().finally(() => {
-      if (this.step === 'waiting') this.askSoon()
-    })
-  }
   private stopAsking() {
     this.asking.rest()
     forget(WAITING_KEY)
   }
+  private put(aside: boolean) {
+    if ('aside' in this.state) this.state = { ...this.state, aside }
+  }
   close() {
-    this.closed = true
+    this.put(true)
   }
   reopen() {
-    this.closed = false
+    this.put(false)
   }
   async cancel() {
-    const token = this.token
-    if (this.step === 'waiting' && token && account.signIn) {
+    const { held } = this
+    if (held?.at === 'waiting' && account.signIn) {
       this.asking.rest()
       try {
-        await api.withdraw(token, account.signIn)
+        await api.withdraw(held.link.token, account.signIn)
       } catch (error) {
-        if (this.token !== token) return
-        if (!(fromServer(error) && error.status === 404)) {
-          this.error = message(error, 'Try again')
-          this.closed = false
+        if (this.of(held.link)?.at === 'waiting' && !(fromServer(error) && error.status === 404)) {
+          this.to(held.link, () => ({ ...held, aside: false, error: message(error, 'Try again') }))
           this.askSoon()
           return
         }
       }
-      if (this.token !== token) return
+      if (!this.of(held.link)) return
     }
     this.dismiss()
   }
-  leave() {
-    if (PATH.test(window.location.pathname)) window.history.replaceState(window.history.state, '', '/')
+  private leave() {
+    if (linkHere()) window.history.replaceState(window.history.state, '', '/')
   }
   dismiss() {
-    if (this.link || this.arriving) this.leave()
-    this.link = null
-    this.arrived()
+    this.stopAsking()
+    if (this.state.at !== 'none') this.leave()
+    this.state = NONE
     this.told = ''
+  }
+  sessionEnded(how: End) {
+    const { at } = this.state
+    if (at !== 'none' && at !== 'open' && at !== 'waiting') return
+    const link = at !== 'none' && how === 'expired' && !account.holdsSession ? linkHere() : null
+    if (!link) {
+      this.dismiss()
+      return
+    }
+    this.stopAsking()
+    this.state = begun(link)
+    void this.walkThrough()
   }
 }
 export const joining = new Joining()
-account.forgetWithSession(() => joining.dismiss())
+account.forgetWithSession((how) => joining.sessionEnded(how))

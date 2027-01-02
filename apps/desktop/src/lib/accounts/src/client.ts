@@ -1,6 +1,8 @@
 import type { SyncSignIn } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import {
+  CodeLate,
+  codeInTime,
   deviceSaid,
   fetchInTime,
   imageUrl,
@@ -64,6 +66,7 @@ interface Options {
   body?: unknown
   device?: string
   raw?: boolean
+  within?: number | null
 }
 const NAMES = new Set(['name', 'nick', 'from', 'fromName', 'space', 'spaceName'])
 function plainlyNamed(key: string, value: unknown): unknown {
@@ -101,7 +104,7 @@ export async function answered(
   path: string,
   token: string,
   { headers, ...init }: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {},
-  within?: number,
+  within?: number | null,
 ): Promise<Response> {
   const bearer = token ? { authorization: `Bearer ${token}` } : {}
   const asked = { cache: 'no-cache', ...init, headers: { ...bearer, ...headers } } as const
@@ -116,7 +119,7 @@ export async function answered(
 async function requested<T>(
   path: string,
   token: string,
-  { method, body, device, raw }: Options,
+  { method, body, device, raw, within }: Options,
   headers = device === undefined ? {} : deviceSaid(device),
 ): Promise<T> {
   if (body !== undefined) headers['content-type'] = 'application/json'
@@ -125,11 +128,14 @@ async function requested<T>(
     headers,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }
-  return parsed(await (await answered(path, token, init)).text(), raw ? undefined : plainlyNamed) as T
+  return parsed(await (await answered(path, token, init, within)).text(), raw ? undefined : plainlyNamed) as T
 }
 type Routes = (typeof import('./routes'))['routes']
 let table: Routes | null = null
-const routes = door(async () => (table = (await import('./routes')).routes))
+const routes = door(
+  async () => (table = (await codeInTime(import('./routes'))).routes),
+  (error) => !(error instanceof CodeLate),
+)
 export function warmCalls(): Promise<unknown> {
   return routes()
 }

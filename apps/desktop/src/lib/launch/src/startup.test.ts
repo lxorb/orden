@@ -67,6 +67,16 @@ describe('once what is on screen is painted', () => {
     await painted()
     expect(rooms).toBe(true)
   })
+  test('nothing is fetched ahead before what was asked for stands or has failed', async () => {
+    let fail = (): void => undefined
+    startup.asks([Promise.resolve(), new Promise((_, no) => (fail = () => no(new Error('gone'))))])
+    await painted()
+    expect(startup.reached('rooms')).toBe(true)
+    expect(startup.reached('doors')).toBe(false)
+    fail()
+    await settle()
+    expect(startup.reached('right')).toBe(true)
+  })
   test('says which turns have come', async () => {
     await painted()
     expect(startup.reached('index')).toBe(true)

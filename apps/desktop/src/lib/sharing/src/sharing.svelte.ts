@@ -9,7 +9,7 @@ import {
   account,
   turnedDown,
 } from '../../accounts/src/api'
-import { message, prompt } from '../../ui-kit/src/api'
+import { Left, message, prompt } from '../../ui-kit/src/api'
 import {
   everyInFront,
   folderOf,
@@ -436,7 +436,7 @@ class SharedWithYou {
     open: ReadonlySet<string>,
     newest: () => boolean,
   ) {
-    const found = await Promise.all(items.map((item) => this.ask(item.id, signIn)))
+    const found = await Promise.all(items.map((item) => this.looking.get(item.id) ?? this.ask(item.id, signIn)))
     if (!newest()) return
     const kept = new Set(items.map((item) => item.id))
     this.trees = Object.fromEntries(Object.entries(this.trees).filter(([id]) => kept.has(id)))
@@ -503,17 +503,21 @@ class SharedWithYou {
   private keepAsking() {
     this.asking ??= everyInFront(() => void this.load(), ASK_EVERY)
   }
-  async open(item: SharedNote) {
+  knows(item: SharedItem) {
+    this.items = [item, ...this.items.filter((one) => one.id !== item.id)]
+  }
+  async show(item: SharedNote) {
     const { signIn } = account
-    if (!signIn || this.opening) return
-    if (workspaceView().showingShared(item.id)) {
-      workspaceView().openShared(item, '')
-      return
-    }
+    if (!signIn) throw new Left()
+    const held = workspaceView().showingShared(item.id)
+    const { content } = held ? { content: '' } : await api.readNote(signIn, item.id)
+    workspaceView().openShared(item, content)
+  }
+  async open(item: SharedNote) {
+    if (!account.signIn || this.opening) return
     this.opening = item.id
     try {
-      const { content } = await api.readNote(signIn, item.id)
-      workspaceView().openShared(item, content)
+      await this.show(item)
     } catch (error) {
       refused(error, 'That note could not be opened')
       await this.load()
