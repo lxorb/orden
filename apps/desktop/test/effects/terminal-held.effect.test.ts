@@ -287,28 +287,34 @@ test('sessions let go of and left alone for a week are offered for ending, and o
   await held.endIdle({ by: 'person' })
   expect(calls('pty_end').map((call) => call.args.key)).toEqual(['old'])
 })
-test('the Remote settings list every session here with where it runs and what to do with it', async () => {
+test('the list names each session as its tab is named, and says the rest only where it is not plain', async () => {
   const week = 7 * 24 * 60 * 60 * 1000
   listed = [
-    one('l1', { last: Date.now() - week - 1 }),
-    one('r1', { label: { shell: 'ssh:pi', name: 'Deploy' }, program: null, clients: 1 }),
+    one('l1', {
+      label: { shell: 'pwsh', folder: 'C:\\Spaces\\.orden\\.work\\Plans-1a2b3c4d' },
+      last: Date.now() - week - 1,
+    }),
+    one('l2', { open: true, last: 9 }),
+    one('r1', { label: { shell: 'ssh:pi', name: 'Deploy' }, program: null, clients: 1, last: 8 }),
+    one('r2', { label: { shell: 'ssh:pi' }, program: null, exit: 0, last: 7 }),
   ]
   tmuxListed = [{ name: 'mine', attached: true, last: 3, program: 'vim', folder: '/srv' }]
   await held.refresh()
   const card = mount(SessionsCard, { target: place })
-  await vi.waitFor(() => expect(place.querySelectorAll('.session')).toHaveLength(3))
-  const rows = [...place.querySelectorAll('.session')].map((row) => ({
-    name: row.querySelector('.name')?.childNodes[0]?.textContent?.trim(),
-    facts: [...row.querySelectorAll('.fact')].map((fact) => fact.textContent),
-    chips: [...row.querySelectorAll('button')].map((button) => button.textContent),
-  }))
-  expect(rows[0]).toMatchObject({ name: 'Build', chips: ['Open', 'Rename', 'End'] })
-  expect(rows[0]?.facts.slice(0, 4)).toEqual(['This computer', 'node', 'C:\\work', 'Detached'])
-  expect(rows[1]).toMatchObject({ name: 'Deploy', chips: ['Open', 'Rename', 'End'] })
-  expect(rows[1]?.facts.slice(0, 2)).toEqual(['pi', 'Open elsewhere'])
-  expect(rows[2]).toMatchObject({ name: 'mine', chips: ['Open'] })
-  expect(rows[2]?.facts.slice(0, 3)).toEqual(['vim', '/srv', 'Attached'])
-  expect(place.querySelector('.idle')?.textContent).toContain('A session has been idle for a week')
+  await vi.waitFor(() => expect(place.querySelectorAll('.session')).toHaveLength(5))
+  const rows = [...place.querySelectorAll('.session')].map((row) => [
+    row.textContent.replace(/\s+/g, ' ').trim(),
+    row.querySelector('.dot')?.getAttribute('aria-label') ?? null,
+    row.querySelector<HTMLElement>('.open')?.title,
+  ])
+  expect(rows).toEqual([
+    ['node, Plans 7d ago', null, 'node, Plans\nPlans'],
+    ['Build', 'Open', 'Build\nC:\\work'],
+    ['Deploy pi', 'Open elsewhere', 'Deploy'],
+    ['pi Ended', null, 'pi'],
+    ['mine', 'Open elsewhere', 'mine\n/srv'],
+  ])
+  expect(place.querySelector('.orden-action')?.textContent).toBe('End 2 idle sessions')
   void unmount(card, { outro: false })
 })
 test('a tmux session of this computer is opened in a tab that attaches to it', async () => {

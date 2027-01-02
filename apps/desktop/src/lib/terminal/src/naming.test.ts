@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'vitest'
-import { folderName, Front, programMark, programTitle, shellMark, terminalMark, terminalName } from './naming'
+import {
+  folderName,
+  Front,
+  programMark,
+  programTitle,
+  shellMark,
+  shownFolder,
+  terminalMark,
+  terminalName,
+} from './naming'
 
 describe('a terminal is called', () => {
   const parts = {
@@ -28,6 +37,13 @@ describe('a folder', () => {
     expect(folderName('C:\\')).toBe('C:')
     expect(folderName('/')).toBe('/')
     expect(folderName(null)).toBe(null)
+    const held = '/Users/me/Orden/Spaces/.orden/.work/Plans-1a2b3c4d'
+    expect([folderName(held), folderName(`${held}/2027`), shownFolder(`${held}/2027`)]).toEqual([
+      'Plans',
+      '2027',
+      'Plans/2027',
+    ])
+    expect(shownFolder('D:\\Spaces\\.orden\\.work\\Plans-1a2b3c4d')).toBe('Plans')
   })
 })
 describe('a title', () => {
