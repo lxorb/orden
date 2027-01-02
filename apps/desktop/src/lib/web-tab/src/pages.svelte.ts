@@ -299,14 +299,14 @@ class Pages extends Stage {
     const page = this.held.get(tabId)
     if (!isDesktop || !page?.live || page.frozen || page.onScreen || page.lent) return
     page.become({ to: 'frozen', on: true })
-    void sleeping().then((one) => one.lull(this, tabId, page))
+    void sleeping().then((one) => one.lull(tabId, page))
   }
   async thaw(tabId: string): Promise<void> {
     const page = this.held.get(tabId)
     if (!page?.frozen) return page?.lulling
     this.wake(page)
     page.become({ to: 'frozen', on: false })
-    const thawed = (await sleeping()).lull(this, tabId, page)
+    const thawed = (await sleeping()).lull(tabId, page)
     if (!page.onScreen) unawaited(this.rest(tabId))
     return thawed
   }
