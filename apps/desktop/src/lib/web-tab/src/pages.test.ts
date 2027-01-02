@@ -505,21 +505,12 @@ describe('a page out of sight', () => {
       away(tab, 600)
     }
     pages.retime()
-    await vi.waitFor(() => expect(TABS.map((tab) => lulls(tab))).toEqual(TABS.map(() => [true])))
+    await settle()
+    expect(TABS.flatMap((tab) => lulls(tab))).toEqual([])
     expect(commands()).not.toContain('web_close')
     expect(TABS.every((tab) => pages.of(tab).live)).toBe(true)
   })
-  test('is frozen five minutes after it went out of sight, and not before', async () => {
-    await built('t0')
-    away('t0', 4)
-    pages.retime()
-    await settle()
-    expect(lulls('t0')).toEqual([])
-    pages.of('t0').looked = () => 5 * MINUTES
-    pages.retime()
-    await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
-  })
-  test('is never frozen while it plays, was heard a moment ago, may be in a call or may notify', async () => {
+  test('is never parked while it plays, was heard a moment ago, may be in a call or may notify', async () => {
     const CALL = 'https://call.example.com/'
     const CHAT = 'https://chat.example.com/'
     grants.remember(siteOf(CALL), 'camera', 'allow')
@@ -531,23 +522,25 @@ describe('a page out of sight', () => {
     await built('t4')
     pages.of('t0').playing = true
     pages.of('t1').heard = () => 2 * MINUTES
+    await memorySaver('maximum')
     for (const tab of ['t0', 't1', 't2', 't3', 't4']) away(tab, 30)
     pages.retime()
-    await vi.waitFor(() => expect(lulls('t4')).toEqual([true]))
-    expect(['t0', 't1', 't2', 't3'].map((tab) => lulls(tab))).toEqual([[], [], [], []])
+    await vi.waitFor(() => expect(pages.of('t4').live).toBe(false))
+    expect(['t0', 't1', 't2', 't3'].map((tab) => pages.of(tab).live)).toEqual([true, true, true, true])
     grants.remember(siteOf(CALL), 'camera', null)
     grants.remember(siteOf(CHAT), 'notifications', null)
   })
-  test('is never frozen while an agent is acting in it', async () => {
+  test('is never parked while an agent is acting in it', async () => {
     const { agentMarks } = await import('../../workspace/src/api')
     await built('t0')
     await built('t1')
     agentMarks.on = { t0: { agent: 'claude', colour: '#000', stopped: false } }
+    await memorySaver('maximum')
     away('t0', 30)
     away('t1', 30)
     pages.retime()
-    await vi.waitFor(() => expect(lulls('t1')).toEqual([true]))
-    expect(lulls('t0')).toEqual([])
+    await vi.waitFor(() => expect(pages.of('t1').live).toBe(false))
+    expect(pages.of('t0').live).toBe(true)
     agentMarks.on = {}
   })
   test('has its picture taken as it is left, but not when its tab closes', async () => {
@@ -561,18 +554,16 @@ describe('a page out of sight', () => {
     expect(calls.filter((one) => one.command === 'web_shot').map((one) => one.args.tab)).toEqual(['t0'])
     expect(pages.peek('t1')?.onScreen ?? false).toBe(false)
   })
-  test('the page on screen is never frozen, however long it has been looked at', async () => {
+  test('the page on screen is never frozen', async () => {
     await built('t0')
-    pages.of('t0').looked = () => 60 * MINUTES
     pages.freeze('t0')
-    pages.retime()
     await settle()
     expect(lulls('t0')).toEqual([])
   })
   test('comes back as it was, never built again', async () => {
     await built('t0')
     away('t0', 30)
-    pages.retime()
+    pages.freeze('t0')
     await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
     calls.length = 0
     await pages.show('t0', SITE)
@@ -586,7 +577,7 @@ describe('a page out of sight', () => {
     let answer = (): void => undefined
     pausing = new Promise<void>((go) => (answer = go))
     away('t0', 30)
-    pages.retime()
+    pages.freeze('t0')
     await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
     const showing = pages.show('t0', SITE)
     await settle()
@@ -623,14 +614,14 @@ describe('a page out of sight', () => {
     await settle()
     expect(pages.of('t0').shot).toBeNull()
   })
-  test('a freeze the engine refused leaves the page running, and is asked again later', async () => {
+  test('a freeze the engine refused leaves the page running', async () => {
     await built('t0')
     refusing = true
     away('t0', 30)
+    pages.freeze('t0')
     await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
     await settle()
     expect(pages.of('t0').frozen).toBe(false)
-    expect(pages.of('t0').resting).toBeDefined()
     calls.length = 0
     await pages.show('t0', SITE)
     await settle()
@@ -639,7 +630,7 @@ describe('a page out of sight', () => {
   test('a page switched away from while it wakes stays out of sight', async () => {
     await built('t0')
     away('t0', 30)
-    pages.retime()
+    pages.freeze('t0')
     await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
     await settle()
     let answer = (): void => undefined
@@ -653,14 +644,11 @@ describe('a page out of sight', () => {
     await settle()
     expect(pages.of('t0').shown).toBe(false)
   })
-  test("Hidden tabs' Pause and the countdown are one freeze: never twice, woken once", async () => {
+  test('a page is frozen once however often it is asked, and woken once', async () => {
     await built('t0')
     away('t0', 0)
     pages.freeze('t0')
     pages.freeze('t0')
-    pages.of('t0').looked = () => 30 * MINUTES
-    pages.retime()
-    await settle()
     await settle()
     expect(lulls('t0')).toEqual([true])
     await pages.thaw('t0')
@@ -686,7 +674,7 @@ describe('a page out of sight', () => {
       await built('t0')
       away('t0', 29)
       pages.retime()
-      await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
+      await settle()
       expect(commands()).not.toContain('web_close')
       pages.of('t0').looked = () => 31 * MINUTES
       pages.retime()
@@ -702,10 +690,10 @@ describe('a page out of sight', () => {
       expect(commands()).not.toContain('web_close')
     })
     test.each([
-      ['with something typed into it', { ...UNTOUCHED, edited: true }, [true]],
-      ['that cannot tell whether something was', { ...UNTOUCHED, edited: null }, []],
-      ['that does not answer', null, []],
-    ])('never one %s', async (_, said, lulled) => {
+      ['with something typed into it', { ...UNTOUCHED, edited: true }],
+      ['that cannot tell whether something was', { ...UNTOUCHED, edited: null }],
+      ['that does not answer', null],
+    ])('never one %s', async (_, said) => {
       await memorySaver('maximum')
       await built('t0')
       looked = said
@@ -713,7 +701,6 @@ describe('a page out of sight', () => {
       await vi.waitFor(() => expect(pages.of('t0').resting).toBeDefined())
       pages.retime()
       await settle()
-      expect(lulls('t0')).toEqual(lulled)
       expect(commands()).not.toContain('web_close')
     })
     test('one that did not answer is asked again, and goes once it says nothing was typed', async () => {
