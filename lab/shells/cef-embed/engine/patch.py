@@ -18,7 +18,9 @@ token   An element takes a page's own count only for the surface it gave the pag
         comes, at every change, and then no press reached the page.
 fills   A page that asks for the whole screen fills its element, and the page around it says
         how large that is. Its hidden window stays as it is: on macOS it became a full
-        screen of its own, and the window the page is seen in was gone.
+        screen of its own, and the window the page is seen in was gone. No page in an
+        element brings its hidden window to the front either, which Chromium does before
+        each full screen.
 gone    The process of the page around an embedded page may end: the browser goes on
         (Chromium's own cure, in 160: drop both edits there).
 """
@@ -40,6 +42,7 @@ HOST = "components/surface_embed/browser/surface_embed_host.cc"
 RENDERER = "cef/libcef/renderer/chrome/chrome_content_renderer_client_cef"
 VIEW = "chrome/browser/ui/views/frame/contents_web_view.cc"
 FILLS = "chrome/browser/ui/exclusive_access/fullscreen_controller.cc"
+CONTENTS = "content/browser/web_contents/web_contents_impl.cc"
 GRAPH = "components/performance_manager/performance_manager_tab_helper.cc"
 DIALOGS = "components/constrained_window/constrained_window_views.cc"
 
@@ -55,6 +58,11 @@ EDITS = [
         "    if (web_contents->IsBeingVisiblyCaptured()) {\n",
         "    if (web_contents->IsBeingVisiblyCaptured() ||\n"
         "        web_contents->GetSurfaceEmbedConnector()) {\n",
+    ),
+    (
+        CONTENTS,
+        "  if (delegate_) {\n    delegate_->ActivateContents(this);\n",
+        "  if (delegate_ && !GetSurfaceEmbedConnector()) {\n    delegate_->ActivateContents(this);\n",
     ),
     (
         PLUGIN,
