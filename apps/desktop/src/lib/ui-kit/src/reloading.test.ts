@@ -333,6 +333,28 @@ describe('work behind a piece that did not arrive', () => {
     await after(0)
     expect([did, reloading.shown]).toEqual([['swept'], false])
   })
+  test('is offered no more once a piece its owner gave up on is there (lxorb/orden-issues#3498)', async () => {
+    const { reloading } = await offline()
+    let come: (part: string) => void = () => undefined
+    const given = expect(reloading.own(() => new Promise<string>((resolve) => (come = resolve)))).rejects.toThrow()
+    await after(20_000)
+    await given
+    expect(reloading.shown).toBe(true)
+    come('in')
+    await after(0)
+    expect(reloading.shown).toBe(false)
+  })
+  test('is offered no more once it is there and fails by itself (lxorb/orden-issues#3498)', async () => {
+    const { reloading, arrived, lost } = await offline()
+    const { load } = lost()
+    const given = expect(arrived(load)).rejects.toThrow('broken')
+    await after(HANDS_OFF)
+    expect(reloading.shown).toBe(true)
+    load.mockRejectedValue(new Error('broken'))
+    await after(60_000)
+    await given
+    expect(reloading.shown).toBe(false)
+  })
   test('is told only to who asked for that piece (lxorb/orden-issues#3498)', async () => {
     const { reloading, arrived, lost } = await offline()
     const mine = lost()

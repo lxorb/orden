@@ -42,7 +42,6 @@ const ONLY_IN: Law[] = [
       'lib/platform/src/timing.ts',
       'lib/theme-looks/src/gallery/store.svelte.ts',
       'lib/ui-controls/src/Licences.svelte',
-      'lib/ui-kit/src/reloading.svelte.ts',
       'pass-link.ts',
     ],
   },
