@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { account } from '../../accounts/src/api'
   import { CHATS_MARK, SEARCH_MARK, TASKS_MARK } from '../../ui-kit/src/api'
-  import { chatsOn, hiddenKinds } from '../../gates/src/api'
+  import { chatsShownIn, hiddenKinds } from '../../gates/src/api'
   import { PhoneBar } from '../../phone-kit/src/api'
   import { workspace, writeNew } from '../../workspace/src/api'
   import { panels, type PhoneTab } from '../../session/src/api'
@@ -15,12 +14,15 @@
     chats: { label: 'Chats', mark: CHATS_MARK },
     search: { label: 'Search', mark: SEARCH_MARK },
   }
+  const chats = $derived(chatsShownIn())
   const tabs = $derived(
-    panels.PHONE_TABS.filter(
-      (one) => workspace.offers(one) && workspace.fills(one) && (one !== 'chats' || (!!account.me && chatsOn())),
-    ).map((id) => ({ id, ...LOOKS[id], dot: id === 'chats' && unread })),
+    panels.PHONE_TABS.filter((one) => workspace.offers(one) && workspace.fills(one) && (one !== 'chats' || chats)).map(
+      (id) => ({ id, ...LOOKS[id], dot: id === 'chats' && unread }),
+    ),
   )
-  const on = $derived(tabs.find((one) => one.id === (workspace.panel ?? workspace.reopens))?.id ?? null)
+  const open = $derived(workspace.panel ?? workspace.reopens)
+  const shown = $derived(open === 'chats' && !chats ? 'tree' : open)
+  const on = $derived(tabs.find((one) => one.id === shown)?.id ?? null)
   const add = $derived(on === 'tree' && hiddenKinds.offers('note') ? 'New note' : null)
   function go(tab: PhoneTab) {
     if (on === tab && workspace.panel === tab) {

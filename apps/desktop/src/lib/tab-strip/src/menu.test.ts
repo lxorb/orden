@@ -9,6 +9,8 @@ providePort('archive', {
 })
 const { tabMenu, trailMenu } = await import('./menu')
 const { workspace } = await import('../../workspace/src/api')
+const { chatSpaces } = await import('../../gates/src/api')
+const { account } = await import('../../accounts/src/api')
 type Tab = import('../../workspace/src/api').Tab
 function tab(path: string | null, kind: Tab['kind'] = 'note'): Tab {
   const note = { path, kind, shared: null }
@@ -59,7 +61,10 @@ describe('Show in the file list', () => {
     expect(labels(tab('/elsewhere/plan.md'))).not.toContain('Show in the file list')
     expect(labels(tab(null, 'graph'))).not.toContain('Show in the file list')
   })
-  test('is Show in Chats for a chat, which still reveals its path', () => {
+  test('is Show in Chats for a chat, only where there is a Chats panel, and still reveals its path', () => {
+    expect(labels(tab('/s/Team.chat', 'channel')).filter((one) => one.startsWith('Show in'))).toEqual([])
+    Object.defineProperty(account, 'accountId', { get: () => 'ana', configurable: true })
+    chatSpaces.everywhere = true
     const reveal = vi.spyOn(workspace, 'revealNote').mockImplementation(() => undefined)
     for (const one of [tab('/s/Team.chat'), tab('/s/Team.chat', 'channel')]) {
       const menu = tabMenu(one, workspace.panes.focusedId)
@@ -68,5 +73,6 @@ describe('Show in the file list', () => {
     }
     expect(reveal.mock.calls).toEqual([['/s/Team.chat'], ['/s/Team.chat']])
     reveal.mockRestore()
+    chatSpaces.everywhere = false
   })
 })

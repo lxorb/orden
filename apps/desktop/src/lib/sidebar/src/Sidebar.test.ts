@@ -187,6 +187,7 @@ describe('a phone screen', () => {
     expect(bar('tree')).toEqual({ tabs: all, on: 'tree', plus: true })
     expect(bar('tasks')).toEqual({ tabs: all, on: 'tasks', plus: false })
     expect(bar('search')).toEqual({ tabs: all, on: 'search', plus: false })
+    expect(bar('chats')).toEqual({ tabs: all, on: 'tree', plus: true })
   })
   test('shows tasks full screen on the left, where a desktop keeps them on the right', () => {
     viewport.device = 'phone'

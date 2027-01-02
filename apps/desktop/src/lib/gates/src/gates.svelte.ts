@@ -1,4 +1,4 @@
-import { syncStore, workspaceView } from '@orden/contracts'
+import { syncStore, whenPortProvided, workspaceView } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { isDesktop, Kept, spaceHolding, stringList, UNLESS_EMPTY } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
@@ -69,13 +69,22 @@ class ChatSpaces {
   everywhere = $state(
     typeof window !== 'undefined' && (window as { __ordenChatsEverywhere?: unknown }).__ordenChatsEverywhere === true,
   )
+  stored = $state(false)
+  constructor() {
+    whenPortProvided('sync.store', () => {
+      this.stored = true
+    })
+  }
 }
 export const chatSpaces = new ChatSpaces()
 export function chatsIn(path: string | null | undefined): boolean {
   if (chatSpaces.everywhere) return true
   const holder = path ? spaceHolding(workspaceView().spaces, path) : null
-  const id = holder && syncStore()?.spaceIdKept(holder.root)
+  const id = holder && chatSpaces.stored && syncStore()?.spaceIdKept(holder.root)
   return !!id && !!account.chatSpaces?.includes(id)
+}
+export function chatsShownIn(root = workspaceView().activeRoot): boolean {
+  return !!root && !!account.accountId && chatsIn(root)
 }
 export function chatsMadeHere(app: OrdenApp = __ORDEN_APP__): boolean {
   return app === 'orden' && !!account.me && chatsIn(workspaceView().activeRoot)

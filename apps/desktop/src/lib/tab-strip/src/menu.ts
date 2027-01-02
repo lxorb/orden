@@ -25,6 +25,7 @@ import { runEntry, shortcuts } from '../../shortcuts/src/api'
 import { shownName, nameOf, withinSpace } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
+import { chatsShownIn } from '../../gates/src/api'
 import { protectEntries } from '../../protect-ui/src/api'
 import { isUnsaved } from '../../documents/src/api'
 import { askPlace } from '../../save-place/src/api'
@@ -126,7 +127,9 @@ function inListEntry(tab: Tab): MenuEntry[] {
   const root = workspace.activeSpace?.root
   const path = tab.path
   if (path === null || root === undefined || withinSpace(root, path) === null) return []
-  const label = tab.kind === 'channel' || isChatTarget(path) ? 'Show in Chats' : 'Show in the file list'
+  const chat = tab.kind === 'channel' || isChatTarget(path)
+  if (chat && !chatsShownIn(root)) return []
+  const label = chat ? 'Show in Chats' : 'Show in the file list'
   return [keyed(label, Locate, 'app.reveal', () => workspace.revealNote(path))]
 }
 function closeEntries(close: () => void, others: number, after: () => void): MenuEntry[] {

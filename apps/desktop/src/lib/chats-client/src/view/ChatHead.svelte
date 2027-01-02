@@ -123,13 +123,15 @@
     onclick={(event) => void showPins(event.currentTarget)}><Glyph name="pin" /></button
   >
   <Bell chat={page.entry ?? { id: page.id, notify: null, mutedUntil: null, members: page.members.length }} />
-  <button
-    type="button"
-    class="orden-glyph"
-    aria-label="Search this chat"
-    {@attach host().keyTip('Search this chat', 'chat.search')}
-    onclick={() => page.search()}><Glyph name="search" /></button
-  >
+  {#if host().showsChats()}
+    <button
+      type="button"
+      class="orden-glyph"
+      aria-label="Search this chat"
+      {@attach host().keyTip('Search this chat', 'chat.search')}
+      onclick={() => page.search()}><Glyph name="search" /></button
+    >
+  {/if}
 </header>
 
 <Float source="chat" at={showing?.at ?? null} end width="280px" label="Pinned" onclose={() => (showing = null)}>

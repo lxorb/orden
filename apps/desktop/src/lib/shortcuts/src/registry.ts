@@ -21,7 +21,7 @@ import {
   onceLoaded,
   pressLoaded,
 } from '@orden/contracts'
-import { chatsOn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
+import { chatsShownIn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
 import { isTodos } from '../../tab-kinds/src/api'
 import { closeWindow, invoke, isDesktop, reload, quietly } from '../../platform/src/api'
@@ -285,7 +285,7 @@ const APP_ENTRIES: Shortcut[] = [
   app('view', 'app.tasks', 'Todos', 'Mod-Shift-y', turnTo(isTodos, 'views.todos'), { shown: () => todosOn() }),
   app('view', 'app.chats', 'Chats', 'Mod-Shift-u', () => revealPanel('chats'), {
     mac: 'Mod-Alt-ArrowRight',
-    shown: () => chatsOn(),
+    shown: () => chatsShownIn(),
   }),
   app('view', 'app.time', 'Time tracker', null, () => revealPanel('time'), { shown: () => timeOn() }),
   app(

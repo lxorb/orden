@@ -223,6 +223,7 @@ export class ChatPage {
     void store().discard(this.id, message)
   }
   search(): void {
+    if (!host().showsChats()) return
     const name = this.entry?.name ?? ''
     chatsView.query = /[\s"]/.test(name) ? `in:"${name.replace(/"/g, '')}" ` : `in:#${name} `
     host().showChats()

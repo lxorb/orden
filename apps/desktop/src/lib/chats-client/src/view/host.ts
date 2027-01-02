@@ -23,6 +23,7 @@ export interface ChatsView {
   isOpen(entry: ChatEntry): boolean
   openEntry(entry: ChatEntry, message?: string, how?: OpenHow): void
   showChat(path: string, name: string, how: OpenHow): void
+  showsChats(): boolean
   showChats(): void
   activeRoot(): string | null
   spaceId(): string | null
@@ -80,6 +81,7 @@ const NOWHERE: ChatsView = {
   isOpen: () => false,
   openEntry: () => undefined,
   showChat: () => undefined,
+  showsChats: () => false,
   showChats: () => undefined,
   activeRoot: () => null,
   spaceId: () => null,
