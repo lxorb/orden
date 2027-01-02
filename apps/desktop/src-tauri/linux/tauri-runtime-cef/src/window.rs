@@ -10,7 +10,6 @@ use std::{
   time::{Duration, Instant},
 };
 
-use cef::ImplBrowserHost;
 use raw_window_handle::HasWindowHandle;
 use tauri_runtime::{
   Error, Icon, ProgressBarState, Result, UserAttentionType, UserEvent, WindowDispatch,
@@ -49,7 +48,7 @@ use winit::platform::windows::WindowExtWindows;
 #[cfg(windows)]
 use crate::window_handle::SoftbufferWindowHandle;
 use crate::{
-  cef_impl::{client as browser_client, request_context},
+  cef_impl::client as browser_client,
   listeners::{Listener, Listeners},
   runtime::{
     AfterWindowCreationCallback, CefRuntime, Message, RuntimeContext, WinitCefApp,

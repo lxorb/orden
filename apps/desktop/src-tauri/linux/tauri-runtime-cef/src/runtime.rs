@@ -70,12 +70,6 @@ use winit::platform::macos::EventLoopBuilderExtMacOS;
 #[cfg(windows)]
 use winit::platform::windows::EventLoopBuilderExtWindows;
 
-/// Native events for application rendering and input forwarding, on the event-loop thread.
-/// `Destroyed` is delivered before the runtime releases the window, including on exit.
-pub type NativeWindowEventHandler = dyn Fn(&str, &dyn ActiveEventLoop, Arc<dyn winit::window::Window>, &WinitWindowEvent)
-  + Send
-  + Sync;
-
 /// The address of a tab Chrome's own UI opened, see [`Cef::on_unhosted_tab`].
 pub type UnhostedTabHandler = dyn Fn(url::Url, std::path::PathBuf) + Send + Sync;
 
@@ -502,7 +496,6 @@ pub struct Cef {
   sandbox: SandboxPolicy,
   downgrade: DowngradePolicy,
   settings_callback: Option<Box<SettingsCallback>>,
-  window_event_handler: Option<Arc<NativeWindowEventHandler>>,
   unhosted_tab_handler: Option<Arc<UnhostedTabHandler>>,
 }
 
@@ -543,31 +536,12 @@ impl fmt::Debug for Cef {
       .field("sandbox", &self.sandbox)
       .field("downgrade", &self.downgrade)
       .field("settings_callback", &self.settings_callback.is_some())
-      .field("window_event_handler", &self.window_event_handler.is_some())
       .field("unhosted_tab_handler", &self.unhosted_tab_handler.is_some())
       .finish()
   }
 }
 
 impl Cef {
-  /// Observes native input, resize and redraw events without replacing Tauri's handling.
-  ///
-  /// Runs before Tauri handles the event. Offscreen embedders forward input, focus and IME
-  /// to CEF and present their own GPU surface here.
-  /// Release GPU resources and retained native window references on `Destroyed`.
-  /// Registering this callback does not enable OSR or forward input automatically.
-  #[must_use]
-  pub fn on_window_event<F>(mut self, handler: F) -> Self
-  where
-    F: Fn(&str, &dyn ActiveEventLoop, Arc<dyn winit::window::Window>, &WinitWindowEvent)
-      + Send
-      + Sync
-      + 'static,
-  {
-    self.window_event_handler = Some(Arc::new(handler));
-    self
-  }
-
   /// Hears the address of every tab Chrome's own UI opens rather than the application: an
   /// extension's `chrome.tabs.create` or `chrome.windows.create`, the page it opens about
   /// its own install. Chrome would put it in a window of its own, tab strip, address bar
@@ -1296,7 +1270,6 @@ pub(crate) struct RuntimeContext<T: UserEvent> {
   /// Whether [`Cef::devtools`] lets this application open DevTools at all. Combined with
   /// the per-webview `WebviewAttributes::devtools`, which can only narrow it further.
   pub(crate) devtools_allowed: bool,
-  window_event_handler: Option<Arc<NativeWindowEventHandler>>,
 }
 
 /// Scoped access to the current winit callback state.
@@ -1917,7 +1890,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         self.exit_if_done(event_loop);
       }
       Message::BrowserClosed(webview_id) => {
-        // An offscreen page, and every page on Linux, is still in its window here:
+        // Every page on Linux is still in its window here:
         // CEF took its view down itself.
         drop(self.take_page(webview_id));
         let (mut emptied_window, mut gone) = (None, None);
@@ -2114,10 +2087,6 @@ impl<T: UserEvent> WinitCefApp<T> {
       .values_mut()
       .chain(&mut state.closing_windows)
       .find_map(|appwindow| appwindow.take_page(webview_id))?;
-    if let Some(view) = &page.offscreen {
-      view.visible.store(false, Ordering::Relaxed);
-      view.request_redraw();
-    }
     self.remove_scheme_handler_entries(&page);
     page.popup_family.close_all();
     Some(page)
@@ -2218,19 +2187,6 @@ impl<T: UserEvent> WinitCefApp<T> {
     let Some(appwindow) = self.state.windows.remove(&window_id) else {
       return;
     };
-    for child in &appwindow.children {
-      if let Some(view) = &child.offscreen {
-        view.visible.store(false, Ordering::Relaxed);
-      }
-    }
-    if let Some(handler) = self.context.window_event_handler.clone() {
-      handler(
-        &appwindow.label,
-        event_loop,
-        appwindow.window.clone(),
-        &WinitWindowEvent::Destroyed,
-      );
-    }
     self
       .state
       .winid_id_to_window_id_map
@@ -2411,18 +2367,6 @@ impl<T: UserEvent> ApplicationHandler for WinitCefApp<T> {
     let Some(window_id) = self.state.winid_id_to_window_id_map.get(&winit_id).copied() else {
       return;
     };
-    if !matches!(event, WinitWindowEvent::Destroyed)
-      && let (Some(handler), Some((label, window))) = (
-        self.context.window_event_handler.clone(),
-        self
-          .state
-          .windows
-          .get(&window_id)
-          .map(|window| (window.label.clone(), window.window.clone())),
-      )
-    {
-      handler(&label, event_loop, window, &event);
-    }
     let Some(appwindow) = self.state.windows.get_mut(&window_id) else {
       return;
     };
@@ -2446,12 +2390,6 @@ impl<T: UserEvent> ApplicationHandler for WinitCefApp<T> {
           .surface_size()
           .unwrap_or_else(|_| appwindow.window.surface_size());
         webview::layout_app_window(appwindow);
-        // A windowed browser follows its native view to the new display; an
-        // offscreen one only re-reads `screen_info` when told to.
-        for child in appwindow.children.iter().filter(|c| c.offscreen.is_some()) {
-          child.host.notify_screen_info_changed();
-          child.host.was_resized();
-        }
         self.emit_window_event(
           window_id,
           WindowEvent::ScaleFactorChanged {
@@ -3205,7 +3143,6 @@ impl<T: UserEvent> CefRuntime<T> {
       sandbox: sandbox_policy,
       downgrade: downgrade_policy,
       settings_callback,
-      window_event_handler,
       unhosted_tab_handler,
       // Already applied, above, before the first CEF call.
       api_version: _,
@@ -3461,7 +3398,6 @@ impl<T: UserEvent> CefRuntime<T> {
       crate::platform::macos::MainThreadWake::new(move || slot.deliver_wake(&proxy))
     };
     let context = RuntimeContext {
-      window_event_handler,
       sender: sender.clone(),
       #[cfg(not(target_os = "macos"))]
       proxy,
