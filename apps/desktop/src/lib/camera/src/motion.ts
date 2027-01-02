@@ -1,6 +1,6 @@
 const ZOOM_EASE = 0.08
 const ZOOM_FOLLOW = 0.035
-export const notchedWheel = (turn: { deltaY: number; deltaMode?: number }): boolean =>
+const notchedWheel = (turn: { deltaY: number; deltaMode?: number }): boolean =>
   (turn.deltaMode ?? 0) !== 0 || (Math.abs(turn.deltaY) >= 50 && Number.isInteger(turn.deltaY))
 export const wheelEase = (turn: { deltaY: number; deltaMode?: number }): number =>
   notchedWheel(turn) ? ZOOM_EASE : ZOOM_FOLLOW
