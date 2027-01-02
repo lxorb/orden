@@ -12,7 +12,7 @@ const {
   chatsIn,
   chatsOn,
   chatSpaces,
-  chatsShownIn,
+  chatsShownHere,
   receive,
 } = await import('../src/lib/gates/src/api')
 const { runnable, SHORTCUTS } = await import('../src/lib/shortcuts/src/registry')
@@ -72,7 +72,7 @@ describe('Chats, a setting of each space', () => {
   })
   test('a shared chat that is open turns chats on, but no space gets a panel or a new chat by it', () => {
     view.tabs = [{ kind: 'channel', path: null, note: { key: 'talk', shared: 'n_talk' } }]
-    expect([chatsOn(), chatsShownIn(), chatsMadeHere(), runnable('app.chats')]).toEqual([true, false, false, false])
+    expect([chatsOn(), chatsShownHere(), chatsMadeHere(), runnable('app.chats')]).toEqual([true, false, false, false])
     view.tabs = [{ kind: 'channel', path: '/spaces/Team/Talk.chat', note: { key: 'talk', shared: null } }]
     expect(chatsOn()).toBe(false)
   })

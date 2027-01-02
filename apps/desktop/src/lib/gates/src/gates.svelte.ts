@@ -83,9 +83,10 @@ export function chatsIn(path: string | null | undefined): boolean {
   const id = holder && chatSpaces.stored && syncStore()?.spaceIdKept(holder.root)
   return !!id && !!account.chatSpaces?.includes(id)
 }
-export function chatsShownIn(root = workspaceView().activeRoot): boolean {
+export function chatsShownIn(root: string | null | undefined): boolean {
   return !!root && !!account.accountId && chatsIn(root)
 }
+export const chatsShownHere = (): boolean => chatsShownIn(workspaceView().activeRoot)
 export function chatsMadeHere(app: OrdenApp = __ORDEN_APP__): boolean {
   return app === 'orden' && !!account.me && chatsIn(workspaceView().activeRoot)
 }

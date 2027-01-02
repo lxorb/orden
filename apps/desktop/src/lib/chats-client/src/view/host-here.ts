@@ -4,7 +4,7 @@ import { type LinkedPlace, pageFragment } from '@orden/markdown/links'
 import { showProfile } from '../../../accounts-ui/src/api'
 import { chatReplies } from '../../../ai-chat/src/api'
 import { type Tab } from '../../../documents/src/api'
-import { chatsMadeHere, chatsShownIn } from '../../../gates/src/api'
+import { chatsMadeHere, chatsShownHere } from '../../../gates/src/api'
 import { links } from '../../../link-index/src/api'
 import { pickedLink } from '../../../link-format/src/api'
 import { chosenIcon, chosenTint } from '../../../marks/src/api'
@@ -54,7 +54,7 @@ hostChats({
     else show((tab) => tab.note.text === pointerTo(id), pointerTo(id), name ?? 'Chat', null, how)
   },
   showChat: (path, name, how) => show((tab) => samePath(tab.path, path), '', name, path, how),
-  showsChats: () => chatsShownIn(),
+  showsChats: () => chatsShownHere(),
   showChats: () => workspace.showPanel('chats'),
   activeRoot: () => workspace.activeSpace?.root ?? null,
   spaceId: () => {

@@ -862,7 +862,6 @@
   "apps/desktop/src/lib/spaces/src/kept.effect.test.ts": 3,
   "apps/desktop/src/lib/spaces/src/shared-entries.test.ts": 1,
   "apps/desktop/src/lib/spaces/src/space-archive.test.ts": 2,
-  "apps/desktop/src/lib/spaces/src/space-chats.effect.test.ts": 1,
   "apps/desktop/src/lib/spaces/src/space-general.test.ts": 2,
   "apps/desktop/src/lib/spaces/src/space-menu-role.test.ts": 1,
   "apps/desktop/src/lib/spaces/src/vault.test.ts": 1,
