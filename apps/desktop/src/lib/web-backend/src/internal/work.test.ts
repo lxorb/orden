@@ -5,7 +5,18 @@ import type { SpaceChange, SpaceNews } from '../../../crate/src/api'
 import { sha256 } from '../../../platform/src/api'
 import { InternalFolder } from './folder'
 import { insideOf, MemoryBytes, mountFolder } from './memory'
-import { carried, letGoWorking, Mirror, ownWork, type There, type WorkDisk, workFolders, workingPath } from './work'
+import {
+  carried,
+  letGoWorking,
+  Mirror,
+  onlyWorkingFolder,
+  ownWork,
+  type There,
+  type WorkDisk,
+  workFolders,
+  workingFolder,
+  workingPath,
+} from './work'
 import { nameKey } from '@orden/sync-core'
 
 const invoke = vi.hoisted(() => vi.fn((_command: string): Promise<unknown> => Promise.resolve(null)))
@@ -290,6 +301,22 @@ describe("a kept space's working folder", () => {
     end()
     await going
     unmount()
+  })
+  test('is given for a folder of the space that is there, and for no other when only that one will do', async () => {
+    const folder = await store()
+    await folder.write('Plans/Plan.md', 'ship it')
+    invoke.mockResolvedValue(null)
+    const root = '/spaces/.orden/Plain/Plain'
+    const unmount = mountFolder(root, '/web', folder)
+    const own = await onlyWorkingFolder(root)
+    expect(await onlyWorkingFolder(`${root}/Plans`)).toBe(`${own}/Plans`)
+    for (const path of [`${root}/Gone`, `${root}/Plans/Plan.md`]) {
+      expect(await workingFolder(path)).toBe(own)
+      await expect(onlyWorkingFolder(path)).rejects.toThrow('is not a folder here')
+    }
+    await letGoWorking(folder.name)
+    unmount()
+    await expect(onlyWorkingFolder(root)).rejects.toThrow('is not a folder here')
   })
   test("holds the space's files and its inbox, and nothing else of Orden's", async () => {
     const folder = await store()

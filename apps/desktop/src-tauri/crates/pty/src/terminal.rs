@@ -139,7 +139,7 @@ pub async fn pty_spawn(
     webview: Webview,
     id: String,
     shell: String,
-    folder: Option<String>,
+    folder: Option<shells::Folder>,
     cols: u16,
     rows: u16,
     key: Option<String>,
@@ -159,11 +159,16 @@ pub async fn pty_spawn(
         }
         let host = remote::host_id(&shell);
         let remote = host.is_some();
+        if matches!(folder, Some(shells::Folder::Only { .. }))
+            && (remote || tmux::name_of(&shell).is_some())
+        {
+            return Err(format!("{shell} starts in a folder of its own"));
+        }
         let place = place(&webview)?;
         let label = hold::Label {
             shell: shell.clone(),
             name: name.filter(|one| !one.trim().is_empty()),
-            folder: folder.clone(),
+            folder: folder.as_ref().map(|one| one.path().to_owned()),
         };
         let (session, started) = Session::open(&place, &key, cols, rows, || match host {
             Some(host) => remote::connect(&webview, host, &key, far.unwrap_or_default(), label),
@@ -172,7 +177,7 @@ pub async fn pty_spawn(
                     Some(name) => tmux::launch(name, dirs::home_dir())?,
                     None => shells::find(&shell)
                         .ok_or_else(|| format!("no shell {shell} here"))?
-                        .launch(folder.as_deref(), &shells::ThisMachine),
+                        .launch(folder.as_ref(), &shells::ThisMachine)?,
                 },
                 farewell: Vec::new(),
                 label,

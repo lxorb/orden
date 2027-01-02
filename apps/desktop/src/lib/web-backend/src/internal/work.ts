@@ -701,10 +701,18 @@ export async function workingPath(path: string): Promise<string | null> {
 export async function diskPathOf(path: string): Promise<string> {
   return mountOf(path) ? ((await workingPath(path).catch(quietly)) ?? path) : path
 }
-export async function workingFolder(path: string): Promise<string | null> {
+async function ownFolder(path: string): Promise<string | null> {
   const found = mountOf(path)
   const entry = found?.inside ? await found.mount.folder.at(found.inside) : null
-  return workingPath(entry && !entry.key ? path : (found?.mount.root ?? path))
+  return !found?.inside || (entry && !entry.key) ? workingPath(path) : null
+}
+export async function workingFolder(path: string): Promise<string | null> {
+  return (await ownFolder(path)) ?? workingPath(mountOf(path)?.mount.root ?? path)
+}
+export async function onlyWorkingFolder(path: string): Promise<string> {
+  const folder = await ownFolder(path)
+  if (folder === null) throw new Error(`${path} is not a folder here`)
+  return folder
 }
 export async function workFolders(root: string): Promise<string[]> {
   const folder = mountOf(root)?.mount.folder

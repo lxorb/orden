@@ -182,6 +182,7 @@ export type ServerIn = { id: string; name: string; on: boolean; transport: Trans
 export type ServerView = { state: TypesState; error: string | null; listed: ToolInfo[]; secretsSet: string[]; signIn: SignIn } & (Server)
 export type SessionListed = { key: string; label: Label; shell: number | null; started: number; last: number; clients: number; exit: number | null; cols: number; rows: number }
 export type SetupOwn = { name: string; description: string; args: string }
+export type ShellsFolderIn = string | { only: string }
 export type ShellsShell = { id: string; name: string }
 export type Shortcut = { command: string; key: string }
 export type SignIn = 'none' | 'needed' | 'signedIn'
@@ -447,7 +448,7 @@ export interface Commands {
   pty_program: { args: { id: string }; gives: string | null }
   pty_resize: { args: { id: string; cols: number; rows: number }; gives: undefined }
   pty_seen: { args: { id: string; bytes: number }; gives: undefined }
-  pty_spawn: { args: { id: string; shell: string; folder?: string | null | undefined; cols: number; rows: number; key?: string | null | undefined; far?: FarIn | null | undefined; name?: string | null | undefined; kept?: boolean | null | undefined; output: Channel<unknown> }; gives: Spawned }
+  pty_spawn: { args: { id: string; shell: string; folder?: ShellsFolderIn | null | undefined; cols: number; rows: number; key?: string | null | undefined; far?: FarIn | null | undefined; name?: string | null | undefined; kept?: boolean | null | undefined; output: Channel<unknown> }; gives: Spawned }
   pty_ssh: { args: { id: string }; gives: Destination | null }
   pty_take: { args: { id: string }; gives: undefined }
   pty_usage: { args: { id: string }; gives: Usage | null }

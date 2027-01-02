@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -33,6 +33,20 @@ pub struct Launch {
     pub args: Vec<String>,
     pub folder: Option<PathBuf>,
     pub env: Vec<(String, String)>,
+}
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum Folder {
+    Rather(String),
+    Only { only: String },
+}
+impl Folder {
+    #[must_use]
+    pub fn path(&self) -> &str {
+        match self {
+            Self::Rather(path) | Self::Only { only: path } => path,
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Studio {
@@ -113,16 +127,32 @@ impl Shell {
         self.args = args.iter().map(|one| (*one).to_owned()).collect();
         self
     }
-    pub fn launch(&self, folder: Option<&str>, machine: &impl Machine) -> Launch {
+    pub fn launch(
+        &self,
+        folder: Option<&Folder>,
+        machine: &impl Machine,
+    ) -> Result<Launch, String> {
+        let start = folder
+            .map(|one| PathBuf::from(one.path()))
+            .filter(|one| one.is_absolute() && machine.is_folder(one));
+        match (folder, &start) {
+            (Some(Folder::Only { only }), None) => Err(format!("{only} cannot be entered")),
+            _ => Ok(self.starting(start, folder.map(Folder::path), machine)),
+        }
+    }
+    fn starting(
+        &self,
+        start: Option<PathBuf>,
+        asked: Option<&str>,
+        machine: &impl Machine,
+    ) -> Launch {
         let mut args = self.args.clone();
         let mut env = coloured([("TERM_PROGRAM", "orden")]);
         let mut put = |name: &str, value: String| env.push((name.to_owned(), value));
         let home =
             machine.var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
-        let start =
-            folder.map(PathBuf::from).filter(|one| one.is_absolute() && machine.is_folder(one));
         if self.kind == Kind::Wsl && start.is_none() {
-            let linux = folder.filter(|one| one.starts_with('/')).unwrap_or("~");
+            let linux = asked.filter(|one| one.starts_with('/')).unwrap_or("~");
             args.extend(["--cd".to_owned(), linux.to_owned()]);
         }
         match self.kind {
@@ -529,6 +559,10 @@ mod tests {
             self.files.contains(real).then(|| real.to_path_buf())
         }
     }
+    fn launched(shell: &Shell, folder: Option<&str>, machine: &Fake) -> Launch {
+        let rather = folder.map(|one| Folder::Rather(one.to_owned()));
+        shell.launch(rather.as_ref(), machine).expect("it starts somewhere")
+    }
     fn ids(shells: &[Shell]) -> Vec<&str> {
         shells.iter().map(|one| one.id.as_str()).collect()
     }
@@ -752,10 +786,10 @@ mod tests {
     #[test]
     fn command_prompt_says_its_folder_unless_the_reader_set_a_prompt() {
         let cmd = Shell::new("cmd", "Command Prompt", PathBuf::from("cmd.exe"), Kind::Cmd);
-        let plain = cmd.launch(None, &Fake::default());
+        let plain = launched(&cmd, None, &Fake::default());
         assert!(plain.env.contains(&("PROMPT".to_owned(), CMD_PROMPT.to_owned())));
         assert!(CMD_PROMPT.starts_with(CMD_MARK));
-        let own = cmd.launch(None, &Fake::default().set("PROMPT", "$G"));
+        let own = launched(&cmd, None, &Fake::default().set("PROMPT", "$G"));
         assert!(own.env.contains(&("PROMPT".to_owned(), "$E]133;A$E\\$G".to_owned())));
     }
     #[test]
@@ -767,7 +801,7 @@ mod tests {
     #[test]
     fn powershell_wraps_the_prompt_it_already_has() {
         let pwsh = Shell::new("pwsh", "PowerShell", PathBuf::from("pwsh.exe"), Kind::PowerShell);
-        let launch = pwsh.launch(None, &Fake::default());
+        let launch = launched(&pwsh, None, &Fake::default());
         assert_eq!(launch.args[..2], ["-NoExit".to_owned(), "-Command".to_owned()]);
         assert!(launch.args[2].contains("]9;9;"));
         assert!(launch.args[2].contains("& $global:__ordenPrompt"));
@@ -778,11 +812,11 @@ mod tests {
         let wsl = Shell::new("wsl:Ubuntu", "Ubuntu", PathBuf::from("wsl.exe"), Kind::Wsl)
             .with_args(&["-d", "Ubuntu"]);
         let home = Fake::default().set("USERPROFILE", r"C:\Users\me").set("HOME", "/home/me");
-        let launch = wsl.launch(Some("/home/me/code"), &home);
+        let launch = launched(&wsl, Some("/home/me/code"), &home);
         assert_eq!(launch.args, vec!["-d", "Ubuntu", "--cd", "/home/me/code"]);
         assert!(launch.env.contains(&("WSLENV".to_owned(), "PROMPT_COMMAND/u".to_owned())));
-        assert_eq!(wsl.launch(None, &home).args, vec!["-d", "Ubuntu", "--cd", "~"]);
-        let carried = wsl.launch(None, &home.set("WSLENV", "USERPROFILE/p"));
+        assert_eq!(launched(&wsl, None, &home).args, vec!["-d", "Ubuntu", "--cd", "~"]);
+        let carried = launched(&wsl, None, &home.set("WSLENV", "USERPROFILE/p"));
         assert!(carried
             .env
             .contains(&("WSLENV".to_owned(), "USERPROFILE/p:PROMPT_COMMAND/u".to_owned())));
@@ -794,14 +828,60 @@ mod tests {
             .set("USERPROFILE", r"C:\Users\me")
             .set("HOME", "/home/me")
             .folder(if cfg!(windows) { r"C:\notes" } else { "/notes" });
-        assert_eq!(bash.launch(None, &machine).folder, Some(PathBuf::from("/")));
+        assert_eq!(launched(&bash, None, &machine).folder, Some(PathBuf::from("/")));
         let there = if cfg!(windows) { r"C:\notes" } else { "/notes" };
         let gone = if cfg!(windows) { r"C:\gone" } else { "/gone" };
         let home = if cfg!(windows) { r"C:\Users\me" } else { "/home/me" };
         let machine = machine.folder(home);
-        assert_eq!(bash.launch(Some(there), &machine).folder, Some(PathBuf::from(there)));
-        assert_eq!(bash.launch(Some(gone), &machine).folder, Some(PathBuf::from(home)));
-        assert_eq!(bash.launch(None, &machine).folder, Some(PathBuf::from(home)));
+        assert_eq!(launched(&bash, Some(there), &machine).folder, Some(PathBuf::from(there)));
+        assert_eq!(launched(&bash, Some(gone), &machine).folder, Some(PathBuf::from(home)));
+        assert_eq!(launched(&bash, None, &machine).folder, Some(PathBuf::from(home)));
+    }
+    #[test]
+    fn a_shell_for_one_folder_only_starts_there_or_not_at_all() {
+        let (there, gone, home) = if cfg!(windows) {
+            (r"C:\notes", r"C:\gone", r"C:\Users\me")
+        } else {
+            ("/notes", "/gone", "/home/me")
+        };
+        let machine =
+            Fake::default().set("USERPROFILE", home).set("HOME", home).folder(there).folder(home);
+        for kind in [Kind::Bash, Kind::Wsl] {
+            let shell = Shell::new("one", "One", PathBuf::from("one"), kind);
+            let only = |folder: &str| {
+                shell.launch(Some(&Folder::Only { only: folder.to_owned() }), &machine)
+            };
+            assert_eq!(only(there).expect("it is there").folder, Some(PathBuf::from(there)));
+            for folder in [gone, "notes", ""] {
+                assert_eq!(only(folder), Err(format!("{folder} cannot be entered")));
+            }
+        }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_for_a_folder_that_is_shut_does_not_start() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("a folder");
+        let shut = dir.path().join("shut");
+        std::fs::create_dir(&shut).expect("a folder in it");
+        let may = |mode| std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(mode));
+        may(0o000).expect("shut");
+        let free = std::fs::read_dir(&shut).is_ok();
+        let only = Folder::Only { only: shut.to_string_lossy().into_owned() };
+        let sh = Shell::new("sh", "sh", PathBuf::from("/bin/sh"), Kind::Other);
+        let launch = sh.launch(Some(&only), &ThisMachine);
+        may(0o700).expect("open again");
+        assert!(free || launch.is_err());
+        assert!(sh.launch(Some(&only), &ThisMachine).is_ok());
+    }
+    #[test]
+    fn a_page_says_which_folder_or_which_alone_and_never_none_alone() {
+        let read = |said: serde_json::Value| serde_json::from_value::<Option<Folder>>(said).ok();
+        let (rather, only) = (serde_json::json!("/notes"), serde_json::json!({ "only": "/notes" }));
+        assert_eq!(read(rather), Some(Some(Folder::Rather("/notes".to_owned()))));
+        assert_eq!(read(only), Some(Some(Folder::Only { only: "/notes".to_owned() })));
+        assert_eq!(read(serde_json::Value::Null), Some(None));
+        assert_eq!(read(serde_json::json!({ "only": null })), None);
     }
     #[test]
     fn zsh_and_fish_are_told_apart_and_marked_like_bash() {
@@ -810,12 +890,12 @@ mod tests {
         let kinds: Vec<Kind> = unix(&fake).iter().map(|one| one.kind).collect();
         assert_eq!(kinds, vec![Kind::Zsh, Kind::Fish, Kind::Bash]);
         let bash = Shell::new("bash", "bash", PathBuf::from("/bin/bash"), Kind::Bash);
-        let own = bash.launch(None, &Fake::default().set("PROMPT_COMMAND", "history -a"));
+        let own = launched(&bash, None, &Fake::default().set("PROMPT_COMMAND", "history -a"));
         assert!(own
             .env
             .contains(&("PROMPT_COMMAND".to_owned(), format!("{BASH_PROMPT}; history -a"))));
         let fish = Shell::new("fish", "fish", PathBuf::from("/usr/bin/fish"), Kind::Fish);
-        let args = fish.launch(None, &Fake::default()).args;
+        let args = launched(&fish, None, &Fake::default()).args;
         assert_eq!(args[0], "--init-command");
         assert!(args[1].contains("--on-event fish_prompt") && args[1].contains(r"\e]133;A"));
     }
@@ -825,7 +905,7 @@ mod tests {
         fake.shells = "/usr/bin/pwsh\n/bin/bash\n".to_owned();
         let found = unix(&fake);
         assert_eq!(found[0].kind, Kind::PowerShell);
-        let args = found[0].launch(None, &Fake::default()).args;
+        let args = launched(&found[0], None, &Fake::default()).args;
         let login: &[&str] = if cfg!(target_os = "macos") { &["-l"] } else { &[] };
         let at = login.len();
         assert_eq!(args[..at], *login);
@@ -835,8 +915,8 @@ mod tests {
     #[test]
     fn zsh_starts_from_orden_folder_that_reads_the_reader_own_files_first() {
         let zsh = Shell::new("zsh", "zsh", PathBuf::from("/bin/zsh"), Kind::Zsh);
-        let home = zsh
-            .launch(None, &Fake::default().set("HOME", "/home/me").set("USERPROFILE", "/home/me"));
+        let at_home = Fake::default().set("HOME", "/home/me").set("USERPROFILE", "/home/me");
+        let home = launched(&zsh, None, &at_home);
         for pair in [
             ("ZDOTDIR", "/cache/orden/zsh"),
             ("ORDEN_ZSH", "/cache/orden/zsh"),
@@ -844,7 +924,8 @@ mod tests {
         ] {
             assert!(home.env.contains(&(pair.0.to_owned(), pair.1.to_owned())), "{pair:?}");
         }
-        let own = zsh.launch(
+        let own = launched(
+            &zsh,
             None,
             &Fake::default().set("HOME", "/home/me").set("ZDOTDIR", "/home/me/.config/zsh"),
         );
@@ -873,7 +954,7 @@ mod tests {
         )
         .unwrap();
         let zsh = Shell::new("zsh", "zsh", program.clone(), Kind::Zsh);
-        let launch = zsh.launch(None, &at_home(home.path()));
+        let launch = launched(&zsh, None, &at_home(home.path()));
         let said = std::process::Command::new(&program)
             .args(["-i", "-c", r#"print -r -- "$ENV_SAID $RC_SAID ${precmd_functions[*]} $PS1 ${ORDEN_ZSH:-gone} $ZDOTDIR""#])
             .envs(launch.env.iter().cloned())
@@ -895,7 +976,7 @@ mod tests {
         std::fs::create_dir_all(&config).unwrap();
         orden_base::paths::put(config.join("config.fish"), "set -g CONFIG_SAID config\n").unwrap();
         let fish = Shell::new("fish", "fish", program.clone(), Kind::Fish);
-        let launch = fish.launch(None, &at_home(home.path()));
+        let launch = launched(&fish, None, &at_home(home.path()));
         let said = std::process::Command::new(&program)
             .args(launch.args.iter().cloned().chain([
                 "-c".to_owned(),
@@ -920,7 +1001,7 @@ mod tests {
             std::fs::create_dir_all(&config).unwrap();
             orden_base::paths::put(config.join("Microsoft.PowerShell_profile.ps1"), profile).unwrap();
             let pwsh = Shell::new("pwsh", "PowerShell", program.clone(), Kind::PowerShell);
-            let launch = pwsh.launch(None, &at_home(home.path()));
+            let launch = launched(&pwsh, None, &at_home(home.path()));
             let wrapper = launch.args.last().unwrap();
             let said = std::process::Command::new(&program)
                 .args(["-Command", &format!("{wrapper}; prompt")])

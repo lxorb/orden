@@ -100,7 +100,7 @@ function session(
         settle(ended(exit))
       }
     }
-    invoke('pty_spawn', { id, shell, folder, cols: 160, rows: 48, kept: false, output })
+    invoke('pty_spawn', { id, shell, folder: { only: folder }, cols: 160, rows: 48, kept: false, output })
       .then(async () => {
         if (signal.aborted) {
           halt()

@@ -25,6 +25,10 @@ vi.mock('../../../platform/src/api', async (load) => {
 vi.mock('./work', () => ({
   workingFolder: (path: string) =>
     Promise.resolve(path.includes('Plans') ? 'C:\\Users\\me\\Orden\\.orden\\.work\\Plans\\Work' : null),
+  onlyWorkingFolder: (path: string) =>
+    path.endsWith('Work')
+      ? Promise.resolve('C:\\Users\\me\\Orden\\.orden\\.work\\Plans\\Work')
+      : Promise.reject(new Error('not there')),
 }))
 vi.mock('../../../crate/src/native', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => crate.invoke(command, args),
@@ -225,6 +229,17 @@ describe('the call to the crate, on a desktop', () => {
       },
     ])
     expect(await internalInvoke('same_pdf', { from: '/tmp/Paper.pdf', space: root })).toBeNull()
+    expect(crate.calls).toHaveLength(1)
+  })
+  test('a shell asked for in one folder of a kept space only starts there or not at all', async () => {
+    const { forInternal } = await import('./roots')
+    const { root } = await mounted()
+    const only = (folder: string) => ({ id: 't1', folder: { only: folder } })
+    expect(forInternal('pty_spawn', only(`${root}\\Work`))).toBe(true)
+    expect(forInternal('pty_spawn', only('C:\\Users\\me'))).toBe(false)
+    await internalInvoke('pty_spawn', only(`${root}\\Work`))
+    expect(crate.calls.map((one) => one.args)).toEqual([only('C:\\Users\\me\\Orden\\.orden\\.work\\Plans\\Work')])
+    await expect(internalInvoke('pty_spawn', only(`${root}\\Gone`))).rejects.toThrow('not there')
     expect(crate.calls).toHaveLength(1)
   })
 })

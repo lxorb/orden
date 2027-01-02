@@ -1,4 +1,4 @@
-import { internal } from '../../../platform/src/api'
+import { internal, isRecord } from '../../../platform/src/api'
 import type { Rows } from '../web/store'
 import type { InternalFolder } from './folder'
 
@@ -73,7 +73,8 @@ export const PATH_ARGS = ['path', 'root', 'from', 'to', 'notePath'] as const
 export function forInternal(command: string, args: Record<string, unknown> = {}): boolean {
   if (TRASH_COMMANDS.has(command)) return mounted.size > 0
   return (ON_DISK[command] ?? (FILE_COMMANDS.has(command) ? PATH_ARGS : [])).some((key) => {
-    const value = args[key]
+    const asked = args[key]
+    const value = isRecord(asked) ? asked.only : asked
     return typeof value === 'string' && mountOf(value) !== null
   })
 }

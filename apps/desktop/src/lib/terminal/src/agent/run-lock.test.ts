@@ -86,4 +86,13 @@ describe('the hidden shell a command runs in (#2355)', () => {
     })
     expect(calls.find((one) => one.name === 'pty_spawn')?.args.kept).toBe(false)
   })
+  test.each([
+    [{}, '/s/Work'],
+    [{ cwd: 'Plans' }, '/s/Work/Plans'],
+  ])('is asked for in the folder that was judged and no other: %o', async (where, only) => {
+    calls.length = 0
+    const args = { command: 'git status', ...where }
+    await runTerminal({ verb: 'run_terminal', caller: agent('unsupervised'), args, over: NEVER_OVER })
+    expect(calls.find((one) => one.name === 'pty_spawn')?.args.folder).toEqual({ only })
+  })
 })

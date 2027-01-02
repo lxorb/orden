@@ -2,6 +2,7 @@ import type { Entry, Took } from '@orden/contracts'
 import {
   HALF_SPACE,
   folderOf,
+  isRecord,
   joinPath,
   movedTo,
   mustRead,
@@ -74,6 +75,10 @@ async function trash<T>(command: string, args: Record<string, unknown>): Promise
 }
 export async function internalInvoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   if (command === 'pty_spawn') {
+    if (isRecord(args.folder)) {
+      const { onlyWorkingFolder } = await import('./work')
+      return crate<T>(command, { ...args, folder: { only: await onlyWorkingFolder(String(args.folder.only)) } })
+    }
     const asked = typeof args.folder === 'string' ? args.folder : null
     if (asked === null) return crate<T>(command, { ...args, folder: null })
     const { workingFolder } = await import('./work')
