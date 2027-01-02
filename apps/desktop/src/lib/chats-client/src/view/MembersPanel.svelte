@@ -8,7 +8,7 @@
   import { localNumber } from '../../../platform/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { host } from './host'
-  import { type Presence, shownAvailability } from '../../../accounts/src/api'
+  import { shownAvailability } from '../../../accounts/src/api'
   import { people } from '../../../profiles/src/api'
   import type { ChatPage } from './chat.svelte'
   import { mentionText } from './compose'
@@ -43,9 +43,9 @@
     const id = accountOf(who)
     return id ? (people.of(id)?.presence ?? null) : null
   }
-  function statusOf(who: Who, presence: Presence | null) {
+  function statusOf(who: Who) {
     const id = accountOf(who)
-    return shownAvailability(presence, id ? people.of(id)?.status : null)
+    return shownAvailability(id ? people.of(id) : undefined)
   }
   const listed = $derived(listedOf(page.view.members, (who) => page.nameOf(who), presenceOf))
   const groups = $derived(grouped(listed, filter))
@@ -132,11 +132,7 @@
               onclick={(event) => press(event, line.member)}
               oncontextmenu={(event) => showMenu(event, line.member)}
             >
-              <Avatar
-                face={page.faceOf(line.member.who)}
-                size={32}
-                status={statusOf(line.member.who, line.member.presence)}
-              />
+              <Avatar face={page.faceOf(line.member.who)} size={32} status={statusOf(line.member.who)} />
               <span class="words">
                 <span class="name orden-one-line">{line.member.name}</span>
               </span>

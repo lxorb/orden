@@ -54,7 +54,7 @@ export {
 export const faceMaking = () => import('./encode')
 export type { Square } from './encode'
 export const pictureCleaning = () => import('./without-metadata')
-export type { Avatar, Face, Presence, Status } from './face'
+export type { Avatar, Face, Presence } from './face'
 export * from './availability'
 export { arriving } from './arriving.svelte'
 export { connectors } from './connectors.svelte'
