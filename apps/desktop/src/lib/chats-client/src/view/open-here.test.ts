@@ -1,3 +1,4 @@
+import { placeWritten } from '@orden/markdown/links'
 import { expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/storage'
 import './host-here'
@@ -6,6 +7,8 @@ const kept = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(kept))
 const { spaceSets, workspace } = await import('../../../workspace/src/api')
 const { chatSpaces } = await import('../../../gates/src/api')
+const { links } = await import('../../../link-index/src/api')
+const { host } = await import('./host')
 const { openChat } = await import('./open')
 chatSpaces.everywhere = true
 const chatOf = (id: string | null) => workspace.tabs.find((one) => one.id === id && one.kind === 'channel')?.path
@@ -34,3 +37,16 @@ test.each([false, true])(
     expect([workspace.activeSpaceId, workspace.activeTabId]).toEqual([b.id, here])
   },
 )
+test.each([
+  ['a%20paper.pdf#page=2', 'a paper.pages.pdf', 2],
+  ['Gone.md', 'Gone.md', null],
+])('a link in a message follows the file to the name it has now: %s', (href, path, page) => {
+  const root = '/notes/Papers'
+  workspace.changeSpaces(() => [{ id: 'p', name: 'Papers', root }])
+  void links.build(root)
+  links.fileWritten(root, 'a paper.pages.pdf')
+  const follow = vi.spyOn(workspace, 'followLink').mockResolvedValue()
+  host().openPlace(placeWritten(href), `${root}/Team.chat`)
+  expect(follow.mock.calls.map(([jump]) => jump)).toEqual([expect.objectContaining({ path, page })])
+  follow.mockRestore()
+})

@@ -1,5 +1,5 @@
 import type { ScannedNote } from '@orden/scan/note'
-import { foldName, holderOf, isChatTarget, isPagesTarget, paperOf } from '@orden/markdown/links'
+import { fileNames, holderOf, isChatTarget, isPagesTarget, paperOf } from '@orden/markdown/links'
 import { andAbove, nameOf, noteName, pathKey, pathKeyAs } from '../../platform/src/api'
 
 interface FilesNamed {
@@ -23,8 +23,8 @@ export function filesByName(files: readonly string[]): FilesNamed {
   const known = byFiles.get(files)
   if (known) return known
   const named = {
-    whole: grouped(files, (path) => [foldName(path)]),
-    last: grouped(files, (path) => [foldName(nameOf(path))]),
+    whole: grouped(files, fileNames),
+    last: grouped(files, (path) => fileNames(nameOf(path))),
     keyed: grouped(files, (path) => [pathKeyAs(path, true)]),
   }
   byFiles.set(files, named)

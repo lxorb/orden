@@ -177,6 +177,10 @@ export const isPlaneTarget = ending(/\.(canvas|pages)$/i)
 export const paperOf = (pages: string): string => `${pages}.pdf`
 export const holderOf = (path: string): string | null =>
   /\.pages\.pdf$/i.test(path) ? path.slice(0, -'.pdf'.length) : null
+export function fileNames(path: string): string[] {
+  const name = foldName(path)
+  return holderOf(name) ? [name, name.replace(/\.pages\.pdf$/, '.pdf')] : [name]
+}
 export const pairOf = (path: string): string | null => holderOf(path) ?? (/\.pages$/i.test(path) ? paperOf(path) : null)
 export const isWebTarget = ending(/\.(url|webloc)$/i)
 export const isHtmlTarget = ending(/\.html?$/i)

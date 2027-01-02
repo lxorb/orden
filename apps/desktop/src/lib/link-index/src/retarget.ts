@@ -2,6 +2,7 @@ import { type NoteIndex, type NoteRef, resolveFile, resolveNote, resolveRelative
 import { coverSrc } from '@orden/markdown/cover'
 import {
   decodeTarget,
+  fileNames,
   isPagesTarget,
   isPlaneTarget,
   isTabFile,
@@ -59,7 +60,7 @@ export async function retargetIn(
   const movingNames = new Set(
     [...notes.map((one) => one.path), ...files]
       .filter((path) => moving(path) !== null)
-      .map((path) => comparable(nameOf(path))),
+      .flatMap((path) => fileNames(nameOf(path)).map(comparable)),
   )
   const arrivingNames = new Set(
     [...notes.map((one) => one.path), ...files]
@@ -127,7 +128,8 @@ export async function retargetIn(
         : kind === 'markdown'
           ? resolveRelative(index, written)
           : resolveNote(index, written)
-      return (note?.path ?? resolveFile(index, written, kind)) === there
+      const own = lastOf({ target: written.trim() }) === key
+      return (note?.path ?? (own ? resolveFile(index, written, kind) : null)) === there
     }
   const backs = new Map((how.back ?? []).map((one) => [pathKey(one.path), one]))
   let touched = 0

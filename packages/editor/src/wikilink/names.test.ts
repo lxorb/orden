@@ -80,6 +80,20 @@ describe('the file a link reaches', () => {
       [note('far/Plan.md', ['Roadmap', 'Spark']), note('here/Other.md', ['Roadmap']), 'Spark.md'],
       { roadmap: 'here/Other.md', Spark: 'Spark.md', Rope: null },
     ],
+    [
+      'a PDF under the name its pages gave it, unless a file has its own',
+      'B/x.md',
+      ['a.pdf', 'B/a.pages', 'B/a.pages.pdf', 'C/Übung.pages.pdf', 'C/b.pages'],
+      {
+        'a.pdf': 'a.pdf',
+        'B/A.PDF': 'B/a.pages.pdf',
+        '/B/a.pdf': 'B/a.pages.pdf',
+        'a.pages.pdf': 'B/a.pages.pdf',
+        'übung.pdf': 'C/Übung.pages.pdf',
+        'b.pdf': null,
+        'a.pages.pages.pdf': null,
+      },
+    ],
     ['a file beside the note', 'Trips/Paris.md', ['Home/c.jpg', 'Trips/c.jpg'], { 'c.jpg': 'Trips/c.jpg' }],
     ['or the first of them', 'Notes/x.md', ['Trips/c.jpg', 'Home/c.jpg', 'A/B/c.jpg'], { 'c.jpg': 'Home/c.jpg' }],
     [
@@ -94,6 +108,12 @@ describe('the file a link reaches', () => {
     expect(Object.fromEntries(found)).toEqual(links)
   })
   test.each<[string, string, string[], Record<string, string | null>]>([
+    [
+      'a PDF under the name its pages gave it',
+      'B/x.md',
+      ['B/a.pages.pdf', 'C/b.pages.pdf', 'C/b.pdf'],
+      { 'a.pdf': 'B/a.pages.pdf', '../B/a.pdf': 'B/a.pages.pdf', '/a.pdf': null, '../C/b.pdf': 'C/b.pdf' },
+    ],
     [
       'folded against the note it stands in',
       'ideas/Deep/Note.md',

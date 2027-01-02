@@ -85,6 +85,7 @@ describe('the link index', () => {
       ['/s/Paper.pages', '{"nodes":[],"edges":[]}'],
       ['/s/Paper.pages.pdf', '%PDF'],
       ['/s/Alpha.md', before],
+      ['/s/Old.md', '[[Paper.pdf]]\n[p](Paper.pdf)'],
       ['/s/Board.canvas', card('Paper.pages.pdf')],
     ])
     const answer = (command: string, args: Record<string, unknown> = {}): unknown => {
@@ -105,7 +106,7 @@ describe('the link index', () => {
     void index.build('/s')
     for (const [path, text] of disk) if (!path.endsWith('.pdf')) index.noteSaved(path, text)
     index.fileAdded(papers())
-    await vi.waitFor(() => expect(index.held()).toHaveLength(3))
+    await vi.waitFor(() => expect(index.held()).toHaveLength(4))
     const saved = () => index.noteSaved('/s/Alpha.md', disk.get('/s/Alpha.md') ?? '')
     const unbind = notesOn(disk)
     const moved = async (from: string, to: string) => {
@@ -123,6 +124,7 @@ describe('the link index', () => {
     await moved('/s/Paper.pages', '/s/Thesis.pages')
     expect(reached()).toEqual([null, null, null])
     expect(disk.get('/s/Alpha.md')).toBe(before.replaceAll('Paper', 'Thesis'))
+    expect(disk.get('/s/Old.md')).toBe('[[Thesis.pages.pdf|Paper.pdf]]\n[p](Thesis.pages.pdf)')
     expect(disk.get('/s/Board.canvas')).toBe(card('Thesis.pages.pdf'))
     saved()
     expect(reached()).toEqual(['Thesis.pages.pdf', 'Thesis.pages.pdf', 'Thesis.pages.pdf'])
