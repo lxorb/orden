@@ -1,5 +1,3 @@
-import { notchedWheel, wheelEase } from '../../camera/src/api'
-import { wheelPixels } from '../../ui-kit/src/api'
 import type { Box, Point } from './layout'
 
 export interface Camera extends Point {
@@ -7,7 +5,7 @@ export interface Camera extends Point {
 }
 export const NEAREST = 2.5
 export const FARTHEST = 0.15
-const readable = (zoom: number) => Math.min(NEAREST, Math.max(FARTHEST, zoom))
+export const readable = (zoom: number) => Math.min(NEAREST, Math.max(FARTHEST, zoom))
 export const isDrag = (dx: number, dy: number): boolean => Math.hypot(dx, dy) > 5
 export const toCanvas = (camera: Camera, point: Point): Point => ({
   x: (point.x - camera.x) / camera.zoom,
@@ -54,17 +52,6 @@ export const panned = (camera: Camera, dx: number, dy: number): Camera => ({
   x: camera.x + dx,
   y: camera.y + dy,
 })
-type Turn = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey' | 'metaKey'>
-const PINCH = 0.01
-const NOTCH = 0.002
-const MOST = 40
-export function aimed(goal: number, turn: Turn): { zoom: number; ease: number } {
-  const { y } = wheelPixels(turn)
-  const ease = wheelEase(turn)
-  if (notchedWheel(turn)) return { zoom: readable(goal * Math.exp(-y * NOTCH)), ease }
-  const rate = turn.ctrlKey || turn.metaKey ? PINCH : NOTCH
-  return { zoom: readable(goal * Math.exp(-Math.max(-MOST, Math.min(MOST, y)) * rate)), ease }
-}
 export type Pair = readonly [Point, Point]
 export function pinched(camera: Camera, before: Pair, after: Pair): Camera {
   const middle = ([a, b]: Pair) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })

@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
 import {
-  aimed,
   boxOnScreen,
   boxToCanvas,
   type Camera,
@@ -15,7 +14,6 @@ import {
 } from './camera'
 
 const still = { x: 0, y: 0, zoom: 1 }
-const turn = { deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, metaKey: false }
 test('what is looked at is centred and fills the room, never drawn larger than it is', () => {
   const room = { x: 56, y: 66, w: 1488, h: 878 }
   for (const what of [
@@ -57,15 +55,6 @@ test('zooming keeps the point under the pointer, within what can be read', () =>
   expect(toCanvas(nearer, { x: 300, y: 200 })).toEqual({ x: 300, y: 200 })
   expect(zoomedAt(still, { x: 0, y: 0 }, 100).zoom).toBe(NEAREST)
   expect(zoomedAt(still, { x: 0, y: 0 }, 0.001).zoom).toBe(FARTHEST)
-})
-test('the wheel zooms by its turn, a notch by its whole step and fingers by no more than a small one', () => {
-  expect(aimed(1, { ...turn, deltaX: 30 }).zoom).toBe(1)
-  expect(aimed(1, { ...turn, deltaY: -10 }).zoom).toBeGreaterThan(1)
-  expect(aimed(1, { ...turn, deltaY: 10 }).zoom).toBeLessThan(1)
-  expect(aimed(1, { ...turn, deltaY: -100 }).zoom).toBeCloseTo(Math.exp(0.2))
-  expect(aimed(1, { ...turn, deltaY: -100, ctrlKey: true }).zoom).toBeCloseTo(Math.exp(0.2))
-  expect(aimed(1, { ...turn, deltaY: -3.5, ctrlKey: true }).zoom).toBeCloseTo(Math.exp(0.035))
-  expect(aimed(1, { ...turn, deltaY: -70.5 }).zoom).toBeCloseTo(Math.exp(0.08))
 })
 test('two fingers on glass move by their middle and zoom by their spread', () => {
   const at = (x: number) => ({ x, y: 100 })
