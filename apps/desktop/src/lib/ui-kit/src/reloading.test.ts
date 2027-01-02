@@ -457,6 +457,20 @@ describe('work behind a piece that did not arrive', () => {
     await after(70_000)
     expect(reloading.shown).toBe(true)
   })
+  test('goes on trying once for its door however often that asks, and never speaks for itself (lxorb/orden-issues#3524)', async () => {
+    const { reloading, arrived, lost } = await offline()
+    const { latched } = await import('./api')
+    const { load } = lost()
+    const door = latched(() => arrived(load).then((one) => ({ default: one })), false, false)
+    for (let n = 0; n < 5; n++) {
+      void door.ask()
+      await after(HANDS_OFF)
+    }
+    const tries = load.mock.calls.length
+    await after(70_000)
+    expect(load.mock.calls.length - tries).toBe(2)
+    expect([reloading.shown, reloading.stuck]).toEqual([true, false])
+  })
   test('speaks for itself beside a door that was told already', async () => {
     const { reloading, arrived, lost } = await offline()
     const { latched } = await import('./api')

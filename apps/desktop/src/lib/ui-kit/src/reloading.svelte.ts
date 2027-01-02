@@ -152,6 +152,7 @@ class Reloading {
   private clicked = false
   private readonly holders = new Set<() => boolean>()
   private readonly hearing = new Set<Hearer>()
+  private readonly loads = new WeakMap<object, Promise<unknown>>()
   holds(busy: () => boolean): () => void {
     this.holders.add(busy)
     return () => this.holders.delete(busy)
@@ -213,7 +214,9 @@ class Reloading {
     return new Promise<T>((go, stop) => {
       const hearer = { stop, told: false }
       this.hearing.add(hearer)
-      void load()
+      const loading = (this.loads.get(key) as Promise<T> | undefined) ?? load().finally(() => this.loads.delete(key))
+      this.loads.set(key, loading)
+      void loading
         .finally(() => this.hearing.delete(hearer))
         .then((one) => {
           go(one)
