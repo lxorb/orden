@@ -77,7 +77,7 @@ def todos_are_added_ticked_opened_and_deleted(browser: Any) -> None:
         "() => window.ordenApp.todos().then((all) => all.change('by hand', all.todos.find((one) => one.title === 'Buy milk').id, { description: 'See [[Shopping list]]' }))"
     )
     row(page, "Buy milk").locator("button.note").tap()
-    waited(page, "window.ordenOpened[0] === 'orden://open?path=Shopping%20list'", "a linked note opening in Orden Notes")
+    waited(page, "window.ordenOpened[0] === 'orden://open?path=Shopping+list'", "a linked note opening in Orden Notes")
     row(page, "Buy milk").locator(".body").tap()
     page.locator(f"{PAGE} [data-phone-more]").tap()
     page.locator("[role=menuitem]", has_text="Delete").tap()
