@@ -4,6 +4,7 @@
   "dependsOn": [
     "contracts",
     "accounts",
+    "camera",
     "documents",
     "editor",
     "link-format",

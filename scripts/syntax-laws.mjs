@@ -209,6 +209,20 @@ const LAWS = {
         'void together(hear(window, { blur: left }))',
     },
   },
+  'one-wheel': {
+    files: [DESKTOP],
+    ignores: [...TESTS, `${LIB}/{back-swipe,camera}/src/**`, `${LIB}/tab-strip/src/Tabs.svelte`],
+    message:
+      'Take the wheel through cameraWheel() of camera: it settles once per gesture what the wheel does. What only scrolls is left to the engine.',
+    broken: {
+      "CallExpression[callee.property.name='addEventListener'][arguments.0.value='wheel'] > ObjectExpression > Property[key.name='passive'][value.value=false]":
+        "self.addEventListener('wheel', turned, { passive: false })",
+      "CallExpression[callee.name='hear'][arguments.2.properties.0.value.value=false] > ObjectExpression > Property[key.name='wheel']":
+        'const unheard = hear(box, { wheel: turned }, { passive: false })',
+      ":function[params.0.typeAnnotation.typeAnnotation.typeName.name='WheelEvent'] CallExpression[callee.property.name='preventDefault']":
+        'const turned = (event: WheelEvent) => event.preventDefault()',
+    },
+  },
   'pass-heard': {
     files: [`${LIB}/pass-{sync,ui}/src/**/*.{ts,svelte}`],
     ignores: TESTS,

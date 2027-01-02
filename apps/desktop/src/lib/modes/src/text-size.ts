@@ -1,26 +1,21 @@
 import { modes } from './modes.svelte'
+import { cameraWheel, NOTCH, notchedWheel } from '../../camera/src/api'
 import { isDesktop } from '../../platform/src/api'
 
-export function sizeStepFor(
-  event: { ctrlKey: boolean; deltaY: number; defaultPrevented: boolean },
-  overNote: boolean,
-): number {
-  if (!event.ctrlKey || event.defaultPrevented || !event.deltaY || !overNote) return 0
-  return event.deltaY < 0 ? 1 : -1
-}
-function overNote(target: EventTarget | null): boolean {
-  return target instanceof Element && !!target.closest('.orden-write')
-}
+const overNote = (target: EventTarget | null): boolean => target instanceof Element && !!target.closest('.orden-write')
 export function watchTextSize(): () => void {
-  const onWheel = (event: WheelEvent) => {
-    const step = sizeStepFor(event, overNote(event.target))
-    if (!step) {
-      if (isDesktop && event.ctrlKey) event.preventDefault()
-      return
-    }
-    event.preventDefault()
-    modes.step('zoom', step)
-  }
-  window.addEventListener('wheel', onWheel, { passive: false })
-  return () => window.removeEventListener('wheel', onWheel)
+  let turned = 0
+  return cameraWheel(window, {
+    scrolls: 'engine',
+    takes: ({ target }) => isDesktop || overNote(target),
+    zoom: (event, by) => {
+      if (!overNote(event.target)) return
+      const grows = Math.log(by) / Math.log(NOTCH)
+      turned = turned * grows < 0 ? grows : turned + grows
+      const step = Math.sign(notchedWheel(event) ? grows : Math.trunc(turned))
+      if (!step) return
+      turned = 0
+      modes.step('zoom', step)
+    },
+  })
 }
