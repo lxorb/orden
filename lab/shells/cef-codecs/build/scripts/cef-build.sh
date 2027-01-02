@@ -250,7 +250,6 @@ fetch() {
   # applies the patches in it as soon as Chromium is there.
   git clone -q https://github.com/chromiumembedded/cef.git "$WORK/cef"
   git -C "$WORK/cef" checkout -q "$CEF_COMMIT"
-  "$PY" "$ROOT/scripts/newer-chromium.py" "$WORK/cef"
 
   if [[ "${CEF_PGO:-true}" == true ]]; then pgo="--with-pgo-profiles"; fi
   # CEF's own checkout tool: CEF at the commit, the Chromium of CEF_VERSION (without its git history,
