@@ -60,11 +60,12 @@ jobs:
           node scripts/linux-manifest.mjs --check
           bash scripts/linux-cef.sh
 
-      - name: The CEF distribution and ffmpeg, on Windows
+      - name: The engine
+        run: bash scripts/linux-cef.sh cef ${{ matrix.target }}
+
+      - name: ffmpeg, on Windows
         if: runner.os == 'Windows'
-        run: |
-          bash scripts/linux-cef.sh cef
-          choco install ffmpeg -y --no-progress
+        run: choco install ffmpeg -y --no-progress
 
       - name: Frontend
         run: pnpm --filter @orden/desktop build
@@ -83,7 +84,7 @@ jobs:
         if: ${{ inputs.step == 'test' && steps.check.outcome == 'success' }}
         run: |
           cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --target ${{ matrix.target }} --all-targets -- -D warnings
-          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --target ${{ matrix.target }}
+          PATH="$CEF_PATH:$PATH" cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --target ${{ matrix.target }}
 
       - name: A debug app, started and left for a minute
         if: ${{ inputs.step == 'launch' && runner.os == 'macOS' }}

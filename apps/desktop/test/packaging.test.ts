@@ -289,7 +289,37 @@ describe('what a build is called', () => {
       'Orden-1.0.0-linux-x64.deb.sig',
     ])
   })
-  test.skipIf(process.platform === 'win32')('a Mac build without its dark icon or our own helper fails', () => {
+})
+describe.skipIf(process.platform === 'win32')('what a build is made with', () => {
+  test('the engine is the one pinned, for the crate it is built with', () => {
+    const at = folder('engine')
+    const crate = join(at, 'apps', 'desktop', 'src-tauri', 'linux')
+    for (const one of [join(at, 'scripts'), join(at, 'packaging'), crate]) mkdirSync(one, { recursive: true })
+    cpSync(join(ROOT, 'scripts', 'linux-cef.sh'), join(at, 'scripts', 'linux-cef.sh'))
+    writeFileSync(join(crate, 'Cargo.lock'), 'name = "cef"\nversion = "156.7.0+156.0.31"\n')
+    const packed = (version: string, said: string) => {
+      const name = `cef_binary_${version}+gabc+chromium-1.2_macosarm64_minimal`
+      for (const one of ['Release', 'include', 'cmake', 'libcef_dll'])
+        mkdirSync(join(at, name, one), { recursive: true })
+      for (const one of ['CMakeLists.txt', 'CREDITS.html', 'Release/engine']) writeFileSync(join(at, name, one), said)
+      spawnSync('tar', ['-cjf', `${name}.tar.bz2`, name], { cwd: at })
+      return join(at, `${name}.tar.bz2`)
+    }
+    const laid = (archive: string, sum = createHash('sha256').update(readFileSync(archive)).digest('hex')) => {
+      writeFileSync(join(at, 'packaging', 'engine.sha256'), `${sum}  file://${archive}\n`)
+      const asked = [join(at, 'scripts', 'linux-cef.sh'), 'cef', 'aarch64-apple-darwin', join(at, 'engine')]
+      return spawnSync('bash', asked, { encoding: 'utf8' }).status
+    }
+    const engine = (name: string) => readFileSync(join(at, 'engine', name), 'utf8')
+    expect(laid(packed('156.0.35', 'first'))).toBe(0)
+    expect(JSON.parse(engine('archive.json'))).toMatchObject({ name: expect.stringContaining('cef_binary_156.0.31+') })
+    expect(laid(packed('156.0.35', 'second'))).toBe(0)
+    expect(engine('engine')).toBe('second')
+    expect(laid(packed('156.0.36', 'third'), '0'.repeat(64))).toBe(1)
+    expect(laid(packed('160.0.1', 'fourth'))).toBe(1)
+    expect(engine('engine')).toBe('second')
+  })
+  test('a Mac build without its dark icon or our own helper fails', () => {
     const built = (car: string, plist: string, helper: string, ...asked: string[]) => {
       const at = folder('mac')
       const crate = join(at, 'apps', 'desktop', 'src-tauri')

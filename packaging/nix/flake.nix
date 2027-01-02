@@ -114,55 +114,33 @@
       cefFor =
         pkgs:
         let
-          system = pkgs.stdenv.hostPlatform.system;
-          arch =
+          lib = pkgs.lib;
+          system =
             {
               x86_64-linux = "linux64";
               aarch64-linux = "linuxarm64";
             }
-            .${system};
-          sha1 =
-            {
-              x86_64-linux = "0adb813face4ca098f17210fe471b172c2bc1950";
-              aarch64-linux = "a253f6ba3e790be18057f5d89533bac373cde19c";
-            }
-            .${system};
-          cef =
-            (pkgs.cef-binary.override {
-              version = "156.0.31";
-              gitRevision = "e603d97";
-              chromiumVersion = "156.0.8078.100";
-              srcHashes = {
-                x86_64-linux = "sha256-psNFLEfzRPnxJccd/J2JZRSbrHyN8eI//YBEKijOG2I=";
-                aarch64-linux = "sha256-bGiYpYoRczugl7W4UK/zgofQ3xfk2bkgnO/0froIfNM=";
-              };
-            }).overrideAttrs
-              (old: {
-                installPhase = pkgs.lib.concatStringsSep "\n" (
-                  builtins.filter (
-                    line: !(pkgs.lib.hasInfix "/libEGL.so" line || pkgs.lib.hasInfix "/libGLESv2.so" line)
-                  ) (pkgs.lib.splitString "\n" old.installPhase)
-                );
-              });
-          archive = builtins.toJSON {
-            type = "minimal";
-            name = "cef_binary_156.0.31+ge603d97+chromium-156.0.8078.100_${arch}_minimal.tar.bz2";
-            inherit sha1;
+            .${pkgs.stdenv.hostPlatform.system};
+          pin = lib.findFirst (lib.hasSuffix "_${system}_minimal.tar.bz2") (throw "no engine for ${system}") (
+            lib.splitString "\n" (builtins.readFile "${workspace}/packaging/engine.sha256")
+          );
+          sha256 = builtins.substring 0 64 pin;
+          archive = pkgs.fetchurl {
+            name = "engine-${system}.tar.bz2";
+            url = lib.removePrefix "${sha256}  " pin;
+            inherit sha256;
           };
         in
-        pkgs.runCommandCC "cef-distribution-156.0.31" { } ''
-          mkdir -p $out
-          for one in ${cef}/Release/* ${cef}/Resources/*; do
-            ln -s "$one" "$out/$(basename "$one")"
-          done
-          for one in CMakeLists.txt cmake include libcef_dll; do
-            ln -s "${cef}/$one" "$out/$one"
-          done
-          for angle in libEGL.so libGLESv2.so; do
-            [ -e "$out/$angle" ] || cc -shared -o "$out/$angle" -x c /dev/null
-          done
-          echo '${archive}' > $out/archive.json
-        '';
+        pkgs.stdenv.mkDerivation {
+          name = "orden-engine-${system}";
+          nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+          buildInputs = runtimeInputsFor pkgs;
+          dontUnpack = true;
+          dontStrip = true;
+          installPhase = ''
+            bash ${workspace}/scripts/linux-cef.sh lay ${archive} ${sha256} $out
+          '';
+        };
 
       mkRelease =
         channel: pkgs:
