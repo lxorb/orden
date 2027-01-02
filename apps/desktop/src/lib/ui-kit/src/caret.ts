@@ -1,10 +1,12 @@
 import type { TabKind } from '@orden/contracts'
-import { IN_A_PAGE } from '../../platform/src/api'
+import { tick } from 'svelte'
+import { breathe, IN_A_PAGE } from '../../platform/src/api'
 import { holdsKeys } from './fullscreen.svelte'
 import { each, hear } from './hear'
 import { overlays } from './overlays'
 import { stand } from './portal'
 import { stopsIn } from './tab-through'
+import { viewport } from './viewport.svelte'
 
 export interface Showing {
   kind: TabKind
@@ -16,11 +18,11 @@ interface Claims {
   touch: boolean
 }
 const WORDLESS = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
+const isField = (target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement =>
+  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
 export function takesWords(target: EventTarget | null): boolean {
   if (target instanceof Element && target.closest('[inert]')) return false
-  const field = target instanceof HTMLInputElement
-  if (field || target instanceof HTMLTextAreaElement)
-    return !target.readOnly && !target.disabled && !(field && WORDLESS.test(target.type))
+  if (isField(target)) return !target.readOnly && !target.disabled && !WORDLESS.test(target.type)
   return target instanceof HTMLElement && target.isContentEditable
 }
 let asked = false
@@ -84,6 +86,64 @@ export function handedBack(places: readonly HTMLElement[]): boolean {
   const list = to === places[0] ? null : listOf(to)
   if (list) staysOn(list)
   return to !== undefined
+}
+export function typeInto(field: HTMLInputElement | HTMLTextAreaElement, typed: string): void {
+  const end = field.value.length
+  try {
+    field.setRangeText(typed, field.selectionStart ?? end, field.selectionEnd ?? end, 'end')
+  } catch {
+    field.value += typed
+  }
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+}
+let holds = 0
+let words = ''
+let from: HTMLElement | null = null
+let field: HTMLInputElement | null = null
+let falls = (): void => undefined
+function take(): void {
+  if (field) return
+  from = keysFrom()
+  field = document.createElement('input')
+  field.className = 'orden-said'
+  field.value = words
+  document.body.append(field)
+  falls = stand(field).destroy
+  field.focus({ preventScroll: true })
+}
+function giveBack(): void {
+  if (!field) return
+  const had = document.activeElement === field
+  words = had ? field.value : ''
+  if (had) handedBack(placesOf(from))
+  falls()
+  field.remove()
+  field = null
+  void breathe().then(() => {
+    if (!field) words = ''
+  })
+}
+export function holdKeys(): () => void {
+  if (typeof document === 'undefined' || viewport.touch) return () => undefined
+  let held = true
+  holds++
+  void Promise.resolve().then(() => {
+    if (held) take()
+  })
+  return () => {
+    if (!held) return
+    held = false
+    if (--holds === 0) giveBack()
+  }
+}
+export async function typeAhead(): Promise<void> {
+  await tick()
+  const typed = words
+  if (field || !typed) return
+  const at = document.activeElement
+  if (at === from || !isField(at) || !takesWords(at)) return
+  words = ''
+  typeInto(at, typed)
 }
 let acts = 0
 export const readerActs = (): number => acts
