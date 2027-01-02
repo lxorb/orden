@@ -7,10 +7,9 @@
   import { Avatar } from '../../faces/src/api'
   import AvatarSheet from './AvatarSheet.svelte'
   import BioRow from './BioRow.svelte'
-  import StatusRow from './StatusRow.svelte'
-  import { account, AVAILABILITIES, AVAILABILITY_LOOKS, availabilityOf, readAvailability } from '../../accounts/src/api'
-  import { chooseAvailability, removeFace } from '../../profiles/src/api'
-  import { chooseFiles, Glyph as Mark, PICTURES, Select, Setting } from '../../ui-controls/src/api'
+  import { account } from '../../accounts/src/api'
+  import { removeFace } from '../../profiles/src/api'
+  import { chooseFiles, Glyph as Mark, PICTURES } from '../../ui-controls/src/api'
   import type { Snippet } from 'svelte'
 
   const { children }: { children?: Snippet } = $props()
@@ -101,21 +100,6 @@
 
   <div class="orden-box">
     <BioRow />
-    <StatusRow />
-
-    {#if account.statusShown}
-      <Setting
-        label="Status"
-        hint="What the others see of you on every device. Do not disturb silences chat notifications; Offline hides that you are here."
-      >
-        <Select
-          value={availabilityOf(user)}
-          options={AVAILABILITIES.map((value) => ({ value, ...AVAILABILITY_LOOKS[value] }))}
-          label="Status"
-          onchange={(value: string) => void kept(() => chooseAvailability(readAvailability(value)))}
-        />
-      </Setting>
-    {/if}
   </div>
   {#if wrong}<p class="wrong">{wrong}</p>{/if}
 

@@ -8,7 +8,7 @@ const said = [
     name: 'Ada',
     avatar: { s: hash, l: hash },
     pronouns: 7,
-    status: { emoji: 'x', text: 'away', until: 'soon' },
+    quiet: 'yes',
     presence: 'busy',
   },
   { id: 'u2', name: 'B', avatar: { s: 'short', l: hash } },
@@ -34,7 +34,7 @@ test('a person is read from the server with only the fields that are shaped righ
     name: 'Ada',
     avatar: { s: hash, l: hash },
     bio: null,
-    status: { emoji: 'x', text: 'away', until: null, quiet: false },
+    quiet: false,
     zone: null,
     presence: 'offline',
   })

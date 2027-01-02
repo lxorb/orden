@@ -12,12 +12,9 @@
     "ui-controls",
     "ui-kit",
     "sharing",
-    "chat-kit",
-    "emoji",
     "workspace",
     "sync-left",
     "sync-store",
-    "marks",
-    "week"
+    "marks"
   ]
 }

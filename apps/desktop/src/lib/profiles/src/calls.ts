@@ -6,17 +6,16 @@ import {
   faceUrl,
   type Presence,
   request,
-  type Status,
   surely,
 } from '../../accounts/src/api'
-import { asRecord, isNumber, isRecord, isString, recordOf, sha256 } from '../../platform/src/api'
+import { asRecord, isRecord, isString, recordOf, sha256 } from '../../platform/src/api'
 
 export interface Person {
   id: string
   name: string
   avatar: Avatar | null
   bio: string | null
-  status: Status | null
+  quiet: boolean
   zone: string | null
   presence: Presence
 }
@@ -25,12 +24,6 @@ function readAvatar(value: unknown): Avatar | null {
   if (!isRecord(value)) return null
   const { s, l } = value
   return isString(s) && isString(l) && faceUrl(s) && faceUrl(l) ? { s, l } : null
-}
-function readStatus(value: unknown): Status | null {
-  if (!isRecord(value)) return null
-  const { emoji, text, until, quiet } = value
-  if (!isString(emoji) || !isString(text)) return null
-  return { emoji, text, until: isNumber(until) ? until : null, quiet: quiet === true }
 }
 function readPresence(value: unknown): Presence {
   return value === 'active' || value === 'away' ? value : 'offline'
@@ -42,21 +35,19 @@ function readPerson(value: unknown): Person | null {
     name: value.name,
     avatar: readAvatar(value.avatar),
     bio: textOrNull(value.bio),
-    status: readStatus(value.status),
+    quiet: value.quiet === true,
     zone: textOrNull(value.zone),
     presence: readPresence(value.presence),
   }
 }
 export interface ProfileChanges {
   bio?: string | null
-  status?: Omit<Status, 'quiet'> | null
   zone?: string | null
   availability?: Availability
 }
 export interface OwnProfile {
   avatar: Avatar | null
   bio: string | null
-  status: Status | null
   zone: string | null
   availability?: Availability
 }

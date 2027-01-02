@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 import {
-  stands,
   AVAILABILITIES,
   AVAILABILITY_LOOKS,
   presenceOfMine,
@@ -9,7 +8,6 @@ import {
   wornAvailability,
 } from './availability'
 
-const quiet = { emoji: '', text: '', until: null, quiet: true }
 describe('an availability', () => {
   test('reads one of the four and anything else as online', () => {
     expect(readAvailability('dnd')).toBe('dnd')
@@ -34,11 +32,11 @@ describe('an availability', () => {
     ])
   })
   test('of somebody else is shown only while they are here, and Do not disturb before Away', () => {
-    expect(shownAvailability('offline', quiet)).toBeNull()
-    expect(shownAvailability(null, null)).toBeNull()
-    expect(shownAvailability('away', quiet)).toBe('dnd')
-    expect(shownAvailability('away', null)).toBe('away')
-    expect(shownAvailability('active', null)).toBe('online')
+    expect(shownAvailability({ presence: 'offline', quiet: true })).toBeNull()
+    expect(shownAvailability(undefined)).toBeNull()
+    expect(shownAvailability({ presence: 'away', quiet: true })).toBe('dnd')
+    expect(shownAvailability({ presence: 'away', quiet: false })).toBe('away')
+    expect(shownAvailability({ presence: 'active', quiet: false })).toBe('online')
   })
   test('has one filled shape each, Away a moon, Do not disturb a bar and Offline a ring cut out of it', () => {
     for (const one of AVAILABILITIES) {
@@ -48,13 +46,5 @@ describe('an availability', () => {
     const holes = (one: (typeof AVAILABILITIES)[number]) =>
       String(AVAILABILITY_LOOKS[one].icon[0]?.[1].d ?? '').split('M').length - 1
     expect(AVAILABILITIES.map(holes)).toEqual([1, 1, 2, 2])
-  })
-})
-describe('a status', () => {
-  test('stands until its moment and not at it', () => {
-    expect(stands({ until: 1000 }, 999)).toBe(true)
-    expect(stands({ until: 1000 }, 1000)).toBe(false)
-    expect(stands({ until: null }, Number.MAX_SAFE_INTEGER)).toBe(true)
-    expect(stands(null, 0)).toBe(false)
   })
 })

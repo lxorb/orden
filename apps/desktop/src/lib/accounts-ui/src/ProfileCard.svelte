@@ -5,8 +5,7 @@
   import { settingsWindow } from '@orden/contracts'
   import { Avatar } from '../../faces/src/api'
   import { card } from './card.svelte'
-  import { clearsOn } from './clears'
-  import { shownAvailability, stands } from '../../accounts/src/api'
+  import { shownAvailability } from '../../accounts/src/api'
   import { people } from '../../profiles/src/api'
   import { farApart } from './zone'
 
@@ -14,9 +13,8 @@
   const person = $derived(shown ? people.of(shown.id) : undefined)
   const mine = $derived(!!shown && people.mine?.id === shown.id)
   const name = $derived(shown ? (people.called(shown.id, shown.space) ?? '') : '')
-  const now = $derived(Date.now())
-  const status = $derived(person && stands(person.status, now) ? person.status : null)
   const theirTime = $derived.by(() => {
+    const now = Date.now()
     const zone = person?.zone
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone
     if (!zone || mine || !farApart(zone, here, now)) return null
@@ -55,22 +53,11 @@
           key: shown.id,
         }}
         size={80}
-        status={shownAvailability(person?.presence ?? null, status)}
+        status={shownAvailability(person)}
       />
       <div class="who">
         <strong class="name">{name}</strong>
       </div>
-      {#if status && (status.emoji || status.text)}
-        <div class="status">
-          {#if status.emoji}<span class="emoji">{status.emoji}</span>{/if}
-          <span>{status.text}</span>
-          {#if status.until}
-            <span class="soft">
-              until {clearsOn(status.until)}
-            </span>
-          {/if}
-        </div>
-      {/if}
       {#if theirTime}
         <div class="soft time">{theirTime} local time</div>
       {/if}
@@ -131,13 +118,6 @@
   .soft {
     color: var(--muted);
     font-size: var(--text-sm);
-  }
-  .status {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-2);
-    color: var(--text);
   }
   .time {
     font-variant-numeric: tabular-nums;
