@@ -82,7 +82,7 @@
   {#if pushed}
     <PhoneHeader title="Replies" detail={page.entry?.name ?? ''} />
   {:else}
-    <header class="top">
+    <header class="top orden-tab-head">
       <Glyph name="replies" />
       <span class="title">Replies</span>
       <span class="count">{localNumber(replies.messages.length)}</span>
@@ -148,8 +148,9 @@
     align-items: center;
     gap: var(--space-2);
     flex: none;
-    height: 44px;
-    padding: 0 var(--space-2) 0 var(--space-4);
+    height: max(44px, var(--header-height));
+    --head-start: var(--space-4);
+    --head-end: var(--space-2);
     border-bottom: 1px solid var(--line);
     color: var(--muted);
   }

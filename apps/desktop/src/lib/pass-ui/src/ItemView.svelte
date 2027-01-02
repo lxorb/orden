@@ -298,7 +298,6 @@
     align-items: center;
     gap: var(--space-3);
     --head-start: var(--space-4);
-    --head-end: var(--space-4);
     padding-block: var(--space-4) var(--space-3);
   }
   .acts {

@@ -60,7 +60,6 @@
     flex-direction: column;
     gap: var(--space-3);
     --head-start: var(--space-5);
-    --head-end: var(--space-5);
     padding-block: var(--space-4) var(--space-3);
   }
   .body {

@@ -93,7 +93,7 @@
 
 {#snippet inside()}
   {#if !pushed || page.view.members.length >= FILTERED_FROM}
-    <header class="top">
+    <header class="top orden-tab-head">
       <input
         class="orden-field look"
         type="search"
@@ -226,8 +226,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: 44px;
-    padding: 0 var(--space-2);
+    min-height: max(44px, var(--header-height));
+    --head-start: var(--space-2);
     border-bottom: 1px solid var(--line);
   }
   .look {

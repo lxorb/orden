@@ -79,7 +79,7 @@
 {/snippet}
 
 <nav class="side" aria-label="Pass">
-  <div class="top">
+  <div class="top orden-tab-head">
     <button class="orden-button new" type="button" aria-haspopup="menu" onclick={newItem}>
       <Glyph icon={Plus} />
       <span class="grow">New item</span>
@@ -180,7 +180,8 @@
   }
   .top {
     flex: none;
-    padding: var(--space-3) var(--space-3) var(--space-2);
+    --head-start: var(--space-3);
+    padding-block: var(--space-3) var(--space-2);
   }
   .new {
     width: 100%;

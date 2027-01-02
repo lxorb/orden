@@ -190,7 +190,6 @@
     gap: var(--space-2) var(--space-3);
     align-items: center;
     --head-start: var(--space-3);
-    --head-end: var(--space-3);
     padding-block: var(--space-2);
     border-bottom: 1px solid var(--line);
   }

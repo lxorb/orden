@@ -163,6 +163,18 @@ test.each(LAWS)('$law', ({ example, wrong }) => {
   expect(breaking(wrong)).toEqual([])
 })
 
+const LAYER_HEADS = [
+  ...['settings/src/ThemeStore', 'history/src/History', 'ui-kit/src/ProgressScreen', 'ai-sidebar/src/QuickQuestion'],
+  ...['sync-client/src/Diverged', 'ui-controls/src/DetailHead'],
+]
+const WINDOW_HEADS = ['phone-kit/src/PhoneHeader', 'titlebar/src/Titlebar']
+const SECOND_ROWS = ['agents/src/ui/AgentSession']
+test('the head of a tab leaves the corners of the window free, or is named here with where it stands', () => {
+  const bare = breaking(({ element }) => element.name === 'header' && !classes(element).includes('orden-tab-head'))
+  const named = [...LAYER_HEADS, ...WINDOW_HEADS, ...SECOND_ROWS].sort()
+  expect(bare.map((one) => one.slice('lib/'.length, one.indexOf('.svelte'))).sort()).toEqual(named)
+})
+
 const NO_PAGE_UNDER = [
   ...['phone-kit/src/PhoneBar', 'phone/src/TabGrid', 'surfaces/src/FormatBar', 'ui-kit/src/Toast'],
   ...['phone-kit/src/PhoneFrame', 'phone-app/src/OwnUndo', 'time/src/Blocks', 'pass-ui/src/web/PassWeb'],
