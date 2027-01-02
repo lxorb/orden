@@ -382,13 +382,15 @@
     {/each}
 
     {#each keptOwn as one (one.id)}
+      {@const keepsSize = one.kind === 'web'}
       {@const here = one.id === shownKept}
       {@const seen = here || one.id === stays}
       <div
         class:front={seen}
         class:stays={one.id === stays}
-        class:kept={!seen}
-        hidden={!seen}
+        class:kept={!seen && !keepsSize}
+        class:unseen={!seen && keepsSize}
+        hidden={!seen && !keepsSize}
         inert={!here}
         data-kept={one.id}
         {@attach (node: Element) => tabRoom(node, () => here)}
@@ -576,6 +578,7 @@
   }
   .editor,
   .front,
+  .unseen,
   .stack,
   .sheet {
     position: relative;
@@ -587,14 +590,19 @@
   .kept {
     display: none;
   }
-  .stays {
+  .stays,
+  .unseen {
     position: absolute;
     inset: 0;
+  }
+  .unseen {
+    visibility: hidden;
   }
   .card:has(> .stays) > .front:not(.stays) {
     z-index: var(--z-raised);
   }
-  .front {
+  .front,
+  .unseen {
     flex-direction: column;
   }
   .stack {

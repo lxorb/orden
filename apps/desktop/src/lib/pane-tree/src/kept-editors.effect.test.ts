@@ -175,7 +175,7 @@ test('whatever a pane showed stays under a web page until that page stands in it
   await drawn(paneId)
   const seen = () =>
     [...target.querySelectorAll<HTMLElement>('[data-kept]')]
-      .filter((node) => !node.hidden)
+      .filter((node) => !node.hidden && !node.matches('.unseen'))
       .map((node) => node.dataset.kept)
   for (const before of [one, shell]) {
     workspace.activate(two)
@@ -250,7 +250,7 @@ test('a terminal shown again after a note is not mounted again, and only the sho
   expect(shellBox?.hidden).toBe(false)
   expect(counted.mounts).toBe(1)
 })
-test('a web tab shown again after a note is not mounted again, and is told when it is behind', async () => {
+test('a web tab shown again after a note is not mounted again, is told when it is behind and has its size there', async () => {
   const { one, paneId } = opened()
   await drawn(paneId)
   workspace.openPage('https://example.com/')
@@ -266,7 +266,8 @@ test('a web tab shown again after a note is not mounted again, and is told when 
   expect(counted.shown[page]).toBe(false)
   const pageBox = target.querySelector('.counted')?.parentElement
   expect(pageBox?.inert).toBe(true)
-  expect(pageBox?.hidden).toBe(true)
+  expect(pageBox?.hidden).toBe(false)
+  expect(pageBox?.matches('.unseen:not(.kept)')).toBe(true)
   workspace.activate(page)
   flushSync()
   expect(counted.shown[page]).toBe(true)
