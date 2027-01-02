@@ -88,8 +88,9 @@ export function start(): () => void {
   const guarded = closing()
     .then((one) => one.guardClose(() => import('./quitting/src/api')))
     .catch((error: unknown) => log('warn', `quit is not heard: ${String(error)}`))
-  void workspace
-    .restore()
+  const restoring = workspace.restore()
+  const sitting = restoring.catch(() => undefined)
+  void restoring
     .then(async () => {
       mark('space restored')
       unawaited(
@@ -134,8 +135,8 @@ export function start(): () => void {
     return !workspace.writing && !busy.active
   })
   const stopLooking = updates.start()
-  joining.watch()
-  void account.restore().then(() => joining.start())
+  const followed = joining.start(account.restore(), sitting)
+  startup.asks(joining.covering ? [sitting, followed] : [sitting])
   void warmDoors().catch(() => {
     // Answered by reloading.svelte.ts.
   })

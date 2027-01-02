@@ -270,6 +270,7 @@ export function onceAFrame(run: () => void): Later {
   }
   return later(ask, stop, () => frame !== undefined, run)
 }
+export const SILENT_AT_MOST = 20_000
 export const ANSWERS_WITHIN = 120_000
 export const BYTES_WITHIN = 30 * 60_000
 export const LATE = 'the account did not answer in time'
@@ -284,20 +285,32 @@ function naming(input: string | Request, init: RequestInit): RequestInit {
   headers.set('x-orden-app', __APP_VERSION__)
   return { ...init, headers }
 }
+const READS: ReadonlySet<string> = new Set(['GET', 'HEAD'])
 export async function fetchInTime(
   input: string | Request,
   init: RequestInit = {},
-  within: number = ANSWERS_WITHIN,
+  within: number | null = ANSWERS_WITHIN,
 ): Promise<Response> {
   const giving = new AbortController()
-  const stopLate = after(() => giving.abort(), within)
+  const method = init.method ?? (typeof input === 'string' ? 'GET' : input.method)
+  const whole = READS.has(method) ? null : within
+  const late = whenQuiet(() => giving.abort(), whole ?? SILENT_AT_MOST)
+  const heard = whole === null ? late : () => undefined
+  late()
   const asked = init.signal ?? (typeof input === 'string' ? null : input.signal)
   const stopped = () => giving.abort(asked?.reason)
   if (asked?.aborted) stopped()
   else asked?.addEventListener('abort', stopped, { once: true })
   try {
     const response = await fetch(input, { ...naming(input, init), signal: giving.signal })
-    const bytes = await response.arrayBuffer()
+    heard()
+    const coming = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+      transform: (bytes, out) => {
+        heard()
+        out.enqueue(bytes)
+      },
+    })
+    const bytes = await new Response(response.body?.pipeThrough(coming) ?? null).arrayBuffer()
     return new Response(NO_BODY.has(response.status) ? null : bytes, {
       status: response.status,
       statusText: response.statusText,
@@ -307,9 +320,26 @@ export async function fetchInTime(
     if (giving.signal.aborted && !asked?.aborted) throw new TypeError(LATE, { cause: error })
     throw error
   } finally {
-    stopLate()
+    late.cancel()
     asked?.removeEventListener('abort', stopped)
   }
+}
+const CODE = /\.(?:js|css|wasm)(?:\?|$)/
+export class CodeLate extends TypeError {}
+export function codeInTime<T>(loading: Promise<T>): Promise<T> {
+  return new Promise<T>((go, stop) => {
+    const late = whenQuiet(() => stop(new CodeLate('a part of the app did not arrive in time')), SILENT_AT_MOST)
+    const heard = (came: PerformanceObserverEntryList) => {
+      if (came.getEntries().some(({ name }) => CODE.test(name))) late()
+    }
+    const files = typeof PerformanceObserver === 'function' ? new PerformanceObserver(heard) : null
+    files?.observe({ type: 'resource' })
+    late()
+    void loading.then(go, stop).finally(() => {
+      late.cancel()
+      files?.disconnect()
+    })
+  })
 }
 export function oneAtATime<Result>(run: () => Promise<Result>): () => Promise<Result> {
   let running: Promise<Result> | null = null

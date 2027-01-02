@@ -67,11 +67,9 @@
     {:else if joining.step === 'declined'}
       <p class="quiet">{who} did not let you in</p>
       <button type="button" class="orden-button is-quiet" onclick={() => joining.dismiss()}>Done</button>
-    {:else if joining.step === 'unreached'}
+    {:else if joining.step === 'failed'}
       <div class="actions">
-        <button type="button" class="orden-button" disabled={joining.busy} onclick={() => void joining.retry()}
-          >Try again</button
-        >
+        <button type="button" class="orden-button" onclick={() => void joining.retry()}>Try again</button>
         <button type="button" class="orden-button is-quiet" onclick={() => joining.dismiss()}>Close</button>
       </div>
     {:else}

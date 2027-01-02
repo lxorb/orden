@@ -100,7 +100,7 @@ describe('a fresh start', () => {
     ],
     [
       'while a link somebody followed is being walked through',
-      ({ joining }) => Object.assign(joining, { step: 'here' }),
+      ({ joining }) => vi.spyOn(joining, 'step', 'get').mockReturnValue('asking'),
     ],
     ['over a file handed over at launch', ({ workspace }) => workspace.openPage('https://example.com/', 'front')],
   ])('makes nothing %s', async (_, given) => {

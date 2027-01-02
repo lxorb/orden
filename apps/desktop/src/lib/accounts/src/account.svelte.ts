@@ -15,7 +15,6 @@ import {
   isString,
   Kept,
   recordOf,
-  BYTES_WITHIN,
   fetchInTime,
   forget,
   keep,
@@ -295,7 +294,25 @@ class Holder extends SpaceList {
     this.lookedFor()
     if (!(await found(async () => (await this.asked(saved)) || null, FIRST_ASKS))) this.askLater()
   }
+  private meeting: Promise<boolean> | null = null
+  async reached(): Promise<boolean> {
+    if (this.token && this.unreached) await (this.meeting ?? this.met(this.token))
+    return !this.unreached
+  }
+  private met(token: string): Promise<boolean> {
+    const meeting = this.meet(token).finally(() => {
+      if (this.meeting === meeting) this.meeting = null
+    })
+    this.meeting = meeting
+    return meeting
+  }
   private async asked(token: string): Promise<boolean> {
+    if (!(await this.met(token))) return false
+    if (this.token !== token) return true
+    await this.loadSpaces().catch(quietly)
+    return this.token !== token || this.signedIn
+  }
+  private async meet(token: string): Promise<boolean> {
     const newest = this.reading()
     try {
       const who = await api.me(token)
@@ -311,10 +328,8 @@ class Holder extends SpaceList {
       if (this.token !== token) return true
       if (this.holdsSession) this.forget('expired')
       else this.goWithDevice()
-      return true
     }
-    await this.loadSpaces().catch(quietly)
-    return this.token !== token || this.signedIn
+    return true
   }
   async recheck(): Promise<void> {
     const token = this.token
@@ -375,7 +390,8 @@ class Holder extends SpaceList {
     this.store(token)
     this.entered()
     this.askLater()
-    await this.loadSpaces().catch(quietly)
+    const listed = this.loadSpaces().catch(quietly)
+    if (user) await listed
     return true
   }
   ending(): () => undefined {
@@ -484,7 +500,7 @@ fetchPicturesWith(
   async (hash) =>
     (await account.signIn?.ask(async (token) => {
       const headers = { authorization: `Bearer ${token}` }
-      const response = await fetchInTime(`${BASE}/i/${hash}`, { headers }, BYTES_WITHIN)
+      const response = await fetchInTime(`${BASE}/i/${hash}`, { headers })
       return response.ok ? await response.blob() : null
     })) ?? null,
   () => !!account.token,

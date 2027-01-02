@@ -329,7 +329,7 @@ export const routes = {
   unpublishNote: (token: By, spaceId: string, noteId: string) =>
     drop<Ok>(`/v1/spaces/${spaceId}/publish/${noteId}`, token),
   notePaper: through(async (token, id: string): Promise<Uint8Array | null> => {
-    const paper = await unlessMissing(answered(`/v1/notes/${id}/paper`, token, {}, BYTES_WITHIN))
+    const paper = await unlessMissing(answered(`/v1/notes/${id}/paper`, token))
     return paper && new Uint8Array(await paper.arrayBuffer())
   }),
   reorderSpaces: (token: By, order: string[]) => put<Ok>('/v1/spaces/order', token, { order }),
@@ -377,7 +377,7 @@ export const routes = {
       token = '',
       ...said
     }: { token?: By; device?: string; name?: string; email?: string; again?: boolean; guest?: string } = {},
-  ) => post<Joined>(`/v1/join/${key}`, token, said),
+  ) => request<Joined>(`/v1/join/${key}`, { token, body: said, within: null }),
   withdraw: (key: string, token: By) => drop<Ok>(`/v1/join/${key}`, token),
   changes: (token: By, spaceId: string, since: number) =>
     get<{ notes: RemoteNote[]; cursor: number; more: boolean }>(`/v1/spaces/${spaceId}/changes?since=${since}`, token),

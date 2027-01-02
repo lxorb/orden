@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { ANSWERS_WITHIN, LATE, fetchInTime } from './timing'
+import { pass } from '../../../../test/effects/settle'
+import { ANSWERS_WITHIN, CodeLate, LATE, SILENT_AT_MOST, codeInTime, fetchInTime, waited } from './timing'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -24,16 +25,45 @@ function hanging(after: 'headers' | 'body') {
   })
 }
 describe('a request to the account', () => {
-  test.each(['headers', 'body'] as const)(
-    'that never finishes its %s is given up, as a network that is not there',
-    async (after) => {
-      hanging(after)
-      const asked = fetchInTime('https://orden.so/v2/spaces')
-      const failed = expect(asked).rejects.toThrow(new TypeError(LATE))
-      await vi.advanceTimersByTimeAsync(ANSWERS_WITHIN + 1)
-      await failed
-    },
-  )
+  const how = {
+    read: [SILENT_AT_MOST, {}],
+    'quick write': [SILENT_AT_MOST, { method: 'POST' }, null],
+    write: [ANSWERS_WITHIN, { method: 'POST' }],
+  } as const
+  test.each([
+    ['read', 'headers'],
+    ['read', 'body'],
+    ['quick write', 'headers'],
+    ['write', 'headers'],
+    ['write', 'body'],
+  ] as const)('that %ss and never finishes its %s is given up, as a network that is not there', async (kind, after) => {
+    hanging(after)
+    const [within, init, given] = how[kind]
+    const asked = fetchInTime('https://orden.so/v2/spaces', init, given)
+    const failed = expect(asked).rejects.toThrow(new TypeError(LATE))
+    let over = false
+    void asked.catch(() => (over = true))
+    await pass(within - 1)
+    expect(over).toBe(false)
+    await pass(2)
+    await failed
+  })
+  test('that reads for as long as something keeps coming is never given up', async () => {
+    vi.stubGlobal('fetch', () => {
+      let sent = 0
+      const body = new ReadableStream({
+        pull: async (to) => {
+          await waited(SILENT_AT_MOST - 1000)
+          if (++sent > 10) to.close()
+          else to.enqueue(new TextEncoder().encode('a'))
+        },
+      })
+      return Promise.resolve(new Response(body))
+    })
+    const asked = fetchInTime('https://orden.so/v2/spaces').then((one) => one.text())
+    await pass(12 * SILENT_AT_MOST)
+    expect(await asked).toBe('a'.repeat(10))
+  })
   test('that answers is read whole, status and headers too', async () => {
     vi.stubGlobal('fetch', () =>
       Promise.resolve(new Response('{"ok":true}', { status: 201, headers: { 'x-orden-cursor': '7' } })),
@@ -74,5 +104,30 @@ describe('a request to the account', () => {
     const failed = expect(asked).rejects.toThrow(DOMException)
     stop.abort(new DOMException('aborted', 'AbortError'))
     await failed
+  })
+})
+describe('a part of the app', () => {
+  test('that never arrives is given up once no code has come for a while, whatever else is asked for', async () => {
+    let came: (name: string) => void = () => undefined
+    vi.stubGlobal(
+      'PerformanceObserver',
+      class {
+        constructor(heard: (list: { getEntries: () => { name: string }[] }) => void) {
+          came = (name) => heard({ getEntries: () => [{ name }] })
+        }
+        observe = () => undefined
+        disconnect = () => undefined
+      },
+    )
+    const loading = expect(codeInTime(new Promise(() => undefined))).rejects.toThrow(CodeLate)
+    let over = false
+    void loading.then(() => (over = true))
+    await pass(SILENT_AT_MOST - 1)
+    came('https://orden.so/assets/words-a1.js')
+    await pass(SILENT_AT_MOST - 1)
+    expect(over).toBe(false)
+    came('https://orden.so/v1/shared')
+    await pass(2)
+    await loading
   })
 })

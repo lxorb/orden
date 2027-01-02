@@ -46,6 +46,7 @@ const notes = [
   { id: 'sketch-paper', path: 'Trip/Map/Sketch.pages.pdf', title: 'Sketch.pages', kind: 'file', updatedAt: 1 },
   { id: 'picture', path: 'Trip/assets/picture.png', title: 'picture', kind: 'file', updatedAt: 1 },
 ]
+const linked = (by: { token: string; root: string }) => vi.spyOn(joining, 'link', 'get').mockReturnValue(by)
 let target: HTMLElement
 let close: (() => void) | undefined
 function openTrip() {
@@ -72,7 +73,7 @@ afterEach(async () => {
   viewport.width = Infinity
   target.remove()
   await account.signOut()
-  joining.link = null
+  vi.restoreAllMocks()
   sharedWithYou.items = []
   sharedWithYou.trees = {}
 })
@@ -136,13 +137,13 @@ describe('the sidebar beside a shared folder note (lxorb/orden-issues#1892)', ()
   test('follows the reader in the address bar, inside the link it came by', async () => {
     const token = 'a'.repeat(32)
     history.replaceState(null, '', `/join/${token}`)
-    joining.link = { token, root: 'trip' }
+    linked({ token, root: 'trip' })
     await draw()
     row('Day one')?.click()
     await vi.waitFor(() => expect(location.pathname).toBe(`/join/${token}/day-1`))
     row('Trip')?.click()
     await vi.waitFor(() => expect(location.pathname).toBe(`/join/${token}`))
-    joining.link = { token, root: 'another' }
+    linked({ token, root: 'another' })
     twist('Map')?.click()
     await vi.waitFor(() => expect(row('North')).toBeDefined())
     row('North')?.click()
@@ -245,7 +246,8 @@ describe('the way back for an account that came by the link (lxorb/orden-issues#
   test('sits beside the fold button, and takes the account back with the link put away', async () => {
     const token = 'b'.repeat(32)
     history.replaceState(null, '', `/join/${token}/day-1`)
-    joining.link = { token, root: 'trip' }
+    linked({ token, root: 'trip' })
+    const dismissed = vi.spyOn(joining, 'dismiss')
     await draw()
     expect(target.querySelector('.head')?.contains(back() ?? null)).toBe(true)
     row('Day one')?.click()
@@ -253,8 +255,7 @@ describe('the way back for an account that came by the link (lxorb/orden-issues#
     back()?.click()
     await settle()
     expect(workspace.tabs.filter((one) => one.note.shared)).toEqual([])
-    expect(joining.link).toBeNull()
-    expect(location.pathname).toBe('/')
+    expect(dismissed).toHaveBeenCalledOnce()
   })
   test('stays beside the fold button while the sidebar is folded', async () => {
     await draw()

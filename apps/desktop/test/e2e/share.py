@@ -223,6 +223,12 @@ def one_note(browser) -> None:
     link = copied(owner, sheet)
     owner.keyboard.press("Escape")
 
+    for left_behind in ("", "a-session-that-ended"):
+        first = WORKER.follows(browser, link, left_behind, first_look=True, **kit.DESK)
+        shared(first, notes["one.md"])
+        WORKER.reads(first, "shared alone")
+        first.context.close()
+
     guest = WORKER.follows(browser, link)
     shared(guest, notes["one.md"])
     guest.locator(".cm-content").wait_for()
