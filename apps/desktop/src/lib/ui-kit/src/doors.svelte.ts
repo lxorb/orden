@@ -1,9 +1,11 @@
 import { tick } from 'svelte'
 import { unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
+import { CodeLate } from '../../platform/src/api'
 import { overlays } from './overlays'
 import { reloading } from './reloading.svelte'
 
+const anotherTry = (error: unknown) => !(error instanceof CodeLate)
 function watched<T>(load: () => Promise<T>, missed: () => void): { fetch: () => Promise<T>; key: object } {
   const key = {}
   let tries = 0
@@ -13,7 +15,7 @@ function watched<T>(load: () => Promise<T>, missed: () => void): { fetch: () => 
     const loading = reloading.wanted(load, key)
     loading.catch((error: unknown) => reloading.knows(error))
     return loading
-  })
+  }, anotherTry)
   const fetch = () => {
     const fetching = ask()
     if (fetching !== last) {

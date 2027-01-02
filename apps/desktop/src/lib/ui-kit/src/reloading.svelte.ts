@@ -4,7 +4,10 @@ import { untrack } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import {
   CodeLate,
+  codeInTime,
+  fetchInTime,
   found,
+  inTime,
   isNative,
   keep,
   log,
@@ -19,10 +22,19 @@ import { overlays } from './overlays'
 const PRESSES = ['pointerdown', 'pointerup', 'pointercancel'] as const
 const UNLOADED = ['dynamically imported module', 'Importing a module script failed', 'Unable to preload CSS']
 function unloaded(error: unknown): boolean {
-  return error instanceof Error && UNLOADED.some((one) => error.message.includes(one))
+  return error instanceof CodeLate || (error instanceof Error && UNLOADED.some((one) => error.message.includes(one)))
+}
+let owned = false
+function byOwner<T>(load: () => Promise<T>): Promise<T> {
+  owned = true
+  try {
+    return load()
+  } finally {
+    owned = false
+  }
 }
 async function missedAlive(error: unknown): Promise<void> {
-  const answers = await fetch(location.href).then(
+  const answers = await fetchInTime(location.href).then(
     () => true,
     () => false,
   )
@@ -103,7 +115,7 @@ function entryRunning(): string | null {
 }
 async function entryServed(): Promise<string | null> {
   try {
-    const page = await fetch('/', { cache: 'no-store', headers: { accept: 'text/html' } })
+    const page = await fetchInTime('/', { cache: 'no-store', headers: { accept: 'text/html' } })
     return page.ok ? entryOf(await page.text()) : null
   } catch {
     return null
@@ -128,6 +140,7 @@ class Reloading {
   private readonly pressedFor = new WeakSet()
   private leaving = false
   private settled: (() => Promise<boolean>) | null = null
+  private judged: Promise<void> = Promise.resolve()
   private readonly waiting = new SvelteMap<object, Waiting>()
   private site = $state<'unasked' | 'asking' | 'answered' | 'silent'>('unasked')
   private pressed = false
@@ -151,10 +164,25 @@ class Reloading {
     this.strays.delete(error)
     return unloaded(error)
   }
+  strayed(one: unknown): void {
+    this.strays.add(one)
+    if (this.settled) this.missed(this.settled)
+  }
+  async own<T>(load: () => Promise<T>): Promise<T> {
+    try {
+      const one = await codeInTime(twice(() => byOwner(load))())
+      this.strays.delete(load)
+      return one
+    } catch (error) {
+      if (this.knows(error)) this.strayed(load)
+      throw error
+    }
+  }
   async lacks(error: unknown): Promise<boolean> {
-    const lacking = error === DROPPED || error instanceof CodeLate || unloaded(error)
-    if (error === DROPPED) await pause(SILENT_AT_MOST)
-    return lacking
+    if (error !== DROPPED && !unloaded(error)) return false
+    await inTime(this.judged, HANDS_OFF)
+    if (this.due) await pause(SILENT_AT_MOST)
+    return true
   }
   missing(key: object, again: () => void, asked = false, drop?: () => void, told = asked): void {
     if (told) this.loose = true
@@ -165,7 +193,7 @@ class Reloading {
     this.waiting.set(key, { again, asked, told, drop })
     if (!this.pressedFor.has(key)) return
     this.tried = true
-    if (this.settled) void this.missed(this.settled)
+    if (this.settled) this.missed(this.settled)
   }
   blocks(error: unknown): void {
     for (const stop of this.blocked) stop(error)
@@ -245,20 +273,18 @@ class Reloading {
   }
   watch(settled: () => Promise<boolean>): () => void {
     this.settled = settled
-    const ask = () => void this.missed(settled)
     return together(
       hear(window, {
         'vite:preloadError': ({ payload }) => {
           if (!unloaded(payload)) return
           if (isNative) void missedAlive(payload)
-          this.strays.add(payload)
-          ask()
+          this.strayed(payload)
         },
         unhandledrejection: (event) => {
           if (event.reason === DROPPED) event.preventDefault()
         },
         online: () => {
-          if (!this.retry((one) => !one.asked) && this.site === 'silent') ask()
+          if (!this.retry((one) => !one.asked) && this.site === 'silent') this.missed(settled)
         },
         offline: () => {
           this.offered = false
@@ -278,22 +304,28 @@ class Reloading {
       ),
     )
   }
-  private async missed(settled: () => Promise<boolean>): Promise<void> {
+  private missed(settled: () => Promise<boolean>): void {
     if (this.site === 'asking' || this.site === 'answered') return
     this.site = 'asking'
-    const heard = await answer({
-      held: () => this.pressed || this.holding(),
-      settled,
-      due: () => {
-        this.due = true
-        this.giveUp()
-      },
-      offer: () => (this.offered = true),
+    this.judged = new Promise((told) => {
+      void answer({
+        held: () => this.pressed || this.holding(),
+        settled,
+        due: () => {
+          this.due = true
+          this.giveUp()
+          told()
+        },
+        offer: () => (this.offered = true),
+      }).then((heard) => {
+        this.site = heard ? 'answered' : 'silent'
+        told()
+      })
     })
-    this.site = heard ? 'answered' : 'silent'
   }
 }
 export const reloading = new Reloading()
+const twice = <T>(load: () => Promise<T>) => door(load, (error) => reloading.knows(error))
 function withdrawable<T>(coming: Promise<T>): Promise<T> {
   let uncover = (): void => undefined
   const withdrawn = new Promise<never>((_, stop) => {
@@ -303,31 +335,36 @@ function withdrawable<T>(coming: Promise<T>): Promise<T> {
 }
 let press: object = {}
 providePort('shell.part', async (load, asked) => {
+  if (owned) return load()
   const key = {}
   if (asked) {
     reloading.dropped(press)
     press = key
   }
   const told = asked || reloading.byHand
-  const fetch = door(
-    () => (asked ? reloading.wanted(load, key) : load()),
-    (error) => reloading.knows(error),
-  )
-  for (let missed = false; ; missed = true)
+  const tries = twice(load)
+  const fetch = () => (asked ? reloading.wanted(tries, key) : codeInTime(tries()))
+  for (let lost: unknown; ;)
     try {
       const loaded = await (asked && !load.here ? withdrawable(fetch()) : fetch())
-      if (missed) reloading.arrived(key)
+      if (lost) {
+        reloading.knows(lost)
+        reloading.arrived(key)
+      }
       return loaded
     } catch (error) {
       if (!unloaded(error)) throw error
+      reloading.knows(lost)
+      lost = error
       if (asked) reloading.knows(error)
+      else reloading.strayed(error)
       const again = new Promise<void>((go, stop) => {
         const drop = () => stop(DROPPED)
         if (asked && key !== press) drop()
         else reloading.missing(key, go, asked, drop, told)
       })
       if (!asked) reloading.blocks(error)
-      await (asked ? again : Promise.race([again, pause(AGAIN_BY_ITSELF)]))
-      reloading.knows(error)
+      const comes = error instanceof CodeLate ? [error.comes] : []
+      await (asked ? again : Promise.race([again, pause(AGAIN_BY_ITSELF), ...comes]))
     }
 })

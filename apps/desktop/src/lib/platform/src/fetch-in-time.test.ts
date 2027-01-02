@@ -130,4 +130,15 @@ describe('a part of the app', () => {
     await pass(2)
     await loading
   })
+  test('is given the whole while again when the page stood still meanwhile', async () => {
+    let over = false
+    const loading = expect(codeInTime(new Promise(() => undefined))).rejects.toThrow(CodeLate)
+    void loading.then(() => (over = true))
+    await pass(SILENT_AT_MOST - 1)
+    vi.setSystemTime(Date.now() + 3_600_000)
+    await pass(SILENT_AT_MOST)
+    expect(over).toBe(false)
+    await pass(1)
+    await loading
+  })
 })

@@ -1,5 +1,5 @@
 const THEME_SCRIPT = "'sha256-Au923IYcH7+6qRdLlrmSj5UNUZVgm5uFPwfJTwhC2b4='"
-const START_SCRIPT = "'sha256-ONowCCeOLq1N+KqH9A+sLRTZY00ZjuPpXbtCt5sWYfQ='"
+const START_SCRIPT = "'sha256-qgiJYol6ZAzNIF72haScAWuDc4Cq/dPTTnWAZ/hV+U0='"
 const POLICY: readonly string[] = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-eval' ${THEME_SCRIPT} ${START_SCRIPT}`,

@@ -320,6 +320,40 @@ describe('work behind a piece that did not arrive', () => {
     await after(20_000)
     expect(told).toHaveBeenCalledExactlyOnceWith(true)
   })
+  test('is offered when the piece never ends arriving, and done when it does after all (lxorb/orden-issues#3498)', async () => {
+    const { reloading, arrived, did, works } = await offline()
+    let come: (part: string) => void = () => undefined
+    const load = vi.fn(() => new Promise<string>((resolve) => (come = resolve)))
+    void arrived(load).then(works('swept'))
+    await after(20_000)
+    await after(0)
+    expect([did, reloading.shown]).toEqual([[], true])
+    come('in')
+    load.mockResolvedValue('in')
+    await after(0)
+    expect([did, reloading.shown]).toEqual([['swept'], false])
+  })
+  test('is told only to who asked for that piece (lxorb/orden-issues#3498)', async () => {
+    const { reloading, arrived, lost } = await offline()
+    const mine = lost()
+    const told = vi.fn()
+    const own = (name: string, load: () => Promise<string>) =>
+      void reloading
+        .own(() => arrived(load))
+        .then(
+          () => void told(name, 'came'),
+          () => void told(name, 'missing'),
+        )
+    let come: (part: string) => void = () => undefined
+    void arrived(lost().load)
+    own('slow', () => new Promise((resolve) => (come = resolve)))
+    own('gone', mine.load)
+    await after(HANDS_OFF)
+    expect(told.mock.calls).toEqual([['gone', 'missing']])
+    come('in')
+    await after(0)
+    expect(told).toHaveBeenLastCalledWith('slow', 'came')
+  })
   test('is the last thing pressed when Retry is pressed', async () => {
     const { reloading, pressLoaded, did, lost, works } = await offline()
     const { load, arrives } = lost()
