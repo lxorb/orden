@@ -84,7 +84,7 @@ export function chatsIn(path: string | null | undefined): boolean {
   return !!id && !!account.chatSpaces?.includes(id)
 }
 export function chatsShownIn(root: string | null | undefined): boolean {
-  return !!root && !!account.accountId && chatsIn(root)
+  return panelHere('chats') && !!root && !!account.accountId && chatsIn(root)
 }
 export const chatsShownHere = (): boolean => chatsShownIn(workspaceView().activeRoot)
 export function chatsMadeHere(app: OrdenApp = __ORDEN_APP__): boolean {
