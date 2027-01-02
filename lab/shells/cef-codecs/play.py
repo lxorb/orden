@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plays a page in CEF's own sample app and prints what the engine could do: page/index.html,
 or the one that PLAY_PAGE names, whose report judge.py reads. With PLAY_MINUTES, play.html plays
-one film for so long, and growth.py (it needs psutil) looks at what the processes hold.
+one film (PLAY_FILM) for so long, and growth.py (it needs psutil) looks at what the processes hold.
 
     play.py <platform> <version> <case> <out dir>
 
@@ -34,6 +34,7 @@ import websocket
 HERE = pathlib.Path(__file__).resolve().parent
 PAGE = os.environ.get("PLAY_PAGE", "index.html")
 MINUTES = int(os.environ.get("PLAY_MINUTES") or 0)
+FILM = os.environ.get("PLAY_FILM") or "long.mp4"
 INDEX = "https://cef-builds.spotifycdn.com/"
 FLAGS = [
     "--enable-features=PlatformHEVCDecoderSupport,VaapiVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxGL,"
@@ -214,7 +215,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     port = 9333
-    command = [str(app), f"--url=http://127.0.0.1:{server.server_port}/{PAGE}{f'?minutes={MINUTES}' if MINUTES else ''}", f"--remote-debugging-port={port}",
+    command = [str(app), f"--url=http://127.0.0.1:{server.server_port}/{PAGE}{f'?minutes={MINUTES}&film={FILM}' if MINUTES else ''}", f"--remote-debugging-port={port}",
                "--remote-allow-origins=*", f"--cache-path={work / 'profile'}", f"--root-cache-path={work / 'profile'}",
                "--autoplay-policy=no-user-gesture-required", "--no-first-run", "--use-mock-keychain",
                *(FLAGS if case == "flags" else []), *os.environ.get("PLAY_FLAGS", "").split()]

@@ -292,11 +292,13 @@ const tests = {
   },
 }
 
-// With ?minutes=60 only this: one film without a pause. play.py looks at the memory meanwhile.
-const MINUTES = Number(new URLSearchParams(location.search).get('minutes'))
+// With ?minutes=60&film=long.mp4 only this: one film without a pause. play.py looks at the
+// memory meanwhile. long.webm is the same film for the decoders that Chromium itself brings.
+const asked = new URLSearchParams(location.search)
+const MINUTES = Number(asked.get('minutes'))
 const long = {
   async 'one film for a long time'() {
-    const video = make('media/long.mp4')
+    const video = make('media/' + asked.get('film'))
     const minutes = Array.from({ length: MINUTES }, () => ({ shown: 0, wrong: 0, heard: [] }))
     const minute = () => minutes[Math.min(MINUTES - 1, Math.floor(video.currentTime / 60))]
     const context = await eachTone(video, (one) => minute().heard.push(one))
