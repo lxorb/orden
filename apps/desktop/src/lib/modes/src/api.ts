@@ -12,4 +12,4 @@ export {
 } from './modes.svelte'
 export { choices } from './choices.svelte'
 export { noteId } from './note-id'
-export { watchTextSize } from './text-size'
+export const textSize = () => import('./text-size')

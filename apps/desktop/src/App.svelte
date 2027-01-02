@@ -115,7 +115,7 @@
   import { sync } from './lib/sync-store/src/api'
   import { SidebarToggle, Titlebar } from './lib/titlebar/src/api'
   import Region from './Region.svelte'
-  import { choices, modes, watchTextSize } from './lib/modes/src/api'
+  import { choices, modes } from './lib/modes/src/api'
   import { links } from './lib/link-index/src/api'
   import { windowDocuments } from './lib/windows/src/api'
   import { type ShownTab, views, viewShowing, WhenShown } from './lib/panes/src/api'
@@ -218,7 +218,6 @@
     }
   })
   $effect(() => firstStart())
-  $effect(() => watchTextSize())
   $effect(() => workspace.onePane())
   $effect(() => {
     if (!account.who) return

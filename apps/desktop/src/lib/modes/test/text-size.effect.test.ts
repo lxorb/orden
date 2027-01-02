@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { modes, watchTextSize } from '../src/api'
+import { modes, textSize } from '../src/api'
 
 vi.mock(import('../../platform/src/api'), async (actual) => ({ ...(await actual()), isDesktop: true }))
 
+const { watchTextSize } = await textSize()
 let stop: ReturnType<typeof watchTextSize>
 const step = vi.spyOn(modes, 'step').mockReturnValue()
 beforeEach(() => {

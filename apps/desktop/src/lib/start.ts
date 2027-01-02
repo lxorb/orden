@@ -17,7 +17,7 @@ import {
   whileWaiting,
 } from './platform/src/api'
 import { startup, Stops } from './launch/src/api'
-import { choices, modes } from './modes/src/api'
+import { choices, modes, textSize } from './modes/src/api'
 import { warmDoors } from './features'
 import './sync-left/src/api'
 import { settings } from './settings/src/api'
@@ -158,6 +158,7 @@ export function start(): () => void {
     .turn('rooms')
     .then(() => import('./later'))
     .then((one) => one.startLater(stops))
+  whenLoaded(textSize, (one) => stops.keep(one.watchTextSize()))
   whenLoaded(
     () => import('./ui-controls/src/api'),
     (one) => stops.keep(one.hidePointerWhileTyping()),
