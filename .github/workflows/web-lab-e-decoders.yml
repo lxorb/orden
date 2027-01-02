@@ -42,10 +42,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: win32-x64, runner: windows-2025 }
-          - { target: win32-arm64, runner: windows-11-arm }
+          # Also { target: win32-x64, runner: windows-2025 } and { target: win32-arm64, runner: windows-11-arm }.
+          - { target: darwin-arm64, runner: macos-15 }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 10
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -58,7 +58,13 @@ jobs:
         run: |
           choco install nasm -y --no-progress | tail -2
           echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
-      - run: echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+      - if: runner.os == 'macOS'
+        run: |
+          mkdir bin
+          ln -s "$(command -v python3)" bin/python
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+      - if: runner.os == 'Windows'
+        run: echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
       - name: Get Chromium's FFmpeg and the names that Electron's library exports
         run: |
           mkdir -p src/third_party/ffmpeg free
@@ -66,24 +72,20 @@ jobs:
           tar -xzmf ffmpeg.tar.gz -C src/third_party/ffmpeg
           curl -fsSL -o free.zip "https://github.com/electron/electron/releases/download/v$ELECTRON/ffmpeg-v$ELECTRON-${{ matrix.target }}.zip"
           7z x -y -ofree free.zip >/dev/null
+          [ "$RUNNER_OS" = Windows ] || exit 0
           llvm-readobj --coff-exports free/ffmpeg.dll | sed -n 's/^ *Name: //p' | tr -d '\r' > exports.txt
           wc -l exports.txt; clang --version | head -1
       - name: Build
-        run: python lab/shells/electron-system-codecs/library.py src/third_party/ffmpeg built exports.txt
+        run: python lab/shells/electron-system-codecs/library.py src/third_party/ffmpeg built ${{ runner.os == 'Windows' && 'exports.txt' || '' }}
       - name: Compare
-        run: python lab/shells/electron-system-codecs/compare.py built/probe.exe samples
+        run: python lab/shells/electron-system-codecs/compare.py built/probe${{ runner.os == 'Windows' && '.exe' || '' }} samples
       # With Electron's own FFmpeg, which has the decoders, to know that the page judges rightly;
       # then with ours, in a page inside the sandbox.
       - name: Play in an Electron
         if: success() || failure()
         run: |
           curl -fsSL -o electron.zip "https://github.com/electron/electron/releases/download/v$ELECTRON/electron-v$ELECTRON-${{ matrix.target }}.zip"
-          7z x -y -oown electron.zip >/dev/null
-          cp -r own system
-          cp built/ffmpeg.dll system/ffmpeg.dll
-          for one in own system; do
-            PAGE=play.html CASE=$one OUT=$PWD/out/$one timeout 400 $one/electron.exe lab/shells/electron-system-codecs/main.cjs || echo "$one: exit $?"
-          done
+          bash lab/shells/electron-system-codecs/play.sh
           python lab/shells/cef-codecs/judge.py out/own out/system
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -91,6 +93,7 @@ jobs:
           name: library-${{ matrix.target }}
           path: |
             built/ffmpeg.dll
-            built/probe.exe
+            built/probe*
+            built/libffmpeg.dylib
             out
           retention-days: 30

@@ -52,6 +52,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE_DIR="${RUNNER_TEMP:-/tmp}/cef-state"
 DIST_DIR="${RUNNER_TEMP:-/tmp}/cef-distrib"
+SYMBOLS_DIR="${RUNNER_TEMP:-/tmp}/cef-symbols"
 OBJECTS_DIR="${RUNNER_TEMP:-/tmp}/cef-objects"
 CEF_DECODERS="${CEF_DECODERS:-own}"
 
@@ -158,6 +159,8 @@ load_platform() {
   # The artifact of the objects that the next build of the branch starts from.
   OBJECTS_NAME="cef-objects-$PLATFORM-$CEF_BRANCH"
   if [[ "$CEF_DECODERS" == system ]]; then OBJECTS_NAME="$OBJECTS_NAME-system"; fi
+  # Objects made with other GN args are of no use to the next build.
+  OBJECTS_NAME="$OBJECTS_NAME${GN_DEFINES_EXTRA:+-${GN_DEFINES_EXTRA//[^a-z0-9_]/-}}"
   export PATH="$WORK/depot_tools:$PATH"
 }
 
@@ -177,8 +180,8 @@ gn_defines() {
   else
     defines="$defines ffmpeg_branding=Chrome"
   fi
-  # No debug symbols: the minimal distribution has none, and the tree that the
-  # jobs hand to each other is smaller.
+  # No line tables: the tree that the jobs hand to each other is smaller. The
+  # names of the functions are there without them, see distrib.
   defines="$defines symbol_level=0"
   # A compiler warning must not cost a day of build.
   defines="$defines treat_warnings_as_errors=false"
@@ -463,16 +466,24 @@ check_codecs() {
 
 # Makes the minimal distribution, the same kind as cef-builds.spotifycdn.com
 # serves, and puts it into DIST_DIR with its SHA-256 and the args.gn it was
-# built with.
+# built with. What turns the addresses of a crash report into functions goes into
+# SYMBOLS_DIR, of the same link: the .pdb files of Windows and the .dSYM of macOS.
+# On Linux it is the symbol table of the libcef.so in the distribution itself.
 distrib() {
   export DEPOT_TOOLS_UPDATE=0
   local out="$WORK/distrib"
   rm -rf "$out" "$DIST_DIR"
   mkdir -p "$out" "$DIST_DIR"
   (cd "$SRC/cef/tools" && CEF_ARCHIVE_FORMAT=tar.bz2 "$PY" make_distrib.py \
-    --output-dir="$out" --ninja-build "$ARCH_FLAG" --minimal --no-symbols --no-docs)
+    --output-dir="$out" --ninja-build "$ARCH_FLAG" --minimal --no-docs)
   [[ -f "$out/$DIST_NAME.tar.bz2" ]] || fail "Expected $DIST_NAME.tar.bz2, got: $(ls "$out")"
   mv "$out/$DIST_NAME.tar.bz2" "$DIST_DIR/"
+  rm -rf "$SYMBOLS_DIR"
+  mkdir -p "$SYMBOLS_DIR"
+  find "$out" -maxdepth 1 -name '*_symbols.tar.bz2' -exec mv {} "$SYMBOLS_DIR/" \;
+  if [[ "$PLATFORM" == linux* ]]; then readelf -WS "$OUT/libcef.so" | grep symtab || echo "No symbol table."; fi
+  ls -lh "$SYMBOLS_DIR"
+  du -ah "$out" | sort -h | tail -n 8
   cp "$OUT/args.gn" "$DIST_DIR/$DIST_NAME.args.gn"
   (cd "$DIST_DIR" && sha256 "$DIST_NAME.tar.bz2" > "$DIST_NAME.tar.bz2.sha256")
   cat "$DIST_DIR/$DIST_NAME.tar.bz2.sha256"

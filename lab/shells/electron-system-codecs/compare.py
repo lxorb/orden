@@ -53,7 +53,8 @@ def difference(got, want):
     return best
 
 
-for clip in sorted(set(samples.glob("*.mp4")) - {samples / "hd.mp4"}) + sorted(samples.glob("*.m4a")):
+PICTURES = sys.platform == "win32"  # on macOS Chromium asks for them itself
+for clip in sorted(set(samples.glob("*.mp4" if PICTURES else "-")) - {samples / "hd.mp4"}) + sorted(samples.glob("*.m4a")):
     code, text, got = run(clip)
     last = text.strip().splitlines()[-1] if text.strip() else ""
     formats = sorted({re.sub(r" (pts|packet|samples) -?\d+", "", l) for l in text.splitlines() if re.match("sound|picture", l)})
@@ -80,6 +81,9 @@ for clip in sorted(set(samples.glob("*.mp4")) - {samples / "hd.mp4"}) + sorted(s
     code, text, _ = run(clip, "0", "broken")
     say(code == 0, clip.name + " broken", f"exit {code}; {text.strip().splitlines()[-1] if text.strip() else ''}")
 
+if not PICTURES:
+    print(f"\n{bad} bad")
+    sys.exit(bad > 0)
 clip = samples / "high.mp4"
 code, text, got = run(clip, "4")
 say(code == 0 and got == (samples / "high.mp4.seek.raw").read_bytes(), "high.mp4 from 4 s", f"{len(got)} bytes; {text.strip().splitlines()[-1]}")
