@@ -1,6 +1,7 @@
 ;(() => {
   const WAITS = [250, 500, 1000, 2000, 4000, 8000]
   const ANSWERS_WITHIN = 8000
+  const STARTS_WITHIN = 60_000
   const TRIES = 'orden:start-tries'
   let started = false
   let missing = false
@@ -45,9 +46,10 @@
       if (!started) location.reload()
     })
   }
+  const later = (go, wait) => setTimeout(go, wait)
   function pause(tried, go) {
     if (tried >= WAITS.length) say()
-    else setTimeout(go, WAITS[tried])
+    else later(go, WAITS[tried])
   }
   async function again(tried) {
     if (started) return
@@ -78,6 +80,9 @@
       link.replaceWith(next)
     })
   }
+  later(() => {
+    if (!started) say()
+  }, STARTS_WITHIN)
   addEventListener('vite:preloadError', missed)
   addEventListener(
     'error',

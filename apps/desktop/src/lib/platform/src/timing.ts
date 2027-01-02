@@ -325,20 +325,44 @@ export async function fetchInTime(
   }
 }
 const CODE = /\.(?:js|css|wasm)(?:\?|$)/
-export class CodeLate extends TypeError {}
+const ON_TIME = SILENT_AT_MOST + 2_000
+export class CodeLate extends TypeError {
+  constructor(readonly comes: Promise<unknown>) {
+    super('a part of the app did not arrive in time')
+  }
+}
+const coming = new Set<() => void>()
+let heardFrom = longAgo
+let files: PerformanceObserver | undefined
+const silence = whenQuiet(() => {
+  if (heardFrom() > ON_TIME) heard()
+  else for (const late of [...coming]) late()
+}, SILENT_AT_MOST)
+function heard(): void {
+  heardFrom = sinceNow()
+  silence()
+}
+function fileEnds(): PerformanceObserver | undefined {
+  if (typeof PerformanceObserver !== 'function') return undefined
+  return new PerformanceObserver((came) => {
+    if (came.getEntries().some(({ name }) => CODE.test(name))) heard()
+  })
+}
 export function codeInTime<T>(loading: Promise<T>): Promise<T> {
   return new Promise<T>((go, stop) => {
-    const late = whenQuiet(() => stop(new CodeLate('a part of the app did not arrive in time')), SILENT_AT_MOST)
-    const heard = (came: PerformanceObserverEntryList) => {
-      if (came.getEntries().some(({ name }) => CODE.test(name))) late()
-    }
-    const files = typeof PerformanceObserver === 'function' ? new PerformanceObserver(heard) : null
-    files?.observe({ type: 'resource' })
-    late()
-    void loading.then(go, stop).finally(() => {
-      late.cancel()
+    const over = () => {
+      if (!coming.delete(late) || coming.size) return
+      silence.cancel()
       files?.disconnect()
-    })
+    }
+    const late = () => {
+      over()
+      stop(new CodeLate(loading.catch(() => undefined)))
+    }
+    if (!coming.size) (files ??= fileEnds())?.observe({ type: 'resource' })
+    coming.add(late)
+    heard()
+    void loading.then(go, stop).finally(over)
   })
 }
 export function oneAtATime<Result>(run: () => Promise<Result>): () => Promise<Result> {
