@@ -642,7 +642,7 @@
 
 {#snippet partView(part: SettingsPart)}
   {#await partLoad(part)() then view}
-    <div class="part" {@attach (target) => view.show(target, hostOf(part))}></div>
+    <div class="orden-part part" {@attach (target) => view.show(target, hostOf(part))}></div>
   {:catch}
     <Unloaded />
   {/await}
@@ -1129,7 +1129,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding-block: var(--space-4);
     width: 100%;
   }
   .drawn {

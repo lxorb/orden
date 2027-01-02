@@ -126,7 +126,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding: 0 0 var(--space-2) calc(var(--icon-lg) + var(--space-2));
+    padding-inline-start: calc(var(--icon-lg) + var(--space-2));
   }
   .details p {
     margin: 0;
@@ -150,7 +150,7 @@
     gap: var(--space-2);
   }
   .cannot {
-    padding: 0 0 var(--space-2) calc(var(--icon-lg) + var(--space-2));
+    padding-inline-start: calc(var(--icon-lg) + var(--space-2));
   }
   p.warn {
     margin: 0;

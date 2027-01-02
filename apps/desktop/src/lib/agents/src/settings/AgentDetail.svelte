@@ -123,6 +123,9 @@
     {#each group.scopes as scope (scope)}
       <SwitchSetting
         label={SCOPE_WORDS[scope]}
+        hint={scope === 'terminal' && grant.scopes.includes(scope)
+          ? 'A program on this list runs without asking, and can do anything that program can do.'
+          : undefined}
         on={grant.scopes.includes(scope)}
         onchange={() => change((one) => withScope(one, scope, !one.scopes.includes(scope)))}
       />
@@ -140,7 +143,6 @@
       <Words
         words={grant.programs}
         placeholder="Add a program"
-        hint="A program on this list runs without asking, and can do anything that program can do."
         parse={programTyped}
         onadd={listing('programs', true)}
         onremove={listing('programs', false)}

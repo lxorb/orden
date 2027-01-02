@@ -135,38 +135,36 @@
     </div>
     {#if keyRead && key === ''}
       <form
-        class="key"
+        class="orden-setting key"
         onsubmit={(event) => {
           event.preventDefault()
           keepKey(typedKey.trim())
         }}
       >
+        <span class="name">API key</span>
         <input class="orden-field is-value" {...secret('API key', 'off')} bind:value={typedKey} />
         <button class="orden-button" type="submit" disabled={!typedKey.trim()}>Save</button>
       </form>
     {:else if key !== ''}
-      <div class="emails">
-        {#each emails as email (email)}
-          {@const said = breaches[email]}
-          <div class="orden-setting email">
-            <span class="name">{email}</span>
-            {#if typeof said === 'string'}
-              <span class="text bad">{said}</span>
-            {:else if said}
-              <span class="text" class:bad={said.length > 0}>
-                {said.length ? (said.length === 1 ? '1 breach' : `${said.length} breaches`) : 'No breaches'}
-              </span>
-            {/if}
-          </div>
-        {:else}
-          <p class="orden-quiet">No email addresses in your logins</p>
-        {/each}
-        <div class="buttons orden-acts">
-          <button class="orden-button is-quiet" type="button" onclick={() => keepKey('')}>Remove key</button>
-          <button class="orden-button" type="button" disabled={!emails.length} onclick={() => void lookUp()}
-            >Check</button
-          >
+      {#each emails as email (email)}
+        {@const said = breaches[email]}
+        <div class="orden-setting email">
+          <span class="name">{email}</span>
+          {#if typeof said === 'string'}
+            <span class="text bad">{said}</span>
+          {:else if said}
+            <span class="text" class:bad={said.length > 0}>
+              {said.length ? (said.length === 1 ? '1 breach' : `${said.length} breaches`) : 'No breaches'}
+            </span>
+          {/if}
         </div>
+      {:else}
+        <p class="orden-quiet">No email addresses in your logins</p>
+      {/each}
+      <div class="orden-acts">
+        <button class="orden-button is-quiet" type="button" onclick={() => keepKey('')}>Remove key</button>
+        <button class="orden-button" type="button" disabled={!emails.length} onclick={() => void lookUp()}>Check</button
+        >
       </div>
     {/if}
   </div>
@@ -240,24 +238,11 @@
   .dark {
     max-width: 40rem;
   }
-  .key {
-    display: flex;
-    gap: var(--space-2);
-    padding-bottom: var(--space-3);
-  }
-  .emails {
-    display: flex;
-    flex-direction: column;
-    padding-bottom: var(--space-3);
-  }
-  .email .name {
+  :is(.key, .email) .name {
     font-weight: var(--weight-row);
   }
   .bad {
     color: var(--danger-word);
     font-size: var(--text-sm);
-  }
-  .buttons {
-    margin-top: var(--space-2);
   }
 </style>

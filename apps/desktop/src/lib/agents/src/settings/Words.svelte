@@ -1,18 +1,15 @@
 <script lang="ts">
   import { Cross } from '../../../ui-kit/src/api'
-  import { Hint } from '../../../ui-controls/src/api'
 
   const {
     words = [],
     placeholder,
-    hint,
     parse,
     onadd,
     onremove,
   }: {
     words?: readonly string[]
     placeholder: string
-    hint?: string
     parse: (typed: string) => Promise<string | null>
     onadd: (word: string) => void
     onremove?: (word: string) => void
@@ -51,26 +48,20 @@
     oninput={() => (refused = false)}
     onchange={(event) => void add(event.currentTarget)}
   />
-  {#if hint}<Hint text={hint} />{/if}
 </div>
 
 <style>
   .words {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-2);
-    padding-block: var(--space-1);
-  }
-  :global([data-touch]) .words {
-    gap: var(--space-3);
-    padding-block-end: var(--space-3);
+    row-gap: var(--space-2);
   }
   .list {
+    flex: 1 0 100%;
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
   }
   .words > .add {
+    flex: 1;
     inline-size: auto;
   }
 </style>

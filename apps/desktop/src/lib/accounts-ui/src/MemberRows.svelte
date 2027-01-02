@@ -68,7 +68,7 @@
 {/snippet}
 
 {#if !who}
-  <div aria-hidden="true">
+  <div class="orden-part" aria-hidden="true">
     {#each [0, 1, 2] as row (row)}
       <div class="row person titled orden-setting">
         <span class="bone face"></span>
