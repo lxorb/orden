@@ -35,6 +35,7 @@ tauri_pin() {
 }
 
 sums="$here/packaging/appimage/downloads.sha256"
+engine="$here/packaging/engine.sha256"
 
 pinned() {
   awk -v name="$1" '{ file = $2; sub(/.*\//, "", file) } file == name { print $1, $2 }' "$sums"
@@ -54,6 +55,34 @@ held() {
   read -r sum _ < <(pinned "$1") || true
   echo "$sum  $2" | sha256sum -c --quiet - || { echo "$2 is not the $1 that $sums pins" >&2; exit 1; }
   echo "$2 is the $1 that $sums pins"
+}
+
+laid() {
+  local archive=$1 sum=$2 dir=$3 crate work root made named
+  crate=$(sed -n '/^name = "cef"$/{n;s/^version = ".*+\(.*\)"$/\1/p;}' "$app/linux/Cargo.lock" | head -1)
+  work=$(mktemp -d)
+  tar -xjf "$archive" -C "$work"
+  root=$(echo "$work"/cef_binary_*)
+  [[ "${root##*/cef_binary_}" == "${crate%%.*}".* ]] ||
+    { echo "$engine pins ${root##*/}, and the crate cef is made for $crate: both have to be of one milestone" >&2; exit 1; }
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  cp -a "$root"/Release/. "$dir"/
+  [ ! -d "$root/Resources" ] || cp -a "$root"/Resources/. "$dir"/
+  cp -a "$root"/include "$root"/cmake "$root"/libcef_dll "$root"/CMakeLists.txt "$root"/CREDITS.html "$dir"/
+  if [ -f "$dir/libcef.dll" ]; then
+    made="$work/stand_in.dll"
+    rustc --crate-type cdylib --crate-name stand_in -C target-feature=+crt-static -o "$made" - </dev/null
+    for named in libEGL.dll libGLESv2.dll dxil.dll; do
+      [ -s "$dir/$named" ] || cp "$made" "$dir/$named"
+    done
+  elif [ -f "$dir/libcef.so" ]; then
+    for named in libEGL.so libGLESv2.so; do
+      [ -e "$dir/$named" ] || cc -shared -o "$dir/$named" -x c /dev/null
+    done
+  fi
+  rm -rf "$work"
+  printf '{"type":"minimal","name":"cef_binary_%s+%s","sha1":""}\n' "$crate" "$sum" >"$dir/archive.json"
 }
 
 appimage_asked() {
@@ -163,67 +192,34 @@ case "${1:-use}" in
       rm -rf "$work"
     done
     ;;
+  lay) laid "$2" "$3" "$4" ;;
   cef)
-    dir="${2:-$HOME/.cache/orden-cef}"
-    case "$(uname -s):$(uname -m)" in
-      MINGW* | MSYS* | CYGWIN*)
-        case "${RUNNER_ARCH:-${PROCESSOR_ARCHITECTURE:-}}" in
-          ARM64) platform=windowsarm64 ;;
-          *) platform=windows64 ;;
-        esac
-        ;;
-      *:x86_64) platform=linux64 ;;
-      *:aarch64) platform=linuxarm64 ;;
-      *) echo "no CEF for $(uname -s) $(uname -m)" >&2; exit 1 ;;
+    target="${2:-$(rustc -vV | sed -n 's/^host: //p')}"
+    dir="${3:-$HOME/.cache/orden-cef}"
+    case "$target" in
+      x86_64-pc-windows-*) system=windows64 ;;
+      aarch64-pc-windows-*) system=windowsarm64 ;;
+      x86_64-apple-darwin) system=macosx64 ;;
+      aarch64-apple-darwin) system=macosarm64 ;;
+      x86_64-unknown-linux-*) system=linux64 ;;
+      aarch64-unknown-linux-*) system=linuxarm64 ;;
+      *) echo "no engine for $target" >&2; exit 1 ;;
     esac
-    lock_version=$(sed -n '/^name = "cef"$/{n;s/^version = "\(.*\)"$/\1/p}' "$app/linux/Cargo.lock" | head -1)
-    engine="${lock_version#*+}"
-    if [ ! -f "$dir/archive.json" ] || ! grep -q "cef_binary_$engine+" "$dir/archive.json"; then
-      work=$(mktemp -d)
-      trap 'rm -rf "$work"' EXIT
-      fetch=(curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --speed-limit 1000 --speed-time 60)
-      "${fetch[@]}" -o "$work/index.json" https://cef-builds.spotifycdn.com/index.json
-      read -r name sha1 < <(node -e '
-const [platform, engine] = process.argv.slice(1);
-let text = "";
-process.stdin.on("data", (chunk) => (text += chunk));
-process.stdin.on("end", () => {
-  const one = JSON.parse(text)[platform].versions.find((v) => v.cef_version.split("+")[0] === engine);
-  const archive = one && one.files.find((f) => f.type === "minimal");
-  if (archive) console.log(archive.name, archive.sha1);
-});
-' "$platform" "$engine" <"$work/index.json") || true
-      [ -n "${name:-}" ] || { echo "the CEF index has no $engine for $platform" >&2; exit 1; }
-      "${fetch[@]}" -o "$work/$name" "https://cef-builds.spotifycdn.com/${name//+/%2B}"
-      echo "$sha1  $work/$name" | sha1sum -c -
-      tar -xjf "$work/$name" -C "$work"
-      root="$work/${name%.tar.bz2}"
-      rm -rf "$dir"
-      mkdir -p "$dir"
-      cp -a "$root"/Release/. "$root"/Resources/. "$dir"/
-      cp -a "$root"/include "$root"/cmake "$root"/libcef_dll "$root"/CMakeLists.txt "$dir"/
-      printf '{"type":"minimal","name":"%s","sha1":"%s"}\n' "$name" "$sha1" > "$dir/archive.json"
+    read -r sum url < <(grep "_${system}_minimal\.tar\.bz2$" "$engine") || true
+    [ -n "${url:-}" ] || { echo "$engine pins no engine for $system" >&2; exit 1; }
+    if ! grep -qs "+$sum\"" "$dir/archive.json"; then
+      got=$(mktemp -d)
+      curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --speed-limit 1000 --speed-time 60 -o "$got/engine" "$url"
+      [[ "$(sha256sum "$got/engine" || shasum -a 256 "$got/engine")" == "$sum "* ]] ||
+        { echo "$url is not the engine that $engine pins" >&2; exit 1; }
+      laid "$got/engine" "$sum" "$dir"
+      rm -rf "$got"
     fi
-    case "$platform" in
-      windows*)
-        made=$(mktemp -d)
-        rustc --crate-type cdylib --crate-name stand_in -C target-feature=+crt-static -o "$made/stand_in.dll" - </dev/null
-        for named in libEGL.dll libGLESv2.dll dxil.dll; do
-          [ -s "$dir/$named" ] || cp "$made/stand_in.dll" "$dir/$named"
-        done
-        rm -rf "$made"
-        ;;
-      *)
-        for angle in libEGL.so libGLESv2.so; do
-          [ -e "$dir/$angle" ] || cc -shared -o "$dir/$angle" -x c /dev/null
-        done
-        ;;
-    esac
     echo "CEF_PATH=$dir" >>"${GITHUB_ENV:-/dev/null}"
-    echo "CEF $engine for $platform in $dir"
+    echo "${url##*/} in $dir"
     ;;
   *)
-    echo "usage: $0 [use|back|lock|tauri <args>|cef [dir]]" >&2
+    echo "usage: $0 [use|back|lock|tauri <args>|cef [target] [dir]|lay <archive> <sha256> <dir>]" >&2
     exit 2
     ;;
 esac

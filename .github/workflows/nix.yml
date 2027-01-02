@@ -6,6 +6,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - packaging/nix/**
+      - packaging/engine.sha256
+      - scripts/linux-cef.sh
       - flake.nix
       - flake.lock
       - scripts/bump-packaging.mjs
