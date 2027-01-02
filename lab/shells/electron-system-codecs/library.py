@@ -65,7 +65,7 @@ def patch():
 def run(*command):
     done = subprocess.run([str(c) for c in command], capture_output=True, text=True)
     if done.returncode:
-        sys.exit(f"{' '.join(map(str, command))}\n{done.stdout[-6000:]}{done.stderr[-6000:]}")
+        raise RuntimeError(f"{' '.join(map(str, command))}\n{done.stdout[-6000:]}{done.stderr[-6000:]}")
     return done.stdout
 
 
@@ -102,10 +102,14 @@ def compile_one(file):
 os.chdir(source)
 patch()
 found = sources()
-files = [f for kind in ("c", "gas", "asm") for f in found[kind]] + [own]
+files = [f for kind in ("c", "gas", "asm") for f in found[kind] if "libopus" not in f] + [own]
 print(f"{len(files)} files for {sys.platform} {cpu}")
 with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-    objects = list(pool.map(compile_one, files))
+    jobs = [pool.submit(compile_one, f) for f in files]
+failed = [str(j.exception()) for j in jobs if j.exception()]
+if failed:
+    sys.exit("\n".join(failed[:12]) + f"\n{len(failed)} files failed")
+objects = [j.result() for j in jobs]
 probe = compile_one(here / "probe.c")
 if windows:
     (out / "objects.rsp").write_text("\n".join(f'"{o}"' for o in objects))

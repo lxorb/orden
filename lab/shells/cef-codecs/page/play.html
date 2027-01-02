@@ -1,0 +1,266 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>plays</title>
+<style>
+body { font: 14px system-ui; margin: 16px; background: #fff; color: #111 }
+video { width: 160px; height: 90px; background: #ddd; margin: 4px }
+pre { font: 12px monospace }
+</style>
+<main id="videos"></main>
+<pre id="out"></pre>
+<script>
+// The clips of play-media.sh: each picture shows its own number as ten black or white blocks,
+// the lowest bit at the left, 30 a second, and each whole second begins with a short tone. So
+// what is seen and heard says itself when it should have been.
+const FPS = 30
+const LENGTH = 12
+const TYPE = { video: 'video/mp4; codecs="avc1.64001F"', sound: 'audio/mp4; codecs="mp4a.40.2"' }
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+const need = (fact, text) => {
+  if (!fact) throw new Error(text)
+}
+const within = (ms, promise, what) =>
+  Promise.race([promise, sleep(ms).then(() => Promise.reject(new Error(`no ${what} in ${ms} ms`)))])
+
+const pen = new OffscreenCanvas(320, 8).getContext('2d', { willReadFrequently: true })
+function number(video) {
+  pen.drawImage(video, 0, 0, 320, 8)
+  const row = pen.getImageData(0, 4, 320, 1).data
+  let n = 0
+  for (let bit = 0; bit < 10; bit++) if (row[(bit * 32 + 16) * 4 + 1] > 128) n |= 1 << bit
+  return n
+}
+
+function make(source) {
+  const video = document.createElement('video')
+  videos.append(video)
+  video.failed = new Promise((_, fail) => (video.onerror = () => fail(new Error(video.error?.message || 'error'))))
+  video.failed.catch(() => {})
+  if (source) video.src = source
+  return video
+}
+const event = (video, name, ms = 15000) =>
+  within(ms, Promise.race([new Promise((done) => video.addEventListener(name, done, { once: true })), video.failed]), name)
+
+// Every picture that is shown, as its number and the time the player gives it.
+function watch(video) {
+  const seen = []
+  const next = (_, data) => {
+    seen.push({ n: number(video), time: data.mediaTime, width: data.width })
+    video.requestVideoFrameCallback(next)
+  }
+  video.requestVideoFrameCallback(next)
+  return seen
+}
+function check(seen, atLeast) {
+  const wrong = seen.filter((s) => s.n !== Math.round(s.time * FPS))
+  need(!wrong.length, `${wrong.length} of ${seen.length} pictures at a wrong time, as ${JSON.stringify(wrong[0])}`)
+  need(seen.length >= atLeast, `only ${seen.length} pictures`)
+}
+
+async function seek(video, time) {
+  const shown = new Promise((done) => video.requestVideoFrameCallback((_, data) => done(data)))
+  const done = event(video, 'seeked')
+  video.currentTime = time
+  await done
+  await within(5000, shown, 'picture after the seek')
+  const want = Math.floor(time * FPS + 1e-6)
+  const got = number(video)
+  need(got === want, `at ${time} s picture ${got}, not ${want}`)
+}
+
+// A fragmented MP4 as its beginning and its segments.
+async function segments(name) {
+  const bytes = new Uint8Array(await (await fetch('media/' + name)).arrayBuffer())
+  const view = new DataView(bytes.buffer)
+  const starts = []
+  let end = bytes.length
+  for (let at = 0; at < bytes.length; at += view.getUint32(at)) {
+    const kind = String.fromCharCode(...bytes.subarray(at + 4, at + 8))
+    if (kind === 'moof') starts.push(at)
+    if (kind === 'mfra') end = at
+  }
+  return { start: bytes.subarray(0, starts[0]), parts: starts.map((at, i) => bytes.subarray(at, starts[i + 1] ?? end)) }
+}
+async function append(buffer, bytes) {
+  buffer.appendBuffer(bytes)
+  await new Promise((done, fail) => {
+    buffer.onupdateend = done
+    buffer.onerror = () => fail(new Error('the segment was refused'))
+  })
+}
+async function source(video) {
+  const media = new MediaSource()
+  video.src = URL.createObjectURL(media)
+  await within(5000, new Promise((done) => (media.onsourceopen = done)), 'sourceopen')
+  return media
+}
+
+const tests = {
+  // Every picture at its time, and the last one too.
+  async 'plays to the last picture'() {
+    const video = make('media/count.mp4')
+    video.muted = true
+    const seen = watch(video)
+    video.playbackRate = 2
+    const ended = event(video, 'ended', 30000)
+    await video.play()
+    await ended
+    await sleep(200)
+    check(seen, 60)
+    const last = number(video)
+    need(last === LENGTH * FPS - 1, `the last picture is ${last}`)
+    const { totalVideoFrames: total, droppedVideoFrames: dropped } = video.getVideoPlaybackQuality()
+    need(total === LENGTH * FPS, `${total} pictures decoded`)
+    return `${total} decoded, ${dropped} not shown in time, ${video.webkitAudioDecodedByteCount} bytes of sound`
+  },
+
+  // The tone is heard when the clock of the player is at a whole second, and the picture of that
+  // moment is there.
+  async 'sound and picture together'() {
+    const video = make('media/count.mp4')
+    const context = new AudioContext({ latencyHint: 'interactive' })
+    await context.resume()
+    const code = `registerProcessor('tones', class extends AudioWorkletProcessor {
+      process([[sound]]) {
+        if (sound) for (let i = 0; i < sound.length; i++) {
+          if (Math.abs(sound[i]) > 0.1) {
+            if (currentTime - (this.last ?? -9) > 0.5) this.port.postMessage(currentTime + i / sampleRate)
+            this.last = currentTime
+          }
+        }
+        return true
+      }
+    })`
+    await context.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })))
+    const tones = new AudioWorkletNode(context, 'tones')
+    context.createMediaElementSource(video).connect(tones).connect(context.destination)
+    const heard = []
+    tones.port.onmessage = ({ data }) => {
+      const ago = context.currentTime - data
+      heard.push({ clock: video.currentTime - ago, picture: number(video) / FPS - ago })
+    }
+    const seen = watch(video)
+    await Promise.race([video.play(), video.failed])
+    await sleep(7000)
+    video.pause()
+    await context.close()
+    check(seen, 30)
+    need(heard.length >= 4, `${heard.length} tones heard`)
+    const off = (key) => heard.slice(1).map((h) => Math.round(1000 * (h[key] - Math.round(h[key])))).sort((a, b) => a - b)
+    const middle = (list) => list[list.length >> 1]
+    const clock = off('clock')
+    const picture = off('picture')
+    need(Math.abs(middle(clock)) < 100 && Math.abs(middle(picture)) < 130, `apart: ${clock} ms by the clock, ${picture} ms by the picture`)
+    return `tones at ${clock} ms by the clock, ${picture} ms by the picture`
+  },
+
+  async 'seeks to the exact picture'() {
+    const video = make('media/count.mp4')
+    video.muted = true
+    await event(video, 'loadeddata')
+    const times = [7.51, 0.02, 11.95, 3.34, 3.37, 3.31, 9.99, 1.0, 5.55, 11.01, 0.51, 6.17]
+    for (const time of times) await seek(video, time)
+    await video.play()
+    await sleep(500)
+    await seek(video, 2.22)
+    return `${times.length + 1} seeks`
+  },
+
+  // Picture and sound in their own buffers, and another size in the middle, as YouTube does it.
+  async 'Media Source with a change of size'() {
+    for (const type of Object.values(TYPE)) need(MediaSource.isTypeSupported(type), `says no to ${type}`)
+    const video = make()
+    video.muted = true
+    const media = await source(video)
+    const picture = media.addSourceBuffer(TYPE.video)
+    const sound = media.addSourceBuffer(TYPE.sound)
+    const [low, high, tones] = await Promise.all(['low.mp4', 'high.mp4', 'sound.mp4'].map(segments))
+    const seen = watch(video)
+    await append(sound, tones.start)
+    for (const part of tones.parts) await append(sound, part)
+    let now
+    for (let i = 0; i < low.parts.length; i++) {
+      const from = i % 2 ? high : low
+      if (from !== now) await append(picture, from.start)
+      now = from
+      await append(picture, from.parts[i])
+    }
+    media.endOfStream()
+    const ended = event(video, 'ended', 30000)
+    await video.play()
+    await ended
+    check(seen, 60)
+    const widths = seen.map((s) => s.width).filter((w, i, all) => w !== all[i - 1])
+    need(widths.join() === '320,640,320,640,320,640', `sizes ${widths}`)
+    need(number(video) === LENGTH * FPS - 1, `the last picture is ${number(video)}`)
+    for (const time of [8.5, 1.5, 4.01]) await seek(video, time)
+    return `widths ${widths}, then 3 seeks`
+  },
+
+  async 'two at once'() {
+    const both = [make('media/count.mp4'), make('media/high.mp4')]
+    const seen = both.map((video) => ((video.muted = true), watch(video)))
+    await Promise.all(both.map((video) => Promise.race([video.play(), video.failed])))
+    await sleep(4000)
+    seen.forEach((one) => check(one, 20))
+    return `${seen.map((one) => one.length)} pictures in 4 s`
+  },
+
+  // What comes of a damaged file is open, but the page lives and the next video plays.
+  async 'damaged files'() {
+    const answers = []
+    for (const name of ['damaged-1.mp4', 'damaged-2.mp4', 'damaged-3.mp4', 'cut.mp4', 'damaged-sound.mp4']) {
+      const video = make('media/' + name)
+      video.muted = true
+      video.playbackRate = 4
+      const end = new Promise((done) => (video.onended = () => done('ended')))
+      const answer = await Promise.race([
+        video.play().then(() => end, (e) => e.name), end, video.failed.catch((e) => e.message.slice(0, 60)), sleep(8000).then(() => 'still there'),
+      ])
+      answers.push(`${name}: ${answer}, ${video.getVideoPlaybackQuality().totalVideoFrames} pictures`)
+      video.remove()
+      const context = new OfflineAudioContext(1, 48000, 48000)
+      await context.decodeAudioData(await (await fetch('media/' + name)).arrayBuffer()).catch(() => {})
+    }
+    const video = make('media/count.mp4')
+    video.muted = true
+    await event(video, 'loadeddata')
+    await seek(video, 5.5)
+    return answers.join('; ')
+  },
+
+  // To the sample: as long as it was, and each tone where it was.
+  async 'decodeAudioData'() {
+    const context = new OfflineAudioContext(2, 48000, 48000)
+    const sound = await context.decodeAudioData(await (await fetch('media/tones.m4a')).arrayBuffer())
+    const wave = sound.getChannelData(0)
+    const starts = []
+    for (let i = 0, last = -48000; i < wave.length; i++) {
+      if (Math.abs(wave[i]) > 0.1) {
+        if (i - last > 24000) starts.push(i % 48000)
+        last = i
+      }
+    }
+    need(starts.length === LENGTH && starts.every((s) => s < 64 || s > 47990), `tones start at ${starts} of 48000`)
+    need(sound.length === LENGTH * 48000, `${sound.length} samples, not ${LENGTH * 48000}`)
+    return `${sound.length} samples, tones from ${Math.min(...starts)} to ${Math.max(...starts)}`
+  },
+}
+
+window.report = (async () => {
+  const results = {}
+  for (const [name, test] of Object.entries(tests)) {
+    try {
+      results[name] = { ok: true, text: await within(60000, test(), 'end of the test') }
+    } catch (e) {
+      results[name] = { ok: false, text: e.message }
+    }
+    videos.replaceChildren()
+    out.textContent = JSON.stringify(results, null, 1)
+  }
+  const probe = document.createElement('video')
+  const can = Object.fromEntries([...Object.values(TYPE), 'video/mp4; codecs="avc1.6E001F"'].map((t) => [t, probe.canPlayType(t)]))
+  return { engine: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0], platform: navigator.userAgentData?.platform, can, results }
+})()
+</script>
