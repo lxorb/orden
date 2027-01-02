@@ -336,6 +336,7 @@ wrap_with_args! {
         self.handlers.permission_request_handler.clone(),
         self.window_id,
         self.handlers.permission_ask_handler.clone(),
+        self.seen,
       ))
     }
 

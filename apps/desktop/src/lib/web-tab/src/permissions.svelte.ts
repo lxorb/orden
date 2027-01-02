@@ -16,6 +16,12 @@ export const ASK_NAMES = {
   pointer: 'Pointer lock',
   files: 'Files and folders',
   'media-keys': 'Protected content',
+  idle: 'Device use',
+  storage: 'Cookies on other sites',
+  network: 'Local network',
+  keyboard: 'Keyboard lock',
+  links: 'Opening links',
+  headset: 'Virtual reality',
 }
 export type Ask = keyof typeof ASK_NAMES
 export const ASKS = Object.keys(ASK_NAMES) as Ask[]
