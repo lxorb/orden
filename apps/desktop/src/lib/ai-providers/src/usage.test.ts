@@ -53,6 +53,9 @@ describe('reading the usage', () => {
     const week = { minutes: 10_080, used: 92, resets: Date.parse('2026-11-14T05:59:59.826962+00:00') }
     expect(await told(work, both)).toEqual([{ minutes: 300, used: 100, resets: null }, week])
     expect(await told(work, CLAUDE)).toEqual([week])
+    const model_scoped = [{ display_name: 'Opus', utilization: 70, resets_at: null }, { display_name: 'Haiku' }]
+    const opus = { name: 'Opus', minutes: 10_080, used: 70, resets: null }
+    expect(await told(work, { rate_limits: { ...CLAUDE.rate_limits, model_scoped } })).toEqual([week, opus])
     expect(await told(codex, CODEX)).toEqual([
       { minutes: 300, used: 71, resets: 1_800_000_000_000 },
       { minutes: 10_080, used: 34, resets: 1_800_400_000_000 },
