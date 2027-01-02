@@ -34,6 +34,7 @@ import {
 import { judged, judgedForWriting, type Place, placeFor, readable, Refused, seen } from '../../reader-verbs/src/api'
 import { openFile } from './reader-view'
 import { createFile, fileKindOf, nothingAt, taken } from './new-files'
+import { markOwn } from './own-mark'
 import { at, type Judged, type Named, noteChanged, noteEdited, noteWritten, Writing } from './written'
 import { notes } from './docs'
 import { pictureWritten } from '@orden/markdown/pictures-written'
@@ -289,5 +290,6 @@ export async function made(call: Call, place: Place, relative: string, sent: str
   }
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge({ paths: [path] })
+  markOwn(call, { place, relative })
   return { path: relative, created: true }
 }

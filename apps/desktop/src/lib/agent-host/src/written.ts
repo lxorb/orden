@@ -4,6 +4,7 @@ import { type Changed, changeText, type Make } from '../../file-writes/src/api'
 import { fileThere, type Reached } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { notes } from './docs'
+import { markOwn } from './own-mark'
 
 export interface Named {
   place: Place
@@ -37,15 +38,21 @@ export class Writing {
     return this.#judged
   }
 }
+async function marked<T extends { edits: number }>(call: Call, note: Writing, edited: Promise<T>): Promise<T> {
+  const wrote = await edited
+  if (wrote.edits) markOwn(call, note.judged)
+  return wrote
+}
 export const noteWritten = (call: Call, note: Writing, text: string, ifRev: string) =>
-  notes.writeNote(writerOf(call), at(note.judged), text, ifRev, call.over)
+  marked(call, note, notes.writeNote(writerOf(call), at(note.judged), text, ifRev, call.over))
 export const noteEdited = (call: Call, note: Writing, edits: unknown, ifRev: string | null) =>
-  notes.editNote(writerOf(call), at(note.judged), edits, ifRev ?? undefined, call.over)
+  marked(call, note, notes.editNote(writerOf(call), at(note.judged), edits, ifRev ?? undefined, call.over))
 export const noteChanged = (call: Call, note: Writing, make: (text: string) => string) =>
-  notes.changeNote(writerOf(call), at(note.judged), make, call.over)
-export async function fileChanged(note: Writing, make: Make, keep = false): Promise<Changed> {
+  marked(call, note, notes.changeNote(writerOf(call), at(note.judged), make, call.over))
+export async function fileChanged(call: Call, note: Writing, make: Make, keep = false): Promise<Changed> {
   const { place, relative } = note.judged
   const wrote = await changeText(workspace, onDisk(place, relative), make, { keep })
   if (wrote.kind === 'left') throw new Refused('no_such_file', `${relative} could not be read`)
+  if (wrote.before !== wrote.after) markOwn(call, note.judged)
   return wrote
 }

@@ -385,8 +385,8 @@ export const routes = {
   readNote: (token: By, id: string) => get<{ note: RemoteNote; content: string }>(`/v1/notes/${id}`, token),
   writeNote: (token: By, id: string, path: string, content: string, baseVersion: number) =>
     put<{ note: RemoteNote }>(`/v1/notes/${id}`, token, { path, content, baseVersion }),
-  tellNoteActivity: (token: By, id: string, kind: 'locked' | 'unlocked') =>
-    post<Ok>(`/v1/notes/${id}/activity`, token, { kind }),
+  tellNoteActivity: (token: By, id: string, kind: 'locked' | 'unlocked' | 'ai', agent?: string) =>
+    post<Ok>(`/v1/notes/${id}/activity`, token, { kind, agent }),
   noteVersions: (token: By, id: string) => get<{ versions: RemoteVersion[] }>(`/v1/notes/${id}/versions`, token),
   noteVersion: (token: By, id: string, at: number) =>
     get<{ at: number; content: string }>(`/v1/notes/${id}/versions/${at}`, token),

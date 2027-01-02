@@ -124,7 +124,7 @@ export async function editBase(call: Call) {
   editedBase(base, call.args.ops)
   await permitted(call, null, `Edit ${shownPath(nameOf(relative))} in ${place.space.name}`)
   let views: string[] = []
-  const wrote = await fileChanged(note, (now) => {
+  const wrote = await fileChanged(call, note, (now) => {
     const next = editedBase(baseOf(now, relative), call.args.ops)
     views = next.views.map((view) => view.name)
     return writeBase(next, now)

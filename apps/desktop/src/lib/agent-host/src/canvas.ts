@@ -3,6 +3,7 @@ import { type Canvas, readCanvas as parse, writeCanvas } from '@orden/markdown/c
 import { stamped } from '@orden/markdown/canvas-stamp'
 import { isRecord, type Reached } from '../../platform/src/api'
 import { type NoteDoc } from '../../documents/src/api'
+import { markOwn } from './own-mark'
 import { fileChanged, Writing } from './written'
 import { workspace } from '../../workspace/src/api'
 import { isPagesTarget, isPlaneTarget } from '@orden/markdown/links'
@@ -167,7 +168,11 @@ async function edited(call: Call, target: Target, asked: Change): Promise<string
     return asked(canvas)
   }
   const drawn = await drawnAt(target)
-  if (drawn) return drawn.make(change)?.made ?? []
+  if (drawn) {
+    const done = drawn.make(change)?.made ?? []
+    if (!target.draft) markOwn(call, target)
+    return done
+  }
   let made: string[] = []
   const make = (now: string) => {
     const before = parse(now)
@@ -176,6 +181,6 @@ async function edited(call: Call, target: Target, asked: Change): Promise<string
     return writeCanvas(stamped(before, done.canvas, Date.now()))
   }
   if (target.draft) target.draft.replace(make(target.draft.text))
-  else if (target.file instanceof Writing) await fileChanged(target.file, make, true)
+  else if (target.file instanceof Writing) await fileChanged(call, target.file, make, true)
   return made
 }

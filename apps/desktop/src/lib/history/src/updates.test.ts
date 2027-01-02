@@ -17,7 +17,7 @@ const { importantOf } = await import('./api')
 const ana = { id: 'u1', name: 'Ana Silva', avatar: { s: 'a'.repeat(64) } }
 test('the events of the account are read as updates', () => {
   const flat = fromEvents([
-    { at: 3, kind: 'edited', by: ana, version: 3, changes: 4 },
+    { at: 3, kind: 'edited', by: ana, version: 3, changes: 4, ai: 'Claude' },
     { at: 2, kind: 'shared', by: ana, to: 'Tom Baker', role: 'write' },
     { at: 1, kind: 'renamed', by: null, from: 'Old', to: 'New' },
   ])
@@ -26,6 +26,7 @@ test('the events of the account are read as updates', () => {
     ['shared', 'Ana Silva', 0, 'Tom Baker'],
     ['renamed', '', 0, 'New'],
   ])
+  expect(flat.map((one) => one.ai)).toEqual(['Claude', undefined, undefined])
   expect(flat[0]?.version?.at).toBe(3)
   expect(flat[0]?.avatar).toBe(ana.avatar.s)
 })

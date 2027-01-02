@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs'
+  import { Glyph } from '../../ui-controls/src/api'
   import { protection } from '../../protect/src/api'
   import { Cross, layer, scrollbar, Unloaded } from '../../ui-kit/src/api'
   import { recovery } from './recovery.svelte'
@@ -153,7 +155,13 @@
                 <button class="orden-press" class:active={update === picked} onclick={() => (choice = keyOf(update))}>
                   {@render person(update)}
                   <span class="what">
-                    <span class="said"><b>{update.who || 'Someone'}</b> {doing(update)}</span>
+                    <span class="said"
+                      ><b>{update.who || 'Someone'}</b>{#if update.ai}
+                        {@const label = `With ${update.ai}`}
+                        <span class="ai" role="img" aria-label={label} title={label}><Glyph node={Sparkles} /></span
+                        >{/if}
+                      {doing(update)}</span
+                    >
                     {#if gist(update)}
                       <span class="gist">{gist(update)}</span>
                     {/if}
@@ -282,6 +290,13 @@
   .said b {
     font-weight: var(--weight-strong);
     color: var(--text-strong);
+  }
+  .ai {
+    --mark: var(--icon-sm);
+    display: inline-flex;
+    margin-inline: var(--space-half);
+    vertical-align: middle;
+    color: var(--muted);
   }
   .gist {
     font-size: var(--text-xs);

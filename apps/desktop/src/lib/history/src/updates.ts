@@ -46,6 +46,7 @@ export function fromEvents(events: readonly unknown[]): Listed[] {
       from: text(event.from),
       to: text(event.to),
       role: event.role === 'read' || event.role === 'write' ? event.role : undefined,
+      ai: text(event.ai),
       version: version === undefined ? null : { at: version, size: 0, path: null, by: '' },
     })
   }

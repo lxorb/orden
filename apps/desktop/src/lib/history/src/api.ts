@@ -16,6 +16,7 @@ export interface Update {
   from?: string | undefined
   to?: string | undefined
   role?: 'read' | 'write' | undefined
+  ai?: string | undefined
 }
 export const loadHistory = () => import('./History.svelte')
 export const versionsOf = async (path: string): Promise<Version[]> => (await import('./versions')).versionsOf(path)
