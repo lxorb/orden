@@ -186,9 +186,9 @@ describe('what a smaller surface fetches first', () => {
     const heavy = /\/(dictation|ai-providers|workspace)\/src\/api\.ts$/
     expect(reached('lib/quick-add/src/Window.svelte').filter((one) => heavy.test(one))).toEqual([])
   })
-  test('a start leaves what nobody awaits to whenLoaded, which waits for the first screen', () => {
+  test('a start leaves what nobody awaits to whenLoaded, which waits for what is shown first', () => {
     const start = readFileSync(join(import.meta.dirname, '../src/lib/start.ts'), 'utf8')
-    expect(start.match(/loadsAfter\(startup\.turn\('index'\)\)/g)).toHaveLength(1)
+    expect(start.match(/loadsAfter\(startup\.turn\('doors'\)\)/g)).toHaveLength(1)
     expect(start.match(/\bvoid import\(/g)).toBeNull()
   })
   test.each(['quick-add.ts', 'pass-web.ts'])('%s starts sync without the workspace', (entry) => {
