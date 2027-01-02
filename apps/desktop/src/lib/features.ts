@@ -98,7 +98,7 @@ providePort('shell.focus', {
 })
 providePort('shell.notice', notice)
 providePort('icons.choice', iconChoice)
-const quickAdding = onceLoaded(() => import('./quick-add/src/api'))
+const quickAdding = onceLoaded(() => import('./quick-add/src/api'), 'typed')
 const timing = onceLoaded(() => import('./time/src/api'))
 if (__ORDEN_APP__ === 'orden')
   providePort('quick-add.show', {
@@ -129,7 +129,7 @@ if (__ORDEN_APP__ === 'orden')
   registerSidebarPart({ id: 'tasks', toTab: () => runCommand('views.todos').then(() => undefined) })
 if (__ORDEN_APP__ === 'orden') registerFeature(() => import('./quick-add/src/api'))
 registerTabKind('view', async () => (await import('./views/src/api')).viewTabKind)
-if (__AI__) registerCommand('app.quick-question', async () => (await import('./ai-chat/src/api')).askQuickly)
+if (__AI__) registerCommand('app.quick-question', async () => (await import('./ai-chat/src/api')).askQuickly, 'typed')
 registerCommand('app.scratchpad', async () => (await import('./scratchpad/src/api')).toggleScratchpad)
 registerCommand('app.random-note', async () => {
   const { openRandomNote } = await import('./commands/src/api')

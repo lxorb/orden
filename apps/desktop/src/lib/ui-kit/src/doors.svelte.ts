@@ -2,6 +2,7 @@ import { tick } from 'svelte'
 import { unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { CodeLate } from '../../platform/src/api'
+import { holdKeys, typeAhead } from './caret'
 import { overlays } from './overlays'
 import { reloading } from './reloading.svelte'
 
@@ -39,20 +40,26 @@ export function held<T>(load: () => Promise<{ default: T }>): () => Promise<T> {
 const never = new Promise<never>(() => undefined)
 export const quietly = <T>(asked: Promise<T>): Promise<T> => asked.catch(() => never)
 export interface Latched<T> {
-  ask: () => Promise<T>
+  ask: (withdrawn?: () => void) => Promise<T>
   warm: () => Promise<T>
   readonly asked: Promise<T> | null
 }
-function untilShown(withdraw: () => void): () => void {
+function untilShown(withdraw: () => void, typed: boolean): () => void {
   let escaped = false
+  const release = typed ? holdKeys() : () => undefined
   const close = () => {
     escaped = true
+    release()
     withdraw()
   }
   const uncover = overlays.show(close, undefined, null)
   return () => {
     uncover()
-    if (!escaped) return
+    release()
+    if (!escaped) {
+      unawaited(typeAhead())
+      return
+    }
     const { depth } = overlays
     const at = document.activeElement
     void tick().then(() => {
@@ -63,7 +70,12 @@ function untilShown(withdraw: () => void): () => void {
   }
 }
 export const keyboardDoors: Latched<unknown>[] = []
-export function latched<T>(load: () => Promise<{ default: T }>, quiet = false, takesKeyboard = !quiet): Latched<T> {
+export function latched<T>(
+  load: () => Promise<{ default: T }>,
+  quiet = false,
+  takesKeyboard = !quiet,
+  typed = takesKeyboard,
+): Latched<T> {
   let wanted = false
   let here = false
   let shown = (): void => undefined
@@ -80,7 +92,7 @@ export function latched<T>(load: () => Promise<{ default: T }>, quiet = false, t
       if (wanted) reloading.missing(key, () => void ask().then(waiting), true)
     },
   )
-  const ask = (quietly = quiet) => {
+  const ask = (quietly = quiet, withdrawn?: () => void) => {
     const fetching = fetch()
     if (fetching !== asking) {
       asking = fetching
@@ -98,12 +110,16 @@ export function latched<T>(load: () => Promise<{ default: T }>, quiet = false, t
     }
     if (!quietly && !wanted) {
       wanted = true
-      if (takesKeyboard && !here) shown = untilShown(() => (wanted = false))
+      const withdraw = () => {
+        wanted = false
+        withdrawn?.()
+      }
+      if (takesKeyboard && !here) shown = untilShown(withdraw, typed)
     }
     return answer
   }
   const latch: Latched<T> = {
-    ask: () => ask(),
+    ask: (withdrawn) => ask(quiet, withdrawn),
     warm: () => {
       unawaited(ask(true))
       return fetch()

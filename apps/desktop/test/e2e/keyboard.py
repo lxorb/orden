@@ -1,4 +1,5 @@
 import json
+from typing import Any
 from playwright.sync_api import Page
 import harness
 from harness import Drive
@@ -119,6 +120,76 @@ def into_whatever_is_in_front(page: Page) -> None:
         DRIVE.check(inside, f"F6 stops at the head of {name}")
         page.keyboard.press("Shift+F6")
         DRIVE.waited(page, f"{REGION} !== 'editor'", f"Shift+F6 to leave {name}")
+
+
+LATE = "requestIdleCallback = (go, how) => (how?.timeout ? go() : 0)"
+TYPED = {
+    "the quick question": (lambda page: [page.keyboard.press("Control") for _ in range(2)], ".quick textarea"),
+    "the search": (lambda page: page.keyboard.press("Control+Shift+P"), ".palette input"),
+    "a task": (lambda page: page.keyboard.press("Control+Alt+Space"), "[aria-modal=true] .field"),
+}
+
+
+@DRIVE.part(bare=True)
+def what_is_typed_before_it_is_loaded(browser: Any) -> None:
+    model = Model(DRIVE)
+    for name, (asks, field) in TYPED.items():
+        page = DRIVE.page(browser, **DESK)
+        page.add_init_script(LATE)
+        DRIVE.open(page)
+        model.ready(page)
+        page.locator(".cm-content:visible").first.click()
+        was = page.evaluate(f"() => (window.stood = {AT}, window.orden.state.doc.toString())")
+        asks(page)
+        page.keyboard.type("at once")
+        page.locator(field).first.wait_for()
+        page.keyboard.type(", and on")
+        DRIVE.waited(page, f"document.querySelector({json.dumps(field)}).value.endsWith('at once, and on')", f"{name} to have what was typed at once", 5)
+        now = page.evaluate("() => window.orden.state.doc.toString()")
+        DRIVE.check(now == was, f"what was typed into {name} is in the note: {now[:80]!r}")
+        page.keyboard.press("Escape")
+        page.locator(field).first.wait_for(state="detached")
+        DRIVE.waited(page, f"{AT} === window.stood", f"the note to have the keyboard after {name}")
+        page.close()
+
+
+@DRIVE.part(bare=True)
+def what_is_asked_again_or_over_a_field_before_it_is_loaded(browser: Any) -> None:
+    page = DRIVE.page(browser, **DESK)
+    page.add_init_script(LATE)
+    DRIVE.open(page)
+    Model(DRIVE).ready(page)
+    late: list[Any] = []
+
+    def comes() -> None:
+        while late:
+            late.pop().continue_()
+        page.unroute("**/*.js")
+
+    name = page.locator(".naming input").first
+    opened(DRIVE, page, "Alder")
+    tree(page)
+    row(page, "Alder")
+    page.keyboard.press("F2")
+    name.fill("Half")
+    page.route("**/*.js", late.append)
+    name.click(button="right")
+    DRIVE.settled(page)
+    DRIVE.check(len(late) > 0, "the menu was there before it was asked for")
+    comes()
+    page.locator("[role=menu]").first.wait_for()
+    DRIVE.check(name.count() == 1 and name.input_value() == "Half", "a menu over the field of a new name ended the renaming")
+    page.keyboard.press("Escape")
+    name.press("Escape")
+    page.route("**/*.js", late.append)
+    page.locator(".cm-content:visible").first.click()
+    for key in ("Control+Shift+P", "Escape", "Control+Shift+P"):
+        page.keyboard.press(key)
+    page.keyboard.type("again")
+    DRIVE.check(len(late) > 0, "the search was there before it was asked for")
+    comes()
+    DRIVE.waited(page, "document.querySelector('.palette input')?.value === '>again'", "the search asked for again to have what was typed", 5)
+    page.close()
 
 
 @DRIVE.part(user_agent=MAC, **DESK)

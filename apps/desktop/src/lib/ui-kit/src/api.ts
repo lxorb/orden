@@ -73,6 +73,7 @@ export {
   takesCaret,
   takesWords,
   trap,
+  typeInto,
 } from './caret'
 export { keyElsewhere, tabKeys } from './layer-keys'
 export { default as Door } from './Door.svelte'

@@ -159,11 +159,16 @@ export const tabOverviewLayer = latched(from('overview'))
 export const hostPickerDialog = latched(from('host-picker'))
 export const spacesMenu = held(loadSpaceMenu)
 export const promptSheet = latched(() => import('./PromptSheet.svelte'))
-export const contextMenu = latched(() => import('../../context-menu/src/api').then((one) => one.loadContextMenu()))
+export const contextMenu = latched(
+  () => import('../../context-menu/src/api').then((one) => one.loadContextMenu()),
+  false,
+  true,
+  false,
+)
 export const formatBar = latched(() => import('./FormatBar.svelte'), true)
 export const signInSheet = latched(() => import('../../accounts-ui/src/api').then((one) => ({ default: one.SignIn })))
 export const feedbackSheet = latched(() => import('./FeedbackSheet.svelte'))
-const feedingBack = onceLoaded(() => import('../../feedback/src/api'))
+const feedingBack = onceLoaded(() => import('../../feedback/src/api'), 'typed')
 export function showFeedback(): void {
   void pressLoaded(feedingBack).then(({ feedback }) => {
     feedback.show()

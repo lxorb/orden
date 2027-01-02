@@ -20,7 +20,7 @@ export function installAiRunner() {
     await answer(ask, signal)
   })
 }
-const quickly = onceLoaded(() => import('./quick.svelte'))
+const quickly = onceLoaded(() => import('./quick.svelte'), 'typed')
 export function askQuickly(): void {
   void pressLoaded(quickly).then(({ quick }) => quick.show())
 }

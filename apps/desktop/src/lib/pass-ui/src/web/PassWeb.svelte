@@ -16,9 +16,9 @@
   void account.looked.then(() => (looked = true))
   const waiting = $derived(!looked || account.restoring)
   $effect(() => {
-    if (menu.open) void contextMenu.ask()
-    if (prompt.open) void promptSheet.ask()
-    if (account.form.open || account.form.staying) void signInSheet.ask()
+    if (menu.open) void contextMenu.ask(() => menu.hide())
+    if (prompt.open) void promptSheet.ask(() => prompt.dismiss())
+    if (account.form.open || account.form.staying) void signInSheet.ask(() => account.form.close())
   })
   $effect(() => {
     if (!waiting && !account.user && !account.unreached) account.form.open = true
