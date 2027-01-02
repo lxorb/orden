@@ -190,7 +190,8 @@ def integrity(pid):
         raise ctypes.WinError(ctypes.get_last_error())
     sid = ctypes.c_void_p.from_buffer(buffer)
     level = advapi.GetSidSubAuthority(sid, advapi.GetSidSubAuthorityCount(sid)[0] - 1)[0]
-    return level <= 0x1000, f"integrity level {level:#x}"  # Low; an ordinary program has 0x2000.
+    # A page starts with 0x1000 and drops to 0 when its sandbox closes; an ordinary program has 0x2000.
+    return level == 0, f"integrity level {level:#x}"
 
 
 def main():
