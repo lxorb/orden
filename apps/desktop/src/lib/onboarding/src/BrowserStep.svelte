@@ -48,7 +48,7 @@
   </Tiles>
 
   {#if pick.id === CUSTOM}
-    <div class="o-list pane-in">
+    <div class="orden-flush o-list pane-in">
       {#each settingsIn(custom) as [setting, on] (setting)}
         <button
           class="orden-row o-row"
@@ -63,7 +63,7 @@
       {/each}
     </div>
   {:else if pick.brand && !preset}
-    <div class="o-list pane-in">
+    <div class="orden-flush o-list pane-in">
       <RequestRow {...pick.brand} />
     </div>
   {/if}

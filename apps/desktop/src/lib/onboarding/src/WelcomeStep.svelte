@@ -22,7 +22,7 @@
 
 <Screen {head} primary={{ label: modes.tourSeen ? 'Continue' : 'Show me around', onclick: () => setup.showAround() }}>
   {#if setup.issues.length}
-    <div class="o-list issues rise">
+    <div class="orden-flush o-list issues rise">
       {#each setup.issues as issue, id (id)}
         <div class="o-row">
           <span class="warn" aria-hidden="true">

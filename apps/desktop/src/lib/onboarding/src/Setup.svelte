@@ -135,12 +135,10 @@
   }
   .setup :global(.o-list) {
     width: 100%;
-    border-radius: var(--radius-lg);
     background: var(--card);
     box-shadow:
       var(--shadow-sm),
       0 8px 24px rgb(16 24 40 / 0.08);
-    overflow: hidden;
   }
   .setup :global(.o-list > *) {
     position: relative;

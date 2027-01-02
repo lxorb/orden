@@ -46,7 +46,7 @@
   }}
   quiet={{ label: 'Not now', disabled: stage !== 'asking', onclick: () => setup.next('import') }}
 >
-  <ul class="o-list rise orden-plain-list">
+  <ul class="orden-flush o-list rise orden-plain-list">
     {#each BROUGHT as one (one)}
       <li class="o-row">{one}</li>
     {/each}

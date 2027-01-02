@@ -23,7 +23,7 @@
   primary={{ label: 'Continue', disabled: picked === null, onclick: () => leave(picked) }}
   quiet={{ label: 'Skip', onclick: () => leave(null) }}
 >
-  <div class="o-list rise" role="radiogroup" aria-label="How did you hear about Orden?">
+  <div class="orden-flush o-list rise" role="radiogroup" aria-label="How did you hear about Orden?">
     {#each HEARD as one (one.id)}
       <button
         class="orden-row o-row reason"

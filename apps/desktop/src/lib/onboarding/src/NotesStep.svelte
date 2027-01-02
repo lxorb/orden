@@ -50,7 +50,7 @@
 
   {#if pick.brand && !pick.known?.bring}
     <div class="ask pane-in">
-      <div class="o-list">
+      <div class="orden-flush o-list">
         <RequestRow {...pick.brand} />
       </div>
       <div class="anyway">

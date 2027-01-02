@@ -635,9 +635,22 @@ select option {
   width: 100%;
   padding-inline: var(--box-in);
   border: 1px solid var(--card-edge);
-  border-radius: var(--radius-lg);
   background: var(--box-ground, var(--page-ground, var(--bg)));
+}
+:is(.orden-box, .orden-flush) {
+  --row-head: calc(var(--radius-lg) - 1px);
+  --row-foot: var(--row-head);
+  border-radius: var(--radius-lg);
   overflow: clip;
+}
+:is(.orden-box, .orden-flush) :not(:first-child) {
+  --row-head: 0px;
+}
+:is(.orden-box, .orden-flush) :not(:last-child) {
+  --row-foot: 0px;
+}
+:is(.orden-box :is(.orden-setting, .orden-action, .orden-edit-row), .orden-flush > *) {
+  border-radius: var(--row-head) var(--row-head) var(--row-foot) var(--row-foot);
 }
 .orden-box > .orden-section {
   margin: 0;
@@ -650,7 +663,7 @@ select option {
   min-height: var(--setting-height);
   margin-inline: calc(-1 * var(--box-in));
   padding: var(--space-2) var(--box-in);
-  border-radius: 0;
+  outline-offset: -2px;
 }
 .orden-box
   :is(.orden-setting, .orden-action, .orden-edit-row)
@@ -660,10 +673,6 @@ select option {
   inset: 0 0 auto;
   height: 1px;
   background: var(--line);
-}
-.orden-box :is(.orden-setting, .orden-action, .orden-edit-row):is(:focus-visible, :focus-within) {
-  outline-offset: -2px;
-  border-radius: var(--radius-lg);
 }
 .orden-box .orden-action {
   font-size: var(--text-row);
@@ -1629,7 +1638,7 @@ select option {
   text-align: start;
   cursor: default;
 }
-:is(.orden-action, button.orden-setting, .orden-setting.pressable) {
+:where(.orden-action, button.orden-setting, .orden-setting.pressable) {
   border-radius: var(--radius-md);
 }
 @media (hover: hover) {
