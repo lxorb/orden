@@ -29,6 +29,15 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
         .remote_debugging(debugging);
     if cfg!(target_os = "macos") {
         engine = engine.secret_storage(SecretStorage::Mock);
+        use cef::{ContentSettingTypes, ContentSettingValues};
+        let devices = [
+            ContentSettingTypes::USB_GUARD,
+            ContentSettingTypes::SERIAL_GUARD,
+            ContentSettingTypes::HID_GUARD,
+        ];
+        for device in devices {
+            engine = engine.default_content_setting(device, ContentSettingValues::BLOCK);
+        }
     }
     if let Some(root) = cef_root() {
         if root.parent().is_some_and(|config| {
