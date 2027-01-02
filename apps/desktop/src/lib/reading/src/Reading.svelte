@@ -7,7 +7,7 @@
   import { frontTakes, keyElsewhere, menu, scrollbar } from '../../ui-kit/src/api'
   import { copyText } from '../../ui-controls/src/api'
   import { modes } from '../../modes/src/api'
-  import { insideSpace, picturesDrawn, placeBefore } from '../../platform/src/api'
+  import { cannotFind, insideSpace, picturesDrawn, placeBefore } from '../../platform/src/api'
   import { placesIn } from '@orden/scan/search/find'
   import { markChanges } from './changes'
   import { inlineFiles } from './drawn.svelte'
@@ -232,7 +232,10 @@
     const found = file || wiki ? null : (resolveRelative(index, target) ?? resolveNote(index, target))
     const note = wiki && !file ? target : (found?.path ?? null)
     const path = note ?? (wiki ? target : resolveFile(index, target, 'markdown'))
-    if (path === null && typeof from !== 'object') return
+    if (path === null && typeof from !== 'object') {
+      cannotFind()
+      return
+    }
     if (past && fragment && path && insideSpace(workspace.rootAround(from) ?? '', path) === from) {
       if (!middle) jump(fragment)
       return

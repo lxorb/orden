@@ -1,4 +1,4 @@
-import { invoke, isDesktop, platform, quietly, tried } from '../../platform/src/api'
+import { cannotOpen, invoke, isDesktop, platform, quietly, tried } from '../../platform/src/api'
 import { busy } from '../../ui-kit/src/api'
 import { diskPathOf } from '../../web-backend/src/api'
 
@@ -18,11 +18,13 @@ export function remotePath(path: string): boolean {
   if (device) return !/^[a-z]:(?:[\\/]|$)/i.test(device[1] ?? '')
   return /^[\\/]{2}/.test(said)
 }
+const shows = (path: string): boolean => isDesktop && !remotePath(path)
 export async function revealed(path: string): Promise<boolean> {
-  if (!isDesktop || remotePath(path)) return true
+  if (!shows(path)) return true
   const shown = invoke('show_in_folder', { path: await diskPathOf(path) })
   return (await shown.then(() => true, quietly)) ?? false
 }
 export async function reveal(path: string): Promise<void> {
-  if (!(await revealed(path))) busy.failed('That file could not be read')
+  if (!shows(path)) cannotOpen()
+  else if (!(await revealed(path))) busy.failed('That file could not be read')
 }

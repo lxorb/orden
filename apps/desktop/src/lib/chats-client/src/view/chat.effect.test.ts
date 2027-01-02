@@ -148,9 +148,10 @@ test('a press on a link in a message hands on the note, heading and block it nam
   ])
   expect(followHref.mock.calls.map(([href]: unknown[]) => href)).toEqual(['//orden.so'])
   undo()
-  const opened = vi.spyOn(workspace, 'openRelative').mockReturnValue()
+  const opened = vi.spyOn(workspace, 'followLink').mockResolvedValue()
   links()[0]?.click()
-  expect(opened).toHaveBeenCalledWith('Plan', {}, page.home, { heading: 'to-pack', block: null })
+  const jump = { path: 'Plan', target: 'Plan', heading: 'to-pack', block: null, page: null }
+  expect(opened).toHaveBeenCalledWith(jump, 'plain', page.home)
   await tab.close()
   page.close()
 })

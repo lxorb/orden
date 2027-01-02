@@ -6,7 +6,7 @@
   import TextCursorInput from 'lucide/dist/esm/icons/text-cursor-input.mjs'
   import { type Act, copies, hasSaidMenu } from './said-menu'
   import AnswerText from './AnswerText.svelte'
-  import { type ContextKind, quick as sheet } from './chat-parts'
+  import { chat, type ContextKind, quick as sheet } from './chat-parts'
   import { dollarMaths } from '@orden/markdown/streamed'
   import Go from './Go.svelte'
   import Mark from './Mark.svelte'
@@ -87,7 +87,7 @@
     event.preventDefault()
     void quick.ask()
   }
-  const root = $derived(workspace.activeSpace?.root ?? null)
+  const root = $derived(docked ? chat.root : (workspace.activeSpace?.root ?? null))
   const pictures = new SvelteSet<string>()
   const MARKS: Record<ContextKind, string> = {
     note: NOTE,

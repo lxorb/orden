@@ -27,22 +27,24 @@ vi.mock('../../ai-chat/src/quick.svelte', () => ({
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
-    targetOf: (_from: string | null, link: { target: string }) => (link.target === 'Birds' ? 'Birds.md' : null),
-    index: () => [],
+    reachedOf: (_root: string, { target }: { target: string }) =>
+      ['/Birds.md', '/Lists/Nests.md'].find((one) => one.includes(target))?.slice(1) ?? null,
+    spaceRead: () => Promise.resolve(),
     version: 0,
   },
 }))
 vi.mock('../../workspace/src/api', () => ({
+  workspace: { activeSpace: { root: '/n' }, spaces: [{ root: '/n', name: 'n' }], rootHolding: () => '/n' },
   followNote: (jump: { path: string | null }) => world.followed.push(jump.path),
   followHref: (href: string) => world.hrefs.push(href),
 }))
 const QuickQuestion = (await import('./QuickQuestion.svelte')).default
 const { quick } = await import('../../ai-chat/src/quick.svelte')
-test('a note an answer names opens from the quick question, which closes', () => {
+test('a note an answer names opens from the quick question, which closes', async () => {
   const anchors = [...draw(QuickQuestion).target.querySelectorAll<HTMLAnchorElement>('.talk a')]
   expect(anchors.map((one) => one.textContent)).toEqual(['Birds', 'the list', 'a page'])
   for (const one of anchors) one.click()
-  expect(world.followed).toEqual(['Birds.md', 'Lists/Nests.md'])
+  await vi.waitFor(() => expect(world.followed).toEqual(['Birds.md', 'Lists/Nests.md']))
   expect(world.hrefs).toEqual(['https://example.com'])
   expect(world.closed).toBe(3)
 })

@@ -16,20 +16,17 @@ function here(over: Partial<Here> = {}): Here {
 }
 const linked = (html: string, over: Partial<Here> = {}) =>
   [...withPaths(html, here(over)).matchAll(/data-path="([^"]*)"/g)].map((one) => one[1])
+const link = (path: string, inner = path) =>
+  `<span class="orden-text is-link chat-path" role="link" tabindex="0" data-path="${path}">${inner}</span>`
 
 describe('a path in an answer', () => {
   test('is marked whole when it is the whole of an inline code, with the code kept inside', () => {
     const html = withPaths('<p>Saved to <code>/Users/me/Notes/plan.md</code>.</p>', here())
-    expect(html).toBe(
-      '<p>Saved to <span class="orden-text is-link chat-path" data-path="/Users/me/Notes/plan.md"><code>/Users/me/Notes/plan.md</code></span>.</p>',
-    )
+    expect(html).toBe(`<p>Saved to ${link('/Users/me/Notes/plan.md', '<code>/Users/me/Notes/plan.md</code>')}.</p>`)
   })
   test('is found in plain words, without the punctuation around it', () => {
     const html = withPaths('<p>See (~/Documents/report.pdf), then /tmp/out.txt.</p>', here())
-    expect(html).toBe(
-      '<p>See (<span class="orden-text is-link chat-path" data-path="~/Documents/report.pdf">~/Documents/report.pdf</span>), then ' +
-        '<span class="orden-text is-link chat-path" data-path="/tmp/out.txt">/tmp/out.txt</span>.</p>',
-    )
+    expect(html).toBe(`<p>See (${link('~/Documents/report.pdf')}), then ${link('/tmp/out.txt')}.</p>`)
   })
   test('relative to the space is marked only where the space holds that file', () => {
     expect(linked('<p><code>Projects/roadmap.md</code> and <code>Projects/missing.md</code></p>')).toEqual([

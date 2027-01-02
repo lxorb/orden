@@ -34,6 +34,7 @@ import {
   blockIds,
   isChatTarget,
   isPagesTarget,
+  isPdfTarget,
   isTabFile,
   isWebTarget,
   type LinkKind,
@@ -52,6 +53,7 @@ import {
   entryOnDisk,
   kindOnDisk,
   onDisk,
+  cannotFind,
   takenOnDisk,
   fileThere,
   insideOnly,
@@ -2353,11 +2355,9 @@ class Workspace {
     putAt(tab, at)
     tab.reading = this.device.opensReading(path)
   }
-  openRelative(relative: string, how: OpenHow, from: Into, at: Landmark = { heading: null, block: null }) {
+  openRelative(relative: string, how: OpenHow, from: Into) {
     const root = this.rootAround(from)
-    if (!root) return
-    const path = insideSpace(root, relative)
-    void this.openEntry(path, how).then(() => this.landOn(path, at))
+    if (root) void this.openEntry(insideSpace(root, relative), how)
   }
   stand(tab: Tab, essential: string | null) {
     tab.essential = essential
@@ -3315,8 +3315,14 @@ class Workspace {
       return
     }
     const root = this.rootAround(from)
-    if (!root) return
-    const path = jump.path ? insideSpace(root, jump.path) : await this.linkedOrMade(jump, root, from)
+    const kind = jump.kind ?? 'wikilink'
+    const known = jump.path ?? (root && (await links.targetWhenRead(from, { kind, target: jump.target })))
+    const named = root && (known ? insideSpace(root, known) : this.newNoteNamed(jump.target, root, pathOf(from), kind))
+    if (!named || (known && (await this.isGone(named)))) {
+      cannotFind()
+      return
+    }
+    const path = known ? named : await this.madeWhereMissing(named)
     if (!path) return
     const opener = openerFor(path, isUrlNote)
     if (opener === 'note' && !isMarkdownPath(path) && !PLAIN_TEXT.test(path)) {
@@ -3330,6 +3336,10 @@ class Workspace {
     else await this.openEntry(path, howFor(ask))
     this.landOn(path, jump)
   }
+  private async isGone(path: string): Promise<boolean> {
+    if (this.tabs.some((one) => samePath(one.path, path)) || (await onDisk(path)) !== 'gone') return false
+    return !isPdfTarget(path) || (await this.heldBy(path)) === null
+  }
   private landOn(asked: string, at: Landmark) {
     if (at.heading === null && at.block === null) return
     const path = this.spelled(asked)
@@ -3338,20 +3348,8 @@ class Workspace {
     if (line !== null) this.goto = { path, line }
   }
   goto = $state.raw<{ path: string | null; line: number } | null>(null)
-  private async linkedOrMade(jump: NoteJump, root: string, from: Into): Promise<string | null> {
-    const kind = jump.kind ?? 'wikilink'
-    const known = await links.targetWhenRead(from, { kind, target: jump.target })
-    if (known !== null) return insideSpace(root, known)
-    return openerFor(jump.target, () => false) === 'note'
-      ? this.makeLinked(jump.target, root, pathOf(from), kind)
-      : null
-  }
-  private async makeLinked(
-    target: string,
-    root: string,
-    source: string | null,
-    kind: LinkKind = 'wikilink',
-  ): Promise<string | null> {
+  private newNoteNamed(target: string, root: string, source: string | null, kind: LinkKind): string | null {
+    if (openerFor(target, () => false) !== 'note') return null
     const slashed = target.replace(/[\\]/g, '/')
     if (slashed.trimStart().startsWith('//')) return null
     if (kind === 'markdown' && /(?:^|\/)\.{0,2}\s*$/.test(slashed)) return null
@@ -3363,8 +3361,9 @@ class Workspace {
       kind === 'markdown' ? fromFolder(here, clean) : clean.includes('/') || !here ? clean : `${here}/${clean}`
     if (relative === null) return null
     const safe = insideOnly(isMarkdownPath(relative) ? relative : `${relative}.md`, root)
-    if (safe === null) return null
-    const path = insideSpace(root, safe)
+    return safe === null ? null : insideSpace(root, safe)
+  }
+  private async madeWhereMissing(path: string): Promise<string | null> {
     if ((await onDisk(path)) === 'there') return path
     if (!(await this.takesWritesAt(path))) return null
     if ((await asked(() => writeIfAbsent(path, ''))) === null) return null

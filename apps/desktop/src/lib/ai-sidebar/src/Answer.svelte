@@ -59,13 +59,14 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="words orden-write orden-answer opens-pictures"
   dir="auto"
   class:live
   class:waiting
   onclick={press}
+  onkeydown={({ key, target }) => key === 'Enter' && target instanceof HTMLSpanElement && target.click()}
   onauxclick={(event) => onfollow?.(event)}
   {@attach draw}
 ></div>

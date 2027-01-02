@@ -1,6 +1,6 @@
-import { onceLoaded, pressLoaded, sayNotice } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { parseWikilink } from '@orden/markdown/links'
-import { openInOrden } from '../../platform/src/api'
+import { cannotFind, openInOrden } from '../../platform/src/api'
 
 const notes = onceLoaded(async () => {
   if (__ORDEN_APP__ !== 'orden') throw new Error('Only Orden opens notes')
@@ -21,5 +21,5 @@ export async function openNote(name: string): Promise<void> {
     await workspace.followLink({ path, target, heading, block, page: null }, 'plain', root)
     return
   }
-  sayNotice('Could not find this note.')
+  cannotFind()
 }
