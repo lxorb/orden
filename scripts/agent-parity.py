@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import Any
 import crash_told
 from fresh_app import ended, fresh
-from native_app import endpoint
+from native_app import App, endpoint
 
 CANNOT: dict[str, set[str]] = {"chromium": set()}
 KNOWN: dict[str, dict[str, str]] = {}
@@ -65,6 +65,8 @@ PAGES: dict[str, bytes] = {
     "/alert": page("Parity alert", "<p id=said>waiting</p>", "setTimeout(() => { alert('parity alert'); document.getElementById('said').textContent = 'alerted' }, 300)"),
     "/confirm": page("Parity confirm", "<p id=said>waiting</p>", "setTimeout(() => { document.getElementById('said').textContent = 'confirmed ' + confirm('go on?') }, 300)"),
     "/prompt": page("Parity prompt", "<p id=said>waiting</p>", "setTimeout(() => { document.getElementById('said').textContent = 'prompted ' + prompt('your name?', 'nobody') }, 300)"),
+    "/outer": page("Parity outer", "<p>outer words</p>", "const one = document.createElement('iframe'); one.src = `http://localhost:${location.port}/inner`; document.body.append(one)"),
+    "/inner": page("Parity inner", "<label>Within <input id=within></label><p id=held>holds nothing</p>", "document.getElementById('within').addEventListener('input', (event) => { document.getElementById('held').textContent = 'holds ' + event.target.value })"),
     "/ping": b"pong",
 }
 USER, PASSWORD = "parity", "s3cret-parity"
@@ -137,8 +139,8 @@ class Endpoint:
         except Exception as error:  # noqa: BLE001 - a wedged app fails in its own ways
             return {"status": "error", "code": "no answer", "message": str(error)}
 class Run:
-    def __init__(self, engine: str, api: Endpoint, base: str, upload: pathlib.Path) -> None:
-        self.engine, self.api, self.base, self.upload = engine, api, base, upload
+    def __init__(self, engine: str, api: Endpoint, base: str, upload: pathlib.Path, app: App) -> None:
+        self.engine, self.api, self.base, self.upload, self.app = engine, api, base, upload, app
         self.results: list[dict[str, Any]] = []
         self.tab = ""
         self.refs: dict[str, str] = {}
@@ -249,6 +251,8 @@ class Run:
         self.check("wait for the network to be idle", "browser_wait", {"tab": self.tab, "for": "network_idle"})
         self.check("navigate back to the form", "browser_navigate", {"tab": self.tab, "url": f"{base}/a"})
         self.check("its requests", "browser_network", {"tab": self.tab}, lambda said: None if any("/ping" in str(one.get("url", "")) for one in said.get("result", {}).get("requests", [])) else f"no /ping in {said.get('result')}")
+        self.framed("its own tab", self.tab)
+        self.framed("the reader's tab behind another", self.behind())
         self.dialog("alert", "/alert", {"accept": True}, "alerted")
         self.dialog("confirm", "/confirm", {"accept": True}, "confirmed true")
         self.dialog("prompt", "/prompt", {"accept": True, "text": "parity"}, "prompted parity")
@@ -262,6 +266,24 @@ class Run:
             {"tab": self.tab},
         )
         self.check("it is gone", "browser_tabs", {}, lambda said: None if not any(one.get("id") == self.tab for one in said.get("result", {}).get("agent", [])) else f"{self.tab} is still listed")
+    def behind(self) -> str:
+        opened = "if (!orden.workspace.spaces.length) await orden.workspace.addSpace('Parity'); orden.workspace.openPage(%s); return orden.workspace.activeTabId"
+        tab = self.app.eval(opened % json.dumps(f"{self.base}/b"), 60)
+        self.app.until(f"orden.pages.of({json.dumps(tab)})?.shown || null", 30)
+        self.app.eval(opened % json.dumps(f"{self.base}/a"), 60)
+        self.app.until(f"orden.pages.of({json.dumps(tab)}).onScreen ? null : true", 30)
+        return str(tab)
+    def framed(self, where: str, tab: str) -> None:
+        def wait(name: str, words: str) -> None:
+            self.check(f"{where}: {name}", "browser_wait", {"tab": tab, "for": {"text": words}, "timeout_ms": 10000})
+        self.check(f"{where}: a frame of another site", "browser_navigate", {"tab": tab, "url": f"{self.base}/outer"})
+        wait("the frame's words", "holds nothing")
+        found = self.check(f"{where}: find the frame's field", "browser_find", {"tab": tab, "role": "textbox", "name": "Within"}, lambda said: None if said.get("result", {}).get("matches") else f"no field in {said.get('result')}")
+        field = ((found.get("result") or {}).get("matches") or [{}])[0].get("ref", "f1e1")
+        self.check(f"{where}: type into it", "browser_type", {"tab": tab, "ref": field, "text": "Ada"})
+        wait("the frame has the words", "holds Ada")
+        self.check(f"{where}: press a key", "browser_press", {"tab": tab, "keys": "x"})
+        wait("the frame has the key", "holds Adax")
     def dialog(self, kind: str, path: str, answer: dict[str, Any], words: str) -> None:
         self.api.call("browser_navigate", {"tab": self.tab, "url": f"{self.base}{path}"})
         until = time.monotonic() + 15
@@ -331,7 +353,7 @@ def main() -> int:
         until = time.monotonic() + 60
         while time.monotonic() < until and api.call("browser_tabs", {}, 10).get("status") != "ok":
             time.sleep(1)
-        run = Run(args.engine, api, base, upload)
+        run = Run(args.engine, api, base, upload, up)
         run.script()
     finally:
         ended(app, gentle=True)
