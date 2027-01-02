@@ -31,7 +31,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    padding-inline: var(--space-2);
     font-size: var(--text-xs);
   }
   p,

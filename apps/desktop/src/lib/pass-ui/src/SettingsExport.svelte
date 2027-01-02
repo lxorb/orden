@@ -58,7 +58,7 @@
       />
     </div>
   {:else}
-    <Setting label="This file is not encrypted." note="Anyone who has it can read every password." />
+    <p class="orden-setting warn">This file is not encrypted. Anyone who has it can read every password.</p>
   {/if}
   <div class="orden-setting">
     <input
@@ -74,3 +74,10 @@
     <button class="orden-button" type="submit" disabled={!ready || doing.busy} aria-busy={doing.busy}>Export</button>
   </div>
 </form>
+
+<style>
+  .warn {
+    background: color-mix(in srgb, var(--callout-warning) 14%, transparent);
+    color: var(--text-strong);
+  }
+</style>

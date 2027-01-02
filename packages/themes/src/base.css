@@ -640,6 +640,7 @@ select option {
 :is(.orden-box, .orden-flush, .orden-card) {
   --row-head: calc(var(--radius-lg) - 1px);
   --row-foot: var(--row-head);
+  --row-line: transparent;
   border-radius: var(--radius-lg);
   overflow: clip;
 }
@@ -656,6 +657,10 @@ select option {
 }
 :is(.orden-box, .orden-flush, .orden-card) :not(:first-child) {
   --row-head: 0px;
+  --row-line: var(--line);
+}
+.orden-box > .orden-section + * {
+  --row-line: transparent;
 }
 :is(.orden-box, .orden-flush, .orden-card) :not(:last-child) {
   --row-foot: 0px;
@@ -663,10 +668,11 @@ select option {
 :is(.orden-box :is(.orden-setting, .orden-action, .orden-edit-row), .orden-flush > *, .orden-card .orden-row) {
   border-radius: var(--row-head) var(--row-head) var(--row-foot) var(--row-foot);
 }
-:where(.orden-box, .orden-part)
+:where(.orden-box, .orden-box .orden-part)
   > :where(
     :not(.orden-setting, .orden-action, .orden-edit-row, .orden-section, .orden-part, .orden-scrim, .orden-screen)
   ) {
+  position: relative;
   align-content: center;
   min-height: var(--setting-height);
   padding-block: var(--space-3);
@@ -684,14 +690,12 @@ select option {
   padding: var(--space-2) var(--box-in);
   outline-offset: -2px;
 }
-.orden-box
-  :is(.orden-setting, .orden-action, .orden-edit-row)
-  + :is(.orden-setting, .orden-action, .orden-edit-row)::before {
+:where(.orden-box, .orden-box .orden-part) > :not(.orden-section, .orden-part, .orden-scrim, .orden-screen)::before {
   content: '';
   position: absolute;
-  inset: 0 0 auto;
+  inset: 0 calc(-1 * var(--box-in)) auto;
   height: 1px;
-  background: var(--line);
+  background: var(--row-line);
 }
 .orden-box .orden-action {
   font-size: var(--text-row);
