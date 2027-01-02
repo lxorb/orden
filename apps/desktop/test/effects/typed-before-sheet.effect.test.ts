@@ -140,8 +140,20 @@ describe('what is typed while the code of a press is still on its way', () => {
     await types('P')
     note.focus()
     await types('!')
-    expect(note.value).toContain('!')
-    expect(note.value).not.toContain('P')
+    await elapse(FETCH)
+    expect([note.value, prompt.value]).toEqual(['!Words', 'Untitled'])
+  })
+  test('waits for the last of two presses', async () => {
+    const { ask } = page()
+    const forget = registerCommand('nothing.show', () => fetched(() => undefined), 'typed')
+    void runCommand('nothing.show')
+    await elapse(FETCH / 2)
+    void ask()
+    await elapse(FETCH / 2)
+    await types('P')
+    await elapse(FETCH)
+    expect([prompt.value, note.value]).toEqual(['P', 'Words'])
+    forget()
   })
   test.each([
     ['is not put back into the field it was asked from', true, 'Words'],

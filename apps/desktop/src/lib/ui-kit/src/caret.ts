@@ -101,9 +101,23 @@ let words = ''
 let from: HTMLElement | null = null
 let field: HTMLInputElement | null = null
 let falls = (): void => undefined
+let pickedAgain = (): void => undefined
+function pickedIn(at: HTMLElement | null): () => void {
+  const now = getSelection()
+  if (!at?.isContentEditable || !now?.rangeCount) return () => undefined
+  const range = now.getRangeAt(0).cloneRange()
+  const backward = now.anchorNode !== range.startContainer || now.anchorOffset !== range.startOffset
+  return () => {
+    if (document.activeElement !== at) return
+    const { startContainer, startOffset, endContainer, endOffset } = range
+    if (backward) getSelection()?.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset)
+    else getSelection()?.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset)
+  }
+}
 function take(): void {
   if (field) return
   from = keysFrom()
+  pickedAgain = pickedIn(from)
   field = document.createElement('input')
   field.className = 'orden-said'
   field.value = words
@@ -115,7 +129,10 @@ function giveBack(): void {
   if (!field) return
   const had = document.activeElement === field
   words = had ? field.value : ''
-  if (had) handedBack(placesOf(from))
+  if (had) {
+    handedBack(placesOf(from))
+    pickedAgain()
+  }
   falls()
   field.remove()
   field = null

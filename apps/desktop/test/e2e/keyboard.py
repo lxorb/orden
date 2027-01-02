@@ -182,9 +182,11 @@ def what_is_asked_again_or_over_a_field_before_it_is_loaded(browser: Any) -> Non
     page.keyboard.press("Escape")
     name.press("Escape")
     page.route("**/*.js", late.append)
-    page.locator(".cm-content:visible").first.click()
-    for key in ("Control+Shift+P", "Escape", "Control+Shift+P"):
+    page.locator(".cm-content:visible p, .cm-content:visible .cm-line", has_text="Words about Alder").first.click()
+    page.keyboard.press("End")
+    for key in ("Control+Shift+P", "Escape", "N", "Control+Shift+P"):
         page.keyboard.press(key)
+    DRIVE.wait_for(page, "window.orden.state.doc.toString().includes('Words about Alder.N')", "the letter typed right after Escape in the note", 5)
     page.keyboard.type("again")
     DRIVE.check(len(late) > 0, "the search was there before it was asked for")
     comes()
