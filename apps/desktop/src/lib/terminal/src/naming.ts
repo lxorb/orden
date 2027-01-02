@@ -11,9 +11,12 @@ export function programTitle(raw: string): string | null {
   if (!words) return null
   return words.length > TITLE_MOST ? `${words.slice(0, TITLE_MOST - 1)}…` : words
 }
+const WORKING = /^.*[\\/]\.orden[\\/]\.work[\\/]([^\\/]+?)(?:-[\da-f]{8})?(?=[\\/]|$)/
+export const shownFolder = (folder: string | null): string | null => folder?.replace(WORKING, '$1') ?? null
 export function folderName(folder: string | null): string | null {
-  if (!folder) return null
-  const trimmed = folder.replace(/[\\/]+$/, '')
+  const shown = shownFolder(folder)
+  if (!shown) return null
+  const trimmed = shown.replace(/[\\/]+$/, '')
   if (!trimmed) return '/'
   if (/^[A-Za-z]:$/.test(trimmed)) return trimmed
   return nameOf(trimmed) || trimmed
