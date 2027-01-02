@@ -4,7 +4,7 @@
 #   build/      the version and the scripts that build it
 #   surface/    a page as an element of another one
 #   decoders/   the system's H.264 and AAC decoders, in FFmpeg's form
-#   check/      the player that an engine has to pass
+#   check/      the player and the small shell that an engine has to pass
 #   chain/      what to build, how to publish, and the look for new versions
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,6 +18,7 @@ cp engine-repo/README.md "$to/"
 cp cef-embed/engine/{patch.py,pinch.patch,surface_embed.h,surface_embed.cc,cef_surface_embed.h,.gitattributes} "$to/surface/"
 cp electron-system-codecs/decoders/systemdec_{linux,win}.c "$to/decoders/"
 cp -r cef-codecs/{play.py,judge.py,damage.py,media.sh,play-media.sh,page} "$to/check/"
+cp -r cef-embed/check/{cures.py,cures.sh,shell} "$to/check/"
 cp engine-repo/{engine,system,notice}.yml "$to/.github/workflows/"
 cp ../../.github/workflows/web-lab-e-build-platform.yml "$to/.github/workflows/build.yml"
 find "$to" -name __pycache__ -type d -prune -exec rm -r {} +
