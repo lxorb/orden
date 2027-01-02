@@ -9,7 +9,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { moveBlockDown } from './block/commands'
 import { upperCase } from './case'
 import { closeFence, continueInCode, continueLists, insertTable, toggleTask } from './commands'
-import { createEditor } from './editor'
+import { createEditor, loadBlockHandles } from './editor'
 import { foldLines } from '../test/notes'
 import { foldHeadings, toggleFold } from './fold'
 import { joinLines } from './lines'
@@ -100,7 +100,8 @@ test('a letter typed at the end of a note not yet read does not wait for the not
   expect(length).toBeLessThan(WORDS.length)
   view.destroy()
 })
-test('the handles and hinges of a note come with its reading', () => {
+test('the handles and hinges of a note come with its reading', async () => {
+  await loadBlockHandles()
   let clock = 0
   vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000))
   const view = createEditor({ parent: document.body, doc: '# A\n\none\n\n# B\n\ntwo' })

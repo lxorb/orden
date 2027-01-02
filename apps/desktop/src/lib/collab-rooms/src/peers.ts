@@ -1,4 +1,4 @@
-import type { Peer } from '@orden/editor'
+import type { Peer } from '@orden/editor/carets'
 import type { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { accentColour } from '../../theme/src/api'

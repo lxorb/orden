@@ -4,7 +4,6 @@
   "dependsOn": [
     "contracts",
     "camera",
-    "graph",
     "platform",
     "protect",
     "sharing",

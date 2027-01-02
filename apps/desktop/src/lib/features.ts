@@ -19,13 +19,13 @@ import {
   pressLoaded,
 } from '@orden/contracts'
 import { agentVerbTables } from './agent-verb-table'
-import { loadFind, loadLineCommands, setBlocks, setListScrollbar } from '@orden/editor'
+import { loadBlockHandles, loadFind, loadLineCommands, setBlocks, setListScrollbar } from '@orden/editor'
 import { askPart, loadRewriteSheet, rewritingStore } from './ai-chat/src/api'
 import { outlinePart } from './pages/src/api'
 import { scratchpadPart } from './scratchpad/src/api'
 import { iconChoice } from './icon-picker/src/api'
 import { serveLinks } from './link-index/src/api'
-import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
+import { loadSearchPanel, searched, searchFrom, searchState, showSearch } from './search/src/api'
 import { keyboardDoors, notice, overlayScrollbar, partView } from './ui-kit/src/api'
 import { idle } from './platform/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
@@ -72,7 +72,7 @@ serveLinks({
   },
   search: searched,
 })
-providePort('search', { panel: search, show: showSearch, fromView: searchFrom })
+providePort('search', { panel: searchState, show: showSearch, fromView: searchFrom })
 providePort('settings.window', settings)
 if (__AI__)
   providePort('settings.ask', {
@@ -322,6 +322,7 @@ export async function warmDoors(): Promise<void> {
       () => undoToastNotice.warm(),
       () => findBar(),
       () => loadFind(),
+      () => loadBlockHandles(),
     ].map(knock),
   )
   const ahead = [

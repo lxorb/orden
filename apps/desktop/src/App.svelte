@@ -77,7 +77,7 @@
   import { chrome, theme } from './lib/theme/src/api'
   import { pages } from './lib/pages/src/api'
   import { inRooms, personFace, rooms } from './lib/collab/src/api'
-  import { search } from './lib/search/src/api'
+  import { searchState } from './lib/search/src/api'
   import { settings } from './lib/settings/src/api'
   import { askPalette, paletteDoor } from './lib/palette/src/api'
   import { hiddenKinds } from './lib/gates/src/api'
@@ -336,7 +336,6 @@
         updates,
         prompt,
         workspace,
-        search,
         settings,
         setup: gate,
         modes,
@@ -357,6 +356,7 @@
       import('./lib/import/src/api').then((one) => one.importingStore()),
       import('./lib/sync-client/test/fake-engine.svelte'),
       import('./lib/theme-looks/src/api'),
+      searchState(),
       __AI__
         ? Promise.all([
             import('./lib/ai-providers/src/api'),
@@ -370,7 +370,7 @@
             rewriting,
           }))
         : {},
-    ]).then(([{ importing }, sync2, { wallpaper, store }, withAi]) => {
+    ]).then(([{ importing }, sync2, { wallpaper, store }, search, withAi]) => {
       Object.assign((window as unknown as { ordenApp: object }).ordenApp, {
         ...(__ORDEN_APP__ === 'orden'
           ? {
@@ -396,6 +396,7 @@
             }
           : {}),
         ...withAi,
+        search,
         importing,
         sync2,
         wallpaper,

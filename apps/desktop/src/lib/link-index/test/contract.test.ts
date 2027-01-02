@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { HERE as FRONT, portOf, providePort, type SyncFileOp, workspaceNotes } from '@orden/contracts'
 import { pressQueryRow, queryRowsHtml, readsWords, serveLinks, spaceLinks } from '../src/api'
+import { SpaceGraph } from '../src/late'
 
 const notesOn = (disk: Map<string, string>) =>
   providePort('workspace.notes', {
@@ -167,8 +168,9 @@ describe('the link index', () => {
     await index.follow({ op: 'created', kind: 'folder', path: '/s/Room', root: '/s' })
     expect(index.index('/s/A.md').files).toEqual(['Room/b.png', 'a.png'])
     expect(index.index('/s/A.md').notes.map((one) => one.path)).toEqual(['A.md'])
-    expect(index.pictureOf(true).nodes.map((one) => one.path)).toEqual(['A.md'])
-    expect(index.pictureOf(false).nodes.map((one) => one.path)).toEqual(['A.md'])
+    const graph = new SpaceGraph(index)
+    expect(graph.of(true).nodes.map((one) => one.path)).toEqual(['A.md'])
+    expect(graph.of(false).nodes.map((one) => one.path)).toEqual(['A.md'])
     expect(index.outgoing('/s/A.md').map((one) => one.to)).toEqual([null, null, null])
     if (backend.ok) providePort('backend.web', backend.value)
   })
@@ -258,7 +260,7 @@ describe('the link index', () => {
     expect(paths.sort()).toEqual(['Alpha.md', 'B/x.md', 'B/y.md', 'Gxx.md', 'Hxx.md'])
     expect(index.held().find((one) => one.path === 'Gxx.md')?.headings).toEqual(['Gxx'])
     expect(index.held().find((one) => one.path === 'B/x.md')?.headings).toEqual(['B/x'])
-    const nodes = index.pictureOf(false).nodes.map((one) => one.path)
+    const nodes = new SpaceGraph(index).of(false).nodes.map((one) => one.path)
     expect(nodes).toHaveLength(new Set(nodes).size)
     expect(index.backlinks('/s/Gxx.md')).toHaveLength(1)
   })

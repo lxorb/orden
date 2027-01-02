@@ -58,7 +58,6 @@
   import { headOf } from './head-mount'
   import { keptAway } from '../../away/src/api'
   import { chrome } from '../../theme/src/api'
-  import { without } from '../../graph/src/api'
   import { links } from '../../link-index/src/api'
   import { working } from '../../collab/src/api'
   import { commandRowsLoaded, HERE, onceLoaded, type OpenHow, pressLoaded, webPages } from '@orden/contracts'
@@ -83,8 +82,6 @@
   const scrollKept = $derived(scrollKeyOf(tab, workspace.windowSlot))
   const behind = $derived(tab ? noteBehind(tab) : null)
   const locked = $derived(protection.locked(behind))
-  const attachments = $derived(workspace.graphSettings.here.attachments)
-  const picture = $derived.by(() => without(links.pictureOf(attachments), workspace.leftOut))
   const headed = $derived(!!tab?.path && !locked && HEADED_KINDS.has(tab.kind))
   const held = $derived(workspace.heldIn(pane.id).filter((one) => one === tab || !one.unloaded))
   $effect(() => {
@@ -430,7 +427,6 @@
   {:else if as === 'graph'}
     {#await tabSurfaces.graph() then Graph}
       <Graph
-        graph={picture}
         whole
         space={links.rootOf()}
         current={workspace.relativeNote}

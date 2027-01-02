@@ -10,7 +10,7 @@ async function working(path: string): Promise<string | null> {
 export async function evaluate(code: string): Promise<unknown> {
   const web = portOf('web.scripts')
   const pages = web.ok ? web.value.pages : undefined
-  const search = searching()?.panel
+  const search = await searching()?.panel()
   return plain(
     await compiled(code)({ workspace, links, search, settings: settingsWindow(), pages, invoke: asked, working }),
   )

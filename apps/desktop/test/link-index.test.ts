@@ -127,6 +127,7 @@ vi.mock('../src/lib/sharing/src/api', () => ({
 }))
 const { links, serveLinks } = await import('../src/lib/link-index/src/api')
 const { spaceLinks } = await import('../src/lib/link-index/src/links.svelte')
+const { spaceGraph } = await import('../src/lib/link-index/src/late')
 await import('../src/lib/workspace/src/api')
 links.spaceOf = (path) => (path.startsWith(`${ROOT}/`) ? ROOT : null)
 const { Matcher } = await import('@orden/scan/search/match')
@@ -1032,7 +1033,7 @@ describe('what the app reads off the index', () => {
         embed: (await links.embedNote('Secret', at('Plan.md')))?.path,
         links: [from('Plan.md'), links.outgoing(at('Secret.md')).length],
         tags: links.spaceTags.map((one) => one.tag),
-        both: links.pictureOf(false).edges.map((one) => one.both),
+        both: spaceGraph.of(false).edges.map((one) => one.both),
       })
       expect(await shown()).toMatchObject({
         ref: { headings: [], blocks: [], aliases: [] },

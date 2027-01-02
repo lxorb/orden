@@ -13,7 +13,7 @@ const panel = {
   ask: () => undefined,
   setSort: () => undefined,
 }
-providePort('search', { panel, show: () => undefined, fromView: () => undefined })
+providePort('search', { panel: () => Promise.resolve(panel), show: () => undefined, fromView: () => undefined })
 const { evaluate } = await import('./eval')
 describe('a script run with eval', () => {
   test('hands the script the search panel the search port gives, as it is', async () => {

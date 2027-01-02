@@ -18,8 +18,8 @@ const sortMenu = (making: MenuEntry[]): MenuEntry[] => [
   DIVIDER,
   ...making,
 ]
-function resultsMenu(): MenuEntry[] {
-  const search = searching()?.panel
+async function resultsMenu(): Promise<MenuEntry[]> {
+  const search = await searching()?.panel()
   if (!search) return []
   const arrow = (key: SearchSort) =>
     search.ordering.sort === key ? (search.ordering.descending ? '↓' : '↑') : undefined
@@ -30,8 +30,12 @@ function resultsMenu(): MenuEntry[] {
     run: () => search.setSort(key),
   }))
 }
-export function panelMenu(id: Panel, side: PanelSide | undefined, making: MenuEntry[] = []): MenuEntry[] {
-  const sorts = id === 'tree' ? sortMenu(making) : id === 'search' ? resultsMenu() : making
+export async function panelMenu(
+  id: Panel,
+  side: PanelSide | undefined,
+  making: MenuEntry[] = [],
+): Promise<MenuEntry[]> {
+  const sorts = id === 'tree' ? sortMenu(making) : id === 'search' ? await resultsMenu() : making
   const toTab = sidebarPart(id)?.toTab
   const asTab: MenuEntry[] = toTab ? [{ label: 'Open in new tab', icon: AppWindow, run: () => void toTab() }] : []
   const own = [...asTab, ...(asTab.length && sorts.length ? [DIVIDER] : []), ...sorts]

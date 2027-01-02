@@ -2,9 +2,8 @@ import { keptAway } from '../../away/src/api'
 import { protection } from '../../protect/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { SvelteMap } from 'svelte/reactivity'
-import type { EditorView } from '@orden/editor'
 import { taskAt } from '@orden/markdown/tasks'
-import { revealPanel, workspace } from '../../workspace/src/api'
+import { workspace } from '../../workspace/src/api'
 import { isScratchpad, scratchpadHits } from '../../scratchpad/src/api'
 import type { Hit } from '@orden/scan/search/match'
 import type { Found } from '@orden/scan/search/walk'
@@ -17,7 +16,7 @@ import {
   whenPortProvided,
   pressLoaded,
 } from '@orden/contracts'
-import { asWritten, selectedWords } from './seed'
+export { asWritten } from './seed'
 import { searchSpace } from './space'
 import { isMarkdownPath, isRecord, Kept, movedTo, whenQuiet, within, quietly } from '../../platform/src/api'
 
@@ -191,12 +190,3 @@ class Search {
 }
 export const search = new Search()
 whenPortProvided('workspace.view', (view) => view.follow((op) => search.follow(op)))
-export function searchFrom(view: EditorView | undefined): void {
-  const words = view?.hasFocus ? selectedWords(view.state) : null
-  if (words) search.ask(asWritten(words))
-  revealPanel('search')
-}
-export function showSearch(text: string): void {
-  workspace.showPanel('search')
-  search.ask(text)
-}

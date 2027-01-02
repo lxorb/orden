@@ -149,7 +149,7 @@ export interface SearchPanel {
   setSort(sort: SearchSort): void
 }
 interface SearchPort {
-  readonly panel: SearchPanel
+  panel(): Promise<SearchPanel>
   show(text: string): void
   fromView(view: object | undefined): void
 }

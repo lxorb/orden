@@ -233,9 +233,9 @@
     event.preventDefault()
     const on = side
     const making = async () => (id === 'tree' ? (await rowMenus()).newFileRows(HERE) : sidebarPart(id)?.menu?.())
-    void Promise.all([pressLoaded(panelMenus), making()]).then(([{ panelMenu }, rows = []]) =>
-      menu.show('names', event, panelMenu(id, on, [...rows]), { title: label }),
-    )
+    void Promise.all([pressLoaded(panelMenus), making()])
+      .then(([{ panelMenu }, rows = []]) => panelMenu(id, on, [...rows]))
+      .then((rows) => menu.show('names', event, rows, { title: label }))
   }
   function showSpaceMenu(event: MouseEvent) {
     event.preventDefault()

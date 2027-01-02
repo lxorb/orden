@@ -11,11 +11,9 @@ import {
   rectangularSelection,
   ViewPlugin,
 } from '@codemirror/view'
-import { remoteCarets } from './carets'
 import { external } from './external'
-import { blockHandles } from './block/handle'
 import { landing } from './landing'
-import { lazyPart } from './lazy-part'
+import { carriedParts, lazyPart } from './lazy-part'
 import { folding, withFolds } from './fold'
 import {
   type CarriedFiles,
@@ -106,10 +104,6 @@ export interface StateOptions {
 export interface EditorOptions extends StateOptions {
   parent: HTMLElement
 }
-const carried: Extension[] = []
-export function carryIntoEditors(extension: Extension): void {
-  if (!carried.includes(extension)) carried.push(extension)
-}
 export const heldByAWidget = ({ root, contentDOM }: EditorView): boolean =>
   root.activeElement !== contentDOM && contentDOM.contains(root.activeElement)
 const past = (_event: Event, view: EditorView) => heldByAWidget(view)
@@ -144,8 +138,7 @@ export function editorState(options: StateOptions): EditorState {
       more,
       options.onCard ? EditorView.editorAttributes.of({ class: 'orden-on-card' }) : blockHandles(),
       landing(),
-      remoteCarets(),
-      ...carried,
+      carriedParts(),
       ordenSelection(),
       EditorState.allowMultipleSelections.of(true),
       EditorView.clickAddsSelectionRange.of((event) => event.altKey && !event.shiftKey),
@@ -233,6 +226,13 @@ export function editorState(options: StateOptions): EditorState {
   })
   return withFolds(state, folds ?? [])
 }
+const handles = lazyPart(
+  () => import('./block/handle'),
+  (module) => module.blockHandles(),
+)
+export const loadBlockHandles = handles.load
+const handlesSought = EditorView.domEventObservers({ mousemove: () => void handles.load() })
+const blockHandles = (): Extension => [handles.extension(), handlesSought]
 function hasDollar(text: Text): boolean {
   for (const iter = text.iter(); !iter.next().done;) if (iter.value.includes('$')) return true
   return false

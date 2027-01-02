@@ -4,7 +4,6 @@
   import type { Tab } from '../../documents/src/api'
   import { TAB_KINDS } from '../../tab-kinds/src/api'
   import { SvelteSet } from 'svelte/reactivity'
-  import { without } from '../../graph/src/api'
   import { links } from '../../link-index/src/api'
   import { workspace } from '../../workspace/src/api'
   import { drawnAs, tabSurfaces } from '../../surfaces/src/api'
@@ -76,7 +75,6 @@
         {@const as = drawnAs(current)}
         {#if as === 'graph'}
           {#await quietly(tabSurfaces.graph()) then Graph}<Graph
-              graph={without(links.pictureOf(workspace.graphSettings.here.attachments), workspace.leftOut)}
               whole
               space={links.rootOf()}
               current={workspace.relativeNote}

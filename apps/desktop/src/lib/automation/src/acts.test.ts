@@ -26,11 +26,9 @@ vi.mock('../../link-index/src/api', () => ({
     },
     outgoing: () => indexed.outgoing,
     backlinks: () => indexed.backlinks,
-    get graph() {
-      return { nodes: indexed.nodes }
-    },
   },
 }))
+vi.mock('../../link-index/src/late', () => ({ spaceGraph: { of: () => ({ nodes: indexed.nodes }) } }))
 const moves = vi.hoisted(() => ({
   rename: vi.fn(() => Promise.resolve()),
   moveMany: vi.fn(() => Promise.resolve(true)),

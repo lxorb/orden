@@ -17,6 +17,7 @@ export const parts = () =>
     import('./brought'),
     import('./canvas-rewrite'),
     import('./leaving'),
+    import('./mentions'),
     import('./query-block'),
     import('./rebased'),
     import('./retarget'),

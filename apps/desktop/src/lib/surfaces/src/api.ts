@@ -36,7 +36,7 @@ interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
   export: Component
   'find-bar': Component<FindBarProps>
   graph: Component<{
-    graph: NoteGraph
+    graph?: NoteGraph
     current?: string | null
     whole?: boolean
     space?: string | null

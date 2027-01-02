@@ -1,7 +1,7 @@
-export { caretInSight, carryIntoEditors, createEditor, editorState, type StateOptions } from './editor'
+export { caretInSight, createEditor, editorState, loadBlockHandles, type StateOptions } from './editor'
 export { HeldState } from './held'
+export { carryIntoEditors } from './lazy-part'
 export { parsedOnScreen } from './parse-ahead'
-export { type Peer, remoteCarets, setPeers } from './carets'
 export {
   byAi,
   type DocView,

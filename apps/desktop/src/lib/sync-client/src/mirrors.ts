@@ -1,4 +1,5 @@
-import { inWords, type InWords, setPeers } from '@orden/editor'
+import { inWords, type InWords } from '@orden/editor'
+import { setPeers } from '@orden/editor/carets'
 import { take, TEXT } from '@orden/rooms'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'

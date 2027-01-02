@@ -2,6 +2,7 @@ import { readProperties } from '@orden/markdown/properties'
 import { commandRowsLoaded } from '@orden/contracts'
 import { appCommands } from '../../commands/src/api'
 import { links } from '../../link-index/src/api'
+import { spaceGraph } from '../../link-index/src/late'
 import { countText, scanHeadings } from '../../documents/src/api'
 import { relativeTo, currentWindow } from '../../platform/src/api'
 import { views } from '../../panes/src/api'
@@ -42,8 +43,9 @@ export async function listOrphans(args: Said): Promise<unknown> {
   await spaceFor(args)
   await links.scanned()
   return {
-    orphans: links.graph.nodes
-      .filter((node) => node.path !== null && node.degree === 0)
+    orphans: spaceGraph
+      .of(false)
+      .nodes.filter((node) => node.path !== null && node.degree === 0)
       .map((node) => ({ path: node.path, name: node.name })),
   }
 }

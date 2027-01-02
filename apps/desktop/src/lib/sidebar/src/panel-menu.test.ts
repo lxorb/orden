@@ -2,14 +2,15 @@ import { providePort, registerSidebarPart } from '@orden/contracts'
 import { beforeEach, describe, expect, test } from 'vitest'
 
 providePort('search', {
-  panel: {
-    running: false,
-    ended: 'whole',
-    hits: [],
-    ordering: { sort: 'relevance', descending: false },
-    ask: () => undefined,
-    setSort: () => undefined,
-  },
+  panel: () =>
+    Promise.resolve({
+      running: false,
+      ended: 'whole',
+      hits: [],
+      ordering: { sort: 'relevance', descending: false },
+      ask: () => undefined,
+      setSort: () => undefined,
+    }),
   show: () => undefined,
   fromView: () => undefined,
 })
@@ -19,19 +20,19 @@ beforeEach(() => {
   asked.length = 0
 })
 registerSidebarPart({ id: 'tasks', toTab: async () => void asked.push('todos') })
-const asTab = (id: 'tasks' | 'outline' | 'links' | 'tree' | 'search') =>
-  panelMenu(id, 'right').find((one) => one !== null && 'label' in one && one.label === 'Open in new tab')
+const asTab = async (id: 'tasks' | 'outline' | 'links' | 'tree' | 'search') =>
+  (await panelMenu(id, 'right')).find((one) => one !== null && 'label' in one && one.label === 'Open in new tab')
 describe('a panel as a tab', () => {
   test('its icon’s menu opens it through its sidebar part, first', async () => {
-    const rows = panelMenu('tasks', 'right')
+    const rows = await panelMenu('tasks', 'right')
     expect(rows[0]).toMatchObject({ label: 'Open in new tab' })
     ;(rows[0] as { run: () => void }).run()
     await Promise.resolve()
     expect(asked).toEqual(['todos'])
   })
-  test('a panel with no part that opens as a tab offers none', () => {
+  test('a panel with no part that opens as a tab offers none', async () => {
     for (const id of ['outline', 'links', 'tree', 'search'] as const) {
-      expect(asTab(id)).toBeUndefined()
+      expect(await asTab(id)).toBeUndefined()
     }
   })
 })

@@ -3,7 +3,8 @@
   import { onDestroy, untrack } from 'svelte'
   import GraphControls from './GraphControls.svelte'
   import { type Arranged, spaces } from './arranged'
-  import { neighbours, type NoteGraph, signature } from '../../graph/src/api'
+  import { neighbours, type NoteGraph, signature, without } from '../../graph/src/api'
+  import { spaceGraph } from '../../link-index/src/late'
   import { Fingers } from './fingers'
   import { graphFilter, type Keeps } from './filter'
   import { masked } from './mask'
@@ -28,7 +29,7 @@
   import { MOST_GROUPS } from '../../space-kept/src/api'
 
   const {
-    graph,
+    graph: given,
     current = null,
     whole = false,
     space = null,
@@ -36,7 +37,7 @@
     onopen,
     onescape,
   }: {
-    graph: NoteGraph
+    graph?: NoteGraph
     current?: string | null
     whole?: boolean
     space?: string | null
@@ -84,6 +85,8 @@
   let at = $state<number | null>(null)
   let playing = $state.raw<{ from: number; since: number } | null>(null)
   const settings = $derived(workspace.graphSettings.here)
+  const attachments = $derived(settings.attachments)
+  const graph = $derived(given ?? without(spaceGraph.of(attachments), workspace.leftOut))
   const asked = $derived(whole ? settings.filter.trim() : '')
   const filter = $derived<Keeps | null>(asked ? graphFilter(parseQuery(asked)) : null)
   const groups = $derived(

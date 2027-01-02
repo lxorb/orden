@@ -1,4 +1,4 @@
-import { setPeers } from '@orden/editor'
+import { setPeers } from '@orden/editor/carets'
 import type { Tab } from '../../workspace/src/api'
 import { scheme } from './kit'
 import { TEAM } from './scenes'

@@ -1,4 +1,5 @@
-import { setPeers, type SharedDoc } from '@orden/editor'
+import type { SharedDoc } from '@orden/editor'
+import { setPeers } from '@orden/editor/carets'
 import { readSync, syncStep1Of, syncStep2Of, take, TEXT } from '@orden/rooms'
 import { DEVICE_PROTOCOL, NEW_EPOCH, roomNews, ROOM_V2 } from '@orden/sync-core'
 import * as Y from 'yjs'

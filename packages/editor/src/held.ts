@@ -25,7 +25,7 @@ export class HeldState implements DocView {
     return this.held
   }
   dispatch(spec: TransactionSpec) {
-    const made = this.held.update(spec)
+    const made = withLoadedParts(this.held).update(spec)
     this.held = made.state
     if (made.changes.empty || isExternal(made)) return
     const userEvent = made.annotation(Transaction.userEvent)

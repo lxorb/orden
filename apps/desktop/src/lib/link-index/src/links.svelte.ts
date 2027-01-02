@@ -26,10 +26,7 @@ import {
   paperOf,
   PDF_SIDECAR,
   withoutBlockIds,
-  withoutCode,
 } from '@orden/markdown/links'
-import { sought } from '@orden/markdown/words'
-import { buildGraph, type NoteGraph } from '../../graph/src/api'
 import {
   shownName,
   andAbove,
@@ -59,8 +56,6 @@ import {
   quietly,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
-import type { Hit } from '@orden/scan/search/match'
-import { parseQuery } from '@orden/scan/search/query'
 import { tagUnder } from '@orden/scan/search/tags'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { frontMatter } from '@orden/markdown/front-matter'
@@ -90,7 +85,6 @@ export interface Outgoing extends Reference {
   target: string
   to: string | null
 }
-const MOST_MENTIONS = 200
 const NOTHING: ReadonlySet<string> = new Set()
 const CACHED = 24
 const OWN = /\.(md|markdown|mdown|mkd|url|webloc)$/i
@@ -255,7 +249,7 @@ class Links {
       ...(coveredBy(archived, note.path) === null ? {} : { archived: true }),
     }))
   })
-  private readonly seen = $derived.by((): readonly ScannedNote[] => {
+  readonly seen = $derived.by((): readonly ScannedNote[] => {
     const root = this.root
     if (!this.locksSeen() || root === null) return this.notes
     return this.notes.map((note) =>
@@ -284,13 +278,6 @@ class Links {
       .map(([tag, notes]) => ({ tag, notes }))
       .sort((one, other) => other.notes - one.notes || (one.tag < other.tag ? -1 : 1))
   })
-  readonly graph = $derived.by((): NoteGraph => buildGraph(this.seen, (from, link) => this.resolveFrom(from, link)))
-  readonly graphWithFiles = $derived.by((): NoteGraph =>
-    buildGraph(this.seen, (from, link) => this.resolveFrom(from, link), { attachments: true }),
-  )
-  pictureOf(attachments: boolean): NoteGraph {
-    return attachments ? this.graphWithFiles : this.graph
-  }
   private say(found: Found) {
     this.told.say(found)
     this.show()
@@ -572,7 +559,7 @@ class Links {
     const now = this.relative(to)
     return !!was && !!now && isHiddenPath(was) && !isHiddenPath(now)
   }
-  private relative(path: Into): string | null {
+  relative(path: Into): string | null {
     const root = this.root
     return root && typeof path === 'string' ? within(root, path) : null
   }
@@ -699,7 +686,7 @@ class Links {
   private handedAt = -1
   private handedArchived: ReadonlySet<string> = NOTHING
   private handedLocks = ''
-  private async readNote(relative: string): Promise<string | null> {
+  async readNote(relative: string): Promise<string | null> {
     const root = this.root
     if (!root || this.lockedAt(insideSpace(root, relative))) return null
     const { words } = this
@@ -753,11 +740,7 @@ class Links {
   }
   examined = 0
   namesBuilt = 0
-  private resolveFrom(
-    source: string | null,
-    written: { kind: LinkKind; target: string },
-    indexed = true,
-  ): string | null {
+  resolveFrom(source: string | null, written: { kind: LinkKind; target: string }, indexed = true): string | null {
     if (!written.target) return null
     const link = indexed ? asWritten(source, written) : written
     const where = source === null ? '\0nowhere' : folderOf(source)
@@ -887,32 +870,7 @@ class Links {
     return [this.files, ...this.notes.filter((note) => note.path !== relative)]
   }
   async unlinked(path: string, root: string): Promise<Reference[]> {
-    const relative = this.relative(path)
-    const written = this.saidAs(path)
-    if (!relative || !written.length) return []
-    const linked = new Set(this.backlinks(path).map((reference) => `${reference.path}\0${reference.line}`))
-    const needles = written.map(sought)
-    const { shownWhole } = await import('@orden/scan/search/match')
-    const read: Record<string, Promise<string[] | undefined>> = {}
-    const linesOf = (at: string) => (read[at] ??= this.readNote(at).then((words) => words?.split('\n')))
-    const lineOf = async ({ path: at, line, text }: Reference) =>
-      (shownWhole(text) || !isMarkdownPath(at) ? null : (await linesOf(at))?.[line]) ?? text
-    for (let most = MOST_MENTIONS; ; most *= 4) {
-      const found = await Promise.all(written.map((one) => heldBy(root, one, most)))
-      const others = found.flat().flatMap(({ path: at, name, line, text }): [string, Reference][] => {
-        const place = within(root, at) ?? at
-        const key = `${place}\0${line}`
-        return place === relative || linked.has(key) ? [] : [[key, { path: place, name, line, text }]]
-      })
-      const once = Object.values(Object.fromEntries(others))
-      const said = await Promise.all(once.map(async (one) => ({ one, words: await lineOf(one) })))
-      const rows = said.flatMap(({ one, words }) => {
-        const folded = sought(prose(words))
-        return needles.some((needle) => standsAlone(folded, needle)) ? [one] : []
-      })
-      if (rows.length >= MOST_MENTIONS || found.every((hits) => hits.length < most))
-        return rows.slice(0, MOST_MENTIONS * written.length)
-    }
+    return (await import('./mentions')).unlinked(this, path, root)
   }
   async retarget(
     moves: readonly { from: string; to: string }[],
@@ -986,6 +944,7 @@ class Links {
   async searchBlocks(text: string, most: number, root = this.root): Promise<SpaceBlock[]> {
     const needle = text.trim()
     if (!root || needle.length < 2) return []
+    const { heldBy } = await import('./mentions')
     const found = await heldBy(root, needle, most)
     return found
       .filter((hit) => hit.page === undefined && isMarkdownPath(hit.path))
@@ -1256,24 +1215,6 @@ function heldAs(path: string): 'note' | 'plane' | 'web' | 'elsewhere' | 'file' {
   if (isWebTarget(path)) return 'web'
   if (isChatTarget(path) || isTermTarget(path)) return 'elsewhere'
   return 'file'
-}
-async function heldBy(root: string, words: string, most: number): Promise<Hit[]> {
-  const query = parseQuery(`"${words.replace(/(["\\])/g, '\\$1')}"`)
-  const answer = await services().search(root, query, most, workspaceNotes().leftOut(root))
-  return answer.ended === 'whole' ? answer.hits : answer.some
-}
-const LINKED_TEXT = /!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)/g
-const prose = (line: string): string => withoutCode(line).replace(LINKED_TEXT, ' ')
-function standsAlone(line: string, name: string): boolean {
-  const word = /[\p{L}\p{N}]/u
-  let at = line.indexOf(name)
-  while (at !== -1) {
-    const before = line[at - 1]
-    const after = line[at + name.length]
-    if (!(before && word.test(before)) && !(after && word.test(after))) return true
-    at = line.indexOf(name, at + 1)
-  }
-  return false
 }
 export const links = new Links()
 export const spaceLinks = (): Links => new Links()

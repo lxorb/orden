@@ -99,7 +99,7 @@ export async function searchSpace(args: Said): Promise<unknown> {
   const query = said(args, 'query')
   if (!query) throw new Error('say what to search for')
   await runCommand({ id: 'search-space' })
-  const search = searching()?.panel
+  const search = await searching()?.panel()
   if (!search) throw new Error('search is not here')
   search.ask(query)
   await Promise.race([ended(search), waited(SEARCH_PATIENCE)])

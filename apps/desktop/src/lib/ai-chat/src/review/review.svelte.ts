@@ -1,5 +1,5 @@
 import { SvelteSet } from 'svelte/reactivity'
-import { carryIntoEditors, inWords, type InWords, type SharedDoc, StateEffect } from '@orden/editor'
+import { carryIntoEditors, inWords, type InWords, type SharedDoc } from '@orden/editor'
 import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setReviewSource } from '@orden/editor/review'
 import { onTracks, putBackIn, trackedAgents, tracksAside, tracksOf, undoSomeIn } from '../../../agent-docs/src/late'
 import { busy } from '../../../ui-kit/src/api'
@@ -88,7 +88,6 @@ class Review {
     onSent(() => this.version++)
     setReviewSource((doc) => this.marksOfDoc(doc))
     carryIntoEditors(reviewMarks())
-    for (const note of workspace.documents) note.live?.announce([StateEffect.appendConfig.of(reviewMarks())])
     setReviewActions((id, keep) => {
       const change = this.edits().find((one) => one.id === id)
       if (!change) return

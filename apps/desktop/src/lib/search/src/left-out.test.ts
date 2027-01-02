@@ -19,7 +19,7 @@ vi.mock('../../web-backend/src/api', () => ({
     }),
 }))
 const { workspace } = await import('../../workspace/src/api')
-const { search } = await import('./api')
+const search = await (await import('./api')).searchState()
 vi.spyOn(workspace, 'noteText').mockImplementation(async () => lines.join('\n'))
 const write = vi.spyOn(workspace, 'replaceInNotes')
 const searched = async (text: string) => {

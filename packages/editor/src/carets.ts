@@ -10,6 +10,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { element } from './element'
+import { carryIntoEditors } from './lazy-part'
 
 export interface Peer {
   id: number
@@ -427,3 +428,4 @@ const heldStyle = EditorView.baseTheme({
 })
 export const remoteCarets = (): Extension => [present, caretLayer, style, heldCarets()]
 export const peersOf = (state: EditorState): readonly Peer[] => state.field(present, false)?.peers ?? []
+carryIntoEditors(remoteCarets())

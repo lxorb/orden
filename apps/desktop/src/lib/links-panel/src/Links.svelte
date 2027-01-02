@@ -8,6 +8,7 @@
   import { chatLinks, graphSurface } from '../../surfaces/src/api'
   import { Unloaded } from '../../ui-kit/src/api'
   import { links, type Outgoing, type Reference } from '../../link-index/src/api'
+  import { spaceGraph } from '../../link-index/src/late'
   import { insideSpace, loadedFor } from '../../platform/src/api'
   import { workspace, howFor, tabAsk } from '../../workspace/src/api'
   import HitList from './HitList.svelte'
@@ -35,7 +36,7 @@
     const centre = workspace.panelNote
     if (centre === null) return NOTHING
     const left = workspace.leftOut.filter((one) => centre !== one && !centre.startsWith(`${one}/`))
-    return neighbourhood(without(links.pictureOf(attachments), left), centre, depth)
+    return neighbourhood(without(spaceGraph.of(attachments), left), centre, depth)
   })
   const follows = (_value: unknown) => undefined
   let last: readonly unknown[] = []
