@@ -52,6 +52,7 @@ interface Here {
 }
 class Store {
   list = $state.raw<ChatEntry[]>([])
+  private every = $state.raw<readonly ChatEntry[]>([])
   private toldCategories = $state.raw<readonly ChatCategory[]>([])
   private asking = $state.raw<readonly Recategorise[]>([])
   readonly categories = $derived(this.asking.reduce((now, make) => make(now), this.toldCategories))
@@ -221,6 +222,7 @@ class Store {
     this.people.forget()
     this.files.forget(false)
     this.list = []
+    this.every = []
     this.toldCategories = []
     this.ready = false
   }
@@ -293,7 +295,6 @@ class Store {
       const behind = row.lastSeq > row.readSeq && row.lastBy !== this.me && !this.hides(row.lastBy)
       entries.push({
         ...row,
-        role: pointed && !place ? 'read' : row.role,
         root: place?.root ?? pointed?.where.rootOf(row.space) ?? null,
         path: place?.path ?? null,
         name: place ? chatName(place.path) : (row.name ?? null),
@@ -301,9 +302,10 @@ class Store {
       })
     }
     entries.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
-    const before = new Map(this.list.map((one) => [one.id, one.members]))
+    const before = new Map(this.every.map((one) => [one.id, one.members]))
     const stands = (one: ChatEntry) => (pointed ? one.path !== null : !!one.file || one.lastSeq > 0)
-    this.list = entries.filter((one) => stands(one) || engine.holdsWords(one.id))
+    this.every = entries
+    this.list = entries.filter((one) => stands(one) || engine.holdsRefused(one.id))
     for (const one of entries) {
       const was = before.get(one.id)
       if (was === undefined || was === one.members) continue
@@ -335,7 +337,7 @@ class Store {
       engine,
       cache,
       me: () => this.me ?? 'user:nobody',
-      entry: (chat) => this.entry(chat),
+      entry: (chat) => this.every.find((one) => one.id === chat) ?? null,
       live: (chat, since, heard) => this.on.server.live(chat, since, heard),
       members: (chat) => this.membersOf(chat),
       scheduled: (chat) => this.scheduled(chat),

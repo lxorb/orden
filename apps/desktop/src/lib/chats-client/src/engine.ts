@@ -452,8 +452,8 @@ export class ChatEngine {
     })
     unawaited(this.flush(chat))
   }
-  holdsWords(chat: string): boolean {
-    return this.events(chat).some((row) => asPost(row.event))
+  holdsRefused(chat: string): boolean {
+    return this.events(chat).some((row) => row.refused && asPost(row.event))
   }
   async discard(chat: string, message: string): Promise<void> {
     await this.swap(() => {

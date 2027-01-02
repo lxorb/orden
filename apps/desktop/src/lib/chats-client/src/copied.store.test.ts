@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { ChatPlace, ChatPlaces, Entry } from '@orden/contracts'
 import { serveSyncStore } from '../../../../test/sync-store'
@@ -7,7 +8,12 @@ import { stands } from '../../../../test/look'
 
 const CHAT = `c_${'1'.repeat(32)}`
 const POINTER = '/space/Plans.chat'
-const account = vi.hoisted(() => ({ chats: [] as string[], space: 'space-1', heard: true }))
+const account = vi.hoisted(() => ({
+  chats: [] as string[],
+  space: 'space-1',
+  heard: true,
+  sends: (): Promise<unknown> => Promise.resolve(null),
+}))
 const moves = vi.hoisted(() => [] as string[])
 const disk = vi.hoisted(() => ({
   pointers: new Map<string, string>(),
@@ -42,6 +48,7 @@ vi.mock('./http', () => ({
     return { chats: account.chats.map((id) => chatRow(id, more)) }
   },
   eventsOf: () => Promise.resolve(null),
+  sendEvents: () => account.sends(),
   moveChat: (chat: string, space: string) => {
     moves.push(`${chat} ${space}`)
     return Promise.resolve(true)
@@ -138,6 +145,26 @@ test('a chat whose pointer has not come asks the sync no more while the phone ha
   } finally {
     vi.useRealTimers()
   }
+})
+test('what you may do in a shared chat is what the account says, also while a message is on its way or waits offline (lxorb/orden-issues#3521)', async () => {
+  disk.pointers.clear()
+  await startAs('guest-of-a-chat')
+  const view = chats.open(CHAT)
+  const seen = () => [view.role, view.pending.length, chats.list.length]
+  const before = seen()
+  const sent = Promise.withResolvers<unknown>()
+  const asked = vi.fn(() => sent.promise)
+  account.sends = asked
+  await chats.post(CHAT, { body: 'hello', account: chats.accountId })
+  await vi.waitFor(() => expect(asked).toHaveBeenCalled())
+  const sending = seen()
+  sent.reject(new TypeError('Failed to fetch'))
+  await chats.reconnected()
+  expect([before, sending, seen()]).toEqual([
+    ['owner', 0, 0],
+    ['owner', 1, 0],
+    ['owner', 1, 0],
+  ])
 })
 test('a pointer copied into another space leaves its chat where it lives', async () => {
   await came('/other/Plans.chat')
