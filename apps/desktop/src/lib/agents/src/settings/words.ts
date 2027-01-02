@@ -1,9 +1,10 @@
 import type { Category, Scope, SiteRule } from '../../../agent-protocol/src/api'
+import { chatsOn, timeOn } from '../../../gates/src/api'
 import type { Limit } from './grant'
 
-export const SCOPE_GROUPS: readonly { name: string; scopes: readonly Scope[] }[] = [
+export const SCOPE_GROUPS: readonly { name: string; scopes: readonly Scope[]; on?: () => boolean }[] = [
   { name: 'Notes', scopes: ['notes.read', 'notes.write'] },
-  { name: 'Chats', scopes: ['chats.read', 'chats.write'] },
+  { name: 'Chats', scopes: ['chats.read', 'chats.write'], on: chatsOn },
   { name: 'Workspace', scopes: ['context', 'tree', 'workspace', 'workspace.focus'] },
   { name: 'Browser', scopes: ['browser', 'browser.network'] },
   { name: 'Your tabs', scopes: ['browser.reader', 'browser.storage'] },
@@ -16,9 +17,10 @@ export const SCOPE_GROUPS: readonly { name: string; scopes: readonly Scope[] }[]
   { name: 'Clipboard', scopes: ['clipboard'] },
   { name: 'Questions', scopes: ['ask'] },
   { name: 'Editor', scopes: ['editor'] },
-  { name: 'Time tracker', scopes: ['time'] },
+  { name: 'Time tracker', scopes: ['time'], on: timeOn },
   { name: 'Helpers', scopes: ['agents'] },
 ]
+export const groupsOn = () => SCOPE_GROUPS.filter((one) => one.on?.() ?? true)
 export const SCOPE_WORDS: Record<Scope, string> = {
   'notes.read': 'Read notes',
   'notes.write': 'Change notes',

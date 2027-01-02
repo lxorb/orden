@@ -28,7 +28,7 @@
   import type { AgentsPane } from './pane.svelte'
   import { registrable, typedSite } from './sites'
   import Words from './Words.svelte'
-  import { CATEGORY_WORDS, LIMIT_WORDS, limitValue, RULE_WORDS, SCOPE_GROUPS, SCOPE_WORDS } from './words'
+  import { CATEGORY_WORDS, groupsOn, LIMIT_WORDS, limitValue, RULE_WORDS, SCOPE_WORDS } from './words'
 
   const { pane, grant, onback }: { pane: AgentsPane; grant: Grant; onback: () => void } = $props()
   const change = (edit: (one: Grant) => Grant) => void pane.change(grant.id, edit)
@@ -117,7 +117,7 @@
   </p>
 {/if}
 
-{#each sidebars(grant) ? SCOPE_GROUPS : [] as group (group.name)}
+{#each sidebars(grant) ? groupsOn() : [] as group (group.name)}
   <h3>{group.name}</h3>
   <div class="orden-box">
     {#each group.scopes as scope (scope)}
