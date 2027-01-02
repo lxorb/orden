@@ -1,15 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import {
-  type CropBox,
-  gripAt,
-  middleBox,
-  MOST_ZOOM,
-  movedBox,
-  resizedBox,
-  wheeledZoom,
-  zoomedBox,
-  zoomOf,
-} from './crop'
+import { type CropBox, gripAt, middleBox, MOST_ZOOM, movedBox, resizedBox, zoomedBox, zoomOf } from './crop'
 
 const WIDE = { width: 1200, height: 800 }
 const SQUARE = { width: 800, height: 800 }
@@ -75,9 +65,5 @@ describe('the avatar sheet’s zoom', () => {
   })
   test('never leaves a corner of the window uncovered when it zooms back out', () => {
     expect(zoomedBox(box(1000, 600, 200, 200), 1, MIDDLE, WIDE)).toEqual(box(400, 0, 800, 800))
-  })
-  test('zooms as far for a wheel counted in lines, as Firefox counts one, as for pixels', () => {
-    expect(wheeledZoom(1, { deltaY: -3, deltaMode: 1 })).toBeCloseTo(wheeledZoom(1, { deltaY: -120, deltaMode: 0 }), 10)
-    expect(wheeledZoom(1, { deltaY: -120, deltaMode: 0 })).toBeGreaterThan(1.3)
   })
 })

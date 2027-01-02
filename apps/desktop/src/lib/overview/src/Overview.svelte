@@ -3,7 +3,7 @@
   import { chorded, HOLD_TO_LIFT, layer, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
   import { resting as sprung, land, spring, step } from '../../springs/src/api'
   import { fade, keep, LAYER, stillness, storedText } from '../../platform/src/api'
-  import { Motion } from '../../camera/src/api'
+  import { cameraWheel, Motion } from '../../camera/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { paletteWords, tabOverview, workspace } from '../../workspace/src/api'
   import { mayCarry, movingOf, moveToSpace, spacesFor } from '../../workspace/src/late'
@@ -15,7 +15,6 @@
   import { type Frame, paneInUse, panesIn } from '../../panes/src/api'
   import { outlineOf } from './bubble'
   import {
-    aimed,
     boxToCanvas,
     type Camera,
     flownToward,
@@ -26,6 +25,7 @@
     pinched,
     showing,
     toCanvas,
+    readable,
     zoomedAt,
   } from './camera'
   import { cellAt } from './cells'
@@ -96,6 +96,7 @@
   const motion = new Motion<Point>({
     camera: () => ({ x: camera.x, y: camera.y, scale: camera.zoom }),
     zoom: (at, by) => look(zoomedAt(camera, at, by)),
+    limit: readable,
     still: stillness,
   })
   function look(next: Camera) {
@@ -1052,13 +1053,14 @@
     look(showing(camera, next.slot, screenRoom))
     holdKeys()
   }
-  function wheeled(event: WheelEvent) {
-    event.preventDefault()
-    look(camera)
-    const from = motion.scaleGoal
-    const { zoom, ease } = aimed(from, event)
-    if (out) motion.zoom(pointOf(event), zoom / from, ease)
-  }
+  const wheels = (node: HTMLElement) =>
+    cameraWheel(node, {
+      scrolls: 'zoom',
+      zoom: (event, by, ease) => {
+        look(camera)
+        if (out) motion.zoom(pointOf(event), by, ease)
+      },
+    })
   const offstage = retried(() => import('./Offstage.svelte'))
 </script>
 
@@ -1116,7 +1118,7 @@
     aria-label="Tabs"
     tabindex="-1"
     use:trap
-    onwheel={wheeled}
+    {@attach wheels}
     onkeydown={keyed}
     onpointerdown={grounded}
     onpointermove={moved}

@@ -8,8 +8,17 @@
   import { graphFilter, type Keeps } from './filter'
   import { masked } from './mask'
   import { type GraphColours, Layout, paint } from '../../graph-drawing/src/api'
-  import { type Camera, framing, graphPoint, Motion, nodeAt, panned, zoomed } from '../../camera/src/api'
-  import { hear, wheelPixels } from '../../ui-kit/src/api'
+  import {
+    type Camera,
+    cameraWheel,
+    clampScale,
+    framing,
+    graphPoint,
+    Motion,
+    nodeAt,
+    panned,
+    zoomed,
+  } from '../../camera/src/api'
   import { relativeTo, stillness } from '../../platform/src/api'
   import { repaints } from '../../repaints/src/api'
   import { parseQuery } from '@orden/scan/search/query'
@@ -58,12 +67,18 @@
   let lastY = 0
   let travelled = 0
   const fingers = new Fingers()
-  const motion = new Motion({
+  const motion = new Motion<{ x: number; y: number }>({
     camera: () => camera,
     pan: (dx, dy) => {
       camera = panned(camera, dx, dy)
       schedule()
     },
+    zoom: (at, by) => {
+      camera = zoomed(camera, width, height, at.x, at.y, by)
+      schedule()
+    },
+    limit: (scale) => clampScale(scale),
+    still: stillness,
   })
   let carding = $state(false)
   let at = $state<number | null>(null)
@@ -141,7 +156,15 @@
     return () => watcher.disconnect()
   })
   $effect(() => {
-    if (canvas) return hear(canvas, { wheel: onWheel }, { passive: false })
+    if (!canvas) return
+    return cameraWheel(canvas, {
+      scrolls: 'zoom',
+      zoom: (event, by, ease) => {
+        touched = true
+        const [x, y] = spotOf(event.clientX, event.clientY)
+        motion.zoom({ x, y }, by, ease)
+      },
+    })
   })
   onDestroy(() => {
     keep()
@@ -372,13 +395,6 @@
     if (!path) return
     clicked = path
     onopen?.(path, howFor(ask, { preview: true }))
-  }
-  function onWheel(event: WheelEvent) {
-    event.preventDefault()
-    touched = true
-    const by = Math.exp(-wheelPixels(event).y * 0.0015)
-    camera = zoomed(camera, width, height, ...spotOf(event.clientX, event.clientY), by)
-    schedule()
   }
   function onKeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape' || event.defaultPrevented || !onescape) return
