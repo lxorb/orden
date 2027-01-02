@@ -24,6 +24,7 @@ export interface ChatsView {
   staysOpen(chat: string): Promise<boolean>
   openEntry(entry: ChatEntry, message?: string, how?: OpenHow): void
   showChat(path: string, name: string, how: OpenHow): void
+  showsChats(): boolean
   showChats(): void
   activeRoot(): string | null
   spaceId(): string | null
@@ -82,6 +83,7 @@ const NOWHERE: ChatsView = {
   staysOpen: () => Promise.resolve(false),
   openEntry: () => undefined,
   showChat: () => undefined,
+  showsChats: () => false,
   showChats: () => undefined,
   activeRoot: () => null,
   spaceId: () => null,

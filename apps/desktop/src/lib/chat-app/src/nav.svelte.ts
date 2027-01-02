@@ -82,6 +82,7 @@ export function hostFor<Remote>(
   return {
     spaceId: () => nav.space,
     makesIn: () => (nav.space !== null && writes(nav.space) ? nav.space : null),
+    showsChats: () => true,
     showChats: () => nav.home(),
     remote,
     here: <T extends Counted>(listed: readonly T[]): T[] =>

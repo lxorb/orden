@@ -4,8 +4,17 @@ import { memoryStorage } from './storage'
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(store))
 const { providePort, registered } = await import('@orden/contracts')
-const { hiddenKinds, KINDS_KEY, EXPERIMENTAL_WORD, chatsIn, chatsMadeHere, chatsOn, chatSpaces, receive } =
-  await import('../src/lib/gates/src/api')
+const {
+  hiddenKinds,
+  KINDS_KEY,
+  EXPERIMENTAL_WORD,
+  chatsMadeHere,
+  chatsIn,
+  chatsOn,
+  chatSpaces,
+  chatsShownIn,
+  receive,
+} = await import('../src/lib/gates/src/api')
 const { runnable, SHORTCUTS } = await import('../src/lib/shortcuts/src/registry')
 const { experimentalPane } = await import('../src/lib/settings/src/experimental-pane')
 const { generalPane } = await import('../src/lib/settings/src/general-pane')
@@ -13,7 +22,7 @@ const { account } = await import('../src/lib/accounts/src/account.svelte')
 await import('../src/lib/chats-client/src/api')
 await registered()
 const ROOTS: Record<string, string> = { '/spaces/Team': 's_team', '/spaces/Home': 's_home' }
-const view = { activeRoot: '/spaces/Team' as string | null }
+const view = { activeRoot: '/spaces/Team' as string | null, tabs: [] as object[] }
 providePort('workspace.view', {
   spaces: [
     { id: 'team', name: 'Team', root: '/spaces/Team' },
@@ -21,6 +30,9 @@ providePort('workspace.view', {
   ],
   get activeRoot() {
     return view.activeRoot
+  },
+  get tabs() {
+    return view.tabs
   },
 } as never)
 providePort('sync.store', { spaceIdKept: (root: string) => ROOTS[root] ?? null } as never)
@@ -31,9 +43,11 @@ beforeEach(() => {
   hiddenKinds.restore()
   chatSpaces.everywhere = false
   view.activeRoot = '/spaces/Team'
+  view.tabs = []
   account.spaces = [space('s_team', false), space('s_home')]
   Object.assign(account, { listed: true })
   Object.defineProperty(account, 'me', { get: () => 'token', configurable: true })
+  Object.defineProperty(account, 'accountId', { get: () => 'ana', configurable: true })
 })
 const labels = (pane: { groups: { fields: unknown[] }[] }): string[] =>
   pane.groups.flatMap((group) => group.fields).map((one) => (one as { label?: string }).label ?? '')
@@ -56,6 +70,12 @@ describe('Chats, a setting of each space', () => {
     expect(chatsMadeHere()).toBe(false)
     expect(titles()).not.toContain('Chats')
   })
+  test('a shared chat that is open turns chats on, but no space gets a panel or a new chat by it', () => {
+    view.tabs = [{ kind: 'channel', path: null, note: { key: 'talk', shared: 'n_talk' } }]
+    expect([chatsOn(), chatsShownIn(), chatsMadeHere(), runnable('app.chats')]).toEqual([true, false, false, false])
+    view.tabs = [{ kind: 'channel', path: '/spaces/Team/Talk.chat', note: { key: 'talk', shared: null } }]
+    expect(chatsOn()).toBe(false)
+  })
   test('follows the flag of each space the account lists, not the device', () => {
     account.spaces = [space('s_team', true), space('s_home', false)]
     expect(chatsOn()).toBe(true)
@@ -66,7 +86,7 @@ describe('Chats, a setting of each space', () => {
     expect(chatsIn('/elsewhere')).toBe(false)
     expect(chatsMadeHere()).toBe(true)
     view.activeRoot = '/spaces/Home'
-    expect(chatsMadeHere()).toBe(false)
+    expect([chatsMadeHere(), runnable('app.chats')]).toEqual([false, false])
     expect(titles()).toContain('Chats')
     expect(labels(generalPane())).toContain('Hours')
     account.spaces = [space('s_team', false), space('s_home', false)]

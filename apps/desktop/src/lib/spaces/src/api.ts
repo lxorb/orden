@@ -105,11 +105,6 @@ const kept = createSubscriber((update) => {
     update()
   })
 })
-export function chatsShownIn(root: string | undefined): boolean {
-  heard()
-  kept()
-  return !!chats?.chatsHere(root)
-}
 export function chatsUnreadIn(root: string | undefined): number {
   heard()
   kept()

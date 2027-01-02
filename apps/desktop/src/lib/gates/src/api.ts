@@ -5,6 +5,7 @@ export {
   chatsMadeHere,
   chatsOn,
   chatsSaid,
+  chatsShownIn,
   chatSpaces,
   EXPERIMENTAL_WORD,
   experimentalOn,

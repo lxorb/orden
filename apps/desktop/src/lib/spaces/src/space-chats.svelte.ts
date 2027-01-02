@@ -1,13 +1,12 @@
 import { quietly } from '../../platform/src/api'
 import { sidebarPart, syncStore } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { chatsIn } from '../../gates/src/api'
+import { chatsShownIn } from '../../gates/src/api'
 import { managesSpace } from '../../sharing/src/api'
 import { busy } from '../../ui-kit/src/api'
 
-export const chatsHere = (root?: string): boolean => !!root && !!account.accountId && chatsIn(root)
 export const unreadHere = (root?: string): number =>
-  root && chatsHere(root) ? (sidebarPart('chats')?.unreadIn?.(root) ?? 0) : 0
+  root && chatsShownIn(root) ? (sidebarPart('chats')?.unreadIn?.(root) ?? 0) : 0
 const spaceIdOf = (root: string): string | null => syncStore()?.remoteIdFor(root) ?? null
 export const turnsChats = (root: string): boolean => !!account.user && !!spaceIdOf(root) && managesSpace(root)
 export async function turnChats(root: string, on: boolean): Promise<void> {

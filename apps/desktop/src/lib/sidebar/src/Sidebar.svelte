@@ -48,7 +48,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
   import { sync } from '../../sync-store/src/api'
   import { HERE, onceLoaded, searching, sidebarPart, pressLoaded, whenLoaded } from '@orden/contracts'
-  import { chatsShownIn, chatsUnreadIn, folderGone, loadSharedSection, newSpace } from '../../spaces/src/api'
+  import { chatsUnreadIn, folderGone, loadSharedSection, newSpace } from '../../spaces/src/api'
   import { panels, type Panel, type PanelSide } from '../../session/src/api'
   import {
     archiveSection,
@@ -67,7 +67,7 @@
   import { DIALS } from '../../space-kept/src/api'
   import { SidebarWidth } from './sidebar-width.svelte'
   import { dur, fly, KeptSwitch } from '../../platform/src/api'
-  import { chatsOn, hiddenKinds, timeOn } from '../../gates/src/api'
+  import { chatsShownIn, hiddenKinds, timeOn } from '../../gates/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import Bookmarks from './Bookmarks.svelte'
   import SidebarFoot from './SidebarFoot.svelte'
@@ -588,7 +588,7 @@
           {@render part(scratchpadCard, { docked: true })}
         {:else if id === 'search'}
           {@render part(searchPanel, { ongoto })}
-        {:else if PARTS[id] && (id !== 'chats' || chatsOn())}
+        {:else if PARTS[id] && (id !== 'chats' || chatsShownIn(root))}
           {@render part(PARTS[id], {})}
         {/if}
       </div>

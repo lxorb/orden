@@ -6,6 +6,7 @@ import { may } from '@orden/chats'
 import { type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import { notificationsRow } from '../bell'
 import { firstLine } from './body'
+import { host } from './host'
 import type { ChatPage } from './chat.svelte'
 import { NO_ANSWER } from './found'
 
@@ -25,7 +26,7 @@ async function askTopic(page: ChatPage): Promise<void> {
 }
 export function headMenu(page: ChatPage): MenuEntry[] {
   return [
-    { label: 'Search this chat', icon: Search, run: () => page.search() },
+    ...(host().showsChats() ? [{ label: 'Search this chat', icon: Search, run: () => page.search() }] : []),
     { label: 'Pinned', icon: Pin, run: () => undefined, more: () => pinnedRows(page) },
     ...(page.entry ? [notificationsRow(page.entry)] : []),
     ...(may(page.view.role, 'topic', page.view.meta.posting)
