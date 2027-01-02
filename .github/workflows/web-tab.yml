@@ -18,6 +18,7 @@ on:
       - scripts/extension-popup-drive.py
       - scripts/page-element-drive.py
       - scripts/page-asks-drive.py
+      - scripts/lent-keys-drive.py
       - scripts/workspace-restore-drive.py
       - apps/desktop/src/lib/workspace/src/workspace.svelte.ts
       - scripts/html-file-drive.py
@@ -249,6 +250,17 @@ jobs:
         timeout-minutes: 15
         run: |
           drive=(scripts/page-asks-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: No key of the person is lost while an agent works in a page of theirs
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' lent-keys ')) }}
+        timeout-minutes: 10
+        run: |
+          drive=(scripts/lent-keys-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;
