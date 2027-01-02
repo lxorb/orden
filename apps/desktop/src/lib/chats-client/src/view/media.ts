@@ -4,6 +4,8 @@ import { WAVE_BARS } from '@orden/chats/limits'
 const GALLERY_MOST = 6
 export const PICTURE_TALLEST = 400
 export const PICTURE_WIDEST = 480
+const DENSEST = 2
+export const PREVIEW = { long: DENSEST * PICTURE_WIDEST, short: PICTURE_WIDEST }
 function isPicture(file: FileRef): boolean {
   return file.type.startsWith('image/')
 }
@@ -20,7 +22,16 @@ export function sortFiles(files: readonly FileRef[]) {
     other: files.filter((one) => !isPicture(one) && !isVideo(one) && !isSound(one)),
   }
 }
-export function fitted(file: FileRef, column: number): { width: number; height: number } {
+interface Size {
+  width: number
+  height: number
+}
+export function stretched({ width = Infinity }: FileRef, drawn: Size, box: Size, ratio: number): boolean {
+  const dense = Math.min(DENSEST, ratio)
+  const over = Math.max(box.width * dense - drawn.width, box.height * dense - drawn.height)
+  return drawn.width > 0 && drawn.width < width && over > 1
+}
+export function fitted(file: FileRef, column: number): Size {
   const width = file.width ?? 0
   const height = file.height ?? 0
   const widest = Math.min(column, PICTURE_WIDEST)

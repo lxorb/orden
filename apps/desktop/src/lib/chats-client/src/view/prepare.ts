@@ -1,7 +1,9 @@
+import type { FileRef } from '@orden/chats'
 import { unawaited } from '@orden/contracts'
 import { stemOf } from '@orden/markdown/shown'
 import { pictureCleaning } from '../../../accounts/src/api'
-import { barsOf } from './media'
+import { onePerKey } from '../../../platform/src/api'
+import { barsOf, PREVIEW } from './media'
 
 export interface Prepared {
   blob: Blob
@@ -13,7 +15,6 @@ export interface Prepared {
   seconds?: number
   wave?: number[]
 }
-const PREVIEW_SIDE = 480
 const WEBP_MOVES = 0x02
 const WEBP_SIDE = 16_383
 const CANVAS_PIXELS = 4096 * 4096
@@ -72,6 +73,9 @@ async function encoded(source: CanvasImageSource, width: number, height: number,
   canvas.width = width
   canvas.height = height
   canvas.getContext('2d')?.drawImage(source, 0, 0, width, height)
+  return webp(canvas, quality)
+}
+function webp(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) =>
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error('the picture would not encode'))),
@@ -80,10 +84,19 @@ async function encoded(source: CanvasImageSource, width: number, height: number,
     ),
   )
 }
-function previewOf(source: CanvasImageSource, width: number, height: number): Promise<Blob> {
-  const scale = Math.min(1, PREVIEW_SIDE / Math.max(width, height))
-  return encoded(source, Math.round(width * scale), Math.round(height * scale), 0.8)
+async function previewOf(source: ImageBitmapSource, width: number, height: number): Promise<Blob> {
+  const scale = Math.min(1, Math.max(PREVIEW.long / Math.max(width, height), PREVIEW.short / Math.min(width, height)))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(width * scale)
+  canvas.height = Math.round(height * scale)
+  const size = { resizeWidth: canvas.width, resizeHeight: canvas.height }
+  const small = await createImageBitmap(source, { ...size, resizeQuality: 'high' })
+  canvas.getContext('bitmaprenderer')?.transferFromImageBitmap(small)
+  return webp(canvas, 0.8)
 }
+const oneByOne = onePerKey()
+export const previewAnew = (whole: Blob, { width = 0, height = 0 }: FileRef): Promise<Blob> =>
+  oneByOne('preview', () => previewOf(whole, width, height)).catch(() => whole)
 async function videoFrame(file: File): Promise<Partial<Prepared>> {
   const url = URL.createObjectURL(file)
   try {

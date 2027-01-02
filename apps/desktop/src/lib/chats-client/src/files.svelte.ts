@@ -26,6 +26,7 @@ class ChatFile {
   constructor(
     private readonly hash: string,
     private readonly fetched: () => Promise<Blob | null>,
+    private readonly made: Made,
     private readonly unused: (file: ChatFile) => void,
   ) {}
   get url(): string | null {
@@ -37,9 +38,10 @@ class ChatFile {
     this.kept = 'coming'
     this.bytes = Promise.resolve(heldFiles.blobOf(this.hash) ?? this.fetched())
       .catch(() => null)
-      .then((blob) => {
+      .then(async (whole) => {
+        const blob = whole && (await this.made(whole))
         if (!blob) this.bytes = null
-        this.kept = blob && blob.size > SURELY_CACHED ? 'large' : null
+        this.kept = whole && whole.size > SURELY_CACHED ? 'large' : null
         this.rest()
         return blob
       })
@@ -58,19 +60,22 @@ class ChatFile {
     if (this.address !== null) URL.revokeObjectURL(this.address)
   }
 }
+export type Made = (whole: Blob) => Blob | Promise<Blob>
+const asItCame: Made = (whole) => whole
 export class ChatFiles {
   private held = $state.raw<Record<string, ChatFile>>({})
   constructor(
     private readonly server: ChatServer,
     private readonly me: () => Who | null,
   ) {}
-  url(chat: string, hash: string): string | null {
-    const key = `${this.me()}/${chat}/${hash}`
+  url(chat: string, hash: string, made = asItCame): string | null {
+    const key = `${this.me()}/${chat}/${hash}${made === asItCame ? '' : '/made'}`
     const unused = (file: ChatFile) => {
       if (this.held[key] === file) Reflect.deleteProperty(this.held, key)
       file.letGo()
     }
-    return (this.held[key] ??= new ChatFile(hash, () => this.server.fileOf(chat, hash), unused)).url
+    const fetched = () => this.server.fileOf(chat, hash)
+    return (this.held[key] ??= new ChatFile(hash, fetched, made, unused)).url
   }
   async blob(chat: string, hash: string): Promise<Blob | null> {
     const drawn = this.held[`${this.me()}/${chat}/${hash}`]

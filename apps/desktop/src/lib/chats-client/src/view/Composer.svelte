@@ -25,8 +25,8 @@
   import MentionMenu from './MentionMenu.svelte'
   import NoteReach from './NoteReach.svelte'
   import Recorder from './Recorder.svelte'
+  import Picture from './Picture.svelte'
   import { tip } from './tips.svelte'
-  import { fileUrl } from './urls.svelte'
 
   const {
     page,
@@ -399,7 +399,7 @@
           in:scale={{ start: 0.85, duration: dur(150) }}
         >
           {#if one.ref && one.type.startsWith('image/')}
-            <img src={fileUrl(page.id, one.ref.preview ?? one.ref.hash)} alt="" draggable="false" />
+            <span class="chip-picture"><Picture chat={page.id} file={one.ref} /></span>
           {:else}
             <Glyph name={one.type.startsWith('audio/') ? 'mic' : 'file'} />
           {/if}
@@ -653,13 +653,13 @@
     background: var(--surface-2);
     font-size: var(--text-sm);
   }
-  .chip img {
+  .chip-picture {
+    flex: none;
     width: 32px;
     height: 32px;
     border-radius: var(--radius-sm);
-    object-fit: cover;
+    overflow: hidden;
   }
-  .chip.busy img,
   .chip.busy .chip-name {
     opacity: 0.6;
     animation: ghost 1.4s var(--ease-in-out) infinite;
@@ -756,7 +756,6 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .dots i,
-    .chip.busy img,
     .chip.busy .chip-name {
       animation: none;
     }
