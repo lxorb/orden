@@ -1,5 +1,7 @@
 import { IN_A_PAGE } from '../../platform/src/api'
-import { handedBack, hear, keysFrom, placesOf, POINTING, stopsIn } from '../../ui-kit/src/api'
+import { handedBack, keysFrom, placesOf } from './caret'
+import { hear } from './hear'
+import { stopsIn } from './tab-through'
 
 function lands(node: HTMLElement): HTMLElement | null {
   if (node.matches('[data-lands]')) return node
@@ -8,7 +10,6 @@ function lands(node: HTMLElement): HTMLElement | null {
   }
   return node.querySelector<HTMLElement>(':is([data-lands], [autofocus]):not(:disabled)')
 }
-export { POINTING }
 const opened = new WeakMap<Element, HTMLElement[]>()
 function wayBack(): HTMLElement[] {
   const from = document.documentElement.hasAttribute(IN_A_PAGE) ? null : keysFrom()

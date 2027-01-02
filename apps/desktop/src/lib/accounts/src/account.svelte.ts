@@ -233,6 +233,10 @@ class Holder extends SpaceList {
   forgetWithSession(clear: Ended) {
     this.alsoForget.add(clear)
   }
+  private readonly alsoFollow = new Set<() => void>()
+  followsSession(go: () => void) {
+    this.alsoFollow.add(go)
+  }
   private readonly unheard = new Set<() => void>()
   holdsNoAccount(clear: () => void) {
     this.unheard.add(clear)
@@ -270,6 +274,7 @@ class Holder extends SpaceList {
     this.nobody()
     this.entered()
     unawaited(this.lookForSession())
+    for (const go of this.alsoFollow) go()
   }
   async restore() {
     this.followElsewhere()

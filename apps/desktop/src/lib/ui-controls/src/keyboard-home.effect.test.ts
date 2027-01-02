@@ -29,9 +29,8 @@ vi.mock('@tauri-apps/api/window', () => ({
 }))
 await import('./keyboard-home')
 const { IN_A_PAGE, keyboardAgain } = await import('../../platform/src/api')
-const { layer } = await import('../../ui-kit/src/api')
+const { layer, POINTING, trap } = await import('../../ui-kit/src/api')
 const { overlays } = await import('../../ui-kit/src/overlays')
-const { POINTING, trap } = await import('./trap')
 const pageWanted = () => document.documentElement.setAttribute(IN_A_PAGE, '')
 async function told(name: string) {
   await vi.waitFor(() => expect(crate.heard.has(name)).toBe(true))

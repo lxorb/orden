@@ -3,8 +3,7 @@
   import { account } from '../../accounts/src/api'
   import { joining, whatIsShared, whoShares } from './joining.svelte'
   import { dur, fade, LAYER, scale } from '../../platform/src/api'
-  import { layer } from '../../ui-kit/src/api'
-  import { trap } from '../../ui-controls/src/api'
+  import { layer, trap } from '../../ui-kit/src/api'
 
   const who = $derived(whoShares(joining.invitation))
   const shared = $derived(whatIsShared(joining.invitation))

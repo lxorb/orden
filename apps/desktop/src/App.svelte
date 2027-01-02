@@ -58,7 +58,7 @@
   import { loadUpdateNotice, loadWhatsNew, updates } from './lib/updates/src/api'
   import { startup } from './lib/launch/src/api'
   import { account, arriving, usage } from './lib/accounts/src/api'
-  import { joining, JoinShell, sharedWithYou } from './lib/sharing/src/api'
+  import { joining, JoinSheet, JoinShell, sharedWithYou } from './lib/sharing/src/api'
   import { pageLock } from './lib/page-lock/src/api'
   import {
     drawer,
@@ -90,7 +90,6 @@
     sharedSidebar,
     historySheet,
     iconPicker,
-    joinSheet,
     feedbackSheet,
     importSheet,
     exportSheet,
@@ -173,7 +172,6 @@
     if (iconChoice.target) void iconPicker.ask()
     if (menu.open) void contextMenu.ask()
     if (account.form.open || account.form.staying) void signInSheet.ask()
-    if (joining.step) void joinSheet.ask()
     if (joining.aside) void joinPending.ask()
     if (viewport.touch && viewport.typing) void formatBarDoor.ask()
     if (palette) void paletteDoor.ask()
@@ -854,7 +852,9 @@
     <Palette {view} ongoto={goto} />
   {/await}
 {/if}
-{@render asked([quickAddSheet, signInSheet, joinSheet, feedbackSheet])}
+{@render asked([quickAddSheet, signInSheet])}
+<JoinSheet />
+{@render asked([feedbackSheet])}
 {#if formatBarDoor.asked}
   {#await formatBarDoor.asked then FormatBar}
     <FormatBar bind:this={formatBar} view={writingIn} context={appContext} />

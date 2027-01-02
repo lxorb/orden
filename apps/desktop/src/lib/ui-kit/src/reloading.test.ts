@@ -308,6 +308,18 @@ describe('work behind a piece that did not arrive', () => {
     await after(HANDS_OFF * 30)
     expect([did, reloading.shown]).toEqual([['swept'], false])
   })
+  test('hears under a newer build that it is missing only when no reload comes (lxorb/orden-issues#3494)', async () => {
+    const { reloading, arrived, lost } = await offline(() =>
+      Promise.resolve(new Response(page('/assets/index-new.js'))),
+    )
+    const told = vi.fn()
+    void arrived(lost().load).catch(async (error: unknown) => void told(await reloading.lacks(error)))
+    await after(HANDS_OFF * 2)
+    expect(reload).toHaveBeenCalledOnce()
+    expect(told).not.toHaveBeenCalled()
+    await after(20_000)
+    expect(told).toHaveBeenCalledExactlyOnceWith(true)
+  })
   test('is the last thing pressed when Retry is pressed', async () => {
     const { reloading, pressLoaded, did, lost, works } = await offline()
     const { load, arrives } = lost()

@@ -1,6 +1,5 @@
 import { api, type End, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
 import {
-  CodeLate,
   codeInTime,
   forget,
   inFront,
@@ -15,7 +14,7 @@ import {
   storedText,
   unturned,
 } from '../../platform/src/api'
-import { message } from '../../ui-kit/src/api'
+import { message, reloading } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
 import { settling } from '../../sync-left/src/api'
 
@@ -149,8 +148,8 @@ class Joining {
           ...(guest ? { guest } : {}),
         })
         if (!this.of(link)) return
-        if (!signIn && account.signIn) {
-          guest = joined.token
+        if (!asked.stands()) {
+          if (!signIn) guest = joined.token
           continue
         }
         if (joined.token && !(await account.arrive(asked, joined.token, joined))) continue
@@ -159,8 +158,9 @@ class Joining {
         await this.settle(link, joined)
         return
       } catch (error) {
+        const reloads = await reloading.lacks(error)
         if (asked.stands()) {
-          this.lost(link, error)
+          this.lost(link, error, reloads)
           return
         }
       }
@@ -226,17 +226,17 @@ class Joining {
   private refused(link: Link, error: string | null) {
     if (this.to(link, ({ invitation }) => ({ at: 'gone', link, invitation, error }))) this.stopAsking()
   }
-  private lost(link: Link, error: unknown) {
+  private lost(link: Link, error: unknown, reloads: boolean) {
     if (turnedDown(error)) {
       this.refused(link, message(error, 'Ask for another one.'))
       return
     }
     account.signedOutBy(error)
-    const words = message(error, 'could not reach the server')
+    const words = message(reloads ? null : error, 'could not reach the server')
     this.to(link, (held) =>
-      held.at === 'asking' || held.at === 'waiting'
+      !reloads && (held.at === 'asking' || held.at === 'waiting')
         ? { ...held, error: words }
-        : { at: 'failed', link, invitation: held.invitation, error: words, reloads: error instanceof CodeLate },
+        : { at: 'failed', link, invitation: held.invitation, error: words, reloads },
     )
     if (this.of(link)?.at === 'waiting') this.askSoon()
   }
@@ -298,10 +298,13 @@ class Joining {
     this.state = NONE
     this.told = ''
   }
-  sessionEnded(how: End) {
-    const { at } = this.state
-    if (at !== 'none' && at !== 'open' && at !== 'waiting') return
-    const link = at !== 'none' && how === 'expired' && !account.holdsSession ? linkHere() : null
+  sessionCame() {
+    if (this.state.at === 'signing' || this.state.at === 'asking') void this.walkThrough()
+  }
+  sessionEnded(how: End, user: string | null, here: boolean) {
+    const signedOut = how !== 'expired' || account.holdsSession
+    if (!signedOut && this.held && this.held.at !== 'waiting') return
+    const link = signedOut || (user && !here) ? null : linkHere()
     if (!link) {
       this.dismiss()
       return
@@ -312,4 +315,5 @@ class Joining {
   }
 }
 export const joining = new Joining()
-account.forgetWithSession((how) => joining.sessionEnded(how))
+account.forgetWithSession((how, user, here) => joining.sessionEnded(how, user, here))
+account.followsSession(() => joining.sessionCame())

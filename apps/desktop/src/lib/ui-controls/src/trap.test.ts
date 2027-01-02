@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { trap } from './trap'
+import { trap } from '../../ui-kit/src/api'
 
 interface Fake {
   tagName: string

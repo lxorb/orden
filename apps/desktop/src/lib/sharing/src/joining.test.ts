@@ -31,6 +31,8 @@ interface World {
   holding: () => boolean
   withdrawn: { key: string; token: string | undefined }[]
   gate: Promise<void> | null
+  accounts: boolean
+  joinedBy: unknown[]
   treeGate: Promise<void> | null
   withdrawFails: 'network' | number | null
   met: 'known' | 'expired' | 'silent'
@@ -56,6 +58,8 @@ const { fresh, world } = vi.hoisted(() => {
     holding: () => false,
     withdrawn: [],
     gate: null,
+    accounts: false,
+    joinedBy: [],
     treeGate: null,
     withdrawFails: null,
     met: 'known',
@@ -85,6 +89,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
       join: async (key: string, options: Record<string, unknown> & { token?: SignIn } = {}) => {
         world.askedAt.push(Date.now())
         world.asked.push({ key, options: options.token ? { ...options, token: await said(options.token) } : options })
+        world.joinedBy.push(world.asked.at(-1)?.options.token)
         if (world.gate) await world.gate
         if (world.unreachable) return Promise.reject(new Error('the network is not there'))
         if (world.blocked) {
@@ -109,21 +114,28 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         return Promise.resolve()
       },
       verifyCode: (email: string) => Promise.resolve({ token: 'session', user: { id: 'u1', email, name: null } }),
-      me: () =>
-        world.met === 'known'
-          ? Promise.resolve({ guest: { id: 'g1', name: 'Windows wren' } })
-          : Promise.reject(
-              world.met === 'silent'
-                ? new TypeError('no answer')
-                : new original.ApiError(401, 'sign in first', { error: 'sign in first' }),
-            ),
+      me: (token: string) =>
+        world.met === 'known' && world.accounts
+          ? Promise.resolve({ user: { id: `user-${token}`, email: `${token}@example.com`, name: token, nicks: [] } })
+          : world.met === 'known'
+            ? Promise.resolve({ guest: { id: 'g1', name: 'Windows wren' } })
+            : Promise.reject(
+                world.met === 'silent'
+                  ? new TypeError('no answer')
+                  : new original.ApiError(401, 'sign in first', { error: 'sign in first' }),
+              ),
       listSpaces: () => Promise.resolve({ spaces: [], deleted: [] }),
       shared: () => Promise.resolve({ shared: world.shared }),
       sharedTree: async (_token: string, id: string) => {
         if (world.treeGate) await world.treeGate
         return world.trees[id] ?? Promise.reject(new Error('no tree'))
       },
-      readNote: () => (world.unread ? Promise.reject(new TypeError('no answer')) : Promise.resolve({ content: '{}' })),
+      readNote: async (by: SignIn) => {
+        if (world.unread) throw new TypeError('no answer')
+        if (world.accounts && !world.joinedBy.includes(await said(by)))
+          throw new original.ApiError(404, 'no such note', { error: 'no such note' })
+        return { content: '{}' }
+      },
     },
   }
 })
@@ -858,16 +870,20 @@ describe('a link opened for the first time (lxorb/orden-issues#3494)', () => {
     await joining.retry()
     await opens()
   })
-  test('ends with a page that loads again when a part of the app does not come', async () => {
-    const { CodeLate } = await import('../../platform/src/api')
-    const reload = vi.fn()
-    Object.assign(location, { reload })
-    world.invitationDown = new CodeLate('late')
-    await joining.start()
-    expect(joining.step).toBe('failed')
-    await joining.retry()
-    expect(reload).toHaveBeenCalledOnce()
-  })
+  test.each(['does not come', 'is gone'])(
+    'ends with a page that loads again when a part of the app %s',
+    async (how) => {
+      const { CodeLate } = await import('../../platform/src/api')
+      const gone = new TypeError('Failed to fetch dynamically imported module: /assets/one-file-9f.js')
+      const reload = vi.fn()
+      Object.assign(location, { reload })
+      world.invitationDown = how === 'is gone' ? gone : new CodeLate('late')
+      await joining.start()
+      expect(joining.step).toBe('failed')
+      await joining.retry()
+      expect(reload).toHaveBeenCalledOnce()
+    },
+  )
   test.each(['before', 'after'])('opens with the session another window put here %s it was open', async (when) => {
     let answer = (): void => undefined
     if (when === 'before') world.gate = new Promise<void>((done) => (answer = done))
@@ -886,6 +902,78 @@ describe('a link opened for the first time (lxorb/orden-issues#3494)', () => {
     await opens()
     expect(world.asked.at(-1)?.options.token).toBe('other-session')
     expect(world.path).toBe(`/join/${TOKEN}`)
+  })
+  describe('as an account', () => {
+    const putHere = (session: string) => {
+      localStorage.setItem('orden:session', session)
+      window.dispatchEvent(Object.assign(new Event('storage'), { key: 'orden:session' }))
+    }
+    beforeEach(() => {
+      world.accounts = true
+      world.through = { item: board }
+    })
+    test('is joined by the account that is here when it opens', async () => {
+      localStorage.setItem('orden:session', 'A')
+      await account.restore()
+      let answer = (): void => undefined
+      world.gate = new Promise<void>((done) => (answer = done))
+      void joining.start()
+      await vi.waitFor(() => expect(world.asked).toHaveLength(1))
+      putHere('B')
+      world.gate = null
+      answer()
+      await opens()
+      expect(world.joinedBy).toEqual(['A', 'B'])
+      expect(joining.step).toBeNull()
+    })
+    test('is opened only by whoever pressed it', async () => {
+      localStorage.setItem('orden:session', 'A')
+      await account.restore()
+      await joining.start()
+      await opens()
+      putHere('B')
+      await vi.waitFor(() => expect(account.who).toBe('user-B'))
+      expect(world.joinedBy).toEqual(['A'])
+      expect(joining.link).toBeNull()
+      expect(world.path).toBe('/')
+    })
+    test.each([
+      ['the address', { signIn: true }],
+      ['the name', { asks: true }],
+    ])('goes on from asking for %s when another window signs in', async (_, needs) => {
+      world.about = { ...open, note: 'board', ...needs }
+      await account.restore()
+      await joining.start()
+      expect(world.joinedBy).toEqual([])
+      putHere('B')
+      await opens()
+      expect(world.joinedBy).toEqual(['B'])
+    })
+    test('is waited on only by whoever pressed it', async () => {
+      localStorage.setItem('orden:session', 'A')
+      localStorage.setItem('orden:waiting', TOKEN)
+      world.path = '/'
+      world.met = 'expired'
+      await joining.start(account.restore())
+      expect(localStorage.getItem('orden:waiting')).toBeNull()
+    })
+    test.each(['opening', 'failed'])('is put away by a sign-out while %s', async (at) => {
+      localStorage.setItem('orden:session', 'A')
+      await account.restore()
+      let answer = (): void => undefined
+      if (at === 'opening') world.gate = new Promise<void>((done) => (answer = done))
+      else world.unreachable = true
+      const started = joining.start()
+      if (at === 'failed') await started
+      else await vi.waitFor(() => expect(world.asked).toHaveLength(1))
+      await account.signOut()
+      answer()
+      await started
+      expect(joining.covering).toBe(false)
+      expect(world.path).toBe('/')
+      expect(world.joinedBy).toEqual(['A'])
+      expect(world.opened).toEqual([])
+    })
   })
   test('is put away when another window signed out', async () => {
     void account.restore()

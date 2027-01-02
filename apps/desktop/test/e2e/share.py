@@ -229,6 +229,13 @@ def one_note(browser) -> None:
         WORKER.reads(first, "shared alone")
         first.context.close()
 
+    stale = DRIVE.page(browser, first_look=True, **kit.DESK)
+    left_by_a_newer_build(stale)
+    stale.goto(f"{WORKER.origin}/join/{link}", wait_until="domcontentloaded")
+    shared(stale, notes["one.md"])
+    WORKER.reads(stale, "shared alone")
+    stale.context.close()
+
     guest = WORKER.follows(browser, link)
     shared(guest, notes["one.md"])
     guest.locator(".cm-content").wait_for()
@@ -268,6 +275,21 @@ def one_note(browser) -> None:
     WORKER.keeps(owner, ann, space, "from the member", "from the guest")
     WORKER.request(f"/v1/spaces/{space}/share/members/dora@example.com?item={notes['one.md']}", ann, method="DELETE")
     DRIVE.wait_for(member, "!window.ordenApp.workspace.tabs.some((tab) => tab.note.shared)", "the tab to close")
+
+
+def left_by_a_newer_build(page) -> None:
+    loads = []
+    entry = '<script type="module" src="/assets/index-newer.js"></script>'
+
+    def old(route, answer: dict) -> None:
+        if len(loads) > 1:
+            route.continue_()
+        else:
+            route.fulfill(**answer)
+
+    page.on("request", lambda one: loads.append(one.url) if one.is_navigation_request() else None)
+    page.route("**/assets/one-file-*.js", lambda route: old(route, {"status": 404}))
+    page.route(f"{WORKER.origin}/", lambda route: old(route, {"content_type": "text/html", "body": entry}))
 
 
 def posts(page, other, words: str) -> None:

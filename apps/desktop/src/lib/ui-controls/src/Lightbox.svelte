@@ -7,10 +7,9 @@
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { fade, LAYER, scale } from '../../platform/src/api'
-  import { drags, type Grip, layer, longPress, menu } from '../../ui-kit/src/api'
+  import { drags, type Grip, layer, longPress, menu, trap } from '../../ui-kit/src/api'
   import { copyPicture, copyPictureRow } from './copy-picture'
   import Glyph from './Glyph.svelte'
-  import { trap } from './trap'
 
   const {
     source,
