@@ -1,4 +1,4 @@
-import { wheelPixels } from '../../ui-kit/src/api'
+import { wheelPixels } from '../../camera/src/api'
 
 export function revealed(at: number, page: number, length: number, start: number, end: number): number {
   const nearest = start < at ? start : end > at + page ? end - page : at

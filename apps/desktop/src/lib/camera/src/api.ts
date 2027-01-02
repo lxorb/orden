@@ -4,7 +4,6 @@ export { Motion, notchedWheel, wheelEase } from './motion'
 export {
   type Camera,
   clampScale,
-  ctrlWheelZoom,
   CLOSEST,
   framing,
   framingBox,
@@ -24,5 +23,6 @@ export {
   turned,
   turnOf,
   unsnapped,
+  wheelPixels,
   zoomed,
 } from './camera'
