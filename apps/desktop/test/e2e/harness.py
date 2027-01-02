@@ -53,6 +53,7 @@ BUILT_IN = (
     " catch {}"
 )
 PATIENCE = 30
+MOUSE_COMES_IN = (5, 5)
 HOUR = time.gmtime().tm_hour
 AFTERNOON = f"Etc/GMT{HOUR - 14:+d}" if HOUR != 14 else "Etc/GMT"
 def day(ahead: int) -> str:
@@ -827,6 +828,8 @@ class Drive:
     ) -> None:
         page.goto(f"{origin or self.origin}{path}", wait_until="domcontentloaded", timeout=patience * 1000)
         self.ready(page, patience)
+        if not page.evaluate("() => navigator.maxTouchPoints"):
+            page.mouse.move(*MOUSE_COMES_IN)
     def sign_in(self, page: Any) -> None:
         page.evaluate(SIGNED_IN)
         self.wait_for(page, "!!window.ordenApp.account.me", "the account")
