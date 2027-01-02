@@ -57,10 +57,14 @@ held() {
   echo "$2 is the $1 that $sums pins"
 }
 
-laid() {
-  local archive=$1 sum=$2 dir=$3 crate work root made named
-  crate=$(sed -n '/^name = "cef"$/{n;s/^version = ".*+\(.*\)"$/\1/p;}' "$app/linux/Cargo.lock" | head -1)
+scratch() {
   work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+}
+
+laid() {
+  local archive=$1 sum=$2 dir=$3 crate root made named
+  crate=$(sed -n '/^name = "cef"$/{n;s/^version = ".*+\(.*\)"$/\1/p;}' "$app/linux/Cargo.lock" | head -1)
   tar -xjf "$archive" -C "$work"
   root=$(echo "$work"/cef_binary_*)
   [[ "${root##*/cef_binary_}" == "${crate%%.*}".* ]] ||
@@ -81,7 +85,6 @@ laid() {
       [ -e "$dir/$named" ] || cc -shared -o "$dir/$named" -x c /dev/null
     done
   fi
-  rm -rf "$work"
   printf '{"type":"minimal","name":"cef_binary_%s+%s","sha1":""}\n' "$crate" "$sum" >"$dir/archive.json"
 }
 
@@ -192,10 +195,12 @@ case "${1:-use}" in
       rm -rf "$work"
     done
     ;;
-  lay) laid "$2" "$3" "$4" ;;
+  lay)
+    scratch
+    laid "$2" "$3" "$4"
+    ;;
   cef)
     target="${2:-$(rustc -vV | sed -n 's/^host: //p')}"
-    dir="${3:-$HOME/.cache/orden-cef}"
     case "$target" in
       x86_64-pc-windows-*) system=windows64 ;;
       aarch64-pc-windows-*) system=windowsarm64 ;;
@@ -207,13 +212,13 @@ case "${1:-use}" in
     esac
     read -r sum url < <(grep "_${system}_minimal\.tar\.bz2$" "$engine") || true
     [ -n "${url:-}" ] || { echo "$engine pins no engine for $system" >&2; exit 1; }
+    dir="${3:-$HOME/.cache/orden-cef/$sum}"
     if ! grep -qs "+$sum\"" "$dir/archive.json"; then
-      got=$(mktemp -d)
-      curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --speed-limit 1000 --speed-time 60 -o "$got/engine" "$url"
-      [[ "$(sha256sum "$got/engine" || shasum -a 256 "$got/engine")" == "$sum "* ]] ||
+      scratch
+      curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --speed-limit 1000 --speed-time 60 -o "$work/engine" "$url"
+      [[ "$(sha256sum "$work/engine" || shasum -a 256 "$work/engine")" == "$sum "* ]] ||
         { echo "$url is not the engine that $engine pins" >&2; exit 1; }
-      laid "$got/engine" "$sum" "$dir"
-      rm -rf "$got"
+      laid "$work/engine" "$sum" "$dir"
     fi
     echo "CEF_PATH=$dir" >>"${GITHUB_ENV:-/dev/null}"
     echo "${url##*/} in $dir"
