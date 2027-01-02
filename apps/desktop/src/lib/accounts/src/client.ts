@@ -1,8 +1,6 @@
 import type { SyncSignIn } from '@orden/contracts'
-import { door } from '@orden/markdown/door'
+import { onceLoaded } from '@orden/contracts'
 import {
-  CodeLate,
-  codeInTime,
   deviceSaid,
   fetchInTime,
   imageUrl,
@@ -12,7 +10,7 @@ import {
   passing,
   unturned,
 } from '../../platform/src/api'
-import { Left } from '../../ui-kit/src/api'
+import { Left, reloading } from '../../ui-kit/src/api'
 
 export const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 const FACE_HASH = /^[a-f0-9]{64}$/
@@ -132,10 +130,8 @@ async function requested<T>(
 }
 type Routes = (typeof import('./routes'))['routes']
 let table: Routes | null = null
-const routes = door(
-  async () => (table = (await codeInTime(import('./routes'))).routes),
-  (error) => !(error instanceof CodeLate),
-)
+const routesPart = () => import('./routes')
+const routes = onceLoaded(async () => (table = (await reloading.own(routesPart)).routes), 'pressed')
 export function warmCalls(): Promise<unknown> {
   return routes()
 }

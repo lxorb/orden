@@ -877,7 +877,7 @@ describe('a link opened for the first time (lxorb/orden-issues#3494)', () => {
       const gone = new TypeError('Failed to fetch dynamically imported module: /assets/one-file-9f.js')
       const reload = vi.fn()
       Object.assign(location, { reload })
-      world.invitationDown = how === 'is gone' ? gone : new CodeLate('late')
+      world.invitationDown = how === 'is gone' ? gone : new CodeLate(Promise.resolve())
       await joining.start()
       expect(joining.step).toBe('failed')
       await joining.retry()

@@ -135,6 +135,26 @@ def never_there(browser) -> None:
     DRIVE.check(len(seen) == tries + 1, "it went on starting after it said so")
     page.context.close()
 @DRIVE.part(bare=True)
+def never_ends_arriving(browser) -> None:
+    page = DRIVE.page(browser)
+    held: list = []
+    page.context.route(f"**{files('/')['its script']}", held.append)
+    page.clock.install()
+    go(page, "/")
+    for _ in range(600):
+        if held:
+            break
+        DRIVE.settled(page)
+    page.clock.run_for(59_000)
+    DRIVE.check(page.locator(SAID).count() == 0, "a page that is only slow was said not to load")
+    page.clock.run_for(2_000)
+    page.locator(SAID).wait_for()
+    for route in held:
+        route.fallback()
+    whole(page, "/", "the app after its script came late")
+    page.locator(SAID).wait_for(state="detached")
+    page.context.close()
+@DRIVE.part(bare=True)
 def broken_script(browser) -> None:
     page = DRIVE.page(browser, errors=False)
     seen = starts(page)

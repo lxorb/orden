@@ -1,6 +1,5 @@
 import { api, type End, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
 import {
-  codeInTime,
   forget,
   inFront,
   inTime,
@@ -23,6 +22,7 @@ const WAITING_KEY = 'orden:waiting'
 const QUICK_FOR = 120_000
 const QUICK = { first: 3_000, most: 3_000 }
 const LATER = { first: 20_000, most: 120_000 }
+const oneFile = () => import('./one-file')
 const TOO_LONG = 'That link is taking too long to open'
 interface Link {
   readonly token: string
@@ -200,7 +200,7 @@ class Joining {
         account.form.askForCode(joined.email, joined.resendIn ?? 0)
       return
     }
-    if (joined.user) await (await codeInTime(settling())).settleLocalNotes()
+    if (joined.user) await (await reloading.own(settling)).settleLocalNotes()
     if (joined.declined) {
       if (this.to(link, ({ invitation }) => ({ at: 'declined', link, invitation }))) this.stopAsking()
       return
@@ -216,7 +216,7 @@ class Joining {
   }
   private async landing() {
     if (!(await inTime(this.sitting, SILENT_AT_MOST))) throw new Error(TOO_LONG)
-    return await codeInTime(import('./one-file'))
+    return await reloading.own(oneFile)
   }
   private landed(link: Link, root: string | null) {
     if (!this.to(link, () => (root ? { at: 'open', by: { token: link.token, root } } : NONE))) return
