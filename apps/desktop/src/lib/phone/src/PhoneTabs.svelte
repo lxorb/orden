@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CHATS_MARK, SEARCH_MARK, TASKS_MARK } from '../../ui-kit/src/api'
-  import { chatsShownIn, hiddenKinds } from '../../gates/src/api'
+  import { chatsShownHere, hiddenKinds } from '../../gates/src/api'
   import { PhoneBar } from '../../phone-kit/src/api'
   import { workspace, writeNew } from '../../workspace/src/api'
   import { panels, type PhoneTab } from '../../session/src/api'
@@ -14,7 +14,7 @@
     chats: { label: 'Chats', mark: CHATS_MARK },
     search: { label: 'Search', mark: SEARCH_MARK },
   }
-  const chats = $derived(chatsShownIn())
+  const chats = $derived(chatsShownHere())
   const tabs = $derived(
     panels.PHONE_TABS.filter((one) => workspace.offers(one) && workspace.fills(one) && (one !== 'chats' || chats)).map(
       (id) => ({ id, ...LOOKS[id], dot: id === 'chats' && unread }),
