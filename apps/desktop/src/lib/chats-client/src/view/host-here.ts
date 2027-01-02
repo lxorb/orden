@@ -1,6 +1,6 @@
 import { chatText } from '@orden/chats'
-import { onceLoaded, type OpenHow, webPages, pressLoaded } from '@orden/contracts'
-import { pageFragment } from '@orden/markdown/links'
+import { type Into, onceLoaded, type OpenHow, webPages, pressLoaded } from '@orden/contracts'
+import { type LinkedPlace, pageFragment } from '@orden/markdown/links'
 import { showProfile } from '../../../accounts-ui/src/api'
 import { chatReplies } from '../../../ai-chat/src/api'
 import { type Tab } from '../../../documents/src/api'
@@ -9,7 +9,7 @@ import { links } from '../../../link-index/src/api'
 import { pickedLink } from '../../../link-format/src/api'
 import { chosenIcon, chosenTint } from '../../../marks/src/api'
 import { modes } from '../../../modes/src/api'
-import { samePath } from '../../../platform/src/api'
+import { insideSpace, onDisk, samePath } from '../../../platform/src/api'
 import { protection } from '../../../protect/src/api'
 import { awayEntries } from '../../../row-menu/src/api'
 import { canWriteAt } from '../../../sharing/src/api'
@@ -30,6 +30,13 @@ function show(is: (tab: Tab) => boolean, text: string, name: string, path: strin
   const open = workspace.tabHere((one) => one.kind === 'channel' && is(one))
   if (!open) workspace.openView(text, name, path, how, 'channel')
   else if (how.activate !== false) workspace.activeTabId = open.id
+}
+async function openPlace(place: LinkedPlace, from: Into): Promise<void> {
+  const { target } = place
+  const root = workspace.rootAround(from)
+  const there = root !== null && (await onDisk(insideSpace(root, target))) === 'there'
+  const path = there ? target : (links.reachedOf(root ?? from, { kind: 'markdown', target }) ?? target)
+  await workspace.followLink({ ...place, path, page: pageFragment(place.heading) }, 'plain', from)
 }
 hostChats({
   here: (chats) => chatsHere(chats, workspace.activeSpace?.root),
@@ -64,11 +71,7 @@ hostChats({
     return { notes, address: address ?? null }
   },
   followHref: (href, press) => followHref(href, press),
-  openPlace: (place, from) => {
-    const held = links.reachedOf(workspace.rootAround(from) ?? from, { kind: 'markdown', target: place.target })
-    const path = held ?? place.target
-    void workspace.followLink({ ...place, path, page: pageFragment(place.heading) }, 'plain', from)
-  },
+  openPlace: (place, from) => void openPlace(place, from),
   rootHolding: (from) => workspace.rootAround(from),
   linkTarget: (from, target) => links.targetOf(from, { kind: 'wikilink', target }),
   linksVersion: () => links.version,

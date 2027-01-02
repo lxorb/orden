@@ -177,8 +177,8 @@ function fileAt(index: NoteIndex, target: string): string | null {
   return (
     [...found].sort(
       (one, other) =>
-        renamed(one) - renamed(other) ||
         beside(one) - beside(other) ||
+        renamed(one) - renamed(other) ||
         one.split('/').length - other.split('/').length ||
         respelled(one) - respelled(other) ||
         (one < other ? -1 : 1),
