@@ -140,37 +140,6 @@ fn handed_over(
   1
 }
 
-wrap_request_handler! {
-  struct PageRequestHandler {
-    handler: Option<Arc<crate::UnhostedTabHandler>>,
-    address: String,
-    own: Arc<OnceLock<i32>>,
-  }
-
-  impl RequestHandler {
-    fn on_before_browse(
-      &self,
-      browser: Option<&mut Browser>,
-      frame: Option<&mut Frame>,
-      request: Option<&mut Request>,
-      _user_gesture: std::os::raw::c_int,
-      _is_redirect: std::os::raw::c_int,
-    ) -> std::os::raw::c_int {
-      let (Some(browser), Some(frame), Some(request)) = (browser, frame, request) else {
-        return 1;
-      };
-      if frame.is_main() == 0 {
-        return 0;
-      }
-      let address = CefString::from(&request.url()).to_string();
-      if self.own.get().is_none_or(|own| *own == browser.identifier()) {
-        return std::os::raw::c_int::from(address != self.address);
-      }
-      handed_over(self.handler.as_deref(), browser, &address)
-    }
-  }
-}
-
 fn profile_of(browser: &Browser) -> std::path::PathBuf {
   browser
     .host()
@@ -198,29 +167,6 @@ wrap_client! {
   }
 }
 
-wrap_client! {
-  struct PageClient {
-    label: String,
-    heard: Arc<Heard>,
-    browsing: RequestHandler,
-    lent: Arc<Lent>,
-  }
-
-  impl Client {
-    fn life_span_handler(&self) -> Option<LifeSpanHandler> {
-      Some(UnhostedLifeSpanHandler::new(self.heard.clone()))
-    }
-
-    fn request_handler(&self) -> Option<RequestHandler> {
-      Some(self.browsing.clone())
-    }
-
-    fn dialog_handler(&self) -> Option<DialogHandler> {
-      Some(super::file_dialog::TauriCefDialogHandler::new(self.label.clone()))
-    }
-  }
-}
-
 type Served = (Option<Arc<crate::UnhostedTabHandler>>, Arc<Heard>);
 static SERVED: OnceLock<Served> = OnceLock::new();
 
@@ -232,31 +178,6 @@ pub(crate) fn serve(handler: Option<Arc<crate::UnhostedTabHandler>>, heard: Arc<
 pub(crate) fn client() -> Option<Client> {
   let (handler, heard) = SERVED.get()?.clone();
   Some(UnhostedClient::new(handler, heard, Lent::new()))
-}
-
-fn windowed(client: &mut Client, address: &str, context: &RequestContext) -> Option<Browser> {
-  let info = WindowInfo {
-    runtime_style: RuntimeStyle::CHROME,
-    ..Default::default()
-  };
-  browser_host_create_browser_sync(
-    Some(&info),
-    Some(client),
-    Some(&CefString::from(address)),
-    Some(&BrowserSettings::default()),
-    None,
-    Some(&mut context.clone()),
-  )
-}
-
-pub(crate) fn page(label: &str, address: &str, context: &RequestContext) -> Option<Browser> {
-  let (handler, heard) = SERVED.get()?.clone();
-  let own = Arc::new(OnceLock::new());
-  let browsing = PageRequestHandler::new(handler, address.to_owned(), own.clone());
-  let mut client = PageClient::new(label.to_owned(), heard, browsing, Lent::new());
-  let browser = windowed(&mut client, address, context)?;
-  let _ = own.set(browser.identifier());
-  Some(browser)
 }
 
 const LAST_USED: &str = "profile.last_used";
@@ -296,6 +217,17 @@ pub(crate) fn carry(request_context: &RequestContext) {
   static KEPT: std::sync::Once = std::sync::Once::new();
   KEPT.call_once(keep_on_global);
   if let Some(mut client) = client() {
-    windowed(&mut client, "about:blank", request_context);
+    let info = WindowInfo {
+      runtime_style: RuntimeStyle::CHROME,
+      ..Default::default()
+    };
+    browser_host_create_browser_sync(
+      Some(&info),
+      Some(&mut client),
+      Some(&CefString::from("about:blank")),
+      Some(&BrowserSettings::default()),
+      None,
+      Some(&mut request_context.clone()),
+    );
   }
 }

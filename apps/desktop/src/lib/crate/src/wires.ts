@@ -53,7 +53,6 @@ export type DownloadsDownload = { id: number; tab: string; url: string; name: st
 export type DownloadsState = 'going' | 'done' | 'failed' | 'cancelled'
 export type Dragged = { phase: 'enter'; drag: number; paths: string[]; x: number; y: number } | { phase: 'over'; x: number; y: number } | { phase: 'drop'; drag: number; paths: string[]; x: number; y: number } | { phase: 'leave' }
 export type Drawing = { on: boolean; line: string | null }
-export type Drew = { tab: string; picture: string }
 export type EffortIn = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type EndpointAsking = { id: number; within_ms: number; verb: unknown; args: unknown; rest: unknown; agent: unknown; thread: unknown; call: ApprovalsCall | null }
 export type EnrollStanding = { offered: boolean; on: boolean }
@@ -135,13 +134,13 @@ export type PaneIn = { width: number; height: number }
 export type PaperFile = { path: string; size: number }
 export type Party = { name: string; organization: string[] }
 export type Passed = { tab: string; key: WebOpensKey }
-export type PassingPieceIn = { claim: string; write: number; from: number; size: number }
 export type PastedIn = { kind: string; host?: string | null | undefined }
 export type PathsTakenIn = 'next' | 'refuse'
 export type PdfPageIn = { width: number; height: number; margin: number; landscape: boolean }
 export type PhaseIn = 'over' | 'leave' | 'drop'
 export type PickIn = { source: string; name: string }
 export type PictureFromIn = { 'file': string } | { 'url': string } | { 'held': number }
+export type PieceIn = { claim: string; write: number; from: number; size: number }
 export type PlannedIn = { id: string; at: number; title: string; body: string; space: string; path: string; hash: string; line: number; tomorrow?: number | null | undefined }
 export type Pointed = { tab: string; x: number; y: number; at: number }
 export type PopupOpened = { label: string; surface: string }
@@ -523,7 +522,7 @@ export interface Commands {
   sync_store_open: { args: { account: string; lead?: boolean | null | undefined; device?: string | null | undefined }; gives: StoreOpened }
   sync_store_read: { args: { queries: readonly QueryIn[]; most: number }; gives: ArrayBuffer }
   sync_store_read_on: { args: { more: number }; gives: ArrayBuffer }
-  sync_store_write: { args: PassingPieceIn & { bytes: Uint8Array }; gives: number[] | null }
+  sync_store_write: { args: PieceIn & { bytes: Uint8Array }; gives: number[] | null }
   system_update: { args: { channel: string; version: string }; gives: undefined }
   take_in_outside: { args: {  }; gives: TakenIn | null }
   take_keyboard: { args: {  }; gives: undefined }
@@ -562,7 +561,6 @@ export interface Commands {
   web_drop: { args: { store: string; sites?: readonly string[] | null | undefined }; gives: boolean }
   web_find: { args: { tab: string; term: string; look: WebFindLookIn }; gives: undefined }
   web_find_stop: { args: { tab: string }; gives: undefined }
-  web_ground: { args: { ground: string }; gives: undefined }
   web_keys_app: { args: { keys: readonly AppKeyIn[] }; gives: undefined }
   web_look: { args: { tab: string }; gives: WebTabsLook }
   web_menu_pick: { args: { id: number; command?: number | null | undefined }; gives: undefined }
@@ -580,7 +578,6 @@ export interface Commands {
   web_tint: { args: { tab: string }; gives: Tinted }
   web_trail: { args: { tab: string }; gives: [string[], number] }
   web_unfill: { args: { tab: string }; gives: undefined }
-  web_watch_drawing: { args: { tab: string; on: boolean; width?: number | null | undefined }; gives: undefined }
   web_zoom: { args: { tab: string; factor: number }; gives: undefined }
   window_frame: { args: {  }; gives: undefined }
   window_fullscreen: { args: { on: boolean }; gives: undefined }
@@ -630,7 +627,6 @@ export interface Wires {
   'orden://web-dialog': WebAsksAsked<WebAsksDialog>
   'orden://web-dialog-gone': Gone
   'orden://web-download': DownloadsDownload
-  'orden://web-drew': Drew
   'orden://web-found': WebFindFound
   'orden://web-icon': Iconed
   'orden://web-key': WebKeysPressed

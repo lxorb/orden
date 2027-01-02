@@ -6,11 +6,9 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager as _, Webview, WebviewBuilder, WebviewUrl,
-};
+use tauri::{AppHandle, LogicalSize, Manager as _, Webview, WebviewBuilder, WebviewUrl};
 
-use orden_web::engine::{chrome_page, devtools, ChromePage, WebData};
+use orden_web::engine::{devtools, WebData};
 
 use super::library::{key as plain, Kept};
 use super::link::Store;
@@ -19,21 +17,14 @@ const CONTROL: &str = "extensions-control";
 const LEAVING: &str = "extension-leaving";
 const PATIENCE: Duration = Duration::from_secs(20);
 static USING: orden_base::Slow<()> = orden_base::Slow::new(());
-pub const VIEWS_ARE_ALLOY: bool = cfg!(target_os = "macos");
-enum Shown {
-    View(Webview),
-    Window(ChromePage),
-}
 struct Page {
     label: String,
     origin: String,
-    shown: Shown,
+    view: Webview,
 }
 impl Drop for Page {
     fn drop(&mut self) {
-        if let Shown::View(view) = &self.shown {
-            closed(view);
-        }
+        closed(&self.view);
     }
 }
 pub fn closed(view: &Webview) {
@@ -42,15 +33,8 @@ pub fn closed(view: &Webview) {
 }
 fn borrowed(app: &AppHandle, name: &str, address: &str, data: &WebData) -> Option<Page> {
     let label = orden_web::web_tabs::own_page(name);
-    let shown = if VIEWS_ARE_ALLOY {
-        let beside = hidden(app, &label, "about:blank", data)?;
-        let window = chrome_page(&beside, &label, address, PATIENCE);
-        closed(&beside);
-        Shown::Window(window?)
-    } else {
-        Shown::View(hidden(app, &label, address, data)?)
-    };
-    Some(Page { label, origin: origin_of(address), shown })
+    let view = hidden(app, &label, address, data)?;
+    Some(Page { label, origin: origin_of(address), view })
 }
 pub fn origin_of(address: &str) -> String {
     address.split('/').take(3).collect::<Vec<_>>().join("/")
@@ -276,7 +260,7 @@ fn controlled<T>(
 fn reached<T>(app: &AppHandle, data: &WebData, with: impl FnOnce(&Page) -> Option<T>) -> Option<T> {
     for looks in LOOKS_AT_EACH_PAGE {
         let page = borrowed(app, CONTROL, "chrome://extensions/", data)?;
-        let there = looked(looks, || match told(&page, REFUSED_OR_AT, LOOK_PATIENCE)? {
+        let there = looked(looks, || match evaluated(&page.view, REFUSED_OR_AT, LOOK_PATIENCE)? {
             Value::Bool(true) => Some(false),
             at => (at == page.origin).then_some(true),
         });
@@ -340,29 +324,19 @@ pub fn hidden(app: &AppHandle, label: &str, address: &str, data: &WebData) -> Op
     let builder = orden_web::engine::own_page_within(PATIENCE, builder, app, data).ok()?;
     let (made, waiting) = std::sync::mpsc::sync_channel(1);
     app.run_on_main_thread(move || {
-        let built = orden_web::engine::add_child(
-            &window,
-            builder,
-            LogicalPosition::new(-10_000.0, -10_000.0),
-            LogicalSize::new(400.0, 300.0),
-        );
+        let size = LogicalSize::new(400.0, 300.0);
+        let built = orden_web::engine::add_child(&window, builder, size);
         let _ = made.try_send(built.ok());
     })
     .ok()?;
     waiting.recv_timeout(PATIENCE).ok().flatten()
 }
 fn asked(page: &Page, expression: &str) -> Option<Value> {
-    told(page, &only_at(&page.origin, expression), PATIENCE)
+    evaluated(&page.view, &only_at(&page.origin, expression), PATIENCE)
 }
 fn only_at(origin: &str, expression: &str) -> String {
     let origin = json!(origin);
     format!("(() => {{ if (location.origin !== {origin}) throw new Error('elsewhere'); return ({expression}) }})()")
-}
-fn told(page: &Page, expression: &str, patience: Duration) -> Option<Value> {
-    match &page.shown {
-        Shown::View(view) => evaluated(view, expression, patience),
-        Shown::Window(ask) => ask(expression, patience),
-    }
 }
 pub fn evaluated(view: &Webview, expression: &str, patience: Duration) -> Option<Value> {
     let asking = json!({ "expression": expression, "awaitPromise": true, "returnByValue": true });
@@ -413,7 +387,6 @@ mod tests {
         assert_eq!(found[0].0.store, Store::Edge);
     }
     #[test]
-    #[cfg(not(target_os = "macos"))]
     fn the_one_orden_brings_is_never_listed() {
         let root = tempfile::tempdir().expect("a folder");
         super::super::own::written(root.path()).expect("written");
@@ -707,7 +680,7 @@ mod tests {
         assert!(asks.find(elsewhere) < asks.find(LIST), "{asks}");
         let source = include_str!("chromium.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        assert_eq!(code.matches("told(").count(), 3);
+        assert_eq!(code.matches("evaluated(").count(), 3);
         assert!(REFUSED_OR_AT.starts_with("location.protocol === 'chrome-error:' ||"));
         assert!(code.contains(".on_navigation(move |to| *to == only)"));
     }
@@ -717,14 +690,14 @@ mod tests {
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
         let borrowing = code.split("\nfn borrowed(").nth(1).unwrap_or_default();
         let borrowing = borrowing.split("\n}\n").next().unwrap_or_default();
-        for opens in ["hidden(app, ", "chrome_page(&"] {
-            let all = code.matches(opens).count();
-            assert!(all > 0 && borrowing.matches(opens).count() == all, "{opens} elsewhere");
-        }
-        assert!(borrowing.contains("closed(&beside)"), "{borrowing}");
-        assert!(borrowing.ends_with("Some(Page { label, origin: origin_of(address), shown })"));
+        let all = code.matches("hidden(app, ").count();
+        assert!(all > 0 && borrowing.matches("hidden(app, ").count() == all, "{borrowing}");
+        assert!(borrowing.ends_with("Some(Page { label, origin: origin_of(address), view })"));
         let dropped = code.split("\nimpl Drop for Page {").nth(1).unwrap_or_default();
-        assert!(dropped.split("\n}\n").next().is_some_and(|one| one.contains("closed(view)")));
+        assert!(dropped
+            .split("\n}\n")
+            .next()
+            .is_some_and(|one| one.contains("closed(&self.view)")));
         assert!(!code.contains("get_webview("), "a page kept around to be found again");
     }
 }

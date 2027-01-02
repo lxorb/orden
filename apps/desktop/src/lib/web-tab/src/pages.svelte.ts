@@ -34,7 +34,6 @@ const sleeping = door(() => import('./sleeping'))
 const listeners = door(() =>
   Promise.all([
     import('../../windows/src/api'),
-    ground(),
     import('./asked.svelte'),
     import('./pointed'),
     import('./downloads.svelte'),
@@ -525,7 +524,7 @@ class Pages extends Stage {
   }
   private async listen(): Promise<void> {
     if (!isDesktop || typeof window === 'undefined') return
-    const [windows, grounds, asks, pointed, loads, news] = await listeners()
+    const [windows, asks, pointed, loads, news] = await listeners()
     this.listening ??= (async () => {
       unawaited(dropped().then((one) => one.sweep()))
       const { hearHere } = windows
@@ -540,7 +539,6 @@ class Pages extends Stage {
       await hear('orden://web-blocked', (page, said) => {
         if (opens(said)) page.blocked = said.url
       })
-      grounds.watchGround()
       await asks.hearAsks(hearHere)
       pointed.watchOver()
       await hearHere('orden://web-pointer', (said) => {

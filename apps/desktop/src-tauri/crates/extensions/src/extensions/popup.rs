@@ -9,9 +9,7 @@ use orden_web::engine::{self, devtools, WebData};
 use orden_web::web_tabs;
 use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager as _, Url, Webview, WebviewBuilder, WebviewUrl,
-};
+use tauri::{AppHandle, LogicalSize, Manager as _, Url, Webview, WebviewBuilder, WebviewUrl};
 
 use super::chromium::{evaluated, origin_of};
 
@@ -95,7 +93,7 @@ async fn opened(
     let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(blank))
         .disable_drag_drop_handler()
         .on_navigation(web_tabs::tab_may_open);
-    let builder = engine::in_element(engine::web_store(builder, &app, &data).await?)?;
+    let builder = engine::web_store(builder, &app, &data).await?;
     let measuring = app.clone();
     let builder = builder.on_page_load(move |view, payload| {
         if !matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
@@ -134,8 +132,7 @@ async fn opened(
             .and_then(|page| building.get_webview(&page))
             .filter(|page| !web_tabs::is_private(page.label()))
             .and_then(|page| page.url().ok().map(|url| (page, String::from(url))));
-        let (at, size) = (LogicalPosition::new(0.0, 0.0), LogicalSize::new(SMALLEST, SMALLEST));
-        engine::add_child(&window, builder, at, size)
+        engine::add_child(&window, builder, LogicalSize::new(SMALLEST, SMALLEST))
             .map(|view| {
                 *SHOWN.held() = Some(label);
                 sent(&building, &view, &address, over);

@@ -6,8 +6,6 @@ use orden_base::paths::{made, write_into_draft};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::chromium::VIEWS_ARE_ALLOY;
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Shortcut {
     pub command: String,
@@ -120,7 +118,11 @@ fn about(manifest: &Value, lookup: impl Fn(&str) -> Option<String>) -> About {
             .filter(|one| seen.insert(*one))
             .map(str::to_owned)
             .collect(),
-        shortcuts: if VIEWS_ARE_ALLOY { on_a_mac(&manifest["commands"]) } else { Vec::new() },
+        shortcuts: if cfg!(target_os = "macos") {
+            on_a_mac(&manifest["commands"])
+        } else {
+            Vec::new()
+        },
         version: text("version"),
         name: named.and_then(lookup).unwrap_or(name),
     }

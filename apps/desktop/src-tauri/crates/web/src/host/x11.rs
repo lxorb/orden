@@ -59,12 +59,6 @@ pub fn bare(window: u32) {
     }
     let _ = x.flush();
 }
-pub fn hide(window: u32) {
-    if let Some(x) = X.as_ref() {
-        let _ = x.unmap_window(window);
-        let _ = x.sync();
-    }
-}
 pub fn desktop_scale() -> Option<f64> {
     let (x, screen) = x11rb::connect(None).ok()?;
     let manager = atom(&x, &format!("_XSETTINGS_S{screen}"))?;

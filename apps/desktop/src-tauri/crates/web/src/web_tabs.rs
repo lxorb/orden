@@ -6,9 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, Webview, WebviewBuilder, WebviewUrl,
-};
+use tauri::{AppHandle, Manager, PhysicalSize, Url, Webview, WebviewBuilder, WebviewUrl};
 
 use crate::engine::{Loading, WebData};
 use crate::web_load::{hears, Heard, Load};
@@ -142,8 +140,7 @@ fn steps_of(engine: Option<crate::engine::Entries>, kept: Option<&Kept>) -> Step
     }
 }
 pub fn managed(builder: tauri::Builder<orden_base::Engine>) -> tauri::Builder<orden_base::Engine> {
-    let builder = crate::pinch::managed(builder);
-    builder.on_window_event(crate::web_follow::heard).manage(WebTabs::default())
+    crate::pinch::managed(builder).manage(WebTabs::default())
 }
 #[derive(Default)]
 pub enum Onward<T> {
@@ -438,13 +435,8 @@ fn page_built(
     pane: &Pane,
 ) -> Result<Webview, String> {
     let _doing = orden_crashes::stall::doing("web_open: building the page");
-    let view = crate::engine::add_child(
-        window,
-        builder,
-        PhysicalPosition::new(0, 0),
-        pane.size(crate::page_scale::of(window)),
-    )
-    .map_err(|error| format!("that page could not be opened: {error}"))?;
+    let view = crate::engine::add_child(window, builder, pane.size(crate::page_scale::of(window)))
+        .map_err(|error| format!("that page could not be opened: {error}"))?;
     crate::open_page::built(view.label());
     hears(view.app_handle(), view.label(), Heard::Built);
     crate::page_style::worn(&view);
@@ -517,7 +509,7 @@ pub async fn web_open(
     let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(built_on))
         .on_navigation(|to| tab_may_open(to) || orden_web_engine::local_page(to))
         .disable_drag_drop_handler();
-    let builder = match crate::page_style::ground_for(webview.window().label(), ground.as_deref()) {
+    let builder = match ground.as_deref().and_then(crate::page_style::ground_of) {
         Some(colour) => builder.background_color(colour),
         None => builder,
     };
@@ -537,7 +529,6 @@ pub async fn web_open(
         builder,
         Box::new(move |on| crate::web_page::filled(&filling.0, &filling.1, on)),
     );
-    let builder = crate::engine::in_element(builder)?;
     let window = webview.window();
     let (sending, mut waiting) = tauri::async_runtime::channel::<Result<Webview, String>>(1);
     let posted = app.run_on_main_thread(move || {

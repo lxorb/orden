@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::Mutex;
 
 use orden_base::Held as _;
 use tauri::utils::config::Color;
@@ -41,13 +40,8 @@ pub fn with(scripts: String) -> String {
     format!("{scripts}{};\n", WEAR.replace("__PAGES__", said))
 }
 pub fn worn(view: &Webview) {
-    let script = with(String::new());
-    let clear = script.contains(r#""clear":true"#);
-    let ground = if clear { Some(Color(0, 0, 0, 0)) } else { grounded(view.window().label()) };
-    let _ = view.set_background_color(ground);
-    let _ = view.eval(script);
+    let _ = view.eval(with(String::new()));
 }
-static GROUNDS: LazyLock<Mutex<HashMap<String, Color>>> = LazyLock::new(Mutex::default);
 #[must_use]
 pub fn ground_of(said: &str) -> Option<Color> {
     let hex = said.trim().strip_prefix('#')?;
@@ -59,49 +53,18 @@ pub fn ground_of(said: &str) -> Option<Color> {
     let at = |from: usize| u8::from_str_radix(wide.get(from..from + 2)?, 16).ok();
     Some(Color(at(0)?, at(2)?, at(4)?, 255))
 }
-#[must_use]
-pub fn grounded(window: &str) -> Option<Color> {
-    GROUNDS.held().get(window).copied()
-}
-pub fn ground_for(window: &str, said: Option<&str>) -> Option<Color> {
-    let ground = said.and_then(ground_of)?;
-    GROUNDS.held().insert(window.to_owned(), ground);
-    Some(ground)
-}
-#[tauri::command]
-pub fn web_ground(webview: Webview, ground: String) -> Result<(), String> {
-    let window = webview.window().label().to_owned();
-    ground_for(&window, Some(&ground)).ok_or_else(|| format!("{ground} is not a colour"))?;
-    let views = webview.app_handle().webviews();
-    views
-        .values()
-        .filter(|one| crate::web_tabs::is_page(one.label()))
-        .filter(|one| one.window().label() == window)
-        .for_each(worn_ground);
-    Ok(())
-}
-fn worn_ground(view: &Webview) {
-    let clear = with(String::new()).contains(r#""clear":true"#);
-    if !clear {
-        let _ = view.set_background_color(grounded(view.window().label()));
-    }
-}
 #[cfg(test)]
 mod tests {
-    use super::{ground_for, ground_of, grounded};
+    use super::ground_of;
     use tauri::utils::config::Color;
 
     #[test]
-    fn a_ground_is_a_colour_in_hex_and_is_kept_for_its_window() {
+    fn a_ground_is_a_colour_in_hex() {
         assert_eq!(ground_of("#0e1013"), Some(Color(14, 16, 19, 255)));
         assert_eq!(ground_of(" #FBFCFD "), Some(Color(251, 252, 253, 255)));
         assert_eq!(ground_of("#fff"), Some(Color(255, 255, 255, 255)));
         for wrong in ["", "0e1013", "#0e10", "#zzzzzz", "rgb(1,2,3)", "#0e1013ff"] {
             assert_eq!(ground_of(wrong), None, "{wrong}");
         }
-        assert_eq!(ground_for("orden-ground-test", Some("#102030")), Some(Color(16, 32, 48, 255)));
-        assert_eq!(grounded("orden-ground-test"), Some(Color(16, 32, 48, 255)));
-        assert_eq!(ground_for("orden-ground-test", Some("nothing")), None);
-        assert_eq!(grounded("orden-ground-test"), Some(Color(16, 32, 48, 255)));
     }
 }

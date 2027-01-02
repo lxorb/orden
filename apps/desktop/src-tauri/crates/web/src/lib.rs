@@ -9,7 +9,6 @@ pub mod keyboard;
 pub mod open_page;
 pub mod page_carry;
 pub mod page_drag;
-pub mod page_hide;
 #[cfg(target_os = "linux")]
 pub mod page_lift;
 pub mod page_scale;
@@ -18,10 +17,7 @@ pub mod pinch;
 pub mod web_asks;
 pub mod web_certificate;
 pub mod web_clear;
-pub mod web_cut;
-pub mod web_drawing;
 pub mod web_find;
-pub mod web_follow;
 pub mod web_handed;
 pub mod web_icons;
 pub mod web_keys;

@@ -15,6 +15,5 @@
   ".github/workflows/release.yml": 6,
   ".github/workflows/web-parity.yml": 4,
   ".github/workflows/web-tab.yml": 16,
-  ".github/workflows/web-under.yml": 9,
   "scripts/parity-run.sh": 1
 }

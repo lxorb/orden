@@ -4,7 +4,7 @@ use orden_base::paths::{made, write_atomically};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use super::chromium::{Wanted, VIEWS_ARE_ALLOY};
+use super::chromium::Wanted;
 use super::firefox::id_and_key;
 
 const GUID: &str = "orden downloads";
@@ -36,9 +36,6 @@ fn files() -> [(&'static str, String); 2] {
     [("worker.js", WORKER.to_owned()), ("manifest.json", manifest.to_string())]
 }
 pub fn written(library: &Path) -> Result<(), String> {
-    if VIEWS_ARE_ALLOY {
-        return Ok(());
-    }
     let folder = folder(library);
     made(&folder)?;
     for (name, text) in files() {
@@ -56,7 +53,7 @@ pub fn wanted(library: &Path) -> Option<Wanted> {
 pub fn is(id: &str) -> bool {
     id == id_and_key(GUID).0
 }
-#[cfg(all(test, not(target_os = "macos")))]
+#[cfg(test)]
 mod tests {
     use super::{is, version, wanted, written, GUID, WORKER};
     use crate::extensions::{library, manifest};
