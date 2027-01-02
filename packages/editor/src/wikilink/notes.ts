@@ -3,6 +3,7 @@ import type { EditorView } from '@codemirror/view'
 import type { Source } from '@orden/contracts'
 import {
   endsAs,
+  fileNames,
   foldName,
   isTabFile,
   type LinkKind,
@@ -168,15 +169,15 @@ function fileAt(index: NoteIndex, target: string): string | null {
   const { wanted, anchored } = targetOf(foldName(target))
   if (!wanted) return null
   const here = index.path === null ? null : folderOf(index.path)
-  const found = index.files.filter((path) => {
-    const held = foldName(path)
-    return held === wanted || (!anchored && held.endsWith(`/${wanted}`))
-  })
+  const named = (held: string) => held === wanted || (!anchored && held.endsWith(`/${wanted}`))
+  const found = index.files.filter((path) => fileNames(path).some(named))
+  const renamed = (path: string) => (named(foldName(path)) ? 0 : 1)
   const beside = (path: string) => (folderOf(path) === here ? 0 : 1)
   const respelled = (path: string) => (endsAs(path, target) ? 0 : 1)
   return (
     [...found].sort(
       (one, other) =>
+        renamed(one) - renamed(other) ||
         beside(one) - beside(other) ||
         one.split('/').length - other.split('/').length ||
         respelled(one) - respelled(other) ||

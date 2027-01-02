@@ -64,8 +64,11 @@ hostChats({
     return { notes, address: address ?? null }
   },
   followHref: (href, press) => followHref(href, press),
-  openPlace: (place, from) =>
-    void workspace.followLink({ path: place.target, ...place, page: pageFragment(place.heading) }, 'plain', from),
+  openPlace: (place, from) => {
+    const held = links.reachedOf(workspace.rootAround(from) ?? from, { kind: 'markdown', target: place.target })
+    const path = held ?? place.target
+    void workspace.followLink({ ...place, path, page: pageFragment(place.heading) }, 'plain', from)
+  },
   rootHolding: (from) => workspace.rootAround(from),
   linkTarget: (from, target) => links.targetOf(from, { kind: 'wikilink', target }),
   linksVersion: () => links.version,

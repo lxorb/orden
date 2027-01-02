@@ -44,6 +44,8 @@ beforeEach(async () => {
   disk.reset()
   disk.files.set(`${ROOT}/Plans/Road map.md`, '# Road map\n\n## Later on\n\nend ^b1\n')
   disk.files.set(`${ROOT}/pic one.png`, 'png')
+  disk.files.set(`${ROOT}/a paper.pages`, '{"nodes":[],"edges":[]}')
+  disk.files.set(`${ROOT}/a paper.pages.pdf`, '%PDF')
   disk.files.set(`${OTHER}/Plans/Road map.md`, '# Another\n')
   disk.files.set(`${OTHER}/Letter.md`, '# Letter\n')
   workspace.changeSpaces(() => [
@@ -70,6 +72,8 @@ test.each([
   ['[x](Second/Letter.md)', `${OTHER}/Letter.md`, null],
   ['`Plans/Road map.md`', NOTE, null],
   ['[x](pic%20one.png)', `shown ${ROOT}/pic one.png`, null],
+  ['[x](a%20paper.pdf)', `${ROOT}/a paper.pages`, null],
+  ['[[a paper.pdf]]', `${ROOT}/a paper.pages`, null],
   ['[x](Plans/Gone.md)', GONE, null],
   [`\`${ROOT}/Plans/Gone.md\``, GONE, null],
 ])(
@@ -82,7 +86,7 @@ test.each([
     expect(press(link, 'click')).toBe(false)
     await vi.waitFor(() => expect([...opened(), ...came]).toEqual([place]))
     await vi.waitFor(() => expect(workspace.goto).toEqual(line === null ? null : { path: place, line }))
-    expect(disk.files.size).toBe(4)
+    expect(disk.files.size).toBe(6)
   },
 )
 test('a path in an AI answer is marked, opens by Enter and has a menu (#2217)', async () => {
