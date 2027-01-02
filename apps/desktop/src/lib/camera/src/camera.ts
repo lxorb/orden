@@ -33,15 +33,16 @@ interface Turned {
   deltaY: number
   deltaMode?: number
 }
-function wheelPixels(turn: Turned, page = PAGE): { x: number; y: number } {
+export function wheelPixels(turn: Turned, page = PAGE): { x: number; y: number } {
   const unit = turn.deltaMode === 1 ? LINE : turn.deltaMode === 2 ? page : 1
   return { x: (turn.deltaX ?? 0) * unit, y: turn.deltaY * unit }
 }
-export function ctrlWheelZoom(event: Turned): number {
-  const pinch = !event.deltaMode && Math.abs(event.deltaY) < PINCHED && !Number.isInteger(event.deltaY)
-  return pinch ? Math.exp(-event.deltaY / 100) : wheelZoom(wheelPixels(event).y)
-}
 const PINCHED = 50
+export const isPinch = (event: Turned): boolean =>
+  !event.deltaMode && Math.abs(event.deltaY) < PINCHED && !Number.isInteger(event.deltaY)
+export function ctrlWheelZoom(event: Turned): number {
+  return isPinch(event) ? Math.exp(-event.deltaY / 100) : wheelZoom(wheelPixels(event).y)
+}
 interface Gesture extends UIEvent {
   scale: number
   rotation?: number

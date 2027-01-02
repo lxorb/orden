@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { FreeScroll } from './free-scroll'
+import { FreeScroll } from './api'
 
 function rounded(one: { x: number; y: number }) {
   return { x: Math.round(one.x * 100) / 100, y: Math.round(one.y * 100) / 100 }
