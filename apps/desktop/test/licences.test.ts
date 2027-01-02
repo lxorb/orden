@@ -18,3 +18,18 @@ test('a library is named with the whole of its licence, and one that only points
   all.files(shipped({ LICENSE: 'Licensed under the MIT license <LICENSE-MIT>' }))
   expect(() => String(all)).toThrow('borrowed (MIT) comes without its licence')
 })
+test('what the web engine is made of is named the same way', () => {
+  const credits = join(mkdtempSync(join(tmpdir(), 'orden-credits-')), 'CREDITS.html')
+  const entry = (name: string, licence: string) =>
+    `<div class="product">\n<span class="title">${name}</span>\n<div class="license">\n<pre>${licence}</pre>\n</div>\n</div>\n`
+  const all = new Licences()
+  writeFileSync(
+    credits,
+    entry('zlib', 'Don&#x27;t &lt;sell&gt; it') + entry('a &amp; b', 'Don&#x27;t &lt;sell&gt;\nit'),
+  )
+  all.engine(credits)
+  expect(String(all)).toMatch(/a & b\nzlib\n\nDon't <sell> it$/)
+  writeFileSync(credits, entry('zlib', ''))
+  all.engine(credits)
+  expect(() => String(all)).toThrow('without a name or a licence')
+})
