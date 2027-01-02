@@ -5,7 +5,7 @@ import { stopTimers } from './loads'
 export interface Life {
   persist(): void
   persisted: Promise<boolean>
-  restore(): Promise<void>
+  restore(): Promise<unknown>
   writesSettled(): Promise<void>
 }
 type App = typeof import('../src/lib/workspace/src/api')
