@@ -3,6 +3,7 @@ from playwright.sync_api import Page
 import harness
 from harness import Drive
 from kit import DESK, Model, pdf, put
+from look_kit import command, furnished
 from tabs_kit import WS, front_is, holds, opened, tab, tabs_are, tree
 
 NEEDS = ("tab-stops",)
@@ -155,6 +156,61 @@ def a_question_over_whatever_is_in_front(page: Page) -> None:
             DRIVE.check(page.evaluate(f"() => {AT}.matches('.quick textarea')"), f"{name} took the keyboard from the {lap} question over it")
             leaves()
             DRIVE.waited(page, f"{AT} === window.had", f"{name} to have the keyboard after the {lap} question")
+
+
+BEHIND = """() => {
+  const field = Object.assign(document.createElement('textarea'), { id: 'behind' })
+  const frame = Object.assign(document.createElement('iframe'), { id: 'frame', srcdoc: '<input>' })
+  document.body.prepend(field, frame)
+  return new Promise((done) => frame.addEventListener('load', () => done(), { once: true }))
+}"""
+ASK = {"a field": "() => document.getElementById('behind').focus()", "a page in a frame": "() => document.getElementById('frame').contentDocument.querySelector('input').focus()"}
+
+
+@DRIVE.part(**DESK)
+def what_lies_over_a_dialog(page: Page) -> None:
+    furnished(DRIVE, page, True)
+    page.evaluate(BEHIND)
+    def keeps(where: str, what: str, asking: tuple[str, ...] = tuple(ASK)) -> None:
+        DRIVE.waited(page, f"{AT}?.matches({json.dumps(where)})", f"{what} to have the keyboard")
+        for name in asking:
+            page.evaluate(ASK[name])
+            DRIVE.waited(page, f"{AT}?.matches({json.dumps(where)})", f"{what} to keep the keyboard from {name} behind the dialog", 5)
+            page.keyboard.type("z")
+        words = page.evaluate("() => document.getElementById('behind').value + document.getElementById('frame').contentDocument.querySelector('input').value")
+        DRIVE.check(words == "", f"{words!r} typed in {what} went behind the dialog")
+    page.evaluate("() => window.ordenApp.settings.show('account')")
+    page.locator("button[aria-label*='tatus'], button:has-text('Status')").first.click()
+    page.locator("[role=dialog] button[aria-label=Emoji]").click()
+    page.locator(".float input").wait_for()
+    page.keyboard.type("smile")
+    said = page.locator(".float input").input_value()
+    DRIVE.check(said == "smile", f"the search of the emoji over a dialog heard {said!r}")
+    keeps(".float input", "the emoji", ("a field",))
+    page.keyboard.press("Escape")
+    page.locator(".float").wait_for(state="detached")
+    DRIVE.waited(page, f"!!{AT}?.closest('[aria-modal=true]')", "the dialog to have the keyboard after the emoji")
+    keeps("[aria-modal=true] input", "the dialog")
+    page.keyboard.press("Escape")
+    page.locator("[aria-modal=true]").wait_for(state="detached")
+    page.evaluate(ASK["a field"])
+    command(page, "Add task")
+    page.locator("[aria-modal=true] .field").first.wait_for()
+    for name in ("Start date", "Deadline", "Priority", "Labels"):
+        opener = page.locator("[aria-modal=true] button").filter(has_text=name).or_(page.locator(f"[aria-modal=true] button[aria-label='{name}']")).first
+        opener.click()
+        page.locator(".picker[role=menu]").wait_for()
+        keeps(".picker[role=menu]", f"the menu of {name}")
+        page.keyboard.press("Escape")
+        page.locator(".picker[role=menu]").wait_for(state="detached")
+        DRIVE.waited(page, f"!!{AT}?.closest('[aria-modal=true]')", f"the dialog to have the keyboard after the menu of {name}")
+    page.evaluate("() => void window.ordenApp.prompt.confirm('app', { title: 'Sure?', confirmLabel: 'Yes' })")
+    page.locator("[aria-modal=true][aria-label='Sure?']").wait_for()
+    page.evaluate("() => document.querySelector('[aria-modal=true] .field').focus()")
+    keeps("[aria-label='Sure?'] *", "a question over a dialog")
+    page.keyboard.press("Escape")
+    page.locator("[aria-label='Sure?']").wait_for(state="detached")
+    DRIVE.waited(page, f"!!{AT}?.closest('[aria-modal=true]')", "the dialog to have the keyboard after the question over it")
 
 
 @DRIVE.part(**DESK)

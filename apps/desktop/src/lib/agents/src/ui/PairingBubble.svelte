@@ -23,6 +23,7 @@
   <div
     class="pairing orden-bubble is-pressable orden-host"
     role="dialog"
+    data-notices
     aria-label={client}
     tabindex="-1"
     bind:this={card}
