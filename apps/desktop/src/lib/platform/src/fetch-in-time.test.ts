@@ -130,6 +130,15 @@ describe('a part of the app', () => {
     await pass(2)
     await loading
   })
+  test('is given up although parts already here are asked for again and again', async () => {
+    const told = vi.fn()
+    void codeInTime(new Promise(() => undefined)).catch((error: unknown) => void told(error instanceof CodeLate))
+    for (let at = 0; at < SILENT_AT_MOST; at += 5_000) {
+      await codeInTime(Promise.resolve('here already'))
+      await pass(5_000)
+    }
+    expect(told).toHaveBeenCalledExactlyOnceWith(true)
+  })
   test('is given the whole while again when the page stood still meanwhile', async () => {
     let over = false
     const loading = expect(codeInTime(new Promise(() => undefined))).rejects.toThrow(CodeLate)
