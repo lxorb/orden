@@ -96,7 +96,7 @@
             <Icon icon={null} fallback={TERMINAL_MARKS[terminalMark(row.shell, row.program)]} />
           </span>
           <span class="orden-one-line">{name}</span>
-          {#if row.host !== null && row.name !== null}<small class="orden-row-meta orden-one-line"
+          {#if row.host !== null && row.name !== null}<small class="orden-row-meta orden-one-line host"
               >{machine(row.host)}</small
             >{/if}
         </button>
@@ -156,6 +156,10 @@
     content: '';
     position: absolute;
     inset: 0;
+  }
+  .host {
+    flex: 1 1 var(--space-7);
+    max-width: max-content;
   }
   .state {
     display: flex;
