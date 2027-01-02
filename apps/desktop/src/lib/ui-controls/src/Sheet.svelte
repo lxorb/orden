@@ -2,9 +2,8 @@
   import type { Source } from '@orden/contracts'
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { Cross, layer, scrollbar } from '../../ui-kit/src/api'
+  import { Cross, layer, scrollbar, trap } from '../../ui-kit/src/api'
   import { fade, LAYER, scale } from '../../platform/src/api'
-  import { trap } from './trap'
 
   const {
     source,

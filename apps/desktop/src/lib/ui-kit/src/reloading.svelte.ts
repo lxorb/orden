@@ -2,7 +2,17 @@ import { providePort } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { untrack } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { found, isNative, keep, log, reload, storedText, whenQuiet } from '../../platform/src/api'
+import {
+  CodeLate,
+  found,
+  isNative,
+  keep,
+  log,
+  reload,
+  SILENT_AT_MOST,
+  storedText,
+  whenQuiet,
+} from '../../platform/src/api'
 import { each, hear, together } from './hear'
 import { overlays } from './overlays'
 
@@ -140,6 +150,12 @@ class Reloading {
   knows(error: unknown): boolean {
     this.strays.delete(error)
     return unloaded(error)
+  }
+  async lacks(error: unknown): Promise<boolean> {
+    const lacking = error === DROPPED || error instanceof CodeLate || unloaded(error)
+    if (error === DROPPED) await pause(SILENT_AT_MOST)
+    if (lacking) this.strays.clear()
+    return lacking
   }
   missing(key: object, again: () => void, asked = false, drop?: () => void, told = asked): void {
     if (told) this.loose = true

@@ -162,7 +162,6 @@ export const promptSheet = latched(() => import('./PromptSheet.svelte'))
 export const contextMenu = latched(() => import('../../context-menu/src/api').then((one) => one.loadContextMenu()))
 export const formatBar = latched(() => import('./FormatBar.svelte'), true)
 export const signInSheet = latched(() => import('../../accounts-ui/src/api').then((one) => ({ default: one.SignIn })))
-export const joinSheet = latched(() => import('../../sharing/src/api').then((one) => one.loadJoinSheet()))
 export const feedbackSheet = latched(() => import('./FeedbackSheet.svelte'))
 const feedingBack = onceLoaded(() => import('../../feedback/src/api'))
 export function showFeedback(): void {

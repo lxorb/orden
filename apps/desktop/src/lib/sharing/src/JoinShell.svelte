@@ -1,7 +1,3 @@
-<script lang="ts">
-  import { reloading, Unloaded } from '../../ui-kit/src/api'
-</script>
-
 <div
   class="orden-full shell"
   data-covers="all"
@@ -12,7 +8,6 @@
   <i class="title"></i>
   <i class="line"></i>
   <i class="line short"></i>
-  {#if reloading.loose}<div><Unloaded card /></div>{/if}
 </div>
 
 <style>

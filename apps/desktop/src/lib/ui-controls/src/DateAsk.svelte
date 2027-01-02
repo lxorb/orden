@@ -1,10 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { dayOf, fade, LAYER } from '../../platform/src/api'
-  import { hang, layer, spendClick } from '../../ui-kit/src/api'
+  import { hang, layer, spendClick, trap } from '../../ui-kit/src/api'
   import Calendar from './Calendar.svelte'
   import TimeField from './TimeField.svelte'
-  import { trap } from './trap'
 
   const {
     kind,

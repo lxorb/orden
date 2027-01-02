@@ -9,6 +9,7 @@ import {
   placesOf,
   takesWords,
   viewport,
+  POINTING,
 } from '../../ui-kit/src/api'
 import {
   hearPresses,
@@ -20,7 +21,6 @@ import {
   lendKeyboard,
 } from '../../platform/src/api'
 import { adrift, pressedThrough } from './adrift'
-import { POINTING } from './trap'
 
 const LEAVING = 300
 const DRAGGED = new Set(['insertFromDrop', 'deleteByDrag'])
