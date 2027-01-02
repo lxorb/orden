@@ -1,13 +1,18 @@
 import { providePort } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { disk, machine } from '../../../../test/machine'
+import { disk } from '../../../../test/machine'
 import { draw, model, panel } from '../test/stage.svelte'
 
 const [ROOT, OTHER] = ['/Users/me/Work', '/Users/me/Second']
-const came = vi.hoisted(() => [] as string[])
+const came = vi.hoisted(() => {
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  vi.stubGlobal('__TAURI_OS_PLUGIN_INTERNALS__', { platform: 'macos' })
+  return [] as string[]
+})
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
 vi.mock('@tauri-apps/api/path', () => ({ homeDir: () => Promise.resolve('/Users/me') }))
-vi.mock('../../platform/src/tauri', () => machine({ platform: () => 'macos' }))
+const invoke = <T>(command: string, args?: Record<string, unknown>) => disk.invoke(command, args) as Promise<T>
+vi.mock('@tauri-apps/api/core', () => ({ invoke }))
 vi.mock('../../files-out/src/api', () => ({
   reveal: (path: string) => Promise.resolve(void came.push(`shown ${path}`)),
   showLabel: () => 'Show in Finder',
@@ -20,6 +25,7 @@ const { assetUrl } = await import('../../platform/src/api')
 const { menu } = await import('../../ui-kit/src/api')
 const Reply = (await import('./Reply.svelte')).default
 const menus: string[][] = []
+providePort('backend.internal', { invoke })
 providePort('shell.notice', { say: (words: string) => void came.push(words) })
 vi.spyOn(menu, 'show').mockImplementation((_, event, rows) => {
   event.preventDefault()
