@@ -44,15 +44,6 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
     }
     engine
 }
-pub(crate) fn chrome_page(
-    beside: &tauri::webview::PlatformWebview,
-    label: &str,
-    address: &str,
-) -> Option<orden_web::engine::ChromePage> {
-    let beside = beside.downcast_ref::<tauri_runtime_cef::Webview>()?;
-    let page = tauri_runtime_cef::chrome_page(beside, label, address)?;
-    Some(Box::new(move |expression, patience| page.evaluate(expression, patience)))
-}
 fn windowless_on(agents: bool, config: &std::path::Path) -> bool {
     agents || orden_web::inside::wanted(config)
 }
@@ -263,10 +254,6 @@ pub(crate) fn loads(
         }
         _ => {}
     })
-}
-pub(crate) fn in_element(page: orden_web::engine::Page) -> orden_web::engine::Page {
-    use tauri_runtime_cef::WebviewBuilderCefExt as _;
-    page.in_element()
 }
 pub(crate) fn surface(
     interface: &tauri::Webview,

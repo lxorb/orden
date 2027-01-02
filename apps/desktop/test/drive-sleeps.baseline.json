@@ -172,8 +172,6 @@
   "scripts/web-keep.mjs": 1,
   "scripts/web-switch-drive.py": 5,
   "scripts/web-tab-drive.py": 4,
-  "scripts/web-under-drive.py": 2,
-  "scripts/web-under-mac-drive.py": 38,
   "scripts/window-drag.py": 10,
   "scripts/windows-arch-move.ps1": 4,
   "scripts/windows-suite.py": 3,

@@ -144,6 +144,10 @@ jobs:
             || { cat out/table.md >>"$GITHUB_STEP_SUMMARY"; exit 1; }
           cat out/table.md >>"$GITHUB_STEP_SUMMARY"
 
+      - name: The overview, filmed
+        if: ${{ !cancelled() && env.WANTED == 'true' && env.EXE != '' && runner.os == 'Windows' && !inputs.tabs_only }}
+        run: python scripts/overview-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out out/film
+
       - name: Tab switches, timed and guarded
         if: ${{ !cancelled() && env.WANTED == 'true' && env.EXE != '' }}
         run: |

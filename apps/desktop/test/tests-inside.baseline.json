@@ -1257,7 +1257,6 @@
   "apps/desktop/src/lib/web-tab/src/extensions.test.ts": 3,
   "apps/desktop/src/lib/web-tab/src/failed.test.ts": 1,
   "apps/desktop/src/lib/web-tab/src/favicons.test.ts": 3,
-  "apps/desktop/src/lib/web-tab/src/ground.effect.test.ts": 2,
   "apps/desktop/src/lib/web-tab/src/handed.test.ts": 2,
   "apps/desktop/src/lib/web-tab/src/heard.test.ts": 4,
   "apps/desktop/src/lib/web-tab/src/history-list.test.ts": 1,

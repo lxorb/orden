@@ -4,7 +4,7 @@
 
 use std::{
   sync::{
-    Arc, Mutex,
+    Arc,
     mpsc::{self, Receiver, Sender},
   },
   time::{Duration, Instant},
@@ -1853,7 +1853,7 @@ where
     webview: DetachedWebview {
       label: label.clone(),
       dispatcher: CefWebviewDispatcher {
-        window_id: Arc::new(Mutex::new(window_id)),
+        window_id,
         webview_id,
         context: context.clone(),
       },

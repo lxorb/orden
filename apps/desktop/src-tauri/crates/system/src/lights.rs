@@ -34,7 +34,6 @@ pub fn hold(window: &tauri::WebviewWindow) {
         let _ = window.run_on_main_thread(placing);
     }
 }
-pub use native::{adopt, original_of, Answers};
 mod native {
     use std::cell::Cell;
     use std::ffi::{c_void, CString};
@@ -132,7 +131,7 @@ mod native {
         if !in_this_window || !together {
             return;
         }
-        adopt(&holder, PREFIX, Answers::Layout(laid_out));
+        adopt(&holder);
         let spots = centred(window, &lights, &holder);
         let height = holder.bounds().size.height;
         PLACING.set(true);
@@ -162,10 +161,10 @@ mod native {
         let top = window.frame().origin.y + window.frame().size.height;
         (top - bar.frame().origin.y).max(0.0).round()
     }
-    pub fn original_of(view: &NSView, prefix: &str) -> Option<&'static AnyClass> {
+    fn original_of(view: &NSView) -> Option<&'static AnyClass> {
         let mut class = view.class();
         loop {
-            if class.name().to_bytes().starts_with(prefix.as_bytes()) {
+            if class.name().to_bytes().starts_with(PREFIX.as_bytes()) {
                 return class.superclass();
             }
             class = class.superclass()?;
@@ -173,7 +172,7 @@ mod native {
     }
     #[allow(unsafe_code)]
     extern "C-unwind" fn laid_out(this: &NSView, _: Sel) {
-        if let Some(original) = original_of(this, PREFIX) {
+        if let Some(original) = original_of(this) {
             unsafe {
                 let () = msg_send![super(this, original), layout];
             }
@@ -182,18 +181,13 @@ mod native {
             place(&window);
         }
     }
-    #[derive(Clone, Copy)]
-    pub enum Answers<'a> {
-        Layout(extern "C-unwind" fn(&'a NSView, Sel)),
-        HitTest(extern "C-unwind" fn(&'a NSView, Sel, NSPoint) -> *mut NSView),
-    }
     #[allow(unsafe_code)]
-    pub fn adopt(view: &NSView, prefix: &str, answers: Answers<'_>) {
-        if original_of(view, prefix).is_some() {
+    fn adopt(view: &NSView) {
+        if original_of(view).is_some() {
             return;
         }
         let base = view.class();
-        let Ok(name) = CString::new(format!("{prefix}{}", base.name().to_string_lossy())) else {
+        let Ok(name) = CString::new(format!("{PREFIX}{}", base.name().to_string_lossy())) else {
             return;
         };
         let class = if let Some(made) = AnyClass::get(&name) {
@@ -203,10 +197,7 @@ mod native {
                 return;
             };
             unsafe {
-                match answers {
-                    Answers::Layout(answer) => builder.add_method(sel!(layout), answer),
-                    Answers::HitTest(answer) => builder.add_method(sel!(hitTest:), answer),
-                }
+                builder.add_method(sel!(layout), laid_out as extern "C-unwind" fn(_, _));
             }
             builder.register()
         };
