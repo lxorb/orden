@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -84,13 +84,18 @@ describe('deleting a chat', () => {
     expect(world.asked.map((one) => one.title)).toEqual(['Delete 2 chats with messages?'])
   })
 })
-test('every way the sidebar deletes asks through it', () => {
-  const read = (path: string) => readFileSync(join(import.meta.dirname, path), 'utf8')
-  const menu = read('../../row-menu/src/row-menu.ts')
-  expect(menu).toContain('if (inside) await removeAsking([entry.path])')
-  expect(menu).toContain('if ((await chatsGoing([entry.path])) !== false) await workspace.remove(')
-  expect(menu).toContain('run: () => void removeAsking(paths)')
-  expect(read('../../sidebar/src/Tree.svelte')).toContain('one.removeAsking(going)')
+test('every way a person deletes asks through it: the rest are agents, and the undo of what was made', () => {
+  const lib = join(import.meta.dirname, '..', '..')
+  const deleting = readdirSync(lib, { recursive: true, encoding: 'utf8' })
+    .filter((one) => /(?<!\.test)\.ts$|\.svelte$/.test(one))
+    .filter((one) => /\bworkspace\.remove(Many)?\(/.test(readFileSync(join(lib, one), 'utf8')))
+  expect(deleting.map((one) => one.replaceAll('\\', '/')).sort()).toEqual([
+    'agent-host/src/tree.ts',
+    'ai-chat/src/review/file-ops.ts',
+    'automation/src/acts.ts',
+    'row-menu/src/row-menu.ts',
+    'workspace/src/UndoToast.svelte',
+  ])
 })
 describe('a chat deleted here (#2321)', () => {
   test('is ended on the account once the workspace says its pointer went', async () => {

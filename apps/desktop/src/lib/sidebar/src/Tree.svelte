@@ -233,10 +233,7 @@
   async function removeRows(going: string[]) {
     if (!going.length || !going.every((path) => canWriteAt(path))) return
     keyedOn = true
-    const kept = going.filter((path) => workspace.keepsArchived(path))
-    const one = await pressLoaded(rowMenus)
-    unawaited(one.removeAsking(going))
-    if (kept.length) unawaited(one.refuseDeleting(kept))
+    await (await pressLoaded(rowMenus)).removeAsking(going)
   }
   function stretch(here: string, step: number) {
     const index = (at.get(here) ?? NaN) + step

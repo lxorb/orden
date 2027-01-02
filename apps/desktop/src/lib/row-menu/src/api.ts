@@ -7,9 +7,10 @@ import Share from 'lucide/dist/esm/icons/share.mjs'
 import Sticker from 'lucide/dist/esm/icons/sticker.mjs'
 import Star from 'lucide/dist/esm/icons/star.mjs'
 import StarOff from 'lucide/dist/esm/icons/star-off.mjs'
-import { type Bookmark, onceLoaded, portOf } from '@orden/contracts'
+import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
+import { type Bookmark, onceLoaded, portOf, pressLoaded } from '@orden/contracts'
 import { isPlaneTarget, isTermTarget, isWebTarget } from '@orden/markdown/links'
-import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
+import { DIVIDER, type MenuEntry, type MenuItem } from '../../ui-kit/src/api'
 import { iconChoice } from '../../icon-picker/src/api'
 import { canShareItem, canWriteAt, shareThisFile } from '../../sharing/src/api'
 import { isDesktop, isMarkdownPath, withinSpace } from '../../platform/src/api'
@@ -27,17 +28,27 @@ export function searchAgainEntry(path: string | null | undefined): MenuEntry[] {
     ? [{ label: 'Search here again', icon: SearchCheck, run: () => workspace.excluded.toggle(path) }]
     : []
 }
-export function archiveEntry(path: string | null | undefined): MenuEntry[] {
+type Away = Extract<MenuItem, { icon: unknown }>
+function archiveEntry(paths: readonly string[], [path, ...more] = paths): Away[] {
   const root = workspace.activeSpace?.root
-  if (!path || !root || withinSpace(root, path) === null || !canWriteAt(path)) return []
   const archiving = portOf('archive')
-  if (!archiving.ok) return []
-  const archived = workspace.archive.has(path)
+  if (path === undefined || !root || withinSpace(root, path) === null || !archiving.ok) return []
+  return !more.length && workspace.archive.has(path)
+    ? [{ label: 'Unarchive', icon: ArchiveRestore, run: () => void archiving.value.unarchive(path) }]
+    : [{ label: 'Archive', icon: Archive, run: () => void archiving.value.archive(paths) }]
+}
+export function awayEntries(asked: string | null | readonly string[]): Away[] {
+  const paths = typeof asked === 'string' ? [asked] : (asked ?? [])
+  if (!paths.length || !paths.every((path) => !workspace.outside(path) && canWriteAt(path))) return []
+  const count = workspace.deletable(paths).length
+  const many = { label: count === 1 ? 'Delete 1 item' : `Delete ${count} items`, disabled: count === 0 }
   return [
+    ...archiveEntry(paths),
     {
-      label: archived ? 'Unarchive' : 'Archive',
-      icon: archived ? ArchiveRestore : Archive,
-      run: () => void (archived ? archiving.value.unarchive(path) : archiving.value.archive([path])),
+      ...(paths.length > 1 ? many : { label: 'Delete' }),
+      icon: Trash,
+      danger: true,
+      run: () => void pressLoaded(rowMenus).then(({ removeAsking }) => removeAsking(paths)),
     },
   ]
 }

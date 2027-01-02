@@ -1,6 +1,5 @@
 <script lang="ts">
   import { pressLoaded } from '@orden/contracts'
-  import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
   import type { Bookmark, Entry, FileMark as Mark, OpenHow } from '@orden/contracts'
   import {
     bookmarkDrag,
@@ -12,7 +11,6 @@
     isTreeDrag,
     longPress,
     menu,
-    type MenuEntry,
     readIcon,
     roving,
     SEARCH_MARK,
@@ -25,7 +23,7 @@
   import { isBaseTarget } from '@orden/markdown/links'
   import { chosenIcon, faceOf, FileMark, fileMark, initialOf } from '../../marks/src/api'
   import { folderNote } from '../../tree/src/api'
-  import { bookmarkEntry, iconEntries } from '../../row-menu/src/api'
+  import { bookmarkEntry, rowMenus } from '../../row-menu/src/api'
   import { dur, insideSpace, rowName, samePath, scale } from '../../platform/src/api'
   import { basesOn } from '../../gates/src/api'
   import { isTile } from '../../space-kept/src/api'
@@ -214,27 +212,15 @@
     endDrag()
   }
   async function showMenu(event: MouseEvent, row: Row) {
-    const { mark, entry, own } = row
+    const { mark, entry } = row
     const tab = essentialOf(row)
-    const title = { title: mark.kind === 'search' ? 'Search' : row.label }
-    const icons =
-      mark.kind === 'note' || mark.kind === 'folder'
-        ? iconEntries((own ?? entry)?.path ?? null, !!entry?.is_dir && !own)
-        : []
-    const entries = (unloading: MenuEntry[]): MenuEntry[] => [
-      ...(isTile(mark) ? [{ label: 'Open in new tab', icon: AppWindow, run: () => pressed(row, 'front') }] : []),
-      ...unloading,
-      ...icons,
-      ...bookmarkEntry(mark),
-    ]
-    if (!tab) {
-      menu.show('names', event, entries([]), title)
-      return
-    }
     event.preventDefault()
     event.stopPropagation()
-    const { unloadEntries } = await pressLoaded(tabUnloading)
-    menu.show('names', event, entries(unloadEntries(tab)), title)
+    const unloading = tab ? (await pressLoaded(tabUnloading)).unloadEntries(tab) : []
+    const own = [...unloading, ...bookmarkEntry(mark)]
+    const whole = mark.kind === 'note' || mark.kind === 'folder' ? entry : null
+    const entries = whole ? (await pressLoaded(rowMenus)).itemMenu(whole, own) : own
+    menu.show('names', event, entries, { title: mark.kind === 'search' ? 'Search' : row.label })
   }
   const acts = (row: Row) => ({
     draggable: true,

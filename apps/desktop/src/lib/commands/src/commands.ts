@@ -15,7 +15,7 @@ import { revealPanel, workspace, agentMarks } from '../../workspace/src/api'
 import { newSpace, shareSpace } from '../../spaces/src/api'
 import { canShare, canShareItem, canWriteAt, shareThisFile } from '../../sharing/src/api'
 import { lockAllEntry, protectEntries } from '../../protect-ui/src/api'
-import { archiveEntry, stackRow } from '../../row-menu/src/api'
+import { awayEntries, stackRow } from '../../row-menu/src/api'
 import { updates, ISSUES_URL, SOURCE_URL } from '../../updates/src/api'
 import { choosesFrame, modes } from '../../modes/src/api'
 import { type AppContext, BY_ID, fromEditor, shortcuts } from '../../shortcuts/src/api'
@@ -158,7 +158,7 @@ function tabCommands(): Command[] {
   const id = tab?.id ?? ''
   const path = tab?.path ?? null
   return [
-    ...archiveEntry(path).flatMap((entry) => (entry ? [{ ...entry, id: 'archive', ...PLACE }] : [])),
+    ...awayEntries(path).flatMap((entry) => (entry.danger ? [] : [{ ...entry, id: 'archive', ...PLACE }])),
     ...[...protectEntries(path), ...lockAllEntry()].map((row) => ({
       ...row,
       id: `protect.${row.id}`,

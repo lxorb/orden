@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
+import { SpaceRoles } from '../../../../test/roles'
 import { memoryStorage } from '../../../../test/storage'
 
 const held = new Map<string, string>()
@@ -18,6 +19,8 @@ providePort('chats', {
 })
 const { removeAsking } = await import('./row-menu')
 const { workspace } = await import('../../workspace/src/api')
+const { prompt } = await import('../../ui-kit/src/api')
+const theirs = new SpaceRoles()
 type Entry = import('../../workspace/src/api').Entry
 const entry = (path: string, children?: Entry[]): Entry => ({
   name: path.split('/').pop() ?? path,
@@ -43,6 +46,27 @@ test('deleting a folder asks about the chats inside it, and Cancel keeps the fol
   expect(asked.paths).toEqual([['/s/Trip/Plans.chat']])
   expect(removing).not.toHaveBeenCalled()
   removing.mockRestore()
+})
+test('nothing is asked or deleted in a space shared to be read', async () => {
+  theirs.add('/s')
+  const removing = vi.spyOn(workspace, 'removeMany').mockResolvedValue([])
+  await removeAsking(['/s/Trip', '/s/loose.md'])
+  expect([asked.paths, removing.mock.calls]).toEqual([[], []])
+  removing.mockRestore()
+  theirs.clear()
+})
+test('of a pick with something archived hidden in a folder, the folder stays and the rest goes', async () => {
+  workspace.archive.change('/s', ['Trip/Notes.md'], [])
+  const removing = vi.spyOn(workspace, 'removeMany').mockResolvedValue([])
+  const said = vi.spyOn(prompt, 'confirm').mockResolvedValue(false)
+  await removeAsking(['/s/Trip', '/s/loose.md'])
+  await removeAsking(['/s/Trip/Notes.md'])
+  expect(removing.mock.calls.map(([paths]) => paths)).toEqual([['/s/loose.md'], ['/s/Trip/Notes.md']])
+  expect(said.mock.calls.map(([, asks]) => asks.title)).toEqual(['Nothing archived is deleted'])
+  expect(asked.paths).toEqual([])
+  removing.mockRestore()
+  said.mockRestore()
+  workspace.archive.forget('/s')
 })
 test('a delete with no chat in it asks nothing', async () => {
   const removing = vi.spyOn(workspace, 'removeMany').mockResolvedValue([])

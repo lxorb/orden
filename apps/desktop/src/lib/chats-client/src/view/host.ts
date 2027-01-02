@@ -4,7 +4,7 @@ import type { KeyOverrides, LinkPress, LinkWrite, ModeSettings, NoteOpener, Plac
 import type { LinkedPlace } from '@orden/markdown/links'
 import type { Component } from 'svelte'
 import { openInOrden, openOutside } from '../../../platform/src/api'
-import type { Grip } from '../../../ui-kit/src/api'
+import type { Grip, MenuEntry } from '../../../ui-kit/src/api'
 import type { ChatEntry } from '../shapes'
 import type { ChatPage } from './chat.svelte'
 
@@ -30,7 +30,7 @@ export interface ChatsView {
   freeName(dir: string, name: string): string
   loadTree(): void
   canWrite(path: string): boolean
-  remove(path: string): Promise<void>
+  away(path: string): MenuEntry[]
   rename(path: string, name: string): Promise<void>
   carried(transfer: DataTransfer | null): { notes: readonly string[]; address: string | null }
   followHref(href: string, press: LinkPress): void
@@ -87,7 +87,7 @@ const NOWHERE: ChatsView = {
   freeName: (_dir, name) => name,
   loadTree: () => undefined,
   canWrite: () => false,
-  remove: () => Promise.resolve(),
+  away: () => [],
   rename: () => Promise.resolve(),
   carried: () => ({ notes: [], address: null }),
   followHref: (href) => void openOutside(href),

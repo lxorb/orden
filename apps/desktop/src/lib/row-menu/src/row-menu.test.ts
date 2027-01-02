@@ -8,8 +8,8 @@ providePort('archive', {
   unarchive: () => Promise.resolve(),
   show: () => Promise.resolve(),
 })
-const { bookmarkAll } = await import('./api')
-const { rowMenu } = await import('./row-menu')
+const { bookmarkAll, bookmarkEntry } = await import('./api')
+const { itemMenu, rowMenu } = await import('./row-menu')
 const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { hiddenKinds } = await import('../../gates/src/api')
@@ -24,7 +24,7 @@ const entry = (path: string, is_dir: boolean, children: Entry[] = []): Entry => 
 })
 const note = (path: string) => entry(path, false)
 const folder = (path: string, children: Entry[] = []) => entry(path, true, children)
-const PAPER = ['Rename', 'Choose an icon', 'Archive', 'Duplicate', 'Delete']
+const PAPER = ['Rename', 'Choose an icon', 'Duplicate', 'Archive', 'Delete']
 const NOTE = ['New note inside', ...PAPER]
 const nested = folder('/s/A', [note('/s/A/A.md'), note('/s/A/B.md')])
 const plain = folder('/s/Projects', [note('/s/Projects/plan.md')])
@@ -214,16 +214,37 @@ describe('the archive', () => {
     theirs.add('/s')
     expect(labels(loose)).not.toContain('Archive')
   })
-  test('and a folder holding something archived is not deleted from its menu', async () => {
+  test('offers what is in it to be opened, taken back and deleted, and nothing in a space shared to be read', () => {
+    workspace.archive.change('/s', ['A', 'loose.md', 'paper.pdf'], [])
+    const inside = nested.children[1]
+    for (const entry of [nested, loose, paper, ...(inside ? [inside] : [])])
+      expect(labels(entry), entry.path).toEqual(['Open', 'Open in new tab', 'Unarchive', 'Delete'])
+    theirs.add('/s')
+    for (const entry of [nested, loose, paper]) expect(labels(entry), entry.path).toEqual(['Open', 'Open in new tab'])
+  })
+  test('and deletes what is archived itself, but no folder something archived is hidden in', () => {
     workspace.archive.change('/s', ['Projects/plan.md'], [])
-    expect(workspace.keepsArchived('/s/Projects')).toBe(true)
-    expect(workspace.keepsArchived('/s/loose.md')).toBe(false)
+    expect(workspace.deletable(['/s/Projects/plan.md', '/s/loose.md'])).toEqual(['/s/Projects/plan.md', '/s/loose.md'])
+    expect(workspace.deletable(['/s/Projects', '/s/loose.md'])).toEqual(['/s/loose.md'])
   })
   test('and a selection counts only the rows that can go', async () => {
     workspace.archive.change('/s', ['Projects/plan.md'], [])
     workspace.picked.select('/s/loose.md')
     workspace.picked.toggle('/s/Projects')
     expect(labels(loose)).toContain('Delete 1 item')
+  })
+})
+describe('a note in Essentials', () => {
+  const words = (entry: Entry) =>
+    itemMenu(entry, bookmarkEntry(workspace.bookmarks.forEntry(entry))).flatMap((one) => (one ? [one.label] : []))
+  test('has the acts of every other note, and the one that takes it out', () => {
+    workspace.bookmarks.toggleAll([workspace.bookmarks.forEntry(loose) ?? { kind: 'note', path: '', text: '' }])
+    const own = ['Open in new tab', 'Choose an icon', 'Duplicate', 'Remove from Essentials']
+    expect(words(loose)).toEqual([...own, 'Archive', 'Delete'])
+    theirs.add('/s')
+    expect(words(loose)).toEqual(['Open in new tab', 'Remove from Essentials'])
+    theirs.clear()
+    workspace.bookmarks.toggleAll([workspace.bookmarks.forEntry(loose) ?? { kind: 'note', path: '', text: '' }])
   })
 })
 describe('another sync tool’s copy', () => {

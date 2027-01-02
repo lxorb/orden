@@ -46,6 +46,16 @@ test('a chat with no file here but one on the account is renamed and deleted thr
   expect(words(chatRowMenu({ ...entry, file: 'n1', role: 'read' }))).toEqual(['Notifications', 'Copy link'])
   expect(chatRowMenu({ ...entry, role: 'write' })).toEqual([])
 })
+test('a chat with a file here ends with what every other file of the workspace ends with', () => {
+  const away = vi.fn(() => [
+    { label: 'Archive', icon: [], run: vi.fn() },
+    { label: 'Delete', icon: [], run: vi.fn() },
+  ])
+  undo = hostChats({ away, canWrite: () => true })
+  const said = chatRowMenu({ ...entry, path: '/s/Plans.chat' }).map((one) => one?.label ?? '-')
+  expect(said).toEqual(['Rename', 'Notifications', 'Copy link', '-', 'Archive', 'Delete'])
+  expect(away).toHaveBeenCalledWith('/s/Plans.chat')
+})
 test('a note link in a message is a link with no workspace, and words where a workspace finds no note', () => {
   expect(bodyHtml('See [[Work/Trip: plans]] today', HERE)).toContain('<a class="wikilink" href="Work/Trip%3a%20plans">')
   undo = hostChats({ linkTarget: () => null })
