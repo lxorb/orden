@@ -10,6 +10,7 @@
 #include "libavformat/avformat.h"
 #include "libavutil/channel_layout.h"
 #include "libavutil/imgutils.h"
+#include "libavutil/mem.h"
 #include "libavutil/time.h"
 
 static FILE *out;

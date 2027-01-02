@@ -1,7 +1,7 @@
 name: web-lab-e play, own engine
 
-# Plays the clips in the engines that web-lab-e-build.yml and web-lab-e-build-mac.yml made:
-# own-run.txt holds a line for each platform to test, "<platform> <run>".
+# Plays in the engines that web-lab-e-engine.yml made, on runners without a graphics card.
+# own-run.txt holds a line for each to test: "<platform> <run> <artifact>".
 on:
   push:
     branches: [web-lab-e]
@@ -22,10 +22,11 @@ jobs:
         with: { persist-credentials: false }
       - id: read
         run: |
-          engines=$(jq -Rnc '[inputs | select(. != "") | split(" ") | {platform: .[0], run: .[1]}]' lab/shells/cef-codecs/own-run.txt)
+          engines=$(jq -Rnc '[inputs | select(. != "") | split(" ") | {platform: .[0], run: .[1], name: .[2]}]' lab/shells/cef-codecs/own-run.txt)
           echo "engines=$engines" >> "$GITHUB_OUTPUT"
       - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
       - run: bash lab/shells/cef-codecs/media.sh media
+      - run: bash lab/shells/cef-codecs/play-media.sh media
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: media, path: media, retention-days: 30 }
 
@@ -34,9 +35,10 @@ jobs:
     name: ${{ matrix.platform }}
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         include: ${{ fromJSON(needs.which.outputs.engines) }}
-    runs-on: ${{ fromJSON('{"linux64":"ubuntu-24.04","windows64":"windows-2025","windowsarm64":"windows-11-arm","macosarm64":"macos-26"}')[matrix.platform] }}
+    runs-on: ${{ fromJSON('{"linux64":"ubuntu-24.04","linuxarm64":"ubuntu-24.04-arm","windows64":"windows-2025","windowsarm64":"windows-11-arm","macosarm64":"macos-15","macosx64":"macos-15-intel"}')[matrix.platform] }}
     timeout-minutes: 30
     defaults: { run: { shell: bash } }
     env:
@@ -51,7 +53,7 @@ jobs:
         with: { name: media, path: lab/shells/cef-codecs/page/media }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: cef-distrib-${{ matrix.platform }}
+          name: ${{ matrix.name }}
           path: engine
           run-id: ${{ matrix.run }}
           github-token: ${{ github.token }}
@@ -65,14 +67,13 @@ jobs:
         run: |
           version=$(cut -d+ -f1 lab/shells/cef-codecs/build/CEF_VERSION)
           eval "$WRAP" python lab/shells/cef-codecs/play.py ${{ matrix.platform }} $version "engine/*_minimal.tar.bz2" out/own
-      # Without a decoder in the GPU: Windows' own in software, behind a switch of Chromium.
-      - name: Own engine, Media Foundation renderer
-        if: always() && startsWith(matrix.platform, 'windows')
+      - name: Every picture and every tone at its time
+        if: success() || failure()
         env:
-          PLAY_FLAGS: --enable-features=MediaFoundationClearPlayback
+          PLAY_PAGE: play.html
         run: |
           version=$(cut -d+ -f1 lab/shells/cef-codecs/build/CEF_VERSION)
-          python lab/shells/cef-codecs/play.py ${{ matrix.platform }} $version "engine/*_minimal.tar.bz2" out/renderer
+          eval "$WRAP" python lab/shells/cef-codecs/play.py ${{ matrix.platform }} $version "engine/*_minimal.tar.bz2" out/exact
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: "own-${{ matrix.platform }}", path: out, retention-days: 30 }
