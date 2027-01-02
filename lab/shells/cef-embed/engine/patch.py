@@ -11,11 +11,11 @@ focus   An element that loses the focus to nothing takes the keys back from its 
 dialog  A dialog of an embedded page (print, screen, passkey) stands in the window where the
         page is seen and not in its hidden one. Not on macOS as long as the page around it
         is in Alloy style, which has no place for such dialogs.
-press   A press goes by the pages that are shown now. Chromium reads where they lie only when
-        a count says that something new was handed in. A frame that waits for the page it
-        shows is counted when it is handed in: a draw in between uses the count up and reads
-        the old places, and no page hears a press. They are read at every draw now, and sent
-        when they differ.
+token   An element takes a page's own count only for the surface it gave the page itself
+        (Chromium's own bbe81bab27 of November 2026: drop this edit once the source
+        has it). A page that comes from another element still speaks of its old
+        surface; the count taken from there made the interface wait for a picture that never
+        comes, at every change, and then no press reached the page.
 gone    The process of the page around an embedded page may end: the browser goes on
         (Chromium's own cure, in 160: drop both edits there).
 """
@@ -38,8 +38,6 @@ RENDERER = "cef/libcef/renderer/chrome/chrome_content_renderer_client_cef"
 VIEW = "chrome/browser/ui/views/frame/contents_web_view.cc"
 GRAPH = "components/performance_manager/performance_manager_tab_helper.cc"
 DIALOGS = "components/constrained_window/constrained_window_views.cc"
-PLACES = "components/viz/service/hit_test/hit_test_manager.cc"
-READER = "components/viz/service/hit_test/hit_test_aggregator"
 
 FILES = {
     "cef_surface_embed.h": "cef/include/cef_surface_embed.h",
@@ -47,47 +45,74 @@ FILES = {
     "surface_embed.cc": "cef/libcef/browser/surface_embed.cc",
 }
 
+PLACES = "components/viz/service/hit_test/hit_test_manager"
+READER = "components/viz/service/hit_test/hit_test_aggregator.cc"
+
 EDITS = [
     (
-        READER + ".h",
-        "  uint64_t last_submit_hit_test_region_list_index_ = 0;\n",
-        "  uint64_t last_submitted_ = 0;\n",
+        PLUGIN,
+        '#include "base/notimplemented.h"\n',
+        '#include "base/feature_list.h"\n#include "base/notimplemented.h"\n',
     ),
     (
-        READER + ".cc",
-        "  // The index will only have changed when new hit-test data has been submitted.\n"
-        "  uint64_t submit_hit_test_region_list_index =\n"
-        "      hit_test_manager_->submit_hit_test_region_list_index();\n"
-        "\n"
-        "  if (submit_hit_test_region_list_index ==\n"
-        "      last_submit_hit_test_region_list_index_) {\n"
-        "    return;\n"
-        "  }\n"
-        "\n"
-        "  last_submit_hit_test_region_list_index_ = submit_hit_test_region_list_index;\n",
-        "  const uint64_t submitted =\n"
-        "      hit_test_manager_->submit_hit_test_region_list_index();\n"
-        "  const bool by_count = base::FeatureList::IsEnabled(kHitTestByCount);\n"
-        "  TRACE_EVENT(TRACE_DISABLED_BY_DEFAULT(\"viz.hit_testing_flow\"),\n"
-        "              \"HitTestAggregator::Aggregate\", \"submitted\", submitted, \"read\",\n"
-        "              last_submitted_, \"by_count\", by_count);\n"
-        "  if (by_count && submitted == last_submitted_) {\n"
-        "    return;\n"
-        "  }\n"
-        "  last_submitted_ = submitted;\n"
-        "  const std::vector<AggregatedHitTestRegion> sent = std::move(hit_test_data_);\n",
+        PLUGIN,
+        "namespace surface_embed {\n\nclass SurfaceEmbedWebPlugin::AccessibilityObserver\n",
+        "namespace surface_embed {\n\n"
+        "BASE_FEATURE(kSurfaceEmbedOwnCount, base::FEATURE_ENABLED_BY_DEFAULT);\n\n"
+        "class SurfaceEmbedWebPlugin::AccessibilityObserver\n",
     ),
     (
-        READER + ".cc",
-        "namespace viz {\n\nHitTestAggregator::HitTestAggregator(\n",
+        PLACES + ".h",
+        '#include "base/memory/raw_ptr.h"\n',
+        '#include "base/feature_list.h"\n#include "base/memory/raw_ptr.h"\n',
+    ),
+    (
+        PLACES + ".h",
+        "class LatestLocalSurfaceIdLookupDelegate;\n",
+        "class LatestLocalSurfaceIdLookupDelegate;\n\nBASE_DECLARE_FEATURE(kHitTestEveryDraw);\n",
+    ),
+    (
+        PLACES + ".cc",
+        "namespace viz {\n\nnamespace {\n",
         "namespace viz {\n\n"
-        "BASE_FEATURE(kHitTestByCount, base::FEATURE_DISABLED_BY_DEFAULT);\n\n"
-        "HitTestAggregator::HitTestAggregator(\n",
+        "BASE_FEATURE(kHitTestEveryDraw, base::FEATURE_DISABLED_BY_DEFAULT);\n\nnamespace {\n",
     ),
     (
-        READER + ".cc",
-        '#include "base/feature.h"\n',
-        '#include "base/feature.h"\n#include "base/feature_list.h"\n',
+        PLACES + ".cc",
+        "          std::move(frame_index_map[last_frame_index]);\n"
+        "\n"
+        "      frame_index_map[frame_index] = std::move(last_hit_test_region_list);\n"
+        "      frame_index_map.erase(last_frame_index);\n",
+        "          frame_index_map[last_frame_index];\n"
+        "      frame_index_map[frame_index] = std::move(last_hit_test_region_list);\n"
+        "      if (!base::FeatureList::IsEnabled(kHitTestEveryDraw)) {\n"
+        "        frame_index_map.erase(last_frame_index);\n"
+        "      }\n",
+    ),
+    (
+        READER,
+        "  if (submit_hit_test_region_list_index ==\n",
+        "  const bool every_draw = base::FeatureList::IsEnabled(kHitTestEveryDraw);\n"
+        "  TRACE_EVENT(TRACE_DISABLED_BY_DEFAULT(\"viz.hit_testing_flow\"),\n"
+        "              \"HitTestAggregator::Aggregate\", \"submitted\",\n"
+        "              submit_hit_test_region_list_index, \"read\",\n"
+        "              last_submit_hit_test_region_list_index_);\n"
+        "  if (!every_draw && submit_hit_test_region_list_index ==\n",
+    ),
+    (
+        READER,
+        "  // Reset states.\n  hit_test_data_.clear();\n",
+        "  const std::vector<AggregatedHitTestRegion> sent = std::move(hit_test_data_);\n"
+        "  // Reset states.\n  hit_test_data_.clear();\n",
+    ),
+    (
+        READER,
+        "  AppendRoot(display_surface_id);\n  SendHitTestData();\n",
+        "  AppendRoot(display_surface_id);\n"
+        "  hit_test_data_.resize(hit_test_data_size_);\n"
+        "  if (!every_draw || hit_test_data_ != sent) {\n"
+        "    SendHitTestData();\n"
+        "  }\n",
     ),
     (
         "components/viz/service/frame_sinks/frame_sink_manager_impl.cc",
@@ -98,26 +123,12 @@ EDITS = [
         "                      hit_test_manager_.submit_hit_test_region_list_index());\n",
     ),
     (
-        READER + ".cc",
-        "  AppendRoot(display_surface_id);\n"
-        "  SendHitTestData();\n",
-        "  AppendRoot(display_surface_id);\n"
-        "  hit_test_data_.resize(hit_test_data_size_);\n"
-        "  if (hit_test_data_ != sent) {\n"
-        "    SendHitTestData();\n"
-        "  }\n",
-    ),
-    (
-        PLACES,
-        "      HitTestRegionList last_hit_test_region_list =\n"
-        "          std::move(frame_index_map[last_frame_index]);\n"
-        "\n"
-        "      frame_index_map[frame_index] = std::move(last_hit_test_region_list);\n"
-        "      frame_index_map.erase(last_frame_index);\n",
-        "      // The frame before keeps its own until this one is active.\n"
-        "      HitTestRegionList last_hit_test_region_list =\n"
-        "          frame_index_map[last_frame_index];\n"
-        "      frame_index_map[frame_index] = std::move(last_hit_test_region_list);\n",
+        PLUGIN,
+        "  if (!parent_local_surface_id_allocator_->UpdateFromChild(local_surface_id)) {\n",
+        "  if ((base::FeatureList::IsEnabled(kSurfaceEmbedOwnCount) &&\n"
+        "       parent_local_surface_id_allocator_->GetEmbedToken() !=\n"
+        "           local_surface_id.embed_token()) ||\n"
+        "      !parent_local_surface_id_allocator_->UpdateFromChild(local_surface_id)) {\n",
     ),
     (
         DIALOGS,

@@ -1,2 +1,2 @@
 windows64
-# Once more on .149, from the kept objects: what the press patch does, and the cures before it.
+# Second start of the trial on .149, from the kept objects: an element takes a count only from its own page.
