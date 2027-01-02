@@ -11,6 +11,21 @@ vi.mock('../../platform/src/api', () => ({
   whenQuiet: (run: () => void, ms: number) =>
     Object.assign(() => void waiting.set(run, ms), { cancel: () => void waiting.delete(run), flush: run }),
 }))
+const disk = vi.hoisted(() => ({ late: false, answers: [] as (() => Promise<unknown>)[] }))
+vi.mock('../../storage/src/api', async (original) => {
+  const real = await original<typeof import('../../storage/src/api')>()
+  const recorded = () =>
+    disk.late
+      ? new Promise((resolve) => {
+          disk.answers.push(() => {
+            const said = real.recorded()
+            resolve(said)
+            return said
+          })
+        })
+      : real.recorded()
+  return { ...real, recorded }
+})
 async function fiveSecondsGo() {
   await vi.waitFor(() => expect([...waiting.values()]).toEqual([5_000]))
   const [run] = waiting.keys()
@@ -84,6 +99,14 @@ const silent = () =>
     objectStore: () => ({ get: () => ({}), put: () => ({}) }),
     abort: () => undefined,
   } as unknown as IDBTransaction)
+function answeredOnce(silence: ReturnType<typeof silent>) {
+  const quiet = silence.getMockImplementation()!
+  silence.mockImplementation(function (this: IDBDatabase, ...asked) {
+    if (this.name !== 'orden-unwritten') return quiet.apply(this, asked)
+    silence.mockImplementation(quiet)
+    return transaction.apply(this, asked)
+  })
+}
 beforeEach(async () => {
   vi.stubGlobal('localStorage', memoryStorage(undefined, ROOM))
   vi.stubGlobal('indexedDB', new IDBFactory())
@@ -91,6 +114,8 @@ beforeEach(async () => {
   await startAgain()
 })
 afterEach(() => {
+  disk.late = false
+  disk.answers.length = 0
   waiting.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -245,6 +270,30 @@ describe('words no file has yet', () => {
     expect(await takenAsDrafts()).toEqual([])
     expect(await rows()).toEqual([])
   })
+  describe('leave the store once a session without them is on the disk', () => {
+    const b = draft('b', 'still typed')
+    const wrote = async (words: string) => {
+      await writeApart(KEY, session([draft('a', words), b]))
+      await goesDown(KEY, { ...b, share: b.share! })
+      return rows()
+    }
+    test.each([1, 100_001])('%i letters', async (long) => {
+      expect(await wrote('x'.repeat(long))).toEqual(['a', 'b'])
+      await wrote('')
+      await vi.waitFor(async () => expect(await rows()).toEqual(['b']))
+    })
+    test.each([
+      ['are typed again', ['again']],
+      ['are typed and written again', ['again', '']],
+    ])('but not where they %s before the disk has answered, which nothing waits for', async (_, since) => {
+      await wrote('typed')
+      disk.late = true
+      for (const words of ['', ...since]) expect(await wrote(words)).toEqual(['a', 'b'])
+      await disk.answers[0]!()
+      await goesDown(KEY, { ...b, share: b.share! })
+      expect(await rows()).toEqual(['a', 'b'])
+    })
+  })
   test('go once they are written or given up, and others typed since are still there', async () => {
     await writeApart(KEY, session([draft('a', 'typed')]))
     const before = localStorage.getItem(KEY)!
@@ -286,10 +335,12 @@ describe('words no file has yet', () => {
         return transaction.apply(this, asked)
       })
       void writeSession(KEY, long('SAVED'))
-      await vi.waitFor(() => expect(silence).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() =>
+        expect(silence.mock.contexts.filter((one) => (one as IDBDatabase).name === 'orden-unwritten')).toHaveLength(2),
+      )
       void writeSession(KEY, long('AFTER'))
       await startAgain()
-      silence.mockImplementationOnce(transaction)
+      answeredOnce(silence)
       await wordsBack()
       void writeSession(KEY, long('AGAIN'))
       await startAgain()
@@ -304,7 +355,7 @@ describe('words no file has yet', () => {
     const silence = silent()
     void writeSession(KEY, session([draft('a', '')]))
     await startAgain()
-    silence.mockImplementationOnce(transaction)
+    answeredOnce(silence)
     await wordsBack()
     void writeSession(KEY, long('AGAIN'))
     await startAgain()

@@ -76,6 +76,7 @@ const owe = (store: IDBObjectStore, session: string, owed: Iterable<string>, at 
 const rowsOf = (key: string) => IDBKeyRange.bound([key], [key, []])
 let landed = new Map<string, Words | null>()
 let landedAt = 0
+const over = new Map<string, number>()
 const saved = new Map<string, number>()
 let newest: Said | null = null
 const WRITES_OF_A_START = 2 ** 32
@@ -166,6 +167,7 @@ async function settle(said: Said, done: boolean): Promise<boolean> {
     })
     landed = new Map([...words].map(([share, one]) => [share, news.includes(one) ? one : (landed.get(share) ?? null)]))
     landedAt = said.at
+    for (const share of settled) over.set(share, said.at)
     refused = false
   } catch (error) {
     if (!refused) log('error', `session: the store of unwritten words refused - ${String(error)}`)
@@ -177,6 +179,20 @@ async function settle(said: Said, done: boolean): Promise<boolean> {
     if (kept || !longest) return kept ? sure : comesBack(said)
     newest.given.add(longest)
   }
+}
+async function letGo(key: SessionKey): Promise<void> {
+  const asked = [...over]
+  if (!asked.length) return
+  await recorded()
+  turn = turn
+    .then(async () => {
+      const gone = asked.flatMap(([share, at]) => (over.get(share) === at && !landed.has(share) ? [share] : []))
+      await database.within(STORE, 'readwrite', (store) => {
+        for (const share of gone) store.delete([key, share])
+      })
+      for (const share of gone) over.delete(share)
+    })
+    .catch(quietly)
 }
 function comesBack({ key, words }: Said): boolean {
   const { drafts, judge } = named(key)
@@ -195,6 +211,7 @@ export function writeSession(key: SessionKey, state: object): Promise<boolean> {
   for (const share of [...saved.keys(), ...landed.keys()]) if (!said.words.has(share)) saved.set(share, said.at)
   const settled = turn.then(() => settle(said, sure && !inside.length))
   turn = settled
+  void settled.then((kept) => (kept ? letGo(key) : undefined)).catch(quietly)
   said.done = settled.then((own) => (newest && said !== newest ? newest.done : own))
   return sure ? Promise.resolve(true) : said.done
 }
