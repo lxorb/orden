@@ -1,6 +1,6 @@
 import { flushSync, tick } from 'svelte'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { elapse, pass } from '../../../../test/effects/settle'
+import { pass } from '../../../../test/effects/settle'
 import { agentMarks } from '../../workspace/src/api'
 import { draw, listed, model, panel, press, type, you } from '../test/stage.svelte'
 
@@ -325,67 +325,86 @@ describe('a sent message edited in place', () => {
     expect(panel.saidEdit.end).toHaveBeenCalledTimes(2)
   })
 })
-describe('a chat that slides to the one beside it', () => {
+describe('the chats beside the open one', () => {
   const WIDE = 300
-  const placed = (talk: HTMLElement) => parseFloat(talk.style.translate) || 0
-  function sliding() {
-    vi.useFakeTimers()
-    panel.heads = ['newest', 'newer', 'here', 'older', 'oldest'].map((title, at) => listed(title, 9 - at))
-    panel.head = { id: 'here', parent: null, kept: true }
-    const went = vi.spyOn(panel, 'openThread').mockImplementation((id: string) => {
-      panel.head = { id, parent: null, kept: true }
-      return Promise.resolve()
+  const at = (node: HTMLElement) => [...(node.parentElement?.children ?? [])].indexOf(node) * WIDE
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(WIDE)
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      return at(this)
     })
-    const { target } = conversation()
-    const talk = target.querySelector<HTMLElement>('.talk')
-    if (!talk) throw new Error('no talk')
-    let drawn = 0
-    Object.defineProperty(talk, 'clientWidth', { value: WIDE })
-    talk.getBoundingClientRect = () => new DOMRect(talk.style.transition === 'none' ? placed(talk) : drawn)
-    const finger = (kind: string, clientX: number) => {
-      const event = new MouseEvent(kind, { bubbles: true, cancelable: true, clientX, buttons: 1 })
-      talk.dispatchEvent(Object.assign(event, { pointerId: 1, pointerType: 'touch', isPrimary: true }))
+    HTMLElement.prototype.scrollTo = function (this: HTMLElement, to?: ScrollToOptions | number) {
+      if (typeof to === 'object') this.scrollLeft = to.left ?? 0
+    }
+    Object.assign(panel, {
+      heads: ['new', 'mid', 'old'].map((id, n) => listed(id, 9 - n)),
+      peek: vi.fn(() => () => undefined),
+    })
+    panel.watched = {
+      old: { turns: [you('u', 'Water the garden'), model('m', { kind: 'text', text: 'Done.' })], answer: null },
+    }
+  })
+  function opened(id: string) {
+    panel.head = { id, parent: null, kept: true }
+    const { target } = draw(Conversation, { ready: true })
+    const box = target.querySelector<HTMLElement>('.sideways')
+    if (!box) throw new Error('no chats')
+    const near = () => [...box.querySelectorAll<HTMLElement>(':scope > [inert]')].map((one) => one.textContent.trim())
+    const moved = async (by: number, ends = true) => {
+      box.scrollLeft += by
+      box.dispatchEvent(new Event('scroll'))
+      flushSync()
+      if (ends) box.dispatchEvent(new Event('scrollend'))
+      await vi.waitFor(() => undefined)
       flushSync()
     }
-    const swipe = (from: number, to: number) => {
-      finger('pointerdown', from)
-      finger('pointermove', to)
-    }
-    swipe(200, 100)
-    finger('pointerup', 100)
-    onTestFinished(() => {
-      went.mockRestore()
-      vi.useRealTimers()
-    })
-    return { talk, finger, swipe, seen: (x: number) => (drawn = x) }
+    return { box, near, moved }
   }
-  test('is taken on its way out from where it is drawn, and does not go while the finger has it', async () => {
-    const { talk, finger, swipe, seen } = sliding()
-    await elapse(90)
-    seen(-150)
-    swipe(100, 120)
-    expect(placed(talk)).toBe(-130)
-    await elapse(1000)
-    expect([panel.head?.id, placed(talk)]).toEqual(['here', -130])
-    finger('pointermove', 240)
-    finger('pointerup', 240)
-    await elapse(1000)
-    expect([panel.head?.id, placed(talk)]).toEqual(['here', 0])
+  test('a swipe draws the end of the chat it goes to and opens that chat where it lands', async () => {
+    const { near, moved } = opened('mid')
+    expect(near()).toEqual(['', ''])
+    await moved(WIDE / 2, false)
+    expect(near()[1]).toMatch(/Water the garden.*Done\./s)
+    expect(panel.openThread).not.toHaveBeenCalled()
+    await moved(WIDE / 2)
+    expect(panel.openThread.mock.calls).toEqual([['old', false]])
   })
-  test.each([
-    ['stays when it is let go', 185, 'older'],
-    ['makes room for the next one', 20, 'oldest'],
-    ['goes back again', 285, 'here'],
-  ])('is taken on its way in from where it is drawn and %s', async (_what, to, shown) => {
-    const { talk, finger, swipe, seen } = sliding()
-    await elapse(230)
-    expect(panel.head?.id).toBe('older')
-    seen(120)
-    swipe(200, 185)
-    expect(placed(talk)).toBe(105)
-    finger('pointermove', to)
-    finger('pointerup', to)
-    await elapse(1000)
-    expect([panel.head?.id, placed(talk)]).toEqual([shown, 0])
+  test('the newest chat has none before it and the oldest none after it', () => {
+    expect([opened('new').near().length, opened('mid').near().length, opened('old').near().length]).toEqual([1, 2, 1])
+  })
+  test('a swipe left half way goes to the nearest chat, and one to a chat that is gone goes back', async () => {
+    const { box, moved } = opened('mid')
+    await moved(100)
+    expect([box.scrollLeft, panel.openThread.mock.calls]).toEqual([WIDE, []])
+    await moved(WIDE, false)
+    panel.heads = panel.heads.slice(0, 2)
+    await moved(0)
+    expect([box.scrollLeft, panel.openThread.mock.calls]).toEqual([WIDE, []])
+  })
+  test('the order of the chats changing under a swipe does not change where it goes', async () => {
+    const { moved } = opened('mid')
+    await moved(WIDE / 2, false)
+    panel.heads = [listed('old', 99), listed('new', 9), listed('mid', 8)]
+    flushSync()
+    await moved(WIDE / 2)
+    expect(panel.openThread.mock.calls).toEqual([['old', false]])
+  })
+  test('only the wheel and fingers go sideways: a pressed mouse and the arrow keys have no room to', () => {
+    const { box } = opened('mid')
+    const shut = () => box.classList.contains('shut')
+    const pointer = (type: string, buttons: number, pointerType = 'mouse') =>
+      flushSync(() => window.dispatchEvent(new PointerEvent(type, { buttons, pointerType })))
+    const key = (type: string) =>
+      flushSync(() => document.body.dispatchEvent(new KeyboardEvent(type, { key: 'ArrowRight', bubbles: true })))
+    pointer('pointerdown', 1, 'touch')
+    expect(shut()).toBe(false)
+    pointer('pointerdown', 1)
+    expect(shut()).toBe(true)
+    pointer('pointerup', 0)
+    expect(shut()).toBe(false)
+    key('keydown')
+    expect(shut()).toBe(true)
+    key('keyup')
+    expect(shut()).toBe(false)
   })
 })

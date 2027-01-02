@@ -22,7 +22,7 @@ export { compactUrl, conversationUrl, firstModel, headersFor, headersWithoutType
 export { type Message, modelsUrl, NOT_CHAT, type Provider, reachable, type SignedIn } from './providers'
 export { talkable, troubleIn, usable } from './providers'
 export { effortsOf, isEffort, jsonOf, list, present, record, SCALE, text } from './read'
-export { askingUnder, beside, FIRST_STATE, isAtWork, isSessionState, ordered, stateAfter } from './session-state'
+export { askingUnder, FIRST_STATE, isAtWork, isSessionState, ordered, stateAfter } from './session-state'
 export { type SessionState, stateOf, STATES, statesOf, topIn } from './session-state'
 export { ai, FEATURES } from './store.svelte'
 export { sseEvents, sseJson, sseLines } from './stream'

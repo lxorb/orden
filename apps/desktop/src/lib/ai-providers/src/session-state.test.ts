@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { ThreadHead } from './chat/types'
-import { askingUnder, beside, ordered, stateAfter, statesOf } from './session-state'
+import { askingUnder, ordered, stateAfter, statesOf } from './session-state'
 
 test('what an answer ended with is where its chat stands', () => {
   const ended = (['end', 'stopped', 'max_tokens', 'error', 'refusal'] as const).map(stateAfter)
@@ -43,11 +43,6 @@ test('a helper that waits for the reader, at any depth, puts its chat on them', 
   const under = (id: string) => askingUnder(heads, states, id).join()
   expect([under('mid'), under('low'), under('calm')]).toEqual(['low', '', ''])
   expect(under('top')).toBe('low')
-})
-test('the chat beside is the next or the one before, round from the last to the first', () => {
-  const list = [head('a'), head('b'), head('c')]
-  expect([beside(list, 'a', 1)?.id, beside(list, 'a', -1)?.id, beside(list, 'c', 1)?.id]).toEqual(['b', 'c', 'a'])
-  expect(beside([head('a')], 'a', 1)).toBeNull()
 })
 test('a chat with an open question waits for the reader, also once its answer is over, but not when archived', () => {
   const heads = [head('top'), head('over', { state: 'done', parent: 'top' }), head('gone', { archived: true })]
