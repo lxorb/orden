@@ -98,6 +98,16 @@ export class Licences {
     ))
       this.package({ name: `${group}:${name}`, version, license: ANDROID.test(group) ? 'Apache-2.0' : null }, [])
   }
+  engine(credits: string) {
+    const signs = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&amp;': '&' } as const
+    const plain = (html: string) =>
+      html.replace(/&(?:lt|gt|quot|#x27|amp);/g, (one) => signs[one as keyof typeof signs])
+    for (const one of read(credits).split('<div class="product">').slice(1)) {
+      const [, name, text] = /class="title">([^<]+)<[\s\S]*?<pre[^>]*>([^<]+)<\/pre>/.exec(one) ?? []
+      if (name && text) this.add(plain(name), plain(text))
+      else this.missing.push(`${credits} holds an entry without a name or a licence: ${one.slice(0, 200)}`)
+    }
+  }
   toString() {
     if (this.missing.length) throw new Error(this.missing.join('\n'))
     const parts = [...this.held.values()].map(({ text, names }) => `${[...names].sort().join('\n')}\n\n${text}`)
@@ -129,6 +139,7 @@ export function licences(native: boolean) {
       const all = new Licences()
       all.files(files)
       if (native) all.crates()
+      if (process.env.CEF_PATH) all.engine(join(process.env.CEF_PATH, 'CREDITS.html'))
       if (process.env.TAURI_ENV_PLATFORM === 'android') all.android()
       this.emitFile({ type: 'asset', fileName: 'licences.bin', source: gzipSync(String(all), { level: 9 }) })
     },
