@@ -16,6 +16,7 @@ typedef struct {
   AudioConverterRef converter;
   AudioStreamPacketDescription description;
   const AVPacket *packet; // what the converter may take, once
+  UInt32 length;          // of the sound of one packet
 } Decoder;
 
 void ff_system_load(void);
@@ -72,7 +73,13 @@ static int open_decoder(AVCodecContext *avctx) {
     if (AudioFormatGetProperty(kAudioFormatProperty_FormatList, sizeof info, &info, &size, list) || size < sizeof *list)
       return AVERROR_PATCHWELCOME;
     from = list[0].mASBD;
+    // Whether one channel comes with the second one's recipe shows only in the stream.
+    if (from.mFormatID == kAudioFormatMPEG4AAC_HE && from.mChannelsPerFrame == 1) {
+      from.mFormatID = kAudioFormatMPEG4AAC_HE_V2;
+      from.mChannelsPerFrame = 2;
+    }
   }
+  d->length = from.mFramesPerPacket;
   AudioStreamBasicDescription to = {
       .mFormatID = kAudioFormatLinearPCM,
       .mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
@@ -131,11 +138,15 @@ static int decode(AVCodecContext *avctx, AVFrame *frame, int *got, AVPacket *pac
     return AVERROR_INVALIDDATA;
   if (!count)
     return packet->size;
-  frame->nb_samples = count;
+  // The converter leaves out the decoder's delay at the start; the times of the packets have it.
+  UInt32 left_out = count < d->length ? d->length - count : 0;
+  frame->nb_samples = left_out + count;
   int result = ff_get_buffer(avctx, frame, 0);
   if (result < 0)
     return result;
-  memcpy(frame->data[0], sound, 4 * (size_t)count * avctx->ch_layout.nb_channels);
+  size_t of_one = sizeof(float) * avctx->ch_layout.nb_channels;
+  memset(frame->data[0], 0, left_out * of_one);
+  memcpy(frame->data[0] + left_out * of_one, sound, count * of_one);
   *got = 1;
   return packet->size;
 }
