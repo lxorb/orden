@@ -301,8 +301,8 @@ test('the list names each session as its tab is named, and says the rest only wh
   tmuxListed = [{ name: 'mine', attached: true, last: 3, program: 'vim', folder: '/srv' }]
   await held.refresh()
   const card = mount(SessionsCard, { target: place })
-  await vi.waitFor(() => expect(place.querySelectorAll('.session')).toHaveLength(5))
-  const rows = [...place.querySelectorAll('.session')].map((row) => [
+  await vi.waitFor(() => expect(place.querySelectorAll('.orden-setting')).toHaveLength(5))
+  const rows = [...place.querySelectorAll('.orden-setting')].map((row) => [
     row.textContent.replace(/\s+/g, ' ').trim(),
     row.querySelector('[role=img]')?.getAttribute('aria-label') ?? null,
     row.querySelector<HTMLElement>('.open')?.title,
