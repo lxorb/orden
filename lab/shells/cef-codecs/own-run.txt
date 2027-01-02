@@ -1,2 +1,2 @@
-windows64 52622927469
-macosarm64 52624486000
+windows64 53263326076 cef-windows64-808ce4a7ef70
+windowsarm64 53263326076 cef-windowsarm64-808ce4a7ef70
