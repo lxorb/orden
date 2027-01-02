@@ -10,6 +10,8 @@ import {
   spaceNamed,
 } from '../../../platform/src/api'
 import { writeIfAbsent } from '../../../file-writes/src/api'
+import { wroteWithAi } from '../../../history/src/api'
+import { writerIn } from '../store/models.svelte'
 import { fileUndoing, workspace } from '../../../workspace/src/api'
 import type { FileAction } from '../../../file-undo/src/api'
 import type { Thread } from '../../../ai-providers/src/api'
@@ -71,19 +73,20 @@ export async function undoFile(change: FileStep, thread: Pick<Thread, 'space'>):
     return false
   }
 }
-async function makeAgain(change: FileStep): Promise<boolean> {
+async function makeAgain(change: FileStep, thread: Pick<Thread, 'turns'>): Promise<boolean> {
   const took = tookAway.get(change)
   const space = workspace.spaces.find((one) => one.id === took?.space)
   if (!took || !space) return false
   const path = noteIn(space.root, change)
   if ((await workspace.noteText(path).catch(() => null)) !== null) return false
   if (!(await asked(() => writeIfAbsent(path, took.words)))) return false
+  wroteWithAi(() => path, writerIn(thread))
   await workspace.fileCame(path, 'file', null)
   await workspace.loadTree()
   return true
 }
-export async function redoFile(change: FileStep, thread: Pick<Thread, 'space'>): Promise<boolean> {
-  if (change.kind === 'made') return makeAgain(change)
+export async function redoFile(change: FileStep, thread: Pick<Thread, 'space' | 'turns'>): Promise<boolean> {
+  if (change.kind === 'made') return makeAgain(change, thread)
   const { root } = spaceOf(change, thread)
   if (change.kind === 'moved') await moved(root, change.from, change.path)
   else await workspace.remove(cameBackAt.get(change) ?? insideSpace(root, change.path), false)

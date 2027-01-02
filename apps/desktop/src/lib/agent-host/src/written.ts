@@ -14,6 +14,8 @@ export interface Named {
 export interface Judged extends Named {
   reached: Reached | null
 }
+const whereOf = ({ place, relative, tab }: Named) =>
+  tab === undefined ? onDisk(place, relative) : (workspace.tabById(tab)?.path ?? null)
 export function at({ place, relative, tab }: Named) {
   return { path: relative, space: place.space.id, ...(tab === undefined ? {} : { tab }) }
 }
@@ -40,7 +42,7 @@ export class Writing {
 }
 async function marked<T extends { edits: number }>(call: Call, note: Writing, edited: Promise<T>): Promise<T> {
   const wrote = await edited
-  if (wrote.edits) markOwn(call, note.judged)
+  if (wrote.edits) markOwn(call, () => whereOf(note.judged))
   return wrote
 }
 export const noteWritten = (call: Call, note: Writing, text: string, ifRev: string) =>
@@ -53,6 +55,6 @@ export async function fileChanged(call: Call, note: Writing, make: Make, keep = 
   const { place, relative } = note.judged
   const wrote = await changeText(workspace, onDisk(place, relative), make, { keep })
   if (wrote.kind === 'left') throw new Refused('no_such_file', `${relative} could not be read`)
-  if (wrote.before !== wrote.after) markOwn(call, note.judged)
+  if (wrote.before !== wrote.after) markOwn(call, () => whereOf(note.judged))
   return wrote
 }

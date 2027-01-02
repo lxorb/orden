@@ -91,8 +91,8 @@ class Rewriting {
       const there = state.readOnly ? null : stillThere(state.doc.toString(), state.selection.main, chosen.text)
       if (!there) return null
       replaced = true
-      const { changes, selection } = typedOver(there, insert)
-      return { changes, selection: { anchor: there.from, head: selection.head }, userEvent: byAi(by, 'rewrite') }
+      const { changes, selection, userEvent } = typedOver(there, insert, byAi(by, 'rewrite'))
+      return { changes, selection: { anchor: there.from, head: selection.head }, userEvent }
     })
     return replaced
   }

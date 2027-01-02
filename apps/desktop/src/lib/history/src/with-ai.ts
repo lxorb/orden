@@ -5,18 +5,19 @@ import { workspace } from '../../workspace/src/api'
 
 const SOON = 2000
 const AT_MOST = 30_000
+export type Whereabouts = () => string | null
 interface Wrote {
   me: SignIn | null
-  path: string
+  where: Whereabouts
   ai: string
 }
-let waiting = new Map<string, Wrote>()
+let waiting: Wrote[] = []
 const soon = whenQuiet(() => void send(), SOON, AT_MOST)
-export function wroteWithAi(path: string, ai: string) {
-  waiting.set(`${ai}\n${path}`, { me: account.me, path, ai })
+export function wroteWithAi(where: Whereabouts, ai: string) {
+  waiting.push({ me: account.me, where, ai })
   soon()
 }
-async function marked({ me, path, ai }: Wrote) {
+async function marked(me: SignIn | null, path: string, ai: string) {
   const id = sync.tracked(path)?.id
   if (me && id) return api.tellNoteActivity(me, id, 'ai', ai)
   const content = await workspace.noteText(path)
@@ -24,7 +25,13 @@ async function marked({ me, path, ai }: Wrote) {
 }
 async function send() {
   const wrote = waiting
-  waiting = new Map()
+  waiting = []
   await sync.pass().catch(quietly)
-  for (const one of wrote.values()) await marked(one).catch(quietly)
+  const told: { me: SignIn | null; ai: string; path: string }[] = []
+  for (const { me, where, ai } of wrote) {
+    const path = where()
+    if (path === null || told.some((one) => one.me === me && one.ai === ai && one.path === path)) continue
+    told.push({ me, ai, path })
+    await marked(me, path, ai).catch(quietly)
+  }
 }

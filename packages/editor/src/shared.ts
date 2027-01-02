@@ -120,7 +120,7 @@ const wholeCharacters = EditorState.transactionFilter.of((made) => {
 const ANSWER = 'answer'
 const BY = '.by.'
 export const byAi = (ai: string, userEvent = ANSWER): string => `${userEvent}${BY}${ai}`
-type AiWrote = (note: SharedDoc, ai: string) => void
+type AiWrote = (where: () => string | null, ai: string) => void
 let aiWrote: AiWrote | null = null
 export function setAiWrote(next: AiWrote | null) {
   aiWrote = next
@@ -191,6 +191,7 @@ export class SharedDoc {
   private readonly views = new Set<DocView>()
   onChange: ((doc: Text, arrived?: boolean) => void) | null = null
   onLocal: ((changes: ChangeSet) => void) | null = null
+  where: () => string | null = () => null
   private recent: { before: Text; changes: ChangeSet; by: Made; at: number }[] = []
   private held: ChangeSet | null = null
   private readonly places = new Set<HeldPlace>()
@@ -281,7 +282,7 @@ export class SharedDoc {
     this.made(changes)
     this.took(made, 'reader')
     this.tell(event === ANSWER ? endOf(changes) : selection.main, true)
-    if (ai) aiWrote?.(this, ai)
+    if (ai) aiWrote?.(this.where, ai)
     this.settle()
   }
   selected(selection: EditorSelection, userEvent?: string) {

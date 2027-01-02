@@ -129,7 +129,9 @@ export class NoteDoc {
     this.before = start.path !== null && !start.dirty && this.waits === null ? start.text : null
     this.onDisk = this.before === null ? null : this.text
     this.retitle()
-    if (this.live) this.live.onChange = (_doc, arrived) => this.turned(arrived === true)
+    if (!this.live) return
+    this.live.onChange = (_doc, arrived) => this.turned(arrived === true)
+    this.live.where = () => this.path
   }
   private turned(arrived: boolean) {
     this.revision++

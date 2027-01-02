@@ -12,7 +12,7 @@ import { textOf } from './chat/transcript'
 import { noteInFront, SELECTION_CHIP, selectionHere } from './store/around'
 import type { Around } from './store/gather'
 import type { Mention } from './store/mentions'
-import { providerOf } from './store/models.svelte'
+import { writerIn } from './store/models.svelte'
 
 type Chat = (typeof import('./store/chat.svelte'))['chat']
 interface Context {
@@ -241,8 +241,8 @@ class Quick {
     await chat.openThread(thread.id)
   }
   async addToNote(text: string) {
-    const { target, thread } = this.now
-    const by = providerOf(thread)?.name ?? 'AI'
+    const { target } = this.now
+    const by = writerIn({ turns: [...this.drawn] })
     const view = target?.view
     if (view?.dom.isConnected && !view.state.readOnly && documentOf(view) === target?.shows) {
       const doc = view.state.doc.toString()
@@ -254,7 +254,8 @@ class Quick {
       return
     }
     const { pad } = await import('../../scratchpad/src/api')
-    wroteWithAi(await (await pad()).append(text), by)
+    const path = await (await pad()).append(text)
+    wroteWithAi(() => path, by)
     this.close()
   }
 }

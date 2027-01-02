@@ -43,9 +43,10 @@ test('words an AI writes for the reader tell the same as words the reader types 
   expect(byAgent.view.state.selection.main.head).toBe(3)
 })
 test('words an AI wrote are told with its name wherever they land, and the reader’s own are not (lxorb/orden-issues#3492)', () => {
-  const told: [SharedDoc, string][] = []
-  setAiWrote((note, ai) => told.push([note, ai]))
+  const told: [string | null, string][] = []
+  setAiWrote((where, ai) => told.push([where(), ai]))
   const { note, view } = shown(7)
+  note.where = () => '/Plan.md'
   const rewrite = later(view)
   const insert = { changes: { from: 7, insert: 's' } }
   view.dispatch({ ...insert, userEvent: 'input.paste' })
@@ -54,8 +55,8 @@ test('words an AI wrote are told with its name wherever they land, and the reade
   rewrite(() => ({ ...insert, userEvent: byAi('Claude', 'rewrite') }))
   setAiWrote(null)
   expect(told).toEqual([
-    [note, 'GPT 5.1'],
-    [note, 'Claude'],
+    ['/Plan.md', 'GPT 5.1'],
+    ['/Plan.md', 'Claude'],
   ])
 })
 test('words from a file or from the room tell nothing, and a listener that stopped hears no more', () => {

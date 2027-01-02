@@ -1399,6 +1399,7 @@ describe('a note', () => {
       for (const value of ['yes', 'no', 'no']) await property('Soup', value)
       await property('Old', 'yes', inThread({ name: `Orden ${WRITER.name}` }))
       await property('Old', null, READER)
+      await vi.dynamicImportSettled()
       await elapse(3000)
       expect(told.mock.calls).toEqual([['me', 'n1', 'ai', WRITER.name]])
       const kept = asked.filter((one) => one.command === 'snapshot_note' && one.args.path === '/s/Home/Old.md')

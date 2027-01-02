@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { commandRowsLoaded, type Into, onceLoaded, pressLoaded } from '@orden/contracts'
+  import { commandRowsLoaded, type Into, onceLoaded, pathOf, pressLoaded } from '@orden/contracts'
   import { onDestroy, type Snippet } from 'svelte'
   import { createEditor, type EditorView, keepAnchors, remeasure, setReadOnlyMode, SharedDoc } from '@orden/editor'
   import { type OnSight, sight } from '@orden/editor/sight'
@@ -140,6 +140,7 @@
   function edit(host: HTMLElement, said = '') {
     const live = new SharedDoc(said)
     live.onChange = () => ontext?.(live.roomWords.toString())
+    live.where = () => pathOf(canvasPath)
     const view = createEditor({
       parent: host,
       shared: live,

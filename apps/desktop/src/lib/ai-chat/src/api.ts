@@ -19,7 +19,9 @@ export function installAiRunner() {
     const { answer } = await import('./answering')
     await answer(ask, signal)
   })
-  setAiWrote((note, ai) => unawaited(import('./wrote').then(({ wroteIn }) => wroteIn(note, ai))))
+  setAiWrote((where, ai) =>
+    unawaited(import('../../history/src/api').then(({ wroteWithAi }) => wroteWithAi(where, ai))),
+  )
 }
 const quickly = onceLoaded(() => import('./quick.svelte'), 'typed')
 export function askQuickly(): void {

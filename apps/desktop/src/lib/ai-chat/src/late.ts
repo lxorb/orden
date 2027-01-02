@@ -22,6 +22,7 @@ export const { switchBranch } = chat
 export { sourcesFor } from './store/citations'
 export { dictation } from './store/dictate.svelte'
 export { mentionAt, mentionOf, ranked, sameMention } from './store/mentions'
+export { writerIn } from './store/models.svelte'
 export { lasted, minutes, seconds, tokens } from './store/numbers'
 export { rememberTaskAsk, rememberTaskMode, rememberTaskUses } from './store/prefs'
 export { DEFAULT_ASK, railOpen, rememberRail, TASK_TOOLS, taskPrefs } from './store/prefs'

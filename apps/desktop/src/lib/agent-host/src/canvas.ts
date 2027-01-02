@@ -168,9 +168,10 @@ async function edited(call: Call, target: Target, asked: Change): Promise<string
     return asked(canvas)
   }
   const drawn = await drawnAt(target)
+  const where = () => (target.draft ?? target).path
   if (drawn) {
     const done = drawn.make(change)?.made ?? []
-    if (!target.draft) markOwn(call, target)
+    markOwn(call, where)
     return done
   }
   let made: string[] = []
@@ -180,7 +181,9 @@ async function edited(call: Call, target: Target, asked: Change): Promise<string
     made = done.made
     return writeCanvas(stamped(before, done.canvas, Date.now()))
   }
-  if (target.draft) target.draft.replace(make(target.draft.text))
-  else if (target.file instanceof Writing) await fileChanged(call, target.file, make, true)
+  if (target.draft) {
+    target.draft.replace(make(target.draft.text))
+    markOwn(call, where)
+  } else if (target.file instanceof Writing) await fileChanged(call, target.file, make, true)
   return made
 }

@@ -9,7 +9,7 @@
   import { dollarMaths } from '@orden/markdown/streamed'
   import { shownPath } from '@orden/markdown/shown'
   import AnswerText from './AnswerText.svelte'
-  import { chat, citedIn, lasted, linkedAnswer, noticeWords, type Placed, type Source } from './chat-parts'
+  import { chat, citedIn, lasted, linkedAnswer, noticeWords, type Placed, type Source, writerIn } from './chat-parts'
   import { ai, type Part, type Turn } from '../../ai-providers/src/api'
   import Acts from './Acts.svelte'
   import { type Act, copies, hasSaidMenu } from './said-menu'
@@ -75,8 +75,8 @@
   }
   function insert() {
     if (!view || view.state.readOnly) return
-    const userEvent = byAi(chat.provider?.name ?? 'AI', 'input.paste')
-    later(view, undefined, true)((state) => typedOver(state.selection.main, inserted(), userEvent))
+    const by = writerIn({ turns: [turn] })
+    later(view, undefined, true)((state) => typedOver(state.selection.main, inserted(), byAi(by, 'input.paste')))
   }
   function askAgain(): Act {
     const again = { label: 'Ask again', icon: RotateCw, run: () => chat.retry() }

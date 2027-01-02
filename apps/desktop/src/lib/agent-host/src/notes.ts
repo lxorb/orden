@@ -290,6 +290,6 @@ export async function made(call: Call, place: Place, relative: string, sent: str
   }
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge({ paths: [path] })
-  markOwn(call, { place, relative })
+  markOwn(call, () => path)
   return { path: relative, created: true }
 }

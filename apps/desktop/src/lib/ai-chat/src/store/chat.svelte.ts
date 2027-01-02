@@ -80,7 +80,7 @@ import type { Among, Attached, Ended, Once, Panel, Way } from '../commands/types
 import { Edits } from './edits.svelte'
 import { cutShort, endedAfter, endedBy, fell, hasAnswer, isSaid } from './ended'
 import { type Head, headOf } from './head'
-import { Models, providerForNew, providerOf } from './models.svelte'
+import { Models, providerForNew, providerOf, writerIn } from './models.svelte'
 import { Reads } from './reads'
 import { engineOf } from './setup'
 import { snapshot } from './snapshot'
@@ -1053,7 +1053,7 @@ class Chat implements Panel {
     const root = spaceOfThread(thread)?.root
     const path = root ? await workspace.noteFrom(text, root) : null
     if (path) {
-      wroteWithAi(path, providerOf(thread)?.name ?? 'AI')
+      wroteWithAi(() => path, writerIn(thread))
       await workspace.open(path)
       return
     }

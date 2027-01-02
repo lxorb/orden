@@ -13,6 +13,7 @@ import { nextEffort, within } from '../chat/effort'
 import { until } from '../chat/stopping'
 import { chosenIn } from '../chat/thread-file'
 import { putFields } from '../chat/threads'
+import { answeredBy } from '../chat/transcript'
 import { noUsage } from '../chat/usage'
 import { modelNamed } from '../helpers/route'
 import { effortFor, forgetModel, modelFor, rememberEffort, rememberModel } from './prefs'
@@ -22,6 +23,7 @@ type Of = Pick<Thread, 'provider' | 'model'>
 export const providerForNew = (): Provider | null => ai.providerFor('ask')
 export const providerOf = (one: Pick<Of, 'provider'> | null): Provider | null =>
   (one && ai.provider(one.provider)) ?? providerForNew()
+export const writerIn = (thread: Pick<Thread, 'turns'>): string => providerOf(answeredBy(thread))?.name ?? 'AI'
 
 export class Models {
   by = $state.raw<Record<string, ModelInfo[]>>({})

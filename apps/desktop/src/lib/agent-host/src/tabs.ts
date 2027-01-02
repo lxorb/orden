@@ -51,6 +51,7 @@ import {
 } from '../../reader-verbs/src/api'
 import { openFile, openPage, openUnsaved, readersView } from './reader-view'
 import { blankOf } from './new-files'
+import { markOwn } from './own-mark'
 import { entryIn, moveFile } from './tree'
 import { notes, whereIn } from './docs'
 
@@ -236,6 +237,7 @@ async function newTab(call: Call) {
       const made = openUnsaved(call, 'note', '')
       const words = text(call, 'content')
       if (words) await notes.writeNote(writerOf(call), { path: '', tab: made.id }, words, wholeText('').rev)
+      if (words) markOwn(call, () => made.path)
       return answered(made)
     }
   }

@@ -21,6 +21,8 @@ const IF_FOCUSED =
 const SCROLLED = "MemberExpression[property.name='scrollTop']"
 const LEFT = "BinaryExpression[operator='-']"
 const TIMER = "CallExpression[callee.name='setTimeout']"
+const AI_WRITES =
+  "CallExpression:matches([callee.object.name='workspace'][callee.property.name='noteFrom'], [callee.object.name='notes'][callee.property.name=/^(write|edit|change)Note$/], [callee.name=/^(changeText|writeIfAbsent|replaceInNotes)$/])"
 const LAWS = {
   'one-clock': {
     files: [DESKTOP, 'services/machine/src/**/*.ts'],
@@ -306,6 +308,18 @@ const LAWS = {
     broken: {
       'CallExpression[callee.property.name=/^(includes|indexOf)$/][callee.object.callee.property.name=/^to(Locale)?LowerCase$/][arguments.0.type!=/Literal$/]':
         'name.toLowerCase().includes(typed)',
+    },
+  },
+  'marked-ai': {
+    files: [`${LIB}/{ai-*,agent-host}/src/**/*.{ts,svelte}`],
+    ignores: TESTS,
+    message:
+      'What an AI wrote has an icon in the history of its person: put it in a note with typedOver(…, byAi(name)), and tell any other write with wroteWithAi() or markOwn() in the same function.',
+    broken: {
+      "CallExpression[callee.name='typedOver']:not(:has(> CallExpression[callee.name='byAi']))":
+        'typedOver(place, answer)',
+      [`${AI_WRITES}:not(:function:has(CallExpression[callee.name=/^(wroteWithAi|markOwn|marked)$/]) CallExpression)`]:
+        'const save = (text) => workspace.noteFrom(text, root)',
     },
   },
   'stand-ins': {
