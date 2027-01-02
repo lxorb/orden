@@ -10,6 +10,7 @@ import {
 } from '../../src/lib/surfaces/src/api'
 import { keyboardDoors, latched, prompt } from '../../src/lib/ui-kit/src/api'
 import Latch from './Latch.svelte'
+import Part from './Part.svelte'
 import { after, elapse } from './settle'
 
 const PromptSheet = await promptSheet.warm()
@@ -50,8 +51,8 @@ afterEach(async () => {
   await stop()
   vi.useRealTimers()
 })
-function page(): { ask: () => Promise<string | null>; warm: () => Promise<Component> } {
-  const sheet = latched<Component>(() => fetched({ default: PromptSheet as Component }))
+function page(Sheet = PromptSheet as Component, typed = true) {
+  const sheet = latched<Component>(() => fetched({ default: Sheet }), false, true, typed)
   const target = document.body.appendChild(document.createElement('div'))
   const app = mount(Latch, { target, props: { sheet } })
   stop = () => {
@@ -61,10 +62,10 @@ function page(): { ask: () => Promise<string | null>; warm: () => Promise<Compon
   note = target.querySelector('textarea')!
   note.focus()
   return {
-    warm: sheet.warm,
+    sheet,
     ask: () => {
       const answer = prompt.ask('app', { title: 'Name', value: 'Untitled', confirmLabel: 'Save' })
-      void sheet.ask()
+      void sheet.ask(() => prompt.dismiss())
       flushSync()
       return answer
     },
@@ -89,8 +90,8 @@ describe('the key that follows a press whose code is here', () => {
     forget()
   })
   test('reaches the sheet the press shows, not the note', async () => {
-    const { ask, warm } = page()
-    void warm()
+    const { ask, sheet } = page()
+    void sheet.warm()
     await elapse(FETCH)
     after(0, () => press('P'))
     const answer = ask()
@@ -98,6 +99,74 @@ describe('the key that follows a press whose code is here', () => {
     expect([prompt.value, note.value]).toEqual(['P', 'Words'])
     prompt.submit()
     await expect(answer).resolves.toBe('P')
+  })
+})
+describe('what is typed while the code of a press is still on its way', () => {
+  async function types(words: string) {
+    for (const one of words) {
+      await elapse(0)
+      press(one)
+    }
+  }
+  test('is in the field of the sheet, in place of what was picked there', async () => {
+    const { ask } = page()
+    const answer = ask()
+    await types('Pla')
+    await elapse(FETCH)
+    await types('n')
+    expect([prompt.value, note.value]).toEqual(['Plan', 'Words'])
+    prompt.submit()
+    await expect(answer).resolves.toBe('Plan')
+  })
+  test('is there as well when the press first loads the code that asks for the sheet', async () => {
+    const { ask } = page()
+    let front: Element | null = null
+    const code = () =>
+      fetched(() => {
+        front = document.activeElement
+        void ask()
+      })
+    const forget = registerCommand('sheet.show', code, 'typed')
+    void runCommand('sheet.show')
+    await types('Pl')
+    await elapse(FETCH)
+    await types('an')
+    await elapse(FETCH)
+    expect([front, prompt.value, note.value]).toEqual([note, 'Plan', 'Words'])
+    forget()
+  })
+  test('goes where the person went since, and what was typed before is not put there', async () => {
+    void page().ask()
+    await types('P')
+    note.focus()
+    await types('!')
+    expect(note.value).toContain('!')
+    expect(note.value).not.toContain('P')
+  })
+  test.each([
+    ['is not put back into the field it was asked from', true, 'Words'],
+    ['stays in the field it was asked from when the layer takes no words', false, 'WordsP'],
+  ])('%s', async (_, typed, kept) => {
+    const { sheet } = page(Part, typed)
+    note.setSelectionRange(5, 5)
+    void sheet.ask()
+    await types('P')
+    expect(document.activeElement === note).toBe(!typed)
+    await elapse(FETCH)
+    expect([document.activeElement, note.value]).toEqual([note, kept])
+  })
+  test('is forgotten when no field comes, and the keyboard is back', async () => {
+    page()
+    const forget = registerCommand('nothing.show', () => fetched(() => undefined), 'typed')
+    void runCommand('nothing.show')
+    await types('P')
+    await elapse(FETCH)
+    expect([document.activeElement, note.value, document.querySelector('body > .orden-said')]).toEqual([
+      note,
+      'Words',
+      null,
+    ])
+    forget()
   })
 })
 describe('Escape while the code of a press is still on its way', () => {
@@ -113,7 +182,6 @@ describe('Escape while the code of a press is still on its way', () => {
     const { ask } = page()
     const answer = ask()
     press('Escape')
-    await elapse(FETCH)
     await expect(answer).resolves.toBeNull()
     await elapse(FETCH)
     expect([note.value, document.querySelector('[role="dialog"]')]).toEqual(['Words', null])

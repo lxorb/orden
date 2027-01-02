@@ -9,6 +9,7 @@ import {
   walkableRows,
   menu,
   type TextField,
+  typeInto,
 } from '../../ui-kit/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { act } from '../../ui-controls/src/api'
@@ -66,13 +67,5 @@ async function pasteInto(field: TextField): Promise<void> {
   if (!text) return
   field.focus()
   if (!field.matches(':focus')) return
-  if (act('insertText', text)) return
-  const end = field.value.length
-  try {
-    field.setRangeText(text, field.selectionStart ?? end, field.selectionEnd ?? end, 'end')
-  } catch (error: unknown) {
-    quietly(error)
-    field.value += text
-  }
-  field.dispatchEvent(new Event('input', { bubbles: true }))
+  if (!act('insertText', text)) typeInto(field, text)
 }

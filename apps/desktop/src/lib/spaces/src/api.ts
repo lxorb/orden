@@ -12,7 +12,7 @@ import { createSubscriber } from 'svelte/reactivity'
 import { type Space, spaceChanges, workspace } from '../../workspace/src/api'
 import { samePath } from '../../platform/src/api'
 
-const picking = onceLoaded(() => import('./space-picker.svelte'))
+const picking = onceLoaded(() => import('./space-picker.svelte'), 'typed')
 export const spaceArchiving = onceLoaded(() => import('./space-archive'))
 export const spaceKept = () => import('./kept')
 export function settingsSpace(): Space | null {

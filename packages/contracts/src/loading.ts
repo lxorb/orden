@@ -28,10 +28,11 @@ export function lateParts<Key, Part extends object>() {
     },
   }
 }
-export type When = 'ahead' | 'pressed'
+export type When = 'ahead' | 'pressed' | 'typed'
 export interface Once<T> {
   (): Promise<T>
   readonly here: boolean
+  readonly typed: boolean
 }
 const ahead = new Set<Once<unknown>>()
 export const fetchedAhead: Iterable<Once<unknown>> = ahead
@@ -46,8 +47,11 @@ export function onceLoaded<T>(load: () => Promise<T>, when: When = 'ahead'): Onc
     got = null
     throw error
   }
-  const once = Object.assign((): Promise<T> => (got ??= load().then(came, lost)), { here: false })
-  if (when === 'ahead') ahead.add(once)
+  const once = Object.assign((): Promise<T> => (got ??= load().then(came, lost)), {
+    here: false,
+    typed: when === 'typed',
+  })
+  if (when !== 'pressed') ahead.add(once)
   return once
 }
 type Load<T> = (() => Promise<T>) & Partial<Once<T>>

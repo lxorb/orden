@@ -16,6 +16,7 @@ import {
   storedText,
   whenQuiet,
 } from '../../platform/src/api'
+import { holdKeys } from './caret'
 import { each, hear, together } from './hear'
 import { overlays } from './overlays'
 
@@ -327,12 +328,16 @@ class Reloading {
 }
 export const reloading = new Reloading()
 const twice = <T>(load: () => Promise<T>) => door(load, (error) => reloading.knows(error))
-function withdrawable<T>(coming: Promise<T>): Promise<T> {
+function withdrawable<T>(coming: Promise<T>, typed = false): Promise<T> {
   let uncover = (): void => undefined
+  const release = typed ? holdKeys() : undefined
   const withdrawn = new Promise<never>((_, stop) => {
     uncover = overlays.show(() => stop(DROPPED), undefined, null)
   })
-  return Promise.race([coming, withdrawn]).finally(uncover)
+  return Promise.race([coming, withdrawn]).finally(() => {
+    uncover()
+    release?.()
+  })
 }
 let press: object = {}
 providePort('shell.part', async (load, asked) => {
@@ -353,7 +358,7 @@ providePort('shell.part', async (load, asked) => {
   }
   for (;;)
     try {
-      const loaded = await (asked && !load.here ? withdrawable(fetch()) : fetch())
+      const loaded = await (asked && !load.here ? withdrawable(fetch(), load.typed) : fetch())
       ended()
       return loaded
     } catch (error) {
