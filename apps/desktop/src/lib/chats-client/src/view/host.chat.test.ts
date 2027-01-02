@@ -48,6 +48,7 @@ test('a chat with no file here but one on the account is renamed and deleted thr
 })
 test('a chat with a file here ends with what every other file of the workspace ends with', () => {
   const away = vi.fn(() => [
+    null,
     { label: 'Archive', icon: [], run: vi.fn() },
     { label: 'Delete', icon: [], run: vi.fn() },
   ])

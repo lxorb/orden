@@ -30,7 +30,9 @@ function actsOn(entry: ChatEntry): Acts | null {
   return {
     writable,
     rename: () => void renamedThere(entry),
-    away: writable ? [{ label: 'Delete', icon: Trash2, danger: true, run: () => void removedThere(entry) }] : [],
+    away: writable
+      ? [DIVIDER, { label: 'Delete', icon: Trash2, danger: true, run: () => void removedThere(entry) }]
+      : [],
   }
 }
 export function chatRowMenu(entry: ChatEntry): MenuEntry[] {
@@ -40,7 +42,7 @@ export function chatRowMenu(entry: ChatEntry): MenuEntry[] {
     ...(acts.writable ? [{ label: 'Rename', icon: Pencil, run: acts.rename }] : []),
     notificationsRow(entry),
     { label: 'Copy link', icon: Link, run: () => void copyText(chatLink(entry.id)) },
-    ...(acts.away.length ? [DIVIDER, ...acts.away] : []),
+    ...acts.away,
   ]
 }
 async function renamedThere(entry: ChatEntry): Promise<void> {

@@ -155,7 +155,6 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
       icon: Link,
       run: () => void copyText(noteLink(row)),
     },
-    DIVIDER,
     ...awayEntries(path),
   )
 }
