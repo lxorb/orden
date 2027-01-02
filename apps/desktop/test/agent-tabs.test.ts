@@ -346,6 +346,12 @@ describe('a tab an agent makes', () => {
         openTerminal,
         ['bash', { folder: '/s/Work/src', beside: 'n1', activate: false }],
       ],
+      [
+        { kind: 'terminal' },
+        { id: 'term-pwsh', kind: 'terminal' },
+        openTerminal,
+        ['pwsh', { folder: '/s/Work', beside: 'n1', activate: false }],
+      ],
       [{ kind: 'online' }, { id: 'online-new', online: true, running: false }, madeOnline, ['n1', false]],
     ]
     for (const [args, made, open, how] of kinds) {

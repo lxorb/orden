@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { readSpec, reportedFolder, startingFolder, writeSpec } from './spec'
+import { agentFolder, readSpec, reportedFolder, writeSpec } from './spec'
 
 describe('a terminal written down', () => {
   test('reads back as itself', () => {
@@ -43,18 +43,18 @@ describe('a terminal written down', () => {
     expect(readSpec('{"shell": "cmd", "name": "  "}')?.name).toBeNull()
   })
 })
-describe('where a new terminal starts', () => {
+describe('where a terminal an agent opens starts', () => {
   const roots = ['/Notes', '/Work']
   test('in the space being worked in', () => {
-    expect(startingFolder('/Notes/plans/week.md', '/Notes', roots)).toBe('/Notes')
-    expect(startingFolder(null, '/Notes', roots)).toBe('/Notes')
+    expect(agentFolder('/Notes/plans/week.md', '/Notes', roots)).toBe('/Notes')
+    expect(agentFolder(null, '/Notes', roots)).toBe('/Notes')
   })
   test('beside a file in no space', () => {
-    expect(startingFolder('/config/orden/custom.css', '/Notes', roots)).toBe('/config/orden')
-    expect(startingFolder('C:\\config\\orden\\custom.css', null, [])).toBe('C:\\config\\orden')
+    expect(agentFolder('/config/orden/custom.css', '/Notes', roots)).toBe('/config/orden')
+    expect(agentFolder('C:\\config\\orden\\custom.css', null, [])).toBe('C:\\config\\orden')
   })
   test('and at home with neither', () => {
-    expect(startingFolder(null, null, [])).toBeNull()
+    expect(agentFolder(null, null, [])).toBeNull()
   })
 })
 describe('the folder a shell says it is in', () => {

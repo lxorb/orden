@@ -38,7 +38,7 @@ if (__ORDEN_APP__ === 'orden') {
     typeIn: async (line, pick) => {
       const { openTerminal, sessions, shells } = await terminal()
       const shell = pick(await shells.ask(), shells.chosen)
-      const tab = shell ? await openTerminal(shell.id, { folder: null }) : null
+      const tab = shell ? await openTerminal(shell.id) : null
       return tab !== null && (await sessions()).typeInto(tab, line)
     },
   })

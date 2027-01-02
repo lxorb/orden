@@ -51,7 +51,7 @@ export function writeSpec({ shell, folder, key, name, icon, iconColor, via, answ
     ...(answered ? { answered } : {}),
   })
 }
-export function startingFolder(showing: string | null, space: string | null, roots: readonly string[]): string | null {
+export function agentFolder(showing: string | null, space: string | null, roots: readonly string[]): string | null {
   if (showing !== null && !roots.some((root) => withinSpace(root, showing) !== null)) {
     const folder = folderOf(showing)
     if (folder) return folder
