@@ -52,6 +52,7 @@ export interface SnapshotRow {
   content: string
   taken_at: number
   size: number
+  ai?: string
 }
 const database = heldDatabase(
   () => carriedName(NAME),
@@ -537,13 +538,14 @@ export const meta = {
     }),
 }
 export const snapshots = {
-  add: ({ notePath, content, taken_at, size }: SnapshotRow, most: number) =>
+  add: ({ notePath, content, taken_at, size, ai }: SnapshotRow, most: number) =>
     database.within('snapshots', 'readwrite', function* (store) {
       const newest = yield* asked(store.index('notePath').openCursor(IDBKeyRange.only(notePath), 'prev'))
       const last = newest?.value as SnapshotRow | undefined
-      if (last?.content === content) return
+      const mark = ai ? { ai } : {}
+      if (last?.content === content) return void store.put({ ...last, ...mark })
       const after = last ? last.taken_at + 1 : 0
-      yield* asked(store.put({ notePath, content, taken_at: Math.max(taken_at, after), size }))
+      yield* asked(store.put({ notePath, content, taken_at: Math.max(taken_at, after), size, ...mark }))
       const ids = yield* asked(store.index('notePath').getAllKeys(notePath))
       for (const id of ids.slice(0, Math.max(0, ids.length - most))) store.delete(id)
     }),

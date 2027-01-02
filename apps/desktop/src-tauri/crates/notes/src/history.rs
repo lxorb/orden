@@ -36,11 +36,19 @@ pub struct Snapshot {
     taken_at: u64,
     size: u64,
     path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ai: Option<String>,
 }
 const OLD_SOURCE: &str = "by";
+const AI: &str = "ai";
 #[tauri::command]
-pub async fn snapshot_note(app: AppHandle, path: String, content: String) -> Result<(), String> {
-    off_the_runtime(move || keep_in(&history_dir(&app)?, &path, &content)).await
+pub async fn snapshot_note(
+    app: AppHandle,
+    path: String,
+    content: String,
+    ai: Option<String>,
+) -> Result<(), String> {
+    off_the_runtime(move || keep_from(&history_dir(&app)?, &path, &content, ai.as_deref())).await
 }
 pub fn finish_pours(app: &AppHandle) {
     if app.try_state::<DataFolder>().is_some_and(|folder| folder.unheld().is_some()) {
@@ -66,15 +74,22 @@ pub fn finish_pours(app: &AppHandle) {
     orden_base::lane::aside(|| pours::finish(&pours::left(|_| true)));
 }
 pub(crate) fn keep_in(root: &Path, path: &str, content: &str) -> Result<(), String> {
+    keep_from(root, path, content, None)
+}
+fn keep_from(root: &Path, path: &str, content: &str, ai: Option<&str>) -> Result<(), String> {
     if content.trim().is_empty() {
         return Ok(());
     }
+    let mark = |kept: &Path| {
+        ai.map_or(Ok(()), |ai| write_atomically(&kept.with_extension(AI), ai.as_bytes()))
+    };
     let _one = one_held(path);
     let dir = &home_of(root, path)?;
     let mut existing = snapshot_files(dir)?;
     let last = existing.last();
-    if last.is_some_and(|one| fs::read_to_string(one).is_ok_and(|body| body == content)) {
-        return Ok(());
+    let same = |one: &&PathBuf| fs::read_to_string(one).is_ok_and(|body| body == content);
+    if let Some(last) = last.filter(same) {
+        return mark(last);
     }
     let after = last.and_then(|one| moment(one)).map_or(0, |at| at.saturating_add(1));
     let taken_at = clock::now().max(after);
@@ -84,6 +99,7 @@ pub(crate) fn keep_in(root: &Path, path: &str, content: &str) -> Result<(), Stri
     }
     let file = dir.join(format!("{taken_at}.md"));
     write_atomically(&file, content.as_bytes())?;
+    mark(&file)?;
     existing = snapshot_files(dir)?;
     if existing.len() > KEEP {
         for old in &existing[..existing.len() - KEEP] {
@@ -93,7 +109,9 @@ pub(crate) fn keep_in(root: &Path, path: &str, content: &str) -> Result<(), Stri
     Ok(())
 }
 fn drop_version(snapshot: &Path) -> bool {
-    let _ = delete_own_file(snapshot.with_extension(OLD_SOURCE));
+    for beside in [OLD_SOURCE, AI] {
+        let _ = delete_own_file(snapshot.with_extension(beside));
+    }
     delete_own_file(snapshot).is_ok()
 }
 #[tauri::command(async)]
@@ -115,6 +133,7 @@ pub(crate) fn listed(root: &Path, path: &str) -> Result<Vec<Snapshot>, String> {
                 taken_at: moment(&file)?,
                 size: fs::metadata(&file).map_or(0, |one| one.len()),
                 path: file.to_string_lossy().to_string(),
+                ai: fs::read_to_string(file.with_extension(AI)).ok(),
             })
         }));
     }
@@ -408,19 +427,19 @@ mod tests {
         }
     }
     #[test]
-    fn a_version_names_no_agent_and_the_name_an_older_app_kept_beside_it_goes_with_it() {
+    fn the_ai_that_wrote_a_version_is_told_with_it_and_every_name_beside_it_goes_with_it() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let root = dir.path();
         keep_in(root, A, "first").expect("kept");
-        let mut kept = listed(root, A).expect("the listing");
-        let said = serde_json::to_string(&kept).expect("the listing");
-        assert!(!said.contains("source"));
-        let beside = PathBuf::from(kept.remove(0).path).with_extension(OLD_SOURCE);
+        keep_from(root, A, "first", Some("Claude")).expect("marked");
+        let kept = listed(root, A).expect("the listing").remove(0);
+        assert_eq!(kept.ai.as_deref(), Some("Claude"));
+        let beside = PathBuf::from(kept.path).with_extension(OLD_SOURCE);
         put(&beside, "an agent").expect("an old name");
         for at in 0..KEEP {
             keep_in(root, A, &format!("save {at}")).expect("a save");
         }
-        assert!(!beside.exists());
+        assert!(!beside.exists() && !beside.with_extension(AI).exists());
         assert_eq!(words(root, A).len(), KEEP);
     }
 }

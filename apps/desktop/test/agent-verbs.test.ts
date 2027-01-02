@@ -25,6 +25,7 @@ import {
 import { hearAgents, tellAgents } from '../src/lib/automation/test/fakes'
 import { FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
 import { freshAnswer } from './disk'
+import { elapse } from './effects/settle'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 type Args = Record<string, unknown>
@@ -452,7 +453,15 @@ vi.mock('../src/lib/history/src/api', () => ({
   versionsOf: () => Promise.resolve([{ at: 1_000, size: 9, path: '/h/1', by: '' }]),
   versionText: () => Promise.resolve('old words'),
 }))
-vi.mock('../src/lib/sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
+const told = vi.hoisted(() => vi.fn(() => Promise.resolve()))
+vi.mock('../src/lib/accounts/src/api', async (original) => ({
+  ...(await original<object>()),
+  api: { tellNoteActivity: told },
+}))
+const synced = vi.hoisted(() => new Map<string, { id: string }>())
+vi.mock('../src/lib/sync-store/src/api', () => ({
+  sync: { nudge: () => undefined, pass: () => Promise.resolve(), tracked: (path: string) => synced.get(path) },
+}))
 const papersRead = vi.hoisted(() => [] as string[])
 vi.mock('../src/lib/pdf/src/api', async (original) => {
   const real = await original<typeof import('../src/lib/pdf/src/api')>()
@@ -1381,6 +1390,27 @@ describe('a note', () => {
     const was = { path: '/s/Home/Soup.md', content: '# Soup\n\n- [ ] Buy milk\n' }
     expect(asked).toContainEqual({ command: 'snapshot_note', args: was })
     expect(docs.writeNote.mock.lastCall?.slice(0, 3)).toEqual([WRITER, SOUP, 'old words'])
+  })
+  test('is marked as written by an AI once for its changes: at the account, or here where the account has not the note (lxorb/orden-issues#3492)', async () => {
+    const { account } = await import('../src/lib/accounts/src/api')
+    Object.defineProperty(account, 'me', { get: () => 'me', configurable: true })
+    synced.set('/s/Home/Soup.md', { id: 'n1' })
+    vi.useFakeTimers()
+    const property = (path: string, value: string | null, caller?: Caller) =>
+      call('set_property', { space: 'Home', path, key: 'status', value }, caller)
+    try {
+      for (const value of ['yes', 'no', 'no']) await property('Soup', value)
+      await property('Old', 'yes')
+      await property('Old', null, READER)
+      await elapse(3000)
+      expect(told.mock.calls).toEqual([['me', 'n1', 'ai', WRITER.name]])
+      const kept = asked.filter((one) => one.command === 'snapshot_note' && one.args.path === '/s/Home/Old.md')
+      expect(kept.map((one) => one.args.ai)).toEqual([WRITER.name])
+    } finally {
+      vi.useRealTimers()
+      synced.clear()
+      Reflect.deleteProperty(account, 'me')
+    }
   })
   test('or a canvas or base that is a link in reach is written where it is named, and the file it points to stays', async () => {
     const real = { 'y.canvas': BLANK, 'y.base': BOOKS }

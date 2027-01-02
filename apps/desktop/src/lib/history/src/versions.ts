@@ -8,6 +8,7 @@ export interface Version {
   size: number
   path: string | null
   by: string
+  ai?: string | undefined
 }
 const TOGETHER = 60 * 1000
 export async function versionsOf(path: string): Promise<Version[]> {
@@ -17,6 +18,7 @@ export async function versionsOf(path: string): Promise<Version[]> {
     size: one.size,
     path: one.path,
     by: '',
+    ai: one.ai,
   }))
   const { me } = account
   const id = sync.tracked(path)?.id

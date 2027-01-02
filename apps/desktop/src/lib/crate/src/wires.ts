@@ -88,7 +88,7 @@ export type GrantsModeIn = 'unsupervised' | 'confirm' | 'autonomous'
 export type Head = { status: number; headers: [string, string][] }
 export type History = { cols: number; rows: number; at: number; text: string }
 export type HistoryIn = { cols: number; rows: number; at: number; text: string }
-export type HistorySnapshot = { taken_at: number; size: number; path: string }
+export type HistorySnapshot = { taken_at: number; size: number; path: string; ai?: string }
 export type HollowIn = { x: number; y: number; width: number; height: number; radius?: number | undefined; through?: boolean | undefined }
 export type Hosts = { config: ConfigHost[]; kept: RemoteKept; file: string | null }
 export type HotkeysReach = 'system' | 'portal' | 'none'
@@ -520,7 +520,7 @@ export interface Commands {
   show_document: { args: { title: string; edited: boolean; path?: string | null | undefined }; gives: undefined }
   show_in_folder: { args: { path: string }; gives: undefined }
   show_window: { args: {  }; gives: undefined }
-  snapshot_note: { args: { path: string; content: string }; gives: undefined }
+  snapshot_note: { args: { path: string; content: string; ai?: string | null | undefined }; gives: undefined }
   space_from: { args: { name: string; held: readonly string[]; from: string }; gives: SpacesSpace }
   space_scan: { args: { root: string; listing: Channel<SpaceWatchListing> }; gives: undefined }
   space_watch: { args: { roots: readonly string[]; news: Channel<News> }; gives: undefined }

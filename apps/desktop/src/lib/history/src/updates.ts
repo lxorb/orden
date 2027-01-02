@@ -60,9 +60,10 @@ export function fromVersions(versions: readonly Version[]): Listed[] {
     const oldest = last?.version
     if (last && oldest && last.who === who && oldest.at - version.at < TOGETHER) {
       last.changes += 1
+      last.ai ??= version.ai
       continue
     }
-    out.push({ at: version.at, kind: 'edited', who, avatar: null, person: null, changes: 1, version })
+    out.push({ at: version.at, kind: 'edited', who, avatar: null, person: null, changes: 1, ai: version.ai, version })
   }
   return out
 }

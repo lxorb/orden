@@ -567,8 +567,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
         : [assetType(path), toBase64(new TextEncoder().encode(row.content))]
     return `data:${type};base64,${data}`
   },
-  async snapshot_note({ path, content }) {
-    const version = { notePath: normalise(path), content, taken_at: now(), size: sizeOf(content) }
+  async snapshot_note({ path, content, ai }) {
+    const version = { notePath: normalise(path), content, taken_at: now(), size: sizeOf(content), ...(ai && { ai }) }
     if (content.trim()) await snapshots.add(version, KEEP_SNAPSHOTS)
   },
   list_snapshots: async ({ path }) =>
@@ -578,6 +578,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
         path: String(row.id),
         taken_at: row.taken_at,
         size: row.size,
+        ...(row.ai && { ai: row.ai }),
       })),
   async read_snapshot({ path }) {
     const id = Number(path)
