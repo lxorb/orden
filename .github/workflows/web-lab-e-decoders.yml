@@ -43,10 +43,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Also { target: win32-x64, runner: windows-2025 } and { target: win32-arm64, runner: windows-11-arm }.
-          - { target: darwin-arm64, runner: macos-15 }
+          # Also { target: darwin-arm64, runner: macos-15 } and { target: win32-arm64, runner: windows-11-arm }.
+          - { target: win32-x64, runner: windows-2025 }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 40
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -80,6 +80,13 @@ jobs:
         run: python lab/shells/electron-system-codecs/library.py src/third_party/ffmpeg built ${{ runner.os == 'Windows' && 'exports.txt' || '' }}
       - name: Compare
         run: python lab/shells/electron-system-codecs/compare.py built/probe${{ runner.os == 'Windows' && '.exe' || '' }} samples
+      # Five hours of film and of sound. What a decoder keeps for each picture or packet adds up.
+      - name: What the decoders hold
+        if: runner.os == 'Windows' && (success() || failure())
+        env: { ROUNDS: "1500" }
+        run: |
+          built/probe.exe lab/shells/cef-codecs/page/media/count.mp4 held.out
+          built/probe.exe lab/shells/cef-codecs/page/media/tones.m4a held.out
       - name: Decode inside the sandbox of a page
         if: runner.os == 'macOS' && (success() || failure())
         run: bash lab/shells/electron-system-codecs/sandbox-mac.sh built samples

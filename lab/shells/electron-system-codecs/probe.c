@@ -3,6 +3,8 @@
 // and prints a line for each frame: when it is from, how big it is, and with which packet it came.
 // With "now" each picture is wanted as soon as it can be, as in a call.
 // With "broken" every seventh packet is damaged, and the only question is whether it survives.
+// With $ROUNDS, on Windows, one decoder gets the file so many times without an end between, nothing
+// is written, and twenty times on the way it says what the program holds.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,7 +16,20 @@
 #include "libavutil/mem.h"
 #include "libavutil/time.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+static double held(void) {
+  PROCESS_MEMORY_COUNTERS_EX now = {sizeof now};
+  K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&now, sizeof now);
+  return now.PrivateUsage / 1048576.0;
+}
+#else
+static double held(void) { return 0; }
+#endif
+
 static FILE *out;
+static int rounds = 1;
 
 // Chromium's FFmpeg opens no files itself.
 static int read_file(void *file, uint8_t *to, int size) {
@@ -31,6 +46,8 @@ static int frames, packets, errors;
 
 static void write_frame(const AVCodecContext *c, const AVFrame *f) {
   frames++;
+  if (rounds > 1)
+    return;
   if (c->codec_type == AVMEDIA_TYPE_AUDIO) {
     printf("sound pts %lld samples %d rate %d channels %d mask %llx packet %d\n", (long long)f->pts, f->nb_samples,
            f->sample_rate, f->ch_layout.nb_channels, (unsigned long long)f->ch_layout.u.mask, packets);
@@ -126,10 +143,24 @@ int main(int count, char **arguments) {
     frames = 0;
   }
   start = av_gettime_relative();
-  for (; av_read_frame(file, packet) >= 0; av_packet_unref(packet)) {
+  rounds = getenv("ROUNDS") ? atoi(getenv("ROUNDS")) : 1;
+  int64_t moved = 0, next = 0;
+  for (int round = 1;; av_packet_unref(packet)) {
+    if (av_read_frame(file, packet) < 0) {
+      if (rounds > 1 && (round == 1 || round % (rounds / 20) == 0))
+        printf("held %.2f MB after %d frames\n", held(), frames);
+      if (round++ >= rounds)
+        break;
+      moved = next;
+      av_seek_frame(file, 0, 0, AVSEEK_FLAG_BACKWARD);
+      continue;
+    }
     if (packet->stream_index)
       continue;
     packets++;
+    packet->pts += moved;
+    packet->dts += moved;
+    next = FFMAX(next, packet->pts + packet->duration);
     if (broken && packets % 7 == 3) {
       av_packet_make_writable(packet);
       for (int i = packets % 5; i < packet->size; i += 1 + (i * 31 + packets) % 23)
