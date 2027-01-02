@@ -154,7 +154,6 @@ class Reloading {
   async lacks(error: unknown): Promise<boolean> {
     const lacking = error === DROPPED || error instanceof CodeLate || unloaded(error)
     if (error === DROPPED) await pause(SILENT_AT_MOST)
-    if (lacking) this.strays.clear()
     return lacking
   }
   missing(key: object, again: () => void, asked = false, drop?: () => void, told = asked): void {
