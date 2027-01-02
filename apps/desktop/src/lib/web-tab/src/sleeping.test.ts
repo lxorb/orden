@@ -15,7 +15,6 @@ function held(count: number): Held {
       url: `https://site-${one}.example/`,
       live: true,
       onScreen: false,
-      frozen: false,
       looked: () => 0,
       loading: false,
       playing: false,
@@ -24,8 +23,6 @@ function held(count: number): Held {
       edited: false,
       inPrivate: false,
       resting: undefined,
-      lulling: Promise.resolve(),
-      shooting: null,
     } as unknown as Page)
   }
   return {
