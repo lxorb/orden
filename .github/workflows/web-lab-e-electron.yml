@@ -6,8 +6,7 @@ on:
   push:
     branches: [web-lab-e]
     paths:
-      - "lab/shells/electron-system-codecs/**"
-      - ".github/workflows/web-lab-e-electron.yml"
+      - "lab/shells/electron-system-codecs/main.cjs"
 
 permissions:
   contents: read

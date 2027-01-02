@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# samples.sh <folder>: clips for probe.c, and beside each what FFmpeg's own decoder makes of it.
+set -euo pipefail
+mkdir -p "$1"; cd "$1"
+ff() { ffmpeg -hide_banner -loglevel error -y "$@"; }
+picture() { # name, size, seconds, options...
+  local name=$1 size=$2 seconds=$3; shift 3
+  ff -f lavfi -i "testsrc2=s=$size:r=30:d=$seconds,format=yuv420p" -c:v libx264 -g 30 -an "$@" "$name"
+}
+bt709=(-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv)
+picture high.mp4 640x360 5 -profile:v high -bf 3 "${bt709[@]}"
+picture baseline.mp4 640x360 3 -profile:v baseline -colorspace smpte170m -color_primaries smpte170m -color_trc smpte170m -color_range pc
+picture crop.mp4 426x238 3 -bf 2
+picture wide-pixels.mp4 480x480 2 -vf setsar=4/3
+picture hd.mp4 1920x1080 10 -preset fast -b:v 6M "${bt709[@]}"
+picture small.h264 320x180 2 -bf 2
+picture large.h264 1280x720 2 -bf 2
+cat small.h264 large.h264 small.h264 > mixed.h264
+ff -r 30 -i mixed.h264 -c copy -tag:v avc3 resize.mp4
+ff -f lavfi -i "testsrc2=s=320x180:r=30:d=1,format=yuv420p10le" -c:v libx264 -profile:v high10 -an ten-bit.mp4
+
+# A sweep and some noise, so that a stretch that is missing or moved shows.
+sound() { echo "aevalsrc=$1:s=$2:d=4"; }
+voice='0.3*sin(2*PI*(200+300*t)*t)+0.05*random(0)'
+ff -f lavfi -i "$(sound "$voice|0.3*sin(2*PI*700*t)" 44100)" -c:a aac -b:a 128k stereo.m4a
+ff -f lavfi -i "$(sound "$voice" 48000)" -c:a aac -b:a 96k mono.m4a
+ff -f lavfi -i "$(sound "$voice|0.3*sin(2*PI*700*t)|0.2*sin(2*PI*900*t)|0.2*sin(2*PI*60*t)|0.2*sin(2*PI*1100*t)|0.2*sin(2*PI*1300*t)" 48000)" -ac 6 -c:a aac -b:a 384k six.m4a
+ff -f lavfi -i "$(sound "$voice|0.3*sin(2*PI*700*t)" 44100)" -c:a pcm_s16le he.wav
+fdkaac -S -p 5 -b 64000 -o he.m4a he.wav
+fdkaac -S -p 29 -b 32000 -o he2.m4a he.wav
+
+for clip in *.mp4; do
+  [[ $clip != hd.mp4 ]] || continue
+  ff -i "$clip" -fps_mode passthrough -autoscale 0 -f rawvideo "$clip.raw" || rm -f "$clip.raw"
+done
+for clip in *.m4a; do
+  ff -flags2 +skip_manual -i "$clip" -f f32le -c:a pcm_f32le "$clip.raw"
+done
+# After a seek: FFmpeg's picture of the last second alone, which starts at a key frame.
+ff -ss 4 -i high.mp4 -fps_mode passthrough -f rawvideo high.mp4.seek.raw
+rm -f ./*.h264 he.wav
+ls -l

@@ -1,0 +1,76 @@
+name: web-lab-e decoders
+
+# The decoders that hand H.264 and AAC to Windows and macOS, compiled into Chromium's FFmpeg
+# without the rest of Chromium: every picture and every sound against FFmpeg's own decoders.
+on:
+  push:
+    branches: [web-lab-e]
+    paths:
+      - "lab/shells/electron-system-codecs/**"
+      - ".github/workflows/web-lab-e-decoders.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-lab-e-decoders
+  cancel-in-progress: true
+
+env:
+  ELECTRON: 44.12.2
+  FFMPEG: 2b68d2babae73714846961fb0ee47e3b3d2e39a9 # in that Electron's Chromium, and in our engine
+
+jobs:
+  samples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fdkaac
+      - run: bash lab/shells/electron-system-codecs/samples.sh samples
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: samples, path: samples, retention-days: 30 }
+
+  try:
+    needs: samples
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: win32-x64, runner: windows-2025 }
+          - { target: win32-arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: samples, path: samples }
+      - if: matrix.target == 'win32-x64'
+        run: |
+          choco install nasm -y --no-progress | tail -2
+          echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+      - run: echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+      - name: Get Chromium's FFmpeg and the names that Electron's library exports
+        run: |
+          mkdir -p ffmpeg free
+          curl -fsSL "https://chromium.googlesource.com/chromium/third_party/ffmpeg/+archive/$FFMPEG.tar.gz" | tar -xzm -C ffmpeg
+          curl -fsSL -o free.zip "https://github.com/electron/electron/releases/download/v$ELECTRON/ffmpeg-v$ELECTRON-${{ matrix.target }}.zip"
+          7z x -y -ofree free.zip >/dev/null
+          llvm-readobj --coff-exports free/ffmpeg.dll | sed -n 's/^ *Name: //p' | tr -d '\r' > exports.txt
+          wc -l exports.txt; clang --version | head -1
+      - name: Build
+        run: python lab/shells/electron-system-codecs/library.py ffmpeg built exports.txt
+      - name: Compare
+        run: python lab/shells/electron-system-codecs/compare.py built/probe.exe samples
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: library-${{ matrix.target }}
+          path: |
+            built/ffmpeg.dll
+            built/probe.exe
+          retention-days: 30
