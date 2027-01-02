@@ -167,7 +167,7 @@ jobs:
           name: cef-${{ inputs.platform }}-${{ inputs.key }}
           path: ${{ runner.temp }}/cef-distrib/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       # The objects of the build, for the next one to start from. Last, as save-objects
       # deletes the output directory as it packs it; a failure costs the next

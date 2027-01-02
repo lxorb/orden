@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """system-decoders.py <chromium/src>: H.264 and AAC through the decoders of the system.
 
-FFmpeg gets two decoders that decode nothing themselves (systemdec_*.c): on Linux they call the
-FFmpeg of the system, on Windows Media Foundation, on macOS AudioToolbox. Chromium then plays
-both as it does with FFmpeg's own decoders, in the process of the page. H.264 on macOS is the
-exception: Chromium asks VideoToolbox for it in the GPU process, as it always does.
+On Linux and Windows FFmpeg gets two decoders that decode nothing themselves (systemdec_*.c):
+they call the FFmpeg of the system, or Media Foundation. Chromium then plays both as it does
+with FFmpeg's own decoders, in the process of the page. The sandbox of a page on macOS keeps
+AudioToolbox out, so there both are decoded in the GPU process, where Chromium asks VideoToolbox
+for H.264 anyway and AudioToolbox for the newest kind of AAC.
 Run it before CEF's tools/gclient_hook.py, which runs gn.
 """
 import pathlib
@@ -58,22 +59,42 @@ EDITS = {
             "                          AudioDiscardHelper::TimeInfo::FromBuffer(buffer));\n",
         ),
         (
-            "  // FFmpeg will silently discard opus preroll without providing an updated\n"
-            "  // timestamp. To avoid double discard, we clamp to zero here.\n"
-            "  auto time_info = AudioDiscardHelper::TimeInfo::FromBuffer(buffer);\n",
+            "  // Get the AudioBuffer that the data was decoded into. Adjust the number\n",
             "  while (packets_.size() > 1 && packets_.front().first != frame->pts) {\n"
             "    packets_.pop_front();\n"
             "  }\n"
             "  if (packets_.empty()) {\n"
             "    return true;\n"
             "  }\n\n"
-            "  // FFmpeg will silently discard opus preroll without providing an updated\n"
-            "  // timestamp. To avoid double discard, we clamp to zero here.\n"
-            "  auto time_info = packets_.front().second;\n",
+            "  // Get the AudioBuffer that the data was decoded into. Adjust the number\n",
+        ),
+        (
+            "auto time_info = AudioDiscardHelper::TimeInfo::FromBuffer(buffer);\n",
+            "auto time_info = packets_.front().second;\n",
         ),
         (
             "void FFmpegAudioDecoder::ReleaseFFmpegResources() {\n",
             "void FFmpegAudioDecoder::ReleaseFFmpegResources() {\n  packets_.clear();\n",
+        ),
+    ],
+    # Chromium carries FFmpeg's decoder for the other kinds of AAC.
+    "media/filters/mac/audio_toolbox_audio_decoder.cc": [
+        (
+            "  return config.profile() == AudioCodecProfile::kXHE_AAC;\n",
+            "  return config.codec() == AudioCodec::kAAC;\n",
+        ),
+        (
+            "      CHECK_EQ(config.profile(), AudioCodecProfile::kXHE_AAC);\n"
+            "      input_format.mFormatID = kAudioFormatMPEGD_USAC;\n",
+            "      input_format.mFormatID =\n"
+            "          config.profile() == AudioCodecProfile::kXHE_AAC\n"
+            "              ? kAudioFormatMPEGD_USAC\n"
+            "              : kAudioFormatMPEG4AAC;\n",
+        ),
+        (
+            "    // macOS doesn't provide a default target loudness.",
+            "  }\n\n  if (config.profile() == AudioCodecProfile::kXHE_AAC) {\n"
+            "    // macOS doesn't provide a default target loudness.",
         ),
     ],
     # Pages ask what plays and take another codec, as YouTube does, so the answer must be true:
@@ -82,7 +103,11 @@ EDITS = {
         (
             '#include "ui/gfx/hdr_metadata.h"\n',
             '#include "ui/gfx/hdr_metadata.h"\n\n'
-            'extern "C" int ff_system_decodes(int codec_id);\n',
+            '#if BUILDFLAG(IS_MAC)\n'
+            "static int ff_system_decodes(int) {\n  return 1;\n}\n"
+            "#else\n"
+            'extern "C" int ff_system_decodes(int codec_id);\n'
+            "#endif\n",
         ),
         (
             "bool IsDefaultDecoderSupportedVideoType(const VideoType& type) {\n",
@@ -145,16 +170,15 @@ bool IsDefaultDecoderSupportedVideoType(const VideoType& type) {
         "use_linux_config = is_linux || is_chromeos || is_fuchsia\n",
         "use_linux_config = is_linux || is_chromeos || is_fuchsia\n\n"
         'if (is_win) {\n  ffmpeg_c_sources += [ "libavcodec/systemdec_win.c" ]\n'
-        '} else if (is_mac) {\n  ffmpeg_c_sources += [ "libavcodec/systemdec_mac.c" ]\n'
-        '} else {\n  ffmpeg_c_sources += [ "libavcodec/systemdec_linux.c" ]\n}\n',
+        '} else if (!is_mac) {\n  ffmpeg_c_sources += [ "libavcodec/systemdec_linux.c" ]\n}\n',
     )],
 }
 
-LIST = "    &ff_libopus_decoder,\n"
+END = "    NULL };"
 AAC, H264 = "    &ff_aac_system_decoder,\n", "    &ff_h264_system_decoder,\n"
-for system, ours in (("linux", AAC + H264), ("win", AAC + H264), ("mac", AAC)):
+for system in ("linux", "win"):
     for cpu in ("x64", "arm64"):
-        EDITS[f"third_party/ffmpeg/chromium/config/Chromium/{system}/{cpu}/libavcodec/codec_list.c"] = [(LIST, ours + LIST)]
+        EDITS[f"third_party/ffmpeg/chromium/config/Chromium/{system}/{cpu}/libavcodec/codec_list.c"] = [(END, AAC + H264 + END)]
 
 source = pathlib.Path(sys.argv[1])
 for name, edits in EDITS.items():
@@ -165,5 +189,5 @@ for name, edits in EDITS.items():
         text = text.replace(old, new)
     (source / name).write_text(text, newline="\n")
     print("patched", name)
-for file in DECODERS.glob("systemdec_*.c"):
-    shutil.copy(file, source / "third_party/ffmpeg/libavcodec")
+for system in ("linux", "win"):
+    shutil.copy(DECODERS / f"systemdec_{system}.c", source / "third_party/ffmpeg/libavcodec")
