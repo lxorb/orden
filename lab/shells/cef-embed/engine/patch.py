@@ -11,6 +11,11 @@ focus   An element that loses the focus to nothing takes the keys back from its 
 dialog  A dialog of an embedded page (print, screen, passkey) stands in the window where the
         page is seen and not in its hidden one. Not on macOS as long as the page around it
         is in Alloy style, which has no place for such dialogs.
+press   A press goes by the pages that are shown now. Chromium reads where they lie only when
+        a count says that something new was handed in. A frame that waits for the page it
+        shows is counted when it is handed in: a draw in between uses the count up and reads
+        the old places, and no page hears a press. They are read at every draw now, and sent
+        when they differ.
 gone    The process of the page around an embedded page may end: the browser goes on
         (Chromium's own cure, in 160: drop both edits there).
 """
@@ -33,6 +38,8 @@ RENDERER = "cef/libcef/renderer/chrome/chrome_content_renderer_client_cef"
 VIEW = "chrome/browser/ui/views/frame/contents_web_view.cc"
 GRAPH = "components/performance_manager/performance_manager_tab_helper.cc"
 DIALOGS = "components/constrained_window/constrained_window_views.cc"
+PLACES = "components/viz/service/hit_test/hit_test_manager.cc"
+READER = "components/viz/service/hit_test/hit_test_aggregator"
 
 FILES = {
     "cef_surface_embed.h": "cef/include/cef_surface_embed.h",
@@ -41,6 +48,47 @@ FILES = {
 }
 
 EDITS = [
+    (
+        READER + ".h",
+        "  uint64_t last_submit_hit_test_region_list_index_ = 0;\n",
+        "",
+    ),
+    (
+        READER + ".cc",
+        "  // The index will only have changed when new hit-test data has been submitted.\n"
+        "  uint64_t submit_hit_test_region_list_index =\n"
+        "      hit_test_manager_->submit_hit_test_region_list_index();\n"
+        "\n"
+        "  if (submit_hit_test_region_list_index ==\n"
+        "      last_submit_hit_test_region_list_index_) {\n"
+        "    return;\n"
+        "  }\n"
+        "\n"
+        "  last_submit_hit_test_region_list_index_ = submit_hit_test_region_list_index;\n",
+        "  const std::vector<AggregatedHitTestRegion> sent = std::move(hit_test_data_);\n",
+    ),
+    (
+        READER + ".cc",
+        "  AppendRoot(display_surface_id);\n"
+        "  SendHitTestData();\n",
+        "  AppendRoot(display_surface_id);\n"
+        "  hit_test_data_.resize(hit_test_data_size_);\n"
+        "  if (hit_test_data_ != sent) {\n"
+        "    SendHitTestData();\n"
+        "  }\n",
+    ),
+    (
+        PLACES,
+        "      HitTestRegionList last_hit_test_region_list =\n"
+        "          std::move(frame_index_map[last_frame_index]);\n"
+        "\n"
+        "      frame_index_map[frame_index] = std::move(last_hit_test_region_list);\n"
+        "      frame_index_map.erase(last_frame_index);\n",
+        "      // The frame before keeps its own until this one is active.\n"
+        "      HitTestRegionList last_hit_test_region_list =\n"
+        "          frame_index_map[last_frame_index];\n"
+        "      frame_index_map[frame_index] = std::move(last_hit_test_region_list);\n",
+    ),
     (
         DIALOGS,
         "  return guest_view::GuestViewBase::GetTopLevelWebContents(\n"
