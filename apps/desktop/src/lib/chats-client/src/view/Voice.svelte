@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { elapsed } from '../../../platform/src/api'
+  import { elapsed, heldWhileShown } from '../../../platform/src/api'
   import type { FileRef } from '@orden/chats'
   import { WAVE_BARS } from '@orden/chats/limits'
   import { drags, type Grip, message as errorWords } from '../../../ui-kit/src/api'
@@ -24,6 +24,18 @@
     coarse(file.wave?.length ? file.wave : Array.from({ length: WAVE_BARS }, () => 40), barsIn(wide)),
   )
   const done = $derived(heardShare(at, seconds))
+  $effect(() => {
+    if (!playing || dragging) return
+    heldWhileShown(() => {
+      let frame = 0
+      const follow = () => {
+        at = audio?.currentTime ?? 0
+        frame = requestAnimationFrame(follow)
+      }
+      follow()
+      return () => cancelAnimationFrame(frame)
+    })
+  })
   function toggle() {
     if (!audio) return
     if (playing) audio.pause()
@@ -42,6 +54,7 @@
         jump(seekAt(clientX, box.left, box.width) * seconds)
       }
       const drop = () => {
+        jump(at)
         dragging = false
       }
       dragging = true
@@ -50,7 +63,7 @@
         move,
         drop,
         undone() {
-          jump(was)
+          at = was
           drop()
         },
       }
@@ -103,7 +116,7 @@
       <span class="bar" class:heard={index / wave.length < done} style:height="{Math.max(12, (bar / 255) * 100)}%"
       ></span>
     {/each}
-    <span class="head" class:gliding={playing && !dragging} class:held={dragging} style:left="{done * 100}%"></span>
+    <span class="head" class:held={dragging} style:left="{done * 100}%"></span>
   </div>
   <span class="time">{elapsed(playing || at > 0 ? at : seconds)}</span>
   <button type="button" class="rate orden-chip is-quiet" aria-label={`${rate}×`} onclick={step}>{rate}×</button>
@@ -121,12 +134,14 @@
     src={fileUrl(chat, file.hash)}
     preload="none"
     onplay={() => (playing = true)}
-    onpause={() => (playing = false)}
+    onpause={() => {
+      playing = false
+      if (!dragging) at = audio?.currentTime ?? 0
+    }}
     onended={() => {
       playing = false
-      at = 0
+      if (!dragging) at = 0
     }}
-    ontimeupdate={() => (at = audio?.currentTime ?? 0)}
     onloadedmetadata={() => {
       const known = audio?.duration ?? 0
       if (Number.isFinite(known)) length = known
@@ -179,7 +194,6 @@
     min-width: 2px;
     border-radius: 2px;
     background: var(--line-strong);
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .bar.heard {
     background: var(--accent);
@@ -195,11 +209,6 @@
     box-shadow: 0 0 0 2px var(--surface-2);
     pointer-events: none;
     transition: transform var(--dur-fast) var(--ease-spring);
-  }
-  .head.gliding {
-    transition:
-      left 250ms linear,
-      transform var(--dur-fast) var(--ease-spring);
   }
   .bars:hover .head,
   .bars:focus-visible .head,
@@ -277,8 +286,7 @@
     font-size: var(--text-sm);
   }
   @media (prefers-reduced-motion: reduce) {
-    .head,
-    .head.gliding {
+    .head {
       transition: none;
     }
     .loading span,
