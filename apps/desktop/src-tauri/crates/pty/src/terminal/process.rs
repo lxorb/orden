@@ -274,7 +274,7 @@ fn name_of(pid: u32) -> Option<String> {
     let started = || words_of(pid.unsigned_abs()).map(|(first, _)| first);
     called(&path, started)
 }
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(target_os = "macos")]
 fn called(path: &str, started: impl FnOnce() -> Option<String>) -> Option<String> {
     let last = |path: &str| path.rsplit('/').next().unwrap_or_default().to_owned();
     let worded = |name: &String| name.chars().any(char::is_alphabetic);
