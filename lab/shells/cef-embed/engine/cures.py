@@ -125,7 +125,22 @@ try:
         time.sleep(0.5)
         return page.js("presses") > had
 
+    def keys():
+        return ui.js("document.activeElement.tagName") == "EMBED" and page.js("document.hasFocus()")
+
     told("a press reaches the page", pressed())
+    told("a press gives the page the keys", keys())
+    ELEMENT = "globalThis.element ??= document.querySelector('embed'); "
+    for how, away, again in (
+        ("not displayed", "element.style.display = 'none'", "element.style.display = ''"),
+        ("not visible", "element.style.visibility = 'hidden'", "element.style.visibility = ''"),
+        ("taken out", "globalThis.around = element.parentElement; element.remove()", "around.append(element)"),
+    ):
+        ui.js(ELEMENT + away)
+        time.sleep(1)
+        ui.js(ELEMENT + again)
+        time.sleep(1)
+        told(f"the first press after the element was {how} gives the page the keys", pressed() and keys(), ui.js("document.activeElement.tagName"), page.js("document.hasFocus()"))
     ui.js("location.reload()")
     time.sleep(3)
     until(lambda: ui.js(TAB))
