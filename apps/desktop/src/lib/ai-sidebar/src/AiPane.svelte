@@ -7,15 +7,13 @@
   import { vendorOf, AddAccount, FEATURES, ai, listModels } from '../../ai-providers/src/api'
   import { forgetCopies, forgetKey, hasKey } from '../../ai-providers/src/api'
   import { writeKey, localCli, loadPlanRows } from '../../ai-providers/src/api'
-  import { UNREAD, USAGE_EVERY, usage } from '../../ai-providers/src/api'
   import { chatgptPlan, ProviderMark } from '../../ai-providers/src/api'
   import { firstModel, isLocal, offeredKinds, type Provider } from '../../ai-providers/src/api'
   import type { Adding } from '../../ai-providers/src/api'
   import { message, held, Unloaded } from '../../ui-kit/src/api'
-  import { whileShown } from '../../panes/src/api'
   import { FieldSetting, Select, Setting } from '../../ui-controls/src/api'
   import { canDictate, type Engine, engines, local } from '../../dictation/src/api'
-  import Limits from './Limits.svelte'
+  import AccountLimits from './AccountLimits.svelte'
   import StandingInstructions from './StandingInstructions.svelte'
 
   let keyed = $state<Record<string, boolean>>({})
@@ -32,19 +30,12 @@
   onMount(() => {
     for (const account of ai.accounts) void ask(account)
   })
-  whileShown(USAGE_EVERY, () => {
-    for (const account of ai.accounts) void usage.look(account)
-  })
   const hasPlan = ({ kind }: Provider) => isLocal(kind) || kind === 'chatgpt'
   async function ask({ id, kind }: Provider) {
     if (isLocal(kind) || kind === 'chatgpt') await plans.check({ id, kind })
   }
   $effect(() => {
     for (const account of ai.accounts) if (!hasPlan(account)) void look(account.id)
-  })
-  $effect(() => {
-    for (const account of ai.accounts)
-      if (isLocal(account.kind) && plans.of(account.id).state === 'in') void usage.look(account)
   })
   async function look(id: string) {
     const found = await hasKey(id).catch((error: unknown) => {
@@ -76,10 +67,7 @@
     await look(provider.id)
   }
   async function refresh(provider: Provider) {
-    if (isLocal(provider.kind)) {
-      unawaited(usage.look(provider, true))
-      return
-    }
+    if (isLocal(provider.kind)) return
     try {
       const found = await listModels(provider)
       const first = firstModel(provider.kind, found)
@@ -127,7 +115,6 @@
   {#each ai.accounts as provider (provider.id)}
     {@const fallback = ai.defaultAccount?.id === provider.id}
     {@const siblings = ai.accountsOf(vendorOf(provider)).length}
-    {@const limits = usage.of(provider.id)}
     <div class="orden-box boxed" data-account={provider.id} transition:slide={{ duration: dur(160) }}>
       <div class="orden-setting">
         <span class="name strong orden-one-line"><ProviderMark account={provider} />{named(vendorOf(provider))}</span>
@@ -187,10 +174,8 @@
           }}
         />
       {/if}
-      {#if limits}
-        <Limits windows={limits} />
-      {:else if limits === null}
-        <p class="hint">Limits: {UNREAD}</p>
+      {#if isLocal(provider.kind) && plans.of(provider.id).state === 'in'}
+        <AccountLimits account={provider} />
       {/if}
       {#if provider.kind === 'chatgpt' && plans.of(provider.id).state === 'in'}
         <p class="hint">Using ChatGPT plan</p>

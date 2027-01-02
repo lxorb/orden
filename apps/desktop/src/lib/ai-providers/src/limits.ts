@@ -13,11 +13,12 @@ export const NEAR = 80
 export const UNREAD = 'Could not be read'
 const HOUR = 60
 const WEEK = 7 * 24 * HOUR
-function windowIn(minutes: unknown, used: unknown, resets: unknown): LimitWindow[] {
+function windowIn(minutes: unknown, used: unknown, resets: unknown, name = ''): LimitWindow[] {
   if (!isNumber(used)) return []
   const at = typeof resets === 'number' ? resets * 1000 : Date.parse(String(resets))
   return [
     {
+      ...(name && { name }),
       minutes: isNumber(minutes) ? minutes : null,
       used: Math.min(100, Math.max(0, used)),
       resets: Number.isFinite(at) ? at : null,
@@ -25,24 +26,40 @@ function windowIn(minutes: unknown, used: unknown, resets: unknown): LimitWindow
   ]
 }
 export function windowsIn(kind: ProviderKind, said: unknown): LimitWindow[] | null {
-  const { rate_limits: claude, rate_limits_available: limited, rateLimits: codex } = record(said)
+  const {
+    rate_limits: claude,
+    rate_limits_available: limited,
+    rateLimits: codex,
+    rateLimitsByLimitId: all,
+  } = record(said)
   if (kind === 'claude-code') {
     if (limited === false) return []
     if (!isRecord(claude)) return null
-    const models = list(claude.model_scoped).map(record)
-    const [hours, week] = [claude.five_hour, claude.seven_day].map(record)
+    const weekly = (one: unknown, name = '') => windowIn(WEEK, record(one).utilization, record(one).resets_at, name)
+    const hours = record(claude.five_hour)
+    const models = list(claude.model_scoped)
+      .map((one) => ({ one, name: text(record(one).display_name) }))
+      .flatMap(({ one, name }) => (name ? weekly(one, name) : []))
+    const without = (model: string) => !models.some((one) => one.name?.includes(model))
     return [
-      ...windowIn(5 * HOUR, hours?.utilization, hours?.resets_at),
-      ...windowIn(WEEK, week?.utilization, week?.resets_at),
-      ...models.flatMap(({ display_name: name, utilization, resets_at }) =>
-        text(name) ? windowIn(WEEK, utilization, resets_at).map((one) => ({ ...one, name: text(name) })) : [],
-      ),
+      ...windowIn(5 * HOUR, hours.utilization, hours.resets_at),
+      ...weekly(claude.seven_day),
+      ...models,
+      ...(without('Opus') ? weekly(claude.seven_day_opus, 'Opus') : []),
+      ...(without('Sonnet') ? weekly(claude.seven_day_sonnet, 'Sonnet') : []),
     ]
   }
   if (kind !== 'codex' || !isRecord(codex)) return null
-  return [codex.primary, codex.secondary]
-    .map(record)
-    .flatMap((one) => windowIn(one.windowDurationMins, one.usedPercent, one.resetsAt))
+  const own = text(codex.limitId) || 'codex'
+  const others = Object.entries(record(all)).filter(([id]) => id !== own)
+  return [['', codex] as const, ...others].flatMap(([id, one]) => {
+    const { primary, secondary, limitName } = record(one)
+    return [primary, secondary]
+      .map(record)
+      .flatMap((each) =>
+        windowIn(each.windowDurationMins, each.usedPercent, each.resetsAt, id && (text(limitName) || id)),
+      )
+  })
 }
 export function limitOf(windows: readonly LimitWindow[]): Limit | null {
   const [fullest] = windows

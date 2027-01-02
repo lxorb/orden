@@ -58,7 +58,6 @@ vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
 })
 const { complete, wasStopped } = await import('./complete')
 const { ai } = await import('./store.svelte')
-const { usage } = await import('./usage.svelte')
 const CLAUDE_CODE = { id: 'claude-code', kind: 'claude-code' as const, name: '', model: '' }
 const CHATGPT = { id: 'chatgpt', kind: 'chatgpt' as const, name: '', model: 'gpt-plan' }
 const ASKED = [
@@ -158,8 +157,7 @@ describe('Claude Code on this machine', () => {
     expect(wasStopped(thrown)).toBe(true)
     expect(asked.some((one) => one.command === 'ai_cli_stop')).toBe(true)
   })
-  test('the plan at its limit is said in Orden’s words, and its figures are asked anew', async () => {
-    await usage.look(CLAUDE_CODE)
+  test('the plan at its limit is said in Orden’s words', async () => {
     lines = [
       '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour"}}',
       '{"type":"result","is_error":true,"result":"You\'ve hit your limit"}',
@@ -168,8 +166,6 @@ describe('Claude Code on this machine', () => {
     await expect(complete({ provider: CLAUDE_CODE, model: '', messages: ASKED })).rejects.toThrow(
       'Your Claude plan is at its limit for now.',
     )
-    await usage.look(CLAUDE_CODE)
-    expect(asked.filter((one) => one.command === 'ai_cli_usage')).toHaveLength(2)
   })
   test('a program that is not installed says so', async () => {
     missing = true
