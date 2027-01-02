@@ -2208,9 +2208,24 @@ describe('following a link to a note the space has not got', () => {
       workspace.tabs = []
       await workspace.followLink(asked(target))
       expect(sent, target).toEqual([])
+      await workspace.followLink({ ...asked(target), path: target })
+      const looks = target.includes('..') ? [] : [['path_exists', `/space/${target}`]]
+      expect(
+        sent.map((one) => [one.command, one.path]),
+        target,
+      ).toEqual(looks)
       expect(workspace.tabs, target).toEqual([])
     }
   })
+  test.each(['C: notes.md', 'D:log.md', ' blank.md', 'a\\b.md', 'Trips/E: packing.md'])(
+    'opens %j, a note the space holds, whatever its name looks like',
+    async (path) => {
+      notes[`/space/${path}`] = '# Here\n'
+      await workspace.followLink({ ...asked(path), path })
+      expect(workspace.tabs.map((tab) => tab.path)).toEqual([`/space/${path}`])
+      expect(sent.filter((one) => one.command === 'write_note')).toEqual([])
+    },
+  )
 })
 describe('a pane that lays its notes out as columns', () => {
   test('and offers it once it holds two', async () => {

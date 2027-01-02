@@ -2,6 +2,7 @@ import { loadMaths } from '@orden/markdown/engines'
 import { TexDelimiters } from '@orden/markdown/streamed'
 import { beforeAll, describe, expect, it, test, vi } from 'vitest'
 import { notePicture } from '../../link-index/src/api'
+import { assetPath } from '../../platform/src/api'
 import { answerHtml, inLineGroups, LINES_A_GROUP, withCodeBars } from './drawn'
 
 describe('withCodeBars', () => {
@@ -88,8 +89,29 @@ describe('an answer, drawn as a note is', () => {
     '![x](HTTP:evil.example/p.png?d=secret)',
     '<img src="https:evil.example/p.png?d=secret" alt="x">',
     '<img src="https&colon;//evil.example/x.png" alt="x">',
-  ])('%s, which the page reads as another host, never loads by itself', (markdown) => {
-    expect(answerHtml(markdown)).not.toMatch(/<img\b[^>]*src="(?:[a-z]+:|\/\/)/i)
+    '![x](https%3A%2F%2Fevil.example/a.png)',
+    '![x](%68ttps://evil.example/a.png)',
+    '![x](%2F%2Fevil.example/a.png)',
+    '![x](%5C%5Cevil.example/a.png)',
+    '![x](/%5Cevil.example/a.png)',
+    '![x](%20https:/evil.example/a.png)',
+    '![[https:evil.example/a.png]]',
+    '![x](../../../../net/evil.example/a.png)',
+    '![x](asset%3A//localhost/etc/a.png)',
+  ])('a picture that is here is only ever a file of this computer: %s', (markdown) => {
+    for (const from of ['', '/notes/Home/Plan.md']) {
+      const drawn = /<img\b[^>]*src="([^"]*)"/.exec(answerHtml(markdown, { from }))?.[1] ?? ''
+      const path = drawn && assetPath(drawn)
+      expect(path === '' || path?.startsWith('/notes/Home/'), drawn).toBe(true)
+    }
+  })
+  test('a held picture names the address it loads once it is pressed, however it was written', () => {
+    const address = 'https://e.com/c.png'
+    const markdown = '![](https%3A%2F%2Fe.com/c.png)'
+    const held = answerHtml(markdown)
+    expect(held).toContain(`data-picture="${address}" title="${address}"`)
+    expect(held).toContain('<span class="orden-one-line">e.com</span>')
+    expect(answerHtml(markdown, { shown: new Set([address]) })).toContain(`<img src="${address}"`)
   })
   test('a picture named from the note it answers about is the file of that name, an ampersand in it too', () => {
     const from = '/notes/Home/Plan.md'

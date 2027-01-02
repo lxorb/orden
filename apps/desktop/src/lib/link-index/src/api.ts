@@ -9,7 +9,7 @@ export {
   type Saved,
   spaceLinks,
 } from './links.svelte'
-export { notePicture, pictureBeside, picturePath, picturesOf } from './note-images'
+export { notePicture, pictureBeside, picturePath, picturesOf, placeOfPicture } from './note-images'
 export { elsewhere } from './marks-elsewhere.svelte'
 export { pressQueryRow, queryRowsHtml, serveLinks } from './services'
 export const parts = () =>

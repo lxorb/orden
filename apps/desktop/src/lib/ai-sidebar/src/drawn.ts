@@ -1,10 +1,10 @@
-import type { Into } from '@orden/contracts'
+import { type Into, pathOf } from '@orden/contracts'
 import type { RenderOptions } from '@orden/markdown'
 import { copyFace } from '@orden/markdown/code'
 import { attributeText, escapeAll } from '@orden/markdown/html'
 import { viewHtml } from '../../chat-kit/src/api'
-import { notePicture } from '../../link-index/src/api'
-import { isKeptPicture } from '../../platform/src/api'
+import { links, placeOfPicture } from '../../link-index/src/api'
+import { folderOf, pictureUrl, shownIn, within } from '../../platform/src/api'
 
 type LinkResolver = NonNullable<RenderOptions['resolveLink']>
 const MEDIA = /<(?:iframe|video|audio|source|picture|object|embed|image)\b[^>]*>/gi
@@ -14,18 +14,6 @@ function drawsHere(code: string): boolean {
   return !REACHES_OUT.test(code)
 }
 const PICTURE = /<img\b([^>]*)>/gi
-const HERE = [new URL('http://here.invalid/'), new URL('here-only://here.invalid/')]
-const DRIVE = /^[a-z]:[\\/]/i
-function placeOf(src: string): { here: boolean; host: string } {
-  if (DRIVE.test(src)) return { here: true, host: '' }
-  try {
-    const read = HERE.map((base) => ({ base, at: new URL(src, base) }))
-    const here = read.every(({ base, at }) => at.protocol === base.protocol && at.host === base.host)
-    return { here, host: read[1]?.at.host ?? '' }
-  } catch {
-    return { here: false, host: '' }
-  }
-}
 const BLOCK = /<pre><code(?: class="language-([^"]*)")?>([\s\S]*?)<\/code><\/pre>/g
 function linesIn(code: string): number {
   let lines = 0
@@ -44,20 +32,21 @@ export function withCodeBars(html: string, copy: string, sized = false): string 
   })
 }
 function pictures(html: string, from: Into, shown: ReadonlySet<string>): string {
-  return html.replace(PICTURE, (whole, attributes: string) => {
+  const near = (path: string) => links.holdsFile(path) || within(folderOf(pathOf(from) ?? ''), path) !== null
+  return html.replace(PICTURE, (_, attributes: string) => {
     const written = /\bsrc="([^"]*)"/.exec(attributes)?.[1] ?? ''
-    const src = attributeText(written)
-    if (!src) return ''
-    if (/^data:/i.test(src)) return whole
-    const { here, host } = placeOf(src)
-    if (here || isKeptPicture(src)) {
-      return `<img${attributes.replace(`src="${written}"`, () => `src="${escapeAll(notePicture(src, from, ''))}"`)}>`
+    if (!written) return ''
+    const found = placeOfPicture(attributeText(written), from, '')
+    const place = found.at === 'afar' && shown.has(found.address) ? ({ at: 'own', url: found.address } as const) : found
+    if (place.at !== 'afar') {
+      const url = escapeAll(shownIn(near, pictureUrl(place)))
+      return `<img${attributes.replace(`src="${written}"`, () => `src="${url}"`)}>`
     }
-    if (shown.has(src)) return whole
+    const address = escapeAll(place.address)
     const alt = /\balt="([^"]*)"/.exec(attributes)?.[1] ?? ''
     return (
-      `<button type="button" class="orden-press picture-held" data-picture="${written}" title="${written}">` +
-      `<svg class="orden-stroked" viewBox="0 0 13 13"><path d="${PICTURE_PATH}"/></svg><span class="orden-one-line">${alt || escapeAll(host || src)}</span></button>`
+      `<button type="button" class="orden-press picture-held" data-picture="${address}" title="${address}">` +
+      `<svg class="orden-stroked" viewBox="0 0 13 13"><path d="${PICTURE_PATH}"/></svg><span class="orden-one-line">${alt || escapeAll(place.host ?? place.address)}</span></button>`
     )
   })
 }

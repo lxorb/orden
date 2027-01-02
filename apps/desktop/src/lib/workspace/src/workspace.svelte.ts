@@ -3322,7 +3322,7 @@ class Workspace {
     const kind = jump.kind ?? 'wikilink'
     const known = jump.path ?? (root && (await links.targetWhenRead(from, { kind, target: jump.target })))
     const named = root && (known ? insideSpace(root, known) : this.newNoteNamed(jump.target, root, pathOf(from), kind))
-    if (!named || (known && (await this.isGone(named)))) {
+    if (!root || !named || within(root, named) === null || (known && (await this.isGone(named)))) {
       cannotFind()
       return
     }

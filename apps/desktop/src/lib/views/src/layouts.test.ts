@@ -1,6 +1,7 @@
 import { answer, type Base, cellValue, readBase, type Row } from '@orden/bases'
 import { render } from 'svelte/server'
 import { describe, expect, test } from 'vitest'
+import { assetPath } from '../../platform/src/api'
 
 const { contextFor } = await import('./context')
 const { columnsOf, editorOf } = await import('./columns')
@@ -168,6 +169,16 @@ test('the cards are a card per row with its other properties under it', () => {
   const html = render(CardsLayout, { props: { kit: kitOf(BUGS, NOTES) } }).body
   expect(html.match(/class="orden-press orden-raise card /g)).toHaveLength(2)
   expect(html).toContain('Glass')
+})
+test('a card draws a file of this computer as its cover, and names the host of any other', () => {
+  const base = readBase('views:\n  - type: cards\n    image: note.cover\n')
+  const coverOf = (cover: string) => {
+    const html = render(CardsLayout, { props: { kit: kitOf(base, [noteRow('Trip.md', `cover: "${cover}"`)]) } }).body
+    return [/<img\b[^>]*src="([^"]*)"/.exec(html)?.[1], /class="host[^"]*">([^<]*)</.exec(html)?.[1]]
+  }
+  expect(assetPath(coverOf('pics/a.png')[0] ?? '')).toMatch(/\/pics\/a\.png$/)
+  for (const cover of ['https://e.com/a.png', '//e.com/a.png', 'https%3A//e.com/a.png'])
+    expect(coverOf(cover)).toEqual([undefined, 'e.com'])
 })
 test('the board keeps a column for every option, in the options’ order, empty ones too', () => {
   const html = render(BoardLayout, { props: { kit: kitOf(BUGS, NOTES) } }).body

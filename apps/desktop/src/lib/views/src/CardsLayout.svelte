@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { tried } from '../../platform/src/api'
+  import { type PicturePlace, pictureUrl } from '../../platform/src/api'
   import { groupName, type Row, isDate, isLink } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
-  import { notePicture } from '../../link-index/src/api'
+  import { placeOfPicture } from '../../link-index/src/api'
   import type { LongList } from '../../windows/src/api'
   import { notePath } from './act'
   import CardLines from './CardLines.svelte'
@@ -27,16 +27,11 @@
     const said = shown.map((one) => live.value(row, one))
     return said.filter((one) => typeof one === 'number' || isDate(one) || valueText(one, live.today)).length
   }
-  function coverOf(row: Row): { src: string } | { host: string } | null {
+  function coverOf(row: Row): PicturePlace | null {
     if (image === null) return null
     const value = live.value(row, image)
     const target = typeof value === 'string' ? value : isLink(value) ? value.target : null
-    if (!target) return null
-    if (/^https?:\/\//i.test(target)) {
-      return tried(() => ({ host: new URL(target).host }))
-    }
-    const path = notePath(row)
-    return { src: notePicture(target, path, '') }
+    return target ? placeOfPicture(target, notePath(row), '') : null
   }
 </script>
 
@@ -76,10 +71,10 @@
             >
               {#if image !== null}
                 <div class="cover" style:aspect-ratio={1 / ratio}>
-                  {#if cover && 'src' in cover}
-                    <img src={cover.src} alt="" style:object-fit={fit} loading="lazy" draggable="false" />
-                  {:else if cover}
+                  {#if cover?.at === 'afar'}
                     <span class="host">{cover.host}</span>
+                  {:else if cover}
+                    <img src={pictureUrl(cover)} alt="" style:object-fit={fit} loading="lazy" draggable="false" />
                   {/if}
                 </div>
               {/if}

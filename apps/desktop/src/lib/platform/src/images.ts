@@ -1,6 +1,7 @@
 import { frontMatter } from '@orden/markdown/front-matter'
 import { createSubscriber } from 'svelte/reactivity'
 import { decodeTarget } from '@orden/markdown/links'
+import { tried } from './asked'
 import { folderOf } from './space-paths'
 import { assetUrl, joinPath } from './tauri'
 import { BASE, fetchInTime, HOMES } from './timing'
@@ -9,16 +10,22 @@ export const PICTURE_HOST = String.raw`(?:https?:)?//(?:www\.|api\.)?(?:nibedito
 export const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const AFAR = /^([a-z]+:)?\/\//i
 const KEPT = new RegExp(`^(?:${[PICTURE_HOST, ...HOMES.map(literal)].join('|')})/i/([\\da-f]{64}(?:\\.\\w+)?)$`, 'i')
-const keptName = (read: string): string | undefined => KEPT.exec(read)?.[1]
-export const isKeptPicture = (src: string): boolean => keptName(decodeTarget(src)) !== undefined
-export const isRemote = (src: string): boolean =>
-  AFAR.test(decodeTarget(src)) || src.startsWith('data:') || isKeptPicture(src)
-function remoteUrl(src: string) {
+type Written =
+  | { at: 'file'; path: string }
+  | { at: 'kept'; name: string }
+  | { at: 'inline'; data: string }
+  | { at: 'afar'; address: string }
+function readAddress(src: string): Written {
+  if (/^data:/i.test(src)) return { at: 'inline', data: src }
   const read = decodeTarget(src)
-  const kept = keptName(read)
-  if (!kept) return AFAR.test(src) || src.startsWith('data:') ? src : read
-  return wanted(kept.split('.')[0] ?? kept) ?? `${BASE}/i/${kept}`
+  const name = KEPT.exec(read)?.[1]
+  if (name) return { at: 'kept', name }
+  if (AFAR.test(read)) return { at: 'afar', address: AFAR.test(src) ? src : read }
+  return { at: 'file', path: read }
 }
+export const isKeptPicture = (src: string): boolean => readAddress(src).at === 'kept'
+export const isRemote = (src: string): boolean => readAddress(src).at !== 'file'
+const keptAt = (name: string): string => `${BASE}/i/${name}`
 export function foldedPath(path: string): string {
   const separator = path.includes('\\') ? '\\' : '/'
   const out: string[] = []
@@ -35,8 +42,9 @@ export function imagePath(
   source = '',
   top: string | null = null,
 ): string | null {
-  if (isRemote(src) || !notePath) return null
-  const path = decodeTarget(src)
+  const read = readAddress(src)
+  if (read.at !== 'file' || !notePath) return null
+  const { path } = read
   const root = /^\s*typora-root-url\s*:\s*(.+)$/m.exec(frontMatter(source) ?? '')?.[1]
   const from = root ? root.trim().replace(/["']/g, '') : top
   if (from && path.startsWith('/')) return foldedPath(joinPath(from, path.slice(1)))
@@ -53,6 +61,7 @@ const MOVED = new Set<() => void>()
 let drawnAt = 0
 const told = createSubscriber((update) => onPicturesMoved(update))
 const HELD_HASH = /(?:^|\/)i\/([\da-f]{64})(?:\.\w+)?$/i
+const hashHeld = (src: string) => HELD_HASH.exec(decodeTarget(src).replace(/[?#].*$/, ''))?.[1]
 const MOST_HELD = 200
 const AGAIN_AFTER = 2_000
 const AGAIN_AT_MOST = 30_000
@@ -101,7 +110,7 @@ function heldUrl(key: string): string | null {
 export function heldPicture(src: string): string | null {
   told()
   if (!HELD.size) return null
-  const hash = HELD_HASH.exec(decodeTarget(src).replace(/[?#].*$/, ''))?.[1]
+  const hash = hashHeld(src)
   return hash ? heldUrl(hash.toLowerCase()) : null
 }
 function fetched({ fetch, asked }: Source, key: string): Promise<Blob | null> {
@@ -143,14 +152,14 @@ function wanted(hash: string): string | null {
   return one?.wait ? null : PENDING
 }
 export async function pictureBytes(src: string): Promise<Blob | null> {
-  const read = decodeTarget(src).replace(/[?#].*$/, '')
-  const kept = keptName(read)
-  const hash = (kept ?? HELD_HASH.exec(read)?.[1])?.split('.')[0]?.toLowerCase()
+  const read = readAddress(src.replace(/[?#].*$/, ''))
+  const kept = read.at === 'kept' ? read.name : null
+  const hash = (kept ?? hashHeld(src))?.split('.')[0]?.toLowerCase()
   const known = hash && HELD.get(hash)
   if (known) return known.bytes
   const from = kept && reachable()
   if (hash && from) return fetched(from, hash)
-  const response = await fetchInTime(src).catch(() => null)
+  const response = await fetchInTime(kept ? keptAt(kept) : src).catch(() => null)
   return response?.ok ? await response.blob() : null
 }
 export function markPicture(hash: string, note: string | null): void {
@@ -173,10 +182,33 @@ export function onPicturesMoved(listener: () => void): () => void {
   MOVED.add(listener)
   return () => MOVED.delete(listener)
 }
-export function imageUrl(src: string, notePath?: string | null, source = '', top: string | null = null): string {
+export type PicturePlace =
+  | { at: 'file'; path: string }
+  | { at: 'own'; url: string }
+  | { at: 'afar'; address: string; host: string | null }
+  | { at: 'nowhere' }
+export function picturePlace(src: string, path: string | null): PicturePlace {
   const held = heldPicture(src)
-  if (held) return held
-  if (isRemote(src)) return remoteUrl(src)
-  const path = imagePath(src, notePath, source, top)
-  return path ? assetUrl(path) : src
+  if (held) return { at: 'own', url: held }
+  const read = readAddress(src)
+  switch (read.at) {
+    case 'inline':
+      return { at: 'own', url: read.data }
+    case 'kept':
+      return { at: 'own', url: wanted(read.name.split('.')[0] ?? read.name) ?? keptAt(read.name) }
+    case 'afar':
+      return { ...read, host: tried(() => new URL(read.address, 'https://orden.so').host) }
+    case 'file':
+      return path === null ? { at: 'nowhere' } : { at: 'file', path }
+  }
 }
+export function pictureUrl(place: Exclude<PicturePlace, { at: 'afar' }>): string {
+  if (place.at === 'file') return assetUrl(place.path)
+  return place.at === 'own' ? place.url : ''
+}
+export function urlAfarToo(place: PicturePlace, src: string): string {
+  if (place.at === 'nowhere') return src
+  return place.at === 'afar' ? place.address : pictureUrl(place)
+}
+export const imageUrl = (src: string, notePath?: string | null, source = '', top: string | null = null): string =>
+  urlAfarToo(picturePlace(src, imagePath(src, notePath, source, top)), src)

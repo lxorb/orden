@@ -1,7 +1,16 @@
 import { type Into, pathOf, reachOf } from '@orden/contracts'
 import type { PictureResolver } from '@orden/markdown'
 import { decodeTarget, encodeTarget } from '@orden/markdown/links'
-import { assetUrl, folderOf, imagePath, imageUrl, isRemote, relativePath, shownIn } from '../../platform/src/api'
+import {
+  folderOf,
+  imagePath,
+  isRemote,
+  type PicturePlace,
+  picturePlace,
+  relativePath,
+  shownIn,
+  urlAfarToo,
+} from '../../platform/src/api'
 import { links } from './links.svelte'
 
 function fileNamed(src: string, from: Into, wikilink: boolean): string | null {
@@ -18,11 +27,12 @@ export function picturePath(src: string, from: Into, source: string, wikilink = 
   if (beside !== null && links.holdsFile(beside)) return beside
   return fileNamed(src, from, false)
 }
-export function notePicture(src: string, from: Into, source: string, wikilink = false): string {
-  const found = picturePath(src, from, source, wikilink)
-  const url = found ? assetUrl(found) : imageUrl(src, pathOf(from), source, links.topOf(from))
-  return shownIn(reachOf(from), url)
+export function placeOfPicture(src: string, from: Into, source: string, wikilink = false): PicturePlace {
+  const path = picturePath(src, from, source, wikilink)
+  return path ? { at: 'file', path } : picturePlace(src, imagePath(src, pathOf(from), source, links.topOf(from)))
 }
+export const notePicture = (src: string, from: Into, source: string, wikilink = false): string =>
+  shownIn(reachOf(from), urlAfarToo(placeOfPicture(src, from, source, wikilink), src))
 function heldAlready(src: string): string | null {
   const read = decodeTarget(src)
   return [read, src].find((one) => ABSOLUTE.test(one) && links.holdsFile(one)) ?? null
