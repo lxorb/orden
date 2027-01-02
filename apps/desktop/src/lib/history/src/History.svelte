@@ -158,8 +158,9 @@
                     <span class="said">
                       <b>{update.who || 'Someone'}</b>
                       {#if update.ai}
-                        {@const label = `With ${update.ai}`}
-                        <span class="ai" role="img" aria-label={label} title={label}><Glyph node={Sparkles} /></span>
+                        <span class="ai" role="img" aria-label={`With ${update.ai}`} data-tip
+                          ><Glyph node={Sparkles} /></span
+                        >
                       {/if}
                       {doing(update)}
                     </span>

@@ -1,7 +1,9 @@
+import { SCRATCHPAD_TAB } from '../../agent-docs/src/api'
 import { type Call, onDisk, wordsAt, writerOf } from '../../agent-verbs/src/api'
 import { type Place, readable, Refused, unlocked } from '../../reader-verbs/src/api'
 import { type Changed, changeText, type Make } from '../../file-writes/src/api'
 import { fileThere, type Reached } from '../../platform/src/api'
+import { pad } from '../../scratchpad/src/api'
 import { workspace } from '../../workspace/src/api'
 import { notes } from './docs'
 import { markOwn } from './own-mark'
@@ -14,8 +16,10 @@ export interface Named {
 export interface Judged extends Named {
   reached: Reached | null
 }
-const whereOf = ({ place, relative, tab }: Named) =>
-  tab === undefined ? onDisk(place, relative) : (workspace.tabById(tab)?.path ?? null)
+async function whereOf({ place, relative, tab }: Named) {
+  if (tab === undefined) return onDisk(place, relative)
+  return tab === SCRATCHPAD_TAB ? (await pad()).where() : (workspace.tabById(tab)?.path ?? null)
+}
 export function at({ place, relative, tab }: Named) {
   return { path: relative, space: place.space.id, ...(tab === undefined ? {} : { tab }) }
 }

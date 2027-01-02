@@ -179,6 +179,7 @@ const shell = { hangs: false, output: null as { onmessage: (message: unknown) =>
 const there = (path: string) => files.has(path) || folders.has(path) || pictures.bytes.has(path)
 const overOther = (held: string | undefined, was: unknown) =>
   was !== undefined && was !== 'none' && (was as { token?: string }).token !== tokenOf(held ?? '')
+const PAD = '/app/Scratchpad.md'
 async function crate(command: string, args: Args = {}): Promise<unknown> {
   asked.push({ command, args })
   const path = typeof args.path === 'string' ? args.path : ''
@@ -211,6 +212,10 @@ async function crate(command: string, args: Args = {}): Promise<unknown> {
     case 'create_folder':
       folders.add(path)
       return undefined
+    case 'own_place':
+      return PAD
+    case 'spaces_root':
+      return '/s'
     case 'agents_ask':
       beforeAnswer()
       return answer
@@ -329,7 +334,7 @@ const docs = {
       path: at.path,
     }),
   ),
-  writeNote: vi.fn(async (_agent: unknown, at: At, _text?: string, _rev?: string) => ({ path: at.path })),
+  writeNote: vi.fn(async (_agent: unknown, at: At, _text?: string, _rev?: string) => ({ path: at.path, edits: 1 })),
 }
 vi.mock('../src/lib/agent-docs/src/late', () => ({ notes: docs }))
 vi.mock('../src/lib/automation/src/agent-events', async () => ({
@@ -1399,11 +1404,14 @@ describe('a note', () => {
       for (const value of ['yes', 'no', 'no']) await property('Soup', value)
       await property('Old', 'yes', inThread({ name: `Orden ${WRITER.name}` }))
       await property('Old', null, READER)
+      files.set(PAD, 'Milk')
+      await call('write_note', { tab: 'scratchpad', content: 'Milk' })
       await vi.dynamicImportSettled()
       await elapse(3000)
       expect(told.mock.calls).toEqual([['me', 'n1', 'ai', WRITER.name]])
-      const kept = asked.filter((one) => one.command === 'snapshot_note' && one.args.path === '/s/Home/Old.md')
-      expect(kept.map((one) => one.args.ai)).toEqual([WRITER.name])
+      const kept = asked.filter((one) => one.command === 'snapshot_note')
+      const marks = (path: string) => kept.filter((one) => one.args.path === path).map((one) => one.args.ai)
+      expect(['/s/Home/Old.md', PAD].map(marks)).toEqual([[WRITER.name], [WRITER.name]])
     } finally {
       vi.useRealTimers()
       synced.clear()
