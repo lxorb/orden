@@ -9,11 +9,7 @@ export function duplicateTab(id: string) {
   const tab = workspace.tabs.find((one) => one.id === id)
   if (!tab || !workspace.canDuplicateTab(tab)) return
   const copy = workspace.copyOf(tab, tab.paneId)
-  copy.cursor = tab.cursor
-  copy.scroll = tab.scroll
-  copy.anchor = tab.anchor
-  copy.line = tab.line
-  copy.folds = tab.folds
+  copy.place = tab.place
   copy.trail = tab.trail
   copy.at = tab.at
   copy.reading = tab.reading

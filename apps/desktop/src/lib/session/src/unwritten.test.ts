@@ -11,8 +11,6 @@ const draft = (fields: Partial<Draft> & { path?: string } = {}): Draft & { path:
   name: 'Both.md',
   doc: OLD,
   dirty: true,
-  cursor: 0,
-  scroll: 0,
   base: BASE,
   ...fields,
 })

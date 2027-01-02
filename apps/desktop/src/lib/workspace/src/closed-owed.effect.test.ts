@@ -19,7 +19,7 @@ test('words of a closed tab go to their file under the name the last session has
   await (await acrossStarting()).startAcross()
   disk.folders.add(ROOT)
   disk.files.set(PATH, 'base\n')
-  const words = { doc: 'base\ntyped\n', base: 'base\n', dirty: true, cursor: 0, scroll: 0 }
+  const words = { doc: 'base\ntyped\n', base: 'base\n', dirty: true }
   const draft = { kind: 'note', path: PATH, name: 'a.md', share: 'k1', seenIn: 'disk', ...words }
   const spaces = [{ id: 'one', name: 'One', root: ROOT }]
   const layout = { panel: null, focused: 'p1', frame: { kind: 'pane', pane: { id: 'p1', active: 0, tabs: [] } } }

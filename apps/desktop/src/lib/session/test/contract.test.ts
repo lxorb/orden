@@ -7,8 +7,6 @@ const draft = (path: string | null, dirty = false): Draft => ({
   name: path ?? 'Untitled',
   doc: dirty ? 'words' : '',
   dirty,
-  cursor: 0,
-  scroll: 0,
 })
 describe('a session written down', () => {
   test('reads back its spaces and panels and drops what it does not know', () => {

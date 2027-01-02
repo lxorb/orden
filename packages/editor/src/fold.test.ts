@@ -5,18 +5,9 @@ import '@orden/markdown/eager'
 import { edits } from '@orden/rooms/diff'
 import { describe, expect, test, vi } from 'vitest'
 import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
-import { noteState, noteView, press, shown, typed } from '../test/notes'
+import { type FoldLines, foldLines, noteState, noteView, press, shown, typed } from '../test/notes'
 import { parsed } from '../test/parsed'
-import {
-  foldHeadings,
-  foldLess,
-  type FoldLines,
-  foldLines,
-  foldMore,
-  toggleFold,
-  unfoldEverything,
-  withFolds,
-} from './fold'
+import { foldHeadings, foldLess, foldMore, toggleFold, unfoldEverything, withFolds } from './fold'
 import { moveLineOver } from './list-keys'
 import { undoEdit } from './shared'
 
@@ -186,7 +177,14 @@ describe('folds kept with a note', () => {
     [at(SHUT, 'Between'), [], []],
     ['A sentence with [!note]- in it.\n\nMore.\n', [], []],
   ])('%j kept with %j opens with %j', (marked, kept, wanted) => {
-    expect(foldLines(withFolds(noteState(marked), kept))).toEqual(wanted)
+    expect(
+      foldLines(
+        withFolds(
+          noteState(marked),
+          kept.map(([head]) => head - 1),
+        ),
+      ),
+    ).toEqual(wanted)
   })
   test('a callout written shut opens folded, however far down the note it is', () => {
     const lead = `${'Some words about the plan for the week. '.repeat(8)}\n\n`.repeat(20)
@@ -208,12 +206,12 @@ describe('a fold is the place of its first line', () => {
     ['the next heading gone', TWO, ['# B\n\n', ''], [[3, 9]]],
     ['the next heading one level down', TWO, ['# B', '## B'], [[3, 11]]],
   ])('%s, from outside', (_name, note, [old, now], folds) => {
-    const state = withFolds(noteState(`‸${note}`), [[3, 7]])
+    const state = withFolds(noteState(`‸${note}`), [2])
     const changes = edits(note, note.replace(old, now))
     expect(foldLines(parsed(state.update({ changes }).state))).toEqual(folds)
   })
   test('opens when the words the caret is in come under it', () => {
-    const state = withFolds(noteState(NOTE.replace('last', 'la‸st')), [[3, 7]])
+    const state = withFolds(noteState(NOTE.replace('last', 'la‸st')), [2])
     expect(foldLines(state)).toEqual([[3, 7]])
     const from = NOTE.indexOf('# B')
     expect(foldLines(parsed(state.update({ changes: { from, to: from + 5 } }).state))).toEqual([])

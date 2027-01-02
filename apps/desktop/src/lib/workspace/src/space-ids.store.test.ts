@@ -38,8 +38,6 @@ test('a window saved by an older build takes the ids every window shares, and ke
                 name: 'Draft',
                 doc: 'words',
                 dirty: true,
-                cursor: 0,
-                scroll: 0,
                 space: 'mine-one',
               },
             ],

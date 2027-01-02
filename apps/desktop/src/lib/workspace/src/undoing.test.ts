@@ -511,8 +511,6 @@ test('an archiving put back takes back what it put away or let out, and opens th
     name: 'Plan.md',
     doc: '',
     dirty: false,
-    cursor: 0,
-    scroll: 0,
   }
   const closed = [{ draft, paneId: 'p', at: 0 }]
   const did: unknown[] = []

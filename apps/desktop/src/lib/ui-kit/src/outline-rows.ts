@@ -1,3 +1,5 @@
+import { marksOf } from '../../platform/src/api'
+
 export interface Leveled {
   level: number
   text: string
@@ -20,14 +22,7 @@ export interface OutlineDrag {
   end: () => void
   drop: (index: number, event: DragEvent) => void
 }
-export function headingKeys(headings: readonly Leveled[]): string[] {
-  const seen = new Map<string, number>()
-  return headings.map(({ text }) => {
-    const nth = seen.get(text) ?? 0
-    seen.set(text, nth + 1)
-    return `${text}\u0001${nth}`
-  })
-}
+export const headingKeys = (headings: readonly Leveled[]): string[] => marksOf(headings.map(({ text }) => `# ${text}`))
 export function outlineRows<T extends Leveled>(headings: readonly T[], folded: ReadonlySet<string>): OutlineRow<T>[] {
   const keys = headingKeys(headings)
   const rows: OutlineRow<T>[] = []

@@ -135,7 +135,7 @@ test('the caret is kept in the tab, also in an editor that was away for the read
   const { one, paneId } = opened()
   await drawn(paneId)
   await settle()
-  const kept = () => workspace.tabs.find((tab) => tab.id === one)?.cursor
+  const kept = () => workspace.tabs.find((tab) => tab.id === one)?.place?.caret
   views.of(paneId)?.dispatch({ selection: { anchor: 3 } })
   await settle()
   expect(kept()).toBe(3)

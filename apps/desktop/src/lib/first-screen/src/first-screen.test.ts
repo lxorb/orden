@@ -12,8 +12,6 @@ const draft = (more: Partial<Draft> = {}): Draft => ({
   name: 'Plan.md',
   doc: '',
   dirty: false,
-  cursor: 0,
-  scroll: 0,
   ...more,
 })
 const lone = (tab: Draft, stacked = false): Session => ({

@@ -102,9 +102,11 @@
       later(view, undefined, true)((state) => typedOver(state.selection.main, typed.words, 'input.type'))
       return
     }
-    const at = Math.min(tab.cursor ?? 0, tab.note.live.text.length)
-    tab.note.live.edit([{ from: at, to: at, insert: typed.words }], { userEvent: 'input.type' })
-    tab.cursor = at + typed.words.length
+    const { live } = tab.note
+    const at = workspace.placeOf(tab)?.caret ?? 0
+    live.edit([{ from: at, to: at, insert: typed.words }], { userEvent: 'input.type' })
+    const place = workspace.placeOf(tab)
+    if (place) tab.place = { ...place, caret: at + typed.words.length }
   })
   function typing(event: KeyboardEvent) {
     const waiting = firstScreen.showing ?? (workspace.restored || firstScreen.left ? null : firstScreen.typed)

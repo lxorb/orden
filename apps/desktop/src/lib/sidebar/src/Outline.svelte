@@ -12,7 +12,7 @@
     viewport,
   } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
-  import { headingAt, headingNames, lineOf, movesSection } from '../../documents/src/api'
+  import { headingAt, headingNames, movesSection } from '../../documents/src/api'
   import { bookmarkEntry } from '../../row-menu/src/api'
   import type { Source } from '@orden/contracts'
   import { FOOTNOTES_KEY, type OutlineKit, outlineNote } from './outline-note'
@@ -37,15 +37,15 @@
   }
   const note = $derived(outlineNote())
   const source = $derived<Source>(workspace.panelTab ? { note: workspace.panelTab.note } : 'names')
-  const folded = $derived(kit.outlineFolds().of(note))
+  const folded = $derived(workspace.places.outline(note))
   const notesShut = $derived(folded.has(FOOTNOTES_KEY))
   let byTop = $state(false)
-  let seen: { id?: string | undefined; cursor?: number | undefined; anchor?: number | undefined } = {}
+  let seen: { id?: string | undefined; caret?: number | undefined; top?: number | undefined } = {}
   $effect.pre(() => {
     const tab = workspace.panelTab
-    const now = { id: tab?.id, cursor: tab?.cursor, anchor: tab?.anchor }
-    if (now.id !== seen.id || now.cursor !== seen.cursor) byTop = false
-    else if (now.anchor !== seen.anchor) byTop = true
+    const now = { id: tab?.id, caret: tab?.place?.caret, top: tab?.place?.top.line }
+    if (now.id !== seen.id || now.caret !== seen.caret) byTop = false
+    else if (now.top !== seen.top) byTop = true
     seen = now
   })
   const current = $derived.by(() => {
@@ -53,11 +53,7 @@
     const tab = workspace.panelTab
     const headings = workspace.headings
     if (!tab || !headings.length) return -1
-    const line =
-      byTop && tab.anchor !== undefined
-        ? lineOf(tab.drawn, tab.anchor)
-        : (tab.line ?? lineOf(tab.drawn, tab.cursor ?? 0))
-    return headingAt(headings, line)
+    return headingAt(headings, byTop ? Math.max(0, tab.place?.top.line ?? 0) : tab.line)
   })
   let landing = $state.raw<{ at: number; above: boolean } | null>(null)
   const names = $derived(headingNames(workspace.headings))
@@ -121,7 +117,7 @@
     place={current}
     label="Headings"
     {name}
-    ontoggle={(key: string) => kit.outlineFolds().toggle(note, key)}
+    ontoggle={(key: string) => workspace.places.toggleOutline(note, key)}
     onopen={open}
     onmenu={about}
     {drag}
@@ -132,7 +128,7 @@
   <button
     class="orden-text orden-section notes-head"
     aria-expanded={!notesShut}
-    onclick={() => kit.outlineFolds().toggle(note, FOOTNOTES_KEY)}
+    onclick={() => workspace.places.toggleOutline(note, FOOTNOTES_KEY)}
   >
     Footnotes
     <span class="tail">

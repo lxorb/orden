@@ -49,8 +49,6 @@ test('words the card had not written when the app went are in the file after the
     doc: 'typed\nbase\n',
     base: 'base\n',
     dirty: true,
-    cursor: 0,
-    scroll: 0,
   }
   workspace.closed.restore([{ paneId: workspace.panes.focusedId, at: 0, draft }])
   await takeLeftBehind()

@@ -78,7 +78,10 @@ class Scratchpad {
     if (turns) {
       for (const { id } of tabs) {
         const tab = workspace.tabById(id)
-        if (tab && leaves(tab.path)) workspace.turnTo(tab, held.note, to, tab)
+        if (!tab || !leaves(tab.path)) continue
+        const { place } = tab
+        workspace.turnTo(tab, held.note, to)
+        tab.place = place
       }
       if (tabs.length) workspace.scheduleSession()
     }

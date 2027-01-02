@@ -76,12 +76,13 @@ test('an undone delete puts the strip back as it was, and the front unless anoth
   const front = (path: string) => (workspace.activeTabId = workspace.tabs.find((tab) => tab.path === path)?.id ?? null)
   const [a, b, c] = NOTES as [string, string, string]
   await workspace.openEntry(a)
-  workspace.active!.cursor = 3
+  const place = { doc: workspace.active!.note.live!.text, caret: 3, top: { line: 0, lift: 0 }, folds: [] }
+  workspace.seen(workspace.active!, place)
   await workspace.remove('/s/Big', true)
   expect(strip()).toEqual([undefined])
   await workspace.undoFileAction()
   expect(strip()).toEqual([a, a])
-  expect(workspace.active?.cursor).toBe(3)
+  expect(workspace.placeOf(workspace.active!)?.caret).toBe(3)
   await workspace.openEntry(b)
   await workspace.openEntry(c)
   await workspace.openEntry('/s/keep.md')

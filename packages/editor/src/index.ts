@@ -41,7 +41,7 @@ export {
   selectEveryMatch,
   setFind,
 } from './find'
-export { type FoldLines, foldLines, sameFolds } from './fold'
+export { foldedLines } from './fold'
 export { setHighlightColour, toggleHighlight } from './marking'
 export { loadLineCommands } from './line-door'
 export { pasteHere } from './paste'
@@ -99,7 +99,7 @@ export { flushTableEdits, tableLinkAt, tableMenuAt } from './table/widget'
 export type { TableIcon } from './table/menu'
 export { editorBindings, keylessCommands } from './keymap'
 export { type BindingSpec, defaultKeyFor, type KeyOverrides, setShortcutKeys, shortcutEffect } from './shortcuts'
-export { caretLine, leadOf, placeAt, showLine, type Spot, spotOf, TOP, topLine, toSpot } from './scroll'
+export { leadOf, showLine, type Spot, spotOf, TOP, topLine, toSpot } from './scroll'
 export { EditorView } from '@codemirror/view'
 export { ChangeSet, EditorSelection, EditorState, StateEffect, Text } from '@codemirror/state'
 export type { StateCommand, Transaction, TransactionSpec } from '@codemirror/state'

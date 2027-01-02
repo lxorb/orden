@@ -34,8 +34,6 @@ const draft = (share: string, doc: string, more: Partial<Draft> = {}): Draft => 
   name: `${share}.md`,
   doc,
   dirty: doc !== '',
-  cursor: 0,
-  scroll: 0,
   share: share as Share,
   ...more,
 })

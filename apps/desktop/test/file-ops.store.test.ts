@@ -121,7 +121,7 @@ test('a store the app never heard of follows every rename, move, undo and delete
   ])
 })
 test('each store the app keeps by path hears a rename, a delete and a space renamed exactly once', async () => {
-  const { bookmarks, folderIcons, arranged, excluded, archive, positions, device, closed, graphSettings } = workspace
+  const { bookmarks, folderIcons, arranged, excluded, archive, places, device, closed, graphSettings } = workspace
   const byPath = [bookmarks, folderIcons, arranged, excluded, archive]
   const once = async (act: () => Promise<unknown>, spies: { mock: { calls: unknown[] } }[]) => {
     await act()
@@ -133,7 +133,7 @@ test('each store the app keeps by path hears a rename, a delete and a space rena
     () => rename('Plan.md', 'Goal.md'),
     [
       ...byPath.map((one) => vi.spyOn(one, 'moved')),
-      ...[positions, device, closed].map((one) => vi.spyOn(one, 'follow')),
+      ...[places, device, closed].map((one) => vi.spyOn(one, 'follow')),
       ...both(),
     ],
   )

@@ -2,7 +2,7 @@
 import { EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { noteState, noteView, shown, typed } from '../test/notes'
+import { foldLines, noteState, noteView, shown, typed } from '../test/notes'
 import { keptViews } from '../test/views'
 import { createEditor } from './editor'
 import {
@@ -26,7 +26,7 @@ import {
   setFind,
   termAt,
 } from './find'
-import { foldHeadings, foldLines } from './fold'
+import { foldHeadings } from './fold'
 import { ordenBindings, standardBindings } from './keymap'
 import { SharedDoc } from './shared'
 

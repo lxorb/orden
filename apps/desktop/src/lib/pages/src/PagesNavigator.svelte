@@ -38,7 +38,7 @@
     (store?.outline ?? []).map((one) => ({ level: one.level, text: one.title, meta: String(one.page) })),
   )
   const foldsOf = $derived(store?.path ?? '')
-  const folded = $derived(kit ? kit.outlineFolds().of(foldsOf) : new Set<string>())
+  const folded = $derived(workspace.places.outline(foldsOf))
   const place = $derived.by(() => {
     const paper = pages[on - 1]?.page ?? on
     let found = -1
@@ -139,7 +139,7 @@
             {folded}
             {place}
             label="Contents"
-            ontoggle={(key: string) => kit?.outlineFolds().toggle(foldsOf, key)}
+            ontoggle={(key: string) => workspace.places.toggleOutline(foldsOf, key)}
             onopen={turnToHeading}
           />
         {/if}

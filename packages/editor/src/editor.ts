@@ -16,7 +16,7 @@ import { external } from './external'
 import { blockHandles } from './block/handle'
 import { landing } from './landing'
 import { lazyPart } from './lazy-part'
-import { folding, type FoldLines, withFolds } from './fold'
+import { folding, withFolds } from './fold'
 import {
   type CarriedFiles,
   imageHandling,
@@ -91,7 +91,7 @@ export interface StateOptions {
   nameBlock?: (path: string, line: number) => Promise<string | null>
   writeLink?: (target: LinkWrite) => string
   carriedNotes?: (transfer: DataTransfer | null) => readonly string[]
-  folds?: readonly FoldLines[]
+  folds?: readonly number[]
   onFind?: (ask: FindAsk) => void
   onFindSlow?: (view: EditorView) => void
   trustedMarkup?: boolean

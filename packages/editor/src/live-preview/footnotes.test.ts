@@ -2,9 +2,8 @@
 import type { EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
 import { describe, expect, test } from 'vitest'
-import { noteView, shown } from '../../test/notes'
+import { foldLines, noteView, shown } from '../../test/notes'
 import { foldLine } from '../agent-hands'
-import { foldLines } from '../fold'
 import { definitionOf, definitionWords, followFootnote, footnoteAt } from './footnotes'
 
 const NOTE = 'First[^a] and again[^a], then[^2].\n\n[^a]: What a says.\n[^2]: **Bold** words.\n'

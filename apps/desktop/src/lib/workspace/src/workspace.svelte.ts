@@ -24,7 +24,7 @@ import {
   pathOf,
   type Was,
 } from '@orden/contracts'
-import { type FoldLines, inWords, type InWords, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
+import { inWords, type InWords, type NoteJump, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
 import { forgetAccount, leaveSpaces, leftBy } from '../../left-spaces/src/api'
 import { diskPathOf, openKept, seed } from '../../web-backend/src/api'
@@ -66,6 +66,7 @@ import {
   pathKey,
   pathKeys,
   relativeTo,
+  identifier,
   samePath,
   sameSpelling,
   type Share,
@@ -143,6 +144,7 @@ import {
   acrossNow,
   lineOfHeading,
   scanHeadings,
+  type Place,
 } from '../../documents/src/api'
 import {
   arrivingWith,
@@ -158,7 +160,8 @@ import {
   ClosedTabs,
   Layouts,
   type LeftTab,
-  Positions,
+  placeIn,
+  Places,
   panels,
   type Panel,
   type PanelSide,
@@ -340,10 +343,6 @@ function fromFolder(folder: string, target: string): string | null {
     else if (parts.pop() === undefined) return null
   }
   return parts.length ? parts.join('/') : null
-}
-type Place = Partial<Pick<Tab, 'cursor' | 'scroll' | 'anchor' | 'folds'>>
-function putAt(tab: Tab, { cursor, scroll, anchor, folds }: Place) {
-  Object.assign(tab, { cursor, scroll, anchor, folds })
 }
 const isUrlNote = (path: string) => links.urlOf(path) !== null
 type Landmark = Pick<NoteJump, 'heading' | 'block'>
@@ -653,7 +652,7 @@ class Workspace {
     },
     () => this.saving.unwritten,
   )
-  positions = new Positions()
+  readonly places = new Places((name) => protection.covering(name).length > 0)
   readonly fileOps = new FileOps()
   constructor() {
     $effect.root(() => {
@@ -670,6 +669,9 @@ class Workspace {
       })
       $effect(() => {
         if (account.who !== null || account.noAccountForSure) untrack(() => unawaited(this.sharedFor()))
+      })
+      $effect(() => {
+        if (protection.seen) untrack(() => this.places.write())
       })
       $effect(() => {
         if (this.openNow && this.restored)
@@ -690,7 +692,7 @@ class Workspace {
       this.opened.follow(op, (id) => this.close(id))
       this.scheduleSession()
     })
-    this.fileOps.follow((op) => this.positions.follow(op))
+    this.fileOps.follow((op) => this.places.follow(op))
     this.fileOps.follow((op) => this.unshown(op) && this.device.follow(op))
     hearNewFiles((path) => this.device.lastReading(path, false))
     this.fileOps.follow((op) => {
@@ -956,7 +958,6 @@ class Workspace {
   }
   private takeUp(state: Session) {
     this.changeSpaces((all) => (all.length ? all : state.spaces))
-    this.positions = new Positions(state.positions ?? {})
     this.right = panels.rightFrom(state.right, state.known)
     if (!this.panelChosen) {
       this.showLeft(panels.leftPanelFrom(state.panel, this.rightHere))
@@ -1178,7 +1179,7 @@ class Workspace {
   private viewOf(note: NoteDoc, paneId: string, draft: Draft): Tab {
     if (draft.share) this.opened.cameAs(note, draft.share)
     const tab = new Tab(note, paneId)
-    putAt(tab, draft)
+    if (draft.seat) tab.seat = draft.seat
     tab.reading = draft.reading === true
     if (draft.source !== undefined) tab.source = draft.source
     tab.page = draft.page
@@ -1271,12 +1272,9 @@ class Workspace {
       name: tab.name,
       doc: tab.path === null || tab.dirty ? tab.doc : '',
       dirty: tab.dirty,
+      seat: tab.seat,
       ...(tab.dirty && tab.path !== null && tab.note.onDisk !== null ? { base: tab.note.onDisk } : {}),
       ...(tab.dirty && tab.path !== null && tab.note.goingDown.length ? { next: tab.note.goingDown } : {}),
-      cursor: tab.cursor ?? 0,
-      scroll: tab.scroll ?? 0,
-      anchor: tab.anchor,
-      ...(tab.folds?.length ? { folds: tab.folds } : {}),
       share: tab.note.share,
       ...(tab.reading ? { reading: true } : {}),
       ...(tab.note.wants === 'note' ? { source: tab.source } : {}),
@@ -1293,6 +1291,7 @@ class Workspace {
     }
   }
   leaving(tab: Tab): ClosedTab {
+    this.keepPlaces([tab])
     return { draft: this.draftOf(tab), paneId: tab.paneId, at: Math.max(this.tabsIn(tab.paneId).indexOf(tab), 0) }
   }
   private whose(note: NoteDoc): string | undefined {
@@ -1331,6 +1330,7 @@ class Workspace {
     this.session.cancel()
     this.putOthersAway()
     if (this.kept === null) return
+    this.keepPlaces(this.tabs)
     const state: Session = {
       spaces: this.spaces,
       activeSpace: this.activeSpaceId,
@@ -1340,7 +1340,6 @@ class Workspace {
       known: [...panels.PANELS],
       ...(this.rightPanel ? { rightPanel: this.rightPanel } : {}),
       ...(this.lastRight ? { lastRight: this.lastRight } : {}),
-      positions: this.positions.all,
       closed: this.closedNow(),
       ...(this.away.length ? { away: this.away } : {}),
       sets: this.sets.written(),
@@ -1360,21 +1359,27 @@ class Workspace {
   scheduleSession() {
     this.session()
   }
-  noteView(id: string, cursor: number, scroll: number, anchor?: number, line?: number, folds?: readonly FoldLines[]) {
-    const tab = this.tabById(id)
-    if (!tab) return
-    if (tab.line !== line) tab.line = line
-    if (tab.cursor === cursor && tab.scroll === scroll && tab.anchor === anchor && sameFolds(tab.folds, folds)) {
-      return
-    }
-    putAt(tab, { cursor, scroll, anchor, folds: folds?.length ? folds : undefined })
-    if (tab.path) this.positions.remember(tab.path, cursor, scroll, anchor, folds)
+  seen(tab: Tab, place: Place) {
+    const was = tab.place
+    const still = was?.doc === place.doc && JSON.stringify({ ...was, doc: 0 }) === JSON.stringify({ ...place, doc: 0 })
+    if (still) return
+    tab.place = place
     this.scheduleSession()
   }
-  notePlace(id: string, scroll: number, anchor: number) {
-    const tab = this.tabById(id)
-    if (!tab) return
-    this.noteView(id, tab.cursor ?? 0, scroll, anchor, tab.line)
+  private keepPlaces(tabs: readonly Tab[]) {
+    this.places.keep(
+      tabs.flatMap(({ note, seat, place }) => {
+        const name = knownAs(note) ?? note.share
+        return place && name ? [{ name, seat, place }] : []
+      }),
+    )
+  }
+  placeOf(tab: Tab): Place | undefined {
+    const { note, seat, place } = tab
+    const name = knownAs(note) ?? note.share
+    if (!note.live || tab.coming || !name) return undefined
+    const { text } = note.live
+    return (tab.place = place ? placeIn(place, text) : this.places.of(name, text, seat))
   }
   toggleReading(tabId: string = this.activeTabId ?? '') {
     const tab = this.tabById(tabId)
@@ -2353,10 +2358,11 @@ class Workspace {
   private spelled(path: string): string {
     return this.entryAt(path)?.path ?? path
   }
-  turnTo(tab: Tab, note: NoteDoc, path: string, at: Place = this.positions.of(path)) {
+  turnTo(tab: Tab, note: NoteDoc, path: string) {
+    this.keepPlaces([tab])
     tab.note = note
-    tab.spot = undefined
-    putAt(tab, at)
+    tab.place = undefined
+    tab.seat = identifier()
     tab.reading = this.device.opensReading(path)
   }
   openRelative(relative: string, how: OpenHow, from: Into) {
@@ -3548,7 +3554,7 @@ class Workspace {
     const made = this.panes.split(along, tab.paneId)
     if (!made) return
     const beside = this.copyOf(tab, made.id)
-    putAt(beside, tab)
+    beside.place = tab.place
     beside.source = tab.source
     this.add(beside)
   }

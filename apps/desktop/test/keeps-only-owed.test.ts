@@ -133,7 +133,7 @@ test('one account straight after another finds no name and no version of the one
   await account.arrive(account.question(), 'first', person('eve'))
   for (const path of ['/Here/a.md', '/Left/b.md']) await version(path)
   keep('orden:recent', ['/Left/b.md', '/Here/a.md'])
-  keep('orden:outline-folds', { '/Left/b.md': ['Words'], tab: ['Words'] })
+  keep('orden:places', { '/Left/b.md': { seats: [] }, tab: { seats: [] } })
   const scrolled = ['0:view:/Left/b.canvas|div.a:0', '0:view:/Here/a.canvas|div.a:0', '0:settings:|div.a:0']
   keep(
     'orden:kept-scroll',
@@ -148,7 +148,7 @@ test('one account straight after another finds no name and no version of the one
   await vi.waitFor(() => expect(kept('orden:left-behind')).toBeNull())
   const names = [
     'recent',
-    'outline-folds',
+    'places',
     'kept-scroll',
     'palette-picks',
     'first-screen',
@@ -158,7 +158,7 @@ test('one account straight after another finds no name and no version of the one
   ]
   const now = () => names.map((name) => kept(`orden:${name}`))
   const scrolls = scrolled.slice(1).map((place) => [place, 9])
-  const lists = [['/Here/a.md'], { tab: ['Words'] }, scrolls, { 'command:new': [1, 1] }, null, [], null]
+  const lists = [['/Here/a.md'], { tab: { seats: [] } }, scrolls, { 'command:new': [1, 1] }, null, [], null]
   expect(now()).toEqual([...lists, [{ site: 'example.org' }]])
   const versions = (await held())['orden/snapshots']
   expect(versions).toContain('/Here/a.md')

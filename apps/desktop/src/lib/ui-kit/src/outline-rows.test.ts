@@ -32,7 +32,8 @@ describe('the outline rows', () => {
       { level: 1, text: 'Notes', line: 0 },
       { level: 2, text: 'Notes', line: 4 },
     ]
-    expect(headingKeys(headings)).toEqual(['Notes\u00010', 'Notes\u00011'])
+    expect(new Set(headingKeys(headings)).size).toBe(2)
+    expect(headingKeys(headings).join()).not.toContain('Notes')
     const moved = headings.map((one) => ({ ...one, line: one.line + 10 }))
     expect(headingKeys(moved)).toEqual(headingKeys(headings))
   })

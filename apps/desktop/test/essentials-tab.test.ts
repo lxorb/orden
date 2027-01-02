@@ -58,11 +58,12 @@ describe('an essential', () => {
     const paneId = workspace.panes.focusedId
     await openEssential(NOTES)
     const shown = workspace.active!
-    shown.scroll = 240
+    const place = { doc: shown.note.live!.text, caret: 1, top: { line: 0, lift: 9 }, folds: [] }
+    shown.place = place
     expect(await droppedEssential(note('Notes.md'), { kind: 'strip', paneId, before: second })).toBe(shown.id)
     expect(strip().map((path) => path === NOTES)).toEqual([false, true, false])
     expect(workspace.active).toBe(shown)
-    expect([shown.essential, shown.scroll]).toEqual([null, 240])
+    expect([shown.essential, shown.place]).toEqual([null, place])
     expect(
       await droppedEssential({ kind: 'search', path: '', text: 'tea' }, { kind: 'strip', paneId, before: null }),
     ).toBeNull()

@@ -2,7 +2,7 @@ import { leadOf, type Spot } from '@orden/editor'
 import { lineStarts } from '@orden/scan/search/lines'
 
 const MARK = /^line (\d+)$/
-const TOP: Spot = { line: -1, lift: -Infinity }
+export const TOP: Spot = { line: -1, lift: -Infinity }
 interface Part {
   element: Element
   line: number
@@ -88,12 +88,6 @@ function stretchOf(box: HTMLElement, { element, text, blocks }: Page, index: num
 }
 const shareOf = (at: number, from: number, to: number): number =>
   to > from ? Math.min(1, Math.max(0, (at - from) / (to - from))) : 0
-export function offsetIn(box: HTMLElement, page: Page): number {
-  const edge = topOf(box) + 1
-  const index = lastOf(page.blocks, (one) => topOf(one.element) <= edge)
-  const { top, bottom, from, to } = stretchOf(box, page, index)
-  return Math.round(from + shareOf(box.scrollTop, top, bottom) * (to - from))
-}
 export function showOffset(box: HTMLElement, page: Page, offset: number): void {
   if (offset <= 0) {
     box.scrollTop = 0

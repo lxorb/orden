@@ -6,6 +6,7 @@ export {
   type Lent,
   NoteDoc,
   opening,
+  type Place,
   Tab,
   type TabKind,
   type Unsent,

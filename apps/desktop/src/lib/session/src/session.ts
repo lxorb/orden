@@ -1,4 +1,3 @@
-import type { FoldLines } from '@orden/editor'
 import { isBaseTarget, isChatTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/markdown/links'
 import {
   identifier,
@@ -25,10 +24,7 @@ export interface Draft {
   name: string
   doc: string
   dirty: boolean
-  cursor: number
-  scroll: number
-  anchor?: number | undefined
-  folds?: readonly FoldLines[] | undefined
+  seat?: string | undefined
   base?: string | undefined
   next?: readonly string[] | undefined
   share?: Share | undefined
@@ -62,13 +58,6 @@ export interface Layout {
   focused: string
   panel: Panel | null
 }
-export interface Position {
-  cursor: number
-  scroll: number
-  anchor?: number | undefined
-  folds?: readonly FoldLines[] | undefined
-  at: number
-}
 export interface ClosedTab {
   draft: Draft
   paneId: string
@@ -80,7 +69,6 @@ export interface ClosedTab {
 export interface Session {
   spaces: WorkspaceSpace[]
   activeSpace: string | null
-  positions?: Record<string, Position>
   layout?: Layout
   closed?: ClosedTab[]
   away?: ClosedTab[]
@@ -108,14 +96,6 @@ function tabKind(value: unknown, path: unknown): TabKind {
 function isSpace(value: unknown): value is WorkspaceSpace {
   return isRecord(value) && isString(value.id) && isString(value.name) && isString(value.root)
 }
-function readFolds(value: unknown): readonly FoldLines[] | null {
-  if (!Array.isArray(value)) return null
-  const out = value.filter(
-    (one): one is FoldLines =>
-      Array.isArray(one) && one.length === 2 && one.every(Number.isInteger) && one[0] >= 1 && one[1] > one[0],
-  )
-  return out.length ? out : null
-}
 function unsentIn(value: unknown): Unsent | undefined {
   if (!isRecord(value)) return undefined
   const { read, update, kept } = value
@@ -129,14 +109,13 @@ export function unlent({ lent: _lent, unsent: _unsent, ...draft }: Draft): Draft
 }
 export function readDraft(value: unknown): Draft | null {
   if (!isRecord(value)) return null
-  const { kind, path, name, doc, dirty, cursor, scroll, anchor, share, reading } = value
-  const { folds, page, zoom, address, space, source, apart, behind, base, next, shared } = value
+  const { kind, path, name, doc, dirty, share, reading } = value
+  const { page, zoom, address, space, source, apart, behind, base, next, shared } = value
   if (typeof name !== 'string' || typeof doc !== 'string') return null
   if (path !== null && typeof path !== 'string') return null
   if (path === null && dirty !== true && isString(kind) && !isTabKind(kind)) return null
   const lent = path === null ? lentIn(value.lent) : null
   const unsent = lent && dirty === true ? unsentIn(value.unsent) : undefined
-  const shut = readFolds(folds)
   const going = stringList(next)
   const builtin = path === null && tabKind(kind, path) === 'view' ? readViewSpec(doc)?.builtin : undefined
   const read: Draft = {
@@ -145,10 +124,7 @@ export function readDraft(value: unknown): Draft | null {
     name: builtin === undefined ? name : builtinName(builtin),
     doc,
     dirty: dirty === true,
-    cursor: isNumber(cursor) ? cursor : 0,
-    scroll: isNumber(scroll) ? scroll : 0,
-    ...(isNumber(anchor) ? { anchor } : {}),
-    ...(shut ? { folds: shut } : {}),
+    ...(isString(value.seat) ? { seat: value.seat } : {}),
     ...(path !== null && dirty === true && typeof base === 'string' ? { base } : {}),
     ...(path !== null && dirty === true && going?.length ? { next: going } : {}),
     ...(isShare(share) ? { share } : {}),
@@ -213,28 +189,6 @@ export function readLayout(value: unknown): Layout | null {
     panel: isPanel(value.panel) ? value.panel : null,
   }
 }
-export function readPosition(value: unknown): Position | null {
-  if (!isRecord(value)) return null
-  const { cursor, scroll, anchor, folds, at } = value
-  if (!isNumber(cursor) || !isNumber(scroll)) return null
-  const kept = readFolds(folds)
-  return {
-    cursor,
-    scroll,
-    at: isNumber(at) ? at : 0,
-    ...(isNumber(anchor) ? { anchor } : {}),
-    ...(kept ? { folds: kept } : {}),
-  }
-}
-function readPositions(value: unknown): Record<string, Position> {
-  if (!isRecord(value)) return {}
-  return Object.fromEntries(
-    Object.entries(value).flatMap(([path, one]) => {
-      const place = readPosition(one)
-      return place ? [[path, place]] : []
-    }),
-  )
-}
 export const wordsOnly = ({ kind, path, doc, dirty }: Draft): boolean =>
   TAB_KINDS[kind].words && (dirty || (path === null && doc.trim() !== ''))
 export const unwritten = ({ draft, trashed }: ClosedTab): boolean => trashed === undefined && wordsOnly(draft)
@@ -286,7 +240,6 @@ export function readSession(value: unknown): Session | null {
     ...(isPanel(value.lastRight) || value.lastRight === 'scratchpad' ? { lastRight: value.lastRight } : {}),
     ...(Array.isArray(value.known) ? { known: value.known.filter(isPanel) } : {}),
     ...(value.sets === undefined ? {} : { sets: value.sets }),
-    positions: readPositions(value.positions),
     ...(layout ? { layout } : {}),
     closed: allClosed(value.closed),
     away: allClosed(value.away),

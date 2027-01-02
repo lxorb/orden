@@ -13,8 +13,6 @@ const draft = (path: string, doc: string, dirty: boolean) => ({
   name: path.split('/').pop(),
   doc,
   dirty,
-  cursor: 0,
-  scroll: 0,
 })
 test('a session’s scratchpad tab comes back, and is the scratchpad while it is open', async () => {
   disk.files.set(PLAN, '# Plan\n')

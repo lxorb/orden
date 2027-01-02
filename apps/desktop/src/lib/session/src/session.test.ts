@@ -11,7 +11,6 @@ import {
   readClosed,
   readDraft,
   readLayout,
-  readPosition,
   readSession,
   type Session,
   withoutText,
@@ -25,7 +24,7 @@ const stripOf = (tabs: unknown[], active = 0) => ({
 const tabsIn = (session: Session | null) =>
   (session?.layout ? panesOf(session.layout.frame) : []).flatMap((one) => one.tabs)
 describe('reading a session that was written down', () => {
-  test('brings back the spaces, the strip and where each note was', () => {
+  test('brings back the spaces and the strip', () => {
     const session = readSession({
       spaces: [{ id: 's', name: 'Notes', root: '/Notes' }],
       activeSpace: 's',
@@ -33,16 +32,14 @@ describe('reading a session that was written down', () => {
       layout: stripOf(
         [
           { path: '/Notes/a.md', name: 'a.md', doc: '', dirty: false, cursor: 4, scroll: 20 },
-          { path: null, name: 'Untitled', doc: '# draft', dirty: true, cursor: 0, scroll: 0 },
+          { path: null, name: 'Untitled', doc: '# draft', dirty: true },
         ],
         1,
       ),
-      positions: { '/Notes/a.md': { cursor: 4, scroll: 20, anchor: 2, at: 7 } },
     })
     expect(session?.spaces).toHaveLength(1)
     expect(tabsIn(session).map((tab) => tab.name)).toEqual(['a.md', 'Untitled'])
     expect(session?.layout?.frame).toMatchObject({ kind: 'pane', pane: { active: 1 } })
-    expect(session?.positions?.['/Notes/a.md']).toEqual({ cursor: 4, scroll: 20, anchor: 2, at: 7 })
   })
   test('answers nothing for an entry that is not one', () => {
     for (const entry of [null, '{}', []]) expect(readSession(entry)).toBeNull()
@@ -56,9 +53,8 @@ describe('reading a session that was written down', () => {
         { path: '/Notes/a.md', name: 'a.md', doc: '', dirty: false },
         { name: 42, doc: '' },
       ]),
-      positions: { '/Notes/a.md': { cursor: 'four', scroll: 0 } },
     })
-    expect(session).toMatchObject({ activeSpace: null, panel: null, positions: {} })
+    expect(session).toMatchObject({ activeSpace: null, panel: null })
     expect(session?.spaces.map((space) => space.id)).toEqual(['s'])
     expect(tabsIn(session).map((tab) => tab.name)).toEqual(['a.md'])
   })
@@ -96,8 +92,7 @@ describe('reading one tab', () => {
   const plain = (extra: Record<string, unknown> = {}) => readDraft({ path: null, name: 'a', doc: '', ...extra })
   const web = (extra: Record<string, unknown>) => readDraft({ kind: 'web', path: null, name: 'a', doc: '', ...extra })
   test('needs a name and some text to be a tab at all', () => {
-    expect(plain()).toMatchObject({ name: 'a', cursor: 0, scroll: 0 })
-    expect(plain()).not.toHaveProperty('anchor')
+    expect(plain()).toMatchObject({ name: 'a' })
     expect(readDraft({ path: null, doc: '' })).toBeNull()
     expect(plain({ path: 7 })).toBeNull()
   })
@@ -178,35 +173,12 @@ describe('reading a closed tab', () => {
     (entry) => expect(readClosed(entry)).toBeNull(),
   )
 })
-describe('reading one place', () => {
-  const folded = (folds: unknown) => readPosition({ cursor: 1, scroll: 2, folds })?.folds
-  test('needs both a caret and a scroll', () => {
-    expect(readPosition({ cursor: 1, scroll: 2 })).toEqual({ cursor: 1, scroll: 2, at: 0 })
-    expect(readPosition({ cursor: 1 })).toBeNull()
-    expect(readPosition({ cursor: Number.NaN, scroll: 2 })).toBeNull()
-  })
-  test('keeps the good folds and drops only the bad ones', () => {
-    expect(folded([[1, 9]])).toEqual([[1, 9]])
-    expect(
-      folded([
-        [1, 9],
-        [7, 2],
-      ]),
-    ).toEqual([[1, 9]])
-  })
-  test.each([[[[0, 4]]], [[[4, 4]]], [[[9, 3]]], [[[1, 2, 3]]], [[[1, '4']]], ['all']])(
-    'drops a fold that names nothing a note could have: %j',
-    (folds) => expect(folded(folds)).toBeUndefined(),
-  )
-})
 const draft = (path: string | null, doc: string, share?: string): Draft => ({
   kind: 'note',
   path,
   name: 'a.md',
   doc,
   dirty: true,
-  cursor: 0,
-  scroll: 0,
   ...(isShare(share) ? { share } : {}),
 })
 const onePane = (tabs: Draft[], id = 'p1', more = {}): FrameDraft => ({

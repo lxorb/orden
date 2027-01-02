@@ -81,3 +81,12 @@ export function wordsHash(text: string): string {
   }
   return `${String(words.length)}:${(hash >>> 0).toString(36)}`
 }
+export function marksOf(lines: readonly string[]): string[] {
+  const said = lines.map((text) => (text.trim() ? wordsHash(text) : ''))
+  const all = new Map<string, number>()
+  const nth = said.map((one) => {
+    all.set(one, (all.get(one) ?? 0) + 1)
+    return all.get(one)
+  })
+  return said.map((one, at) => one && [one, nth[at], all.get(one)].join('/'))
+}

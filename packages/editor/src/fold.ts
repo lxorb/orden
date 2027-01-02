@@ -32,7 +32,6 @@ import {
   unfold,
 } from './shut'
 
-export type FoldLines = readonly [head: number, last: number]
 const couldFold = (text: string): boolean => text.trim() !== '' && (holdersEnd(text) > 0 || isHeading(text))
 const foldOpenedBy = (state: EditorState, line: Line): Span | null =>
   couldFold(line.text) || opensFence(line.text) ? foldAt(state, line) : null
@@ -132,35 +131,13 @@ export const unfoldEverything: StateCommand = (target) => {
   openFolds(target, open)
   return true
 }
-export const foldLines = (state: EditorState): FoldLines[] =>
-  foldsIn(state)
-    .map(({ from, to }): FoldLines => [state.doc.lineAt(from).number, state.doc.lineAt(to).number])
-    .sort((one, other) => one[0] - other[0] || one[1] - other[1])
-function foldsFor(state: EditorState, lines: readonly FoldLines[]): Span[] {
-  const out: Span[] = []
-  for (const [head, last] of lines) {
-    if (head < 1 || last <= head || last > state.doc.lines) continue
-    const { to } = state.doc.line(head)
-    out.push({ from: to, to })
-  }
-  return out
-}
+export const foldedLines = (state: EditorState): number[] =>
+  shutIn(state).map(({ line }) => state.doc.lineAt(line.from).number - 1)
 const READ_BEFORE_DRAWN = 25
-export function withFolds(given: EditorState, lines: readonly FoldLines[]): EditorState {
-  const state = given.update({ effects: foldsFor(given, lines).map((range) => fold.of(range)) }).state
+export function withFolds(given: EditorState, lines: readonly number[]): EditorState {
+  const ends = lines.flatMap((at) => (at >= 0 && at < given.doc.lines ? [given.doc.line(at + 1).to] : []))
+  const state = given.update({ effects: ends.map((to) => fold.of({ from: to, to })) }).state
   return shutIn(state).length ? readWithin(state, READ_BEFORE_DRAWN) : state
-}
-export function sameFolds(one: readonly FoldLines[] | undefined, other: readonly FoldLines[] | undefined): boolean {
-  const first = one ?? []
-  const second = other ?? []
-  if (first.length !== second.length) return false
-  for (let at = 0; at < first.length; at++) {
-    const mine = first[at]
-    const theirs = second[at]
-    if (!mine || !theirs) return false
-    if (mine[0] !== theirs[0] || mine[1] !== theirs[1]) return false
-  }
-  return true
 }
 class FoldWidget extends OrdenWidget {
   override readonly pressedThrough = true

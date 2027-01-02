@@ -27,8 +27,6 @@ const tab = (fields: object = {}) => ({
   doc: 'base\ntyped\n',
   base: 'base\n',
   dirty: true,
-  cursor: 0,
-  scroll: 0,
   share: 'old-run' as Share,
   ...fields,
 })

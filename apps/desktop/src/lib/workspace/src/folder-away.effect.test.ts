@@ -136,12 +136,13 @@ async function givesNothing() {
   expect(await workspace.glance(workspace.active!.path!)).toBeNull()
   await expect(setProperty({ key: 'status', value: 'done' })).rejects.toThrow('no note is open')
 }
-const open = () => workspace.tabs.map(({ path, note, cursor }) => ({ path, kind: note.wants, cursor: cursor ?? 0 }))
+const open = () => workspace.tabs.map(({ path, note }) => ({ path, kind: note.wants }))
 const waiting = () => workspace.tabs.filter((one) => one.coming).length
 
 test.each(Object.entries(AWAY))('tabs outlast starts while %s, and fill in once it answers', async (_, goAway) => {
   for (const path of [A, C, PLAN, B]) await workspace.openEntry(path)
-  workspace.active!.cursor = 4
+  const place = { doc: workspace.active!.note.live!.text, caret: 4, top: { line: 0, lift: 0 }, folds: [] }
+  workspace.seen(workspace.active!, place)
   const was = open()
   expect(was.map((one) => one.path)).toEqual([A, C, PLAN, B])
   await startAgain(goAway)
@@ -152,6 +153,7 @@ test.each(Object.entries(AWAY))('tabs outlast starts while %s, and fill in once 
   await backAgain()
   expect(workspace.tabs.map((one) => one.note.text)).toEqual([A, C, PLAN, B].map((path) => FILES[path]))
   expect(workspace.tabs.some((one) => one.dirty)).toBe(false)
+  expect(workspace.placeOf(workspace.active!)?.caret).toBe(4)
   await startAgain()
   expect(open()).toEqual(was)
 })

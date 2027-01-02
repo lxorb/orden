@@ -4,7 +4,7 @@ import type { ClosedTab, Draft } from './session'
 import { newShare, type Share } from '../../platform/src/api'
 
 function draft(name: string): Draft {
-  return { kind: 'note', path: `/Notes/${name}`, name, doc: '', dirty: false, cursor: 0, scroll: 0 }
+  return { kind: 'note', path: `/Notes/${name}`, name, doc: '', dirty: false }
 }
 function closed(name: string, paneId = 'p1', at = 0): ClosedTab {
   return { draft: draft(name), paneId, at }
@@ -88,8 +88,6 @@ describe('an entry of the run before', () => {
       name: 'a.md',
       doc: 'words\n',
       dirty: true,
-      cursor: 0,
-      scroll: 0,
       share: 'k-old' as Share,
     }
     stack.restore([{ draft, paneId: 'p', at: 0 }])

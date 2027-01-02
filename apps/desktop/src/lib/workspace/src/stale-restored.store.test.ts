@@ -32,8 +32,6 @@ const draft = {
   doc: WORDS,
   base: BASE,
   dirty: true,
-  cursor: 0,
-  scroll: 0,
   share: 'k1' as Share,
   seenIn: 'disk',
 }

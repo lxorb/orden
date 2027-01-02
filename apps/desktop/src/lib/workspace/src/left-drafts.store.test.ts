@@ -34,8 +34,6 @@ const draft = (name: string, doc: string, space?: string) => ({
   name,
   doc,
   dirty: true,
-  cursor: 0,
-  scroll: 0,
   ...(space ? { space } : {}),
 })
 const spaces = [

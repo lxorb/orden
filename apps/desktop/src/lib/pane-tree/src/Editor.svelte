@@ -6,21 +6,18 @@
   import { untrack } from 'svelte'
   import { searching } from '@orden/contracts'
   import {
-    caretLine,
     createEditor,
     documentOf,
     type EditorView,
     type FindAsk,
-    foldLines,
+    foldedLines,
     keptCoverEffect,
     noteIndexEffect,
-    placeAt,
     type PreviewNote,
     setReadOnlyMode,
     setSourceMode,
     spotOf,
     type StateOptions,
-    topLine,
     toSpot,
     trustedMarkupEffect,
   } from '@orden/editor'
@@ -95,12 +92,12 @@
     const theirs = shared !== null && !isRemote(src) ? sharedWithYou.picture(shared, src, wikilink) : null
     return theirs ?? notePicture(src, noteAt, tab.drawn, wikilink)
   }
-  const options = (): StateOptions => ({
+  const options = (at = workspace.placeOf(tab)): StateOptions => ({
     imageNotes: { note: pictureNote, heard: onPicturesMoved },
     shared: tab.note.live,
     readOnly: !editable,
-    selection: { anchor: tab.cursor ?? 0 },
-    folds: tab.folds ?? [],
+    selection: { anchor: at?.caret ?? 0 },
+    folds: at?.folds ?? [],
     onImage: (file) => fileInto(file, tab),
     whileStoring: (store) => storing(tab.note, store),
     resolveImage,
@@ -189,23 +186,13 @@
     }
   }
   function place(current: EditorView) {
-    const effects = tab.anchor === undefined ? null : placeAt(tab.anchor)
-    if (tab.spot) toSpot(current, tab.spot)
-    else if (effects) current.dispatch({ effects })
-    else if (tab.scroll) current.scrollDOM.scrollTop = tab.scroll
+    const at = workspace.placeOf(tab)
+    if (at) toSpot(current, at.top)
   }
   function remember(current: EditorView) {
     if (current.scrollDOM.clientHeight === 0 || documentOf(current) !== tab.note.live) return
-    tab.spot = spotOf(current)
-    const { state } = current
-    workspace.noteView(
-      tab.id,
-      state.selection.main.head,
-      current.scrollDOM.scrollTop,
-      topLine(current),
-      caretLine(current),
-      foldLines(state),
-    )
+    const { doc, selection } = current.state
+    workspace.seen(tab, { doc, caret: selection.main.head, top: spotOf(current), folds: foldedLines(current.state) })
   }
   $effect(() => {
     if (!view) return

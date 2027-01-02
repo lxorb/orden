@@ -44,8 +44,6 @@ const draft = (fields: object) => ({
   name: 'a.md',
   doc: '',
   dirty: false,
-  cursor: 0,
-  scroll: 0,
   ...fields,
 })
 const one = (id: string, tabs: object[]) => ({

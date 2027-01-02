@@ -5,7 +5,7 @@ import { root, watch } from './runes.svelte'
 
 test('what is kept is followed by the effect that asked for it first', () => {
   let one: Kept<number> | undefined
-  const kept = () => (one ??= new Kept('orden:outline-folds', (saved) => (typeof saved === 'number' ? saved : 0)))
+  const kept = () => (one ??= new Kept('orden:places', (saved) => (typeof saved === 'number' ? saved : 0)))
   const seen: number[] = []
   onTestFinished(root(() => watch(() => void seen.push(kept().value))))
   flushSync()

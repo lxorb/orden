@@ -49,8 +49,6 @@ const sitting = () => ({
           name: 'paper.pdf',
           doc: '',
           dirty: false,
-          cursor: 0,
-          scroll: 0,
         },
       ],
     },

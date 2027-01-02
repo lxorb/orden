@@ -203,7 +203,7 @@ describe('a tab closed right after the last key', () => {
   )
   test('keeps words that never landed through a write of another document there, and they go in over a version', async () => {
     await fresh({ [N]: 'old\n' })
-    const draft = { kind: 'note', path: N, name: 'n.md', doc: 'old\nPRECIOUS\n', dirty: true, cursor: 0, scroll: 0 }
+    const draft = { kind: 'note', path: N, name: 'n.md', doc: 'old\nPRECIOUS\n', dirty: true }
     const { focusedId: paneId } = workspace.panes
     workspace.closed.stack = [
       { paneId, at: 0, draft: { ...draft, kind: 'note', share: 'a document long gone' as Share } },

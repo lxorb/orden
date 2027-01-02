@@ -1,6 +1,7 @@
 import { documentOf, type EditorView } from '@orden/editor'
-import { KEY, type Kept, type Level, type Look, NAMED, RENAMED } from './first-screen.svelte'
-import { afterQuiet, amend, wordsHash } from '../../platform/src/api'
+import { firstScreen, KEY, type Kept, type Level, type Look, NAMED, RENAMED } from './first-screen.svelte'
+import { afterQuiet, amend, stored, wordsHash } from '../../platform/src/api'
+import { protection } from '../../protect/src/api'
 import { views } from '../../panes/src/api'
 import type { Tab } from '../../documents/src/api'
 import type { Frame } from '../../panes/src/api'
@@ -97,11 +98,12 @@ function editorRules(): string {
   }
   return out.join('\n').replaceAll(NAMED, RENAMED)
 }
+const covered = (path: string | null | undefined) => !!path && protection.covering(path).length > 0
 function screenOf(view: EditorView): Kept | null {
   if (!shown) return null
   const tab = shown.active
   const frame = shown.panes.frame
-  if (tab?.kind !== 'note' || tab.reading) return null
+  if (tab?.kind !== 'note' || tab.reading || covered(tab.path)) return null
   if (frame.kind !== 'pane' || frame.stacked) return null
   if (documentOf(view) !== tab.note.live || view.state.doc.length > LONGEST) return null
   const surface = view.dom.parentElement
@@ -171,6 +173,9 @@ export function keepFirstScreens(held: Shown): void {
       const view = views.of(held.panes.focusedId)
       if (!view || held.active?.kind !== 'note') return
       return follow(view)
+    })
+    $effect(() => {
+      if (protection.seen && covered((stored(KEY) as Kept | null)?.path)) firstScreen.forget()
     })
   })
 }

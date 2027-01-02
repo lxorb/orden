@@ -31,7 +31,7 @@ test('a stop between any two steps of typing, recording and saving leaves the la
     const now = { typed: 0, stood: 0, file: 0, known: 0, going: 0, step: 0 }
     const text = (which: number) => texts[which] ?? ''
     const draft = (): Draft & { share: Share } => ({
-      ...{ kind: 'note', path: '/a.md', name: 'a.md', cursor: 0, scroll: 0, share },
+      ...{ kind: 'note', path: '/a.md', name: 'a.md', share },
       ...(now.typed === now.known && now.step < 2
         ? { doc: '', dirty: false }
         : { doc: text(now.typed), dirty: true, base: text(now.known), next: now.step < 2 ? [] : [text(now.going)] }),

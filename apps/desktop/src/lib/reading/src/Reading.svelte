@@ -15,7 +15,7 @@
   import { paint, rangeOf, wordsOf } from './find'
   import { redrawn } from './redrawn'
   import { type Note, readingHtml, tagAnchor, unreadableHtml } from './render'
-  import { carrySizes, offsetIn, type Page, pageOf, showOffset, showSpot, sizesOf, spotIn } from './spot'
+  import { carrySizes, type Page, pageOf, showOffset, showSpot, sizesOf, spotIn, TOP } from './spot'
   import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { followHref, MIDDLE, opensLink, workspace, tabAsk } from '../../workspace/src/api'
@@ -109,17 +109,15 @@
     const [next, old] = await Promise.all([made(source), was ? made({ ...source, text: was }) : null])
     if (mine !== latest || !surface) return
     if (old) markChanges(old, next)
-    const kept = page && scroller ? (held ?? spotIn(scroller, page)) : own.spot
+    const kept = page && scroller ? (held ?? spotIn(scroller, page)) : untrack(() => workspace.placeOf(own)?.top)
     const sizes = sizesOf(surface)
     put(surface, next, source)
     carrySizes(surface, sizes)
     const { element } = (page = pageOf(surface, source.text))
-    if (kept) hold(kept)
-    else show(own.anchor ?? 0)
+    hold(kept ?? TOP)
     requestAnimationFrame(() => {
       if (mine !== latest) return
-      if (kept) keep()
-      else show(own.anchor ?? 0)
+      keep()
       undrawn?.()
       undrawn = inlineFiles(element, workspace.rootAround(placeOf(own.note)))
       if (finding) reveal()
@@ -174,9 +172,10 @@
     if (scheduled) return
     scheduled = requestAnimationFrame(() => {
       scheduled = 0
-      if (!scroller || !page) return
-      tab.spot = held ?? spotIn(scroller, page)
-      workspace.notePlace(tab.id, scroller.scrollTop, offsetIn(scroller, page))
+      const doc = tab.note.live?.text
+      if (!scroller || !page || !doc) return
+      const was = workspace.placeOf(tab)
+      workspace.seen(tab, { caret: 0, folds: [], ...was, doc, top: held ?? spotIn(scroller, page) })
     })
   }
   $effect(() => () => {

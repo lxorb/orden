@@ -1,5 +1,5 @@
 import { type Cause, unixLines } from '@orden/contracts'
-import { type FoldLines, inWords, type InWords, SharedDoc } from '@orden/editor'
+import { inWords, type InWords, SharedDoc, type Spot, type Text } from '@orden/editor'
 import type { Camera } from '../../camera/src/api'
 import { identifier, draftName, newShare, type RootId, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
 import { oneEdit } from '@orden/markdown/edits'
@@ -290,16 +290,21 @@ export class NoteDoc {
     return cause
   }
 }
+export interface Place {
+  readonly doc: Text
+  readonly caret: number
+  readonly top: Spot
+  readonly folds: readonly number[]
+}
 export class Tab {
   readonly id = identifier()
   note: NoteDoc
   paneId = $state('')
-  cursor = $state<number | undefined>(undefined)
-  scroll = $state<number | undefined>(undefined)
-  anchor = $state<number | undefined>(undefined)
-  spot: { readonly line: number; readonly lift: number } | undefined = undefined
-  line = $state<number | undefined>(undefined)
-  folds = $state.raw<readonly FoldLines[] | undefined>(undefined)
+  place = $state.raw<Place | undefined>(undefined)
+  seat = identifier()
+  get line(): number {
+    return this.place ? this.place.doc.lineAt(this.place.caret).number - 1 : 0
+  }
   trail = $state<readonly string[]>([])
   at = $state(0)
   going: { readonly to: number; readonly path: string } | null = null

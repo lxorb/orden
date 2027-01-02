@@ -131,7 +131,7 @@ await import('../../workspace-ports')
 const { providePort, webPages } = await import('@orden/contracts')
 const { settings } = await import('../../settings/src/api')
 providePort('settings.window', settings)
-const { panesOf, Positions } = await import('../../session/src/api')
+const { panesOf } = await import('../../session/src/api')
 const { copyPath } = await import('../../file-writes/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const DEVICE = viewport.device
@@ -179,8 +179,6 @@ const draft = (path: string, more: Partial<Draft> = {}): Draft => ({
   name: path.slice(path.lastIndexOf('/') + 1),
   doc: '',
   dirty: false,
-  cursor: 0,
-  scroll: 0,
   ...more,
 })
 const seen = async (tab: { note: NoteDoc }) => expect(await tab.note.lastSeenIn()).toBe('disk')
@@ -849,69 +847,46 @@ describe('whether the file list has anything to fold', () => {
     expect(workspace.visibleRows()).toContain('/space/work/plans/q3.md')
   })
 })
+const look = (tab: Tab, caret: number, folds: number[] = []) =>
+  workspace.seen(tab, { doc: tab.note.live!.text, caret, top: { line: 0, lift: 9 }, folds })
 describe('where a note was last looked at', () => {
   beforeEach(() => {
-    workspace.positions = new Positions()
+    localStorage.removeItem('orden:places')
   })
   test('a preview tab moving on to another note takes that note’s place', async () => {
     await workspace.open('/space/a.md', { preview: true })
     const tab = workspace.tabs.find((one) => one.path === '/space/a.md')!
-    workspace.noteView(tab.id, 2, 100)
+    look(tab, 2)
     await workspace.open('/space/b.md', { preview: true })
     expect(tab.path).toBe('/space/b.md')
-    expect(tab.scroll).toBeUndefined()
+    expect(tab.place).toBeUndefined()
     await workspace.open('/space/a.md', { preview: true })
     expect(tab.path).toBe('/space/a.md')
-    expect(tab.scroll).toBe(100)
-    expect(tab.cursor).toBe(2)
+    expect(workspace.placeOf(tab)).toMatchObject({ caret: 2, top: { line: 0, lift: 9 } })
   })
   test('a fold is written down even when nothing else moved', async () => {
     await workspace.open('/space/a.md')
     const tab = workspace.tabs.find((one) => one.path === '/space/a.md')!
-    workspace.noteView(tab.id, 3, 0, 1, 1)
-    workspace.noteView(tab.id, 3, 0, 1, 1, [[1, 6]])
-    expect(tab.folds).toEqual([[1, 6]])
+    look(tab, 3)
+    look(tab, 3, [0])
     workspace.close(tab.id)
     await workspace.open('/space/a.md')
-    expect(workspace.tabs.find((one) => one.path === '/space/a.md')?.folds).toEqual([[1, 6]])
+    expect(workspace.placeOf(workspace.active!)?.folds).toEqual([0])
   })
   const kept = () =>
-    (JSON.parse(localStorage.getItem('orden:workspace') ?? '{}') as { positions?: Record<string, { cursor: number }> })
-      .positions?.['/space/a.md']?.cursor
+    (JSON.parse(localStorage.getItem('orden:places') ?? '{}') as Record<string, { seats: { caret: number[] }[] }>)[
+      '/space/a.md'
+    ]?.seats[0]?.caret[2]
   test('what keeps changing is written down within a second, not only once it stops (lxorb/orden-issues#2122)', async () => {
     await workspace.open('/space/a.md')
     const tab = workspace.tabs.find((one) => one.path === '/space/a.md')!
-    workspace.noteView(tab.id, 0, 0)
+    look(tab, 0)
     workspace.persist()
     for (let at = 1; at <= 12; at++) {
-      workspace.noteView(tab.id, at, 0)
+      look(tab, at)
       await vi.advanceTimersByTimeAsync(100)
     }
     expect(kept()).toBeGreaterThanOrEqual(9)
-  })
-  test('only the notes most recently looked at are kept', () => {
-    workspace.tabs = []
-    let clock = Date.now()
-    const now = vi.spyOn(Date, 'now').mockImplementation(() => ++clock)
-    let last = ''
-    for (let index = 0; index < 320; index++) {
-      workspace.tabs = []
-      workspace.openBlank(`${index}.md`)
-      const tab = workspace.tabs[0]!
-      tab.path = `/space/${index}.md`
-      last = tab.id
-      workspace.noteView(tab.id, index, index)
-    }
-    workspace.activate(last)
-    workspace.persist()
-    now.mockRestore()
-    const saved = JSON.parse(localStorage.getItem('orden:workspace') ?? '{}') as {
-      positions?: Record<string, unknown>
-    }
-    const kept = Object.keys(saved.positions ?? {})
-    expect(kept).toHaveLength(300)
-    expect(kept).toContain('/space/319.md')
-    expect(kept).not.toContain('/space/0.md')
   })
 })
 describe('opening a bookmarked heading', () => {
@@ -1075,10 +1050,9 @@ describe('a note in two panes', () => {
   })
   test('opens the second pane where the note is being read', async () => {
     const tab = await openTab('/space/a.md')
-    workspace.noteView(tab.id, 2, 40, 1)
+    look(tab, 2)
     workspace.split('column')
-    expect(workspace.active?.cursor).toBe(2)
-    expect(workspace.active?.anchor).toBe(1)
+    expect(workspace.active?.place).toBe(tab.place)
   })
   test('is one note and one write, whichever pane it was typed in', async () => {
     await workspace.open('/space/a.md')
@@ -1369,7 +1343,7 @@ describe('a note being read', () => {
     workspace.split('row')
     const right = workspace.active!
     workspace.toggleReading(right.id)
-    workspace.noteView(left.id, 1, 40)
+    look(left, 1)
     expect([left.reading, right.reading]).toEqual([false, true])
     onePane()
     expect((await openTab('/space/a.md')).reading).toBe(true)
@@ -1402,14 +1376,6 @@ describe('a note being read', () => {
       false,
       false,
     ])
-  })
-  test('keeps the place the editor left, for the editor to find again', async () => {
-    const tab = await openTab('/space/c.md')
-    tab.cursor = 12
-    workspace.notePlace(tab.id, 240, 22)
-    expect(tab.anchor).toBe(22)
-    expect(tab.scroll).toBe(240)
-    expect(tab.cursor).toBe(12)
   })
 })
 describe('a replacement across the space', () => {
@@ -2387,7 +2353,7 @@ describe('what a tab s own menu does to the strip', () => {
   test('duplicates a tab right after it, on the same document and the same place', async () => {
     const id = await opened('/space/a.md', '/space/b.md')
     const original = workspace.tabs.find((one) => one.id === id('/space/a.md'))!
-    workspace.noteView(original.id, 2, 40, 1)
+    look(original, 2)
     original.camera = { x: 1, y: 2, scale: 3 }
     original.zoomChosen = true
     ops.duplicateTab(original.id)
@@ -2395,7 +2361,7 @@ describe('what a tab s own menu does to the strip', () => {
     const copy = workspace.active
     expect(copy?.id).not.toBe(original.id)
     expect(copy?.note).toBe(original.note)
-    expect(copy?.cursor).toBe(2)
+    expect(copy?.place).toBe(original.place)
     expect(copy).toMatchObject({ camera: { x: 1, y: 2, scale: 3 }, zoomChosen: true })
   })
   test.each([

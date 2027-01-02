@@ -2,6 +2,7 @@ import { EditorSelection, type EditorState, type SelectionRange, type StateComma
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { expect, test } from 'vitest'
 import { editorState, type StateOptions } from '../src/editor'
+import { foldsIn } from '../src/shut'
 import { parsed } from './parsed'
 import { keptViews } from './views'
 
@@ -27,6 +28,9 @@ export function noteView(marked: string, options: StateOptions = {}): EditorView
   open.push(view)
   return view
 }
+export type FoldLines = readonly [head: number, last: number]
+export const foldLines = (state: EditorState): FoldLines[] =>
+  foldsIn(state).map(({ from, to }) => [state.doc.lineAt(from).number, state.doc.lineAt(to).number])
 export function shown({ doc, selection }: EditorState): string {
   let at = 0
   let out = ''

@@ -31,8 +31,6 @@ test('a launch never comes back on an archived space, though the window was left
                 name: 'Trip.md',
                 doc: '',
                 dirty: false,
-                cursor: 0,
-                scroll: 0,
               },
             ],
           },

@@ -1,5 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
+import { Text } from '@orden/editor'
+import type { Place } from '../../src/lib/documents/src/api'
 import { world } from './reading-embed-world.svelte'
 import { idle } from './settle'
 
@@ -10,11 +12,13 @@ vi.mock('../../src/lib/reading/src/drawn.svelte', () => ({ inlineFiles: () => ()
 vi.mock('../../src/lib/reading/src/render', () => ({
   readingHtml: async (source: { text: string }) => {
     await Promise.resolve()
-    const line = (one: string) =>
-      one.startsWith('# ')
-        ? `<h1 id="${one.slice(2).toLowerCase()}">${one.slice(2)}</h1>`
-        : `<p>${one === '![[Flow]]' ? world.embedded : one}</p>`
-    return source.text.split('\n').filter(Boolean).map(line).join('')
+    const line = (one: string, at: number) =>
+      one &&
+      `<!--line ${String(at)}-->` +
+        (one.startsWith('# ')
+          ? `<h1 id="${one.slice(2).toLowerCase()}">${one.slice(2)}</h1>`
+          : `<p>${one === '![[Flow]]' ? world.embedded : one}</p>`)
+    return source.text.split('\n').map(line).join('')
   },
   unreadableHtml: (text: string) => text,
   tagAnchor: (tag: string) => `#${tag}`,
@@ -42,7 +46,7 @@ const tab = {
   id: 't1',
   path: '/s/Trip.md',
   shown: 'Trip',
-  anchor: undefined as number | undefined,
+  place: undefined as Place | undefined,
   get doc() {
     return world.doc
   },
@@ -50,6 +54,9 @@ const tab = {
     return world.doc
   },
   note: {
+    get live() {
+      return { text: Text.of(world.doc.split('\n')) }
+    },
     get revision() {
       return world.revision
     },
@@ -58,8 +65,9 @@ const tab = {
 vi.mock('../../src/lib/workspace/src/api', () => ({
   workspace: {
     rootAround: () => null,
-    notePlace: (_id: string, _scroll: number, anchor: number) => {
-      tab.anchor = anchor
+    placeOf: () => tab.place,
+    seen: (_tab: unknown, place: Place) => {
+      tab.place = place
     },
     toggleReading: () => undefined,
   },
@@ -94,7 +102,7 @@ afterEach(() => {
   shown = null
   document.body.replaceChildren()
   Object.assign(world, { version: 0, revision: 0, embedded: 'first words' })
-  tab.anchor = undefined
+  tab.place = undefined
   top = 0
 })
 async function opened(doc: string) {
@@ -114,6 +122,7 @@ async function readTo(at: number) {
   await idle(50)
 }
 const lines = Array.from({ length: 300 }, (_, at) => `Day ${String(at)} of the trip.`).join('\n\n')
+const lineOf = (doc: string, words: string) => doc.slice(0, doc.indexOf(words)).split('\n').length - 1
 const NOTES = [
   ['under the last heading', `# Trip\n\nShort start.\n\n# Diary\n\n${lines}`],
   ['before the first heading', `${lines}\n\n# Later\n\nEnd.`],
@@ -124,7 +133,7 @@ test.each(NOTES)(
   async (_, doc) => {
     await opened(doc)
     await readTo(4820)
-    expect(tab.anchor ?? 0).toBeGreaterThan(doc.indexOf('Day 150 '))
+    expect(tab.place?.top.line).toBeGreaterThan(lineOf(doc, 'Day 150 '))
     world.version++
     flushSync()
     await idle(400)
@@ -132,7 +141,7 @@ test.each(NOTES)(
   },
 )
 test.each(NOTES)('the reading view opens where the editor was left, %s', async (_, doc) => {
-  tab.anchor = doc.indexOf('Day 200 ')
+  tab.place = { doc: Text.of([doc]), caret: 0, top: { line: lineOf(doc, 'Day 200 '), lift: 0 }, folds: [] }
   await opened(doc)
   expect(top).toBeGreaterThan(2000)
 })

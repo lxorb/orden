@@ -7,6 +7,7 @@ const GONE: readonly string[] = [
   'orden:former-left-told',
   'orden:home-carried',
   'orden:keys-moved',
+  'orden:outline-folds',
   'orden:renamed',
   'orden:setup-heard',
   'orden:sync-log',

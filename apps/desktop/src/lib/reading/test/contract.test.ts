@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { offsetIn, type Page, showOffset } from '../src/spot'
+import { type Page, showOffset } from '../src/spot'
 
 const box = { scrollTop: 0, scrollHeight: 6000, clientHeight: 0, getBoundingClientRect: () => ({ top: 0 }) }
 const block = (from: number, line: number) => ({
@@ -31,6 +31,6 @@ test.each([
   const host = box as unknown as HTMLElement
   for (const place of places) {
     showOffset(host, pageWith(offsets), place)
-    expect(offsetIn(host, pageWith(offsets))).toBe(Math.max(0, place))
+    expect(box.scrollTop).toBe(Math.max(0, place) * 10)
   }
 })

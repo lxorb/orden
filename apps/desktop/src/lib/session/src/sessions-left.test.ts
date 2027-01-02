@@ -28,7 +28,6 @@ const whole = (fields: object) =>
     spaces: [],
     activeSpace: null,
     panel: null,
-    positions: {},
     closed: [],
     layout: laid(frame([])),
     ...fields,
@@ -287,8 +286,6 @@ describe('one document in two places of a left session', () => {
     path: '/spaces/One/a.md',
     name: 'a.md',
     dirty: true,
-    cursor: 0,
-    scroll: 0,
     share: newShare(),
     base: 'base\n',
   }

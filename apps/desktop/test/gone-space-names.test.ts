@@ -2,24 +2,24 @@ import { expect, test, vi } from 'vitest'
 
 const { workspace } = await import('../src/lib/workspace/src/api')
 const { frecency } = await import('../src/lib/matching/src/api')
-const { ClosedTabs, Positions } = await import('../src/lib/session/src/api')
+const { ClosedTabs, Places } = await import('../src/lib/session/src/api')
 
 test('a space that is gone for good takes the names of its notes along, and one that can come back does not', async () => {
   const [mine, theirs, untold] = ['/Mine/a.md', '/Uni/b.md', '/Uni/c.md']
   const device = workspace.device
   const closed = new ClosedTabs()
-  const places = new Positions()
+  const places = new Places(() => false)
   for (const path of [mine, theirs, untold]) {
     device.remember(path)
-    places.remember(path, 1, 1)
-    const draft = { kind: 'note' as const, path, name: path, doc: '', dirty: path === untold, cursor: 0, scroll: 0 }
+    places.setOutline(path, ['key'])
+    const draft = { kind: 'note' as const, path, name: path, doc: '', dirty: path === untold }
     closed.record({ draft, paneId: 'p', at: 0 })
   }
   const known = () => [
     device.recent,
     frecency.latest('note:', 9),
     closed.stack.map((one) => one.draft.path),
-    Object.keys(places.all),
+    [mine, theirs, untold].filter((path) => places.outline(path).size),
   ]
   await vi.waitFor(() => expect(known()[1]).toHaveLength(3))
   const goes = (back?: string) => {
