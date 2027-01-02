@@ -1,9 +1,9 @@
-import { settingsWindow } from '@orden/contracts'
+import { settingsWindow, unawaited } from '@orden/contracts'
 import { effortNamed } from '../chat/effort'
 import { localCli, noMoreThan, present } from '../../../ai-providers/src/api'
 import type { Mode, Provider, ProviderKind, Thread } from '../../../ai-providers/src/api'
 import { sign, doctor, status, usage } from './account'
-import { catchup, reply } from './chats'
+import { catchup, NO_ANSWER, reply } from './chats'
 import { autocompact, copy, exportThread, listJobs, recap } from './conversation'
 import { found, fromOthers } from './found'
 import { batch, fork, research, subtask } from './helpers'
@@ -56,21 +56,18 @@ const asking =
   (prompt: (args: string) => string, once?: Way): Run =>
   ({ args, panel, here }) =>
     panel.send(prompt(args), here(), once)
-const telling =
-  (words: (provider: Provider | null, thread: Thread | null) => Promise<string>): Run =>
-  async ({ panel, thread, here }) => {
-    const to = here()
-    panel.line(to, await words(panel.provider, thread))
-  }
+const telling = (words: (provider: Provider | null, thread: Thread) => Promise<string>): Run =>
+  inThread(async (panel, thread) => panel.line(thread, await words(panel.provider, thread)))
 const signing =
   (out: boolean): Run =>
   async ({ panel, here }) => {
+    const thread = here()
     const trouble = await sign(panel.provider, out)
-    if (trouble) panel.line(here(), trouble)
+    if (trouble) panel.line(thread, trouble)
   }
 const settings = (page: Parameters<ReturnType<typeof settingsWindow>['show']>[0]) => () => settingsWindow().show(page)
-async function named({ panel, thread }: Asked): Promise<void> {
-  if (thread?.turns.length) await panel.rename((await recap(thread)) || undefined, thread.id)
+async function named({ panel, thread, here }: Asked): Promise<void> {
+  if (thread?.turns.length) await panel.rename((await recap(here())) || undefined, thread.id)
 }
 const ROWS: readonly Row[] = [
   row('new [name]', ['clear', 'reset'], 'New thread', async ({ args, panel }) => {
@@ -95,7 +92,7 @@ const ROWS: readonly Row[] = [
   row('btw [question]', ['side'], 'A side chat beside this one', async ({ args, here }) => {
     const { side } = await import('../quick.svelte')
     side.aside(here())
-    if (args && side.open) await side.askBeside(args)
+    if (args && side.open) unawaited(side.askBeside(args))
   }),
   row('copy [n]', [], 'Copy an answer', ({ args, thread }) => thread && copy(thread, args)),
   row('export [note]', ['save'], 'Save as a note', ({ args, thread, panel }) =>
@@ -157,11 +154,7 @@ const ROWS: readonly Row[] = [
 ]
 const TAKEN = new Set(ROWS.flatMap((one) => [one.name, ...one.synonyms]))
 const FAST: readonly ProviderKind[] = ['anthropic', 'openai', 'codex']
-const asked = (context: CommandContext, panel: Panel): Asked => ({
-  ...context,
-  panel,
-  here: () => context.thread ?? panel.ensure(),
-})
+const threadOf = ({ thread }: CommandContext, panel: Panel): Thread => thread ?? panel.ensure()
 const noteRow = (note: NoteCommand, panel: Panel): PanelCommand => ({
   name: note.name,
   synonyms: [],
@@ -169,7 +162,7 @@ const noteRow = (note: NoteCommand, panel: Panel): PanelCommand => ({
   source: note.path,
   available: () => true,
   run: async (context) => {
-    const thread = asked(context, panel).here()
+    const thread = threadOf(context, panel)
     const theirs = note.mode ? await fromOthers(note.path) : false
     const mode = note.mode && theirs ? noMoreThan(note.mode, thread.mode) : note.mode
     const once = present({ model: note.model, effort: note.effort, mode })
@@ -185,11 +178,18 @@ export function commands(panel: Panel): readonly PanelCommand[] {
     source: 'orden',
     available: (kind) => name !== 'fast' || FAST.includes(kind) || 'No faster tier here',
     async run(context) {
-      const from = asked(context, panel)
+      const ends: (() => void)[] = []
+      const here = () => {
+        const thread = threadOf(context, panel)
+        ends.push(panel.commandedIn(thread))
+        return thread
+      }
       try {
-        await run(from)
+        await run({ ...context, panel, here })
       } catch (error) {
-        panel.line(from.here(), message(error, 'The model did not answer.'))
+        panel.line(here(), message(error, NO_ANSWER))
+      } finally {
+        for (const end of ends) end()
       }
     },
   }))
@@ -220,5 +220,5 @@ const setupRow = (
   ...present({ args, description }),
   source: 'claude-code',
   available: () => true,
-  run: (context) => panel.send(`/${name} ${context.args}`.trim(), asked(context, panel).here(), { command: true }),
+  run: (context) => panel.send(`/${name} ${context.args}`.trim(), threadOf(context, panel), { command: true }),
 })

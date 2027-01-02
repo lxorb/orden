@@ -61,6 +61,7 @@ export interface Panel extends ReviewPanel {
   turn(thread: Thread, text: string, once?: Once, attached?: readonly Attached[]): Promise<Ended>
   adopt(thread: Thread): void
   line(thread: Thread, text: string, code?: NoticeCode, among?: Among): void
+  commandedIn(thread: Thread): () => void
 }
 export interface CommandContext {
   args: string

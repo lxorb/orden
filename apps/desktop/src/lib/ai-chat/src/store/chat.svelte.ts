@@ -392,6 +392,16 @@ class Chat implements Panel {
     thread.answered = thread.updated = Date.now()
     this.touched(thread)
   }
+  private commanded = $state.raw<readonly { thread: Thread }[]>([])
+  commandedIn(thread: Thread): () => void {
+    const mine = { thread }
+    this.commanded = [...this.commanded, mine]
+    return () => {
+      this.commanded = this.commanded.filter((one) => one !== mine)
+      if (thread === this.open) this.redraw()
+      this.spare(thread)
+    }
+  }
   saw(id: string): Promise<void> {
     return this.change(id, (thread) => putFields(thread, { seen: Date.now() }))
   }
@@ -538,7 +548,8 @@ class Chat implements Panel {
     this.text = ''
   }
   working(id: string): boolean {
-    return (this.answers({ id }) || tasks.answering(id)) && this.states.get(id) !== 'needs-input'
+    const commanded = this.commanded.some(({ thread }) => thread.id === id)
+    return (commanded || this.answers({ id }) || tasks.answering(id)) && this.states.get(id) !== 'needs-input'
   }
   answers({ id }: Pick<Thread, 'id'>): boolean {
     return this.running.includes(id) || turns.isAway(id)
@@ -746,6 +757,7 @@ class Chat implements Panel {
       'run' in turns.of(id).turn ||
       this.writes.has(thread) ||
       tasks.of(id).length ||
+      this.commanded.some((one) => one.thread === thread) ||
       onceKept(id, () => this.spare(thread)) ||
       turns.of(id).words.length
     )

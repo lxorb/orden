@@ -1220,6 +1220,26 @@ describe('where a chat stands', () => {
     tasks.done(helper.id)
     expect(chat.working(id)).toBe(false)
   })
+  test('at work while a command waits for its answer, kept nowhere, also with another chat open meanwhile (lxorb/orden-issues#3503)', async () => {
+    const other = await had('work', 'Other', 1)
+    const { chat, id, thread } = await asked()
+    const { commands } = await (await import('../api')).chatCommands()
+    const { over, go } = later<unknown[]>()
+    engine.models = () => over
+    const before = bodyOf(id)
+    const row = commands(chat).find((one) => one.name === 'doctor')!
+    const ran = row.run({ args: '', thread, panel: chat })
+    expect([chat.working(id), chat.stoppable]).toEqual([true, false])
+    await chat.openThread(other.id, false)
+    expect([chat.working(id), chat.working(other.id), bodyOf(id)]).toEqual([true, false, before])
+    await chat.openThread(id, false)
+    go([])
+    await ran
+    expect([chat.working(id), JSON.stringify(chat.turns.at(-1)?.parts)]).toEqual([
+      false,
+      expect.stringContaining('Models: ✓ 0'),
+    ])
+  })
   test('at work while another window answers it, and no longer once that window is gone', async () => {
     const chat = await launched()
     const thread = await given([model('half')])
