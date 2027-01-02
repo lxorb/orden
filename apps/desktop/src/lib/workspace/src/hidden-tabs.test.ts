@@ -25,7 +25,7 @@ await import('../../web-tab/src/sleeping')
 type Tab = import('./workspace.svelte').Tab
 function up(id: string) {
   pages.of(id).become({ to: 'open', url: null })
-  pages.of(id).become({ to: 'opened', store: null })
+  pages.of(id).become({ to: 'opened', store: null, surface: null })
 }
 function webTab(id: string, live = true): Tab {
   if (live) up(id)

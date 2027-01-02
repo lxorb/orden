@@ -18,7 +18,7 @@ use objc2::{
 use objc2_app_kit::{
   NSApp, NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
   NSApplicationActivationOptions, NSApplicationDelegate, NSApplicationTerminateReply, NSEvent,
-  NSEventType, NSRunningApplication,
+  NSRunningApplication,
 };
 use objc2_application_services::kProcessTransformToForegroundApplication;
 use objc2_foundation::{NSArray, NSNumber, NSObject, NSObjectProtocol, NSString, NSURL};
@@ -37,16 +37,6 @@ const MANUAL_ACCESSIBILITY: &str = "AXManualAccessibility";
 
 fn turns_accessibility(attribute: &str) -> bool {
   attribute == MANUAL_ACCESSIBILITY || attribute == "AXEnhancedUserInterface"
-}
-
-fn views_under(event: &NSEvent, main: MainThreadMarker) -> Vec<u64> {
-  let hit = event
-    .window(main)
-    .and_then(|window| unsafe { window.contentView()?.superview() })
-    .and_then(|frame| frame.hitTest(event.locationInWindow()));
-  std::iter::successors(hit, |view| unsafe { view.superview() })
-    .map(|view| Retained::as_ptr(&view).addr() as u64)
-    .collect()
 }
 
 pub(crate) enum AppDelegateEvent {
@@ -131,11 +121,6 @@ define_class!(
   impl CefWinitApplication {
     #[unsafe(method(sendEvent:))]
     unsafe fn send_event(&self, event: &NSEvent) {
-      if let NSEventType::LeftMouseDown | NSEventType::RightMouseDown | NSEventType::OtherMouseDown =
-        event.r#type()
-      {
-        crate::keys::pressed_in(&views_under(event, self.mtm()));
-      }
       let was_handling = self.ivars().handling_send_event.get();
       self.ivars().handling_send_event.set(Bool::YES);
       let _: () = unsafe { msg_send![super(self), sendEvent: event] };

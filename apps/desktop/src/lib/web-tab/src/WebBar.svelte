@@ -1,7 +1,6 @@
 <script lang="ts">
   import { inkOf } from '../../glyphs/src/api'
   import Glyph from './Glyph.svelte'
-  import { keyboardInApp } from '@orden/contracts'
   import { onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import ArrowDownToLine from 'lucide/dist/esm/icons/arrow-down-to-line.mjs'
@@ -16,6 +15,7 @@
   import { frontTakes, hear, LOCK_MARK, longPress, overlays, together } from '../../ui-kit/src/api'
   import { dur, isDesktop, scale } from '../../platform/src/api'
   import { shortcuts, showTab } from '../../shortcuts/src/api'
+  import { focusOn } from './surface'
   import AddressField from './AddressField.svelte'
   import PrivateMark from './PrivateMark.svelte'
   import ExtensionButtons from './ExtensionButtons.svelte'
@@ -90,6 +90,10 @@
     if (focused && (was === 'address' || (blank && !page.seen))) frontTakes({ focus: take })
     page.seen = true
   }
+  const faced = $derived(focused && page.takesKeys)
+  $effect(() => {
+    if (faced) frontTakes({ focus: () => focusOn(page.stance) })
+  })
   let wasShown = untrack(() => shown)
   $effect(() => {
     const on = shown
@@ -118,7 +122,6 @@
     return together(hear(window, { keydown: key }, true), hear(window, { keydown: escape }))
   })
   function take() {
-    keyboardInApp(true)
     field?.take()
   }
   const answered = untrack(() => addressing.asked)

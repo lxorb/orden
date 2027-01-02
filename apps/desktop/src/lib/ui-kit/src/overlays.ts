@@ -87,6 +87,7 @@ class Overlays {
     page.addEventListener('mousedown', (event) => this.strays(event) && spend(event), true)
     page.addEventListener('click', (event) => this.clicked(event), true)
     page.addEventListener('blur', () => this.away())
+    page.addEventListener('focusin', (event) => this.entered(elementOf(nodeOf(event))))
   }
   watch(tell: (dismissed: boolean) => void): () => void {
     this.watchers.add(tell)
@@ -163,6 +164,13 @@ class Overlays {
   }
   away() {
     for (let top = this.stack.at(-1); top?.holds && top.kind !== 'beside'; top = this.stack.at(-1)) this.shut(top)
+  }
+  private entered(at: Element | null) {
+    if (at?.localName !== 'embed') return
+    for (let top = this.stack.at(-1); top?.holds; top = this.stack.at(-1)) {
+      if (top.holds().some((held) => layerHolds(held, at))) return
+      this.shut(top)
+    }
   }
   private shut(one: Open) {
     this.stack.splice(this.stack.indexOf(one), 1)

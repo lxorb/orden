@@ -335,6 +335,13 @@ def in_front() -> str:
     listed = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID) or []
     shown = [f"{one.get('kCGWindowOwnerName')} ({one.get('kCGWindowOwnerPID')})" for one in listed if one.get("kCGWindowLayer") == 0]
     return ", ".join(shown[:3]) or "no window"
+def on_screen(pid: int) -> list[str]:
+    if sys.platform != "darwin":
+        return ["not read here"]
+    import Quartz
+    listed = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID) or []
+    own = [dict(one["kCGWindowBounds"]) for one in listed if one.get("kCGWindowOwnerPID") == pid and one.get("kCGWindowLayer") == 0]
+    return [f"{one['Width']:.0f} x {one['Height']:.0f}" for one in own if one["Height"] > 100]
 def keyed(pid: int, app: App | None = None, seconds: float = 90) -> None:
     if sys.platform != "darwin":
         return
@@ -448,7 +455,8 @@ LAUNCHED = crash_told.ENDS_SETUP + (
 )
 BOX = (
     "const one = orden.pages.each().find(([id]) => id === %s)?.[1];"
-    " return one?.shown && one.sent?.visible && !one.sent.away && one.sent.pane.x + one.sent.pane.width <= innerWidth + 1 ? one.sent.pane : null"
+    " const at = one?.shown && one.stance.hole?.getBoundingClientRect().toJSON();"
+    " return at && at.x + at.width <= innerWidth + 1 ? at : null"
 )
 Point = tuple[float, float]
 Answer = Callable[[http.server.BaseHTTPRequestHandler], tuple[int, dict[str, str | list[str]], bytes | Iterator[bytes]]]
@@ -623,7 +631,7 @@ class Driven(App):
 def box(app: App, tab: str) -> dict[str, float]:
     found = app.until(BOX % json.dumps(tab), 40)
     if not isinstance(found, dict):
-        raise SystemExit(f"the page was never shown: {app.eval('return orden.pages.each().map(([tab, one]) => ({ tab, url: one.url, live: one.live, shown: one.shown, sent: one.sent }))')}")
+        raise SystemExit(f"the page of {tab} was never shown, {found}: {app.eval('return orden.pages.each().map(([tab, one]) => ({ tab, url: one.url, live: one.live, shown: one.shown, stands: one.stance.surface !== null, hole: one.stance.hole?.getBoundingClientRect().toJSON() ?? null }))')} in {app.eval('return [innerWidth, innerHeight]')}")
     return found
 def to_screen(app: App) -> Callable[[float, float], Point]:
     inner = app.eval(INNER)
@@ -684,13 +692,15 @@ class Hand:
         else:
             self.t.XTestFakeMotionEvent(self.d, -1, round(x), round(y), 0)
             self.x.XFlush(self.d)
-    def press(self, down: bool, right: bool = False) -> None:
+    def press(self, down: bool, right: bool = False, count: int = 1) -> None:
         if sys.platform == "win32":
             self._send(0, dx=0, dy=0, data=0, flags=(0x2 if down else 0x4) << (2 if right else 0), time=0, extra=0)
         elif sys.platform == "darwin":
             Q, self.held = self.Q, down and not right
             kinds = (Q.kCGEventRightMouseUp, Q.kCGEventRightMouseDown) if right else (Q.kCGEventLeftMouseUp, Q.kCGEventLeftMouseDown)
-            Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateMouseEvent(None, kinds[down], self.at, Q.kCGMouseButtonRight if right else Q.kCGMouseButtonLeft))
+            made = Q.CGEventCreateMouseEvent(None, kinds[down], self.at, Q.kCGMouseButtonRight if right else Q.kCGMouseButtonLeft)
+            Q.CGEventSetIntegerValueField(made, Q.kCGMouseEventClickState, count)
+            Q.CGEventPost(Q.kCGHIDEventTap, made)
         else:
             self.t.XTestFakeButtonEvent(self.d, 3 if right else 1, down, 0)
             self.x.XFlush(self.d)
@@ -739,6 +749,11 @@ class Hand:
         self.move(x, y)
         self.press(True, right)
         self.press(False, right)
+    def twice(self, x: float, y: float) -> None:
+        self.move(x, y)
+        for count in (1, 2):
+            self.press(True, count=count)
+            self.press(False, count=count)
     def under(self) -> str:
         if sys.platform != "win32":
             return "not read here"

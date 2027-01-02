@@ -47,7 +47,7 @@ def session(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, A
     if asked.path == "/asked":
         return 200, {}, f"<title>{(asked.headers.get('cookie') or '').count('=yes')} kept</title>".encode()
     return 200, {}, b"<title>in</title><script>onload = () => fetch('/sign').then(() => (document.title = 'signed'))</script>"
-ASK = "[...document.querySelectorAll('.orden-screen.ask:not([inert])')].find((one) => one.checkVisibility())"
+ASK = "[...document.querySelectorAll('.orden-screen.ask:not([inert])')].find((one) => one.checkVisibility({ visibilityProperty: true }))"
 SHOWN = f"(() => {{ const one = {ASK}; return one ? {{ title: one.querySelector('.title')?.innerText ?? '', fields: [...one.querySelectorAll('input')].map((f) => f.type), buttons: [...one.querySelectorAll('button')].map((b) => b.innerText) }} : null }})()"
 TAKEN = f"const one = {ASK}; return !one || [...one.querySelectorAll('input')].every((field) => !field.value)"
 def fill(user: str, password: str) -> str:

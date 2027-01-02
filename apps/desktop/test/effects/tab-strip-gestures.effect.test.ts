@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { providePort, webPages } from '@orden/contracts'
 import { stripIs } from './strip-width'
 
 vi.mock('../../src/lib/platform/src/tauri', () => ({
@@ -152,6 +153,36 @@ test('a second finger, wherever it lifts, does not end the drag of the first', a
   flushSync()
   expect(box(one)?.classList.contains('gone')).toBe(false)
   expect(order().slice(0, 2)).toEqual([one, two])
+})
+test('a tab carried out of its strip has the picture of its page taken once, for the way it goes', async () => {
+  const { ids } = await strip()
+  const [one] = ids as [string]
+  const shoot = vi.fn(() => Promise.resolve())
+  onTestFinished(providePort('web.pages', { ...webPages(), shoot }))
+  document.elementsFromPoint = () => []
+  const at = (clientX: number, clientY: number, buttons = 1) => ({
+    bubbles: true,
+    cancelable: true,
+    pointerId: 1,
+    pointerType: 'mouse',
+    clientX,
+    clientY,
+    button: 0,
+    buttons,
+  })
+  pick(one)?.dispatchEvent(new PointerEvent('pointerdown', at(10, 0)))
+  const carry = (y: number) => {
+    pick(one)?.dispatchEvent(new PointerEvent('pointermove', at(60, y)))
+    flushSync()
+  }
+  await settles(() => {
+    carry(500)
+    expect(shoot).toHaveBeenCalled()
+  })
+  carry(600)
+  expect(shoot.mock.calls).toEqual([[one]])
+  pick(one)?.dispatchEvent(new PointerEvent('pointercancel', at(60, 600, 0)))
+  flushSync()
 })
 test('Enter on the tab of a stopped agent resumes nothing, wherever the pointer pressed before', async () => {
   const { ids } = await strip()

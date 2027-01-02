@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(undefined),
 }))
-const { watchGround } = await import('./still')
+const { watchGround } = await import('./ground')
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -16,7 +16,6 @@ test('the app’s ground is read again when the browser is idle, never in the fr
   document.body.setAttribute('data-overview', '')
   await Promise.resolve()
   expect(idle).toHaveBeenCalledTimes(1)
-  expect(idle.mock.calls[0]?.[1]).toEqual({ timeout: 1000 })
   expect(frame).not.toHaveBeenCalled()
   document.body.setAttribute('data-overview', 'more')
   await Promise.resolve()

@@ -223,18 +223,6 @@ if (!m.bar) {
   m.bits = [...bar.children].slice(1, -1)
   m.probe = probe
   new ResizeObserver(() => { if (m.on) m.saw() }).observe(probe)
-  const send = window.fetch
-  window.fetch = function (to, asked) {
-    const done = send.call(this, to, asked)
-    if (m.on && /[/]web_place$/.test(String(to))) {
-      const { pane, visible } = JSON.parse(asked.body)
-      const row = [performance.timeOrigin + performance.now(), [pane.x, pane.y, pane.width, pane.height], null, visible && pane.x > -10000]
-      m.sends.push(row)
-      const over = () => { row[2] = performance.timeOrigin + performance.now() }
-      done.then(over, () => undefined)
-    }
-    return done
-  }
 }
 const box = (one) => { if (!one) return null; const r = one.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? [r.x, r.y, r.width, r.height] : null }
 m.saw = () => {
@@ -248,7 +236,7 @@ m.saw = () => {
   m.log.push([m.n, performance.timeOrigin + performance.now(), box(want), box(pane?.querySelector('.card')), innerWidth, innerHeight])
 }
 m.start = () => {
-  m.n = 0; m.log = []; m.sends = []; m.on = true
+  m.n = 0; m.log = []; m.on = true
   m.bits.forEach((one) => { one.style.background = '#000000' })
   m.bar.style.display = 'flex'
   const tick = () => { if (!m.on) return; m.n++; m.probe.style.width = (m.n %% 2 ? 2 : 1) + 'px'; requestAnimationFrame(tick) }
@@ -258,7 +246,7 @@ m.stop = () => {
   m.on = false
   m.bar.style.display = 'none'
   for (const one of document.querySelectorAll('.mo-target')) one.classList.remove('mo-target')
-  return { log: m.log, sends: m.sends }
+  return { log: m.log }
 }
 return true
 """
@@ -282,7 +270,7 @@ SEEN = """
 const pane = document.querySelector('[data-pane="%s"]')
 const one = pane && pane.querySelector(%s)
 const r = one && one.getBoundingClientRect()
-const live = %s ? orden.pages.each().some(([id, page]) => id === %s && page.live && page.sent && page.sent.visible) : true
+const live = %s ? orden.pages.each().some(([id, page]) => id === %s && page.shown) : true
 return r && r.width > 0 && live ? [r.x, r.y, r.width, r.height] : null
 """
 FRAME = "return await new Promise((done) => { const all = []; const f = (t) => { all.push(t); if (all.length > 60) done(all); else requestAnimationFrame(f) }; requestAnimationFrame(f) })"
@@ -398,7 +386,7 @@ def uncovered(frame: dict[str, Any], want: Box, room: tuple[float, float]) -> fl
 def written(frame: dict[str, Any], want: Box, room: tuple[float, float]) -> bool:
     part = frame["thumb"][within(frame, want, room)].reshape(-1, 3).astype(numpy.int16)
     return bool(len(part)) and float((numpy.abs(part - numpy.median(part, axis=0)).max(axis=1) > 40).mean()) > INKED
-def judged(frames: list[dict[str, Any]], log: list[list[Any]], sends: list[list[Any]]) -> dict[str, Any]:
+def judged(frames: list[dict[str, Any]], log: list[list[Any]]) -> dict[str, Any]:
     by_n = {row[0]: row for row in log}
     rects = [ltrb(row[2]) for row in log if row[2]]
     times = [row[1] for row in log]
@@ -460,21 +448,6 @@ def judged(frames: list[dict[str, Any]], log: list[list[Any]], sends: list[list[
     span = (frames[-1]["at"] - frames[0]["at"]) / 1000 if len(frames) > 1 else 0
     said["fps"] = round(len(frames) / span, 1) if span else 0
     said["app_fps"] = round(1000 / frame_ms, 1) if frame_ms else 0
-    lags: list[float] = []
-    answers: list[float] = []
-    for at, rect, done, visible in sends:
-        if not visible or not rect:
-            continue
-        first = next((row for row in log if row[2] and apart(ltrb(row[2]), ltrb(rect)) <= 0.5), None)
-        if first is None or (rects and apart(ltrb(rect), rects[0]) <= 0.5):
-            continue
-        lags.append((at - first[1]) / frame_ms)
-        if done:
-            answers.append((done - first[1]) / frame_ms)
-    if lags:
-        said["sent_frames"] = round(statistics.median(lags), 2)
-    if answers:
-        said["placed_frames"] = round(statistics.median(answers), 2)
     return said
 def sheet(frames: list[dict[str, Any]], bad: list[int], path: pathlib.Path) -> None:
     seen: set[Any] = set()
@@ -510,10 +483,6 @@ def merged(parts: list[dict[str, Any]]) -> dict[str, Any]:
     said["off_px"] = max((one["off_px"] for one in parts), default=0.0)
     said["fps"] = round(statistics.mean(one["fps"] for one in parts), 1) if parts else 0
     said["app_fps"] = round(statistics.mean(one["app_fps"] for one in parts), 1) if parts else 0
-    for key in ("sent_frames", "placed_frames"):
-        found = [one[key] for one in parts if key in one]
-        if found:
-            said[key] = round(max(found), 2)
     return said
 def steady(rounds: list[dict[str, Any]]) -> dict[str, Any]:
     wrong = [one for one in rounds if "error" in one]
@@ -526,10 +495,6 @@ def steady(rounds: list[dict[str, Any]]) -> dict[str, Any]:
     said["fps"] = round(statistics.mean(one["fps"] for one in rounds), 1)
     said["app_fps"] = round(statistics.mean(one["app_fps"] for one in rounds), 1)
     said["rounds"] = [{key: one[key] for key in KINDS} for one in rounds]
-    for key in ("sent_frames", "placed_frames"):
-        found = [one[key] for one in rounds if key in one]
-        if found:
-            said[key] = round(statistics.median(found), 2)
     return said
 class Run:
     def __init__(self, app: App, window: Window, place: Place, out: pathlib.Path, kind: str, target: dict[str, str]) -> None:
@@ -551,13 +516,13 @@ class Run:
         time.sleep(settle)
         logged = self.app.eval("return window.__mo.stop()", 30)
         frames = film.stop()
-        logged = logged if isinstance(logged, dict) else {"log": [], "sends": []}
-        said = judged(frames, logged.get("log") or [], logged.get("sends") or [])
+        logged = logged if isinstance(logged, dict) else {"log": []}
+        said = judged(frames, logged.get("log") or [])
         folder = self.out / self.kind
         folder.mkdir(parents=True, exist_ok=True)
         sheet(frames, said["bad"], folder / f"{name}-{step}.jpg")
         (folder / f"{name}-{step}.json").write_text(json.dumps({
-            "said": said, "log": logged.get("log"), "sends": logged.get("sends"),
+            "said": said, "log": logged.get("log"),
             "frames": [{"at": one["at"], "n": one["n"], "box": one["box"]} for one in frames],
         }), encoding="utf-8")
         print(f"[{self.kind}] {name} {step}: {json.dumps({key: value for key, value in said.items() if key != 'bad'})}", flush=True)
@@ -728,8 +693,6 @@ def shown(said: Any) -> str:
         return said["error"]
     if "off" in said:
         text = f"off {said['off']} (max {said['off_px']} px), blank {said['blank']}, stale {said['stale']}, jump {said['jump']}, behind {said['behind']}, ahead {said['ahead']}, {said['read']} app frames seen in {said['frames']} shots at {said['fps']} a second, app {said['app_fps']} fps"
-        if "sent_frames" in said:
-            text += f", sent {said['sent_frames']} and placed {said.get('placed_frames', '?')} frames after the app's layout"
         return text
     return ", ".join(f"{key} {value}" for key, value in said.items())
 def asked(parser: argparse.ArgumentParser) -> None:
@@ -752,9 +715,8 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     if app.eval(LOG % ("null", BITS + 2)) is not True:
         raise SystemExit("the frame log was not put in the app")
     engine = app.eval("navigator.userAgent")
-    under = app.eval("orden.pages.under")
     still = app.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
-    print(f"the engine: {engine}; pages under the app: {under}; reduced motion: {still}", flush=True)
+    print(f"the engine: {engine}; reduced motion: {still}", flush=True)
     place = calibrated(app)
     note_hover, note_idle, note_motion, note_reaches = staged(app, window, place, args.out, "note", base, args.note_only)
     if args.note_only:

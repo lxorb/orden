@@ -1,3 +1,4 @@
+import { webPages } from '@orden/contracts'
 import { dropTarget, targetFor } from '../../tree/src/api'
 import { dur, samePath } from '../../platform/src/api'
 import { type Dropped, type Place, placeAt, workspace } from '../../workspace/src/api'
@@ -20,6 +21,7 @@ export function follow(drag: TabDrag, paneId: string) {
   const carried = drag.out ? tabId : null
   if ((workspace.panes.dragging?.tabId ?? null) !== carried) {
     workspace.panes.dragging = carried ? { tabId: carried } : null
+    if (carried) void webPages().shoot(carried)
   }
 }
 const folderAt = ({ row, rest, root }: Place) => (row ? targetFor(row.path, row.folder) : rest ? (root ?? null) : null)

@@ -145,14 +145,15 @@ pub(crate) fn unfill(view: &tauri::Webview) -> Result<(), String> {
 static APP: std::sync::OnceLock<tauri::AppHandle<orden_base::Engine>> = std::sync::OnceLock::new();
 pub(crate) fn hear_pages(app: &tauri::AppHandle<orden_base::Engine>) {
     let _ = APP.set(app.clone());
-    tauri_runtime_cef::hear_keys(pressed, orden_web::keyboard::left);
-    tauri_runtime_cef::hear_focus_taken(orden_web::keyboard::took);
+    tauri_runtime_cef::hear_keys(pressed, left);
     tauri_runtime_cef::hear_gone(gone);
-    #[cfg(target_os = "linux")]
-    tauri_runtime_cef::hear_asked(orden_web::keyboard::x11_asked);
-    tauri_runtime_cef::ask_in_front(orden_web::keyboard::page_in_front);
-    #[cfg(target_os = "macos")]
-    tauri_runtime_cef::hear_presses(orden_web::keyboard::pressed_in);
+    #[cfg(windows)]
+    tauri_runtime_cef::ask_in_front(orden_base::labels::page_in_front);
+}
+fn left(label: &str, next: bool) {
+    if let Some(app) = APP.get() {
+        orden_web::keyboard::left(app, label, next);
+    }
 }
 fn gone(label: &str) {
     let Some(app) = APP.get() else {
@@ -168,7 +169,7 @@ fn pressed(label: &str, event: &cef::KeyEvent, unused: bool) -> bool {
     use cef::sys::{cef_event_flags_t as Flag, cef_key_event_type_t as Kind};
     let kind = |one: Kind| event.type_ == cef::KeyEventType::from(one);
     let held = |flag: Flag| i64::from(event.modifiers) & i64::from(flag.0) != 0;
-    let Ok(vk) = u32::try_from(event.windows_key_code) else {
+    let (Some(app), Ok(vk)) = (APP.get(), u32::try_from(event.windows_key_code)) else {
         return false;
     };
     let down = kind(Kind::KEYEVENT_RAWKEYDOWN) || kind(Kind::KEYEVENT_KEYDOWN);
@@ -176,6 +177,7 @@ fn pressed(label: &str, event: &cef::KeyEvent, unused: bool) -> bool {
         return false;
     }
     orden_web::keyboard::pressed(
+        app,
         label,
         orden_web::web_keys::Press {
             vk,

@@ -22,7 +22,6 @@ export type AskKind = 'notice' | 'choice' | 'text'
 export type AssetsKeptIn = { notePath: string; folder: string; name: string; fresh?: boolean | undefined }
 export type Below = { files: string[]; whole: boolean }
 export type Blocked = { tab: string; url: string }
-export type BoundsIn = { x: number; y: number; width: number; height: number }
 export type Browser = { id: string; profiles: BrowserProfilesProfile[] }
 export type BrowserProfilesProfile = { name: string; path: string; files: string[] }
 export type BuiltinIn = { id: string; name: string }
@@ -34,14 +33,12 @@ export type CategoryIn = 'paying' | 'sending' | 'publishing' | 'deleting' | 'sig
 export type Certificate = { secure: boolean; separately: boolean; chain: WebCertificateLink[] }
 export type ChatsAskIn = { t: 'chats' } | { t: 'window'; chat: string; parent?: string | null | undefined; before?: number | null | undefined; after?: number | null | undefined; around?: number | null | undefined; limit: number } | { t: 'messages'; chat: string; ids: readonly string[] } | { t: 'search'; chats?: readonly string[] | undefined; words?: readonly string[] | undefined; phrases?: readonly string[] | undefined; has?: readonly string[] | undefined; authors?: readonly string[] | undefined; reply?: boolean | undefined; since?: number | null | undefined; until?: number | null | undefined; limit: number } | { t: 'unread'; chat: string; after: number; me: string } | { t: 'outbox' } | { t: 'drafts' }
 export type ChatsChangeIn = { t: 'chat'; id: string; space: string; seq: number; readSeq: number; oldest?: number | null | undefined; complete: boolean; row?: string | null | undefined } | { t: 'message'; chat: string; id: string; seq: number; at: number; author: string; parent?: string | null | undefined; main: boolean; deleted: boolean; body: string; has: string; upto: number; json: string; marks?: string | null | undefined } | { t: 'unmessage'; chat: string; id: string } | { t: 'queue'; id: string; chat: string; event: string; madeAt: number; tries: number; refused?: string | null | undefined } | { t: 'unqueue'; id: string } | { t: 'mark'; id: string; tries: number; refused?: string | null | undefined } | { t: 'draft'; chat: string; text: string; at: number } | { t: 'undraft'; chat: string } | { t: 'forget'; chat: string }
-export type Chosen = { tab: string; press: number }
 export type ClearingIn = { since: number; site: boolean; cache: boolean }
 export type Clipped = { url: string; title: string; html: string }
 export type Code = 'unsupported_on_this_engine' | 'bad_arguments' | 'not_granted' | 'site_denied' | 'no_such_tab' | 'no_such_ref' | 'stopped' | 'password_field' | 'limit' | 'timeout' | 'failed' | 'no_dialog' | 'denied'
 export type ConfigHost = { id: string; also: string[]; hostname?: string; user?: string; port?: number; group?: string }
 export type Copied = { checking: boolean; done: number; all: number }
 export type Crumb = { at: number; what: string }
-export type CutIn = { all?: boolean | undefined; hollows?: readonly HollowIn[] | undefined }
 export type Destination = { user: string | null; hostname: string; port: number | null }
 export type Device = { os: string; arch: string; cores: number; memory: number | null }
 export type DeviceLink = { online: boolean | null; network: DeviceNetwork | null }
@@ -66,7 +63,6 @@ export type ExtensionKey = { id: string; command: string }
 export type ExtensionKeyIn = { id: string; command: string }
 export type ExtensionPressed = { tab: string } & (ExtensionKey)
 export type ExtensionsShown = { picture: string | null; problem: string | null; gaps: Gaps | null; cannotRun: string | null } & (LibraryKept) & (ManifestAbout)
-export type ExtentIn = { width: number; height: number }
 export type FarIn = 'attach' | 'make' | 'plain'
 export type Fetching = { path: string; done: boolean }
 export type FileMark = string
@@ -74,7 +70,6 @@ export type FilesListing = { files: SpaceFile[]; away: string[]; unread: boolean
 export type Fingers = { fingers: number }
 export type Fit = 'fits' | 'platform' | 'cores' | 'memory'
 export type FontsFamily = { name: string; mono: boolean }
-export type FootIn = number | readonly [number, number]
 export type FormKind = 'login' | 'username' | 'password' | 'totp' | 'signup' | 'change' | 'card' | 'identity'
 export type Forms = { forms: PageForm[] }
 export type FoundServer = { name: string; transport: Transport; already: boolean; orden: boolean; needsInput: string[] }
@@ -89,7 +84,6 @@ export type Head = { status: number; headers: [string, string][] }
 export type History = { cols: number; rows: number; at: number; text: string }
 export type HistoryIn = { cols: number; rows: number; at: number; text: string }
 export type HistorySnapshot = { taken_at: number; size: number; path: string }
-export type HollowIn = { x: number; y: number; width: number; height: number; radius?: number | undefined; through?: boolean | undefined }
 export type Hosts = { config: ConfigHost[]; kept: RemoteKept; file: string | null }
 export type HotkeysReach = 'system' | 'portal' | 'none'
 export type Iconed = { tab: string; icon: string }
@@ -105,7 +99,6 @@ export type Label = { shell: string; name?: string; folder?: string }
 export type LandedOnIn = { path: string; was?: StoodIn | null | undefined; whole: boolean }
 export type LaunchArrived = string | { url: string; store: string | null; private: boolean }
 export type LaunchHandedIn = 'pages' | 'pdfs'
-export type Layering = boolean | string
 export type LibraryKept = { id: string; store: LinkStore; version: string; enabled: boolean; pinned: boolean; addon?: string }
 export type Limits = { tabs: number; calls: number; navigations: number; memory: number }
 export type LimitsIn = { tabs: number; calls: number; navigations: number; memory?: number | undefined }
@@ -138,7 +131,7 @@ export type PageField = { field: string; role: Role; visible: boolean }
 export type PageForm = { form: string; kind: FormKind; fields: PageField[] }
 export type Pan = { dx: number; dy: number }
 export type PandocPicture = { link: string; data: string }
-export type PaneIn = { x: number; y: number; width: number; height: number }
+export type PaneIn = { width: number; height: number }
 export type PaperFile = { path: string; size: number }
 export type Party = { name: string; organization: string[] }
 export type Passed = { tab: string; key: WebOpensKey }
@@ -244,7 +237,6 @@ export type WebAsksPermission = { id: number; origin: string; asks: string[] }
 export type WebCertificateLink = { to: Party; by: Party; from: number; until: number; serial: string; sha256: string; root: boolean }
 export type WebFindFound = { tab: string; count: number; at: number }
 export type WebFindLookIn = 'fresh' | 'next' | 'previous'
-export type WebFollowFrameIn = { window: ExtentIn; area: BoundsIn; pane: BoundsIn }
 export type WebKeysHeld = { ctrl: boolean; shift: boolean; alt: boolean }
 export type WebKeysHeldIn = { ctrl?: boolean | undefined; shift?: boolean | undefined; alt?: boolean | undefined }
 export type WebKeysPressed = { key: string; code: string; meta: boolean; repeat: boolean; down: boolean } & (WebKeysHeld)
@@ -385,7 +377,6 @@ export interface Commands {
   kept_spaces: { args: {  }; gives: KeptSpaces }
   kept_taken: { args: {  }; gives: undefined }
   keyboard_into: { args: { tab: string; last: boolean }; gives: boolean }
-  keyboard_wants: { args: { tab?: string | null | undefined; layers: number; said: number; press?: number | null | undefined }; gives: undefined }
   land_own: { args: LandedOnIn & { bytes: Uint8Array }; gives: boolean }
   launch_ahead: { args: {  }; gives: AheadAnswer | null }
   left_heard: { args: { lock: string }; gives: undefined }
@@ -433,7 +424,6 @@ export interface Commands {
   page_scale_seen: { args: { ratio: number }; gives: undefined }
   pass_stretch: { args: { secret: string; salt: string; m: number; t: number; p: number }; gives: string }
   path_taken: { args: { path: string }; gives: boolean }
-  pressed_since: { args: { press: number }; gives: boolean }
   print_page: { args: unknown & { bytes: Uint8Array }; gives: undefined }
   print_pdf: { args: WritingIn & { bytes: Uint8Array }; gives: undefined }
   pty_busy: { args: { id: string }; gives: boolean }
@@ -578,12 +568,11 @@ export interface Commands {
   web_merge: { args: { from: string; origins: readonly string[] }; gives: undefined }
   web_mute: { args: { tab: string; muted: boolean }; gives: undefined }
   web_navigate: { args: { tab: string; url: string }; gives: undefined }
-  web_open: { args: { tab: string; url: string; pane: PaneIn; revived: RevivedIn; profile: WebTabsProfileIn; ground?: string | null | undefined }; gives: Layering }
+  web_open: { args: { tab: string; url: string; pane: PaneIn; revived: RevivedIn; profile: WebTabsProfileIn; ground?: string | null | undefined }; gives: string }
   web_page_ui: { args: { kinds: readonly string[] }; gives: undefined }
   web_pass_fill: { args: { tab: string; frame: string; origin: string; form: string; values: Record<string, string>; submit: boolean }; gives: boolean }
   web_pause: { args: { tab: string; paused: boolean }; gives: boolean }
   web_permission_answer: { args: { id: number; allow: boolean }; gives: undefined }
-  web_place: { args: { tab: string; pane: PaneIn; visible: boolean; takes: boolean; frame?: WebFollowFrameIn | null | undefined; cut?: CutIn | null | undefined; corner?: FootIn | null | undefined }; gives: Layering }
   web_print: { args: { tab: string }; gives: undefined }
   web_shot: { args: { tab: string; quick?: boolean | null | undefined }; gives: string | null }
   web_step: { args: { tab: string; step: WebTabsStepIn; by?: number | null | undefined }; gives: undefined }
@@ -619,7 +608,6 @@ export interface Wires {
   'orden://global-keys': null
   'orden://icloud': Fetching
   'orden://keyboard-left-page': KeyboardLeft
-  'orden://keyboard-lent': null
   'orden://left': null
   'orden://mcp': null
   'orden://notice': null
@@ -638,7 +626,6 @@ export interface Wires {
   'orden://touchpad-pan': Pan
   'orden://update-settle': null
   'orden://web-blocked': Blocked
-  'orden://web-chosen': Chosen
   'orden://web-dialog': WebAsksAsked<WebAsksDialog>
   'orden://web-dialog-gone': Gone
   'orden://web-download': DownloadsDownload

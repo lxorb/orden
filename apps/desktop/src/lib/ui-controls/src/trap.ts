@@ -1,4 +1,3 @@
-import { IN_A_PAGE } from '../../platform/src/api'
 import { handedBack, hear, keysFrom, placesOf, POINTING, stopsIn } from '../../ui-kit/src/api'
 
 function lands(node: HTMLElement): HTMLElement | null {
@@ -11,7 +10,7 @@ function lands(node: HTMLElement): HTMLElement | null {
 export { POINTING }
 const opened = new WeakMap<Element, HTMLElement[]>()
 function wayBack(): HTMLElement[] {
-  const from = document.documentElement.hasAttribute(IN_A_PAGE) ? null : keysFrom()
+  const from = keysFrom()
   const places = placesOf(from)
   for (let over = from; over; over = over.parentElement)
     places.push(...(opened.get(over) ?? (over.hasAttribute('tabindex') ? [over] : [])))

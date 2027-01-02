@@ -1,7 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { Tab } from '../../src/lib/workspace/src/api'
-import { brokeAsMeant } from '../invariants'
 import { kept } from './kept.svelte'
 import { elapseAnswered } from './settle'
 
@@ -11,7 +10,7 @@ const world = vi.hoisted(() => ({
   owed: new Set<Promise<unknown>>(),
   building: null as Promise<void> | null,
   refuses: '',
-  cuts: false,
+  surfaces: 0,
 }))
 const { asked } = world
 vi.mock('../../src/lib/platform/src/tauri', () => ({
@@ -28,14 +27,13 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
         forward: false,
         load: { at: 'shown', more: false },
       })
-      if (world.building) return world.building
+      const id = `surface-${world.surfaces++}`
+      return world.refuses === command
+        ? Promise.reject(new Error('refused'))
+        : (world.building ?? Promise.resolve()).then(() => id)
     }
-    if (command === world.refuses) return Promise.reject(new Error('refused'))
-    if (command === 'web_watch_drawing' && args.on === true) {
-      void Promise.resolve().then(() => world.hears.get('orden://web-drew')?.({ tab: args.tab, picture: '' }))
-    }
-    const answer = Promise.resolve(command === 'web_place' ? world.cuts : command === 'web_downloads' ? [] : undefined)
-    if (command === 'web_place') {
+    const answer = Promise.resolve(command === 'web_downloads' ? [] : undefined)
+    if (command === 'web_shot') {
       world.owed.add(answer)
       void answer.finally(() => world.owed.delete(answer))
     }
@@ -53,11 +51,7 @@ Object.assign(window, {
     },
   },
 })
-const observers = new Set<() => void>()
 globalThis.ResizeObserver = class {
-  constructor(heard: ResizeObserverCallback) {
-    observers.add(() => heard([], this))
-  }
   observe = () => undefined
   unobserve = () => undefined
   disconnect = () => undefined
@@ -73,15 +67,11 @@ Element.prototype.getBoundingClientRect = function box(this: Element) {
   return new DOMRect(x, y, width, height)
 }
 Element.prototype.getAnimations = () => []
-let over: Element | null = null
-document.elementFromPoint = () => over ?? document.querySelector('.hole')
 document.hasFocus = () => true
 const { startup } = await import('../../src/lib/launch/src/api')
 const { pages } = await import('../../src/lib/web-tab/src/pages.svelte')
-const { OUT_OF_THE_WAY } = await import('../../src/lib/web-tab/src/placing')
 const { default: WebTab } = await import('../../src/lib/web-tab/src/WebTab.svelte')
 const { stepRegionFocus, workspace } = await import('../../src/lib/workspace/src/api')
-const { IN_A_PAGE } = await import('../../src/lib/platform/src/api')
 const { layer: open, overlays, replay } = await import('../../src/lib/ui-kit/src/api')
 await Promise.all([
   import('../../src/lib/web-tab/src/visited'),
@@ -93,13 +83,12 @@ await Promise.all([
 beforeEach(() => {
   const clocks = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] as const
   vi.useFakeTimers({ toFake: [...clocks, 'requestAnimationFrame', 'cancelAnimationFrame'] })
-  over = null
-  Object.assign(world, { building: null, refuses: '', cuts: false })
+  Object.assign(world, { building: null, refuses: '' })
   kept.shown = true
+  kept.focused = true
 })
 afterEach(() => {
   document.body.replaceChildren()
-  observers.clear()
   vi.useRealTimers()
 })
 const frames = (ms = 300) => {
@@ -108,15 +97,23 @@ const frames = (ms = 300) => {
 }
 const soon = (holds: () => void) => vi.waitFor(holds, { timeout: 10_000, interval: 0 })
 const commands = () => asked.map((one) => one.command)
-const placed = () => asked.filter((one) => one.command === 'web_place').at(-1)?.args
-const cut = () =>
-  (placed()?.cut ?? null) as { all: boolean; hollows: { x: number; y: number; width: number; height: number }[] } | null
-const away = () => (placed()?.pane as { x: number } | undefined)?.x === -OUT_OF_THE_WAY
-const whole = () => placed()?.visible === true && !cut() && !away()
+const element = () => {
+  const all = document.querySelectorAll<HTMLElement>('embed')
+  expect(all.length).toBeLessThan(2)
+  return all[0] ?? null
+}
+const inTab = () => element()?.parentElement?.matches('.hole') === true
+const seen = () => {
+  const { visibility, transform } = element()!.style
+  return transform ? `${visibility} unseen` : visibility
+}
+const aside = () => element()?.parentElement?.matches('[aria-hidden]') === true
 function draw(tab: Tab) {
   const props = {
     tab,
-    focused: true,
+    get focused() {
+      return kept.focused
+    },
     get shown() {
       return kept.shown
     },
@@ -127,7 +124,10 @@ function draw(tab: Tab) {
     if (!gone) await unmount(app)
     gone = true
   }
-  onTestFinished(leave)
+  onTestFinished(async () => {
+    await leave()
+    pages.forget(tab.id)
+  })
   flushSync()
   return leave
 }
@@ -146,29 +146,89 @@ async function opened(address: string | null = 'https://example.com/') {
   asked.length = 0
   return { tab, leave, field: document.querySelector<HTMLInputElement>('.web input')! }
 }
-function layer(kind: string, box = { x: 100, y: 140, width: 240, height: 200 }): HTMLElement {
-  const made = document.body.appendChild(document.createElement('div'))
-  made.className = kind
-  made.setAttribute('data-box', JSON.stringify(box))
-  return made
-}
 test('a tab left keeps its page out of sight, and comes back to it without building one', async () => {
   const { tab, leave } = await opened()
+  const before = element()
+  expect(inTab()).toBe(true)
   await leave()
   await frames()
-  expect(placed()?.visible).toBe(false)
+  expect(aside()).toBe(true)
+  expect(seen()).toBe('hidden')
   expect(commands()).not.toContain('web_close')
+  pages.of(tab.id).shot = 'data:image/jpeg;base64,AA=='
   draw(tab)
+  expect(document.querySelector<HTMLImageElement>('.hole > img')?.src).toBe('data:image/jpeg;base64,AA==')
+  await frames(1000)
+  expect(document.querySelector('.hole > img')).toBeNull()
   await frames()
-  expect(whole()).toBe(true)
+  expect(inTab()).toBe(true)
+  expect(element()).toBe(before)
   expect(commands()).not.toContain('web_open')
   kept.shown = false
   await frames()
-  expect(placed()?.visible).toBe(false)
+  expect(pages.of(tab.id).shown).toBe(false)
+  const given: string[] = []
+  before?.addEventListener('focus', () => given.push(seen()))
   kept.shown = true
   await frames()
-  expect(whole()).toBe(true)
+  expect(given).toEqual(['visible'])
+  expect(inTab()).toBe(true)
+  expect(element()).toBe(before)
 })
+test('a page lent to an agent is drawn out of sight while its tab is behind', async () => {
+  const { tab } = await opened()
+  const { lend, unlend } = await import('../../src/lib/web-tab/src/lending')
+  await lend(tab.id, { url: null, path: null, own: null })
+  expect(inTab()).toBe(true)
+  kept.shown = false
+  await frames()
+  expect([inTab(), seen()]).toEqual([true, 'visible unseen'])
+  unlend(tab.id)
+  await frames()
+  expect([inTab(), seen()]).toEqual([true, 'hidden'])
+  await lend(tab.id, { url: null, path: null, own: null })
+  expect([inTab(), seen()]).toEqual([true, 'visible unseen'])
+  kept.shown = true
+  await frames()
+  expect(inTab()).toBe(true)
+})
+test('a tab left is pictured out of sight before its page is hidden, and not when it is picked again meanwhile', async () => {
+  const { tab } = await opened()
+  kept.shown = false
+  flushSync()
+  expect([inTab(), seen()]).toEqual([true, 'visible unseen'])
+  await frames()
+  expect(commands()).toContain('web_shot')
+  expect([inTab(), seen()]).toEqual([true, 'hidden'])
+  kept.shown = true
+  flushSync()
+  kept.shown = false
+  flushSync()
+  kept.shown = true
+  flushSync()
+  expect([inTab(), seen()]).toEqual([true, 'visible'])
+  await frames()
+  expect([inTab(), seen()]).toEqual([true, 'visible'])
+  expect(pages.of(tab.id).stance.posing).toBe(false)
+})
+test.each([
+  ['crashed', (tab: string) => said(tab, { at: 'crashed', url: 'https://example.com/' })],
+  ['did not arrive', (tab: string) => said(tab, { at: 'failed', url: 'https://example.com/', why: 'refused' })],
+  ['is put away', (tab: string) => void pages.park(tab)],
+  ['is closed with its tab', (tab: string) => pages.forget(tab)],
+])('the element of a page that %s goes with it', async (_, end) => {
+  const { tab } = await opened()
+  kept.shown = false
+  await frames()
+  expect(element()).not.toBeNull()
+  end(tab.id)
+  await frames()
+  await soon(() => expect(commands()).toContain('web_close'))
+  expect(element()).toBeNull()
+})
+function said(tab: string, load: object): void {
+  world.hears.get('orden://web-tab')?.({ tab, url: '', title: '', back: false, forward: false, load })
+}
 function beside(name: string, page: Element): HTMLElement {
   const box = document.createElement('div')
   box.dataset.region = name
@@ -177,7 +237,7 @@ function beside(name: string, page: Element): HTMLElement {
   return box
 }
 async function betweenRegions() {
-  const { tab } = await opened()
+  await opened()
   const page = document.querySelector<HTMLElement>('.web')!
   page.dataset.region = 'editor'
   vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([ROOM] as unknown as DOMRectList)
@@ -185,31 +245,32 @@ async function betweenRegions() {
   beside('tabs', page).querySelector('button')!.focus()
   beside('right', page)
   const at = () => document.activeElement?.closest<HTMLElement>('[data-region]')?.dataset.region
-  return { tab, at }
+  return { at }
 }
 test('F6 steps the keyboard into the page, where it was, and out of it to the part after or before it', async () => {
-  const { tab, at } = await betweenRegions()
+  const { at } = await betweenRegions()
   for (const [way, after] of [[1, 'right'] as const, [-1, 'tabs'] as const]) {
-    asked.length = 0
     expect(stepRegionFocus(way)).toBe(true)
-    await vi.waitFor(() =>
-      expect(asked).toMatchObject([{ command: 'keyboard_wants', args: { tab: tab.id, layers: 0 } }]),
-    )
-    ;(document.activeElement as HTMLElement).blur()
-    document.documentElement.setAttribute(IN_A_PAGE, '')
+    expect(document.activeElement).toBe(element())
     expect(stepRegionFocus(way)).toBe(true)
     expect(at()).toBe(after)
-    document.documentElement.removeAttribute(IN_A_PAGE)
   }
 })
-test('a press on the page takes the keyboard from the address one was writing', async () => {
+test('a press on the page makes its tab the one worked in and leaves the keyboard with the page', async () => {
   const { tab, field } = await opened()
+  workspace.openPage('https://example.com/other')
+  expect(workspace.active?.id).not.toBe(tab.id)
+  kept.focused = false
+  flushSync()
   field.focus()
-  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
-  world.hears.get('orden://web-chosen')?.({ tab: tab.id, press: 1 })
+  element()?.focus()
+  const left = vi.fn()
+  element()?.addEventListener('blur', left)
+  expect(workspace.active?.id).toBe(tab.id)
+  kept.focused = true
   await frames()
-  expect(asked.filter((one) => one.command === 'keyboard_wants').at(-1)?.args).toMatchObject({ tab: tab.id })
-  expect(document.activeElement).not.toBe(field)
+  expect(document.activeElement).toBe(element())
+  expect(left).not.toHaveBeenCalled()
 })
 test('the address a key asked for right after a press on the page keeps the keyboard', async () => {
   const { tab, field } = await opened()
@@ -219,18 +280,32 @@ test('the address a key asked for right after a press on the page keeps the keyb
     if (kept) world.hears.set('orden://web-passed', kept)
   })
   await hearHere('orden://web-passed', () => field.focus())
-  world.hears.get('orden://web-chosen')?.({ tab: tab.id, press: 1 })
+  element()?.focus()
   world.hears.get('orden://web-passed')?.({ tab: tab.id, key: 'address' })
   await frames()
   expect(document.activeElement).toBe(field)
 })
+test('a page that fills the screen is named with the way out for a few seconds, and again at the top edge', async () => {
+  const { tab } = await opened('https://film.example/watch')
+  const way = () => document.querySelector('.way')?.textContent.trim() ?? null
+  const WORDS = 'film.example is full screen. Hold Esc to leave.'
+  pages.of(tab.id).filling = true
+  await frames()
+  expect(way()).toBe(WORDS)
+  await frames(6000)
+  expect(way()).toBeNull()
+  document.querySelector('.edge')?.dispatchEvent(new PointerEvent('pointerenter'))
+  await frames()
+  expect(way()).toBe(WORDS)
+  pages.of(tab.id).filling = false
+  await frames()
+  expect(way()).toBeNull()
+})
 test('F6 steps through the bar of a tab whose page is not there', async () => {
   world.building = new Promise(() => undefined)
   const { at } = await betweenRegions()
-  asked.length = 0
   const walked = [1, 1].map((way) => (stepRegionFocus(way), at()))
   expect(walked).toEqual(['editor', 'right'])
-  expect(commands()).not.toContain('keyboard_wants')
 })
 test("a page's F6 goes to the address under a tab's card, and stays with a menu that is open", async () => {
   const { field } = await opened()
@@ -252,18 +327,9 @@ test('a page that arrives after its pane has gone is never shown', async () => {
   land()
   await soon(() => expect(pages.of(tab.id).live).toBe(true))
   await frames()
-  expect(asked.filter((one) => one.command === 'web_place' && one.args.visible)).toEqual([])
+  expect(aside()).toBe(true)
+  expect(seen()).toBe('hidden')
   expect(pages.of(tab.id).shown).toBe(false)
-})
-test('a page the window gave up on is opened and shown again, with nothing else to set it going', async () => {
-  const { tab } = await opened()
-  world.refuses = 'web_place'
-  await pages.show(tab.id, 'https://example.com/', { ...ROOM, y: 41 })
-  world.refuses = ''
-  expect(pages.of(tab.id).live).toBe(false)
-  await frames()
-  await soon(() => expect(commands()).toContain('web_open'))
-  await soon(() => expect(whole()).toBe(true))
 })
 test('a build that is refused leaves no page behind it', async () => {
   world.refuses = 'web_open'
@@ -275,46 +341,18 @@ test('a build that is refused leaves no page behind it', async () => {
   await soon(() => expect(pages.of(tab.id).life.at).toBe('over'))
   expect(pages.of(tab.id).live).toBe(false)
   expect(asked.filter((one) => one.command === 'web_close').at(-1)?.args.keep).toBe(false)
+  expect(element()).toBeNull()
 })
-test.each([
-  ['a menu', 'orden-layer', { hollows: [{ x: 100, y: 100, width: 240, height: 200 }] }],
-  ['a dimming scrim', 'orden-scrim', { all: true }],
-])('%s over a page is never under it, and the page is whole again as it goes', async (_, kind, hollow) => {
-  for (const cuts of [true, false]) {
-    world.cuts = cuts
-    const { leave } = await opened()
-    for (const stays of [0, 5_000]) {
-      const shown = layer(kind)
-      await frames()
-      if (cuts || kind === 'orden-layer') expect(cut()).toMatchObject(hollow)
-      else expect(away()).toBe(true)
-      await frames(stays)
-      shown.remove()
-      await frames()
-      expect(whole()).toBe(true)
-    }
-    layer(kind, { x: 820, y: 10, width: 200, height: 120 })
-    await frames()
-    expect(whole()).toBe(true)
-    await leave()
-  }
-})
-test('something over a page that is no layer is said as a broken rule', async () => {
-  await opened()
-  over = document.body.appendChild(document.createElement('div'))
-  const law = 'everything over a web page that shows is a layer'
-  expect(() => observers.forEach((tell) => tell())).toThrow(`invariant broken: ${law}`)
-  brokeAsMeant(law)
-  over = null
-})
-test('a page makes way for a drag over the panes and comes back when it ends', async () => {
+test('what is dragged over a page is heard by its tab, and the page is pressed again when it ends', async () => {
   const { tab } = await opened()
+  const covered = () => element()?.parentElement?.querySelector('.cover') != null
+  expect(covered()).toBe(false)
   workspace.panes.dragging = { tabId: tab.id }
   await frames()
-  expect(away()).toBe(true)
+  expect(covered()).toBe(true)
   workspace.panes.dropped()
   await frames()
-  expect(whole()).toBe(true)
+  expect(covered()).toBe(false)
 })
 test('a half-typed address comes back with the keyboard and the caret where they were', async () => {
   window.dispatchEvent(new Event('pointerup'))
@@ -351,9 +389,8 @@ test.each([
   kept.shown = true
   await frames()
   const field = document.querySelector('.web input')
-  if (page) expect(document.activeElement).not.toBe(field)
+  if (page) expect(document.activeElement).toBe(element())
   else await soon(() => expect(document.activeElement).toBe(field))
-  expect(asked.filter((one) => one.command === 'keyboard_wants').at(-1)?.args.tab ?? null).toBe(page ? tab.id : null)
 })
 test('a key pressed in a dialog over the page, or already taken, is not for the page', async () => {
   await opened()

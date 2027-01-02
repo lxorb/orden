@@ -485,7 +485,7 @@ return {{ one, two, three, web, left, right: right.id, keep: [...before, one, tw
             raise SystemExit(f"the stage was not built: {said}")
         self.ids = said
         self.js(f"orden.workspace.activate({json.dumps(said['web'])}); return true")
-        if self.app.until("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible) || null", 40) is None:
+        if self.app.until("orden.pages.each().some(([, one]) => one.shown) || null", 40) is None:
             raise SystemExit("the page was never shown")
         time.sleep(2)
         self.screen.shot().save(self.out / "stage.png")
@@ -502,13 +502,13 @@ return {{ one, two, three, web, left, right: right.id, keep: [...before, one, tw
         ids["keep"] = [made if one == ids["web"] else one for one in ids["keep"]]
         ids["web"] = made
         self.js(f"orden.workspace.activate({json.dumps(made)}); return true")
-        if self.app.until("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible) || null", 40) is None:
+        if self.app.until("orden.pages.each().some(([, one]) => one.shown) || null", 40) is None:
             print("::warning::the fresh page was never shown", flush=True)
         time.sleep(1.5)
         self.page_box()
         print("a page left with a dialog open was replaced by a fresh one", flush=True)
     def pane(self) -> Any:
-        return self.js("(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? all[0][1].sent.pane : null })()")
+        return self.js("(() => { const all = orden.pages.each().filter(([, one]) => one.shown); return all[0] ? all[0][1].stance.hole.getBoundingClientRect().toJSON() : null })()")
     def page_box(self) -> None:
         pane = self.pane()
         if not isinstance(pane, dict):
@@ -576,7 +576,7 @@ return true
     def show(self, tab: str) -> None:
         self.js(f"orden.workspace.activate({json.dumps(self.ids['one'])}); orden.workspace.activate({json.dumps(tab)}); return true")
         if tab == self.ids["web"]:
-            self.app.until(f"orden.pages.each().some(([id, one]) => id === {json.dumps(tab)} && one.live && one.sent && one.sent.visible && !one.sent.away) || null", 20)
+            self.app.until(f"orden.pages.each().some(([id, one]) => id === {json.dumps(tab)} && one.shown) || null", 20)
         time.sleep(0.8)
     def focus_note(self, word: str) -> bool:
         for _ in range(3):
@@ -597,7 +597,7 @@ return true
             if said.get("focus") is True and said.get("active") == active:
                 return True
             time.sleep(0.6)
-        app = self.js(f"({{ app: document.hasFocus(), active: {DESCRIBE}(document.activeElement), pages: orden.pages.each().map(([id, one]) => [id, one.live, one.sent && one.sent.visible, one.sent && one.sent.away, one.keyboard]) }})")
+        app = self.js(f"({{ app: document.hasFocus(), active: {DESCRIBE}(document.activeElement), pages: orden.pages.each().map(([id, one]) => [id, one.live, one.shown]) }})")
         print(f"::warning::the page did not take the keyboard from a click: the page said {json.dumps({k: said.get(k) for k in ('focus', 'active', 'log')})[:400]}, the app {json.dumps(app)[:400]}", flush=True)
         return False
     def staged(self, side: str) -> bool:
@@ -673,7 +673,7 @@ return true
         right = json.dumps(self.ids["right"])
         if side == "web":
             tab = self.js(f"const id = orden.workspace.openPage({json.dumps(self.url + '?spare')}); orden.workspace.moveTab(id, {right}); window.__spare = id; return id")
-            self.app.until(f"orden.pages.each().some(([id, one]) => id === {json.dumps(tab)} && one.live && one.sent && one.sent.visible) || null", 20)
+            self.app.until(f"orden.pages.each().some(([id, one]) => id === {json.dumps(tab)} && one.shown) || null", 20)
             time.sleep(1.2)
             for _ in range(3):
                 asked = time.monotonic()
@@ -928,7 +928,7 @@ return true
         self.js(f"const one = document.activeElement; one.value = {json.dumps(self.url + '?' + who)}; one.dispatchEvent(new Event('input', {{ bubbles: true }})); return true")
         time.sleep(0.3)
         self.keys.chord("Return")
-        if not isinstance(tab, str) or self.app.until(f"orden.pages.each().some(([id, one]) => id === {json.dumps(tab)} && one.live && one.sent && one.sent.visible) || null", 40) is None:
+        if not isinstance(tab, str) or self.app.until(f"orden.pages.each().some(([id, one]) => id === {json.dumps(tab)} && one.shown) || null", 40) is None:
             return None
         time.sleep(1.5)
         return tab
@@ -1130,7 +1130,7 @@ return true
             print("::warning::the page's own dialog stayed open after Escape and Return; the page is loaded again", flush=True)
             web = json.dumps(self.ids["web"])
             self.js(f"window.__TAURI_INTERNALS__.invoke('web_navigate', {{ tab: {web}, url: {json.dumps(self.url + '?main')} }}).then(() => true, () => false)")
-            self.app.until(f"orden.pages.each().some(([id, one]) => id === {web} && one.live && one.sent && one.sent.visible && !one.sent.away) || null", 20)
+            self.app.until(f"orden.pages.each().some(([id, one]) => id === {web} && one.shown) || null", 20)
             time.sleep(2)
             return ["the page's dialog"] + [one for one in seen["ids"] if one in self.windows.now()]
         return [one for one in seen["ids"] if one in self.windows.now()]

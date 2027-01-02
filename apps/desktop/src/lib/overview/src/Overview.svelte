@@ -565,7 +565,6 @@
     if (!out) gone()
   }
   function begin() {
-    webPages().clearWay()
     letLaterGo()
     phase = 'flying'
     document.documentElement.dataset.overview = 'slide'
@@ -754,8 +753,7 @@
     if (phase === 'still') phase = 'flying'
     if (phase !== 'gone') return
     holdLater()
-    const stands = webPages().holdStill()
-    if (stillness()) webPages().clearWay()
+    const stands = webPages().shootShown()
     standsBy = stands ? performance.now() + STANDS : 0
     void stands?.finally(() => (standsBy = 0))
     corner = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--card-radius')) || 0
@@ -810,7 +808,6 @@
     strip = new Map()
     tabOverview.out = []
     delete document.documentElement.dataset.overview
-    void webPages().letGo()
     dress(null)
     dimmed = []
     slides = []

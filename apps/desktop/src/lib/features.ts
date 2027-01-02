@@ -31,7 +31,7 @@ import { idle } from './platform/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
 import { warmCalls } from './accounts/src/api'
-import { focusEditor, focusShown, keyboard, paneMoves } from './workspace/src/api'
+import { focusEditor, focusShown, paneMoves } from './workspace/src/api'
 import { previewCards, surfacesWarm } from './pane-tree/src/api'
 import { startup } from './launch/src/api'
 import { registerMarks } from './marks/src/api'
@@ -94,7 +94,6 @@ providePort('shell.sheets', sheets)
 providePort('shell.focus', {
   editor: focusEditor,
   shown: focusShown,
-  inApp: (has) => keyboard.inApp(has),
 })
 providePort('shell.notice', notice)
 providePort('icons.choice', iconChoice)

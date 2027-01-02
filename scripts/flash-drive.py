@@ -36,13 +36,12 @@ note = next((one for one in tabs() if not one["web"]), None)
 if not web or not note:
     raise SystemExit(f"::error::{DESK}: no web tab and note tab side by side in the strip ({tabs()})")
 press_tab(pick(web["id"]), "of the web page")
-until("orden.pages.each().some(([, page]) => page.sent && page.sent.visible)", 20)
+until("orden.pages.each().some(([, page]) => page.shown)", 20)
 time.sleep(3)
 x0, y0 = window()
 scale = ratio()
 hole = run(
-    "(() => { const all = orden.pages.each().map(([, page]) => page.sent)"
-    ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
+    "(() => { const one = orden.pages.each().find(([, page]) => page.shown)?.[1]; return one ? one.stance.hole.getBoundingClientRect().toJSON() : null })()"
 )
 if not isinstance(hole, dict):
     raise SystemExit(f"::error::{DESK}: no hole for the web tab's page")

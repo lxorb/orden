@@ -48,6 +48,14 @@ pub(crate) use macos::keep_chrome_windows_away;
   target_os = "openbsd"
 ))]
 pub(crate) use linux::put_out_of_sight;
+#[cfg(any(
+  target_os = "linux",
+  target_os = "dragonfly",
+  target_os = "freebsd",
+  target_os = "netbsd",
+  target_os = "openbsd"
+))]
+pub(crate) use linux::give_keyboard_in_front;
 
 use tauri_runtime::dpi::PhysicalRect;
 use winit::monitor::MonitorHandle;

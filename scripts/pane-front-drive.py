@@ -20,7 +20,7 @@ const node = document.querySelector(`[data-pane="${pane.id}"]`)
 const card = node ? node.querySelector(':scope > .card') : null
 const kinds = { terminal: '.terminal', web: '.web', note: '.editor[data-kept]' }
 const shown = card
-  ? Object.entries(kinds).filter(([, mark]) => [...card.querySelectorAll(mark)].some((one) => one.checkVisibility())).map(([kind]) => kind)
+  ? Object.entries(kinds).filter(([, mark]) => [...card.querySelectorAll(mark)].some((one) => one.checkVisibility({ visibilityProperty: true }))).map(([kind]) => kind)
   : []
 const held = card
   ? [...card.children].filter((one) => one.matches('.front, .editor, .kept')).map((one) => `${one.className.replace(/svelte-\\S+/g, '').trim()}${one.hidden ? ' hidden' : ''}:${one.querySelector('.terminal') ? 'terminal' : one.querySelector('.web') ? 'web' : one.querySelector('.cm-content') ? 'note' : 'empty'}`)

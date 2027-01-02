@@ -7,6 +7,7 @@ use tauri::{async_runtime::Sender, Url};
 
 #[derive(Default)]
 pub struct OpenPage {
+    pub surface: Option<String>,
     pub waiting: Vec<Sender<()>>,
     pub onward: crate::web_tabs::Onward<Url>,
     pub unclaimed: Option<Instant>,

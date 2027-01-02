@@ -1,24 +1,5 @@
-import { focusShownPane, keyboardInApp } from '@orden/contracts'
-import {
-  handedBack,
-  handingBack,
-  holdsKeys,
-  letFieldGo,
-  mayBeCommand,
-  overlays,
-  placesOf,
-  takesWords,
-  viewport,
-} from '../../ui-kit/src/api'
-import {
-  hearPresses,
-  IN_A_PAGE,
-  isDesktop,
-  keyboardAgain,
-  keyboardLayers,
-  keyboardLent,
-  lendKeyboard,
-} from '../../platform/src/api'
+import { focusShownPane } from '@orden/contracts'
+import { handedBack, handingBack, holdsKeys, overlays, placesOf, viewport } from '../../ui-kit/src/api'
 import { adrift, pressedThrough } from './adrift'
 import { POINTING } from './trap'
 
@@ -39,8 +20,6 @@ function strayed(event: InputEvent): void {
   getSelection()?.removeAllRanges()
 }
 const afterEvent = (then: () => void) => void setTimeout(then)
-const count = () => keyboardLayers(overlays.keyed)
-const inAPage = () => document.documentElement.hasAttribute(IN_A_PAGE)
 class KeyboardHome {
   private here: HTMLElement | null = null
   private last: HTMLElement | null = null
@@ -59,29 +38,10 @@ class KeyboardHome {
     addEventListener('keydown', (event) => this.typed(event), capture)
     addEventListener('beforeinput', (event) => strayed(event), capture)
     addEventListener('focus', (event) => event.target instanceof Node || this.back(), capture)
-    addEventListener('pointerdown', (event) => this.aimed(event.target), capture)
-    addEventListener('pointerdown', count, capture)
-    addEventListener('blur', count)
-    addEventListener('pointerup', () => afterEvent(keyboardAgain), capture)
-    addEventListener('pointercancel', () => afterEvent(keyboardAgain), capture)
     overlays.beforePress = () => this.pressed()
-    overlays.watch((dismissed) => {
-      if (dismissed || overlays.keyed > 0) count()
+    overlays.watch(() => {
       if (overlays.keyed === 0) this.settle()
     })
-    if (isDesktop) {
-      keyboardAgain()
-      void import('../../windows/src/api')
-        .then(({ hearHere }) =>
-          Promise.all([
-            hearHere('orden://keyboard-lent', lendKeyboard),
-            hearPresses((_, later) => {
-              if (!later && document.hasFocus()) dispatchEvent(new FocusEvent('blur'))
-            }),
-          ]),
-        )
-        .catch(() => undefined)
-    }
   }
   private pressed() {
     document.documentElement.setAttribute(POINTING, '')
@@ -92,9 +52,6 @@ class KeyboardHome {
       this.letGo = adrift(document.activeElement)
     })
   }
-  private aimed(at: EventTarget | null) {
-    if (takesWords(at) && at instanceof Element && !at.closest(LAYERS)) keyboardInApp(true)
-  }
   private focused(at: EventTarget | null) {
     if (!(at instanceof HTMLElement) || adrift(at)) return
     this.last = at
@@ -104,31 +61,21 @@ class KeyboardHome {
     this.letGo = false
     this.lastInLayer = overlays.keyed > 0 || at.closest(LAYERS) !== null
     if (this.lastInLayer || this.regaining || handingBack()) return
-    if (!document.hasFocus() && !keyboardLent()) {
-      this.settle()
-      return
-    }
     if (this.pressing && pressedThrough(at)) return
     this.here = at
-    keyboardInApp(true)
   }
   private typed(event: KeyboardEvent) {
     if (!event.isTrusted) return
     if (['Alt', 'Control', 'Shift', 'Meta', 'AltGraph'].includes(event.key)) return
     if (event.key !== 'Escape') document.documentElement.removeAttribute(POINTING)
     if (overlays.keyed > 0) return
-    if (inAPage() && !this.letGo && adrift(document.activeElement)) {
-      if (!mayBeCommand(event)) this.orHome()
-      return
-    }
     if (this.taken()) this.orHome()
-    if (!adrift(document.activeElement)) keyboardInApp(true)
   }
   private back() {
     this.regaining = true
     setTimeout(() => (this.regaining = false))
     requestAnimationFrame(() => {
-      if (document.hasFocus() && !inAPage()) this.orHome()
+      if (document.hasFocus()) this.orHome()
     })
   }
   private settle() {
@@ -136,7 +83,6 @@ class KeyboardHome {
     const until = performance.now() + LEAVING
     const look = (first: boolean) => {
       this.settling = requestAnimationFrame(() => {
-        count()
         if (overlays.keyed > 0) return
         const at = document.activeElement
         const leaving = !adrift(at) && at === this.last && this.lastInLayer
@@ -144,11 +90,9 @@ class KeyboardHome {
           look(false)
           return
         }
-        if (inAPage()) {
-          this.here = null
-          if (!keyboardLent()) letFieldGo()
-        } else if (this.lost() && (this.lastInLayer || this.taken())) this.orHome()
-        else if (adrift(at)) keyboardInApp(false)
+        if (!this.lost()) return
+        if (this.lastInLayer || this.taken()) this.orHome()
+        else if (!this.letGo) focusShownPane('page')
       })
     }
     look(true)
@@ -158,7 +102,7 @@ class KeyboardHome {
     return adrift(at) || (at === this.last && this.taken())
   }
   private taken(): boolean {
-    if (this.last === null || this.letGo || inAPage()) return false
+    if (this.last === null || this.letGo) return false
     return !standing(this.last)
   }
   private orHome() {
@@ -166,7 +110,7 @@ class KeyboardHome {
   }
   private home() {
     if (this.taken() && !this.lastInLayer && handedBack(this.places)) this.here = this.last
-    if (!inAPage() && this.here && standing(this.here)) this.here.focus({ preventScroll: true })
+    if (this.here && standing(this.here)) this.here.focus({ preventScroll: true })
     else if (viewport.touch || !focusShownPane()) return
     document.activeElement?.dispatchEvent(new Event('orden-keyboard-home'))
   }

@@ -11,6 +11,7 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve(undefined)
   },
 }))
+const hole = { getBoundingClientRect: () => ({ x: 0, y: 0, width: 800, height: 600 }) } as HTMLElement
 const { DIVIDER } = await import('../../ui-kit/src/api')
 const { asked, menuRows } = await import('./asked.svelte')
 type MenuAsked = Parameters<typeof asked.showMenu>[0]
@@ -129,17 +130,13 @@ describe('a page’s context menu', () => {
     expect(calls).toEqual([{ command: 'web_menu_pick', args: { id: 7, command: null } }])
   })
   test('with no row to show is dismissed, and showing it is done once the page has its answer', async () => {
-    const pane = { x: 0, y: 0, width: 800, height: 600 }
-    const as = { pane, visible: true, takes: true, away: false, frame: null, cut: null }
-    pages.act('under', pages.of('under'), { to: 'send', as })
+    pages.of('under').put({ hole, onScreen: true })
     const menu = { ...said, tab: 'under', items: [] }
     expect(await doneBeforeAnswered(menu)).toBe(false)
     expect(calls).toEqual([{ command: 'web_menu_pick', args: { id: 7, command: null } }])
   })
   test('is dismissed by the one asked right after it, before it was drawn', async () => {
-    const pane = { x: 0, y: 0, width: 800, height: 600 }
-    const as = { pane, visible: true, takes: true, away: false, frame: null, cut: null }
-    pages.act('under', pages.of('under'), { to: 'send', as })
+    pages.of('under').put({ hole, onScreen: true })
     const first = { ...said, tab: 'under' }
     await Promise.all([asked.showMenu(first), asked.showMenu({ ...first, id: 8 })])
     await vi.waitFor(() => expect(calls).toEqual([{ command: 'web_menu_pick', args: { id: 7, command: null } }]))

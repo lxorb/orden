@@ -132,7 +132,7 @@ class Drive:
         if len(self.lost) <= 3:
             state = self.app.eval(
                 "return { focus: document.hasFocus(), active: document.activeElement?.tagName, pane: orden.workspace.panes.focusedId,"
-                " tab: orden.workspace.active?.kind, pages: orden.pages.each().filter(([, one]) => one.sent && one.sent.visible).map(([id, one]) => [id, one.sent.cut, one.sent.away]) }",
+                " tab: orden.workspace.active?.kind, pages: orden.pages.each().filter(([, one]) => one.shown).map(([id]) => id) }",
                 5,
             )
             print(f"{self.scene_now}: a {kind} sent at +{sent - self.began:.1f} s was not heard in 6 s; the app {json.dumps(state)[:400]}; {fronts(self.app.pid)}", flush=True)
@@ -209,7 +209,7 @@ class Drive:
         self.scene_now = scene + ", stepped with F6"
         address = "document.hasFocus() && document.activeElement?.getAttribute('aria-label') === 'Address'"
         tabs = "document.hasFocus() && document.activeElement?.closest('[data-region]')?.dataset.region === 'tabs'"
-        page = "!document.hasFocus() && document.documentElement.hasAttribute('data-keyboard-in-page')"
+        page = "document.activeElement?.localName === 'embed'"
         for back, where, there in (
             (False, "the address", address),
             (True, "the tabs", tabs),

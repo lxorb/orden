@@ -33,13 +33,9 @@ mod frame_navigation;
 mod kept;
 pub use kept::surface;
 mod keys;
-#[cfg(target_os = "linux")]
-pub use keys::{AskedHook, hear_asked};
-pub use keys::{
-  FocusHook, FrontHook, GoneHook, KeyHook, TookHook, ask_in_front, hear_focus_taken, hear_gone, hear_keys,
-};
-#[cfg(target_os = "macos")]
-pub use keys::{PressHook, hear_presses};
+pub use keys::{FocusHook, GoneHook, KeyHook, hear_gone, hear_keys};
+#[cfg(windows)]
+pub use keys::{FrontHook, ask_in_front};
 mod listeners;
 /// The languages the user asked their operating system for.
 mod locale;

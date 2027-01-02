@@ -75,8 +75,7 @@ interface NoticePort {
 }
 interface ShellFocusPort {
   editor(): boolean
-  shown(): boolean
-  inApp(has: boolean): void
+  shown(only?: 'page'): boolean
 }
 export type Unlocked = 'app' | 'names' | 'asks' | 'chat' | 'outside'
 export type Source = Unlocked | 'pass' | { readonly note: { readonly path: string | null } } | { readonly path: string }

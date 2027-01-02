@@ -9,20 +9,7 @@ CELLS = (16, 10)
 FAR = 24.0
 WIDE = 10
 MOST = 0.6
-HEAR = """
-  if (!window.__puts) {
-    const send = window.fetch
-    window.fetch = function (to, asked) {
-      if (/[/]web_place$/.test(String(to))) {
-        const { tab, visible, pane, cut } = JSON.parse(asked.body)
-        window.__puts.push([Date.now(), tab, visible, pane.x < -10000, cut?.all === true])
-      }
-      return send.call(this, to, asked)
-    }
-  }
-  window.__puts = []
-"""
-LOG = "(() => {" + HEAR + """
+LOG = """(() => {
   window.__pick = { frames: [] }
   const look = () => {
     const got = window.__pick
@@ -34,7 +21,7 @@ LOG = "(() => {" + HEAR + """
   return true
 })()
 """
-TAKE = "(() => { const got = window.__pick; window.__pick = null; return { ...got, puts: window.__puts } })()"
+TAKE = "(() => { const got = window.__pick; window.__pick = null; return got })()"
 TABS = """(() => {
   const ws = orden.workspace
   const web = ws.tabs.find((one) => one.kind === 'web')
@@ -108,7 +95,7 @@ def judged(
     wrong: list[str] = []
     folder = out / name
     folder.mkdir(parents=True, exist_ok=True)
-    log = log if isinstance(log, dict) else {"frames": [], "puts": [], "said": log}
+    log = log if isinstance(log, dict) else {"frames": [], "said": log}
     after = [(at, one) for at, one in frames if at >= clicked - 50]
     for index, (_, one) in enumerate(after):
         one.resize((one.width // 2, one.height // 2)).save(folder / f"{index:03d}.jpg", quality=80)
@@ -129,17 +116,11 @@ def judged(
     if front != chosen:
         wrong.append(f"[{name}] the tab in front is {front}, not the one picked, {chosen}")
     stale = [i for i, (at, one) in enumerate(after) if gone is not None and at > gone + 100 and painted(one, hole) >= 3]
-    if not log.get("puts"):
-        wrong.append(f"[{name}] no placing of a page was heard, so nothing can be said of where it was put")
-    put_back = [one for one in log.get("puts", []) if one[0] > clicked and one[1] == left and one[2] and not one[3] and not one[4]]
     shown = bool(after) and painted(after[-1][1], hole) >= 3
     if page and not shown:
         wrong.append(f"[{name}] the picked page is not shown in its pane at the end")
-    if not page:
-        if stale:
-            wrong.append(f"[{name}] the page of the tab left is drawn over the tab picked in {len(stale)} frames")
-        if put_back:
-            wrong.append(f"[{name}] the page of the tab left was put back {len(put_back)} times")
+    if not page and stale:
+        wrong.append(f"[{name}] the page of the tab left is drawn over the tab picked in {len(stale)} frames")
     row = {
         "pick": name,
         "frames": len(after),
@@ -148,7 +129,6 @@ def judged(
         "jumps": jumps,
         "picked in front": front == chosen,
         "old page frames": 0 if page else len(stale),
-        "old page put back": 0 if page else len(put_back),
         "page shown at the end": shown,
     }
     print(f"[{name}] {json.dumps(row)}", flush=True)

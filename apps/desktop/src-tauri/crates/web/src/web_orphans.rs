@@ -6,37 +6,17 @@ pub const UNCLAIMED_FOR: Duration = Duration::from_secs(10);
 fn waited(since: Instant, now: Instant) -> bool {
     now.duration_since(since) >= UNCLAIMED_FOR
 }
-#[derive(Debug, PartialEq, Eq)]
-enum Left {
-    Page,
-    Lingering,
-    Other,
-}
-fn left(label: &str, lingering: bool) -> Left {
-    if !crate::web_tabs::is_page(label) {
-        Left::Other
-    } else if lingering {
-        Left::Lingering
-    } else {
-        Left::Page
-    }
+fn stays(label: &str, lingering: bool) -> bool {
+    crate::web_tabs::is_page(label) && !lingering
 }
 pub fn app_reloaded(app: &AppHandle, window: &str) {
     let now = Instant::now();
     let mut kept = false;
     for (label, view) in app.webviews() {
-        if label == window || view.window().label() != window {
-            continue;
+        if view.window().label() == window && stays(&label, crate::downloads::lingers(app, &label))
+        {
+            kept |= crate::open_page::of(&label, |page| page.unclaimed = Some(now)).is_some();
         }
-        match left(&label, crate::downloads::lingers(app, &label)) {
-            Left::Lingering => continue,
-            Left::Page => {
-                kept |= crate::open_page::of(&label, |page| page.unclaimed = Some(now)).is_some();
-            }
-            Left::Other => {}
-        }
-        crate::page_hide::out_of_sight(&view);
-        let _ = view.hide();
     }
     if !kept {
         return;
@@ -59,7 +39,7 @@ pub fn claim(page: &str) -> bool {
 }
 #[cfg(test)]
 mod tests {
-    use super::{claim, left, waited, Duration, Instant, Left, UNCLAIMED_FOR};
+    use super::{claim, stays, waited, Duration, Instant, UNCLAIMED_FOR};
 
     #[test]
     fn a_page_the_reloaded_app_does_not_claim_in_time_is_closed_and_a_claimed_one_is_kept() {
@@ -72,9 +52,9 @@ mod tests {
         assert!(waited(start, start + UNCLAIMED_FOR));
     }
     #[test]
-    fn a_reload_hides_every_view_the_app_does_not_own_keeps_tab_pages_and_leaves_downloads_alone() {
-        assert_eq!(left("web-a", false), Left::Page);
-        assert_eq!(left("web-a", true), Left::Lingering);
-        assert_eq!(left(&crate::web_tabs::own_page("extension-popup"), false), Left::Other);
+    fn a_reload_keeps_the_pages_of_tabs_and_leaves_downloads_and_popups_alone() {
+        assert!(stays("web-a", false));
+        assert!(!stays("web-a", true));
+        assert!(!stays(&crate::web_tabs::own_page("extension-popup"), false));
     }
 }

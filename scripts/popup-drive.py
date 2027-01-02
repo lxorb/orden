@@ -25,8 +25,7 @@ def fail(what, name):
     shoot(name)
 def over_the_page():
     pane = run(
-        "(() => { const all = orden.pages.each().map(([, page]) => page.sent)"
-        ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
+        "(() => { const one = orden.pages.each().find(([, page]) => page.shown)?.[1]; return one ? one.stance.hole.getBoundingClientRect().toJSON() : null })()"
     )
     if isinstance(pane, dict):
         move(*at(pane))
@@ -178,7 +177,7 @@ def pens(round_):
         )
     run("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
     until(f"{IN_THE_PANEL}.length === 0", 2)
-VISIBLE = "orden.pages.each().some(([, page]) => page.sent && page.sent.visible)"
+VISIBLE = "orden.pages.each().some(([, page]) => page.shown)"
 WEB_TAB = (
     "[...document.querySelectorAll('[data-strip] .pick[data-tab]')]"
     ".find((tab) => orden.pages.each().some(([id]) => id === tab.dataset.tab))"

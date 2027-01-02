@@ -121,19 +121,14 @@
   const handoff = new Handoff()
   const parked = new Parked<WordsTab>((one) => untrack(() => one.paneId === pane.id && workspace.tabs.includes(one)))
   const shownKept = $derived(tab && !stacking && keepsAlive(tab) ? tab.id : null)
-  const coming = $derived(tab?.kind === 'web' && webPages().of(tab.id).coming)
-  let turn = { now: null as string | null, before: null as string | null }
-  const stays = $derived.by(() => {
-    if (turn.now !== shownKept) turn = { now: shownKept, before: turn.now }
-    if (!coming) turn.before = null
-    return turn.before
-  })
+  const hasPage = (one: Tab) => isDesktop && one.kind === 'web' && webPages().of(one.id).live
   let recent: Tab[] = []
   const kept = $derived.by(() => {
     const able = stacking ? [] : held.filter(keepsAlive)
     const last = able.filter((one) => one.id === shownKept)
     recent = [...last, ...recent.filter((one) => able.includes(one) && !last.includes(one))]
-    return recent.slice(0, KEPT).sort((one, other) => (one.id < other.id ? -1 : 1))
+    const last6 = recent.filter((one) => !hasPage(one)).slice(0, KEPT)
+    return [...recent.filter(hasPage), ...last6].sort((one, other) => (one.id < other.id ? -1 : 1))
   })
   $effect(() => {
     parked.keepOnly(held.filter(isWordsTab))
@@ -364,19 +359,16 @@
     {/key}
     {#each keptNotes as one (one.id)}
       {@const here = one.id === shownKept}
-      {@const seen = here || one.id === stays}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
-        class:editor={seen}
-        class:stays={one.id === stays}
-        class:kept={!seen}
-        hidden={!seen}
-        inert={one.id === stays}
+        class:editor={here}
+        class:kept={!here}
+        hidden={!here}
         data-kept={one.id}
         oncontextmenu={(event: MouseEvent) => showMenu(event, keptViews.get(one.id), one)}
       >
         <svelte:boundary failed={unreachable}>
-          {@render editor(one, keptViews, seen, here)}
+          {@render editor(one, keptViews, here, here)}
         </svelte:boundary>
       </div>
     {/each}
@@ -384,19 +376,17 @@
     {#each keptOwn as one (one.id)}
       {@const keepsSize = one.kind === 'web'}
       {@const here = one.id === shownKept}
-      {@const seen = here || one.id === stays}
       <div
-        class:front={seen}
-        class:stays={one.id === stays}
-        class:kept={!seen && !keepsSize}
-        class:unseen={!seen && keepsSize}
-        hidden={!seen && !keepsSize}
+        class:front={here}
+        class:kept={!here && !keepsSize}
+        class:unseen={!here && keepsSize}
+        hidden={!here && !keepsSize}
         inert={!here}
         data-kept={one.id}
         {@attach (node: Element) => tabRoom(node, () => here)}
       >
         <svelte:boundary failed={unreachable}>
-          <Shown shown={seen}>{@render own(one, here)}</Shown>
+          <Shown shown={here}>{@render own(one, here)}</Shown>
         </svelte:boundary>
       </div>
     {/each}
@@ -593,16 +583,10 @@
   .kept {
     display: none;
   }
-  .stays,
   .unseen {
     position: absolute;
     inset: 0;
-  }
-  .unseen {
     visibility: hidden;
-  }
-  .card:has(> .stays) > .front:not(.stays) {
-    z-index: var(--z-raised);
   }
   .front,
   .unseen {

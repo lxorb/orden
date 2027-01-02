@@ -44,7 +44,7 @@ if not LEFT_PANE or LEFT_PANE == RIGHT_PANE:
 RATIO = run("devicePixelRatio") or 1
 def middle(tab):
     for _ in range(40):
-        sent = run(f"(() => {{ const page = orden.pages.of({json.dumps(tab)}); return page && page.sent && page.sent.visible ? page.sent.pane : null }})()")
+        sent = run(f"(() => {{ const page = orden.pages.of({json.dumps(tab)}); return page && page.shown ? page.stance.hole.getBoundingClientRect().toJSON() : null }})()")
         if isinstance(sent, dict) and sent.get("width", 0) > 10:
             left, top = window()
             return left + (sent["x"] + sent["width"] / 2) * RATIO, top + (sent["y"] + sent["height"] / 2) * RATIO

@@ -6,14 +6,13 @@ from drive_scheme import other, switch
 from linux_app import run
 from linux_desk import DESK, OUT, failures, box, at, press, fail, colour_at, page_is, press_tab
 
-VISIBLE = "orden.pages.each().some(([, page]) => page.sent && page.sent.visible)"
+VISIBLE = "orden.pages.each().some(([, page]) => page.shown)"
 WEB_TAB = (
     "[...document.querySelectorAll('[data-strip] .pick[data-tab]')]"
     ".find((tab) => orden.pages.each().some(([id]) => id === tab.dataset.tab))"
 )
 HOLE = (
-    "(() => { const all = orden.pages.each().map(([, page]) => page.sent)"
-    ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
+    "(() => { const one = orden.pages.each().find(([, page]) => page.shown)?.[1]; return one ? one.stance.hole.getBoundingClientRect().toJSON() : null })()"
 )
 for _ in range(30):
     if run(VISIBLE):

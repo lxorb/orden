@@ -13,7 +13,7 @@ function boxOf(node: Element): Box {
 }
 function shown(node: Element | null | undefined): Box | null {
   if (!node?.isConnected) return null
-  if (typeof node.checkVisibility === 'function' && !node.checkVisibility()) return null
+  if (typeof node.checkVisibility === 'function' && !node.checkVisibility({ visibilityProperty: true })) return null
   const box = boxOf(node)
   if (box.width === 0 || box.height === 0) return null
   if (box.x + box.width <= 0 || box.y + box.height <= 0) return null

@@ -97,16 +97,6 @@ if (typeof document !== 'undefined' && 'addEventListener' in document) {
   const kinds = ['keydown', 'beforeinput', 'pointerdown', 'focusin', 'wheel'] as const
   hear(document, each(kinds, heard), { capture: true, passive: true })
 }
-export function letFieldGo(): void {
-  const at = document.activeElement
-  if (overlays.keyed > 0 || at === document.body || !(at instanceof HTMLElement)) return
-  const selection = getSelection()
-  const anchor = selection?.anchorNode
-  if (selection && !selection.isCollapsed && anchor && at.contains(anchor)) {
-    selection.removeAllRanges()
-  }
-  at.blur()
-}
 export function takesCaret(showing: Showing | null, claims: Claims): boolean {
   if (showing?.kind !== 'note' || showing.reading) return false
   return !claims.overlaid && !claims.renaming && !claims.touch

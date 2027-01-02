@@ -290,7 +290,7 @@ describe('the bar', () => {
   })
   test('gives the page its keyboard back as it closes, as in Chrome', () => {
     const editor = vi.fn(() => true)
-    onTestFinished(providePort('shell.focus', { editor, shown: () => false, inApp: () => undefined }))
+    onTestFinished(providePort('shell.focus', { editor, shown: () => false }))
     shut('t1', new Page())
     expect(editor).toHaveBeenCalledOnce()
   })

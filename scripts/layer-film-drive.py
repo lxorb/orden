@@ -12,13 +12,6 @@ from colour import near
 from native_app import App, Driven, Hand, Point, box, run, to_screen, waited
 
 COLOUR = (200, 30, 30)
-PICTURE = (255, 0, 255)
-STILL = (
-    "const pictured = (one) => { const board = document.createElement('canvas'); board.width = Math.max(8, Math.round(one.pane?.width ?? 8));"
-    " board.height = Math.max(8, Math.round(one.pane?.height ?? 8)); const pen = board.getContext('2d'); pen.fillStyle = '#ff00ff';"
-    " pen.fillRect(0, 0, board.width, board.height); one.shot = board.toDataURL('image/jpeg'); one.shotAt = Math.max(one.shotAt + 1, Date.now() + 3600000) };"
-    " orden.pages.retake = async (tab, one) => pictured(one); orden.pages.each().forEach(([, one]) => pictured(one)); return true"
-)
 PAGE = b"""<!doctype html><title>film</title>
 <body style="margin:0;height:100vh;background:rgb(200,30,30)">
 <div id="beat" style="position:fixed;left:0;top:0;width:40px;height:40px;background:#000"></div>
@@ -37,10 +30,10 @@ ESCAPE = (
 )
 SPOT, BITS = 10, 6
 PANE = (
-    "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible && !one.sent.away);"
-    " return all[0] ? all[0][1].sent.pane : null })()"
+    "(() => { const all = orden.pages.each().filter(([, one]) => one.shown);"
+    " return all[0] ? all[0][1].stance.hole.getBoundingClientRect().toJSON() : null })()"
 )
-LIVE = "orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible && !one.sent.away)"
+LIVE = "orden.pages.each().some(([, one]) => one.shown)"
 SIDE = "document.querySelector('.column:not(.right) > aside[data-sidebar]')"
 def logging(selector: str, spot: tuple[float, float]) -> str:
     return (
@@ -56,13 +49,9 @@ def logging(selector: str, spot: tuple[float, float]) -> str:
         " if (window.__filmRound !== round) return;"
         f" n += 1; for (let k = 0; k < {BITS}; k++) spot.children[k + 2].style.background = (n >> k) & 1 ? '#fff' : '#000';"
         f" const one = {selector};"
-        " const drawn = one && one.checkVisibility({ visibilityProperty: true }) && !one.hasAttribute('data-covers-held');"
+        " const drawn = one && one.checkVisibility({ visibilityProperty: true });"
         " const box = drawn ? one.getBoundingClientRect() : null;"
-        " const sent = (orden.pages.each().find(([, page]) => page.sent && page.sent.visible) || [])[1];"
-        " const cut = sent && sent.sent.cut ? (sent.sent.cut.all ? 'all' : sent.sent.cut.hollows.map((h) => `${Math.round(h.x)}+${Math.round(h.width)}`).join(' ')) : '-';"
-        " const held = !!one && one.hasAttribute('data-covers-held');"
-        " const still = !!document.querySelector('.hole.still');"
-        " window.__film.push([Date.now(), box && [box.x, box.y, box.width, box.height], cut, held, still, sent ? sent.sent.away === true : null, n]);"
+        " window.__film.push([Date.now(), box && [box.x, box.y, box.width, box.height], n]);"
         " if (Date.now() - started < 6000) requestAnimationFrame(go); else spot.remove() };"
         "requestAnimationFrame(go); return true"
     )
@@ -98,7 +87,7 @@ def shown(log: list[list[Any]], at: float, marks: list[tuple[int, int, int]]) ->
     code = code_of(marks)
     if code is None:
         return None
-    return next((one for one in reversed(log) if len(one) > 6 and one[6] % (1 << BITS) == code and one[0] <= at), None)
+    return next((one for one in reversed(log) if len(one) > 2 and one[2] % (1 << BITS) == code and one[0] <= at), None)
 def judged(
     name: str,
     frames: list[Frame],
@@ -111,12 +100,11 @@ def judged(
     first = drawn[0][0] if drawn else None
     if first is not None:
         near_first = [one for one in log if first - 200 <= one[0] <= first + 400]
-        print(f"[{name}] app frames around the first draw (t, box, cut, held, still, away):", flush=True)
+        print(f"[{name}] app frames around the first draw (t, box, number):", flush=True)
         for one in near_first[:40]:
             box = one[1]
             print(f"  {round(one[0] - first)} {box and [round(v) for v in box]} {one[2:]}", flush=True)
     bad: list[float] = []
-    ahead: list[float] = []
     read = with_layer = 0
     for index, (at, image, marks) in enumerate(frames):
         on_screen = shown(log, at, marks)
@@ -134,8 +122,6 @@ def judged(
         scale = image.width / strip["width"]
         xs = [left + (right - left) * step / 8 for step in range(9)]
         seen_at = [image.getpixel((min(image.width - 1, round((x - strip["x"]) * scale)), image.height // 2)) for x in xs]
-        if any(near(one, PICTURE) for one in seen_at):
-            ahead.append(at)
         if any(near(one, COLOUR) for one in seen_at):
             bad.append(at)
             image.save(out / f"{name}-{index:03d}.png")
@@ -143,8 +129,7 @@ def judged(
     rate = round(len(frames) / max(0.001, (frames[-1][0] - frames[0][0]) / 1000)) if len(frames) > 1 else 0
     print(
         f"[{name}] {len(frames)} screen frames at {rate}/s, {read} told by their mark which app frame they show, {with_layer} of them with the layer,"
-        f" layer first drawn at {first and round(first - frames[0][0])} ms, page over the layer in {len(bad)} frames over {span} ms,"
-        f" the hollow drawn before the layer in {len(ahead)} frames",
+        f" layer first drawn at {first and round(first - frames[0][0])} ms, page over the layer in {len(bad)} frames over {span} ms",
         flush=True,
     )
     if read * 2 < len(frames) or with_layer == 0:
@@ -163,7 +148,6 @@ def filmed(
         return at[0] - area["left"], at[1] - area["top"]
     cut = (*inside(strip["x"], strip["y"]), *inside(strip["x"] + strip["width"], strip["y"] + strip["height"]))
     film = Film(area, cut, tuple(inside(spot[0] + (k + 0.5) * SPOT, spot[1] + SPOT / 2) for k in range(BITS + 2)))
-    app.eval(STILL)
     app.eval(logging(selector, spot))
     film.start()
     waited(lambda: len(film.frames) > 5, 5, 0.02)
@@ -182,7 +166,7 @@ def delays(frames: list[Frame], log: list[list[Any]], strip: dict[str, float], a
     xs = [min(frames[0][1].width - 1, max(0, round((left + (right - left) * step / 8 - strip["x"]) * scale))) for step in range(9)]
     row = frames[0][1].height // 2
     base = [frames[0][1].getpixel((x, row)) for x in xs]
-    seen = next((at for at, image, _ in frames if any(not near(image.getpixel((x, row)), one) and not near(image.getpixel((x, row)), PICTURE) for x, one in zip(xs, base))), None)
+    seen = next((at for at, image, _ in frames if any(not near(image.getpixel((x, row)), one) for x, one in zip(xs, base))), None)
     on_screen = "never" if seen is None else f"{round(seen - asked)} ms"
     return f"app {round(drawn[0][0] - asked)} ms, screen {on_screen}"
 def rounds(
@@ -209,7 +193,7 @@ def rounds(
     elif over == "web":
         wrong += judged("peek", frames, log, pane, strip, out)
         if app.eval(LIVE) is not True:
-            wrong.append("peek: the page steps behind its picture while the sidebar peeks over part of it")
+            wrong.append("peek: the page is not live while the sidebar peeks over part of it")
         side = app.eval(f"(() => {{ const box = {SIDE}.getBoundingClientRect(); return [box.x, box.width] }})()")
         if isinstance(side, list) and side[0] + side[1] + 80 < pane["x"] + pane["width"]:
             with mss.mss() as grabber:
@@ -315,9 +299,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     for kind in ("busy", "still"):
         shown = box(app, app.opened(f"{site}{'film' if kind == 'busy' else 'still'}"))
         beat = screen(shown["x"] + 20, shown["y"] + 20) if kind == "busy" else None
-        for mode in ("signal", "picture"):
-            app.eval(f"globalThis.ordenDrewPicture = {'true' if mode == 'picture' else 'false'}; return true")
-            costs.append(palette_cost(app, f"web, {kind} page, {mode}", beat))
+        costs.append(palette_cost(app, f"web, {kind} page", beat))
     for one in costs:
         print(f"[cpu, a page under the palette for 4 s] {one}", flush=True)
 if __name__ == "__main__":

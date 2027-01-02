@@ -20,15 +20,16 @@
     together,
     Unloaded,
     held,
+    Standing,
+    toastDoor,
   } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
-  import { dur, fade, invoke, isDesktop, loadedFor, openExternal, stands } from '../../platform/src/api'
+  import { dur, fade, invoke, isDesktop, loadedFor, openExternal } from '../../platform/src/api'
   import { chrome, landed } from '../../theme/src/api'
   import { startup } from '../../launch/src/api'
   import { hiddenKinds, passOn } from '../../gates/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { swiping } from '../../back-swipe/src/api'
   import { emptySurface, findBar, passFill, takeoverBar } from '../../surfaces/src/api'
   import type { Tab } from '../../documents/src/api'
   import { favicon, plainOrigin } from '@orden/scan/web-address'
@@ -41,30 +42,16 @@
   import type { ZoomStep } from './bar-keys'
   import { droppedOnPage, leftPage, overPage } from './carry-in'
   import { filling } from './filling.svelte'
-  import {
-    boxOf,
-    cutOf,
-    dims,
-    coverOver,
-    strangerOver,
-    hushArrivals,
-    moving,
-    noticeRows,
-    watchArrivals,
-    type Layer,
-  } from './covers'
   import { ALLOW, SANDBOX } from './frame'
   import { openHistory } from './history-open'
   import { keepNow, keepPage } from './keep'
   import { stepsTo, trailSteps, webRows, zoomed, type WebActions } from './menu'
   import { mute, muteSite } from './mute'
   import { zoomTo as zoomPageTo } from './zoom'
-  import { shownAddress } from '@orden/scan/visits'
+  import { hostOf, shownAddress } from '@orden/scan/visits'
   import { pages, siteMark, type Page, type Step } from './pages.svelte'
-  import { cardCorner, type Frame, type Over, type Rect } from './placing'
-  import { glance } from './still'
   import { seek, shut, sought } from './seek'
-  import { watchScale, watchShifts } from './shifts'
+  import { focusOn } from './surface'
   import { siteOf } from './permissions.svelte'
   import { asideFor, isMuted, zoomOf } from './sites'
   import { movedOn } from './used'
@@ -85,14 +72,24 @@
 
   const { tab: given, focused, shown = true }: { tab: Tab; focused: boolean; shown?: boolean } = $props()
   const tab = untrack(() => given)
-  const CALM_FRAMES = 3
-  const OVERVIEW = '[data-opens="overview"], .orden-glyph.overview'
   const page = $derived(pages.of(tab.id))
   const locked = $derived(pageLock.state(tab.path))
+  const still = new Standing<string>({ ms: 500 })
+  untrack(() => page.live && page.shot && still.say(page.shot))
   let hole = $state<HTMLElement>()
   let broken = $state<string | null>(null)
+  const holds = (node: HTMLElement) =>
+    untrack(() => {
+      hole = node
+      const gone = page.standIn(node)
+      return () => {
+        hole = undefined
+        gone()
+      }
+    })
   function keyboardInto(last: boolean) {
     workspace.activate(tab.id)
+    focusOn(page.stance)
     void invoke('keyboard_into', { tab: tab.id, last }).catch(() => undefined)
   }
   $effect(() => {
@@ -106,73 +103,32 @@
     return hear(slot, { focus: into })
   })
   const worn = $derived(agentMarks.on[tab.id] ?? null)
-  const FRAME = 2
-  function rect(): Rect | null {
-    if (page.filling) return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
-    const box = hole?.getBoundingClientRect()
-    if (!box || box.width < 1 || box.height < 1) return null
-    const inset = worn ? FRAME : 0
-    return {
-      x: box.x + inset,
-      y: box.y + inset,
-      width: box.width - inset * 2,
-      height: box.height - inset * 2,
-    }
-  }
-  function coverOf(box: Rect): Omit<Over, 'frame'> & { held?: Element | null } {
-    if (!hole) return { cut: null, shaded: null, dimmed: false }
-    const { layers: all, held } = coverOver(hole)
-    const layers = page.filling ? all.filter((one) => one.node?.closest('[role="menu"]')) : all
-    watchLayers(layers)
-    if (page.filling) return { cut: cutOf(box, layers), shaded: null, dimmed: false }
-    const dimmed = filling.by !== null || (workspace.panes.dragging?.tabId ?? null) !== null || dims(hole)
-    return { cut: cutOf(box, layers), shaded: cutOf(box, layers, true), dimmed, held }
-  }
-  let watched: Element[] = []
-  function watchLayers(layers: readonly Layer[]) {
-    if (!watching) return
-    const now = [...layers.flatMap((one) => (one.node ? [one.node] : [])), ...noticeRows()]
-    for (const one of watched) if (!now.includes(one)) watching.unobserve(one)
-    for (const one of now) if (!watched.includes(one)) watching.observe(one)
-    watched = now
-  }
-  function frameOf(): Frame | null {
-    const window = { width: innerWidth, height: innerHeight }
-    if (page.filling) {
-      const whole = { x: 0, y: 0, ...window }
-      return { window, area: whole, pane: whole }
-    }
-    const area = hole?.closest('[data-panes]')
-    const pane = hole?.closest('[data-pane]')
-    return area && pane ? { window, area: boxOf(area), pane: boxOf(pane) } : null
-  }
-  let scheduled = 0
-  let ready = false
-  const watching = typeof ResizeObserver === 'function' ? new ResizeObserver(() => void now()) : null
-  $effect(() => {
-    const room = hole
-    if (!room || !watching) return
-    watching.observe(room)
-    untrack(() => follow())
-    return () => watching.unobserve(room)
-  })
-  $effect(() => (hole && !pages.still ? watchShifts(hole, chase) : undefined))
+  let ready = $state(false)
   $effect(() => {
     if (page.life.at !== 'over' || page.load?.at !== 'failed' || page.load.why !== 'offline') return
     return hear(window, { online: () => void pages.step(tab.id, 'reload') })
   })
-  $effect(() => heldOrLet(pages.still))
-  $effect(() => hushArrivals(pages.still))
+  const up = $derived(ready && shown ? hole : undefined)
   $effect(() => {
-    const on = shown
-    untrack(() => (on ? void now() : left()))
+    const slot = up
+    if (!slot) return
+    untrack(() => {
+      if (!page.live) page.own = apart
+      void pages.show(tab.id, address)
+    })
+    return () => pages.hide(tab.id, slot)
+  })
+  $effect(() => {
+    if (up && page.life.at === 'none') untrack(() => void pages.show(tab.id, address))
+  })
+  $effect(() => {
+    if (!shown) untrack(left)
   })
   function left() {
     const held = pages.peek(tab.id)
     pages.typing(tab.id, false)
     closePopup()
     if (held) leave(held)
-    if (held?.wanted) pages.hide(tab.id)
   }
   const layered = () => overlays.layers > 0 && !menu.open
   function leave(one: Page) {
@@ -181,59 +137,13 @@
     unfill(tab.id)
     void filling.give(tab.id)
   }
-  function heldOrLet(..._now: unknown[]) {
-    untrack(() => void now())
-  }
-  function follow(_cause?: unknown) {
-    cancelAnimationFrame(scheduled)
-    if (ready) scheduled = requestAnimationFrame(() => void look())
-  }
-  function now(): Promise<void> | undefined {
-    cancelAnimationFrame(scheduled)
-    return look()
-  }
-  let chasing = 0
-  function chase() {
-    void now()
-    if (chasing) return
-    let was = JSON.stringify(rect())
-    let calm = 0
-    const step = () => {
-      const at = JSON.stringify(rect())
-      if (at !== was) {
-        was = at
-        calm = 0
-        void look()
-      } else calm++
-      chasing = calm < CALM_FRAMES ? requestAnimationFrame(step) : 0
-    }
-    chasing = requestAnimationFrame(step)
-  }
-  function look(): Promise<void> | undefined {
-    if (!ready || own || !shown) return
-    if (pages.still) {
-      pages.rouse(tab.id)
-      return
-    }
-    const box = rect()
-    if (!box) {
-      if (page.wanted) pages.hide(tab.id)
-      return
-    }
-    const { cut, shaded, dimmed, held } = coverOf(box)
-    const corner = page.filling ? ([0, 0] as const) : cardCorner(hole)
-    if ((shaded || dimmed || page.filling) && hole && moving(hole)) follow()
-    if (!page.live) page.own = apart
-    const showing = pages.show(tab.id, address, box, { cut, shaded, dimmed, frame: frameOf(), corner })
-    const stranger = hole && !dimmed && !page.filling ? strangerOver(hole) : null
-    stands(stranger === null, 'everything over a web page that shows is a layer', stranger ?? '')
-    stands(!held, 'a layer is hidden only by itself or by leaving')
-    return showing
-  }
   const address = $derived(page.url ?? tab.address ?? workspace.webAddressOf(tab) ?? '')
   const seen = $derived(isDesktop && page.load ? showing(page.load, plainOrigin(address)) : null)
   const card = $derived(seen?.as === 'card' ? seen : null)
-  const picture = $derived(card ? null : (page.shot ?? page.under?.picture ?? null))
+  $effect(() => {
+    const covered = card !== null
+    untrack(() => page.put({ covered }))
+  })
   const own = $derived(isOwnPage(address))
   const choosing = $derived(workspace.isNewTab(tab))
   $effect(() => {
@@ -277,45 +187,15 @@
         })
         .catch(() => undefined)
     }
-    const asking = () => {
-      ready = isDesktop && !gone
-      void look()
-    }
-    if (startup.reached('rooms')) asking()
-    else void startup.turn('rooms').then(asking)
-    const unscale = watchScale(follow)
-    let lone = false
-    const pressed = (event: Event) => {
-      if (event instanceof KeyboardEvent) {
-        lone = event.key === 'Alt' && !event.repeat
-        if (shortcuts.pressed('app.tab-overview', event)) glance(pages, tab.id)
-      } else if (event.target instanceof Element && event.target.closest(OVERVIEW)) glance(pages, tab.id)
-      follow()
-    }
-    const released = (event: KeyboardEvent) => {
-      if (event.key === 'Alt' && lone) glance(pages, tab.id)
-      lone = false
-    }
-    const unpressed = together(
-      hear(window, { resize: follow }),
-      hear(window, { pointerdown: pressed, keydown: pressed, keyup: released }, true),
-    )
+    void startup.turn('rooms').then(() => (ready = isDesktop && !gone))
     const unwatch = overlays.watch(() => {
       if (layered()) leave(page)
-      follow()
     })
-    const unarrive = watchArrivals(now)
     return () => {
       gone = true
       unheard?.()
-      cancelAnimationFrame(scheduled)
-      cancelAnimationFrame(chasing)
-      watching?.disconnect()
       unwatch()
-      unarrive()
       if (tab.path !== null) keepNow(tab.path)
-      unscale()
-      unpressed()
       left()
     }
   })
@@ -327,13 +207,15 @@
     }, 4000)
     return () => clearTimeout(gone)
   })
-  $effect(() => follow([worn !== null, page.live, workspace.panes.dragging, swiping.turn, page.filling, filling.by]))
-  $effect(() => {
-    if (swiping.tab === tab.id && swiping.stage === 'tracking') untrack(() => pages.freshen(tab.id))
-  })
+  const way = new Standing<string>({ ms: 5000 })
+  const tellWay = () => way.say(`${hostOf(address) ?? 'This page'} is full screen. Hold Esc to leave.`)
   $effect(() => {
     const on = page.filling
     untrack(() => {
+      if (on) {
+        void toastDoor.ask()
+        tellWay()
+      }
       if (on && layered()) return leave(page)
       void (on ? filling.take(tab.id) : filling.give(tab.id))
     })
@@ -736,15 +618,16 @@
       class="hole"
       role="presentation"
       data-web-tab={tab.id}
-      elementtiming="picture"
       data-entry={page.live ? '' : undefined}
       class:acted={worn !== null}
       class:resting={worn?.stopped}
       style:--agent={worn?.colour}
-      class:still={picture !== null}
-      class:fitted={page.under !== null}
-      style:background-image={picture === null ? 'none' : `url(${picture})`}
-      bind:this={hole}
+      class:filling={page.filling}
+      class:covered={card !== null}
+      {@attach holds}
+      onfocusin={() => {
+        if (!focused) workspace.activate(tab.id)
+      }}
       onmousedown={(event) => {
         event.preventDefault()
         workspace.activate(tab.id)
@@ -753,7 +636,16 @@
       ondragleave={() => leftPage(tab.id)}
       ondrop={(event) => hole && droppedOnPage(tab.id, hole, event, page.zoom)}
     >
+      {#if still.now}<img src={still.now} alt="" decoding="sync" draggable="false" {@attach still.card} />{/if}
       {#if card}{@render told(card)}{/if}
+      {#if page.filling}
+        {@const Toast = toastDoor.one}
+        <div class="edge" role="presentation" onpointerenter={tellWay}></div>
+        {#if Toast && way.now}
+          <div class="way" {@attach way.card}><Toast words={way.now} at="center" role="status" /></div>
+        {/if}
+      {/if}
+      {#if workspace.panes.dragging}<div class="cover"></div>{/if}
     </div>
     <WebAsks tab={tab.id} {focused} />
   {:else if page.framing === 'frame' && address}
@@ -818,6 +710,8 @@
   }
   .hole {
     position: relative;
+    isolation: isolate;
+    background: var(--bg);
     flex: 1;
     min-height: 0;
     display: flex;
@@ -842,13 +736,45 @@
     margin: 0;
     color: var(--muted);
   }
-  .hole.still {
-    background-repeat: no-repeat;
-    background-position: top left;
-    background-size: 100% auto;
+  .hole.filling {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-stage);
   }
-  .hole.fitted {
-    background-size: 100% 100%;
+  .hole > :global(embed) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    outline: none;
+  }
+  .hole.covered > :global(embed) {
+    position: absolute;
+    inset: 0;
+  }
+  .cover {
+    position: absolute;
+    inset: 0;
+  }
+  .hole > img {
+    position: absolute;
+    z-index: var(--z-under);
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .edge,
+  .way {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+  .edge {
+    height: 2px;
+  }
+  .way {
+    top: var(--space-6);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    pointer-events: none;
   }
   .framed {
     flex: 1;

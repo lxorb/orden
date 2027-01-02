@@ -22,7 +22,7 @@ TABS = 3
 WATCHED = 10
 SWIPES_APART = 0.6
 WAYS = ("the bar's arrows", "Alt+Left and Alt+Right", "the mouse's back and forward buttons", "a sideways swipe")
-ARROW = "[...document.querySelectorAll('.webbar button[aria-label=%s]')].find((one) => one.checkVisibility())"
+ARROW = "[...document.querySelectorAll('.webbar button[aria-label=%s]')].find((one) => one.checkVisibility({ visibilityProperty: true }))"
 def window_answers(pid: int) -> str | None:
     if sys.platform != "win32":
         return None

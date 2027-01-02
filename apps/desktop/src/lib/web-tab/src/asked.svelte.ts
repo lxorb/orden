@@ -5,19 +5,16 @@ import type { Hear } from '../../windows/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { grants, isAsk, siteOf, type Ask } from './permissions.svelte'
 import { pages } from './pages.svelte'
-import type { Rect } from './placing'
+import { boxOf, type Rect } from './surface'
 
 type MenuAsked = Wires['orden://web-menu']
 type MenuItemAsked = MenuAsked['items'][number]
 export type DialogAsked = Wires['orden://web-dialog']
 export type PermissionAsked = Omit<Wires['orden://web-permission'], 'asks'> & { asks: Ask[] }
 const SHOWN_HERE = ['menu', 'dialog', 'permission'] as const
-function paneOf(tab: string): Rect | null {
-  const page = pages.peek(tab)
-  return page?.sent && !page.sent.away && page.sent.visible ? page.sent.pane : null
-}
 function onScreen(tab: string, at: Rect, zoom: number): Rect | null {
-  const pane = paneOf(tab)
+  const page = pages.peek(tab)
+  const pane = page && boxOf(page.stance)
   if (!pane) return null
   return { x: pane.x + at.x * zoom, y: pane.y + at.y * zoom, width: at.width * zoom, height: at.height * zoom }
 }

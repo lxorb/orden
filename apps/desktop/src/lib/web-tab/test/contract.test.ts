@@ -32,7 +32,7 @@ type Life = Page['life']
 type LifeEvent = Parameters<Page['become']>[0]
 const EVENTS: LifeEvent[] = [
   { to: 'open', url: SITE },
-  { to: 'opened', store: null },
+  { to: 'opened', store: null, surface: null },
   { to: 'failed' },
   { to: 'close' },
   { to: 'again' },

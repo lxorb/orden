@@ -682,6 +682,11 @@ impl<T: UserEvent> WinitCefApp<T> {
       child.host.set_accessibility_state(crate::accessibility::state(true));
     }
 
+    #[cfg(target_os = "linux")]
+    if child.seen == Seen::Window {
+      appwindow.cef_host.hands_keyboard_to(&child.host);
+    }
+
     appwindow.children.push(child);
     layout_app_window(appwindow);
     Ok(())
@@ -1271,13 +1276,16 @@ impl<T: UserEvent> WinitCefApp<T> {
       WebviewMessage::CanGoForward(tx) => _ = tx.send(Ok(child.browser.can_go_forward() == 1)),
       WebviewMessage::Close => child.host.close_browser(crate::capture::closing(child.browser.identifier())),
       WebviewMessage::SetFocus => {
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
         if !crate::keys::in_front(&child.host) {
           return;
         }
+        #[cfg(not(target_os = "linux"))]
         child.host.set_focus(1);
         #[cfg(windows)]
         crate::platform::give_keyboard(child.host.window_handle());
+        #[cfg(target_os = "linux")]
+        crate::platform::give_keyboard_in_front(&child.host);
       }
       WebviewMessage::Url(tx) => {
         let url = child.url().unwrap_or_default();

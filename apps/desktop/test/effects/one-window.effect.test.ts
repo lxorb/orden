@@ -8,7 +8,6 @@ const MAIL = '/space/Mail.url'
 vi.mock('../../src/lib/platform/src/tauri', () => machine())
 vi.mock('../../src/lib/windows/src/api', () => ({
   hearHere: () => Promise.resolve(() => undefined),
-  hearPresses: () => Promise.resolve(),
 }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => undefined) }))
 Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() })

@@ -214,12 +214,10 @@ const ONLY_IN: Law[] = [
       'lib/canvas/src/actions.ts',
       'lib/downloads/src/api.ts',
       'lib/platform/src/drag-over.ts',
-      'lib/platform/src/keyboard.ts',
       'lib/tab-strip/src/hover-card.svelte.ts',
       'lib/ui-kit/src/drags.ts',
       'lib/ui-kit/src/reloading.svelte.ts',
       'lib/ui-kit/src/spent-click.ts',
-      'lib/web-tab/src/WebTab.svelte',
       'lib/web-tab/src/press.ts',
       'lib/workspace/src/focus.ts',
     ],
@@ -337,7 +335,6 @@ const ONLY_IN: Law[] = [
       'lib/titlebar/src/Titlebar.svelte',
       'lib/ui-controls/src/Cropper.svelte',
       'lib/ui-controls/src/Hint.svelte',
-      'lib/ui-controls/src/keyboard-home.ts',
       'lib/ui-controls/src/typing-pointer.ts',
       'lib/ui-kit/src/drags.ts',
       'lib/ui-kit/src/follows.ts',
@@ -449,24 +446,6 @@ test('two space paths are compared only through the path helper where tabs and s
       .map((line) => `${name}: ${line.trim()}`),
   )
   expect(bare).toEqual([])
-})
-test('a layer a script hangs on the window marks itself as covering a native web page, unless never seen or carried', () => {
-  const UNSEEN = [
-    'lib/export/src/image.ts',
-    'lib/faces/src/text-zoom.ts',
-    'lib/files-out/src/frame.ts',
-    'lib/pages/src/laid.ts',
-    'lib/tab-strip/src/TabChip.svelte',
-    'lib/terminal/src/agent/tab.ts',
-    'lib/ui-controls/src/choose-files.ts',
-    'lib/ui-controls/src/clipboard.ts',
-    'lib/ui-kit/src/portal.ts',
-  ]
-  const bare = files
-    .filter((one) => /document\.(?:body|documentElement)\.(?:append|appendChild|prepend|insertBefore)\(/.test(one.text))
-    .filter((one) => /position(?::\s*['"]?|\s*=\s*['"])fixed|var\(--z-/.test(one.text))
-    .filter((one) => !/dataset\.covers\s*=|setAttribute\(\s*'data-covers'/.test(one.text))
-  expect(bare.map((one) => one.name).sort()).toEqual(UNSEEN)
 })
 test('a card over a word says what it shows, so a lock closes it, unless it shows the note it stands in', () => {
   const cards = files.filter((one) => /\bhoverTooltip\(/.test(one.text) && !/\bshowCard\(/.test(one.text))
