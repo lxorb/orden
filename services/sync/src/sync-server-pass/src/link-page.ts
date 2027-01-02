@@ -1,21 +1,10 @@
 import { servePage, type Env } from '../../sync-server/src/api'
-const POLICY = [
-  "default-src 'none'",
-  "script-src 'self' 'sha256-I6MmTtH2GpCtsxsE+5/YEEFOVkfwnt2O1dXNOk8r4GM='",
-  "style-src 'self'",
-  "connect-src 'self'",
-  "img-src 'self'",
-  "font-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-].join('; ')
+
 export async function servePassLink(env: Env, request: Request): Promise<Response> {
   if (!env.ASSETS) return new Response('Not found', { status: 404 })
   const page = await servePage(env.ASSETS, request, '/pass-link.html')
   const headers = new Headers(page.headers)
-  headers.set('content-security-policy', POLICY)
+  headers.set('content-security-policy', "frame-ancestors 'none'")
   headers.set('x-frame-options', 'DENY')
   headers.set('referrer-policy', 'no-referrer')
   headers.set('cache-control', 'no-store')
