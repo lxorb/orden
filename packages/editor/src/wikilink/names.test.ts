@@ -81,11 +81,12 @@ describe('the file a link reaches', () => {
       { roadmap: 'here/Other.md', Spark: 'Spark.md', Rope: null },
     ],
     [
-      'a PDF under the name its pages gave it, unless a file has its own',
+      'a PDF under the name its pages gave it, the one beside the note first, then a file with the name itself',
       'B/x.md',
-      ['a.pdf', 'B/a.pages', 'B/a.pages.pdf', 'C/Übung.pages.pdf', 'C/b.pages'],
+      ['a.pdf', 'B/a.pages', 'B/a.pages.pdf', 'C/Übung.pages.pdf', 'C/b.pages', 'c.pages.pdf', 'C/D/c.pdf'],
       {
-        'a.pdf': 'a.pdf',
+        'a.pdf': 'B/a.pages.pdf',
+        'c.pdf': 'C/D/c.pdf',
         'B/A.PDF': 'B/a.pages.pdf',
         '/B/a.pdf': 'B/a.pages.pdf',
         'a.pages.pdf': 'B/a.pages.pdf',
