@@ -39,6 +39,16 @@ test('a camera that is on goes off with the sheet', async () => {
   await settle()
   expect(track.stop).toHaveBeenCalledOnce()
 })
+test('a profile picture is drawn as large as the circle over it is measured', async () => {
+  const file = new File([], 'wide', { type: 'image/png' })
+  const sheet = mount(AvatarSheet, { target: document.body, props: { source: { file }, onclose: vi.fn() } })
+  await settle()
+  decoding.get('wide')?.({ name: 'wide', close: vi.fn() } as { close: () => void })
+  await settle()
+  const { width, height, left } = document.querySelector<HTMLElement>('.picture')?.style ?? {}
+  expect({ width, height, left }).toEqual({ width: '200%', height: '100%', left: '-50%' })
+  await unmount(sheet)
+})
 test('of two pictures given one after the other the last one stays, whichever is read first', async () => {
   const picture = (name: string) => new File([], name, { type: 'image/png' })
   const props = { source: { file: picture('first') }, onclose: vi.fn() }

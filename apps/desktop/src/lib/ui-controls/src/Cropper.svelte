@@ -151,7 +151,7 @@
   onkeydown={stepped}
 >
   <div class="window" bind:this={pane}>
-    <div class="picture" style={put({ left: 0, top: 0, ...size })}>{@render children()}</div>
+    <div class="picture" style={put({ left: 0, top: 0, width: size.width, height: size.height })}>{@render children()}</div>
     <div class="frame" style={put(box)}>
       {#if !face}
         <span class="corner"></span>
