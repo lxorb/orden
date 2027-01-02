@@ -2,9 +2,11 @@
 import type { EditorState, StateCommand } from '@codemirror/state'
 import { Direction, type EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
+import { edits } from '@orden/rooms/diff'
 import { describe, expect, test, vi } from 'vitest'
 import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
 import { noteState, noteView, press, shown, typed } from '../test/notes'
+import { parsed } from '../test/parsed'
 import {
   foldHeadings,
   foldLess,
@@ -159,7 +161,7 @@ describe('folds kept with a note', () => {
       ],
     ],
     [INDENTED, [[5, 7]], [[5, 7]]],
-    ['# One\n\nfirst\n', [[1, 40]], []],
+    ['# One\n\nfirst\n', [[40, 41]], []],
     [
       CHAPTER,
       [
@@ -175,7 +177,7 @@ describe('folds kept with a note', () => {
       SHUT,
       [[1, 6]],
       [
-        [1, 6],
+        [1, 7],
         [3, 5],
       ],
     ],
@@ -189,6 +191,32 @@ describe('folds kept with a note', () => {
   test('a callout written shut opens folded, however far down the note it is', () => {
     const lead = `${'Some words about the plan for the week. '.repeat(8)}\n\n`.repeat(20)
     expect(foldLines(noteView(`${lead}${SHUT}`).state)).toHaveLength(1)
+  })
+})
+describe('a fold is the place of its first line', () => {
+  const NOTE = 'lead\n\n# A\n\none\n\ntwo\n\n# B\n\nlast'
+  const TWO = `${NOTE}\n\n# C\n\nend`
+  test.each<[string, string, [old: string, now: string], FoldLines[]]>([
+    ['a line above', NOTE, ['lead', 'more\n\nlead'], [[5, 9]]],
+    ['a line right before it', NOTE, ['# A', 'more\n\n# A'], [[5, 9]]],
+    ['a word inside', NOTE, ['one', 'other'], [[3, 7]]],
+    ['a line at its end', NOTE, ['two\n', 'two\n\nthree\n'], [[3, 9]]],
+    ['another name', NOTE, ['A', 'Another'], [[3, 7]]],
+    ['its first line gone', NOTE, ['# A\n\n', ''], []],
+    ['its first line no heading any more', NOTE, ['# A', 'A'], []],
+    ['nothing left under it', NOTE, ['one\n\ntwo\n\n', ''], []],
+    ['the next heading gone', TWO, ['# B\n\n', ''], [[3, 9]]],
+    ['the next heading one level down', TWO, ['# B', '## B'], [[3, 11]]],
+  ])('%s, from outside', (_name, note, [old, now], folds) => {
+    const state = withFolds(noteState(`‸${note}`), [[3, 7]])
+    const changes = edits(note, note.replace(old, now))
+    expect(foldLines(parsed(state.update({ changes }).state))).toEqual(folds)
+  })
+  test('opens when the words the caret is in come under it', () => {
+    const state = withFolds(noteState(NOTE.replace('last', 'la‸st')), [[3, 7]])
+    expect(foldLines(state)).toEqual([[3, 7]])
+    const from = NOTE.indexOf('# B')
+    expect(foldLines(parsed(state.update({ changes: { from, to: from + 5 } }).state))).toEqual([])
   })
 })
 describe('a folded block', () => {
@@ -210,7 +238,7 @@ describe('a folded block', () => {
   test.each<[string, string, string, FoldLines[]]>([
     ['# Plan‸\nhidden\n\n# Later', 'ends', '# Planx‸\nhidden\n\n# Later', [[1, 2]]],
     ['# Plan‸\nhidden\n\n# Later', 'pressed', '# Planx‸\nhidden\n\n# Later', [[1, 2]]],
-    ['# Plan‸\nhidden\n\n# Later', 'steps on', '# Plan\nhidden\nx‸\n# Later', [[1, 2]]],
+    ['# Plan‸\nhidden\n\n# Later', 'steps on', '# Plan\nhidden\nx‸\n# Later', []],
     ['# Plan‸\nhidden', 'steps on', '# Planx‸\nhidden', [[1, 2]]],
     ['# Plan\nhidden‸\n# Later', 'folds', '# Planx‸\nhidden\n# Later', [[1, 2]]],
   ])('%j writes what is typed in sight when the caret %s at its end', (marked, how, wanted, folds) => {

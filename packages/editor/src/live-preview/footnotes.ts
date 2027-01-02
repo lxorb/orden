@@ -1,8 +1,8 @@
-import { unfoldEffect } from '@codemirror/language'
 import { EditorSelection, type EditorState, type Extension, RangeSetBuilder } from '@codemirror/state'
 import { Decoration, EditorView, hoverTooltip, type Tooltip } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { drawnAsRead, foldsIn, labelKey, nodesAt, treeTo } from '../nodes'
+import { drawnAsRead, labelKey, nodesAt, treeTo } from '../nodes'
+import { foldsIn, unfold } from '../shut'
 import { noteIndex } from '../wikilink/notes'
 import { pointedAt, shownBeside } from '../wikilink/pointed'
 import { overlaps } from './reveal'
@@ -80,7 +80,7 @@ export function followFootnote(view: EditorView, part: FootnotePart): boolean {
   const to = jumpTarget(view, part)
   if (to === null) return false
   if (part.kind === 'ref') cameFrom.set(view, { label: part.label, at: part.from })
-  const opened = foldsIn(view.state, to, to).flatMap((fold) => (fold.from < to ? [unfoldEffect.of(fold)] : []))
+  const opened = foldsIn(view.state, to, to).flatMap((fold) => (fold.from < to ? [unfold.of(fold)] : []))
   view.dispatch({
     selection: EditorSelection.cursor(to),
     effects: [...opened, EditorView.scrollIntoView(to, { y: 'center' })],

@@ -175,9 +175,14 @@ const ONLY_IN: Law[] = [
       'lib/import/src/todoist.ts',
       'packages/bases/src/expr/globals.ts',
       'packages/bases/src/expr/runtime.ts',
-      'packages/editor/src/fold-motion.ts',
+      'packages/editor/src/shut.ts',
       'packages/markdown/src/task-line.ts',
     ],
+  },
+  {
+    law: 'what is folded is held in shut.ts alone, as the place of its first line',
+    pattern: /\b(?:foldEffect|unfoldEffect|foldedRanges|foldState|codeFolding)\b/,
+    wrong: ["import { foldEffect } from '@codemirror/language'"],
   },
   {
     law: 'a layer stands on a rung of the stylesheet ladder, not where a script puts it',

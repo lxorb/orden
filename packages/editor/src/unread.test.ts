@@ -1,14 +1,7 @@
 // @vitest-environment jsdom
 import { CompletionContext } from '@codemirror/autocomplete'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import {
-  codeFolding,
-  ensureSyntaxTree,
-  foldEffect,
-  StreamLanguage,
-  syntaxTree,
-  unfoldEffect,
-} from '@codemirror/language'
+import { ensureSyntaxTree, StreamLanguage, syntaxTree } from '@codemirror/language'
 import { javascript } from '@codemirror/legacy-modes/mode/javascript'
 import { EditorSelection, EditorState, type StateCommand, Transaction, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
@@ -20,7 +13,8 @@ import { createEditor } from './editor'
 import { foldHeadings, foldLines, toggleFold } from './fold'
 import { joinLines } from './lines'
 import { ordenMarkdownExtensions } from './markdown/extensions'
-import { deleteMarkup, libraryKeymap } from './nodes'
+import { deleteMarkup, foldAt, libraryKeymap } from './nodes'
+import { fold, foldsIn, shutLines, unfold } from './shut'
 import { tablesKeptApart } from './table/navigation'
 import { tagCompletions } from './tags'
 import { keepsStraightQuotes } from './typography'
@@ -53,7 +47,7 @@ function stateOf(written: string, read: boolean): EditorState {
     selection: EditorSelection.single(anchor, after === undefined ? anchor : anchor + chosen.length),
     extensions: [
       markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions, codeLanguages: () => script }),
-      codeFolding(),
+      shutLines,
       tablesKeptApart,
     ],
   })
@@ -117,27 +111,34 @@ test('the handles and hinges of a note come with its reading', () => {
   expect(drawn()).toBe(6)
   view.destroy()
 })
-test('a callout written shut folds once it is read, unless the reader has been in it', async () => {
+test('a callout written shut folds once it is read, unless the reader is in it or opened it', () => {
   let clock = 0
   vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000))
-  const shut = ['left', 'entered', 'opened', 'typed'].map((name) => `> [!NOTE]- ${name}\n> body of ${name}\n\n`)
+  const shut = ['left', 'opened', 'entered'].map((name) => `> [!NOTE]- ${name}\n> body of ${name}\n\n`)
   const doc = WORDS + shut.join('')
   const view = createEditor({ parent: document.body, doc })
   expect(foldLines(view.state)).toEqual([])
   view.dispatch({ selection: { anchor: doc.indexOf('body of entered') } })
-  view.dispatch({ selection: { anchor: 0 } })
-  view.dispatch({ changes: { from: doc.indexOf('body of typed'), insert: 'x' } })
-  const range = { from: doc.indexOf('\n> body of opened'), to: doc.indexOf('\n\n> [!NOTE]- typed') }
-  view.dispatch({ effects: foldEffect.of(range) })
-  view.dispatch({ effects: unfoldEffect.of(range) })
+  const range = { from: doc.indexOf('\n> body of opened'), to: doc.indexOf('\n\n> [!NOTE]- entered') }
+  view.dispatch({ effects: fold.of(range) })
+  view.dispatch({ effects: unfold.of(range) })
   vi.restoreAllMocks()
   ensureSyntaxTree(view.state, view.state.doc.length, Infinity)
   view.dispatch({})
-  view.scrollDOM.getBoundingClientRect = () => new DOMRect(0, 1e5)
-  const kept = vi.spyOn(view, 'scrollSnapshot')
-  await Promise.resolve()
   expect(foldLines(view.state)).toEqual([[81, 82]])
-  expect(kept).toHaveBeenCalledOnce()
+  view.destroy()
+})
+test('a fold hides what it hid while the note is not read again yet', () => {
+  const doc = `${WORDS}# A\n\none\n\ntwo\n\n# B\n\nthree`
+  const view = createEditor({ parent: document.body, doc })
+  ensureSyntaxTree(view.state, doc.length, Infinity)
+  view.dispatch({})
+  view.dispatch({ effects: fold.of(foldAt(view.state, view.state.doc.lineAt(doc.indexOf('# A')))!) })
+  let clock = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000))
+  view.dispatch({ changes: { from: 0, insert: '```js\n\n```\n\n' } })
+  expect(syntaxTree(view.state).length).toBeLessThan(WORDS.length)
+  expect(foldsIn(view.state).map(({ from, to }) => view.state.sliceDoc(from, to))).toEqual(['\n\none\n\ntwo'])
   view.destroy()
 })
 test.each<[string, string, StateCommand]>([

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { ensureSyntaxTree, foldEffect, unfoldEffect } from '@codemirror/language'
+import { ensureSyntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, test, vi } from 'vitest'
 import '@orden/markdown/eager'
 import { createEditor } from '../editor'
+import { foldHeadings, unfoldEverything } from '../fold'
 import { keptViews } from '../../test/views'
 
 const NOTE = [
@@ -100,10 +101,9 @@ describe('a widget kept through typing above still acts where it now stands', ()
       if (again) compose('compositionstart')
       typeAt(view, 0, 'abc')
       if (again) {
-        const [from, to] = ['***', 'last'].map((words) => view.state.doc.toString().indexOf(words)) as [number, number]
-        view.dispatch({ effects: foldEffect.of({ from, to }) })
+        foldHeadings(view)
         expect(view.contentDOM.querySelector('.orden-fence-language')).toBeNull()
-        view.dispatch({ effects: unfoldEffect.of({ from, to }) })
+        unfoldEverything(view)
         compose('compositionend')
       }
       view.contentDOM

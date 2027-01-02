@@ -39,16 +39,6 @@ index 68d14f396f563ca15f51a55eec3c943b64ca14c0..32ff8e1acd0265a2cc22ac0c52e055ed
              this.parse = null;
          }
      }
-@@ -1337,7 +1359,8 @@ const foldState = state.StateField.define({
-                     view.Decoration.replace({ widget: new PreparedFoldWidget(preparePlaceholder(tr.state, value)) });
-                 return widget.range(value.from, value.to);
-             });
--            folded = folded.update({ add: decorations });
-+            // Patched (pnpm patch): the effects of one transaction come in any order.
-+            folded = folded.update({ add: decorations, sort: true });
-         }
-         // Clear folded ranges that cover the selection head
-         if (tr.selection)
 diff --git a/dist/index.d.ts b/dist/index.d.ts
 index f13ef6eea775d6c23d537ce4846e92ddd5837f11..f6fb9eecd9a6706626d745a22ccd142eb80f1fce 100644
 --- a/dist/index.d.ts
@@ -100,17 +90,7 @@ index 1873fde2b33afaf2e35c88a0098cc46ad167a949..3f64dc9be1010607290eca67038e1093
              this.parse = null;
          }
      }
-@@ -1335,7 +1357,8 @@ const foldState = /*@__PURE__*/StateField.define({
-                     Decoration.replace({ widget: new PreparedFoldWidget(preparePlaceholder(tr.state, value)) });
-                 return widget.range(value.from, value.to);
-             });
--            folded = folded.update({ add: decorations });
-+            // Patched (pnpm patch): the effects of one transaction come in any order.
-+            folded = folded.update({ add: decorations, sort: true });
-         }
-         // Clear folded ranges that cover the selection head
-         if (tr.selection)
-@@ -2690,4 +2713,4 @@ const marks = {
+@@ -2690,4 +2712,4 @@ const marks = {
      auto: /*@__PURE__*/Decoration.mark({ class: "cm-iso", inclusive: true, attributes: { dir: "auto" }, bidiIsolate: null })
  };
  

@@ -16,7 +16,7 @@ import { external } from './external'
 import { blockHandles } from './block/handle'
 import { landing } from './landing'
 import { lazyPart } from './lazy-part'
-import { folding, foldsChanged, type FoldLines, withFolds } from './fold'
+import { folding, type FoldLines, withFolds } from './fold'
 import {
   type CarriedFiles,
   imageHandling,
@@ -64,6 +64,7 @@ import { parseAhead } from './parse-ahead'
 import { popupRoom } from './popup-room'
 import { documentOf, fromInput, type SharedDoc, sharing, undoSteps, docOf } from './shared'
 import { boundKeymap, type KeyOverrides, shortcutExtensions } from './shortcuts'
+import { shutChanged } from './shut'
 import { tableBindings } from './table/keymap'
 import { cellKeymap } from './writing'
 import { ordenHighlightStyle, ordenEditorTheme } from './theme'
@@ -224,7 +225,7 @@ export function editorState(options: StateOptions): EditorState {
             document.local(update.changes, update.state.selection, update.view, userEvent, update.startState.selection)
           } else onChange?.(update.state.doc)
         }
-        if (update.selectionSet || update.docChanged || update.focusChanged || foldsChanged(update)) {
+        if (update.selectionSet || update.docChanged || update.focusChanged || shutChanged(update)) {
           onSelection?.(update.view)
         }
       }),

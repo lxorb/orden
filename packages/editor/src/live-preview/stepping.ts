@@ -1,6 +1,7 @@
 import { EditorSelection, type EditorState } from '@codemirror/state'
 import type { Command, EditorView } from '@codemirror/view'
-import { foldsIn, type Span } from '../nodes'
+import type { Span } from '../nodes'
+import { foldsIn } from '../shut'
 import { blockDecorations, openBlocksHere } from './blocks'
 import { noReveal } from './reveal'
 

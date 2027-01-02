@@ -52,7 +52,6 @@ import { headingLevel } from './headings'
 import {
   continueMarkup,
   enclosingNamed,
-  foldsIn,
   linesIn,
   linkAddress,
   loneCaret,
@@ -62,6 +61,7 @@ import {
   treeTo,
 } from './nodes'
 import { COMPOSITION_SETTLES, putIn, typedOver } from './shared'
+import { foldsIn } from './shut'
 
 export function spansLines(state: EditorState, range: SelectionRange): boolean {
   const { from, to } = inside(state, range.from, range.to)

@@ -1,38 +1,41 @@
-import { codeFolding, foldedRanges, foldEffect, unfoldEffect } from '@codemirror/language'
 import {
   EditorSelection,
   EditorState,
   type Extension,
   type Line,
-  MapMode,
   Prec,
   type StateCommand,
-  StateEffect,
-  StateField,
   type Text,
   Transaction,
   type TransactionSpec,
 } from '@codemirror/state'
-import { type Command, Decoration, Direction, EditorView, keymap, type ViewUpdate } from '@codemirror/view'
-import { calloutHead } from '@orden/markdown/callouts'
+import { type Command, Decoration, Direction, EditorView, keymap } from '@codemirror/view'
 import { CHEVRON } from '@orden/markdown/icons'
 import { holdersEnd, isHeading } from '@orden/markdown/lead'
 import { foldAfterCaret } from './commands'
 import { element } from './element'
-import { isExternal } from './external'
 import { opensFence } from './fence'
-import { foldMovement, openFolds, shutFolds, shuttingAt, shuttingChanged, stopShutting } from './fold-motion'
 import { iconElement } from './icon'
 import { OrdenWidget } from './live-preview/widget'
-import { drawnAsRead, foldAt, foldsIn, isRead, linesIn, readWithin, type Span } from './nodes'
-import { topLine } from './scroll'
+import { drawnAsRead, foldAt, linesIn, readWithin, type Span } from './nodes'
+import {
+  fold,
+  foldsIn,
+  openFolds,
+  shutAfter,
+  shutAt,
+  shutChanged,
+  shutFolds,
+  shutIn,
+  shutLines,
+  shutting,
+  unfold,
+} from './shut'
 
 export type FoldLines = readonly [head: number, last: number]
 const couldFold = (text: string): boolean => text.trim() !== '' && (holdersEnd(text) > 0 || isHeading(text))
 const foldOpenedBy = (state: EditorState, line: Line): Span | null =>
   couldFold(line.text) || opensFence(line.text) ? foldAt(state, line) : null
-const foldedAtLine = (state: EditorState, line: Line): Span | null =>
-  foldsIn(state, line.from, line.to).find((fold) => fold.from >= line.from) ?? null
 function enclosingFold(state: EditorState, pos: number): Span | null {
   const start = state.doc.lineAt(pos)
   for (let number = start.number; number >= 1; number--) {
@@ -54,11 +57,7 @@ export const toggleFold: StateCommand = (target) => {
   const { state } = target
   const { head } = state.selection.main
   const line = state.doc.lineAt(head)
-  if (target instanceof EditorView && shuttingAt(state, line.from, line.to)) {
-    stopShutting(target)
-    return true
-  }
-  const shut = foldedAtLine(state, line)
+  const shut = shutAt(state, line)
   const open = shut ? null : enclosingFold(state, head)
   if (shut) openFolds(target, [shut])
   else if (open) shutFolds(target, [open], caretFor(state, [open]))
@@ -120,16 +119,17 @@ export const foldLess: StateCommand = (target) => {
   const shut = foldableBlocks(target.state).filter((one) => one.folded && !one.hidden)
   if (!shut.length) return false
   const shallowest = shut.reduce((least, one) => Math.min(least, one.depth), Number.MAX_SAFE_INTEGER)
+  const opening = new Set(shut.flatMap((one) => (one.depth === shallowest ? [one.from] : [])))
   openFolds(
     target,
-    shut.filter((one) => one.depth === shallowest),
+    shutIn(target.state).filter((one) => opening.has(one.hides.from)),
   )
   return true
 }
 export const unfoldEverything: StateCommand = (target) => {
-  const open = foldsIn(target.state)
+  const open = shutIn(target.state)
   if (!open.length) return false
-  openFolds(target, open, [shutThrough.of(Infinity)])
+  openFolds(target, open)
   return true
 }
 export const foldLines = (state: EditorState): FoldLines[] =>
@@ -140,81 +140,15 @@ function foldsFor(state: EditorState, lines: readonly FoldLines[]): Span[] {
   const out: Span[] = []
   for (const [head, last] of lines) {
     if (head < 1 || last <= head || last > state.doc.lines) continue
-    out.push({ from: state.doc.line(head).to, to: state.doc.line(last).to })
-  }
-  return out.sort((one, other) => one.from - other.from || one.to - other.to)
-}
-function shutMarkers(state: EditorState): number[] {
-  const out: number[] = []
-  let at = 0
-  for (const text of state.doc.iterLines()) {
-    const from = at
-    at += text.length + 1
-    if (calloutHead(text)?.callout.folded) out.push(from)
+    const { to } = state.doc.line(head)
+    out.push({ from: to, to })
   }
   return out
 }
-function holds(doc: Text, marker: number, pos: number): boolean {
-  const title = doc.lineAt(marker)
-  let last = title
-  while (last.to < pos && last.text.trim() && last.number < doc.lines) last = doc.line(last.number + 1)
-  return pos > title.to && pos <= last.to && last.text.trim() !== ''
-}
-const shutThrough = StateEffect.define<number>()
-const waiting = StateField.define<readonly number[]>({
-  create: shutMarkers,
-  update(value, made) {
-    if (!value.length) return value
-    for (const effect of made.effects) if (effect.is(shutThrough)) return value.slice(effect.value)
-    const moved = value.flatMap((at) => made.changes.mapPos(at, 1, MapMode.TrackAfter) ?? [])
-    const { doc } = made.state
-    const placed = made.selection ? made.newSelection.ranges.map(({ head }) => head) : []
-    if (!isExternal(made)) made.changes.iterChangedRanges((_fromA, _toA, _fromB, toB) => placed.push(toB))
-    const pressed = made.effects.flatMap((one) =>
-      one.is(foldEffect) || one.is(unfoldEffect) ? [doc.lineAt(one.value.from).number] : [],
-    )
-    if (!placed.length && !pressed.length) return moved
-    return moved.filter((at) => !pressed.includes(doc.lineAt(at).number) && !placed.some((pos) => holds(doc, at, pos)))
-  },
-})
-function shutWhereRead(state: EditorState): { count: number; ranges: Span[] } {
-  const ranges: Span[] = []
-  let count = 0
-  let past = 0
-  for (const at of state.field(waiting)) {
-    const line = state.doc.lineAt(at)
-    if (!isRead(state, line.to)) break
-    count++
-    if (at < past || !calloutHead(line.text)?.callout.folded) continue
-    const range = foldAt(state, line)
-    if (!range) continue
-    ranges.push(range)
-    past = state.doc.lineAt(range.to).to + 1
-  }
-  return { count, ranges }
-}
-const shutAsRead = EditorView.updateListener.of(({ view }) => {
-  if (!shutWhereRead(view.state).count) return
-  queueMicrotask(() => {
-    const top = topLine(view)
-    const { count, ranges } = shutWhereRead(view.state)
-    if (!count) return
-    const { head } = view.state.selection.main
-    const apart = ranges.filter(({ from, to }) => head <= from || head > to)
-    const held = apart.some(({ from }) => from < top) ? [view.scrollSnapshot()] : []
-    view.dispatch({ effects: [shutThrough.of(count), ...apart.map((range) => foldEffect.of(range)), ...held] })
-  })
-})
 const READ_BEFORE_DRAWN = 25
 export function withFolds(given: EditorState, lines: readonly FoldLines[]): EditorState {
-  const state = given.field(waiting).length ? readWithin(given, READ_BEFORE_DRAWN) : given
-  const { count, ranges } = shutWhereRead(state)
-  const all = [...foldsFor(state, lines), ...ranges]
-  if (!count && !all.length) return state
-  return state.update({
-    effects: [shutThrough.of(count), ...all.map((range) => foldEffect.of(range))],
-    selection: state.selection,
-  }).state
+  const state = given.update({ effects: foldsFor(given, lines).map((range) => fold.of(range)) }).state
+  return shutIn(state).length ? readWithin(state, READ_BEFORE_DRAWN) : state
 }
 export function sameFolds(one: readonly FoldLines[] | undefined, other: readonly FoldLines[] | undefined): boolean {
   const first = one ?? []
@@ -228,8 +162,6 @@ export function sameFolds(one: readonly FoldLines[] | undefined, other: readonly
   }
   return true
 }
-export const foldsChanged = (update: ViewUpdate): boolean =>
-  foldedRanges(update.startState) !== foldedRanges(update.state)
 class FoldWidget extends OrdenWidget {
   override readonly pressedThrough = true
   constructor(private readonly folded: boolean) {
@@ -250,11 +182,7 @@ class FoldWidget extends OrdenWidget {
       event.preventDefault()
       const pos = view.posAtDOM(hinge)
       const line = view.state.doc.lineAt(pos)
-      if (shuttingAt(view.state, line.from, line.to)) {
-        stopShutting(view)
-        return
-      }
-      const open = foldedAtLine(view.state, line)
+      const open = shutAt(view.state, line)
       if (open) openFolds(view, [open])
       else {
         const range = foldAt(view.state, line)
@@ -264,37 +192,38 @@ class FoldWidget extends OrdenWidget {
     return slot
   }
 }
-function placeholder(view: EditorView, onclick: (event: Event) => void): HTMLElement {
-  const more = element('span', 'orden-folded orden-hand', { 'aria-label': 'Unfold' }, '⋯')
-  more.addEventListener('click', (event) => {
-    const line = view.state.doc.lineAt(view.posAtDOM(more))
-    const open = foldedAtLine(view.state, line)
-    if (open) openFolds(view, [open])
-    else onclick(event)
-  })
-  return more
+class MoreWidget extends OrdenWidget {
+  toDOM(view: EditorView) {
+    const more = element('span', 'orden-folded orden-hand', { 'aria-label': 'Unfold' }, '⋯')
+    more.addEventListener('click', () => {
+      const open = shutAt(view.state, view.state.doc.lineAt(view.posAtDOM(more)))
+      if (open) openFolds(view, [open])
+    })
+    return more
+  }
 }
+const more = Decoration.replace({ widget: new MoreWidget() })
+const hidden = EditorView.decorations.compute([shutLines], (state) =>
+  Decoration.set(
+    foldsIn(state).map(({ from, to }) => more.range(from, to)),
+    true,
+  ),
+)
 const hinges = drawnAsRead(
   ({ state, visible, opens }) =>
     Decoration.set(
       linesIn(state, visible).flatMap((line) => {
-        const folded = !!foldedAtLine(state, line) || shuttingAt(state, line.from, line.to)
+        const folded = shutAt(state, line) !== null
         if (!folded && !(couldFold(line.text) && opens(line))) return []
         return [Decoration.widget({ widget: new FoldWidget(folded), side: -1 }).range(line.from)]
       }),
       true,
     ),
-  (update) => foldsChanged(update) || shuttingChanged(update),
+  shutChanged,
 )
-function shutAfter({ startState, effects }: Transaction): Span[] {
-  const open = effects.flatMap((effect) => (effect.is(unfoldEffect) ? [effect.value] : []))
-  const shut = effects.flatMap((effect) => (effect.is(foldEffect) ? [effect.value] : []))
-  const kept = foldsIn(startState).filter(({ from, to }) => !open.some((one) => one.from === from && one.to === to))
-  return [...shut, ...kept]
-}
 const caretInSight = [
   EditorState.transactionFilter.of((made) => {
-    if (made.docChanged || !(made.selection || made.effects.some((effect) => effect.is(foldEffect)))) return made
+    if (made.docChanged || !(made.selection || made.effects.some((effect) => effect.is(fold)))) return made
     const shut = shutAfter(made)
     const { ranges, mainIndex } = made.newSelection
     const seen = ranges.map((range) => {
@@ -304,15 +233,6 @@ const caretInSight = [
     })
     if (seen.every((range, at) => range === ranges[at])) return made
     return [made, { selection: EditorSelection.create(seen, mainIndex) }]
-  }),
-  EditorState.transactionExtender.of((made) => {
-    if (!made.docChanged || isExternal(made)) return null
-    const { head } = made.newSelection.main
-    const effects = shutAfter(made)
-      .map(({ from, to }) => ({ from: made.changes.mapPos(from, 1), to: made.changes.mapPos(to, -1) }))
-      .filter(({ from, to }) => from < to && to === head)
-      .map((range) => unfoldEffect.of(range))
-    return effects.length ? { effects } : null
   }),
   keymap.of(
     [Direction.LTR, Direction.RTL].flatMap((toward) => {
@@ -358,17 +278,9 @@ const hiddenKept = EditorState.transactionFilter.of((made) => {
   return {
     changes: set,
     selection: EditorSelection.create(carets),
-    effects: kept.map(({ from, to }) => unfoldEffect.of({ from: set.mapPos(from, 1), to: set.mapPos(to, -1) })),
+    effects: kept.map(({ from, to }) => unfold.of({ from: set.mapPos(from, 1), to: set.mapPos(to, -1) })),
     scrollIntoView: true,
     userEvent: made.annotation(Transaction.userEvent) ?? 'input',
   }
 })
-export const folding = (): Extension => [
-  codeFolding({ placeholderDOM: placeholder }),
-  Prec.high(caretInSight),
-  hiddenKept,
-  hinges,
-  waiting,
-  shutAsRead,
-  foldMovement(),
-]
+export const folding = (): Extension => [shutting, hidden, Prec.high(caretInSight), hiddenKept, hinges]

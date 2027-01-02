@@ -6,7 +6,7 @@ import {
   toggleBlockComment,
 } from '@codemirror/commands'
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
-import { ensureSyntaxTree, foldable, foldedRanges, syntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, foldable, syntaxTree } from '@codemirror/language'
 import {
   type EditorState,
   type Line,
@@ -36,11 +36,6 @@ export function readWithin(state: EditorState, ms: number): EditorState {
 export interface Span {
   from: number
   to: number
-}
-export function foldsIn(state: EditorState, from = 0, to = state.doc.length): Span[] {
-  const found: Span[] = []
-  foldedRanges(state).between(from, to, (start, end) => void found.push({ from: start, to: end }))
-  return found
 }
 export function linesIn({ doc }: { doc: Text }, ranges: readonly Span[]): Line[] {
   const lines = new Map<number, Line>()
@@ -129,9 +124,17 @@ function readTo(state: EditorState, to: number): EditorState {
   caughtUp.set(state, read)
   return read
 }
+export function foldAsRead(state: EditorState, line: Line): Span | null | undefined {
+  if (!isRead(state, line.to)) return undefined
+  const fold = foldable(state, line.from, line.to)
+  return !fold || isRead(state, fold.to) ? fold : undefined
+}
 export function foldAt(state: EditorState, line: Line): Span | null {
-  const heads = [...nodesAt(state, line.to, -1)].some((node) => node.name.includes('Heading'))
-  return foldable(readTo(state, heads ? state.doc.length : line.to), line.from, line.to)
+  const { length } = state.doc
+  for (let to = line.to; ; to = Math.min(2 * to - line.from + 1000, length)) {
+    const fold = foldAsRead(readTo(state, to), line)
+    if (fold !== undefined) return fold
+  }
 }
 const onRead =
   (command: StateCommand): StateCommand =>

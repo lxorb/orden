@@ -185,7 +185,6 @@
   "packages/editor/src/block/handle.ts": 1,
   "packages/editor/src/commands.ts": 1,
   "packages/editor/src/find-trial.ts": 1,
-  "packages/editor/src/fold.ts": 1,
   "packages/editor/src/landing.ts": 1,
   "packages/editor/src/live-preview/decorate.ts": 1,
   "packages/editor/src/live-preview/widgets.ts": 1,

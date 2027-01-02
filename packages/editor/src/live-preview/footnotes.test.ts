@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { foldable, foldedRanges, foldEffect } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
 import { describe, expect, test } from 'vitest'
 import { noteView, shown } from '../../test/notes'
+import { foldLine } from '../agent-hands'
+import { foldLines } from '../fold'
 import { definitionOf, definitionWords, followFootnote, footnoteAt } from './footnotes'
 
 const NOTE = 'First[^a] and again[^a], then[^2].\n\n[^a]: What a says.\n[^2]: **Bold** words.\n'
@@ -55,12 +56,11 @@ describe('a footnote', () => {
   test('opens the fold its mark sits in on the way back', () => {
     const doc = '## Intro\n\nSome claim.[^1]\n\n## Notes\n\n[^1]: The source.'
     const view = noteView(`${doc}‸`)
-    const section = foldable(view.state, 0, '## Intro'.length)
-    if (section) view.dispatch({ effects: foldEffect.of(section) })
-    expect(foldedRanges(view.state).size).toBe(1)
+    foldLine(view, 1)
+    expect(foldLines(view.state)).toHaveLength(1)
     const definition = footnoteAt(view.state, doc.lastIndexOf('[^1]') + 2)
     expect(definition && followFootnote(view, definition)).toBe(true)
     expect(shown(view.state)).toBe(doc.replace('[^1]', '[^1]‸'))
-    expect(foldedRanges(view.state).size).toBe(0)
+    expect(foldLines(view.state)).toEqual([])
   })
 })

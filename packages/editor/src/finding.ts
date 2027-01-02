@@ -13,7 +13,6 @@ import {
   selectSelectionMatches as librarySelectMatches,
   setSearchQuery,
 } from '@codemirror/search'
-import { unfoldEffect } from '@codemirror/language'
 import {
   type EditorSelection,
   type EditorState,
@@ -37,7 +36,6 @@ import {
   SLOW_TALLY,
 } from './find'
 import { TRIAL_MS, trialCost } from './find-trial'
-import { foldsIn } from './nodes'
 
 interface Vetting {
   doc: Text
@@ -253,32 +251,17 @@ export async function setQuery(view: EditorView, spec: FindSpec): Promise<void> 
   })
 }
 export const asked = (state: EditorState): boolean => getSearchQuery(state).valid
-function unfolding<Target extends Parameters<StateCommand>[0]>(
-  command: (target: Target) => boolean,
-): (target: Target) => boolean {
-  return (target) => {
-    if (!command(target)) return false
-    const { state } = target
-    const shut = state.selection.ranges.flatMap((range) =>
-      foldsIn(state, range.from, range.to)
-        .filter(({ from, to }) => from < range.to && to > range.from)
-        .map((fold) => unfoldEffect.of(fold)),
-    )
-    if (shut.length) target.dispatch(state.update({ effects: shut }))
-    return true
-  }
-}
-export const next: Command = unfolding(libraryNext)
-export const previous: Command = unfolding(libraryPrevious)
+export const next: Command = libraryNext
+export const previous: Command = libraryPrevious
 export const first: Command = (view) => {
   const selection = view.state.field(begun)
   view.dispatch({ selection: { anchor: selection.main.from }, userEvent: STEPPED })
   if (!asked(view.state) || !next(view)) view.dispatch({ selection, userEvent: STEPPED, scrollIntoView: true })
   return true
 }
-export const replaceOne: Command = unfolding(libraryReplaceNext)
+export const replaceOne: Command = libraryReplaceNext
 export const replaceEvery: Command = libraryReplaceAll
 export const gotoLine: Command = libraryGotoLine
-export const selectEvery: Command = unfolding(librarySelectEvery)
-export const selectNextOccurrence: StateCommand = unfolding(librarySelectNext)
-export const selectSelectionMatches: StateCommand = unfolding(librarySelectMatches)
+export const selectEvery: Command = librarySelectEvery
+export const selectNextOccurrence: StateCommand = librarySelectNext
+export const selectSelectionMatches: StateCommand = librarySelectMatches

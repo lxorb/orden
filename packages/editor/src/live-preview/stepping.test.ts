@@ -1,5 +1,4 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { codeFolding, foldEffect } from '@codemirror/language'
 import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, test } from 'vitest'
@@ -8,6 +7,7 @@ import { edgeBeside, stepDown } from './stepping'
 import { dragFreeze } from './dragging'
 import { noReveal } from './reveal'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
+import { fold, shutLines } from '../shut'
 import { parsed } from '../../test/parsed'
 
 function state(doc: string, cursor = 0, readOnly = false) {
@@ -18,7 +18,7 @@ function state(doc: string, cursor = 0, readOnly = false) {
       extensions: [
         markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }),
         dragFreeze,
-        codeFolding(),
+        shutLines,
         blockDecorations,
         noReveal.of(readOnly),
       ],
@@ -74,7 +74,7 @@ describe('a press onto a block that draws itself', () => {
     const heading = at(doc, '## Data') + '## Data'.length
     const shut = parsed(
       state(doc, heading).update({
-        effects: foldEffect.of({ from: heading, to: at(doc, '\n\n## Next') }),
+        effects: fold.of({ from: heading, to: at(doc, '\n\n## Next') }),
       }).state,
     )
     expect(edgeBeside(shut, heading, true)).toBeNull()

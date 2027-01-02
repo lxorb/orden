@@ -1,5 +1,5 @@
 import { copyLineDown, copyLineUp, indentLess, indentMore, moveLineDown, moveLineUp } from '@codemirror/commands'
-import { foldEffect, indentUnit } from '@codemirror/language'
+import { indentUnit } from '@codemirror/language'
 import {
   type ChangeSpec,
   EditorSelection,
@@ -27,7 +27,8 @@ import {
 } from './code'
 import { ENDS_AT_A_BLANK, type Lines, linesOf, selectedLines } from './commands'
 import { rowsOf } from './lines'
-import { foldsIn, type Span } from './nodes'
+import type { Span } from './nodes'
+import { fold, foldsIn } from './shut'
 
 const itemLines = (state: EditorState): boolean =>
   selectedLines(state).some((line) => itemOf(line.text) !== null && !inCode(state, line.from))
@@ -232,7 +233,7 @@ function movedWithFolds(
   const lower = doc.sliceString(under.from, under.to)
   const rises = under.from - top.from
   const sinks = lower.length + 1
-  const shifted = (span: Span, by: number) => foldEffect.of({ from: span.from + by, to: span.to + by })
+  const shifted = (span: Span, by: number) => fold.of({ from: span.from + by, to: span.to + by })
   const changes = { from: top.from, to: under.to, insert: `${lower}\n${upper}` }
   target.dispatch(
     state.update({
