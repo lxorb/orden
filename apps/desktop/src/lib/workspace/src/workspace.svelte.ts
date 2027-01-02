@@ -891,10 +891,10 @@ class Workspace {
     if (this.restoring) await this.spacesRead
     else await this.loadSpaces()
   }
-  async restore() {
+  async restore(opensFirst = true): Promise<boolean> {
     this.restoring = true
     try {
-      await this.readSitting()
+      return await this.readSitting(opensFirst)
     } catch (error) {
       unawaited(startup.shown())
       throw error
@@ -909,7 +909,7 @@ class Workspace {
       }
     }
   }
-  private async readSitting() {
+  private async readSitting(opensFirst: boolean): Promise<boolean> {
     if (isDesktop) unawaited(ahead.keptAhead().then(openKept).catch(unfetched))
     if (!isNative) {
       try {
@@ -942,10 +942,9 @@ class Workspace {
     await startup.shown()
     markPainted('tree painted')
     if (!state) {
-      const first = this.tabs.length ? undefined : this.files[0]
-      if (first) await this.openFirst(first.path)
+      if (opensFirst) await this.openFirstNote()
       unawaited(import('./what-was-left').then((one) => one.lookForLeft(slot)))
-      return
+      return true
     }
     await this.sets.land()
     if (state.sets !== undefined) unawaited(startup.turn('doors').then(sets))
@@ -953,6 +952,7 @@ class Workspace {
     for (const one of this.closed.stack) unawaited(this.closedWritten(one))
     unawaited(import('./what-was-left').then((one) => one.lookForLeft(slot)))
     markPainted('active tab painted')
+    return false
   }
   private takeUp(state: Session) {
     this.changeSpaces((all) => (all.length ? all : state.spaces))
@@ -2066,6 +2066,10 @@ class Workspace {
   }
   gotoPage = $state.raw<{ path: string; page: number } | null>(null)
   titling = $state<string | null>(null)
+  async openFirstNote() {
+    const first = this.tabs.length ? undefined : this.files[0]
+    if (first) await this.openFirst(first.path)
+  }
   async openFirst(path: string) {
     await this.openEntry(path, { activate: false })
     const only = this.tabs.length === 1 ? this.tabs[0] : null

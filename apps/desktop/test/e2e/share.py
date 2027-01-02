@@ -23,6 +23,9 @@ PUT_DOWN = f"""(words) => {{
 }}"""
 
 
+TABS = "() => window.ordenApp.workspace.tabs.map((tab) => tab.name)"
+
+
 def members(page):
     root = page.evaluate("() => window.ordenApp.workspace.activeSpace.root")
     page.evaluate("(root) => window.ordenApp.settings.show('members', root)", root)
@@ -227,7 +230,11 @@ def one_note(browser) -> None:
         first = WORKER.follows(browser, link, left_behind, first_look=True, **kit.DESK)
         shared(first, notes["one.md"])
         WORKER.reads(first, "shared alone")
+        DRIVE.check(first.evaluate(TABS) == ["one"], f"more was opened than the link: {first.evaluate(TABS)}")
         first.context.close()
+    nowhere = WORKER.follows(browser, "0" * 32, first_look=True, **kit.DESK)
+    DRIVE.wait_for(nowhere, f"({TABS})().length === 1", "the first note under a link that leads nowhere")
+    nowhere.context.close()
 
     stale = DRIVE.page(browser, first_look=True, **kit.DESK)
     left_by_a_newer_build(stale)
