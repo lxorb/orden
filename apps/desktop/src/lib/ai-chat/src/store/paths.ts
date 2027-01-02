@@ -51,7 +51,7 @@ export function placeOf(said: string, here: Pick<Here, 'root' | 'system'>, home:
   if (kind === 'home') return home === null ? null : joinPath(home, forward(path.slice(2)))
   return kind === 'relative' && here.root !== null ? insideSpace(here.root, forward(path)) : null
 }
-function linksTo(said: string, here: Here): boolean {
+export function linksTo(said: string, here: Here): boolean {
   const path = spokenPath(said)
   const kind = kindOf(path, here.system)
   if (kind === 'relative') {
@@ -65,7 +65,7 @@ function linksTo(said: string, here: Here): boolean {
   return TOPS.has(path.split('/')[1] ?? '')
 }
 const marked = (said: string, inner: string) =>
-  `<span class="orden-text is-link chat-path" data-path="${escapeAll(said)}">${inner}</span>`
+  `<span class="orden-text is-link chat-path" role="link" tabindex="0" data-path="${escapeAll(said)}">${inner}</span>`
 const LEADING = /^(?:[([{“‘]|&quot;|&#39;)+/
 const TRAILING = /(?:[)\]}”’.,;:!?]|&quot;|&#39;)+$/
 function wordsIn(text: string, here: Here): string {

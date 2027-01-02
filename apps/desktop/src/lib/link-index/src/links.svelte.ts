@@ -1052,6 +1052,7 @@ class Links {
     const index = this.of(path)
     const at = index.relative(path)
     if (at === null) return false
+    if (index.notesByPath.has(at)) return true
     return (filesByName(index.files).keyed.get(pathKeyAs(at, true)) ?? []).some((one) => samePath(one, at))
   }
   private filesFound = new Map<string, string | null>()

@@ -4,10 +4,10 @@
   import Answer from './Answer.svelte'
   import LiveAnswer from './LiveAnswer.svelte'
   import { answerHtml } from './drawn'
-  import { chatPaths, citationLinks, followPath } from './chat-parts'
-  import { inFront, jumpTo, leadsOut } from './said-menu'
-  import { links } from '../../link-index/src/api'
-  import { followHref, followNote, MIDDLE, opensLink } from '../../workspace/src/api'
+  import { chatPaths, citationLinks, followSaid, linkedFile } from './chat-parts'
+  import { leadsOut } from './said-menu'
+  import { joinPath } from '../../platform/src/api'
+  import { followHref, opensLink } from '../../workspace/src/api'
 
   interface Props {
     text: string
@@ -20,15 +20,14 @@
   }
   const { text, live, root, pictures, citable = 0, oncite, onleave }: Props = $props()
   function drawn(words: string): string {
-    const from = untrack(inFront)
     const html = answerHtml(citationLinks(words, citable), {
-      resolveLink: (link) => {
-        const found = link.target ? links.targetOf(from, { kind: 'wikilink', target: link.target }) : null
+      resolveLink: ({ target }) => {
+        const found = target ? linkedFile(target, root, 'wikilink') : null
         return found === null ? null : { href: found }
       },
       copy: 'Copy code',
       live,
-      from,
+      from: root ? joinPath(root, '') : '',
       shown: pictures,
     })
     return untrack(() => chatPaths(html, root))
@@ -36,26 +35,20 @@
   const made = $derived({ html: drawn(text) })
   const html = $derived(made.html)
   function onfollow(event: MouseEvent) {
-    if (followPath(event, root)) {
-      onleave?.()
-      return
-    }
     if (!opensLink(event)) return
-    const anchor = (event.target as Element | null)?.closest('a')
-    const href = anchor?.getAttribute('href')
-    if (!anchor || !href) return
-    event.preventDefault()
-    if (href.startsWith('#')) {
-      const cited = /^#cite-(\d+)$/.exec(href)
-      if (cited) oncite?.(Number(cited[1]), event)
+    const href = (event.target as Element | null)?.closest('a')?.getAttribute('href') ?? ''
+    const cited = /^#cite-(\d+)$/.exec(href)
+    if (cited || leadsOut(href)) {
+      event.preventDefault()
+      if (cited) {
+        oncite?.(Number(cited[1]), event)
+        return
+      }
+      onleave?.()
+      followHref(href, event)
       return
     }
-    const elsewhere = leadsOut(href)
-    if (!elsewhere && event.button === MIDDLE && !anchor.classList.contains('wikilink')) return
-    const from = inFront()
-    onleave?.()
-    if (elsewhere) followHref(href, event)
-    else followNote(jumpTo(href), event, from)
+    followSaid(event, root, onleave)
   }
   const onpicture = (src: string) => pictures.add(src)
 </script>

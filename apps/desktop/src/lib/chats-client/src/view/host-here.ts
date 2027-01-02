@@ -1,5 +1,6 @@
 import { chatText } from '@orden/chats'
 import { onceLoaded, type OpenHow, webPages, pressLoaded } from '@orden/contracts'
+import { pageFragment } from '@orden/markdown/links'
 import { showProfile } from '../../../accounts-ui/src/api'
 import { chatReplies } from '../../../ai-chat/src/api'
 import { type Tab } from '../../../documents/src/api'
@@ -62,7 +63,8 @@ hostChats({
     return { notes, address: address ?? null }
   },
   followHref: (href, press) => followHref(href, press),
-  openPlace: ({ target, ...at }, from) => workspace.openRelative(target, {}, from, at),
+  openPlace: (place, from) =>
+    void workspace.followLink({ path: place.target, ...place, page: pageFragment(place.heading) }, 'plain', from),
   rootHolding: (from) => workspace.rootAround(from),
   linkTarget: (from, target) => links.targetOf(from, { kind: 'wikilink', target }),
   linksVersion: () => links.version,

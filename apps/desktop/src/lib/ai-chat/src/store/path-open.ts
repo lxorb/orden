@@ -1,11 +1,26 @@
 import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
+import Link from 'lucide/dist/esm/icons/link.mjs'
+import type { NoteJump } from '@orden/editor'
+import { type LinkedPlace, type LinkKind, pageFragment, placeWritten } from '@orden/markdown/links'
 import { reveal } from '../../../files-out/src/api'
 import { links } from '../../../link-index/src/api'
 import { fileMark } from '../../../marks/src/api'
-import { isDesktop, nameOf, platform, spaceHolding } from '../../../platform/src/api'
+import {
+  cannotFind,
+  insideSpace,
+  isDesktop,
+  nameOf,
+  noteName,
+  platform,
+  spaceHolding,
+  spaceNamed,
+  withinSpace,
+} from '../../../platform/src/api'
+import { copyText } from '../../../ui-controls/src/api'
 import { type MenuEntry, viewport } from '../../../ui-kit/src/api'
-import { howFor, opensLink, type TabAsk, tabAsk, workspace } from '../../../workspace/src/api'
-import { type Here, placeOf, withPaths } from './paths'
+import { followNote, workspace } from '../../../workspace/src/api'
+import { linkTo } from '../retrieve'
+import { type Here, linksTo, placeOf, withPaths } from './paths'
 
 let home: string | null = null
 const homeFound = isDesktop
@@ -30,35 +45,65 @@ function chatHere(root: string | null): Here {
   }
 }
 export const chatPaths = (html: string, root: string | null): string => withPaths(html, chatHere(root))
-const saidAt = (target: EventTarget | null): string | null =>
-  (target as Element | null)?.closest<HTMLElement>('[data-path]')?.dataset.path ?? null
-async function open(path: string, ask: TabAsk) {
+function soughtIn(target: string, root: string | null): { root: string; target: string }[] {
+  const own = root === null ? [] : [{ root, target }]
+  const holding = spaceHolding(workspace.spaces, target)
+  const [, name = '', rest = ''] = /^([^\\/]+)[\\/](.+)$/.exec(target) ?? []
+  const space = holding ?? spaceNamed(workspace.spaces, name)
+  const inside = holding ? withinSpace(holding.root, target) : rest
+  return space && inside ? [...own, { root: space.root, target: `/${inside}` }] : own
+}
+export function linkedFile(target: string, root: string | null, kind: LinkKind): string | null {
+  for (const sought of soughtIn(target, root)) {
+    const held = links.reachedOf(sought.root, { kind, target: sought.target })
+    if (held !== null) return insideSpace(sought.root, held)
+  }
+  const here = chatHere(root)
+  return linksTo(target, here) ? placeOf(target, here, home) : null
+}
+function saidAt(under: EventTarget | null): LinkedPlace | null {
+  const at = under as Element | null
+  const path = at?.closest<HTMLElement>('[data-path]')?.dataset.path
+  if (path !== undefined) return { target: path, heading: null, block: null }
+  const href = at?.closest('a')?.getAttribute('href')
+  return href ? placeWritten(href) : null
+}
+function opens(said: LinkedPlace, path: string, follow: (jump: NoteJump, space: string) => void) {
   if (viewport.drawer) workspace.closePanel('right')
-  await workspace.openEntry(path, howFor(ask))
+  const space = workspace.rootHolding(path)
+  const inside = space === null ? null : withinSpace(space, path)
+  if (space === null || inside === null) void reveal(path)
+  else follow({ ...said, path: inside, page: pageFragment(said.heading) }, space)
 }
-async function placed(said: string, root: string | null): Promise<string | null> {
-  if (/^~[\\/]/.test(said.trim())) await homeFound
-  return placeOf(said, chatHere(root), home)
-}
-export function followPath(event: MouseEvent, root: string | null): boolean {
+export function followSaid(event: MouseEvent, root: string | null, onleave?: () => void): void {
   const said = saidAt(event.target)
-  if (said === null || !opensLink(event)) return false
+  if (!said) return
   event.preventDefault()
-  const ask = tabAsk(event)
-  void placed(said, root).then((path) => {
-    if (path === null) return
-    if (opensHere(path)) return open(path, ask)
-    return reveal(path)
+  const read = soughtIn(said.target, root).map((sought) => links.spaceRead(sought.root))
+  void Promise.all([homeFound, ...read]).then(() => {
+    const path = linkedFile(said.target, root, 'markdown')
+    if (path === null) {
+      cannotFind()
+      return
+    }
+    onleave?.()
+    opens(said, path, (jump, space) => followNote(jump, event, space))
   })
-  return true
 }
-export function pathRows(target: EventTarget | null, root: string | null, onleave?: () => void): MenuEntry[] {
-  const said = saidAt(target)
-  const path = said === null ? null : placeOf(said, chatHere(root), home)
-  if (path === null || !opensHere(path)) return []
+export function saidRows(under: Element, root: string | null, onleave?: () => void): MenuEntry[] {
+  const said = saidAt(under)
+  const path = said && linkedFile(said.target, root, 'markdown')
+  if (!said || !path || !opensHere(path)) return []
   const run = () => {
     onleave?.()
-    void open(path, 'front')
+    opens(said, path, (jump, space) => void workspace.followLink(jump, 'front', space))
   }
-  return [{ label: 'Open in new tab', icon: AppWindow, run }]
+  const copy = () => {
+    const space = workspace.rootHolding(path)
+    void copyText(linkTo({ path: (space && withinSpace(space, path)) ?? path, name: noteName(path) }))
+  }
+  return [
+    { label: 'Open in new tab', icon: AppWindow, run },
+    ...(under.closest('a') ? [{ label: 'Copy link', icon: Link, run: copy }] : []),
+  ]
 }

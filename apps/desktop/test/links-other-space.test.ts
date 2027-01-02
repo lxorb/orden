@@ -165,7 +165,8 @@ test('a base in a note is mounted from where that note is', async () => {
   await vi.waitFor(() => expect(mounted).toHaveBeenCalledWith(host, ask, `${B}/Sub/Thing.md`))
 })
 test('a note a message of another space links opens in that space, at the heading it names', async () => {
-  workspace.openRelative('Plan.md', {}, `${A}/Team.chat`, { heading: 'plan-of-a', block: null })
+  const jump = { path: 'Plan.md', target: 'Plan.md', heading: 'plan-of-a', block: null, page: null }
+  await workspace.followLink(jump, 'plain', `${A}/Team.chat`)
   await vi.waitFor(() => expect(workspace.goto).toEqual({ path: `${A}/Plan.md`, line: 0 }))
   expect(workspace.active?.path).toBe(`${A}/Plan.md`)
 })

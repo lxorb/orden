@@ -16,7 +16,7 @@ export { verbOf } from './review/files'
 export { following, toggleFollow } from './review/index'
 export { review } from './review/review.svelte'
 export { noteInFront, SELECTION_CHIP, selectionHere, tabInFront } from './store/around'
-export { chatPaths, followPath, pathRows } from './store/path-open'
+export { chatPaths, followSaid, linkedFile, saidRows } from './store/path-open'
 export { chat }
 export const { switchBranch } = chat
 export { sourcesFor } from './store/citations'
