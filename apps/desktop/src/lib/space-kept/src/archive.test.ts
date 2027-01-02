@@ -41,6 +41,11 @@ describe('putting a row away', () => {
     expect(archive.holdsIn(ROOT, at('Work'))).toBe(true)
     expect(archive.holdsIn(ROOT, at('Work/Old/Plan.md'))).toBe(true)
     expect(archive.holdsIn(ROOT, at('Work/New'))).toBe(false)
+    expect(['Work', 'Work/Old/Plan.md', 'Work/New'].map((one) => archive.hidesIn(ROOT, at(one)))).toEqual([
+      true,
+      false,
+      false,
+    ])
   })
 })
 describe('taking it back', () => {

@@ -20,7 +20,7 @@ import { tabKindParts } from '@orden/contracts'
 import { isChatTarget } from '@orden/markdown/links'
 import { agentMarks } from '../../workspace/src/api'
 import { DIVIDER, fullscreen, type MenuEntry, viewport } from '../../ui-kit/src/api'
-import { archiveEntry, bookmarkAll, shareEntry, stackEntries, webDataEntry } from '../../row-menu/src/api'
+import { awayEntries, bookmarkAll, shareEntry, stackEntries, webDataEntry } from '../../row-menu/src/api'
 import { runEntry, shortcuts } from '../../shortcuts/src/api'
 import { shownName, nameOf, withinSpace } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
@@ -201,7 +201,6 @@ export function tabMenu(tab: Tab, paneId: string): MenuEntry[] {
     ...tabEntries(tab),
     ...inListEntry(tab),
     ...movedToSpace([tab]),
-    ...archiveEntry(tab.path),
     ...protectEntries(tab.path),
     DIVIDER,
     ...unloadEntries(tab),
@@ -216,5 +215,7 @@ export function tabMenu(tab: Tab, paneId: string): MenuEntry[] {
     ...stackEntries(paneId),
     ...paneEntries(tab),
     ...keepEntry(tab),
+    DIVIDER,
+    ...awayEntries(tab.path),
   ]
 }

@@ -16,6 +16,7 @@ import Tag from 'lucide/dist/esm/icons/tag.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import type { Base, Row, SelectOption, Value } from '@orden/bases'
 import { copyText } from '../../ui-controls/src/api'
+import { awayEntries } from '../../row-menu/src/api'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 import { asOneUndo, notePath, writeEach } from './act'
@@ -155,11 +156,6 @@ export function cardEntries(ask: CardAsk): MenuEntry[] {
       run: () => void copyText(noteLink(row)),
     },
     DIVIDER,
-    {
-      label: 'Delete',
-      icon: Trash2,
-      danger: true,
-      run: () => void workspace.remove(path, false),
-    },
+    ...awayEntries(path),
   )
 }

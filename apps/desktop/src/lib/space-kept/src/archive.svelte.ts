@@ -110,9 +110,12 @@ export class Archive extends SharedBySpace<Rows, string[]> {
     const root = this.root()
     return root !== null && this.coverIn(root, path) !== null
   }
-  holdsIn(root: string, path: string): boolean {
+  hidesIn(root: string, path: string): boolean {
     const at = relativeTo(root, path)
-    return this.coverIn(root, path) !== null || [...this.keysOf(root)].some((one) => under(one, at, root))
+    return this.coverIn(root, path) === null && [...this.keysOf(root)].some((one) => under(one, at, root))
+  }
+  holdsIn(root: string, path: string): boolean {
+    return this.coverIn(root, path) !== null || this.hidesIn(root, path)
   }
   change(root: string, archive: readonly string[], restore: readonly string[]) {
     this.mine(root, ({ map }) => ({ map: changed(map, archive, restore, Date.now()) }))

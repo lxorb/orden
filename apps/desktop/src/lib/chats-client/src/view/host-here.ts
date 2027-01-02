@@ -11,6 +11,7 @@ import { chosenIcon, chosenTint } from '../../../marks/src/api'
 import { modes } from '../../../modes/src/api'
 import { samePath } from '../../../platform/src/api'
 import { protection } from '../../../protect/src/api'
+import { awayEntries } from '../../../row-menu/src/api'
 import { canWriteAt } from '../../../sharing/src/api'
 import { shortcuts } from '../../../shortcuts/src/api'
 import { SidebarWidth } from '../../../sidebar/src/api'
@@ -53,7 +54,7 @@ hostChats({
   freeName: (dir, name) => workspace.freeName(dir, name),
   loadTree: () => void workspace.loadTree(),
   canWrite: (path) => canWriteAt(path),
-  remove: (path) => workspace.remove(path, false),
+  away: (path) => awayEntries(path),
   rename: (path, name) => workspace.rename(path, name),
   carried: (transfer) => {
     const notes = workspace.carriedNotes(transfer)

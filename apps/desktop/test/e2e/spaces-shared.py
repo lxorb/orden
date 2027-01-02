@@ -3,7 +3,7 @@ from typing import Any
 import harness
 import kit
 from harness import Drive
-from tree_kit import SPACES, about, spaces
+from tree_kit import SPACES, about, go, row, spaces
 
 DRIVE = Drive(__file__, served=False)
 WORKER = harness.Worker(DRIVE)
@@ -18,6 +18,7 @@ def start() -> None:
     for who in ("owner", *ROLES):
         TOKENS[who] = WORKER.account(address(who))
     space = WORKER.request("/v1/spaces", TOKENS["owner"], {"name": "Plans"})["space"]["id"]
+    WORKER.request(f"/v1/spaces/{space}/notes", TOKENS["owner"], {"path": "Huts.md", "content": "# Huts\n"})
     now = int(time.time() * 1000)
     rows = "".join(
         "insert into space_members (space_id, email, item, role, admin, joined_at, created_at)"
@@ -89,4 +90,13 @@ def members(browser) -> None:
         role = person(page, "Windows wren").get_by_role("combobox", name="Role")
         role.wait_for()
         DRIVE.check(role.is_enabled() == roles, f"the {who} may change roles, or may not and should")
+        page.evaluate("() => { window.ordenApp.settings.open = false }")
+        go(DRIVE, page, "Plans")
+        row(page, "Huts.md").click(timeout=60_000)
+        page.locator("[data-strip] .tab", has_text="Huts").click(button="right")
+        said = page.locator(".menu [role=menuitem] .orden-row-label")
+        said.first.wait_for()
+        acts = [one.strip() for one in said.all_inner_texts()]
+        for act in ("Archive", "Delete"):
+            DRIVE.check((act in acts) == (who != "reader"), f"the {who} is offered {acts} for a note of the space")
 raise SystemExit(DRIVE.play("a shared space's settings let each member do what the role allows", start=start))

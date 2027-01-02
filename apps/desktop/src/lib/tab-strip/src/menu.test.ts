@@ -1,5 +1,12 @@
+import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { SpaceRoles } from '../../../../test/roles'
 
+providePort('archive', {
+  archive: () => Promise.resolve(),
+  unarchive: () => Promise.resolve(),
+  show: () => Promise.resolve(),
+})
 const { tabMenu, trailMenu } = await import('./menu')
 const { workspace } = await import('../../workspace/src/api')
 type Tab = import('../../workspace/src/api').Tab
@@ -25,6 +32,24 @@ test('a row of the Back menu goes to the note it names, though the way back chan
   b?.run()
   expect(walk.mock.calls.map(([to]) => one.trail[to] ?? to)).toEqual(['/s/a.md', '/s/a.md', -1])
   walk.mockRestore()
+})
+describe('a tab whose file is put away or deleted', () => {
+  const closing = (path: string | null) => labels(tab(path)).slice(-2)
+  test('ends with both, archived or not, and apart from Close', () => {
+    const said = labels(tab('/s/plan.md'))
+    expect(said.slice(-2)).toEqual(['Archive', 'Delete'])
+    expect(said.indexOf('Close')).toBeLessThan(said.length - 3)
+    workspace.archive.change('/s', ['plan.md'], [])
+    expect(closing('/s/plan.md')).toEqual(['Unarchive', 'Delete'])
+    workspace.archive.forget('/s')
+  })
+  test('offers neither for a file the account may only read, one in no space, or a tab with no file', () => {
+    const theirs = new SpaceRoles()
+    for (const one of [tab('/elsewhere/plan.md'), tab(null, 'graph')]) expect(labels(one)).not.toContain('Delete')
+    theirs.add('/s')
+    for (const act of ['Archive', 'Delete']) expect(labels(tab('/s/plan.md'))).not.toContain(act)
+    theirs.clear()
+  })
 })
 describe('Show in the file list', () => {
   test('is offered for a file that has a row', () => {

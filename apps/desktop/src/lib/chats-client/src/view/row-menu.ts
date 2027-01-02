@@ -6,7 +6,7 @@ import { copyText } from '../../../ui-controls/src/api'
 import { busy, DIVIDER, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import { host } from './host'
 import { notificationsRow } from '../bell'
-import { mayDelete, mayDeleteChat } from '../deleting'
+import { mayDeleteChat } from '../deleting'
 import type { ChatEntry } from '../shapes'
 import { chatsView } from './chats-view.svelte'
 import { store } from './source.svelte'
@@ -14,7 +14,7 @@ import { store } from './source.svelte'
 interface Acts {
   writable: boolean
   rename: () => void
-  remove: () => void
+  away: MenuEntry[]
 }
 function actsOn(entry: ChatEntry): Acts | null {
   const path = entry.path
@@ -22,14 +22,15 @@ function actsOn(entry: ChatEntry): Acts | null {
     return {
       writable: host().canWrite(path),
       rename: () => (chatsView.naming = { what: 'chat', id: entry.id, was: entry.name ?? 'The chat' }),
-      remove: () => void deleted(entry, path),
+      away: host().away(path),
     }
   const remote = host().remote
   if (!remote || !entry.file) return null
+  const writable = entry.role !== 'read'
   return {
-    writable: entry.role !== 'read',
+    writable,
     rename: () => void renamedThere(entry),
-    remove: () => void removedThere(entry),
+    away: writable ? [{ label: 'Delete', icon: Trash2, danger: true, run: () => void removedThere(entry) }] : [],
   }
 }
 export function chatRowMenu(entry: ChatEntry): MenuEntry[] {
@@ -39,18 +40,8 @@ export function chatRowMenu(entry: ChatEntry): MenuEntry[] {
     ...(acts.writable ? [{ label: 'Rename', icon: Pencil, run: acts.rename }] : []),
     notificationsRow(entry),
     { label: 'Copy link', icon: Link, run: () => void copyText(chatLink(entry.id)) },
-    ...(acts.writable ? [DIVIDER, { label: 'Delete', icon: Trash2, danger: true, run: acts.remove }] : []),
+    ...(acts.away.length ? [DIVIDER, ...acts.away] : []),
   ]
-}
-async function deleted(entry: ChatEntry, path: string): Promise<void> {
-  if ((await mayDelete([path])) === false) return
-  await busy.tried(
-    async () => {
-      await host().remove(path)
-      return true
-    },
-    `${entry.name ?? 'The chat'} could not be deleted.`,
-  )
 }
 async function renamedThere(entry: ChatEntry): Promise<void> {
   const name = (await prompt.ask('chat', { title: 'Rename', value: entry.name ?? '', confirmLabel: 'Rename' }))?.trim()

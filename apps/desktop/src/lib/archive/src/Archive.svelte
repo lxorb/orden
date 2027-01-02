@@ -1,8 +1,5 @@
 <script lang="ts">
-  import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
-  import ArchiveRestore from 'lucide/dist/esm/icons/archive-restore.mjs'
-  import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
-  import type { Entry, OpenHow } from '@orden/contracts'
+  import { type Entry, type OpenHow, pressLoaded } from '@orden/contracts'
   import { flip } from 'svelte/animate'
   import { cubicOut } from 'svelte/easing'
   import { standing } from './archive-plan'
@@ -10,12 +7,10 @@
   import { archive, unarchive } from './archiving'
   import {
     carriedRows,
-    DIVIDER,
     dropOver,
     isTreeDrag,
     longPress,
     menu,
-    type MenuEntry,
     roving,
     Twist,
     UNARCHIVE_MARK,
@@ -23,6 +18,7 @@
   import { fileMark } from '../../marks/src/api'
   import type { FileMark as Mark } from '@orden/contracts'
   import { FileMark } from '../../marks/src/api'
+  import { rowMenus } from '../../row-menu/src/api'
   import { folderNote, nestedIn } from '../../tree/src/api'
   import { dur, slide } from '../../platform/src/api'
   import { rowName } from '../../platform/src/api'
@@ -83,15 +79,14 @@
     }
     void workspace.openRow(row.entry.path, how)
   }
-  function rowMenu(row: Row): MenuEntry[] {
-    const path = row.entry.path
-    return [
-      { label: 'Open', icon: SquareArrowOutUpRight, run: () => void workspace.openRow(path) },
-      { label: 'Open in new tab', icon: AppWindow, run: () => void workspace.openRow(path, howFor('behind')) },
-      DIVIDER,
-      { label: 'Unarchive', icon: ArchiveRestore, run: () => void unarchive(path) },
-    ]
+  async function showMenu(event: MouseEvent, { entry }: Row) {
+    event.preventDefault()
+    event.stopPropagation()
+    const { itemMenu } = await pressLoaded(rowMenus)
+    menu.show('names', event, itemMenu(entry), { title: rowName(entry.name, entry.is_dir) })
   }
+  const remove = async ({ dataset: { archived: path } }: HTMLElement) =>
+    path !== undefined && (await pressLoaded(rowMenus)).removeAsking([path])
   let list = $state<HTMLElement | null>(null)
   $effect(() => {
     const wanted = archiveList.showing
@@ -138,6 +133,7 @@
       transition:slide={{ duration: dur(150), easing: cubicOut }}
       use:roving={{
         rows: '.row',
+        remove: (element) => void remove(element),
         open: (element) => element.click(),
         menu: (element, at) => element.dispatchEvent(at),
       }}
@@ -148,18 +144,13 @@
             <button
               class="orden-row row"
               class:is-on={workspace.active?.path === row.markPath}
+              data-archived={row.entry.path}
               style:--level={row.depth}
               onclick={(event) => open(row, howFor(tabAsk(event), { preview: true }))}
               ondblclick={(event) => tabAsk(event) === 'plain' && open(row, {})}
               use:middleOpens={(event) => open(row, howFor(tabAsk(event)))}
-              oncontextmenu={(event) =>
-                menu.show('names', event, rowMenu(row), {
-                  title: rowName(row.entry.name, row.entry.is_dir),
-                })}
-              use:longPress={(event) =>
-                menu.show('names', event, rowMenu(row), {
-                  title: rowName(row.entry.name, row.entry.is_dir),
-                })}
+              oncontextmenu={(event) => void showMenu(event, row)}
+              use:longPress={(event) => void showMenu(event, row)}
             >
               <FileMark mark={row.mark} path={row.markPath} />
               <span class="orden-row-label" dir="auto">{rowName(row.entry.name, row.entry.is_dir)}</span>

@@ -1,38 +1,40 @@
 import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
 import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
-import Archive from 'lucide/dist/esm/icons/archive.mjs'
 import FilePlus from 'lucide/dist/esm/icons/file-plus.mjs'
 import Files from 'lucide/dist/esm/icons/files.mjs'
 import FolderInput from 'lucide/dist/esm/icons/folder-input.mjs'
 import GitCompare from 'lucide/dist/esm/icons/git-compare.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
-import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
+import SquareArrowOutUpRight from 'lucide/dist/esm/icons/square-arrow-out-up-right.mjs'
 import Wallpaper from 'lucide/dist/esm/icons/wallpaper.mjs'
 import { type Entry, HERE, type Into, onceLoaded, portOf, pressLoaded } from '@orden/contracts'
 import { foreignCopy } from '@orden/sync-core'
 import { isChatTarget } from '@orden/markdown/links'
-import { moveTargets, type MoveTarget, movesInto, folderNote, nestedIn, entryAt } from '../../tree/src/api'
+import { moveTargets, type MoveTarget, movesInto, folderNote, entryAt } from '../../tree/src/api'
 import { hiddenKinds, type KindName } from '../../gates/src/api'
 import { kindLabel, newKinds } from '../../new-here/src/api'
 import { MARKS } from '../../marks/src/api'
 import { DIVIDER, type MenuEntry, prompt, trim, viewport } from '../../ui-kit/src/api'
-import { archiveEntry, iconEntries, searchAgainEntry, webDataEntry } from './api'
+import { awayEntries, iconEntries, searchAgainEntry, webDataEntry } from './api'
 import { folderOf, isMarkdownPath, isPicturePath, relativeTo, joinPath, within } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
-import { workspace, howFor } from '../../workspace/src/api'
+import { essentials, workspace, howFor } from '../../workspace/src/api'
 
 const looks = onceLoaded(() => import('../../theme-looks/src/api'))
-export function rowMenu(entry: Entry): MenuEntry[] {
-  const several = selectionMenu(entry)
-  if (several) return several
+export const rowMenu = (entry: Entry): MenuEntry[] => selectionMenu(entry) ?? itemMenu(entry)
+export function itemMenu(entry: Entry, more: MenuEntry[] = []): MenuEntry[] {
+  const { path } = entry
+  const acts = workspace.archive.has(path) ? [] : actsOn(entry)
+  return trim([...openEntry(entry), ...acts, ...more, DIVIDER, ...awayEntries(path)])
+}
+function actsOn(entry: Entry): MenuEntry[] {
   const { path } = entry
   const own = folderNote(entry)
   const writes = canWriteAt(path)
-  const holds = writes && hiddenKinds.offers('note') && (entry.is_dir || isMarkdownPath(entry.name))
-  const inside = entry.is_dir && nestedIn(entry).length > 0
-  return trim([
-    ...openEntry(entry),
+  const inTree = writes && !workspace.inEssentials(path)
+  const holds = inTree && hiddenKinds.offers('note') && (entry.is_dir || isMarkdownPath(entry.name))
+  return [
     ...compareEntry(entry),
     DIVIDER,
     ...(holds
@@ -46,13 +48,12 @@ export function rowMenu(entry: Entry): MenuEntry[] {
         ]
       : []),
     DIVIDER,
-    ...(writes ? [{ label: 'Rename', icon: Pencil, run: () => workspace.startRenaming(path) }] : []),
+    ...(inTree ? [{ label: 'Rename', icon: Pencil, run: () => workspace.startRenaming(path) }] : []),
     ...(writes ? moveEntry(entry) : []),
     ...iconEntries((own ?? entry).path, entry.is_dir && !own),
     ...wallpaperEntry(entry),
     ...webDataEntry(entry),
     ...searchAgainEntry(path),
-    ...archiveEntry(path),
     ...(writes
       ? [
           {
@@ -61,16 +62,21 @@ export function rowMenu(entry: Entry): MenuEntry[] {
             hint: shortcuts.hint('tree.duplicate'),
             run: () => void workspace.duplicateMany([path]),
           },
-          DIVIDER,
-          { label: 'Delete', icon: Trash, danger: true, run: () => void removeRow(entry, inside) },
         ]
       : []),
-  ])
+  ]
 }
 function openEntry(entry: Entry): MenuEntry[] {
-  if (!viewport.touch || (entry.is_dir && !folderNote(entry))) return []
+  const { path } = entry
+  const archived = workspace.archive.has(path)
+  const tile = workspace.inEssentials(path)
+  if (!archived && !tile && (!viewport.touch || (entry.is_dir && !folderNote(entry)))) return []
+  const how = howFor(archived ? 'behind' : 'front')
+  const inNewTab = () =>
+    tile ? pressLoaded(essentials).then((one) => one.openInStrip(path, how)) : workspace.openRow(path, how)
   return [
-    { label: 'Open in new tab', icon: AppWindow, run: () => void workspace.openRow(entry.path, howFor('front')) },
+    ...(archived ? [{ label: 'Open', icon: SquareArrowOutUpRight, run: () => void workspace.openRow(path) }] : []),
+    { label: 'Open in new tab', icon: AppWindow, run: () => void inNewTab() },
     DIVIDER,
   ]
 }
@@ -89,20 +95,11 @@ function selectionMenu(entry: Entry): MenuEntry[] | null {
   if (paths.length < 2) return null
   const open = { label: 'Open all', icon: Files, run: () => void openAll(paths) }
   if (!paths.every((path) => canWriteAt(path))) return [open]
-  const count = workspace.deletable(paths).length
   return [
     open,
-    DIVIDER,
     ...(viewport.touch ? [{ label: 'Move', icon: FolderInput, run: () => void moveAllTo(paths) }] : []),
-    ...archiveAll(paths),
     DIVIDER,
-    {
-      label: count === 1 ? 'Delete 1 item' : `Delete ${count} items`,
-      icon: Trash,
-      danger: true,
-      disabled: count === 0,
-      run: () => void removeAsking(paths),
-    },
+    ...awayEntries(paths),
   ]
 }
 function compareEntry(entry: Entry): MenuEntry[] {
@@ -120,12 +117,6 @@ async function openAll(paths: readonly string[]) {
   if (first === undefined) return
   await workspace.openRow(first)
   for (const path of rest) await workspace.openRow(path, howFor('behind'))
-}
-function archiveAll(paths: readonly string[]): MenuEntry[] {
-  const [first] = paths
-  const archiving = portOf('archive')
-  if (first === undefined || !archiving.ok || !archiveEntry(first).length) return []
-  return [{ label: 'Archive', icon: Archive, run: () => void archiving.value.archive(paths) }]
 }
 const targetsFor = (moving: string | null) =>
   moveTargets({
@@ -153,11 +144,6 @@ async function moveInto(paths: string[], targets: MoveTarget[]) {
   const into = await prompt.find('names', { title: 'Move to', options: targets })
   if (into) await workspace.moveMany(paths, into)
 }
-async function removeRow(entry: Entry, inside: boolean) {
-  if (workspace.keepsArchived(entry.path)) return refuseDeleting([entry.path])
-  if (inside) await removeAsking([entry.path])
-  else if ((await chatsGoing([entry.path])) !== false) await workspace.remove(entry.path, entry.is_dir)
-}
 async function chatsGoing(paths: readonly string[]): Promise<boolean | null> {
   const chats = portOf('chats')
   const going = [...new Set([...paths, ...workspace.files.map((one) => one.path)])].filter(
@@ -166,16 +152,17 @@ async function chatsGoing(paths: readonly string[]): Promise<boolean | null> {
   return chats.ok && going.length ? chats.value.mayDelete(going) : null
 }
 export async function removeAsking(paths: readonly string[]) {
-  const chats = await chatsGoing(paths)
-  if (chats !== false) await workspace.removeMany([...paths], chats !== null)
+  if (!paths.every((path) => canWriteAt(path))) return
+  const going = workspace.deletable(paths)
+  const chats = going.length ? await chatsGoing(going) : false
+  if (chats !== false) await workspace.removeMany(going, chats !== null)
+  const kept = paths.filter((path) => workspace.hidesArchived(path))
+  if (kept.length) await refuseDeleting(kept)
 }
-export async function refuseDeleting(paths: readonly string[]) {
+async function refuseDeleting(paths: readonly string[]) {
   const root = workspace.activeSpace?.root ?? ''
   const held = [...workspace.archive.keysOf(root)].filter((one) =>
-    paths.some((path) => {
-      const at = relativeTo(root, path)
-      return one === at || one.startsWith(`${at}/`)
-    }),
+    paths.some((path) => one.startsWith(`${relativeTo(root, path)}/`)),
   ).length
   const show = await prompt.confirm('names', {
     title: 'Nothing archived is deleted',

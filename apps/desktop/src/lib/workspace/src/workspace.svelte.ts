@@ -2855,11 +2855,15 @@ class Workspace {
     return writable
   }
   deletable(paths: readonly string[]): string[] {
-    return outermost([...paths]).filter((path) => !this.keepsArchived(path))
+    return outermost([...paths]).filter((path) => !this.hidesArchived(path))
   }
   keepsArchived(path: string): boolean {
-    const root = this.spaces.find((one) => withinSpace(one.root, path) !== null)?.root
-    return root !== undefined && this.archive.holdsIn(root, path)
+    const root = this.rootHolding(path)
+    return root !== null && this.archive.holdsIn(root, path)
+  }
+  hidesArchived(path: string): boolean {
+    const root = this.rootHolding(path)
+    return root !== null && this.archive.hidesIn(root, path)
   }
   entryAt(path: string): Entry | null {
     const found = entryAt(this.diskTree, path)

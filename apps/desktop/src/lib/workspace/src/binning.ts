@@ -86,7 +86,6 @@ async function accountHolds(ws: Bins, path: string, isFolder: boolean): Promise<
 interface Widens {
   readonly spaces: readonly { root: string }[]
   entryAt(path: string): Entry | null
-  keepsArchived(path: string): boolean
 }
 export function widened(ws: Widens, paths: readonly string[]): string[] {
   const going = new Set(paths)
@@ -94,7 +93,7 @@ export function widened(ws: Widens, paths: readonly string[]): string[] {
     let at = path
     while (at !== folderOf(at)) {
       const up = folderOf(at)
-      if (going.has(up) || ws.spaces.some((one) => samePath(one.root, up)) || ws.keepsArchived(up)) break
+      if (going.has(up) || ws.spaces.some((one) => samePath(one.root, up))) break
       const entry = ws.entryAt(up)
       if (!entry?.is_dir || !entry.children.every((one) => one.name.startsWith('.') || going.has(one.path))) break
       going.add(up)
@@ -109,6 +108,7 @@ interface Row {
   readonly path: string
 }
 interface Takes extends Bins, Widens {
+  hidesArchived(path: string): boolean
   readonly undone: Pick<FileActions, 'record'>
   readonly tabs: readonly { id: string; path: string | null }[]
   takesWritesAt(...paths: string[]): Promise<boolean>
@@ -173,7 +173,7 @@ export async function taking(
 }
 export async function removing(ws: Takes, id: string, folder: boolean) {
   const asked = rowIds.pathOf(id)
-  if (asked === undefined || ws.keepsArchived(asked) || !(await ws.takesWritesAt(asked))) return
+  if (asked === undefined || ws.hidesArchived(asked) || !(await ws.takesWritesAt(asked))) return
   rowIds.sameAt(asked, id)
   const { left, why } = await taking(ws, widened(ws, [asked]), (_, going) => folder || going !== id)
   if (left.length) throw why

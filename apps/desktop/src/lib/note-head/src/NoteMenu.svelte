@@ -17,6 +17,7 @@
   import { type CommandExtension, portOf } from '@orden/contracts'
   import { views } from '../../panes/src/api'
   import { isMarkdownPath, LAYER, scale } from '../../platform/src/api'
+  import { awayEntries } from '../../row-menu/src/api'
   import { workspace } from '../../workspace/src/api'
   import Icon from './Icon.svelte'
   import { noteHeadRows, type Row } from './menu-rows'
@@ -54,7 +55,10 @@
     onclose()
     run()
   }
-  const rows = $derived(noteHeadRows(path, kind, typed, done))
+  const rows = $derived([
+    ...noteHeadRows(path, kind, typed, done),
+    ...awayEntries(path).map(({ run, ...one }) => ({ ...one, id: one.label, run: done(run) })),
+  ])
   async function openView() {
     if (viewing !== null) return
     const commands = portOf('commands.app')
@@ -178,6 +182,7 @@
 {#snippet item(row: Row)}
   <button
     class="orden-row item"
+    class:is-warning={row.danger}
     type="button"
     role={row.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
     aria-checked={row.checked}
