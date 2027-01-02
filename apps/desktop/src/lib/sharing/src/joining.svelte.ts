@@ -299,7 +299,8 @@ class Joining {
     this.told = ''
   }
   sessionCame() {
-    if (this.state.at === 'signing' || this.state.at === 'asking') void this.walkThrough()
+    const asked = this.state.at === 'signing' || this.state.at === 'asking'
+    if (asked && !this.aside) void this.walkThrough()
   }
   sessionEnded(how: End, user: string | null, here: boolean) {
     const signedOut = how !== 'expired' || account.holdsSession

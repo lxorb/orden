@@ -957,6 +957,28 @@ describe('a link opened for the first time (lxorb/orden-issues#3494)', () => {
       await joining.start(account.restore())
       expect(localStorage.getItem('orden:waiting')).toBeNull()
     })
+    test('is asked for again only by whoever asked', async () => {
+      world.about = { ...open, note: 'board', asks: true }
+      world.through = { waiting: true }
+      localStorage.setItem('orden:session', 'A')
+      await account.restore()
+      await joining.start()
+      expect(joining.step).toBe('waiting')
+      putHere('B')
+      await vi.waitFor(() => expect(account.who).toBe('user-B'))
+      expect(world.joinedBy).toEqual(['A'])
+      expect(joining.step).toBeNull()
+    })
+    test('stays put aside when another window signs in', async () => {
+      world.about = { ...open, note: 'board', asks: true }
+      await account.restore()
+      await joining.start()
+      joining.close()
+      putHere('B')
+      await vi.waitFor(() => expect(account.who).toBe('user-B'))
+      expect(joining.busy).toBe(false)
+      expect(joining.aside).toBe(true)
+    })
     test.each(['opening', 'failed'])('is put away by a sign-out while %s', async (at) => {
       localStorage.setItem('orden:session', 'A')
       await account.restore()

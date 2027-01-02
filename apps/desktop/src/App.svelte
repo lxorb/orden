@@ -805,7 +805,7 @@
           <UpdateNotice card={updates.card} channel={updates.channel} ondismiss={() => updates.dismiss()} />
         {/await}
       {/if}
-      {#if reloading.shown}
+      {#if reloading.shown && joining.step !== 'failed'}
         <div class="reload"><Unloaded card /></div>
       {/if}
     </Region>
