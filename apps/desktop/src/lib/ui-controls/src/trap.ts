@@ -1,5 +1,5 @@
 import { IN_A_PAGE } from '../../platform/src/api'
-import { handedBack, hear, holdsKeys, keysFrom, layerHolds, placesOf, POINTING, stopsIn } from '../../ui-kit/src/api'
+import { handedBack, hear, keysFrom, placesOf, POINTING, stand, stopsIn } from '../../ui-kit/src/api'
 
 function lands(node: HTMLElement): HTMLElement | null {
   if (node.matches('[data-lands]')) return node
@@ -17,30 +17,25 @@ function wayBack(): HTMLElement[] {
     places.push(...(opened.get(over) ?? (over.hasAttribute('tabindex') ? [over] : [])))
   return places
 }
-const ABOVE = '[data-hung], [data-notices]'
-const standing = new Map<HTMLElement, (last: EventTarget | null) => void>()
-function keeps({ target, relatedTarget }: FocusEvent): void {
-  const [node, take] = [...standing].reverse().find(([one]) => holdsKeys(one)) ?? []
-  if (!node?.matches('[aria-modal="true"]') || !(target instanceof Element)) return
-  if (!layerHolds(node, target) && !target.closest(ABOVE)) take?.(relatedTarget)
-}
-if (typeof document !== 'undefined' && 'addEventListener' in document) hear(document, { focusin: keeps }, true)
 export function trap(node: HTMLElement, holds = true) {
   if (!holds) return { destroy: () => undefined }
-  function take(last: EventTarget | null = null) {
-    standing.delete(node)
-    standing.set(node, take)
+  let falls: () => void = () => undefined
+  const owe = () => void opened.set(node, [...new Set([...wayBack(), ...(opened.get(node) ?? [])])])
+  function rise() {
+    falls = stand(node, { take, owe }).destroy
     opened.set(node, wayBack())
+    take()
+  }
+  function take() {
     if (node.contains(document.activeElement)) return
-    const stood = last instanceof HTMLElement && node.contains(last) ? last : null
-    const first = stood ?? lands(node) ?? stopsIn(node)[0]
+    const first = lands(node) ?? stopsIn(node)[0]
     if (first) first.focus()
     else {
       if (!node.hasAttribute('tabindex')) node.tabIndex = -1
       node.focus()
     }
   }
-  take()
+  rise()
   function onKey(event: KeyboardEvent) {
     if (event.key !== 'Tab') return
     const stops = stopsIn(node)
@@ -57,12 +52,12 @@ export function trap(node: HTMLElement, holds = true) {
     return node.contains(at)
   }
   function giveBack() {
-    standing.delete(node)
+    falls()
     if (ours()) handedBack(opened.get(node) ?? [])
   }
   const leaving = new MutationObserver(() => {
     if (node.inert) giveBack()
-    else take()
+    else rise()
   })
   leaving.observe(node, { attributeFilter: ['inert'] })
   return {

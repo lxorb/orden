@@ -1,6 +1,7 @@
 import type { SettingsPartHost, SettingsPartView } from '@orden/contracts'
-import type { Component } from 'svelte'
+import { type Component, tick } from 'svelte'
 import { mountInTab } from '../../platform/src/api'
+import { holdsKeys } from './fullscreen.svelte'
 import { each, hear } from './hear'
 import { type Box, keptIn, popupRoom, type Size } from './popup-room'
 import { tabThrough } from './tab-through'
@@ -21,6 +22,38 @@ export function layerHolds(held: Pick<Element, 'contains'> | null | undefined, t
     at = originOf(at)
   }
   return false
+}
+interface Asks {
+  take: () => void
+  owe: () => void
+}
+const standing = new Map<Element, Asks | null>()
+let last: HTMLElement | null = null
+export function stand(node: Element, asks: Asks | null = null) {
+  standing.delete(node)
+  standing.set(node, asks)
+  return { destroy: () => void standing.delete(node) }
+}
+function keeps(): void {
+  const at = document.activeElement
+  const nowhere = at === null || at === document.body
+  const gone = last && !(last.isConnected && holdsKeys(last))
+  const all = [...standing].filter(([one]) => holdsKeys(one)).reverse()
+  const modal = all.findIndex(([one]) => one.matches('[aria-modal="true"]'))
+  if (modal < 0 || at?.closest('[data-notices]') || (nowhere && !gone)) return
+  const over = all.slice(0, modal + 1)
+  if (over.some(([one]) => layerHolds(one, at))) {
+    last = at instanceof HTMLElement ? at : null
+    return
+  }
+  if (!nowhere) over.at(-1)?.[1]?.owe()
+  const asked = over.findIndex(([, asks]) => asks)
+  if (over.slice(0, asked + 1).some(([one]) => layerHolds(one, last))) last?.focus({ preventScroll: true })
+  if (document.activeElement !== last) over[asked]?.[1]?.take()
+}
+const keepsOnceDrawn = () => void tick().then(keeps)
+if (typeof window !== 'undefined' && 'document' in window) {
+  hear(document, { focusin: keepsOnceDrawn, focusout: keepsOnceDrawn }, true)
 }
 export function leaveField(held: Element): void {
   const at = document.activeElement
@@ -142,6 +175,7 @@ export function hang(node: HTMLElement, hanging: Hanging | null = {}) {
   node.style.inset = 'auto'
   node.style.margin = '0'
   node.dataset.hung = ''
+  const { destroy: falls } = stand(node)
   let frame = 0
   const put = (what: string, value: string) => {
     if (node.style.getPropertyValue(what) !== value) node.style.setProperty(what, value)
@@ -208,6 +242,7 @@ export function hang(node: HTMLElement, hanging: Hanging | null = {}) {
       untabbed?.()
       sized?.disconnect()
       styled.disconnect()
+      falls()
       takeOff(node)
     },
   }

@@ -19,8 +19,7 @@ export async function copyText(text: string): Promise<boolean> {
   scratch.setAttribute('readonly', '')
   scratch.style.position = 'fixed'
   scratch.style.opacity = '0'
-  const layer = document.activeElement?.closest('[aria-modal="true"]')
-  ;(layer ?? document.body).append(scratch)
+  document.body.append(scratch)
   scratch.select()
   const copied = act('copy')
   scratch.remove()
