@@ -1351,7 +1351,6 @@
     gap: var(--space-half);
     height: var(--touch-row);
     --head-start: var(--space-and-half);
-    --head-end: var(--space-and-half);
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }

@@ -177,7 +177,7 @@ FLOATS_CLEAR = """async (end) => {
           const stack = document.elementsFromPoint(box.left + (x * box.width) / 8, box.top + (y * box.height) / 8)
           if (!stack.length) continue
           if (!float.contains(stack[0])) seen += +one.contains(stack[0])
-          else if (one.contains(stack.find((under) => !float.contains(under)) ?? null)) hidden++
+          else if (one.contains(stack.find((under) => !float.contains(under) && !under.contains(float)) ?? null)) hidden++
         }
       }
       if (hidden && hidden * 4 >= hidden + seen) told.push(`${named(float)} covers ${named(one)}${end ? ' scrolled to the end' : ''}: ${Math.round((100 * hidden) / (hidden + seen))}% of it`)

@@ -33,12 +33,8 @@
   let showing = $state.raw<{ at: Box } | null>(null)
   let pinned = $state.raw<Message[] | null>([])
   let wide = $state(0)
-  let inner = $state.raw<DOMRectReadOnly>()
   const TIGHT = 520
-  const FACES_FIT = 330
-  const TOPIC_FITS = 240
   const tight = $derived(viewport.touch && wide > 0 && wide < TIGHT)
-  const room = $derived(tight && inner ? inner.width : Infinity)
   const meta = $derived(page.view.meta)
   const canTopic = $derived(may(page.view.role, 'topic', meta.posting))
   const ids = $derived(
@@ -71,7 +67,7 @@
   }
 </script>
 
-<header class="head orden-tab-head" class:tight bind:clientWidth={wide} bind:contentRect={inner}>
+<header class="head orden-tab-head" class:tight bind:clientWidth={wide}>
   {#if !tight}
     <span class="mark"><ChatMark path={page.entry?.path} /></span>
     <h2 class="name orden-one-line">{page.entry?.name ?? named ?? ''}</h2>
@@ -95,7 +91,7 @@
         }
       }}
     />
-  {:else if room >= TOPIC_FITS && (meta.topic || (canTopic && (tight || wide >= TIGHT)))}
+  {:else if meta.topic || (canTopic && (tight || wide >= TIGHT))}
     <button
       type="button"
       class="topic orden-button is-quiet orden-one-line"
@@ -114,10 +110,7 @@
     onclick={onmembers}
   >
     <span class="faces orden-faces" aria-hidden="true">
-      {#each members.slice(0, room < FACES_FIT ? 1 : 3) as one (one.who)}<Avatar
-          face={page.faceOf(one.who)}
-          size={20}
-        />{/each}
+      {#each members.slice(0, 3) as one (one.who)}<Avatar face={page.faceOf(one.who)} size={20} />{/each}
     </span>
     {#if page.view.members.length}<span class="count">{localNumber(page.view.members.length)}</span>{/if}
   </button>

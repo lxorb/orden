@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { Component } from 'svelte'
+  import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import { account } from '../../accounts/src/api'
   import { forget, keep, type KeyFor, storedText } from '../../platform/src/api'
   import { joining, sharedName } from '../../sharing/src/api'
+  import { Glyph } from '../../ui-controls/src/api'
   import { SideColumn, viewport } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import { SharedHost } from './shared-host.svelte'
@@ -10,7 +12,9 @@
 
   const { toggle: Toggle }: { toggle: Component<{ shows: boolean; flip: () => void }> } = $props()
   const sideOf = (id: string): KeyFor<'orden:shared-side'> => `orden:shared-side:${id}`
+  const BACK = 'Back to my space'
   const narrow = $derived(viewport.drawer || !workspace.hasRoom('left'))
+  const short = $derived(viewport.touch || narrow)
   const host = new SharedHost({ chosen: () => (drawn = false) })
   const current = $derived(workspace.active?.note.shared ?? null)
   const root = $derived(host.item)
@@ -49,7 +53,15 @@
 
 {#snippet back()}
   {#if account.user}
-    <button class="orden-button is-quiet back" data-back-home data-float onclick={home}>Back to my space</button>
+    <button
+      class="back {short ? 'orden-glyph' : 'orden-button is-quiet'}"
+      data-back-home
+      data-float
+      title={short ? BACK : undefined}
+      aria-label={BACK}
+      onclick={home}
+      >{#if short}<Glyph node={ArrowLeft} />{:else}{BACK}{/if}</button
+    >
   {/if}
 {/snippet}
 
@@ -101,18 +113,13 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
-    top: calc(var(--inset-top) + (var(--header-height) - var(--leave-size)) / 2);
+    top: var(--inset-top);
+    height: max(44px, var(--header-height));
     inset-inline-start: calc(var(--inset-left) + var(--space-1));
     z-index: var(--z-float);
   }
-  :global([data-touch]) .corner {
-    top: var(--inset-top);
-    height: var(--header-height);
-  }
   .back {
+    --mark: var(--icon-lg);
     white-space: nowrap;
-  }
-  :global([data-touch]) .back {
-    padding-inline: var(--space-2);
   }
 </style>

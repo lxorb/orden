@@ -292,12 +292,10 @@
     gap: var(--space-half);
     min-width: 0;
     --head-start: var(--space-1);
-    --head-end: var(--space-1);
     padding-bottom: var(--space-1);
   }
   .ask.wide .top {
     --head-start: var(--space-2);
-    --head-end: var(--space-2);
     padding-top: var(--space-2);
   }
   .gap {

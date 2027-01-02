@@ -273,7 +273,6 @@
     align-items: center;
     gap: var(--space-2);
     --head-start: var(--space-3);
-    --head-end: var(--space-3);
     padding-block: var(--space-3) var(--space-2);
   }
   .bar {

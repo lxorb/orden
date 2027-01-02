@@ -300,6 +300,7 @@ def left_by_a_newer_build(page) -> None:
 
 
 NARROW = {"viewport": {"width": 480, "height": 700}}
+SMALL = {**kit.PHONE, "viewport": {"width": 320, "height": 640}}
 HEAD_APART = """() => {
   const box = (one) => one.getBoundingClientRect()
   const corner = box(document.querySelector('[data-back-home], .guest-corner button.who'))
@@ -314,6 +315,18 @@ HEAD_APART = """() => {
     return told.map((words) => `${one.getAttribute('aria-label') ?? one.className} ${words}`)
   })
 }"""
+
+
+def columns_clear(page, who: str) -> None:
+    for label, opens in (("Members", ".head .people"), ("Replies", ".message button.replies")):
+        page.locator(f".chat-tab .main {opens}").first.click()
+        column = page.locator(f".chat-tab aside[aria-label={label}]")
+        column.wait_for()
+        DRIVE.settled(page)
+        covered = harness.floats_clear(page)
+        DRIVE.check(not covered, f"{who} at {page.viewport_size}, {label}: {covered}")
+        column.get_by_role("button", name="Close", exact=True).click()
+        column.wait_for(state="detached")
 
 
 def posts(page, other, words: str) -> None:
@@ -353,6 +366,16 @@ def drawings_and_chats(browser) -> None:
     )
     asked = f"select file_id from chats where space_id = '{space}' and file_id is not null"
     [row] = WORKER.until(owner, lambda: WORKER.query(asked), "the chat on the account")
+    owner.locator(".chat-tab .main .composer .cm-content").click()
+    owner.keyboard.type("Who comes?")
+    owner.keyboard.press("Enter")
+    owner.locator(".chat-tab .main .message", has_text="Who comes?").hover()
+    owner.locator(".chat-tab [role=toolbar] button[aria-label='Reply']").click()
+    owner.locator(".chat-tab aside.replies .composer .cm-content").click()
+    owner.keyboard.type("I do")
+    owner.keyboard.press("Enter")
+    owner.locator(".chat-tab .main .message button.replies").wait_for()
+    owner.locator(".chat-tab aside.replies").get_by_role("button", name="Close", exact=True).click()
     for name, session in (("a guest", ""), ("Noa", chatless)):
         reader = WORKER.follows(browser, WORKER.link(token, space, row["file_id"]), session)
         reader.locator(".chat-tab h2.name", has_text="Talk").wait_for()
@@ -360,14 +383,20 @@ def drawings_and_chats(browser) -> None:
         bare(reader)
         reader.reload()
         posts(reader, owner, f"hello from {name}")
-        for size in (kit.DESK, NARROW, kit.PHONE):
+        for size in (kit.DESK, NARROW, kit.PHONE, SMALL):
             at = WORKER.follows(browser, WORKER.link(token, space, row["file_id"]), session, **size)
             at.locator(".chat-tab .head .people").wait_for()
             at.locator("[data-back-home]" if session else ".guest-corner").wait_for()
             DRIVE.settled(at)
             wrong = at.evaluate(HEAD_APART)
             DRIVE.check(not wrong, f"{name} at {at.viewport_size}: {wrong}")
+            columns_clear(at, name)
             at.context.close()
+    owner.evaluate("() => window.ordenApp.fullscreen.enter(window.ordenApp.workspace.panes)")
+    owner.locator('button.leave[aria-label="Leave fullscreen"]').wait_for()
+    for size in (kit.DESK["viewport"], NARROW["viewport"]):
+        owner.set_viewport_size(size)
+        columns_clear(owner, "the owner in full screen")
 
 
 def tree(page) -> list[str]:

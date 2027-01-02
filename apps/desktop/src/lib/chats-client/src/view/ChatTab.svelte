@@ -334,6 +334,13 @@
     inset: 0;
     visibility: hidden;
   }
+  .chat-tab > :global(:has(~ aside:not(.over))) {
+    --corner-room: 0px;
+  }
+  .main:not(.hidden) ~ :global(aside),
+  .chat-tab > :global(aside.over) {
+    --corner-start: 0px;
+  }
   .chat-tab :global(aside.replies) {
     flex: none;
     width: min(420px, max(320px, 36%));
