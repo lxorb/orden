@@ -61,11 +61,6 @@
   let all = $state(false)
   let pointed = $state(-1)
   const recent = $derived(all ? chats : chats.slice(0, 3))
-  let landed = $state('')
-  function goTo(one: string) {
-    landed = one
-    return chat.openThread(one, false)
-  }
   const here = hostHere()
   const parent = $derived.by(() => {
     const above = chat.head?.parent
@@ -232,7 +227,7 @@
       class="said"
       class:steered={turn.steered}
       class:editing
-      in:fly={landed === of.id ? { duration: 0 } : rise()}
+      in:fly={rise()}
       {@attach keepsSize}
       {@attach hasSaidMenu(() => ({ acts, root: chat.root }))}
     >
@@ -277,7 +272,7 @@
 {/snippet}
 
 <div class="room">
-  <Sideways {id} {chats} open={goTo} {near}>
+  <Sideways {id} {chats} open={(one: string) => chat.openThread(one, false)} {near}>
     <div
       class="talk"
       class:following={atEnd}
