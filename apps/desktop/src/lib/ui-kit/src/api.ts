@@ -47,7 +47,6 @@ export const overlays: Omit<typeof stack, 'show'> = stack
 export { type Box, keptIn, popupRoom, type Size } from './popup-room'
 export { boxOf, hang, type Hanging, layerHolds, leaveField, partView, placeOf, portal } from './portal'
 export { OPENED, stopsIn } from './tab-through'
-export { trap } from './trap'
 export { prompt } from './prompt.svelte'
 export { byHand } from './by-hand'
 export { overlayScrollbar, scrollbar } from './scrollbar'
@@ -74,6 +73,7 @@ export {
   staysOn,
   takesCaret,
   takesWords,
+  trap,
 } from './caret'
 export { keyElsewhere, tabKeys } from './layer-keys'
 export { default as Door } from './Door.svelte'
