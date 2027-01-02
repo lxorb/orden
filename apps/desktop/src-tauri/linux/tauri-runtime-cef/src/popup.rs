@@ -15,7 +15,6 @@ use std::sync::{
   Arc, Mutex,
   atomic::{AtomicBool, Ordering},
 };
-use tauri_runtime::dpi::{LogicalPosition, LogicalSize, Rect};
 
 const MAX_POPUPS: usize = 128;
 
@@ -285,19 +284,6 @@ impl PopupFamily {
           windows.push((window.clone(), token.clone()));
           Some(token)
         });
-        let bounds = view.as_ref().map(|view| {
-          let rect = view.bounds();
-          Rect {
-            position: LogicalPosition::new(rect.x, rect.y).into(),
-            size: LogicalSize::new(rect.width, rect.height).into(),
-          }
-        });
-        let visible = view
-          .as_ref()
-          .zip(observed_window.as_ref())
-          .map(|(view, window)| {
-            view.is_drawn() != 0 && window.is_visible() != 0 && window.is_minimized() == 0
-          });
         let document = popup.state.observe_document(&browser);
         let dialogs = popup.dialogs.snapshot(document.as_ref());
         let snapshot = WebviewSnapshot {
@@ -306,15 +292,6 @@ impl PopupFamily {
           document,
           window_label: None,
           window,
-          // CEF owns a popup's native window and the runtime never reparents
-          // it, so there is no independently observed parent to check the view
-          // against: the reported window is the one the view itself named.
-          // The relationship is therefore never established here, and reporting
-          // a match would hand a caller gating a native effect on `Some(true)`
-          // an assertion nothing verified.
-          parent_matches: None,
-          bounds,
-          visible,
         };
         let mut native = Webview::new(browser, snapshot, popup.state.clone());
         native.set_opener(popup.opener.clone());

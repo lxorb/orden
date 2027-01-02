@@ -17,9 +17,6 @@ pub struct OpenPage {
 }
 #[derive(Default)]
 pub struct Shown {
-    pub followed: Option<crate::web_follow::Followed>,
-    pub cut: crate::web_cut::Given,
-    pub drawing: crate::web_drawing::Watching,
     pub sounds: crate::web_sound::Sounds,
     #[cfg(target_os = "linux")]
     pub lift: crate::page_lift::Said,

@@ -2,9 +2,7 @@ use std::time::Duration;
 
 use tauri::async_runtime::{channel, Receiver};
 use tauri::webview::PageLoadEvent;
-use tauri::{
-    LogicalPosition, LogicalSize, Manager as _, Url, Webview, WebviewBuilder, WebviewUrl, Window,
-};
+use tauri::{LogicalSize, Manager as _, Url, Webview, WebviewBuilder, WebviewUrl, Window};
 
 use super::PATIENCE;
 
@@ -33,13 +31,8 @@ impl Hidden {
         let (made, mut waiting) = channel(1);
         let holder = window.clone();
         app.run_on_main_thread(move || {
-            let built = crate::engine::add_child(
-                &holder,
-                builder,
-                LogicalPosition::new(0.0, 0.0),
-                LogicalSize::new(1.0, 1.0),
-            )
-            .map_err(|error| format!("no hidden page could be made: {error}"));
+            let built = crate::engine::add_child(&holder, builder, LogicalSize::new(1.0, 1.0))
+                .map_err(|error| format!("no hidden page could be made: {error}"));
             let _ = made.try_send(built);
         })
         .map_err(|error| error.to_string())?;

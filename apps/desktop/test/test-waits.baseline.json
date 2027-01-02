@@ -167,7 +167,6 @@
   "apps/desktop/src/lib/web-tab/src/asks.effect.test.ts": 1,
   "apps/desktop/src/lib/web-tab/src/favicons.test.ts": 6,
   "apps/desktop/src/lib/web-tab/src/firefox-layer.test.ts": 8,
-  "apps/desktop/src/lib/web-tab/src/ground.effect.test.ts": 2,
   "apps/desktop/src/lib/web-tab/src/history-open.test.ts": 1,
   "apps/desktop/src/lib/web-tab/src/keep.test.ts": 22,
   "apps/desktop/src/lib/web-tab/src/listening.test.ts": 2,

@@ -341,7 +341,7 @@ mod kept_open_tests {
   }
 
   #[test]
-  fn where_every_browser_is_alloy_each_profile_gets_a_chrome_window_for_extension_tabs_and_global_stays_default() {
+  fn on_macos_each_profile_gets_a_chrome_window_for_extension_tabs_and_global_stays_default() {
     assert_eq!(super::CARRIED, cfg!(target_os = "macos"));
     let source = include_str!("request_context.rs").replace('\r', "");
     let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
@@ -356,12 +356,10 @@ mod kept_open_tests {
     let made = unhosted.split("fn on_after_created(").nth(1).unwrap_or_default();
     let made = made.split("\n    }\n").next().unwrap_or_default();
     assert!(made.contains("Some(&mut OutOfSight::new(host))"), "{made}");
-    assert!(carry.contains("windowed(&mut client, \"about:blank\", request_context)"), "{carry}");
-    let windowed = unhosted.split("fn windowed(").nth(1).unwrap_or_default();
-    assert!(windowed.contains("runtime_style: RuntimeStyle::CHROME"), "{windowed}");
+    assert!(carry.contains("runtime_style: RuntimeStyle::CHROME"), "{carry}");
     assert!(unhosted.contains("const LAST_USED: &str = \"profile.last_used\";"));
     assert!(unhosted.contains("const GLOBAL_PROFILE: &str = \"Default\";"));
-    assert!(windowed.contains("browser_host_create_browser_sync(\n    Some(&info),\n    Some(client),"), "{windowed}");
+    assert!(carry.contains("browser_host_create_browser_sync(\n      Some(&info),\n      Some(&mut client),"), "{carry}");
   }
 }
 

@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-use std::sync::{Arc, Mutex};
-
 use cef::*;
 use tauri_runtime::{UserEvent, webview::DetachedWebview};
 
@@ -169,7 +167,7 @@ pub(crate) fn on_process_message_received<T: UserEvent>(
       DetachedWebview {
         label: client.label.clone(),
         dispatcher: CefWebviewDispatcher {
-          window_id: Arc::new(Mutex::new(client.window_id)),
+          window_id: client.window_id,
           webview_id: client.webview_id,
           context: client.context.clone(),
         },

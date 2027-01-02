@@ -25,7 +25,5 @@
   "scripts/tools-freeze-drive.py": 1,
   "scripts/web-switch-drive.py": 1,
   "scripts/web-tab-drive.py": 1,
-  "scripts/web-under-drive.py": 1,
-  "scripts/web-under-mac-drive.py": 5,
   "scripts/window-drag.py": 4
 }

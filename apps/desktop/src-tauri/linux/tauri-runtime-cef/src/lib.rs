@@ -8,8 +8,6 @@
 #[cfg(target_os = "macos")]
 mod accessibility;
 mod capture;
-mod chrome_page;
-pub use chrome_page::{ChromePage, chrome_page};
 mod cef_impl;
 pub use cef_impl::lent::given_back;
 pub use cef_impl::request_context::open_profile;

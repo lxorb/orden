@@ -22,7 +22,6 @@ pub type Asks = std::sync::Arc<dyn Fn(crate::web_asks::Ask) -> bool + Send + Syn
 pub type Given = Box<dyn FnOnce(Option<String>) + Send>;
 pub type Loads = Box<dyn Fn(Loading<'_>) + Send + Sync>;
 pub type Page = WebviewBuilder<orden_base::Engine>;
-pub type ChromePage = Box<dyn Fn(&str, std::time::Duration) -> Option<Value> + Send>;
 pub type Entries = (Vec<String>, usize);
 pub enum Loading<'a> {
     Begins(&'a str),
@@ -41,14 +40,12 @@ pub struct Engine {
     pub fills: fn(Page, Fills) -> Page,
     pub unfill: fn(&Webview) -> Result<(), String>,
     pub asks: fn(Page, Asks) -> Page,
-    pub in_element: fn(Page) -> Page,
     pub surface: fn(&Webview, &Webview, Given) -> Result<(), String>,
     pub menu_pick: fn(u64, Option<i32>) -> bool,
     pub dialog_answer: fn(u64, bool, Option<String>, Option<String>) -> bool,
     pub permission_answer: fn(u64, bool) -> bool,
     pub loads: fn(Page, Loads) -> Page,
     pub stop: fn(&Webview) -> Result<(), String>,
-    pub chrome_page: fn(&PlatformWebview, &str, &str) -> Option<ChromePage>,
     pub pick_folder: fn(&str, Option<&std::path::Path>),
     pub history: fn(&PlatformWebview) -> Option<Entries>,
     pub save_cookies: fn(&Webview, Box<dyn FnOnce() + Send>),
@@ -64,9 +61,6 @@ pub fn asks(page: Page, asks: Asks) -> Page {
         Err(_) => page,
     }
 }
-pub fn in_element(page: Page) -> Result<Page, String> {
-    Ok((engine()?.in_element)(page))
-}
 pub async fn surface(interface: &Webview, page: &Webview) -> Result<String, String> {
     let (given, mut waiting) = tauri::async_runtime::channel(1);
     let then = Box::new(move |id| {
@@ -75,21 +69,6 @@ pub async fn surface(interface: &Webview, page: &Webview) -> Result<String, Stri
     (engine()?.surface)(interface, page, then)?;
     let id = waiting.recv().await.flatten();
     id.ok_or_else(|| "the engine has no picture of that page to show".into())
-}
-pub fn chrome_page(
-    beside: &Webview,
-    label: &str,
-    address: &str,
-    patience: std::time::Duration,
-) -> Option<ChromePage> {
-    let open = engine().ok()?.chrome_page;
-    let (label, address) = (label.to_owned(), address.to_owned());
-    let (made, waiting) = std::sync::mpsc::sync_channel(1);
-    let then = move |platform: PlatformWebview| {
-        let _ = made.try_send(open(&platform, &label, &address));
-    };
-    handed_out(|f| beside.with_webview(f), then).ok()?;
-    waiting.recv_timeout(patience).ok().flatten()
 }
 pub fn pick_folder(label: &str, folder: Option<&std::path::Path>) -> Result<(), String> {
     (engine()?.pick_folder)(label, folder);
@@ -274,10 +253,9 @@ fn an_agent_s(name: &str) -> bool {
 pub fn add_child<R: Runtime>(
     window: &tauri::Window<R>,
     builder: WebviewBuilder<R>,
-    position: impl Into<tauri::Position>,
     size: impl Into<tauri::Size>,
 ) -> tauri::Result<tauri::Webview<R>> {
-    window.add_child(builder.focused(false).position(position).size(size))
+    window.add_child(builder.focused(false).size(size))
 }
 pub fn go(view: &tauri::Webview, to: &tauri::Url) {
     devtools::tell(view, None, vec![("Page.navigate", serde_json::json!({ "url": to.as_str() }))]);

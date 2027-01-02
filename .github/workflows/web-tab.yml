@@ -51,6 +51,10 @@ on:
       - scripts/terminal-start-drive.py
       - scripts/tools-freeze-drive.py
       - scripts/start-after-kill-drive.py
+      - scripts/layer-film-drive.py
+      - scripts/alt-alone-drive.py
+      - scripts/dead-keys-drive.py
+      - scripts/todo-picks-drive.py
       - .github/workflows/web-tab.yml
   workflow_dispatch:
     inputs:
@@ -319,6 +323,34 @@ jobs:
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
           esac
+
+      - name: Layers over a page, filmed
+        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'Linux' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' layer-film ')) }}
+        timeout-minutes: 10
+        run: |
+          drive=(scripts/layer-film-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out parity/film)
+          if [ "$RUNNER_OS" = macOS ]; then
+            python3 -m pip install --quiet psutil==7.2.2
+            python3 "${drive[@]}"
+          else
+            python -m pip install --quiet pillow==12.0.0 mss==10.2.0 psutil==7.2.2
+            python "${drive[@]}"
+          fi
+
+      - name: A tap of Alt or F10 leaves the window answering
+        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' alt-alone ')) }}
+        timeout-minutes: 10
+        run: python scripts/alt-alone-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
+
+      - name: The first dead key after a layout switch composes in a field and in a note
+        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' dead-keys ')) }}
+        timeout-minutes: 10
+        run: python scripts/dead-keys-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
+
+      - name: Todos pick with Ctrl and Shift clicks, show their menu on a right click and go with the Delete key
+        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' todo-picks ')) }}
+        timeout-minutes: 10
+        run: python scripts/todo-picks-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
 
       - name: A page that sounds plays on in the background, and one that asks for the whole screen gets it
         if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-plays ')) }}
