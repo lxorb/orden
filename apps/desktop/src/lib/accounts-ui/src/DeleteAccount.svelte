@@ -91,9 +91,10 @@
   })
 </script>
 
-<div class="leaving" transition:fade={{ duration: dur(130) }}>
+<div class="orden-part" transition:fade={{ duration: dur(130) }}>
   {#if stage === 'codes'}
     <form
+      class="orden-part"
       onsubmit={(event) => {
         event.preventDefault()
         void prove()
@@ -144,11 +145,6 @@
 </div>
 
 <style>
-  .leaving {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
   strong {
     font-weight: var(--weight-strong);
     color: var(--text-strong);
@@ -159,8 +155,5 @@
   .code.orden-field.is-value {
     flex: none;
     inline-size: 8rem;
-  }
-  .hint {
-    margin: var(--space-1) 0;
   }
 </style>

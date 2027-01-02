@@ -663,6 +663,14 @@ select option {
 :is(.orden-box :is(.orden-setting, .orden-action, .orden-edit-row), .orden-flush > *, .orden-card .orden-row) {
   border-radius: var(--row-head) var(--row-head) var(--row-foot) var(--row-foot);
 }
+:where(.orden-box, .orden-part)
+  > :where(
+    :not(.orden-setting, .orden-action, .orden-edit-row, .orden-section, .orden-part, .orden-scrim, .orden-screen)
+  ) {
+  align-content: center;
+  min-height: var(--setting-height);
+  padding-block: var(--space-3);
+}
 .orden-box > .orden-section {
   margin: 0;
   padding: var(--space-3) 0 var(--space-1);

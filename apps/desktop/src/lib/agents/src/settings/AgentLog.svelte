@@ -89,7 +89,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding-block: var(--space-1) var(--space-2);
   }
   li {
     display: flex;

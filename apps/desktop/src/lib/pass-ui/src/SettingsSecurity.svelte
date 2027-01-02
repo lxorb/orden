@@ -77,7 +77,7 @@
       <input class="orden-field is-value" {...secret('New PIN', 'off')} inputmode="numeric" bind:value={pin} />
       <button class="orden-chip" type="submit" disabled={doing.busy || pin === ''}>Use PIN</button>
     </form>
-    <p class="hint orden-quiet">
+    <p class="orden-quiet">
       A PIN keeps out someone at this device. It does not stop a program running as you, which could read the seal and
       try every PIN.
     </p>
@@ -104,7 +104,7 @@
 <h3>Pass password</h3>
 <div class="orden-box">
   {#if changing}
-    <div class="changing">
+    <div>
       <ChangePassword ondone={() => (changing = false)} oncancel={() => (changing = false)} />
     </div>
   {:else}
@@ -122,7 +122,7 @@
 <div class="orden-box">
   {#if recovery}
     <output class="code" dir="ltr">{recovery}</output>
-    <div class="buttons orden-acts">
+    <div class="orden-acts">
       <CopyButton look="chip" copy={async () => recovery !== null && (await pass.copy(recovery))} />
       <button class="orden-chip" type="button" onclick={() => recovery && downloadRecovery(recovery)}>Download</button>
       <button class="orden-button" type="button" onclick={() => (recovery = null)}>I saved it</button>
@@ -148,21 +148,11 @@
 </div>
 
 <style>
-  .hint {
-    padding-block: var(--space-2);
-  }
   .code {
-    padding-block: var(--space-3);
     font-family: var(--font-mono);
     line-height: 1.6;
     overflow-wrap: anywhere;
     -webkit-user-select: all;
     user-select: all;
-  }
-  .changing {
-    padding-block: var(--space-3);
-  }
-  .buttons {
-    padding-bottom: var(--space-3);
   }
 </style>
