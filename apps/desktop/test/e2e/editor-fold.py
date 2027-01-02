@@ -145,7 +145,9 @@ def outlined(page) -> None:
 def footnotes(page) -> None:
     note = Note(DRIVE, page, "The first[^one] part.\n\nThe second[^two], and again[^one].\n\nplain§\n\n[^one]: what the **first** says\n\n[^two]: what the second says")
     numbers = page.locator("#write .cm-line .orden-footnote-number")
-    numbers.first.hover()
+    page.locator("#write .orden-note-head").wait_for()
+    page.mouse.move(5, 5)
+    numbers.first.hover(position={"x": numbers.first.bounding_box()["width"] - 2, "y": 9})
     card = page.locator(".orden-footnote-preview")
     card.locator("strong", has_text="first").wait_for()
     check("what the first says" in card.inner_text(), f"the footnote's card says {card.inner_text()!r}")
