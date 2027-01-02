@@ -33,7 +33,7 @@ export class ChatPage {
   lit = $state<string | null>(null)
   place = $state.raw<Anchor | 'end'>('end')
   repliesAtEnd = $state(true)
-  picking = $state.raw<{ at: Box; pick: (emoji: string) => void } | null>(null)
+  picking = $state.raw<{ at: Box; message?: string; pick: (emoji: string) => void } | null>(null)
   looking = $state.raw<{ pictures: LargePicture[]; start: number } | null>(null)
   polling = $state(false)
   timing = $state.raw<{ at: number; pick: (at: number) => void } | null>(null)
@@ -122,7 +122,7 @@ export class ChatPage {
     if (!entry || seq > entry.readSeq) this.view.read(seq)
   }
   pickReaction(message: Message, at: Box): void {
-    this.picking = { at, pick: (emoji) => this.react(message, emoji) }
+    this.picking = { at, message: message.id, pick: (emoji) => this.react(message, emoji) }
   }
   look(message: Message, start: number): void {
     this.looking = { pictures: sortFiles(message.files).seen.map((file) => largeOf(this.id, file)), start }

@@ -9,6 +9,7 @@
   import type { ChatPage } from './chat.svelte'
   import Composer from './Composer.svelte'
   import { Glyph } from '../../../chat-kit/src/api'
+  import type { Sheet } from './message-menu'
   import MessageRow from './MessageRow.svelte'
   import MessageSheet from './MessageSheet.svelte'
   import { rowsOf } from './rows'
@@ -30,7 +31,9 @@
     onclose: () => void
   } = $props()
   let scroller = $state<HTMLElement>()
-  let sheet = $state<{ show: (event: MouseEvent, message: Message) => void }>()
+  let sheet = $state<Sheet>()
+  const point = (event: PointerEvent) => sheet?.point(event)
+  const acting = $derived(sheet?.acting())
   let composer = $state<{ focus: () => void }>()
   const replies = untrack(() => page.view.replies(parent))
   onMount(() => {
@@ -88,7 +91,10 @@
   {/if}
   <div
     class="list orden-scrolls"
+    role="log"
     bind:this={scroller}
+    onpointerover={point}
+    onpointerleave={point}
     onscroll={() => {
       if (scroller) page.repliesAtEnd = atBottom(scroller)
     }}
@@ -102,6 +108,7 @@
         column={width - 96}
         {arrivedAfter}
         inReplies
+        {acting}
         onmenu={(event: MouseEvent, message: Message) => sheet?.show(event, message)}
       />
     {/snippet}
