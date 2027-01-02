@@ -20,6 +20,7 @@
   import { views } from '../../panes/src/api'
   import { settingsWindow } from '@orden/contracts'
   import Explored from './Explored.svelte'
+  import Limits from './Limits.svelte'
   import PartRow from './PartRow.svelte'
   import { eased, rise } from './motion'
   import { INSERT } from './paths'
@@ -127,8 +128,12 @@
   {:else if block.kind === 'notice' && block.notice.code === 'tasks'}
     <TaskRows said={block.notice.text} />
   {:else if block.kind === 'notice'}
+    {#if block.notice.limits}
+      <div in:fly={rise()}><Limits windows={block.notice.limits} /></div>
+    {/if}
     <p
       class="notice orden-quiet"
+      hidden={!!block.notice.limits && !block.notice.text}
       class:wrong={block.notice.code === 'error'}
       class:model={block.notice.code === 'model'}
       class:said={block.notice.code === 'command'}

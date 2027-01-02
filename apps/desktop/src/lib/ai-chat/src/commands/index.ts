@@ -146,7 +146,7 @@ const ROWS: readonly Row[] = [
   row('catchup [chat]', [], 'What I missed in chats', inThread(catchup)),
   row('reply [wishes]', [], 'A reply for this chat', inThread(reply)),
   row('status', [], 'Status', telling(status)),
-  row('usage', ['cost', 'stats', 'rate-limit-options'], 'Usage', telling(usage)),
+  row('usage', ['cost', 'stats', 'rate-limit-options'], 'Usage', inThread(usage)),
   row('login', [], 'Sign in', signing(false)),
   row('logout', [], 'Sign out', signing(true)),
   row('doctor', ['checkup', 'debug-config'], 'Check the setup', telling(doctor)),

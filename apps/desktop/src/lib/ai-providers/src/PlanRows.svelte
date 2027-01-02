@@ -9,7 +9,9 @@
   import ChatGptMark from './ChatGptMark.svelte'
   import { PROGRAMS } from './local/programs'
   import { type LocalAccount, plans } from './local/status.svelte'
+  import { limitOf } from './limits'
   import { limitSentence } from './local/trouble'
+  import { usage } from './usage.svelte'
   import { KINDS, type LocalKind } from './kinds'
   import type { Provider } from './providers'
   import { message } from '../../ui-kit/src/api'
@@ -28,7 +30,7 @@
   const pages = $derived(PROGRAMS[kind === 'chatgpt' ? 'codex' : kind])
   const seen = $derived(ai.seen[provider.id])
   const limited = $derived.by(() => {
-    const { limit } = plan
+    const limit = limitOf(usage.of(provider.id) ?? [])
     if (!limit || limit.state === 'fine') return ''
     return limit.state === 'near' ? `Your ${KINDS[kind].plan} plan is near its limit.` : limitSentence(kind, limit)
   })

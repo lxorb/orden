@@ -9,6 +9,7 @@ import {
   present,
   text,
   type Compaction,
+  type LimitWindow,
   type NoticeCode,
   type Part,
   type SessionState,
@@ -128,6 +129,9 @@ const outputIn = (value: Value): ToolOutput => ({
 })
 const compactionOf = (value: unknown): Compaction | undefined =>
   isRecord(value) && isString(value.upTo) ? (value as unknown as Compaction) : undefined
+const isCount = (value: unknown) => value === null || isNumber(value)
+const isLimit = (value: unknown): value is LimitWindow =>
+  isRecord(value) && isNumber(value.used) && isCount(value.minutes) && isCount(value.resets)
 function partIn(value: unknown, elsewhere: boolean): Part | null {
   if (!isRecord(value)) return null
   const { kind, result, change, id, verb } = value
@@ -136,9 +140,17 @@ function partIn(value: unknown, elsewhere: boolean): Part | null {
   if (kind === 'notice') {
     const code = NOTICES.find((one) => one === value.code)
     const threads = strings(value.threads)
+    const limits = list(value.limits).filter(isLimit)
     const compaction = compactionOf(value.compaction)
     return code
-      ? { kind, code, text: text(value.text), ...(threads.length ? { threads } : {}), ...present({ compaction }) }
+      ? {
+          kind,
+          code,
+          text: text(value.text),
+          ...(threads.length ? { threads } : {}),
+          ...(limits.length ? { limits } : {}),
+          ...present({ compaction }),
+        }
       : null
   }
   if (kind !== 'tool' || !isString(id) || !isString(verb)) return null

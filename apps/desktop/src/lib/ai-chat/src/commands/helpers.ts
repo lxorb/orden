@@ -36,8 +36,8 @@ async function told(panel: Panel, parent: Thread, made: Thread, kind: TaskKind, 
   panel.touched(parent)
   const ended = await run(panel, parent, helper, kind, text, label)
   const words = ended.stop === 'error' ? ended.error : textOf(ended.turn?.parts).trim()
-  if (ended.stop === 'stopped') panel.line(parent, '', 'stopped', [helper.id])
-  else panel.line(parent, `↳ ${label}\n\n${words ?? ''}`, undefined, [helper.id])
+  if (ended.stop === 'stopped') panel.line(parent, '', 'stopped', { threads: [helper.id] })
+  else panel.line(parent, `↳ ${label}\n\n${words ?? ''}`, undefined, { threads: [helper.id] })
 }
 export function fork(panel: Panel, parent: Thread, prompt: string): void {
   const copy = copyOf(parent, parent.title)
@@ -121,7 +121,7 @@ export async function batch(panel: Panel, parent: Thread, instruction: string): 
     },
   )
   const said = [`↳ ${instruction}`, `✓ ${done}/${notes.length}`, ...(unfinished === null ? [] : [unfinished])]
-  panel.line(parent, said.join('\n\n'), undefined, started)
+  panel.line(parent, said.join('\n\n'), undefined, { threads: started })
 }
 export const researchPrompt = (question: string): string =>
   [

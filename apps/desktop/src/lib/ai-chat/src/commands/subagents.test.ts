@@ -12,8 +12,7 @@ function hosted(stop: Ended['stop'] = 'end') {
     turn: () => Promise.resolve(ended),
     adopt: (thread: Thread) => adopted.push(thread),
     touched: vi.fn(),
-    line: (_thread: Thread, text: string, code?: string, threads?: readonly string[]) =>
-      lines.push({ text, code, ...(threads ? { threads } : {}) }),
+    line: (_thread: Thread, text: string, code?: string, among?: object) => lines.push({ text, code, ...among }),
   } as unknown as Panel
   return { host, adopted, lines }
 }

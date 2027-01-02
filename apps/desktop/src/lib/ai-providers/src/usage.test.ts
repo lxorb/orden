@@ -2,17 +2,19 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const asked = vi.hoisted(() => {
   const answer: unknown = null
-  return { calls: [] as unknown[], answer }
+  const standing: unknown = null
+  return { calls: [] as unknown[], answer, standing }
 })
 vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args: unknown) => {
+    if (command === 'ai_cli_status') return Promise.resolve(asked.standing)
     asked.calls.push({ command, args })
-    return Promise.resolve(asked.answer)
+    return asked.answer instanceof Error ? Promise.reject(asked.answer) : Promise.resolve(asked.answer)
   },
 }))
-const { ai } = await import('./api')
-const { usage, weeklyIn } = await import('./usage.svelte')
+const { ai, localCli, usage } = await import('./api')
+const { plans } = localCli
 const CLAUDE = {
   subscription_type: 'max',
   rate_limits: {
@@ -26,59 +28,53 @@ const CODEX = {
     secondary: { usedPercent: 34, windowDurationMins: 10_080, resetsAt: 1_800_400_000 },
   },
 }
-describe('the weekly usage', () => {
-  test('of a Claude plan is its seven-day window', () => {
-    expect(weeklyIn('claude-code', CLAUDE)).toEqual({
-      used: 92,
-      resets: Date.parse('2026-11-14T05:59:59.826962+00:00'),
-    })
-  })
-  test('of a ChatGPT plan through Codex is the week-long window, not the five-hour one', () => {
-    expect(weeklyIn('codex', CODEX)).toEqual({ used: 34, resets: 1_800_400_000_000 })
-  })
-  test('of a plan that only has a short window is unknown', () => {
-    const short = { rateLimits: { primary: CODEX.rateLimits.primary, secondary: null } }
-    expect(weeklyIn('codex', short)).toBeNull()
-  })
-  test('stays between nothing and all of it', () => {
-    const over = { rate_limits: { seven_day: { utilization: 130, resets_at: null } } }
-    expect(weeklyIn('claude-code', over)).toEqual({ used: 100, resets: null })
-  })
-  test('is unknown for an answer with no week in it', () => {
-    expect(weeklyIn('claude-code', { rate_limits: { seven_day: null } })).toBeNull()
-    expect(weeklyIn('claude-code', null)).toBeNull()
-    expect(weeklyIn('codex', 'nonsense')).toBeNull()
-  })
-  test('is never asked of an API key or a CLI without a weekly limit', () => {
-    for (const kind of ['anthropic', 'openai', 'gemini', 'compatible', 'chatgpt', 'gemini-cli'] as const) {
-      expect(weeklyIn(kind, CLAUDE)).toBeNull()
-      expect(weeklyIn(kind, CODEX)).toBeNull()
-    }
-  })
-})
 describe('reading the usage', () => {
   const work = { id: 'claude-code-2', kind: 'claude-code' } as const
+  const codex = { id: 'codex', kind: 'codex' } as const
   async function anew() {
     for (const { id } of ai.accounts) ai.remove(id)
     await ai.written()
-    ai.add('claude-code')
-    ai.add('claude-code')
+    for (const kind of ['claude-code', 'claude-code', 'codex'] as const) ai.add(kind)
     await ai.written()
+    asked.standing = { program: '/bin/claude', code: 0, out: '{"loggedIn":true}', err: '', timedOut: false }
+    await plans.check(work)
     asked.calls = []
   }
   beforeEach(async () => {
     asked.answer = null
     await anew()
   })
-  test('asks the program of that account and keeps its week for that sign-in alone', async () => {
+  async function told(account: typeof work | typeof codex, answer: unknown) {
+    asked.answer = answer
+    return await usage.look(account, true)
+  }
+  test('finds every window the program tells, with what is used and when it starts anew', async () => {
+    const both = { rate_limits: { ...CLAUDE.rate_limits, five_hour: { utilization: 130, resets_at: null } } }
+    const week = { minutes: 10_080, used: 92, resets: Date.parse('2026-11-14T05:59:59.826962+00:00') }
+    expect(await told(work, both)).toEqual([{ minutes: 300, used: 100, resets: null }, week])
+    expect(await told(work, CLAUDE)).toEqual([week])
+    expect(await told(codex, CODEX)).toEqual([
+      { minutes: 300, used: 71, resets: 1_800_000_000_000 },
+      { minutes: 10_080, used: 34, resets: 1_800_400_000_000 },
+    ])
+  })
+  test('finds none where the program says there are none, and nothing to show where it says neither', async () => {
+    expect(await told(work, { rate_limits_available: false, rate_limits: null })).toEqual([])
+    expect(await told(codex, { rateLimits: { primary: null, secondary: null } })).toEqual([])
+    expect(await told(work, { rate_limits_available: true, rate_limits: null })).toBeNull()
+    expect(await told(codex, 'nonsense')).toBeNull()
+  })
+  test('asks the program of that account and keeps its limits for that sign-in alone, and only while it lasts', async () => {
     asked.answer = CLAUDE
     await usage.look(work, true)
     const home = ai.logins[work.id]?.split('/')[1]
     expect(asked.calls).toEqual([{ command: 'ai_cli_usage', args: { tool: 'claude-code', home } }])
     expect(home).toHaveLength(36)
-    expect(usage.of(work.id)?.used).toBe(92)
+    expect(usage.of(work.id)?.map((one) => one.used)).toEqual([92])
+    plans.signedOut(ai.logins[work.id]!)
+    expect(usage.of(work.id)).toBeUndefined()
     await anew()
-    expect(usage.of(work.id)).toBeNull()
+    expect(usage.of(work.id)).toBeUndefined()
   })
   test('asks again only after a while unless pressed', async () => {
     asked.answer = CLAUDE
@@ -88,9 +84,20 @@ describe('reading the usage', () => {
     await usage.look(work, true)
     expect(asked.calls).toHaveLength(2)
   })
-  test('never asks for an API key account', async () => {
-    await usage.look({ id: 'anthropic', kind: 'anthropic' }, true)
+  test('that fails leaves no older figure behind', async () => {
+    asked.answer = CLAUDE
+    await usage.look(work, true)
+    asked.answer = new Error('offline')
+    expect(await usage.look(work, true)).toBeNull()
+    expect(usage.of(work.id)).toBeNull()
+  })
+  test('finds no limits for an API key, and none it could tell for a plan whose program does not say', async () => {
+    expect(await usage.look({ id: 'anthropic', kind: 'anthropic' }, true)).toEqual([])
+    expect(await usage.look({ id: 'gemini-cli', kind: 'gemini-cli' }, true)).toBeNull()
     expect(asked.calls).toEqual([])
-    expect(usage.of('anthropic')).toBeNull()
+    asked.answer = new Error('chatgpt authentication required')
+    const out = 'Logged in using an API key - sk-'
+    asked.standing = { program: '/bin/codex', code: 0, out, err: '', timedOut: false }
+    expect(await usage.look(codex, true)).toEqual([])
   })
 })

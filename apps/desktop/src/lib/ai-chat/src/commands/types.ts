@@ -4,6 +4,7 @@ import type {
   Limit,
   Mode,
   NoticeCode,
+  Part,
   Provider,
   Stop,
   Thread,
@@ -32,6 +33,7 @@ export interface Attached {
   label: string
   text: string
 }
+export type Among = Pick<Extract<Part, { kind: 'notice' }>, 'threads' | 'limits'>
 export interface Panel extends ReviewPanel {
   send(text: string, thread?: Thread, once?: Way): void
   newThread(): void
@@ -58,7 +60,7 @@ export interface Panel extends ReviewPanel {
   voice(on?: boolean): void
   turn(thread: Thread, text: string, once?: Once, attached?: readonly Attached[]): Promise<Ended>
   adopt(thread: Thread): void
-  line(thread: Thread, text: string, code?: NoticeCode, threads?: readonly string[]): void
+  line(thread: Thread, text: string, code?: NoticeCode, among?: Among): void
 }
 export interface CommandContext {
   args: string

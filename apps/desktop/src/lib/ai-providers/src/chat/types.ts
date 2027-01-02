@@ -1,3 +1,4 @@
+import type { LimitWindow } from '../limits'
 import type { Limit } from '../local/heard'
 import type { Mode } from '../modes'
 import type { SessionState } from '../session-state'
@@ -49,7 +50,14 @@ export type Part =
       change?: { path: string; added: number; removed: number }
       at?: number
     }
-  | { kind: 'notice'; code: NoticeCode; text: string; threads?: string[]; compaction?: Compaction }
+  | {
+      kind: 'notice'
+      code: NoticeCode
+      text: string
+      threads?: string[]
+      limits?: LimitWindow[]
+      compaction?: Compaction
+    }
 export interface Attachment {
   label: string
   text?: string

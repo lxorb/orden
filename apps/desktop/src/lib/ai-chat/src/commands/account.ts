@@ -1,5 +1,4 @@
 import { settingsWindow } from '@orden/contracts'
-import { localDate } from '../../../platform/src/api'
 import { message } from '../../../ui-kit/src/api'
 import { isLocal, KINDS, type Provider, type Thread } from '../../../ai-providers/src/api'
 import { errorText } from '../chat/transcript'
@@ -7,6 +6,7 @@ import { filled } from '../chat/usage'
 import { tokens } from '../store/numbers'
 import { engineOf } from '../store/setup'
 import { setupStanding } from '../store/whole.svelte'
+import type { Panel } from './types'
 
 const NO_PROVIDER = 'Add an AI provider in Settings first.'
 const rows = (pairs: Record<string, string | null | undefined>): string =>
@@ -34,20 +34,22 @@ export async function status(provider: Provider | null, thread: Thread | null): 
     Version: __APP_VERSION__,
   })
 }
-export async function usage(provider: Provider | null, thread: Thread | null): Promise<string> {
-  const spent = thread?.spent
-  const window = thread?.usage.window
-  const limit = provider && (await providers()).localCli.plans.of(provider.id).limit
-  const until = limit?.until ? localDate(limit.until, { dateStyle: 'medium', timeStyle: 'short' }) : limit?.untilWords
-  const standing =
-    limit && limit.state !== 'fine' ? [limit.state === 'reached' ? 'At its limit' : 'Near its limit', until] : []
+export async function usage(panel: Panel, thread: Thread): Promise<void> {
+  const { provider } = panel
+  const { ai, localCli, UNREAD, usage } = await providers()
+  const limits = provider ? await usage.look(provider, true) : []
+  const account = ai.accounts.length > 1 ? ai.accounts.find((one) => one.id === provider?.id) : null
+  if (account) await planOf(account)
+  const { spent } = thread
+  const { window } = thread.usage
   const said = rows({
+    Limits: limits ? null : UNREAD,
+    Account: account && [...new Set([KINDS[account.kind].name, localCli.labelOf(account)])].join(', '),
     'This thread': spent && `↑ ${tokens(spent.input)} ↓ ${tokens(spent.output)}`,
     Window: window ? `${tokens(filled(thread.usage))} / ${tokens(window)}` : null,
     Cost: spent?.cost === undefined ? null : `$${spent.cost.toFixed(4)}`,
-    Account: standing.filter(Boolean).join(', '),
   })
-  return said || '∅'
+  panel.line(thread, said || (limits?.length ? '' : '∅'), 'command', limits?.length ? { limits: [...limits] } : {})
 }
 export async function doctor(provider: Provider | null): Promise<string> {
   if (!provider) return NO_PROVIDER
