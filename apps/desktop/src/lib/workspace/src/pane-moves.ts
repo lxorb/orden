@@ -1,10 +1,10 @@
 import { tabOverview, workspace } from './workspace.svelte'
 import { focusEditor } from './focus'
-import { IN_A_PAGE } from '../../platform/src/api'
+import { inAPage } from '../../platform/src/api'
 import { paneAround } from '../../panes/src/api'
 
 export function keyboardStays(leaving: string): boolean {
-  if (document.documentElement.hasAttribute(IN_A_PAGE)) return true
+  if (inAPage()) return true
   const at = document.activeElement
   if (!(at instanceof HTMLElement) || at === document.body) return false
   if (paneAround(at)?.id !== leaving) return true

@@ -108,7 +108,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
   "NSWindow",
   "NSWorkspace",
 ] }
-x11rb = { version = "0.13", default-features = false, features = ["cursor", "damage", "randr", "resource_manager", "screensaver", "shape", "shm", "xfixes", "xinput", "xkb", "xtest"] }
+x11rb = { version = "0.13", default-features = false, features = ["cursor", "damage", "randr", "resource_manager", "screensaver", "shm", "xfixes", "xinput", "xkb", "xtest"] }
 windows-registry = "0.6"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 rusqlite = { version = "0.32", features = ["bundled"] }

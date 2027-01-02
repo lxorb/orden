@@ -237,7 +237,7 @@ def moved_while_saving(app: Driven, downloads: pathlib.Path) -> list[str]:
         return 200, {"cache-control": "no-store", "set-cookie": f"seen={len(homes)}"}, b"<!doctype html><title>Held</title><p>a page with a slow file"
     site = app.site(slow).url
     tab = json.dumps(app.opened(site))
-    if not app.until(f"const page = orden.pages.of({tab}); return page.title === 'Held' && page.live && page.sent?.visible ? true : null", 60):
+    if not app.until(f"const page = orden.pages.of({tab}); return page.title === 'Held' && page.shown ? true : null", 60):
         return ["the page with a slow file never loaded"]
     app.eval(f"await orden.invoke('web_navigate', {{ tab: {tab}, url: {json.dumps(site + 'held')} }}); return true", 30)
     state = "((await orden.invoke('web_downloads')).find((one) => one.name === 'held.bin')?.state ?? null)"
@@ -285,7 +285,7 @@ def ended_with_its_window(app: Driven) -> list[str]:
     here = "window.__TAURI_INTERNALS__.metadata.currentWindow.label"
     def page() -> str:
         tab = json.dumps(app.opened(site))
-        if not app.until(f"const page = orden.pages.of({tab}); return page.title === 'Endless' && page.live && page.sent?.visible ? true : null", 60):
+        if not app.until(f"const page = orden.pages.of({tab}); return page.title === 'Endless' && page.shown ? true : null", 60):
             raise SystemExit("the page with a file without an end never loaded")
         return tab
     def begun(name: str) -> None:

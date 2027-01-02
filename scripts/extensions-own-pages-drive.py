@@ -104,7 +104,7 @@ READ = f"""(() => (document.dispatchEvent(new Event({json.dumps(LOOK)})), {{
 }}))()"""
 SHOWN = (
     "orden.workspace.tabs.filter((tab) => (tab.address ?? '').startsWith(%s)).map((tab) => orden.pages.of(tab.id))"
-    ".some((page) => page.live && !page.loading && page.sent?.visible === true)"
+    ".some((page) => page.live && !page.loading && page.shown === true)"
 )
 class Site(http.server.BaseHTTPRequestHandler):
     asked: set[str] = set()

@@ -523,7 +523,7 @@ const page = orden.pages.of(W)
 const other = document.querySelector('[data-pane="' + O + '"]')
 return {
   pane: r(pane), card: r(card), editor: r(pane ? pane.querySelector('.cm-scroller') : null),
-  hole: page && page.sent && page.sent.visible ? page.sent.pane : null,
+  hole: page && page.shown ? page.stance.hole.getBoundingClientRect().toJSON() : null,
   divider: r(document.querySelector('.divider')),
   strip: r(document.querySelector('.strip .tabs')),
   other: r(other ? other.querySelector('.cm-scroller') : null),
@@ -724,11 +724,11 @@ class Drive:
             raise SystemExit(f"the app stopped answering before the {kind} tab was shown")
         self.js("orden.workspace.focusPane(@S@); orden.workspace.activate(@T@); return true", S=self.ids["S"], T=tab)
         if kind == "web":
-            ready = self.until("const p = orden.pages.of(@W@); return !!(p && p.sent && p.sent.visible && p.live)", 40, W=tab)
+            ready = self.until("const p = orden.pages.of(@W@); return !!(p && p.shown && p.live)", 40, W=tab)
         else:
             ready = self.until("return !!document.querySelector('[data-pane=\"' + @S@ + '\"] .cm-content')", 20, S=self.ids["S"])
         if not ready:
-            seen = self.js("return orden.pages.each().map(([id, one]) => [id, one.url, one.live, one.sent && one.sent.visible, one.layering])")
+            seen = self.js("return orden.pages.each().map(([id, one]) => [id, one.url, one.live, one.shown])")
             raise SystemExit(f"the {kind} tab never showed: {seen}")
         time.sleep(1.0)
         self.where = self.inner()

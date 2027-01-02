@@ -66,7 +66,6 @@ export {
   handedBack,
   handingBack,
   keysFrom,
-  letFieldGo,
   placesOf,
   readerActs,
   staysOn,

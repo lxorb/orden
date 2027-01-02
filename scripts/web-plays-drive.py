@@ -57,8 +57,7 @@ beat()
 </script>"""
 CROSS_AT = 69
 MENU = """const one = document.querySelector('.orden-layer[role=menu]')
-const cut = orden.pages.of(orden.workspace.activeTabId).sent?.cut
-return [!!one && document.hasFocus(), (cut?.hollows ?? []).length > 0]"""
+return !!one && document.hasFocus()"""
 WHOLE_WINDOW = "return await window.__TAURI_INTERNALS__.invoke('window_is_fullscreen')"
 def tone() -> bytes:
     kept = io.BytesIO()
@@ -145,10 +144,10 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         return told("fill")[-1]
     fills = f"const one = orden.pages.of({json.dumps(tab)}); return "
     def back(how: str) -> None:
-        if app.until(fills + "!one.filling && one.sent?.pane.width < innerWidth || null", 8) is not True:
+        if app.until(fills + "!one.filling && one.stance.hole?.getBoundingClientRect().width < innerWidth || null", 8) is not True:
             app.wrong.append(f"fill: {how} and the tab still has the whole screen: {filled()}")
     def whole() -> bool:
-        return app.eval(fills + "one.filling && one.sent?.pane.width === innerWidth") is True and app.eval(WHOLE_WINDOW) is True
+        return app.eval(fills + "one.filling && one.stance.hole?.getBoundingClientRect().width === innerWidth") is True and app.eval(WHOLE_WINDOW) is True
     if waited(whole, 8) is not True:
         app.wrong.append(f"fill: the page asked for the whole screen and has it not: {filled()}")
     if waited(lambda: filled()["locked"] is True, 5) is not True:
@@ -183,12 +182,12 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         app.wrong.append(f"fill: the page is not as tall as the screen: {filled()}")
     def menu() -> bool:
         hand.click(*to_screen(app)(*at), right=True)
-        return waited(lambda: app.eval(MENU) == [True, True], 2 if sys.platform == "darwin" else 8) is True
+        return waited(lambda: app.eval(MENU) is True, 2 if sys.platform == "darwin" else 8) is True
     if waited(menu, 8) is not True:
         app.wrong.append(f"fill: a right click shows no menu over the whole screen: {app.eval(MENU)}")
     for down in (True, False):
         hand.key("Escape", down)
-    if waited(lambda: app.eval(MENU) == [False, False], 8) is not True or not whole():
+    if waited(lambda: app.eval(MENU) is False, 8) is not True or not whole():
         app.wrong.append(f"fill: Escape closed the menu and with it the whole screen: {app.eval(MENU)}")
     typed("Escape closed the menu")
     for down in (True, False):

@@ -8,7 +8,6 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
 vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => undefined) }))
 vi.mock('../../src/lib/windows/src/api', () => ({
   hearHere: () => Promise.resolve(() => undefined),
-  hearPresses: () => Promise.resolve(),
 }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { tabOverview } = await import('../../src/lib/workspace/src/api')

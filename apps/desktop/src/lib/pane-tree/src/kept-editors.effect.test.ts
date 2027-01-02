@@ -1,11 +1,12 @@
-import { providePort, webPages } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { providePort, webPages } from '@orden/contracts'
 import type { EditorView } from '@orden/editor'
 import { settle } from '../../../../test/effects/settle'
 
 vi.mock('../../platform/src/tauri', () => ({
+  isDesktop: true,
   invoke: () => Promise.resolve(undefined),
 }))
 const guest = vi.hoisted(() => ({ viewOnly: false }))
@@ -40,9 +41,6 @@ const Pane = (await import('./Pane.svelte')).default
 const Beside = (await import('../test/Beside.svelte')).default
 const PaneTree = (await import('./PaneTree.svelte')).default
 const { recentLog } = await import('../../platform/src/api')
-const coming = new SvelteSet<string>()
-const noPages = webPages()
-providePort('web.pages', { ...noPages, of: (tab) => ({ ...noPages.of(tab), coming: coming.has(tab) }) })
 let target: HTMLElement
 let shown: ReturnType<typeof mount> | null = null
 beforeEach(() => {
@@ -166,40 +164,6 @@ test('a note shown again after a terminal is not built again', async () => {
   expect(views.of(paneId)).toBe(first)
   expect(vi.mocked(createEditor)).toHaveBeenCalledTimes(1)
   expect(target.querySelectorAll('.cm-content')).toHaveLength(1)
-})
-test('whatever a pane showed stays under a web page until that page stands in it (lxorb/orden-issues#2994)', async () => {
-  const { one, two, shell, paneId } = opened()
-  workspace.openPage('https://example.com/')
-  const web = workspace.active?.id ?? ''
-  workspace.activate(one)
-  await drawn(paneId)
-  const seen = () =>
-    [...target.querySelectorAll<HTMLElement>('[data-kept]')]
-      .filter((node) => !node.hidden && !node.matches('.unseen'))
-      .map((node) => node.dataset.kept)
-  for (const before of [one, shell]) {
-    workspace.activate(two)
-    flushSync()
-    workspace.activate(before)
-    flushSync()
-    expect(seen()).toEqual([before])
-    coming.add(web)
-    workspace.activate(web)
-    flushSync()
-    expect(seen().sort()).toEqual([before, web].sort())
-    expect(written()).toBe(before === one ? 'The first note.' : '')
-    expect(target.querySelector<HTMLElement>(`[data-kept="${before}"]`)?.inert).toBe(true)
-    coming.delete(web)
-    flushSync()
-    expect(seen()).toEqual([web])
-    coming.add(web)
-    flushSync()
-    expect(seen()).toEqual([web])
-  }
-  workspace.activate(one)
-  flushSync()
-  expect(seen()).toEqual([one])
-  coming.clear()
 })
 test('keeps no more than six editors, and a note let go of keeps its undo', async () => {
   const ids: string[] = []
@@ -427,6 +391,31 @@ test('every kind of tab switched away from and back to keeps its surface, and th
     expect(counted.shown[time]).toBe(true)
   })
   expect(counted.mounts).toBe(2)
+})
+test('a tab whose page lives keeps its surface past six others, and goes with the rest once the page has ended', async () => {
+  const { paneId } = opened()
+  await drawn(paneId)
+  const life = new SvelteSet<string>()
+  const none = webPages()
+  onTestFinished(providePort('web.pages', { ...none, of: (tab) => ({ ...none.of(tab), live: life.has(tab) }) }))
+  workspace.openPage('https://example.com/')
+  const page = workspace.active?.id ?? ''
+  life.add(page)
+  await vi.waitFor(() => {
+    flushSync()
+    expect(counted.shown[page]).toBe(true)
+  })
+  const box = target.querySelector('.counted')?.parentElement
+  for (let at = 0; at < 8; at += 1) {
+    workspace.openBlank(`Other ${at}`, `Words ${at}.`)
+    flushSync()
+  }
+  expect(target.querySelector('.counted')?.parentElement).toBe(box)
+  expect(target.querySelectorAll('[data-kept]')).toHaveLength(7)
+  life.delete(page)
+  flushSync()
+  expect(target.querySelector('.counted')).toBeNull()
+  expect(counted.mounts).toBe(1)
 })
 test('a tab put behind stops its clock, and shown again ticks at once and on', async () => {
   const { one, shell, paneId } = opened()

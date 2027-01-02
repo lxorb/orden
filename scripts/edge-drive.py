@@ -6,14 +6,14 @@ PAGE = b"""<!doctype html><title>edges</title>
 <body style="margin:0;height:100vh;font:24px sans-serif">a page from edge to edge</body>"""
 PEEKS = "!!document.querySelector('.column.peek')"
 BAR = "!!document.querySelector('.bar.shown[data-covers]')"
-FILLED = "!!document.querySelector('.bar[data-covers]') && Math.abs(orden.pages.each().find(([, one]) => one.shown)[1].sent.pane.width - innerWidth) < 2"
+FILLED = "!!document.querySelector('.bar[data-covers]') && Math.abs(orden.pages.each().find(([, one]) => one.shown)[1].stance.hole.getBoundingClientRect().width - innerWidth) < 2"
 STAYS = 1.0
 def walk(app: Driven, _: object) -> None:
     app.start()
     tab = app.opened(app.site(PAGE).url)
     box(app, tab)
     app.eval("if (orden.workspace.panel) orden.workspace.toggleSidebar('left'); return true")
-    if app.until("return orden.pages.each().find(([, one]) => one.shown)[1].sent.pane.x < 1") is not True:
+    if app.until("return orden.pages.each().find(([, one]) => one.shown)[1].stance.hole.getBoundingClientRect().x < 1") is not True:
         raise SystemExit(f"the page never reached the window's left edge: {box(app, tab)}")
     hand = Hand()
     def reached(edge: str, x: float | None, y: float | None, shown: str, what: str) -> None:

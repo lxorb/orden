@@ -281,10 +281,19 @@ fn tell(told: Telling) {
 }
 #[derive(Deserialize)]
 pub struct Pane {
-    x: f64,
-    y: f64,
     width: f64,
     height: f64,
+}
+impl Pane {
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a page is at least one pixel and no larger than a screen"
+    )]
+    fn size(&self, scale: f64) -> PhysicalSize<u32> {
+        let whole = |side: f64| (side * scale).round().clamp(1.0, 32_767.0) as u32;
+        PhysicalSize::new(whole(self.width), whole(self.height))
+    }
 }
 #[derive(Clone, Serialize)]
 pub struct Moved {
@@ -429,14 +438,11 @@ fn page_built(
     pane: &Pane,
 ) -> Result<Webview, String> {
     let _doing = orden_crashes::stall::doing("web_open: building the page");
-    let bounds = crate::web_follow::Bounds::from(pane);
-    let scale = crate::page_scale::of(window);
-    let (left, top, width, height) = crate::web_follow::edges(bounds, scale);
     let view = crate::engine::add_child(
         window,
         builder,
-        PhysicalPosition::new(left, top),
-        PhysicalSize::new(width, height),
+        PhysicalPosition::new(0, 0),
+        pane.size(crate::page_scale::of(window)),
     )
     .map_err(|error| format!("that page could not be opened: {error}"))?;
     crate::open_page::built(view.label());
@@ -446,8 +452,6 @@ fn page_built(
     if (zoom - 1.0).abs() > 0.01 {
         let _ = view.set_zoom(zoom);
     }
-    crate::web_follow::put(&view, bounds, scale)
-        .map_err(|error| format!("that page could not be placed: {error}"))?;
     Ok(view)
 }
 #[derive(Debug, Default, Deserialize)]
@@ -477,7 +481,7 @@ pub async fn web_open(
     revived: Revived,
     profile: Profile,
     ground: Option<String>,
-) -> Result<crate::web_cut::Layering, String> {
+) -> Result<String, String> {
     let address = address(&url)?;
     let (data, private) = profile.checked()?;
     let label = page_label_of(&tab, &data, private);
@@ -493,7 +497,8 @@ pub async fn web_open(
             if let Some(view) = app.get_webview(&label) {
                 say(&app, &view, "", None);
             }
-            return Ok(crate::web_cut::LAYERING);
+            let surface = crate::open_page::of(&label, |page| page.surface.clone());
+            return surface.flatten().ok_or_else(|| "that page has no picture to show".into());
         }
         return Err("that tab already has a page".into());
     }
@@ -532,6 +537,7 @@ pub async fn web_open(
         builder,
         Box::new(move |on| crate::web_page::filled(&filling.0, &filling.1, on)),
     );
+    let builder = crate::engine::in_element(builder)?;
     let window = webview.window();
     let (sending, mut waiting) = tauri::async_runtime::channel::<Result<Webview, String>>(1);
     let posted = app.run_on_main_thread(move || {
@@ -545,12 +551,18 @@ pub async fn web_open(
     };
     drop(entering);
     let view = made?;
-    let showing = view.clone();
-    orden_base::lane::off_the_runtime(move || crate::web_worlds::shown(&showing)).await;
+    let surface = match crate::engine::surface(&webview, &view).await {
+        Ok(surface) => surface,
+        Err(error) => {
+            let _ = view.close();
+            return Err(error);
+        }
+    };
+    crate::open_page::of(&label, |page| page.surface = Some(surface.clone()));
     if app.get_webview(&label).is_some() {
         listening(&app, view, address, scripts);
     }
-    Ok(crate::web_cut::LAYERING)
+    Ok(surface)
 }
 fn windows_asked(
     builder: WebviewBuilder<orden_base::Engine>,
@@ -633,20 +645,13 @@ fn reporting(
 fn listening(app: &AppHandle, view: Webview, address: Url, scripts: String) {
     let label = view.label().to_string();
     crate::open_page::of(&label, |page| page.onward.waits(address));
-    let window = view.window().label().to_string();
-    let (hearing, holder) = (app.clone(), window.clone());
+    let (hearing, holder) = (app.clone(), view.window().label().to_string());
     orden_base::lane::aside(move || {
         let going = GoingOn { view: view.clone() };
         crate::web_worlds::asking(&view, &hearing, &holder);
         crate::downloads::follow(&view, &hearing);
         let sent = crate::web_worlds::sent(&view, &scripts, move || drop(going));
         orden_base::trace::mark(&format!("web tab: {}", sent.said()));
-    });
-    let (named, asking) = (label.clone(), app.clone());
-    let _ = on_the_page(app, &label, move |view| {
-        let _ = crate::engine::with_platform!(view, move |platform| {
-            crate::keyboard::page(&asking, &platform, &named, &window);
-        });
     });
 }
 pub fn say(app: &AppHandle, view: &Webview, url: &str, title: Option<String>) {
@@ -657,73 +662,6 @@ pub fn say(app: &AppHandle, view: &Webview, url: &str, title: Option<String>) {
         return;
     };
     in_order(Telling { app: app.clone(), view: view.clone(), url: url.to_string(), title, load });
-}
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub fn web_place(
-    app: AppHandle,
-    tab: String,
-    pane: Pane,
-    visible: bool,
-    takes: bool,
-    frame: Option<crate::web_follow::Frame>,
-    cut: Option<crate::web_cut::Cut>,
-    corner: Option<crate::web_cut::Foot>,
-) -> Result<crate::web_cut::Layering, String> {
-    let view = found(&app, &tab)?;
-    let window = view.window();
-    let bounds = crate::web_follow::placed(
-        &window,
-        view.label(),
-        crate::web_follow::Bounds::from(&pane),
-        frame,
-        visible,
-    );
-    let scale = crate::page_scale::of(&window);
-    let (left, top, width, height) = crate::web_follow::edges(bounds, scale);
-    let seen = window
-        .inner_size()
-        .ok()
-        .is_none_or(|inside| on_screen((left, top, width, height), (inside.width, inside.height)));
-    if !visible {
-        let _doing = orden_crashes::stall::doing("web_place: hidden");
-        crate::page_hide::out_of_sight(&view);
-        view.hide().map_err(|error| format!("that page could not be hidden: {error}"))?;
-    }
-    {
-        let _doing = orden_crashes::stall::doing("web_place: bounds");
-        crate::web_follow::put(&view, bounds, scale)
-            .map_err(|error| format!("that page could not be placed: {error}"))?;
-    }
-    if visible {
-        {
-            let _doing = orden_crashes::stall::doing("web_place: cut");
-            let corner = corner.unwrap_or(crate::web_cut::Foot::Even(0.0));
-            crate::web_cut::apply(&view, cut.clone(), width, height, scale, corner);
-        }
-        let _doing = orden_crashes::stall::doing("web_place: shown");
-        crate::page_hide::no_ground(&view);
-        view.show().map_err(|error| format!("that page could not be shown: {error}"))?;
-    }
-    crate::web_cut::takes(&view, takes);
-    let _doing = orden_crashes::stall::doing("web_place: keyboard");
-    let covered = !seen || cut.is_some_and(|cut| cut.all);
-    crate::keyboard::placed(&app, &view, visible && takes && !covered);
-    Ok(crate::web_cut::LAYERING)
-}
-fn on_screen(page: (i32, i32, u32, u32), window: (u32, u32)) -> bool {
-    let (left, top, width, height) = page;
-    let right = i64::from(left) + i64::from(width);
-    let bottom = i64::from(top) + i64::from(height);
-    right > 0
-        && bottom > 0
-        && i64::from(left) < i64::from(window.0)
-        && i64::from(top) < i64::from(window.1)
-}
-impl From<&Pane> for crate::web_follow::Bounds {
-    fn from(pane: &Pane) -> Self {
-        Self { x: pane.x, y: pane.y, width: pane.width, height: pane.height }
-    }
 }
 #[tauri::command]
 pub fn web_navigate(app: AppHandle, tab: String, url: String) -> Result<(), String> {
@@ -936,18 +874,16 @@ pub fn close_page(app: &AppHandle, label: &str) {
         return;
     };
     if crate::downloads::linger(app, label) {
-        let _ = view.hide();
-        left(app, label);
+        left(label);
         return;
     }
     let _ = view.close();
 }
-fn left(app: &AppHandle, label: &str) {
+fn left(label: &str) {
     if let Some(tab) = tab_of(label) {
         crate::web_steady::forget(&tab);
         crate::web_pass::forget(&tab);
     }
-    crate::keyboard::closed(app, label);
     crate::open_page::of(label, |page| page.shown = crate::open_page::Shown::default());
     crate::engine::devtools::let_go_of(label);
 }
@@ -959,7 +895,7 @@ pub fn gone(app: &AppHandle, label: &str) {
         }
         let _ = view.close();
     }
-    left(app, label);
+    left(label);
     crate::open_page::gone(label);
 }
 pub fn found(app: &AppHandle, tab: &str) -> Result<Webview, String> {
@@ -982,9 +918,9 @@ pub fn on_the_page(
 #[cfg(test)]
 mod tests {
     use super::{
-        address, any_in, becomes, handed_over, is_page, label_of, on_screen, opened_for, opening,
-        own_page, page_label_of, reader, steps_of, tab_of, way_into, Becomes, Looked, Onward,
-        Place, Profile, Steps, WebData, WebTabs, BLANK, LOOKED,
+        address, any_in, becomes, handed_over, is_page, label_of, opened_for, opening, own_page,
+        page_label_of, reader, steps_of, tab_of, way_into, Becomes, Looked, Onward, Place, Profile,
+        Steps, WebData, WebTabs, BLANK, LOOKED,
     };
     use orden_base::Held as _;
     use tauri::Url;
@@ -1249,16 +1185,6 @@ mod tests {
         assert!(!tabs.steps("b", None).back());
         tabs.forget("a");
         assert!(!tabs.steps("a", None).back());
-    }
-    #[test]
-    fn a_page_put_out_of_the_way_is_not_on_screen_and_one_in_the_window_is() {
-        let window = (1200, 800);
-        assert!(on_screen((100, 80, 600, 400), window));
-        assert!(on_screen((-500, 0, 600, 400), window));
-        assert!(!on_screen((-20_000, -20_000, 600, 400), window));
-        assert!(!on_screen((1200, 0, 600, 400), window));
-        assert!(!on_screen((0, 800, 600, 400), window));
-        assert!(!on_screen((-600, 0, 600, 400), window));
     }
     #[test]
     fn the_reader_says_whether_it_wants_the_selection() {

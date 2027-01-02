@@ -51,7 +51,7 @@ DRAWN = """(() => {
   return { href: location.href, title: document.title, words: words.slice(0, 160), code: (words.match(/\\bERR_[A-Z_]+/) ?? [null])[0], drawn }
 })()"""
 PANEL = "document.querySelectorAll('.popup.orden-bubble').length"
-SHOWN = "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible); return all[0] ? { tab: all[0][0], url: all[0][1].url, store: all[0][1].life.store, private: all[0][1].inPrivate ?? false } : null })()"
+SHOWN = "(() => { const all = orden.pages.each().filter(([, one]) => one.shown); return all[0] ? { tab: all[0][0], url: all[0][1].url, store: all[0][1].life.store, private: all[0][1].inPrivate ?? false } : null })()"
 PASS = "ghmbeldphafepmbegfdlkpapadhbakde"
 PASS_LINK = f"https://chromewebstore.google.com/detail/proton-pass-free-password/{PASS}"
 ONBOARDING = "https://account.proton.me/pass/extension-onboarding"

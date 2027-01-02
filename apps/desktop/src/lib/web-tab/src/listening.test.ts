@@ -19,11 +19,10 @@ vi.mock('../../windows/src/api', () => ({
     order.push(name)
     return () => undefined
   },
-  hearPresses: () => Promise.resolve(),
 }))
 const { pages } = await import('./pages.svelte')
 test('the first page is asked for only once the window hears where pages get to', async () => {
-  const shown = pages.show('a', 'http://127.0.0.1:8765/', { x: 0, y: 0, width: 800, height: 600 })
+  const shown = pages.show('a', 'http://127.0.0.1:8765/')
   await settle()
   expect(order).not.toContain('web_open')
   release()

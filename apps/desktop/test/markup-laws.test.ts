@@ -163,43 +163,7 @@ test.each(LAWS)('$law', ({ example, wrong }) => {
   expect(breaking(wrong)).toEqual([])
 })
 
-const NO_PAGE_UNDER = [
-  ...['phone-kit/src/PhoneBar', 'phone/src/TabGrid', 'surfaces/src/FormatBar', 'ui-kit/src/Toast'],
-  ...['phone-kit/src/PhoneFrame', 'phone-app/src/OwnUndo', 'time/src/Blocks', 'pass-ui/src/web/PassWeb'],
-].map((name) => `lib/${name}.svelte`)
-const PAGE_LEFT_ALONE = [
-  ...['overview/src/Overview', 'overview/src/Offstage', 'frame/src/StatusBar', 'pages/src/PagesPage'],
-  ...['tab-strip/src/TabChip', 'tab-strip/src/TabNumbers', 'accounts-ui/src/SignIn'],
-].map((name) => `lib/${name}.svelte`)
 const COVERS = ['orden-layer', 'orden-bubble', 'orden-screen', 'orden-swipe', 'orden-scrim', 'orden-swipe-room']
-const DRAWERS = ['fab', 'notices', 'panels', 'scrim']
-test('every layer of the window is in the registry of what covers a native web page, or it is drawn under the page', () => {
-  const layer =
-    /position:\s*fixed|z-index:[^;]*--z-(?:popover|float|bar|drawer|screen|notice|cover|settings|store|sheet|menu|lightbox|stage|carried)\)/
-  const registered = (one: Element) => has(one, 'data-covers') || classes(one).some((name) => COVERS.includes(name))
-  const uncovered = files.flatMap(({ name, style, elements }) => {
-    if ([...NO_PAGE_UNDER, ...PAGE_LEFT_ALONE].includes(name)) return []
-    const layered = [...style.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-      .filter(([, , body = '']) => layer.test(body))
-      .flatMap(([, selector = '']) =>
-        selector.split(',').map(
-          (one) =>
-            one
-              .trim()
-              .split(/[\s>+~]+/)
-              .at(-1) ?? '',
-        ),
-      )
-      .map((last) => [...last.matchAll(/\.([\w-]+)/g)].map((one) => one[1] ?? ''))
-      .filter((all) => all.length > 0)
-    return elements
-      .filter(({ element }) => layered.some((all) => all.every((one) => classes(element).includes(one))))
-      .filter(({ element, within }) => ![element, ...within].some(registered))
-      .filter(({ element }) => name !== 'App.svelte' || !classes(element).some((one) => DRAWERS.includes(one)))
-      .map(({ element }) => `${name} .${classes(element).join('.')}`)
-  })
-  expect(uncovered).toEqual([])
-})
 const SIDES = ['top', 'right', 'bottom', 'left'] as const
 const CLEAR_WITHIN: Record<string, string> = {
   'App.svelte .panels': 'the sidebar in it pads itself above and below',
@@ -208,6 +172,7 @@ const CLEAR_WITHIN: Record<string, string> = {
   'lib/overview/src/Overview.svelte .top': 'centred on the row of the tabs, which is measured',
   'lib/phone/src/TabGrid.svelte .grid-sheet': 'its cards scroll under the bars, they and its bar pad themselves',
   'lib/sign-in/src/SignInScreen.svelte .first': 'its ground is a picture, Screen.svelte pads what stands on it',
+  'lib/web-tab/src/WebTab.svelte .hole': 'a page that has the whole screen, on computers alone',
 }
 const NESTED = '(?:[^()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))'
 const LEGS = new RegExp(`(?:[^\\s()]|\\(${NESTED}*\\))+`, 'g')
@@ -320,15 +285,18 @@ test('every layer says what it shows, or is named here with who says it for it, 
   )
 })
 test('a bubble takes the pointer when there is something in it to press, and only then', () => {
-  const bubbles = files.flatMap(({ name, elements }) =>
+  const bubbles = files.flatMap(({ name, text, elements }) =>
     elements
       .filter(({ element }) => classes(element).includes('orden-bubble'))
       .map(({ element }) => ({
         name,
         pressable: classes(element).includes('is-pressable'),
-        presses: elements.some(
-          (one) => one.within.includes(element) && (CONTROLS.includes(one.element.name) || has(one.element, 'onclick')),
-        ),
+        presses:
+          /\bsurface\(/.test(text) ||
+          elements.some(
+            (one) =>
+              one.within.includes(element) && (CONTROLS.includes(one.element.name) || has(one.element, 'onclick')),
+          ),
       })),
   )
   expect(bubbles.length).toBeGreaterThan(2)

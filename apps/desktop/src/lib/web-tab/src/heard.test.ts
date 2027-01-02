@@ -64,7 +64,7 @@ test('a page holding the screen says so on its tab, and one that asks out of sig
   heard(page, { tab: 'a', said: 'fill', on: true })
   expect(page.filling).toBe(false)
   await vi.waitFor(() => expect(unfilled).toEqual(['a']))
-  page.place = { ...page.place, stand: 'in' }
+  page.put({ onScreen: true })
   heard(page, { tab: 'a', said: 'fill', on: true })
   expect(page.filling).toBe(true)
   heard(page, { tab: 'a', said: 'fill', on: false })

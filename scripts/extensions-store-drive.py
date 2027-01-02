@@ -44,7 +44,7 @@ class Site(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 SHOWN = (
-    "(() => { const all = orden.pages.each().filter(([, one]) => one.sent && one.sent.visible);"
+    "(() => { const all = orden.pages.each().filter(([, one]) => one.shown);"
     " return all[0] ? { tab: all[0][0], url: all[0][1].url } : null })()"
 )
 BUBBLE = "document.querySelector('[role=dialog][aria-label=\"Extensions\"]')?.innerText ?? null"

@@ -16,7 +16,7 @@ LOOK = """
 const top = document.querySelector("header[data-chrome='top']")
 const box = top ? top.getBoundingClientRect() : null
 const toggles = [...document.querySelectorAll('[data-side-toggle]')].filter((one) => one.getBoundingClientRect().width > 0)
-const sent = orden.pages.each().map(([, one]) => one.sent).filter((one) => one && one.visible)
+const page = orden.pages.each().find(([, one]) => one.shown)?.[1]
 const full = await window.__TAURI_INTERNALS__.invoke('window_is_fullscreen')
 return {
   full,
@@ -24,7 +24,7 @@ return {
   tabs: !!document.querySelector("header[data-chrome='top'] [data-region='tabs']"),
   toggles: toggles.length,
   lights: 'lights' in document.documentElement.dataset,
-  pane: sent[0] ? sent[0].pane : null,
+  pane: page ? page.stance.hole.getBoundingClientRect().toJSON() : null,
   inner: [innerWidth, innerHeight],
 }
 """

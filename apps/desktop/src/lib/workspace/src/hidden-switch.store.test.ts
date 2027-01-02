@@ -40,7 +40,7 @@ const { hiddenTabs } = await import('./late')
 const { pages } = await import('../../web-tab/src/api')
 const up = (id: string) => {
   pages.of(id).become({ to: 'open', url: null })
-  pages.of(id).become({ to: 'opened', store: null })
+  pages.of(id).become({ to: 'opened', store: null, surface: null })
 }
 let working: string | null = null
 let eating: string | null = null

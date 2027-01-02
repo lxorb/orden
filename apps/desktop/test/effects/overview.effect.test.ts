@@ -6,7 +6,7 @@ import Overview from '../../src/lib/overview/src/Overview.svelte'
 import { places } from '../../src/lib/overview/src/places.svelte'
 import { protection } from '../../src/lib/protect/src/api'
 import { overlays } from '../../src/lib/ui-kit/src/overlays'
-import { pages } from '../../src/lib/web-tab/src/pages.svelte'
+import '../../src/lib/web-tab/src/pages.svelte'
 import { tabOverview, workspace } from '../../src/lib/workspace/src/api'
 
 window.matchMedia = ((query: string) => ({
@@ -51,12 +51,10 @@ test('every tab is a window with the keyboard on the one in front, and Escape go
   await opened()
   expect(names()).toEqual(['One', 'Two', 'Three', 'Three'])
   expect(document.activeElement).toBe(document.querySelector('.window[aria-current="page"]'))
-  expect(pages.still).toBe(true)
   expect(overlays.escape()).toBe(true)
   await drawn()
   expect([tabOverview.open, workspace.activeTabId]).toEqual([false, before])
-  await vi.waitFor(() => expect(pages.still).toBe(false))
-  expect(windows()).toEqual([])
+  await vi.waitFor(() => expect(windows()).toEqual([]))
   expect(tabOverview.out).toEqual([])
 })
 test('the arrows walk the windows, and a press opens the tab', async () => {

@@ -104,7 +104,7 @@ def walk(app: Driven, args: Any) -> None:
             app.wrong.append(f"a click at {at}, where the page had been, reached neither the page nor the app")
         if late := site.said[since:]:
             app.wrong.append(f"the ended page heard {late}")
-    press(app, ".card .orden-button:not(.is-quiet)", f"const p = orden.pages.of({json.dumps(tab)}); return p.life.at !== 'over' && p.live && p.shown", 30)
+    press(app, ".card .orden-button:not(.is-quiet)", f"const p = orden.pages.of({json.dumps(tab)}); return p.life.at !== 'over' && p.shown", 30)
     if not site.heard("ready", since, 30):
         raise SystemExit("the page never came back after Reload")
     box(app, tab)

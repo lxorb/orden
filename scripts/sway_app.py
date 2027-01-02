@@ -43,8 +43,7 @@ def settled(run):
 def hole(run):
     for _ in range(60):
         sent = run(
-            "(() => { const all = orden.pages.each().map(([, page]) => page.sent)"
-            ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
+            "(() => { const one = orden.pages.each().find(([, page]) => page.shown)?.[1]; return one ? one.stance.hole.getBoundingClientRect().toJSON() : null })()"
         )
         if isinstance(sent, dict) and sent.get("width", 0) > 10:
             return sent

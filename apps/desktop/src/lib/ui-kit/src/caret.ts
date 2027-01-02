@@ -1,6 +1,6 @@
 import type { TabKind } from '@orden/contracts'
 import { tick } from 'svelte'
-import { breathe, IN_A_PAGE } from '../../platform/src/api'
+import { breathe } from '../../platform/src/api'
 import { holdsKeys } from './fullscreen.svelte'
 import { each, hear } from './hear'
 import { overlays } from './overlays'
@@ -160,16 +160,6 @@ if (typeof document !== 'undefined' && 'addEventListener' in document) {
   const kinds = ['keydown', 'beforeinput', 'pointerdown', 'focusin', 'wheel'] as const
   hear(document, each(kinds, heard), { capture: true, passive: true })
 }
-export function letFieldGo(): void {
-  const at = document.activeElement
-  if (overlays.keyed > 0 || at === document.body || !(at instanceof HTMLElement)) return
-  const selection = getSelection()
-  const anchor = selection?.anchorNode
-  if (selection && !selection.isCollapsed && anchor && at.contains(anchor)) {
-    selection.removeAllRanges()
-  }
-  at.blur()
-}
 export function takesCaret(showing: Showing | null, claims: Claims): boolean {
   if (showing?.kind !== 'note' || showing.reading) return false
   return !claims.overlaid && !claims.renaming && !claims.touch
@@ -184,7 +174,7 @@ function lands(node: HTMLElement): HTMLElement | null {
 }
 const opened = new WeakMap<Element, HTMLElement[]>()
 function wayBack(): HTMLElement[] {
-  const from = document.documentElement.hasAttribute(IN_A_PAGE) ? null : keysFrom()
+  const from = keysFrom()
   const places = placesOf(from)
   for (let over = from; over; over = over.parentElement)
     places.push(...(opened.get(over) ?? (over.hasAttribute('tabindex') ? [over] : [])))

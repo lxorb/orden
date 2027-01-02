@@ -1,6 +1,6 @@
 import type { Pointed } from '../../crate/src/api'
 import { pointerToPage } from '../../ui-kit/src/api'
-import type { Rect } from './placing'
+import type { Rect } from './surface'
 
 export function pointedAt(
   said: Pointed,

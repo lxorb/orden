@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { keyboardInApp } from '@orden/contracts'
   import { onMount, untrack } from 'svelte'
   import { dur, fade, invoke } from '../../platform/src/api'
   import { layer } from '../../ui-kit/src/api'
@@ -23,8 +22,7 @@
   const holds = (id: string) => (holder: HTMLElement) => {
     const page = surface(id)
     holder.append(page)
-    keyboardInApp(true)
-    page.focus()
+    page.focus({ preventScroll: true })
   }
   onMount(() => {
     const own = popped
@@ -60,7 +58,7 @@
 
 <div
   bind:this={bubble}
-  class="popup orden-bubble"
+  class="popup orden-bubble is-pressable"
   class:sized={size !== null && size.height !== null}
   style:right="{right}px"
   role="dialog"

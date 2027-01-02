@@ -22,16 +22,6 @@ window.__flightWatch = new MutationObserver((records) => {
   for (const one of records) for (const node of one.addedNodes) if (node.dataset && 'flight' in node.dataset) window.__flights += 1
 })
 window.__flightWatch.observe(document.body, { childList: true })
-window.__cutMost = 0
-const until = performance.now() + 2000
-const look = () => {
-  for (const [, page] of orden.pages.each()) {
-    const cut = page.sent && page.sent.cut
-    for (const one of (cut && cut.hollows) || []) window.__cutMost = Math.max(window.__cutMost, Math.round(one.width * one.height))
-  }
-  if (performance.now() < until) requestAnimationFrame(look)
-}
-requestAnimationFrame(look)
 return true
 """
 LOOKS = 1.6
@@ -39,7 +29,6 @@ STEP = 12
 CLEAR = keys.PAGE + b"""
 <style>.pressed > * { opacity: 0 }</style>
 <script>addEventListener('pointerdown', () => document.body.classList.add('pressed'), { once: true })</script>"""
-ICON_AREA = 2 * (28 + 2 * 26) ** 2
 def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str | list[str]], bytes]:
     code, headers, body = keys.answer(asked)
     return code, headers, CLEAR if body is keys.PAGE else body
@@ -132,10 +121,8 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
                 worst = found
                 drive.screen.shot().save(args.out / f"worst-{time_}.png")
         flights = drive.js("return window.__flights")
-        cut_most = drive.js("return window.__cutMost")
-        one = {"time": time_, "flights": flights, "largest hollow cut for it": cut_most, "frames": frames, "page off before": len(before), "page off at worst": len(worst), "first off": worst[:6], "windows over it": [*strangers.values()]}
-        small = isinstance(cut_most, (int, float)) and cut_most <= ICON_AREA
-        ok = None if not flights else (len(worst) == 0 and len(before) == 0 and small and not strangers)
+        one = {"time": time_, "flights": flights, "frames": frames, "page off before": len(before), "page off at worst": len(worst), "first off": worst[:6], "windows over it": [*strangers.values()]}
+        ok = None if not flights else (len(worst) == 0 and len(before) == 0 and not strangers)
         why = "" if flights else "no flight was seen, so nothing was measured"
         rows.append({**one, "ok": ok, "why": why})
         print(f"a download's flight over a live page leaves the page whole: {json.dumps(rows[-1])}", flush=True)
