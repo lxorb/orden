@@ -11,6 +11,11 @@ focus   An element that loses the focus to nothing takes the keys back from its 
 dialog  A dialog of an embedded page (print, screen, passkey) stands in the window where the
         page is seen and not in its hidden one. Not on macOS as long as the page around it
         is in Alloy style, which has no place for such dialogs.
+token   An element takes a page's own count only for the surface it gave the page itself
+        (Chromium's own bbe81bab27 of November 2026: drop this edit once the source
+        has it). A page that comes from another element still speaks of its old
+        surface; the count taken from there made the interface wait for a picture that never
+        comes, at every change, and then no press reached the page.
 gone    The process of the page around an embedded page may end: the browser goes on
         (Chromium's own cure, in 160: drop both edits there).
 """
@@ -41,6 +46,13 @@ FILES = {
 }
 
 EDITS = [
+    (
+        PLUGIN,
+        "  if (!parent_local_surface_id_allocator_->UpdateFromChild(local_surface_id)) {\n",
+        "  if (parent_local_surface_id_allocator_->GetEmbedToken() !=\n"
+        "          local_surface_id.embed_token() ||\n"
+        "      !parent_local_surface_id_allocator_->UpdateFromChild(local_surface_id)) {\n",
+    ),
     (
         DIALOGS,
         "  return guest_view::GuestViewBase::GetTopLevelWebContents(\n"
