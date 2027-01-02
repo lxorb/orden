@@ -785,8 +785,8 @@
                 {#if rebind.turnedDown?.id === id}<small class="warn">{rebind.turnedDown.reason}</small>{/if}
               {/each}
             </span>
+            {@render clashOf(clash.ids)}
           </div>
-          {@render clashOf(clash.ids)}
         {/each}
         {#if terminalKeys && shared.length}
           {@const keys = terminalKeys}
@@ -885,9 +885,8 @@
                   {rebind.listening === entry.id ? 'Press a key…' : (shown(key) ?? 'Not set')}
                 </button>
               {/if}
+              {@render clashOf([entry.id])}
             </div>
-
-            {@render clashOf([entry.id])}
           {/each}
         </div>
       </section>
@@ -1220,11 +1219,11 @@
     color: var(--muted);
   }
   .clash {
+    flex: 1 0 100%;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--space-2);
-    padding: var(--space-3) 0;
     font-size: var(--text-sm);
     color: var(--muted-strong);
     line-height: 1.5;

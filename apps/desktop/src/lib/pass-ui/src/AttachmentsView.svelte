@@ -69,14 +69,8 @@
         {/if}
       </AttachmentLine>
       {@const reason = refused.get(file.id)}
-      {#if reason}<p class="wrong orden-wrong" role="alert">{refusedWord(reason)}</p>{/if}
+      {#if reason}<p class="orden-wrong" role="alert">{refusedWord(reason)}</p>{/if}
     {/each}
-    {#if wrong}<p class="wrong orden-wrong" role="alert">{wrong}</p>{/if}
+    {#if wrong}<p class="orden-wrong" role="alert">{wrong}</p>{/if}
   </section>
 {/if}
-
-<style>
-  .wrong {
-    padding-block: var(--space-2);
-  }
-</style>

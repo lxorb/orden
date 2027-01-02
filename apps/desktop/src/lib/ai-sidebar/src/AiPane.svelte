@@ -115,7 +115,7 @@
   {#each ai.accounts as provider (provider.id)}
     {@const fallback = ai.defaultAccount?.id === provider.id}
     {@const siblings = ai.accountsOf(vendorOf(provider)).length}
-    <div class="orden-box boxed" data-account={provider.id} transition:slide={{ duration: dur(160) }}>
+    <div class="orden-box" data-account={provider.id} transition:slide={{ duration: dur(160) }}>
       <div class="orden-setting">
         <span class="name strong orden-one-line"><ProviderMark account={provider} />{named(vendorOf(provider))}</span>
         <div class="orden-acts is-beside">
@@ -271,8 +271,5 @@
   }
   .hint.on {
     color: var(--accent-word);
-  }
-  .boxed > p.hint {
-    padding-block: var(--space-2);
   }
 </style>

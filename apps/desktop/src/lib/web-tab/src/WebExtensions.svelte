@@ -159,6 +159,9 @@
     display: flex;
     padding: var(--space-1);
   }
+  .extensions :global(.gaps) {
+    padding-inline: var(--space-2);
+  }
   .said {
     margin: 0;
     padding: 0 var(--space-2);

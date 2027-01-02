@@ -50,33 +50,33 @@
     {:else}
       <button class="orden-chip is-danger" onclick={() => void extensions.remove(one.id)}>Remove</button>
     {/if}
-  </div>
-  {#if one.cannotRun !== null}
-    <p class="warn cannot">{one.cannotRun}</p>
-  {/if}
-  {#if opened === one.id}
-    <div class="details" transition:slide={{ duration: dur(140) }}>
-      {#if one.problem}
-        <p class="warn">{one.problem}</p>
-      {/if}
-      {#if one.gaps}
-        <ExtensionGaps gaps={one.gaps} />
-      {/if}
-      {#if one.permissions.length}
-        <ul class="asks orden-plain-list" aria-label="Permissions">
-          {#each one.permissions as ask (ask)}
-            <li>{ask}</li>
-          {/each}
-        </ul>
-      {/if}
-      <div class="rows">
-        {#if one.options}
-          <button class="orden-chip" onclick={() => void options(one.id)}> Options </button>
+    {#if one.cannotRun !== null}
+      <p class="warn cannot">{one.cannotRun}</p>
+    {/if}
+    {#if opened === one.id}
+      <div class="details" transition:slide={{ duration: dur(140) }}>
+        {#if one.problem}
+          <p class="warn">{one.problem}</p>
         {/if}
-        <button class="orden-chip is-danger" onclick={() => void extensions.remove(one.id)}> Remove </button>
+        {#if one.gaps}
+          <ExtensionGaps gaps={one.gaps} />
+        {/if}
+        {#if one.permissions.length}
+          <ul class="asks orden-plain-list" aria-label="Permissions">
+            {#each one.permissions as ask (ask)}
+              <li>{ask}</li>
+            {/each}
+          </ul>
+        {/if}
+        <div class="rows">
+          {#if one.options}
+            <button class="orden-chip" onclick={() => void options(one.id)}> Options </button>
+          {/if}
+          <button class="orden-chip is-danger" onclick={() => void extensions.remove(one.id)}> Remove </button>
+        </div>
       </div>
-    </div>
-  {/if}
+    {/if}
+  </div>
 {/each}
 
 <ExtensionLink look="orden-setting" />
@@ -122,11 +122,15 @@
   .warn {
     color: var(--danger-word);
   }
+  .cannot,
+  .details {
+    flex: 1 0 100%;
+    padding-inline-start: calc(var(--icon-lg) + var(--space-2));
+  }
   .details {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding-inline-start: calc(var(--icon-lg) + var(--space-2));
   }
   .details p {
     margin: 0;
@@ -148,9 +152,6 @@
   .rows {
     display: flex;
     gap: var(--space-2);
-  }
-  .cannot {
-    padding-inline-start: calc(var(--icon-lg) + var(--space-2));
   }
   p.warn {
     margin: 0;
