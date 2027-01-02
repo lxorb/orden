@@ -209,11 +209,13 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    padding: var(--space-1) var(--space-2);
+    padding-block: calc(var(--space-1) + var(--corner-row)) var(--space-1);
+    padding-inline: var(--space-2) calc(var(--space-2) + var(--corner-room));
     background: var(--surface);
     border-bottom: 1px solid var(--line);
   }
   .findbar.floating {
+    padding: var(--space-1) var(--space-2);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-md);

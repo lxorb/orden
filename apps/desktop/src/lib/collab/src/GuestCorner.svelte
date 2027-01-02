@@ -89,7 +89,7 @@
   }
   :global([data-touch]) .guest-corner {
     --face: calc(var(--touch-target) * 0.75);
-    top: var(--inset-top);
+    top: calc(var(--inset-top) + (var(--header-height) - var(--leave-size)) / 2);
     inset-inline-end: max(var(--space-1), var(--inset-right));
   }
   .who {

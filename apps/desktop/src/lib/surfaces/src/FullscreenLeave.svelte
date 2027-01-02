@@ -36,6 +36,9 @@
     --moves: opacity var(--dur-slow) var(--ease-out);
     animation: arrive var(--dur-base) var(--ease-out);
   }
+  :global([data-touch]) .leave {
+    top: calc(var(--inset-top) + (var(--header-height) - var(--leave-size)) / 2);
+  }
   @keyframes arrive {
     from {
       opacity: 0;

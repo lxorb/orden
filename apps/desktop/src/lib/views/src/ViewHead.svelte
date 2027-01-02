@@ -204,7 +204,7 @@
   </div>
 {/snippet}
 
-<div class="head" class:compact={kit.compact}>
+<div class="head" class:orden-tab-head={!kit.compact} class:compact={kit.compact}>
   {#if kit.file !== null && !kit.compact}
     <h1 class="title">{title}</h1>
   {/if}
@@ -263,8 +263,10 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+    --head-start: var(--space-3);
+    --head-end: var(--space-3);
     min-height: var(--header-height);
-    padding: var(--space-2) var(--space-3) 0;
+    padding-top: var(--space-2);
     border-bottom: 1px solid var(--line);
     font-family: var(--font-ui);
   }
@@ -284,6 +286,7 @@
   }
   .title {
     margin: var(--space-2) var(--space-2) var(--space-1);
+    margin-inline-end: calc(var(--space-2) + var(--head-room, var(--corner-room)) - var(--corner-room));
     color: var(--text-strong);
     font-size: var(--text-title, 1.6rem);
     font-weight: var(--weight-strong);

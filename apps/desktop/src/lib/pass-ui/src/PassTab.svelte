@@ -218,6 +218,9 @@
     height: 100%;
     overflow: hidden;
   }
+  .column:not(:last-child) {
+    --corner-room: 0px;
+  }
   .side {
     flex: none;
     width: 236px;

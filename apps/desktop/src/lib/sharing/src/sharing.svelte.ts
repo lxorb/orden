@@ -22,6 +22,7 @@ import {
   picturesMoved,
   quietly,
   samePath,
+  rowName,
   shownName,
   spaceHolding,
   stringList,
@@ -372,15 +373,15 @@ class SharedWithYou {
   crumbs(id: string): SharedCrumb[] {
     const { item, note } = this.find(id) ?? {}
     if (!item || !note || note.id === item.id) return []
-    const out: SharedCrumb[] = [{ name: item.name, id: item.id }]
+    const out: SharedCrumb[] = [{ name: sharedName(item), id: item.id }]
     const parts = note.path.split('/')
     for (let at = 1; at < parts.length; at++) {
       const folder = parts.slice(0, at).join('/')
       const head = this.trees[item.id]?.notes.find((one) => one.kind !== 'file' && headsFolder(one.path) === folder)
       if (head?.id === note.id) break
-      out.push({ name: head?.title ?? parts[at - 1] ?? folder, id: head?.id ?? null })
+      out.push({ name: head ? shownName(head.title) : (parts[at - 1] ?? folder), id: head?.id ?? null })
     }
-    return [...out, { name: note.title, id: null }]
+    return [...out, { name: shownName(note.title), id: null }]
   }
   async openIn(id: string) {
     const { item, note } = this.find(id) ?? {}
@@ -536,7 +537,7 @@ class SharedWithYou {
       await api.leaveShared(signIn, item.id)
     } catch (error) {
       await this.load()
-      if (this.find(item.id)) sayNotice(message(error, `${item.name} could not be removed from your list`))
+      if (this.find(item.id)) sayNotice(message(error, `${sharedName(item)} could not be removed from your list`))
       return
     }
     this.listings.past()
@@ -544,6 +545,7 @@ class SharedWithYou {
     for (const { id } of [item, ...this.below(item)]) workspaceView().sharedAs(id, null)
   }
 }
+export const sharedName = (item: SharedItem): string => rowName(item.name, !!item.folder)
 function refused(error: unknown, words: string) {
   sayNotice(turnedDown(error) ? 'No access' : message(error, words))
 }

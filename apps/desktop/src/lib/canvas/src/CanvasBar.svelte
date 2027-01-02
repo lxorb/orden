@@ -360,7 +360,7 @@
     --corners: 0 0 var(--radius-md) var(--radius-md);
     bottom: auto;
     top: 0;
-    inset-inline: var(--space-2) calc(var(--space-2) + var(--head-room));
+    inset-inline: calc(var(--space-2) + var(--corner-start)) calc(var(--space-2) + var(--head-room));
     flex-direction: column-reverse;
   }
   .cluster.left,

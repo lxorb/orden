@@ -136,7 +136,7 @@
 {/snippet}
 
 <section class="list" aria-label={title}>
-  <header class="head">
+  <header class="head orden-tab-head">
     {#if flagged && !headed}
       <BackButton title="Back"><Glyph icon={ArrowLeft} /></BackButton>
     {:else if stepped}
@@ -272,7 +272,9 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-3) var(--space-2);
+    --head-start: var(--space-3);
+    --head-end: var(--space-3);
+    padding-block: var(--space-3) var(--space-2);
   }
   .bar {
     flex: none;

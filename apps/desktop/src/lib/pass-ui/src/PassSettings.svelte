@@ -16,7 +16,7 @@
 </script>
 
 <section class="settings" aria-label="Settings">
-  <header class="head">
+  <header class="head orden-tab-head">
     <h2 class="orden-title">Settings</h2>
     <div class="orden-segmented tabs" role="tablist" aria-label="Settings">
       {#each SETTINGS_TABS as one (one)}
@@ -59,7 +59,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    padding: var(--space-4) var(--space-5) var(--space-3);
+    --head-start: var(--space-5);
+    --head-end: var(--space-5);
+    padding-block: var(--space-4) var(--space-3);
   }
   .body {
     flex: 1;

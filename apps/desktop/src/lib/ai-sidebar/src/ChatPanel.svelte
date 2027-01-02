@@ -177,7 +177,7 @@
   <div class="main" inert={covered}>
     <svelte:boundary>
       {#if shown && (wide || (head?.kept && !listing && session === null))}
-        <header class="top">
+        <header class="top orden-tab-head">
           {#if wide}
             {@render glyph('Chats', 'Chats', () => showRail(!rail.shown), RAIL, rail.shown)}
           {/if}
@@ -212,7 +212,7 @@
         <Threads quiet={chat.host !== host} />
       {:else if session !== null}
         {#if !wide}
-          <header class="top">
+          <header class="top orden-tab-head">
             {@render glyph('Back', 'Back', () => chat.showThreads(), BACK)}
           </header>
         {/if}
@@ -291,10 +291,14 @@
     align-items: center;
     gap: var(--space-half);
     min-width: 0;
-    padding: 0 var(--space-1) var(--space-1);
+    --head-start: var(--space-1);
+    --head-end: var(--space-1);
+    padding-bottom: var(--space-1);
   }
   .ask.wide .top {
-    padding: var(--space-2) var(--space-2) var(--space-1);
+    --head-start: var(--space-2);
+    --head-end: var(--space-2);
+    padding-top: var(--space-2);
   }
   .gap {
     flex: 1;

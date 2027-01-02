@@ -2,7 +2,7 @@
   import type { Component } from 'svelte'
   import { account } from '../../accounts/src/api'
   import { forget, keep, type KeyFor, storedText } from '../../platform/src/api'
-  import { joining } from '../../sharing/src/api'
+  import { joining, sharedName } from '../../sharing/src/api'
   import { SideColumn, viewport } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import { SharedHost } from './shared-host.svelte'
@@ -16,6 +16,7 @@
   const root = $derived(host.item)
   const entries = $derived(host.entries)
   let drawn = $state(false)
+  let wide = $state(0)
   let chosen = $state<Record<string, boolean>>({})
   const open = $derived(narrow ? drawn : !!root && (chosen[root.id] ?? storedText(sideOf(root.id)) !== 'shut'))
   function show(to: boolean) {
@@ -26,6 +27,13 @@
       else keep(sideOf(root.id), 'shut')
     }
   }
+  const cornered = $derived(!!root && (entries?.shared ? narrow || !open : !!account.user))
+  $effect(() => {
+    if (!cornered || !wide) return
+    const { style } = document.documentElement
+    style.setProperty('--corner-start', `calc(var(--space-1) + ${wide}px)`)
+    return () => style.removeProperty('--corner-start')
+  })
   const Tree = $derived(treeView.shown)
   $effect(() => {
     const link = joining.link
@@ -41,13 +49,13 @@
 
 {#snippet back()}
   {#if account.user}
-    <button class="orden-button is-quiet back" data-back-home onclick={home}>Back to my space</button>
+    <button class="orden-button is-quiet back" data-back-home data-float onclick={home}>Back to my space</button>
   {/if}
 {/snippet}
 
 {#if root && entries?.shared}
   <div class="shared-sidebar" data-shared-sidebar>
-    <SideColumn label={root.name} {open} over={open && narrow} onclose={() => show(false)}>
+    <SideColumn label={sharedName(root)} {open} over={open && narrow} onclose={() => show(false)}>
       <div class="head">
         {#if open}
           <Toggle shows={open} flip={() => show(!open)} />
@@ -59,14 +67,14 @@
       </div>
     </SideColumn>
     {#if !open}
-      <div class="corner" data-covers>
+      <div class="corner" data-covers bind:offsetWidth={wide}>
         <Toggle shows={open} flip={() => show(!open)} />
         {@render back()}
       </div>
     {/if}
   </div>
 {:else if root && account.user}
-  <div class="corner" data-covers>{@render back()}</div>
+  <div class="corner" data-covers bind:offsetWidth={wide}>{@render back()}</div>
 {/if}
 
 <style>
@@ -97,7 +105,14 @@
     inset-inline-start: calc(var(--inset-left) + var(--space-1));
     z-index: var(--z-float);
   }
+  :global([data-touch]) .corner {
+    top: var(--inset-top);
+    height: var(--header-height);
+  }
   .back {
     white-space: nowrap;
+  }
+  :global([data-touch]) .back {
+    padding-inline: var(--space-2);
   }
 </style>
