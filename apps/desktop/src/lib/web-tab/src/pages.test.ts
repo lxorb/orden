@@ -85,8 +85,8 @@ vi.mock('@tauri-apps/api/window', () => ({
     },
   }),
 }))
-const { cardCorner, pages } = await import('./pages.svelte')
-const { ALL, awayFrom, inPane, meets, NOTHING, NOWHERE, OUT_OF_THE_WAY, placed, placementOf, watchOf } =
+const { pages } = await import('./pages.svelte')
+const { ALL, awayFrom, cardCorner, inPane, meets, NOTHING, NOWHERE, OUT_OF_THE_WAY, placed, placementOf, watchOf } =
   await import('./placing')
 const lending = await (await import('./api')).webLending()
 const { webPages } = await import('@orden/contracts')

@@ -5,7 +5,6 @@ import { landed } from '../../theme/src/api'
 import type { Told } from '../../windows/src/api'
 import { asks, replay } from '../../ui-kit/src/api'
 import {
-  after,
   isNumber,
   isRecord,
   isString,
@@ -21,31 +20,9 @@ import {
   hearPresses,
 } from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
-import { Latest } from './latest'
 import { placeOf, placeKept } from './place'
-import {
-  awayFrom,
-  type Foot,
-  type Life,
-  type LifeEvent,
-  next,
-  NONE,
-  type Layering,
-  lateAfter,
-  type Lost,
-  holds,
-  NOTHING,
-  type Over,
-  NOWHERE,
-  type Place,
-  placed,
-  type PlaceEvent,
-  type Placement,
-  placementOf,
-  type Rect,
-  type Watch,
-  watchOf,
-} from './placing'
+import { awayFrom, NOTHING, type Over, type Rect } from './placing'
+import { layered, Stage, Staged } from './stage.svelte'
 import { settled } from './upgrade'
 import type { HalfTyped, Upgrade } from '@orden/scan/typed'
 
@@ -68,18 +45,9 @@ const listeners = door(() =>
     import('@tauri-apps/api/window'),
   ]),
 )
-const SHOT_KEEPS = 400
 const LOOK_WAITS = 500
 const ARRIVES = 3000
-export function sceneOf(page: Page, pane: Rect | null = page.pane): string {
-  return JSON.stringify([page.url, page.at, pane?.width, pane?.height, globalThis.devicePixelRatio])
-}
-let layering: Layering = 'hollows'
-function layered(said: Gives<'web_open'>): void {
-  layering = said === true ? 'cut' : 'hollows'
-}
 export type Step = 'back' | 'forward' | 'reload' | 'fresh' | 'stop'
-export type Framing = 'card' | 'frame'
 type Opening = Wires['orden://web-open']
 type Workspace = (typeof import('../../workspace/src/api'))['workspace']
 function chooseTab(workspace: Workspace, { tab }: Chosen, later: boolean): void {
@@ -91,19 +59,57 @@ function chooseTab(workspace: Workspace, { tab }: Chosen, later: boolean): void 
   asks()
   workspace.activate(tab)
 }
-export function cardCorner(within?: Element | null): Foot {
-  if (typeof document === 'undefined') return [0, 0]
-  const card = within?.closest('[data-pane]')
-  if (card) {
-    const { borderBottomLeftRadius, borderBottomRightRadius } = getComputedStyle(card)
-    return [parseFloat(borderBottomLeftRadius) || 0, parseFloat(borderBottomRightRadius) || 0]
-  }
-  const panes = document.querySelector('main') ?? document.documentElement
-  const round = parseFloat(getComputedStyle(panes).getPropertyValue('--card-radius')) || 0
-  return [round, round]
-}
 const opens = ({ url }: { url: string }): boolean => isWebAddress(url) || isExtensionPage(url)
-export class Page {
+export type Lost = Extract<Load, { at: 'failed' | 'crashed' }>
+interface Up {
+  load: Load
+  going: string | null
+}
+export type Life =
+  | { at: 'none' }
+  | ({ at: 'opening'; url: string | null } & Up)
+  | ({ at: 'live'; store: string | null; frozen: boolean } & Up)
+  | { at: 'over'; load: Lost }
+type LifeEvent =
+  | { to: 'open'; url: string | null }
+  | { to: 'opened'; store: string | null }
+  | { to: 'failed' | 'close' | 'again' }
+  | { to: 'over'; load: Lost }
+  | { to: 'go'; url: string }
+  | { to: 'load'; load: Load }
+  | { to: 'frozen'; on: boolean }
+const NONE: Life = { at: 'none' }
+function next(life: Life, event: LifeEvent): Life {
+  const up = life.at === 'opening' || life.at === 'live' ? life : null
+  switch (event.to) {
+    case 'open':
+      return up ?? { at: 'opening', url: event.url, load: { at: 'waiting' }, going: null }
+    case 'opened': {
+      if (life.at !== 'opening') return life
+      const { load, going } = life
+      return { at: 'live', store: event.store, frozen: false, load, going }
+    }
+    case 'failed':
+      if (life.at !== 'opening' && life.at !== 'none') return life
+      if (life.at === 'opening' && life.going !== null) return NONE
+      return { at: 'over', load: { at: 'failed', url: '', why: 'other' } }
+    case 'over':
+      if (life.at === 'opening' && life.going !== null) return NONE
+      return up ? { at: 'over', load: event.load } : life
+    case 'close':
+      return up ? NONE : life
+    case 'again':
+      return life.at === 'over' ? NONE : life
+    case 'go':
+      if (life.at === 'opening') return { ...life, going: event.url === life.url ? null : event.url }
+      return up ? { ...up, going: null } : NONE
+    case 'load':
+      return up ? { ...up, load: event.load } : life
+    case 'frozen':
+      return life.at === 'live' ? { ...life, frozen: event.on } : life
+  }
+}
+export class Page extends Staged {
   url = $state<string | null>(null)
   title = $state('')
   halfTyped: HalfTyped | null = null
@@ -134,46 +140,9 @@ export class Page {
   get standing(): boolean {
     return 'going' in this.life && this.life.going === null
   }
-  place = $state.raw<Place>(NOWHERE)
-  get sent(): Placement | null {
-    return this.place.sent
-  }
-  get lent(): boolean {
-    return this.place.lent
-  }
-  get onScreen(): boolean {
-    return this.place.stand === 'in'
-  }
-  get wanted(): boolean {
-    return this.place.stand !== 'out'
-  }
-  get shown(): boolean {
-    const { light, veil, landed } = this.place
-    return this.onScreen && light === 'lit' && landed?.visible === true && (!landed.away || veil !== 'no')
-  }
-  get coming(): boolean {
-    return this.live && this.place.light !== 'opening' && !this.shown
-  }
-  framing = $state<Framing>('card')
   opening: Promise<void> | null = null
-  placing: Latest | null = null
-  said = ''
-  waits: number | null = null
-  late: (() => void) | undefined
   upgrade: Upgrade | null = null
   typing: 'no' | 'yes' | 'moved' = 'no'
-  shot = $state<string | null>(null)
-  under = $state.raw<{ picture: string; scene: string } | null>(null)
-  get grounded(): boolean {
-    const pane = this.place.room?.pane ?? null
-    return !!this.under && this.under.picture === this.shot && this.under.scene === sceneOf(this, pane)
-  }
-  shotAt = -Infinity
-  shooting: Promise<void> | null = null
-  watched: Watch = 'none'
-  watching: Latest | null = null
-  drawn = Promise.resolve()
-  stirred = true
   path: string | null = null
   at = $state<string | null>(null)
   landed: string | null = null
@@ -182,7 +151,6 @@ export class Page {
   get home(): string | null {
     return this.inPrivate ? null : this.own
   }
-  pane: Rect | null = null
   notice = $state<string | null>(null)
   unplayable = $state(false)
   blocked = $state<string | null>(null)
@@ -210,7 +178,7 @@ type PageWire = {
   [K in Told]: Wires[K] extends { tab: string } ? K : never
 }[Told]
 const mayLose = (page: Page): boolean => page.edited !== false || page.loading
-class Pages {
+class Pages extends Stage {
   private readonly held = new Map<string, Page>()
   private readonly gone = new Set<string>()
   private readonly closing = new Map<string, Promise<unknown>>()
@@ -242,37 +210,10 @@ class Pages {
   typedInto(tabId: string): boolean {
     return (this.held.get(tabId)?.halfTyped ?? null) !== null
   }
-  act(tabId: string, page: Page, event: PlaceEvent): void {
-    page.place = placed(page.place, event)
-    const waits = page.live && this.held.get(tabId) === page ? lateAfter(page.place) : null
-    if (waits !== page.waits) {
-      page.late?.()
-      page.waits = waits
-      page.late = waits === null ? undefined : after(() => this.act(tabId, page, { to: 'late' }), waits)
-    }
-    this.stage()
-  }
   private turn(tabId: string, page: Page, event: LifeEvent): void {
     page.become(event)
     const up = 'going' in page.life
     if (up !== (page.place.light !== 'none')) this.act(tabId, page, { to: up ? 'open' : 'over' })
-  }
-  private staged: Promise<{ page: Page; settles: Promise<void> }[]> | null = null
-  private stage(): void {
-    if (!isDesktop) return
-    this.staged ??= Promise.resolve().then(() => {
-      this.staged = null
-      return this.each().flatMap(([tabId, page]) => {
-        if (!page.place.forgotten || holds(page.place, this.after(page)))
-          return { page, settles: this.settle(tabId, page) }
-        this.drop(tabId)
-        return []
-      })
-    })
-  }
-  private after(page: Page): Page[] {
-    const shown = [...this.held.values()]
-    return shown.slice(shown.indexOf(page) + 1)
   }
   async show(tabId: string, url: string, pane: Rect, over: Over = NOTHING): Promise<void> {
     this.gone.delete(tabId)
@@ -295,9 +236,6 @@ class Pages {
     await this.thaw(tabId)
     await (await staged)?.find((one) => one.page === page)?.settles
     if (page.place.veil === 'asked') unawaited(this.veiled(tabId, page))
-  }
-  private async veiled(tabId: string, page: Page, held = false): Promise<void> {
-    await (await still()).stoodIn(this, tabId, page, held)
   }
   private opens(page: Page, work: Promise<unknown>): Promise<void> {
     const opened = () => {
@@ -370,71 +308,6 @@ class Pages {
       this.turn(tabId, page, { to: 'failed' })
     }
   }
-  settle(tabId: string, page: Page): Promise<void> {
-    page.placing ??= new Latest(() => this.send(tabId, page))
-    return page.placing.put()
-  }
-  private async send(tabId: string, page: Page): Promise<void> {
-    if (!page.live || page.opening || this.held.get(tabId) !== page) return
-    const { room } = page.place
-    const one = placementOf(page, this.after(page), layering)
-    if (!one || !room || (!one.visible && page.sent?.visible === false)) return
-    const { pane, visible, takes, frame, cut } = one
-    const args = { tab: tabId, pane, visible, takes, frame, cut, corner: one.corner ?? cardCorner() }
-    const said = JSON.stringify([args, globalThis.devicePixelRatio])
-    if (!page.sent || page.said !== said) {
-      page.said = said
-      this.act(tabId, page, { to: 'send', as: one })
-      try {
-        layered(await invoke('web_place', args))
-      } catch {
-        if (page.sent !== one || this.held.get(tabId) !== page) return
-        return this.closed(tabId, page, { to: 'close' })
-      }
-      if (page.sent !== one) return
-      this.act(tabId, page, { to: 'landed' })
-    }
-    if (page.shown) {
-      if (page.pane?.width !== pane.width || page.pane.height !== pane.height) page.shot = null
-      page.pane = room.pane
-    }
-    this.watch(tabId, page)
-  }
-  private watch(tabId: string, page: Page): void {
-    const watch = watchOf(page.place, this.still)
-    if (watch === page.watched) return
-    page.watched = watch
-    if (watch !== 'sharp') page.under = null
-    unawaited((page.watching ??= new Latest(() => this.follow(tabId, page))).put())
-  }
-  private async follow(tabId: string, { watched, place }: Page): Promise<void> {
-    const width = watched === 'sharp' ? null : (place.room?.pane.width ?? null)
-    await invoke('web_watch_drawing', { tab: tabId, on: watched !== 'none', width }).catch(() => undefined)
-  }
-  still = $state(false)
-  private inPlace(): [string, Page][] {
-    return this.each().filter(([, page]) => isDesktop && page.live && page.onScreen)
-  }
-  private hold(on: boolean): [string, Page][] {
-    this.still = on
-    for (const [tabId, page] of this.held) this.act(tabId, page, { to: 'still', on })
-    return this.inPlace()
-  }
-  holdStill(): Promise<void> | null {
-    const shown = this.hold(true)
-    if (shown.length === 0) return null
-    const held = shown.map(async ([tabId, page]) => {
-      await this.veiled(tabId, page, true)
-      unawaited(this.shoot(tabId, true))
-    })
-    return Promise.all(held).then(() => undefined)
-  }
-  clearWay(): void {
-    for (const [tabId, page] of this.held) this.act(tabId, page, { to: 'pictured' })
-  }
-  async letGo(): Promise<void> {
-    await Promise.all(this.hold(false).map(([tabId, page]) => this.settle(tabId, page)))
-  }
   rouse(tabId: string): void {
     const page = this.held.get(tabId)
     if (!isDesktop || !page?.live || page.wanted || !page.place.room) return
@@ -478,6 +351,9 @@ class Pages {
     await this.look(tabId)
     if (this.held.get(tabId)?.live !== true || !may(page)) return
     await this.closed(tabId, page, { to: 'close' })
+  }
+  protected lostItsPlace(tabId: string): Promise<void> {
+    return this.closed(tabId, this.of(tabId), { to: 'close' })
   }
   private closed(tabId: string, page: Page, event: LifeEvent, keep = true): Promise<void> {
     this.turn(tabId, page, event)
@@ -526,32 +402,6 @@ class Pages {
   async stepAddress(tabId: string, by: -1 | 1): Promise<string | null> {
     const said = await this.whereIs(tabId)
     return said?.trail[said.at + by] ?? null
-  }
-  async shoot(tabId: string, quick = false): Promise<void> {
-    const page = this.held.get(tabId)
-    if (!isDesktop || !page?.live || !page.shown) return
-    if (page.shot && performance.now() - page.shotAt < SHOT_KEEPS) return
-    await this.retake(tabId, page, quick)
-  }
-  retake(tabId: string, page: Page, quick = false): Promise<void> {
-    page.shooting ??= this.photograph(tabId, page, quick).finally(() => (page.shooting = null))
-    return page.shooting
-  }
-  private async photograph(tabId: string, page: Page, quick: boolean): Promise<void> {
-    const taken = { scene: sceneOf(page), at: performance.now() }
-    const asked = invoke('web_shot', quick ? { tab: tabId, quick } : { tab: tabId })
-    const picture = await asked.catch(() => null)
-    if (picture) await (await still()).pictured(this, tabId, page, { ...taken, picture })
-  }
-  private unpicture(tabId: string, page: Page): void {
-    page.shot = null
-    void this.settle(tabId, page)
-  }
-  freshen(tabId: string): void {
-    const page = this.held.get(tabId)
-    if (!page || (page.shot && performance.now() - page.shotAt < SHOT_KEEPS)) return
-    this.unpicture(tabId, page)
-    void this.shoot(tabId)
   }
   private wake(page: Page) {
     clearTimeout(page.resting)
@@ -669,7 +519,7 @@ class Pages {
       })
     }
   }
-  private drop(tabId: string): void {
+  protected drop(tabId: string): void {
     this.held.get(tabId)?.late?.()
     this.held.delete(tabId)
     if (!this.each().some(([, page]) => page.inPrivate)) {
