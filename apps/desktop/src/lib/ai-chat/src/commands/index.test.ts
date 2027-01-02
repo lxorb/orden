@@ -325,10 +325,7 @@ describe('the menu', () => {
     const rows = commands(asking)
     await run(rows, 'usage', '', asking)
     await run(rows, 'usage', '', asking)
-    expect(look.mock.calls).toEqual([
-      [work, true],
-      [work, true],
-    ])
+    expect(look.mock.calls).toEqual([[work], [work]])
     expect(calls).toEqual([
       `line(open,"Account: Codex, Work","command",${JSON.stringify({ limits })})`,
       'line(open,"Limits: Could not be read\\nAccount: Codex, Work","command",{})',
