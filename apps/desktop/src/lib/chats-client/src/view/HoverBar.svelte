@@ -73,6 +73,7 @@
     gap: 1px;
     padding: var(--space-half);
     translate: 0 -50%;
+    -webkit-user-select: none;
     user-select: none;
   }
   .bar.inside {

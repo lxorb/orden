@@ -400,7 +400,7 @@ describe('the chats beside the open one', () => {
     expect(shut()).toBe(false)
     pointer('pointerdown', 1)
     expect(shut()).toBe(true)
-    pointer('pointerup', 0)
+    pointer('click', 0)
     expect(shut()).toBe(false)
     key('keydown')
     expect(shut()).toBe(true)
