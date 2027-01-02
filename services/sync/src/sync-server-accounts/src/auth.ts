@@ -124,7 +124,7 @@ export async function sessionFor(env: Env, verified: Verified, device = ''): Pro
   const profile = await ownProfile(env, user.id)
   return {
     token,
-    user: { ...presentUser(user), ...(profile ? presentOwnProfile(profile, Date.now()) : {}) },
+    user: { ...presentUser(user), ...(profile ? presentOwnProfile(profile) : {}) },
     ...(made[0]?.meta.changes ? { deletionCancelled: true as const } : {}),
   }
 }

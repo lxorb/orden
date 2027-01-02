@@ -1,12 +1,7 @@
-import { cleanPersonName, isObject, isZone, objectIn } from '../../../sync-server/src/api'
+import { isObject, isZone } from '../../../sync-server/src/api'
 import { personName } from '../spaces/share'
 import { avatarIn } from './avatar'
 
-export interface Status {
-  emoji: string
-  text: string
-  until: number | null
-}
 export type Presence = 'active' | 'away' | 'offline'
 export const AVAILABILITIES = ['online', 'away', 'dnd', 'offline'] as const
 export type Availability = (typeof AVAILABILITIES)[number]
@@ -17,40 +12,18 @@ export interface ProfileRow {
   name: string | null
   avatar: string | null
   bio: string | null
-  status: string | null
   zone: string | null
   availability: string
 }
 export interface OwnProfileRow extends ProfileRow {
   setup_owed: number | null
 }
-export const PROFILE_COLUMNS = 'u.id, u.email, u.name, u.avatar, u.bio, u.status, u.zone, u.availability'
+export const PROFILE_COLUMNS = 'u.id, u.email, u.name, u.avatar, u.bio, u.zone, u.availability'
 const BIO_LIMIT = 190
-const STATUS_LIMIT = 100
-const EMOJI_LIMIT = 16
 const ZONE_LIMIT = 64
 export const AVATAR_BYTES = 100 * 1024
-export function statusIn(raw: string | null, now: number): Status | null {
-  const held = objectIn(raw)
-  const status = held && statusFrom(held)
-  return status && (status.until === null || status.until > now) ? status : null
-}
-function statusFrom(value: Record<string, unknown>): Status | null | undefined {
-  const { emoji, text, until } = value
-  if (typeof emoji !== 'string' || emoji.length > EMOJI_LIMIT) return undefined
-  if (typeof text !== 'string' || text.length > STATUS_LIMIT) return undefined
-  if (until !== null && until !== undefined && !Number.isSafeInteger(until)) return undefined
-  const words = cleanPersonName(text)
-  if (!emoji.trim() && !words) return null
-  return {
-    emoji: emoji.trim(),
-    text: words,
-    until: typeof until === 'number' ? until : null,
-  }
-}
 export interface ProfileChanges {
   bio?: string | null
-  status?: Status | null
   zone?: string | null
   availability?: Availability
   hidden?: boolean
@@ -73,16 +46,7 @@ export function profileChanges(fields: Record<string, unknown>): { changes: Prof
     if (kept.length > BIO_LIMIT) return { problem: `use at most ${BIO_LIMIT} characters` }
     changes.bio = kept || null
   }
-  if (fields.status === null) changes.status = null
-  else if (Object.hasOwn(fields, 'status')) {
-    if (!isObject(fields.status)) return { problem: 'status must be an object' }
-    const { quiet } = fields.status
-    const status = statusFrom(fields.status)
-    if (status === undefined) return { problem: `use at most ${STATUS_LIMIT} characters` }
-    if (quiet !== undefined && typeof quiet !== 'boolean') return { problem: 'quiet must be true or false' }
-    changes.status = status
-    if (quiet !== undefined) changes.quiet = quiet
-  }
+  if (isObject(fields.status) && typeof fields.status.quiet === 'boolean') changes.quiet = fields.status.quiet
   if (Object.hasOwn(fields, 'zone')) {
     const value = fields.zone
     if (value !== null && (typeof value !== 'string' || value.length > ZONE_LIMIT || !isZone(value))) {
@@ -105,30 +69,28 @@ export function seenPresence(availability: Availability, presence: Presence | nu
   if (availability === 'offline' || !presence || presence === 'offline') return 'offline'
   return availability === 'away' ? 'away' : presence
 }
-function presentStatus(row: ProfileRow, now: number) {
-  const status = statusIn(row.status, now)
-  const quiet = availabilityIn(row.availability) === 'dnd'
-  if (status) return { ...status, quiet }
-  return quiet ? { emoji: '', text: '', until: null, quiet } : null
-}
-export function presentProfile(row: ProfileRow, presence: Presence | null, now: number, asker: string) {
+const statusForApp024 = (quiet: boolean) => (quiet ? { emoji: '', text: '', until: null, quiet } : null)
+export function presentProfile(row: ProfileRow, presence: Presence | null, asker: string) {
   const mine = row.id === asker
+  const availability = availabilityIn(row.availability)
+  const quiet = availability === 'dnd'
   return {
     id: row.id,
     name: personName(row),
     avatar: avatarIn(row.avatar),
     bio: row.bio,
-    status: presentStatus(row, now),
+    quiet,
+    status: statusForApp024(quiet),
     zone: row.zone,
-    presence: mine ? (presence ?? 'offline') : seenPresence(availabilityIn(row.availability), presence),
+    presence: mine ? (presence ?? 'offline') : seenPresence(availability, presence),
   }
 }
-export function presentOwnProfile(row: OwnProfileRow, now: number) {
+export function presentOwnProfile(row: OwnProfileRow) {
   const availability = availabilityIn(row.availability)
   return {
     avatar: avatarIn(row.avatar),
     bio: row.bio,
-    status: presentStatus(row, now),
+    status: statusForApp024(availability === 'dnd'),
     zone: row.zone,
     availability,
     hidden: availability === 'offline',

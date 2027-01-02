@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sha256 } from '../src/sync-server/src/crypto'
-import { availabilityAfter, profileChanges, seenPresence, statusIn } from '../src/sync-server-engine/src/people/profile'
+import { availabilityAfter, profileChanges, seenPresence } from '../src/sync-server-engine/src/people/profile'
 import { call, joined, mail, signIn, stored, type TestEnv, testEnv, pastGuest } from './harness'
 import { connect, hangUp, hub, send } from './hub-fakes'
 import { invited } from './sync2'
@@ -15,14 +15,13 @@ interface PeopleReply {
   spaces: { id: string; people?: string[] }[]
 }
 test('a profile change keeps what it names, cleaned, and says what is wrong with what it cannot keep', () => {
-  const leave = { emoji: '🌴', text: ' On  leave ', until: 5000, quiet: true }
   for (const [said, kept] of [
     [{}, {}],
     [{ pronouns: ' she / her ', accent: '#ff0000', bio: null }, { bio: null }],
     [{ bio: 'Line one\nline two\u0007' }, { bio: 'Line one\nline two' }],
     [{ bio: '   ' }, { bio: null }],
-    [{ status: leave }, { status: { emoji: '🌴', text: 'On leave', until: 5000 }, quiet: true }],
-    [{ status: { emoji: '', text: '', until: null, quiet: true } }, { status: null, quiet: true }],
+    [{ status: { emoji: '🌴', text: 'On leave', until: 5000, quiet: true } }, { quiet: true }],
+    [{ status: 'busy', bio: 'x' }, { bio: 'x' }],
     [{ availability: 'dnd' }, { availability: 'dnd' }],
   ]) {
     expect(profileChanges(said as Record<string, unknown>)).toEqual({ changes: kept })
@@ -32,7 +31,6 @@ test('a profile change keeps what it names, cleaned, and says what is wrong with
     [{ bio: 3 }, 'bio must be text'],
     [{ zone: 'Mars/Olympus' }, 'zone must be a time zone'],
     [{ hidden: 'yes' }, 'hidden must be true or false'],
-    [{ status: 'busy' }, 'status must be an object'],
     [{ availability: 'busy' }, 'availability must be one of online, away, dnd, offline'],
   ] as const) {
     expect(profileChanges(said)).toEqual({ problem })
@@ -54,15 +52,6 @@ test('an availability shows the others offline, away or what the devices say', (
   expect(seenPresence('away', null)).toBe('offline')
   expect(seenPresence('dnd', 'active')).toBe('active')
   expect(seenPresence('online', 'away')).toBe('away')
-})
-test('a status stands until its time, for good without one, and is none when it holds nothing', () => {
-  const kept = JSON.stringify({ emoji: '🍝', text: 'Lunch', until: 1000, quiet: false })
-  expect(statusIn(kept, 999)).toEqual({ emoji: '🍝', text: 'Lunch', until: 1000 })
-  expect(statusIn(kept, 1000)).toBeNull()
-  const forever = JSON.stringify({ emoji: '🎧', text: 'Focus', until: null })
-  expect(statusIn(forever, Number.MAX_SAFE_INTEGER)?.text).toBe('Focus')
-  expect(statusIn(JSON.stringify({ emoji: '', text: ' ', until: null }), 0)).toBeNull()
-  expect(statusIn('not json', 0)).toBeNull()
 })
 describe('the routes', () => {
   let env: TestEnv
@@ -110,14 +99,12 @@ describe('the routes', () => {
       bio: 'Thesis on sparse solvers.',
       pronouns: 'they/them',
       zone: 'Europe/Zurich',
-      status: { emoji: '🌴', text: 'Away', until: null },
     })
     expect(changed.status).toBe(200)
     const { user } = (await call(env, '/v1/me', { token: member })).json
     expect(user).toMatchObject({
       bio: 'Thesis on sparse solvers.',
       zone: 'Europe/Zurich',
-      status: { emoji: '🌴', text: 'Away', until: null, quiet: false },
       avatar: null,
       availability: 'online',
       hidden: false,
@@ -223,6 +210,16 @@ describe('the routes', () => {
     env.justBefore(/update users set avatar/, () => env.db.exec('update users set avatar = null; delete from blobs'))
     expect((await wear(member, picture, picture)).status).toBe(400)
     expect(await seen(member, [await idOf(member)])).toMatchObject([{ avatar: null }])
+  })
+  test('a status message is told to nobody: what 0.24 sends is dropped, what was stored is left alone', async () => {
+    const lunch = JSON.stringify({ emoji: '🍝', text: 'Lunch', until: null })
+    env.db.prepare("update users set status = ?, availability = 'dnd' where email = ?").run(lunch, MEMBER)
+    const said = await write(member, { status: { emoji: '🌴', text: 'On leave', until: null } })
+    expect(said.status).toBe(200)
+    const status = { emoji: '', text: '', until: null, quiet: true }
+    expect((await call(env, '/v1/me', { token: member })).json.user).toMatchObject({ availability: 'dnd', status })
+    expect(await seen(owner, [await idOf(member)])).toMatchObject([{ quiet: true, status }])
+    expect(env.db.prepare('select status from users where email = ?').get(MEMBER)).toEqual({ status: lunch })
   })
   test('an older app’s switch changes the availability of that moment', async () => {
     env.justBefore(/availability = coalesce/, () => {
