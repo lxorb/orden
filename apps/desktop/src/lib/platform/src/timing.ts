@@ -332,39 +332,38 @@ export class CodeLate extends TypeError {
   }
 }
 const coming = new Set<() => void>()
-let heardFrom = longAgo
 let files: PerformanceObserver | undefined
-const silence = whenQuiet(() => {
-  if (heardFrom() > ON_TIME) heard()
-  else for (const late of [...coming]) late()
-}, SILENT_AT_MOST)
-function heard(): void {
-  heardFrom = sinceNow()
-  silence()
-}
 function fileEnds(): PerformanceObserver | undefined {
   if (typeof PerformanceObserver !== 'function') return undefined
   return new PerformanceObserver((came) => {
-    if (came.getEntries().some(({ name }) => CODE.test(name))) heard()
+    if (came.getEntries().some(({ name }) => CODE.test(name))) for (const heard of coming) heard()
   })
 }
 export function codeInTime<T>(loading: Promise<T>): Promise<T> {
   return new Promise<T>((go, stop) => {
-    const over = () => {
-      if (!coming.delete(late) || coming.size) return
-      silence.cancel()
-      files?.disconnect()
-    }
-    const late = () => {
+    let silent = longAgo
+    const late = whenQuiet(() => {
+      if (silent() > ON_TIME) {
+        heard()
+        return
+      }
       over()
       const comes = loading.then(
         () => true,
         () => false,
       )
       stop(new CodeLate(comes))
+    }, SILENT_AT_MOST)
+    const heard = () => {
+      silent = sinceNow()
+      late()
+    }
+    const over = () => {
+      late.cancel()
+      if (coming.delete(heard) && !coming.size) files?.disconnect()
     }
     if (!coming.size) (files ??= fileEnds())?.observe({ type: 'resource' })
-    coming.add(late)
+    coming.add(heard)
     heard()
     void loading.then(go, stop).finally(over)
   })
