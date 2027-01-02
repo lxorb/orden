@@ -131,6 +131,10 @@ interface Waiting {
   told: boolean
   drop: (() => void) | undefined
 }
+interface Hearer {
+  stop: (error: unknown) => void
+  told: boolean
+}
 export const DROPPED = new DOMException('Something else was pressed, or the app starts again.', 'AbortError')
 class Reloading {
   offered = $state(false)
@@ -147,7 +151,7 @@ class Reloading {
   private pressed = false
   private clicked = false
   private readonly holders = new Set<() => boolean>()
-  private readonly blocked = new Set<(error: unknown) => void>()
+  private readonly hearing = new Set<Hearer>()
   holds(busy: () => boolean): () => void {
     this.holders.add(busy)
     return () => this.holders.delete(busy)
@@ -197,14 +201,23 @@ class Reloading {
     this.tried = true
     if (this.settled) this.missed(this.settled)
   }
-  blocks(error: unknown): void {
-    for (const stop of this.blocked) stop(error)
+  hearers(): Hearer[] {
+    return [...this.hearing].filter((one) => !one.told)
+  }
+  tells(error: unknown, since: readonly Hearer[]): boolean {
+    const now = this.hearers()
+    for (const one of now) {
+      one.told = true
+      one.stop(error)
+    }
+    return now.length > 0 || since.some((one) => this.hearing.has(one))
   }
   heard<T>(load: () => Promise<T>, key: object = {}): Promise<T> {
     return new Promise<T>((go, stop) => {
-      this.blocked.add(stop)
+      const hearer = { stop, told: false }
+      this.hearing.add(hearer)
       void load()
-        .finally(() => this.blocked.delete(stop))
+        .finally(() => this.hearing.delete(hearer))
         .then((one) => {
           go(one)
           const late = this.waiting.get(key)
@@ -343,6 +356,7 @@ let press: object = {}
 providePort('shell.part', async (load, asked) => {
   if (owned) return load()
   const key = {}
+  const hearers = reloading.hearers()
   if (asked) {
     reloading.dropped(press)
     press = key
@@ -375,7 +389,7 @@ providePort('shell.part', async (load, asked) => {
         if (asked && key !== press) drop()
         else reloading.missing(key, go, asked, drop, told)
       })
-      if (!asked) reloading.blocks(error)
+      if (!asked && reloading.tells(error, hearers)) reloading.knows(error)
       const comes = error instanceof CodeLate ? [error.comes] : []
       await (asked ? again : Promise.race([again, pause(AGAIN_BY_ITSELF), ...comes]))
     }
