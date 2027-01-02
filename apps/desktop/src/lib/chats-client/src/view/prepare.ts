@@ -95,8 +95,10 @@ async function previewOf(source: ImageBitmapSource, width: number, height: numbe
   return webp(canvas, 0.8)
 }
 const oneByOne = onePerKey()
-export const previewAnew = (whole: Blob, { width = 0, height = 0 }: FileRef): Promise<Blob> =>
-  oneByOne('preview', () => previewOf(whole, width, height)).catch(() => whole)
+export const previewAnew =
+  ({ width = 0, height = 0 }: FileRef) =>
+  (whole: Blob): Promise<Blob> =>
+    oneByOne('preview', () => previewOf(whole, width, height)).catch(() => whole)
 async function videoFrame(file: File): Promise<Partial<Prepared>> {
   const url = URL.createObjectURL(file)
   try {
