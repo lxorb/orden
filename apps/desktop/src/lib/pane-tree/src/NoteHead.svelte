@@ -1,9 +1,10 @@
 <script lang="ts">
   import { pressLoaded } from '@orden/contracts'
   import { type EditorView, intoText } from '@orden/editor'
+  import { keepsCaret } from '@orden/editor/caret'
   import AddIcon from 'lucide/dist/esm/icons/face-slightly-smiling-plus.mjs'
   import AddCover from 'lucide/dist/esm/icons/image-plus.mjs'
-  import { type Tab, UNTITLED } from '../../documents/src/api'
+  import { type NoteDoc, type Tab, UNTITLED } from '../../documents/src/api'
   import { Icon } from '../../glyphs/src/api'
   import { iconChoice } from '../../icon-picker/src/api'
   import { chosenIcon, chosenTint } from '../../marks/src/api'
@@ -14,21 +15,74 @@
   import { noteCovers, titleOf, workspace } from '../../workspace/src/api'
 
   const { tab, view }: { tab: Tab; view: EditorView | null } = $props()
+  const tidy = (words: string) => words.replace(/\s+/g, ' ').trim()
+  class Naming {
+    said = $state<string | null>(null)
+    typed = $state<string | null>(null)
+    left = false
+    giving = false
+    note: NoteDoc
+    constructor(note: NoteDoc) {
+      this.note = note
+    }
+    get title(): string {
+      const { path, name } = this.note
+      return path === null ? (name === UNTITLED ? '' : shownName(name)) : titleOf(path)
+    }
+    get words(): string {
+      return this.typed ?? this.title
+    }
+    set words(typed: string) {
+      this.typed = typed
+      this.left = false
+      this.said = this.faultOf(tidy(typed))
+    }
+    faultOf(words: string): string | null {
+      const { path } = this.note
+      if (!words || words === this.title) return null
+      const taken = path === null ? [] : workspace.namesBeside(path)
+      const current = path === null ? undefined : nameOf(path)
+      return faultSaid(nameFault({ typed: words, extension: '.md', taken, current }))
+    }
+    drop() {
+      this.typed = this.said = null
+    }
+    async leave(): Promise<void> {
+      this.left = true
+      if (this.giving || this.typed === null) return
+      if (this.note.path === null) {
+        const words = tidy(this.typed)
+        if (this.faultOf(words) === null) this.note.name = words || UNTITLED
+        this.drop()
+        return
+      }
+      this.giving = true
+      await workspace.whileHeld(this.note, () => this.give()).finally(() => (this.giving = false))
+    }
+    async give(): Promise<void> {
+      while (this.left && this.typed !== null && this.note.path !== null) {
+        const { typed } = this
+        const refused = await workspace.retitle(this.note.path, tidy(typed))
+        if (this.typed !== typed) continue
+        this.typed = null
+        this.said = refused
+        if (refused) setTimeout(() => (this.said = this.said === refused ? null : this.said), 4000)
+      }
+    }
+  }
   const path = $derived(tab.note.path)
-  const title = $derived(path === null ? (tab.note.name === UNTITLED ? '' : shownName(tab.note.name)) : titleOf(path))
+  const naming = $derived(new Naming(tab.note))
   const editable = $derived(view !== null && pageLock.editable(tab.note))
   const crumbs = $derived(tab.note.shared === null ? [] : sharedWithYou.crumbs(tab.note.shared))
   const icon = $derived(path === null ? null : readIcon(chosenIcon(path)))
   const tint = $derived(path === null ? null : chosenTint(path))
   let field = $state<HTMLElement>()
-  let editing = $state(false)
-  let said = $state<string | null>(null)
-  let draft = $state('')
   $effect(() => {
-    if (!editable) editing = false
+    if (!editable) naming.drop()
   })
   $effect(() => {
-    if (!editing) draft = title
+    const mine = naming
+    return () => void mine.leave()
   })
   $effect(() => {
     const asked = workspace.titling
@@ -41,43 +95,11 @@
     window.getSelection()?.addRange(range)
   })
   const addCover = (at: string) => void pressLoaded(noteCovers).then((one) => one.chooseCover(at))
-  const typed = () => draft.replace(/\s+/g, ' ').trim()
-  function faultOf(words: string): string | null {
-    if (!words || words === title) return null
-    const taken = path === null ? [] : workspace.namesBeside(path)
-    const current = path === null ? undefined : nameOf(path)
-    return faultSaid(nameFault({ typed: words, extension: '.md', taken, current }))
-  }
-  function input() {
-    editing = true
-    said = faultOf(typed())
-  }
-  let settling = false
-  async function commit() {
-    if (!editing || settling) return
-    const words = typed()
-    if (path === null) {
-      if (!words) tab.note.name = UNTITLED
-      else if (faultOf(words) === null) tab.note.name = words
-      said = null
-      editing = false
-      return
-    }
-    settling = true
-    const refused = await workspace.retitle(path, words).finally(() => (settling = false))
-    editing = false
-    said = refused
-    if (refused) setTimeout(() => (said = said === refused ? null : said), 4000)
-  }
-  function revert() {
-    editing = false
-    said = null
-  }
   function key(event: KeyboardEvent) {
     if (event.key === 'Enter' || event.key === 'ArrowDown' || event.key === 'Escape') {
       event.preventDefault()
-      if (event.key === 'Escape') revert()
-      else void commit()
+      if (event.key === 'Escape') naming.drop()
+      else void naming.leave()
       if (view) intoText(view)
     }
   }
@@ -122,25 +144,27 @@
     <div
       class="title"
       bind:this={field}
+      use:keepsCaret
       data-title
       data-placeholder="Untitled"
       contenteditable="plaintext-only"
-      bind:textContent={draft}
+      bind:textContent={naming.words}
       spellcheck="false"
       dir="auto"
       role="textbox"
       aria-label="Title"
-      aria-invalid={said !== null}
+      aria-invalid={naming.said !== null}
       tabindex="0"
-      oninput={input}
       onkeydown={key}
-      onblur={() => void commit()}
+      onblur={() => void naming.leave()}
     ></div>
   {:else}
-    <div class="title" data-title data-placeholder="Untitled" dir="auto" role="heading" aria-level="1">{title}</div>
+    <div class="title" data-title data-placeholder="Untitled" dir="auto" role="heading" aria-level="1">
+      {naming.title}
+    </div>
   {/if}
-  {#if said}
-    <p class="said" role="status">{said}</p>
+  {#if naming.said}
+    <p class="said" role="status">{naming.said}</p>
   {/if}
 </div>
 

@@ -5,7 +5,7 @@ import { holdsKeys } from './fullscreen.svelte'
 import { each, hear } from './hear'
 import { overlays } from './overlays'
 import { stand } from './portal'
-import { stopsIn } from './tab-through'
+import { handKeys, stopsIn } from './tab-through'
 import { viewport } from './viewport.svelte'
 
 export interface Showing {
@@ -78,7 +78,7 @@ export function handedBack(places: readonly HTMLElement[]): boolean {
   const to = places.find((one, at) => {
     if (!holdsKeys(one)) return false
     if (one.matches(LISTS) && !one.hasAttribute('tabindex')) standOn(one)
-    else one.focus({ preventScroll: at > 0 })
+    else handKeys(one, { preventScroll: at > 0 })
     return document.activeElement !== was
   })
   handing = false

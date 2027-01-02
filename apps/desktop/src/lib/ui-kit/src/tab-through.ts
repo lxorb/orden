@@ -39,3 +39,9 @@ export function tabThrough(node: HTMLElement, from: HTMLElement): () => void {
   }
   return together(hear(from, { keydown }), hear(node, { keydown }))
 }
+export const caretHome = () => void document.activeElement?.dispatchEvent(new Event('orden-keyboard-home'))
+export function handKeys(at: HTMLElement, how: FocusOptions = { preventScroll: true }): void {
+  const had = document.activeElement
+  at.focus(how)
+  if (had !== at && document.activeElement === at) caretHome()
+}

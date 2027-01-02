@@ -12,6 +12,7 @@ interface Fake {
   children: Fake[]
   parentElement?: Fake
   focus(): void
+  dispatchEvent(): void
   hasAttribute(name: string): boolean
   getAttribute(name: string): string | null
   matches(selector: string): boolean
@@ -39,6 +40,7 @@ function fake(tagName: string, children: Fake[] = []): Fake {
       one.focused += 1
       active = one
     },
+    dispatchEvent: () => undefined,
     hasAttribute: () => false,
     getAttribute: () => null,
     matches: () => false,

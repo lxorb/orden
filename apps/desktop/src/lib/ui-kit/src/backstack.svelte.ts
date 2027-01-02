@@ -3,6 +3,7 @@ import { flushSync, untrack } from 'svelte'
 import { answer, heldWhileShown, isMobile, log } from '../../platform/src/api'
 import { type Holds, nextPlace, nowhere, type Opener, overlays, placed } from './overlays'
 import { leaveField } from './portal'
+import { handKeys } from './tab-through'
 import { viewport } from './viewport.svelte'
 
 interface Layer {
@@ -186,7 +187,7 @@ function show(node: HTMLElement): void {
   hidden.delete(node)
   node.inert = false
   node.style.removeProperty('display')
-  if (was.at && nowhere()) was.at.focus({ preventScroll: true })
+  if (was.at && nowhere()) handKeys(was.at)
 }
 function veil({ source, drawn }: Drawn, open: boolean, close: () => void): void {
   const nodes = drawn().filter((one) => !!one)

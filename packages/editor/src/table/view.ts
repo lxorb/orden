@@ -32,6 +32,7 @@ import {
   caretOffset,
   caretRect,
   focusOffset,
+  keepsCaret,
   offsetAtPoint,
   selectAtPoint,
   selectIn,
@@ -800,6 +801,7 @@ export class TableView {
       this.composing = false
       if (!this.range) this.showSource(cell)
     })
+    keepsCaret(cell)
     cell.addEventListener('blur', () => {
       const passed = { range: this.writes ?? null, whole: () => null }
       if (attached(cell)) leftCell(this.editor, this.held() ? this.placeIn(cell) : passed)

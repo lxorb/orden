@@ -31,6 +31,11 @@ export function rangeIn(element: HTMLElement, from: number, to: number): Range {
   return range
 }
 export const selectIn = (element: HTMLElement, from: number, to = from) => apply(rangeIn(element, from, to))
+export function keepsCaret(field: HTMLElement): void {
+  let stood: ReturnType<typeof selectionIn> = null
+  field.addEventListener('blur', () => (stood = selectionIn(field)))
+  field.addEventListener('orden-keyboard-home', () => stood && selectIn(field, stood.from, stood.to))
+}
 interface CaretFromPoint {
   caretRangeFromPoint?: (x: number, y: number) => Range | null
   caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null

@@ -1,7 +1,9 @@
 import { focusShownPane, keyboardInApp } from '@orden/contracts'
 import {
+  caretHome,
   handedBack,
   handingBack,
+  handKeys,
   holdsKeys,
   letFieldGo,
   mayBeCommand,
@@ -166,9 +168,8 @@ class KeyboardHome {
   }
   private home() {
     if (this.taken() && !this.lastInLayer && handedBack(this.places)) this.here = this.last
-    if (!inAPage() && this.here && standing(this.here)) this.here.focus({ preventScroll: true })
-    else if (viewport.touch || !focusShownPane()) return
-    document.activeElement?.dispatchEvent(new Event('orden-keyboard-home'))
+    if (!inAPage() && this.here && standing(this.here)) handKeys(this.here)
+    else if (!viewport.touch && focusShownPane()) caretHome()
   }
 }
 new KeyboardHome()
