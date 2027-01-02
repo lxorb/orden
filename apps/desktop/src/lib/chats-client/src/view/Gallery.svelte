@@ -2,6 +2,7 @@
   import type { FileRef } from '@orden/chats'
   import { localNumber } from '../../../platform/src/api'
   import { fitted, gallery, galleryWidth, isVideo } from './media'
+  import Picture from './Picture.svelte'
   import { fileUrl } from './urls.svelte'
 
   const {
@@ -10,7 +11,6 @@
     column,
     onopen,
   }: { chat: string; files: FileRef[]; column: number; onopen: (index: number) => void } = $props()
-  const url = (file: FileRef) => fileUrl(chat, file.preview ?? file.hash)
   const single = $derived(files.length === 1 ? files[0] : undefined)
   const size = $derived(single ? fitted(single, column) : null)
   const grid = $derived(gallery(files))
@@ -21,7 +21,7 @@
     <video
       class="one"
       src={fileUrl(chat, single.hash)}
-      poster={single.preview ? url(single) : undefined}
+      poster={single.preview && fileUrl(chat, single.preview)}
       controls={!single.loop}
       autoplay={single.loop}
       loop={single.loop}
@@ -40,14 +40,14 @@
       aria-label={single.name}
       onclick={() => onopen(0)}
     >
-      <img src={url(single)} alt="" draggable="false" loading="lazy" decoding="async" />
+      <Picture {chat} file={single} />
     </button>
   {/if}
 {:else if files.length > 1}
   <div class="grid" style:--across={grid.across} style:width="{galleryWidth(column)}px">
     {#each grid.shown as file, index (`${file.hash}:${index}`)}
       <button type="button" class="cell orden-picture" aria-label={file.name} onclick={() => onopen(index)}>
-        <img src={url(file)} alt="" draggable="false" loading="lazy" decoding="async" />
+        <Picture {chat} {file} />
         {#if isVideo(file)}<span class="play" aria-hidden="true">▶</span>{/if}
         {#if index === grid.shown.length - 1 && grid.more > 0}
           <span class="more">+{localNumber(grid.more)}</span>
@@ -65,12 +65,6 @@
     border-radius: var(--radius-md);
     overflow: hidden;
     background: var(--surface-2);
-  }
-  img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
   .grid {
     display: grid;
