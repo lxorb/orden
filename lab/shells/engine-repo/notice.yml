@@ -1,6 +1,7 @@
 name: Notice
 
-# Opens an issue for a version that our engine does not have yet (build/notice.py), once each.
+# Opens an issue for a version that our engine does not have yet (chain/notice.py), once each, and
+# one if the look itself fails.
 on:
   schedule:
     - cron: "23 */6 * * *"
@@ -20,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - run: python3 build/notice.py build/CEF_VERSION "$RUNNER_TEMP/found"
+      - run: python3 chain/notice.py build/CEF_VERSION "$RUNNER_TEMP/found"
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -32,3 +33,12 @@ jobs:
             if grep -qxF -- "$title" "$RUNNER_TEMP/told"; then continue; fi
             tail -n +2 "$file" | gh issue create --title "$title" --body-file -
           done
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: The look for new versions failed
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue list --state open --limit 1000 --json title --jq '.[].title' > "$RUNNER_TEMP/open"
+          if ! grep -qxF -- "$TITLE" "$RUNNER_TEMP/open"; then gh issue create --title "$TITLE" --body "$RUN"; fi

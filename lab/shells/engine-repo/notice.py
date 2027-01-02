@@ -56,8 +56,10 @@ if later:
     best = max(later, key=lambda v: number(chromium(v)))
     found.append((f"CEF {best} is out", f"The engine is {ours}. Write this version into CEF_VERSION and its whole commit into CEF_COMMIT."))
 
-# When the Chromium of our engine came out; before the oldest release in the list, if it is not in it.
-since = chrome.get(mine, min(chrome.values()))
+# When the Chromium of our engine came out; the oldest release in the list, if it is not in it.
+# Some days earlier, because a note can come before the version: a hole that we have closed
+# already may be told once, one that is open is never left out.
+since = chrome.get(mine, min(chrome.values())) - datetime.timedelta(days=4)
 for entry in get(NOTES)["feed"]["entry"]:
     title = entry["title"]["$t"]
     when = datetime.datetime.fromisoformat(entry["published"]["$t"]).astimezone(datetime.UTC)
@@ -69,7 +71,7 @@ for entry in get(NOTES)["feed"]["entry"]:
     link = next(one["href"] for one in entry["link"] if one["rel"] == "alternate")
     found.append((
         f"URGENT: {', '.join(holes)} is exploited already",
-        f"{' '.join(said[0].split())}.\n\n{link}\n\nDo not wait for CEF: write the first version of Chrome's extended stable "
+        f"{' '.join(said[0].split())}.\n\n{link}\n\nIf the engine ({mine}) does not have the fix: do not wait for CEF: write the first version of Chrome's extended stable "
         "track that has the fix behind +chromium- in CEF_VERSION, and leave the rest of it and CEF_COMMIT as they are.",
     ))
 

@@ -1,7 +1,9 @@
 name: Engine
 
-# One chain for each system that has no release of these sources yet (build/plan.sh): build,
-# check, publish. A system does not wait for another. At most four runners and two Macs at once.
+# One chain for each system that a push has changed and that has no release yet (chain/plan.sh):
+# build, check, publish. A system does not wait for another, and a new chain of a system ends its
+# older build. Started by hand, it is every system without a release, or only those named.
+# At most four runners and two Macs at once.
 on:
   push:
     branches: [main]
@@ -9,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       systems:
-        description: "Systems separated by spaces; empty for all six"
+        description: "Systems separated by spaces, empty for all without a release; a build of them that runs is ended"
         type: string
         default: ""
 
@@ -22,19 +24,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      key: ${{ steps.plan.outputs.key }}
       others: ${{ steps.plan.outputs.others }}
       macs: ${{ steps.plan.outputs.macs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           SYSTEMS: ${{ inputs.systems }}
+          BEFORE: ${{ github.event.before }}
         run: |
           read -ra systems <<< "$SYSTEMS"
-          bash build/plan.sh ${systems[@]+"${systems[@]}"} | tee -a "$GITHUB_OUTPUT"
+          bash chain/plan.sh ${systems[@]+"${systems[@]}"} | tee -a "$GITHUB_OUTPUT"
       # What the checks play.
       - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
       - run: bash check/media.sh media
@@ -56,7 +58,7 @@ jobs:
     with:
       platform: ${{ matrix.platform }}
       runner: ${{ matrix.runner }}
-      key: ${{ needs.plan.outputs.key }}
+      key: ${{ matrix.key }}
 
   macs:
     needs: plan
@@ -72,4 +74,4 @@ jobs:
     with:
       platform: ${{ matrix.platform }}
       runner: ${{ matrix.runner }}
-      key: ${{ needs.plan.outputs.key }}
+      key: ${{ matrix.key }}

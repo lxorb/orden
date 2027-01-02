@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # assemble.sh <new folder>: the first content of the engine's own repository, from the lab.
 #
-#   build/      the version, the scripts, and what to publish
+#   build/      the version and the scripts that build it
 #   surface/    a page as an element of another one
 #   decoders/   the system's H.264 and AAC decoders, in FFmpeg's form
 #   check/      the player that an engine has to pass
+#   chain/      what to build, how to publish, and the look for new versions
 set -euo pipefail
 cd "$(dirname "$0")/.."
 to=$1
 mkdir "$to"
-mkdir -p "$to"/{build,surface,decoders,check,.github/workflows}
+mkdir -p "$to"/{build,surface,decoders,check,chain,.github/workflows}
 
 cp -r cef-codecs/build/{CEF_VERSION,CEF_COMMIT,LICENSE,system-decoders.py,scripts} "$to/build/"
-cp engine-repo/{plan.sh,publish.sh,notice.py} "$to/build/"
+cp engine-repo/{plan.sh,publish.sh,notice.py} "$to/chain/"
+cp engine-repo/README.md "$to/"
 cp cef-embed/engine/{patch.py,pinch.patch,surface_embed.h,surface_embed.cc,cef_surface_embed.h,.gitattributes} "$to/surface/"
 cp electron-system-codecs/decoders/systemdec_{linux,win}.c "$to/decoders/"
 cp -r cef-codecs/{play.py,judge.py,damage.py,media.sh,play-media.sh,page} "$to/check/"

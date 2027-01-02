@@ -1,29 +1,46 @@
 #!/usr/bin/env bash
 # plan.sh [system...]: what has to be built (all six without a name), for engine.yml.
 #
-# The key of an engine is the hash of everything it is made from, as git has it. A system has a
-# release of this key or it has not, and only what has none is built.
+# The key of a system's engine is the hash of everything it is made from, as git has it; the
+# scripts of other systems are not in it. A system has a release of its key or it has not, and
+# only what has none is built. With BEFORE, the commit before a push, it is also only what the
+# push has changed, so that it leaves the chains of the other systems alone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-key=$(git ls-tree -r HEAD build surface decoders | sha256sum | cut -c1-12)
-echo "key=$key"
+key_of() { # <commit> <system>
+  local family=${2%%arm64}
+  family=${family%%64}
+  family=${family%%x}
+  {
+    git ls-tree -r "$1" build surface decoders | grep -v 'build/scripts/\(platforms\|lib\)/'
+    git ls-tree "$1" "build/scripts/platforms/$2.sh" "build/scripts/lib/$family.sh"
+  } | sha256sum | cut -c1-12
+}
+
 version=$(cut -d+ -f1 build/CEF_VERSION)
 there=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name')
 
 [[ $# -gt 0 ]] || set -- linux64 linuxarm64 windows64 windowsarm64 macosarm64 macosx64
 others=() macs=()
 for system; do
-  if grep -qxF -- "$version-$key-$system" <<< "$there"; then
-    echo "$system is there" >&2
-    continue
-  fi
   case $system in
-    linux64 | linuxarm64) others+=("{\"platform\":\"$system\",\"runner\":\"ubuntu-24.04\"}") ;;
-    windows64 | windowsarm64) others+=("{\"platform\":\"$system\",\"runner\":\"windows-2025\"}") ;;
-    macosarm64 | macosx64) macs+=("{\"platform\":\"$system\",\"runner\":\"xcode-27\"}") ;;
+    linux64 | linuxarm64) runner=ubuntu-24.04 ;;
+    windows64 | windowsarm64) runner=windows-2025 ;;
+    macosarm64 | macosx64) runner=xcode-27 ;;
     *) echo "no system $system" >&2; exit 1 ;;
   esac
+  key=$(key_of HEAD "$system")
+  if grep -qxF -- "$version-$key-$system" <<< "$there"; then
+    echo "$system: $key is there" >&2
+    continue
+  fi
+  if [[ -n ${BEFORE:-} && $(key_of "$BEFORE" "$system") == "$key" ]]; then
+    echo "$system: $key is not of this push" >&2
+    continue
+  fi
+  one="{\"platform\":\"$system\",\"runner\":\"$runner\",\"key\":\"$key\"}"
+  if [[ $system == macos* ]]; then macs+=("$one"); else others+=("$one"); fi
 done
 list() { local IFS=,; echo "[$*]"; }
 echo "others=$(list ${others[@]+"${others[@]}"})"

@@ -15,7 +15,7 @@ permissions:
 jobs:
   build:
     permissions: { contents: read, actions: write, id-token: write, attestations: write }
-    concurrency: engine-${{ inputs.platform }}
+    concurrency: { group: "engine-${{ inputs.platform }}", cancel-in-progress: true }
     uses: ./.github/workflows/build.yml
     with:
       platform: ${{ inputs.platform }}
@@ -59,13 +59,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: "checked-${{ inputs.platform }}", path: out, retention-days: 30 }
 
-  # Waits for the reviewer of the environment. The release is a draft until all of it is there,
-  # and cannot be changed afterwards (immutable releases, a setting of the repository).
+  # The release is a draft until all of it is there, and cannot be changed afterwards (immutable
+  # releases, a setting of the repository). Orden takes it only with the signature of build.yml.
   publish:
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: release
     permissions: { contents: write, actions: read, attestations: read }
     env:
       GH_TOKEN: ${{ github.token }}
@@ -80,4 +79,4 @@ jobs:
       - if: "!startsWith(inputs.platform, 'linux')"
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: "cef-symbols-${{ inputs.platform }}-${{ inputs.key }}", path: assets }
-      - run: bash build/publish.sh assets
+      - run: bash chain/publish.sh assets
