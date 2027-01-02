@@ -1,0 +1,68 @@
+name: drive-try
+
+on:
+  push:
+    branches: ['tmp/pl-3369-drive-*']
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  drive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      IDENTIFIER: so.orden.Orden.probe.embed
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-linux64
+          path: app
+          run-id: 53322141353
+          github-token: ${{ github.token }}
+
+      - name: The drives' tools
+        run: |
+          tar -xzf app/app.tgz -C app
+          bash scripts/ci-apt.sh xvfb dbus-x11 openbox xdotool at-spi2-core x11-xkb-utils xkb-data libgtk-4-1 libgtk-3-0t64 libnss3 libasound2t64 xdg-utils
+          if [ -f app/chrome-sandbox ]; then
+            sudo chown root:root app/chrome-sandbox
+            sudo chmod 4755 app/chrome-sandbox
+          fi
+          python3 -m venv "$RUNNER_TEMP/drives"
+          "$RUNNER_TEMP/drives/bin/pip" install --quiet pillow mss numpy psutil python-xlib
+
+      - name: Driven
+        timeout-minutes: 50
+        run: |
+          mkdir -p embed-out
+          while read -r one args; do
+            [ -n "$one" ] || continue
+            case "$one" in *=*) export "$one"; continue ;; esac
+            echo "::group::$one $args"
+            code=0
+            xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c 'openbox & sleep 1; exec "$0" "$@"' \
+              "$RUNNER_TEMP/drives/bin/python" "scripts/$one-drive.py" --exe "$PWD/app/orden" --identifier "$IDENTIFIER" $args 2>&1 </dev/null | tee -a "embed-out/$one.txt" || code=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            echo "drive $one $args: $code" | tee -a embed-out/drives.txt
+          done <drives.list
+          ! grep -v ': 0$' embed-out/drives.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: drive-try-linux64
+          path: |
+            embed-out
+            parity
+            probe-out
