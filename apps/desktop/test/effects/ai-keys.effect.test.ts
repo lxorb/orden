@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { added, NONE } from '../../src/lib/ai-providers/src/accounts'
 import { ai } from '../../src/lib/ai-providers/src/store.svelte'
 import AiPane from '../../src/lib/ai-sidebar/src/AiPane.svelte'
-import { pass, settle } from './settle'
+import { after, pass, settle } from './settle'
 
 const SIGNED_IN = { program: '/bin/claude', code: 0, out: '{"loggedIn":true}', err: '', timedOut: false }
 const world = vi.hoisted(() => ({
@@ -16,7 +16,7 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args: unknown) => {
     world.asked.push({ command, args })
-    if (command === 'ai_cli_usage') return new Promise((_, fail) => setTimeout(fail, 30_000))
+    if (command === 'ai_cli_usage') return new Promise((_, fail) => after(30_000, () => fail(new Error('late'))))
     if (command === 'ai_cli_status') return Promise.resolve(SIGNED_IN)
     return command === 'chatgpt_sign_in' ? world.signedIn : Promise.resolve(null)
   },
