@@ -16,11 +16,17 @@ WITHIN = 1.0
 ARRIVES = 1.0
 WATCHED = 2.5
 STILL = ("orden:icon-tabs", "no")
+SCHEME = "orden:theme-scheme"
+GROUND = (
+    "const one = document.body.appendChild(document.createElement('i')); one.style.background = 'var(--bg)';"
+    " const said = getComputedStyle(one).backgroundColor.match(/[0-9]+/g).slice(0, 3).map(Number); one.remove(); return said"
+)
+MANY = 12
 def named(pixel: tuple[int, int, int]) -> str:
     for name, colour in COLOURS.items():
         if near(pixel, colour):
             return name
-    return "other"
+    return "#%02x%02x%02x" % pixel
 def reader() -> Callable[[int, int], tuple[int, int, int]]:
     if sys.platform == "win32":
         user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -62,6 +68,7 @@ class Watch:
         self.thread.start()
         return self
     def __exit__(self, *_: Any) -> None:
+        time.sleep(WATCHED)
         self.going = False
         self.thread.join(5)
 def runs(seen: list[tuple[float, str]], since: float) -> list[tuple[float, str]]:
@@ -70,6 +77,18 @@ def runs(seen: list[tuple[float, str]], since: float) -> list[tuple[float, str]]
         if at >= since and (not out or out[-1][1] != name):
             out.append((at, name))
     return out
+def between(seen: list[tuple[float, str]], since: float, may: tuple[int, int, int] | None = None) -> list[str]:
+    shown = runs(seen, since)
+    ends = [when for when, _ in shown[1:]] + [seen[-1][0] if seen else since]
+    return [f"{name} for {round((end - when) * 1000)} ms" for (when, name), end in zip(shown, ends) if name not in COLOURS and not (may and near(tuple(bytes.fromhex(name[1:])), may, 10))]
+STANDS = """
+const began = performance.now()
+await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go)))
+const frames = Math.round(performance.now() - began)
+const page = orden.pages.each().find(([id]) => id === orden.workspace.activeTabId)?.[1]
+const seen = [...document.querySelectorAll('embed')].filter((one) => one.checkVisibility({ visibilityProperty: true }))
+return { frames, active: page?.url, shown: page?.shown, life: page?.life.at, frozen: page?.frozen, surface: page?.stance.surface, embeds: seen.map((one) => [one.dataset.contentId, one.parentElement.className, one.getBoundingClientRect().toJSON()]) }
+"""
 BURST = """
 const ids = %s
 const pane = document.querySelector('.sidebar') || document.body
@@ -116,7 +135,7 @@ def wall() -> float:
 def went_back(shown: list[tuple[float, str]], picks: list[tuple[float, str]]) -> str | None:
     at = 0
     for when, name in shown:
-        if name in ("other", picks[at][1]):
+        if name not in COLOURS or name == picks[at][1]:
             continue
         now = max(one for one, (picked, _) in enumerate(picks) if one == 0 or picked <= when)
         to = next((one for one in range(now, at, -1) if picks[one][1] == name), None)
@@ -167,7 +186,6 @@ def burst(app: App, at: Point, tabs: dict[str, str], front: str, order: list[str
                 picks += [(at - clock, name) for at, name in zip(took, order)]
                 took = (took[-1] - took[0]) * 1000
         stopped = time.perf_counter()
-        time.sleep(WATCHED)
     if isinstance(took, str) and on:
         return [took]
     if not isinstance(took, (int, float)) or took > WITHIN * 1000 + 400:
@@ -178,14 +196,31 @@ def burst(app: App, at: Point, tabs: dict[str, str], front: str, order: list[str
     wrong: list[str] = list(missed)
     came = next((when for when, name in after if name == last), None)
     if came is None or came - stopped > ARRIVES:
-        return [*wrong, f"{last} was not in the pane within {ARRIVES} s of the last switch: {line}"]
+        return [*wrong, f"{last} was not in the pane within {ARRIVES} s of the last switch: {line}; the interface {app.eval(STANDS, 20)}"]
     strays = [name for when, name in after if when >= came and name != last]
     back = went_back(runs(watch.seen, began), picks)
     if strays:
         wrong.append(f"after {last} came, the pane showed {', '.join(strays)} again: {line}")
     if back:
         wrong.append(f"{back}: {line}")
+    if bare := between(watch.seen, began):
+        wrong.append(f"between two pages the pane showed {', '.join(bare)}")
     return wrong
+def opening(app: Driven, at: Point, url: str, name: str) -> tuple[str, list[str]]:
+    ground = tuple(app.eval(GROUND))
+    bare = "#%02x%02x%02x" % ground
+    with Watch(at) as watch:
+        waited(lambda: len(watch.seen) > 0, 5)
+        began = time.perf_counter()
+        tab = app.opened(url + name)
+        box(app, tab)
+        came = waited(lambda: watch.seen[-1][1] == name, 10)
+    line = ", ".join(f"{one} at {round((when - began) * 1000)} ms" for when, one in runs(watch.seen, began))
+    print(f"opened {name} on the ground {bare}: {line}", flush=True)
+    wrong = [] if came else [f"{name} was opened and never came: {line}"]
+    if other := between(watch.seen, began, ground):
+        wrong.append(f"{name} was opened and the pane showed {', '.join(other)} on the ground {bare}")
+    return tab, wrong
 def page(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
     name = handler.path.strip("/")
     r, g, b = COLOURS.get(name, (255, 255, 255))
@@ -202,6 +237,11 @@ def walk(app: Driven, _: object) -> None:
     app.front()
     on = to_screen(app)
     at = middle(pane)
+    def themed(scheme: str) -> None:
+        app.eval(f"localStorage.setItem({json.dumps(SCHEME)}, {json.dumps(scheme)}); dispatchEvent(new StorageEvent('storage', {{ key: {json.dumps(SCHEME)}, newValue: {json.dumps(scheme)} }})); return true")
+        if app.until(f"return document.documentElement.dataset.theme === {json.dumps(scheme)} || null") is not True:
+            raise SystemExit(f"the app never went {scheme}")
+        app.front()
     read = reader()
     def shown() -> str:
         return named(read(*(round(one) for one in on(*at))))
@@ -213,6 +253,21 @@ def walk(app: Driven, _: object) -> None:
         app.wrong.append(f"the tabs cannot all be pressed: {spots}")
     names = list(COLOURS)
     front = "blue"
+    for scheme in ("light", "dark"):
+        themed(scheme)
+        for name in names:
+            new, said = opening(app, on(*at), site.url, name)
+            app.wrong += [f"{scheme}: {one}" for one in said]
+            app.eval(f"orden.workspace.close({json.dumps(new)}); orden.workspace.activate({json.dumps(tabs[front])}); return true")
+            waited(lambda: shown() == front, 10)
+        many = [app.opened(f"{site.url}{n}") for n in range(MANY)]
+        box(app, many[-1])
+        app.eval(f"orden.workspace.activate({json.dumps(tabs[front])}); return true")
+        waited(lambda: shown() == front, 10)
+        order = [names[(names.index(front) + 1 + one) % len(names)] for one in range(SWITCHES)]
+        app.wrong += [f"{scheme}, {MANY} other pages open: {one}" for one in burst(app, on(*at), tabs, front, order, None)]
+        front = order[-1]
+        app.eval(f"for (const one of {json.dumps(many)}) orden.workspace.close(one); return true")
     for frozen in (False, True):
         for way in (None, on if placed else None):
             start = names.index(front) + 1
