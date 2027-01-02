@@ -50,7 +50,7 @@
 {:else if favicon && !broken}
   <span class="mark" aria-hidden="true">
     <img
-      class="orden-cover"
+      class="orden-fills"
       src={favicon}
       data-ink={inkOf(favicon)}
       alt=""

@@ -344,7 +344,7 @@ button {
 .orden-picture:active::after {
   opacity: 0.14;
 }
-.orden-cover {
+.orden-fills {
   display: block;
   width: 100%;
   height: 100%;

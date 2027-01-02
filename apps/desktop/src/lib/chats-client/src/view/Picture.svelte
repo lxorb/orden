@@ -39,7 +39,7 @@
 </script>
 
 <img
-  class="orden-cover"
+  class="orden-fills"
   {src}
   alt=""
   draggable="false"

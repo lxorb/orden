@@ -59,7 +59,7 @@
   {:else if found && !broken}
     <span class="mark" aria-hidden="true">
       <img
-        class="orden-cover"
+        class="orden-fills"
         src={found}
         data-ink={inkOf(found, !tab.inPrivate)}
         alt=""
