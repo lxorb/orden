@@ -1,6 +1,7 @@
 import { FEED_PAGE, heldName, isEntryId, metaFromText, type FeedItem } from '@orden/sync-core'
 import { type Env, makerOf, webNoteIn } from '../../../sync-server/src/api'
 import { isPad } from '../spaces/pad-id'
+import { isProgram } from './device'
 import { KEPT, kindOfName } from './tree'
 import { prepareSpace } from './prepare'
 
@@ -104,7 +105,7 @@ function itemOf(row: Row, name: string): FeedItem {
     seq: row.seq,
     hash: row.hash,
     size: row.size,
-    by: row.by ?? '',
+    by: isProgram(row.by) ? '' : (row.by ?? ''),
     at: row.at,
   }
   if (row.pos !== null) item.pos = row.pos

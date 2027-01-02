@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { QUOTA } from '../src/sync-server/src/storage'
-import { call, revOf, type RpcView, signIn, testEnv, type TestEnv, toolSays } from './harness'
+import { call, joined, revOf, type RpcView, signIn, testEnv, type TestEnv, toolSays } from './harness'
 
 let env: TestEnv
 let token: string
@@ -285,20 +285,34 @@ describe('writing through it', () => {
     expect(kept.length).toBeLessThan(4)
     expect(kept.at(-1)?.device).toMatch(/^program:[0-9a-f]{16}$/)
   })
-  test('a note a connector writes is the account’s in its versions and activity, never the connector’s', async () => {
+  test('a note a connector writes is the account’s for everyone, and only the account hears of the connector', async () => {
     env.db.prepare("update users set name = 'Ana Silva'").run()
     const key = await connector(false)
-    await overWhole(key, 'plan.md', 'by the model')
-    await overWhole(key, 'fresh.md', 'new from the model')
+    const friend = await joined(env, token, space, 'friend@example.com', 'write')
+    const plan = {
+      space: 'Work',
+      path: 'plan.md',
+      content: 'by the model',
+      if_rev: revOf('# Plan\n\nShip the thing.\n'),
+    }
+    expect(await tool(key, 'write_note', plan)).toContain('Saved')
+    expect(await overWhole(key, 'fresh.md', 'new from the model')).toContain('Saved')
     for (const path of ['plan.md', 'fresh.md']) {
       const { id } = env.db.prepare('select id from notes where path = ?').get(path) as { id: string }
       const versions = await call<{ versions: { by: string }[] }>(env, `/v1/notes/${id}/versions`, { token })
       expect(versions.json.versions.map((one) => one.by)).not.toContain('')
       expect(versions.json.versions[0]?.by).toBe('Ana Silva')
-      const told = await call<{ events: { by: { name: string } | null }[] }>(env, `/v1/notes/${id}/activity`, {
-        token,
-      })
-      expect(told.json.events[0]?.by?.name).toBe('Ana Silva')
+      const told = (by: string) =>
+        call<{ events: { by: { name: string } | null; ai?: string }[] }>(env, `/v1/notes/${id}/activity`, { token: by })
+      expect((await told(token)).json.events[0]).toMatchObject({ by: { name: 'Ana Silva' }, ai: 'Orden connector' })
+      const theirs = (await told(friend)).json
+      expect(theirs.events[0]?.by?.name).toBe('Ana Silva')
+      expect(JSON.stringify(theirs)).not.toContain('connector')
+    }
+    for (const by of [token, friend]) {
+      const feed = await call(env, `/v2/spaces/${space}/feed?since=0`, { token: by })
+      expect(feed.status).toBe(200)
+      expect(JSON.stringify(feed.json)).not.toContain('program:')
     }
   })
   test('a new note drops a first heading that is exactly its name, since its title is its name', async () => {

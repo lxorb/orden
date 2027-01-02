@@ -12,6 +12,9 @@ export async function deviceOf(context: Context<App>): Promise<string> {
   if (device) return device
   return `session:${(await sha256(tokenIn(header) ?? '')).slice(0, 16)}`
 }
+const PROGRAM = 'program:'
+export const CONNECTOR = 'Orden connector'
 export async function programDevice(token: string): Promise<string> {
-  return `program:${(await sha256(token)).slice(0, 16)}`
+  return `${PROGRAM}${(await sha256(token)).slice(0, 16)}`
 }
+export const isProgram = (device: string | null): boolean => device?.startsWith(PROGRAM) === true

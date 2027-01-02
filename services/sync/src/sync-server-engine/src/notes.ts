@@ -150,7 +150,7 @@ export async function addNote(
   )
   const pictures = await picturesRead(env, { ...note, meta: note.meta ?? null }, content, vouch)
   const made = await storedFirst(env, note.hash, content, () =>
-    atNextSeq(env, spaceId, device, insert, [versionOf(env, note, content, by, null), ...pictures(note.id)]),
+    atNextSeq(env, spaceId, device, insert, [versionOf(env, note, content, by, device ?? null), ...pictures(note.id)]),
   )
   if (made) note.seq = made.seq
   await keepBeside(env, note, content, { writers: maker ? [maker] : [] })
@@ -188,7 +188,7 @@ async function placeNote(
   const pictures = await picturesRead(env, { space_id: spaceId, hash, meta: metaText(meta) }, content, vouch)
   const made = await storedFirst(env, hash, content, async () => {
     const placed = await createByPath(env, spaceId, device, path, placing, meta, maker, (id) => [
-      versionOf(env, { id, hash }, content, by, null),
+      versionOf(env, { id, hash }, content, by, device ?? null),
       ...pictures(id),
     ])
     if ('taken' in placed) throw new NoteTaken(placed.taken)

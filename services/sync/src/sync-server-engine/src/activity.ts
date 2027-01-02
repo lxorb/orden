@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import {
   type App,
   chunks,
+  deviceIn,
   type Env,
   NO_SUCH_NOTE,
   newId,
@@ -14,6 +15,7 @@ import {
 import { avatarIn } from './people/avatar'
 import { reachedNote } from './notes'
 import { allows, refusal } from './spaces/space'
+import { CONNECTOR, isProgram } from './sync2/device'
 
 type Kept = 'renamed' | 'locked' | 'unlocked' | 'archived' | 'unarchived' | 'shared' | 'unshared'
 type Told = Kept | 'published' | 'unpublished' | 'restored'
@@ -48,6 +50,14 @@ export interface Telling {
   ahead: readonly D1PreparedStatement[]
   behind: readonly D1PreparedStatement[]
 }
+const MARK_EVERY = 60 * 1000
+const marked = (env: Env, space: string, note: string, by: string, agent: string) =>
+  env.DB.prepare(
+    `insert into note_activity (id, space_id, note_id, kind, by_user, at, detail)
+     select ?1, ?2, ?3, 'ai', ?4, ?5, ?6
+      where not exists (select 1 from note_activity
+                         where note_id = ?3 and kind = 'ai' and by_user = ?4 and detail = ?6 and at > ?5 - ${MARK_EVERY})`,
+  ).bind(newId(), space, note, by, now(), JSON.stringify({ agent }))
 export const UNTOLD: Telling = { ahead: [], behind: [] }
 export function telling(env: Env, done: readonly Done[], came: string, ...bound: readonly string[]): Telling {
   const rows = rowsOf(done)
@@ -75,6 +85,7 @@ export interface NoteEvent {
   from?: string
   to?: string
   role?: 'read' | 'write'
+  ai?: string
 }
 interface Row {
   at: number
@@ -83,6 +94,10 @@ interface Row {
   name: string | null
   avatar: string | null
   detail: string | null
+}
+interface Mark {
+  at: number
+  detail: string
 }
 function personOf(row: Row): Person | null {
   return row.user_id ? { id: row.user_id, name: row.name ?? '', avatar: avatarIn(row.avatar) } : null
@@ -116,41 +131,59 @@ export function folded(events: readonly NoteEvent[]): NoteEvent[] {
     ) {
       last.since = one.at
       last.changes = (last.changes ?? 1) + 1
+      if (one.ai) last.ai ??= one.ai
       continue
     }
     out.push(one.kind === 'edited' ? { ...one, since: one.at, changes: 1 } : one)
   }
   return out
 }
-async function activityOf(env: Env, noteId: string, before: number, limit: number) {
-  const [kept, versions, first] = await Promise.all([
+function withOwnMarks(edits: readonly NoteEvent[], marks: readonly Mark[], asker: string) {
+  const own = edits.filter((one) => one.by?.id === asker)
+  for (const { at, detail } of marks) {
+    const far = (one: NoteEvent) => Math.abs(one.at - at)
+    const nearest = own.reduce<NoteEvent | null>((best, one) => (best && far(best) <= far(one) ? best : one), null)
+    const agent = textIn(objectIn(detail)?.agent)
+    if (nearest && agent && far(nearest) < FOLDS) nearest.ai = agent
+  }
+}
+async function activityOf(env: Env, noteId: string, asker: string, before: number, limit: number) {
+  const [kept, versions, first, marks] = await Promise.all([
     env.DB.prepare(
       `select a.at, a.kind, coalesce(u.id, g.id) as user_id, coalesce(u.name, g.name) as name, u.avatar, a.detail
          from note_activity a left join users u on u.id = a.by_user left join guests g on g.id = a.by_user
-        where a.note_id = ? and a.at < ? order by a.at desc limit ?`,
+        where a.note_id = ? and a.at < ? and a.kind <> 'ai' order by a.at desc limit ?`,
     )
       .bind(noteId, before, limit + 1)
       .all<Row>(),
     env.DB.prepare(
       `select v.at, 'edited' as kind, coalesce(u.id, g.id) as user_id, coalesce(u.name, g.name) as name, u.avatar,
-              null as detail
-         from (select v.at, ${versionPerson('v')} as person from note_versions v
+              null as detail, v.device
+         from (select v.at, v.device, ${versionPerson('v')} as person from note_versions v
                 where v.note_id = ? and v.at < ? order by v.at desc limit ?) v
          left join users u on u.id = v.person
          left join guests g on g.id = v.person
         order by v.at desc`,
     )
       .bind(noteId, before, VERSIONS_READ)
-      .all<Row>(),
+      .all<Row & { device: string | null }>(),
     env.DB.prepare('select min(at) as at from note_versions where note_id = ?')
       .bind(noteId)
       .first<{ at: number | null }>(),
+    env.DB.prepare(
+      `select at, detail from note_activity
+        where note_id = ? and at < ? and kind = 'ai' and by_user = ? order by at desc limit ?`,
+    )
+      .bind(noteId, before, asker, VERSIONS_READ)
+      .all<Mark>(),
   ])
-  const edits = versions.results.map((row) => ({
+  const edits = versions.results.map((row): NoteEvent => ({
     ...eventOf(row),
-    kind: row.at === first?.at ? ('created' as const) : ('edited' as const),
+    kind: row.at === first?.at ? 'created' : 'edited',
     version: row.at,
+    ...(row.user_id === asker && isProgram(row.device) ? { ai: CONNECTOR } : {}),
   }))
+  withOwnMarks(edits, marks.results, asker)
   const all = [...kept.results.map(eventOf), ...edits].sort((one, other) => other.at - one.at)
   const shown = folded(all)
   return { events: shown.slice(0, limit), more: shown.length > limit }
@@ -166,7 +199,7 @@ activity.get('/notes/:id/activity', async (context) => {
   const asked = Math.floor(Number(context.req.query('before')))
   const before = Number.isFinite(asked) && asked > 0 ? asked : Number.MAX_SAFE_INTEGER
   const limit = count(context.req.query('limit'), SHOWN, MOST)
-  return context.json(await activityOf(context.env, found.note.id, before, limit))
+  return context.json(await activityOf(context.env, found.note.id, whoIs(context.get('who')), before, limit))
 })
 activity.post('/notes/:id/activity', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
@@ -174,10 +207,17 @@ activity.post('/notes/:id/activity', async (context) => {
   if (!allows(found.space.role, 'write')) return context.json({ error: refusal('write') }, 403)
   const body = await objectBody(context)
   const kind = body?.kind
+  const { space_id: space, id: note } = found.note
+  const by = whoIs(context.get('who'))
+  if (kind === 'ai') {
+    const agent = deviceIn(textIn(body?.agent)?.slice(0, 200))
+    if (!agent) return context.json({ error: 'say which agent' }, 400)
+    await marked(context.env, space, note, by, agent).run()
+    return context.json({ ok: true })
+  }
   if (typeof kind !== 'string' || !SAID_BY_THE_APP.has(kind as Told)) {
     return context.json({ error: 'say locked or unlocked' }, 400)
   }
-  const said = { space: found.note.space_id, note: found.note.id, kind: kind as Told, by: whoIs(context.get('who')) }
-  await context.env.DB.batch(told(context.env, [said]))
+  await context.env.DB.batch(told(context.env, [{ space, note, kind: kind as Told, by }]))
   return context.json({ ok: true })
 })
