@@ -152,13 +152,13 @@ test('what you may do in a shared chat is what the account says, also while a me
   const view = chats.open(CHAT)
   const seen = () => [view.role, view.pending.length, chats.list.length]
   const before = seen()
-  const sent = Promise.withResolvers<unknown>()
-  const asked = vi.fn(() => sent.promise)
+  let fail: (why: Error) => void = () => undefined
+  const asked = vi.fn(() => new Promise<unknown>((_, reject) => (fail = reject)))
   account.sends = asked
   await chats.post(CHAT, { body: 'hello', account: chats.accountId })
   await vi.waitFor(() => expect(asked).toHaveBeenCalled())
   const sending = seen()
-  sent.reject(new TypeError('Failed to fetch'))
+  fail(new TypeError('Failed to fetch'))
   await chats.reconnected()
   expect([before, sending, seen()]).toEqual([
     ['owner', 0, 0],
