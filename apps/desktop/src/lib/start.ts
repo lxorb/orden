@@ -51,7 +51,7 @@ async function listenForAgents(): Promise<() => void> {
 }
 export function start(): () => void {
   mark('start')
-  loadsAfter(startup.turn('index'))
+  loadsAfter(startup.turn('doors'))
   collectErrors()
   void startup.turn('doors').then(async () => (await stallWatch()).watchStalls())
   void startup.turn('doors').then(async () => (await import('./repaints/src/api')).repaints.watch())
@@ -88,7 +88,8 @@ export function start(): () => void {
   const guarded = closing()
     .then((one) => one.guardClose(() => import('./quitting/src/api')))
     .catch((error: unknown) => log('warn', `quit is not heard: ${String(error)}`))
-  const restoring = workspace.restore()
+  const byLink = joining.covering
+  const restoring = workspace.restore(!byLink)
   const sitting = restoring.catch(() => undefined)
   void restoring
     .then(async () => {
@@ -136,7 +137,11 @@ export function start(): () => void {
   })
   const stopLooking = updates.start()
   const followed = joining.start(account.restore(), sitting)
-  startup.asks(joining.covering ? [sitting, followed] : [sitting])
+  startup.asks(byLink ? [sitting, followed] : [sitting])
+  if (byLink)
+    void Promise.all([followed, sitting]).then(([, fresh]) =>
+      fresh && joining.unopened ? workspace.openFirstNote() : undefined,
+    )
   void warmDoors().catch(() => {
     // Answered by reloading.svelte.ts.
   })
