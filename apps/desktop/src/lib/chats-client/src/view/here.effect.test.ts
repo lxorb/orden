@@ -49,6 +49,28 @@ test('the Chats list holds the chats of the space worked in alone, and its searc
   await unmount(panel)
   target.remove()
 })
+test('a chat stays open with its tab, in front or not, until its file is locked or the tab is closed (lxorb/orden-issues#3512)', async () => {
+  const lab = { id: 'lab', name: 'Lab', root: '/spaces/Lab' }
+  workspace.changeSpaces(() => [lab, { id: 'home', name: 'Home', root: '/spaces/Home' }])
+  await workspace.showSpace('lab')
+  const path = '/spaces/Lab/Lab talk.chat'
+  const server = new MemoryServer('user:me')
+  const chat = server.add(path, [{ who: 'user:me', name: 'Me', role: 'owner' }])
+  useStore(await server.store())
+  const host = (await chatHosting()).host()
+  expect(await host.staysOpen(chat)).toBe(false)
+  host.showChat(path, 'Lab talk', {})
+  const tab = workspace.activeTabId ?? ''
+  await workspace.showSpace('home')
+  expect([workspace.activeTabId === tab, await host.staysOpen(chat)]).toEqual([false, true])
+  const locked = vi.spyOn(workspace.protection, 'locked').mockReturnValue(true)
+  expect(await host.staysOpen(chat)).toBe(false)
+  locked.mockRestore()
+  await workspace.showSpace('lab')
+  expect(await host.staysOpen(chat)).toBe(true)
+  workspace.close(tab)
+  expect(await host.staysOpen(chat)).toBe(false)
+})
 test('a chat made for a category stands in it, also where the account made it without one (lxorb/orden-issues#2606)', async () => {
   const server = new MemoryServer('user:me')
   const made = await server.store()

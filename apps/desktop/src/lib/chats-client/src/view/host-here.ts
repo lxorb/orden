@@ -1,4 +1,4 @@
-import { chatText } from '@orden/chats'
+import { chatOf, chatText } from '@orden/chats'
 import { type Into, onceLoaded, type OpenHow, webPages, pressLoaded } from '@orden/contracts'
 import { type LinkedPlace, pageFragment } from '@orden/markdown/links'
 import { showProfile } from '../../../accounts-ui/src/api'
@@ -22,6 +22,7 @@ import { chatsHere } from './here'
 import { hostChats } from './host'
 import NoteMark from './NoteMark.svelte'
 import { openChat } from './open'
+import { store } from './source.svelte'
 
 const keeping = onceLoaded(() => import('./keep'))
 const width = new SidebarWidth(() => 'right', 'orden:chat-members-width')
@@ -43,6 +44,11 @@ hostChats({
   opens: () => true,
   isOpen: ({ id, path }) =>
     path === null ? workspace.active?.note.text === pointerTo(id) : workspace.active?.path === path,
+  staysOpen: async (chat) => {
+    const open = workspace.tabs.filter(({ kind, path }) => kind === 'channel' && !(path && protection.locked(path)))
+    const shown = open.map(async ({ path, note }) => (path ? store().chatAt(path) : chatOf(note.text)?.chat))
+    return (await Promise.all(shown)).some((one) => one === chat || one === null)
+  },
   openEntry: ({ id, path, name }, message, how = {}) => {
     if (path) openChat(path, how, message)
     else show((tab) => tab.note.text === pointerTo(id), pointerTo(id), name ?? 'Chat', null, how)
