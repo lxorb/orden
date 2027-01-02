@@ -36,8 +36,7 @@ tell()
 TITLES = "orden.pages.each().map(([, one]) => one.title).find((one) => (one || '').startsWith('carried ')) || ''"
 MIDWAY = (
     "return { dragging: orden.workspace.panes.dragging, landing: orden.workspace.panes.landing,"
-    " pages: orden.pages.each().map(([id, one]) => [id, one.layering, one.live, one.sent && one.sent.visible,"
-    " one.sent && JSON.stringify(one.sent.cut)]),"
+    " pages: orden.pages.each().map(([id, one]) => [id, one.live, one.shown]),"
     " zones: [...document.querySelectorAll('.zone')].map((one) => one.className + ':' + one.hasAttribute('data-covers')),"
     " sides: !!document.querySelector('.zones.sides') }"
 )
@@ -65,8 +64,7 @@ def row_box(path: str) -> str:
         % json.dumps(path)
     )
 PANE = (
-    "(() => { const all = orden.pages.each().map(([, one]) => one.sent)"
-    ".filter((one) => one && one.visible); return all[0] ? all[0].pane : null })()"
+    "(() => { const one = orden.pages.each().find(([, page]) => page.shown)?.[1]; return one ? one.stance.hole.getBoundingClientRect().toJSON() : null })()"
 )
 def put_note(ask: Callable[[str], Any], root: str) -> Any:
     there = root.rstrip("/\\") + ("\\" if "\\" in root else "/") + NOTE

@@ -1,6 +1,6 @@
 import { frame, unframe } from '@orden/sync-core'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { PassingPieceIn } from '../../crate/src/api'
+import type { PieceIn } from '../../crate/src/api'
 import { get, put, scan } from './store'
 
 interface Calls {
@@ -16,7 +16,7 @@ vi.mock('../../crate/src/native', () => ({
   },
 }))
 const { bytesOf, openNative } = await import('./native-sync-store')
-type Sent = PassingPieceIn & { bytes: Uint8Array }
+type Sent = PieceIn & { bytes: Uint8Array }
 const written = () => calls.made.filter((one) => one.command === 'sync_store_write').map((one) => one.args as Sent)
 const joined = (sent: readonly Sent[]) => Uint8Array.from(Buffer.concat(sent.map(({ bytes }) => bytes)))
 const answer = (bytes: Uint8Array, more = 0) =>

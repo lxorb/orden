@@ -68,7 +68,6 @@ beforeEach(() => {
   state.carried = []
   state.web = null
   state.activated = []
-  document.documentElement.removeAttribute('data-keyboard-in-page')
 })
 describe('Alt and a way', () => {
   test('takes the focus and the keyboard into the pane next over', () => {
@@ -125,7 +124,9 @@ describe('the pointer over another pane', () => {
     over(tab('b'))
     expect(document.activeElement).toBe(search)
     state.focused = 'a'
-    document.documentElement.setAttribute('data-keyboard-in-page', '')
+    const page = document.querySelector('[data-pane="a"]')!.appendChild(document.createElement('embed'))
+    page.tabIndex = -1
+    page.focus()
     expect(keyboardStays('a')).toBe(true)
   })
   test('does nothing with the setting off, a button held, a finger, or a drag', () => {

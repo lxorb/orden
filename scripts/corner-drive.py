@@ -69,7 +69,7 @@ run(f"(orden.pages.go({json.dumps(tab)}, 'http://127.0.0.1:{PAGES}/'), 'sent')")
 time.sleep(5)
 place = None
 for _ in range(40):
-    place = run(f"(() => {{ const page = orden.pages.of({json.dumps(tab)}); return page && page.sent && page.sent.visible ? page.sent.pane : null }})()")
+    place = run(f"(() => {{ const page = orden.pages.of({json.dumps(tab)}); return page && page.shown ? page.stance.hole.getBoundingClientRect().toJSON() : null }})()")
     if isinstance(place, dict) and place.get("width", 0) > 10:
         break
     time.sleep(0.25)

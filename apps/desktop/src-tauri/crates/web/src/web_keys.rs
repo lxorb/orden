@@ -25,9 +25,6 @@ impl Pressed {
     fn of(key: &'static str, code: &'static str, held: Held, down: bool, repeat: bool) -> Self {
         Self { key: key.into(), code: code.into(), held, meta: false, repeat, down }
     }
-    pub fn keeps_page(&self) -> bool {
-        self.code == "F11"
-    }
 }
 pub fn told(press: Press) -> Option<Pressed> {
     let Press { vk, held, altgr, repeat, down, .. } = press;
@@ -183,174 +180,10 @@ pub fn extension_key(window: &str, press: Press) -> Option<ExtensionKey> {
 pub fn web_keys_app(window: tauri::Window, keys: Vec<AppKey>) {
     hand_keys(window.label(), keys);
 }
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn page_took_focus(mode: u8, detail: u8) -> bool {
-    !matches!(mode, 1 | 2) && !matches!(detail, 5..=7)
-}
-#[cfg(target_os = "linux")]
-pub use x11::{button_down, focus_in, focus_to, follow, page_in_front};
-
-#[cfg(not(target_os = "linux"))]
-pub fn follow(_webview: &tauri::webview::PlatformWebview, _app: &tauri::AppHandle) {}
-#[cfg(not(target_os = "linux"))]
-pub fn focus_to(_page: u32, _time: u32) -> bool {
-    true
-}
-#[cfg(target_os = "linux")]
-mod x11 {
-    use std::sync::{Arc, OnceLock};
-
-    use tauri::AppHandle;
-    use x11rb::connection::Connection as _;
-    use x11rb::protocol::xinput::{self, ConnectionExt as _, Device, XIEventMask};
-    use x11rb::protocol::xproto::{
-        AtomEnum, ChangeWindowAttributesAux, ConnectionExt as _, EventMask, InputFocus, KeyButMask,
-        Window,
-    };
-    use x11rb::protocol::Event;
-    use x11rb::rust_connection::RustConnection;
-
-    use super::page_took_focus;
-
-    fn leads(own: &[u32], focused: &[u32], active: Option<u32>) -> bool {
-        match focused.last() {
-            Some(top) => own.last() == Some(top),
-            None => active.is_none_or(|active| own.contains(&active)),
-        }
-    }
-    struct Heard {
-        x: RustConnection,
-        root: Window,
-    }
-    static HEARD: OnceLock<Option<Arc<Heard>>> = OnceLock::new();
-    impl Heard {
-        fn follow(&self, webview: u32) {
-            let focus = ChangeWindowAttributesAux::new().event_mask(EventMask::FOCUS_CHANGE);
-            let _ = self.x.change_window_attributes(webview, &focus);
-            let _ = self.x.flush();
-        }
-        fn around(&self, inner: u32) -> Vec<u32> {
-            let above = |at: &u32| {
-                let tree = self.x.query_tree(*at).ok()?.reply().ok()?;
-                (tree.parent != 0 && tree.parent != tree.root).then_some(tree.parent)
-            };
-            std::iter::successors(Some(inner), above).take(16).collect()
-        }
-        fn under_pointer(&self) -> Vec<u32> {
-            let inside = |at: &u32| {
-                Some(self.x.query_pointer(*at).ok()?.reply().ok()?.child).filter(|one| *one != 0)
-            };
-            std::iter::successors(Some(self.root), inside).take(16).collect()
-        }
-        fn focus(&self) -> Option<u32> {
-            Some(self.x.get_input_focus().ok()?.reply().ok()?.focus)
-        }
-        fn holder(&self, pages: &[u32]) -> Option<u32> {
-            self.around(self.focus()?).into_iter().find(|at| pages.contains(at))
-        }
-        fn active(&self) -> Option<u32> {
-            let name = self.x.intern_atom(true, b"_NET_ACTIVE_WINDOW").ok()?.reply().ok()?.atom;
-            let asked = self.x.get_property(false, self.root, name, AtomEnum::WINDOW, 0, 1).ok()?;
-            asked.reply().ok()?.value32()?.next()
-        }
-        fn in_front(&self, page: u32) -> bool {
-            let nowhere = [InputFocus::NONE, InputFocus::POINTER_ROOT].map(u32::from);
-            self.focus().is_some_and(|focus| {
-                let (focused, active) = if nowhere.contains(&focus) || focus == self.root {
-                    (Vec::new(), self.active())
-                } else {
-                    (self.around(focus), None)
-                };
-                leads(&self.around(page), &focused, active)
-            })
-        }
-        fn hear(&self, app: &AppHandle) {
-            while let Ok(event) = self.x.wait_for_event() {
-                match event {
-                    Event::XinputRawButtonPress(press) if !matches!(press.detail, 4..=7) => {
-                        crate::keyboard::x11_pressed(app, &self.under_pointer());
-                    }
-                    Event::FocusIn(focus) | Event::FocusOut(focus)
-                        if page_took_focus(u8::from(focus.mode), u8::from(focus.detail)) =>
-                    {
-                        let here = matches!(event, Event::FocusIn(_));
-                        crate::keyboard::x11_moved(app, focus.event, here);
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-    fn heard(app: &AppHandle) -> Option<Arc<Heard>> {
-        HEARD
-            .get_or_init(|| {
-                let (x, _) = x11rb::connect(None)
-                    .map_err(|error| eprintln!("web keys: no X server to hear: {error}"))
-                    .ok()?;
-                let root = x.setup().roots.first()?.root;
-                x.xinput_xi_query_version(2, 2).ok()?.reply().ok()?;
-                let presses = xinput::EventMask {
-                    deviceid: Device::ALL_MASTER.into(),
-                    mask: vec![XIEventMask::RAW_BUTTON_PRESS],
-                };
-                let _ = x.xinput_xi_select_events(root, &[presses]);
-                let heard = Arc::new(Heard { x, root });
-                let (hearing, app) = (heard.clone(), app.clone());
-                orden_base::lane::aside(move || hearing.hear(&app));
-                Some(heard)
-            })
-            .clone()
-    }
-    pub fn focus_in(pages: &[u32]) -> Option<u32> {
-        HEARD.get()?.as_ref()?.holder(pages)
-    }
-    pub fn page_in_front(page: u64) -> bool {
-        let heard = HEARD.get().and_then(Option::as_ref);
-        u32::try_from(page).is_ok_and(|page| heard.is_none_or(|heard| heard.in_front(page)))
-    }
-    pub fn button_down() -> bool {
-        let buttons = KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3;
-        let asked = || {
-            let heard = HEARD.get()?.as_ref()?;
-            heard.x.query_pointer(heard.root).ok()?.reply().ok()
-        };
-        asked().is_some_and(|said| said.mask.intersects(buttons))
-    }
-    pub fn focus_to(page: u32, time: u32) -> bool {
-        let Some(Some(heard)) = HEARD.get() else {
-            return false;
-        };
-        let tree = heard.x.query_tree(page).ok().and_then(|asked| asked.reply().ok());
-        let typed_in = tree.and_then(|tree| tree.children.last().copied()).unwrap_or(page);
-        let given = heard.x.set_input_focus(InputFocus::PARENT, typed_in, time);
-        given.is_ok_and(|given| given.check().is_ok())
-    }
-    pub fn follow(webview: &tauri::webview::PlatformWebview, app: &AppHandle) {
-        if let (Some(page), Some(heard)) = (crate::host::x11_page(webview), heard(app)) {
-            heard.follow(page);
-        }
-    }
-    #[cfg(test)]
-    mod tests {
-        use super::leads;
-
-        #[test]
-        fn a_window_is_in_front_while_it_has_the_keyboard_or_nothing_has_and_the_desktop_says_so() {
-            let (own, frame, other) = ([3, 2, 1], 1, 9);
-            assert!(leads(&own, &[4, 2, frame], Some(other)));
-            assert!(!leads(&own, &[8, other], Some(2)));
-            assert!(leads(&own, &[], Some(2)));
-            assert!(!leads(&own, &[], Some(0)));
-            assert!(!leads(&own, &[], Some(other)));
-            assert!(leads(&own, &[], None));
-        }
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::{
-        app_key, extension_key, hand_keys, page_took_focus, told, vk_of_code, AppKey, ExtensionKey,
-        Held, Press,
+        app_key, extension_key, hand_keys, told, vk_of_code, AppKey, ExtensionKey, Held, Press,
     };
 
     const ALT: Held = Held { ctrl: false, shift: false, alt: true };
@@ -372,19 +205,6 @@ mod tests {
             (0x44, Held::default(), false, false, None),
         ] {
             assert_eq!(said(vk, held, down, repeat).as_deref(), key, "{vk:#x} {held:?} {down}");
-        }
-    }
-    #[test]
-    fn a_page_takes_the_keyboard_on_a_real_focus_in_only() {
-        for mode in [0, 3] {
-            for detail in 0..=4 {
-                assert!(page_took_focus(mode, detail), "mode {mode}, detail {detail}");
-            }
-        }
-        assert!(!page_took_focus(1, 3));
-        assert!(!page_took_focus(2, 3));
-        for detail in 5..=7 {
-            assert!(!page_took_focus(0, detail));
         }
     }
     const CTRL: Held = Held { ctrl: true, shift: false, alt: false };
@@ -463,7 +283,7 @@ mod tests {
         let again = Press { repeat: true, ..press(0x4F, CTRL, false) };
         assert!(app_key("keys-window", again, false).is_some_and(|one| one.repeat && one.down));
         let full = app_key("keys-window", press(0x7A, SHIFT, false), false);
-        assert!(full.is_some_and(|one| one.keeps_page() && one.held.shift));
+        assert!(full.is_some_and(|one| one.held.shift));
         let said = serde_json::to_value(app_key("keys-window", press(0x31, none, true), false))
             .expect("a key");
         assert_eq!(said["meta"], true);

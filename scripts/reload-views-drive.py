@@ -18,7 +18,7 @@ def answer(asked: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, st
     name = asked.path.strip("/").split("?")[0]
     r, g, b = COLOURS.get(name, (255, 255, 255))
     return 200, {}, f"<!doctype html><title>{name}</title><style>html,body{{margin:0;height:100%;background:rgb({r},{g},{b})}}</style>".encode()
-SHOWN = "orden.pages.each().filter(([, one]) => one.live && one.sent && one.sent.visible).length >= 2 || null"
+SHOWN = "orden.pages.each().filter(([, one]) => one.shown).length >= 2 || null"
 BUILD = """
 const ws = orden.workspace
 const made = (name) => { ws.openBlank(name, '# ' + name + '\\n\\nWords'); return ws.activeTabId }

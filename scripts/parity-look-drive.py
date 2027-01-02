@@ -707,7 +707,7 @@ class Drive:
         time.sleep(1.2)
 
     def web_shown(self, count: int = 1, seconds: float = 40) -> bool:
-        return self.until(f"orden.pages.each().filter(([, one]) => one.live && one.sent && one.sent.visible).length >= {count}", seconds, 0.3) is not None
+        return self.until(f"orden.pages.each().filter(([, one]) => one.shown).length >= {count}", seconds, 0.3) is not None
 
     def scene(self) -> None:
         self.dark()
@@ -1103,7 +1103,7 @@ class Drive:
         return out
 
     def visible_page(self) -> str:
-        return "(orden.pages.each().find(([, one]) => one.live && one.sent && one.sent.visible) || [])[0]"
+        return "(orden.pages.each().find(([, one]) => one.shown) || [])[0]"
 
     def loaded(self, name: str, kind: str) -> dict[str, Any]:
         if not (name == "crash" and kind == "web"):
@@ -1127,7 +1127,7 @@ class Drive:
             self.web_shown()
             time.sleep(1.5)
             self.eval(f"(() => {{ const id = {self.visible_page()}; if (id) orden.pages.go(id, {json.dumps(self.base.replace('127.0.0.1', 'localhost') + '/crash')}); return !!id }})()")
-            self.until("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible && one.title === 'crash')", 10, 0.2)
+            self.until("orden.pages.each().some(([, one]) => one.shown && one.title === 'crash')", 10, 0.2)
             rects = self.eval(RECTS)
             area = tuple(rects.get("hole") or rects.get("pane"))
             film = Film(self.desk, inner, lambda frame: lit_cells(frame, area))
@@ -1157,7 +1157,7 @@ class Drive:
                 detail = f"{len(lit)} frames lit from {(frames[lit[0]][0] - frames[0][0]) * 1000:.0f} ms on"
                 sheet(frames[max(0, lit[0] - 20) : lit[0] + 20], self.out / f"load-{name.replace(' ', '-')}-{kind}-lit.jpg")
             if kind == "web" and name != "crash":
-                loaded = self.eval(f"orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible && one.title === {json.dumps(name.replace('new tab', 'slow-new').replace('navigation', 'slow-next'))})")
+                loaded = self.eval(f"orden.pages.each().some(([, one]) => one.shown && one.title === {json.dumps(name.replace('new tab', 'slow-new').replace('navigation', 'slow-next'))})")
                 if loaded is not True:
                     failed, detail = True, "the slow page never showed"
         return {

@@ -1,9 +1,9 @@
 import { providePort, unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
-import type { Chosen, Gives, Load, Wires } from '../../crate/src/api'
+import type { Gives, Load, Wires } from '../../crate/src/api'
 import { landed } from '../../theme/src/api'
 import type { Told } from '../../windows/src/api'
-import { asks, replay } from '../../ui-kit/src/api'
+import { replay } from '../../ui-kit/src/api'
 import {
   isNumber,
   isRecord,
@@ -16,13 +16,11 @@ import {
   storedText,
   invoke,
   isDesktop,
-  keyboardAgain,
-  hearPresses,
 } from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
 import { placeOf, placeKept } from './place'
-import { awayFrom, NOTHING, type Over, type Rect } from './placing'
-import { layered, Stage, Staged } from './stage.svelte'
+import { Stage, Staged } from './stage.svelte'
+import { boxOf, roomOf } from './surface'
 import { settled } from './upgrade'
 import type { HalfTyped, Upgrade } from '@orden/scan/typed'
 
@@ -31,17 +29,16 @@ const stores = door(() => import('./web-data.svelte'))
 function dropped(): Promise<typeof import('./dropped')> {
   return import('./dropped')
 }
-const still = door(() => import('./still'))
+const ground = door(() => import('./ground'))
 const sleeping = door(() => import('./sleeping'))
 const listeners = door(() =>
   Promise.all([
     import('../../windows/src/api'),
-    still(),
+    ground(),
     import('./asked.svelte'),
     import('./pointed'),
     import('./downloads.svelte'),
     import('./heard'),
-    import('../../workspace/src/api'),
     import('@tauri-apps/api/window'),
   ]),
 )
@@ -49,16 +46,6 @@ const LOOK_WAITS = 500
 const ARRIVES = 3000
 export type Step = 'back' | 'forward' | 'reload' | 'fresh' | 'stop'
 type Opening = Wires['orden://web-open']
-type Workspace = (typeof import('../../workspace/src/api'))['workspace']
-function chooseTab(workspace: Workspace, { tab }: Chosen, later: boolean): void {
-  const one = workspace.tabs.find((each) => each.id === tab)
-  if (later || !one || workspace.showing(one.paneId)?.id !== tab) {
-    keyboardAgain()
-    return
-  }
-  asks()
-  workspace.activate(tab)
-}
 const opens = ({ url }: { url: string }): boolean => isWebAddress(url) || isExtensionPage(url)
 export type Lost = Extract<Load, { at: 'failed' | 'crashed' }>
 interface Up {
@@ -68,11 +55,11 @@ interface Up {
 export type Life =
   | { at: 'none' }
   | ({ at: 'opening'; url: string | null } & Up)
-  | ({ at: 'live'; store: string | null; frozen: boolean } & Up)
+  | ({ at: 'live'; store: string | null; surface: string | null; frozen: boolean } & Up)
   | { at: 'over'; load: Lost }
 type LifeEvent =
   | { to: 'open'; url: string | null }
-  | { to: 'opened'; store: string | null }
+  | { to: 'opened'; store: string | null; surface: string | null }
   | { to: 'failed' | 'close' | 'again' }
   | { to: 'over'; load: Lost }
   | { to: 'go'; url: string }
@@ -87,7 +74,7 @@ function next(life: Life, event: LifeEvent): Life {
     case 'opened': {
       if (life.at !== 'opening') return life
       const { load, going } = life
-      return { at: 'live', store: event.store, frozen: false, load, going }
+      return { at: 'live', store: event.store, surface: event.surface, frozen: false, load, going }
     }
     case 'failed':
       if (life.at !== 'opening' && life.at !== 'none') return life
@@ -122,7 +109,9 @@ export class Page extends Staged {
   forward = $state(false)
   life = $state.raw<Life>(NONE)
   become(event: LifeEvent): void {
-    this.life = next(this.life, event)
+    const life = next(this.life, event)
+    this.life = life
+    this.put({ surface: life.at === 'live' ? life.surface : null })
   }
   get live(): boolean {
     return this.life.at === 'live'
@@ -210,32 +199,22 @@ class Pages extends Stage {
   typedInto(tabId: string): boolean {
     return (this.held.get(tabId)?.halfTyped ?? null) !== null
   }
-  private turn(tabId: string, page: Page, event: LifeEvent): void {
-    page.become(event)
-    const up = 'going' in page.life
-    if (up !== (page.place.light !== 'none')) this.act(tabId, page, { to: up ? 'open' : 'over' })
-  }
-  async show(tabId: string, url: string, pane: Rect, over: Over = NOTHING): Promise<void> {
+  async show(tabId: string, url: string): Promise<void> {
     this.gone.delete(tabId)
     const page = this.of(tabId)
-    this.held.delete(tabId)
-    this.held.set(tabId, page)
     this.wake(page)
     page.url ??= url
-    this.act(tabId, page, { to: 'show', room: { ...over, pane }, still: this.still })
+    page.put({ onScreen: true })
     if (!isDesktop) {
-      this.turn(tabId, page, { to: 'open', url })
-      this.turn(tabId, page, { to: 'opened', store: null })
+      page.become({ to: 'open', url })
+      page.become({ to: 'opened', store: null, surface: null })
       page.become({ to: 'load', load: { at: 'shown', more: false } })
       return
     }
-    const { staged } = this
     await this.listen()
     if (page.life.at === 'over' || page.opening || this.held.get(tabId)?.onScreen !== true) return
     if (!page.live) return this.build(tabId, page)
     await this.thaw(tabId)
-    await (await staged)?.find((one) => one.page === page)?.settles
-    if (page.place.veil === 'asked') unawaited(this.veiled(tabId, page))
   }
   private opens(page: Page, work: Promise<unknown>): Promise<void> {
     const opened = () => {
@@ -244,9 +223,7 @@ class Pages extends Stage {
     return (page.opening = work.then(opened, opened))
   }
   async build(tabId: string, page: Page): Promise<void> {
-    const { room } = page.place
-    if (!room) return
-    await this.opens(page, this.open(tabId, page, room.pane))
+    await this.opens(page, this.open(tabId, page))
     const { life } = page
     if (this.held.get(tabId) !== page) return page.live ? this.closed(tabId, page, { to: 'close' }, false) : undefined
     if (life.at === 'none') return this.build(tabId, page)
@@ -257,8 +234,7 @@ class Pages extends Stage {
       return
     }
     if (life.going !== null) unawaited(this.go(tabId, life.going, page.upgrade))
-    await this.settle(tabId, page)
-    if (!page.wanted && !page.lent) unawaited(this.rest(tabId))
+    if (!page.onScreen && !page.lent) unawaited(this.rest(tabId))
   }
   private async shut(tab: string, keep: boolean): Promise<void> {
     const closed = Promise.all([this.closing.get(tab), invoke('web_close', { tab, keep }).catch(() => undefined)])
@@ -272,54 +248,48 @@ class Pages extends Stage {
     if (this.closing.get(tab) === going) this.closing.delete(tab)
     unawaited(dropped().then((one) => one.sweep()))
   }
-  private async open(tabId: string, page: Page, pane: Rect) {
-    page.pane = pane
+  private async open(tabId: string, page: Page) {
     try {
       await this.closing.get(tabId)
       const { ownStore, merged } = await stores()
       await merged()
       const pass = (await import('../../gates/src/api')).passOn()
-      const ground = (await still()).groundNow()
+      const colour = (await ground()).groundNow()
       const kept = placeOf(page.path)
       const here = kept?.url === page.url ? kept : null
       const trail = here?.trail ?? []
-      page.watched = 'none'
       const { home: store, url } = page
       if (url === null) return
-      this.turn(tabId, page, { to: 'open', url })
-      const said = await invoke('web_open', {
+      page.become({ to: 'open', url })
+      const { width, height } = roomOf(page.stance)
+      const surface = await invoke('web_open', {
         tab: tabId,
         url,
-        pane: awayFrom(pane).pane,
-        ground,
+        pane: { width, height },
+        ground: colour,
         revived: { place: here && { x: here.x, y: here.y }, trail, at: here?.at ?? Math.max(0, trail.length - 1) },
         profile: { store: ownStore(store), private: page.inPrivate, pass },
       })
-      layered(said)
-      this.turn(tabId, page, { to: 'opened', store })
+      page.become({ to: 'opened', store, surface })
       if (!page.live) {
         await this.shut(tabId, true)
         return
       }
-      this.act(tabId, page, { to: 'still', on: this.still })
       unawaited(this.bound())
     } catch {
       await this.shut(tabId, false)
-      this.turn(tabId, page, { to: 'failed' })
+      page.become({ to: 'failed' })
     }
   }
-  rouse(tabId: string): void {
+  hide(tabId: string, from: HTMLElement | null = null) {
     const page = this.held.get(tabId)
-    if (!isDesktop || !page?.live || page.wanted || !page.place.room) return
-    this.wake(page)
-    this.act(tabId, page, { to: 'rouse' })
-    unawaited(this.thaw(tabId))
-  }
-  hide(tabId: string) {
-    const page = this.held.get(tabId)
-    if (!page) return
-    this.act(tabId, page, { to: 'hide' })
+    if (!page || (from && page.stance.hole && !page.standsIn(from))) return
+    if (this.gone.has(tabId)) {
+      page.put({ onScreen: false })
+      return
+    }
     page.looked = sinceNow()
+    if (page.onScreen) unawaited(this.leave(tabId, page))
     if (isDesktop) unawaited(this.rest(tabId))
   }
   async rest(tabId: string): Promise<void> {
@@ -328,7 +298,7 @@ class Pages extends Stage {
   }
   freeze(tabId: string) {
     const page = this.held.get(tabId)
-    if (!isDesktop || !page?.live || page.frozen || page.wanted || page.lent) return
+    if (!isDesktop || !page?.live || page.frozen || page.onScreen || page.lent) return
     page.become({ to: 'frozen', on: true })
     void sleeping().then((one) => one.lull(this, tabId, page))
   }
@@ -352,11 +322,8 @@ class Pages extends Stage {
     if (this.held.get(tabId)?.live !== true || !may(page)) return
     await this.closed(tabId, page, { to: 'close' })
   }
-  protected lostItsPlace(tabId: string): Promise<void> {
-    return this.closed(tabId, this.of(tabId), { to: 'close' })
-  }
   private closed(tabId: string, page: Page, event: LifeEvent, keep = true): Promise<void> {
-    this.turn(tabId, page, event)
+    page.become(event)
     page.playing = false
     clearTimeout(page.resting)
     return this.shut(tabId, keep)
@@ -376,7 +343,7 @@ class Pages extends Stage {
     page.forward = false
     page.shot = null
     if (page.live) await this.closed(tabId, page, { to: 'over', load })
-    else this.turn(tabId, page, { to: 'over', load })
+    else page.become({ to: 'over', load })
   }
   private async look(tabId: string): Promise<void> {
     const page = this.held.get(tabId)
@@ -430,7 +397,7 @@ class Pages extends Stage {
     page.become({ to: 'go', url })
     page.title = ''
     page.icon = null
-    this.unpicture(tabId, page)
+    page.shot = null
     if (!isDesktop) {
       unawaited(this.saw(tabId, url, ''))
       return
@@ -496,10 +463,7 @@ class Pages extends Stage {
   }
   private async reopen(tabId: string, page: Page, may: (page: Page) => boolean): Promise<boolean> {
     await this.opens(page, this.park(tabId, may))
-    if (page.live) {
-      await this.settle(tabId, page)
-      return false
-    }
+    if (page.live) return false
     const wanted = page.life.at === 'none' && (page.onScreen || page.lent) && page.url
     if (wanted && this.held.get(tabId) === page) await this.build(tabId, page)
     return true
@@ -512,16 +476,16 @@ class Pages extends Stage {
     void history().then((visited) => visited.left(tabId))
     this.asked.delete(tabId)
     if (page.inPrivate) void import('./sites').then(({ forgetAside }) => forgetAside(tabId))
-    if (!isDesktop || !page.live) this.drop(tabId)
+    if (!isDesktop || !page.live) this.drop(tabId, page)
     else {
       void this.look(tabId).then(() => {
-        if (this.gone.has(tabId)) this.act(tabId, page, { to: 'forget' })
+        if (this.gone.has(tabId) && this.held.get(tabId) === page) this.drop(tabId, page)
       })
     }
   }
-  protected drop(tabId: string): void {
-    this.held.get(tabId)?.late?.()
+  private drop(tabId: string, page: Page): void {
     this.held.delete(tabId)
+    page.become({ to: 'close' })
     if (!this.each().some(([, page]) => page.inPrivate)) {
       void import('./permissions.svelte').then(({ grants }) => grants.leftPrivate())
     }
@@ -561,7 +525,7 @@ class Pages extends Stage {
   }
   private async listen(): Promise<void> {
     if (!isDesktop || typeof window === 'undefined') return
-    const [windows, stills, asks, pointed, loads, news, { workspace }] = await listeners()
+    const [windows, grounds, asks, pointed, loads, news] = await listeners()
     this.listening ??= (async () => {
       unawaited(dropped().then((one) => one.sweep()))
       const { hearHere } = windows
@@ -573,26 +537,19 @@ class Pages extends Stage {
       await hear('orden://web-open', (_, said) => {
         if (opens(said)) void this.openAsked(said)
       })
-      await hearPresses((said, later) => chooseTab(workspace, said, later))
       await hear('orden://web-blocked', (page, said) => {
         if (opens(said)) page.blocked = said.url
       })
-      await hear('orden://web-drew', (page, { tab, picture }) => {
-        if (page.place.light === 'waking') this.act(tab, page, { to: 'drew' })
-        else void stills.drew(this, tab, picture)
-      })
-      stills.watchGround()
+      grounds.watchGround()
       await asks.hearAsks(hearHere)
       pointed.watchOver()
       await hearHere('orden://web-pointer', (said) => {
         pointed.pointerMoved(said, (tab) => {
           const page = this.held.get(tab)
-          if (page) page.stirred = true
-          return page?.shown ? page.pane : null
+          return page ? boxOf(page.stance) : null
         })
       })
       await hearHere('orden://web-key', (said) => {
-        for (const [, page] of this.held) if (page.shown) page.stirred = true
         replay(said)
       })
       const { downloads } = loads
@@ -624,7 +581,6 @@ class Pages extends Stage {
       )
       await hear('orden://web-tab', (page, { tab, url, title, back, forward, load }) => {
         if (load.at === 'failed' || load.at === 'crashed') return void this.lost(tab, page, load)
-        page.stirred = true
         const was = page.loading
         const moved = url !== '' && url !== page.at
         page.become({ to: 'load', load })
@@ -649,15 +605,10 @@ class Pages extends Stage {
           void this.saw(tab, url, title)
         }
         const ended = was && !on
-        const drawn = load.at === 'shown' || (load.at !== 'waiting' && load.over)
-        if (drawn && page.place.light === 'opening') this.act(tab, page, { to: 'drew' })
-        if (!drawn && load.at !== 'waiting') this.act(tab, page, { to: 'bare' })
         if (ended) {
           page.landed ??= page.url
           page.shot = null
         }
-        const placed = this.settle(tab, page)
-        void (ended ? placed.then(() => this.shoot(tab)) : placed)
         if (on || !(was || moved)) return
         landed(tab)
         void this.rehouse(tab, page.own)
@@ -699,9 +650,7 @@ providePort('web.pages', {
   clip: (tab, selection) => pages.read(tab, selection),
   faviconOf: (url) => favicons.of(url),
   iconOf: (tab) => pages.peek(tab)?.icon ?? null,
-  holdStill: () => pages.holdStill(),
-  clearWay: () => pages.clearWay(),
-  letGo: () => pages.letGo(),
+  shootShown: () => pages.shootShown(),
   carryIn: (paths) => carried((carry) => carry.carryToPages(paths)),
   carriedIn: () => carried((carry) => carry.carriedToPages()),
   searchHome: async () => (await import('./search-engine.svelte')).searchEngine.home,

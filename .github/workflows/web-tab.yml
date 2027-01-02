@@ -16,6 +16,7 @@ on:
       - scripts/web-tab-drive.py
       - scripts/page-end-drive.py
       - scripts/extension-popup-drive.py
+      - scripts/page-element-drive.py
       - scripts/workspace-restore-drive.py
       - apps/desktop/src/lib/workspace/src/workspace.svelte.ts
       - scripts/html-file-drive.py
@@ -227,6 +228,17 @@ jobs:
             *) python3 "${drive[@]}" ;;
           esac
 
+      - name: A page keeps its one element, its size and the keyboard through tabs, panes, full screen, a reload and a crash
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' page-element ')) }}
+        timeout-minutes: 10
+        run: |
+          drive=(scripts/page-element-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
       - name: What was opened, split, moved and typed comes back after a reload, a crash and a kill
         if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' workspace-restore ')) }}
         timeout-minutes: 10
@@ -295,7 +307,7 @@ jobs:
           esac
 
       - name: Fast switches between web tabs end on the last one
-        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-switch ')) }}
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-switch ')) }}
         timeout-minutes: 10
         run: |
           drive=(scripts/web-switch-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -304,7 +316,8 @@ jobs:
               python3 -m pip install --quiet --break-system-packages python-xlib
               xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
               ;;
-            *) python "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - name: A page that sounds plays on in the background, and one that asks for the whole screen gets it

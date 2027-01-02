@@ -148,7 +148,7 @@ class Film:
         self.going = False
         self.thread.join()
         return self.frames
-LOG = "(() => {" + overview_pick.HEAR + """
+LOG = """(() => {
   window.__ov = { frames: [] }
   const sign = document.body.appendChild(document.createElement('i'))
   sign.style.cssText = 'position:fixed;left:0;top:50%;width:8px;height:8px;z-index:2147483647;pointer-events:none'
@@ -168,7 +168,7 @@ LOG = "(() => {" + overview_pick.HEAR + """
   return true
 })()
 """
-TAKE = "(() => { const got = window.__ov; window.__ov = null; return { ...got, puts: window.__puts } })()"
+TAKE = "(() => { const got = window.__ov; window.__ov = null; return got })()"
 TOGGLE = "button.orden-glyph.overview"
 def shown(up: bool) -> str:
     return f"document.querySelector('{TOGGLE}')?.getAttribute('aria-pressed') === '{json.dumps(up)}'"
@@ -256,13 +256,6 @@ def judged(name: str, frames: list[tuple[float, Image.Image]], log: dict[str, An
     for i, moved, since in pops(smalls, kept, times, [at for at, _ in pressed], stalls):
         wrong.append(f"[{name}] frame {i} pops {moved} after the screen stood still, {since} ms after the last press")
     up = [(at, on) for at, on, *_ in log.get("frames", [])]
-    def up_at(at: float) -> bool:
-        best = False
-        for when, on in up:
-            if when > at:
-                break
-            best = bool(on)
-        return best
     def covers(one: Image.Image) -> bool:
         red, green, blue = one.getpixel((round(4 * scale), one.height // 2 + round(4 * scale)))
         return green - max(red, blue) > 100
@@ -275,11 +268,6 @@ def judged(name: str, frames: list[tuple[float, Image.Image]], log: dict[str, An
     elif up and up[-1][1]:
         wrong.append(f"[{name}] the overview never went away")
     if hole:
-        if not log.get("puts"):
-            wrong.append(f"[{name}] no placing of the page was heard, so nothing can be said of how often it was told")
-        told = [one for one in log.get("puts", []) if up_at(one[0])]
-        if len(told) > 2:
-            wrong.append(f"[{name}] the page was told where it is {len(told)} times while the overview was up")
         side = 20
         x0, y0 = hole["x"] * scale, hole["y"] * scale
         x1, y1 = (hole["x"] + hole["width"]) * scale, (hole["y"] + hole["height"]) * scale
@@ -324,7 +312,7 @@ def round_trip(app: Driven, desk: Desk, name: str, hole: dict[str, float] | None
     frames = film.stop()
     log = app.eval(TAKE)
     if not isinstance(log, dict) or "frames" not in log:
-        log = {"frames": [], "puts": [], "said": log}
+        log = {"frames": [], "said": log}
     print(f"[{name}] opened and closed by {how}", flush=True)
     return judged(name, frames, log, pressed, hole, out, scale) + barred(name, ground)
 SEE_THROUGH = """(() => {
@@ -404,12 +392,11 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     still = app.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
     if still is not False:
         wrong.append(f"the window asks for no movement ({still}), so nothing would be filmed moving")
-    print(f"the engine: {app.eval('navigator.userAgent')}; pages under the app: {app.eval('orden.pages.under')}", flush=True)
+    print(f"the engine: {app.eval('navigator.userAgent')}", flush=True)
     wrong += round_trip(app, desk, "notes", None, args.out, scale)
     wrong += round_trip(app, desk, "notes-again", None, args.out, scale)
     app.eval(f"orden.workspace.openPage({json.dumps(url)}); return true")
-    hole = app.until("return orden.pages.each().map(([, page]) => page).find((page) => page.sent?.visible && page.live)?.sent.pane ?? null", 40)
-    print(f"pages under the app: {app.eval('orden.pages.under')}", flush=True)
+    hole = app.until("return orden.pages.each().map(([, page]) => page).find((page) => page.shown)?.stance.hole.getBoundingClientRect().toJSON() ?? null", 40)
     if not isinstance(hole, dict) or "x" not in hole:
         wrong.append(f"the web tab's page was never shown: {hole}")
     else:

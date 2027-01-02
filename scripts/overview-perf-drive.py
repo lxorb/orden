@@ -730,7 +730,7 @@ def built(app: App, url: str) -> dict[str, Any]:
             )
             print(f"panes in {name}: {said}", flush=True)
         time.sleep(2)
-    app.until("return orden.pages.each().some(([, page]) => page.sent && page.sent.visible && page.live) ? true : null", 60)
+    app.until("return orden.pages.each().some(([, page]) => page.shown && page.live) ? true : null", 60)
     time.sleep(6)
     return app.eval(
         "(() => { const ws = orden.workspace; return { spaces: ws.spaces.length, tabs: ws.tabs.length,"

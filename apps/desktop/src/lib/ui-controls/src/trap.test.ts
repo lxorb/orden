@@ -80,8 +80,8 @@ function page(rootSays?: string) {
 }
 const layer = (children: Fake[] = []) => fake('DIV', children)
 const open = (node: Fake) => trap(node as unknown as HTMLElement)
-function openedFrom(rootSays?: string) {
-  const body = page(rootSays)
+function openedFrom() {
+  const body = page()
   const opener = fake('BUTTON')
   opener.focus()
   const row = fake('BUTTON')
@@ -155,17 +155,12 @@ describe('the keyboard once the layer has gone', () => {
     expect(opener.focused).toBe(1)
     expect(active).toBe(field)
   })
-  test("nothing of the app's own takes it back from a site that had it, nor to a row the layer deleted", () => {
-    for (const [rootSays, gone] of [
-      ['data-keyboard-in-page', false],
-      [undefined, true],
-    ] as const) {
-      const { body, opener, held } = openedFrom(rootSays)
-      opener.isConnected = !gone
-      active = body
-      held.destroy()
-      expect(opener.focused).toBe(1)
-    }
+  test('goes to no row the layer deleted', () => {
+    const { body, opener, held } = openedFrom()
+    opener.isConnected = false
+    active = body
+    held.destroy()
+    expect(opener.focused).toBe(1)
   })
   test('goes to the list that held a row the layer deleted, the nearest place around it that takes the keyboard', () => {
     page()

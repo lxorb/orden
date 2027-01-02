@@ -36,6 +36,7 @@ use super::{taskbar, utils::set_wm_state};
 ///     - CEF webview
 pub(crate) struct CefX11Host {
   asked: Option<gtk::glib::SignalHandlerId>,
+  interface: super::keyboard::Interface,
   default_vbox: gtk::Box,
   xid: c_ulong,
   unseen: c_ulong,
@@ -55,7 +56,7 @@ struct HostGeometry {
 }
 
 impl CefX11Host {
-  pub(crate) fn new(window: &dyn winit::window::Window, label: &str) -> Option<Self> {
+  pub(crate) fn new(window: &dyn winit::window::Window) -> Option<Self> {
     use gtk::prelude::*;
 
     let gtk_window = window.gtk_window()?;
@@ -104,8 +105,10 @@ impl CefX11Host {
       });
     }
 
+    let interface = super::keyboard::Interface::default();
     Some(Self {
-      asked: Some(hand_keyboard_on(&display, parent_xid, label.to_owned())),
+      asked: Some(hand_keyboard_on(&display, parent_xid, interface.clone())),
+      interface,
       default_vbox,
       xid,
       unseen,
@@ -113,6 +116,10 @@ impl CefX11Host {
       geometry,
       background_color_provider: RefCell::new(None),
     })
+  }
+
+  pub(crate) fn hands_keyboard_to(&self, browser: &cef::BrowserHost) {
+    self.interface.borrow_mut().get_or_insert_with(|| browser.clone());
   }
 
   pub(crate) fn default_vbox(&self) -> gtk::Box {
@@ -145,6 +152,7 @@ impl CefX11Host {
 
 impl Drop for CefX11Host {
   fn drop(&mut self) {
+    self.interface.take();
     if let Some(asked) = self.asked.take() {
       use gtk::prelude::ObjectExt;
       gtk::prelude::WidgetExt::display(&self.default_vbox).disconnect(asked);
@@ -293,7 +301,7 @@ fn window_xid(window: &dyn winit::window::Window) -> Option<c_ulong> {
 fn hand_keyboard_on(
   display: &gtk::gdk::Display,
   window: c_ulong,
-  label: String,
+  interface: super::keyboard::Interface,
 ) -> gtk::glib::SignalHandlerId {
   use gtk::{glib, prelude::*};
   use x11_dl::xlib::*;
@@ -314,7 +322,7 @@ fn hand_keyboard_on(
     if ours && hinted.type_ == PropertyNotify && hinted.atom == state {
       let now = is_in_front(window);
       if !in_front.replace(now) && now {
-        crate::keys::asked(&label, hinted.time as u32);
+        super::keyboard::give_to(&interface, hinted.time);
       }
     }
     let taken = ours
@@ -323,7 +331,7 @@ fn hand_keyboard_on(
       && asked.data.get_long(0) as c_ulong == take_focus;
     if taken {
       let time = asked.data.get_long(1) as c_ulong;
-      if !crate::keys::asked(&label, time as u32) {
+      if !super::keyboard::give_to(&interface, time) {
         super::utils::with_x11((), |xlib, display| unsafe {
           (xlib.XSetInputFocus)(display, window, RevertToParent, time);
         });

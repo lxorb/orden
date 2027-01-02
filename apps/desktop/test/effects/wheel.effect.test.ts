@@ -12,7 +12,6 @@ vi.mock('../../src/lib/platform/src/api', () => ({
   get isDesktop() {
     return on.desktop
   },
-  keyboardAgain: () => false,
 }))
 
 const nothing = () => Promise.resolve()
@@ -162,7 +161,7 @@ test('a pane without its view keeps the keyboard itself, never its status bar, a
   expect(document.activeElement).toBe(wheel())
 })
 test.each([true, false])('a note that leaves hands the keyboard to the wheel of a new tab, desktop %s', async (at) => {
-  providePort('shell.focus', { editor: focusEditor, shown: focusShown, inApp: () => undefined })
+  providePort('shell.focus', { editor: focusEditor, shown: focusShown })
   await watchKeyboard()
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList)

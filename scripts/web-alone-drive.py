@@ -71,7 +71,8 @@ return [...document.querySelectorAll('[data-pane]')].flatMap((node) => {
   const box = card.getBoundingClientRect()
   const front = ws.tabs.find((one) => one.id === pane.activeTabId)
   const inside = (at) => at.x + at.width / 2 > box.x && at.x + at.width / 2 < box.right && at.y + at.height / 2 > box.y && at.y + at.height / 2 < box.bottom
-  const shown = orden.pages.each().filter(([, one]) => one.shown && one.sent && one.sent.visible && !one.sent.away && inside(one.sent.pane)).map(([id]) => id)
+  const drawn = [...document.querySelectorAll('embed[data-content-id]')].filter((one) => one.checkVisibility({ visibilityProperty: true }) && inside(one.getBoundingClientRect()))
+  const shown = drawn.map((one) => orden.pages.each().find(([, page]) => page.stance.surface === one.dataset.contentId)?.[0] ?? 'nobody')
   const tabs = ws.tabs.filter((one) => one.paneId === pane.id).map((one) => one.id)
   return [{ id: pane.id, front: front ? front.id : null, kind: front ? front.kind : null, shown, tabs,
     box: { x: box.x, y: box.y, width: box.width, height: box.height } }]
@@ -86,12 +87,12 @@ const at = document.activeElement
 return at?.closest('[data-pane]')?.dataset.pane === %s && at.getAttribute('aria-label') === 'Address' && at.value === 'kkk' ? 'kkk' : null
 """
 FIELD = "const at = document.activeElement; return at?.getAttribute('aria-label') === 'Address' ? at.value : null"
-HELD = "return { overview: !!document.documentElement.dataset.overview || !!document.querySelector('.canvas .window'), still: orden.pages.still }"
+HELD = "return { overview: !!document.documentElement.dataset.overview || !!document.querySelector('.canvas .window') }"
 STATE = """
 const ws = orden.workspace
-return { focus: document.hasFocus(), active: document.activeElement?.tagName, pane: ws.panes.focusedId, still: orden.pages.still,
+return { focus: document.hasFocus(), active: document.activeElement?.tagName, pane: ws.panes.focusedId,
   heard: (window.__driveHeard || []).slice(-30).map(([at, ...rest]) => [at - Date.now(), ...rest]),
-  pages: orden.pages.each().map(([id, one]) => [id, one.live, one.frozen, one.onScreen, one.shown, one.place.veil === 'dozes', one.lent, one.sent && [one.sent.visible, one.sent.away, one.sent.cut, Math.round(one.sent.pane.x), Math.round(one.sent.pane.width)]]),
+  pages: orden.pages.each().map(([id, one]) => [id, one.live, one.frozen, one.onScreen, one.shown, one.lent, one.stance.surface, one.stance.posing, document.querySelector(`embed[data-content-id='${one.stance.surface}']`)?.parentElement?.className ?? null]),
   covers: [...document.querySelectorAll('.orden-layer, .orden-bubble, .orden-screen, .orden-swipe, .cm-tooltip, .orden-scrim, [data-covers], [data-notices] > *')].map((one) => {
     const box = one.getBoundingClientRect()
     return [String(one.className).slice(0, 40), one.getAttribute('data-covers'), Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height), getComputedStyle(one).display, getComputedStyle(one).visibility]
@@ -99,7 +100,7 @@ return { focus: document.hasFocus(), active: document.activeElement?.tagName, pa
 """
 LISTEN = (
     "window.__driveHeard = []; const note = (...one) => { __driveHeard.push([Date.now(), ...one]); __driveHeard.splice(0, __driveHeard.length - 80) };"
-    "addEventListener('pointerdown', (event) => note('press', event.clientX, event.clientY, String(event.target?.className).slice(0, 40)), { capture: true });"
+    "addEventListener('pointerdown', (event) => note('press', event.clientX, event.clientY, event.target?.localName, String(event.target?.className).slice(0, 40), ['ctrl', 'shift', 'alt', 'meta'].filter((one) => event[`${one}Key`]), event.target?.dataset?.contentId, getComputedStyle(event.target).pointerEvents), { capture: true });"
     "addEventListener('keydown', (event) => note('key', event.key), { capture: true });"
     "addEventListener('focus', () => note('focus')); addEventListener('blur', () => note('blur'));"
     "const inner = window.__TAURI_INTERNALS__; const invoke = inner.invoke.bind(inner);"
@@ -154,38 +155,6 @@ def native_said(pid: int, at: tuple[int, int] | None) -> str:
         f"under {chain(under)}; app thread {thread(main)}; under thread {thread(under) if under else 'none'};"
         f" front {who(user32.GetForegroundWindow())}; held [{keys}]"
     )
-def engines(pid: int) -> list[tuple[int, int, int, int]]:
-    if sys.platform != "win32":
-        return []
-    from ctypes import wintypes
-    from probe_app import main_window
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    window = main_window(pid)
-    if not window:
-        return []
-    found: list[int] = []
-    def each(child: int, _lparam: int) -> bool:
-        found.append(child)
-        return True
-    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    user32.EnumChildWindows(wintypes.HWND(window), kind(each), 0)
-    client = wintypes.RECT()
-    user32.GetClientRect(wintypes.HWND(window), ctypes.byref(client))
-    whole = (client.right - client.left) * (client.bottom - client.top)
-    shown: list[tuple[int, int, int, int]] = []
-    for one in found:
-        if (user32.GetParent(wintypes.HWND(one)) or 0) != window or not user32.IsWindowVisible(wintypes.HWND(one)):
-            continue
-        name = ctypes.create_unicode_buffer(128)
-        user32.GetClassNameW(wintypes.HWND(one), name, 128)
-        if name.value not in ("CefBrowserWindow", "Chrome_WidgetWin_1"):
-            continue
-        box = wintypes.RECT()
-        user32.GetWindowRect(wintypes.HWND(one), ctypes.byref(box))
-        if (box.right - box.left) * (box.bottom - box.top) >= whole * 0.9:
-            continue
-        shown.append((box.left, box.top, box.right, box.bottom))
-    return shown
 class Drive:
     def __init__(self, app: App, pid: int, tabs: dict[str, str], luck: random.Random, url: str) -> None:
         self.app, self.pid, self.tabs, self.luck, self.url = app, pid, tabs, luck, url
@@ -353,7 +322,7 @@ class Drive:
         held = self.app.eval(HELD)
         front = self.name_of(pane["front"])
         _, _, early = self.press(self.middle(pane, True))
-        quiet = isinstance(held, dict) and not held.get("overview") and not held.get("still")
+        quiet = isinstance(held, dict) and not held.get("overview")
         if quiet and early and early[0] != front:
             self.wrong.append(f"switch {number}, {how}: right after it the pane had {front} in front and a press reached {early}" + self.why(self.pressed_at, self.middle(pane, True), "press"))
             return
@@ -374,9 +343,6 @@ class Drive:
         before, after, got = self.press(self.middle(pane, True))
         if before != after or not isinstance(held, dict) or held.get("overview"):
             return
-        if held.get("still"):
-            self.wrong.append(f"switch {number}, {how}: the overview was gone but its pictures held the pages still, the pane showed {before} and a press reached {got or 'no page'}")
-            return
         want = [before] if before in COLOURS else []
         if got[:1] != want:
             self.wrong.append(f"switch {number}, {how}: once its pages said what they show the pane showed {before} and a press reached {got or 'no page'}" + self.why(self.pressed_at, self.middle(pane, True), "press"))
@@ -384,25 +350,17 @@ class Drive:
         stop = time.perf_counter() + ARRIVES
         agreed: float | None = None
         seen: list[dict[str, Any]] = []
-        native: list[tuple[int, int, int, int]] = []
         bad: list[str] = []
         while time.perf_counter() < stop:
             seen = self.panes()
-            native = engines(self.pid)
             bad = []
             for pane in seen:
                 want = [pane["front"]] if pane["kind"] == "web" else []
                 if pane["shown"] != want:
                     bad.append(f"the app places {[self.name_of(one) for one in pane['shown']]} in the pane of {self.name_of(pane['front'])}")
                 colour = named(self.read(*self.middle(pane)))
-                if colour != (self.name_of(pane["front"]) if pane["kind"] == "web" else "other"):
+                if colour != self.name_of(pane["front"]) if pane["kind"] == "web" else colour in COLOURS:
                     bad.append(f"the pane of {self.name_of(pane['front'])} shows {colour}")
-                if sys.platform == "win32":
-                    left, top = self.screen(pane["box"]["x"], pane["box"]["y"])
-                    right, bottom = self.screen(pane["box"]["x"] + pane["box"]["width"], pane["box"]["y"] + pane["box"]["height"])
-                    inside = [one for one in native if left < (one[0] + one[2]) / 2 < right and top < (one[1] + one[3]) / 2 < bottom]
-                    if len(inside) != len(want):
-                        bad.append(f"the engine shows {len(inside)} pages in the pane of {self.name_of(pane['front'])}: {inside}")
             if bad:
                 agreed = None
             elif agreed is None:
@@ -411,7 +369,7 @@ class Drive:
                 break
             time.sleep(0.05)
         if bad:
-            self.wrong.append(f"switch {number}, {how}: {'; '.join(bad)}; panes {json.dumps(seen)}; engine windows {native}")
+            self.wrong.append(f"switch {number}, {how}: {'; '.join(bad)}; panes {json.dumps(seen)}")
             return
         for pane in seen:
             before, after, got = self.press(self.middle(pane, True))

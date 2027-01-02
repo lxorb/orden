@@ -10,7 +10,6 @@ export interface WebPageSeen {
   readonly icon: string | null
   readonly live: boolean
   readonly shown: boolean
-  readonly coming: boolean
   readonly playing: boolean
   readonly muted: boolean
 }
@@ -52,9 +51,7 @@ export interface WebPagesPort {
   clip(tab: string, selection: boolean): Promise<WebClip | null>
   faviconOf(url: string | null | undefined): string | null
   iconOf(tab: string): string | null
-  holdStill(): Promise<void> | null
-  clearWay(): void
-  letGo(): Promise<void>
+  shootShown(): Promise<unknown> | null
   carryIn(paths: readonly string[]): void
   carriedIn(): void
   searchHome(): Promise<string | null>
@@ -112,7 +109,6 @@ const BLANK: WebPageSeen = {
   icon: null,
   live: false,
   shown: false,
-  coming: false,
   playing: false,
   muted: false,
 }
@@ -139,9 +135,7 @@ export const NO_WEB_PAGES: WebPagesPort = {
   clip: () => Promise.resolve(null),
   faviconOf: () => null,
   iconOf: () => null,
-  holdStill: () => null,
-  clearWay: () => undefined,
-  letGo: () => Promise.resolve(),
+  shootShown: () => null,
   carryIn: () => undefined,
   carriedIn: () => undefined,
   searchHome: () => Promise.resolve(null),

@@ -3,7 +3,7 @@ import { unawaited } from '@orden/contracts'
 import { keptAhead, spacesAhead } from './ahead'
 import { account } from '../../accounts/src/api'
 import {
-  IN_A_PAGE,
+  inAPage,
   identifier,
   samePath,
   invoke,
@@ -179,7 +179,7 @@ export class SpaceSets {
     if (!stays)
       this.putBy(left, {
         ...{ frame, focusedId, fills, preview: ws.previewTabId, held: ws.heldTabId },
-        inPage: typeof document !== 'undefined' && document.documentElement.hasAttribute(IN_A_PAGE),
+        inPage: typeof document !== 'undefined' && inAPage(),
       })
     ws.panes.swapped(() => this.sit(desk, open, front, coming?.fills))
     ws.previewTabId = coming?.preview ?? null

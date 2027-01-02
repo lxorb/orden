@@ -6,7 +6,6 @@ import { settle } from './settle'
 vi.mock('../../src/lib/platform/src/api', () => machine())
 vi.mock('../../src/lib/windows/src/api', () => ({
   hearHere: () => Promise.resolve(() => undefined),
-  hearPresses: () => Promise.resolve(),
 }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ onFocusChanged: () => Promise.resolve(() => undefined) }),
@@ -174,15 +173,16 @@ test('a space whose tabs are still being read is on screen at once, and says so'
 })
 test.each([true, false])('a page that had the keyboard has it again with its space, and only then: %s', async (had) => {
   const takes = vi.spyOn(workspace.sets, 'takes').mockReturnValue()
-  const inPage = (on: boolean) => document.documentElement.toggleAttribute('data-keyboard-in-page', on)
+  const page = document.body.appendChild(document.createElement('embed'))
+  page.tabIndex = -1
   onTestFinished(() => {
     takes.mockRestore()
-    inPage(false)
+    page.remove()
   })
   workspace.openWebsite()
-  inPage(had)
+  if (had) page.focus()
   runEntry('space.next', context)
-  inPage(false)
+  page.blur()
   await settle()
   takes.mockClear()
   runEntry('space.next', context)

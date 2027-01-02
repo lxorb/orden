@@ -1,10 +1,10 @@
 import type { Tab } from '../../documents/src/api'
 import { paneAround, type Toward, views, Walk } from '../../panes/src/api'
-import { IN_A_PAGE, KeptSwitch } from '../../platform/src/api'
+import { KeptSwitch } from '../../platform/src/api'
 import type { Panel } from '../../session/src/api'
 import { frontTakes, staysOn } from '../../ui-kit/src/api'
 import { agentMarks } from './agent-marks.svelte'
-import { pageInFront } from './keyboard.svelte'
+import { pageInFront } from './keyboard'
 import { isRegion, type Region, REGIONS, stepRegion } from './regions'
 import { workspace } from './workspace.svelte'
 
@@ -44,7 +44,7 @@ function regionsOn(): Region[] {
 function regionHere(): Region | null {
   const at = document.activeElement
   const name = at?.closest('[data-region]')?.getAttribute('data-region')
-  if (name === undefined) return document.documentElement.hasAttribute(IN_A_PAGE) ? 'editor' : null
+  if (name === undefined) return null
   return isRegion(name) ? name : null
 }
 function within(name: Region, panel?: Panel, pane?: string): HTMLElement | null {
@@ -69,6 +69,9 @@ function stopGoing(): void {
   if (going) cancelAnimationFrame(going.frame)
   going = null
 }
+function intoPage(tab: string): void {
+  document.querySelector<HTMLElement>(`[data-web-tab="${CSS.escape(tab)}"] > embed`)?.focus({ preventScroll: true })
+}
 function focusRegion(name: Region, panel?: Panel, pane?: string): boolean {
   stopGoing()
   const entry = entryOf(name, panel, pane)
@@ -76,6 +79,7 @@ function focusRegion(name: Region, panel?: Panel, pane?: string): boolean {
   const page = entry.dataset.webTab
   if (page !== undefined) {
     workspace.activate(page)
+    intoPage(page)
     return true
   }
   const view = views.of(pane ?? workspace.panes.focusedId)
@@ -89,6 +93,7 @@ export function focusEditor(): boolean {
   if (page === null) return focusRegion('editor')
   stopGoing()
   workspace.activate(page)
+  intoPage(page)
   return true
 }
 export function movePane(toward: Toward): void {
@@ -96,11 +101,12 @@ export function movePane(toward: Toward): void {
 }
 export const editorTakes = (): void => frontTakes({ focus: () => focusEditor() })
 if (typeof document !== 'undefined') workspace.sets.takes = editorTakes
-export function focusShown(): boolean {
+export function focusShown(only?: 'page'): boolean {
   if (going !== null) return true
   const { id, activeTabId } = workspace.panes.keyed
-  if (pageInFront(workspace.tabById(activeTabId)) === null) return focusRegion('editor', undefined, id)
+  if (pageInFront(workspace.tabById(activeTabId)) === null) return !only && focusRegion('editor', undefined, id)
   workspace.panes.activate(id, activeTabId)
+  if (activeTabId !== null) intoPage(activeTabId)
   return true
 }
 export function focusList(): boolean {

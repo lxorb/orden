@@ -1,12 +1,15 @@
 import { follows } from './follows'
 
-export const COVERS = ['orden-layer', 'orden-bubble', 'orden-screen', 'orden-swipe', 'cm-tooltip'] as const
 const SLIDERS = ['input[type=range]', '[role=slider]']
 const KEEPS = [
   '[data-covers]',
   '[data-push-over]',
   '.orden-scrim',
-  ...COVERS.map((one) => `.${one}`),
+  '.orden-layer',
+  '.orden-bubble',
+  '.orden-screen',
+  '.orden-swipe',
+  '.cm-tooltip',
   ...SLIDERS,
 ].join()
 export function keepsSwipe(from: Element | null, page: Element, atEdge = false, rows = false): boolean {

@@ -123,7 +123,7 @@ class Drive(ExtensionApp):
         print(f"tab {tab} has separate web data: {self.waited(moved, 60, 'the tab never moved to separate web data')}", flush=True)
     def shown(self, tab: str) -> None:
         shown = (
-            f"(() => {{ const page = orden.pages.of({json.dumps(tab)}); if (page.live && page.sent?.visible) return true;"
+            f"(() => {{ const page = orden.pages.of({json.dumps(tab)}); if (page.shown) return true;"
             f" orden.workspace.activate({json.dumps(tab)}); return null }})()"
         )
         self.waited(shown, 40, f"tab {tab} never showed")

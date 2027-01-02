@@ -1,42 +1,10 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { onceLoaded, pressLoaded, providePort } from '@orden/contracts'
-import { pass, settle } from '../../../../test/effects/settle'
+import { providePort } from '@orden/contracts'
+import { settle } from '../../../../test/effects/settle'
 
-const crate = vi.hoisted(() => ({
-  heard: new Map<string, (said: unknown) => void>(),
-  later: Promise.resolve(false),
-  said: [] as string[],
-  told: [] as number[],
-  turns: [] as number[],
-}))
-vi.mock('../../platform/src/tauri', () => ({
-  isDesktop: true,
-  invoke: async (command: string, args?: { layers: number; said: number }) => {
-    if (command === 'pressed_since') return crate.later
-    if (command !== 'keyboard_wants' || !args) return undefined
-    crate.told.push(args.layers)
-    crate.turns.push(args.said)
-    return undefined
-  },
-}))
-vi.mock('@tauri-apps/api/window', () => ({
-  getCurrentWindow: () => ({
-    listen: (name: string, tell: (event: { payload: unknown }) => void) => {
-      crate.heard.set(name, (said) => tell({ payload: said }))
-      return Promise.resolve(() => undefined)
-    },
-  }),
-}))
 await import('./keyboard-home')
-const { IN_A_PAGE, keyboardAgain } = await import('../../platform/src/api')
 const { layer, POINTING, trap } = await import('../../ui-kit/src/api')
 const { overlays } = await import('../../ui-kit/src/overlays')
-const pageWanted = () => document.documentElement.setAttribute(IN_A_PAGE, '')
-async function told(name: string) {
-  await vi.waitFor(() => expect(crate.heard.has(name)).toBe(true))
-  crate.heard.get(name)?.({ tab: 'a', press: 1 })
-  await settle()
-}
 async function windowBlurred() {
   focused = false
   window.dispatchEvent(new FocusEvent('blur'))
@@ -47,9 +15,6 @@ async function windowFocused() {
   window.dispatchEvent(new FocusEvent('focus'))
   document.activeElement?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
   await settle()
-}
-const inApp = (has: boolean) => {
-  if (has) crate.said.push('in app')
 }
 let unport: () => void
 let focused = true
@@ -62,8 +27,7 @@ function control(html: string): HTMLElement {
   return one
 }
 beforeEach(() => {
-  crate.said.length = 0
-  unport = providePort('shell.focus', { editor: () => false, shown: () => false, inApp })
+  unport = providePort('shell.focus', { editor: () => false, shown: () => false })
   focused = true
   vi.spyOn(document, 'hasFocus').mockImplementation(() => focused)
 })
@@ -72,164 +36,16 @@ afterEach(async () => {
   await windowFocused()
   ;(document.activeElement as HTMLElement | null)?.blur()
   document.body.replaceChildren()
-  document.documentElement.removeAttribute(IN_A_PAGE)
   document.documentElement.removeAttribute(POINTING)
   vi.restoreAllMocks()
   unport()
 })
-describe('a page having the keyboard', () => {
-  test.each([
-    ['a field', '<input value="find this">'],
-    ['a button', '<button>Menu</button>'],
-    ['anything focusable', '<div tabindex="-1">row</div>'],
-    ['an editor', '<div contenteditable="true">a note</div>'],
-  ])('leaves no caret or selection in %s that the app itself puts one in', async (_kind, html) => {
-    pageWanted()
-    focused = false
-    const one = control(html)
-    one.focus()
-    getSelection()?.selectAllChildren(one)
-    await settle()
-    expect(document.activeElement).toBe(document.body)
-    expect(getSelection()?.isCollapsed ?? true).toBe(true)
-    expect(crate.said).toEqual([])
-  })
-  test('is not given back to the field one just left by a key that was on its way', () => {
-    const field = control('<input aria-label="Address">')
-    field.focus()
-    pageWanted()
-    field.blur()
-    crate.said.length = 0
-    key('Escape')
-    expect(document.activeElement).toBe(document.body)
-    expect(crate.said).toEqual([])
-  })
-  test('loses it to a field of a layer over the app once a key is typed there', () => {
-    pageWanted()
-    const field = control('<div class="orden-layer"><input aria-label="From"></div>').querySelector('input')
-    field?.focus()
-    expect(crate.said).toEqual([])
-    key('a')
-    expect(document.activeElement).toBe(field)
-    expect(crate.said).toEqual(['in app'])
-  })
-  test('and pressed closes the popups open over it, as a press anywhere else would', async () => {
-    const menu = control('<div role="menu"><button>Reload</button></div>')
-    const closed = vi.fn()
-    const off = overlays.show(closed, () => [menu])
-    await told('orden://web-chosen')
-    expect(closed).toHaveBeenCalledTimes(1)
-    expect(overlays.depth).toBe(0)
-    off()
-  })
-  test('and pressed before the key that opened a menu leaves that menu open', async () => {
-    const menu = control('<div role="menu"><button>Reload</button></div>')
-    const closed = vi.fn()
-    const { hearHere } = await import('../../windows/src/api')
-    await hearHere('orden://web-key', () => onTestFinished(overlays.show(closed, () => [menu])))
-    let answer: () => void = () => undefined
-    crate.later = new Promise((go) => (answer = () => go(false)))
-    onTestFinished(() => {
-      crate.later = Promise.resolve(false)
-    })
-    await told('orden://web-chosen')
-    await told('orden://web-key')
-    expect(overlays.depth).toBe(0)
-    answer()
-    await settle()
-    expect(overlays.depth).toBe(1)
-    expect(closed).not.toHaveBeenCalled()
-  })
-  test('and pressed with no word from Rust counts after half a second, and the next press still arrives', async () => {
-    const { hearHere } = await import('../../windows/src/api')
-    const keyed = vi.fn()
-    await hearHere('orden://web-key', keyed)
-    const closed = vi.fn()
-    const open = () => overlays.show(closed, () => [])
-    onTestFinished(() => {
-      vi.useRealTimers()
-      crate.later = Promise.resolve(false)
-    })
-    vi.useFakeTimers()
-    crate.later = new Promise(() => undefined)
-    open()
-    const first = crate.heard.get('orden://web-chosen')
-    first?.({ tab: 'a', press: 1 })
-    crate.heard.get('orden://web-key')?.({})
-    await pass(499)
-    expect(closed).not.toHaveBeenCalled()
-    expect(keyed).not.toHaveBeenCalled()
-    await pass(1)
-    expect(closed).toHaveBeenCalledTimes(1)
-    expect(keyed).toHaveBeenCalledTimes(1)
-    crate.later = Promise.resolve(false)
-    open()
-    first?.({ tab: 'a', press: 2 })
-    await pass(0)
-    expect(closed).toHaveBeenCalledTimes(2)
-  })
-  test('and pressed before the press that opened a menu leaves that menu open', async () => {
-    const menu = control('<div role="menu"><button>Reload</button></div>')
-    const closed = vi.fn()
-    const off = overlays.show(closed, () => [menu])
-    crate.later = Promise.resolve(true)
-    onTestFinished(() => {
-      crate.later = Promise.resolve(false)
-    })
-    await told('orden://web-chosen')
-    expect(closed).not.toHaveBeenCalled()
-    off()
-  })
-  test('lets what a key typed in it opens in the app have the keyboard, though the window is still to get it', async () => {
-    pageWanted()
-    focused = false
-    await told('orden://keyboard-lent')
-    const field = control('<input aria-label="Find">')
-    field.focus()
-    await settle()
-    expect(document.activeElement).toBe(field)
-    expect(crate.said).toEqual(['in app'])
-  })
-})
-test('a field that lets go of the keyboard to nothing leaves it to the page in front', async () => {
-  const given = vi.fn()
-  onTestFinished(providePort('shell.focus', { editor: () => false, shown: () => false, inApp: given }))
-  const field = control('<input aria-label="Address">')
-  field.focus()
-  expect(given.mock.calls).toEqual([[true]])
-  field.blur()
-  await vi.waitFor(() => expect(given.mock.calls).toEqual([[true], [false]]))
-})
-test('a window that is left and comes back writes nothing down about who has the keyboard', async () => {
+test('a window that is left and comes back leaves the keyboard where it was', async () => {
   const field = control('<input value="half typed">')
   field.focus()
-  crate.said.length = 0
   await windowBlurred()
   await windowFocused()
   expect(document.activeElement).toBe(field)
-  expect(crate.said).toEqual([])
-})
-test('letting the button go says again who is to have the keyboard, which nothing takes while it is down', async () => {
-  crate.told.length = 0
-  document.body.dispatchEvent(new Event('pointerup', { bubbles: true }))
-  await vi.waitFor(() => expect(crate.told).toEqual([0]))
-})
-test('a press that opens a layer never says that the page may have the keyboard', async () => {
-  const button = control('<button>Site</button>')
-  let off: () => void = () => undefined
-  button.addEventListener('click', () => (off = layer('app', true, () => undefined)))
-  crate.told.length = 0
-  button.dispatchEvent(new Event('pointerup', { bubbles: true }))
-  button.click()
-  await vi.waitFor(() => expect(crate.told).toEqual([1, 1]))
-  off()
-})
-test('a press on a field says so before the pane under it hears of the press', () => {
-  const pane = control('<div><input aria-label="Address"></div>')
-  const heard: string[][] = []
-  pane.addEventListener('pointerdown', () => heard.push([...crate.said]), true)
-  pane.querySelector('input')?.dispatchEvent(new Event('pointerdown', { bubbles: true }))
-  expect(heard).toEqual([['in app']])
 })
 describe('words typed while the keyboard is on something else', () => {
   test('never land in an editor that kept only its caret', () => {
@@ -329,8 +145,9 @@ describe('a layer that takes the keyboard before it says it is open', () => {
     ['a palette', 'orden-screen'],
     ['a menu', 'orden-layer'],
     ['a bubble', 'orden-bubble'],
-  ])('%s over a page leaves the keyboard the page s, and gives it back when it closes', async (_kind, layer) => {
-    pageWanted()
+  ])('%s over a page gives the keyboard back to the page when it closes', async (_kind, layer) => {
+    const page = control('<embed tabindex="-1">')
+    page.focus()
     const opened = control(`<div class="${layer}"><input aria-label="Find"></div>`)
     opened.querySelector('input')?.focus()
     const off = overlays.show(
@@ -338,12 +155,9 @@ describe('a layer that takes the keyboard before it says it is open', () => {
       () => [opened],
     )
     await settle()
-    expect(crate.said).not.toContain('in app')
     opened.remove()
     off()
-    await vi.waitFor(() => expect(crate.told.at(-1)).toBe(0))
-    await settle()
-    expect(crate.said).not.toContain('in app')
+    await vi.waitFor(() => expect(document.activeElement).toBe(page))
   })
   test('over the app gives the keyboard back to where it was in the app', async () => {
     const field = control('<input aria-label="Title">')
@@ -382,92 +196,6 @@ test('a layer shut by a press past it leaves the keyboard s home where it was, f
   await vi.waitFor(() => expect(document.activeElement).toBe(field))
   off()
 })
-describe('a layer that opens and closes', () => {
-  test('says so to the crate, which is the one that keeps the keyboard from the pages', async () => {
-    crate.told.length = 0
-    const shut = [layer('app', true, () => undefined), layer('app', true, () => undefined)]
-    await vi.waitFor(() => expect(crate.told).toEqual([1, 2]))
-    for (const one of shut) one()
-    await vi.waitFor(() => expect(crate.told.at(-1)).toBe(0))
-  })
-  test.each(['already here', 'still to come'])(
-    'leaves the keyboard with the app while what a menu row opens takes the place of the menu, its code %s (lxorb/orden-issues#3335)',
-    async (code) => {
-      let come: (opened: string) => void = () => undefined
-      const opens = onceLoaded(() => new Promise<string>((go) => (come = go)))
-      const coming = opens()
-      if (code === 'already here') {
-        come('picker')
-        await coming
-      }
-      const menu = layer('app', true, () => undefined)
-      await settle()
-      crate.told.length = 0
-      menu()
-      const picker = pressLoaded(opens).then(() => layer('app', true, () => undefined))
-      await settle()
-      come('picker')
-      const shut = await picker
-      await settle()
-      expect(crate.told).toEqual([])
-      shut()
-      await vi.waitFor(() => expect(crate.told).toEqual([0]))
-    },
-  )
-  test.each([
-    ['a press in the page', () => window.dispatchEvent(new FocusEvent('blur'))],
-    ['Escape', () => key('Escape')],
-  ])('dismissed by %s is never counted again, so the page keeps the keyboard it has', async (_how, dismiss) => {
-    layer(
-      'app',
-      true,
-      () => undefined,
-      () => [],
-    )
-    await settle()
-    crate.told.length = 0
-    dismiss()
-    keyboardAgain()
-    await settle()
-    expect(crate.told).toEqual([0, 0])
-  })
-  test.each([
-    ['pressed', () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))],
-    ['left', () => window.dispatchEvent(new FocusEvent('blur'))],
-  ])('that closed itself is gone at once when the window is %s before anything took its place', async (_how, act) => {
-    const menu = layer('app', true, () => undefined)
-    await settle()
-    crate.told.length = 0
-    menu()
-    act()
-    keyboardAgain()
-    await settle()
-    expect(crate.told).toEqual([0, 0])
-  })
-  test('is told at once each time, and numbered so that no older word undoes a newer one', async () => {
-    crate.told.length = 0
-    crate.turns.length = 0
-    layer('app', true, () => undefined)()
-    await vi.waitFor(() => expect(crate.told).toEqual([1, 0]))
-    const [first = 0, second = 0] = crate.turns
-    expect(second).toBeGreaterThan(first)
-  })
-  test('is no layer when it is a peek, or a popup a page draws itself', async () => {
-    crate.told.length = 0
-    const off = [
-      overlays.peek('app', () => undefined),
-      overlays.show(
-        () => undefined,
-        () => [],
-        null,
-        true,
-      ),
-    ]
-    await settle()
-    for (const one of off) one()
-    expect(crate.told).toEqual([])
-  })
-})
 describe('what had the keyboard being taken away', () => {
   let pane: HTMLElement
   let unbind: () => void
@@ -477,7 +205,7 @@ describe('what had the keyboard being taken away', () => {
       pane.focus()
       return true
     }
-    unbind = providePort('shell.focus', { editor: () => false, shown, inApp })
+    unbind = providePort('shell.focus', { editor: () => false, shown })
   })
   afterEach(() => unbind())
   test.each([
@@ -526,14 +254,19 @@ describe('what had the keyboard being taken away', () => {
     expect(document.activeElement).toBe(pane)
     expect(told).toHaveBeenCalledOnce()
   })
-  test('is not a page handing it to the app, which keeps it for what the key opens, or until the next one typed', async () => {
-    pageWanted()
-    await windowFocused()
-    expect(document.activeElement).toBe(document.body)
-    key('F6')
-    expect(document.activeElement).toBe(document.body)
-    key('a')
-    expect(document.activeElement).toBe(pane)
+  test('given up with Escape goes to a page in the pane shown, and a press beside everything keeps it', async () => {
+    unbind()
+    const shown = vi.fn(() => true)
+    unbind = providePort('shell.focus', { editor: () => false, shown })
+    const field = control('<input aria-label="Address">')
+    field.focus()
+    field.blur()
+    await vi.waitFor(() => expect(shown).toHaveBeenCalledExactlyOnceWith('page'))
+    field.focus()
+    window.dispatchEvent(new Event('pointerdown'))
+    field.blur()
+    await settle()
+    expect(shown).toHaveBeenCalledOnce()
   })
   test('while another program had it gives it to the pane shown as the window comes back', async () => {
     await windowBlurred()

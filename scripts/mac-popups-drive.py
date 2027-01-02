@@ -346,13 +346,13 @@ const frame = ws.panes.frame
 if (frame.kind !== 'split') return null
 ws.panes.equalise(frame.id)
 await new Promise((done) => setTimeout(done, 1200))
-const at = orden.pages.each().find(([id]) => id === %(web)s)?.[1]?.sent?.pane
+const at = orden.pages.each().find(([id]) => id === %(web)s)?.[1]?.stance.hole?.getBoundingClientRect().toJSON()
 const other = ws.panes.all.find((one) => one.activeTabId !== %(web)s)
 if (!other) return null
 ws.moveTab(%(web)s, other.id)
 ws.activate(%(web)s)
 await new Promise((done) => setTimeout(done, 1200))
-const now = orden.pages.each().find(([id]) => id === %(web)s)?.[1]?.sent?.pane
+const now = orden.pages.each().find(([id]) => id === %(web)s)?.[1]?.stance.hole?.getBoundingClientRect().toJSON()
 return at && now && at.width === now.width && at.height === now.height && at.x !== now.x ? true : { at, now }
 """,
 }
