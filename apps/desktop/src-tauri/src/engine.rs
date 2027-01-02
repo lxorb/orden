@@ -31,9 +31,7 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
         engine = engine.secret_storage(SecretStorage::Mock);
     }
     if let Some(root) = cef_root() {
-        if root.parent().is_some_and(|config| {
-            windowless_on(crate::engine::windowless::windowless_wanted(config), config)
-        }) {
+        if root.parent().is_some_and(windowless::windowless_wanted) {
             engine = engine.with_settings(|settings| settings.windowless_rendering_enabled = 1);
         }
         if root.parent().is_some_and(|config| !orden_system::gpu::accelerated(config)) {
@@ -52,9 +50,6 @@ pub(crate) fn chrome_page(
     let beside = beside.downcast_ref::<tauri_runtime_cef::Webview>()?;
     let page = tauri_runtime_cef::chrome_page(beside, label, address)?;
     Some(Box::new(move |expression, patience| page.evaluate(expression, patience)))
-}
-fn windowless_on(agents: bool, config: &std::path::Path) -> bool {
-    agents || orden_web::inside::wanted(config)
 }
 fn debug_port_allowed(debug: bool, identifier: &str) -> bool {
     debug || identifier.split('.').any(|part| part == "probe")
@@ -298,12 +293,6 @@ pub(crate) mod windowless;
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn pages_drawn_inside_orden_turn_windowless_rendering_on() {
-        let config = tempfile::tempdir().expect("a config folder");
-        orden_web::inside::CHOICE.keep(config.path(), "1").expect("the choice");
-        assert!(super::windowless_on(false, config.path()));
-    }
     #[test]
     fn a_profile_is_opened_by_the_runtime_alone() {
         const OPENS: &str = "request_context_create_context(";
