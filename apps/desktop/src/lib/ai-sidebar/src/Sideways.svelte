@@ -1,7 +1,7 @@
 <script lang="ts">
   import { type Snippet, untrack } from 'svelte'
   import { whenQuiet } from '../../platform/src/api'
-  import { hear } from '../../ui-kit/src/api'
+  import { follows as gesture } from '../../ui-kit/src/api'
 
   interface Sides {
     before: string | null
@@ -20,7 +20,7 @@
   let here = $state<HTMLElement>()
   let width = $state(0)
   let pressed = $state(false)
-  let fingers = 0
+  let touching = false
   let swipe = $state.raw<{ id: string; sides: Sides; to: 'before' | 'after' } | null>(null)
   const quiet = whenQuiet(() => void rested(), LEFT_ALONE)
   const now = $derived.by((): Sides => {
@@ -49,12 +49,19 @@
     stillAsked()
   }
   function stillAsked() {
-    if (box && !('onscrollend' in box) && !fingers) quiet()
+    if (box && !('onscrollend' in box) && !touching) quiet()
   }
-  function touched({ touches }: TouchEvent) {
-    fingers = touches.length
-    quiet.cancel()
-    stillAsked()
+  const finger = {
+    passive: true,
+    takes: () => {
+      touching = true
+      quiet.cancel()
+      return () => 'waits' as const
+    },
+    over: () => {
+      touching = false
+      stillAsked()
+    },
   }
   function pointed({ pointerType, buttons }: PointerEvent) {
     pressed = pointerType === 'mouse' && buttons !== 0
@@ -82,7 +89,7 @@
 <svelte:window
   onpointerdowncapture={pointed}
   onpointermovecapture={pointed}
-  onpointerupcapture={pointed}
+  onclickcapture={pointed}
   ondragentercapture={() => (pressed = true)}
   onkeydowncapture={keyed}
   onkeyupcapture={keyed}
@@ -105,8 +112,7 @@
   bind:this={box}
   bind:clientWidth={width}
   {onscroll}
-  {@attach (node: HTMLElement) =>
-    hear(node, { touchstart: touched, touchend: touched, touchcancel: touched }, { passive: true })}
+  {@attach (node: HTMLElement) => gesture(node, finger).destroy}
   onscrollend={() => void rested()}
 >
   {@render beside('before')}
@@ -123,6 +129,9 @@
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
+  }
+  .sideways::-webkit-scrollbar {
+    display: none;
   }
   .sideways::before,
   .sideways::after {
